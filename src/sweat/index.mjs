@@ -6,6 +6,7 @@ import { definePlugin } from '../plugins.mjs';
 import { finite } from '../math.mjs';
 import { amounts, ZONES } from '../skin/zones.mjs';
 import { wetness } from './rates.mjs';
+import { wetCloth } from './cloth.mjs';
 import { sweatLayer } from './shader.mjs';
 
 export { ZONES as sweatZones } from '../skin/zones.mjs';
@@ -42,10 +43,12 @@ export const sweating = () => definePlugin({
   id: 'sweat',
   install({ figure }) {
     const uniforms = { skinSweat: { value: new Float32Array(ZONES.length) }, skinGlaze: { value: new Float32Array(ZONES.length) }, skinRunning: { value: 1 }, skinDrops: { value: new Vector3(1, 1, 0) }, skinArm: { value: new Vector3() } };
-    let drawn = false;
+    let drawn = false, clothes;
     return {
       update(entry) {
-        const { skin, gloss, beads, runs, time } = readSweat(entry?.sweat);
+        const { skin, cloth, gloss, beads, runs, time } = readSweat(entry?.sweat);
+        if (cloth.some(Boolean)) clothes ??= wetCloth(figure).next().value;
+        clothes?.update(cloth);
         uniforms.skinSweat.value.set(skin);
         uniforms.skinGlaze.value.set(gloss);
         uniforms.skinRunning.value = runs;
@@ -55,6 +58,7 @@ export const sweating = () => definePlugin({
         figure.skin.zones();
         figure.skin.extend(sweatLayer(uniforms));
       },
+      dispose() { clothes?.dispose(); },
     };
   },
 });
