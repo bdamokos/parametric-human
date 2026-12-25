@@ -39,8 +39,15 @@ function outlines({ places }, top) {
   const rings = [], dirs = Array.from({ length: 36 }, (_, k) => [cos(k * PI / 18), sin(k * PI / 18)]);
   for (let y = 24; y <= top + 12; y += 6) {
     const ring = places.filter(p => abs(p[1] - y) < 9), xs = ring.map(p => p[0]), zs = ring.map(p => p[2]);
-    rings.push({ y, x: (min(...xs) + max(...xs)) / 2, z: min(...zs) + min(45, (max(...zs) - min(...zs)) / 2), out: dirs.map(([c, s]) => max(...ring.map(p => c * p[0] + s * p[2]))) });
+    rings.push(ring.length < 3 ? null : { x: (min(...xs) + max(...xs)) / 2, z: min(...zs) + min(45, (max(...zs) - min(...zs)) / 2), out: dirs.map(([c, s]) => max(...ring.map(p => c * p[0] + s * p[2]))) });
   }
+  // The skin of the shin has long triangles: a height without points lies between the rings below and above it.
+  const known = rings.flatMap((ring, k) => ring ? [k] : []);
+  rings.forEach((ring, k) => {
+    if (ring) return;
+    const below = known.findLast(i => i < k) ?? known[0], above = known.find(i => i > k) ?? below, a = rings[below], b = rings[above], t = above > below ? (k - below) / (above - below) : 0;
+    rings[k] = { x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t), out: a.out.map((v, d) => lerp(v, b.out[d], t)) };
+  });
   return (x, y, z) => {
     const at = max(0, min(rings.length - 1.001, (y - 24) / 6)), k = Math.floor(at), t = at - k, a = rings[k], b = rings[k + 1];
     let gap = Infinity;
@@ -232,11 +239,12 @@ function ruleOf(skin, ankle, traits, family) {
     return line.sort((a, b) => a.z - b.z);
   }));
   const beside = (list, z) => {
+    if (!list.length) return null;
     const i = list.findIndex(one => one.z > z);
     return i < 0 ? null : i ? lerp(list[i - 1].x, list[i].x, (z - list[i - 1].z) / (list[i].z - list[i - 1].z)) : list[0].x;
   };
   const fills = bent.map((toe, k) => toe.sides.map((side, gap) => {
-    if (!side) return null;
+    if (!side || !lines[gap][gap === k ? 0 : 1].length) return null;
     const outer = gap === k ? 1 : 0, other = lines[gap][outer], give = gap ? 1 : 1 - bunion;
     const spots = lines[gap][1 - outer].map(({ s, x, z }) => {
       const next = beside(other, z);

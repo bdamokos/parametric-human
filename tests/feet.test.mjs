@@ -81,6 +81,19 @@ test('a figure without the fields has neither the target nor the nails', { skip 
   nailed.dispose();
 }));
 
+test('every trait at its ends leaves every point of every level finite', { skip }, () => both(async sex => {
+  for (const feet of [{}, { arch: -1 }, { arch: 1 }, { toes: 'egyptian' }, { toes: 'greek' }, { toes: 'roman' }, { bunion: 1 }, { swelling: 1 }, { arch: 1, bunion: 1, swelling: 1, toes: 'greek' }]) {
+    const figure = assembleHuman(await load(sex), { level: 'crowd', feet }), v = new Vector3();
+    figure.root.updateMatrixWorld(true);
+    figure.lod.forEach((_, level) => {
+      const mesh = skinOf(figure, level), wrong = [];
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) if (!Number.isFinite(mesh.getVertexPosition(i, v).lengthSq())) wrong.push(i);
+      assert.equal(wrong.length, 0, `${sex} ${JSON.stringify(feet)} LOD${level}: ${wrong}`);
+    });
+    figure.dispose();
+  }
+}));
+
 test('children have no fields for feet and toenails', { skip }, async t => {
   const name = (await readdir(folder)).find(file => /^child_\d+\.glb$/.test(file));
   if (!name) return t.skip('no child base');
