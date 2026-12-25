@@ -14,14 +14,14 @@ import { loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import {
-  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPocketHands,
+  appendInspection, appendReading, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor, createPhoneInteraction, createPocketHands,
   createPortraitAttention, createRiderActor, createTouch, describeRider, describeWalker, evaluateAided, evaluateDrive, evaluateHandrail,
-  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, groundCobbles,
-  groundStairs, measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection,
-  planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleConversation,
-  sampleDrive,
-  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
+  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider,
+  groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts,
+  planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech,
+  planStanding, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleGroup,
+  sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway, samplePropelled, samplePupil, samplePushedThing, sampleStance,
+  sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -167,6 +167,14 @@ test('passengers of a bus move without jumps', () => {
     const plan = planPassenger({ human, motion, ...options });
     smooth(JSON.stringify(options), posed(t => evaluatePassenger(human, plan, t)), { to: plan.duration, ...holding });
   }
+});
+
+test('people in a group talk, make room and take leave without jumps', () => {
+  human.setPose({ surfaceY: 0 });
+  const person = describeWalker(human, measureOutline(human)), two = { seed: 2, duration: 16, turns: [{ speaker: 0, at: 1, until: 5 }, { speaker: 1, at: 5.2, until: 15 }], laughs: [{ by: 1, at: 8, until: 10 }] };
+  const plan = planGroup({ people: [{ ...person, seed: 1 }, { ...person, seed: 2 }, { ...person, seed: 3, arrive: 2, from: { x: 3, z: 1 } }], ...two });
+  smooth('group', posed(createGroupActor(human, plan, 0, { standing: planStanding(human, { seed: 1, uses: 0 }) })), { to: 16, step: 1 / 30, ...holding });
+  smooth('looks', t => { const { eyes, head, trunk, lean, tilt, bow } = sampleGroup(plan, 1, t), { x, z } = trackAt(plan.people[1], t); return { place: [x, z], eyes, head, trunk, lean, tilt, bow }; }, { to: 16, fastest: { place: 2, eyes: 900, head: 300, trunk: 120, lean: 30, tilt: 30, bow: 30 } });
 });
 
 const gestures = [{ mode: 'scroll' }, { mode: 'read' }, { mode: 'tap' }, { mode: 'open' },
@@ -345,7 +353,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'personClips phoneUse planRide prepareArmMotion rideMotion',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels createChannelMixer',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
+    'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf handSpans measureConversationRig gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,

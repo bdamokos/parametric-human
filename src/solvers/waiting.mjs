@@ -2,7 +2,8 @@
 // once, from the outlines, so nobody reaches into the one ahead.
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { HANDLING } from './bag.mjs';
-import { closest, TICK } from './track.mjs';
+import { outlineGap } from './outline.mjs';
+import { mayMeet, outlineAt, TICK } from './track.mjs';
 import { known, smoothstep as ease } from './vectors.mjs';
 
 // Even numbers from 0 to 1 for a seed and a place in the list.
@@ -61,14 +62,33 @@ function stands(track, duration) {
   return list;
 }
 
+// The ticks at which something may change between somebody and those near them.
+// While all of them stand, every fifth one is enough for their hands.
+const STILL = 5;
+function worthwhile(tracks, a, b) {
+  const walks = tracks.flatMap(({ walks }) => walks.filter(({ start }) => start > -Infinity).map(({ start, plan, late }) => [Math.floor(start / TICK), Math.ceil((start + plan.duration + (late?.(Infinity) ?? 0)) / TICK)])).filter(([from, until]) => from <= b && until >= a), ticks = [];
+  for (let k = a; k <= b; k++) if (k === b || !(k % STILL) || walks.some(([from, until]) => k >= from && k <= until)) ticks.push(k);
+  return ticks;
+}
+// Whether somebody else is closer than `CLEAR` at one of the ticks.
+function crowded(track, near, ticks) {
+  return ticks.some(k => {
+    const own = outlineAt(track, k);
+    return own && near.some(other => {
+      const parts = outlineAt(other, k);
+      return parts && mayMeet(own, parts, CLEAR) && outlineGap(own, parts, CLEAR) < CLEAR;
+    });
+  });
+}
+
 // Add something to a list of a track if nobody comes too close for it.
 function fits(track, near, list, wait) {
-  const ticks = [Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK)], forget = () => { for (let n = ticks[0]; n <= ticks[1]; n++) track.placed.delete(n); };
+  const ticks = worthwhile([track, ...near], Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK)), forget = () => { for (let n = ticks[0]; n <= ticks.at(-1); n++) track.placed.delete(n); };
   // Whoever reads a phone may be drawn without one.
   for (const way of new Set([withoutPhone(wait), wait])) {
     list.push(way);
     forget();
-    if (closest(track, near, ...ticks).gap < CLEAR) {
+    if (crowded(track, near, ticks)) {
       list.pop();
       forget();
       return false;
@@ -163,6 +183,59 @@ export function peekAt({ peeks }, t) {
   if (!peek) return null;
   const weight = Math.min(ease((t - peek.from) / TAKE), ease((peek.until - t) / TAKE)), k = peek.side === 'right' ? weight : -weight;
   return { ...peek, weight, turn: TURN * k, tilt: TILT * k };
+}
+
+// Seconds that a small step on the spot takes, and in which the weight goes to
+// the other foot before it and comes back after it.
+const STEP = .5, OVER = .75, BACK = 1.1;
+
+/**
+ * Nobody keeps both feet in one place for long. Every 8 to 20 seconds of a
+ * stand one foot goes a little ahead, back or out, and some time later it
+ * comes back, always before the next walk. `track.shuffles` lists them:
+ * [{ side, at, from, to }], with places { x, z, yaw } on the floor.
+ */
+export function planSteps(tracks, duration) {
+  tracks.forEach((track, i) => {
+    const { person: { outline, seed = i, support, legLength, restlessness = 1.8 } } = track, small = Math.min(1, legLength / .82), often = 1.8 / restlessness;
+    track.shuffles = [];
+    if (outline.rides || outline.grips || support) return;
+    const near = tracks.filter((other, j) => j !== i && Math.abs(j - i) < 9);
+    track.walks.forEach(({ plan }, w) => {
+      const [a, b] = standing(track, w, duration), { feet, targetYaw: yaw } = plan, every = k => often * (8 + 12 * draw(seed, 270, a + k));
+      let side = draw(seed, 271, w) < .5 ? 'left' : 'right';
+      for (let t = a > 0 ? a + 1.6 + .45 * every(0) : .8 + every(0) * draw(seed, 272); ; side = side === 'left' ? 'right' : 'left') {
+        const back = Math.min(t + often * (3.5 + 9 * draw(seed, 273, t)), b - STEP - BACK - .2);
+        if (back - t < 2) break;
+        const { position: { x, z }, yaw: turned } = feet[side], out = side === 'left' ? 1 : -1, ahead = small * (draw(seed, 274, t) < .5 ? -1 : 1) * (.05 + .06 * draw(seed, 275, t)), aside = out * small * (.005 + .05 * draw(seed, 276, t));
+        const from = { x, z, yaw: turned }, to = { x: x + aside * Math.cos(yaw) - ahead * Math.sin(yaw), z: z + aside * Math.sin(yaw) + ahead * Math.cos(yaw), yaw: turned - out * (.16 * draw(seed, 277, t) - .03) };
+        const pair = [{ side, at: t, from, to }, { side, at: back, from: to, to: from }], ticks = worthwhile([track, ...near], Math.floor(t / TICK), Math.ceil((back + STEP) / TICK)), forget = () => { for (let n = ticks[0]; n <= ticks.at(-1); n++) track.placed.delete(n); };
+        track.shuffles.push(...pair);
+        forget();
+        if (crowded(track, near, ticks)) {
+          track.shuffles.length -= 2;
+          forget();
+        }
+        t = back + every(t);
+      }
+    });
+  });
+}
+
+// Where the foot is that has left its place, how high, and how far it is on its
+// way (`moving`, 0 while it stands), or null.
+export function stepAt({ shuffles }, t) {
+  const k = shuffles?.findLastIndex(({ at }) => t >= at) ?? -1;
+  if (k < 0) return null;
+  const { side, at, from, to } = shuffles[k], u = (t - at) / STEP;
+  if (u >= 1 && k & 1) return null;
+  const x = Math.min(1, u), w = ease(x);
+  return { side, x: from.x + (to.x - from.x) * w, z: from.z + (to.z - from.z) * w, yaw: from.yaw + (to.yaw - from.yaw) * w, high: .022 * Math.sin(Math.PI * x) ** 2, moving: x < 1 ? x : 0 };
+}
+// How far the weight is over the foot that stays, from the right one (-1) to
+// the left one (1).
+export function weightAt({ shuffles }, t) {
+  return (shuffles ?? []).reduce((sum, { side, at }) => sum + (side === 'left' ? -1 : 1) * Math.min(ease((t - at + OVER) / OVER), ease((at + STEP + BACK - t) / BACK)), 0);
 }
 
 // How long the head takes for a turn of an angle, in seconds, for somebody in

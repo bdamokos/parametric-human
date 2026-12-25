@@ -32,6 +32,17 @@ figure.setPose(articulate({ aa: .6, SS: .4 }, { expr_smile_duchenne: .5 })); // 
 
 Weights run from 0 to 1 and add up. [Facial expression](facial-expression.md) drives the same targets with timed emotions.
 
+Two more movements belong to a [meal](dining.md) and go in `mouth`:
+
+```js
+figure.setPose({ morphs: { jaw_open: .3, expr_lip_seal: 1 }, mouth: { side: 3, swallow: 0 } }); // chewing on the left
+```
+
+| Field | Shape |
+| --- | --- |
+| `side` | Moves the lower jaw sideways by up to 6 mm, with the lower teeth, the lip and the chin. Positive is the figure's left |
+| `swallow` | Raises the larynx under the skin of the throat, from 0 at rest to 1 at the top of a swallow |
+
 ## Tongue
 
 `tongue` maps postures to weights from 0 to 1. A posture is a place of contact, not an angle, so the tongue still arrives when the jaw opens or the face changes. Weights above a sum of 1 are normalized. What is left of 1 stays at rest on the jaw. A tongue without a posture sinks behind the lower teeth as the mouth opens wide.

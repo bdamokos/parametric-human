@@ -1,7 +1,7 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
 import { Triangle, Vector3 } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
 import { layerContact } from './layers.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
@@ -150,7 +150,7 @@ export const asCut = mesh => wornLevels.get(mesh.skeleton)?.cut.get(mesh);
 // A solver that moves the bones can lay the clothes over them as they stand, by
 // skeleton: sit() before it measures the seat, lay() before it places the arms
 // and sleeves() when they are in place. outline() tells how far out the sleeve of
-// an arm goes round it as it hangs then.
+// an arm goes round it as it hangs then. level() is the level it is done on.
 export const drapes = new WeakMap();
 
 // The level of detail on display.
@@ -165,7 +165,7 @@ export function registerMotion(figure, clothes) {
   // The outfits of a child come in one piece and are already fitted to each other.
   const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
   let own = null;
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -177,8 +177,8 @@ export function registerMotion(figure, clothes) {
   // once the arms have come to rest on it.
   // Last, a sleeve gives way under the other hand.
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
-  const drape = level => finish(draping(level));
-  function* draping(level) {
+  const drape = (level, arms) => finish(draping(level, arms));
+  function* draping(level, arms = true) {
     if (!draped.has(level)) {
       draped.add(level);
       for (const hook of clothes) {
@@ -190,6 +190,8 @@ export function registerMotion(figure, clothes) {
     const fresh = !layers.settled(level);
     yield* layers.settling(level, undefined, state.pockets?.part(level));
     yield;
+    // Clothes with a contact of their own lie on the others before the arms do.
+    if (fresh && arms) for (const hook of clothes) hook.rest?.();
     // Motion lights what it moves by itself.
     if (fresh && !state.owner) layers.shade(level);
     state.pockets?.show(level);
@@ -225,9 +227,9 @@ export function registerMotion(figure, clothes) {
     restore();
     for (const hook of clothes) if (hook.drape) hook.update?.();
   }
-  function lay(level = shownLevel(figure)) {
+  function lay(level = shownLevel(figure), arms) {
     lift();
-    return drape(level);
+    return drape(level, arms);
   }
   // Whether joints have turned by more than a fifth of a degree since.
   function watch(name) {
@@ -265,7 +267,7 @@ export function registerMotion(figure, clothes) {
   // A solver can move the bones after the pose. Bring the clothes up to date.
   function follow(level) {
     driveHelpers();
-    if (!sleeved.has(level) || trunk.turned()) lay(level);
+    if (!sleeved.has(level) || trunk.turned()) lay(level, false);
     else if (arms.turned()) release();
     sleeves(level);
   }
@@ -388,7 +390,7 @@ export function registerMotion(figure, clothes) {
     yield* layers.ahead(level);
   }
   const quiet = work => (...values) => quietly(() => work(...values));
-  drapes.set(skeleton, { lay: quiet(lay), sleeves: quiet(() => {
+  drapes.set(skeleton, { level: state.level, lay: quiet(lay), sleeves: quiet(() => {
     driveHelpers();
     sleeves(shownLevel(figure));
   }), outline: quiet((side, towards) => {
@@ -407,6 +409,12 @@ export function registerMotion(figure, clothes) {
   return {
     quietly,
     guard,
+    // `pockets` of a pose. createPocketHands takes it up once it has been called.
+    // Clothes that move with the joints alone stay `shut`.
+    reach(pockets, shut) {
+      if (pockets && !state.reach) throw new TypeError('Call createPocketHands(human) once before a pose with pockets');
+      state.reach?.(pockets, shut);
+    },
     // Folds of some poses ahead of time. Between the steps the figure stays as it is.
     * ready(poses) {
       const level = shownLevel(figure), work = ahead(level, poses);

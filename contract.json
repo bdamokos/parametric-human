@@ -643,6 +643,12 @@
       "LOD1_eyes",
       "LOD1_mouth"
     ],
+    "clothes": {
+      "scene": "clothes",
+      "meshes": [
+        "shirt"
+      ]
+    },
     "materials": {
       "skin": "Human_skin",
       "eyes": "Human_eyes",
@@ -833,12 +839,14 @@
     "eyes",
     "morphs",
     "tongue",
+    "mouth",
     "controls",
     "blood",
     "pupilSize",
     "hands",
     "handForce",
     "handRest",
+    "pockets",
     "dominantHand"
   ],
   "exports": {
@@ -914,6 +922,9 @@
       "planPassing",
       "yieldTo",
       "describeWalker",
+      "createGroupActor",
+      "planGroup",
+      "sampleGroup",
       "createMeetingActor",
       "describeRider",
       "createRiderActor",
@@ -987,6 +998,7 @@
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "createArrival",
       "conversationLookahead",
       "handSpans",
       "planConversation",
