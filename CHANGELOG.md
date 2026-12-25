@@ -14,7 +14,7 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 
 ### Faces and speech
 
-- Eyes with a refracting cornea, fibrous iris, tear film, single lashes and sliding lids.
+- Eyes have a refracting cornea, fibrous iris, tear film, individual lashes and lids that slide over the eyeball.
 - Lips, teeth, gums, cheeks and a jointed tongue form speech sounds on each face's teeth.
 - Lip-sync in any language from IPA, speech engines, aligners, text or recordings, with speaker habits (`speaking`).
 - Whole-face smiles and laughs.
@@ -23,10 +23,10 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 
 ### Hands
 
-- Hands with an opposing thumb, folding palm and resting curls; fingers stay clear in fists and grips.
+- An opposing thumb, a folding palm and a natural resting curve; fingers stay clear in fists and grips.
 - Fingernails: custom length, shape, polish and chips.
 - Touch a face, coat or the other hand (`createTouch`).
-- Object tasks: keys, jars, pouring and writing.
+- Object tasks: turning a key in a key grip (thumb against the side of the index finger), opening jars, pouring and writing.
 - Meals with bread, fork, spoon and glass: biting, chewing and swallowing.
 - Finger-spelling in British, German and French manual alphabets, plus custom signs (`createSigner`).
 - Four phones with live screens, plus holding, tapping, typing and filming.
@@ -36,7 +36,7 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 - Collarbone, shoulder blade and arm move as one mechanism.
 - Standing and seated postures (folded arms, pockets, laps) with breathing, sway and weight shifts (`planStanding`, `planSitting`).
 - Getting up from a seat and sitting down with weight moving over the feet, plus walks settling into a stance (`createArrival`).
-- Walking on stairs, kerbs, slopes, cobbles and soft ground; a hand can hold the stair rail going up and down, opening and sliding off at the top.
+- Walking on stairs, kerbs, slopes, cobbles and soft ground; a hand can follow the stair rail going up and down with a steady elbow, opening and sliding off at the top.
 - Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and scooters: used, pushed and driven. Custom aids are plain records.
 - Standing and seated passengers in buses, trams, metros, trains and ferries.
 - Collision-free queues, corridors and doorways (`planQueue`, `planPassing`), plus walking hand in hand.
@@ -45,7 +45,7 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 ### Clothes and hair
 
 - 55 garments and shoes, 34 hairstyles and 79 accessories.
-- Clothes fold where seated or bent; loose garments swing.
+- Clothes fold where seated or bent, coats and jackets lie over seated skirts, and loose garments swing.
 - Oxford shirt sewn from a pattern: cut to measure for each base body, simulated on it and refitted to other builds and ages.
 - Hair grows from scalp roots, lies over shoulders, collars and straps, and thins strand by strand with age or illness.
 - Built-in stubble, moustaches and beards (`facialHair`).
@@ -53,7 +53,8 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 ### Rendering
 
 - Detail by level name or millisecond frame budget (`level`).
-- Hundreds of dressed people in a few WebGL draw calls (`parametric-human/crowd`), swapping to full detail nearby; hair and open jackets swing, and people bring what they push, sit in or lean on, wheels turning.
+- Hundreds of dressed people in a few WebGL draw calls (`parametric-human/crowd`), swapping to full detail nearby; hair and open jackets swing, and people bring what they push, sit in or lean on.
+- Crowd doubles keep each hairstyle's colour and length and the shape of wheelchairs, prams and rollators, with turning wheels.
 - Cycles renders with single hairs, pores, woven yarns and hanging cloth, in a studio or real panorama (`film.py`).
 - Build figures and pre-solve garment folds across frames (`prepareHuman`, `prepareClothes`).
 
