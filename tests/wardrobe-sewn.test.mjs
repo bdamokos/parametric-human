@@ -1,4 +1,4 @@
-// The shirt that is sewn and simulated for each base and comes with it.
+// The shirt that is sewn and simulated for each base and can come with it.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -13,8 +13,9 @@ import { release } from './support/release.mjs';
 import { placed, showing } from './support/showing.mjs';
 
 const families = ['female', 'male'], file = family => join(process.env.HUMAN_BASES ?? '', family + '_base.glb');
-const options = { skip: !(process.env.HUMAN_BASES && families.every(family => existsSync(file(family)))) && 'needs the human bases' };
 const loaded = {}, base = async family => loaded[family] ??= parseGLB(await readFile(file(family)));
+const dressed = async family => existsSync(file(family)) && (await base(family)).scenes.some(({ name }) => name === 'clothes');
+const options = { skip: !(process.env.HUMAN_BASES && await dressed('female') && await dressed('male')) && 'needs bases with the shirt, see docs/building.md#clothes' };
 const dress = async (family, recipe) => {
   const human = assembleHuman(await base(family), { family, level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'derby'], ...recipe });
   release(human);
