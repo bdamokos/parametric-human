@@ -44,6 +44,7 @@
     "./solvers/spelling": "./src/solvers/spelling.mjs",
     "./solvers/breathing": "./src/solvers/breathing.mjs",
     "./solvers/blood-flow": "./src/solvers/blood-flow.mjs",
+    "./solvers/sweating": "./src/solvers/sweating.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
     "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
     "./solvers/channel-mixer": "./src/solvers/channel-mixer.mjs",

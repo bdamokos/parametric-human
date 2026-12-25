@@ -996,6 +996,7 @@
       "measureConversationRig",
       "createIdleLife",
       "planStanding",
+      "planSweating",
       "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -1170,6 +1171,9 @@
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/sweating": [
+      "planSweating"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
@@ -1349,6 +1353,9 @@
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/sweating": [
+      "planSweating"
     ],
     "./solvers/speech": [
       "planSpeech",
