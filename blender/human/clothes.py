@@ -80,7 +80,7 @@ def add(path, asset, folder=FOLDER):
     points, nodes, names = skin(document, binary).copy(), [], []
     for file in sorted(folder.glob(f'*_{family}.npz')):
         name, data = file.stem.removesuffix('_'+family), np.load(file)
-        if not fits(data['skin'], points):
+        if not set(data['names']) <= set(joints) or not fits(data['skin'], points):
             print(f'{path.name}: the {name} was sewn for another body and is left out. Run blender/clothes/build.py for this base.')
             continue
         # The garment counts joints in the order of its own base.

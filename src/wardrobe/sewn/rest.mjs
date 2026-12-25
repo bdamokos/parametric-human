@@ -105,16 +105,18 @@ export function comeToRest(figure, garment, belt) {
     beneath: i => arm(skin.geometry.attributes, i, side) > .6,
     hold: i => inset[3 * i + 1] < .14 && arm({ skinIndex, skinWeight }, i, side) > .3 ? 1 - MathUtils.smoothstep(inset[3 * i + 1], .09, .14) : 0,
   }));
-  const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, ['_l', '_r'].map(side => {
+  const sides = ['_l', '_r'].map(side => {
     const thigh = joint('thigh' + side);
     return { thigh: 12 * thigh, pelvis: 12 * joint('pelvis'), down: place(joint('calf' + side)).map((v, a) => v - place(thigh)[a]), sign: side === '_l' ? left : -left };
-  }));
+  });
+  const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides), tuck = tail(garment, bones, trousers, belt, middle, sides);
   return function settle() {
     palette(figure, bones);
     bent = MathUtils.smoothstep(Math.max(...['thigh_l', 'thigh_r'].map(name => bend(bones, 12 * joint('pelvis'), 12 * joint(name)))), .15, .7);
     hang();
     spread();
     for (const lay of layers) lay();
+    tuck();
   };
 }
 
@@ -197,6 +199,36 @@ function lap({ mesh, rest }, bones, belt, middle, sides) {
     for (let k = 0; k < ids.length; k++) {
       const i = ids[k], s = far[k] * share[k], t = far[k] - s;
       shift(p, 3 * i, blended(bones, joints, weights, i), s * a + t * d, s * b + t * e, s * c + t * f);
+    }
+  };
+}
+
+// Someone seated sits on the tail of a shirt: what would hang past the seat
+// turns under the thighs in a small round.
+const turnUnder = .02;
+function tail({ mesh, rest }, bones, under, belt, middle, sides) {
+  const ids = Int32Array.from(Array(rest.length / 3).keys()).filter(i => rest[3 * i + 1] < belt && rest[3 * i + 2] < middle + .03);
+  const { skinIndex: { array: ownJoints }, skinWeight: own } = under.geometry.attributes, ownWeights = Float32Array.from({ length: 4 * own.count }, (_, k) => own.getComponent(k >> 2, k & 3)), source = () => (under.geometry.userData.fullPosition ?? under.geometry.attributes.position).array;
+  const first = source(), buttocks = thin(first, .012, i => first[3 * i + 1] < belt && first[3 * i + 1] > belt - .3 && first[3 * i + 2] < middle + .03, first.length / 3, i => -first[3 * i + 2]);
+  const { pelvis } = sides[0], ahead = [0, 0, 0], up = [0, 0, 0];
+  const height = (m, x, y, z) => { let sum = 0; for (let a = 0; a < 3; a++) sum += up[a] * (m[a] * x + m[3 + a] * y + m[6 + a] * z + m[9 + a]); return sum; };
+  return function tuck() {
+    const much = MathUtils.smoothstep(Math.min(...sides.map(({ thigh }) => bend(bones, pelvis, thigh))), .8, 1.3);
+    if (!much) return;
+    // The seat runs along the thighs, under the lowest point of the trousers.
+    for (let a = 0; a < 3; a++) ahead[a] = sides.reduce((sum, { thigh, down: [x, y, z] }) => sum + bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z, 0);
+    unit(ahead, 0);
+    const along = ahead[0] * bones[pelvis + 3] + ahead[1] * bones[pelvis + 4] + ahead[2] * bones[pelvis + 5];
+    for (let a = 0; a < 3; a++) up[a] = bones[pelvis + 3 + a] - along * ahead[a];
+    unit(up, 0);
+    const q = source(), { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
+    let seat = Infinity;
+    for (const i of buttocks) seat = Math.min(seat, height(blended(bones, ownJoints, ownWeights, i), q[3 * i], q[3 * i + 1], q[3 * i + 2]));
+    for (const i of ids) {
+      const m = blended(bones, joints, weights, i), past = seat + turnUnder - height(m, p[3 * i], p[3 * i + 1], p[3 * i + 2]);
+      if (past <= 0) continue;
+      const angle = Math.min(Math.PI / 2, past / turnUnder), rise = much * (past - turnUnder * Math.sin(angle)), inwards = much * (turnUnder * (1 - Math.cos(angle)) + Math.max(0, past - turnUnder * Math.PI / 2));
+      shift(p, 3 * i, m, rise * up[0] + inwards * ahead[0], rise * up[1] + inwards * ahead[1], rise * up[2] + inwards * ahead[2]);
     }
   };
 }
@@ -354,7 +386,8 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
     }
     if (over) {
       for (let k = 0; k < size; k++) if (turned[k]) bridge(k);
-      for (let k = 0; k < size; k++) if (turned[k]) { support[k] = wide[4 * k]; for (let a = 0; a < 3; a++) slope[3 * k + a] = wide[4 * k + 1 + a]; }
+      // The creases of the trousers stand up a little between the points looked at.
+      for (let k = 0; k < size; k++) if (turned[k]) { support[k] = wide[4 * k] + .0025 * turned[k]; for (let a = 0; a < 3; a++) slope[3 * k + a] = wide[4 * k + 1 + a]; }
     }
     for (let k = 0; k < ids.length; k++) {
       const i = ids[k], q = 3 * i, m = blended(bones, joints, weights, i), x = p[q], y = p[q + 1], z = p[q + 2];

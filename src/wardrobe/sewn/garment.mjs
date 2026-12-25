@@ -130,22 +130,30 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
     normal.array.set(posed[1]);
     comeDown();
   };
+  const asSewn = () => {
+    position.array.set(rest);
+    normal.array.set(restNormal);
+  };
   return {
     drape() {},
+    // What the arms find when they come to rest on it, whatever pose it lay in.
+    rest() {
+      asSewn();
+      comeDown();
+    },
     sleeves: {
       // Runs when the arms are in place. In motion the trousers still move
       // after that, and the cloth comes to rest on them at the end of the step.
       hang() {
         hands.lift();
-        position.array.set(rest);
-        normal.array.set(restNormal);
+        asSewn();
         motion.pose();
         hands.lay();
         posed[0].set(position.array);
         posed[1].set(normal.array);
         if (!state.owner) comeDown();
       },
-      release() {},
+      release: asSewn,
     },
     dispose() {
       for (const undo of restore.reverse()) undo();

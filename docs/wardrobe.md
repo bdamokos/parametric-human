@@ -73,6 +73,12 @@ The Oxford, camp and western shirts, cardigan, denim and field jackets, wide-leg
 
 The front pockets of jeans, chinos, pleated and cargo trousers, joggers and Bermuda shorts, the side pockets of the peacoat and blazer and the pouch of the hoodie take [the wearer’s hands](solvers.md#hands-in-pockets). They open when a hand goes in and lie flat otherwise.
 
+### The shirt sewn for the body
+
+Each base brings an Oxford shirt with it. Its flat pattern was cut to measure, sewn together piece by piece and simulated on the standing body, so it hangs from the shoulders with the folds that its seams, collar and buttons give it. `oxford_shirt` wears it buttoned at the levels `live`, `preview`, `still` and `film`. A few steps move it with the joints: the armhole lifts the side when an arm goes up, the elbow gathers the sleeve in its crook, and the hem rests on the trousers, rides up on the wrist of a hand in a pocket and goes under the thighs of someone seated.
+
+It lies in a scene named `clothes` beside the figure in the GLB, so other viewers show the figure without it. Pass the whole result of `loadHuman` or `GLTFLoader` to `assembleHuman`. With `gltf.scene` alone, on another build, with an open collar, over a watch and at the level `crowd`, the Oxford is tailored on the figure like the other shirts. A coat draws its own shirt front and cuffs.
+
 ### Animation
 
 For continuous movement, [step a garment controller after posing](drape.md#animate-fitted-clothing). Ordinary `setPose` calls remain repeatable. When standing, walking or sitting, leave the shoulder, elbow and wrist controls unset on either side to let that arm [rest against the clothes, hips or lap](solvers.md#free-arms) automatically. Check the clearance yourself when posing an arm explicitly. Compressed layers can overlap at the belt and behind a bent knee.
