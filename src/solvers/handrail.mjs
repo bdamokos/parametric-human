@@ -29,7 +29,7 @@ const BACK = 40 / DEG;
 const LEAVE = .55;
 // Joint-space release from the last hold: back-angle limit at release, forward
 // lift-off and inward-lowering via poses, blend into swing, and coast decay.
-const RELEASE_BACK = 40 / DEG, RELEASE_LIFT = .16, RELEASE_CLEAR_AT = .12, RELEASE_CLEAR = .22, RELEASE_FREE_AT = .26, RELEASE_OUT = .58, RELEASE_DECAY = .06;
+const RELEASE_BACK = 37 / DEG, RELEASE_LIFT = .16, RELEASE_CLEAR_AT = .14, RELEASE_CLEAR = .22, RELEASE_FREE_AT = .26, RELEASE_OUT = .58, RELEASE_DECAY = .06;
 // How far the grip opens while the hand slides to the next hold.
 const GIVE = .4;
 // How open a sliding hand is where no step loads it, and the time in seconds in
@@ -489,8 +489,8 @@ function planRelease(skeleton, route, plan, end, beside, climbs, descends) {
     poseWalk(skeleton, route, tLift, { arms: false });
     skeleton.bones[0].updateWorldMatrix(true, true);
     const freeLift = links.map(b => b.quaternion.clone()), lifts = [];
-    const sCatchLift = clamp(besideAt(tLift) + forward * .06, 0, rail.length);
-    const uLiftBase = Math.max(forward * held.s + .03, Math.min(forward * held.s + .30, forward * sCatchLift));
+    const sCatchLift = clamp(besideAt(tLift) + forward * .08, 0, rail.length);
+    const uLiftBase = Math.max(forward * held.s + .03, Math.min(forward * held.s + .38, forward * sCatchLift));
     for (const h of [.05, .08, .12]) for (const aside of [0, -.02]) {
       const sAt = clamp(forward * uLiftBase, 0, rail.length);
       const runAt = along(rail, sAt).multiplyScalar(forward);
@@ -515,17 +515,23 @@ function planRelease(skeleton, route, plan, end, beside, climbs, descends) {
     poseWalk(skeleton, route, tClear, { arms: false });
     skeleton.bones[0].updateWorldMatrix(true, true);
     const freeClear = links.map(b => b.quaternion.clone()), clears = [];
+    const shClear = at('upperarm_' + key);
     const sCatchClear = clamp(besideAt(tClear) + forward * .10, 0, rail.length);
     const uClearBase = Math.max(forward * held.s + .08, Math.min(forward * held.s + .44, forward * sCatchClear));
-    for (const h of [.01, .05, .09]) for (const ahead of [0, .09]) for (const inward of [1.35, 1.8]) {
+    for (const h of [.02, .07, .12]) for (const ahead of [0, .09]) for (const inward of [1.45, 1.9]) {
       const sAt = clamp(forward * (uClearBase + ahead), 0, rail.length);
       const runAt = along(rail, sAt).multiplyScalar(forward);
       const upAt = Y.clone().addScaledVector(runAt, -Y.dot(runAt)).normalize();
-      const wrist = pointAt(rail, sAt)
+      const basePt = pointAt(rail, sAt);
+      // If the shoulder has walked past the end of the rail, let the clearing
+      // hand glide forward alongside it instead of pinning behind at the post.
+      const past = Math.max(0, shClear.clone().sub(basePt).dot(runAt) + .04);
+      const wrist = basePt.addScaledVector(runAt, Math.min(.35, past))
         .addScaledVector(upAt, radius + PALM * size + h)
         .addScaledVector(held.target.out, -(radius + inward * size));
-      const slack = runAt.clone().addScaledVector(held.target.out, -.2).addScaledVector(Y, -.35).normalize();
-      const besideF = frame(slack, held.target.out.clone().multiplyScalar(-.75).addScaledVector(upAt, -.66));
+      const slack = runAt.clone().addScaledVector(held.target.out, -.2).addScaledVector(Y, -.28).normalize();
+      // Keep the palm gently flat while crossing inward so the pinky edge stays above the rail.
+      const besideF = frame(slack, held.target.out.clone().multiplyScalar(-.38).addScaledVector(upAt, -.92));
       const cand = { ...held.target, wrist, fingerDir: new Vector3(1, 0, 0).applyQuaternion(besideF), palmNormal: new Vector3(0, 1, 0).applyQuaternion(besideF) };
       links.forEach((b, j) => b.quaternion.copy(freeClear[j]));
       links[0].updateWorldMatrix(false, true);
