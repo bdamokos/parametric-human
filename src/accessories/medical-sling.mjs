@@ -10,7 +10,7 @@ import {
 import { bindGarment } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
-import { columns, contour, cord, crestOf, frameAt, layer, lay, outline, ribbon, seat, trace, track, wearer } from './carry.mjs';
+import { columns, contour, cord, crestOf, frameAt, layer, lay, outline, ribbon, seat, surface, trace, wearer } from './carry.mjs';
 import { point, tau } from './kit.mjs';
 
 const { abs, ceil, floor, hypot, max, min, round, sin, sqrt, PI } = Math;
@@ -187,7 +187,7 @@ function* grid(low, high, value) {
 // `depth` says at each share of it, folded at the bottom and sewn behind the
 // elbow with a rounded corner. A row of the grid runs from the top of the
 // front panel under the arm to the top of the back panel.
-const corner = .04;
+const corner = .07;
 function pattern({ length, depth }, n, m) {
   const spots = [];
   for (let i = 0; i <= n; i++) for (let j = 0; j <= 2 * m; j++) {
@@ -213,8 +213,9 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed }) {
     if (i < n) link(a, id(i + 1, j), k, k + w, 1);
     if (i < n && j < 2 * m) { link(a, id(i + 1, j + 1), k, k + w + 1, .35); link(id(i, j + 1), id(i + 1, j), k + 1, k + w, .35); }
     // Cloth resists a sharp bend a little.
-    if (j < 2 * m - 1 && (j + 1 !== m)) link(a, id(i, j + 2), k, k + 2, .12);
-    if (i < n - 1) link(a, id(i + 2, j), k, k + 2 * w, .12);
+    // Seams and bound edges resist it more.
+    if (j < 2 * m - 1 && (j + 1 !== m)) link(a, id(i, j + 2), k, k + 2, i % n ? .12 : .6);
+    if (i < n - 1) link(a, id(i + 2, j), k, k + 2 * w, j % (2 * m) ? .12 : .6);
   }
   const push = (solid, k, room, share) => {
     const d = room - solid.at(x[k], x[k + 1], x[k + 2]);
@@ -284,7 +285,7 @@ function* envelope(figure, body, map, side, own) {
   // Measure the cloth: from under the arm it goes round to the top and a hand's width more.
   const around = row => { let sum = 0; for (let j = 0; j < turns; j++) sum += lower.radius(row, j); return PI * sum / turns; };
   const rowAt = x => clamp(round((x - lower.first) / slice), 0, lower.rows - 1), most = (from, to) => { let r = 0; for (let i = rowAt(from); i <= rowAt(to); i++) r = max(r, around(i)); return r; };
-  const size = wrist.distanceTo(elbow) / .25, elbowDepth = most(.01, .5 * end) + .052 * size, handDepth = max(.8 * elbowDepth, most(.6 * end, end) + .034 * size);
+  const size = wrist.distanceTo(elbow) / .25, elbowDepth = most(.01, .5 * end) + .04 * size, handDepth = max(.8 * elbowDepth, most(.6 * end, end) + .03 * size);
   const low = (from, to) => { let y = 0; for (const p of fore) if (p[0] > from && p[0] < to) y = min(y, p[1]); return y; };
   const start = min(lower.first, 0) - .006, length = end - start + .008, depth = t => mix(elbowDepth, handDepth, t);
   let wide = 0;
@@ -338,7 +339,7 @@ function* envelope(figure, body, map, side, own) {
     yield;
     if (rounds > 50) { x = finer(x, nn, mm); nn *= 2; mm *= 2; }
   }
-  return { x, n: nn, m: mm, spots: pattern(cut, nn, mm), cut, world, axes: { a, u, n }, pull, crest, back, guide, above, local, elbow };
+  return { x, n: nn, m: mm, spots: pattern(cut, nn, mm), cut, world, axes: { a, u, n }, pull, crest, back, guide, above, lower, local, elbow };
 }
 
 // ---- Sewing -----------------------------------------------------------------
@@ -423,7 +424,7 @@ function* build(figure, body, side, own) {
   yield;
   const pouch = yield* envelope(figure, body, map, side, own);
   yield;
-  const sewn = sew(pouch, side), { cut, axes, crest, guide, above, local, elbow } = pouch;
+  const sewn = sew(pouch, side), { cut, axes, crest, guide, above, lower, local, elbow } = pouch;
   yield;
   const shapes = { cloth: [...sewn.panels, sewn.ridge], binding: [sewn.binding], strap: [], pad: [], metal: [], tip: [] };
   // Loops of webbing sewn over the two corners hold the rings.
@@ -432,25 +433,32 @@ function* build(figure, body, side, own) {
     const faces = [1, -1].map(f => onPanel(pouch, sewn, along, y, f)), base = faces[0].p.clone().lerp(faces[1].p, .5);
     return { along, y, faces, base, pull: pouch.pull[k].clone() };
   });
-  const rings = holds.map(({ base, pull }) => base.clone().addScaledVector(pull, .024));
-  const starts = rings.map((p, k) => p.clone().addScaledVector(holds[k].pull, .017));
-  const p = point(), room = .0065, arm = q => {
-    const l = local(p.subVectors(q, elbow)), sink = room - above.reach(...l);
-    if (sink <= 0 || sink > .1) return;
-    const e = .003, slope = [0, 1, 2].map(k => { const o = [...l]; o[k] += e; return (above.reach(...o) - room + sink) / e; }), long = hypot(...slope) || 1;
-    q.addScaledVector(axes.a, slope[0] * sink / long / max(1, long)).addScaledVector(axes.u, slope[1] * sink / long / max(1, long)).addScaledVector(axes.n, slope[2] * sink / long / max(1, long));
+  // Lift a point off the clothes of the trunk.
+  const at = [0, 0, 0], ray = point(), lift = (q, room) => {
+    map.locate(q, at);
+    const sink = map.read(at[0], at[1]) + room - at[2];
+    return sink > 0 ? q.addScaledVector(map.ray(at[0], at[1], ray), sink) : q;
   };
+  // And off the arm: the strap runs up behind it.
+  const p = point(), step = .003, arm = (q, room = .0065) => {
+    const l = local(p.subVectors(q, elbow)), near = (x, y, z) => min(above.reach(x, y, z), lower.reach(x, y, z)), here = near(...l), sink = room - here;
+    if (sink <= 0 || sink > .1) return q;
+    const slope = [0, 1, 2].map(k => { const o = [...l]; o[k] += step; return (near(...o) - here) / step; }), by = sink / max(1, slope.reduce((sum, c) => sum + c * c, 0));
+    return q.addScaledVector(axes.a, slope[0] * by).addScaledVector(axes.u, slope[1] * by).addScaledVector(axes.n, slope[2] * by);
+  };
+  const free = (q, room) => { for (let i = 0; i < 3; i++) lift(arm(q, room), room); return q; };
+  const rings = holds.map(({ base, pull }) => free(base.clone().addScaledVector(pull, .024), .009));
+  const starts = rings.map((p, k) => free(p.clone().addScaledVector(holds[k].pull, .017), .008));
   const spot = map.locate(crest), far = (x, y) => abs((x - y + 1.5 * columns) % columns - columns / 2);
   const guides = [0, columns / 2].map((angle, k) => { const [turn] = map.locate(starts[k]); return guide(starts[k], angle, far(turn, angle) / (far(turn, angle) + far(spot[0], angle) + 1e-6)); });
   const open = { ...map, ceiling: () => 9 };
-  const path = trace(map, [starts[0], guides[0], crest, guides[1], starts[1]], { count: 100, guides: [1, 3], fence: arm, pull: 90 });
+  const path = trace(map, [starts[0], guides[0], crest, guides[1], starts[1]], { count: 64, guides: [1, 3], fence: q => arm(q), pull: 420 });
   yield;
   const strap = lay(open, path, { count: 110, start: axes.n, end: holds[1].faces[0].n, ...webbing, lift: .0022 });
-  for (const f of strap) for (const k of [-1, 0, 1]) {
-    const q = f.p.clone().addScaledVector(f.across, k * f.half), was = q.clone();
-    arm(q);
-    f.p.add(q.sub(was));
-  }
+  // What the arm pushes aside goes over into the rest of the strap.
+  let shift = strap.map(f => [-1, 0, 1].map(k => f.p.clone().addScaledVector(f.across, k * f.half)).map(q => arm(q.clone()).sub(q)).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
+  shift = shift.map((_, i) => shift.slice(max(0, i - 2), i + 3).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
+  strap.forEach((f, i) => { const near = shift.slice(max(0, i - 2), i + 3); near.forEach(by => f.p.addScaledVector(by, 1 / near.length)); });
   const long = strap.reduce((sum, f, i) => sum + (i ? f.p.distanceTo(strap[i - 1].p) : 0), 0);
   shapes.strap.push(ribbon(strap, 4));
   // The end comes back through the ring and closes on itself.
@@ -465,23 +473,23 @@ function* build(figure, body, side, own) {
   shapes.pad.push(ribbon(pad, 6));
   yield;
   const place = (geometry, matrix) => geometry.applyMatrix4(matrix);
-  holds.forEach(({ along, y, faces, pull }, k) => {
-    const frame = strap[k ? strap.length - 1 : 0], dir = (k ? frame.along.clone() : frame.along.clone().negate()), across = k ? frame.across.clone().negate() : frame.across, ring = frame.p.clone().addScaledVector(dir, .017);
-    const at = { p: ring, across, along: dir.clone().negate(), out: frame.out };
-    shapes.metal.push(place(ringShape(), seat(at)));
+  holds.forEach(({ along, y, pull }, k) => {
+    const frame = strap[k ? strap.length - 1 : 0], dir = (k ? frame.along.clone() : frame.along.clone().negate()), across = k ? frame.across.clone().negate() : frame.across, ring = free(frame.p.clone().addScaledVector(dir, .017), .008);
+    const frameOf = { p: ring, across, along: dir.clone().negate(), out: frame.out };
+    shapes.metal.push(place(ringShape(), seat(frameOf)));
     const bar = r => new CylinderGeometry(r, r, 29.5, 12).rotateZ(tau / 4);
-    shapes.strap.push(place(bar(2.7).translate(0, 0, 0), seat(at)), place(bar(2.6).translate(0, 19, 0), seat(at)));
-    // The webbing lies on the cloth, against the pull, and closes over the bar.
-    const flow = [pull.dot(axes.a), pull.dot(axes.u)], size = hypot(...flow) || 1;
-    faces.forEach((face, f) => {
-      const sign = f ? -1 : 1, spots = Array.from({ length: 8 }, (_, i) => onPanel(pouch, sewn, clamp(along - flow[0] / size * .036 * (1 - i / 7), 0, cut.length), clamp(y - flow[1] / size * .036 * (1 - i / 7), 0, cut.depth(clamp(along / cut.length, 0, 1))), sign));
-      const from = spots.at(-1), points = spots.map(({ p, n }) => p.clone().addScaledVector(n, sign * 0 + cloth / 2 + .0007)), out = f ? frame.out.clone().negate() : frame.out;
-      const goal = ring.clone().addScaledVector(out, .0012), before = points.at(-1).clone();
-      for (let i = 1; i <= 5; i++) points.push(before.clone().lerp(goal, i / 5));
-      const normals = points.map((_, i) => (i < 8 ? spots[i].n.clone() : from.n.clone().lerp(out, (i - 7) / 5)).normalize());
-      const frames = track(points, q => normals[points.indexOf(q)], webbing.half, .0014);
-      shapes.strap.push(ribbon(frames, 4));
-    });
+    shapes.strap.push(place(bar(2.7).translate(0, 0, 0), seat(frameOf)), place(bar(2.6).translate(0, 19, 0), seat(frameOf)));
+    // The webbing lies on the outside of the cloth, against the pull, and closes
+    // over the bar.
+    const flow = [pull.dot(axes.a), pull.dot(axes.u)], size = hypot(...flow) || 1, [fx, fy] = flow.map(c => c / size), wide = [-1, -.5, 0, .5, 1], tall = .0016;
+    const row = (deep, turn) => wide.map(t => onPanel(pouch, sewn, clamp(along - fx * deep - fy * turn * t * webbing.half, 0, cut.length), clamp(y - fy * deep + fx * turn * t * webbing.half, 0, cut.depth(clamp(along / cut.length, 0, 1))), 1));
+    const turn = row(0, 1).at(-1).p.sub(row(0, 1)[0].p).dot(across) < 0 ? -1 : 1, loop = (list, high, low) => [...list.map(({ p, n }) => p.clone().addScaledVector(n, high)), ...list.toReversed().map(({ p, n }) => p.clone().addScaledVector(n, low))];
+    const rows = [.032, .0318, .027, .022, .017, .012, .007, .002].map((deep, i) => loop(row(deep, turn), i ? cloth / 2 + tall : 0, 0)), last = rows.at(-1), over = .0032;
+    const bar1 = loop(wide.map(t => ({ p: ring.clone().addScaledVector(across, t * webbing.half * .97), n: frame.out })), over, -over);
+    for (let i = 1; i <= 6; i++) rows.push(last.map((q, j) => { const t = i / 6; return free(q.clone().lerp(bar1[j], t * t * (3 - 2 * t)), .0025); }));
+    const g = surface(rows, { uv: (q, i, j) => [(j < 5 ? j : 9 - j) * 7.5, i * 5] });
+    for (let i = 0; i < g.attributes.uv.array.length; i++) g.attributes.uv.array[i] /= 1000;
+    shapes.strap.push(g);
   });
   return shapes;
 }

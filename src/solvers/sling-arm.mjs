@@ -3,6 +3,8 @@
 // higher, and the forearm lies across the front of the clothes with the thumb up.
 import { Vector3 } from 'three';
 import { createBodyEnvelope, thickness } from '../shared/body-envelope.mjs';
+import { handModel, namedAngles } from '../shared/hand-model.mjs';
+import { restingHand } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { createArmReader } from './standing-hands.mjs';
 
@@ -47,12 +49,14 @@ function measure(figure, s, { elbow, knuckle, front }) {
 // Returns the pose with the arm in it, for setPose. `side` is the arm in the
 // sling and `height` how much higher the wrist is than the elbow, in metres.
 // `pose` is what the rest of the body does. The figure is posed on the way.
-export function slingArm(figure, { side = 'left', height = .045 } = {}, pose = {}) {
+export function slingArm(figure, { side = 'left', height = .035 } = {}, pose = {}) {
   if (!['left', 'right', 'l', 'r'].includes(side)) throw new RangeError('Expected side left or right');
   if (!Number.isFinite(height) || height < 0 || height > .1) throw new RangeError('Expected height from 0 to 0.1 metres');
   const s = side[0], sign = s === 'l' ? 1 : -1, { skeleton, bones } = figure, read = createArmReader(skeleton);
   const { ['clavicle_' + s]: _, ['wrist_' + s]: __, ...joints } = pose.joints ?? {};
   const start = { ...pose, joints: { ...joints, ['shoulder_' + s]: { raise: 12, abduct: 14 }, ['elbow_' + s]: { flex: 12 } } };
+  // The fingers hang curled over the edge of the sling.
+  const name = s === 'l' ? 'left' : 'right', model = handModel(skeleton, s), curled = namedAngles(model, restingHand(model).map((x, i) => (['mcp', 'pip', 'dip'].includes(model.angles[i].control) ? 1.25 * x : x)));
   let room = ROOM, best = null, result;
   for (let pass = 0; pass < 4; pass++) {
     figure.setPose(start);
@@ -97,7 +101,7 @@ export function slingArm(figure, { side = 'left', height = .045 } = {}, pose = {
     if (inward.dot(front) > 0) inward.negate();
     solveHandChain(skeleton, s, { position: wrist, fingerDir: dir, palmNormal: inward, elbowPole: elbow, elbowFixed: true }, { spine: false });
     figure.root.updateMatrixWorld(true);
-    result = { ...pose, joints: { ...pose.joints, ...read(s) } };
+    result = { ...pose, joints: { ...pose.joints, ...read(s) }, fingers: { ...pose.fingers, [name]: pose.fingers?.[name] ?? curled } };
     // Clothes and flesh have moved with the arm. Look at what is really there.
     figure.setPose(result);
     figure.root.updateMatrixWorld(true);

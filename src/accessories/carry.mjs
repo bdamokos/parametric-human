@@ -1403,4 +1403,4 @@ export const catalog = [
 ];
 
 // The arm sling hangs from the same kind of strap.
-export { clear, columns, contour, cord, crestOf, frameAt, join, layer, lay, outline, plate, resample, ribbon, seat, surface, trace, track, wearer };
+export { columns, contour, cord, crestOf, frameAt, layer, lay, outline, ribbon, seat, surface, trace, wearer };
