@@ -119,6 +119,8 @@ def verify(path):
     actual = {b.name: b.parent.name if b.parent else None for b in armature.data.bones}
     check(actual == expected and len(actual) == RIG['count'], 'Unexpected skeleton')
     for name, spec in RIG['helpers'].items():
+        if 'fold' in spec:
+            continue  # rests in the skin behind the joint
         helper, limb = (armature.data.bones[b] for b in (name, spec['follows']))
         check((helper.head_local-limb.head_local).length < 1e-5, name+' is off the joint centre')
     names = meta['targets']['identity']+meta['targets']['expression']
