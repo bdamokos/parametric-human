@@ -129,7 +129,7 @@ export function makeup(look = {}) {
         const state = drawn.get(mesh), { material } = mesh, { uniforms } = state, before = state.parts;
         uniforms.skinFace.value?.dispose();
         uniforms.skinFace.value = list.length ? lookTexture(mesh, list, figure.atLeast('skin', 'layered') ? 1024 : 512) : null;
-        uniforms.makeParts.value = list.map(({ window: { u, v, size }, lips }) => new Vector4(u, v, 1 / size, lips ? 1 : 0));
+        uniforms.makeParts.value = list.map(({ window: { u, v, size }, lips, eyes }) => new Vector4(u, v, 1 / size, lips ? 1 : eyes ? .5 : 0));
         uniforms.makeSkin.value.fromArray(face().skin);
         state.parts = list.length;
         if (state.heights && list.length) {
@@ -187,7 +187,7 @@ export function makeup(look = {}) {
         const lashes = part('Human_lash_fibres'), brows = part('Human_brow_fibres');
         if (on.has('mascara') && lashes?.userData.coat) {
           const { color, amount, length } = look.mascara, much = amount * (1 - .35 * look.wear);
-          lashes.userData.coat({ color: linear(color), cover: .94 * much, long: () => 1 + .3 * length * much, thick: (lash, i, t) => 1 + much * (.75 + .85 * Math.sin(Math.PI * min(1, t + .1))) });
+          lashes.userData.coat({ color: linear(color), cover: .94 * much, long: (lash, i) => 1 + .3 * length * much * (.7 + .6 * ((i * .618) % 1)), thick: (lash, i, t) => 1 + much * (.75 + .85 * Math.sin(Math.PI * min(1, t + .1))) });
           undo.push(() => lashes.userData.coat());
         }
         if (on.has('browFill') && brows) {
@@ -202,7 +202,7 @@ export function makeup(look = {}) {
       }
       function draw(look, on) {
         clear();
-        const list = on.size ? painters(look, on) : [];
+        const list = on.size && bodies().length ? painters(look, on) : [];
         for (const mesh of bodies()) if (rich(mesh)) paintRich(mesh, list);
         const plain = bodies().filter(mesh => !rich(mesh));
         if (list.length && plain.length) {

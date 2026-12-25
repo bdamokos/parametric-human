@@ -6,7 +6,7 @@
 // along them. A greasy film closes the cracks to the eye and mirrors the light.
 import { smooth } from '../skin/chart.mjs';
 import { hash, noise, rough } from '../skin/noise.mjs';
-import { finishWith, HEIGHT, lay, polish } from './film.mjs';
+import { COVER, finishWith, HEIGHT, lay, polish } from './film.mjs';
 import { lipDepth } from './guides.mjs';
 import { colourOf, onGround } from './look.mjs';
 
@@ -22,13 +22,28 @@ function crack(x, up, wide, seed, many) {
   for (let i = cell - 1; i <= cell + 1; i++) {
     const a = hash(i, 3, seed), b = hash(i, 7, seed), c = hash(i, 11, seed);
     if (.5 + .5 * c > many) continue;
-    const middle = mix(.15, .85, .5 + .5 * b), long = mix(.12, .42, .5 + .5 * hash(i, 13, seed)), along = (up - middle) / long;
+    const middle = mix(.15, .85, .5 + .5 * b), long = mix(.08, .3, .5 + .5 * hash(i, 13, seed)), along = (up - middle) / long;
     if (abs(along) > 1) continue;
     const d = x - (i + .5 + .32 * a) * wide - .16 * noise(up * 7, i, seed + 5) - .05 * noise(up * 21, i, seed + 6), width = .085 * (1 - along * along) * (.6 + .5 * abs(b)) + .015;
     deep = max(deep, exp(-((d / width) ** 2)) * (1 - along * along));
     near = max(near, exp(-((d / .55) ** 2)) * (1 - along ** 4));
   }
   return [deep, near];
+}
+
+// The fine pleats that every lip has, close together and fanning out towards the border.
+function pleats(x, up, seed) {
+  let deep = 0;
+  for (const [wide, much] of [[1.15, 1], [.62, .7]]) {
+    const across = x * (1 - .2 * up) + .16 * noise(up * 4, x / 2.2, seed + 1), cell = floor(across / wide);
+    for (let i = cell - 1; i <= cell + 1; i++) {
+      const a = hash(i, 17, seed), middle = .5 + .3 * hash(i, 19, seed), long = .42 + .3 * hash(i, 23, seed), along = (up - middle) / long;
+      if (abs(along) > 1 || hash(i, 31, seed) > .55) continue;
+      const d = across - (i + .5 + .36 * a) * wide - .05 * noise(up * 9, i, seed + 2);
+      deep = max(deep, much * (.6 + .4 * hash(i, 29, seed)) * exp(-((d / (.07 + .05 * wide)) ** 2)) * (1 - along * along));
+    }
+  }
+  return deep;
 }
 
 /**
@@ -50,45 +65,57 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
     const upper = v < .582, x = 1000 * p[0], y = 1000 * p[1], up = max(0, min(1, upper ? (p[1] - lips.middle) / (lips.top[0][1] - lips.middle) : (lips.middle - p[1]) / (lips.middle - lips.bottom[0][1])));
     // Dry skin and pigment both end where the lips stay wet.
     const wet = upper ? smooth(.571, .581, v) : smooth(.593, .584, v), bare = 1 - wet, uneven = rough(x / 2.3, y / 2.3, seed);
-    const healed = 1 - .75 * balm;
+    const healed = 1 - .75 * balm, pleat = depth > -1 ? pleats(x, up, seed + (upper ? 60 : 90)) * smooth(-.6, 1.2, depth) : 0;
+    // Colour goes a little further in than dryness, so no bare line shows between closed lips.
+    const reach = max(smooth(.86, .97, abs(p[0]) / lips.wide), upper ? smooth(.585, .579, v) : smooth(.58, .586, v));
+    out[HEIGHT] -= (.045 + .035 * chapped) * pleat * bare;
     if (chapped > 0 && depth > -4) {
       const on = smooth(-.2, 1.2, depth) * bare, side = upper ? 0 : 50, many = .25 + .75 * chapped;
-      const [deep, near] = crack(x + side, up, 2.7, seed + 3, many), [fine, beside] = crack(x + side + .7, up, 1.05, seed + 4, .75 * many);
+      const [deep, near] = crack(x + side, up, 2.3, seed + 3, .75 * many), [fine, beside] = crack(x + side + .7, up, .85, seed + 4, many);
       // Scales are longer across the lip than along it, lie thickest beside the cracks and thin out to nothing on one side.
-      const plates = rough(x / .8, y / 1.7, seed + 8) + .4 * near + .22 * noise(x / .3, y / .5, seed + 9) - .1, loose = smooth(.3 - .2 * chapped, .75 - .15 * chapped, plates), rim = smooth(.02, .3, loose) * smooth(.75, .3, loose) * smooth(-.3, .5, noise(x / 1.4, y / 1.1, seed + 10));
+      // Their free edge stands up on one side.
+      const plate = x => smooth(.32 - .16 * chapped, .7 - .1 * chapped, rough(x / .55, y / 1.6, seed + 8) + .55 * near + .3 * beside + .22 * noise(x / .3, y / .5, seed + 9) + .25 * smooth(.35, .8, up) - .42);
+      const loose = plate(x), rim = max(0, loose - plate(x - .22));
       // The border and the skin just outside it are sore, because licking dries them.
       const border = exp(-(((depth + .2) / 1.5) ** 2)) * (.7 + .6 * uneven);
       lay(out, sore, .42 * chapped * (.35 + .65 * healed) * min(1, max(.5 * near * on, border * bare)));
-      lay(out, scale, on * chapped * healed * min(.6, .3 * loose + .3 * rim) * (1 - .5 * balm));
-      lay(out, raw, on * chapped * (1 - .45 * balm) * min(.9, .8 * deep + .35 * fine));
+      lay(out, scale, on * chapped * healed * min(.75, .24 * loose + .75 * rim) * (1 - .5 * balm));
+      lay(out, raw, on * chapped * (1 - .45 * balm) * min(.9, .75 * deep + .4 * fine + .3 * pleat));
       polish(out, .82, .85 * on * chapped * (.6 + .4 * loose));
-      out[HEIGHT] += on * chapped * healed * (.03 * loose + .035 * rim - .17 * deep - .07 * fine + .03 * beside);
+      out[HEIGHT] += on * chapped * healed * (.025 * loose + .09 * rim - .17 * deep - .07 * fine + .03 * beside);
     }
     // What is worn off first is the middle, where the lips meet and food passes.
     const used = wear * smooth(.1, 1.1, smooth(.4, .42 * 500 * thick, depth) + .55 * uneven + .25 * wear), blur = .22 + 1.5 * smudge, away = smudge * (1.1 + 1.6 * rough(x / 5, y / 5, seed + 20));
-    // Colour gathers in the lines of the lips and lies thinner between them.
-    const lines = 1 + .1 * noise(x / .42, y / 3.5, seed + 30) + .06 * uneven;
+    // Colour gathers in the pleats, where it is darkest and stays longest. The border wavers a little and creeps into them.
+    const edge = depth + .1 * noise(x / 1.3, y / 1.3, seed + 30) + .22 * pleat * smooth(1.5, 0, depth), stays = 1 - .5 * pleat;
+    const deeper = rgb => pleat > .02 && lay(out, rgb.map(c => .35 * c), .42 * pleat * out[COVER]);
     if (tint) {
-      const cover = .8 * tint.coverage * smooth(-.35 - away, 1.9 + away, depth) * bare * (1 - .45 * used) * lines;
+      const cover = .8 * tint.coverage * smooth(-.35 - away, 1.9 + away, depth) * reach * (1 - .45 * used * stays);
       lay(out, painted.lipTint, cover);
+      deeper(painted.lipTint);
       finishWith(out, tint.finish, .75 * cover * (1 - used));
     }
     if (lipstick) {
-      const cover = lipstick.coverage * smooth(-blur, blur, depth + .22 + .5 * away) * bare;
-      lay(out, painted.lipstick, min(.97, .98 * cover * (1 - .93 * used) * min(1, lines)));
-      finishWith(out, lipstick.finish, min(1, 1.15 * cover) * (1 - .9 * used));
+      const cover = lipstick.coverage * smooth(-blur, blur, edge + .25 + .5 * away) * reach;
+      // What is left after hours is a stain in the middle and patches at the rim.
+      const gone = min(.95, used * stays * (.62 + .1 * uneven) + .45 * wear * smooth(-.2, .9, rough(x / 3.6, y / 2.2, seed + 31)));
+      // The soft natural border goes under the powder round a painted one.
+      lay(out, skin, .5 * lipstick.coverage * smooth(-3, -1.2, depth) * smooth(.3, -.5, depth) * (1 - wear) * (1 - smudge));
+      lay(out, painted.lipstick, min(.97, .98 * cover * (1 - gone)));
+      deeper(painted.lipstick);
+      finishWith(out, lipstick.finish, min(1, 1.15 * cover) * (1 - .9 * gone));
       // A coat of lipstick fills the finest relief.
-      out[HEIGHT] *= 1 - .3 * cover * (1 - used);
+      out[HEIGHT] *= 1 - .2 * cover * (1 - gone);
     }
     if (gloss) {
       const on = smooth(-.1, 1, depth) * (1 - .55 * wet) * (1 - .9 * used);
       lay(out, painted.lipGloss, .85 * gloss.coverage * on);
       polish(out, .3, on * (.35 + .6 * gloss.shine), gloss.shine * (.93 + .1 * uneven));
-      out[HEIGHT] *= 1 - .6 * on * gloss.shine;
+      out[HEIGHT] *= 1 - .3 * on * gloss.shine;
     }
     if (balm > 0) {
       const on = balm * smooth(-1, .7, depth) * (1 - .6 * wet);
-      polish(out, .36, .8 * on, .42 * (1 + .35 * uneven));
+      polish(out, .34, .85 * on, .62 * (1 + .3 * uneven));
       out[HEIGHT] *= 1 - .3 * on;
     }
   };

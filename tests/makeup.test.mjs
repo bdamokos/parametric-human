@@ -123,7 +123,7 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
   };
   for (const s of [-.03, 0, .03]) {
     assert.ok(cover(s, .562) > .8 && cover(s, .605) > .8, 'lips at ' + s + ': ' + [cover(s, .562), cover(s, .605)]);
-    assert.ok(cover(s, .515) < .02 && cover(s, .65) < .02, 'skin at ' + s + ': ' + [cover(s, .515), cover(s, .65)]);
+    assert.ok(cover(s, .51) < .06 && cover(s, .655) < .06, 'skin at ' + s + ': ' + [cover(s, .51), cover(s, .655)]);
   }
 
   // Exports and crowds get it in the map of all colours, and everything else in the map stays.

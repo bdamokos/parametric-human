@@ -10,7 +10,7 @@ const { abs, exp, max, min } = Math;
 const bell = (x, centre, width) => exp(-(((x - centre) / width) ** 2));
 
 // The border of the red on the flat map, for one half of a lip from the middle to the corner.
-const CORNER = .0735;
+const CORNER = .0755;
 const upperEdge = d => .582 - .043 * max(0, 1 - (d / CORNER) ** 2) ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012);
 const lowerEdge = d => .582 + .049 * max(0, 1 - (d / CORNER) ** 2) ** .6;
 
@@ -92,7 +92,7 @@ export function lipDepth({ loop, wide, low, high }, x, y) {
 
 // Take the corners of the triangles out of a line and leave its ends where they are.
 function soften(line) {
-  for (let round = 0; round < 8; round++) {
+  for (let round = 0; round < 16; round++) {
     const was = line.map(p => [...p]);
     for (let k = 1; k < line.length - 1; k++) for (let c = 0; c < 3; c++) line[k][c] = .5 * was[k][c] + .25 * (was[k - 1][c] + was[k + 1][c]);
   }

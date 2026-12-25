@@ -21,11 +21,11 @@ void readLook(vec2 at, vec2 gx, vec2 gy) {
     makeColour = vec4(makeColour.rgb * (1.0 - colour.a) + colour.rgb, 1.0 - (1.0 - makeColour.a) * (1.0 - colour.a));
     makeFilm = vec3(makeFilm.x * (1.0 - film.y) + film.x, 1.0 - (1.0 - makeFilm.y) * (1.0 - film.y), 0.0);
     // On the lips the shine is a wet film, elsewhere mica in the powder.
-    if (makeParts[i].w > 0.0) {
+    if (makeParts[i].w > 0.7) {
       makeGloss = film.z;
       makeLip = colour.a;
-      makeRise = vec2(textureGrad(skinFace, vec3(q + qx, float(2 + 2 * i)), qx, qy).w, textureGrad(skinFace, vec3(q + qy, float(2 + 2 * i)), qx, qy).w) - film.w;
     } else makePearl = makePearl * (1.0 - film.y) + film.z;
+    if (makeParts[i].w > 0.0) makeRise += vec2(textureGrad(skinFace, vec3(q + qx, float(2 + 2 * i)), qx, qy).w, textureGrad(skinFace, vec3(q + qy, float(2 + 2 * i)), qx, qy).w) - film.w;
   }
 }
 `;
@@ -62,7 +62,7 @@ const surface = `
 const coat = `
 #ifdef USE_CLEARCOAT
   // A film of gloss evens out what is small and still follows the pleats of the lips.
-  clearcoatNormal = normalize(mix(clearcoatNormal, mix(skinSmooth, normal, 0.5), step(0.004, makeGloss)));
+  clearcoatNormal = normalize(mix(clearcoatNormal, mix(skinSmooth, normal, 0.8), step(0.004, makeGloss)));
 #endif
 `;
 
@@ -75,7 +75,7 @@ const light = `
   } else if (material.clearcoat < 0.002) material.clearcoat = 0.0;
 #endif
 // Flakes of mica mirror the light in the colour of the powder.
-material.specularColor += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.75); material.specularColorBlended += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.75);
+material.specularColor += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.9); material.specularColorBlended += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.9);
 `;
 
 /** Add a look to a skin shader that is ready otherwise. */
