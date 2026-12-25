@@ -5,6 +5,7 @@ import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
+import { nailsOf } from './nails.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
@@ -192,5 +193,6 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
+  const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
+  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

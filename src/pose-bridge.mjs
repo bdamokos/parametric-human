@@ -7,7 +7,7 @@ import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
 import { anglesOf, handModel } from './shared/hand-model.mjs';
-import { restingAngles } from './shared/hand-library.mjs';
+import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
 import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
@@ -79,7 +79,8 @@ function hangingArm(chest, s, sign, offset = {}) {
 function* hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return { turns: [] };
-  const angles = near ? yield* restingSteps(model) : restingAngles(model);
+  // Hands of its own are the same at every level, so their skin is always asked.
+  const angles = near || ownRestingHands(skeleton) ? yield* restingSteps(model) : restingAngles(model);
   model.solve(angles);
   return { model, angles, turns: model.hinges.map(({ bone, local }) => [bone, local.clone()]) };
 }
