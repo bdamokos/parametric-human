@@ -1,54 +1,27 @@
 // How a ring lies in its hole. Rings through the wing of the nose, the septum and
 // the rim of the ear hang by gravity and lie against the skin. A ring round the lip
-// is held by the lip: it turns about its hole until its inside is on the edge.
+// is held by the lip: it turns about its hole until its inside is on the edge, and its
+// end goes back into the lip behind it.
 // Rings are in millimetres of the frame of their piece.
-import { Triangle, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { figureContact, hangs } from './hang.mjs';
+import { freePart, lipPath } from './ring-path.mjs';
 
 const { acos, atan2, cos, hypot, PI, sin } = Math;
-const around = ({ centre, way, across, radius }, angle, target) => {
-  // From the far end of the ring, away from the hole.
-  target.crossVectors(across, way).multiplyScalar(radius * sin(angle));
-  return target.addScaledVector(way, radius * cos(angle)).add(centre);
-};
-// Places of the wire that the flesh round the hole doesn't hold.
-function wire(ring, thick, near) {
-  return Array.from({ length: 28 }, (_, i) => ({ at: around(ring, i * PI / 14, new Vector3()), radius: thick / 2 })).filter(({ at }) => at.distanceTo(ring.pivot) > near);
-}
-const nearOf = ({ pivot, radius, centre }) => Math.sqrt(Math.max(0, radius ** 2 - pivot.distanceToSquared(centre))) + 1;
-
-// How far a point lies outside the skin of these faces, below 0 when it is inside.
-const triangle = new Triangle(), close = new Vector3();
-function outside(faces, p) {
-  let least = Infinity, side = 0;
-  for (const { corners, normal, centre, reach } of faces) {
-    if (centre.distanceTo(p) - reach > least) continue;
-    triangle.set(...corners).closestPointToPoint(p, close);
-    const d = close.distanceTo(p), s = -close.sub(p).dot(normal);
-    // At an edge the face that is seen more squarely tells the side.
-    if (d > least + 1e-7 || (d > least - 1e-7 && Math.abs(s) <= Math.abs(side))) continue;
-    least = Math.min(least, d);
-    side = s;
-  }
-  return Math.sign(side) * least;
-}
 
 /**
  * The smallest ring of `sizes` that clears the resting skin by `room` millimetres, or the
- * one that comes closest to it. `make(diameter)` gives the ring in millimetres of `frame`.
+ * one that comes closest to it. `make(diameter)` gives the ring and `field` the skin,
+ * from skinField.
  */
-export function snug({ faces, frame, make, thick, sizes, room = .3 }) {
+export function snug({ field, make, thick, sizes, room = .3 }) {
   let best;
   if (sizes.length < 2) return make(sizes[0]);
-  const p = new Vector3(), balls = faces.map(({ corners, normal }) => {
-    const centre = corners[0].clone().add(corners[1]).add(corners[2]).divideScalar(3);
-    return { corners, normal, centre, reach: Math.max(...corners.map(corner => corner.distanceTo(centre))) + 1e-6 };
-  });
   for (const size of sizes) {
     const ring = make(size);
     let least = Infinity;
-    for (const { at, radius } of [...wire(ring, thick, nearOf(ring)), ...ring.balls]) {
-      least = Math.min(least, 1000 * outside(balls, p.copy(at).multiplyScalar(.001).applyMatrix4(frame)) - radius);
+    for (const { at, radius } of [...ring.balls, ...Array.from(freePart(ring, thick), at => ({ at, radius: thick / 2 }))]) {
+      least = Math.min(least, field(at).d - radius);
       if (least < (best?.least ?? -Infinity)) break;
     }
     if (!best || least > best.least + .02) best = { ring, least };
@@ -57,13 +30,16 @@ export function snug({ faces, frame, make, thick, sizes, room = .3 }) {
   return best.ring;
 }
 
-/** Let a ring swing about its hole. `frame` is where the piece lies on the unposed skin and `bind` leads from there to its `joint`. `along` and `across` are limits in degrees, in its plane and out of it. */
-export function hangRing(figure, { joint, bind, frame, anchor, surface, meshes, ring, thick, balls = [], along, across }) {
+/** Let a ring swing about its hole. `frame` is where the piece lies on the unposed skin and `bind` leads from there to its `joint`. `line` and `holes` come from ringPath. `along` and `across` are limits in degrees, in its plane and out of it. */
+export function hangRing(figure, { joint, bind, frame, anchor, surface, meshes, ring, line, holes, thick, balls = [], along, across }) {
   // It turns where it can be seen to go in.
-  const { centre, radius } = ring, pivot = ring.hole ?? ring.pivot, length = pivot.distanceTo(centre), m = p => p.clone().multiplyScalar(.001);
-  const points = [...wire(ring, thick, nearOf(ring)), ...balls].map(({ at, radius }) => ({ at: m(at), radius: .001 * radius }));
+  const { centre, radius, pivot } = ring, length = pivot.distanceTo(centre), m = p => p.clone().multiplyScalar(.001);
+  // Places of the wire that the flesh round the holes doesn't hold.
+  const [from, to = line.length] = holes.map(({ at }) => line.reduce((best, p, i) => p.distanceTo(at) < line[best].distanceTo(at) ? i : best, 0));
+  const free = line.filter((p, i) => i % 2 && i > from && i < to && holes.every(({ at }) => at.distanceTo(p) > 1 + thick / 2) && p.distanceTo(centre) > .8 * radius);
+  const points = [...free.map(at => ({ at, radius: thick / 2 })), ...balls].map(({ at, radius }) => ({ at: m(at), radius: .001 * radius }));
   return hangs(figure, {
-    anchor, meshes, pivot: m(pivot), down: ring.way, axis: ring.across, shape: 'ring', length: .001 * length, radius: .001 * radius, points,
+    anchor, meshes, pivot: m(pivot), down: centre.clone().sub(pivot).normalize(), axis: ring.across, shape: 'ring', length: .001 * length, radius: .001 * radius, points,
     limits: { along: along * PI / 180, across: across * PI / 180 }, damping: .25,
     contacts: [figureContact(figure, { frame: joint, bind, at: new Vector3().setFromMatrixPosition(frame).applyMatrix4(bind).toArray(), reach: .001 * (length + 2 * radius + 5), on: [surface] })],
   });
@@ -111,10 +87,10 @@ export function sectionOf(surface, frame, long = .016) {
 
 /**
  * Keeps a ring of the plane x = 0 on the edge of the lip. Its hole is at the origin
- * and the ring was built with its centre along z. `up` is the way to the edge.
+ * and its centre is along z without a turn. `up` is the way to the edge.
  */
 export function createHug({ mesh, line, anchor, up, thick }) {
-  const a = new Vector3(), b = new Vector3(), into = anchor.matrixWorld.clone(), n = line.length, y = new Float64Array(n), z = new Float64Array(n);
+  const a = new Vector3(), b = new Vector3(), into = anchor.matrixWorld.clone(), n = line.length, y = new Float64Array(n), z = new Float64Array(n), seen = new Float64Array(2 * n).fill(NaN);
   // Where the lip is now, in the frame of the piece. Returns the index of its edge.
   function read() {
     into.copy(anchor.matrixWorld).invert().multiply(mesh.matrixWorld);
@@ -154,14 +130,16 @@ export function createHug({ mesh, line, anchor, up, thick }) {
       });
       return edge;
     },
-    follow(radius, meshes) {
-      const { turn, room } = solve(radius, read());
-      for (const object of meshes) {
-        object.quaternion.set(-sin(turn / 2), 0, 0, cos(turn / 2));
-        object.updateMatrix();
-        object.updateMatrixWorld(true);
-      }
-      return room;
+    /**
+     * The line of the ring on the lip as it is now, or null when nothing has moved, and the
+     * room that it has.
+     */
+    follow(radius, resting = false) {
+      const edge = resting ? this.still() : read();
+      if (line.every((_, k) => Math.abs(y[k] - seen[2 * k]) + Math.abs(z[k] - seen[2 * k + 1]) < .002)) return null;
+      line.forEach((_, k) => { [seen[2 * k], seen[2 * k + 1]] = [y[k], z[k]]; });
+      const { turn, room } = solve(radius, edge);
+      return { room, turn, points: lipPath({ y, z }, edge, radius, turn, thick) };
     },
   };
 }

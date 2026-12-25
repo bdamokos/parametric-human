@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Ray, Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, pierces } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { adultsOnly } from '../src/accessories/pierces.mjs';
@@ -167,7 +167,8 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
 for (const file of grown) test(file + ' takes a second brow piercing after it was made, and lets go of it', async () => {
   const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', accessories: ['eyebrow_barbell'] }), meshes = human.lod[0].length, at = new Vector3();
   const [a, b] = human.plugins.get('accessories/eyebrow_barbell@eyebrow_l').holes.map(({ point }) => new Vector3(...point));
-  const site = { position: a.clone().lerp(b, .5).add(new Vector3(.006, 0, -.002)), normal: [0, 0, 1], tangent: a.clone().sub(b).normalize(), biteMm: 1000 * a.distanceTo(b), bone: 'head' };
+  // A short bar, clear of the skin over the eye, which the lid itself moves.
+  const site = { position: a.clone().lerp(b, .5).add(new Vector3(.006, .0015, -.002)), normal: [0, 0, 1], tangent: a.clone().sub(b).normalize(), biteMm: 600 * a.distanceTo(b), bone: 'head' };
   // In a pose and with an expression, the holes are those of the resting face.
   human.setPose({ joints: { head: { pitch: 20 } }, morphs: { expr_brow_raise: 1 } });
   const late = pierces(human, { site, hardware: { ...bar, ball: 2.5 } }), moved = late.object.getWorldPosition(new Vector3());
@@ -194,16 +195,15 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
       human.root.updateMatrixWorld(true);
       const points = Array.from({ length: skin.geometry.attributes.position.count }, (_, i) => skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld));
       for (const [id, hook] of human.plugins) if (hook.rings?.length) {
-        const mesh = hook.anchor.object.children[0], [{ pivot, centre, across, radius }] = hook.rings, middle = mesh.localToWorld(new Vector3(...pivot).multiplyScalar(.001)), faces = [];
+        const mesh = hook.anchor.object.children[0], [{ pivot, path, radius, wire: gauge }] = hook.rings, middle = mesh.localToWorld(new Vector3(...pivot).multiplyScalar(.001)), faces = [];
         for (let k = 0; k < index.length; k += 3) {
           const corners = [0, 1, 2].map(i => points[index[k + i]]);
           if (corners[0].distanceTo(middle) > .025) continue;
           const triangle = new Triangle(...corners);
           if (triangle.getArea() > 1e-13) faces.push({ triangle, normal: triangle.getNormal(new Vector3()) });
         }
-        // The middle of the wire, 72 places round the ring from the hole.
-        const arm = new Vector3(...pivot).sub(new Vector3(...centre)).setLength(radius), axis = new Vector3(...across), wire = Array.from({ length: 72 }, (_, j) => {
-          const p = mesh.localToWorld(arm.clone().applyAxisAngle(axis, j * Math.PI / 36).add(new Vector3(...centre)).multiplyScalar(.001));
+        // The middle of the wire, from inside the flesh round to inside it again.
+        const line = path.map(p => mesh.localToWorld(new Vector3(...p).multiplyScalar(.001))), wire = line.map(p => {
           let least = Infinity, side = 0;
           for (const { triangle, normal } of faces) {
             triangle.closestPointToPoint(p, closest);
@@ -211,21 +211,26 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
             if (d < least - 1e-7) [least, side] = [d, s];
             else if (d < least + 1e-7 && Math.abs(s) > Math.abs(side)) side = s;
           }
+          if (id.includes('lip')) {
+            // Closed lips overlap a little, so the nearest face may be one of the other lip. A
+            // ray to the front leaves the flesh once more than it enters it, if it starts inside.
+            const ray = new Ray(p, new Vector3(0, 0, 1).transformDirection(mesh.matrixWorld)), left = faces.reduce((sum, { triangle: { a, b, c }, normal }) => sum + (ray.intersectTriangle(a, b, c, false, closest) ? Math.sign(normal.dot(ray.direction)) : 0), 0);
+            side = left > 0 ? -1 : 1;
+          }
           return Math.sign(side) * least * 1000;
         });
-        const parts = [], from = wire.findIndex(d => d > 0);
-        for (let i = 0, inside = false; i < 72; i++) {
-          const d = wire[(from + i) % 72];
-          if (d < 0 && !inside) parts.push([0, 0]);
-          if (d < 0) parts.at(-1)[0] = Math.min(parts.at(-1)[0], d), parts.at(-1)[1]++;
-          inside = d < 0;
-        }
-        parts.sort(([a], [b]) => a - b);
-        const label = [id.slice(12), JSON.stringify(person.face ?? {}), Object.keys(morphs)[0] ?? 'rest', (2 * radius) + ' mm'].join(' ');
-        t.diagnostic(label + ': ' + parts.map(([d, n]) => d.toFixed(2) + ' over ' + 5 * n + ' degrees').join(', '));
+        const out = wire.findIndex(d => d > 0), back = wire.findLastIndex(d => d > 0), label = [id.slice(12), JSON.stringify(person.face ?? {}), Object.keys(morphs)[0] ?? 'rest', (2 * radius) + ' mm'].join(' ');
+        const deepest = Math.min(...wire.slice(out, back + 1)), way = [0];
+        for (let i = 1; i < line.length; i++) way.push(way[i - 1] + 1000 * line[i].distanceTo(line[i - 1]));
+        // From a gauge beyond the hole the wire is off the skin, up to where it goes back.
+        const free = wire.filter((d, i) => way[i] > way[out] + 1.3 * gauge && way[i] < way[back] - 1.6 * gauge - (id.includes('lip') ? 1.5 : 0));
+        t.diagnostic(label + ': ends ' + wire[0].toFixed(2) + ' ' + wire.at(-1).toFixed(2) + ', deepest between ' + deepest.toFixed(2) + ', free from ' + Math.min(...free).toFixed(2));
+        // Neither end shows.
+        if (!(wire[0] < -.3 && wire.at(-1) < -.3)) failed.push(label + ' ends ' + wire[0].toFixed(2) + ' ' + wire.at(-1).toFixed(2));
         // Between closed lips the wire presses into the upper one, out of sight.
         const most = id.includes('lip_ring') && !(morphs.jaw_open || morphs.expr_smile_duchenne) ? 1.1 : .5;
-        if (parts[1]?.[0] < -most) failed.push(label + ' ' + parts[1][0].toFixed(2));
+        if (deepest < -most) failed.push(label + ' ' + deepest.toFixed(2));
+        if (most === .5 && Math.min(...free) < gauge / 2 - .05) failed.push(label + ' touches ' + Math.min(...free).toFixed(2));
       }
     }
     human.dispose();

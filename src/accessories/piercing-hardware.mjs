@@ -1,15 +1,18 @@
 // The metal and stones of piercings: rings, bars and studs. Everything is in
 // millimetres of the frame of the piece.
-import { CylinderGeometry, Matrix4, TorusGeometry } from 'three';
+import { BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute } from 'three';
+import { smooth } from '../skin/chart.mjs';
 import { ball, brilliant, place, turned } from './ears.mjs';
 import { point, tau, tube } from './kit.mjs';
+import { onRing, wireAlong, wireShape } from './ring-path.mjs';
 
-/** Metals by name: [colour, roughness]. A hex colour is polished. */
-export const METALS = Object.freeze({ gold: ['#e0b478', .2], silver: ['#d3d6da', .17], titanium: ['#a9adb2', .3], black: ['#23252a', .32] });
+/** Metals by name: [colour, roughness]. Body jewellery has a mirror polish, and so has a hex colour. */
+export const METALS = Object.freeze({ gold: ['#e0b478', .08], silver: ['#dcdfe3', .06], titanium: ['#b9bcc1', .08], black: ['#23252a', .12] });
 const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const out = point(0, 0, 1), up = point(0, 1, 0);
-// How deep a foot sits, so that no gap shows on a rounded place.
-const SUNK = .15;
+// How deep a foot sits, so that no gap shows on a rounded place, and how much of the
+// radius of a ball goes into soft skin.
+const SUNK = .15, PRESSED = .12;
 const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 // How far the ends of a horseshoe stand from the bottom of its circle, in radians.
 const GAP = .55;
@@ -35,19 +38,51 @@ export function readHardware(given) {
   if (usual.ball) for (const value of [top, low]) within('ball', value, 1, 10);
   if (gem && !hex(gem)) throw new RangeError('Expected the gem as #rrggbb, or false for plain metal');
   if (!Object.hasOwn(METALS, metal) && !hex(metal)) throw new RangeError('Expected a metal from ' + Object.keys(METALS).join(', ') + ' or #rrggbb');
-  const [color, roughness] = Object.hasOwn(METALS, metal) ? METALS[metal] : [metal, .2];
+  const [color, roughness] = Object.hasOwn(METALS, metal) ? METALS[metal] : [metal, .08];
   return { kind, gauge, diameter, length, flat, gem, color, roughness, ring: !!usual.ring, balls: [top, low] };
 }
 
-// A stone in a low bezel with four claws, or a ball on its collar, with its foot at
-// `at`, facing `front`.
-function head({ metal, stones, feet }, at, front, d, gem) {
+// Darkens a shape towards its foot at `at`, where skin takes the light from it.
+function shaded(shape, at, front, high) {
+  const { position } = shape.attributes, color = new Float32Array(3 * position.count), p = point(0, 0, 0);
+  for (let i = 0; i < position.count; i++) color.fill(.25 + .75 * smooth(-.1, high, p.fromBufferAttribute(position, i).sub(at).dot(front)), 3 * i, 3 * i + 3);
+  shape.setAttribute('color', new Float32BufferAttribute(color, 3));
+  return shape;
+}
+
+// A clear stone. Its cut throws the light back in small flat pieces, each from another
+// direction, so each has its own lean and depth here: mostly bright, with dark ones between
+// them in the pattern of a round brilliant. They change as the view turns. The girdle has
+// radius 1 at height 0.
+function clearStone() {
+  const n = 16, rows = [[0, .34], [.34, .34], [.6, .34], [.82, .2], [1, .02], [1, -.05], [.1, -.6]], positions = [], normals = [], colors = [];
+  // For each row, its even and its odd facets: how far they lean out, and how bright they are.
+  const cut = [[[.1, 1], [.34, .1]], [[-.45, .04], [.2, 1]], [[.5, 1], [-.3, .3]], [[.3, .08], [.75, 1]], [[1.2, .6], [1.2, .4]], [[1.6, .2], [1.6, .1]]];
+  const on = ([r, h], k) => point(r * Math.cos(tau * k / n), r * Math.sin(tau * k / n), h);
+  for (let row = 0; row + 1 < rows.length; row++) for (let k = 0; k < n; k++) {
+    const [a, b, c, d] = [on(rows[row], k), on(rows[row], k + 1), on(rows[row + 1], k), on(rows[row + 1], k + 1)], [lean, tone] = cut[row][k % 2], angle = tau * (k + .5) / n;
+    for (const p of [...row ? [a, c, b] : [], b, c, d]) {
+      positions.push(p.x, p.y, p.z);
+      normals.push(Math.cos(angle) * Math.sin(lean), Math.sin(angle) * Math.sin(lean), Math.cos(lean));
+      colors.push(tone, tone, tone);
+    }
+  }
+  const shape = new BufferGeometry().setIndex(range(positions.length / 3, i => i));
+  for (const [name, values] of Object.entries({ position: positions, normal: normals, color: colors })) shape.setAttribute(name, new Float32BufferAttribute(values, 3));
+  return shape;
+}
+/** Whether a stone has no colour of its own. */
+export const isClear = gem => {
+  const { s, l } = new Color(gem).getHSL({});
+  return l > .8 || (l > .6 && s < .15);
+};
+
+// A stone in a low bezel with four claws, or a ball, with its foot at `at`,
+// facing `front`. A ball goes into the skin by `pressed` of its radius.
+function head({ metal, stones, feet }, at, front, d, gem, pressed = PRESSED) {
   feet.push(d / 2);
   const r = d / 2, foot = at.clone().addScaledVector(front, -SUNK), above = Math.abs(front.y) > .9 ? out : up;
-  if (!gem) {
-    const neck = place(turned([[0, 0], [r * .62, 0], [r * .66, .06], [r * .66, .3], [r * .5, .42], [0, .42]], 32), foot, front, above);
-    return void metal.push(neck, ball(at.clone().addScaledVector(front, r + .12), r, 36));
-  }
+  if (!gem) return void metal.push(shaded(ball(at.clone().addScaledVector(front, r * (1 - pressed)), r, 48), at, front, .3 * r));
   const inner = r * .84, girdle = inner * .62 + .12, across = front.clone().cross(above).normalize(), other = front.clone().cross(across), claw = (angle, out, high) => foot.clone().addScaledVector(across, out * Math.cos(angle)).addScaledVector(other, out * Math.sin(angle)).addScaledVector(front, high);
   // The claws bend in over the edge of the stone.
   for (let k = 0; k < 4; k++) {
@@ -55,32 +90,35 @@ function head({ metal, stones, feet }, at, front, d, gem) {
     metal.push(tube([claw(a, r * .98, girdle - .3 * r), claw(a, r * 1.02, girdle + .02), claw(a, r * .95, girdle + inner * .14), tip], r * .1), ball(tip, r * .115, 12));
   }
   metal.push(place(turned([[0, 0], [r * .78, 0], [r * .92, .06], [r, girdle - .1], [r, girdle + .06], [r * .95, girdle + .12], [r * .87, girdle + .1], [r * .84, girdle - .06], [r * .5, .1], [0, .1]], 40), foot, front, above));
-  stones.push(place(brilliant().scale(inner, inner, inner), foot.clone().addScaledVector(front, girdle), front, above));
+  stones.push(place((isClear(gem) ? clearStone() : brilliant()).scale(inner, inner, inner), foot.clone().addScaledVector(front, girdle), front, above));
 }
 
-/** The circle of a ring through two holes, with its centre on the side of `towards`. */
-export function circle(first, second, towards, radius) {
-  const chord = second.clone().sub(first), half = Math.min(chord.length() / 2, radius * .97), pivot = first.clone().addScaledVector(chord.normalize(), half);
-  const way = towards.clone().addScaledVector(chord, -towards.dot(chord)).normalize();
-  return { pivot, centre: pivot.clone().addScaledVector(way, Math.sqrt(radius * radius - half * half)), across: chord.clone().cross(way).normalize(), way, radius };
-}
 /** Where the balls of an open ring are. */
-export const ringBalls = ({ kind, balls }, loop) => kind !== 'horseshoe' ? [] : [GAP, -GAP].map(angle => ({ at: onCircle(loop, angle), radius: balls[0] / 2 }));
-const onCircle = ({ centre, across, way, radius }, angle) => across.clone().cross(way).multiplyScalar(radius * Math.sin(angle)).addScaledVector(way, radius * Math.cos(angle)).add(centre);
+export const ringBalls = ({ kind, balls }, loop) => kind !== 'horseshoe' ? [] : [GAP, -GAP].map(angle => ({ at: onRing(loop, angle), radius: balls[0] / 2 }));
 
 /**
  * The shapes of a piece as { metal, stones, feet }: `feet` are the radii of what lies on
  * each hole. `first` and `second` are the holes as { at, normal }, `towards` is the side
- * that a bend or a ring goes to. A ring brings its `loop`. In a navel the lower end
- * rests in the `hollow` { at, normal, under } and the bar goes there by way of `under`.
+ * that a bend or a ring goes to. A ring brings its `loop` and the
+ * `path` of its wire, and gives back that `wire`. In a navel the lower end in the `hollow`
+ * { at, normal, under } and the bar goes there by way of `under`.
  */
-export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, { first, second, towards, loop, hollow }) {
+export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, { first, second, towards, loop, path, hollow }) {
   const parts = { metal: [], stones: [], feet: [] }, { metal } = parts;
   if (loop) {
-    if (kind === 'horseshoe') metal.push(tube(range(33, i => onCircle(loop, GAP + (tau - 2 * GAP) * i / 32)), gauge / 2), ...ringBalls({ kind, balls: [top] }, loop).map(({ at, radius }) => ball(at, radius, 36)));
-    else metal.push(new TorusGeometry(loop.radius, gauge / 2, 14, 72).applyMatrix4(new Matrix4().makeBasis(loop.across.clone().cross(loop.way), loop.way, loop.across).setPosition(loop.centre)));
-    // The joint of a clicker shows as a narrow sleeve on the wire beside its lowest point.
-    if (kind === 'clicker') metal.push(place(new CylinderGeometry(gauge * .57, gauge * .57, gauge * .45, 24), onCircle(loop, .9), loop.across, onCircle(loop, 1).sub(onCircle(loop, .8)).normalize()));
+    const { points, holes, count } = path;
+    if (kind === 'horseshoe') {
+      // Two arms, each from its ball into the flesh.
+      const free = points.filter(p => p.clone().sub(loop.centre).normalize().dot(loop.way) < Math.cos(GAP) - 1e-6), cut = free.findIndex((p, i) => i && p.distanceTo(free[i - 1]) > 1.2);
+      const ends = ringBalls({ kind, balls: [top] }, loop), arms = cut < 0 ? [free] : [[...free.slice(0, cut), ends[0].at], [ends[1].at, ...free.slice(cut)]];
+      for (const arm of arms) metal.push(wireShape(wireAlong(arm, gauge, holes.filter(({ at }) => arm.some(p => p.distanceTo(at) < 1)))));
+      metal.push(...ends.map(({ at, radius }) => ball(at, radius, 48)));
+    } else {
+      parts.wire = wireAlong(points, gauge, holes, count);
+      metal.push(wireShape(parts.wire));
+    }
+    // The joint of a clicker shows as a narrow sleeve on the wire beside its lowest point. On a lip it is out of sight.
+    if (kind === 'clicker' && !count) metal.push(place(new CylinderGeometry(gauge * .57, gauge * .57, gauge * .45, 24), onRing(loop, .9), loop.across, onRing(loop, 1).sub(onRing(loop, .8)).normalize()));
     return parts;
   }
   const from = first.at, normal = first.normal;
@@ -88,7 +126,7 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, 
     if (flat && !gem) {
       const r = top / 2;
       parts.feet.push(r);
-      metal.push(place(turned([[0, -SUNK], [r * .96, -SUNK], [r, 0], [r, .35], [r * .94, .5], [r * .8, .58], [0, .64]], 48), from, normal, Math.abs(normal.y) > .9 ? out : up));
+      metal.push(place(turned([[0, -SUNK], [r * .96, -SUNK], [r, 0], [r, .3], [r * .97, .4], [r * .9, .47], [r * .84, .47], [r * .8, .42], [r * .72, .5], [r * .55, .6], [r * .35, .68], [r * .15, .72], [0, .73]], 64), from, normal, Math.abs(normal.y) > .9 ? out : up));
     } else head(parts, from, normal, top, gem);
     const start = from.clone().addScaledVector(normal, .2), end = from.clone().addScaledVector(normal, -(length ?? 2));
     metal.push(tube([start, start.clone().lerp(end, .5), end], gauge / 2));
@@ -98,7 +136,8 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, 
     // Down behind the upper rim and out again under it.
     const rear = hollow.at.clone().addScaledVector(hollow.normal, .3);
     metal.push(tube([from.clone().addScaledVector(normal, .3), from.clone().addScaledVector(normal, -2.2), hollow.under, rear.clone().addScaledVector(hollow.normal, -1.6), rear], gauge / 2));
-    head(parts, from, normal, top, false);
+    // The soft skin over the rim takes in more of the ball.
+    head(parts, from, normal, top, false, .35);
     head(parts, hollow.at, hollow.normal, low, gem);
     return parts;
   }

@@ -57,7 +57,7 @@ export function createSites(figure, surface) {
         const drop = front(y) - front(y - mm);
         if (drop > step) [rim, step] = [y, drop];
       }
-      if (ring) return hole('the nostril', faces, V(10 * side * mm, rim + RIM * mm, tip.z - BACK * mm), out, V(0, -1, 0), 2.5);
+      if (ring) return { ...hole('the nostril', faces, V(10 * side * mm, rim + RIM * mm, tip.z - BACK * mm), out, V(0, -1, 0), 2.5), dark: true };
       // A stud sits in the crease over the wing, at the rear third of it. The wing
       // ends behind where the skin turns from it to the cheek.
       const wide = (y, z) => (cast(faces, V(40 * side * mm, y, z), V(-side, 0, 0))[0]?.point.x ?? 0) * side;
@@ -74,12 +74,20 @@ export function createSites(figure, surface) {
       return hole('the nostril', faces, V(10 * side * mm, rim + (crease - .5) * mm, z), out, V(0, -1, 0));
     },
     septum() {
-      const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm);
-      const [under] = cast(faces, V(1e-5, base.y - 1.5 * mm, z), V(0, 1, 0), .02);
-      if (!under) fail('the septum');
-      // Both walls lie deep in the nose. The skin below them carries the ring.
-      const position = under.point.clone().add(V(0, 3 * mm, 0)), walls = [1, -1].map(side => cast(faces, position, V(side, 0, 0), .003)[0]?.distance ?? .002);
-      return { position: position.setX(position.x + (walls[0] - walls[1]) / 2), normal: V(0, -1, 0), tangent: V(1, 0, 0), biteMm: Math.max(1, 1000 * (walls[0] + walls[1])), edge: true };
+      const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm), under = x => cast(faces, V(x, base.y - 1.5 * mm, z), V(0, 1, 0), .02)[0]?.point;
+      const middle = under(1e-5);
+      if (!middle) fail('the septum');
+      // The nostrils are shallow, so the flesh between them hides the holes. The arms of a
+      // ring go up where each of them begins, some way above the skin between them.
+      const [right, left] = [-1, 1].map(side => {
+        for (let x = 4; x < 9; x += .25) {
+          const p = under(side * x * mm);
+          if (p && p.y - middle.y > 2.6 * mm) return p;
+        }
+        return V(side * 5 * mm, middle.y + 2 * mm, z);
+      });
+      const wide = (left.x - right.x) / 2;
+      return { position: V((left.x + right.x) / 2, (left.y + right.y) / 2, z), normal: V(0, -1, 0), tangent: V(1, 0, 0), biteMm: Math.min(20, 2000 * wide), edge: true, dark: true };
     },
     eyebrow(side) {
       const brow = figure.lod[0].find(object => object.name === 'LOD0_brows');
@@ -140,9 +148,10 @@ export function createSites(figure, surface) {
       if (depth(floor) > 3 * mm) {
         const over = line.findIndex((p, i) => i > from && depth(p) < 1.4 * mm), below = line.findLastIndex((p, i) => i < from && depth(p) < 1.4 * mm);
         const rim = line[over < 0 ? from : over], low = line[Math.max(0, below)], hit = front(rim.y + 4.2 * mm);
-        const y = Math.max(low.y + 2.2 * mm, rim.y - 3.6 * mm), wall = front(Math.min(y, floor.y + .4 * (rim.y - floor.y)));
-        // The gem lies between the rims, half sunk in.
-        const position = V(0, y, Math.max(rim.z + (low.z - rim.z) * (rim.y - y) / Math.max(rim.y - low.y, mm) - 2.4 * mm, front(y).point.z + .3 * mm));
+        const y = Math.max(low.y + 2.2 * mm, rim.y - 2.4 * mm), wall = front(Math.min(y, floor.y + .4 * (rim.y - floor.y)));
+        // The gem lies free before the hollow, against the lower part of the upper rim.
+        const brim = Math.max(...[-2.6, -1.3, 0, 1.3, 2.6].flatMap(x => [-1.5, 0, 1.5].map(h => cast(faces, V(x * mm, y + h * mm, deep.z + .08), V(0, 0, -1))[0]?.point.z ?? -1)));
+        const position = V(0, y, brim - .3 * mm);
         return { ...pair(hit.point, wall.point, ahead), hollow: { position, normal: V(0, -.12, 1).normalize(), under: V(0, rim.y - .6 * mm, rim.z - 4 * mm) } };
       }
       const [upper, lower] = [9, 0].map(up => {
@@ -191,7 +200,13 @@ export function createSites(figure, surface) {
     helix(side, { ring }, middle) {
       const e = ear(side, middle), y = .78 * e.top, rim = e.measured.edge(y);
       const tangent = e.measured.edge(y + 2.5).sub(e.measured.edge(y - 2.5)).normalize();
-      return onEar('the helix', e, side, y, rim.z + (ring ? 2.6 : 4), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
+      const site = onEar('the helix', e, side, y, rim.z + (ring ? 2.6 : 4), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
+      if (!ring) return site;
+      // A loose ring sinks down along the rim and turns a little, so that it shows its round.
+      const out = site.tangent, way = along(site.normal, V(0, -1, 0), .8).normalize();
+      way.addScaledVector(out, -way.dot(out)).normalize();
+      const up = way.clone().cross(out);
+      return { ...site, way, lead: along(out, up.multiplyScalar(Math.sign(up.y) || 1), .6).normalize() };
     },
     tragus(side, options, middle) {
       const e = ear(side, middle), [x, y, z] = bowl(e);

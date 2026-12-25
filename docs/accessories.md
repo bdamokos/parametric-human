@@ -164,21 +164,21 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 
 | ID | Piece | Socket |
 | --- | --- | --- |
-| `helix_stud`, `helix_ring` | 3 mm gem, or snug ring round the rim, from 6.5 mm | `helix_l`, `helix_r` |
+| `helix_stud`, `helix_ring` | 3 mm gem, or ring round the rim, from 7 mm | `helix_l`, `helix_r` |
 | `tragus_stud` | 2.5 mm ball | `tragus_l`, `tragus_r` |
 | `conch_stud` | 4 mm disc in the bowl of the ear | `conch_l`, `conch_r` |
 | `lobe_stud` | 3 mm gem in the first, second (default) or third `hole` up the lobe | `ear_l`, `ear_r` |
 | `nostril_stud`, `nostril_ring` | 2 mm gem in the crease over the wing, or snug ring through the wing, from 6 mm | `nostril_l`, `nostril_r` |
-| `septum_ring`, `septum_horseshoe` | 8 mm clicker, or open horseshoe with two balls | `septum` |
+| `septum_ring`, `septum_horseshoe` | Clicker, or open horseshoe with two balls, 9 to 14 mm | `septum` |
 | `eyebrow_barbell` | Curved bar with 3 mm balls | `eyebrow_l`, `eyebrow_r` |
 | `lip_stud`, `lip_ring` | 3 mm ball below the lower lip, or snug ring round it, 8 to 10 mm | `lip`, `lip_l`, `lip_r` |
 | `navel_barbell` | Curved bar through the upper rim, with a 4 mm ball above and a 5 mm gem in the hollow | `navel` |
 
 `metal` (or `color`) is `titanium` (default), `gold`, `silver`, `black` or `#rrggbb`. `gem` is the colour of the stone, or `false` for plain metal. `size` is the main measure in millimetres: the head of a stud, the diameter of a ring or the length of a bar. Without a `size`, a ring is the smallest that goes round the flesh.
 
-Rings in the nose and the rim of the ear [hang](#what-hangs-loose) in their hole: after every pose they come to rest under gravity, against the skin. A septum ring swings up to 40° forward and back, the others up to 15°. A lip ring turns with the lip, so that it lies on its edge in a smile too.
+Rings in the nose and the rim of the ear [hang](#what-hangs-loose) in their hole: after every pose they come to rest under gravity, against the skin. A septum ring swings up to 40° forward and back, one in the nostril up to 15° and one in the ear up to 8°. A lip ring lies on the edge of the lip, in a smile too, and goes back into the lip behind it. Every ring bends into its hole.
 
-The skin is pressed in, redder and darker for a millimetre round each hole. This goes into the picture of [marks](skin.md), from the `live` level up. On a figure without other marks each pierced place adds about 0.1 MB of texture, at most 1.2 MB.
+The skin is dark right at each hole and under each ball. This goes into the picture of [marks](skin.md), from the `live` level up. On a figure without other marks each pierced place adds about 0.2 MB of texture, at most 2.5 MB.
 
 ```js
 const human = assembleHuman(base, {
@@ -436,7 +436,7 @@ const second = pierces(pierced, {
 second.remove();
 ```
 
-Rings hang in their holes within `swing`, two angles in degrees: in the plane of the ring and out of it, `[15, 15]` by default. `rest: 'hug'` lays a ring round the edge of a lip instead.
+Rings hang in their holes within `swing`, two angles in degrees: in the plane of the ring and out of it, `[15, 15]` by default. `rest: 'hug'` lays a closed ring round the edge of a lip instead.
 
 The skin is painted once, while the figure is made. For redness and a press at the holes, pierce from a [plugin](../CONTRACT.md#plugins) and give the same site to `pierces.paint`. A `site` may be a function `({ skin }) => site`, called once the skin is finished:
 
