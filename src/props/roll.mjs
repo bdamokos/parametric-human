@@ -61,7 +61,7 @@ export function roll({ radius, height, bite, color }, segments) {
       if (amount === last) return;
       last = amount;
       for (let i = 0; i < rest.length; i += 3) {
-        const away = rest[i + 1] - line, near = amount * Math.exp(-((away / (away > 0 ? .030 : .0065)) ** 2));
+        const away = rest[i + 1] - line, near = amount * Math.exp(-((away / (away > 0 ? .030 : .013)) ** 2));
         position.array[i] = rest[i] * (1 + .16 * near);
         position.array[i + 2] = rest[i + 2] * (1 - near);
       }

@@ -306,7 +306,8 @@ export function planManipulation(human, object, options = {}) {
   });
   const setDown = keepLid && !held && lift > 0 && fits[0].narrow && object.motion.axis[1] > .99;
   const placed = end + (setDown ? .58 : 0);
-  const duration = placed + (held ? .25 : .95);
+  // A hand that has put down a drink takes its time on the way back.
+  const leave = sip ? 1.4 : .95, duration = placed + (held ? .25 : leave);
   if (pen) {
     const spine = pose.joints?.spine ?? {};
     human.setPose({ ...pose, joints: { ...pose.joints, spine: { ...spine, lean: (spine.lean ?? 0) + workingLean } } });
@@ -325,7 +326,7 @@ export function planManipulation(human, object, options = {}) {
       const x = (side === 'right' ? -1 : 1) * (.12 + width);
       pickup[side] = restOnTable(human, side, start.clone().add(new Vector3(x, path.baseY, -.015)));
       // After a drink the hand comes to lie nearer the body, half closed.
-      if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(1.16 * x, path.baseY, -.115)), .45);
+      if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(1.10 * x, path.baseY, -.065)), .45);
     }
   }
   function prepare(seconds) {
@@ -476,7 +477,7 @@ export function planManipulation(human, object, options = {}) {
       const arriving = t < reach, leaving = t > release && (!keep || setDown);
       const glass = sip && spec.style === 'wrap';
       const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .17 : .34) - shift - delay))
-        : leaving ? ease((release + .95 - t - shift) / (glass ? .73 : .62)) : 1;
+        : leaving ? ease((release + leave - t - shift) / (glass ? 1.1 : sip ? .98 : .62)) : 1;
       const shape = 1 - (1 - progress) ** 2;
       const separate = leaving && !!fit.release;
       const curve = separate ? fit.release : fingers;
@@ -514,14 +515,14 @@ export function planManipulation(human, object, options = {}) {
             : arriving ? (sip ? .20 : .34) : sip && spec.style === 'loop' ? .16 : .26;
           position.y += height * progress * (1 - progress);
           // Draw back towards the body, not up over the rim again.
-          if (sip && leaving) position.z -= .12 * progress * (1 - progress);
+          if (sip && leaving) position.z -= .07 * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
           position.z -= .51 * arc;
         }
         quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()),
-          1 - (sip || separate ? progress : shape));
+          1 - (sip && leaving ? Math.sqrt(progress) : sip || separate ? progress : shape));
       }
       const startValues = restPose?.values ?? rest;
       // The thumb comes in low over the handle and stays bent on the way out.
@@ -534,11 +535,14 @@ export function planManipulation(human, object, options = {}) {
       // clears the neck, let it follow the hand without raising the elbow.
       const threaded = fit.narrow && keep && (move.lifted * object.motion.rise < clearance || setDown && t > placed - .36);
       const turning = wall && (!spec.highLock || progress === 1);
+      // A hand that has let go of a drink turns as the arm likes. Held to its
+      // course, it would throw the elbow out to the side.
+      const loose = sip && leaving && progress < 1;
       // A small wrist error lifts the thumb off a table knife or moves
       // the far end of a long utensil clear of the lips.
       const flatware = spec.style === 'cutting' || spec.serving;
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
-        holdOrientation: !!writing || flatware || !held && (turning || sip || spec.pour || threaded) };
+        holdOrientation: !!writing || flatware || !held && (turning || sip && !loose || spec.pour || threaded) };
       hands[side] = { open: spread || open, values, part: spec.part.id };
     }
     if (support) {

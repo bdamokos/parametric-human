@@ -34,7 +34,7 @@ export function handBite(motion, part, hand, ease) {
       const sunk = ease((close - SINK[0]) / (SINK[1] - SINK[0]));
       const pull = ease((close - TEAR) / PULL) * travel;
       const { jaw, sway, clench, cheek, full, swallow } = chew.at(since);
-      const gape = .84 * ease((close + .55) / .42) * (1 - .60 * sunk) * (1 - ease((close - TEAR - .06) / .18));
+      const gape = .84 * ease((close + .55) / .42) * (1 - .40 * sunk) * (1 - ease((close - TEAR - .06) / .18));
       const seal = ease((close - TEAR - .05) / (SHUT - TEAR - .07)) * (1 - ease((t - swallowed) / .3));
       const rotation = start.clone().slerp(end, travel), along = Y.clone().applyQuaternion(rotation);
       const idle = ease((close - LEAVE - .45) / (BACK - .30));
@@ -50,7 +50,7 @@ export function handBite(motion, part, hand, ease) {
         // The head holds against the pull and nods once as the food gives.
         brace: Math.sin(Math.PI * clamp((close - TEAR + .22) / .52, 0, 1)) ** 2,
         regard: look(t), shift: shifting(t), glance: ease((close - SHUT - .2) / .7), eaten: Number(close >= SHUT), rotation, offset, tug,
-        mouthful: { cut, squeeze: .36 * sunk * (1 - .75 * ease((close - TEAR) / .13)), torn: close >= TEAR, rotation: whole.toArray() },
+        mouthful: { cut, squeeze: .32 * sunk * (1 - .75 * ease((close - TEAR) / .13)), torn: close >= TEAR, rotation: whole.toArray() },
       };
     },
   };
