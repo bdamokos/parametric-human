@@ -55,7 +55,7 @@ export function navelShape({ size, aspect, depth, button, hood, bar, height, tur
 
 const bump = (x, at, size) => exp(-.5 * ((x - at) / size) ** 2);
 // How much wider than tall, from 0 when round to 1 for a slit across.
-const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), mostCover = shape => min(11, lerp(lerp(.5, 1.1, smoothstep(shape.a / shape.b, .4, .9)), 1.95, slit(shape)) * shape.b);
+const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), mostCover = shape => min(11, lerp(lerp(.5, 1.1, smoothstep(shape.a / shape.b, .4, .9)), 1.8, slit(shape)) * shape.b);
 // How deep the furrow is that a wide opening lies in under its fold, in millimetres.
 // The fold over a wide opening always closes a good part of it.
 const foldOf = shape => (shape.hood < 0 ? -1 : 1) * max(abs(shape.hood), .85 * slit(shape));
@@ -66,8 +66,8 @@ const raiseOf = shape => (shape.hood < 0 ? -1 : 1) * slit(shape) * max(0, .92 * 
 
 // The opening as a distance from its middle in the direction f, in millimetres.
 function outline({ a, b, bar, hood }, f) {
-  // Under a fold the lower edge is a full curve from corner to corner.
-  const n = 2 + .7 * bar + min(1, 2 * abs(hood)) * smoothstep((hood < 0 ? 1 : -1) * sin(f), 0, .6), oval = 1 / (abs(cos(f) / (a * (1 - .3 * bar))) ** n + abs(sin(f) / b) ** n) ** (1 / n);
+  // Under a fold the lower edge is a full curve from corner to corner, but a slit closes slowly towards its ends.
+  const n = 2 + .7 * bar + lerp(min(1, 2 * abs(hood)), -.35, smoothstep(a / b, 1.1, 2.3)) * smoothstep((hood < 0 ? 1 : -1) * sin(f), 0, .6), oval = 1 / (abs(cos(f) / (a * (1 - .3 * bar))) ** n + abs(sin(f) / b) ** n) ** (1 / n);
   if (!bar) return oval;
   // A T: one flat arch over the upright cleft, which narrows quickly below its arms.
   const up = (hood < 0 ? -1 : 1) * sin(f), arm = (a + 5) * bar;
@@ -88,16 +88,18 @@ function rings(shape, angle, ring, seed) {
   const plump = smoothstep(a / b, .35, 1.1) * calm, knot = plump * (.9 + .1 * p) * (cos(2 * g + seed) + .8 * cos(3 * g + 2.3 * seed)), folds = 1 + plump * (.07 * cos(3 * g + 1.7 * seed) + .04 * cos(5 * g + .6 * seed));
   // Under the fold the opening widens to a pocket, most of all in a slit. Elsewhere the skin rolls over
   // a wide lip and slopes down like a funnel. The floor lies up under the fold.
+  // The scar rises from the middle of the floor, with a groove round it.
+  const rise = plump * (1 - p) * (.28 + .12 * sin(2.6 * seed)) * depth;
   const under = lerp(.45 + .4 * abs(hood), 1, slit(shape)) * smoothstep(up * s, -.8, 1), lip = 2.4 + 5.4 * (1 - under) * (1 - slit(shape) * c * c), lift = lerp(.22, .6, slit(shape)) * b * up;
   const pocket = lerp(A, 1 / hypot(c / max(a, .62 * b), s / max(.8 * b, .7 * a)), .75), wall = (slope, round) => folds * lerp(slope * A, round, under);
-  const cup = [[0, lift, 2.2 - depth], [wall(.2, .36 * pocket), lift, 1.4 * knot + .4 - lerp(.86, 1, under) * depth, min(.42, .3 - .22 * knot)], [wall(.42, .78 * pocket), .7 * lift, .9 * knot - lerp(.6, .92, under) * depth, min(.36, .24 - .17 * knot)], [wall(.69, .97 * lerp(A, pocket, .6)), .25 * lift, -lerp(.36, .6, under) * depth],
+  const cup = [[0, lift, 2.2 - depth + rise], [wall(.2, .36 * pocket), lift, 1.4 * knot + .4 - lerp(.86, 1, under) * depth + .75 * rise, min(.42, .3 - .22 * knot)], [wall(.42, .78 * pocket), .7 * lift, .9 * knot - lerp(.6, .92, under) * depth, min(.36, .24 - .17 * knot)], [wall(.69, .97 * lerp(A, pocket, .6)), .25 * lift, -lerp(.36, .6, under) * depth],
     [A, 0, -lerp(.17, .18, under) * depth - .4], [A + lip, 0, rim - .9 - .3 * (1 - under)]];
   // One that stands out is a knob with lobes and a crescent of a crease.
   // On one side the skin runs straight into it.
   const size = r => max(4.8, min(7.2, .7 * r)), wide = size(A), uneven = 1 + .15 * cos(f + 1.3 * seed) + .1 * cos(2 * f + 2 * seed) + .07 * cos(3 * f + seed), dome = 1 + .67 * p * size(b), cleft = exp((cos(f - 2.1 * seed) - 1) / .2) + .7 * exp((cos(f - 2.1 * seed + 2.5) - 1) / .12), crease = .45 * p * wide * cleft, droop = -.16 * size(b);
   const joined = smoothstep(cos(f - 2.1 * seed - 2.2), .2, 1), groove = 1 - .6 * joined;
   // The last number is how much of the light its crease and the groove round it lose.
-  const out = [[0, droop, dome, 0], [.42 * wide * uneven, droop, .9 * dome + .8 * knot - crease, .6 * cleft], [.8 * wide * uneven, .7 * droop, (.42 + .12 * joined) * dome + .6 * knot - .7 * crease, .5 * cleft], [1.04 * wide * uneven, .3 * droop, .9 * joined - 1.1 * groove, .45 * groove], [1.2 * wide * uneven + .4, 0, .5 * joined - 2.1 * groove, .6 * groove], [1.35 * wide + 2.4, 0, -.6 * groove, .15 * groove]];
+  const out = [[0, droop, dome, 0], [.42 * wide * uneven, droop, .9 * dome + .8 * knot - crease, .6 * cleft], [.8 * wide * uneven, .7 * droop, (.5 + .1 * joined) * dome + .6 * knot - .7 * crease, .5 * cleft], [1.04 * wide * uneven, .3 * droop, 1 * joined - .6 * groove, .4 * groove], [1.24 * wide * uneven + .6, 0, .5 * joined - 1.6 * groove, .5 * groove], [1.35 * wide + 2.4, 0, -.6 * groove, .15 * groove]];
   // The upright cleft of a T is a groove that runs out below.
   if (shape.bar) for (const ring of cup.slice(1, 5)) ring[2] = lerp(ring[2], -.8, .45 * shape.bar * low);
   // Its corners run out into the furrow.
@@ -117,7 +119,7 @@ function rings(shape, angle, ring, seed) {
     return [n * x, n * y + v, h, dim];
   }, at = list.map(place), far = i => [i * free * C, i * free * S, 0, 0];
   // Through the middle, which is as high from every side, to the ring on the other side.
-  const level = lerp(1.6 - depth, .93 * dome, k);
+  const level = lerp(1.6 - depth + rise, .93 * dome, k);
   at[0][2] = 1.5 * level - .5 * at[1][2];
   at[0][3] = -.5 * at[1][3];
   at.unshift(place([-list[1][0], list[1][1], list[1][2], list[1][3]], 1));
