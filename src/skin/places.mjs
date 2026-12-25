@@ -72,10 +72,10 @@ export function face(surface) {
 
 // Named places: in the middle, or one on the left and one on the right of the figure.
 const ONE = { forehead: [0, .2], nose: [0, .43], chin: [0, .69] }, PAIR = { temple: [.27, .24], brow: [.12, .29], cheek: [.135, .455], upper_lip: [.045, .522], jaw: [.2, .64] };
-const TRUNK = { breastbone: [3.45, 0], belly: [1.4, 0], upper_back: [3.4, 180], lower_back: [1, 180] }, SIDES = { chest: [3.3, 28], shoulder_blade: [3.4, 145], flank: [1.4, 85], neck: [4.4, 45], hip: [.1, 70] };
+const TRUNK = { breastbone: [3.45, 0], belly: [1.4, 0], upper_back: [3.4, 180], lower_back: [1, 180], throat: [4.2, 0] }, SIDES = { chest: [3.3, 28], shoulder_blade: [3.4, 145], flank: [1.4, 85], neck: [4.4, 45], hip: [.1, 70], underarm: [3.46, 88] };
 const LIMB = {
   arm: { shoulder: [.14, 95], upper_arm: [.5, 95], elbow: [1, -15], elbow_fold: [1, 180], forearm: [1.5, 25], inner_forearm: [1.5, 178], wrist: [1.95, 0], inner_wrist: [1.93, 180], back_of_hand: [2.55, 0], palm: [2.5, 180] },
-  leg: { thigh: [.5, 0], knee: [1, 0], knee_fold: [1, 180], shin: [1.5, 0], calf: [1.4, 180], ankle: [1.97, -80], foot: [2.5, 0] },
+  leg: { thigh: [.5, 0], knee: [1, 0], knee_fold: [1, 180], shin: [1.5, 0], calf: [1.4, 180], ankle: [1.97, -80], heel_tendon: [1.88, 180], foot: [2.5, 0] },
 };
 for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) LIMB[name] = { [name === 'thumb' ? name : name + '_finger']: [.6, 0] };
 

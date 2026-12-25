@@ -1,0 +1,180 @@
+// What a razor leaves on the skin of an adult: sore skin, ingrown hairs and
+// small cuts, as paint on named places. Units are millimetres.
+import { Color } from 'three';
+import { bell, random, smooth } from '../skin/chart.mjs';
+import { hash, noise, rough } from '../skin/noise.mjs';
+import { pigments } from '../skin/tone.mjs';
+
+const { abs, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+
+// Where each mark lies, by shaved area: `[place, shift, wide, tall, share]`. The
+// figure has room for twelve small pictures, so the places are few and compact.
+// Those on the sides of the neck keep clear of each other, or they would share
+// one coarse picture. `FOLLICLES` is the distance between hairs there.
+const FOLLICLES = { face: 1.9, underarms: 2.6 }, LEG = 3.1;
+const both = (name, [x, y], ...rest) => [[name + '_l', [x, y], ...rest], [name + '_r', [-x, y], ...rest]];
+const BURN = {
+  face: both('neck', [-3, 6], 18, 22, 1),
+  chest: [['breastbone', [0, 0], 26, 34, .7]],
+  belly: [['belly', [0, 45], 26, 30, .7]],
+  back: both('shoulder_blade', [0, 0], 28, 32, .7),
+  arms: both('forearm', [0, 0], 17, 34, .7),
+  underarms: both('underarm', [0, 0], 17, 22, 1),
+  legs: [...both('ankle', [0, 45], 15, 27, 1), ...both('shin', [0, 0], 17, 36, .85), ...both('knee', [0, -12], 22, 24, .9)],
+};
+const BUMPS = {
+  face: [...both('neck', [-3, 8], 18, 22, 1), ['chin', [0, -8], 13, 7, .3]],
+  chest: [['breastbone', [0, 0], 26, 34, .5]],
+  belly: [['belly', [0, 45], 26, 28, .5]],
+  back: both('shoulder_blade', [0, 0], 30, 32, .5),
+  arms: both('forearm', [0, 0], 16, 34, .4),
+  underarms: both('underarm', [0, 0], 15, 20, .6),
+  legs: [...both('thigh', [0, -70], 30, 34, .5), ...both('shin', [0, -10], 17, 36, .55)],
+};
+// Cuts lie where the blade meets a bone or a bend: `[place, shift, scatter]`.
+const NICKS = {
+  face: [['chin', [0, 0], [11, 5]], ...both('jaw', [0, 0], [7, 5]), ['throat', [0, 2], [6, 7]], ...both('upper_lip', [-3, 0], [4, 1.5])],
+  chest: [['breastbone', [0, 0], [10, 30]]],
+  belly: [['belly', [0, 45], [18, 14]]],
+  back: both('shoulder_blade', [0, 0], [18, 26]),
+  arms: [...both('elbow', [0, 0], [9, 9]), ...both('wrist', [0, 12], [9, 7])],
+  underarms: both('underarm', [9, 0], [2, 12]),
+  legs: [...both('knee', [0, 0], [15, 17]), ...both('shin', [0, 0], [5, 60]), ...both('ankle', [0, 0], [7, 7]), ...both('heel_tendon', [0, 0], [4, 14])],
+};
+
+const add = (out, share, given) => {
+  if (share > 0) for (const key in given) out[key] = (out[key] ?? 0) + share * given[key];
+};
+const dusk = ({ melanin }) => melanin / (1 + melanin);
+// Sore skin is red where it is fair. Much melanin hides the red and is stirred up by it: brown to purple.
+const sore = (amount, skin) => {
+  const dark = dusk(skin);
+  return { blood: amount * (1 - .75 * dark), melanin: 1.15 * amount * dark * dark };
+};
+
+// Hairs stand in a jittered grid. The nearest one: where it is, and a number of its own.
+function follicle(x, y, step, seed) {
+  let best = Infinity, own = 0;
+  const u = x / step, v = y / step;
+  for (let b = floor(v) - 1; b <= floor(v) + 1; b++) for (let a = floor(u) - 1; a <= floor(u) + 1; a++) {
+    const d = hypot(u - a - .5 - .38 * hash(a, b, seed), v - b - .5 - .38 * hash(a, b, seed + 1));
+    if (d < best) [best, own] = [d, .5 + .5 * hash(a, b, seed + 2)];
+  }
+  return [best * step, own];
+}
+
+/** Sore, dry skin: a patchy flush with short scratches along the stroke and a red point at every hair. */
+function burn({ wide, tall, amount, step, seed, skin }) {
+  const dark = dusk(skin);
+  return { reach: 1.3 * max(wide, tall), paint(x, y) {
+    const r = hypot(x / wide, y / tall) + .85 * rough(x / 13, y / 17, seed) + .22 * noise(x / 3.4, y / 5, seed + 3), all = amount * smooth(1.12, .15, r);
+    if (all <= .004) return null;
+    const out = {}, patch = smooth(-.35, .5, rough(x / 7, y / 9, seed + 5)), scratch = smooth(.1, .75, noise(x / 1.3, y / 9, seed + 7)) * smooth(-.2, .4, noise(x / 8, y / 11, seed + 8));
+    const [far, own] = follicle(x, y, step, seed + 11), point = smooth(.95, .2, far / (.55 + .45 * own)) * smooth(.12, .4, own), dry = smooth(.25, .7, noise(x / 1.1, y / .9, seed + 13));
+    add(out, all * (.2 + .5 * patch), sore(.62, skin));
+    add(out, all * scratch, sore(.34, skin));
+    // The points reach further than the flush.
+    add(out, sqrt(all * amount) * point, sore(.6, skin));
+    add(out, sqrt(all * amount) * point, { height: .05 });
+    add(out, all * dry * patch, { melanin: -.07 - .16 * dark * skin.melanin, height: .035 });
+    add(out, all, { gloss: -.22 });
+    return out;
+  } };
+}
+
+/** Ingrown hairs: firm bumps of 1 to 4 mm in loose groups, and the flat spots of those that have healed. */
+function bumps({ wide, tall, amount, dense, step, seed, skin, coiled }) {
+  const next = random(seed), dark = dusk(skin), count = round((5 + 44 * amount) * dense * (coiled ? 1.5 : 1)), list = [], groups = Array.from({ length: 4 }, () => [wide * (1.3 * next() - .65), tall * (1.3 * next() - .65)]);
+  for (let i = 0, tries = 0; i < count && tries < 9 * count; tries++) {
+    const [a, b] = groups[floor(4 * next())], turn = 2 * PI * next(), far = sqrt(-2 * Math.log(1 - .95 * next())), x = a + .36 * wide * far * cos(turn), y = b + .36 * tall * far * sin(turn);
+    const flat = next() < .3 + .12 * dark, size = flat ? .7 + .9 * next() : .55 + 1.4 * next() ** 2.1;
+    if (hypot(x / wide, y / tall) > 1.05 || list.some(p => hypot(x - p.x, y - p.y) < .85 * (size + p.size))) continue;
+    const kind = next(), lean = 2 * PI * next();
+    list.push({ x, y, size, flat, tall: .75 + .5 * next(), age: .55 + .45 * next(), white: !flat && size > .95 && kind < .2, loop: !flat && size > .85 && kind > .62, c: cos(lean), s: sin(lean), own: floor(1e6 * next()) });
+    i++;
+  }
+  const strong = .6 + .4 * amount;
+  return { reach: 1.12 * max(wide, tall) + 4, paint(x, y) {
+    const out = {};
+    // Between many bumps the skin stays darker or redder, without an edge.
+    const r = hypot(x / wide, y / tall) + .8 * rough(x / 12, y / 12, seed + 5);
+    add(out, amount * dense * smooth(1.15, .2, r) * (.5 + .5 * smooth(-.4, .5, rough(x / 5, y / 5, seed + 6))), { blood: .2 * (1 - .8 * dark), melanin: (coiled ? .95 : .55) * dark * dark });
+    for (const p of list) {
+      const u = x - p.x, v = y - p.y, d = hypot(u, v) / p.size;
+      if (d > 3.2) continue;
+      const q = d * (1 + .3 * noise(u / p.size + .5, v / p.size + .5, p.own));
+      if (p.flat) {
+        add(out, strong * p.age * smooth(1.6, .35, q), { blood: .3 * (1 - .8 * dark), melanin: .1 + 1.25 * dark * dark });
+        continue;
+      }
+      add(out, strong * p.age * smooth(1.5, .3, q), sore(.62, skin));
+      add(out, strong * p.age * smooth(3.1, .6, d + .3 * noise(x / 1.7, y / 1.7, p.own + 1)), sore(.36, skin));
+      if (dark > .4) add(out, strong * smooth(1.35, .4, q), { vein: .3 * dark });
+      const dome = max(0, 1 - (d / 1.35) ** 2);
+      add(out, dome * dome * p.tall, { height: .3 * p.size ** .8 });
+      add(out, smooth(1.1, .3, d), { gloss: .16 + .1 * dark });
+      if (p.white) add(out, smooth(.62, .3, d), { blood: -.5, melanin: -.06 - .3 * skin.melanin, height: .03 });
+      if (p.loop) {
+        // The hair turns back into the skin and shows through it as a dark bow.
+        const a = u * p.c + v * p.s, b = v * p.c - u * p.s, bow = .62 * p.size;
+        add(out, smooth(.34, .1, abs(hypot(a, b) - bow)) * smooth(-.35, .1, b), { melanin: 1.15 });
+      }
+    }
+    return out;
+  } };
+}
+
+// A cut bleeds, dries to a scab within a day, loses it after about five and stays pink for a few more.
+const HEALED = 12;
+function nick({ days, seed, skin }) {
+  const next = random(seed), t = days / (.85 + .4 * next()), dark = dusk(skin);
+  const wet = smooth(.9, .15, t), scab = smooth(.15, 1, t) * smooth(6.6, 4.6, t), pink = smooth(HEALED, 6, t);
+  const long = next() < .3 ? .5 + .4 * next() : 2 + 4 * next(), wide = .34 + .2 * next(), lean = (next() < .65 ? 90 : 0) + 34 * (next() - .5), c = cos(lean * PI / 180), s = sin(lean * PI / 180);
+  // It bleeds from one spot: a bead stands there, or the blood has run down or been wiped.
+  const from = .7 * long * (next() - .5), bead = .55 + .6 * next(), run = next() < .4 ? 3 + 6 * next() : 0, wiped = !run && next() < .5, side = next() < .5 ? -1 : 1, x0 = -s * from, y0 = c * from;
+  return { reach: max(.5 * long, abs(from) + (wiped ? 5 : run)) + 3, paint(x, y) {
+    // `v` runs along the cut, `u` across it.
+    const out = {}, u = x * c + y * s, v = y * c - x * s, end = max(0, abs(v) - .5 * long), bend = .16 * noise(v / 1.6, 3, seed);
+    const taper = .55 + .45 * sqrt(max(0, 1 - (2 * v / (long + .6)) ** 2)), d = hypot(u - bend, end) / (wide * taper), halo = hypot(u, end) + .5 * noise(x / 1.5, y / 1.5, seed + 1);
+    add(out, (.35 + .65 * max(wet, scab)) * pink * smooth(3, .4, halo), sore(.4, skin));
+    if (wet) {
+      const drop = hypot(x - x0, y - y0 + .25 * bead) / bead, down = y0 - y, thin = smooth(.62, .2, abs(x - x0 - .5 * noise(y / 2.2, 1, seed + 2) * smooth(0, 2, down)) / (1 - .35 * smooth(0, run, down))) * smooth(-.2, .3, down) * smooth(run, run - .8, down);
+      const smear = wiped ? smooth(1, .1, hypot((x - x0 - side * 2.6) / 3.6, (y - y0) / 1.1) + .35 * noise(x / 2, y / .6, seed + 4)) : 0, core = max(smooth(1.5, .7, d), smooth(1.1, .85, drop), run ? .85 * thin : 0);
+      add(out, wet * core, { blood: 1, melanin: .42 + .5 * smooth(1, .2, drop), gloss: .75 });
+      add(out, wet * smear * (1 - core), { blood: .6, melanin: .1, gloss: .15 });
+      add(out, wet * sqrt(max(0, 1 - drop * drop)), { height: .55 * bead });
+    }
+    if (scab) {
+      // Dry blood has a broken edge and is thicker where the bead stood.
+      const thick = d - .9 * bell(hypot(x - x0, y - y0), 0, .8 * bead) + .4 * noise(x / .7, y / .7, seed + 6), crust = smooth(1.75, 1.05, thick);
+      add(out, scab * crust, { blood: .6, melanin: 1.25 + .3 * noise(x / .8, y / .8, seed + 7) - .45 * dark, gloss: -.1, height: .16 + .06 * noise(x / .6, y / .6, seed + 8) });
+    }
+    const line = pink * (1 - max(wet, scab)) * smooth(1.9, .7, d);
+    add(out, line, { ...sore(.45, skin), gloss: .15 });
+    return out;
+  } };
+}
+
+const mixed = (seed, text) => [...text].reduce((h, letter) => Math.imul(h ^ letter.charCodeAt(0), 16777619), seed ^ 0x811c9dc5) >>> 0;
+
+/**
+ * Skin patches for the marks in `shaving`, as `readShaving` returns it. `coiled`
+ * hair grows back into the skin more often. Only shaved areas get any, and
+ * nothing lies below the waist of the shorts on the trunk.
+ */
+export function razorPatches({ shaving, figure, seed = 0, coiled = false }) {
+  const out = [], skin = pigments(new Color(figure.skinHex).toArray());
+  for (const [area, { days, burn: burnt, bumps: grown, nicks }] of Object.entries(shaving ?? {})) {
+    // Sore skin calms within three days, ingrown hairs within weeks.
+    const step = FOLLICLES[area] ?? LEG, red = burnt * smooth(3.6, .2, days), lumps = grown * smooth(45, 14, days), own = (at, kind) => mixed(seed, area + kind + at);
+    if (red > .01) for (const [at, shift, wide, tall, share] of BURN[area]) out.push({ at, shift, ...burn({ wide, tall, amount: red * share, step, seed: own(at, 'burn'), skin }) });
+    if (lumps > .01) for (const [at, shift, wide, tall, dense] of BUMPS[area]) out.push({ at, shift, ...bumps({ wide, tall, amount: lumps, dense, step, seed: own(at, 'bumps'), skin, coiled }) });
+    if (days >= HEALED * 1.25) continue;
+    const next = random(own('', 'nicks')), places = NICKS[area].map(place => [next(), place]).sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < round(nicks); i++) {
+      const [, [at, [x, y], [a, b]]] = places[i % places.length];
+      out.push({ at, shift: [x + a * (2 * next() - 1), y + b * (2 * next() - 1)], ...nick({ days, seed: own(at, 'nick' + i), skin }) });
+    }
+  }
+  return out;
+}
