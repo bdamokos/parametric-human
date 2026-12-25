@@ -52,12 +52,13 @@ Fluid gathers in the parts that hang lowest. It fills the hollows beside the Ach
 
 | At 1 | Change |
 | --- | --- |
-| Girth above the ankle | about +46 mm |
-| Girth of the lower calf | about +37 mm |
-| Girth of the middle calf | about +20 mm |
-| Girth round the instep | about +32 mm |
+| Girth above the ankle | about +80 mm |
+| Girth of the lower calf | about +45 mm |
+| Girth of the middle calf | about +22 mm |
+| Girth round the instep | about +49 mm |
+| Girth of the palm | about +16 mm |
 | Girth of a finger | about +20%, less where two fingers lie close |
 
-At 0.3 the change is slight. At 1 the ankle bones and the Achilles hollows are gone.
+At 0.3 the change is slight. At 1 the swelling is severe: the leg runs straight into the foot, and the ankle bones and the Achilles hollows are gone.
 
 The soles and the joints stay where they are. Shoes, trousers, rings, watches and nails are fitted to the changed skin, as they are for any [build](../CONTRACT.md#families). For a shoe that no longer fits, choose an open or a wider one.
