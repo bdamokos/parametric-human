@@ -379,6 +379,69 @@ def flesh(xyz, eyes):
     return out
 
 
+def ruled(shape, high=.36, fade=.05):
+    """Coordinates on the skin of the head that follow its lines, in metres,
+    and a share that fades out down the neck, `high` below the crown.
+
+    `skinLines0` and `skinLines1` say which way the lines across the face and
+    those up and down run on the body at rest. The two numbers sought count
+    the way from line to line: their slopes fit the directions best over the
+    whole skin, which leaves lines closer in some places than in others."""
+    layers = shape['layers']
+    rest = layers['rest'].astype(np.float64)
+    above = rest[:, 2]-rest[:, 2].max()+high
+    faces = shape['faces'][above[shape['faces']].min(1) > 0]
+    # Cut the skin open down the back, or no number could count its way round.
+    side, back = rest[faces][:, :, 0], np.median(rest[above > 0, 1])
+    faces = faces[~((side.min(1) < 0) & (side.max(1) >= 0) & (rest[faces][:, :, 1].min(1) > back))]
+    place = welded(rest)
+    corner = place[faces]
+    a, b, c = (rest[faces[:, k]] for k in range(3))
+    normal = np.cross(b-a, c-a)
+    double = np.linalg.norm(normal, axis=1).clip(1e-14)
+    normal /= double[:, None]
+    # Slope of each corner's hat function on its triangle.
+    slopes = np.stack([np.cross(normal, side) for side in (c-b, a-c, b-a)], 1)/double[:, None, None]
+    count, area = place.max()+1, double/2
+    out = np.zeros((len(rest), 3), np.float32)
+    out[:, 2] = np.clip(above/fade, 0, 1)
+    # The lines across the face are counted upwards, the others to the side.
+    up = np.float64([0, 0, 1])
+    for column, name, ahead in ((1, 'skinLines0', np.cross(up, normal)), (0, 'skinLines1', np.tile(-up, (len(faces), 1)))):
+        along = upright(layers.pop(name)).astype(np.float64)[faces]
+        along = (along*np.where((along*ahead[:, None]).sum(2, keepdims=True) < 0, -1, 1)).mean(1)
+        across = np.cross(normal, along)
+        across /= np.linalg.norm(across, axis=1, keepdims=True).clip(1e-9)
+
+        def spread(slope):
+            total = np.zeros(count)
+            for k in range(3):
+                total += np.bincount(corner[:, k], area*(slopes[:, k]*slope).sum(1), count)
+            return total
+
+        def pull(x):
+            return spread((slopes*x[corner][:, :, None]).sum(1))+1e-9*x
+
+        weight = np.zeros(count)
+        for k in range(3):
+            weight += np.bincount(corner[:, k], area*(slopes[:, k]**2).sum(1), count)
+        weight = 1/weight.clip(1e-9)
+        x, left = np.zeros(count), spread(across)
+        first = step = weight*left
+        size = goal = left@first
+        for _ in range(600):
+            moved = pull(step)
+            much = size/(step@moved)
+            x, left = x+much*step, left-much*moved
+            near = weight*left
+            size, last = left@near, size
+            if size < 1e-8*goal:
+                break
+            step = near+size/last*step
+        out[:, column] = x[place]
+    layers['lines'] = out
+
+
 def build(name, shape, weld=False):
     """A Blender mesh from vertex arrays. `weld` joins the seams for subdivision."""
     xyz, faces, corners, first = shape['position'], shape['faces'], shape['faces'], slice(None)
@@ -495,6 +558,8 @@ def picture(folder, ref, soft=False):
     return image
 
 
+PARTS = os.getenv('SKIN', 'lines,hairs').split(',')
+
 # How much a cloth that isn't pressed for the picture crumples. Knits give way
 # softly, and what is not named here stays smooth.
 crumple = {'linen': 1.4, 'cotton': 1, 'poplin': 1, 'oxford': 1, 'nylon': 1, 'canvas': .8, 'twill': .7, 'denim': .7,
@@ -506,10 +571,10 @@ knitted = {'cashmere', 'fleece', 'pique', 'knit', 'rib'}
 class Surface(Graph):
     """An OpenPBR surface from the folder as a Principled BSDF."""
 
-    def __init__(self, folder, spec, level, pixel, tint=None, displacement=None, zones=False):
+    def __init__(self, folder, spec, level, pixel, tint=None, displacement=None, layers=()):
         super().__init__(spec['name'])
         self.folder, self.spec, self.level, self.pixel = folder, spec, level, pixel
-        self.surface, self.heights, self.oil, self.zones = spec['surface'], [], None, zones
+        self.surface, self.heights, self.oil, self.layers = spec['surface'], [], None, layers
         self.textile = spec.get('extras', {}).get('textile')
         self.shader = self.tree.nodes.get('Principled BSDF')
         self.wire(tint)
@@ -680,7 +745,7 @@ class Surface(Graph):
         A `skinZone` attribute says where: the depth of its pores, a share for
         its furrows and how much oilier than average it is."""
         at, zone = self.attribute('rest', 'Vector'), None
-        if self.zones:
+        if 'skinZone' in self.layers:
             zone = self.node('SeparateXYZ', {0: self.attribute('skinZone', 'Vector')}).outputs
         patch, spot = self.noise(at, 34, 3), self.noise(at, 260, 3, .6)
         red = self.ramp(patch, .3, .7, -1, 1, smooth=False)
@@ -720,12 +785,54 @@ class Surface(Graph):
         share = self.ramp(self.noise(at, 90, 2), .3, .7, .45, 1.15)
         if zone:
             share = self.math('MULTIPLY', share, zone[1])
-        fine = self.math('MULTIPLY', self.math('ADD', net(1050, .00003, .07), net(2500, .000012, .1)), share)
+        fine = self.math('ADD', net(1050, .00003, .07), net(2500, .000012, .1))
+        if 'lines' in self.layers:
+            fine = self.lined(fine)
+        fine = self.math('MULTIPLY', fine, share)
         height = self.math('ADD', self.math('ADD', self.math('MULTIPLY', pit, .0001), fine), self.math('MULTIPLY', self.noise(at, 420, 3, .6), .00003))
         self.heights.append(height)
         # Little light finds its way out of a pore.
         base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))
+        if 'beard' in self.layers:
+            # Roots of dark hair show through the skin, bluish as all that lies under it.
+            much = self.math('MULTIPLY', self.attribute('beard'), self.ramp(self.noise(at, 330, 3, .65), .3, .7, .35, 1.65), clamp=True)
+            base = self.vector('MULTIPLY', base, self.node('CombineXYZ', {axis: self.math('MULTIPLY_ADD', much, share, 1) for axis, share in zip('XYZ', (-.36, -.29, -.23))}).outputs[0])
         return base, rough
+
+    def lined(self, plain):
+        """The net of the skin on the head, along its lines. Height in metres.
+
+        Furrows part it into plates that are longer than wide. Shorter ones
+        leave the pores in all directions and end before they reach the next."""
+        side, up, head = self.node('SeparateXYZ', {0: self.attribute('lines', 'Vector')}).outputs
+        at = self.attribute('rest', 'Vector')
+        stray = [self.math('MULTIPLY', self.math('SUBTRACT', self.noise(self.vector('ADD', at, (k, 0, 0)), 420, 2), .5), .0011) for k in (3, 5)]
+        side, up = (self.math('ADD', way, off) for way, off in zip((side, up), stray))
+
+        def net(wide, long, furrow, tilt, seed):
+            place = self.node('CombineXYZ', {'X': self.math('MULTIPLY_ADD', side, 1/wide, seed), 'Y': self.math('MULTIPLY', up, 1/long)}).outputs[0]
+            grid = {'Vector': place, 'Scale': 1, 'Randomness': .9}
+            edge = self.node('TexVoronoi', grid, feature='DISTANCE_TO_EDGE', voronoi_dimensions='2D').outputs['Distance']
+            plate = self.node('TexVoronoi', grid, voronoi_dimensions='2D').outputs
+            away = self.vector('SUBTRACT', place, plate['Position'])
+            lean = self.vector('DOT_PRODUCT', away, self.vector('SUBTRACT', plate['Color'], (.5, .5, .5)))
+            own = self.node('SeparateXYZ', {0: plate['Color']}).outputs
+            # Some furrows are deep, some hardly there.
+            deep = self.ramp(self.noise(place, .9, 1), .32, .62, .15, 1.3)
+            height = self.math('MULTIPLY', self.math('MULTIPLY', self.ramp(edge, 0, .13, -1, 0), deep), furrow)
+            return self.math('ADD', height, self.math('MULTIPLY', self.math('MULTIPLY', lean, self.ramp(edge, 0, .2)), 2*tilt*wide)), away, own
+
+        def star(away, own, rays, depth):
+            x, y, _ = self.node('SeparateXYZ', {0: away}).outputs
+            far = self.vector('LENGTH', away)
+            turn = self.math('MULTIPLY_ADD', self.math('ARCTAN2', y, x), rays, self.math('MULTIPLY', own[2], 6.283))
+            aside = self.math('MULTIPLY', self.math('ARCCOSINE', self.math('MULTIPLY', self.math('COSINE', turn), .9999)), self.math('DIVIDE', far, rays))
+            return self.math('MULTIPLY', self.math('MULTIPLY', self.ramp(aside, 0, .07, -1, 0), self.ramp(far, .12, .62, 1, 0)), self.math('MULTIPLY', self.ramp(own[1], .2, .9, .2, 1), depth))
+
+        large, away, own = net(.00062, .00105, .00005, .1, 0)
+        small, _, _ = net(.00034, .00042, .000016, .1, 40)
+        fine = self.math('ADD', self.math('ADD', large, small), star(away, own, 4, .00003))
+        return self.math('ADD', self.math('MULTIPLY', fine, head), self.math('MULTIPLY', plain, self.math('SUBTRACT', 1, head)))
 
     def crumpled(self, strength):
         """Height of the small dents and creases of worn cloth, in metres.
@@ -868,6 +975,46 @@ def threads(part, rows, sides=4):
     share = random.uniform(.3, .7, len(points))[:, None, None]
     points = np.concatenate([points, (points*share+points[other]*(1-share))[near]])
     return rows, points, np.concatenate([radius, .8*radius[near]]), np.concatenate([tone, tone[near]])/tone.mean(axis=0).clip(1e-6)
+
+
+def shaved(shape, spec, skin):
+    """Single hairs in place of the bristles of stubble. Each leaves its pore
+    at an angle and lies down on the skin. Fewer than the bristles, because a
+    bristle is thinner than the hair it stands for.
+
+    Adds a layer `beard` to the skin, the hairs per square millimetre: the part
+    of each that is still in the skin shines through it."""
+    random = np.random.default_rng(17)
+    corner = shape['position'][shape['faces']]
+    area = np.linalg.norm(np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0]), axis=1)/2
+    keep = (area > 1e-10) & (random.random(len(area)) < .62)
+    corner, first = corner[keep], shape['faces'][keep, 0]
+    root, up = (corner[:, 0]+corner[:, 1])/2, shape['normal'][first].astype(np.float64)
+    way = corner[:, 2]-root
+    up -= (up*way).sum(1, keepdims=True)*way/(way**2).sum(1, keepdims=True)
+    up /= np.linalg.norm(up, axis=1, keepdims=True).clip(1e-9)
+    long = np.linalg.norm(way, axis=1)
+    way /= long[:, None]
+    long = long*random.uniform(.55, 1.15, len(long))
+    side, t = np.cross(up, way), np.linspace(0, 1, 5)
+    bend, rise = random.normal(0, .22, len(long))[:, None]*t**2, (random.uniform(.16, .42, len(long))[:, None]*t*(1.25-.75*t))
+    points = root[:, None]+long[:, None, None]*(t[None, :, None]*way[:, None]+bend[..., None]*side[:, None]+rise[..., None]*up[:, None])
+    radius = random.normal(5e-5, .9e-5, len(long)).clip(3e-5, 7.5e-5)[:, None]*np.array([1, 1, 1, .95, .8])
+    dye = spec['surface']['base_color']
+    dye = np.asarray(dye['value'] if isinstance(dye, dict) else dye)
+    tint = np.minimum(.9, .3*dye)*random.uniform(.4, 1.9, (len(long), 1))
+    if skin:
+        # Count the roots round each vertex of the skin.
+        xyz, tree = skin['position'], KDTree(len(root))
+        for i, p in enumerate(root.tolist()):
+            tree.insert(p, i)
+        tree.balance()
+        near = np.flatnonzero(((xyz > root.min(0)-.01) & (xyz < root.max(0)+.01)).all(1))
+        cover = np.zeros((len(xyz), 1), np.float32)
+        for i in near.tolist():
+            cover[i] = sum(math.exp(-(d/.0028)**2) for _, _, d in tree.find_range(xyz[i].tolist(), .006))/(math.pi*2.8**2)
+        skin['layers']['beard'] = cover
+    return points, radius, tint
 
 
 def combed(name, part, spec, tools, limit, width, sight):
@@ -1041,6 +1188,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                     show(obj)
                     replaced.add(i)
                     under.add(name[:-6])
+            elif name == 'Facial_hair' and 'hairs' in PARTS:
+                points, radius, tint = shaved(shape, spec, next((other for _, own, other, _ in parts if own.get('role') == 'skin'), None))
+                show(grow(mesh['name']+' hairs', [points.shape[1]]*len(points), points, radius, tint, hair_material(name, {'color': True, 'roughness': .36})))
+                replaced.add(i)
         groomed = {spec['name'] for i, (_, spec, _, _) in enumerate(parts) if i in replaced}
         if not groomed & {'Human_brow_fibres', 'Human_lash_fibres'}:
             face = tools['face_groom']({'meshes': flat}, ['Human_lash_fibres'])
@@ -1061,9 +1212,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             continue
         surfaces, role = [], spec.get('role')
         for piece, own in shape['pieces']:
-            key = piece['material'], str(piece.get('tint')), str(piece.get('displacement')), 'skinZone' in shape['layers']
+            known = tuple(name for name in ('skinZone', 'lines', 'beard') if name in shape['layers'])
+            key = piece['material'], str(piece.get('tint')), str(piece.get('displacement')), known
             if key not in materials:
-                materials[key] = Surface(folder, own, level, pixel, piece.get('tint'), piece.get('displacement'), 'skinZone' in shape['layers'])
+                materials[key] = Surface(folder, own, level, pixel, piece.get('tint'), piece.get('displacement'), known)
             surfaces.append(materials[key])
         surface, moves = surfaces[0], any(one.moves for one in surfaces)
         if spec.get('overlay'):
@@ -1072,6 +1224,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         folded = solid and bent(shape)
         if folded:
             true_normals(shape, 0 if role == 'skin' else 2)
+        if 'skinLines0' in shape['layers'] and level['relief'] != 'map' and 'lines' in PARTS:
+            ruled(shape)
+        for name in ('skinLines0', 'skinLines1'):
+            shape['layers'].pop(name, None)
         fine = role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under
         if fine:
             # A body exported smooth needs less, and so does cloth.
@@ -1119,12 +1275,14 @@ views = {
     'bust': (.8, (0, -.22, -.04), 100),
     'waist': (1, (0, -.33, -.04), 90),
     'full': (None, None, 85),
+    # Cloth or skin up close: a piece of the chest, unless `--target` says otherwise.
+    'detail': (.24, (0, -.4, .06), 100),
 }
 
 
 # How far the lens may open in a real place: sharp from the nose to the ears
 # up close, and the whole figure from further away.
-lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2}
+lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2, 'detail': 10}
 
 
 def camera(scene, folder, frame, view='portrait', az=20, el=2, size=(1200, 1500), height=None, target=None):
@@ -1338,7 +1496,7 @@ def main(argv):
         eyes = [upright(np.float64([info['joints'][name]]))[0] for name in ('eye_l', 'eye_r') if name in info['joints']]
         near = min(eyes, key=lambda eye: (Vector(eye)-scene.camera.location).length, default=target)
         scene.camera.data.dof.aperture_fstop = lenses[options.view]
-        photo.surround(scene, place, Vector(near), info['bounds'][0][1])
+        photo.surround(scene, place, target if options.view == 'detail' else Vector(near), info['bounds'][0][1])
     else:
         studio(scene, target, axes, pixel*options.size[1])
     objects = load_figure(folder, options.frame, level, scene.camera)
