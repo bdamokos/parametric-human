@@ -49,6 +49,8 @@ export function comeToRest(figure, garment, belt) {
     for (let k = 0; k < 4; k++) if (/^(upper|lower)arm/.test(names[attributes.skinIndex.getComponent(i, k)]) && names[attributes.skinIndex.getComponent(i, k)].endsWith(side)) share += attributes.skinWeight.getComponent(i, k);
     return share;
   };
+  // Hanging sleeves reach as low as the hem.
+  const sleeve = i => arm({ skinIndex, skinWeight }, i, '') >= .2;
   const high = belt + .10, own = trousers.geometry.attributes.position;
   const joint = name => names.indexOf(name), left = Math.sign(new Matrix4().copy(figure.skeleton.boneInverses[joint('thigh_l')]).invert().elements[12]);
   const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15), middle = place(joint('pelvis'))[2];
@@ -89,9 +91,8 @@ export function comeToRest(figure, garment, belt) {
       for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
       return bent * Math.max(front, Math.min(1, much));
     },
-    beneath: i => own.getY(i) > belt - .34 && own.getY(i) < high + .03,
-    // Hanging sleeves reach as low as the hem.
-    hold: i => rest[3 * i + 1] < high && arm({ skinIndex, skinWeight }, i, '') < .2 ? 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high) : 0,
+    beneath: i => own.getY(i) > belt - .42 && own.getY(i) < high + .03,
+    hold: i => rest[3 * i + 1] < high && !sleeve(i) ? 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high) : 0,
   })];
   // A cuff closes round the wrist and needs none of this.
   if (!garment.long) for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
@@ -109,7 +110,7 @@ export function comeToRest(figure, garment, belt) {
     const thigh = joint('thigh' + side);
     return { thigh: 12 * thigh, pelvis: 12 * joint('pelvis'), down: place(joint('calf' + side)).map((v, a) => v - place(thigh)[a]), sign: side === '_l' ? left : -left };
   });
-  const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides), tuck = tail(garment, bones, trousers, belt, middle, sides);
+  const hang = carried(garment, bones, names), spread = lap(garment, bones, belt, middle, sides, sleeve), tuck = tail(garment, bones, trousers, belt, middle, sides);
   return function settle() {
     palette(figure, bones);
     bent = MathUtils.smoothstep(Math.max(...['thigh_l', 'thigh_r'].map(name => bend(bones, 12 * joint('pelvis'), 12 * joint(name)))), .15, .7);
@@ -180,13 +181,13 @@ function carried({ mesh }, bones, names) {
 // slides out over the lap instead, evenly from the belt to the hem: this far
 // for its length.
 const slide = .52;
-function lap({ mesh, rest }, bones, belt, middle, sides) {
+function lap({ mesh, rest }, bones, belt, middle, sides, sleeve) {
   const ids = [], out = [], part = [], share = [], top = belt + .05, front = z => MathUtils.smoothstep(z - middle, 0, .08);
   let low = belt;
   for (let i = 0; i < rest.length; i += 3) if (front(rest[i + 2]) > .8) low = Math.min(low, rest[i + 1]);
   for (let i = 0; i < rest.length / 3; i++) {
     const [x, y, z] = rest.subarray(3 * i, 3 * i + 3), much = front(z) * MathUtils.smoothstep(top - y, 0, .2 * (top - low));
-    if (much < .002) continue;
+    if (much < .002 || sleeve(i)) continue;
     ids.push(i);
     out.push(slide * (top - y));
     part.push(much);
