@@ -237,7 +237,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       let sum = 0;
       for (let z = 0; z < ZONES.length; z++) sum += flush[z] * own.at(i, z);
       const face = own.at(i, 0) + own.at(i, 1);
-      return sum * (1 - face + face * (.4 + .42 * skinFlow.getX(i) + .32 * skinFlow.getY(i))) + flush[ZONES.length] * own.at(i, SUN);
+      return sum * (1 - face + face * (.42 + .55 * skinFlow.getX(i) + .2 * skinFlow.getY(i))) + flush[ZONES.length] * own.at(i, SUN);
     } : null;
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.

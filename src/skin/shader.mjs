@@ -189,17 +189,18 @@ export const flushLayer = flush => ({
   float flush = 0.0, face = zoneShare(0) + zoneShare(1);
   for (int z = 0; z < ${ZONES.length}; z++) flush += skinFlush[z] * zoneShare(z);
   // On a face the cheeks and ears fill first, and the skin round the mouth stays pale.
-  flush *= mix(1.0, 0.4 + 0.42 * skinFlow.x + 0.32 * skinFlow.y, face);
+  flush *= mix(1.0, 0.42 + 0.55 * skinFlow.x + 0.2 * skinFlow.y, face);
   vSkinMoist = vec4(0.0, 0.0, flush + skinFlush[${ZONES.length}] * zoneShare(${SUN}), 0.0);
 }
 `,
   fragmentHead: 'varying vec4 vSkinMoist;\n',
   colour: `
 {
-  // Vessels do not open evenly: a flush comes in patches a few centimetres wide, which run together as it deepens.
+  // Vessels do not open evenly: a flush comes in patches a few centimetres wide, which run together as it deepens
+  // and hardly show on a face.
   vec4 patches = skinTile(skinMarks, skinSides(${f(4.3 * MARKS)}, skinSeed.yzx, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)));
-  float even = smoothstep(0.25, 0.8, vSkinMoist.z);
-  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + (2.4 - 1.5 * even) * (patches.w - 0.5) + (1.3 - 0.8 * even) * (patches.z - 0.5), 0.25, 1.8) * ${v3(BLOOD)});
+  float even = max(smoothstep(0.25, 0.8, vSkinMoist.z), smoothstep(0.6, 0.95, vSkinFlow.y));
+  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + (2.2 - 1.6 * even) * (patches.w - 0.5) + (1.2 - 0.9 * even) * (patches.z - 0.5), 0.25, 1.8) * ${v3(BLOOD)});
 }
 `,
 });

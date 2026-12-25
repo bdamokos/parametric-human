@@ -43,12 +43,12 @@ export function arrivals(at, seed = 0) {
   const sides = [1, -1].map((s, k) => {
     const name = s > 0 ? '_l' : '_r', shoulder = place('upperarm' + name), elbow = place('lowerarm' + name), way = elbow.clone().sub(shoulder), long = way.length(), fore = place('hand' + name).sub(elbow);
     way.divideScalar(long);
-    return { way, long, shoulder, elbow, knee: place('calf' + name), pit: shoulder.clone().add(new Vector3(-.018 * s, -.066, -.004)), size: 1 + .14 * skew(7, k),
+    return { way, long, shoulder, elbow, knee: place('calf' + name), pit: shoulder.clone().add(new Vector3(-.018 * s, -.066, -.004)), size: 1 + .3 * skew(7, k),
       // The arm bends towards this side.
       bend: fore.addScaledVector(way, -fore.dot(way)).normalize() };
   });
   const oval = (x, y, wide, up, down) => hypot(x / wide, y / (y > 0 ? up : down)), p = new Vector3(), q = new Vector3();
-  const lean = [3, 4, 5, 6].map(zone => .014 * skew(zone, 2));
+  const lean = [3, 4, 5, 6].map(zone => .026 * skew(zone, 2));
   return (point, out, hangs) => {
     p.copy(point).sub(pelvis).divideScalar(unit);
     const { x, y, z } = p, side = sides[x > 0 ? 0 : 1], ax = abs(x), front = smooth(-.025, .045, z - throat.z - .03), back = 1 - front;
@@ -56,7 +56,7 @@ export function arrivals(at, seed = 0) {
     const onArm = smooth(.02, .09, down) * smooth(-.01, .03, ax - side.shoulder.x + .012 + .1 * max(0, y - side.shoulder.y)) * smooth(.14, .1, off), trunk = 1.25 * onArm;
     // Below the waistband only a hand's width at the back gets wet, never the front.
     // A shirt that hangs over it stays dry at the hem.
-    const low = hangs ? 1.1 * smooth(.26, .2, ax) * smooth(.1 - .04 * back, -.05, y + .045 * sin(23 * x + 9 * z + 2 * lean[3] / .014) + .025 * sin(47 * x + 1)) : 2.5 * smooth(.26, .2, ax) * max(smooth(.075, .05, y) * smooth(-.05, -.015, z - throat.z), smooth(.005, -.045, y));
+    const low = hangs ? 1.1 * smooth(.26, .2, ax) * smooth(.1 - .04 * back, -.05, y + .045 * sin(23 * x + 9 * z + 2 * lean[3] / .026) + .025 * sin(47 * x + 1)) : 2.5 * smooth(.26, .2, ax) * max(smooth(.075, .05, y) * smooth(-.05, -.015, z - throat.z), smooth(.005, -.045, y));
     out.fill(9);
     out[2] = max(0, hypot(x, .9 * (y - .51), z - throat.z - .012) - .066) / (.075 + .03 * back);
     // One field from the collar down the breastbone. The belly comes last, below its tip.
@@ -124,7 +124,7 @@ export function wetCloth(figure) {
       material.needsUpdate = true;
     });
     // A coat gets wet late, through what is worn beneath it.
-    const through = spread => level(take * (slot === 'outerwear' ? max(0, 1.25 * spread - .7) : spread));
+    const through = spread => level(take * (slot === 'outerwear' ? max(0, 1.15 * spread - .7) : spread));
     return (spread, reached) => {
       for (let zone = 0; zone < levels.length; zone++) {
         levels[zone] = through(spread[zone]);

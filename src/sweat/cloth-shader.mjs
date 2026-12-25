@@ -91,20 +91,20 @@ float wetFolds(vec3 p) {
 // what lies beneath shows, how rough it is when wet, and how ragged the front runs.
 const soak = `
 vec3 wetAt = vWetSpot.xyz;
-float wetPixel = length(fwidth(wetAt)), wetFront = vWetSpot.w, wetHigh = 0.0, wetSoft = 0.022, wetUneven = 0.0, wetSalt = 0.0;
+float wetPixel = length(fwidth(wetAt)), wetFront = vWetSpot.w, wetHigh = 0.0, wetSoft = mix(0.016, 0.06, smoothstep(0.58, 0.72, wetCloth.z)), wetUneven = 0.0, wetSalt = 0.0;
 if (vWetMore.y > -0.7) {
   float broad = wetNoise(wetAt * 17.0) + 0.5 * wetNoise(wetAt * 39.0 + 5.0);
   float lobes = wetNoise(wetAt * vec3(78.0, 60.0, 78.0) + 0.6 * broad);
   // The finest threads draw the water ahead. They blur away in the distance.
   float threads = wetNoise(wetAt * vec3(330.0, 130.0, 330.0)) + 0.6 * wetNoise(wetAt * vec3(210.0, 520.0, 210.0));
-  float chance = 0.15 * wetCloth.w * smoothstep(-0.36, -0.04, wetFront);
+  float chance = 0.05 * wetCloth.w * smoothstep(-0.36, -0.04, wetFront);
   float spot = max(wetSpots(wetAt * vec3(45.0, 38.0, 45.0) + 0.1 * lobes, chance), 0.6 * wetSpots(wetAt * vec3(83.0, 70.0, 83.0) + 0.12 * lobes + 3.0, chance));
-  wetFront += 0.13 * broad + wetCloth.w * (0.052 * lobes + 0.012 * threads * smoothstep(0.006, 0.0015, wetPixel));
+  wetFront += 0.13 * broad + wetCloth.w * (0.034 * lobes + 0.016 * threads * smoothstep(0.006, 0.0015, wetPixel));
   wetFront = max(wetFront, 0.16 * spot + 0.008 * threads);
   // Here and there the front has slowed down and runs out softly.
   wetSoft += 0.07 * smoothstep(0.05, 0.75, wetNoise(wetAt * 12.0 + 40.0)) * smoothstep(-1.0, 0.3, spot);
   // Salt stays in a thin broken line where the water stood last.
-  float tide = vWetMore.y + 0.13 * broad + wetCloth.w * (0.052 * lobes + 0.012 * threads);
+  float tide = vWetMore.y + 0.13 * broad + wetCloth.w * (0.034 * lobes + 0.016 * threads);
   wetSalt = smoothstep(0.05, 0.0, abs(tide - 0.03)) * smoothstep(0.04, 0.3, vWetMore.y - vWetSpot.w) * smoothstep(-1.0, 0.5, wetNoise(wetAt * 26.0 + 70.0) + 0.3 * threads);
   wetUneven = broad + 0.7 * lobes;
 }
@@ -118,8 +118,9 @@ if (wetNow > 0.0) wetHigh = wetFolds(wetAt) * smoothstep(0.0, 0.2, wetFront) * (
   // Black cloth has little scattered light left to lose.
   float light = dot(wet, vec3(0.2126, 0.7152, 0.0722));
   wet = pow(wet, vec3(1.0 + wetCloth.x * light / (light + 0.06)));
-  // Only pale cloth lets the colour beneath through.
-  wet = mix(wet, wetBeneath * (0.4 + 0.6 * wet), wetCloth.y * vWetMore.x * wetNow * smoothstep(0.2, 0.75, light));
+  // Pale cloth turns grey as its threads go clear, and lets the colour beneath through.
+  wet *= 1.0 - 0.26 * smoothstep(0.35, 0.8, light);
+  wet = mix(wet, wetBeneath * (0.4 + 0.6 * wet), 0.3 * wetCloth.y * vWetMore.x * wetNow * smoothstep(0.2, 0.75, light));
   wetSalt *= 1.0 - wetNow;
   if (amount > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, wet, min(amount, 1.0));
   if (wetSalt > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.77, 0.74), (0.02 + 0.2 * light) * wetSalt);
