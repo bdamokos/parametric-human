@@ -11,7 +11,7 @@ const { abs, atan2, cos, exp, hypot, max, min, PI, sin, sqrt } = Math, tau = 2 *
 // Half the width round the arm, half the length along it, the power of the
 // outline (2 is an ellipse), the height and the round of the shoulder.
 const models = {
-  disc: { a: 17.5, b: 17.5, power: 2, height: 5, shoulder: 2.1, hole: .75, rim: 1.6 },
+  disc: { a: 17.5, b: 17.5, power: 2, height: 5, shoulder: 2.1, hole: .75, rim: 2.6 },
   capsule: { a: 12, b: 13.7, power: 2.7, height: 4.6, shoulder: 2.4, hole: 0, rim: 4.2 },
 };
 // The site lies this far round from the outside of the arm to its back.
@@ -75,13 +75,31 @@ function mapSkin(skin, { s, shoulder, along, way, t }) {
     return [turn * radius, v, far];
   };
   const find = flatMap(skin, project), at = new Vector3(), up = new Vector3();
-  const place = (u, v) => {
+  const spot = (u, v) => {
     const parts = find(u, v);
     if (!parts) throw new RangeError('Expected skin around the glucose sensor');
     return { parts, p: mixed(points, parts, at), n: mixed(normals, parts, up).normalize() };
   };
-  // The place below a point `u` to the side on a flat plate that touches the arm.
-  place.below = (u, v) => place(radius * Math.asin(clamp(u / radius, -.9, .9)), v);
+  // An arm is not round. Walk along the skin to both sides of the middle, and
+  // note the way over it and the way straight to the side at each step.
+  const first = spot(0, 0), start = first.p.clone(), aside = along.clone().cross(first.n).normalize(), pace = 1.5, walks = [-1, 1].map(way => {
+    const steps = [[0, 0]], last = start.clone();
+    for (let k = 1; k <= 38 && find(way * pace * k, 0); k++) {
+      const { p: next } = spot(way * pace * k, 0), [over, beside] = steps.at(-1);
+      steps.push([over + 1000 * next.distanceTo(last), max(beside + .3, way * 1000 * p.copy(next).sub(start).dot(aside))]);
+      last.copy(next);
+    }
+    return steps;
+  });
+  const walk = (u, kind) => {
+    const steps = walks[+(u > 0)], far = abs(u);
+    let k = 1;
+    while (k < steps.length - 1 && steps[k][kind] < far) k++;
+    return Math.sign(u) * pace * (k - 1 + (far - steps[k - 1][kind]) / (steps[k][kind] - steps[k - 1][kind]));
+  };
+  // `u` counts along the skin, or straight to the side below a flat plate.
+  const place = (u, v) => spot(walk(u, 0), v);
+  place.below = (u, v) => spot(walk(u, 1), v);
   return place;
 }
 
@@ -303,8 +321,9 @@ function glucoseSensor(context) {
     : { color: adhesive, roughness: .72, metalness: 0, kind: 'fabric' };
   const follow = [], first = {};
   for (const level of [0, 1]) {
-    const skin = fittedSkin(figure, level), at = mapSkin(skin, frame), rings = level ? 7 : patch ? 26 : 7, columns = level ? 48 : patch ? 168 : 72;
-    const lift = patch ? (share, ...rest) => frame.covered ? .3 : lay(share, ...rest) : () => .34;
+    const skin = fittedSkin(figure, level), at = mapSkin(skin, frame), rings = level ? patch ? 12 : 5 : patch ? 26 : 7, columns = level ? 64 : patch ? 168 : 72;
+    // Seen from afar the sheet lies a little higher, over the edges of a coarser skin.
+    const lift = patch ? (share, ...rest) => level ? .75 : frame.covered ? .3 : lay(share, ...rest) : () => level ? .7 : .34;
     // The last two rings turn the edge down to the skin and show how thin it is.
     const body = sheet(skin, at, frame, {
       from: under, to: rim, rings, columns, scale: 2.12 * tape.b, below: !patch,

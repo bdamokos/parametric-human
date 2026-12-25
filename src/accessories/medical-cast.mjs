@@ -191,7 +191,7 @@ function relief({ thick }, smooth, seed) {
   return (t, turn, lap) => {
     const u = mod(turn / tau, 1), below = mod((t + 47 * u) / 47, 1), old = exp(-(((below - .5) / .035) ** 2)) - .6 * step(below, .5, .95) * step(below, 1, .95);
     const swell = rough(t / 26, 5 * u, 0, 5) - .5, rub = wide(t / 9 + 3 * sin(tau * u), 7 * u, 0, 7) - .5;
-    return thick(t, 'wall') + (smooth ? .32 * lap + .9 * swell + .55 * rub : .78 * lap + .20 * old + .7 * swell + .15 * rub);
+    return thick(t, 'wall') + (smooth ? .32 * lap + 1.5 * swell + 1.0 * rub : .78 * lap + .20 * old + .7 * swell + .15 * rub);
   };
 }
 
@@ -232,8 +232,9 @@ function cast(context) {
 
   // The tape: each turn lies half over the one before it, on the side of the
   // hand, so its edges run round the arm as one long slant.
-  const edge = total => pitch * total / tau + 7 * (wander(total * .45, 1) - .5) + 1.6 * (wander(total * 1.9, 3) - .5);
-  const columns = 80, steps = smooth ? 13 : 14, tiles = 12, turns = [floor((upper(0) - 30) / pitch), ceil((lower(0) + 40) / pitch)];
+  // Nobody winds it evenly: the slant, the overlap and the line of the edge vary.
+  const edge = total => pitch * total / tau + (8 + 5 * wander(total * .11, 7)) * sin(total - .5) + 15 * (wander(total * .16, 1) - .5) + 4 * (wander(total * .45, 5) - .5) + 1.6 * (wander(total * 1.9, 3) - .5);
+  const columns = 80, steps = smooth ? 13 : 14, tiles = 12, turns = [floor((upper(0) - 60) / pitch), ceil((lower(0) + 60) / pitch)];
   const raw = { position: [], uv: [], cover: [], skin: [], shade: [], index: [] }, grain = noise(seed + 9);
   const count = turns[1] - turns[0];
   for (let n = 0; n < count * steps + 1; n++) for (let j = 0; j <= columns; j++) {
@@ -246,7 +247,7 @@ function cast(context) {
     raw.cover.push(covers(t, turn));
     raw.skin.push(carry(t, turn));
     // Resin gathers under an edge, and a cast gets grubby where it rubs.
-    const worn = 1 - .10 * step(grain(t / 17, 6 * turn / tau, 0, 6), .55, .9), dark = smooth ? 1 - .10 * exp(-q / .03) : 1 - .34 * exp(-(1 - q) / .022) * (k ? 1 : 0) - .30 * (k === 0);
+    const worn = 1 - .10 * step(grain(t / 17, 6 * turn / tau, 0, 6), .55, .9), dark = smooth ? 1 - .10 * exp(-q / .03) - .09 * step(grain(t / 31 + 5, 4 * turn / tau, 0, 4), .4, .9) : 1 - .34 * exp(-(1 - q) / .022) * (k ? 1 : 0) - .30 * (k === 0);
     raw.shade.push(worn * dark);
   }
   const wide = columns + 1;
@@ -323,8 +324,10 @@ function cast(context) {
   const wales = (x, y) => abs(sin(PI * 3 * x)) ** .6 * (.8 + .2 * sin(tau * 3 * y));
   const shell = smooth ? { color: dye, roughness: .94, normalMap: reliefTile('Accessory_cast_gauze', 128, gauze, .022, [1, .75]) }
     : { color: dye, roughness: .50, normalMap: reliefTile('Accessory_cast_knit', 128, knit, .055, [1, .5]) };
-  wear(context, id, smooth ? 'plaster' : 'tape', body.build(), { metalness: 0, kind: smooth ? undefined : 'fabric', ...shell });
+  const wall = wear(context, id, smooth ? 'plaster' : 'tape', body.build(), { metalness: 0, kind: smooth ? undefined : 'fabric', ...shell });
   wear(context, id, 'cotton', cotton.build(), { color: '#ece7db', roughness: .96, metalness: 0, kind: 'knit', normalMap: reliefTile('Accessory_cast_stockinette', 64, wales, .09, [1, 1]) });
+  // A hanging arm keeps this wall off the body.
+  wall.userData.onArm = true;
   return hold(context, frame);
 }
 
