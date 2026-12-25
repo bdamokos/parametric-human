@@ -1,6 +1,5 @@
 import { Vector3 } from 'three';
 import { contract } from '../../contract.mjs';
-import { MELANIN } from '../../skin/tone.mjs';
 import { skinAtRest } from '../contact.mjs';
 import { lidLine } from '../lidline.mjs';
 
@@ -20,7 +19,7 @@ const smooth = (a, b, x) => {
 // the far level read the same numbers.
 const trough = x => 8 + 3 * smooth(-16, 2, x);
 function shade(x, d) {
-  const low = trough(x), groove = (d - .75 * low) / 4.5, along = smooth(-24, -13, x) * (1 - .55 * smooth(-12, 8, x)) * (1 - smooth(4, 22, x));
+  const low = trough(x), groove = (d - .75 * low) / 4.5, along = smooth(-24, -13, x) * (1 - .42 * smooth(-12, 10, x)) * (1 - smooth(4, 22, x));
   return along * smooth(-1, 4, d) * (.75 * (1 - smooth(low - 6, low + 9, d)) + .4 * exp(-groove * groove) * (1 - smooth(-12, 6, x)));
 }
 const fragmentHead = /* glsl */`
@@ -43,7 +42,7 @@ vec3 circleAt() {
 }
 float circleShade( vec3 at ) {
   float low = circleTrough( at.x ), groove = ( at.y - 0.75 * low ) / 4.5;
-  float along = smoothstep( - 24.0, - 13.0, at.x ) * ( 1.0 - 0.55 * smoothstep( - 12.0, 8.0, at.x ) ) * ( 1.0 - smoothstep( 4.0, 22.0, at.x ) );
+  float along = smoothstep( - 24.0, - 13.0, at.x ) * ( 1.0 - 0.42 * smoothstep( - 12.0, 10.0, at.x ) ) * ( 1.0 - smoothstep( 4.0, 22.0, at.x ) );
   return at.z * along * smoothstep( - 1.0, 4.0, at.y ) * ( 0.75 * ( 1.0 - smoothstep( low - 6.0, low + 9.0, at.y ) ) + 0.4 * exp( - groove * groove ) * ( 1.0 - smoothstep( - 12.0, 6.0, at.x ) ) );
 }
 // A faint pad under the lid, in metres. It has no edge of its own.
@@ -69,8 +68,8 @@ const surface = /* glsl */`
 
 /** What the dark under the eyes absorbs: violet where fair skin lets the vessels through, brown where pigment gathers in dark skin. */
 export function circleTint(melanin) {
-  const dark = smooth(.3, 1.3, melanin), violet = [.58, .74, .54];
-  return violet.map((v, i) => v + dark * (.72 * MELANIN[i] - v));
+  const dark = smooth(.3, 1.3, melanin), violet = [.76, .97, .74], brown = [.78, 1.02, 1.20];
+  return violet.map((v, i) => v + dark * (brown[i] - v));
 }
 
 export function darkCircles(figure, amount) {

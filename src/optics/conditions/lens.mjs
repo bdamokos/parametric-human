@@ -41,11 +41,11 @@ const late = /* glsl */`
     float mottle = 0.65 * lensNoise( milk * 0.9 + own ) + 0.35 * lensNoise( milk * 2.3 - own );
     float nucleus = exp( - dot( core, core ) / 3.2 );
     float ripe = smoothstep( 0.35, 1.0, cloud );
-    float dense = cloud * ( 0.10 + 0.50 * nucleus + 0.45 * wedges ) + ripe * ( 0.75 + 1.1 * mottle );
+    float dense = cloud * ( 0.10 + 0.50 * nucleus + 0.75 * wedges ) + ripe * ( 0.75 + 1.1 * mottle );
     float veil = 1.0 - exp( - 1.5 * dense );
     // Yellowed in the middle while it is young, pearl once it is ripe.
-    vec3 tint = mix( vec3( 0.30, 0.255, 0.175 ), vec3( 0.33, 0.33, 0.31 ), max( ripe, 0.8 * wedges ) );
-    tint = mix( tint, vec3( 0.31, 0.27, 0.20 ), 0.45 * ripe * nucleus ) * ( 0.86 + 0.28 * mottle );
+    vec3 tint = mix( vec3( 0.36, 0.275, 0.205 ), vec3( 0.33, 0.33, 0.31 ), max( ripe, 0.8 * wedges ) );
+    tint = mix( tint, vec3( 0.33, 0.275, 0.215 ), 0.45 * ripe * nucleus ) * ( 0.86 + 0.28 * mottle );
     // The iris keeps the light from the lens near the rim, softly, since the lens lies deeper.
     float shaded = 1.0 - 0.80 * smoothstep( 0.52 * hole, 1.04 * hole, length( mix( on, milk, 0.7 ) ) );
     eyeIrisColor += opening * veil * shaded * tint;
