@@ -195,12 +195,13 @@ function local({ position, palmNormal, fingerDir, ...rest }, bone, frame) {
   return { ...rest, frame, position: bone.worldToLocal(position.clone()), palmNormal: palmNormal.clone().applyQuaternion(back), fingerDir: fingerDir.clone().applyQuaternion(back) };
 }
 
-// Lay a hand on the body as it is, clothes and belly included: first turn the
+// Lay a hand on the body as it is, clothes and belly included. A shirt that hangs
+// free of the stomach gives a centimetre, not all the way. First turn the
 // fingers along it, then bring the wrist to where the palm rests.
 // A skirt in front of the lap hangs on the legs of whoever stands. How far ahead it
 // comes, `front` tells better.
 function envelope(skeleton, { press = 1, legs = false, front } = {}) {
-  const body = createBodyEnvelope(skeleton), outline = body.read([], press, { legs }), n = v();
+  const body = createBodyEnvelope(skeleton), outline = body.read([], press, { legs, give: .012 }), n = v();
   return { outline: p => {
     const gap = body.distance(outline, p, n), hung = front ? front(p) : Infinity;
     return hung < gap ? { gap: hung, out: v(0, 0, 1) } : { gap, out: n.clone() };

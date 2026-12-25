@@ -5,7 +5,7 @@ import { fittedPositions } from '../garment.mjs';
 import { armTest } from './patterns.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
-const { abs, sin, cos, exp, max, min, PI } = Math;
+const { abs, sin, cos, exp, hypot, max, min, PI } = Math;
 const bell = x => exp(-x * x);
 const gauge = .016;
 
@@ -109,6 +109,9 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
   };
   // Large panels fall in a straight line from chest to hip. A fine
   // stretch top takes more of its waist suppression from the side seam.
+  // Below a full chest every top but a tailored jacket falls that way, and
+  // doesn't follow the fold there.
+  const full = tailored && female ? 0 : (shaped ? .75 : .95) * smoothstep(bra.peak - form.front(0), .025, .065);
   function section(h) {
     const t = smoothstep(h, -.05, bra.centre);
     const drape = lerp(form.front(0) + .015, bra.peak, t);
@@ -116,7 +119,9 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
     // The front dart shapes the canvas, the longer back dart suppresses
     // the excess behind the ribs. Neither changes the shoulder pitch.
     const fitted = tailored && female;
-    const front = lerp(bra.front(h), drape, fitted ? .40 : shaped ? .14 : heavy * .94) + ease
+    const cut = lerp(bra.front(h), drape, fitted ? .40 : shaped ? .14 : heavy * .94), body = form.front(h);
+    const clear = .5 * (drape + body + hypot(drape - body, .006));
+    const front = lerp(cut, max(cut, clear), full * smoothstep(bra.centre - h, 0, .04)) + ease
       - (fitted ? .009 * bell((h - .087) / .067) : 0);
     const hollow = (tailored ? (fitted ? .014 : .008) : shaped ? .004 : 0) * bell((h - .105) / .080);
     const back = lerp(form.back(h), lerp(form.back(0), form.back(.27), t), heavy * .84) + ease - hollow;
@@ -171,5 +176,5 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
   }
   const pit = span - .119 - heavy * .012 + (tailored ? .023 : shaped ? .018 : 0);
   const mid = (section(pit).front - section(pit).back) * .5;
-  return { panel, section, pit, mid, heavy, span, ease, half: PI / 2 };
+  return { panel, section, pit, mid, heavy, span, ease, full, half: PI / 2 };
 }

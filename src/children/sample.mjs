@@ -7,11 +7,13 @@ import { vaccineScars } from '../population/vaccines.mjs';
 import { statures } from './stature-data.mjs';
 import survey from './survey-data.mjs';
 import { loses, toothPlaces } from './teeth.mjs';
-import { youngFace } from './traits.mjs';
+import { youngBrows, youngFace } from './traits.mjs';
 
 export const statureRegions = Object.freeze(Object.keys(statures));
 export const childAges = Object.freeze([2, 4, 7, 10, 13]);
-const [youngest, oldest] = [2.5, 13.5];
+// Above 13.5 the bases are those of one sex, of 15 and of 17 years.
+export const teenBases = Object.freeze(['15_female', '15_male', '17_female', '17_male']);
+const [youngest, oldest, grownUp] = [2.5, 13.5, 18];
 
 const own = (table, name) => Object.hasOwn(table, name);
 const between = (x, knots, value) => {
@@ -23,15 +25,24 @@ const between = (x, knots, value) => {
 // The survey's youngest group runs from 2 to 3.5 years, the others half a year
 // either side.
 const middle = { 2.75: 2, 4: 4, 7: 7, 10: 10, 13: 13 }, groups = [2.75, 4, 7, 10, 13];
-const surveyed = (age, k) => between(age, groups, at => survey.dimensions[middle[at]].stature[k]);
-
-function checkAge(age) {
-  if (!(age >= youngest && age <= oldest)) throw new RangeError('Expected an age from ' + youngest + ' to ' + oldest);
+// Past 13.5 the survey is that of one sex.
+function surveyed(age, k, sex) {
+  if (age <= oldest) return between(age, groups, at => survey.dimensions[middle[at]].stature[k]);
+  const at = years => (years > 13 && survey.dimensions[years + '_' + sex] || survey.dimensions[13]).stature[k];
+  return between(Math.min(age, 17), [13, 15, 17], at);
 }
 
-// The base that a child of this age is made from.
-export function childBase(age) {
+function checkAge(age) {
+  if (!(age >= youngest && age < grownUp)) throw new RangeError('Expected an age from ' + youngest + ' to under ' + grownUp);
+}
+
+// The base that a child of this age is made from. Above 13.5 it needs the sex.
+export function childBase(age, sex) {
   checkAge(age);
+  if (age > oldest) {
+    if (sex !== 'female' && sex !== 'male') throw new RangeError("Expected sex 'female' or 'male' for ages above " + oldest);
+    return (age < 16 ? '15_' : '17_') + sex;
+  }
   return age < 3.4 ? 2 : childAges.slice(1).reduce((best, at) => Math.abs(at - age) < Math.abs(best - age) ? at : best);
 }
 
@@ -43,7 +54,12 @@ export function childStature(age, { sex, region = 'western' } = {}) {
   if (!own(statures, region)) throw new RangeError('Unknown region ' + region + '. Expected ' + statureRegions.join(', '));
   if (sex !== undefined && !['boys', 'girls'].includes(sex)) throw new RangeError("Expected sex as 'boys' or 'girls'");
   const mean = at => (sex ? [sex] : ['boys', 'girls']).reduce((sum, key, _, { length }) => sum + statures[region][key][at] / length, 0);
-  return age < 5 ? mean(5) * surveyed(age, 0) / surveyed(5, 0) : between(age, [5, 7, 10, 13], mean);
+  if (age < 5) return mean(5) * surveyed(age, 0) / surveyed(5, 0);
+  const child = years => between(years, [5, 7, 10, 13], mean);
+  if (age <= oldest) return child(age);
+  // Up to 14 lead over from the line through the years before.
+  if (age < 14) return between(age, [oldest, 14], at => at === 14 ? mean(14) : child(at));
+  return between(age, [14, 15, 16, 17, 18], mean);
 }
 
 // Countries by the regions of the stature data. Whole continents and anything
@@ -80,6 +96,12 @@ const JACKETS = ['#c2512f', '#2f5d8a', '#3f6b4f', '#7a3550', '#d0a23a', '#2e3542
 const BOTTOMS = { sweatshirt: ['#3a4152', '#5b6470', '#2b2f36', '#6d6252'], hoodie: ['#3f5a7a', '#2f4661', '#54708c'],
   dress: ['#2c3040', '#5a5f66', '#3b2f3f'], jacket: ['#56503f', '#3a4152', '#2f4661'] };
 
+// How far the wide eyes of a child have narrowed, from 0 at 13 to 1 at 17.
+function grownEyes(age) {
+  const t = Math.min(1, Math.max(0, (age - 13) / 4));
+  return t * t * (3 - 2 * t);
+}
+
 // Traits of the face in which children differ, in units of `recipe.face`.
 const FACE = ['nose_width', 'nose_length', 'nose_bridge', 'nose_tilt', 'jaw_width', 'chin_height', 'cheeks', 'cheekbones', 'lips', 'mouth_width',
   'brow_height', 'brow_tilt', 'eye_distance', 'eye_tilt', 'eye_opening', 'brow_arch', 'brow_thickness'];
@@ -102,14 +124,21 @@ export function drawChild(random, { ages = [3.5, oldest], sex, region = 'western
   // Statures vary as much around the mean as in the survey.
   const z = Math.max(-2.2, Math.min(2.2, Math.sqrt(-2 * Math.log(Math.max(u[2], 1e-9))) * Math.cos(2 * Math.PI * u[3])));
   const mean = childStature(age, { sex: gender === 'female' ? 'girls' : 'boys', region: childRegion(region) });
-  const stature = mean * (1 + z * surveyed(age, 1) / surveyed(age, 0));
+  const stature = mean * (1 + z * surveyed(age, 1, gender) / surveyed(age, 0, gender));
+  const teen = age > oldest;
   const { tone, fair, coiled } = look ?? { tone: 1 + Math.floor(5 * u[4]), fair: u[5] < .4 && u[4] < .3, coiled: u[4] > .6 };
   const colours = { ...COLOURING[tone - 1], ...fair && FAIR };
-  const outfit = pick(gender === 'female' ? ['sweatshirt', 'hoodie', 'dress', 'dress', 'jacket'] : ['sweatshirt', 'hoodie', 'hoodie', 'jacket'], u[6]);
+  const outfit = pick(gender === 'male' ? ['sweatshirt', 'hoodie', 'hoodie', 'jacket']
+    : teen ? ['sweatshirt', 'hoodie', 'hoodie', 'dress', 'jacket'] : ['sweatshirt', 'hoodie', 'dress', 'dress', 'jacket'], u[6]);
   const top = pick(outfit === 'jacket' ? JACKETS : TOPS, u[7]), colors = { top, bottom: pick(BOTTOMS[outfit], u[8]) };
   if (outfit !== 'jacket') colors.trim = top;
   const features = createRandom(Math.floor(u[13] * 4294967296));
-  const base = childBase(age), face = drawFace(features), asymmetry = asymmetryOf(gender, age, features);
+  const base = childBase(age, gender), face = drawFace(features), asymmetry = asymmetryOf(gender, age, features);
+  // The wide eyes of a child narrow to those of an adult.
+  if (teen) {
+    face.eye_opening = +Math.max(-1, face.eye_opening - youngFace.eye_opening * grownEyes(age)).toFixed(2);
+    face.brow_thickness = +Math.min(1, face.brow_thickness + youngBrows(age, gender).thickness).toFixed(2);
+  }
   // Between six and eleven every third child has a gap in the front row.
   const gap = features(), lostTooth = loses(+base) && gap < .34 ? toothPlaces[Math.floor(gap / .34 * 4)] : null;
   return { sex: gender, age, dimensions: { stature }, child: { base, outfit, colors,

@@ -67,10 +67,10 @@ export function upper(spec) {
           return Math.min(p.y - belt, collar);
         }
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
-        const { geometry, depth, inset, seam } = yield* bodice(ctx, cover);
+        const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
-        Object.assign(ctx, { geometry, inset });
+        Object.assign(ctx, { geometry, inset, full });
         if (spec.shape) {
           spec.shape(ctx);
           geometry.computeVertexNormals();
@@ -106,7 +106,10 @@ export function upper(spec) {
           beneath: i => atNeck[i] === 2,
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
-          tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
+          // Skin that runs on under a neckline as far as a full upper chest
+          // or a broad shoulder would come through the cloth there.
+          tuck: i => Math.min(depth[i] * .5, atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
+            : level && long && arm(i) ? .028 : .015),
         }));
         if (long) slim(body, i => arm(i) ? depth[i] : 0);
       }
