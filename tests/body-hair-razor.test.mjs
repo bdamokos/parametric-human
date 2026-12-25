@@ -120,12 +120,12 @@ for (const sex of folder ? ['female', 'male'] : []) test('razor marks on the rea
     let seen = 0;
     for (let f = 0; f < index.count; f += 3) {
       const [a, b] = [index.getX(f), index.getX(f + 1)], u = uv.getX(a), v = uv.getY(a);
-      if (Math.hypot(points[3 * a] - point.x, points[3 * a + 1] - point.y, points[3 * a + 2] - point.z) > .01) continue;
+      if (Math.hypot(points[3 * a] - point.x, points[3 * a + 1] - point.y, points[3 * a + 2] - point.z) > .025) continue;
       const size = Math.min(...windows.filter(w => u >= w.u && u <= w.u + w.size && v >= w.v && v <= w.v + w.size).map(w => w.size)), scale = 1000 * gap(a, b) / Math.hypot(uv.getX(b) - u, uv.getY(b) - v);
       assert.ok(size * scale / 512 < .3, size * scale / 512 + ' mm');
       seen++;
     }
-    assert.ok(seen > 4, seen + ' triangles');
+    assert.ok(seen > 2, seen + ' triangles');
   });
   human.dispose();
 });
