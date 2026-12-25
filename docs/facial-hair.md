@@ -37,7 +37,7 @@ Counts are for the male base. `library.facialHair.ids()` lists the styles, and `
 
 Each entry in `profiles` in [`facial-hair.mjs`](../src/facial-hair.mjs) sets a style's strand shape, density and `grow()` function, which returns the length, comb direction and edge falloff at a point on the skin. It uses millimetres from the midpoint between the eyes. Roots are spread by triangle area at the first pose, after studio subdivision.
 
-`stubble` is made of solid tapered strands. The other styles use narrow cards that each carry a tuft of fine, curled fibres from a procedural texture, with sparser and shorter tufts towards the edge. With age, single fibres of the texture turn white. The outline, density and growth direction vary between the two sides of the face.
+`stubble` is made of solid tapered strands. The other styles use narrow cards that each carry a tuft of fine, curled fibres from a procedural texture, with sparser and shorter tufts towards the edge. With age, single fibres of the texture turn white, in red and fair beards more slowly than in dark ones. The outline, density and growth direction vary between the two sides of the face.
 
 Beards keep their tone and width from further off. Fibres that are thinner than a pixel count by the part of it that they cover. Stubble fades into an even shade on the skin between about one and three metres in a full HD picture. That shade is part of the same mesh and opens in the shader, so exports and [baked crowds](crowd.md) get the hairs alone.
 

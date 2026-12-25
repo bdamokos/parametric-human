@@ -15,9 +15,10 @@ const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) 
 // Four tufts side by side, from dense to a few stray hairs, with the roots at
 // V = 0. Fibres differ in length, thickness, curl and tone. Scattered pale and
 // dark hairs keep a tuft from reading as one flat colour. With age a `share` of the
-// fibres turns white, each on its own, and the others keep the `tint`.
+// fibres turns white, each on its own, and the others keep the `tint`. With
+// `glow` those are brighter, as red and fair hair lets light through.
 const encoded = value => 255 * (value < .0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - .055);
-function fibres(tint, share) {
+function fibres(tint, share, glow) {
   const width = 128, height = 512, size = width * 4, random = generator(4711);
   let hairs = 0;
   const pixels = new Uint8Array(size * height * 4);
@@ -27,7 +28,7 @@ function fibres(tint, share) {
     // Staggered roots keep the base of a card from reading as a cut edge.
     const start = .13 * random(), end = 1 - .5 * random() ** 1.5, radius = 1.15 + 1.15 * random();
     const odd = random(), warm = .84 + .16 * random(), rank = ++hairs * .61803398875 % 1, level = .4 + .26 * (7 * rank % 1);
-    const tone = odd < .07 ? .94 + .06 * random() : .46 + .46 * random();
+    const tone = lerp(odd < .07 ? .94 + .06 * random() : .46 + .46 * random(), 1, .6 * glow);
     const [red, green, blue] = rank < share ? [WHITE.r * level, WHITE.g * level, WHITE.b * level]
       : [tint.r * tone, tint.g * tone * (.5 + .5 * warm), tint.b * tone * warm];
     for (let y = Math.floor(start * height); y < end * height; y++) {
@@ -47,7 +48,7 @@ function fibres(tint, share) {
     }
   }
   // Bleed colour into the gaps so filtered edges stay hair-coloured.
-  const mean = [[tint.r, WHITE.r, .41], [tint.g, WHITE.g, .39], [tint.b, WHITE.b, .37]].map(([own, white, level]) => encoded(lerp(own * level, white * .45, share)));
+  const mean = [[tint.r, WHITE.r, .41], [tint.g, WHITE.g, .39], [tint.b, WHITE.b, .37]].map(([own, white, level]) => encoded(lerp(own * lerp(level, .6, glow), white * .45, share)));
   for (let i = 0; i < pixels.length; i += 4) if (!pixels[i + 3]) pixels.set(mean, i);
   const map = new DataTexture(pixels, size, height);
   map.name = 'Facial_hair_fibres';
@@ -411,13 +412,17 @@ function install(id, context) {
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected facial hair color as #rrggbb');
   // A beard turns white some eight years before the head.
   const years = figure.years?.grey ?? 0, grey = 2.7 * years / (1 + 1.7 * years), fine = profiles[id].lods[0].shape !== 'bristle';
+  const pigment = new Color(color), most = Math.max(pigment.r, pigment.g, pigment.b), least = Math.min(pigment.r, pigment.g, pigment.b);
+  const glow = smoothstep(most, .1, .25) * smoothstep(1 - least / (most || 1), .5, .8);
   // White skin takes the colour of whole tufts, on top of that of single hairs.
-  const mixed = figure.skin?.white ? 0 : grey;
+  // The first white hairs are thin and lie apart: the pigment still sets the
+  // colour, and that of red and fair beards for longest.
+  const mixed = figure.skin?.white ? 0 : grey * smoothstep(grey, -.2, .5) * (1 - .45 * glow * (1 - grey));
   const material = own(new MeshStandardMaterial({
     name: 'Facial_hair', color: fine && mixed ? '#ffffff' : color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
     // Coverage picks the samples a fibre fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
-    ...(fine ? { map: own(fibres(new Color(mixed ? color : '#ffffff'), mixed)), alphaTest: .35, alphaToCoverage: true,
+    ...(fine ? { map: own(fibres(mixed ? pigment : new Color('#ffffff'), mixed, glow)), alphaTest: .35, alphaToCoverage: true,
       blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {
       depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor }),
   }));

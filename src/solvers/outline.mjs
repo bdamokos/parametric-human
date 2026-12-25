@@ -175,7 +175,7 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
   for (const side of sides) {
     const s = side === 'left' ? 1 : -1, sole = feet[side], a = swing[side] ?? 0, b = a + (bend[side] ?? 0);
     const elbow = arm.z + arm.back + arm.upper * Math.sin(a) + .7 * shoulders, hand = elbow + forearm.ahead + (forearm.lower + .1) * Math.sin(b);
-    const joint = at(chest, s * (arm.x + arm.out), elbow, top);
+    const joint = at(chest, s * (arm.x + arm.out), elbow + (hold[side] ? hold.weight * (hold.elbow ?? 0) : 0), top);
     if (o.grips) {
       const out = at(chest, s * (arm.x + ELBOW), arm.z + arm.back + .04 + shoulders);
       parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(yaw, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);

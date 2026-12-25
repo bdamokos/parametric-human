@@ -12,6 +12,7 @@ import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
+import { HALVES } from './mouth/lips.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
@@ -34,6 +35,7 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { readSpeaking } from './shared/speaking.mjs';
 
 const { asset } = contract;
 
@@ -98,6 +100,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
+  if (meta.mouth) for (const name of HALVES) allowed.expression.add(name);
   selectPatterns(r, library.wardrobe);
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
@@ -158,6 +161,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     }
   });
   for (const object of remove) object.removeFromParent();
+  readSpeaking(r.speaking);
   yield;
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
   const calmed = yield* library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release)) ?? [];
