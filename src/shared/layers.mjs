@@ -506,7 +506,7 @@ function* innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
   const parts = [], corners = [];
   let count = 0;
   for (const mesh of meshes) {
-    const array = cut.get(mesh), index = only ?? (whole && mesh.geometry.userData.fullIndex?.array || cornersOf(mesh, array));
+    const array = cut.get(mesh), index = only ?? (whole && (mesh.geometry.userData.sourceFull ?? mesh.geometry.userData.fullIndex)?.array || cornersOf(mesh, array));
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     yield;
     for (let k = 0; k < index.length; k += 3) {

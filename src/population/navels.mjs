@@ -34,7 +34,7 @@ export function navelOf({ sex, age, bmi }, hash) {
   return {
     // 21 by 23 mm with a spread of 6 to 7 mm (Yu et al. 2016, Ann Plast Surg 76:346).
     size: within(some(0, .6)), aspect: within(aspect), depth: within(some(0, .45)),
-    button: kind === 'out' ? within(some(.8, .15), .5) : within(max(0, some(.02, .1)), 0, .35),
+    button: kind === 'out' ? within(some(.8, .15), .5) : within(max(0, some(.08, .12)), 0, .4),
     // Hardly any adult navel is without a fold above it (Graham and Livingston 2022).
     hood: kind === 'out' ? within(some(.1, .1), 0) : within(some(kind === 'tee' || kind === 'across' ? .65 : .42, .18), .05), bar: kind === 'tee' ? within(some(.85, .12), .6) : within(max(0, some(-.1, .15)), 0),
     height: within(some(0, .4)), turn: within(some(0, .3)),
