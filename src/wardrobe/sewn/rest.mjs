@@ -133,7 +133,7 @@ function unit(list, o) {
 
 // The way of a point in the pose, taken back into the bind pose through the
 // inverse of its blend of bones.
-function shift(p, q, m, u, v, w) {
+export function shift(p, q, m, u, v, w) {
   const A = m[4] * m[8] - m[7] * m[5], B = m[7] * m[2] - m[1] * m[8], C = m[1] * m[5] - m[4] * m[2], D = m[0] * A + m[3] * B + m[6] * C;
   if (Math.abs(D) < .02) return;
   p[q] += (A * u + (m[6] * m[5] - m[3] * m[8]) * v + (m[3] * m[7] - m[6] * m[4]) * w) / D;

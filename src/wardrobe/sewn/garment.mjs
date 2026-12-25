@@ -13,6 +13,7 @@ import { armTest, coversTop, waist, watchedWrists } from '../patterns.mjs';
 import { textileInSteps } from '../textiles.mjs';
 import { trunkFit } from '../trunk-fit.mjs';
 import { cuffs, drawBack } from './cuffs.mjs';
+import { closeElbows } from './elbow.mjs';
 import { refit } from './refit.mjs';
 import { comeToRest } from './rest.mjs';
 import { steps } from './steps.mjs';
@@ -100,7 +101,7 @@ function overPockets(figure, { mesh, rest, seam, parts }) {
 }
 
 function* install({ figure, options, own }, source, { slot, weave, color, long }) {
-  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut), garment = long ? drawBack(figure, hung) : hung, { rest, restNormal, index, parts, cloth } = garment;
+  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut), garment = long ? closeElbows(figure, drawBack(figure, hung)) : hung, { rest, restNormal, index, parts, cloth } = garment;
   const dye = new Color(options.color ?? color), edge = trimColor(dye, options, { tone: .7 });
   const geometry = own(new BufferGeometry()), colors = new Float32Array(rest.length);
   for (let i = 0; i < colors.length; i += 3) dye.toArray(colors, i);
