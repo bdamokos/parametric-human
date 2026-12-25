@@ -57,6 +57,7 @@ export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { createTouch } from './touch.mjs';
+export { claimSigning, createSigner } from './signing.mjs';
 export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
 export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
 export { planDining } from './dining.mjs';
