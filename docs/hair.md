@@ -190,7 +190,7 @@ For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the
 
 ### Baby hairs
 
-`babyHairs()` adds fine single hairs in front of the hairline, on the forehead and the temples, to any style that draws cards.
+`babyHairs()` adds fine single hairs in front of the hairline, on the forehead and the temples, to any style that draws cards. Under hair that is tied back, longer ones in the colour of the hair run into the combed mass.
 
 ```js
 import { babyHairs } from 'parametric-human/hair/hairline';
