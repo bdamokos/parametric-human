@@ -197,7 +197,7 @@ strapIn(pushchair, toddler);
 
 ### Sitting
 
-A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. With thighs level and feet on the floor, set the seat as high as the lower leg with its shoe, 0.38 m for a girl and 0.42 m for a boy of 15 to 17. For motion that sits down by itself, set `child.seated` from 0 to 1.
+A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. With thighs level and feet on the floor, set the seat as high as the lower leg with its shoe, 0.39 m for a girl and 0.43 m for a boy of 15 to 17. For motion that sits down by itself, set `child.seated` from 0 to 1.
 
 ## Detail
 
