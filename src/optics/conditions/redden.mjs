@@ -18,10 +18,14 @@ const white = /* glsl */`
   float crossing = texture2D( eyeWhite, 0.5 + 0.5 * 1.34 * vec2( flat2.x, - flat2.y ) ).r;
   float turned = texture2D( eyeWhite, 0.5 + 0.5 * 1.20 * vec2( 0.92 * flat2.x + 0.39 * flat2.y, 0.92 * flat2.y - 0.39 * flat2.x ) ).r;
   float other = texture2D( eyeWhite, 0.5 + 0.5 * 1.42 * vec2( 0.95 * flat2.x + 0.31 * flat2.y, 0.31 * flat2.x - 0.95 * flat2.y ) ).r;
-  float far = smoothstep( eyeRim.z - 0.05, eyeRim.z + 0.60, angle ), corner = exp( - min( depth.x, depth.y ) / 0.0050 );
-  float reach = red * ( 0.24 + 0.76 * far );
-  float vessels = reach * ( 1.9 * full.r + 1.7 * crossing + smoothstep( 0.15, 0.6, red ) * 1.2 * turned + smoothstep( 0.4, 1.0, red ) * 1.5 * other );
-  float pink = red * ( 0.20 + 0.42 * far * ( 0.4 + full.g ) + 0.50 * corner );
+  // From above and below, out of the folds behind the lids.
+  float folds = texture2D( eyeWhite, 0.5 + 0.5 * 1.38 * vec2( 0.26 * flat2.x + 0.97 * flat2.y, 0.97 * flat2.x - 0.26 * flat2.y ) ).r;
+  float far = smoothstep( eyeRim.z + 0.03, eyeRim.z + 0.42, angle ), corner = exp( - min( depth.x, depth.y ) / 0.0050 );
+  // Some stand out and others hardly show, in patches a few millimetres across.
+  float uneven = 0.55 + 0.9 * smoothstep( 0.25, 0.75, 0.5 + 0.25 * sin( 9.0 * flat2.y + 4.0 * flat2.x ) + 0.25 * sin( 13.0 * flat2.y - 7.0 * flat2.x + 2.0 ) );
+  float reach = red * ( 0.62 + 0.38 * far ) * smoothstep( eyeRim.z - 0.02, eyeRim.z + 0.10, angle );
+  float vessels = reach * ( uneven * ( 1.7 * full.r + 1.5 * crossing ) + smoothstep( 0.15, 0.6, red ) * ( 1.2 * turned + 2.0 * folds ) + smoothstep( 0.4, 1.0, red ) * ( 2.05 - uneven ) * 1.1 * other );
+  float pink = red * ( 0.74 + 0.20 * far * ( 0.4 + full.g ) + 0.10 * corner );
   eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) );
 }
 `;
@@ -31,7 +35,7 @@ const paint = value => ({
   key: () => value.toArray().join(),
   white(side, { vessel, flush, angle, limbus }) {
     const red = side ? value.y : value.x, t = max(0, min(1, (angle - limbus) / .6)), far = t * t * (3 - 2 * t);
-    const vessels = red * (.24 + .76 * far) * 3 * vessel, pink = red * (.2 + .42 * far * (.4 + flush) + .3 * far);
+    const vessels = red * (.42 + .58 * far) * 3 * vessel, pink = red * (.74 + .2 * far * (.4 + flush) + .06 * far);
     return [[.13, .08], [1.15, .72], [1.02, .66]].map(([v, p]) => exp(-vessels * v - pink * p));
   },
 });

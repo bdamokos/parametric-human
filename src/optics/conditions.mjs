@@ -4,10 +4,11 @@ import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { darkCircles } from './conditions/circles.mjs';
+import { wholeGlint } from './conditions/glint.mjs';
 import { otherIris } from './conditions/iris.mjs';
 import { layEye, liveEyes } from './conditions/layer.mjs';
 import { cloudedLens, lensTone } from './conditions/lens.mjs';
-import { droop, liftBrow } from './conditions/ptosis.mjs';
+import { droop, foldLid, liftBrow } from './conditions/ptosis.mjs';
 import { redden } from './conditions/redden.mjs';
 import { irisTone } from './pigment.mjs';
 
@@ -105,8 +106,12 @@ export function eyeConditions(options) {
       }
       if (strabismus) {
         figure.squint = { ...figure.squint, [strabismus.eye]: { yaw: strabismus.yaw, pitch: strabismus.pitch } };
+        if (live) undo.push(layEye(live.material, wholeGlint));
       }
-      if (ptosis) liftBrow(figure, ptosis, dispose => own({ dispose }));
+      if (ptosis) {
+        liftBrow(figure, ptosis, dispose => own({ dispose }));
+        foldLid(figure, ptosis);
+      }
       if (bloodshot) {
         const red = redden(figure);
         red.set(bloodshot.l, bloodshot.r);

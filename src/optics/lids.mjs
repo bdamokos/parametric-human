@@ -67,6 +67,13 @@ function fitLashes(lids, material, dense, { add }, grey = 0, lost = 0, white) {
     let ux = oy * az - oz * ay, uy = oz * ax - ox * az, uz = ox * ay - oy * ax;
     d = sign / sqrt(ux * ux + uy * uy + uz * uz);
     ux *= d; uy *= d; uz *= d;
+    // Under a lid that hangs by itself they point down. A blink leans them anyway.
+    const lean = row % 2 || !lids.heavy ? 0 : lids.heavy[e] * min(1, 2.2 * (1 - eyes[e].closed));
+    if (lean) {
+      const c = Math.cos(lean), s = Math.sin(lean), x1 = ox, y1 = oy, z1 = oz;
+      ox = c * ox - s * ux; oy = c * oy - s * uy; oz = c * oz - s * uz;
+      ux = c * ux + s * x1; uy = c * uy + s * y1; uz = c * uz + s * z1;
+    }
     // Start on the margin. A deeper root would graze the skin when the lid lifts.
     axes[0] = x + .00004 * ox + depth * ux;
     axes[1] = y + .00004 * oy + depth * uy;
@@ -298,6 +305,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
   // Bring everything that only the finest level shows up to its lids.
   function dress() {
     const { moved } = contact, { welling = 0 } = figure;
+    // `figure.heavyLids`: how far the upper lashes of the left and the right eye lean down, in radians.
+    lids.heavy = figure.heavyLids;
     if (welling !== lids.welling) {
       lids.welling = welling;
       moved.fill(true);

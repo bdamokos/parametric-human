@@ -38,16 +38,19 @@ const late = /* glsl */`
       float wide = max( 0.0, along - tip ) * mix( 0.16, 0.42, w.z ) + 0.03;
       wedges = max( wedges, smoothstep( tip - 0.1, tip + 1.1, along ) * ( 1.0 - smoothstep( 0.35 * wide, 1.5 * wide + 0.08, beside ) ) * mix( 0.5, 1.0, w.x ) );
     }
-    float mottle = 0.65 * lensNoise( milk * 0.9 + own ) + 0.35 * lensNoise( milk * 2.3 - own );
-    float nucleus = exp( - dot( core, core ) / 3.2 );
+    float mottle = 0.6 * lensNoise( milk * 1.3 + own ) + 0.4 * lensNoise( milk * 3.1 - own );
+    // The nucleus is a soft ball, never quite round and not quite in the middle.
+    vec2 ball = core - vec2( 0.12, - 0.10 ) + 0.5 * ( vec2( lensNoise( core * 1.1 + own ), lensNoise( core * 1.1 - own ) ) - 0.5 );
+    float nucleus = exp( - dot( ball, ball ) / mix( 1.15, 1.9, cloud ) );
     float ripe = smoothstep( 0.35, 1.0, cloud );
-    float dense = cloud * ( 0.10 + 0.50 * nucleus + 0.75 * wedges ) + ripe * ( 0.75 + 1.1 * mottle );
-    float veil = 1.0 - exp( - 1.5 * dense );
-    // Yellowed in the middle while it is young, pearl once it is ripe.
-    vec3 tint = mix( vec3( 0.36, 0.275, 0.205 ), vec3( 0.33, 0.33, 0.31 ), max( ripe, 0.8 * wedges ) );
-    tint = mix( tint, vec3( 0.33, 0.275, 0.215 ), 0.45 * ripe * nucleus ) * ( 0.86 + 0.28 * mottle );
-    // The iris keeps the light from the lens near the rim, softly, since the lens lies deeper.
-    float shaded = 1.0 - 0.80 * smoothstep( 0.52 * hole, 1.04 * hole, length( mix( on, milk, 0.7 ) ) );
+    float dense = cloud * ( 0.04 + 1.25 * nucleus * ( 0.5 + 0.9 * mottle ) + 0.9 * wedges ) + ripe * ( 0.10 + 1.0 * mottle * mottle + 0.8 * nucleus + 0.9 * wedges );
+    float veil = 1.0 - exp( - 1.35 * dense );
+    // Yellow and brown in the middle while it is young, milk over a cream core once it is ripe.
+    vec3 tint = mix( vec3( 0.27, 0.165, 0.080 ), vec3( 0.37, 0.375, 0.36 ), max( ripe, 0.8 * wedges ) );
+    tint = mix( tint, vec3( 0.42, 0.375, 0.285 ), 0.65 * ripe * nucleus ) * ( 0.62 + 0.55 * mottle + 0.35 * wedges );
+    // The iris stands before the lens and keeps the light from it near the rim, most under its upper edge.
+    float depth1 = length( mix( on, milk, 0.8 ) + vec2( 0.0, 0.16 * hole ) ) / hole, rim = length( on ) / hole;
+    float shaded = ( 1.0 - 0.86 * smoothstep( 0.50, 1.10, depth1 ) ) * ( 1.0 - 0.9 * smoothstep( 0.84, 0.97, rim ) );
     eyeIrisColor += opening * veil * shaded * tint;
     eyeRelief = normalize( mix( eyeRelief, vec3( 0.0, 0.0, 1.0 ), opening ) );
   }

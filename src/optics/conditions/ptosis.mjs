@@ -1,5 +1,6 @@
-import { Float32BufferAttribute } from 'three';
+import { Float32BufferAttribute, Vector4 } from 'three';
 import { addIdentity } from '../../geometry.mjs';
+import { worldPoint } from '../../math.mjs';
 
 const { max, min } = Math;
 const NAME = 'ptosis_brow';
@@ -40,4 +41,57 @@ export function liftBrow(figure, { eye, amount }, own) {
     addIdentity(mesh, NAME, half(moves), half(tilts), own);
     mesh.morphTargetInfluences[mesh.morphTargetDictionary[NAME]] = 1;
   }
+}
+
+// The crease of a heavy lid stays where the skin folds in, a little high and
+// shallow, while the lid below it hangs. The skin above rolls over it, a second
+// fold runs beside it, and fine ones cross the lid. They lie still in the socket,
+// so they are placed on the finished face: millimetres from the middle of the
+// eye, x towards the temple.
+const fragmentHead = /* glsl */`
+varying vec3 vHeavy;
+uniform vec4 heavyLid; // side, amount
+float heavyArc( float x, float top, float ends ) {
+  float u = ( x - 0.8 ) / 16.5;
+  return top - ends * pow( abs( u ), 2.2 ) + 0.10 * sin( 0.55 * x + 0.6 ) + 0.025 * sin( 2.3 * x + 1.0 );
+}
+float heavyLine( float d, float wide ) { return exp( - d * d / ( wide * wide ) ); }
+// How deep the crease and the folds are here, then the height of the skin in millimetres.
+vec2 heavyFolds() {
+  vec3 p = vec3( heavyLid.x * vHeavy.x, vHeavy.yz );
+  float along = smoothstep( - 15.0, - 9.0, p.x ) * ( 1.0 - smoothstep( 11.0, 17.0, p.x ) ) * smoothstep( 2.0, 6.0, p.z );
+  float d = p.y - heavyArc( p.x, 8.4, 5.6 ), second = p.y - heavyArc( p.x, 10.3, 5.0 ) - 0.03 * p.x, third = p.y - heavyArc( p.x, 6.7, 4.6 ) + 0.02 * p.x, fourth = p.y - heavyArc( p.x + 1.0, 5.2, 3.9 );
+  float some = smoothstep( - 9.0, - 2.0, p.x ) * ( 1.0 - smoothstep( 6.0, 12.0, p.x ) ), outer = smoothstep( - 4.0, 5.0, p.x );
+  float crease = heavyLine( d, d > 0.0 ? 0.34 : 0.62 ), fold = 0.42 * outer * heavyLine( second, 0.45 );
+  float fine = 0.20 * some * heavyLine( third, 0.30 ) + 0.13 * some * heavyLine( fourth, 0.26 );
+  float height = - 0.24 * crease * ( 0.8 + 0.2 * sin( 0.7 * p.x ) ) + 0.20 * heavyLine( d - 1.2, 1.0 ) - 0.22 * fold - 0.34 * fine;
+  return heavyLid.y * along * vec2( crease + 0.8 * fold + 1.1 * fine, height );
+}
+`;
+const colour = /* glsl */`
+diffuseColor.rgb *= exp( - 0.42 * heavyFolds().x * vec3( 0.80, 1.0, 1.05 ) );
+`;
+const surface = /* glsl */`
+{
+  float fold = 0.001 * heavyFolds().y;
+  vec2 rise = vec2( dFdx( fold ), dFdy( fold ) );
+  normal = skinTurn( - vViewPosition, normal, rise, faceDirection );
+  #ifdef SKIN_FINE
+    skinSmooth = skinTurn( - vViewPosition, skinSmooth, rise, faceDirection );
+  #endif
+}
+`;
+export function foldLid(figure, { eye, amount }) {
+  const e = eye === 'l' ? 0 : 1, much = smooth(amount, 0, .5);
+  figure.heavyLids = [0, 1].map(k => k === e ? .55 * much : 0);
+  figure.root.updateMatrixWorld(true);
+  const uniforms = { heavyEye: { value: worldPoint(figure.bones['eye_' + eye]) }, heavyLid: { value: new Vector4(e ? -1 : 1, much, 0, 0) } };
+  figure.skin?.extend?.({ key: 'heavy-lid', uniforms, vertexHead: 'uniform vec3 heavyEye; varying vec3 vHeavy;\n', fragmentHead, colour, surface, prepare(mesh, material) {
+    const compile = material.onBeforeCompile;
+    material.onBeforeCompile = (shader, renderer) => {
+      compile.call(material, shader, renderer);
+      // Expressions and the lids have moved the skin by now, the joints have not.
+      shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', () => 'vHeavy = 1000.0 * ( transformed - heavyEye );\n#include <skinning_vertex>');
+    };
+  } });
 }
