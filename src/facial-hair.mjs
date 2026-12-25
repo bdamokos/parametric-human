@@ -273,7 +273,7 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
   // Tufts would stand there as islands, so single hairs take over from them,
   // in a patchy beard also in part where it is full.
   const growth = full ? hair.growth : hair.growth * lerp(hair.growth, 1, filled), length = full ? hair.length : hair.length * (.5 + .5 * Math.sqrt(filled));
-  const single = fine && (sparse || !full && random() < smoothstep(1 - filled * hair.growth, .05 - .8 * patchy, .5)), finer = full || fine ? 1 : .6 + .4 * filled;
+  const thin = full ? 0 : smoothstep(1 - filled * hair.growth, .05 - .8 * patchy, .5), single = fine && (sparse || !full && random() < thin), finer = full || fine ? 1 : .6 + .4 * filled;
   if (random() >= growth * cover * (single ? filled ** 1.5 : filled)) return;
   const strand = {
     flow: new Vector3(side * sweep + swirl(spot) + .58 * stray * (random() - .5), -1, comb + .48 * stray * (random() - .5)),
@@ -287,7 +287,9 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
   return {
     ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.96 + .56 * random()),
     warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
-    lane: clamp(Math.floor(4 * (1 - growth * filled) + 1.3 * random()), 0, full ? SINGLE : SINGLE - 1), slice: random(), flip: random() < .5,
+    // The tufts between single hairs are small ones.
+    lane: clamp(Math.floor(4 * (1 - growth * filled) + 1.3 * random()), Math.min(SINGLE - 1, Math.ceil(5 * thin)), full ? SINGLE : SINGLE - 1), slice: random(), flip: random() < .5,
+    ...thin && { width: strand.width * (1 - .4 * Math.min(1, 3 * thin)) },
     ...single && { lane: SINGLE, whole: true, width: .42 * (.75 + .5 * random()) * (.6 + .4 * filled) },
   };
 }
