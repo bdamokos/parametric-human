@@ -201,7 +201,8 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   // The hand comes up first and travels then, so the fingers stay out of a coat on the lap.
   const early = (Math.hypot(Math.sqrt(release), .05) - .05) / (Math.hypot(1, .05) - .05);
   const thigh = assistance === 'thigh_push', height = settling ? .029 * (1 - (2 * release - 1) ** 4) : (thigh ? .10 : .16) * Math.sin(Math.PI * early);
-  const away = thigh ? roundThigh(start, chain) : Y.clone().addScaledVector(across, .4).normalize();
+  // From the lap it leaves upwards, from an armrest round the outside of a coat.
+  const away = thigh ? roundThigh(start, chain) : Y.clone().addScaledVector(across, mix(.4, 2.5, rest)).normalize();
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.
   const position = letGo(skeleton, side, chain, clothes, start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift,

@@ -362,7 +362,7 @@ for (const file of files) {
       if (/^(hand|(?:thumb|index|middle|ring|pinky)_03)_[lr]$/.test(name)) (pads[name] ??= []).push(i);
     }
     assert.equal(Object.keys(pads).length, 12);
-    for (const [plan, t] of [[rise, 0], [rise, .32], [rise, .44], [sit, 1]]) {
+    for (const [plan, t] of [[rise, 0], [rise, .32], [rise, .46], [sit, 1]]) {
       const pose = evaluateSitToStandPose(skeleton, plan, t);
       helpers();
       human.root.updateMatrixWorld(true);

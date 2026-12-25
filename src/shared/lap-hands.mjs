@@ -184,7 +184,7 @@ export function relaxFingers(skeleton, side) {
 
 // How far the fingers fan out on a rail and on a lap, in radians towards the
 // little finger, so that each lies beside the next.
-const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.03, -.008, .045, .08];
+const railFan = [0, -.058, -.018, .09, .155], lapFan = [0, -.038, -.016, .055, .098];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
@@ -405,7 +405,8 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
 const parting = [0, 1.5, 1.5, -3, -4.5];
 export function heldFingers(skeleton, side) {
   const model = handModel(skeleton, side), joints = [];
-  model.hand.traverse(b => { if (b.isBone && b !== model.hand) joints.push(b); });
+  // The pads never turn. A turn from a pose to itself would still move them by a rounding.
+  model.hand.traverse(b => { if (b.isBone && b !== model.hand && !b.name.includes('_pad_')) joints.push(b); });
   const held = joints.map(b => b.quaternion.clone());
   // Go from the fingers as they are now back to those, for a share from 1 to 0.
   return share => {
