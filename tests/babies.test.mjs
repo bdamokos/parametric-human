@@ -97,6 +97,8 @@ test('there is no body under the clothes, and no way to take them off', { skip: 
     const figure = assembleBaby(base, { outfit, ageMonths: 3, cap: outfit === 'swaddle', expression: 'sleeping' });
     assert.ok(worn(figure).some(name => name.includes('outfit_' + outfit)));
     assert.equal(worn(figure).some(name => name.endsWith('_cap')), outfit === 'swaddle');
+    // The wet margins of the lids are drawn from the solved lids of a small eye.
+    figure.root.traverse(({ name, geometry }) => assert.ok(!geometry || geometry.attributes.position.array.every(Number.isFinite), name));
     // A blanket takes the hands in, whatever the pose and the face do.
     figure.setExpression('smile');
     figure.setPose({});
