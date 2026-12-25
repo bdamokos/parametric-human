@@ -10,8 +10,9 @@ export const faults = [
   [/^hair has the same outline and the same colours in a double/, /^bob from the front: \{"stray":0\.0\d+,"tone":8\.\d+,"patch":32\.[0-7]\d*,/, 'one patch at the front of a bob is 32.7 of 255 off in its double, where 30 is the limit'],
 ];
 
-export async function check(t, ok, message) {
-  if (ok) return;
+// Apart from `fail`, nothing reads the list: a new line reruns the tests that show a fault, not all that could.
+export const check = async (t, ok, message) => { if (!ok) await fail(t, message); };
+async function fail(t, message) {
   const known = faults.find(([name, where]) => name.test(t.name) && where.test(message))?.[2];
   if (!known) assert.fail(message);
   await t.test(known, { todo: known }, () => assert.fail(message));

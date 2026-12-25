@@ -1,6 +1,6 @@
-// npm test, npm run test:changed and npm run test:all. See docs/testing.md.
+// npm test, npm run test:changed, npm run test:all and npm run test:speed. See docs/testing.md.
 //
-//   node scripts/test.mjs fast|changed|all [words in file names...]
+//   node scripts/test.mjs fast|changed|all|speed [words in file names...]
 //     --bases <folder>   built bases (default: HUMAN_BASES); `fast` never uses them
 //     --minutes <n>      changed: start nothing that would end later (default 5)
 //     --since <ref>      changed, looks: compare with this branch or commit (default main)
@@ -10,6 +10,7 @@
 //                        on the same commit. Exit code 75 says that it could not start.
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
+//     speed              the budgets in milliseconds of tests/speed, one by one and always anew
 //     looks              only the last part of `changed`: which items of the library differ from main
 //     audit              rerun what would be skipped, with every function throwing that
 //                        the earlier pass did not enter: proof that nothing was missed
@@ -42,6 +43,7 @@ const setting = [process.version.split('.')[0], process.arch, digest(['package-l
 // A unit is what one process runs: a file, or a long test of it, or the file without those.
 const quoted = names => '^(?:' + names.map(name => name.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')).join('|') + ')$';
 function unitsOf(file) {
+  if (mode === 'speed') return [{ file, skip: [] }];
   const slow = timings[file]?.slow ?? {}, over = limit => Object.keys(slow).filter(name => slow[name] >= limit).sort();
   if (mode === 'fast' || mode === 'audit' && !bases) return [{ file, skip: words.length || flags.record ? [] : over(QUICK).filter(name => !timings[file].quick?.includes(name) && !isRule(file, name)) }];
   return [{ file, skip: over(LONG) }, ...over(LONG).map(only => ({ file, only }))];
@@ -49,7 +51,6 @@ function unitsOf(file) {
 const idOf = unit => unit.file + (unit.only ? ' › ' + unit.only : unit.skip.length ? ' without ' + digest(unit.skip.join()) : '');
 // A file without timings starts early: a long one that starts last keeps everybody waiting.
 const expected = unit => unit.only ? timings[unit.file].slow[unit.only] : (timings[unit.file]?.seconds ?? 120) - unit.skip.reduce((sum, name) => sum + timings[unit.file].slow[name], 0);
-const alone = unit => timings[unit.file]?.clock?.includes(unit.only ?? '') ?? false;
 
 // What a path held: a file, a listing or nothing.
 const held = new Map();
@@ -158,31 +159,31 @@ function traced(unit, trace, { tests, seconds }) {
   for (const path of trace.reads.map(short)) if (!path.includes('node_modules/')) reads[path] = content(path);
   // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
   const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
-  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), clock: trace.clock, tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
+  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
   return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
 // Megabytes that may be used now.
 const memory = () => Math.min(process.availableMemory(), process.constrainedMemory() || Infinity) / 2 ** 20 * .85;
 
-// Runs units side by side as memory allows, then those that watch the clock one by one.
+// Runs units side by side as memory allows, budgets in milliseconds one by one.
 async function runAll(units, { until = Infinity, tell = () => {} } = {}) {
-  const fast = mode === 'fast', cores = availableParallelism(), jobs = Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = memory();
-  const waiting = units.filter(unit => !alone(unit)), last = units.filter(alone), results = [], left = [], running = new Map();
+  const fast = mode === 'fast', cores = availableParallelism(), jobs = mode === 'speed' ? 1 : Number(flags.jobs) || (fast ? Math.max(Math.min(cores, 4), cores >> 1) : Math.max(2, Math.floor(cores / 3))), room = memory();
+  const list = [...units], results = [], left = [], running = new Map();
   let slowness = 1, spent = 0, hoped = 0;
   // The memory in the timings is that with built figures, the synthetic one takes less than half.
   const need = unit => (timings[unit.file]?.memory ?? 700) / (fast ? 2 : 1), fits = unit => Date.now() + expected(unit) * slowness * 1000 <= until;
   const start = unit => running.set(unit, run(unit).then(async result => {
-    if (result.failed.length && !result.hung && alone(unit)) { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
+    if (result.failed.length && !result.hung && mode === 'speed') { const again = await run(unit); if (!again.failed.length) result = { ...again, second: true }; }
     running.delete(unit);
-    if (!result.failed.length && result.lasting && !unit.known) keep(unit, result.pass);
+    if (!result.failed.length && result.lasting && !unit.known && mode !== 'speed') keep(unit, result.pass);
     if (!result.hung) { spent += result.seconds; hoped += expected(unit); }
     if (hoped > 20) slowness = Math.max(.3, spent / hoped);
     results.push(result);
     tell(result, results.length);
   }));
-  for (const list of [waiting, last]) while (list.length || running.size) {
-    while (list.length && running.size < (list === last ? 1 : jobs)) {
+  while (list.length || running.size) {
+    while (list.length && running.size < jobs) {
       if (!fits(list[0])) { left.push(list.shift()); continue; }
       const used = [...running.keys()].reduce((sum, unit) => sum + need(unit), 0), i = list.findIndex(unit => fits(unit) && (!running.size || used + need(unit) < room));
       if (i < 0) break;
@@ -288,11 +289,10 @@ function loads() {
 
 function record(all) {
   const next = {};
-  for (const { unit: { file, only }, pass } of all.filter(item => item.pass)) {
-    const entry = next[file] ??= { seconds: 0, memory: 0, slow: {}, clock: [] };
+  for (const { unit: { file }, pass } of all.filter(item => item.pass)) {
+    const entry = next[file] ??= { seconds: 0, memory: 0, slow: {} };
     for (const { name, seconds } of pass.tests) { entry.seconds += seconds; if (seconds >= QUICK) entry.slow[name] = seconds < LONG ? Number(seconds.toFixed(1)) : Math.round(seconds); }
     entry.memory = Math.max(entry.memory, pass.memory);
-    if (pass.clock) entry.clock.push(only ?? '');
   }
   for (const [file, entry] of Object.entries(next)) {
     entry.seconds = Math.ceil(entry.seconds);
@@ -307,7 +307,7 @@ function record(all) {
 function chooseQuick(results) {
   const tests = results.flatMap(({ unit: { file }, tests, each = {} }) => tests.map(({ name, seconds }) => ({ file, name, seconds, enters: (each[name] ?? []).filter(id => id.startsWith('src/')) })));
   const always = test => test.seconds < QUICK || isRule(test.file, test.name);
-  const seen = new Set(tests.filter(always).flatMap(test => test.enters)), open = tests.filter(test => !always(test) && !timings[test.file]?.clock.includes(test.name));
+  const seen = new Set(tests.filter(always).flatMap(test => test.enters)), open = tests.filter(test => !always(test));
   for (const file in timings) delete timings[file].quick;
   for (let left = EXTRA; open.length;) {
     const worth = test => test.seconds > left ? 0 : test.enters.reduce((sum, id) => sum + !seen.has(id), 0) / test.seconds;
@@ -316,7 +316,7 @@ function chooseQuick(results) {
     open.splice(open.indexOf(best), 1);
     left -= best.seconds;
     for (const id of best.enters) seen.add(id);
-    const entry = timings[best.file] ??= { seconds: 0, memory: 700, slow: {}, clock: [] };
+    const entry = timings[best.file] ??= { seconds: 0, memory: 700, slow: {} };
     entry.slow[best.name] ??= Number(best.seconds.toFixed(1));
     (entry.quick ??= []).push(best.name);
   }
@@ -348,10 +348,11 @@ else if (mode === 'run') {
   const { results } = await runAll(units, { tell: ({ unit, failed }) => { for (const { name, message } of failed) console.log(`✖ ${idOf(unit)} › ${name}: ${message}`); } });
   console.log(`${plural(results.filter(result => !result.failed.length).length, 'part')} of ${results.length} passed with every other function throwing.`);
   process.exitCode = results.some(result => result.failed.length) ? 1 : 0;
-} else if (['fast', 'changed', 'all'].includes(mode)) {
+} else if (['fast', 'changed', 'all', 'speed'].includes(mode)) {
   loads();
-  const files = readdirSync(here('tests')).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => ('tests/' + name).includes(word)))).map(name => 'tests/' + name);
-  const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh ? null : lookUp(unit)]));
+  // Budgets in milliseconds stay out of the other runs: a busy machine fails them by chance.
+  const folder = mode === 'speed' ? 'tests/speed/' : 'tests/', files = readdirSync(here(folder)).filter(name => name.endsWith('.test.mjs') && (!words.length || words.some(word => (folder + name).includes(word)))).map(name => folder + name);
+  const units = files.flatMap(unitsOf), found = new Map(units.map(unit => [unit, flags.fresh || mode === 'speed' ? null : lookUp(unit)]));
   const same = units.filter(unit => found.get(unit)?.whole), open = units.filter(unit => !same.includes(unit));
   // All of them run in the end, except with `changed`: then the longest go first, so that none is left alone at the end.
   const todo = mode === 'changed' ? byRisk(open, found) : open.sort((a, b) => expected(b) - expected(a));
@@ -369,10 +370,10 @@ else if (mode === 'run') {
   const looks = mode === 'changed' && !words.length ? await compareLooks() : null;
   let results, left = [];
   if (mode === 'all' && flags.via) {
-    const split = todo.filter(unit => !alone(unit)), most = Math.ceil(split.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
+    const most = Math.ceil(todo.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
     const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 })), refused = [];
-    for (const unit of split.sort((a, b) => expected(b) - expected(a))) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
-    const timed = runAll(todo.filter(alone), { tell: print }), parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
+    for (const unit of todo) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
+    const parts = await Promise.all(shards.filter(s => s.units.length).map(({ units }, i) => new Promise(done => {
       const folder = join(work, 'shard-' + i);
       mkdirSync(folder);
       writeFileSync(join(folder, 'plan.json'), JSON.stringify({ units, models: modelsHere(models.filter(name => !missing.includes(name))) }));
@@ -390,7 +391,7 @@ else if (mode === 'run') {
       console.error(`\n${plural(refused.length, 'shard')} of ${parts.length} could not start, so this is no result. What the others passed is kept for the next run.`);
       process.exit(2);
     }
-    results = [...parts.flat(), ...(await timed).results];
+    results = parts.flat();
   } else ({ results, left } = await runAll(todo, { tell: print, until: mode === 'changed' ? began + Number(flags.minutes) * 60e3 : Infinity }));
 
   const count = list => list.reduce((sum, { tests }) => sum + tests.filter(test => !test.failed && !test.skipped).length, 0), failures = results.flatMap(({ failed }) => failed);
@@ -422,6 +423,6 @@ else if (mode === 'run') {
   console.log(`\n${failures.length ? '✖ ' + plural(failures.length, 'failure') : incomplete ? '✖ incomplete, no failures' : '✔ no failures'}: ${plural(count(results), 'test')} passed now, ${count(same.map(unit => found.get(unit)))} earlier on the same code, in ${minutes((Date.now() - began) / 1000)}.`);
   process.exitCode = failures.length || incomplete ? 1 : 0;
 } else {
-  console.error('usage: node scripts/test.mjs fast|changed|all|looks|audit');
+  console.error('usage: node scripts/test.mjs fast|changed|all|speed|looks|audit');
   process.exitCode = 2;
 }

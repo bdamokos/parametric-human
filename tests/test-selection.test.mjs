@@ -2,7 +2,7 @@
 // here would hide a fault anywhere, so every kind of edit is tried on a small project.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -116,7 +116,7 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
       'tests/releases.test.mjs': test + `import { setFlagsFromString } from 'node:v8'; import { runInNewContext } from 'node:vm';
         let figure; test('disposes', t => { const h = { dispose() {} }; figure = new WeakRef(h); t.after(() => h.dispose()); });
         test('is let go', async () => { await new Promise(setImmediate); setFlagsFromString('--expose-gc'); runInNewContext('gc')(); if (figure.deref()) throw new Error('still there'); });`,
-      'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 }, "clock": [] } }',
+      'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 } } }',
     })) writeFileSync(at(name), text);
     const run = (more, ...words) => {
       const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases'), ...words], { env: { ...env, HUMAN_TEST_CACHE: at('cache'), ...more }, encoding: 'utf8', timeout: 150e3 });
@@ -161,8 +161,8 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test('few files run alone for watching the clock', () => {
-  // A clock read in code that every figure enters would mark them all, and whole runs would go one file at a time.
-  const timings = JSON.parse(readFileSync(new URL('timings.json', import.meta.url), 'utf8')), files = Object.keys(timings), alone = files.filter(file => timings[file].clock.length);
-  assert.ok(alone.length < files.length / 10, `${alone.length} of ${files.length} files: ${alone.slice(0, 5).join(', ')}…`);
+test('milliseconds are measured in tests/speed alone', () => {
+  // Anywhere else such a budget fails a whole run by chance when the machine is busy.
+  const tests = new URL('./', import.meta.url), timed = readdirSync(tests).filter(name => name.endsWith('.test.mjs') && /import \{[^}]*\b(spent|slowness)\b/.test(readFileSync(new URL(name, tests), 'utf8')));
+  assert.deepEqual(timed, []);
 });

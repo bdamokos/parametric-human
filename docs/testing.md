@@ -5,8 +5,9 @@
 | `npm test` | while you work | quick checks that need no built base, in about a minute on eight cores and two on four; seconds when little changed |
 | `npm run test:changed` | before you hand work over | what your edit can break, the most telling tests first, for up to five minutes |
 | `npm run test:all` | before a merge to `main` and before a release | everything that has not already passed on the same code |
+| `npm run test:speed` | after work on the cost of a frame or of assembly, and before a release | the budgets in milliseconds, on a quiet machine |
 
-The last two also check the built figures: [build the bases](building.md) and add `-- --bases build`, or set `HUMAN_BASES`. Words after `--` pick test files by name: `npm test -- shoes optics` runs all of those, slow checks included. `node --test tests/shoes.test.mjs` works as usual. A file with many built figures needs less memory with `node --import ./scripts/test/release.mjs --test …`: Node itself keeps every figure that a test disposes in `t.after` until the file ends.
+The last three also check the built figures: [build the bases](building.md) and add `-- --bases build`, or set `HUMAN_BASES`. Words after `--` pick test files by name: `npm test -- shoes optics` runs all of those, slow checks included. `node --test tests/shoes.test.mjs` works as usual. A file with many built figures needs less memory with `node --import ./scripts/test/release.mjs --test …`: Node itself keeps every figure that a test disposes in `t.after` until the file ends.
 
 ## A pass counts until its code changes
 
@@ -40,7 +41,7 @@ A test process that hangs is stopped together with the programs it started, name
 
 ## Splitting a full run
 
-`npm run test:all -- --shards 12 --via ./run-shard` starts `./run-shard <folder>` once for every 20 minutes of work, at most twelve times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run. Tests that measure time always run here, one by one, while the others are away, so the script should not run its shards on this machine. One of those that fails gets a second try, and the summary says so.
+`npm run test:all -- --shards 12 --via ./run-shard` starts `./run-shard <folder>` once for every 20 minutes of work, at most twelve times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run.
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
@@ -71,7 +72,7 @@ Every value and every declared pair appears; the other factors take turns. The l
 
 **Give every movement the same check.** `smooth` from `tests/support/continuity.mjs` takes any function of time and finds seconds that depend on what was shown before, jumps of any size within a frame, and speeds no body reaches. It reads the joints of the figure, place and turn, because an elbow can jump while the hand stays on its path. `tests/continuity.test.mjs` has a line per solver. It goes through all exports that could move something and fails until a new one is checked or named with a reason. `tests/continuity-tasks.test.mjs` gives the planners chairs, routes and errands drawn at random; `HUMAN_SEED=7` draws others.
 
-**Limit work by counting it.** Seconds depend on the machine, so `workOf` from `tests/support/work.mjs` counts the vector and triangle operations a call makes. The attach test of every hairstyle and accessory has a limit on them. A search that visits every triangle for every vertex exceeds it several times over. Where a budget has to be in milliseconds, `spent` from the same file reads the processor time of the test, which a busy machine hardly changes.
+**Limit work by counting it.** Seconds depend on the machine, so `workOf` from `tests/support/work.mjs` counts the vector and triangle operations a call makes. The attach test of every hairstyle and accessory has a limit on them. A search that visits every triangle for every vertex exceeds it several times over. A budget that has to be in milliseconds belongs in `tests/speed/`. Only `npm run test:speed` runs that folder: one file at a time, every time anew, with a second try after a failure. `spent` from `work.mjs` reads the processor time of the test and `slowness` how fast the core is.
 
 **Put it on together.** Accessories that ignore one another go on one figure: seven necklaces, one assembly.
 
