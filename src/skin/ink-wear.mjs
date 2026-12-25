@@ -179,8 +179,8 @@ function grainRank() {
  * carries a part of it off, so ink gets thinner everywhere and breaks up into
  * grains (Ahn et al. 2017, Sci Rep 7:1533), here of .3 to 1 mm, unevenly over
  * some millimetres. Shading goes first, then thin lines, which end as dashes, and
- * packed ink last. Black goes before red, and green stays longest (Ho and Goh
- * 2015, J Cutan Aesthet Surg 8:9). How fast each goes is our choice by eye.
+ * packed ink last. Black, which absorbs every laser, goes before red, and green
+ * and yellow stay longest. How fast each goes is our choice by eye.
  */
 export const clearInk = (grid, removal, seed) => finish(clearing(grid, removal, seed));
 export function* clearing(grid, removal, seed = 0) {
@@ -192,7 +192,7 @@ export function* clearing(grid, removal, seed = 0) {
   for (let i = 0, o = 0; i < w * h; i++, o += 4) {
     const a = data[o + 3];
     if (!a) continue;
-    const r = data[o] / a, g = data[o + 1] / a, b = data[o + 2] / a, hue = .1 * smooth(.05, .3, r - g) + .26 * smooth(.02, .12, max(g, b) - r);
+    const r = data[o] / a, g = data[o + 1] / a, b = data[o + 2] / a, hue = .1 * smooth(.05, .3, r - g) + .26 * smooth(.02, .12, max(g, b) - r) + .2 * smooth(.2, .5, g);
     // A line is dense in itself, and packed ink all around too.
     const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .3 * smooth(.24, .42, solid) + .24 * packed + hue + .16 * patch[i], left = clamp(1 - removal / lasts);
     if (!left) continue;
