@@ -194,13 +194,13 @@ export function* clearing(grid, removal, seed = 0) {
     if (!a) continue;
     const r = data[o] / a, g = data[o + 1] / a, b = data[o + 2] / a, hue = .1 * smooth(.05, .3, r - g) + .26 * smooth(.02, .12, max(g, b) - r) + .2 * smooth(.2, .5, g);
     // A line is dense in itself, and packed ink all around too.
-    const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .42 * smooth(.24, .42, solid) + .24 * packed + hue + (.25 + .75 * packed) * max(-.5, min(.45, 1.3 * patch[i])), left = clamp(1 - removal / lasts);
+    const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .42 * smooth(.24, .42, solid) + .24 * packed + hue + (.35 + .65 * packed) * max(-.5, min(.45, 1.3 * patch[i])), left = clamp(1 - removal / lasts);
     if (!left) continue;
     // Turned, so that no rows of grains show.
     const p = (i % w) * cell / GRAIN, q = floor(i / w) * cell / GRAIN, x = floor(.857 * p - .515 * q) + seed % 251 & SIDE - 1, y = floor(.515 * p + .857 * q) + seed % 239 & SIDE - 1;
     const share = .65 * (1 - packed), at = (1 - share) * rank[y * SIDE + x] + share * smooth(-.6, .6, dash[i]);
     // Much of what goes is spread evenly: the ink between the grains gets pale before it is gone.
-    const kept = thin * last * (.74 * left * (1 - share) + (.26 + .74 * share) * clamp((left * (1 + SOFT) - at) / SOFT));
+    const kept = thin * last * (.74 * left * (1 - 1.5 * share) + (.26 + 1.11 * share) * clamp((left * (1 + SOFT) - at) / SOFT));
     for (let c = 0; c < 4; c++) out[o + c] = data[o + c] * kept;
   }
   return { ...grid, data: out };
