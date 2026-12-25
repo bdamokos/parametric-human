@@ -94,13 +94,15 @@ export function* layering(surface, items, melanin = PIGMENT) {
       if (cell.get(k).at(-1) !== spot) cell.get(k).push(spot);
     }
   }));
-  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots })));
+  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots, small: items[k].small && items[k].spots })));
   const at = (x, y, z) => grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell)));
   // Small items, such as holes a millimetre wide, take only the triangles that they touch, so
   // that their part of the map stays small and its texels fine.
-  const tiny = items.every(({ small }) => small) && items.flatMap(({ spots }) => spots), touched = p => {
-    const c = [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3), wide = max(...p.map(q => hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2])));
-    return tiny.some(([x, y, z, reach]) => hypot(c[0] - x, c[1] - y, c[2] - z) < reach + wide);
+  const touched = (p, middle) => {
+    const found = [...p, middle].flatMap(q => at(...q) ?? []);
+    if (found.some(({ small }) => !small)) return true;
+    const c = middle, wide = max(...p.map(q => hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2])));
+    return found.some(({ small }) => small.some(([x, y, z, reach]) => hypot(c[0] - x, c[1] - y, c[2] - z) < reach + wide));
   };
   // Triangles with something on them, joined where they share a vertex.
   const faces = [], parent = new Map(), root = i => {
@@ -110,8 +112,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
     const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
-    if (!p.some(q => at(...q)) && !at(...[0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3))) continue;
-    if (tiny && !touched(p)) continue;
+    if (!touched(p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3))) continue;
     faces.push(...t);
     t.forEach(i => parent.has(i) || parent.set(i, i));
     for (const i of t.slice(1)) parent.set(root(i), root(t[0]));

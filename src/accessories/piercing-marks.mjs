@@ -20,7 +20,7 @@ export function markOf(points, { melanin }, reach = REACH) {
   const shade = 1 + .5 * melanin;
   const item = {
     small: true, holes: [], spots: points.map(p => [p.x, p.y, p.z, reach]),
-    paint(p, n, out) {
+    paint(p, n, out, near, texel = 0) {
       for (const { point, normal, foot, wire = 1, dark = false, wide = false } of item.holes) {
         const x = p[0] - point.x, y = p[1] - point.y, z = p[2] - point.z, high = x * n[0] + y * n[1] + z * n[2];
         const faces = normal.x * n[0] + normal.y * n[1] + normal.z * n[2];
@@ -35,7 +35,8 @@ export function markOf(points, { melanin }, reach = REACH) {
           out[3] -= .00006 * under;
           continue;
         }
-        const open = wide ? .25 : 0, hole = smooth(.65 * wire + .05 + 1.6 * open, .4 * wire + open, r);
+        // At least a texel wide, or it would fall between two of them.
+        const open = wide ? .25 : 0, hole = smooth(Math.max(.65 * wire + .05 + 1.6 * open, wide ? texel : 0), .4 * wire + open, r);
         out[0] += 2.3 * shade * hole;
         out[1] += .5 * hole + .06 * smooth(.65 * wire + .25, .5 * wire, r);
         out[3] -= .0001 * hole;
