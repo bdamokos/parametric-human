@@ -49,6 +49,8 @@ export function* readSurface(mesh, skeleton) {
   return { points, normals, joints, held, uv, index };
 }
 
+// A ray in the middle plane runs along the edges there and must not slip between two triangles.
+const EDGE = 1e-6;
 /** Where a ray from inside the body leaves it through one of the triangles, or null. */
 export function exit({ points, index }, faces, from, way) {
   let best = Infinity;
@@ -63,9 +65,9 @@ export function exit({ points, index }, faces, from, way) {
     // Only faces seen from behind: the ray comes from the flesh.
     if (det > -1e-14) continue;
     const x = from.x - points[a], y = from.y - points[a + 1], z = from.z - points[a + 2], u = (x * px + y * py + z * pz) / det;
-    if (u < 0 || u > 1) continue;
+    if (u < -EDGE || u > 1 + EDGE) continue;
     const qx = y * e[2] - z * e[1], qy = z * e[0] - x * e[2], qz = x * e[1] - y * e[0], v = (way.x * qx + way.y * qy + way.z * qz) / det;
-    if (v < 0 || u + v > 1) continue;
+    if (v < -EDGE || u + v > 1 + EDGE) continue;
     const t = (e[3] * qx + e[4] * qy + e[5] * qz) / det;
     if (t > 0 && t < best) best = t;
   }
