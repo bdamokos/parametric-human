@@ -6,6 +6,7 @@
 
 - Hands have adult proportions, a thumb that opposes from its base, a palm that folds and natural resting curls. Grips and typing press on the surface without sinking in
 - Fists, grips and seated hands keep their fingers apart on every build, with rings on. Knuckles, creases and tendons follow each finger, and nails have a moon, a bed and a free edge
+- [Nails](docs/hands.md#nails) can be painted, chipped, grown out, lengthened and shaped, and carry your own pictures without distortion. Hands with long nails pinch, grip and type without pushing them through skin or glass. Sampled people have nails of their own
 - Collarbone, shoulder blade and arm move as one mechanism in poses, reaches, walks and chair transfers, with shrugs, loads on the hand and long reaches. Shoulders and armpits keep their form overhead, across the chest and under axial twist, in every build and in clothes. See [shoulders](docs/shoulder.md)
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
 - Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
@@ -78,7 +79,7 @@
 
 Breaking:
 
-- The rig has 100 joints: shoulder blades and twist joints in the upper arms, metacarpals, half-rotation helpers and finger pads in the hands, a jaw and four tongue joints
+- The rig has 106 joints: shoulder blades and twist joints in the upper arms, joints that fold the crook of the elbow, metacarpals, half-rotation helpers and finger pads in the hands, a jaw and four tongue joints
 - `upperarm.parent` is the new `scapula`. Look joints up by name
 - `shrug` in hand targets is `shoulder: { lift, protract }`, in degrees
 - `shoulderRhythm` and `armPlane` replace `scapulohumeralRhythm` and `rhythmFromDirection`. `SHOULDER_REST` and `SHOULDER_RAISED` replace `BONE_PIN`

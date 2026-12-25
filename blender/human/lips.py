@@ -13,6 +13,9 @@ import numpy as np
 from .source import smooth
 
 SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
+DROOP = .7  # Millimetres from the middle of resting lips down to the corners.
+WAVE = .75  # How far the line between resting lips swings up and down, in millimetres.
+BOW, KNOB, PAD, TUCK = .5, .6, .6, .9  # Height of the cupid's bow, and how far the knob, the pads and the corners stand out or back.
 BEHIND = 1.8  # Millimetres from the front of the lower lip back to where the lips meet.
 # A smile, in millimetres: how far the middle and the corners of the mouth rise
 # beside what the source shape does, how far the middle of each lip goes back
@@ -269,6 +272,39 @@ class Lips:
         return moved+.5*near*gap*(self.low-self.top)[:, None]
 
 
+def wave(chart, across):
+    """How far the line between resting lips swings up, in millimetres."""
+    return WAVE*smooth(14, 3, abs(chart.d))*(np.exp(-((across-.4)/.22)**2)-.75*np.exp(-(across/.2)**2))
+
+
+def level(source, rest):
+    """Let the corners of a resting mouth lie a little below its middle, as they do on
+    average faces. The source curves them up, and every sound and expression would keep
+    that as a smile. Lips and cheeks follow, softer with distance."""
+    c, k = Chart(source, rest), source.height/1745
+    seam, p = rest[c.ring], rest[c.ids]
+    half = abs(seam[:, 0]).max()
+    along, middle = abs(seam[:, 0])/half, seam[abs(seam[:, 0]) < .1*half, 2].mean()
+    curve = np.linalg.lstsq(np.column_stack((along**2, along**4)), seam[:, 2]-middle, rcond=None)[0]
+    t = abs(p[:, 0])/half
+    line = curve[0]*np.minimum(t, 1)**2+curve[1]*np.minimum(t, 1)**4
+    down = (line+DROOP*k*np.minimum(t, 1)**2)*smooth(2, 1, t)
+    away, depth = (p[:, 2]-middle-line)/k, (p[:, 1]-seam[along > .9, 1].mean())/k
+    out = rest.copy()
+    down *= np.where(away > 0, smooth(27, 6, away), smooth(-32, -7, away))*smooth(45, 18, depth)
+    # The line climbs steeply to the corners. The folds of skin inside them go down together.
+    out[c.ids, 2] -= c.even(down[:, None], smooth(.5, .8, t), 40)[:, 0]
+    # The line dips under the small knob in the middle of the upper lip and rises over
+    # the two pads of the lower one. The corners tuck into the cheeks.
+    at = lambda middle, width: np.exp(-((t-middle)/width)**2)
+    border = at(0, 1)*smooth(1.5, 5, c.d)*smooth(17, 9, c.d)
+    upper, lower = smooth(-.3, .3, c.upper), smooth(.3, -.3, c.upper)
+    out[c.ids, 2] += k*(wave(c, t)+border*upper*BOW*(at(.2, .12)-at(0, .09)))
+    out[c.ids, 1] -= k*border*(KNOB*upper*at(0, .17)+PAD*lower*(at(.34, .2)-.6*at(0, .1)))
+    out[c.ids, 1] += k*TUCK*at(1, .17)*smooth(11, 2, abs(c.d))
+    return out
+
+
 def close(source, rest):
     """Let resting lips meet close behind the front of the lower one, as relaxed
     lips do. Further back, the shade under the upper lip looks like an open mouth."""
@@ -304,6 +340,10 @@ def targets(ctx):
         ctx.expression[name] += stretch*(np.linalg.norm(ctx.expression[name][lower], axis=1).max()/wide)
     drop = jaw[c.ids]
     out = {}
+    # A smile starts from the level mouth and ends as high as before.
+    left = smooth(-8*k, 8*k, ctx.rest[:, :1])
+    for name, side in (('smile', 1), ('expr_smile_duchenne', 1), ('expr_smile_social_l', left), ('expr_smile_social_r', 1-left)):
+        ctx.expression[name] += side*ctx.lowered
     corner = smooth(.62, .97, abs(c.across))
 
     # A smile stretches the lips flat over the teeth. The upper one turns thin
@@ -344,16 +384,12 @@ def targets(ctx):
     ctx.expression['expr_lip_stretch'] += lip.full(move)
 
     # Drawn together and forward, like the neck of a pouch. The jaw opens it.
-    # At rest the corners lie higher than the middle. They come down level with
-    # it, or the opening would be a half moon, and the upper lip covers the teeth.
     # The pull inwards dies out below the nose, which stands on bone and gristle.
     below = smooth(25, 3, (p[:, 2]-seam[2])/k)
     near, wide = lip.near(12, 34), lip.near(13, 42)*below
-    line = .5*(lip.column(p, 1)+lip.column(p, -1))[:, 2]/k
-    level = line[np.argmin(abs(c.across)+abs(c.d)/9)]-line
     move = lip.push(near, forward=6.4*(.45+.55*soft))
     # The upper lip comes down over its teeth, so the line between them sinks in the middle.
-    move += lip.push(wide, wide=-.43)+lip.push(near, up=1.7*level-1.5-1.8*lip.body(2))
+    move += lip.push(wide, wide=-.30)+lip.push(near, up=-1.5-1.8*lip.body(2))
     # What the mouth loses in width the red gains in height, but only in the
     # middle: seen from the front it is a lens that tapers to the corners.
     red = smooth(0, 8, c.d)*smooth(26, 9, c.d)
@@ -361,7 +397,9 @@ def targets(ctx):
     move += lip.push(red*(lip.body(2)-.75*side), up=2.4*lip.top-lip.low, forward=1.8*lip.top)
     move = lip.roll(move, -18, 1, near*soft)
     move = lip.roll(move, -10, -1, near*soft)
-    ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move))
+    # Tight lips lose the wave of the line between them.
+    plain = lip.push(1., up=-wave(c, abs(p[:, 0])/abs(ctx.rest[c.ring, 0]).max()))
+    ctx.expression['expr_lip_pucker'] = lip.full(lip.meet(move)+1.2*plain)
 
     # Undo what the jaw does to the lips. The runtime scales it to the opening.
     gap = lip.column(drop, 1)-lip.column(drop, -1)
@@ -388,18 +426,18 @@ def targets(ctx):
     # The skin beside the red parts bulges over the squeezed ring.
     bulge = smooth(9, 17, c.d)*smooth(34, 20, c.d)
     move += lip.push(bulge*soft, forward=1.3)
-    out['expr_lip_roll'] = lip.full(lip.meet(move))
+    out['expr_lip_roll'] = lip.full(lip.meet(move)+plain)
 
     # Forward, open and flared, with the corners drawn in.
     near, wide, broad = lip.near(12, 38), lip.near(13, 44)*below, lip.body(4)
     move = lip.push(near, forward=7.4*(.5+.5*soft))
-    move += lip.push(wide, wide=-.40)
+    move += lip.push(wide, wide=-.27)
     move = lip.roll(move, -24, 1, near*soft)
     move = lip.roll(move, -26, -1, near*soft)
     # Round the opening: the lips give way most halfway to the corners.
     round_ = 4*c.across**2*(1-c.across**2)
     move += lip.push(near, up=(.5*round_-.6*broad)*lip.top-(2.0*broad+1.9*round_)*lip.low)
-    out['expr_lip_funnel'] = lip.full(move)+.08*jaw
+    out['expr_lip_funnel'] = lip.full(move+plain)+.08*jaw
 
     # The lower lip alone, held down in a broad curve and against the lower teeth.
     near = lip.near(20, 42)
