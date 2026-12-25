@@ -43,7 +43,9 @@ const FILM = 10, RUN_LIMIT = 38;
 const COVERED = .3, WICK = 60, CLOTH_FILM = 40;
 // The share of the draught's drying that reaches worn cloth, which lies in folds against
 // the body, and what the closed hollow of the armpit leaves of any drying. Our choice.
-const WORN = .7, HOLLOW = .35;
+const WORN = .7, HOLLOW = .5;
+// How wet the collar gets beside chest and back.
+const COLLAR = .8;
 // How the patch on cloth reads from 0 to 1: 65 g/m² reads as .63, a plain patch.
 const PATCH = 65;
 // How quickly drops running down the skin come and go.
@@ -105,8 +107,8 @@ function readClothing(clothing) {
  * capacity in g/m²; leave it out for bare skin. `duration` defaults to 2 h after the last entry.
  *
  * `at(seconds)` has the same answer every time and can be asked in any order:
- * `{ sweat: { level, zones, runs, time, cloth: { zones } }, blood: { heat, regions }, water: { skin, cloth, rate } }`.
- * Wetness runs from 0 to 1, `water` is in g/m² and the rate in g/m² an hour.
+ * `{ sweat: { level, zones, runs, time, cloth: { zones, reached } }, blood: { heat, regions }, water: { skin, cloth, rate } }`.
+ * Wetness runs from 0 to 1, `reached` is the most that each patch on the clothes has been until then, `water` is in g/m² and the rate in g/m² an hour.
  */
 export function planSweating(options = {}) {
   if (options === null || typeof options !== 'object') throw new TypeError('Expected options to be an object');
@@ -118,18 +120,18 @@ export function planSweating(options = {}) {
   const rates = sweatRates[sex], covered = ZONES.map(zone => !!cloth?.zones.has(zone));
   // Steps of 5 s, longer only where a very long plan would otherwise take much memory.
   const dt = max(5, duration / 8000), count = Math.ceil(duration / dt) + 1, Z = ZONES.length, R = REGIONS.length;
-  // Per time step: glands, runs, heat, the regions, the water on skin and on cloth.
-  const SKIN = 3 + R, CLOTH = SKIN + Z, width = CLOTH + Z, table = new Float32Array(count * width);
+  // Per time step: glands, runs, heat, the regions, the water on skin and on cloth, and the most that the cloth has held.
+  const SKIN = 3 + R, CLOTH = SKIN + Z, MOST = CLOTH + Z, width = MOST + Z, table = new Float32Array(count * width);
 
   let work = 0, warm = 0, flush = 0, stage = 0, gland = 0, runs = 0, blood = {}, entry = 0;
-  const skin = new Float64Array(Z), wet = new Float64Array(Z);
+  const skin = new Float64Array(Z), wet = new Float64Array(Z), most = new Float64Array(Z);
   const write = i => {
     const row = i * width;
     table[row] = gland;
     table[row + 1] = runs;
     table[row + 2] = blood.heat ?? 0;
     REGIONS.forEach((name, k) => { table[row + 3 + k] = blood.regions?.[name] ?? 0; });
-    for (let z = 0; z < Z; z++) { table[row + SKIN + z] = skin[z]; table[row + CLOTH + z] = wet[z]; }
+    for (let z = 0; z < Z; z++) { table[row + SKIN + z] = skin[z]; table[row + CLOTH + z] = wet[z]; table[row + MOST + z] = most[z] = max(most[z], wet[z]); }
   };
   write(0);
   for (let i = 1; i < count; i++) {
@@ -186,17 +188,20 @@ export function planSweating(options = {}) {
     at(seconds) {
       if (typeof seconds !== 'number' || Number.isNaN(seconds)) throw new TypeError('Expected seconds to be a number');
       const position = max(0, min(duration, seconds)) / dt;
-      const level = unit(read(position, 0)), zones = {}, clothZones = {}, onSkin = {}, onCloth = {}, rate = {}, regions = {};
+      const level = unit(read(position, 0)), zones = {}, clothZones = {}, reached = {}, onSkin = {}, onCloth = {}, rate = {}, regions = {};
       ZONES.forEach((zone, z) => {
         onSkin[zone] = read(position, SKIN + z);
         onCloth[zone] = read(position, CLOTH + z);
         zones[zone] = film(onSkin[zone]);
         clothZones[zone] = patch(onCloth[zone]);
+        reached[zone] = patch(read(position, MOST + z));
         rate[zone] = rates[zone] * level;
       });
+      // The collar drinks from chest and back, also when the neck itself is bare.
+      if (!cloth?.zones.has('neck')) for (const zones of [clothZones, reached]) zones.neck = COLLAR * max(zones.chest, zones.upper_back);
       REGIONS.forEach((name, k) => { regions[name] = unit(read(position, 3 + k)); });
       return {
-        sweat: { level, zones, runs: unit(read(position, 1)), time: seconds, cloth: { zones: clothZones } },
+        sweat: { level, zones, runs: unit(read(position, 1)), time: seconds, cloth: { zones: clothZones, reached } },
         blood: { heat: unit(read(position, 2)), regions },
         water: { skin: onSkin, cloth: onCloth, rate },
       };

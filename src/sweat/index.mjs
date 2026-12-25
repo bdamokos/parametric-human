@@ -49,7 +49,7 @@ export const sweating = () => definePlugin({
     return {
       update(entry) {
         const { skin, cloth, reached, gloss, beads, runs, time } = readSweat(entry?.sweat);
-        if (cloth.some(Boolean) || reached?.some(Boolean)) clothes ??= wetCloth(figure).next().value;
+        if (cloth.some(Boolean) || reached?.some(Boolean)) clothes ??= wetCloth(figure);
         clothes?.update(cloth, reached);
         uniforms.skinSweat.value.set(skin);
         uniforms.skinGlaze.value.set(gloss);

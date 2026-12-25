@@ -18,7 +18,7 @@ for (const family of ['female', 'male']) test('sweat spreads through the clothes
   const figure = assembleHuman(await loadHuman(file(family)), { family, level: 'live', wardrobe: ['basic_top', 'chinos'] });
   release(figure);
   const worn = figure.lod.flat().filter(mesh => /^Garment_(top|bottom)/.test(mesh.material.name)), look = mesh => [Object.keys(mesh.geometry.attributes), mesh.material.version, mesh.material.onBeforeCompile, mesh.material.customProgramCacheKey()];
-  const before = worn.map(look), patches = wetCloth(figure).next().value;
+  const before = worn.map(look), patches = wetCloth(figure);
   patches.update(all(0));
   assert.deepEqual(worn.map(look), before, 'dry clothes are left alone');
   patches.update(all(.5));

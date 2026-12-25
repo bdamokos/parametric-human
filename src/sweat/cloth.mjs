@@ -102,7 +102,7 @@ function skinBelow(body) {
  * leaves a pale line of salt where it had `reached`. Dry clothes stay as they are,
  * and nothing is made for them.
  */
-export function* wetCloth(figure) {
+export function wetCloth(figure) {
   const meshes = [], undo = [], wet = new Map();
   let made = false;
 
