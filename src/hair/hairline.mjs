@@ -92,21 +92,23 @@ function grow(figure, fit, field, { density, length, curl, comb, seed }, anchor)
       const a = atan2(d.x, d.z), side = a < 0 ? -1 : 1, wide = abs(a), temple = smoothstep(wide, .45, .85);
       // Millimetres past the hairline. It wanders, and they reach further out at the temples.
       const past = -inside(d) * fit.radii.y + 1.8 * sin(9 * a + seed) + 1.3 * sin(23 * a - 2 * seed), far = clamp(past / lerp(7, 13, temple), -1, 1);
-      const pick = random(), long = random(), stray = random() < .14, turn = random() - .5, tone = random(), thin = random();
+      const pick = random(), long = random(), stray = random() < .07, tone = random(), thin = random();
+      // Neighbours lie in the same small lock.
+      const lock = sin(31 * a + 47 * d.y + 3 * seed) * sin(58 * a - 39 * d.y + seed), turn = .5 * lock + .35 * (random() - .5);
       if (past < -5 || wide > last || pick > (past < 0 ? .8 : .8 * (1 - far) ** 1.5)) continue;
       if (lost && random() < lost(d) || cover && (!cover.rim || under(root.clone().sub(fit.origin).multiplyScalar(1000), fit, cover) > .2)) continue;
       // Out of the forehead they grow forwards and down, and turn back towards the temples.
       if (back) heading.set(side * .35 * wide, .75, -.8);
-      else heading.set(side * ((aside ? .55 : .1) + .75 * temple), -1 + .35 * temple, -.7 * temple);
+      else heading.set(side * ((aside ? .55 : .1) + .3 * temple), -1, -.55 * temple);
       heading.addScaledVector(normal, -heading.dot(normal)).normalize();
       across.crossVectors(normal, heading);
-      const angle = (stray ? 2.4 : .7) * turn, size = .001 * min(reach, length * lerp(4, 15, long ** 1.6)) * lerp(1, .55, max(0, far)) * (stray ? 1.2 : 1);
-      const bend = side * (back ? -.25 : .3) + 1.1 * (tone - .5) + 1.7 * curl * (turn > 0 ? 1 : -1);
+      const angle = (stray ? 2 : .8) * turn, size = .001 * min(reach, length * lerp(4, 15, long ** 1.6)) * lerp(1, .55, max(0, far)) * (stray ? 1.2 : 1);
+      const bend = side * (back ? -.25 : .3) + .7 * (tone - .5) + 1.7 * curl * (lock > 0 ? 1 : -1);
       const step = (angle, far) => root.clone().addScaledVector(heading, far * cos(angle)).addScaledVector(across, far * sin(angle));
       // The middle knot pulls the curve and does not lie on it.
       const knots = [seat(root, -.00005), seat(step(angle, .55 * size), stray ? .0024 : .0009), seat(step(angle + bend, size * (1 - .3 * curl)), stray ? .0022 : .00025 + .0004 * thin)];
       if (knots.includes(null)) continue;
-      const wideness = lerp(.00002, .000036, thin) * lerp(1, .7, max(0, far));
+      const wideness = lerp(.000016, .00003, thin) * lerp(1, .7, max(0, far));
       hairs.push({ tone: lerp(.8, 1.35, tone), radius: t => wideness * (1 - .9 * t ** 1.8), knots: knots.map(knot => anchor(...knot)) });
     }
   }
@@ -128,7 +130,7 @@ export function babyHairs(options) {
       const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
       // They have less pigment than the hair behind them.
       const tint = new Color(given.color ?? hair.color ?? '#4d3025');
-      if (!given.color) tint.lerp(new Color('#a5805c'), .1);
+      if (!given.color) tint.lerp(new Color('#a5805c'), .22);
       const fit = finish(measureScalp(figure)), field = finish(measureSkin(figure, fit));
       const mesh = new Mesh(own(new BufferGeometry()), own(hairMaterial('Human_baby_hairs', tint)));
       mesh.name = 'LOD0_baby_hairs';

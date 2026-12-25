@@ -350,13 +350,16 @@ export function* brows(mesh, family, sign, anchor, root, random, usual, density,
     const u = clamp(.02 + .94 * (slot + (goal - sums[slot]) / (sums[slot + 1] - sums[slot])) / 128, .02, .96);
     // Dense along the middle, single hairs at both edges.
     const w = .5 + .62 * (random() + random() - 1), v = lerp(along(low, u), along(high, u), w), edge = abs(2 * w - 1);
-    const middle = smoothstep(u, .06, .42), tail = smoothstep(u, .6, .96);
+    const middle = smoothstep(u, .06, .42), tail = smoothstep(u, .6, .96), tilt = abs(sin(91.7 * i)) * 97 % 1;
     const lie = lerp(1.2, .30, smoothstep(u, 0, .34)) - (w - .32) * lerp(.5, 1.05, middle) + (random() < .08 ? 1 : .36) * (random() - .5);
-    const turn = sweep ? lerp(lie, sweep > 0 ? lerp(1.35, .85, u) : .1 - .5 * tail, .8 * abs(sweep)) : lie;
+    // A brush leaves the lowest hairs steeper than the others, and some out of line.
+    const turn = sweep ? lerp(lie, sweep > 0 ? lerp(1.4, .75, u) - .45 * w + .5 * (tilt - .5) : .1 - .5 * tail, .75 * abs(sweep)) : lie;
+    // Brushed up, the tips pass the edge of the brow, each as far as it is long.
+    const top = sweep > 0 ? .97 + .35 * sweep : .97;
     const length = lerp(.0052, .0088, middle) * (1 - .52 * tail) * (.66 + .5 * random()), bend = .16 + .22 * random();
     const reach = (share, angle, lift) => {
       const x = clamp(u + share * length * cos(angle) / width, .01, .985);
-      return sample(x, clamp(v + share * length * sin(angle) / along(tall, x), .03, .97), lift);
+      return sample(x, clamp(v + share * length * sin(angle) / along(tall, x), .03, top), lift);
     };
     const a = sample(u, clamp(v, .03, .97), 0), b = reach(.5, turn + bend, .0008 + .0008 * random()), c = reach(1, turn - .4 * bend, .00026 + .0004 * random());
     return {
