@@ -134,8 +134,9 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     const i = want.bmi > mass.at(-1) ? STEPS.length - 1 : k;
     fat = Math.min(Math.max(STEPS[i - 1] + (want.bmi - mass[i - 1]) / (mass[i] - mass[i - 1]), -1), 2);
   }
-  // The stoop and the lost height of an older person count in every measure.
-  const old = age ?? look.age, years = { ...old && { age: Math.min(Math.max(old, AGE[0]), AGE[1]) }, ...look.ageing && { ageing: look.ageing } };
+  // The stoop and the lost height of an older person count in every measure, and
+  // so do the places where somebody carries fat and the form of the seat.
+  const old = age ?? look.age, own = { ...look.bodyFat && { bodyFat: look.bodyFat }, ...look.glutes && { glutes: look.glutes }, ...old && { age: Math.min(Math.max(old, AGE[0]), AGE[1]) }, ...look.ageing && { ageing: look.ageing } };
   const morphs = Object.fromEntries(Object.entries({ ...look.morphs, ...flesh(fat) })
     .filter(([, v]) => v).map(([name, v]) => [name, +v.toFixed(3)]));
 
@@ -151,7 +152,7 @@ export function fitPerson(base, { age, dimensions, child }, { posture = 'any', f
     (now[trait] ?? 0) + (want[name] - measured[name]) / size / SKULLS[trait], -1), 1).toFixed(2)]));
   let theta = new Float64Array(n), last, best, skull = {};
   for (let round = 0; round <= steps; round++) {
-    const recipe = { ...recipeOf(theta, morphs), ...years, ...free.length && { face: skull } }, whole = measure(base, recipe);
+    const recipe = { ...recipeOf(theta, morphs), ...own, ...free.length && { face: skull } }, whole = measure(base, recipe);
     const measured = { ...whole, headCircumference: whole.headCircumference - SKULLS.skull_fullness * (skull.skull_fullness ?? 0) * recipe.heightScale };
     const miss = rows.reduce((sum, { name }) => sum + ((want[name] - measured[name]) / tolerance(name)) ** 2, 0) / Math.max(rows.length, 1);
     if (!best || miss < best.miss) best = { recipe, measured: whole, miss };
