@@ -837,6 +837,7 @@ export default {
     "eyes",
     "morphs",
     "tongue",
+    "mouth",
     "controls",
     "blood",
     "pupilSize",

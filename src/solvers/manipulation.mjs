@@ -1,7 +1,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { expectPoseNames } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
-import { eating, mealBearings, mealRotation, meetBite } from './meal-motion.mjs';
+import { eating, mealBearings, mealRotation, meetBite, pinned } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { lipReader, meetRim, sipping } from './rim.mjs';
 import { ease, readObject, vec } from './object-motion.mjs';
@@ -10,6 +10,7 @@ import { solveHandChain } from './hand-ik.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { easyElbow } from './easy-arm.mjs';
 import { sampleBreathing } from './breathing.mjs';
+import { sampleEyeLife } from './portrait-attention.mjs';
 import { clamp, DEG, finite, handSide, triple } from './vectors.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { checkObjectMotion } from './object-check.mjs';
@@ -101,7 +102,7 @@ function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
   const tips = handle.style === 'lateral' ? [15, 27, 38, 45, 0]
     : handle.style === 'press' ? [15, 30, 45, 0]
-    : motion.type === 'sip' ? [-10, 0, 12, 20, 30]
+    : motion.type === 'sip' ? [-10, -18, -26, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
     // On a bottle the thumb needs space below the tapered shoulder.
     : handle.steady && handle.style === 'wrap' ? [6, 12, -12]
@@ -172,6 +173,8 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, ove
         // The pinning grip cannot turn in the hand. Favour a side
         // approach when coming straight in would fold the wrist back.
         if (spec.serving && spec.style === 'cutting') cost += 5 * (arm.wristFlex ** 2 + arm.wristDeviation ** 2);
+        // An elbow that swings out during a sip shows more than a bent wrist.
+        if (spec.glass) cost += 60 * Math.max(0, .65 + (arm.elbow.y - arm.shoulder.y) / arm.elbow.distanceTo(arm.shoulder)) ** 2;
         option.cost = Math.max(option.cost, cost);
         if (elbowPole && (move.approach === 1 || move.stream > 0 || Math.abs(q.z) > .4))
           option.work = Math.max(option.work, cost);
@@ -217,7 +220,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, ove
     // The fingers stay on the post. Rotate the whole vessel about its
     // centre line, preserving the position of its round rim at the lip.
     if (fit.spec.orientVessel) return { facing: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), best.a) };
-    chosen.push({ wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing });
+    chosen.push({ wrist: best.wrist, turn: best.turn, retreat: best.retreat, bearing: best.bearing, strain: score(best) });
   }
   fits.forEach((fit, i) => Object.assign(fit, chosen[i]));
   return {};
@@ -277,8 +280,11 @@ export function planManipulation(human, object, options = {}) {
   // Give the hand time to rise to a lock above the resting elbow.
   const highLock = grips[0].style === 'lateral' && low < -.08;
   const lead = path.varied && grips.length > 1 ? .14 : 0;
-  const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0), work = reach + lift;
-  const end = work + path.duration + lift;
+  const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0);
+  // Grip and load overlap. A cup starts to move as the last finger
+  // settles, and the fingers loosen as its weight goes into the table.
+  const blend = sip && !held ? .115 : 0, work = reach + lift - blend;
+  const end = work + path.duration + lift - .8 * blend;
   const choices = grips.map((spec, i) => {
     const side = i ? opposite(hand) : hand;
     const yaw = spec.yawDeg !== undefined ? finite(spec.yawDeg, 'yawDeg') * DEG
@@ -308,7 +314,8 @@ export function planManipulation(human, object, options = {}) {
   });
   const setDown = keepLid && !held && lift > 0 && fits[0].narrow && object.motion.axis[1] > .99;
   const placed = end + (setDown ? .58 : 0);
-  const duration = placed + (held ? .25 : .95);
+  // A hand that has put down a drink takes its time on the way back.
+  const leave = sip ? 1.4 : .95, duration = placed + (held ? .25 : leave);
   if (pen) {
     const spine = pose.joints?.spine ?? {};
     human.setPose({ ...pose, joints: { ...pose.joints, spine: { ...spine, lean: (spine.lean ?? 0) + workingLean } } });
@@ -319,13 +326,15 @@ export function planManipulation(human, object, options = {}) {
   const settled = support && lips && restOnTable(human, support.side, supportPoint, .58);
   // Start beside each vessel, clear of the table edge. For a jar the
   // stabilising hand reaches across first and the other rises over the lid.
-  const pickup = {};
+  const pickup = {}, putdown = {};
   if (!held && (sip || grips[0].pour || lift)) {
     const rim = sip && object.parts.find(part => part.id === object.motion.rim);
     const width = rim ? rim.radius : Math.max(...grips.map(g => g.part.radius ?? g.part.half[0]));
     for (const { side } of fits) {
       const x = (side === 'right' ? -1 : 1) * (.12 + width);
       pickup[side] = restOnTable(human, side, start.clone().add(new Vector3(x, path.baseY, -.015)));
+      // After a drink the hand comes to lie nearer the body, half closed.
+      if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(1.10 * x, path.baseY, -.065)), .45);
     }
   }
   function prepare(seconds) {
@@ -386,7 +395,12 @@ export function planManipulation(human, object, options = {}) {
     }
     const on = ease((t - .13) / .77) * ease((duration - t) / .71);
     const watch = feedsWithFork ? origin.clone().add(move.support.offset) : p;
-    const gaze = { target: watch.toArray(), headShare: .74, weight: ease(t / .23), headWeight: ease(t / .48) };
+    // The hand knows where the table is. The eyes leave the glass before
+    // it lands and the head never bows as far as on the way to it.
+    const handed = sip && !held ? ease((t - work - .5 * path.duration) / 1.2) : 0;
+    const up = after => sip && !held ? 1 - ease((t - end + .5) / after) : 1;
+    const gaze = { target: watch.toArray(), headShare: (sip ? .56 : .74) - .22 * handed, weight: ease(t / .23) * up(.7),
+      headWeight: ease(t / .48) * up(1.1) };
     const spine = pose.joints?.spine ?? {};
     // A tall actor bends over a low counter to pick up the jar. As it
     // comes in, straighten enough to clear the forearm across the lid, and
@@ -413,6 +427,9 @@ export function planManipulation(human, object, options = {}) {
       // The chest quiets during a swallow. The neck straightens briefly
       // before the head settles back over the glass or the plate.
       const swallow = move.swallow ?? 0;
+      const life = sampleEyeLife(t, { seed: object.motion.type });
+      entry.morphs = { ...entry.morphs, blink: Math.max(entry.morphs.blink ?? 0, life.blink) };
+      entry.eyes = { yaw: entry.eyes.yaw + life.eyes.yaw, pitch: entry.eyes.pitch + life.eyes.pitch };
       const breath = sampleBreathing(t, { breathDepth: 1 - .7 * swallow });
       entry.joints.spine.lean -= 120 * breath.lift + 35 * breath.abdomen;
       const neck = entry.joints.neck;
@@ -458,13 +475,20 @@ export function planManipulation(human, object, options = {}) {
     }
     fits[i] = next.value;
   }
+  // A glass can be held at several slants. Take the one that leaves the
+  // elbow lowest and the wrist straightest through the whole drink.
+  if (fits.length === 1 && fits[0].spec.glass) for (const fit of choices[0]) {
+    if (!choosePurchase(human, [fit], checks, prepare, path.parts, closeRail).failed && fit.strain < fits[0].strain) fits[0] = fit;
+  }
   const capSpread = .15;
   function aim(seconds) {
     const { origin, move, p, entry, walking, t, stroke } = prepare(seconds);
     if (facing) move.rotation.multiply(facing);
     if (move.meal) {
       const tool = move.support ?? move;
-      tool.rotation = mealRotation(tool.rotation, move.approach, fits[servingHand].bearing);
+      const { bearing } = fits[servingHand];
+      tool.rotation = mealRotation(tool.rotation, move.approach, bearing);
+      if (move.meal.pin) move.meal.pin = pinned(move.meal.pin, bearing);
     }
     const targets = {}, hands = {};
     for (const fit of fits) {
@@ -477,8 +501,8 @@ export function planManipulation(human, object, options = {}) {
       const arriving = t < reach, leaving = t > release && (!keep || setDown);
       const glass = sip && spec.style === 'wrap';
       // The thumb round a vessel lets go before the arm swings away.
-      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .24 : .34) - shift - delay))
-        : leaving ? ease((release + .95 - t - shift) / (glass ? .73 : base && keepLid ? .45 : .62)) : 1;
+      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .17 : .34) - shift - delay))
+        : leaving ? ease((release + leave - t - shift) / (glass ? 1.1 : sip ? .98 : base && keepLid ? .45 : .62)) : 1;
       const shape = 1 - (1 - progress) ** 2;
       const separate = leaving && !!fit.release;
       const curve = separate ? fit.release : fingers;
@@ -500,7 +524,7 @@ export function planManipulation(human, object, options = {}) {
       if (spec.part.horizontal) position.y += over * .065 * withdraw;
       position.applyQuaternion(q).add(base ? origin : p);
       quaternion.premultiply(q);
-      const restPose = pickup[side];
+      const restPose = leaving && putdown[side] || pickup[side];
       if (progress < 1) {
         position.lerp(restPose?.target.position ?? point(model.hand), 1 - progress);
         const sweep = sip ? (arriving ? .05 : .095) : arriving ? .27 : .17;
@@ -512,30 +536,38 @@ export function planManipulation(human, object, options = {}) {
         if (restPose) {
           // A hand leaving a vertical loop still has hooked fingertips
           // until it has rolled palm down beside the mug.
-          const height = sip && spec.style !== 'loop' ? (arriving ? .25 : .14)
-            : arriving ? .34 : spec.style === 'loop' ? .32 : .26;
+          const height = sip && spec.style !== 'loop' ? (arriving ? .16 : .09)
+            : arriving ? (sip ? .20 : .34) : sip && spec.style === 'loop' ? .16 : .26;
           position.y += height * progress * (1 - progress);
+          // Draw back towards the body, not up over the rim again.
+          if (sip && leaving) position.z -= .07 * progress * (1 - progress);
         } else if (spec.style === 'cap' || spec.style === 'loop' || spec.style === 'wrap' && !spec.part.horizontal) {
           const arc = progress * (1 - progress);
           position.y += .62 * arc;
           position.z -= .51 * arc;
         }
         quaternion.slerp(restPose?.target.quaternion ?? model.hand.getWorldQuaternion(new Quaternion()),
-          1 - (sip || separate ? progress : shape));
+          1 - (sip && leaving ? Math.sqrt(progress) : sip || separate ? progress : shape));
       }
       const startValues = restPose?.values ?? rest;
-      const values = stroke?.values ?? digits.map((v, i) => startValues[i] + shape * (v - startValues[i]));
+      // The thumb comes in low over the handle and stays bent on the way out.
+      const low = sip && spec.style === 'loop' && open ? curve(0) : null;
+      const values = stroke?.values ?? digits.map((v, i) =>
+        startValues[i] + shape * ((low && model.angles[i].digit === 'thumb' ? v + .6 * (low[i] - v) : v) - startValues[i]));
       // Arm clearance uses the actual fingertips, including a curled grip.
       model.apply(values);
       // The nib and the screw thread constrain the wrist. Once the lid
       // clears the neck, let it follow the hand without raising the elbow.
       const threaded = spec.style === 'cap' && keep && (move.lifted * object.motion.rise < clearance || setDown && t > placed - .36);
       const turning = wall && (!spec.highLock || progress === 1);
+      // A hand that has let go of a drink turns as the arm likes. Held to its
+      // course, it would throw the elbow out to the side.
+      const loose = sip && leaving && progress < 1;
       // A small wrist error lifts the thumb off a table knife or moves
       // the far end of a long utensil clear of the lips.
       const flatware = spec.style === 'cutting' || spec.serving;
       targets[side] = { position, quaternion, elbowPole: elbowHint(human, side, spec), contact: progress,
-        holdOrientation: !!writing || flatware || !held && (turning || sip || spec.pour || threaded) };
+        holdOrientation: !!writing || flatware || !held && (turning || sip && !loose || spec.pour || threaded) };
       hands[side] = { open: spread || open, values, part: spec.part.id };
     }
     if (support) {
@@ -573,7 +605,7 @@ export function planManipulation(human, object, options = {}) {
       if (!retry && !overLid) {
         const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
         const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
-        pole.lerp(straight, fits[0].spec.glass ? .84 : sip ? .61 : .38);
+        pole.lerp(straight, fits[0].spec.glass ? .50 : sip ? .61 : .38);
       }
       frame = aim(t);
       frame.targets[side].elbowPole = pole;
@@ -604,7 +636,7 @@ export function planManipulation(human, object, options = {}) {
     }
     if (setDown && t > placed)
       p.y -= Math.min(fits[0].overhang, .5 * 9.81 * (t - placed) ** 2);
-    return { pose: entry, hands, arms, walking, eaten: move.eaten, meal: move.meal && { ...move.meal, table: start.toArray() },
+    return { pose: entry, hands, arms, walking, eaten: move.eaten, mouthful: move.mouthful, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation),
       angleDeg: move.angle === undefined ? undefined : move.angle / DEG, approach: move.approach,
       fill: move.fill, stream: move.stream, segment: move.segment, progress: move.progress };
