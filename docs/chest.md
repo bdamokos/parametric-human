@@ -90,7 +90,7 @@ function animate(dt, acceleration) {
 }
 ```
 
-`acceleration` is that of the trunk in world space in m/s², without gravity: steps, stairs, a jump, or the shaking of a bus. `human.chest.swing` has the frequency and the damping, which follow from the underlayer and the tissue. Each axis is a damped spring that is solved in closed form, so any `dt` is stable. Keep `previous` for each figure. Without it, or after more than two seconds, the chest is at rest.
+`acceleration` is that of the trunk in world space in m/s², without gravity: steps, stairs, a jump, or the shaking of a bus. `human.chest.swing` has the frequency and the damping, which follow from the underlayer and the tissue. Each axis is a damped spring that is solved in closed form, so any `dt` is stable. The further the tissue is pulled, the less it gives. Keep `previous` for each figure. Without it, or after more than two seconds, the chest is at rest.
 
 ## Operations
 
@@ -125,7 +125,7 @@ appearanceOf(person, { underlayers: true });
 
 The front of the trunk is read as a wall, the ribs, and the depth of what lies on it. Traits change the depth. Droop bends each point down along an arc, by an amount that depends on its depth alone, so a breast folds over the skin below and doesn't cut into it. Clothes are cut on the result. Plain tops and jackets hang from where the chest stands out most to the hem, so they don't show the fold below it.
 
-The shape is one more identity target on the body. On the graphics card it takes 16 bytes for each vertex of the body mesh. When a figure leans or lies down for the first time, six more are made from the same description for the loads from each side, for the skin and the clothes over it. A figure that stays upright has none of them, and neither has a flat chest.
+The shape is one more identity target on the body. On the graphics card it takes 16 bytes for each vertex of the body mesh. When a figure leans or lies down for the first time, six more are made from the same description for the loads from each side, for the skin and the clothes over it. Clothes follow the outline of the chest: they span the hollow between the breasts and hang from where it stands out furthest. A figure that stays upright has none of them, and neither has a flat chest.
 
 ## Paint and relief from a plugin
 

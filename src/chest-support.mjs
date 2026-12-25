@@ -59,5 +59,5 @@ export function adultsOnly({ chest, underlayer, age, skin }, adult, isAdultMark)
  */
 export function swingOf(tissue, support) {
   const soft = tissue ? (tissue.l.yield + tissue.r.yield) / 2 : 1, free = support ? support.free[1] : 1;
-  return { frequency: 2.4 * (1 + .45 * (1 - soft)) * (1 + .5 * (1 - free)), damping: .22 + .3 * (1 - free) + .15 * (1 - soft) };
+  return { frequency: 2.4 * (1 + .45 * (1 - soft)) * (1 + .5 * (1 - free)), damping: .3 + .3 * (1 - free) + .15 * (1 - soft) };
 }

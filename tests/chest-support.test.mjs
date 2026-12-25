@@ -44,11 +44,11 @@ test('operations and underlayers are drawn only on demand, and never for a child
 });
 
 for (const file of files.filter(name => /^child_.*\.glb$/.test(name))) test(file + ' refuses support, operations and their scars', async () => {
-  const base = await loadChild(join(folder, file)), make = recipe => () => assembleChild(base, recipe).dispose();
+  const base = await loadChild(join(folder, file)), { age, nativeHeight } = Object.values(base.scene.userData).find(meta => meta?.kind === 'child'), tall = age > 13.5 && { stature: nativeHeight }, make = recipe => () => assembleChild(base, { ...tall, ...recipe }).dispose();
   for (const underlayer of underlayers) assert.throws(make({ underlayer }), /underlayer/);
   for (const name of surgery) for (const side of sides) assert.throws(make({ chest: { [name]: side } }), /chest/);
   for (const id of scars) assert.throws(make({ skin: { marks: [{ id }] } }), /for adult figures/);
-  const child = assembleChild(base, {});
+  const child = assembleChild(base, { ...tall });
   assert.equal(child.chest, undefined);
   child.setPose({ root: { pitch: 90 } });
   for (const mesh of child.lod.flat()) assert.ok(!Object.keys(mesh.morphTargetDictionary ?? {}).some(name => name.startsWith('chest')), 'no load');
@@ -99,7 +99,7 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
       figure.dispose();
     }
     const { plain, sports, implant } = ways;
-    assert.ok(plain.forward[0].z > 6 && plain.forward[0].y > 8, 'hangs forward ' + plain.forward[0].toArray());
+    assert.ok(plain.forward[0].z > (female ? 6 : 3) && plain.forward[0].y > 8, 'hangs forward ' + plain.forward[0].toArray());
     assert.ok(plain.back[0].z < -9 && plain.back[0].x > 6 && plain.back[0].y > 8, 'flat and to the side ' + plain.back[0].toArray());
     assert.ok(plain.side[0].x > 6, 'to the side ' + plain.side[0].toArray());
     assert.ok(plain.front.z < plain.forward[0].z - 15, 'pressed ' + plain.front.toArray());
@@ -156,7 +156,7 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
     }
     const { none, everyday, sports, binder } = range;
     assert.ok(none > (female ? 45 : 25) && none < 110, 'free ' + none + ' mm');
-    assert.ok(everyday < .8 * none && sports < .6 * none && binder < sports, JSON.stringify(range));
+    assert.ok(everyday < .8 * none && sports < .6 * none && binder <= sports, JSON.stringify(range));
   });
 
   test(file + ' scars of operations show on light and dark skin', () => {

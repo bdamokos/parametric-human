@@ -1,7 +1,7 @@
 // How the chest of an adult gives way to its own weight, in any posture, and to
 // the jolts of a movement. Under a load of one g from each direction the same tissue
 // has another shape, and the ways from one to the other add up to any load. Clothes
-// go along with the skin below them. The ways are targets for the graphics card.
+// follow the outline of the body below them. The ways are targets for the graphics card.
 // They are made when a figure first leans or lies down, and one that only stands or
 // sits upright has none.
 import { Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three';
@@ -11,7 +11,7 @@ import { finite } from './math.mjs';
 import { asCut } from './shared/cloth.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
-const { clamp } = MathUtils, { abs, exp, max, min, sqrt } = Math;
+const { clamp, smoothstep } = MathUtils, { abs, atan2, hypot, max, min, tanh } = Math;
 const names = ['forward', 'back', 'left', 'right', 'lighter', 'pressed'].map(name => 'chest_' + name);
 const X = 0, Y = 1, Z = 2;
 // The turn of the trunk in g below which nothing moves: a lean of six degrees.
@@ -28,46 +28,63 @@ export function trunkLoad(skeleton, name, acceleration = [0, 0, 0]) {
   return new Vector3(-finite(x), -9.81 - finite(y), -finite(z)).applyQuaternion(rest.normalize().multiply(now.invert())).divideScalar(9.81);
 }
 
+// Skin that already carries the tissue gives less and less to a jolt.
+const stretch = v => v < 0 ? .7 * tanh(v / .7) : v < 1 ? v : 1 + .3 * tanh((v - 1) / .3);
+
 // The shares of the targets that make up a load. Upright, the figure has the shape
 // that its recipe gives it.
 function sharesOf({ x, y, z }, on) {
   const past = v => max(0, v - CALM) / (1 - CALM), side = v => min(1.6, past(v));
-  const out = { forward: side(z), back: side(-z), left: side(x), right: side(-x), lighter: clamp(y + 1, -2.2, 2.2), pressed: 0 };
+  const out = { forward: side(z), back: side(-z), left: side(x), right: side(-x), lighter: stretch(y + 1), pressed: 0 };
   if (abs(out.lighter) < .02) out.lighter = 0;
   if (on === 'front') [out.pressed, out.forward] = [1, 0];
   return out;
 }
 
-// Cloth moves with the skin below it. The nearest skin counts most, and further away
-// the mean of more of it, so that cloth across a hollow stays smooth.
-function follower(points, moves, cell = .03) {
-  const bins = new Map(), key = (i, j, k) => (i + 64) * 16384 + (j + 64) * 128 + k + 64, at = v => Math.floor(v / cell);
-  for (let i = 0; i < points.length; i += 3) {
-    const id = key(at(points[i]), at(points[i + 1]), at(points[i + 2]));
-    if (!bins.has(id)) bins.set(id, []);
-    bins.get(id).push(i);
-  }
+// Cloth doesn't slide along with the skin. It moves out or in by what the outline of
+// the body gains or loses at its place. Cloth that lies on the skin keeps its distance
+// from it. Cloth that spans the hollow between the breasts or hangs from them goes by
+// `spans`, the outline with its hollows filled. In between it does some of both.
+function drape(stands, loaded, frame, { columns, rows, turn: most }) {
+  const { low, high, axis } = frame, tall = (high - low) / (rows - 1);
+  const spread = (from, pick, by, step, bow = 0) => {
+    const out = new Float64Array(from.length), count = step === 1 ? columns : rows;
+    for (let i = 0; i < from.length; i++) {
+      const at = step === 1 ? i % columns : i / columns | 0;
+      let v = from[i];
+      for (let k = max(-by, -at); k <= min(by, count - 1 - at); k++) v = pick(v, from[i + k * step] + bow * k * k);
+      out[i] = v;
+    }
+    return out;
+  };
+  // Straight across from side to side, in a wide bow over the hollow below, and falling from what stands out furthest.
+  const down = .11 / tall | 0, bow = tall * tall / .6;
+  const fill = grid => {
+    const out = spread(spread(spread(spread(grid, max, 12, 1), min, 12, 1), max, down, columns, -bow), min, down, columns, bow);
+    for (let i = out.length - columns - 1; i >= 0; i--) out[i] = max(out[i], out[i + columns] - .2 * tall);
+    return out;
+  };
+  const soften = grid => {
+    for (const step of [1, columns, 1, columns, 1, columns]) {
+      const from = grid, count = step === 1 ? columns : rows;
+      grid = from.map((v, i) => {
+        const at = step === 1 ? i % columns : i / columns | 0;
+        return .5 * v + .25 * (from[at ? i - step : i] + from[at < count - 1 ? i + step : i]);
+      });
+    }
+    return grid;
+  };
+  const spans = fill(stands), room = soften(spans.map((v, i) => v - stands[i]));
+  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map(grid => { const all = fill(grid); return soften(all.map((v, i) => v - spans[i])); });
+  // The change under each load at a point of the cloth, and the way out from the trunk there.
   return (x, y, z, out) => {
-    const a = at(x), b = at(y), c = at(z), near = [];
-    let least = Infinity;
-    for (let ring = 1; ring < 5 && !near.length; ring++) for (let i = a - ring; i <= a + ring; i++) for (let j = b - ring; j <= b + ring; j++) for (let k = c - ring; k <= c + ring; k++) for (const p of bins.get(key(i, j, k)) ?? []) {
-      const d = (points[p] - x) ** 2 + (points[p + 1] - y) ** 2 + (points[p + 2] - z) ** 2;
-      if (d > (ring * cell) ** 2) continue;
-      near.push(p, d);
-      least = min(least, d);
-    }
-    if (!near.length) return false;
-    const soft = 2 * (.008 + .3 * sqrt(least)) ** 2;
-    let sum = 0;
-    const total = moves.map(() => [0, 0, 0]);
-    for (let n = 0; n < near.length; n += 2) {
-      const w = exp((least - near[n + 1]) / soft), p = near[n];
-      if (w < 1e-3) continue;
-      sum += w;
-      moves.forEach((move, m) => { for (let k = 0; k < 3; k++) total[m][k] += w * move[p + k]; });
-    }
-    total.forEach((v, m) => v.forEach((d, k) => { out[m][k] = d / sum; }));
-    return true;
+    const turn = atan2(x, z - axis), share = smoothstep(y, low - .05, low + .02), hangs = smoothstep(y, low - .15, low + .1), top = (1 - smoothstep(y, high - .01, high + .03)) * (1 - smoothstep(abs(turn), most - .25, most));
+    if (!hangs || !top) return 0;
+    const u = clamp((turn + most) / (2 * most) * (columns - 1), 0, columns - 1.001), v = clamp((y - low) / (high - low) * (rows - 1), 0, rows - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, at = j * columns + i;
+    const of = grid => (1 - b) * ((1 - a) * grid[at] + a * grid[at + 1]) + b * ((1 - a) * grid[at + columns] + a * grid[at + columns + 1]);
+    const far = hypot(x, z - axis), deep = of(room), t = 1 - smoothstep(deep, .004, .02) * (1 - clamp((far - of(stands)) / (deep + .001), 0, 1));
+    skin.forEach((grid, k) => { out[k] = top * (share * (1 - t) * of(grid) + hangs * t * of(wide[k])); });
+    return far;
   };
 }
 
@@ -111,20 +128,22 @@ export function createChestLoads(figure, { shapes, sourceOf, release }) {
       const points = restOf(mesh), moves = skinMoves(mesh);
       made.set(mesh, targets(mesh, points, moves));
       if (follow || !figure.lod[0].includes(mesh)) continue;
-      // The part of the skin that cloth can follow, with a rim that stays in place and without the arms.
-      const { low, high } = form.frame, arm = form.arms(mesh), some = [];
-      for (let i = 0; i < points.length; i += 3) if (points[i + 1] > low - .08 && points[i + 1] < high + .05 && points[i + 2] > -.12 && arm(i / 3) < .5) some.push(i);
-      const cut = array => Float32Array.from({ length: 3 * some.length }, (_, k) => array[some[k / 3 | 0] + k % 3]);
-      follow = Object.assign(follower(cut(points), moves.map(cut)), { low, high });
+      const outline = move => finish(form.outline(mesh, move ? points.map((v, i) => v + move[i]) : points)), light = moves[names.indexOf('chest_lighter')];
+      follow = drape(outline(), names.map((name, n) => outline(name === 'chest_lighter' ? light : light.map((v, i) => v + moves[n][i]))), form.frame, form.grid);
     }
+    const lighter = names.indexOf('chest_lighter');
     if (follow) for (const mesh of all.filter(mesh => !isSkin(mesh))) {
-      const points = restOf(mesh), moves = names.map(() => new Float32Array(points.length)), out = names.map(() => [0, 0, 0]), { low, high } = follow;
+      const points = restOf(mesh), moves = names.map(() => new Float32Array(points.length)), out = names.map(() => 0), arm = form.arms(mesh), { axis } = form.frame;
       let any = false;
       for (let i = 0; i < points.length; i += 3) {
-        const x = points[i], y = points[i + 1], z = points[i + 2];
-        if (y < low - .12 || y > high + .03 || z < -.06 || !follow(x, y, z, out)) continue;
-        out.forEach((v, n) => { moves[n].set(v, i); });
-        any ||= out.some(v => v.some(d => abs(d) > 1e-4));
+        const x = points[i], z = points[i + 2] - axis, own = 1 - smoothstep(arm(i / 3), .05, .5), far = own && follow(x, points[i + 1], points[i + 2], out);
+        if (!far) continue;
+        moves.forEach((move, n) => {
+          const by = own * (out[n] - (n === lighter ? 0 : out[lighter])) / far;
+          move[i] = by * x;
+          move[i + 2] = by * z;
+          any ||= abs(by * far) > 1e-4;
+        });
       }
       made.set(mesh, any ? targets(mesh, points, moves) : null);
     }

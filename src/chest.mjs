@@ -74,6 +74,12 @@ function* frontOf(mesh, points, frame) {
   return front;
 }
 
+// Where no skin of the trunk lies, it goes on as its neighbours do.
+function whole(grid) {
+  for (let j = 0; j < ROWS; j++) for (let i = (COLUMNS >> 1) + 1; i < COLUMNS; i++) for (const [at, from] of [[i, i - 1], [COLUMNS - 1 - i, COLUMNS - i]]) if (Number.isNaN(grid[j * COLUMNS + at])) grid[j * COLUMNS + at] = grid[j * COLUMNS + from];
+  return grid;
+}
+
 // The grid at any place, on a straight line between its points.
 const sampler = (grid, { low, high }) => (turn, y) => {
   const u = clamp((turn + TURN) / (2 * TURN) * (COLUMNS - 1), 0, COLUMNS - 1.001), v = clamp((y - low) / (high - low) * (ROWS - 1), 0, ROWS - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, at = j * COLUMNS + i;
@@ -91,9 +97,7 @@ const roundOf = (u, v, reach) => {
 
 // The ribs under the tissue: what lies round it, drawn on like a skin over a drum.
 function wallOf(front, frame, middles) {
-  const { low, high, size, radius, soft } = frame, wall = Float64Array.from(front), inside = [];
-  // Where no skin of the trunk lies, it goes on as its neighbours do.
-  for (let j = 0; j < ROWS; j++) for (let i = (COLUMNS >> 1) + 1; i < COLUMNS; i++) for (const [at, from] of [[i, i - 1], [COLUMNS - 1 - i, COLUMNS - i]]) if (Number.isNaN(wall[j * COLUMNS + at])) wall[j * COLUMNS + at] = wall[j * COLUMNS + from];
+  const { low, high, size, radius, soft } = frame, wall = whole(Float64Array.from(front)), inside = [];
   const filled = Float64Array.from(wall), reach = Object.fromEntries(Object.entries(soft).map(([k, v]) => [k, 1.06 * size * v]));
   for (let j = 1; j < ROWS - 1; j++) for (let i = 1; i < COLUMNS - 1; i++) {
     const turn = -TURN + 2 * TURN * i / (COLUMNS - 1), y = low + (high - low) * j / (ROWS - 1), middle = middles[turn < 0 ? 'r' : 'l'];
@@ -406,7 +410,7 @@ export function createChest(figure, template, { volume, value = null, droop, une
     const apex = yield* chestApex(skin, bound, family);
     if (!apex) return null;
     const { held, ...read } = yield* measureTrunk(skin, before(skin), place, apex, family), make = load => shaper({ ...read, volumes: held }, { value, droop, uneven, support, soft: family !== 'male' }, load), still = make();
-    return { arms: armShares, gives: max(still.gives.l * held.l, still.gives.r * held.r), frame: read.frame, * moves(mesh, load) { return yield* movedBy(mesh, before(mesh), read.frame, (load ? make(load) : still).move); } };
+    return { arms: armShares, gives: max(still.gives.l * held.l, still.gives.r * held.r), frame: read.frame, grid: { columns: COLUMNS, rows: ROWS, turn: TURN }, * outline(mesh, points) { return whole(yield* frontOf(mesh, points, read.frame)); }, * moves(mesh, load) { return yield* movedBy(mesh, before(mesh), read.frame, (load ? make(load) : still).move); } };
   }
   const loads = createChestLoads(figure, { shapes, sourceOf: mesh => template.getObjectByName(mesh.name)?.geometry, release });
   return {
