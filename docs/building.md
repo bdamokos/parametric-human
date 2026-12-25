@@ -105,7 +105,7 @@ This writes `shirt_female.npz`, a buttoned shirt cut and sewn for the adult base
 1. [`poses.mjs`](../blender/clothes/poses.mjs) takes the bare skin, the joints and the trousers from the base through the runtime.
 2. [`measures.py`](../blender/clothes/measures.py) takes the measures, [`shirt.py`](../blender/clothes/shirt.py) drafts the panels from them and [`pattern.py`](../blender/clothes/pattern.py) divides the panels into triangles and sews them.
 3. [`hang.py`](../blender/clothes/hang.py) puts the shirt on the figure with its arms at 45°, turns the collar down and lowers the arms. [`cloth.py`](../blender/clothes/cloth.py) simulates the weave.
-4. [`trims.py`](../blender/clothes/trims.py) adds stitches, pocket and buttons. [`pack.py`](../blender/clothes/pack.py) binds everything to the joints and moves it into the bind pose.
+4. [`trims.py`](../blender/clothes/trims.py) closes the front from the collar to the hem and adds stitches, pocket and buttons. [`pack.py`](../blender/clothes/pack.py) binds everything to the joints and moves it into the bind pose.
 
 | Array | Per | Content |
 | --- | --- | --- |
