@@ -149,6 +149,31 @@ for (const file of files) {
     assert.throws(() => verifyAsset(copy), /hash/);
   });
 
+  test(file + ' may have extra bones, and keeps its own', () => {
+    // The same file with another skeleton. The hash is that of the binary data alone.
+    const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(12, true);
+    const changed = edit => {
+      const json = JSON.parse(bytes.toString('utf8', 20, 20 + size)), { nodes, skins: [{ joints }] } = json, id = name => nodes.findIndex(node => node.name === name);
+      const add = (name, host) => { (nodes[id(host)].children ??= []).push(joints[joints.push(nodes.push({ name }) - 1) - 1]); };
+      const cut = name => { for (const node of nodes) if (node.children) node.children = node.children.filter(i => i !== id(name)); };
+      edit({ json, nodes, joints, id, add, cut });
+      const text = Buffer.from(JSON.stringify(json)), room = Buffer.alloc(-text.length & 3, ' '), head = Buffer.from(bytes.subarray(0, 20));
+      head.writeUInt32LE(text.length + room.length, 12);
+      return Buffer.concat([head, text, room, bytes.subarray(20 + size)]);
+    };
+    const tail = changed(({ add }) => { add('tail_01', 'pelvis'); add('tail_02', 'tail_01'); });
+    assert.equal(verifyAsset(tail, { extensions: true }).family, meta.family);
+    assert.throws(() => verifyAsset(tail), /Unexpected joints/);
+    for (const [edit, error] of [
+      [({ joints, id }) => { joints.splice(joints.indexOf(id('head')), 1); }, /Unexpected joints/],
+      [({ nodes, joints, id }) => { joints.push(nodes.push({ ...nodes[id('head')], children: [] }) - 1); }, /More than one head/],
+      [({ nodes, id, cut }) => { cut('head'); nodes[id('spine_03')].children.push(id('head')); }, /Wrong parent for head/],
+      [({ json, id, cut }) => { cut('head'); json.scenes[json.scene ?? 0].nodes.push(id('head')); }, /Wrong parent for head/],
+      [({ nodes, id, add, cut }) => { add('collar', 'neck_01'); cut('head'); nodes[id('collar')].children = [id('head')]; }, /Wrong parent for head/],
+      [({ nodes, id, add, cut }) => { add('stand', 'pelvis'); cut('Root'); nodes[id('stand')].children = [id('Root')]; }, /Wrong parent for Root/],
+    ]) assert.throws(() => verifyAsset(changed(edit), { extensions: true }), error);
+  });
+
   test(file + ' looks at a point with both eyes', () => {
     const human = figure({ morphs: Object.fromEntries(meta.targets.identity.map(name => [name, .5])) });
     for (const point of [[.4, meta.nativeHeight, .9], [-1, .4, 1.5]]) {
