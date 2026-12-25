@@ -20,6 +20,7 @@ import { nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { knuckleEdges, roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { lightInside } from './shared/inside.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
@@ -396,6 +397,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       shareMorphs(mesh, release => cleanup.push(release));
       yield;
     }
+    for (const mesh of lod.flat()) [mesh.material].flat().forEach(lightInside);
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight

@@ -4,7 +4,7 @@
 const names = ['shoulder_', 'elbow_', 'wrist_'];
 const part = /^(?:clavicle|scapula|upperarm|upperarm_half|upperarm_twist_0[12]|lowerarm|hand|(?:thumb|index|middle|ring|pinky)_0[123])_([lr])$/;
 
-export function shareArms(bones, apply, settleArms) {
+export function shareArms(bones, apply, settleArms, turnElbow) {
   const limb = { left: [], right: [] };
   for (const [name, bone] of Object.entries(bones)) {
     const side = part.exec(name)?.[1];
@@ -16,6 +16,7 @@ export function shareArms(bones, apply, settleArms) {
     for (const s of shared) {
       s.free = turns(s.side);
       limb[s.side].forEach((b, i) => b.quaternion.slerp(s.held[i], s.share));
+      turnElbow(s.side);
       limb[s.side][0].parent.updateMatrixWorld(true);
     }
   }

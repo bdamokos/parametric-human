@@ -25,8 +25,8 @@ const COLOURING = [
   { skin: ['#e8b99c', '#e3b08f', '#e6b597', '#dfae90'], hair: ['#3f2d20', '#2e2119', '#1f1815'], eyes: ['#6b5138', '#4c3826', '#5f6a55'] },
   { skin: ['#d9a27d', '#cf9670', '#d4a17c', '#d6a488'], hair: ['#2e2119', '#1f1815', '#3a291e'], eyes: ['#5a4330', '#4c3826', '#3a2a1e'] },
   { skin: ['#c08a62', '#b27c55', '#b8835e', '#a9754f'], hair: ['#241a15', '#1c1613', '#2b1f18'], eyes: ['#4c3826', '#3a2a1e'] },
-  { skin: ['#96643f', '#855536', '#8d5f42', '#7a4e33'], hair: ['#1b1512', '#231a15'], eyes: ['#35261b', '#2c2019'] },
-  { skin: ['#66412b', '#543423', '#5d3b29', '#4a2e20'], hair: ['#171210', '#1b1512'], eyes: ['#2c2019', '#261b15'] },
+  { skin: ['#96643f', '#855536', '#8d5f42', '#7a4e33'], hair: ['#1b1512', '#231a15'], eyes: ['#3a2518', '#2f1e13'] },
+  { skin: ['#66412b', '#543423', '#5d3b29', '#4a2e20'], hair: ['#171210', '#1b1512'], eyes: ['#2f1e13', '#26180f'] },
 ];
 const FAIR = { hair: ['#b98d55', '#c39a63', '#8a5f3a', '#6d4a2f', '#5d4027', '#a35a32'], eyes: ['#5d7f95', '#6b8a9c', '#6d8272', '#5c6b4a', '#6b5138'] };
 const STYLES = {
@@ -184,8 +184,23 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const origin = { folded, broad, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
-  // Lips from as pale as the skin around them to a deep red, paler on men.
-  const lips = +((kinds() + kinds()) * (sex === 'male' ? .33 : .45)).toFixed(2);
+  const merged = { ...face, ...kind.face };
+  if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
+  // Ageing already softens and hoods the upper lid, so fade resting lid narrowing above ~58 to prevent slit eyes.
+  if (age > 58) {
+    const fade = between(age, 58, 76);
+    if (merged.eye_opening < 0) merged.eye_opening = +(merged.eye_opening * (1 - .75 * fade)).toFixed(2);
+    if (merged.lid_hood > .55) merged.lid_hood = +(merged.lid_hood - (merged.lid_hood - .55) * fade).toFixed(2);
+  }
+  // Keep full lips, upper-lip balance and mouth projection from stacking into a single extreme beak.
+  const mouthLoad = Math.max(0, merged.lips) + Math.max(0, merged.lip_balance) + Math.max(0, merged.mouth_projection);
+  if (mouthLoad > 1.35) {
+    const scale = 1.35 / mouthLoad;
+    for (const k of ['lips', 'lip_balance', 'mouth_projection']) if (merged[k] > 0) merged[k] = +(merged[k] * scale).toFixed(2);
+  }
+  // Lips distinct from the surrounding skin, especially on dark tones where pale values read as putty.
+  const lipDraw = .5 * (kinds() + kinds());
+  const lips = +(tone >= 4 ? .38 + .42 * lipDraw : .18 + (sex === 'male' ? .5 : .68) * lipDraw).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Brows are darker than fair hair, and get thinner with age, more so in women.
   const beard = sex === 'male' ? facialHairOf(age, growth) : null, facialHair = beard && { id: beard, color: natural };
@@ -194,5 +209,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: { ...face, ...kind.face }, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

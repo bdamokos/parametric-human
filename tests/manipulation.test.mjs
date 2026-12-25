@@ -7,6 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { Quaternion, Vector3 } from 'three';
 import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
+import { fitHandle } from '../src/solvers/object-grasp.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
 import { armFaults, gripFaults } from './support/grip-pads.mjs';
@@ -362,6 +363,27 @@ function checkWritingGrip(human, hand, frame, nib, shaft) {
     assert.ok(height > .018 && height < .032, `${digit} pad ${height} m from nib`);
   }
 }
+
+// Neither the sleeve nor the arm's pose before the reach touches the pen. When
+// two holds score alike, though, the last digits of a sum pick between them.
+if (folder) test('the pen is held the same way in every sleeve and from every pose', async t => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  const object = structuredClone(OBJECTS.pen);
+  object.handles[0].style = 'quadrupod';
+  const { grips, parts } = readObject(object, 'right');
+  let first;
+  for (const sleeve of ['long_sleeve', 'basic_top', 'hoodie']) {
+    const human = assembleHuman(base, { build: 'athletic', level: 'live', wardrobe: [sleeve, 'trousers'] });
+    t.after(() => human.dispose());
+    for (const joints of [{}, { shoulder_r: { abduct: 20 } }, { shoulder_r: { raise: 30 }, elbow_r: { flex: 40 } }]) {
+      human.setPose({ joints });
+      const { wrist, values } = fitHandle(human, 'right', { ...grips[0], writing: true }, parts);
+      const hold = [...wrist.toArray().map(x => 1000 * x), ...Array.from(values, x => x * 180 / Math.PI)];
+      first ??= hold;
+      hold.forEach((x, i) => assert.ok(Math.abs(x - first[i]) < .1, `${sleeve}: ${x} at ${i}, first ${first[i]}`));
+    }
+  }
+});
 
 // On a tall loop, carrying a rigid hand up the page would drag the
 // little finger the full height of the letter.
