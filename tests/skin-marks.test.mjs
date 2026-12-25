@@ -167,7 +167,7 @@ if (folder) test('marks and plasters show on the figure', async t => {
       return [point.toArray(), n.toArray()];
     }));
     let reached = 0;
-    for (let seed = 1; seed <= 30; seed++) {
+    for (let seed = 1; seed <= 100; seed++) {
       const items = paintConditions(surface, { vitiligo: 1 }, { seed, skin: dark });
       const [left, right, mouth] = rings.map(ring => ring.filter(([p, n]) => {
         out.fill(0);
