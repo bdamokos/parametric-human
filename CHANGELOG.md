@@ -31,6 +31,7 @@
 - `prepareHuman` and `prepareChild` assemble a figure between frames, in steps of a few milliseconds, so a page goes on drawing. Sitting down takes a tenth less time per frame, and a dressed figure that stands and talks takes half the time
 - `prepareClothes` gets clothes ready in workers while the figure stays usable: five dressed figures in about three seconds. `cloth.step(seconds, { seen: false })` runs cloth in before a figure appears
 - 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
+- The Oxford shirt is [sewn from a pattern](docs/wardrobe.md#the-shirt-sewn-for-the-body): cut to measure for each base, simulated on the body, and refitted for other builds and ages
 - Four phones with working screens, and hands that hold, tap, type and film with them
 - Earrings are fitted about three times as fast
 - A misspelt name in a recipe, a pose or the options of a part stops with the names to choose from

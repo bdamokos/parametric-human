@@ -1,10 +1,13 @@
 // The ends of long sewn sleeves. They stop just short of the wrist and give way to
 // the hand, as every cuff of the wardrobe does.
 import { BufferAttribute, MathUtils, Vector3 } from 'three';
+import { contract } from '../../contract.mjs';
 import { fittedPositions } from '../../garment.mjs';
 import { plain } from '../../geometry.mjs';
 import { cuffRest } from '../cuff-rest.mjs';
+import { armTest } from '../patterns.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
+import { girth, line } from './girth.mjs';
 
 const { smoothstep } = MathUtils;
 // How far before the wrist a sleeve ends, how much of it is cuff, and how far from
@@ -23,11 +26,14 @@ const end = (garment, arm) => {
 };
 
 // A sleeve too long for the arm goes back up it, and lies in deeper folds there.
+// It widens by as much as the arm does on the way.
 export function drawBack(figure, garment) {
-  const rest = garment.rest.slice(), restNormal = garment.restNormal.slice(), n = new Vector3();
+  const body = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), points = fittedPositions(body), onArm = armTest(figure, body), skin = Array.from(points.subarray(0, points.length / 3).keys()).filter(onArm);
+  const rest = garment.rest.slice(), restNormal = garment.restNormal.slice(), n = new Vector3(), out = new Vector3();
   for (const arm of sleeveData(figure, { long: true })) {
     const far = end(garment, arm), pull = far - arm.length + short, till = far - band;
     if (pull <= 0) continue;
+    const way = line({ ...arm, from: 0, to: arm.length + .03 }), thick = girth(points, skin.filter(i => points[3 * i] * arm.sign > 0), way);
     for (const [i, t] of along(garment, arm)) {
       if (t <= from) continue;
       const by = pull * smoothstep(t, from, till), share = Math.min(1, (t - from) / (till - from));
@@ -35,7 +41,9 @@ export function drawBack(figure, garment) {
       const closer = 1 - pull * 6 * share * (1 - share) / (till - from);
       n.fromArray(restNormal, 3 * i);
       n.addScaledVector(arm.axis, n.dot(arm.axis) * (1 / closer - 1)).normalize().toArray(restNormal, 3 * i);
-      for (let c = 0; c < 3; c++) rest[3 * i + c] -= by * arm.axis.getComponent(c);
+      const [, turn] = way.place(out.fromArray(rest, 3 * i).sub(arm.elbow)), wider = Math.max(0, thick(t - by, turn) - thick(t, turn));
+      out.normalize();
+      for (let c = 0; c < 3; c++) rest[3 * i + c] += wider * out.getComponent(c) - by * arm.axis.getComponent(c);
     }
   }
   return { ...garment, rest, restNormal };

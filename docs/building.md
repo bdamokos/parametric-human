@@ -128,7 +128,7 @@ This writes `shirt_female.npz`, a buttoned shirt cut and sewn for the adult base
 | `names` | file | Joint names |
 | `skin` | file | 600 points of the skin of the base, to recognise it by |
 
-`blender/clothes/` keeps one file for each base. To put them into the scene `clothes` of the finished bases, which needs numpy alone, run
+`blender/clothes/` keeps one file for each base. [`build_base.py`](../blender/build_base.py) puts them into the scene `clothes` of the GLB. To add them to finished bases, which needs numpy alone, run
 
 ```bash
 python blender/add_clothes.py build/female_base.glb build/male_base.glb
