@@ -12,7 +12,7 @@ const { abs, cos, hypot, max, min, PI, sin } = Math;
 // Half the outline of the wings, from the base round the tip to the floor of
 // the slot. A tie holds in the hollow under the tip.
 const WING = [[1, PAD - .1], [.98, .88], [1.42, .84], [1.62, 1.12], [1.5, 1.52], [1.08, 1.84], [.4, 2.02], [HALF, 1.9], [HALF, FLOOR]];
-const DARK = [.35, .3, .5, .95, 1, 1, 1, .8, .35];
+const DARK = [.75, .7, .7, .95, 1, 1, 1, .8, .35];
 
 /** One bracket. `width` is the way across both twins, `raise` how much thicker its base is. */
 export function bracket(width, raise = 0) {
