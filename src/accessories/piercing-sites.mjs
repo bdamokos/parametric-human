@@ -14,7 +14,7 @@ const fail = name => { throw new RangeError('This figure has no skin for a pierc
 function hole(name, faces, target, outwards, edge) {
   const [hit, back] = cast(faces, along(target, outwards, .03), outwards.clone().negate(), .05);
   if (!hit) fail(name);
-  const biteMm = Math.min(20, Math.max(1, back ? 1000 * (back.distance - hit.distance) : 3));
+  const biteMm = Math.min(4.5, Math.max(1, back ? 1000 * (back.distance - hit.distance) : 3));
   return { position: along(hit.point, outwards, -biteMm * mm / 2), normal: edge, tangent: outwards, biteMm };
 }
 // Two holes in the open, `first` above.

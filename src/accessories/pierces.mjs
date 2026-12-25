@@ -63,10 +63,10 @@ function restingSkin(figure, painting = false) {
  */
 function holesOf({ near }, { position, normal, tangent, bite, edge }, single = false) {
   const faces = near(position, bite / 2 + .02);
-  const find = sign => {
+  const find = (sign, straight = false) => {
     const q = position.clone().addScaledVector(tangent, sign * bite / 2);
     let best = null;
-    for (const way of [tangent.clone().multiplyScalar(sign), normal]) {
+    for (const way of [tangent.clone().multiplyScalar(sign), ...straight ? [] : [normal]]) {
       for (const { point, face } of cast(faces, q.clone().addScaledVector(way, NEAR), way.clone().negate(), 2 * NEAR)) {
         const far = point.distanceTo(q);
         if (face.normal.dot(way) > 0 && far < (best?.far ?? NEAR)) best = { point, face, far };
@@ -84,9 +84,10 @@ function holesOf({ near }, { position, normal, tangent, bite, edge }, single = f
     const hit = cast(faces, position, normal, .008)[0], at = hit?.point ?? position;
     return { faces, holes, across: true, frame: upright(tangent, normal, at), ends: hit ? [{ point: at, normal: slope(faces, at, hit.face.normal) }] : null };
   }
-  const holes = [find(1), find(-1)], [first, second] = holes;
-  for (const hole of holes) if (hole.found) hole.normal = slope(faces, hole.point, hole.normal);
-  const through = first.found && (single || first.normal.dot(tangent) > first.normal.dot(normal));
+  const smooth = hole => Object.assign(hole, hole.found && { normal: slope(faces, hole.point, hole.normal) });
+  const first = smooth(find(1)), through = first.found && (single || first.normal.dot(tangent) > first.normal.dot(normal));
+  // Through a fold the channel goes straight, and not to the edge nearby.
+  const second = smooth(find(-1, through)), holes = [first, second];
   if (through) {
     if (!second.found) {
       second.point = first.point.clone().addScaledVector(first.normal, -bite);

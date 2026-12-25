@@ -26,7 +26,7 @@ export function markOf(points, { melanin }, reach = REACH) {
         if (r > foot + 2.4) continue;
         const near = foot ? smooth(foot + .75, foot * .7, r) : smooth(.95, .3, r);
         out[0] += (foot ? .42 : .75) * shade * near;
-        out[1] += .34 * smooth(max(1.3, foot + 1.2), max(.5, foot * .8), r);
+        out[1] += (foot ? .26 : .34) * smooth(max(1.3, foot + 1.2), max(.5, foot * .8), r);
         // Pressed in under the foot, with a low rim round it.
         out[3] += .001 * (.05 * smooth(foot + 2.2, foot + 1.2, r) - (foot ? .2 : .26) * smooth(foot + 1.1, foot * .6 + .2, r));
       }
