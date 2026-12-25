@@ -3,6 +3,7 @@
 // of the lips and cheeks belongs to the skin mesh and gets the same shade, plus
 // the colour of mucosa in place of the skin tone.
 import { Vector2, Vector4 } from 'three';
+import { softShadow } from '../soft-shadow.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
@@ -47,6 +48,7 @@ export function lightMouth(figure, toMouth, levels) {
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
       shader.fragmentShader = share(teeth) + '\n' + shader.fragmentShader
+        .replace('#include <shadowmap_pars_fragment>', softShadow)
         .replace('#include <roughnessmap_fragment>', lining ? `
           float lining = smoothstep(-3.0, -7.0, vMouth.w);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.44, 0.135, 0.115), lining);
@@ -61,14 +63,17 @@ export function lightMouth(figure, toMouth, levels) {
             float direct = pow(seen, ${teeth ? 'mix(2.0, 0.8, smoothstep(0.2, 0.7, near))' : '0.8'});
             vec3 around = vec3(seen${teeth ? ' * mix(0.8, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.60, 0.52, 0.45) + near * vec3(0.42, 0.37, 0.32)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
             reflectedLight.directDiffuse *= direct;
-            reflectedLight.directSpecular *= direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0, -1.0, vMouth.w))' : 'seen'};
+            ${lining ? '// Closed lips keep the lamps from the wet edge between them.\n            float shut = max(smoothstep(2.0, 0.5, mouthOpening.w), smoothstep(0.0, 3.0, abs(vMouth.x - mouthOpening.x) - mouthOpening.z));\n            float beside = shut * smoothstep(9.0, 15.0, abs(vMouth.x));' : ''}
+            float glint = direct * ${lining ? 'mix(1.0, 0.1, smoothstep(5.0 + 3.0 * (shut + beside), -1.0 + 2.0 * shut + 3.0 * beside, vMouth.w))' : 'seen'};
+            reflectedLight.directSpecular *= glint;
             vec3 room = reflectedLight.indirectDiffuse;
             ${lining ? '' : `// It enters from the front, so the underside of the tongue is not lit by the floor.
             #ifdef USE_ENVMAP
               room = max(room, RECIPROCAL_PI * diffuseColor.rgb * getIBLIrradiance(geometryViewDir));
             #endif`}
-            ${teeth ? `// The tongue and the upper row keep it from the lower teeth further back.
-            vec3 kept = mix(vec3(1.0), vec3(0.95, 0.91, 0.87), smoothstep(0.5, -2.5, vMouth.z) * smoothstep(6.0, 24.0, vMouth.y - mouthPlane.x));
+            ${teeth ? `// The cheeks keep it from the teeth further back, and from the lower ones the
+            // tongue and the upper row do too.
+            vec3 kept = mix(vec3(1.0), mix(vec3(0.55, 0.50, 0.46), vec3(0.70, 0.65, 0.61), smoothstep(-2.5, 0.5, vMouth.z)), smoothstep(6.0, 24.0, vMouth.y - mouthPlane.x));
             reflectedLight.directDiffuse *= kept;
             reflectedLight.directSpecular *= kept;
             reflectedLight.indirectSpecular *= kept;
@@ -80,7 +85,7 @@ export function lightMouth(figure, toMouth, levels) {
             reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
             reflectedLight.indirectSpecular *= seen;
             #ifdef USE_CLEARCOAT
-              clearcoatSpecularDirect *= direct * ${lining ? '1.0' : 'seen'};
+              clearcoatSpecularDirect *= glint;
               clearcoatSpecularIndirect *= seen;
             #endif
           }`);
