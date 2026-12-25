@@ -9,7 +9,7 @@ import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
 const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
-export const PARTS = 12;    // most parts of the map that one figure can use
+export const PARTS = 16;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
 const SLOPE = .8, STEEPEST = 3;
