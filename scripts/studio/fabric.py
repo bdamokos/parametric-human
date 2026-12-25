@@ -15,7 +15,7 @@ repeat = .064
 plain = dict(repeat=2, floats=1, group=1, relief=.00012, uneven=.08, weft=1, sunk=0, shine=.35, fuzz=.6, hair=.0011)
 weaves = {
     'canvas': plain | dict(ends=96, picks=84, relief=.00026, uneven=.16, weft=1.06, fuzz=.8),
-    'twill': plain | dict(ends=124, picks=100, repeat=4, floats=3, relief=.00028, uneven=.13, weft=.84, sunk=.5, shine=.6),
+    'twill': plain | dict(ends=140, picks=112, repeat=4, floats=3, relief=.00023, uneven=.16, weft=.87, sunk=.45, shine=.6),
 }
 
 
@@ -165,7 +165,7 @@ def pulled(away, along, rows, stitch=.003):
         height -= cut*(.00022+.00016*np.cos(2*math.pi*along/stitch))
     slant = along+.45*away
     gather = .6*wave(slant/.0052, 1)+.6*wave(slant/.0093, 2)
-    gather = gather*(.55+.45*wave(along/.05, 3))*smooth(away, 0, .004)*(1-smooth(away, .009, .026))
+    gather = gather*(.55+.45*wave(along/.05, 3))*smooth(away, 0, .004)*(1-smooth(away, .007, .0135))
     return np.where(edge, height+.00042*gather, 0).astype(np.float32)
 
 
