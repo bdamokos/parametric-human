@@ -284,7 +284,9 @@ def level(source, rest):
     down = (line+DROOP*k*np.minimum(t, 1)**2)*smooth(2, 1, t)
     away, depth = (p[:, 2]-middle-line)/k, (p[:, 1]-seam[along > .9, 1].mean())/k
     out = rest.copy()
-    out[c.ids, 2] -= down*np.where(away > 0, smooth(27, 6, away), smooth(-32, -7, away))*smooth(45, 18, depth)
+    down *= np.where(away > 0, smooth(27, 6, away), smooth(-32, -7, away))*smooth(45, 18, depth)
+    # The line climbs steeply to the corners. The folds of skin inside them go down together.
+    out[c.ids, 2] -= c.even(down[:, None], smooth(.5, .8, t), 40)[:, 0]
     return out
 
 
