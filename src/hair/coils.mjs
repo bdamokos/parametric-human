@@ -362,9 +362,14 @@ function* dropLoose(cards, figure, fit) {
     const own = pieces.get(find(corner, i));
     return !own || own.past || sizes.get(group(find(corner, i))) < .1 * most;
   };
-  const gone = corner.map((_, i) => loose(i)), place = [];
+  const gone = corner.map((_, i) => loose(i)), place = [], kept = [0];
   let count = 0, n = 0;
-  for (let i = 0; i < gone.length; i++) place.push(gone[i] ? -1 : count++);
+  for (let i = 0; i < gone.length; i++) {
+    place.push(gone[i] ? -1 : count++);
+    kept.push(count);
+  }
+  // The ranges of the fine hairs move along.
+  if (cards.fine) for (const [name, i] of Object.entries(cards.fine)) cards.fine[name] = Array.isArray(i) ? i.map(k => kept[k]) : kept[i];
   for (const [name, size] of Object.entries({ positions: 3, colors: 3, uv: 2, strand: 4, bind: 2 })) {
     const list = cards[name];
     if (!list?.length) continue;
