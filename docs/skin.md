@@ -173,7 +173,7 @@ const human = assembleHuman(base, {
 | `size` | Longest side in millimetres, or the height of a band. The size of the drawing by default |
 | `wrap` | `true` closes the drawing round an arm or a leg with whole repeats |
 | `years` | 0 is fresh: dark, sharp, raised, a little shiny and red round the lines. Lines widen, colours fade and black turns a cool blue-green grey. 3 by default, 80 at most |
-| `removal` | 0–1, how far a laser has cleared it. At 0.6 thin lines are down to dashes and packed ink to a pale, speckled ghost, black further than red and green; at 1 no ink is left. The skin stays a little paler |
+| `removal` | 0–1, how far a laser has cleared it. At 0.6 it is patchy: some places are nearly clear, others stubborn, thin lines are down to dashes, and black has gone further than red and green; at 1 no ink is left. The skin stays a little paler |
 | `ink` | One colour for the whole drawing: `#rrggbb` or `black`, `red`, `dark_red`, `green`, `dark_green`, `blue`, `yellow`, `brown`, `white` |
 
 A drawing is laid out over the skin from its middle, so a circle stays a circle and keeps its size round a limb. A band closes with whole repeats. Pictures cover the ink alone: a texel is at most 0.12 mm for a piece up to 100 mm at `layered`, and 0.25 mm at `mapped`. On coarse levels tattoos from 35 mm show in the vertex colours.
