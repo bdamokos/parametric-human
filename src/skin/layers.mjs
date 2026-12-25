@@ -95,8 +95,15 @@ export function* layering(surface, items, melanin = PIGMENT) {
       if (cell.get(k).at(-1) !== spot) cell.get(k).push(spot);
     }
   }));
-  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots })));
+  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots, item: items[k] })));
   const at = (x, y, z) => grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell)));
+  // Whether paint can reach a triangle. An item with a normal `n` leaves out skin that turns away
+  // from it by more than `facing`, such as the back of a limb, which often lies elsewhere on the map.
+  const reached = (t, p, near) => near.some(({ spots, item: { n, facing, spots: all } }) => {
+    if (n && facing !== undefined && t.every(i => normals[3 * i] * n.x + normals[3 * i + 1] * n.y + normals[3 * i + 2] * n.z < facing)) return false;
+    const edge = max(...p.map((a, k) => hypot(a[0] - p[(k + 1) % 3][0], a[1] - p[(k + 1) % 3][1], a[2] - p[(k + 1) % 3][2])));
+    return spots.some(k => p.some(q => hypot(q[0] - all[k][0], q[1] - all[k][1], q[2] - all[k][2]) < 1.05 * all[k][3] + .004 + edge));
+  });
   // Triangles with something on them, joined where they share a vertex.
   const faces = [], parent = new Map(), root = i => {
     while (parent.get(i) !== i) i = parent.get(i);
@@ -105,7 +112,8 @@ export function* layering(surface, items, melanin = PIGMENT) {
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
     const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
-    if (!p.some(q => at(...q)) && !at(...[0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3))) continue;
+    const found = [...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q)).filter(Boolean);
+    if (!found.length || !found.some(near => reached(t, p, near))) continue;
     faces.push(...t);
     t.forEach(i => parent.has(i) || parent.set(i, i));
     for (const i of t.slice(1)) parent.set(root(i), root(t[0]));

@@ -279,12 +279,12 @@ export function flatten({ point, n, x, y }, p, normal, facing, reach, stretch = 
   return [k * u, k * v];
 }
 
-export const item = (frame, { reach, paint, stretch }) => ({
-  point: frame.point, n: frame.n,
+export const item = (frame, { reach, paint, stretch }, facing = reach < 30 ? .15 : -.3) => ({
+  // The other side of a finger or an arm is another place.
+  point: frame.point, n: frame.n, facing,
   spots: [[frame.point.x, frame.point.y, frame.point.z, .001 * reach]],
   paint(p, normal, out) {
-    // The other side of a finger or an arm is another place.
-    const flat = flatten(frame, p, normal, reach < 30 ? .15 : -.3, 1.05 * reach, stretch);
+    const flat = flatten(frame, p, normal, facing, 1.05 * reach, stretch);
     if (flat) paint(flat[0], flat[1], out);
   },
 });
