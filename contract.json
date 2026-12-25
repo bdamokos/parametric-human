@@ -812,6 +812,7 @@
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
     "level",
     "pupilSize"
   ],
@@ -959,9 +960,12 @@
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",
@@ -1346,6 +1350,7 @@
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS"
     ],

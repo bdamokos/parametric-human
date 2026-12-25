@@ -31,13 +31,14 @@ export const PUSH_DEFAULTS = Object.freeze({
   back: -25 * DEG,        // contact may start this far behind top (forward push)
   front: 55 * DEG,        // and end this far ahead of top
   speed: 0.8,             // m/s tyre speed cruise for straights
-  pivotSpeed: 0.35,       // m/s tyre speed cruise for pivots
+  pivotSpeed: 0.5,        // m/s tyre speed cruise for pivots
   reverseSpeed: 0.45,     // m/s tyre speed cruise when rolling backwards
   recovery: 0.5,          // s, hand off the rim between pushes
   maxGlide: 1.2,          // s, longest coast before the braking contact
   brakeArc: 50 * DEG,     // preferred braking contact arc when the speed allows it
   coastDecel: 0.15,       // m/s^2 rolling-resistance deceleration while coasting
-  pivotCoastDecel: 0.4,   // m/s^2 tyre deceleration coasting in a pivot (castors scrub)
+  pivotCoastDecel: 2,     // m/s^2 tyre deceleration coasting in a pivot (castors scrub)
+  pivotRecovery: 0.38,    // s, hand off the rim between two grips of a pivot
   pushAccel: 1.2,         // m/s^2 peak tyre acceleration during a push
   brakeDecel: 1.2,        // m/s^2 peak tyre deceleration during braking contact
   grasp: 0.15,            // s, closing the grip at rest before the first push
@@ -125,17 +126,18 @@ function rimOf(chair, options) {
 
 function velocityPhase(kind, omega0, omega1, dpsi, extra = {}) {
   const T = (2 * dpsi) / (omega0 + omega1);
-  return { kind, omega0, omega1, dpsi, T, ...extra };
+  return { ...extra, kind, omega0, omega1, dpsi, T };
 }
 
-const ALIKE = { late: 0, early: 0, pace: 1, rest: 1, deep: 1, apart: 0 };
+const ALIKE = { late: 0, early: 0, pace: 1, rest: 1, glide: 0, deep: 1, apart: 0 };
 // What stroke i does differently: it takes hold `late` and lets go `early` by a
 // part of the contact, goes for another speed, rests the hands for longer or
-// shorter, brings them back less deep, and one hand is ahead of the other.
+// shorter, lets the chair glide after every few strokes, brings the hands back
+// less deep, and one hand is ahead of the other.
 function strokeOf(i, { seed, A }) {
   if (seed === null) return ALIKE;
-  const key = keyOf(seed, i), r = slot => draw(key, slot), late = A * (.02 + .1 * r(0)), early = A * (.02 + .1 * r(1));
-  return { late, early, pace: 1 - .12 * r(2), rest: .88 + .3 * r(3), deep: .8 + .2 * r(4), apart: i ? Math.min(late, early) * (2 * r(5) - 1) : 0 };
+  const key = keyOf(seed, i), r = slot => draw(key, slot), late = .1 * A * r(0), early = .12 * A * r(1), lazy = j => draw(keyOf(seed, j), 6);
+  return { late, early, pace: .84 + .21 * r(2), rest: .9 + .3 * r(3), glide: i && [-1, 1, 2].every(j => lazy(i) > lazy(i + j)) ? .3 + .4 * r(7) : 0, deep: .8 + .2 * r(4), apart: i ? Math.min(late, early) * (2 * r(5) - 1) : 0 };
 }
 
 function buildStrokes(n, s, Tf, c0, q1 = c0.q1) {
@@ -149,9 +151,10 @@ function buildStrokes(n, s, Tf, c0, q1 = c0.q1) {
     const own = strokeOf(i, c), next = i === n - 1 ? ALIKE : strokeOf(i + 1, c);
     const arc = i === 0 ? c.q1 : c.A - own.late - own.early;
     const target = Math.min(own.pace * wc + 0.5 * c.coast * c.recovery, cap(w, arc));
-    const w1 = Math.max(target, w);
+    // Even the laziest push makes up for some of what the coasting took.
+    const w1 = Math.max(target, Math.min(1.04 * w, wc));
     phases.push(velocityPhase('push', w, w1, arc, { m0: i === 0 ? Math.min(0, c.q - c.q1) : own.late - c.p, first: i === 0, apart: own.apart }));
-    const Tr = i === n - 1 ? Tf : c.recovery * own.rest;
+    const Tr = i === n - 1 ? Tf : c.recovery * own.rest + own.glide * (c.maxGlide - c.recovery);
     const w2 = Math.max(w1 - c.coast * Tr, 0.25 * w1);
     phases.push({ ...velocityPhase('recovery', w1, w2, (Tr * (w1 + w2)) / 2), T: Tr,
       m1: next.late - c.p, final: i === n - 1, apart: own.apart, nextApart: next.apart, deep: own.deep });
@@ -170,6 +173,7 @@ function brakeMin(we, c) {
 function planStrokes(Theta, c) {
   if (Theta <= EPS) return { mode: 'still', phases: [] };
   if (Theta <= c.A + EPS) return { mode: 'single', ...single(Theta, c) };
+  if (c.pivot) return turnOnSpot(Theta, c);
   const r = fitStrokes(Theta, c);
   if (r) return r;
   // Just past one contact window, where even a very slow push-coast-brake does
@@ -224,6 +228,34 @@ function fitStrokes(Theta, c) {
     if (f) return f;
   }
   return null;
+}
+
+// A longer turn on the spot: grip after grip, each speeds the chair up and slows
+// it down again, so that it hardly rolls on while the hands go back.
+const EASE = 0.25; // Share of its speed that the chair keeps when a hand lets go.
+function turnOnSpot(Theta, c) {
+  for (let n = 2; ; n++) {
+    const own = Array.from({ length: n }, (_, i) => strokeOf(i, c)), grips = most => {
+      const phases = [];
+      let w = 0;
+      own.forEach(({ late, early, rest, deep }, i) => {
+        const arc = most - (late + early) * most / c.A, up = 0.55 * arc, m0 = -c.p + (c.A - arc) / 2, last = i === n - 1;
+        const top = Math.max(w, Math.min(c.cruise, Math.sqrt(w * w + (Math.min(c.pushAccel, c.brakeDecel) * up) / 0.75))), end = last ? 0 : EASE * top;
+        phases.push(velocityPhase('push', w, top, up, { m0, first: !i }), velocityPhase('brake', top, end, arc - up, { m0: m0 + up, single: true }));
+        if (last) return;
+        const T = c.recovery * rest, next = own[i + 1], v = Math.max(end - c.coast * T, 0.25 * end);
+        phases.push({ ...velocityPhase('recovery', end, v, T * (end + v) / 2), T, m1: -c.p + (next.late + next.early) * most / c.A / 2 + (c.A - most) / 2, apart: 0, nextApart: 0, deep: 0.6 * deep });
+        w = v;
+      });
+      return { phases, total: phases.reduce((sum, p) => sum + p.dpsi, 0) };
+    };
+    if (grips(c.A).total < Theta) continue;
+    let lo = 0, hi = c.A;
+    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (grips(mid).total < Theta) lo = mid; else hi = mid; }
+    const { phases } = grips(hi), last = phases.pop();
+    phases.push(velocityPhase('brake', last.omega0, 0, Theta - phases.reduce((sum, p) => sum + p.dpsi, 0), last));
+    return { mode: 'strokes', pushes: n, phases, brakeArc: phases.at(-1).dpsi };
+  }
 }
 
 function finish(r, n, c) {
@@ -286,22 +318,23 @@ export function pushCycle(chair, segment, options = {}) {
   const gain = Object.fromEntries(SIDES.map(s => [s, Theta > EPS ? Math.abs(spin[s]) / Theta : 0]));
 
   // Contact window in the magnitude frame: forward pushes run back -> front,
-  // backward pulls run front -> back. Pivots use what both directions allow.
+  // backward pulls run front -> back. In a pivot every hand has a window of its
+  // own, which `ahead` shifts against that of the plan.
   const back = Math.max(o.back, options.limits?.back ?? -Infinity);
   const front = Math.min(o.front, options.limits?.front ?? Infinity);
+  const pivot = Math.abs(L) < EPS, windows = { L: { p: -back, q: front }, R: { p: -back, q: front } };
   let p = Infinity, q = Infinity;
   for (const s of SIDES) {
     if (gain[s] < EPS) continue;
-    if (dir[s] > 0) { p = Math.min(p, -back / gain[s]); q = Math.min(q, front / gain[s]); }
-    else { p = Math.min(p, front / gain[s]); q = Math.min(q, -back / gain[s]); }
+    const own = windows[s] = dir[s] > 0 ? { p: -back / gain[s], q: front / gain[s] } : { p: front / gain[s], q: -back / gain[s] };
+    p = Math.min(p, own.p); q = Math.min(q, own.q);
   }
-  if (!Number.isFinite(p)) { p = -back; q = front; }
+  if (pivot || !Number.isFinite(p)) { p = -back; q = front; }
   // Every stretch begins on top of the rim. Later strokes may begin ahead of it.
   if (!(q > 0 && p + q > 5 * DEG)) throw new RangeError('limits leave no way to push from the top of the rim');
-  const pivot = Math.abs(L) < EPS;
   const c = {
     p, q, A: p + q,
-    q1: q >= 0.6 * (p + q) ? q : p + q, // start-up from the anchor, or from the back of the window
+    q1: !pivot && q >= 0.6 * (p + q) ? q : p + q, // start-up from the anchor, or from the back of the window
     Bpref: Math.min(p + q, Math.max(p, o.brakeArc)),
     // A push may not reach a speed the braking contact could not stop inside the window.
     cruise: Math.min((pivot ? o.pivotSpeed : L < 0 ? o.reverseSpeed : o.speed) / g.wheelRadius,
@@ -309,9 +342,12 @@ export function pushCycle(chair, segment, options = {}) {
     coast: (pivot ? o.pivotCoastDecel : o.coastDecel) / g.wheelRadius,
     pushAccel: o.pushAccel / g.wheelRadius,
     brakeDecel: o.brakeDecel / g.wheelRadius,
-    seed: o.seed, recovery: o.recovery, maxGlide: pivot ? o.recovery : Math.max(o.recovery, o.maxGlide),
+    pivot, seed: o.seed, recovery: pivot ? o.pivotRecovery : o.recovery, maxGlide: Math.max(o.recovery, o.maxGlide),
   };
   const plan = planStrokes(Theta, c);
+  // One contact starts as close to the top of the rim as it can, for each hand.
+  const ahead = Object.fromEntries(SIDES.map(s => [s, !pivot || plan.mode === 'still' ? 0
+    : plan.mode === 'single' && !plan.overrun ? Math.min(0, windows[s].q - Theta) - plan.phases[0].m0 : p - windows[s].p]));
   if (plan.overrun) issues.push({ kind: 'window-exceeded', radians: plan.overrun });
 
   // ---- Timeline: [t0, T, wheel psi0, hand law] for every phase.
@@ -321,10 +357,10 @@ export function pushCycle(chair, segment, options = {}) {
   const still = (kind, T, extra) => push({ kind, T: extra.hop && o.hold ? 2 * T : T, omega0: 0, omega1: 0, dpsi: 0, ...extra });
 
   if (plan.mode !== 'still') {
-    const first = plan.phases[0];
-    if (Math.abs(first.m0) > EPS) {
-      // Hands leave the anchor to a start further back on the stopped wheel.
-      still('reach', reposition(0, first.m0), { mA: 0, mB: first.m0, gA: o.restGrip, gB: 0.5, hop: true });
+    const first = plan.phases[0], away = at => Math.max(Math.abs(at + ahead.L), Math.abs(at + ahead.R));
+    if (away(first.m0) > EPS) {
+      // Hands leave the anchor to where they start on the stopped wheel.
+      still('reach', reposition(0, away(first.m0)), { mA: 0, mB: first.m0, from: 0, gA: o.restGrip, gB: 0.5, hop: true });
       still('grasp', o.grasp, { mA: first.m0, mB: first.m0, gA: 0.5, gB: 1, contact: true });
     } else {
       still('grasp', o.grasp, { mA: 0, mB: 0, gA: o.restGrip, gB: 1, contact: true });
@@ -342,11 +378,11 @@ export function pushCycle(chair, segment, options = {}) {
       }
     }
     still('settle', o.settle, { mA: m, mB: m, gA: 1, gB: 1, contact: true });
-    if (Math.abs(m) > 1e-9) {
-      still('return', reposition(m, 0), { mA: m, mB: 0, gA: 1, gB: 0.5, hop: true });
-      still('rest', o.grasp, { mA: 0, mB: 0, gA: 0.5, gB: o.restGrip, contact: true });
+    if (away(m) > 1e-9) {
+      still('return', reposition(away(m), 0), { mA: m, mB: 0, to: 0, gA: 1, gB: 0.5, hop: true });
+      still('rest', o.grasp, { mA: 0, mB: 0, from: 0, to: 0, gA: 0.5, gB: o.restGrip, contact: true });
     } else {
-      still('rest', o.grasp, { mA: 0, mB: 0, gA: 1, gB: o.restGrip, contact: true });
+      still('rest', o.grasp, { mA: 0, mB: 0, from: 0, to: 0, gA: 1, gB: o.restGrip, contact: true });
     }
   }
   const duration = t;
@@ -380,22 +416,16 @@ export function pushCycle(chair, segment, options = {}) {
     const T = ph.T, turns = ph.hop && o.hold, k = side === 'L' ? 1 : -1, apart = k * (ph.apart ?? 0);
     const tau = turns ? clamp(2 * share - (side === 'L' ? 0 : 1), 0, 1) : share;
     if (ph.kind === 'push' || ph.kind === 'brake') {
-      const mm = ph.mA + apart + (w.psi - ph.psi0);
-      let gr = 1;
-      if (ph.kind === 'push') {
-        // Catch (light, pre-push contact) then full grip; controlled release before a recovery.
-        const catchG = ph.first ? 1 : lerp(0.55, 1, S3(clamp(tau / 0.2, 0, 1)));
-        const rel = ph.releaseAfter ? lerp(1, 0.5, S3(clamp((tau - 0.8) / 0.2, 0, 1))) : 1;
-        gr = Math.min(catchG, rel);
-      } else if (!ph.single) {
-        gr = lerp(0.55, 1, S3(clamp(tau / 0.2, 0, 1)));
-      }
-      const sub = ph.kind === 'brake' ? 'brake'
-        : !ph.first && tau < 0.15 ? 'catch' : ph.releaseAfter && tau > 0.8 ? 'release' : 'push';
+      const mm = ph.mA + ahead[side] + apart + (w.psi - ph.psi0);
+      // Catch (light, pre-push contact) then full grip; controlled release before a recovery.
+      const caught = ph.first || ph.single ? 1 : lerp(0.55, 1, S3(clamp(tau / 0.2, 0, 1)));
+      const gr = Math.min(caught, ph.releaseAfter ? lerp(1, 0.5, S3(clamp((tau - 0.8) / 0.2, 0, 1))) : 1);
+      const sub = ph.releaseAfter && tau > 0.8 ? 'release' : ph.kind === 'brake' ? 'brake'
+        : !ph.first && tau < 0.15 ? 'catch' : 'push';
       return { m: mm, dm: w.omega, lift: 0, out: 0, grip: gr, contact: true, phase: sub };
     }
     if (ph.kind === 'recovery') {
-      const v0 = ph.omega0 * T, v1 = ph.omega1 * T, from = ph.mA + apart, to = ph.mB + k * ph.nextApart;
+      const v0 = ph.omega0 * T, v1 = ph.omega1 * T, from = ph.mA + ahead[side] + apart, to = ph.mB + ahead[side] + k * ph.nextApart;
       const { m: mm, dm } = T > 3 * FOLLOW ? waitingPath(from, ph.omega0, to, ph.omega1, T, tau * T)
         : { m: hermite5(from, v0, to, v1, tau), dm: hermite5d(from, v0, to, v1, tau) / T };
       const b = bump(tau);
@@ -405,8 +435,8 @@ export function pushCycle(chair, segment, options = {}) {
     }
     // Stopped wheel: grasp, settle, rest (hand on rim) or reach/return (hand hops over the rim).
     const s5 = S5(tau);
-    const mm = lerp(ph.mA, ph.mB, s5);
-    const dm = ((ph.mB - ph.mA) * dS5(tau)) / T * (turns ? 2 : 1);
+    const a = ph.from ?? ph.mA + ahead[side], b = ph.to ?? ph.mB + ahead[side], mm = lerp(a, b, s5);
+    const dm = ((b - a) * dS5(tau)) / T * (turns ? 2 : 1);
     const hop = ph.hop ? bump(tau) : 0, other = turns ? bump(clamp(2 * share - (side === 'L' ? 1 : 0), 0, 1)) : 0;
     return { m: mm, dm, lift: ph.hop ? o.hop * hop : 0, out: ph.hop ? o.hop * hop : 0,
       // A hopping hand is on the rim only at the instants it leaves and lands.

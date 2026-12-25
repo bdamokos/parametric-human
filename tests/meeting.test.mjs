@@ -4,6 +4,7 @@ import { closestPair, planPassing, planQueue, trackAt, yieldTo } from 'parametri
 import { sharePassage } from '../src/solvers/passing.mjs';
 import { outlineGap, withThings } from '../src/solvers/outline.mjs';
 import { outlineAt, TICK } from '../src/solvers/track.mjs';
+import { lookAround } from '../src/solvers/waiting.mjs';
 import { passersby } from './support/passersby.mjs';
 
 const hall = length => [{ x: 0, z: 0 }, { x: 0, z: length }], sides = ['left', 'right'];
@@ -51,9 +52,31 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
   // They wait in different ways, with free hands only, and nobody reaches into the next one.
   const free = plan.people.filter((_, i) => !['chair', 'pram', 'case'].includes(names[i])), kinds = free.map(p => p.waits.map(w => w.kind).join());
   assert.ok(new Set(kinds).size > 2, `they all wait alike: ${kinds}`);
-  assert.ok(plan.people.every(p => free.includes(p) || !p.waits.length));
+  // Whoever has a hand on a pram or a rim has none free.
+  assert.ok(plan.people.every((p, i) => !['chair', 'pram'].includes(names[i]) || !p.waits.length));
+  const idle = plan.people.flatMap((p, i) => {
+    const [a, b] = [Math.max(0, p.from) + 2, (p.moves.find(m => m.leaves)?.start ?? plan.duration) - 1], ticks = Array.from({ length: Math.max(0, Math.floor(2 * (b - a))) }, (_, k) => a + k / 2).filter(t => !p.moves.some(m => m.start - .5 < t && m.end + 2 > t));
+    return ['chair', 'pram'].includes(names[i]) || ticks.length < 20 ? [] : [ticks.filter(t => !p.waits.some(w => w.from < t && w.until > t)).length / ticks.length];
+  });
+  assert.ok(idle.length > 4 && idle.every(share => share < .5), `arms hang for ${idle.map(v => v.toFixed(2))} of the time`);
   const still = planQueue({ people: cast(['man', 'man'], i => ({ room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
+});
+
+// A look that lasts into the next one is cut off, and the head jumps.
+test('people who look around turn the head at ease', () => {
+  const step = 1 / 60;
+  for (let seed = 0; seed < 60; seed++) for (const waits of [[], [{ kind: 'phone' }]]) {
+    let last = null, looks = 0;
+    for (let t = 0; t < 60; t += step) {
+      const look = lookAround({ person: { seed }, waits }, t), now = look ? { yaw: look.weight * look.yaw, pitch: look.weight * look.pitch } : { yaw: 0, pitch: 0 };
+      const speed = last ? Math.hypot(now.yaw - last.yaw, now.pitch - last.pitch) / step * 180 / Math.PI : 0;
+      assert.ok(speed < 100, `the look of ${seed} turns at ${speed.toFixed(0)} degrees a second at ${t.toFixed(1)} s`);
+      if (look?.weight > .99) looks++;
+      last = now;
+    }
+    assert.ok(looks > 0, `${seed} looks at nothing`);
+  }
 });
 
 test('a couple goes round a corner with room for those ahead and behind', () => {
@@ -194,6 +217,9 @@ test('someone behind a slower walker takes over the pace', () => {
   }
   assert.ok(paces.every(v => Math.abs(v - .8) < .12), `paces of ${paces.map(v => v.toFixed(2))} m/s behind .8`);
   assert.ok(Math.min(...apart) > .8 && Math.max(...apart) < 1.8, `${apart.map(v => v.toFixed(2))} m behind`);
+  // With shorter steps, not with the same ones in slow motion.
+  const { plan: { steps } } = track.walks[0], slow = steps.slice(steps.length >> 1, -4), beat = slow.reduce((sum, s) => sum + s.duration, 0) / slow.length;
+  assert.ok(beat < .7, `${(60 / beat).toFixed(0)} steps a minute`);
 });
 
 test('a couple walks abreast, and one behind the other where it is narrow', () => {
