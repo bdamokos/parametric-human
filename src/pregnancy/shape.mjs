@@ -20,7 +20,7 @@ const turn = degrees => new Matrix3().setFromMatrix4(new Matrix4().makeRotationX
 // the chest comes half way upright. Head, arms and legs keep their direction.
 function stance(bones, { pelvicTilt, lordosis }, at) {
   const level = new Matrix3(), back = pelvicTilt - lordosis, maps = new Map();
-  const turns = { pelvis: turn(pelvicTilt), spine_01: turn(pelvicTilt - .45 * lordosis), spine_02: turn(back), spine_03: turn(.4 * back) };
+  const turns = { pelvis: turn(pelvicTilt), spine_01: turn(pelvicTilt - .52 * lordosis), spine_02: turn(back), spine_03: turn(.4 * back) };
   const hips = at('thigh_l').lerp(at('thigh_r'), .5);
   const visit = (bone, parent, matrix) => {
     const { name } = bone, about = name === 'pelvis' ? hips : at(name);
@@ -62,7 +62,7 @@ const above = (v, round) => (v + sqrt(v * v + round)) / (1 + sqrt(1 + round));
 // can follow from its slope.
 function field(amounts, at, points, free) {
   const pelvis = at('pelvis'), chest = at('spine_03'), hip = at('thigh_l'), neck = at('neck_01'), tall = chest.y - pelvis.y, unit = (neck.y - pelvis.y) / .57;
-  const apex = pelvis.y + amounts.fundus * tall, top = pelvis.y + amounts.top * tall, bottom = hip.y + .01 * unit;
+  const apex = pelvis.y + amounts.fundus * tall, top = pelvis.y + (amounts.top + .16 * amounts.belly) * tall, bottom = hip.y - .035 * amounts.belly * unit;
   const spine = y => lerp(pelvis.z, chest.z, clamp((y - pelvis.y) / tall, 0, 1));
   // A flat belly shows all of the womb. A soft one already stands out and hides a part.
   const waist = pelvis.y + .45 * tall, front = frontAt(points, free, waist), depth = Number.isFinite(front) ? (front - spine(waist)) / unit : .135;
@@ -78,10 +78,10 @@ function field(amounts, at, points, free) {
     // Round from the side and from above: the front moves forward as a whole and
     // the flanks follow less and less. Below it ends along the groin, which rises
     // to the hips.
-    // The lower half ends in a long, shallow run on to the pubic bone.
+    // Both ends run out flat: up on to the breastbone, down on to the pubic bone.
     const u = y < middle ? (middle - y) / (middle - bottom + .034 * unit - .02 * unit * tanh((x / .11) ** 2)) : (y - middle) / (top - middle);
-    if (u < 1.7) {
-      const share = above(1 - u ** (y < middle ? 2.6 : 2.9) - .28 * aside * aside, .1) * (1 - smoothstep(u, .8, 1.7)) * above(ahead, .03) * smoothstep(ahead, -.45, .1), push = forward * share;
+    if (u < 1) {
+      const share = (1 - u ** 2.6) ** (y < middle ? 1.5 : 1.7) * (1 - .25 * aside * aside) * above(ahead, .03) * smoothstep(ahead, -.45, .1), push = forward * share;
       out.y += carried * share;
       out.x += push * aside;
       out.z += push * ahead;

@@ -25,7 +25,8 @@ export const underNeck = z => MathUtils.lerp(.02, .045, MathUtils.smoothstep(z, 
 // Tension across a shirt bridges the centre of the chest and lets the
 // fabric fall towards the waist. Fit a sloping envelope to this particular
 // torso, then relax the panel without moving its seams or sleeves.
-export function drapeFront(figure, geometry, inset, tension) {
+// `cling` from 0 to 1 is jersey that goes in below the bust instead.
+export function drapeFront(figure, geometry, inset, tension, cling = 0) {
   const { position } = geometry.attributes, index = geometry.index.array;
   const width = worldPoint(figure.bones.upperarm_l).x, { smoothstep } = MathUtils;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
@@ -42,7 +43,7 @@ export function drapeFront(figure, geometry, inset, tension) {
     let h = -Infinity;
     for (const q of centre) {
       const dy = (p.y - q.y) / .068;
-      const fall = .024 * (Math.sqrt(1 + dy * dy) - 1);
+      const fall = MathUtils.lerp(.024, .11, cling) * (Math.sqrt(1 + dy * dy) - 1);
       h = Math.max(h, q.z - fall);
     }
     return MathUtils.lerp(p.z, Math.max(h - curve(p.x), p.z), tension * strength[i]);

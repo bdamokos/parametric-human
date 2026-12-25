@@ -5,6 +5,7 @@ import {
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { addZip } from './zipper.mjs';
+import { clings } from './wardrobe/maternity.mjs';
 
 // A repeatable 64 mm swatch. Stagger the yarns and vary their brightness
 // slightly across the roll. Use the same height field for colour and bump.
@@ -95,6 +96,8 @@ function drape(figure, geometry, inset, slot, full) {
   const { position, normal } = geometry.attributes;
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
+  // Jersey stretched over a belly lies close and without folds.
+  const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
   const p = new Vector3(), n = new Vector3();
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
@@ -142,7 +145,7 @@ function drape(figure, geometry, inset, slot, full) {
         + .008 * pleat(h - .14 + .26 * x + .012 * Math.sin(22 * p.x), .022)
         + .005 * pleat(h - .225 + .53 * x, .025) * ramp(.025, .16, x);
       const gather = Math.cos(72 * p.x + 5 * h + .55 * Math.sin(38 * p.x)) * .004;
-      shift = torso * (1 - .90 * ramp(.4, .94, Math.abs(n.x))) * ((jacket ? .019 : .013) + folds + front * gather);
+      shift = torso * (1 - .90 * ramp(.4, .94, Math.abs(n.x))) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
       shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
         + .005 * pleat(d - .112 - .17 * z, .023)));
       // The folded neck band sits closer to the neck than the yoke.

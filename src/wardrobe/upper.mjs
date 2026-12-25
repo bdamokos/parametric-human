@@ -39,7 +39,8 @@ export function upper(spec) {
       if (slot === 'top' && coversTop(recipe)) return;
       // A tucked top ends at the skin, one that hangs out goes over the waistband.
       const hung = Boolean(spec.extend), loose = worn === 'relaxed' || worn === 'open' ? .006 : 0;
-      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? .15 : worn === 'relaxed' ? .3 : .55 });
+      // A ribbed hem draws in below the belly.
+      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? .15 : spec.snug ? .75 : worn === 'relaxed' ? .3 : .55 });
       const dip = hung || spec.waistRise ? null : dipBelow(figure, recipe);
       const simple = !figure.atLeast('cloth', 'woven');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
@@ -145,7 +146,7 @@ export function upper(spec) {
         if (!panels) return;
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers.

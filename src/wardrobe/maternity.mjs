@@ -58,10 +58,10 @@ function form(figure) {
   if (forms.has(figure)) return forms.get(figure);
   const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), points = fittedPositions(body);
   const arm = armTest(figure, body), index = (body.geometry.userData.fullIndex ?? body.geometry.index).array;
-  const hip = worldPoint(figure.bones.thigh_l), chest = worldPoint(figure.bones.spine_03), low = hip.y - .03, top = chest.y + .05;
+  const hip = worldPoint(figure.bones.thigh_l), chest = worldPoint(figure.bones.spine_03), low = hip.y - .03, top = chest.y + .08, neck = worldPoint(figure.bones.neck_01).y;
   const rows = ceil((top - low) / step) + 1, raw = new Float64Array(rows * turns);
   trace(raw, { rows, low, top, z: hip.z }, points, index, arm);
-  const made = { raw, rows, low, top, z: hip.z, hip: hip.y, belt: waist(figure), cuts: new Map() };
+  const made = { raw, rows, low, top, z: hip.z, hip: hip.y, bust: neck - .44 * (neck - worldPoint(figure.bones.pelvis).y), belt: waist(figure), cuts: new Map() };
   forms.set(figure, made);
   return made;
 }
@@ -84,14 +84,15 @@ function domed(raw, rows) {
  * The support a layer of cloth finds on the belly, or null without a pregnancy.
  * `ease` is its distance from the skin. Below the apex it comes back in by `fall`
  * metres per metre: little for a skirt, a lot for trousers. With `over` the cloth
- * lies on these meshes instead of the skin.
+ * lies on these meshes instead of the skin, and `around` is the share of it that
+ * the back gets as well.
  */
-export function bump(figure, { ease, fall, over }) {
+export function bump(figure, { ease, fall, over, around = 0 }) {
   const belly = form(figure);
   if (!belly) return null;
   const shape = over ? { ...belly, raw: new Float64Array(belly.raw.length), cuts: new Map() } : belly;
   for (const mesh of over ?? []) trace(shape.raw, shape, fittedPositions(mesh), mesh.geometry.index.array, () => false);
-  const { raw, rows, low, top, z: middle } = shape;
+  const { raw, rows, low, top, bust, z: middle } = shape;
   if (!shape.cuts.has(fall)) {
     // Up to the next stitch the cloth is straight. Cover the neighbours as well.
     const wide = raw.map((_, k) => {
@@ -114,7 +115,7 @@ export function bump(figure, { ease, fall, over }) {
     // Move a stitch out to the support. `lift` is its height above its own layer.
     clear(p, lift = 0, share = 1) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
-      const ahead = smoothstep(cos(a), -.35, .15);
+      const ahead = max(around, smoothstep(cos(a), -.35, .15));
       if (!ahead || r < 1e-6 || p.y >= top) return p;
       const hold = support(a, p.y), out = ease => {
         const over = (r - lift - hold - ease * share) / .004;
@@ -128,10 +129,11 @@ export function bump(figure, { ease, fall, over }) {
       return p;
     },
     // Lay soft jersey over it as one smooth dome, across the navel and the folds
-    // of the skin. `out` is how far its layer stands off beside the usual ease.
+    // of the skin, up to right below the bust. `out` is how far its layer stands
+    // off beside the usual ease.
     span(p, out = 0, share = 1) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
-      const by = share * smoothstep(cos(a), -.2, .4) * (1 - smoothstep(p.y, top - .15, top - .04)) * smoothstep(figure.pregnancy, 6, 18);
+      const by = share * smoothstep(cos(a), -.2, .4) * (1 - smoothstep(p.y, bust - .08, bust - .015)) * clings(figure);
       if (!by || r < 1e-6) return p;
       shape.dome ??= domed(raw, rows);
       const to = lerp(r, max(radius(raw, a, p.y) + .004, radius(shape.dome, a, p.y) + ease + out), by) / r;
@@ -180,6 +182,13 @@ export function panelCut(figure, mode, band) {
 }
 /** The share of the front in what goes round the body, by a point of it. */
 export const ahead = (figure, p) => max(0, cos(atan2(p.x, p.z - form(figure).z))) ** 2;
+/** From the first weeks to the middle of a pregnancy the waist of a dress moves up, from `rise` to right below the bust. */
+export const empire = (figure, rise = 0) => {
+  const share = smoothstep(figure.pregnancy ?? 0, 8, 24);
+  return { rise: lerp(rise, max(rise, .19), share), share };
+};
+/** How much soft jersey clings to the shape above a belly, from 0 to 1. */
+export const clings = figure => smoothstep(figure.pregnancy ?? 0, 6, 18);
 /** Extra length of a front hem over the bump. */
 export const hemDrop = figure => figure.pregnancy > 0 ? .035 * smoothstep(figure.pregnancy, 10, 36) : 0;
 /** Small gathers in the side seams beside the belly. */

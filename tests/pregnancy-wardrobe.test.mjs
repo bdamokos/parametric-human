@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Color, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createTouch } from 'parametric-human/solvers';
+import { createGarmentMotion, createTouch, planSitting } from 'parametric-human/solvers';
 import { fittedPositions } from '../src/garment.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { armTest } from '../src/wardrobe/patterns.mjs';
@@ -238,4 +238,37 @@ if (folder) for (const family of ['female', 'male']) test(`${family}: a bag stra
     t.diagnostic(`${level}, ${weeks} weeks: ${(1000 * least).toFixed(1)} mm`);
     assert.ok(points > 20 && least > 0, `${least} m at ${weeks} weeks, ${points} points`);
   }
+});
+
+// How far the back of a dress stands off the skin behind the pelvis of a sitter,
+// the largest step in that outline, and how far cloth sinks into the seat.
+const sitter = folder && await loadHuman(join(folder, 'female_base.glb'));
+if (folder) for (const id of ['shift_dress', 'wrap_dress', 'shirt_dress']) test(`a pregnant sitter in a ${id} has a smooth back and lies on the seat`, t => {
+  const human = assembleHuman(sitter, { level: 'live', pregnancy: 36, age: 29, wardrobe: [id] });
+  const motion = createGarmentMotion(human), seat = .45, p = new Vector3();
+  human.setPose(planSitting(human, { seed: 3, seat, hands: 'thighs', legs: 'even' }).pose);
+  motion.reset();
+  motion.settle();
+  human.root.updateMatrixWorld(true);
+  const pelvis = human.bones.pelvis.getWorldPosition(new Vector3()), chest = human.bones.spine_03.getWorldPosition(new Vector3()).y, high = .03;
+  const rows = Math.floor((chest + .12 - pelvis.y) / high) + 3, start = pelvis.y - .06, skin = new Float64Array(rows), cloth = new Float64Array(rows);
+  let sunk = 0;
+  for (const mesh of human.lod[0]) {
+    const out = mesh.material.name === contract.asset.materials.skin ? skin : /^Garment_(top|bottom)/.test(mesh.material.name) ? cloth : null;
+    if (!out) continue;
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(pelvis);
+      if (out === cloth && abs(p.x) < .15 && p.z > -.08 && p.z < .15) sunk = max(sunk, seat - p.y - pelvis.y);
+      const row = Math.round((p.y + pelvis.y - start) / high);
+      if (abs(p.x) < .11 && row >= 0 && row < rows) out[row] = max(out[row], -p.z);
+    }
+  }
+  human.dispose();
+  const off = max(...cloth.map((v, j) => v - skin[j])), jump = max(...cloth.map((v, j) => j ? abs(v - cloth[j - 1]) : 0));
+  // A shelf comes back in both above and below it.
+  const shelf = max(...cloth.map((v, j) => j > 1 && j < rows - 2 ? v - (cloth[j - 2] + cloth[j + 2]) / 2 : 0));
+  t.diagnostic(`${(1000 * off).toFixed(0)} mm off the back, a shelf of ${(1000 * shelf).toFixed(0)}, a step of ${(1000 * jump).toFixed(0)}, ${(1000 * sunk).toFixed(0)} into the seat`);
+  assert.ok(off < .085, `${off} m off the back`);
+  assert.ok(shelf < .018, `a shelf of ${shelf} m`);
+  assert.ok(sunk < .03, `${sunk} m into the seat`);
 });

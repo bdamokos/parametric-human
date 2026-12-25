@@ -123,11 +123,13 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
       assert.ok(abs(lowest(body) - lowest(before)) < 1e-4, 'the soles leave the floor');
       let arm = 0, head = 0, chest = 0;
       const breast = plain.joint('neck_01').y - .19;
+      // The chest leans back with its joints, so count from there.
+      const [low, high] = ['spine_03', 'neck_01'].map(plain.joint), [below, over] = ['spine_03', 'neck_01'].map(name => term.joint(name).z - plain.joint(name).z), leans = y => below + (over - below) * (y - low.y) / (high.y - low.y);
       for (let i = 0; i < body.arm.length; i++) {
         const moved = [0, 1, 2].map(c => body.points[3 * i + c] - before.points[3 * i + c]), off = by => hypot(...moved.map((v, c) => v - by[c]));
         if (body.arm[i] > .999) arm = max(arm, off(shift[before.points[3 * i] > 0 ? 0 : 1]));
         if (body.head[i] > .999) head = max(head, off(shift[2]));
-        if (abs(before.points[3 * i + 1] - breast) < .04 && before.points[3 * i + 2] > .1) chest = max(chest, moved[2]);
+        if (abs(before.points[3 * i + 1] - breast) < .04 && before.points[3 * i + 2] > .1) chest = max(chest, moved[2] - leans(before.points[3 * i + 1]));
         const n = hypot(...body.normals.subarray(3 * i, 3 * i + 3));
         assert.ok(Number.isFinite(n + moved[0] + moved[1] + moved[2]) && n > .9 && n < 1.1, 'normal ' + i);
       }

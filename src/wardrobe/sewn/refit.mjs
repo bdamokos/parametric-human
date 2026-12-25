@@ -478,7 +478,7 @@ export function* refit(figure, garment, roomy) {
   // The net is too coarse for the roundest places of a belly.
   // Nor does it know the loops and the waistband of the trousers.
   const under = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), p = new Vector3();
-  for (const layer of [bump(figure, { ease: .007, fall: .6 }), bump(figure, { ease: .005, fall: .6, over: under })]) {
+  for (const layer of [bump(figure, { ease: .007, fall: .35 }), bump(figure, { ease: .005, fall: .35, over: under })]) {
     if (layer) for (let i = 0; i < count; i++) if (!sides[i]) layer.clear(p.fromArray(moved, 3 * i), garment.lift[i]).toArray(moved, 3 * i);
   }
   return { ...garment, rest: moved, restNormal: turned(position, moved, index, normal) };

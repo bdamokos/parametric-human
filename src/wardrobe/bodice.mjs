@@ -125,7 +125,10 @@ export function* bodice(ctx, cover) {
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
   const spine = [1, 2, 3].map(i => [[joint('spine_0' + i), 1]]);
-  function rib(h) {
+  // Above a seam lifted to the bust it goes with the chest.
+  const lifted = (ctx.spec.lifted ?? 0) * (ctx.spec.waistRise ?? 0);
+  function rib(above) {
+    const h = above + lifted;
     const high = smoothstep(h, .069, .214), low = smoothstep(h, .014, .146);
     return mix(mix(spine[0], spine[1], low), spine[2], high);
   }

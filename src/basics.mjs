@@ -4,7 +4,7 @@ import { contract } from './contract.mjs';
 import { bindGarment, cutting, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
-import { ahead, bump, dip, dipBelow, hemDrop, maternity, panelCut, ruche } from './wardrobe/maternity.mjs';
+import { ahead, bump, clings, dip, dipBelow, hemDrop, maternity, panelCut, ruche } from './wardrobe/maternity.mjs';
 import { trimColor } from './shared/trim.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
@@ -41,10 +41,12 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
-        if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
+        if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88, slot === 'top' ? clings(figure) : 0);
         if (slot !== 'bottom' && figure.pregnancy > 0) {
           // Smoothing also draws the flanks in. Lay them back on the belly.
-          const belly = bump(figure, { ease: slot === 'outerwear' ? .018 : .006, fall: .6 }), { position } = geometry.attributes;
+          const belly = bump(figure, { ease: slot === 'outerwear' ? .018 : .006, fall: slot === 'outerwear' ? .6 : .8 }), { position } = geometry.attributes;
+          const under = slot === 'top' && figure.lod[level].filter(mesh => mesh.material.name === 'Garment_bottom');
+          const waistband = under?.length ? bump(figure, { ease: .005, fall: .8, over: under, around: 1 }) : null;
           const sleeve = armTest(figure, { geometry }), p = new Vector3();
           for (let i = 0; i < position.count; i++) if (!sleeve(i)) {
             const share = MathUtils.smoothstep(inset[i], 0, .03), over = hangs?.(p.fromBufferAttribute(position, i)) ?? 0, out = over && Math.sqrt(over) * hangs.over(p);
@@ -53,6 +55,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
               const loose = worn === 'relaxed' ? .008 : 0, gather = worn === 'ruched' ? ruche(belly.angle(p), p.y) : 0;
               belly.span(p, loose + share * gather + out, Math.max(share, over));
             }
+            if (over) waistband?.clear(p, 0, over);
             position.setXYZ(i, p.x, p.y, p.z);
           }
           geometry.computeVertexNormals();
@@ -118,10 +121,11 @@ function top(full, jacket = false) {
     const length = full ? p => long[p.x > 0 ? 0 : 1](p)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), low = dipBelow(figure, recipe), neck = worldPoint(figure.bones.neck_01);
-    // Over a bump the front hem hangs down over the waistband.
-    const drop = jacket || worn === 'none' ? 0 : hemDrop(figure), edge = p => hem - (low ? low(p) : 0);
+    // Over a bump the hem hangs down over the waistband, most of all in front.
+    const longer = p => .45 + .55 * ahead(figure, p);
+    const drop = jacket || worn === 'none' ? 0 : hemDrop(figure) * (low ? 1.2 : 2.5), edge = p => hem - (low ? low(p) : 0);
     // A band below the bump has its button and fly there, one over it is flat.
-    const hangs = drop && Object.assign(p => drop / .035 * ahead(figure, p) * (1 - MathUtils.smoothstep(p.y - edge(p), .01, .06)), { over: p => low ? .021 + .017 * MathUtils.smoothstep(p.y - edge(p), -.032, -.004) : .013 });
+    const hangs = drop && Object.assign(p => Math.min(1, hemDrop(figure) / .035) * longer(p) * (1 - MathUtils.smoothstep(p.y - edge(p), .01, .06)), { over: p => low ? .021 + .017 * MathUtils.smoothstep(p.y - edge(p), -.032, -.004) : .013 });
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
     // chest meet in an uneven line. Cut it round the whole arm instead. The skin
     // in there runs along the arm, a few millimetres outside of that cut: count
@@ -150,7 +154,7 @@ function top(full, jacket = false) {
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
       atCollar[i] = depth <= .006 ? 1 : depth <= underNeck(p.z - neck.z) ? 2 : 0;
-      return Math.min(p.y - hem + (low ? low(p) : 0) + (drop && drop * ahead(figure, p)), depth, end);
+      return Math.min(p.y - hem + (low ? low(p) : 0) + (drop && drop * longer(p)), depth, end);
     }
     return { cover, atCollar, settle: !jacket, hangs: hangs || undefined, reserve: i => full && onArm(i) ? bared : 0 };
   };

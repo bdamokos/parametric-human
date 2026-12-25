@@ -63,8 +63,8 @@ export function pregnancyAmounts(weeks, { family } = {}) {
     projection: .155 * belly, ribFlare: .011 * belly, hipFullness: .01 * belly, breastFullness: family === 'male' ? 0 : .014 * breasts(weeks),
     // The low back hollows to keep the load over the hips. Whitcome et al. 2007
     // measured 18 degrees more between the vertebrae; the outline of the back
-    // shows less of it, and much of that lies in the belly's own shape.
-    lordosis: 7.5 * belly, pelvicTilt: 2.5 * belly,
+    // shows a little less of it.
+    lordosis: 14.5 * belly, pelvicTilt: 3.8 * belly,
     // Slower, wider and with less twist, as Foti et al. 2000 and Branco et al. 2013 describe it.
     gait: { speedFactor: 1 - .12 * belly, stanceWidthAdd: .035 * belly, stepWidthAdd: .03 * belly, twistScale: 1 - .32 * belly, transferAdd: .035 * belly },
     sitting: { kneeOpenAdd: 6 * belly, trunkLeanScale: 1 - .22 * belly, durationScale: 1 + .18 * belly },
