@@ -149,7 +149,7 @@ function ruleOf(skin, ankle, traits, family) {
     if (y > shin + 110) return [0, 0, 0];
     if (swell) {
       const ring = swell(x, y, z), dx = x - ring.x, dz = z - ring.z, d = hypot(dx, dz) || 1, fade = swelling * smooth(14, 52, y) * (1 - smooth(ankle[1] + 45, ankle[1] + 135, y));
-      const fold = 3.4 * bell((y - ankle[1] - 24) / 6) * smooth(.2, .8, dz / d), more = fade * (4.7 + .8 * min(11, ring.gap) - fold);
+      const fold = 3 * bell((y - ankle[1] - 24) / 7) * smooth(.2, .8, dz / d), more = fade * (4.7 + .8 * min(11, ring.gap) - fold);
       x += more * dx / d;
       z += more * dz / d;
       // The back of the foot puffs up between the toes and the ankle.
@@ -167,7 +167,7 @@ function ruleOf(skin, ankle, traits, family) {
       toe += w[k] * smooth(2, 26, (z - toes[k].joint[2]) / toes[k].along[1]);
     });
     // The bump of a bunion is round bone under the inner side of the ball.
-    if (bunion) to[0] -= 5 * bunion * bell((p[2] - toes[0].joint[2] + 2) / (p[2] < toes[0].joint[2] - 2 ? 17 : 15)) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
+    if (bunion) to[0] -= 7.4 * bunion * bell((p[2] - toes[0].joint[2] + 2) / (p[2] < toes[0].joint[2] - 2 ? 17 : 15)) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
     const under = sole(p[0], p[2]) * (1 - toe), over = lerp(under, instep * hump(p[2]) * (1 - smooth(72, 108, p[1])), smooth(at(.8), at(.62), p[2])), h = p[1] / crest(p[2]);
     to[1] += lerp(under, over, smooth(.12, .9, h)) * (p[2] < at(.3) ? 1 - smooth(30, 70, p[1]) * smooth(at(.3), at(.2), p[2]) : 1);
     if (flat) {

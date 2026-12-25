@@ -208,9 +208,9 @@ test('swelling rounds the ankle and ends below the calf', { skip }, () => both(a
 test('both levels of the mesh have the same feet', { skip }, () => both(async sex => {
   for (const feet of [{}, { arch: -1, bunion: 1 }, { arch: 1, toes: 'greek' }, { swelling: 1, toes: 'roman' }]) {
     const fine = await legOf(sex, feet), coarse = await legOf(sex, feet, { level: 1 });
-    let far = 0;
-    coarse.skin.places.forEach((p, i) => { if (p[1] < 180 && i % 3 === 0) far = max(far, distance(fine.skin, fine.skin.faces, p)); });
-    assert.ok(far < 1, `${sex} ${JSON.stringify(feet)}: ${far} mm apart`);
+    let far = 0, where;
+    coarse.skin.places.forEach((p, i) => { if (p[1] >= 180 || i % 3) return; const d = distance(fine.skin, fine.skin.faces, p); if (d > far) [far, where] = [d, p.map(Math.round)]; });
+    assert.ok(far < 1, `${sex} ${JSON.stringify(feet)}: ${far} mm apart at ${where}`);
   }
 }));
 
@@ -229,21 +229,24 @@ test('toenails lie on their toes whatever the shape of the foot', { skip }, () =
     plates.forEach((plate, k) => {
       const [x0, x1, z0, z1] = [min(...plate.map(p => p[0])), max(...plate.map(p => p[0])), min(...plate.map(p => p[2])), max(...plate.map(p => p[2]))], near = faces.filter(f => f.some(i => places[i][0] > x0 - 4 && places[i][0] < x1 + 4 && places[i][2] > z0 - 4 && places[i][2] < z1 + 4));
       // A nail runs on under the skin at its root, so the middle is taken from the part between root and bed's end.
-      const middle = plate[figureMiddle(mesh, k)], off = distance({ places }, near, middle);
+      const [first, across] = middleRow(mesh, k), middle = plate[first + (across - 1) / 2], off = distance({ places }, near, middle);
       assert.ok(off < 1, `${sex} ${JSON.stringify(feet)} nail ${k}: ${off.toFixed(2)} mm from the skin`);
       assert.ok(min(...plate.map(p => p[1])) > 0, `${sex} ${JSON.stringify(feet)} nail ${k} goes into the floor`);
     });
-    if (!n) plates.forEach((plate, k) => wide.push(max(...plate.map(p => p[0])) - min(...plate.map(p => p[0]))));
+    if (!n) plates.forEach((plate, k) => {
+      const [first, across] = middleRow(mesh, k), [a, b] = [plate[first], plate[first + across - 1]];
+      wide.push(hypot(...a.map((v, j) => v - b[j])));
+    });
     assert.equal(mesh.material.name, 'Human_toenails');
     assert.equal(mesh.userData.contact, false);
     assert.ok(!figure.lod[1].includes(mesh));
     figure.dispose();
   }
-  assert.ok(wide[0] > 12.5 && wide[0] < 16.5 && wide[4] > 4 && wide[4] < 8, 'widths ' + wide.map(w => w.toFixed(1)));
-  function figureMiddle(mesh, k) {
+  assert.ok(wide[0] > 13 && wide[0] < 16.5 && wide[4] > 4.5 && wide[4] < 7.5, 'widths ' + wide.map(w => w.toFixed(1)));
+  function middleRow(mesh, k) {
     // The rows of a plate run from its root to its edge, each from side to side.
     const { index } = mesh.geometry, first = k * mesh.geometry.attributes.position.count / 10, across = index.getX(3 * k * index.count / 30 + 2) - first - 1;
-    return 6 * across + (across - 1) / 2;
+    return [6 * across, across];
   }
 }));
 
