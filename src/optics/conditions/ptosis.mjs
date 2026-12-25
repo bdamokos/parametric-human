@@ -8,8 +8,14 @@ const smooth = (x, a, b) => {
   return t * t * (3 - 2 * t);
 };
 
-/** How far the lid of a drooping eye has gone on its way to closed. */
-export const droop = amount => .06 * smooth(amount, 0, .1) + .40 * amount;
+// Millimetres that the edge of the lid comes down over the pupil, by the weight of
+// `blink_l` or `blink_r`. The lids seat the edge on the eye, so it is not linear.
+const DOWN = [[0, 0], [.9, .155], [1.7, .35], [2.44, .5], [3.5, .58], [4.5, .628], [5.05, .65]];
+/** The resting weight of the lid for an amount from 0 to 1, which stands for 5 mm. */
+export function droop(amount) {
+  const k = DOWN.findIndex(([mm]) => mm >= 5 * amount), [a, from] = DOWN[max(0, k - 1)], [b, to] = DOWN[k];
+  return b > a ? from + (to - from) * (5 * amount - a) / (b - a) : to;
+}
 
 // Whoever looks out from under a heavy lid lifts the brow on that side. The base
 // has one target for both brows, so this figure gets the half of it as a shape of

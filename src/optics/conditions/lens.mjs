@@ -1,9 +1,9 @@
 import { Color, Vector2 } from 'three';
 
 // A clouded lens. The view ray that the cornea bent goes on through the pupil and
-// meets three depths of the lens: the cortex close behind the iris, with spokes
-// that grow inwards from the rim, a milky layer, and the yellowed nucleus two
-// millimetres further back. They slide against the pupil as the view moves, and
+// meets three depths of the lens: the cortex close behind the iris, with a few
+// wedges that grow inwards from its edge, a milky layer, and the yellowed nucleus
+// two millimetres further back. They slide against the pupil as the view moves, and
 // the iris keeps the light from the deeper ones near its edge.
 const head = /* glsl */`
 uniform vec2 eyeCloud;
@@ -24,25 +24,30 @@ const late = /* glsl */`
   float opening = 1.0 - smoothstep( - 0.6 * edge, 0.6 * edge, rho - eyePupil );
   if ( cloud * opening > 0.0 ) {
     // In millimetres, for an eye of 24 mm.
-    float unit = 12000.0 / eyeA.x * 0.001;
-    vec2 on = eyeHit * eyeB.x * 1000.0 * unit, slide = ray.xy / - ray.z, turn2 = vec2( eyeSide == 0 ? 3.7 : 11.3, 5.1 );
+    float unit = 0.012 / eyeA.x;
+    vec2 on = eyeHit * eyeB.x * 1000.0 * unit, slide = ray.xy / - ray.z, own = vec2( eyeSide == 0 ? 3.7 : 11.3, 5.1 );
     float hole = eyePupil * eyeB.x * 1000.0 * unit;
-    vec2 cortex = on + 0.45 * slide, milk = on + 1.0 * slide, core = on + 2.3 * slide;
-    float a = atan( cortex.y, cortex.x ), far = length( cortex );
-    // Spokes of uneven length and width.
-    float ray1 = 0.5 + 0.5 * cos( 7.0 * a + 1.3 * sin( 2.0 * a + turn2.x ) + 0.9 * sin( 3.0 * a ) + 0.5 * lensNoise( cortex * 2.0 + turn2 ) );
-    float ray2 = 0.5 + 0.5 * cos( 17.0 * a + 1.7 * sin( 3.0 * a + turn2.y ) );
-    float reach = mix( 1.9, 0.7, cloud ) + 0.7 * sin( 2.0 * a + turn2.y ) * sin( 3.0 * a + turn2.x );
-    float spokes = ( pow( ray1, 4.0 ) + 0.4 * pow( ray2, 6.0 ) ) * smoothstep( reach, reach + 1.6, far );
-    float mottle = 0.6 * lensNoise( milk * 1.3 + turn2 ) + 0.4 * lensNoise( milk * 3.1 - turn2 );
-    float nucleus = exp( - dot( core, core ) / 5.0 );
-    float dense = cloud * ( 0.10 + 1.5 * cloud * cloud ) * ( 0.55 + 0.9 * mottle ) + 0.55 * cloud * nucleus + ( 0.25 + 0.55 * cloud ) * cloud * spokes;
-    float veil = 1.0 - exp( - 1.75 * dense );
-    vec3 grey = vec3( 0.40, 0.42, 0.42 ), amber = vec3( 0.40, 0.315, 0.19 );
-    vec3 tint = mix( grey, amber, clamp( nucleus * ( 0.85 - 0.45 * cloud ) + 0.12, 0.0, 1.0 ) );
-    tint = mix( tint, vec3( 0.50, 0.51, 0.49 ), clamp( spokes * 0.7, 0.0, 0.7 ) );
-    // The rim of the pupil shades what lies deeper.
-    float shaded = mix( 0.42, 1.0, 1.0 - smoothstep( 0.66 * hole, 1.10 * hole, length( mix( milk, core, 0.4 ) ) ) );
+    vec2 cortex = on + 0.5 * slide, milk = on + 1.1 * slide, core = on + 2.4 * slide;
+    float far = length( cortex ), wedges = 0.0;
+    // A handful of wedges, each with its own place, width and length, and a ragged edge.
+    for ( int i = 0; i < 6; i ++ ) {
+      vec3 w = vec3( lensHash( own + float( i ) ), lensHash( own.yx + 1.7 * float( i ) ), lensHash( own - 2.3 * float( i ) ) );
+      float a = 6.2832 * ( float( i ) + 0.85 * w.x ) / 6.0, tip = mix( 0.7, 2.6, w.y ) * mix( 1.25, 0.9, cloud );
+      vec2 dir2 = vec2( cos( a ), sin( a ) );
+      float along = dot( cortex, dir2 ), beside = abs( dir2.x * cortex.y - dir2.y * cortex.x + 0.22 * ( lensNoise( cortex * 1.7 + own ) - 0.5 ) );
+      float wide = max( 0.0, along - tip ) * mix( 0.16, 0.42, w.z ) + 0.03;
+      wedges = max( wedges, smoothstep( tip - 0.1, tip + 1.1, along ) * ( 1.0 - smoothstep( 0.35 * wide, 1.5 * wide + 0.08, beside ) ) * mix( 0.5, 1.0, w.x ) );
+    }
+    float mottle = 0.65 * lensNoise( milk * 0.9 + own ) + 0.35 * lensNoise( milk * 2.3 - own );
+    float nucleus = exp( - dot( core, core ) / 3.2 );
+    float ripe = smoothstep( 0.35, 1.0, cloud );
+    float dense = cloud * ( 0.10 + 0.50 * nucleus + 0.45 * wedges ) + ripe * ( 0.75 + 1.1 * mottle );
+    float veil = 1.0 - exp( - 1.5 * dense );
+    // Yellowed in the middle while it is young, pearl once it is ripe.
+    vec3 tint = mix( vec3( 0.30, 0.255, 0.175 ), vec3( 0.33, 0.33, 0.31 ), max( ripe, 0.8 * wedges ) );
+    tint = mix( tint, vec3( 0.31, 0.27, 0.20 ), 0.45 * ripe * nucleus ) * ( 0.86 + 0.28 * mottle );
+    // The iris keeps the light from the lens near the rim, softly, since the lens lies deeper.
+    float shaded = 1.0 - 0.80 * smoothstep( 0.52 * hole, 1.04 * hole, length( mix( on, milk, 0.7 ) ) );
     eyeIrisColor += opening * veil * shaded * tint;
     eyeRelief = normalize( mix( eyeRelief, vec3( 0.0, 0.0, 1.0 ), opening ) );
   }
@@ -50,6 +55,6 @@ const late = /* glsl */`
 `;
 
 /** What a pupil looks like from afar with this much of a cataract, from 0 to 1. */
-export const lensTone = amount => new Color(.004, .004, .004).lerp(new Color(.36, .355, .32), 1 - Math.exp(-1.75 * amount * (.45 + 1.4 * amount * amount)));
+export const lensTone = amount => new Color(.004, .004, .004).lerp(new Color(.24, .235, .215), 1 - Math.exp(-1.5 * amount * (.3 + amount * amount)));
 
-export const cloudedLens = ({ l = 0, r = 0 }) => ({ key: 'cataract', uniforms: { eyeCloud: { value: new Vector2(l, r) } }, head, late });
+export const cloudedLens = ({ l = 0, r = 0 }) => ({ key: 'cataract', uniforms: { eyeCloud: { value: new Vector2(l, r) } }, head, late, paint: { key: () => l + ',' + r, lens: side => (side ? r : l) ? lensTone(side ? r : l).toArray() : undefined } });

@@ -2,7 +2,7 @@ import { Vector2 } from 'three';
 import { finite } from '../../math.mjs';
 import { layEye, liveEyes } from './layer.mjs';
 
-const { max } = Math;
+const { exp, max, min } = Math;
 
 // A red eye has more vessels in view, not another white. The map of the calm eye
 // is read again upside down and turned, so new vessels cross the old ones and run
@@ -25,6 +25,16 @@ const white = /* glsl */`
   eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) );
 }
 `;
+
+// The same without the crossing vessels, for pictures.
+const paint = value => ({
+  key: () => value.toArray().join(),
+  white(side, { vessel, flush, angle, limbus }) {
+    const red = side ? value.y : value.x, t = max(0, min(1, (angle - limbus) / .6)), far = t * t * (3 - 2 * t);
+    const vessels = red * (.24 + .76 * far) * 3 * vessel, pink = red * (.2 + .42 * far * (.4 + flush) + .3 * far);
+    return [[.13, .08], [1.15, .72], [1.02, .66]].map(([v, p]) => exp(-vessels * v - pink * p));
+  },
+});
 
 // The wet rim and the caruncle at the nose redden with the white.
 function redRims(figure, value) {
@@ -70,7 +80,7 @@ export function redden(figure) {
     value.value.fromArray([0, 1].map(e => max(0, ...[...asked].map(ask => ask[e]))));
     // Nothing is laid on the eyes before somebody has red ones.
     if (!shared.release && (value.value.x || value.value.y)) {
-      const parts = [layEye(live.material, { key: 'red', uniforms: { eyeRed: value }, head, white }), redRims(figure, value)];
+      const parts = [layEye(live.material, { key: 'red', uniforms: { eyeRed: value }, head, white, paint: paint(value.value) }), redRims(figure, value)];
       shared.release = () => parts.forEach(part => part());
     }
   };
