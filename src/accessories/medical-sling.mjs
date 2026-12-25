@@ -148,14 +148,19 @@ function tube(points, origin, axis, x, y) {
   };
 }
 
-// The neck, with a collar if there is one, as a tube in the space of the root.
+// The neck, with a collar if there is one, as a tube in the space of the root. It
+// goes down to the top of the back, which lies too close to the pole of the
+// chart of the trunk. In front and at the sides the chart does it alone.
 function neckOf(body) {
-  const base = body.joint('neck_01'), axis = body.joint('head').sub(base).normalize(), x = body.left.clone().addScaledVector(axis, -body.left.dot(axis)).normalize(), y = axis.clone().cross(x), list = [], p = point();
+  const base = body.joint('neck_01'), axis = body.joint('head').sub(base).normalize(), x = body.left.clone().addScaledVector(axis, -body.left.dot(axis)).normalize(), back = axis.clone().cross(x), list = [], p = point();
   for (const { points, parts, count } of body.layers) for (let k = 0; k < count; k++) if (parts[k] !== 1) {
     const s = p.fromArray(points, 3 * k).sub(base).dot(axis), r = sqrt(max(0, p.lengthSq() - s * s));
-    if (s > 0 && s < .16 && r < .11) list.push([points[3 * k], points[3 * k + 1], points[3 * k + 2]]);
+    if (s > -.08 && s < .16 && r < .13 && (s > 0 ? r < .11 : p.dot(back) > 1.1 * abs(p.dot(x)))) list.push([points[3 * k], points[3 * k + 1], points[3 * k + 2]]);
   }
-  return tube(list, base.toArray(), axis.toArray(), x.toArray(), y.toArray()).reach;
+  for (let s = -.08; s < 0; s += slice / 2) for (let j = 0; j < turns; j++) if (sin(tau * j / turns) < .72) {
+    list.push(base.clone().addScaledVector(axis, s).addScaledVector(x, .002 * Math.cos(tau * j / turns)).addScaledVector(back, .002 * sin(tau * j / turns)).toArray());
+  }
+  return tube(list, base.toArray(), axis.toArray(), x.toArray(), back.toArray()).reach;
 }
 
 // A distance kept on a grid, in the frame of the arm, for quick look-ups.
@@ -496,7 +501,7 @@ function* build(figure, body, side, own) {
   const nape = body.joint('neck_01'), joint = body.joint('upperarm_' + (side > 0 ? 'l' : 'r')).sub(nape), fence = q => {
     clearOf(q, .009);
     p.subVectors(q, nape);
-    const out = side * p.dot(body.left) + .05, high = p.dot(body.up) + .012 + .4 * out, ahead = p.dot(body.front) - joint.dot(body.front) + .03;
+    const out = side * p.dot(body.left) + .05, high = p.dot(body.up) + .024 - .055 * max(0, 1 - out / .1) ** 2 + .36 * out, ahead = p.dot(body.front) - joint.dot(body.front) + .03;
     if (out > 0 && high > 0) q.addScaledVector(body.up, -high);
     if (out > .09 && ahead > 0 && high > -.25) q.addScaledVector(body.front, -ahead * min(1, (high + .25) / .08));
   };
@@ -512,10 +517,25 @@ function* build(figure, body, side, own) {
   yield;
   const strap = lay(open, path, { count: 110, start: axes.n, end: holds[1].faces[0].n, ...webbing, lift: .003 });
   // What the arm pushes aside goes over into the rest of the strap.
+  const settled = (frames, halfOf, room, rounds = 4) => {
+    const q = point(), was = point(), longest = list => list.reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a));
+    for (let turn = 0; turn < rounds; turn++) {
+      const by = frames.map(f => {
+        const from = f.p.clone(), to = f.p.clone();
+        for (const k of [-1, 1, -.5, .5, 0]) {
+          q.copy(to).addScaledVector(f.across, k * halfOf(f));
+          was.copy(q);
+          to.add(lift(clearOf(q, room), room - .001).sub(was));
+        }
+        return to.sub(from);
+      });
+      const wide = turn < rounds - 1 ? by.map((_, i) => longest(by.slice(max(0, i - 2), i + 3))) : by;
+      frames.forEach((f, i) => { const near = wide.slice(max(0, i - 2), i + 3); near.forEach(d => f.p.addScaledVector(d, 1 / near.length)); });
+    }
+    return frames;
+  };
   // Near the neck there is room for the wider pad.
-  let shift = strap.map(f => [-1, -.5, 0, .5, 1].map(k => f.p.clone().addScaledVector(f.across, k * (f.p.distanceTo(crest) < .13 ? padding.half : f.half))).map(q => clearOf(q.clone(), .004).sub(q)).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
-  shift = shift.map((_, i) => shift.slice(max(0, i - 2), i + 3).reduce((a, b) => (b.lengthSq() > a.lengthSq() ? b : a)));
-  strap.forEach((f, i) => { const near = shift.slice(max(0, i - 2), i + 3); near.forEach(by => f.p.addScaledVector(by, 1 / near.length)); });
+  settled(strap, f => (f.p.distanceTo(crest) < .13 ? padding.half : f.half), .004);
   const long = strap.reduce((sum, f, i) => sum + (i ? f.p.distanceTo(strap[i - 1].p) : 0), 0);
   shapes.strap.push(ribbon(strap, 4));
   // The end comes back through the ring and closes on itself.
