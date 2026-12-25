@@ -178,7 +178,7 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 
 Rings in the nose and the rim of the ear [hang](#what-hangs-loose) in their hole: after every pose they come to rest under gravity, against the skin. A septum ring swings up to 40° forward and back, the others up to 15°. A lip ring turns with the lip, so that it lies on its edge in a smile too.
 
-The skin is pressed in, redder and darker for a millimetre round each hole. This goes into the picture of [marks](skin.md), from the `live` level up.
+The skin is pressed in, redder and darker for a millimetre round each hole. This goes into the picture of [marks](skin.md), from the `live` level up. On a figure without other marks each pierced place adds about 0.1 MB of texture, at most 1.2 MB.
 
 ```js
 const human = assembleHuman(base, {

@@ -45,10 +45,12 @@ for (const file of young.slice(0, 2)) test(file + ' takes no piercing at a site 
   assert.throws(() => pierces(child, {}), refusal);
   assert.throws(() => pierces.paint({ figure: child, tone: { melanin: 1 } }, { site: place }), refusal);
   assert.deepEqual(child.lod.map(list => list.length), before);
+  const own = definePlugin({ id: 'own', install: ({ figure }) => void pierces(figure, { site: place, hardware: bar }) });
+  assert.throws(() => own.install({ figure: child }), refusal);
   child.dispose();
-  for (const hook of [{ install: ({ figure }) => void pierces(figure, { site: place, hardware: bar }) }, { paint: context => pierces.paint(context, { site: place }) }]) {
-    assert.throws(() => assembleChild(base, {}, { plugins: [definePlugin({ id: 'own', ...hook })] }), refusal);
-  }
+  // A child takes no plugins at all, and an adult base no age below 18 with this one.
+  assert.throws(() => assembleChild(base, {}, { plugins: [own] }), /plugins/);
+  assert.throws(() => assembleHuman(syntheticHuman(), { age: 17 }, { plugins: [own] }), { name: 'RangeError', message: /age 17/ });
 });
 
 test('a site or hardware that makes no sense is refused', () => {
