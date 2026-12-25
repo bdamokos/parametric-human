@@ -115,9 +115,17 @@ for (const sex of folder ? ['female', 'male'] : []) test('razor marks on the rea
   });
   await t.test('a shave of the face, the legs and the armpits keeps its pictures fine', () => {
     const list = patches(marks({ burn: .8, bumps: .8, nicks: 2 }, ['face', 'legs', 'underarms'])), { windows } = skinLayers(surface, paintPatches(surface, list), 1);
-    const shin = paintPatches(surface, list.filter(({ at }) => at === 'shin_l')), [alone] = skinLayers(surface, shin, 1).windows, u = alone.u + alone.size / 2, v = alone.v + alone.size / 2;
-    const own = windows.filter(w => u > w.u && u < w.u + w.size && v > w.v && v < w.v + w.size);
-    assert.ok(own.length && own.some(({ size }) => size < 1.5 * alone.size), own.map(({ size }) => size).join() + ' for ' + alone.size);
+    // Bumps of a millimetre need texels below .3 mm, at 512 to a picture. Measured on the triangles round the shin.
+    const { points, uv, index } = surface, { point } = frameAt(surface, 'shin_l'), gap = (a, b) => Math.hypot(...[0, 1, 2].map(k => points[3 * a + k] - points[3 * b + k]));
+    let seen = 0;
+    for (let f = 0; f < index.count; f += 3) {
+      const [a, b] = [index.getX(f), index.getX(f + 1)], u = uv.getX(a), v = uv.getY(a);
+      if (Math.hypot(points[3 * a] - point.x, points[3 * a + 1] - point.y, points[3 * a + 2] - point.z) > .01) continue;
+      const size = Math.min(...windows.filter(w => u >= w.u && u <= w.u + w.size && v >= w.v && v <= w.v + w.size).map(w => w.size)), scale = 1000 * gap(a, b) / Math.hypot(uv.getX(b) - u, uv.getY(b) - v);
+      assert.ok(size * scale / 512 < .3, size * scale / 512 + ' mm');
+      seen++;
+    }
+    assert.ok(seen > 4, seen + ' triangles');
   });
   human.dispose();
 });
