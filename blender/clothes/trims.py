@@ -5,7 +5,7 @@ import warp as wp
 from matplotlib.tri import LinearTriInterpolator, Triangulation
 
 from cloth import DEVICE, STIFF
-from mesh import degree, edges, half_edges, normals, sum_of_neighbours
+from mesh import degree, distance, edges, half_edges, normals, smoothstep, sum_of_neighbours
 from pattern import at_lengths, lengths
 
 HALF = .00035          # of the thickness of the cloth
@@ -14,6 +14,9 @@ PROUD = .0004          # stitches above the cloth
 STITCH, GAP, THREAD = .0050, .0018, .0009   # length, distance and width of a stitch
 SEAM = .0010           # width of the shadow line where two panels meet
 PATCH = .0016          # height of the pocket
+CLOSED = .0014         # between the two layers of the front
+EVEN = .012            # over which width it is made even
+BESIDE = .08           # how far the cloth beside them follows
 
 
 @wp.kernel
@@ -38,15 +41,18 @@ class Sheet:
         self.pattern_triangles = garment.pattern_triangles.copy()
         self.panel = garment.panel_of[garment.pattern_triangles[:, 0]]
         self.lined = garment.stiffness > STIFF
+        self._refresh()
+        self._button_up()
         self._roll()
         self._refresh()
-        self._lift([garment.upper], [garment.under], .0010, within=.05)
+        self._lift([garment.upper], [garment.under], .0010, where=lambda places: abs(places[:, 0]) < .05)
         self._lift(['fall'], ['stand', 'back', 'frontL', 'frontR'], .0012)
         # A collar that is folded over shows the other side of its cloth.
         over = self.of('fall')
         self.triangles[over] = self.triangles[over][:, ::-1]
         self.pattern_triangles[over] = self.pattern_triangles[over][:, ::-1]
-        self._refresh()
+        # The end of the band goes on under the collar.
+        self._lift(['stand'], ['fall'], -.0015, where=garment.end)
 
     def of(self, *names):
         """Triangles of these panels."""
@@ -90,16 +96,42 @@ class Sheet:
             mean = sum_of_neighbours(self.points, sides)/degree(sides, count)[:, None]
             self.points[beside] = .6*self.points[beside]+.4*mean[beside]
 
-    def _lift(self, upper, lower, gap, within=np.inf):
-        """Where two layers touch, the upper one lies on the lower one, never in
-        it. `within` limits this to a strip along the middle of the front."""
+    def _button_up(self):
+        """The simulation holds the front only at its buttons and leaves it open
+        between them. Here both layers go half of the way to each other, all the
+        way down, and the cloth beside them follows."""
+        count, sides = len(self.points), edges(self.triangles)
+        held, move = np.zeros(count, bool), np.zeros((count, 3))
+        for panel, strip, other, place, above in self.garment.laps:
+            here = self.of(panel)
+            ids, first = np.unique(self.triangles[here], return_index=True)
+            places = self.uv[self.pattern_triangles[here].ravel()[first]]
+            ids, places = ids[strip(places)], places[strip(places)]
+            middle = (self.points[ids]+self.at(other, place(places))[0])/2
+            smooth, out = _surface(places, middle, self.normals[ids])
+            move[ids] = smooth+above*CLOSED/2*out-self.points[ids]
+            held[ids] = True
+        known = held.astype(float)[:, None]
+        far = distance(self.points, sides, np.where(held)[0], BESIDE)
+        spread = move.copy()
+        for _ in range(200):
+            total = sum_of_neighbours(known, sides)
+            spread = np.where(held[:, None], move, sum_of_neighbours(spread*known, sides)/np.maximum(total, 1))
+            known = np.maximum(known, total > 0)
+        self.points += spread*(1-smoothstep(far/BESIDE))[:, None]
+
+    def _lift(self, upper, lower, gap, where=None):
+        """Where two layers touch, the first one lies on the other, never in it,
+        or under it when `gap` is below 0. `where` limits this to a part of the
+        pattern."""
         above, below = self.of(*upper), self.triangles[self.of(*lower)]
         count = len(self.points)
         shared = np.intersect1d(self.triangles[above], below)
         ids = np.setdiff1d(self.triangles[above], shared)
-        across = np.zeros(count)
-        across[self.triangles[above].ravel()] = self.uv[self.pattern_triangles[above].ravel(), 0]
-        ids = ids[abs(across[ids]) < within]
+        if where:
+            places = np.zeros((count, 2))
+            places[self.triangles[above].ravel()] = self.uv[self.pattern_triangles[above].ravel()]
+            ids = ids[where(places[ids])]
         sides = edges(self.triangles[above])
         neighbours = degree(sides, count)[:, None]
         for _ in range(2):
@@ -110,7 +142,7 @@ class Sheet:
             out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
             height = ((self.points[ids]-foot)*out).sum(1)
             beside = np.linalg.norm(self.points[ids]-foot-height[:, None]*out, axis=1)
-            low = (face >= 0) & (beside < .0025) & (height < gap)
+            low = (face >= 0) & (beside < .0025) & (height < gap if gap > 0 else height > gap)
             push = np.zeros((count, 3))
             push[ids[low]] = (out*(gap-height)[:, None])[low]
             # The cloth around comes along, but nothing sinks back.
@@ -122,6 +154,19 @@ class Sheet:
                 push[short] = wanted[short]
             self.points += push
         self._refresh()
+
+
+def _surface(places, points, normals):
+    """A smooth surface through points at places on the pattern, some of them not
+    a number: at each place the plane that fits the points around it best."""
+    there = np.isfinite(points).all(1)
+    away = places[there]-places[:, None]
+    share = np.exp(-(away**2).sum(2)/2/EVEN**2)[:, :, None]
+    terms = np.concatenate([np.ones(away.shape[:2]+(1,)), away/EVEN], 2)
+    level, along, up = np.linalg.solve((terms*share).transpose(0, 2, 1) @ terms, (terms*share).transpose(0, 2, 1) @ points[there]).transpose(1, 0, 2)
+    out = np.cross(along, up)
+    out /= np.linalg.norm(out, axis=1)[:, None]
+    return level, out*np.sign((out*normals).sum())
 
 
 def _closest(points, triangles, where, reach):
@@ -137,9 +182,9 @@ def _closest(points, triangles, where, reach):
 
 
 def strips(corners):
-    """Four corners each to points and triangles."""
+    """Four corners each to points and triangles that face the way the strip does."""
     first = np.arange(len(corners))[:, None]*4
-    return corners.reshape(-1, 3), np.r_[first+[0, 1, 2], first+[0, 2, 3]]
+    return corners.reshape(-1, 3), np.r_[first+[0, 2, 1], first+[0, 3, 2]]
 
 
 def _half_width(start, end, out, width):

@@ -191,9 +191,18 @@ def _sleeves(garment, m, d):
 
 def _stand(up, start, end, count=1):
     """Along the band of the collar, `up` from its lower edge. Its ends curve up."""
-    s = np.linspace(start, end, count)
+    return _on_stand(up, np.linspace(start, end, count))
+
+
+def _on_stand(up, along):
     r = STAND_RADIUS
-    return np.stack([(r-up)*np.sin(s/r), r-(r-up)*np.cos(s/r)], 1)
+    return np.stack([(r-up)*np.sin(along/r), r-(r-up)*np.cos(along/r)], 1)
+
+
+def _along_stand(q):
+    """The way back: how far up and how far along."""
+    x, y = q.T
+    return STAND_RADIUS-np.hypot(x, STAND_RADIUS-y), STAND_RADIUS*np.arctan2(x, STAND_RADIUS-y)
 
 
 def _fall(down, along):
@@ -229,9 +238,8 @@ def _collar(garment, m, d, top):
         return m.neck+across-forward+np.outer(up, m.neck_up)+over
 
     def place_stand(q):
-        x, y = q.T
-        up = STAND_RADIUS-np.hypot(x, STAND_RADIUS-y)
-        return ring(.014-.05*up, up+.012, STAND_RADIUS*np.arctan2(x, STAND_RADIUS-y))
+        up, along = _along_stand(q)
+        return ring(.014-.05*up, up+.012, along)
 
     garment.add(Panel('stand', stand, place_stand, lambda points: LINED))
 
@@ -286,6 +294,19 @@ def _trims(garment, d, top):
     heights = np.linspace(d.neck_drop-.056, d.hem+.11, FRONT_BUTTONS)
     band = lambda side: _stand(STAND*.55, side*d.half_collar, side*d.half_collar)[0]
     garment.upper, garment.under = upper, under
+    # Which place on one layer the buttons hold on which place of the other.
+    # Along the band of the collar it is as far past the middle of the front.
+    strip = lambda q: abs(q[:, 0]) <= OVERLAP
+    end = lambda side: lambda q: side*_along_stand(q)[1] >= d.half_collar-OVERLAP
+    def across(side):
+        def place(q):
+            up, along = _along_stand(q)
+            return _on_stand(up, along-2*side*d.half_collar)
+        return place
+
+    garment.laps = [(upper, strip, under, lambda q: q, 1), (under, strip, upper, lambda q: q, -1)]
+    garment.end = lambda q: top*_along_stand(q)[1] > d.half_collar+.004
+    garment.laps += [('stand', end(side), 'stand', across(side), side*top) for side in (1, -1)]
     garment.ties = [(garment.nearest('frontL', (0, y)), garment.nearest('frontR', (0, y))) for y in heights]
     garment.ties.append((garment.nearest('stand', band(1)), garment.nearest('stand', band(-1))))
     for (tag, side), tip in zip(SIDES, d.tips):
