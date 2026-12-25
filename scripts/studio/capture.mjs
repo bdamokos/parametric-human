@@ -237,7 +237,7 @@ const pluginHead = { width: 1030, pixels: 1060, target: h => eyes(h).add(new Vec
   height: .36, pose: pluginPose, az: 24, el: 0 };
 capture('clean', 'male', example, pluginHead);
 capture('trim', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' } }, pluginHead);
-capture('ink', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' }, accessories: ['watch'] }, { plugins: [tattoo()], pose: pluginPose,
+capture('ink', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' } }, { plugins: [tattoo()], pose: pluginPose,
   az: 57, el: 23, height: .258, width: 824, pixels: 1060,
   target: h => at(h, 'lowerarm_l').lerp(at(h, 'hand_l'), .52) });
 
