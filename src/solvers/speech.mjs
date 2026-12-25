@@ -3,6 +3,8 @@
 // a lip on the teeth and a tongue against the palate are gestures of their own:
 // they always arrive, and stay long enough for a film frame to show them.
 import { parseIpa, toIpa, visemes } from './phonemes.mjs';
+import { readSpeaking } from '../shared/speaking.mjs';
+import { planFace, sampleFace } from './speech-face.mjs';
 
 const { abs, max, min } = Math;
 // Quintic, so speed and acceleration start and end at rest.
@@ -21,6 +23,9 @@ const MERGE = .1;       // Lips that close twice within this time stay closed.
 // Lips reach their peak speed at 17 times their travel per second on the way in and
 // at 13 on the way out (lower lip, Huber and Chandrasekaran 2006, PMC3454449).
 const CLOSE = .11, OPEN = .14;
+const LIFT = [.1, .27]; // How far the upper lip rises in consonants and in vowels, in people who show their teeth twice as much as others.
+const ALIKE = .3;       // In their widest openings people differ less than in the others (30 speakers of BEAT).
+const LEAN = 5;        // The lower lip opens further on one side with the jaw: by a quarter of the opening in people at the end of the range.
 const QUICK = .06, HISS = .04; // The least time lips take next to a vowel, and next to s or sh.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
@@ -125,7 +130,7 @@ function soundsOf(segments, notation) {
 // When the contact of a sound lets go.
 const letsGo = ({ start, end, until, burst }) => burst ?? start + (end - start) * until;
 
-function averages(sounds, { jaw, lips, round, slow }) {
+function averages(sounds, { jaw, lips, round, slow }, own) {
   const careful = max(0, round - 1), accented = new Set(sounds.filter(s => s.stress === 2).map(s => s.word));
   const out = {};
   for (const [name, { lead, lag, size }] of Object.entries(groups)) {
@@ -149,7 +154,10 @@ function averages(sounds, { jaw, lips, round, slow }) {
         // shares lean on 493 such vowels of 20 people in BEAT (Liu et al. 2022).
         const shuts = (past?.lips === 'seal') + (next?.lips === 'seal'), long = sound.end - sound.start;
         const time = 1 - .5 * Math.exp(-max(0, long - SHARED * shuts) / .06), turn = shuts < 2 ? 1 : 1 - Math.exp(-(((sound.end - min(letsGo(past), sound.end)) / (sound.stress === 2 ? .11 : .17)) ** 2));
-        if (name === 'jaw') values = values.map(x => x * accent * min(time, turn) * sound.level * jaw);
+        if (name === 'jaw') values = values.map(x => {
+          const open = x * accent * min(time, turn) * sound.level * jaw;
+          return open * own.jaw ** (1 - ALIKE * ease((open - .2) / .2));
+        });
         if (name === 'lips') values = values.map(x => x * turn);
         if (name === 'round' && sound.round) values = [max(values[0], .7 * sound.round), values[1], values[2]];
       } else {
@@ -158,7 +166,10 @@ function averages(sounds, { jaw, lips, round, slow }) {
         values = shape.slice(0, size);
         weight = shape[size];
       }
-      if (name === 'lips') values = values.map(x => x * lips);
+      if (name === 'lips') {
+        values = values.map(x => x * lips * own.lips);
+        if (!sound.pause) values[3] += LIFT[sound.vowel ? 1 : 0] * (own.teeth - 1);
+      }
       if (name === 'round') values = values.map(x => x * lips * min(1, round));
       // A mouth that was shut opens with the release, and is open after a third of the vowel.
       // It hurries out of an s or sh too when it has to close again.
@@ -296,15 +307,19 @@ function phrasing(sounds) {
 
 // Turn timed sounds into a timeline: plain data that can be stored, sent to a
 // worker and sampled at any second in any order.
-export function planSpeech(segments, { effort = 'normal', notation = 'ipa' } = {}) {
+// `speaking` is the manner of one person. Clear speech is for viewers who read the
+// lips, so it has no manners.
+export function planSpeech(segments, { effort = 'normal', notation = 'ipa', speaking, seed = 0 } = {}) {
   if (!Array.isArray(segments)) throw new TypeError('Expected a list of timed sounds');
-  const chosen = effortOf(effort), sounds = soundsOf(segments, notation);
+  const habits = readSpeaking(speaking), own = effort === 'clear' ? readSpeaking() : habits, chosen = effortOf(effort), sounds = soundsOf(segments, notation);
+  chosen.round = min(2, chosen.round * own.round);
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], chosen.slow, CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }) => lips ? Infinity : vowel ? max(QUICK, end - start) : teeth ? max(HISS, .5 * (end - start)) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
   const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, .5 * (end - start)) : Infinity });
+  const phrased = phrasing(sounds);
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
-    tracks: averages(sounds, chosen), gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrasing(sounds),
+    tracks: averages(sounds, chosen, own), side: own.side, gestures: { lips, tongue, teeth, clicks: clickMoves(sounds) }, ...phrased, face: planFace(phrased, own.brows, seed),
     sounds: sounds.map(({ symbol, start, end, word, stress }) => ({ symbol, start, end, word, stress })),
   };
 }
@@ -345,7 +360,7 @@ function contacts({ kind, depth, from, at, until, to }, t) {
 // The mouth at second t as the `morphs` and `tongue` of a pose.
 export function sampleViseme(timeline, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
-  const { tracks, gestures } = timeline;
+  const { tracks, gestures, side } = timeline;
   const [jaw] = average(tracks.jaw, t), [stretch, part, lower, upper] = average(tracks.lips, t);
   const [pucker, funnel, narrow] = average(tracks.round, t), [low, back, palatal] = average(tracks.body, t);
   const { seal = 0, bite = 0 } = contacts(gestures.lips, t), { teeth = 0 } = contacts(gestures.teeth, t), tongue = contacts(gestures.tongue, t);
@@ -365,6 +380,11 @@ export function sampleViseme(timeline, t) {
     expr_upper_lip_raise_l: raise, expr_upper_lip_raise_r: raise,
     expr_lip_pucker: pucker * (1 - .7 * bite), expr_lip_funnel: funnel * (1 - .6 * bite) * (1 - .3 * seal),
   };
+  // One side opens further, and lets go of it before the lips meet.
+  if (side) {
+    const lean = min(2, LEAN * abs(side) * morphs.jaw_open);
+    morphs['expr_lower_lip_depress_' + (side > 0 ? 'l' : 'r')] = lean * (1 - .25 * lean) * free;
+  }
   if (left) morphs.expr_dimpler_smirk_l = left;
   if (right) morphs.expr_dimpler_smirk_r = right;
   if (drop) morphs.expr_lip_part += .5 * drop;
@@ -375,6 +395,12 @@ export function sampleViseme(timeline, t) {
   }
   for (const group of [morphs, tongue]) for (const name in group) group[name] = min(1, max(0, group[name]));
   return { morphs, tongue };
+}
+
+// Brows and lids at second t, as `morphs` to add to those of the mood.
+export function sampleUpperFace(timeline, t) {
+  if (!Number.isFinite(t)) throw new TypeError('Expected finite time');
+  return { morphs: sampleFace(timeline.face, average(timeline.tracks.lips, t)[0], t) };
 }
 
 // One sound held still, such as 'y' or 'ʃ'.
@@ -397,13 +423,25 @@ export function sampleEmphasis({ beats, phrases }, t) {
 }
 
 // Give the mouth to speech while it talks, and back to the mood in the pauses.
-// `at` is the second of the scene at which the timeline starts.
-export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, ...options } = {}) {
+// `at` is the second of the scene at which the timeline starts. With `face`, brows
+// and lids speak along on top of the mood.
+export function claimSpeech(mixer, timeline, { layer = 'speech', at = 0, pause = .8, face = true, glances = false, ...options } = {}) {
   const spans = [];
   for (const { start, end } of timeline.phrases) {
     if (spans.length && start - spans.at(-1).end < pause) spans.at(-1).end = end;
     else spans.push({ start, end });
   }
   const claims = spans.map(({ start, end }) => mixer.claim(layer, { channels: ['mouth'], at: at + start - .32, until: at + end + .08, fadeOut: .5, ...options }));
-  return { claims, frame: t => sampleViseme(timeline, t - at), release: (t, how) => claims.forEach(claim => claim.release(t, how)) };
+  // Brows and lids add to the mood. Idle life keeps its blinks back meanwhile, or two could meet.
+  if (face) for (const { start, end } of spans) for (const [channels, mode] of [[['brows', 'eyelids'], 'add'], [['idle_blink'], 'replace']]) {
+    claims.push(mixer.claim(layer, { ...options, channels, at: at + start - .32, until: at + end + .3, fadeOut: .5, mode }));
+  }
+  const { glances: aside } = timeline.face;
+  if (glances) claims.push(...aside.map(({ from, until }) => mixer.claim(layer, { fadeIn: .08, fadeOut: .1, ...options, channels: ['gaze'], at: at + from, until: at + until, mode: 'add' })));
+  const frame = t => {
+    const mouth = sampleViseme(timeline, t - at);
+    const eyes = glances && aside.findLast(({ from }) => at + from <= t);
+    return { ...mouth, ...eyes && { eyes: { yaw: eyes.yaw, pitch: eyes.pitch } }, ...face && { morphs: { ...mouth.morphs, ...sampleUpperFace(timeline, t - at).morphs } } };
+  };
+  return { claims, frame, release: (t, how) => claims.forEach(claim => claim.release(t, how)) };
 }

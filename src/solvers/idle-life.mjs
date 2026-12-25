@@ -324,7 +324,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
     }
-    morphs.blink = Math.max(morphs.blink ?? 0, eye.blink, attending * view.blink);
+    morphs.blink = Math.max(morphs.blink ?? 0, (1 - (mixer?.owned('idle_blink', t) ?? 0)) * eye.blink, attending * view.blink);
     // Whatever the caller owns goes on last, so nothing above can touch it.
     const own = mask ? composeChannels(pose, [{ frame: base, weight: mask }]) : pose;
     const out = mixer ? mixer.mix(t, own, layers, { wait }) : own;
