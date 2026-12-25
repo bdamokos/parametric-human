@@ -1,6 +1,7 @@
 // The seat of plain trousers and shorts. Cloth spans the valley between the
 // buttocks, and falls from their fullest line down the thigh instead of going into
 // the crease below them. As a hip bends, the cloth is drawn over the skin again.
+// The front does the same over a belly that hangs.
 import { MathUtils } from 'three';
 import { worldPoint } from '../math.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
@@ -25,13 +26,13 @@ function hull(line) {
 }
 
 /**
- * Let the back of `geometry` hang. `inset` is the way to the nearest hem. Returns a
+ * Let the back of `geometry` hang, or its front with `way` one. `inset` is the way to the nearest hem. Returns a
  * part that draws it up for bent hips, with `update` and `afterPose(state)`.
  */
-export function hangSeat(figure, geometry, inset) {
+export function hangSeat(figure, geometry, inset, way = -1) {
   const { position } = geometry.attributes, index = geometry.index.array, hip = worldPoint(figure.bones.thigh_l), size = figure.nativeHeight / 1.68;
   const du = 2 * WIDE / (COLUMNS - 1), dv = (HIGH - LOW) / (ROWS - 1), count = position.count;
-  const u = i => (position.getX(i) / size + WIDE) / du, v = i => ((position.getY(i) - hip.y) / size - LOW) / dv, back = i => -position.getZ(i);
+  const u = i => (position.getX(i) / size + WIDE) / du, v = i => ((position.getY(i) - hip.y) / size - LOW) / dv, back = i => way * position.getZ(i);
   // The cloth from behind: how far back it lies at each place of a grid.
   const seen = new Float64Array(COLUMNS * ROWS).fill(NaN);
   for (let f = 0; f < index.length; f += 3) {
@@ -47,10 +48,10 @@ export function hangSeat(figure, geometry, inset) {
   const middle = COLUMNS >> 1, level = v => (v - LOW) / dv;
   // The legs part where the middle has no cloth at the back any more.
   let fork = Math.round(level(-.02));
-  while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > -.02 - hip.z) fork--;
+  while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > way * hip.z + (way < 0 ? -.02 : .03)) fork--;
   const over = Float64Array.from(seen);
   // Down first, from the fullest line to where the leg goes on by itself.
-  const foot = max(0, fork - Math.round(.125 / dv)), top = Math.round(level(.06));
+  const foot = max(0, fork - Math.round(.125 / dv)), top = Math.round(level(way < 0 ? .06 : .1));
   for (let i = 0; i < COLUMNS; i++) {
     const line = Array.from({ length: top - foot }, (_, k) => seen[(foot + k) * COLUMNS + i]), high = hull(line);
     // A soft hint of the crease stays.
@@ -87,7 +88,7 @@ export function hangSeat(figure, geometry, inset) {
   }
   const rest = Float64Array.from(ids, i => position.getZ(i));
   const settle = taut => {
-    ids.forEach((i, k) => position.setZ(i, rest[k] - moves[k] * (1 - taut(k))));
+    ids.forEach((i, k) => position.setZ(i, rest[k] + way * moves[k] * (1 - taut(k))));
     position.needsUpdate = true;
   };
   settle(() => 0);
