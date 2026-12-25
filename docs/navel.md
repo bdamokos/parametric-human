@@ -33,7 +33,7 @@ Common kinds, as surgeons name them:
 
 ## Body and age
 
-Fat makes the navel up to 6 mm deeper, wider and 5 mm lower, and the skin around it rises. Slack skin of old age lowers the fold and the navel, and draws the opening across. The direction follows measurements, the amounts are our estimate.
+Fat makes the navel up to 6 mm deeper, wider and 5 mm lower, and the skin around it rises. Slack skin of old age lowers the fold and the navel, and draws the opening across. A lean belly has a groove above the navel. The direction follows measurements, the amounts are our estimate.
 
 [`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives each sampled person a navel. Two counts of adults, in Kenya and the United States, set how often each kind occurs:
 
@@ -42,11 +42,11 @@ Fat makes the navel up to 6 mm deeper, wider and 5 mm lower, and the skin around
 | Women | 27% | 20% | 30% | 11% | 12% |
 | Men | 55% | 22% | 5% | 6% | 12% |
 
-With weight and age, more lie across.
+With weight and age, more lie across. How deep round ones are, and how much of the scar they show, is our estimate.
 
 ## Detail
 
-The skin is shaped once, when the figure is assembled. It adds no texture and no target. From the `live` [level](levels.md) up, the body has vertices about 1.5 mm apart there, and the fold really hangs over the opening. A wide opening always lies partly closed under its fold. On the screen, the shade inside is in the vertex colours. A [film renderer](offline.md) gets the same form without that shade and finds its own. `crowd` leaves the navel out, since it would be two pixels wide.
+The skin is shaped once, when the figure is assembled. It adds no texture and no target, but about 2,900 vertices round the navel: 0.6 MB in each figure and 3.1 MB in the targets that figures of one base share. From the `live` [level](levels.md) up, the body has vertices about 1.5 mm apart there, and the fold really hangs over the opening. A wide opening always lies partly closed under its fold. On the screen, the shade inside is in the vertex colours. A [film renderer](offline.md) gets the same form without that shade and finds its own. `crowd` leaves the navel out, since it would be two pixels wide.
 
 Clothes that cover the navel leave the skin as it is. So does a hem that crosses it. Near a hem the skin stays under the cloth.
 
