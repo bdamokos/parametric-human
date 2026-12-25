@@ -168,11 +168,12 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       if (!sample(touched, x, y, v, 1) || !v[0]) return;
       const much = v[0] / 255;
       out[0] -= gone * min(1, 2 * much) * (.06 + .12 * melanin);
-      out[1] += .2 * heals * much;
-      out[5] += .4 * gone * much;
+      out[1] += .42 * heals * much;
+      // Skin that heals is swollen and tight.
+      out[3] += 1.2e-4 * heals * much;
+      out[5] += .4 * gone * much + .85 * heals * min(1, 3 * much);
       if (!heals || !sample(grid, x, y, v)) return;
-      out[3] += 9e-5 * heals * v[3] / FULL;
-      out[4] += .16 * heals * (.4 + much) * v[3] / FULL;
+      out[4] -= .22 * heals * v[3] / FULL;
     } });
   }
   const found = list.length ? inkWindows(surface, list, most) : null, places = list.map(({ place }) => place);
