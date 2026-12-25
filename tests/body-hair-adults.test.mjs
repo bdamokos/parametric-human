@@ -3,11 +3,11 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman, contract, definePlugin } from 'parametric-human';
+import { appearanceOf, assembleHuman, contract, definePlugin } from 'parametric-human';
 import { expectAdult, growHair } from 'parametric-human/body-hair';
 import { assembleChild } from 'parametric-human/children';
 import { loadHuman } from 'parametric-human/node';
-import { appearanceOf, samplePeople } from 'parametric-human/population';
+import { samplePeople } from 'parametric-human/population';
 import { bodyHairOf } from '../src/body-hair/people.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
