@@ -1,4 +1,4 @@
-// The shirt that is sewn and simulated for each base and can come with it.
+// The shirt that is sewn and simulated for each base and comes with it.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -13,9 +13,8 @@ import { release } from './support/release.mjs';
 import { placed, showing } from './support/showing.mjs';
 
 const families = ['female', 'male'], file = family => join(process.env.HUMAN_BASES ?? '', family + '_base.glb');
+const options = { skip: !(process.env.HUMAN_BASES && families.every(family => existsSync(file(family)))) && 'needs the human bases' };
 const loaded = {}, base = async family => loaded[family] ??= parseGLB(await readFile(file(family)));
-const dressed = async family => existsSync(file(family)) && (await base(family)).scenes.some(({ name }) => name === 'clothes');
-const options = { skip: !(process.env.HUMAN_BASES && await dressed('female') && await dressed('male')) && 'needs bases with the shirt, see docs/building.md#clothes' };
 const dress = async (family, recipe) => {
   const human = assembleHuman(await base(family), { family, level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'derby'], ...recipe });
   release(human);
@@ -63,8 +62,10 @@ test('the shirt takes the colours of the recipe', options, async () => {
 });
 
 test('neither skin nor trousers come through the sewn shirt', options, async t => {
-  for (const family of families) {
-    const human = await dress(family), cloth = shirt(human), body = human.lod[0].filter(mesh => /^(Human_skin|Garment_bottom)$/.test(mesh.material.name));
+  // The sleeves of short thick arms go back a long way, to where the arm is thicker.
+  const stout = { morphs: { weight: 1, body_fat_soft: 1 }, proportions: { upperarm: { length: .9, girth: 1.28 }, forearm: { length: .77, girth: 1.12 } } };
+  for (const [who, family, recipe, tried] of [...families.map(family => [family, family, {}, Object.keys(poses)]), ['short thick arms', 'female', stout, ['standing', 'walking']]]) {
+    const human = await dress(family, recipe), cloth = shirt(human), body = human.lod[0].filter(mesh => /^(Human_skin|Garment_bottom)$/.test(mesh.material.name));
     // Left arm, right arm, or trunk and legs. The inside of a turned edge lies
     // behind the arm that comes out of it.
     const inside = new Set(), { index } = cloth.geometry;
@@ -78,11 +79,11 @@ test('neither skin nor trousers come through the sewn shirt', options, async t =
       if (list[i] < 0) list[i] = part[skinIndex.getComponent(i, [0, 1, 2, 3].reduce((most, k) => skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most) ? k : most))];
       return list[i];
     };
-    for (const [name, pose] of Object.entries(poses)) {
-      human.setPose(pose);
+    for (const name of tried) {
+      human.setPose(poses[name]);
       const area = showing(cloth, body, parts);
-      t.diagnostic(`${family} ${name}: ${area.toFixed(2)} cm2`);
-      assert.ok(area < 1, `${family} ${name}: ${area.toFixed(2)} cm2 come through`);
+      t.diagnostic(`${who} ${name}: ${area.toFixed(2)} cm2`);
+      assert.ok(area < 1, `${who} ${name}: ${area.toFixed(2)} cm2 come through`);
     }
   }
 });

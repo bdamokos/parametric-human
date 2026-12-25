@@ -179,7 +179,7 @@ human.dispose();
 
 The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
-`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -252,6 +252,8 @@ For stills, call `human.refinePaused()` after the last pose or solver update. On
 ## Base assets
 
 Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
+
+An adult base can hold a second scene named `clothes` with garments sewn for its body, one unskinned mesh for each, such as `shirt`. The default scene doesn’t contain them, so other viewers show the bare figure. The attributes `_JOINTS`, `_WEIGHTS`, `_EDGE` and `_LIFT` and the `parts` in the extras of the mesh are for the assembler and can change with the schema. A base without this scene is complete.
 
 For renderers that trace light, `mesh.userData.film` holds a surface’s own meshes. See [rendering offline](docs/optics.md#rendering-offline). On a garment, `mesh.userData.structured` says that canvas or padding keeps its shape, which matters when its cloth [hangs by itself](docs/offline.md#folds-in-clothes).
 

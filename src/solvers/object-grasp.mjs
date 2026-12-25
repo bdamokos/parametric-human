@@ -398,8 +398,9 @@ function lateral({ skin, scale, side, spec, parts }) {
   const { model } = skin, { part } = spec;
   if (!part.half || part.half[1] > .009) throw RangeError('Lateral pinch requires a thin box across Y');
   const pinch = planHandshape(model.skeleton, side, 'key_pinch');
+  // The other fingers fold away from what the key turns in.
   const values = anglesOf(model, {
-    middle: { mcp: 46, pip: 57, dip: 27 }, ring: { mcp: 48, pip: 62, dip: 30 }, pinky: { mcp: 50, pip: 66, dip: 33 },
+    middle: { mcp: 54, pip: 57, dip: 27 }, ring: { mcp: 56, pip: 62, dip: 30 }, pinky: { mcp: 58, pip: 66, dip: 33 },
   }, pinch.values);
   const gap = 2 * part.half[1] / scale;
   const a = 'thumb.pad', b = 'index.middle.radial';
@@ -414,14 +415,29 @@ function lateral({ skin, scale, side, spec, parts }) {
   const wrist = centre.clone().addScaledVector(mid.applyQuaternion(turn), -scale);
   // Follow the two faces as the hand tips. Applying a large angle in one
   // step can put the thumb pad through the bow and onto its underside.
-  const pitch = spec.pitch ?? 0, steps = Math.ceil(Math.abs(pitch) / .16);
-  const direction = new Vector3(1, 0, 0);
+  const pitch = spec.pitch ?? 0, slight = pitch > 0 && pitch < 20 * DEG, steps = Math.ceil(Math.abs(pitch) / (slight ? .08 : .16));
+  const direction = new Vector3(1, 0, 0), up = new Vector3(0, 1, 0);
+  const above = centre.clone().addScaledVector(up, part.half[1]);
+  // The middle link of the index finger tips with the hand and its highest
+  // skin moves towards the fingertip. Left where it was, the finger would sink
+  // away below the bow and touch one edge. Lay that edge on the highest skin,
+  // and the finger bears on the bow from there to its middle. Farther in, the
+  // knuckles of a large hand meet the lock. In a steeper hand the thumb cannot
+  // turn that far.
+  const rest = centre.clone().add(new Vector3(0, -part.half[1], -part.half[2]));
+  const highest = () => {
+    const points = skin.members[1].map(i => new Vector3().fromArray(skin.posed, 3 * i).multiplyScalar(scale).applyQuaternion(turn).add(wrist));
+    const top = Math.max(...points.map(p => p.y)), near = points.filter(p => p.y > top - .0008);
+    return near.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(near.length).setY(top);
+  };
   for (let i = 0; i < steps; i++) {
     const tip = new Quaternion().setFromAxisAngle(direction, pitch / steps);
     wrist.sub(centre).applyQuaternion(tip).add(centre);
     turn.premultiply(tip);
+    if (slight) wrist.sub(highest().sub(rest));
     const distance = surface(parts, wrist, turn, scale);
-    relax(skin, values, wish, [], { steps: 10, loose: 2, stride: .08, object: { distance, held: [0] } });
+    const hold = slight ? { spots: spotsInHand({ spots: [{ place: a, point: above, normal: up, slide: .4 }], wrist, turn }, scale) } : { held: [0] };
+    relax(skin, values, wish, [], { steps: 10, loose: 2, stride: .08, object: { distance, ...hold } });
   }
   // Keep the pressure centred on opposite faces of the bow. At a
   // steep approach the nearest point alone can be on the blade.
@@ -429,6 +445,8 @@ function lateral({ skin, scale, side, spec, parts }) {
     const normal = new Vector3(0, i ? -1 : 1, 0);
     return { place, normal, point: centre.clone().addScaledVector(normal, part.half[1]), slide: .4 };
   });
+  // The index finger stays where the bow has come to lie on it.
+  if (slight) spots[1].point.copy(patchPoint(skin, lower)).multiplyScalar(scale).applyQuaternion(turn).add(wrist);
   const open = anglesOf(model, { thumb: { abduct: 22, flex: -10, mcp: 3, ip: 6 },
     index: { mcp: 28, pip: 42, dip: 19 } }, values);
   return { wrist, turn, values, held: [0, 1], spots, open, retreat: new Vector3(0, 0, -.09) };

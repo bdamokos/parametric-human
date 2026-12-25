@@ -1,8 +1,8 @@
 # The tests, on figures that this workflow builds from public sources. See docs/testing.md.
 #   main            what the change can break: all other tests passed before on the same code
 #   pull request    every test; if it changes documents alone, as on main
-#   tag v*          every test, with the wide sweeps
-#   by hand         as on main, or as for a tag
+#   tag v*          every test
+#   by hand         as on main, or every test, also with the wide sweeps
 name: Tests
 on:
   push:
@@ -11,12 +11,13 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      full: { description: Run every test with the wide sweeps, type: boolean, default: false }
+      full: { description: Run every test, type: boolean, default: false }
+      sweep: { description: Run every test with the wide sweeps, type: boolean, default: false }
 permissions:
   contents: read
 # Of the runs that wait, only the newest stays. One that has begun is finished, except for an older state of a pull request.
 concurrency:
-  group: tests-${{ github.ref }}-${{ inputs.full }}
+  group: tests-${{ github.ref }}-${{ inputs.full }}-${{ inputs.sweep }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   plan:
@@ -34,7 +35,7 @@ jobs:
         with: { fetch-depth: 2 }
       - id: key
         name: What the figures are built from, and how much to run
-        env: { EVENT: "${{ github.event_name }}", FULL: "${{ inputs.full }}", REF: "${{ github.ref }}" }
+        env: { EVENT: "${{ github.event_name }}", FULL: "${{ inputs.full }}", SWEEP: "${{ inputs.sweep }}", REF: "${{ github.ref }}" }
         run: |
           sum="$({ git ls-files -s blender .github/actions/figures .github/blender.sh .github/figures.sh src/children/survey-data.mjs; jq -c '.schema, .asset, .families, .targets, .skeleton' contract.json; } | sha256sum | cut -c1-16)"
           echo "figures=figures-$sum" >> "$GITHUB_OUTPUT"
@@ -42,7 +43,8 @@ jobs:
           runner="$(git ls-files -s scripts/test.mjs scripts/test package-lock.json .github/actions/ready .github/libraries.sh | sha256sum | cut -c1-16)"
           echo "passes=passes-$sum-$runner-" >> "$GITHUB_OUTPUT"
           words= sweep=false
-          if [ "$FULL" = true ] || [[ "$REF" = refs/tags/* ]]; then words=--fresh sweep=true; fi
+          if [ "$FULL" = true ] || [[ "$REF" = refs/tags/* ]]; then words=--fresh; fi
+          if [ "$SWEEP" = true ]; then words=--fresh sweep=true; fi
           if [ "$EVENT" = pull_request ] && git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then words=--fresh; fi
           printf 'words=%s\nsweep=%s\n' "$words" "$sweep" >> "$GITHUB_OUTPUT"
       - id: figures

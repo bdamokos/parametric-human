@@ -2,7 +2,7 @@
 
 | Command | When | What it runs |
 | --- | --- | --- |
-| `npm test` | while you work | quick checks that need no built base, in about a minute on eight cores and two on four; seconds when little changed |
+| `npm test` | while you work | quick checks that need no built base, in about three minutes on four cores the first time and one to two after a small edit |
 | `npm run test:changed` | before you hand work over | what your edit can break, the most telling tests first, for up to five minutes |
 | `npm run test:all` | before a merge to `main` and before a release | everything that has not already passed on the same code |
 | `npm run test:speed` | after work on the cost of a frame or of assembly, and before a release | the budgets in milliseconds, on a quiet machine |
@@ -57,7 +57,8 @@ A test process that hangs is stopped together with the programs it started, name
 | --- | --- |
 | push to `main` | what the change can break; all other tests passed before on the same code |
 | pull request | every test, on its newest state; if it changes documents alone, as on `main` |
-| tag `v*`, or by hand with **Run every test** | every test, with the wide sweeps of `HUMAN_SWEEP=1` |
+| tag `v*`, or by hand with **Run every test** | every test |
+| by hand with **Run every test with the wide sweeps** | every test, on more bodies, clothes and poses: `HUMAN_SWEEP=1` |
 
 The passes of `main` go from one run to the next. Without them every test runs, and so it does after a change to the builder, the runner, the packages or the Node version. Up to sixteen machines share the work, one for every 20 minutes of it. The page of a run ends with the summary: what ran, which commits the other passes come from, and what was skipped and why. The command beside a failure repeats it on your own build.
 
