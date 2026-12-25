@@ -120,9 +120,14 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
   }
   accept.layer = null;
   // Whatever fills more of the surroundings decides. A thin wire would turn the
-  // hair and skin around it into half a mirror.
+  // hair and skin around it into half a mirror. Where it runs along the edges of
+  // small triangles it can fill what one vertex sees, but not what its neighbours do.
+  const beside = [0, 1].map(() => new Float64Array(position.length / 3));
+  for (let k = 0; k < index.length; k += 3) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+    if (i !== j) finish.forEach((all, kind) => { beside[kind][index[k + i]] += all[4 * index[k + j] + 3]; });
+  }
   const surface = [.8, 0, 1].map((plain, k) => Float32Array.from({ length: position.length / 3 }, (_, v) => {
-    const all = finish[+(finish[1][4 * v + 3] > finish[0][4 * v + 3])], seen = all[4 * v + 3];
+    const all = finish[+(finish[1][4 * v + 3] > finish[0][4 * v + 3] && 3 * beside[1][v] > beside[0][v])], seen = all[4 * v + 3];
     return seen ? all[4 * v + k] / seen : plain;
   }));
   return { color, bump, hit, surface };
