@@ -133,7 +133,8 @@ export function bodyHairRates({ sex, age, look }) {
 
 /**
  * The recipe fields `bodyHair`, `shaving` and, for the few women who leave the
- * hair on their face, `facialHair`. `hash` makes them repeatable. A man who
+ * hair on their face, `facialHair`. For men whose beard does not close, `beard` has
+ * its `density` and `patchy`. `hash` makes them repeatable. A man who
  * `wearsBeard` does not shave his face.
  */
 export function bodyHairOf({ sex, age, look = {}, wearsBeard = false }, hash) {
@@ -159,5 +160,9 @@ export function bodyHairOf({ sex, age, look = {}, wearsBeard = false }, hash) {
     shaving[area] = Object.keys(entry).length ? { days, ...entry } : days;
   }
   const left = next() < LEFT && face > SHOWS;
-  return { bodyHair, ...Object.keys(shaving).length && { shaving }, ...left && { facialHair: { id: 'wisps', density: min(face, .6) } } };
+  // A beard closes in the twenties, on some men never. How many is an estimate.
+  const full = two(clamp(1.08 - (sparse(look) ? .42 : 0) - .03 * max(0, 26 - age) + .09 * level + .09 * normal())), uneven = two(clamp(1.1 * (.9 - full)));
+  const beard = sex === 'male' && full < .95 ? { density: max(.25, full), ...uneven && { patchy: uneven } } : null;
+  if (beard && shaving.face !== undefined) shaving.face = { ...typeof shaving.face === 'object' ? shaving.face : { days: shaving.face }, ...beard };
+  return { bodyHair, ...Object.keys(shaving).length && { shaving }, ...left && { facialHair: { id: 'wisps', density: min(face, .6) } }, ...beard && { beard } };
 }

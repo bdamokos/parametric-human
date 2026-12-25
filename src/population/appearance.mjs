@@ -208,7 +208,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const beard = sex === 'male' ? facialHairOf(age, growth) : null;
   // A number of its own, so that it changes none of the other traits.
   const grown = bodyHairOf({ sex, age, look: { tone, fair, coiled, folded, broad }, wearsBeard: !!beard }, mixSeed(hash, 6));
-  const facialHair = beard ? { id: beard, color: natural } : grown.facialHair && { ...grown.facialHair, color: natural };
+  const facialHair = beard ? { id: beard, color: natural, ...grown.beard } : grown.facialHair && { ...grown.facialHair, color: natural };
   const brows = {
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
