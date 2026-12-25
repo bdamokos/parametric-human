@@ -152,7 +152,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
     skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
-  const rich = [];
+  const rich = [], layers = [];
   let bald = null, white = null;
   // The mesh keeps the shape of the base, but the joints have moved with the identity.
   const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
@@ -199,16 +199,16 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
+    const drawing = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
-    if (layers) {
-      const size = fine ? 512 : 256, parts = layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
+    if (drawing) {
+      const size = fine ? 512 : 256, parts = drawing.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
       // Painted when the figure is first drawn. The slopes have a scale of their own in each part.
       let picture;
       const painted = () => {
         if (picture) return picture;
-        const { texture, slopes } = layerTexture(layers, size, fine ? 1 : 1.8);
+        const { texture, slopes } = layerTexture(drawing, size, fine ? 1 : 1.8);
         slopes.forEach((slope, i) => { parts[i].w = slope; });
         return picture = texture;
       };
@@ -217,26 +217,38 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     }
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
-    material.onBeforeCompile = shader => skinShader(shader, own, fine);
-    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '');
+    material.onBeforeCompile = shader => skinShader(shader, own, fine, layers);
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (drawing ? '-' + drawing.windows.length : '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
-    rich.push({ mesh, table, layers });
+    rich.push({ mesh, table, drawing });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, drawing, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
-  const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
+  const { mesh: finest, drawing } = rich[0] ?? {}, whole = {};
   for (const mesh of finest ? bodies : []) {
     mesh.userData.wholeColour = width => {
       const blood = uniforms.skinBlood.value;
-      if (whole.width !== width || !blood.equals(whole.blood)) Object.assign(whole, { width, blood: blood.clone(), map: paintedSkin(finest, uniforms, layers, tone, { width, whole: true }) });
+      if (whole.width !== width || !blood.equals(whole.blood)) Object.assign(whole, { width, blood: blood.clone(), map: paintedSkin(finest, uniforms, drawing, tone, { width, whole: true }) });
       return whole.map;
     };
     cleanup.push(() => delete mesh.userData.wholeColour);
   }
+  // Another layer on the skin: what it adds to the shader, and `prepare(mesh, material)`
+  // for the rest. Nothing of it exists until then.
+  function extend(layer) {
+    if (layers.some(({ key }) => key === layer.key)) return;
+    layers.push(layer);
+    for (const { mesh } of rich) {
+      const { material } = mesh, key = material.customProgramCacheKey;
+      material.customProgramCacheKey = () => key.call(material) + '+' + layer.key;
+      layer.prepare?.(mesh, material);
+      material.needsUpdate = true;
+    }
+  }
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
-    traits, tone, uniforms,
+    traits, tone, uniforms, extend,
     /** Whether a scar keeps hair away from a point, and whether hairs have lost their colour there, or null. */
     bald, white,
     /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */

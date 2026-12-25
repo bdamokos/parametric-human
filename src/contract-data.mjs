@@ -846,6 +846,7 @@ export default {
     "mouth",
     "controls",
     "blood",
+    "tears",
     "pupilSize",
     "hands",
     "handForce",

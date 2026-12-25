@@ -154,6 +154,7 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   // Dark brown irises absorb more light than light stroma, so scale the stroma gain down for dark tones.
   float irisGain = mix( 1.65, 2.35, smoothstep( 0.012, 0.065, dot( eyeTone, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
   eyeIrisColor = mix( eyeTone, eyePigment, stroma.g ) * stroma.r * irisGain;
+  //@iris
   // The chamber wall beyond the root, then the open pupil.
   eyeIrisColor *= 1.0 - 0.75 * smoothstep( 0.97, 1.08, rho );
   eyeIrisColor *= smoothstep( - 0.6 * edge, 0.6 * edge, rho - eyePupil );
@@ -171,12 +172,14 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   eyeWhiteColor = mix( vec3( 0.48, 0.415, 0.355 ), vec3( 0.39, 0.365, 0.335 ), 0.55 * limbus ) * blood * mix( vec3( 1.0 ), vec3( 1.12, 1.14, 1.17 ), eyeYoung );
   eyeWhiteColor *= mix( vec3( ${COOL} ), vec3( 1.0 ), smoothstep( eyeRim.z, eyeRim.z + ${HAZE.toFixed(3)}, angle ) );
   eyeIrisColor *= 1.0 - ${RIM[1].toFixed(3)} * smoothstep( ${RIM[0].toFixed(3)}, 1.0, angle / eyeRim.z );
+  //@white
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
   eyeWhiteNormal = normalize( vEyeFrame * normalize( n + vec3( swell, 0.0 ) ) );
   eyeInside = smoothstep( eyeRim.z + eyeRim.w, eyeRim.z - eyeRim.w, angle );
   // Fat in the cornea, thickest above and below, with a clear line outside it.
   float ring = smoothstep( 0.74, 0.86, angle / eyeRim.z ) * ( 1.0 - 0.6 * smoothstep( 0.93, 0.99, angle / eyeRim.z ) );
   eyeIrisColor = mix( eyeIrisColor, vec3( 0.30, 0.31, 0.31 ), eyeAge.x * ring * ( 0.55 + 0.45 * abs( dir.y ) / max( length( dir.xy ), 1e-4 ) ) );
+  //@late
 }
 `;
 
@@ -237,8 +240,14 @@ void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, 
 #define RE_IndirectSpecular RE_IndirectSpecular_Eye
 `;
 
+// Each of `layers` adds to the eye: `uniforms`, and text as `head` for functions and
+// uniforms, `iris` once the colour of the iris is known, `white` for that of the white,
+// and `late` when both are done. Without any, the program is the plain one.
 function patch(shader) {
   for (const [name, value] of Object.entries(this.userData.eye)) shader.uniforms[name] = { value };
+  const { layers } = this.userData, text = name => layers.map(layer => layer[name] ?? '').join('');
+  Object.assign(shader.uniforms, ...layers.map(layer => layer.uniforms));
+  const head = layers.length ? fragmentHead.replace('int eyeSide;', () => 'int eyeSide;' + text('head')).replace(/\/\/@(\w+)\n/g, (_, name) => text(name)) : fragmentHead;
   // The pupil is a number, so keep it live through the shared vector.
   shader.uniforms.eyePupil = this.userData.pupil;
   shader.vertexShader = vertexHead + shader.vertexShader
@@ -263,7 +272,7 @@ function patch(shader) {
         #pragma unroll_loop_end
       #endif`);
   shader.fragmentShader = shader.fragmentShader
-    .replace('void main() {', fragmentHead + 'void main() {')
+    .replace('void main() {', () => head + 'void main() {')
     .replace('#include <shadowmap_pars_fragment>', softShadow)
     .replace('#include <lights_physical_pars_fragment>', '/* eye lighting */')
     .replace('void main() {', lighting + 'void main() {')
@@ -284,10 +293,11 @@ export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0, young = 
     eyeRim: new Vector4(.0028, .0010, shape.irisAngle, .034),
   };
   material.userData.pupil = { value: .36 };
+  material.userData.layers = [];
   // Plain colour for a renderer that ignores the patch.
   material.color = new Color(.6, .57, .54);
   material.onBeforeCompile = patch;
-  material.customProgramCacheKey = () => 'human-eye';
+  material.customProgramCacheKey = () => ['human-eye', ...material.userData.layers.map(layer => layer.key)].join('+');
   return material;
 }
 

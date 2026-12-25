@@ -297,21 +297,28 @@ vec3 skinBehind;
 const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z < 0.3 ? open : ${read.replace('vDirectionalShadowCoord[ i ]',
   'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
-export function skinShader(shader, uniforms, fine) {
-  const parts = uniforms.skinParts?.value.length ?? 0;
-  Object.assign(shader.uniforms, uniforms);
+/**
+ * Join the skin to a shader of three.js. Each of `layers` lies on top of it: `uniforms`,
+ * and the text it adds as `vertexHead` and `vertexBody`, `fragmentHead`, `colour` after the
+ * pigments, `surface` once normal and roughness are known, `coat` for the normal of the clear
+ * coat and `light` for the finished material.
+ */
+export function skinShader(shader, uniforms, fine, layers = []) {
+  const parts = uniforms.skinParts?.value.length ?? 0, text = name => layers.map(layer => layer[name] ?? '').join('');
+  Object.assign(shader.uniforms, uniforms, ...layers.map(layer => layer.uniforms));
   const swap = (source, chunk, text) => {
     if (!source.includes(chunk)) throw new Error('The skin shader does not fit this version of three.js: ' + chunk);
     return source.replace(chunk, () => text);
   };
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
-  vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
-  vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
+  vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead + text('vertexHead'));
+  vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody + text('vertexBody'));
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n' + text('fragmentHead'));
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
-  fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
+  fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment + text('colour'));
   // Height comes before gloss, because creases and lost relief change it.
-  fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
+  fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss + text('surface'));
+  for (const [name, chunk] of [['coat', '#include <clearcoat_normal_fragment_maps>'], ['light', '#include <lights_physical_fragment>']]) if (text(name)) fragment = swap(fragment, chunk, chunk + '\n' + text(name));
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
   // Light skin loses normal relief to subsurface scatter, so keep firmer cavity shade there while easing smoothly on dark skin.
