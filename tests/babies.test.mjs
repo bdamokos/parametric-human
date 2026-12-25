@@ -37,6 +37,9 @@ test('a drawn baby repeats and keeps to the growth standards', () => {
     assert.ok(Math.abs(drawn.dimensions.length / babyLength(drawn.ageMonths) - 1) < .12);
     assert.ok(drawn.mode !== 'sling' || drawn.baby.outfit !== 'swaddle');
     assert.equal(babyRecipe(drawn).length, drawn.dimensions.length);
+    // Clothes in the colour of the skin would look like no clothes from afar.
+    const [cloth, skin] = [drawn.baby.colors.main, drawn.baby.skinHex].map(hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)));
+    assert.ok(Math.hypot(...cloth.map((value, i) => value - skin[i])) > 40, drawn.baby.colors.main + ' on ' + drawn.baby.skinHex);
   }
 });
 
