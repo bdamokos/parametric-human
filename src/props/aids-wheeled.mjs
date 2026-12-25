@@ -139,28 +139,49 @@ function chassis(b, thing) {
   }
 }
 
+// The bed of the carrycot, in the frame of the pram: the top of its mattress,
+// half its width and length about `z`, and the edge of the apron. The head lies
+// under the hood, at +z.
+export const pramBed = Object.freeze({ y: .685, z: .02, halfWidth: .158, halfLength: .36, apron: .04 });
+
 function carrycot(b) {
-  const n = 40, y0 = .63, l = .40, w = .185, mid = .02;
+  const n = 40, y0 = .63, l = .40, w = .185, mid = pramBed.z;
   const body = [];
   for (const [y, k] of [[0, .02], [0, .6], [.004, .8], [.02, .92], [.07, .97], [.15, 1], [.215, 1.02], [.225, 1], [.215, .965]])
     body.push(outline(n, w * k, l * (1 - .55 * (1 - k)), 3.2, (x, z) => v(x, y0 + y, z + mid)));
   b.loft('fabric', body, { slack: .0008 });
-  // Apron: domed over the foot end, buttoned under the hood.
-  const apron = [];
-  for (const [t, up] of [[1.022, .165], [1.026, .19], [1.02, .215], [.99, .234], [.9, .252], [.7, .272], [.4, .286], [.02, .29]])
-    apron.push(outline(n, w * t, l * t, 3, (x, z) => v(x, y0 + up, z + mid)));
-  b.loft('fabric', apron, { slack: .0012 });
+  // Quilted walls inside, and a floor. Every fourth point lies in a seam.
+  const quilt = k => outline(n, w * k, l * (1 - .55 * (1 - k)), 3.2, (x, z) => [x, z]).map(([x, z], i) => i % 4 ? [x, z] : [x * 1.022, z * 1.011]);
+  b.loft('lining', [[.217, .962], [.212, .935], [.19, .922], [.13, .916], [.07, .912], [.030, .90], [.018, .80], [.016, .02]].map(([y, k]) => quilt(k).map(([x, z]) => v(x, y0 + y, z + mid))));
+  // A flat mattress.
+  const { halfWidth, halfLength } = pramBed, top = pramBed.y - y0;
+  const pad = [[.018, .02], [.018, .94], [.024, .985], [.034, 1], [top - .009, 1], [top - .002, .985], [top, .955], [top, .5], [top, .02]].map(([y, k]) => outline(n, halfWidth * k, halfLength * (1 - .44 * (1 - k)), 3.6, (x, z) => v(x, y0 + y, z + mid)));
+  b.loft('lining', pad);
+  // Apron: domed over the foot end as far as the middle and buttoned to the
+  // sides. It ends in a cuff that is folded back.
+  const cut = pramBed.apron, dome = [[1.022, .165], [1.026, .19], [1.02, .213], [.99, .228], [.9, .240], [.7, .252], [.4, .260], [.02, .262]], half = 24;
+  const apron = dome.map(([t, up]) => Array.from({ length: half + 1 }, (_, i) => {
+    const a = Math.PI * i / half, c = Math.cos(a), s = Math.sin(a), e = 2 / 3.6;
+    return v(w * t * Math.sign(c) * Math.abs(c) ** e, y0 + up, cut - (l + cut - mid) * t * Math.max(0, s) ** e);
+  }));
+  b.loft('fabric', apron, { close: false, both: true, slack: .0012 });
+  const arch = [...dome, ...dome.slice(0, -1).reverse().map(([t, up]) => [-t, up])].map(([t, up]) => v(w * t, y0 + up, 0));
+  b.loft('lining', [0, ...arch.keys(), arch.length - 1].map((k, i, all) => {
+    const p = arch[k], along = arch[Math.min(arch.length - 1, k + 1)].clone().sub(arch[Math.max(0, k - 1)]).normalize(), out = v(along.y, -along.x, 0), end = i && i < all.length - 1 ? 1 : .04;
+    return outline(12, .031 * end, .0065 * end, 3, (z, up) => p.clone().addScaledVector(out, .002 + up).setZ(cut - .024 - z));
+  }));
   if (b.detail.close) {
-    b.cord('lining', apron[0], .0032, { closed: true, slack: .003 });
+    b.cord('lining', apron[0], .0032, { slack: .003 });
     b.cord('fabric', body[4], .0024, { closed: true, slack: .0008 });
-    for (const i of [23, 25, 27, 33, 35, 37]) b.ball('metal', apron[1][i], .0055);
+    b.cord('lining', pad[5], .0024, { closed: true });
+    for (const i of [2, 3, 5, 19, 21, 22]) b.ball('metal', apron[1][i], .0055);
   }
   // Hood over the far half: ribs that the cloth sinks between.
-  const pivot = v(0, y0 + .2, mid + .06), ribs = 4, steps = 5, arch = 18, hood = [];
+  const pivot = v(0, y0 + .2, mid + .06), ribs = 4, steps = 5, bend = 18, hood = [];
   for (let i = 0; i <= ribs * steps; i++) {
     const t = i / (ribs * steps), a = -.12 + t * 1.62, sink = 1 - .045 * Math.sin(Math.PI * (i % steps) / steps);
-    hood.push(Array.from({ length: arch + 1 }, (_, j) => {
-      const u = Math.PI * j / arch, r = .30 * sink * Math.sin(u) ** .55;
+    hood.push(Array.from({ length: bend + 1 }, (_, j) => {
+      const u = Math.PI * j / bend, r = .30 * sink * Math.sin(u) ** .55;
       return v((w + .006) * Math.cos(u) * (1 - .10 * Math.abs(Math.cos(a - .7)) * Math.sin(u)), pivot.y + r * Math.cos(a), pivot.z + r * Math.sin(a) * 1.12);
     }));
   }

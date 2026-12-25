@@ -36,9 +36,9 @@ function follow(mesh, pitch) {
 
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
-function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0, white) {
+function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0, white, infant = false) {
   const random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
-  for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
+  for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, (dense ? 1 : .8) * (infant ? .62 : 1), infant ? .62 : 1)) {
     if (!lost || fallen() >= lost) strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }
   whiten(strands, material.color, .3 * grey, 6011);
@@ -201,7 +201,7 @@ function* fitBrows(card, body, family, { tint, density, grey }, dense, { add }, 
 export function* fitLids(figure, shape, uniforms, tools) {
   const { release } = tools;
   const matrix = new Matrix4();
-  const { bones, lod, meta } = figure, bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
+  const { bones, lod, meta } = figure, infant = meta.stage === 'baby', bodies = lod.map(level => level.find(mesh => /^LOD[01]_body$/.test(mesh.name)));
   const [body] = bodies;
   if (!body?.geometry.attributes.normal || body.morphTargetDictionary?.blink === undefined) return;
   const eyes = sides.map(side => ({ side, template: new Vector3(...meta.eyes[side]), centre: worldPoint(bones['eye_' + side]) }));
@@ -242,7 +242,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
     yield;
     const { brows: bare = 0, lashes: fallen = 0 } = figure.hairLoss?.lost ?? {}, corner = new Vector3();
     const white = figure.skin?.white && (sample => figure.skin.white(sample.reduce((p, [i, w]) => p.addScaledVector(corner.fromBufferAttribute(body.geometry.attributes.position, i), w), new Vector3())));
-    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', shade(0x1d1310, .3)), dense, tools, grey, fallen, white).trace);
+    if (fallen < .97) parts.push(fitLashes(lids, hairMaterial('Human_lash_fibres', infant ? new Color(0x5a4030) : shade(0x1d1310, .3)), dense, tools, grey, fallen, white, infant).trace);
     yield;
     const find = name => lod[0].find(mesh => mesh.name === 'LOD0_' + name), strip = find('lashes');
     if (strip) {
