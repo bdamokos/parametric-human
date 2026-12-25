@@ -31,7 +31,7 @@ function onFace(s, y, out) {
   out[0] = max(front, scalp);
   out[2] = (1 - out[0]) * below;
   out[1] = 1 - out[0] - out[2];
-  out[OUTPUT] = (1 - lids * .75) * (1 - lips) * (1 - .8 * ear) * min(1, .42 + .5 * front + .2 * scalp + .5 * upperLip + .3 * nose + .3 * temple + .14 * bell(d, .1, .05) * bell(y, .42, .05) - .1 * bell(d, 0, .07) * bell(y, .69, .05));
+  out[OUTPUT] = (1 - lids * .75) * (1 - lips) * (1 - .8 * ear) * min(1, .54 + .42 * front + .2 * scalp + .5 * upperLip + .3 * nose + .3 * temple + .14 * bell(d, .1, .05) * bell(y, .42, .05) - .1 * bell(d, 0, .07) * bell(y, .69, .05));
   out[GATHER] = min(1, .3 + .7 * temple + .5 * smooth(.14, .22, d) * smooth(.3, .45, y) + .35 * front * smooth(.05, .16, d) + .4 * below) * (1 - lids) * (1 - lips) * (1 - .8 * upperLip) * (1 - ear);
   // The nose, the forehead and the tops of the cheeks burn first.
   out[SUN] = min(1, .62 + .4 * nose + .22 * front + .3 * bell(d, .13, .06) * bell(y, .42, .06)) * (1 - .55 * lids) * (1 - .6 * below) * (1 - .5 * lips);

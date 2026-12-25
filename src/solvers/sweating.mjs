@@ -41,6 +41,9 @@ const FILM = 10, RUN_LIMIT = 38;
 // Cloth over the skin: a covered skin dries to 0.3 of the bare rate (clothing resists
 // vapour), the cloth takes water from the skin over about a minute, and its own film is 40 g/m².
 const COVERED = .3, WICK = 60, CLOTH_FILM = 40;
+// The share of the draught's drying that reaches worn cloth, which lies in folds against
+// the body, and what the closed hollow of the armpit leaves of any drying. Our choice.
+const WORN = .7, HOLLOW = .35;
 // How the patch on cloth reads from 0 to 1: 65 g/m² reads as .63, a plain patch.
 const PATCH = 65;
 // How quickly drops running down the skin come and go.
@@ -111,6 +114,7 @@ export function planSweating(options = {}) {
   if (!(sex in sweatRates)) throw new RangeError("Expected sex to be 'male' or 'female'");
   const timeline = readTimeline(options.timeline ?? []), cloth = readClothing(options.clothing);
   const duration = number(options.duration ?? (timeline.length ? timeline.at(-1).at : 0) + 7200, 'duration', 1, 86400);
+  const hollow = ZONES.map(zone => zone === 'underarms' ? HOLLOW : 1);
   const rates = sweatRates[sex], covered = ZONES.map(zone => !!cloth?.zones.has(zone));
   // Steps of 5 s, longer only where a very long plan would otherwise take much memory.
   const dt = max(5, duration / 8000), count = Math.ceil(duration / dt) + 1, Z = ZONES.length, R = REGIONS.length;
@@ -147,7 +151,7 @@ export function planSweating(options = {}) {
     const clothDrying = drying(min(SKIN_TEMPERATURE, (SKIN_TEMPERATURE + temperature) / 2), temperature, humidity, airflow);
     let overflow = 0;
     for (let z = 0; z < Z; z++) {
-      const supply = rates[ZONES[z]] * gland / 3600, dry = skinDrying * (covered[z] ? COVERED : 1) / 3600;
+      const supply = rates[ZONES[z]] * gland / 3600, dry = skinDrying * hollow[z] * (covered[z] ? COVERED : 1) / 3600;
       // Under cloth the water also soaks away while the cloth has room.
       const soak = covered[z] ? cloth.absorbency * (1 - min(1, wet[z] / cloth.capacity)) / WICK : 0, was = skin[z];
       // Where the skin is thinner than FILM it dries in proportion to its water, above
@@ -158,8 +162,8 @@ export function planSweating(options = {}) {
       if (covered[z]) {
         // What the skin gave to the cloth in this step, then the cloth dries on its own surface.
         const taken = min(cloth.capacity - wet[z], soak * dt * (was + now) / 2);
-        const stored = wet[z] + taken, k = clothDrying / CLOTH_FILM / 3600;
-        wet[z] = max(0, stored * exp(-k * dt), stored - clothDrying / 3600 * dt);
+        const stored = wet[z] + taken, lost = clothDrying * WORN * hollow[z] / 3600, k = lost / CLOTH_FILM;
+        wet[z] = max(0, stored * exp(-k * dt), stored - lost * dt);
       }
       skin[z] = now;
     }

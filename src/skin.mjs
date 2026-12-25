@@ -282,8 +282,9 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       Object.assign(flow, bloodFlow(entry.blood));
       uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .25 * flow.pallor, 1);
       flush.fill(0);
-      for (const [region, value] of Object.entries(flow.regions)) for (const zone of FLUSH_REGIONS[region]) flush[ZONES.indexOf(zone)] = .5 * seen * value;
-      flush[ZONES.length] = .62 * seen * flow.sunburn;
+      // The heat of a pose already reddens face, neck and chest, so there a region adds only what is missing.
+      for (const [region, value] of Object.entries(flow.regions)) for (const zone of FLUSH_REGIONS[region]) flush[ZONES.indexOf(zone)] = .54 * seen * value * (['face', 'neck', 'chest'].includes(region) ? 1 - .7 * flow.heat : 1);
+      flush[ZONES.length] = .7 * seen * flow.sunburn;
       if (rich.length && flush.some(Boolean)) zoned();
       // Heat brings sweat, which gathers where the skin is oily.
       uniforms.skinWet.value.y = sheen + .9 * flow.heat;
