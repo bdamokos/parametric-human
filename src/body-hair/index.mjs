@@ -53,7 +53,9 @@ export function growHair(context, { grow, kinds = [{ grow, coarse: true }], colo
       hairs = yield* scatter(skin, figure.skeleton, kinds, { seed, most: room, garments });
       if (!hairs.count) return;
       yield;
-      geometry = own(pack(hairs, (reaches(detail, 'hair', 'dense') ? 6 : 4) + (hairs.curl.some(curl => curl > .7) ? 4 : 0)));
+      // Coils need more pieces than waves.
+      const coiled = hairs.curl.some(curl => curl > .7), dense = reaches(detail, 'hair', 'dense');
+      geometry = own(pack(hairs, coiled ? dense ? 15 : 9 : dense ? 6 : 4));
       geometry.userData.coarse = hairs.coarse;
       layer = hairLayer(skin, geometry, material, 'LOD0_body_' + name);
       follow = following(skin, hairs, geometry);
@@ -115,7 +117,7 @@ function offline(skin, hairs, tint) {
   const set = (from, to, roughness) => {
     const color = new Float32Array(3 * (to - from));
     for (let i = from; i < to; i++) for (const [k, c] of ['r', 'g', 'b'].entries()) color[3 * (i - from) + k] = min(1, tint[c] * hairs.tone[i] * (1 - hairs.white[i]) + white[c] * hairs.white[i]);
-    return { ...curves(hairs, { from, to }), skinIndex: hairs.joints.subarray(4 * from, 4 * to), skinWeight: hairs.weights.subarray(4 * from, 4 * to), color, roughness };
+    return { ...curves(hairs, { from, to, steps: hairs.curl.subarray(from, to).some(curl => curl > .6) ? 18 : 6 }), skinIndex: hairs.joints.subarray(4 * from, 4 * to), skinWeight: hairs.weights.subarray(4 * from, 4 * to), color, roughness };
   };
   // The skin leaves the down of its forearms out where these hairs bring it.
   const forearm = skin.skeleton.bones.map(bone => /^lowerarm/.test(bone.name));

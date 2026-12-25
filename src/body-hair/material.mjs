@@ -59,11 +59,11 @@ const curve = /* glsl */`
   varying vec3 vStrand;
   varying vec3 vHair;
   vec3 hairAt( const in float s, const in float size ) {
-    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, turns = curl * min( 2.6, 130.0 * size );
+    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, tight = max( 0.0, 2.0 * curl - 1.0 ), turns = curl * min( 2.6, 130.0 * size ) * ( 1.0 + .5 * tight );
     float wide = size * curl * .22 / ( 1.0 + turns ), start = 6.28318 * hairForm.y, turn = start + 6.28318 * turns * s, grown = min( 1.0, 4.0 * s );
     vec3 n = normalize( hairRise.xyz ), f = normalize( hairWay.xyz );
     return hairRoot
-      + f * ( size * s * ( 1.0 - .3 * lift ) * ( 1.0 - .3 * curl ) + wide * ( sin( turn ) - sin( start ) ) * .5 * grown )
+      + f * ( size * s * ( 1.0 - .3 * lift ) * ( 1.0 - .3 * curl - .25 * tight ) + wide * ( sin( turn ) - sin( start ) ) * .5 * grown )
       + n * ( size * lift * s * ( 1.0 - .55 * s ) + wide * ( 1.0 - cos( turn - start ) ) * .5 * grown - .0002 * ( 1.0 - grown ) )
       + cross( n, f ) * ( size * hairWay.w * s * s * .55 + wide * ( cos( turn ) - cos( start ) ) * grown );
   }
