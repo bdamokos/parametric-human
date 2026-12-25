@@ -79,7 +79,8 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
       const human = assembleHuman(base, { hair: null, accessories: ['stud'] }, { plugins: [earShape(shape)] }), skin = human.lod[0].filter(mesh => mesh.material.name === 'Human_skin' || mesh.userData.flesh);
       const jewel = [...new Set(human.lod[0])].filter(mesh => mesh.parent === human.socket('ear_l'));
       assert.ok(jewel.length, JSON.stringify(shape));
-      const middle = new Box3().setFromObject(jewel[0]).getCenter(new Vector3()), hit = new Raycaster(middle.clone().add(new Vector3(.03, 0, 0)), new Vector3(-1, 0, 0)).intersectObjects(skin, false)[0];
+      // The stone, not the pin that goes through the lobe.
+      const middle = new Box3().setFromObject(jewel.at(-1)).getCenter(new Vector3()), hit = new Raycaster(middle.clone().add(new Vector3(.03, 0, 0)), new Vector3(-1, 0, 0)).intersectObjects(skin, false)[0];
       assert.ok(hit && Math.abs(hit.distance - .03) < .004, JSON.stringify(shape) + ' ' + hit?.distance);
       human.dispose();
     }
