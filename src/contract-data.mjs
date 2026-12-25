@@ -1135,6 +1135,33 @@ export default {
       "unpackPeople",
       "walkClip"
     ],
+    "./mouth/dentition": [
+      "dentition"
+    ],
+    "./mouth/braces": [
+      "BRACES_STAGES",
+      "braces"
+    ],
+    "./eyes/conditions": [
+      "eyeConditions",
+      "redden",
+      "readConditions",
+      "SQUINT"
+    ],
+    "./tears": [
+      "crying",
+      "readTears"
+    ],
+    "./ears": [
+      "earShape",
+      "readEars"
+    ],
+    "./hands/wear": [
+      "handDetails"
+    ],
+    "./hair/hairline": [
+      "babyHairs"
+    ],
     "./examples/tattoo": [
       "tattoo"
     ],
