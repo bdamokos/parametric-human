@@ -882,6 +882,7 @@
       "planLevel"
     ],
     "./solvers": [
+      "figureOpenings",
       "FLUIDS",
       "describeImpact",
       "describeJet",
@@ -896,6 +897,7 @@
       "meshSurface",
       "planeSurface",
       "createFluidMesh",
+      "figureOpenings",
       "figureSurface",
       "BLEEDS",
       "arterialPressure",
@@ -1325,6 +1327,7 @@
     ],
     "./solvers/fluid-mesh": [
       "createFluidMesh",
+      "figureOpenings",
       "figureSurface"
     ],
     "./solvers/bleeding": [

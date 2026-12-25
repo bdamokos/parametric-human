@@ -24,6 +24,7 @@ import * as aids from 'parametric-human/props/aids';
 import * as holds from 'parametric-human/props/holds';
 import * as luggage from 'parametric-human/props/luggage';
 import * as phones from 'parametric-human/props/phones';
+import * as reflexes from 'parametric-human/physiology/reflexes';
 import * as solvers from 'parametric-human/solvers';
 import bsl from 'parametric-human/signs/bsl';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -98,7 +99,7 @@ const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-h
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
-  'parametric-human/signs/bsl': { default: bsl } };
+  'parametric-human/physiology/reflexes': reflexes, 'parametric-human/signs/bsl': { default: bsl } };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
@@ -114,7 +115,7 @@ process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: tru
 for (const page of pages) {
   const blocks = examples(await read(page));
   // Ages, faces, fingers, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
-  const built = /README|ageing|drape|hands|signing|touch|anthropometry|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  const built = /README|ageing|drape|hands|signing|touch|anthropometry|children|manipulation|dining|driving|fluids|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
 }

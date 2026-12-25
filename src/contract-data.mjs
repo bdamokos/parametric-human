@@ -886,6 +886,7 @@ export default {
       "planLevel"
     ],
     "./solvers": [
+      "figureOpenings",
       "FLUIDS",
       "describeImpact",
       "describeJet",
@@ -900,6 +901,7 @@ export default {
       "meshSurface",
       "planeSurface",
       "createFluidMesh",
+      "figureOpenings",
       "figureSurface",
       "BLEEDS",
       "arterialPressure",
@@ -1329,6 +1331,7 @@ export default {
     ],
     "./solvers/fluid-mesh": [
       "createFluidMesh",
+      "figureOpenings",
       "figureSurface"
     ],
     "./solvers/bleeding": [

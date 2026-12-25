@@ -114,8 +114,9 @@ const human = assembleHuman(base, {
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
-| `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
-| `scrape` | 26 mm | Fresh graze |
+| `bruise` | 46 mm | Red, then blue and purple, then green and yellow, [by its age](fluids.md#bruises-grazes-and-cuts-over-days) |
+| `scrape` | 26 mm | Graze: fresh, crusted or healing |
+| `cut` | 24 mm | Shallow cut: fresh, crusted or healing |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |
 | `healed_self_harm_scars` | 50 mm | Old, pale, flat lines. For adult figures whose recipe names them. Nothing else ever adds them |
 
@@ -128,7 +129,7 @@ const human = assembleHuman(base, {
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
 | `months` | Age of a surgical, wide or burn scar. It begins red and raised and is pale and flat after about two years. 48 by default |
-| `days` | Age of a bruise, 3 by default |
+| `days` | Age of a bruise (3 by default), a scrape or a cut (0), up to 30 |
 | `seed` | Another shape of the same mark |
 
 ### Places
@@ -147,7 +148,7 @@ Conditions spread over the places where they are common. `acne` and `acne_scars`
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
-People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Those from a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars). Vitiligo, bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Those from a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars). Vitiligo, bruises, scrapes, cuts, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
 
 ## Quality
 

@@ -2,6 +2,7 @@
 // All of it is made of meshes of their own. The skin and its shader know
 // nothing of them, so they cost nothing until somebody asks for them.
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, Quaternion, Vector3 } from 'three';
+import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from './biofluids.mjs';
 import { meshSurface } from './fluid-surface.mjs';
@@ -26,6 +27,39 @@ export function figureSurface(source, { near, name = 'skin', cell } = {}) {
     return out;
   };
   return Object.assign(meshSurface({ positions: read(), index: index?.array ?? Uint32Array.from({ length: position.count }, (_, i) => i), name, near, cell }), { read });
+}
+
+/**
+ * Where liquid leaves a posed face, as `{ at, direction }` in the room: `mouth`, the
+ * corners `mouth_l` and `mouth_r`, `nostril_l` and `nostril_r`, and `eye_l` and `eye_r` at the
+ * lower lid. The directions of the mouth and nostrils are those of the breath.
+ */
+export function figureOpenings(figure) {
+  const mesh = figure.lod[0].find(m => m.material.name === 'Human_skin'), { uv, position } = mesh.geometry.attributes, near = [], p = new Vector3();
+  if (!uv) throw new Error('This body has no map of the face');
+  mesh.updateWorldMatrix(true, false);
+  for (let i = 0; i < position.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
+    const [s, y] = chartAt(uv.getX(i), uv.getY(i));
+    if (abs(s) < .16 && y > .28 && y < .72) near.push({ s, y, i });
+  }
+  if (!near.length) throw new Error('This body has no map of the face');
+  const point = ({ i }) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).toArray(), mean = list => [0, 1, 2].map(k => list.reduce((sum, q) => sum + q[k], 0) / list.length);
+  const at = (s, y, count = 4) => mean([...near].sort((a, b) => hypot(a.s - s, a.y - y) - hypot(b.s - s, b.y - y)).slice(0, count).map(point));
+  const minus = (a, b) => a.map((x, k) => x - b[k]), along = v => v.map(x => x / (hypot(...v) || 1));
+  // Up the face from chin to nose, across it, and straight ahead.
+  const up = along(minus(at(0, .43), at(0, .69))), across = along(minus(at(.12, .5), at(-.12, .5))), ahead = along([across[1] * up[2] - across[2] * up[1], across[2] * up[0] - across[0] * up[2], across[0] * up[1] - across[1] * up[0]]);
+  const way = (a, b) => along(ahead.map((x, k) => a * x + b * up[k]));
+  const nostril = side => {
+    // The part of the wing of the nose that lies lowest, behind the tip.
+    const list = near.filter(({ s, y }) => side * s > .008 && side * s < .05 && y > .43 && y < .5).map(point), low = q => q.reduce((sum, x, k) => sum + x * up[k], 0), wing = at(side * .028, .46);
+    return mean(list.filter(q => hypot(...minus(q, wing)) < .011).sort((a, b) => low(a) - low(b)).slice(0, 4));
+  };
+  return {
+    mouth: { at: at(0, .56, 6), direction: way(1, -.12) },
+    mouth_l: { at: at(.072, .565), direction: way(1, -.12) }, mouth_r: { at: at(-.072, .565), direction: way(1, -.12) },
+    nostril_l: { at: nostril(1), direction: way(.5, -.85) }, nostril_r: { at: nostril(-1), direction: way(.5, -.85) },
+    eye_l: { at: at(.1, .365), direction: way(.7, -.7) }, eye_r: { at: at(-.1, .365), direction: way(.7, -.7) },
+  };
 }
 
 // Clear liquid shows as light on its surface, so a highlight stays full where the body of the film is nearly gone.
