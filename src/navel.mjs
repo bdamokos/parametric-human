@@ -55,7 +55,7 @@ export function navelShape({ size, aspect, depth, button, hood, bar, height, tur
 
 const bump = (x, at, size) => exp(-.5 * ((x - at) / size) ** 2);
 // How much wider than tall, from 0 when round to 1 for a slit across.
-const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), mostCover = shape => min(11, lerp(lerp(.5, 1.1, smoothstep(shape.a / shape.b, .4, .9)), 1.8, slit(shape)) * shape.b);
+const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), shut = ({ a, b }) => smoothstep(a / b, 1.4, 2.4), mostCover = shape => min(11, lerp(lerp(.5, 1.1, smoothstep(shape.a / shape.b, .4, .9)), 1.8, slit(shape)) * shape.b);
 // How deep the furrow is that a wide opening lies in under its fold, in millimetres.
 // The fold over a wide opening always closes a good part of it.
 const foldOf = shape => (shape.hood < 0 ? -1 : 1) * max(abs(shape.hood), .85 * slit(shape));
@@ -255,9 +255,9 @@ function limits(ids, index, point, held) {
 // normal. Rooms and skies are brighter above, so it is darkest under the fold.
 const SKY = Array.from({ length: 24 }, (_, i) => [sqrt((i + .5) / 24), i * 2.399963]);
 export function opening(shape, x, y, h, n) {
-  const { a, b, bar } = shape, hood = foldOf(shape), shut = abs(hood) * mostCover(shape), tall = max(.8, b - .5 * shut), wide = a + 1.5 * bar, own = y - raiseOf(shape) * exp(-((x / a) ** 4)), plane = .4 - .85 * shape.dish - .9 * furrowOf(shape), mid = -.5 * hood * mostCover(shape);
+  const { a, b, bar } = shape, hood = foldOf(shape), tall = max(.8, b - .5 * abs(hood) * mostCover(shape)), wide = a + 1.5 * bar, own = y - raiseOf(shape) * exp(-((x / a) ** 4)), plane = .4 - .85 * shape.dish - .9 * furrowOf(shape), mid = -.5 * hood * mostCover(shape);
   // Under a round one the light falls on the lower wall and leaves the upper one dark.
-  const bright = lerp(1.6, .8, slit(shape));
+  const bright = lerp(1.6, .8, shut(shape));
   let sum = 0;
   for (const [r, f] of SKY) {
     const dx = r * wide * cos(f) - x, dy = mid + r * tall * sin(f) - own, dz = plane - h, d = dx * dx + dy * dy + dz * dz;
@@ -408,7 +408,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     // Dark skin is darker still round the navel.
     const pigment = 1 - .3 * (1 - min(1, 2.2 * skin[0])) * exp(-((rho / 5.5) ** 2));
     if (pigment < .99) for (const to of [color, shade.color]) to.setXYZ(i, to.getX(i) * pigment, to.getY(i) * pigment, to.getZ(i) * pigment);
-    const wide = slit(shape), scar = (1 + .5 * shape.button - wide) * (1 - smoothstep(rho, 3, 5.5)), deep = -h - .85 * shape.dish - .9 * furrowOf(shape);
+    const wide = shut(shape), scar = (1 + .5 * shape.button - wide) * (1 - smoothstep(rho, 3, 5.5)), deep = -h - .85 * shape.dish - .9 * furrowOf(shape);
     if (scar) for (const to of [color, shade.color]) to.setXYZ(i, to.getX(i), to.getY(i) * (1 - .1 * scar), to.getZ(i) * (1 - .11 * scar));
     shade.changed ||= scar > 0 || pigment < .99;
     if (deep < .1 && dim < .01) continue;
