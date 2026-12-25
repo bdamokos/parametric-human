@@ -1585,7 +1585,8 @@
   "ageing": {
     "age": [18, 95],
     "range": [-1, 1],
-    "traits": ["volume", "sag", "lines", "sun", "grey", "thinning", "stoop", "hands"]
+    "traits": ["volume", "sag", "lines", "sun", "grey", "thinning", "stoop", "hands"],
+    "hormones": ["estrogen", "testosterone"]
   },
   "face": {
     "range": [
