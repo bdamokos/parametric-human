@@ -59,7 +59,7 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
     // A built-up nail is thickest over the end of the bed.
     // Its arch closes a little towards the end.
     // A bitten edge is worn thin and dives into the swollen skin before it.
-    if (bitten) z -= .5 * bitten * smooth(1.1, -.1, rim(u) - y);
+    if (bitten) z -= .95 * bitten * smooth(1.6, 0, rim(u) - y);
     if (built) z += (1 - across * across) * .7 * smooth(base + grown, max(edge, base + grown + 8), y) * (1 - .6 * smooth(edge - 2, max(edge + 2, end), y)) - .7 * across * across * smooth(edge - 2, edge + 8, y);
     return [w * u + hidden * u, z];
   };

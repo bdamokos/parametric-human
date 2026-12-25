@@ -30,7 +30,7 @@ export function* swellTips(mesh, nails) {
     const past = y - form.rim(c), out = outside(x, y), high = 1 - smooth(1.2, 3.4, level - z);
     // The bed that lay under the plate fills up, and the pulp stands in a cushion before the edge.
     const front = (.75 * smooth(-.5, .25, past) + .85 * smooth(0, 1.7, past) * (1 - smooth(bed.tip - 3.2, bed.tip + .6, y))) * (1 - smooth(.85, 1.3, abs(u)));
-    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)), beside = .5 * smooth(-.5, .6, out) * flank;
+    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)) * (1 - smooth(-1.4, 2.4, past)), beside = .5 * smooth(-.5, .6, out) * flank;
     const rise = look.bitten * high * max(front, beside);
     if (rise < .005) continue;
     // The folds beside the plate lean over it.

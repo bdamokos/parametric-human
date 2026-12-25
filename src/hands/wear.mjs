@@ -120,7 +120,8 @@ function nodes(digit, joint, much, random) {
     // Two hard bumps beside the middle line with a dip between them, seldom of one
     // size or at one height.
     const thumb = digit === 'thumb' ? 1.2 : 1, tall = 4.3 * much ** .8 * thumb, one = random() < .5 ? 1 : -1;
-    for (const way of [1, -1]) list.push(knob(way * (.8 + .16 * random()), .2 + 1.8 * (random() - .5), tall * (way === one ? .85 + .25 * random() : .5 + .25 * random()), 3.1 * thumb, 3.8 * thumb));
+    list.push((turn, r, s) => -.7 * much * exp(-((turn * r / 2.4) ** 2) - ((s - .3) / 4) ** 2));
+    for (const way of [1, -1]) list.push(knob(way * (.98 + .14 * random()), .2 + 1.8 * (random() - .5), tall * (way === one ? .85 + .25 * random() : .6 + .22 * random()), 3.2 * thumb, 4.3 * thumb));
   }
   return (turn, r, s) => list.reduce((sum, bump) => sum + bump(turn, r, s), 0);
 }

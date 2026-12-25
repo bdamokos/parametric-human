@@ -48,7 +48,7 @@ function seenThrough(tone, skin) {
   const light = min(1, (.3 * skin.r + .6 * skin.g + .1 * skin.b) / .35), flesh = skin.clone().multiply(new Color(1.12, .82, .78)), own = Object.fromEntries(Object.entries(tone).map(([name, colour]) => [name, colour.slice()]));
   for (const name of ['bed', 'moon', 'band', 'cuticle']) mix(own[name], flesh.toArray(), .2 + .5 * (1 - light));
   mix(own.free, own.bed, .38);
-  own.shred = skin.clone().lerp(new Color(.8, .72, .64), .35 + .25 * light).toArray();
+  own.shred = skin.clone().lerp(new Color(.8, .72, .64), .16 + .34 * light).toArray();
   return own;
 }
 
@@ -109,10 +109,10 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
       mix(c, tone.band, .55 * exp(-(((y - line + .9) / .8) ** 2)));
       mix(c, tone.free, smooth(line - (look.broken ? .14 : .35), line + (look.broken ? .2 : .45), y));
       // The cuticle of a bitten nail is dry, white and frayed.
-      const fray = look.bitten && look.bitten * (.3 + .28 * sin(9 * u + p[0]) * sin(23 * u + p[1]) + .16 * sin(41 * u + p[2]));
+      const fray = look.bitten && look.bitten * (.16 + .26 * sin(4 * u + p[0]) * sin(11 * u + p[1]) + .07 * sin(27 * u + p[2]));
       const grown = y - root(u), film = .55 + .1 * sin(7 * u + d) + .06 * sin(17 * u + 3 * d) + fray;
       mix(c, tone.cuticle, .75 * (1 - smooth(film - .15, film + .1, grown)));
-      if (fray) mix(c, tone.shred, .55 * look.bitten * (1 - smooth(film - .1, film + .06, grown)));
+      if (fray) mix(c, tone.shred, .8 * look.bitten * (1 - smooth(film - .35, film + .12, grown)));
       // Millimetres from the cuticle straight across its curve, and from the sides.
       const slope = (root(u + .01) - root(u - .01)) / (.02 * half), cuticle = millimetre * grown / hypot(1, slope);
       const side = (X < 0 ? X - row.left : row.right - X) - millimetre * covered, room = side + 3 * beside;
@@ -153,11 +153,11 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
         // Where it broke the plate is dry and pale. On one side its upper layer has
         // come off and leaves a thinner, smoother one that catches the light.
         const short = millimetre * (form.rim(u) - y), bare = plain * look.broken * (1 - smooth(0, .3, short));
-        const reach = look.broken * 1.5 * smooth(.75, .1, abs(u - .45 * sin(p[2]))) * (1 + .12 * sin(3.1 * u + p[3])), peeled = plain * look.broken * smooth(.05, .5, reach) * (1 - smooth(reach - .22, reach + .04, short));
+        const reach = look.broken * 1.5 * smooth(.75, .1, abs(u - .45 * sin(p[2]))) * (1 + .12 * sin(3.1 * u + p[3])), peeled = plain * look.broken * smooth(.05, .5, reach) * (1 - smooth(reach - .7, reach + .1, short));
         mix(c, tone.free, .22 * bare);
         mix(c, tone.bed, .22 * peeled);
         rough += .16 * bare - .2 * peeled;
-        h -= .05 * peeled;
+        h -= .035 * peeled;
         for (const crack of form.cracks) {
           const down = form.rim(crack.u - .5 / half) - y, aside = millimetre * half * (u - crack.u) - .12 * crack.lean * down - .05 * sin(3 * y + p[0]), line = exp(-((aside / .075) ** 2)) * (1 - smooth(.7 * crack.long, crack.long, down));
           mix(c, tone.fold, .6 * line);
