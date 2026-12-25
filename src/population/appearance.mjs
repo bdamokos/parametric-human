@@ -151,8 +151,9 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-  // One stream for each kind of trait, so that a change to one leaves the others as they are.
-  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds, trunk] = [1, 2, 3, 4, 5].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
+  // One stream for each kind of trait, so that a change to one leaves the others as they are
+  // and no two go together. The manner of speaking has the fifth.
+  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds, trunk] = [1, 2, 3, 4, 6].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
   const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + nth * (Math.sqrt(5) - 1) / 2) % 1;
   const { tone, fair, coiled, folded, broad } = look ?? drawLook(lookOf('europe'), random(), random(), random(), kinds());
   const { hair: black, eyes: dark } = COLOURING[3], colours = { ...COLOURING[tone - 1], ...broad && tone < 4 && { hair: black, eyes: dark }, ...fair && FAIR };
