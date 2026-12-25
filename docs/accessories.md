@@ -183,6 +183,14 @@ const human = assembleHuman(base, {
 });
 ```
 
+### Medical wearables
+
+| ID | Piece | Socket | `color` |
+| --- | --- | --- | --- |
+| `glucose_sensor` | [Glucose sensor](medical.md#glucose-sensor), round or oblong, with an overpatch if you like | `shoulder_l`, `shoulder_r` | Overpatch |
+| `cast` | [Forearm cast](medical.md#cast) of fibreglass or plaster | `wrist_l`, `wrist_r` | Tape or plaster |
+| `arm_sling` | [Pouch sling](sling.md) with a strap over the other shoulder | `chest` | Pouch |
+
 ### Scarves, belt and pins
 
 | ID | Piece | Socket | `color` |

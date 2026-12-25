@@ -8,6 +8,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
+| `shiver`, `sampleShivering` | [Shivering](cold.md#shivering) on top of any pose |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
@@ -25,6 +26,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `prepareArmMotion(skeleton, targets, options)` | The same plan, made between frames |
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
 | `createTouch(human)` | [Touch, rest, press or stroke](touch.md) on named places of the face, body, clothes and the other hand |
+| `slingArm(figure, { side, height }, pose)` | The pose of [an arm in a sling](sling.md#the-pose) |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |
