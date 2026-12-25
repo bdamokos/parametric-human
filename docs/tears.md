@@ -10,7 +10,7 @@ import { planFacialExpression, sampleFacialExpression } from 'parametric-human/s
 const human = assembleHuman(base, { hair: { id: 'short' } }, { plugins: [crying()] });
 const { expressions } = sampleFacialExpression(planFacialExpression('holding_back_tears'), 2);
 // Brows up on the inside, tight lids and a tense chin, with the mouth pulled wide and down.
-const morphs = { ...expressions, expr_inner_brow_raise: 1, expr_lip_stretch: .4, expr_lower_lip_depress: .25 };
+const morphs = { ...expressions, expr_inner_brow_raise: 1, expr_chin_frown: 1, expr_lip_stretch: .55, expr_lower_lip_depress: .4 };
 
 human.setPose({ morphs, tears: { level: .3 } });          // wet, red eyes
 human.setPose({ morphs, tears: { level: 1, time: 2.4 } }); // tears run down both cheeks

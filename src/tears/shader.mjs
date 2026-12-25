@@ -74,7 +74,7 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
     vec4 drop = j == 0 ? vec4(run.x - 0.8 * run.z, run.z, tearDrop[k].w, 0.0) : tearDrop[k];
     if (drop.y < 0.0001) continue;
     // Longer behind than in front, as gravity pulls it.
-    float way = s - drop.x, tall = drop.y * (way > 0.0 ? 1.0 : drop.z), here = exp(-1.4 * way * way / (tall * tall)), more = max(0.0, 0.36 * drop.y) * here;
+    float way = s - drop.x, tall = drop.y * (way > 0.0 ? 1.35 : drop.z), here = exp(-1.4 * way * way / (tall * tall)), more = max(0.0, 0.36 * drop.y) * here;
     w += max(0.0, drop.y - thin) * here; high += more; climb -= 2.8 * way / (tall * tall) * more;
     thick = max(thick, here * smoothstep(0.0002, 0.0012, drop.y));
   }
@@ -141,6 +141,7 @@ const light = /* glsl */`
   material.clearcoat = tearWet;
   material.clearcoatRoughness = min(1.0, mix(0.13, 0.08, tearDeep) + 0.5 * geometryRoughness);
   material.clearcoatF0 = vec3(0.04); // water, n = 1.33, which mirrors on its inside as well.
+  material.clearcoatF90 = 0.35; // Low waves hide each other at a flat angle, so no edge turns white.
   // Little is mirrored between water and skin, which bend light alike.
   material.specularColor *= 1.0 - 0.3 * tearWet; material.specularColorBlended *= 1.0 - 0.3 * tearWet; material.specularF90 *= 1.0 - 0.3 * tearWet;
 #endif
@@ -152,7 +153,7 @@ const gleam = /* glsl */`
 {
   const vec3 grey = vec3(0.2126, 0.7152, 0.0722);
   float seen = dot(clearcoatRadiance, grey), mean = RECIPROCAL_PI * dot(iblIrradiance, grey);
-  clearcoatSpecularIndirect *= mix(0.08, 1.0, smoothstep(1.4, 3.4, seen / max(mean, 1e-5)));
+  clearcoatSpecularIndirect *= mix(0.24, 1.0, smoothstep(1.4, 3.4, seen / max(mean, 1e-5)));
 }
 #endif
 `;
