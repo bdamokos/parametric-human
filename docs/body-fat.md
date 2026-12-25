@@ -36,7 +36,7 @@ These traits run from 0 to 1. They suit bodies that lost a lot of weight and old
 | `bodyFat.belly_fold` | The lower belly hangs over a crease at the groin and runs out at the hips. Clothes span the crease |
 | `bodyFat.neck` | A slack line from the chin to the hollow of the neck, with two faint bands. [`face.chin_fat`](../CONTRACT.md) shapes the chin itself |
 
-Of 217 adolescents who came for weight-loss surgery, 90 % had such an apron at the belly ([Derderian et al. 2020](https://doi.org/10.1016/j.soard.2020.04.020)). The sizes in millimetres are estimates.
+The sizes are estimates.
 
 ## The buttocks
 
