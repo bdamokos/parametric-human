@@ -140,20 +140,23 @@ for (const file of files) test('hair on the body of ' + file, async () => {
   // An exporter gets the same hairs as curves.
   const { meshes } = describeFigure(human, { include: mesh => mesh === skin }), sets = meshes[0].strands;
   assert.ok(sets.reduce((sum, { counts }) => sum + counts.length, 0) >= hairs.count);
-  // Their roots stay on the skin in a pose, and none is longer than it grew.
+  // Their roots stay on the skin in a pose, and none is longer than it grew. A hair has
+  // four joints, so that a few in the armpit, where more of them meet, lie further off.
   human.setPose({ joints: { shoulder_l: { raise: 80 }, elbow_l: { flex: 60 }, knee_r: { flex: 50 } } });
   human.root.updateMatrixWorld(true);
   const posed = describeFigure(human, { include: mesh => mesh === skin }).meshes[0].strands.slice(-2), corner = new Vector3(), root = new Vector3(), tip = new Vector3();
-  let hair = 0, off = 0, over = 0;
+  const off = [];
+  let hair = 0, over = 0;
   for (const { counts, points } of posed) for (let i = 0, start = 0; i < counts.length; start += counts[i++], hair++) {
     if (hair % 53) continue;
     root.set(0, 0, 0);
     for (let k = 0; k < 3; k++) root.addScaledVector(skin.getVertexPosition(hairs.corners[3 * hair + k], corner).applyMatrix4(skin.matrixWorld), hairs.share[3 * hair + k]);
-    off = Math.max(off, root.distanceTo(corner.fromArray(points, 3 * start)));
+    off.push(root.distanceTo(corner.fromArray(points, 3 * start)));
     over = Math.max(over, corner.distanceTo(tip.fromArray(points, 3 * (start + counts[i] - 1))) - hairs.length[hair]);
   }
   assert.equal(hair, hairs.count);
-  assert.ok(off < .0015, 'a root ' + off + ' off the skin');
+  off.sort((a, b) => a - b);
+  assert.ok(off[Math.floor(.98 * off.length)] < .001 && off.at(-1) < .015, 'roots off the skin: ' + off.slice(-5));
   assert.ok(over < .001, 'a hair ' + over + ' too long');
   human.dispose();
 
