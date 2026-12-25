@@ -6,6 +6,8 @@ import { createBodyEnvelope, pressed, thickness } from '../shared/body-envelope.
 import { drapes } from '../shared/cloth.mjs';
 import { FINGERS, handModel, namedAngles } from '../shared/hand-model.mjs';
 import { handSkin, patch, patchPoint, poseSkin, restingHand } from '../shared/hand-contact.mjs';
+import { coversOf } from '../shared/pocket-aside.mjs';
+import { pocketsOf } from '../shared/pocket-cloth.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { foldArms } from './folded-arms.mjs';
@@ -259,7 +261,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   if (plan.pocket) {
     const { pockets } = createPocketHands(human), [pocket] = pockets(side);
     if (!pocket) throw new RangeError(`These clothes have no pocket for the ${side} hand`);
-    return { use, strain: 0, sides: [side], seconds: 1.3 * pace, leaves: 1.1 * pace, lead: 0, stir: 0, pockets: { [side]: { pocket, thumb: height < .7 ? 'out' : 'in' } }, clearance: { body: 0, arms: Infinity } };
+    // A thumb stays outside where nothing hangs over it. A coat closes round the whole hand.
+    const sewn = pocketsOf(human).find(p => p.name === pocket && !p.level), open = sewn.slot !== 'outerwear' && !coversOf(human, sewn).length;
+    return { use, strain: 0, sides: [side], seconds: 1.3 * pace, leaves: 1.1 * pace, lead: 0, stir: 0, pockets: { [side]: { pocket, thumb: open && height < .7 ? 'out' : 'in' } }, clearance: { body: 0, arms: Infinity } };
   }
   const { skeleton } = human, flip = side === 'left' ? mirror : x => x, other = side === 'left' ? 'right' : 'left', o = other[0], s = side[0];
   const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * (plan.folds ? .6 + .4 * pace : pace);

@@ -8,6 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createIdleLife, planStanding } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
+import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3()), turned = (human, name) => human.bones[name].getWorldQuaternion(new Quaternion());
@@ -207,6 +208,16 @@ else for (const [file, uses, recipe] of [
   }
   const starts = back.map(path => path.findIndex(p => p.distanceTo(path[0]) > .02));
   assert.ok(Math.abs(starts[0] - starts[1]) < 7, `one arm falls ${starts} pictures after the arms let go`);
+});
+
+// Left outside, the thumb came through the front of a coat and tore the hem of a shirt.
+if (bases) test('a thumb stays outside a pocket only where nothing hangs over it', async () => {
+  const base = await loadHuman(join(bases, 'female_base.glb'));
+  for (const [thumb, ...wardrobe] of [['in', 'peacoat', 'chinos'], ['in', 'oxford_shirt', 'jeans'], ['out', 'hoodie', 'jeans']]) {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe });
+    assert.equal(planHandUse(human, 'pocket', { side: 'left' }).pockets.left.thumb, thumb, wardrobe[0]);
+    human.dispose();
+  }
 });
 
 if (bases) test('people of any build fold their arms one way or another, elbows at their sides', async () => {
