@@ -434,7 +434,7 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
           const lane = x / 9 + .35 * noise(x / 20, y / 30, seed), k = floor(lane), here = hash(k, 0, seed), length = 16 + 26 * abs(hash(k, 1, seed)), from = 14 * hash(k, 2, seed);
           if (here > 1.35 * strength - .9) return;
           const end = smooth(1, .3, abs(y - from) / length) * smooth(58, 40, hypot(x, y)), wide = .4 + 1.7 * end * (.75 + .35 * noise(y / 6, k, seed + 3)), d = abs(lane - k - .5 - .13 * noise(y / 9, k, seed + 1) - .05 * noise(y / 3.5, k, seed + 4)) * 9 / wide, all = end * (.35 + .65 * strength);
-          if (fresh) put(out, all * smooth(1.6, .4, d), { blood: .85 * (1 - .5 * dusk), vein: .35 + .2 * dusk, melanin: .34 * dusk, gloss: .16, plain: .5, height: .14 });
+          if (fresh) put(out, all * smooth(1.6, .4, d), { blood: .8 * (1 - .5 * dusk), vein: .6 + .2 * dusk, melanin: .34 * dusk, gloss: .16, plain: .5, height: .14 });
           else put(out, all * smooth(1.2, .5, d), { melanin: -(.16 + .42 * melanin), blood: -.08, gloss: .45, plain: .8, height: -.14 + .06 * noise(x, y / 1.4, seed + 2) });
         }]);
       }
