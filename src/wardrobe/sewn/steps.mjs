@@ -274,7 +274,9 @@ export function* steps(figure, garment) {
 
 // The package's own elbow on a long sleeve. It averages the folds of the
 // hanging sleeve away for its tube, and flattens them where it folds the cloth.
-// A sleeve this wide has no need of a tip at the elbow.
+// This sleeve is wide: only its back lies on the elbow, and there is more cloth
+// for the folds in the crook.
+const wide = { thin: .78, point: .08, taut: .75, stiff: .006, swell: .45 };
 function* fold(figure, garment, sides) {
   const { mesh, rest, seam, cloth } = garment, v = new Vector3(), arms = sleeveData(figure, { long: true, weave: 'oxford' });
   const drapes = {}, data = arms.map(arm => {
@@ -285,7 +287,7 @@ function* fold(figure, garment, sides) {
   });
   for (const arm of data) {
     const profile = sleeveProfile(mesh, rest, arm);
-    if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), point: .06, taut: .3 });
+    if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), ...wide });
   }
   const fits = elbowFit({ mesh, data }, drapes, 0);
   // All bends at once, so that no pose has to wait for its folds.
