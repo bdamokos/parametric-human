@@ -1401,3 +1401,6 @@ export const catalog = [
     { at: 'chest', offset: [0, -.1, 0], az: 28, el: 4, height: .72, outfit: 'jacket', hair: cropped },
     { at: 'chest', offset: [0, -.16, -.2], az: 160, el: 10, height: .42, outfit: 'jacket', hair: cropped }),
 ];
+
+// The arm sling hangs from the same kind of strap.
+export { clear, columns, contour, cord, crestOf, frameAt, join, layer, lay, outline, plate, resample, ribbon, seat, surface, trace, track, wearer };
