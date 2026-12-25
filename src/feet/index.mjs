@@ -3,7 +3,7 @@
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
 import { shapeFeet } from './shape.mjs';
-import { installToenails, readToenails } from './toenails.mjs';
+import { installToenails, onToeEnds, readToenails, toenailSeats } from './toenails.mjs';
 
 export const FEET = 'feet';
 const { ranges, toes } = contract.feet;
@@ -48,4 +48,4 @@ export function* applyFeet(parts, meta, identity, value, own) {
   return yield* shapeFeet(parts, meta, identity, FEET, readFeet(value), own);
 }
 
-export { installToenails };
+export { installToenails, onToeEnds, toenailSeats };

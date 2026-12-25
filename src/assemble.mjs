@@ -8,7 +8,7 @@ import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
-import { FEET, applyFeet, checkFeet, installToenails } from './feet/index.mjs';
+import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, toenailSeats } from './feet/index.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
@@ -315,7 +315,10 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     yield;
     const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
-    if (r.toenails) installed.push(yield* installToenails(figure, r));
+    // Nobody sees toenails in a shoe.
+    const shod = [r.wardrobe ?? []].flat().some(part => library.wardrobe.get(part.id ?? part).slots.includes('feet'));
+    const toenails = r.toenails && !shod ? yield* installToenails(figure, r) : {};
+    if (toenails.mesh) installed.push(toenails);
     const hips = fatter && followHips(figure);
     if (hips) installed.push(hips);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
@@ -341,25 +344,26 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []];
+      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : [], ...toenails.seats ? [yield* nailEdges(base, toenailSeats(base))] : []];
       const also = attributes => {
         const each = asked.map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
       };
       const shape = function* () {
-        yield* seatNails(skin, nails.seats);
+        yield* seatNails(skin, toenails.seats ? [...nails.seats ?? [], ...toenails.seats] : nails.seats);
         yield;
         if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
-      const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
+      const hand = onHand(base), toe = toenails.seats && onToeEnds(base);
+      const divide = all => refineSkin(skin, meta.eyes, { all, hands: toe ? i => hand(i) || toe(i) : hand, also });
       if (reaches(detail, 'body', 'round')) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
         yield;
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();
-      } else if (nails.seats) {
+      } else if (nails.seats || toenails.seats) {
         // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.
         const fine = yield* divide(false);
