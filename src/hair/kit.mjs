@@ -750,6 +750,18 @@ function mirror(part) {
   for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
 }
 
+// Give the first two to four centimetres along the guide chains the colour `root`.
+function growOut({ bind, colors }, guides, dye, root) {
+  const ratio = [root.r / Math.max(dye.r, .002), root.g / Math.max(dye.g, .002), root.b / Math.max(dye.b, .002)];
+  const spans = guides.map(({ points, count }) => points.reduce((sum, p, i) => sum + (i && p.distanceTo(points[i - 1]) / count), 0));
+  for (let i = 0; i < colors.length; i++) {
+    const [guide, t] = [0, 1].map(j => bind[2 * Math.floor(i / 3) + j]);
+    if (!(guide >= 0)) continue;
+    const grown = 24 + 14 * (.618 * guide % 1);
+    colors[i] *= lerp(ratio[i % 3], 1, smoothstep(t * spans[guide], grown - 8, grown + 8));
+  }
+}
+
 // On its own, or it would hold on to every list the hair was built from.
 const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 
@@ -767,17 +779,18 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // style can consist of that alone: then `build` adds nothing. Both may be
 // generators, which lay a style out in short steps. The `weight` of one figure
 // goes on its `lengths`, since several can be in the making. `options` lists
-// what a recipe may set besides the names that every style takes.
+// what a recipe may set besides the names that every style takes. Where hair has
+// grown out under its dye, `grown` returns the colour of the first centimetres.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
-  follicles = () => hairlineCover(hairlineHeight), options = [],
+  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install: inLine(function* ({ figure, options, addMesh, own }) {
       const fit = yield* measureScalp(figure), meshes = [];
-      const color = options.color ?? tint, studio = figure.atLeast('hair', 'dense');
+      const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);
       const fibres = detailed && strands && (yield* made(strands(id, color, studio, own)));
@@ -843,6 +856,7 @@ export function defineStyle(id, build, {
           unbury(part);
           yield;
         }
+        if (regrown !== color) for (const part of parts) growOut(part, lengths.guides, new Color(color), new Color(regrown));
         if (aged) for (const part of parts) {
           yield* aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
           yield;
@@ -884,7 +898,7 @@ export function defineStyle(id, build, {
       if (options.wig || !detailed && meshes.length) return;
       const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
       const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
-      return yield* follicleLayer({ figure, own }, fit, { color: aged ? aged.root : color, cover: seen });
+      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen });
     }),
   };
 }

@@ -118,6 +118,8 @@ def soften(age):
         setattr(smile, name, share*getattr(smile, name))
     skin.LIPS = float(np.interp(age, (2, 13), LIP_RED))
     smile.START = .45
+    # The mouth of a child rests on the shape of the source, whose line has no wave.
+    lips.WAVE = 0
 
 
 def scaled(value, factor):

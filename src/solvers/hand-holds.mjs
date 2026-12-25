@@ -21,9 +21,9 @@ export function standHold({ skeleton }, type = 'pole', options = {}) {
   if (!RADIUS[type]) throw RangeError('Expected a pole, a rail or a strap');
   if (!sides.includes(hand)) throw RangeError('Expected hand left or right');
   const rig = rigFor(skeleton), arms = measureArms(skeleton, rig), k = sign(hand), tall = shoulderHeight(rig, arms), arm = arms.upper + arms.fore;
-  const y = height ?? { pole: tall - .1 * arm, rail: Math.min(1.95, tall + .62 * arm), strap: Math.min(1.9, tall + .62 * arm) }[type];
+  const y = height ?? { pole: tall - .1 * arm, rail: Math.min(1.95, tall + .62 * arm), strap: Math.min(1.9, tall + .96 * arm) }[type];
   const up = y - tall, flat = Math.sqrt(Math.max(.02, (.8 * (arm + arms.palm)) ** 2 - up * up)), side = Math.max(aside, arms.half * { pole: 1.6, rail: 1.05, strap: 1.1 }[type]);
-  return { type, hand, radius: RADIUS[type], axis: type === 'pole' ? [0, 1, 0] : [1, 0, 0], at: [k * side, y, Math.max(.12, Math.min(Math.sqrt(Math.max(0, flat ** 2 - (side - arms.half) ** 2)), { pole: .56, rail: .35, strap: .28 }[type] * arm / .52))], ...type === 'strap' && { length: .32 }, ...own };
+  return { type, hand, radius: RADIUS[type], axis: type === 'pole' ? [0, 1, 0] : [1, 0, 0], at: [k * side, y, Math.max(.12, Math.min(Math.sqrt(Math.max(0, flat ** 2 - (side - arms.half) ** 2)), { pole: .56, rail: .35, strap: .36 }[type] * arm / .52))], ...type === 'strap' && { length: .32 }, ...own };
 }
 
 // Where a hand is on its hold when the body goes far to one side. On a rail it
@@ -31,7 +31,7 @@ export function standHold({ skeleton }, type = 'pole', options = {}) {
 // head, at most `aside` of an arm past the shoulder, and no further off than the
 // arm reaches. `point` is where it would be.
 export const ASIDE = .12;
-const FAR = .89, EASE = .03;
+const FAR = .955, EASE = .03;
 const over = x => x > 0 ? x * x / (x + EASE) : 0;
 export function followArm({ type, hand, length }, point, axis, shoulder, arms, aside, top) {
   if (type === 'pole') return point;

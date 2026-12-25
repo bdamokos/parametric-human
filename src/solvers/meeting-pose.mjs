@@ -11,7 +11,7 @@ import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, s
 import { timeInto, trackAt, walkAt, whileThere } from './track.mjs';
 import { naturalSpeed } from './walker.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
-import { lookAround, peekAt, standing, waitAt } from './waiting.mjs';
+import { lookAround, peekAt, standing, waitAt, withoutPhone } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
@@ -101,7 +101,7 @@ function glance(track, people, t) {
 // From 0 on the way to 1 for somebody who stands and doesn't set off yet.
 function rested(track, walk, t) {
   const [from, until] = standing(track, track.walks.indexOf(walk), Infinity);
-  return ease((until - t) / .5) * (walk.start === -Infinity ? 1 : ease((t - from) / .5));
+  return ease(until - t) * (walk.start === -Infinity ? 1 : ease(t - from));
 }
 
 // Lean out to look past somebody. The feet stay, and the face stays level and
@@ -118,15 +118,46 @@ function leanOut(bones, { turn: angle, tilt }, yaw) {
   }
 }
 
-// Eyes on the counter past the line, on the phone or the watch, or on something
-// around for a moment.
-function wander({ head: { high } }, { x, z, yaw }, phone, wait, peek, look, rest, surfaceY) {
-  if (peek) return { gaze: { target: [peek.to.x, surfaceY + .85 * high, peek.to.z], weight: peek.weight, headWeight: peek.weight, headShare: .7 } };
-  if (!phone && !look) return {};
-  const weight = phone ? Math.max(wait.weight, look?.weight ?? 0) : look.weight, eyes = .94 * high, angle = look?.yaw ?? 0, point = new Vector3(-3 * Math.sin(angle), eyes + 3 * (look?.pitch ?? 0), 3 * Math.cos(angle));
-  if (phone) point.lerp(phone, look ? 1 - look.weight : 1);
-  const target = point.applyAxisAngle(up, yaw).add(new Vector3(x, surfaceY, z)).toArray();
-  return { gaze: { target, weight: rest * weight, headWeight: rest * weight, headShare: phone ? .65 : .6 } };
+// Eyes on the phone or the watch, on something around for a moment, or on the
+// counter past the line: each goes on top of the one before by its weight. They
+// blend as directions, because on a straight line from something far away to a
+// phone nearly all of the turn would come at the very end.
+function wander({ head: { high } }, { x, z, yaw }, held, wait, peek, look, rest, surfaceY) {
+  const eyes = .94 * high, layers = [], add = (point, head, eye = head) => {
+    const across = Math.hypot(point.x, point.z), rise = point.y - eyes;
+    layers.push({ yaw: Math.atan2(point.x, point.z), pitch: Math.atan2(rise, across), near: 1 / Math.hypot(across, rise), head, eye });
+  };
+  if (held) add(held, wait.weight);
+  // Nobody looks around from the watch.
+  const free = wait?.kind === 'watch' ? 1 - wait.weight : 1;
+  if (look) add(new Vector3(-3 * Math.sin(look.yaw), eyes + 3 * look.pitch, 3 * Math.cos(look.yaw)), free * look.weight, free * look.eyes);
+  if (peek) add(new Vector3(peek.to.x - x, .85 * high, peek.to.z - z).applyAxisAngle(up, -yaw), peek.weight);
+  if (!layers.length) return {};
+  const aim = part => {
+    const sum = { yaw: 0, pitch: 0, near: 0 };
+    let left = 1;
+    for (const layer of layers.toReversed()) {
+      for (const key in sum) sum[key] += left * layer[part] * layer[key];
+      left *= 1 - layer[part];
+    }
+    const weight = 1 - left, { yaw: a, pitch: b, near } = weight > 1e-6 ? { yaw: sum.yaw / weight, pitch: sum.pitch / weight, near: sum.near / weight } : layers[0], level = Math.cos(b) / near;
+    return { weight: rest * weight, target: new Vector3(level * Math.sin(a), eyes + Math.sin(b) / near, level * Math.cos(a)).applyAxisAngle(up, yaw).add(new Vector3(x, surfaceY, z)).toArray() };
+  };
+  const head = aim('head'), eye = aim('eye');
+  return { gaze: { target: eye.target, weight: eye.weight, headTarget: head.target, headWeight: head.weight, headShare: .65 } };
+}
+
+// Turn the face from where it is towards a point in the world, and then the eyes.
+// `ahead` is the way of the face in the frame of the head bone.
+const FACE = { yaw: 1.1, pitch: .6, neck: .4 };
+function lookTo(human, ahead, entry, target, weight, share) {
+  const { neck_01: neck, head, eye_l, eye_r } = human.bones, eyes = eye_l ? eye_l.getWorldPosition(new Vector3()).lerp(eye_r.getWorldPosition(new Vector3()), .5) : head.getWorldPosition(new Vector3());
+  const face = ahead.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())).normalize(), way = target.clone().sub(eyes).normalize(), off = Math.atan2(way.x, way.z) - Math.atan2(face.x, face.z), part = weight * share;
+  const yaw = MathUtils.clamp(Math.atan2(Math.sin(off), Math.cos(off)), -FACE.yaw, FACE.yaw) * part, pitch = MathUtils.clamp(Math.asin(way.y) - Math.asin(face.y), -FACE.pitch, FACE.pitch) * part;
+  for (const [bone, own] of [[neck, FACE.neck], [head, 1 - FACE.neck]]) turn(bone, -own * yaw);
+  const across = new Vector3(-Math.cos(Math.atan2(face.x, face.z) + yaw), 0, Math.sin(Math.atan2(face.x, face.z) + yaw));
+  for (const [bone, own] of [[neck, FACE.neck], [head, 1 - FACE.neck]]) turn(bone, -own * pitch, across);
+  human.updateOptics?.({ ...entry, gaze: { target, weight, headWeight: 0 } });
 }
 
 /**
@@ -139,8 +170,10 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   const idle = createIdleLife({ seed, legs: measureLegs(human.skeleton), seekable: true, restlessness: track.person.restlessness, ...habit !== undefined && { habit } });
   const { aid, bag, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
-  // Without a phone, hands that would hold one come together.
-  const waits = (track.waits ?? []).map(wait => (wait.kind === 'phone' && !phone ? { ...wait, kind: 'clasp' } : wait));
+  const waits = phone ? track.waits ?? [] : (track.waits ?? []).map(withoutPhone);
+  human.setPose({ surfaceY: 0 });
+  human.root.updateMatrixWorld(true);
+  const facing = new Vector3(0, 0, 1).applyQuaternion(human.bones.head.getWorldQuaternion(new Quaternion()).invert());
   const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = [0, ...track.walks.map(({ plan }) => plan.apart ?? 0)].map(apart => ({ apart, joints: knees(apart) })), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, waits, { phone, seed });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
@@ -154,16 +187,8 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     const early = walking && time < .5 * plan.duration, stood = stands[track.walks.indexOf(walk) + !early], place = early ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
-    let look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, wait?.kind === 'watch' ? null : lookAround(track, t), rested(track, walk, t), surfaceY) : {};
-    const lookAt = (other, eyes, weight) => {
-      // The bridge aims from where the figure stands before the walk is posed.
-      const { x, z, yaw } = trackAt(track, t), angle = -root.yaw - yaw, dx = other.x - x, dz = other.z - z;
-      const { cos, sin } = Math;
-      look = { gaze: { target: [root.x + dx * cos(angle) - dz * sin(angle), surfaceY + eyes, root.z + dx * sin(angle) + dz * cos(angle)], weight, headWeight: weight, headShare: .5 } };
-    };
+    const look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, lookAround(track, t), rested(track, walk, t), surfaceY) : {};
     const at = bag && bagAt(track, t), minding = at && (at.pushes ? ease(time / .35) * ease((.75 * plan.duration - time) / .4) : ease(3 * at.held) * ease(3 - 3 * at.off));
-    if (minding) lookAt(at, at.y + .8 * bag.record.size[1], minding);
-    if (seen) lookAt(seen.other, seen.eyes, seen.weight);
     const frame = idle.sample(t, { ...state, apart: stood.apart, pose: { surfaceY, ...pose, ...state.pose, root }, mixer, layers: { walk: { root, joints: stood.joints } } });
     // A look goes on top of idle life, so that it comes and goes by its weight.
     human.setPose({ ...look, ...frame.pose });
@@ -188,7 +213,11 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
         turn(human.bones.head, -.14 * seen.nod, new Vector3(Math.cos(yaw), 0, Math.sin(yaw)));
       }
     }
+    const taken = aid && holdOn(human, track, t);
     hands.pose(wait);
-    return { ...frame, walking, ...(aid || bag) && holdOn(human, track, t), ...aided && { aids: aided.aids, hands: aided.hands } };
+    // A look goes on top of the walk and of whatever the trunk does.
+    if (minding) lookTo(human, facing, frame.pose, new Vector3(at.x, surfaceY + at.y + .8 * bag.record.size[1], at.z), minding, .8);
+    else if (seen) lookTo(human, facing, frame.pose, new Vector3(seen.other.x, surfaceY + seen.eyes, seen.other.z), seen.weight, .8);
+    return { ...frame, walking, ...taken, ...bag && holdOn(human, track, t), ...aided && { aids: aided.aids, hands: aided.hands } };
   };
 }

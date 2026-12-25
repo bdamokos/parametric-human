@@ -23,13 +23,15 @@ const lerp = (a, b, t) => a + (b - a) * t;
 function face(s, y, light, melanin, red, young, eyeTone, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
-  // The border of the red, softened over ~0.7 mm and narrowing cleanly towards the corners.
-  const along = max(0, 1 - (d / .072) ** 2), lips = smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d);
-  // The base diffuse map already bakes fair-skin vermilion into the lip zone.
-  // Replace part of it linearly with the same mask so dark skin gets a darker upper lip
-  // and a distinct warm-pink lower lip without ever dipping into beige putty.
-  const span = max(0, 1 - (d / .078) ** 2), mouth = young ? lips : smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
-  const dark = smooth(.5, 1.7, melanin), lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
+  // The border of the red, which narrows to the corners faster than an ellipse.
+  // On the upper lip it has two peaks, with the bow between them. A child's is lower and flat.
+  const along = max(0, 1 - (d / .072) ** 2), lips = young ? smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d)
+    : (y < .582 ? smooth(.006, -.0045, .582 - .043 * along ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012) - y) : smooth(.008, -.006, y - .582 - .036 * along ** .6)) * smooth(.076, .066, d);
+  // On dark skin extend the mask over the baked vermilion so the upper lip stays darker
+  // and the lower lip stays warm rose without dipping into beige putty.
+  const span = max(0, 1 - (d / .078) ** 2), wideMouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
+  const dark = smooth(.5, 1.7, melanin), mouth = young ? lips : lerp(lips, max(lips, wideMouth), dark);
+  const lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
   const cheek = bell(d, .125, .055) * bell(y, .455, .06), medial = bell(d, .075, .03) * bell(y, .43, .05);

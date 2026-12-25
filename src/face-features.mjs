@@ -132,7 +132,8 @@ export function featureFields(value, marks, centre) {
       const lower = smoothstep(-h, 0, 4) * bell(h + 5.5, 4.5) * near;
       out[2] += lower * (.32 * bell(wide - 7.5, 4.5) - .55 * bell(x, 4.5));
       out[2] += .32 * smoothstep(h, 0, 3.5) * bell(h - 4, 3.8) * bell(x, 12) * near;
-      out[2] -= 1.2 * hump((wide - corner) / 5.5, h / 5.5, (z - parting[2] + 6) / 10);
+      const recess = 1.2 * max(0, 1 + .7 * min(0, v.mouth_projection)) * max(0, 1 + .5 * min(0, v.lips));
+      out[2] -= recess * hump((wide - corner) / 5.5, h / 5.5, (z - parting[2] + 6) / 10);
     }
 
     // From the wing of the nose past the corner of the mouth.
