@@ -122,12 +122,15 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
   }
   const motion = yield* steps(figure, garment), { position, normal } = geometry.attributes, posed = [position, normal].map(({ array }) => array.slice()), state = motionStates.get(figure);
   const hands = overPockets(figure, garment);
-  let settle;
+  let settle, laid = false;
   function comeDown() {
     (settle ??= comeToRest(figure, garment, waist(figure)))();
     position.needsUpdate = normal.needsUpdate = true;
   }
   state.swing = () => {
+    // The other hand may have pressed a sleeve in since the arms were laid.
+    if (laid) for (const [k, { array }] of [position, normal].entries()) posed[k].set(array);
+    laid = false;
     position.array.set(posed[0]);
     normal.array.set(posed[1]);
     comeDown();
@@ -153,7 +156,8 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
         hands.lay();
         posed[0].set(position.array);
         posed[1].set(normal.array);
-        if (!state.owner) comeDown();
+        laid = !!state.owner;
+        if (!laid) comeDown();
       },
       release: asSewn,
     },

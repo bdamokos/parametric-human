@@ -635,8 +635,9 @@ function* springs(crown, figure, fit, low, random, radius) {
 // A loc: matted hair wound into a cylinder, uneven along its length, with a
 // slow twist and a fuzz of loose loops. It gathers from the section of scalp
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
-// centimetre. A mat of fibres is wrapped round a dark core.
-function rope(hair, low, random, section, path, length, radius, key, middle) {
+// centimetre. A mat of fibres is wrapped round a dark core. `seams` collects
+// where the mat meets itself.
+function rope(hair, low, random, section, path, length, radius, key, middle, seams) {
   const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : hair.cards ? 18 : 20)));
   // It closes over its blunt end in a few short rows.
   // The scalp lets go of it over a few more.
@@ -688,6 +689,7 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
       colors.push(value * 1.01, value, value * .985);
       if (k && j) triangles.push(first + j - 1 - sides - 1, first + j - sides - 1, first + j - 1, first + j - sides - 1, first + j, first + j - 1);
     }
+    seams.push([first, first + sides]);
   });
   if (low) return;
   // Loose loops stand off it and roughen the outline.
@@ -771,7 +773,7 @@ function* sections(figure, fit) {
   return all;
 }
 function* locs(lengths, fit, low, random, body, figure) {
-  const { roots, reach } = yield* sections(figure, fit), scalp = scalpOf(figure, fit);
+  const { roots, reach } = yield* sections(figure, fit), scalp = scalpOf(figure, fit), seams = [];
   for (const [i, { turn, t, d }] of roots.entries()) {
     if (!(i % 4)) yield;
     const east = v(cos(turn), 0, -sin(turn)), north = d.clone().cross(east).normalize(), edges = new Map();
@@ -790,10 +792,19 @@ function* locs(lengths, fit, low, random, body, figure) {
       crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
       volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 10 : 8.5) + 6 * random(), root: scalp.at(d, low ? 11 : 4.5), sprout: !low,
     });
-    rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre);
+    rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre, seams);
   }
+  const { positions } = lengths.cards ?? {}, ends = seams.map(([i]) => v(0, 0, 0).fromArray(positions, 3 * i)), p = v(0, 0, 0), q = v(0, 0, 0);
   yield* clearScalp(lengths, figure, fit, low ? 2.6 : 1.8);
   lift(body, lengths, 6, body.chin + 40, 4);
+  // Both ends of the mat go as far as the one that had to give way more, or a
+  // slit would open.
+  seams.forEach(([a, b], k) => {
+    p.fromArray(positions, 3 * a);
+    q.fromArray(positions, 3 * b);
+    const to = p.distanceTo(ends[k]) > q.distanceTo(ends[k]) ? p : q;
+    for (const i of [a, b]) to.toArray(positions, 3 * i);
+  });
 }
 
 // Hair beside the face turns with the head as far as the chin. Behind the

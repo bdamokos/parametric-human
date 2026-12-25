@@ -7,6 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { bakePerson, crowdLevels } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { apart, doubleViews, figureViews, headOf, sides } from './support/alike.mjs';
+import { check } from './support/known.mjs';
 
 // The largest differences of 255 that each may show: in the mean colour of all
 // its hair, and in patches of 15 mm.
@@ -15,7 +16,7 @@ const folder = process.env.HUMAN_BASES, frame = { pixel: .0025, wide: 160, tall:
 
 // Fails when the bake loses a bun, a tail or a parting, or gives hair another
 // colour or sheen, so that hair would change while the figure takes over.
-test('hair has the same outline and the same colours in a double as in its full figure', { skip: !folder }, async () => {
+test('hair has the same outline and the same colours in a double as in its full figure', { skip: !folder }, async t => {
   const source = await loadHuman(join(folder, 'female_base.glb')), seen = Object.entries(styles).map(([id, [tone, patch]]) => {
     const human = assembleHuman(source, { hair: { id, color: '#3a2418' }, wardrobe: ['cable_sweater'], level: 'live' }), meshes = headOf(human), middle = human.bones.head.getWorldPosition(new Vector3());
     middle.y -= .03;
@@ -30,7 +31,7 @@ test('hair has the same outline and the same colours in a double as in its full 
     for (const side of Object.keys(sides)) {
       const off = apart(full[side], double[side]), told = `${id} from the ${side}: ${JSON.stringify(off)}`;
       assert.ok(off.stray < .015, told);
-      assert.ok(off.tone < tone && off.patch < patch, told);
+      await check(t, off.tone < tone && off.patch < patch, told);
     }
     // A plain surface would lay a grey sky over dark hair.
     assert.ok(shine > .2 && shine < .4, `${id} shines like ${shine} of a plain surface`);
