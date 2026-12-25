@@ -31,11 +31,20 @@ const LIPS = `#include <lights_fragment_maps>
     vec3 lips = mix(vec3(1.0), vec3(0.34, 0.17, 0.15), smoothstep(0.1, 0.7, abs(mirrored.y)));
     radiance *= lips;
   }`;
-function mirrorLips(material) {
+// The smooth normals of such small parts turn away from the eye at their outlines,
+// where a wet film would mirror nothing and draw a black line.
+const FACING = `#include <emissivemap_fragment>
+  {
+    vec3 eye = normalize(vViewPosition);
+    normal = normalize(normal + max(0.0, 0.25 - dot(normal, eye)) * eye);
+    clearcoatNormal = normalize(clearcoatNormal + max(0.0, 0.25 - dot(clearcoatNormal, eye)) * eye);
+  }`;
+function shadeParts(material, metal) {
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', LIPS);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', FACING);
+    if (metal) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_maps>', LIPS);
   };
-  material.customProgramCacheKey = () => 'braces mirror lips';
+  material.customProgramCacheKey = () => 'braces ' + metal;
 }
 
 /**
@@ -65,7 +74,7 @@ export const braces = options => {
       for (const [name, part] of Object.entries(parts)) {
         if (!part.index.length) continue;
         const material = own(new MeshPhysicalMaterial({ name: 'Braces_' + name, vertexColors: true, ...SURFACES[name] }));
-        if (name === 'metal') mirrorLips(material);
+        shadeParts(material, name === 'metal');
         material.userData.mouthPart = 'teeth';
         const mesh = new SkinnedMesh(own(part.geometry().scale(MM, MM, MM)), material);
         mesh.name = 'LOD0_braces_' + name;
