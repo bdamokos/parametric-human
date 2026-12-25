@@ -302,7 +302,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const loose = smooth(.4, 0, tuck);
   if (loose) for (let j = 0; j < COLUMNS; j++) {
     const upper = slot(0, j, SEAM) + 1, lower = slot(1, j, SEAM) + 1, ahead = profile[lower] - forward[1][j] - profile[upper] + forward[0][j];
-    const lap = max(level.lap[j], LAP * smooth(1, .35, beside(j)));
+    const lap = max(level.lap[j], LAP * smooth(1, .7, beside(j)));
     forward[1][j] += loose * max(0, ahead - lap) * smooth(3, .5, gapAt(level, j) + level.fit[j]);
   }
   forward[1] = even(forward[1]);
