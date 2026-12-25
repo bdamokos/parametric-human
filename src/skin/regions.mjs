@@ -33,7 +33,7 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
   const dark = smooth(.5, 1.7, melanin), mouth = young ? lips : lerp(lips, max(lips, wideMouth), dark);
   // The pigment of dark lips sits at their border and thins towards the wet edge. Beside
   // the middle the upper lip faces the floor, so it needs less to look the same.
-  const flank = young ? 0 : smooth(.024, .05, d) * smooth(.074, .06, d), brown = young ? .14 : .05 - .12 * smooth(.552, .576, y) - .2 * flank;
+  const flank = young ? 0 : smooth(.024, .05, d) * smooth(.074, .06, d), brown = young ? .14 : .05 - .12 * smooth(.552, .576, y) - .24 * flank;
   const lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
@@ -60,7 +60,7 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
       + .08 * melanin * (.5 - red) * mouth * (1 - dark)
       + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + .03 * rim),
     blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
-      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (1 - .5 * flank) * (.10 + .16 * red) + lower * (.26 + .32 * red) * (.75 + .25 * centre), dark)
+      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (.10 + .16 * red) + lower * (.26 + .32 * red) * (.75 + .25 * centre), dark)
       + .1 * ear + .03 * chin + (.05 * under + .1 * corner + .06 * lids) * eyeTone + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),
