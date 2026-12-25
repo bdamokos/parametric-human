@@ -101,7 +101,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
   for (let i = 0, tries = 0; i < count && tries < 9 * count; tries++) {
     // Two in five stand by themselves, so that the groups have no edge.
     const alone = next() < .4, [a, b] = alone ? [0, 0] : groups[floor(4 * next())], turn = 2 * PI * next(), far = alone ? 1.45 * sqrt(next()) : .4 * sqrt(-2 * Math.log(1 - .95 * next())), x = a + wide * far * cos(turn), y = b + tall * far * sin(turn);
-    const flat = next() < .2 + .2 * dark, size = flat ? .5 + (.6 + .45 * dark) * next() ** 1.4 : .5 + 1.25 * next() ** 2.1;
+    const flat = next() < .2 + .1 * dark, size = flat ? .5 + (.6 + .45 * dark) * next() ** 1.4 : .5 + 1.25 * next() ** 2.1;
     if (hypot(x / wide, y / tall) > 1.45 || list.some(p => hypot(x - p.x, y - p.y) < .85 * (size + p.size))) continue;
     const kind = next(), lean = 2 * PI * next();
     list.push({ x, y, size, flat, tall: .75 + .5 * next(), age: .55 + .45 * next(), white: !flat && size > .95 && kind < .2, loop: !flat && size > 1.05 && kind > .55, c: cos(lean), s: sin(lean), own: floor(1e6 * next()) });
@@ -125,7 +125,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
       add(out, strong * p.age * smooth(3.1, .6, d + .3 * noise(x / 1.7, y / 1.7, p.own + 1)), sore(.28, skin));
       if (dark > .4) add(out, strong * smooth(1.35, .4, q), { vein: .3 * dark });
       const dome = max(0, 1 - (d / 1.35) ** 2);
-      add(out, dome * dome * p.tall, { height: .42 * p.size ** .8 });
+      add(out, dome * dome * p.tall, { height: (.42 + .2 * dark) * p.size ** .8 });
       // The hair that is caught shows as a dark point.
       if (!p.white && !p.loop) add(out, smooth(.42, .1, d * p.size / .6), { melanin: .55 });
       add(out, smooth(1.1, .3, d), { gloss: .22 + .2 * dark });

@@ -198,7 +198,7 @@ export function curves(hairs, { from = 0, to = hairs.count, steps = 6 } = {}) {
       points[3 * k] = root[j] + flow[j] * at[0] + normal[j] * at[1] + sx * at[2];
       points[3 * k + 1] = root[j + 1] + flow[j + 1] * at[0] + normal[j + 1] * at[1] + sy * at[2];
       points[3 * k + 2] = root[j + 2] + flow[j + 2] * at[0] + normal[j + 2] * at[1] + sz * at[2];
-      radius[k] = .5 * width[i] * (1 - .88 * taper[i] * s * s);
+      radius[k] = .5 * width[i] * (1 - .88 * taper[i] * s ** 4);
     }
   }
   return { space: 'bind', points, counts: new Uint32Array(count).fill(steps + 1), radius };

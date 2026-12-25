@@ -102,19 +102,19 @@ function compile(shader) {
       float hairPixel = ( isPerspectiveMatrix( projectionMatrix ) ? - mvPosition.z : 1.0 ) / ( projectionMatrix[ 1 ][ 1 ] * hairView );
       // Hairs that stand for others that are left out are wider, and those of the finer kind go first.
       float hairKey = hairForm.w * 4.0, hairShare = hairKey < 1.0 ? min( 1.0, hairKept ) : clamp( ( hairKept - 1.0 ) / 3.0, .01, 1.0 );
-      float hairHalf = .5 * hairLook.y * ${WIDEST} * hairScale * ( 1.0 - .88 * hairForm.z * position.y * position.y );
+      float hairHalf = .5 * hairLook.y * ${WIDEST} * hairScale * ( 1.0 - .88 * hairForm.z * pow( position.y, 4.0 ) );
       float hairWide = max( hairHalf, 1.15 * hairPixel );
-      // At the outline many hairs fall on one pixel, and from further off they would draw a dark rim. One in five stays.
+      // At the outline many hairs fall on one pixel, and from further off they would draw a blurred rim. One in eight stays, and stands out.
       float hairAway = dot( normalize( transformedNormal ), hairEye ), hairRim = smoothstep( .35, .85, 1.0 - abs( hairAway ) ) * smoothstep( .0001, .0005, hairPixel );
-      float hairEdge = ( 1.0 - .94 * hairRim * smoothstep( .16, .24, hairForm.y ) ) * ( 1.0 - .9 * smoothstep( .0, .25, hairAway ) );
+      float hairEdge = ( 1.0 + hairRim * ( hairKey < 1.0 ? mix( .7, - .97, smoothstep( .12, .16, hairForm.y ) ) : - .9 ) ) * ( 1.0 - .9 * smoothstep( .0, .25, hairAway ) );
       // A hair that lies down darkens the skin beside it by its shadow, so that it shows more than its width.
       float hairCover = 1.0 - pow( 1.0 - min( 1.0, hairHalf / hairWide ), 1.1 + .3 * hairForm.z );
-      vHair = vec3( min( 1.0, hairEdge * hairCover * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .86 + .3 * position.y ), hairLook.w );
+      vHair = vec3( min( 1.0, hairEdge * hairCover * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .94 + .12 * position.y ), hairLook.w );
       if ( position.z > .5 ) {
         // Soft, fainter the wider it gets, and darkest where the hair leaves the skin. Fine and cut hair hardly has one.
         float hairSoft = 1.6 * hairHalf + ( .00006 + .3 * hairHigh ) * hairScale, hairRoots = max( 0.0, 1.0 - 5.0 * position.y );
         hairWide = max( hairSoft, 1.3 * hairPixel );
-        vHair = vec3( min( 1.0, .8 * hairHalf / hairSoft + .35 * hairRoots ) * hairSoft / hairWide * smoothstep( .15, .55, - hairAway ) * smoothstep( .0008, .0004, hairPixel ) * ( 1.0 - .8 * hairLook.w ) * smoothstep( .15, .4, hairLook.y ) * mix( .25, 1.0, hairForm.z ), - 1.0, 0.0 );
+        vHair = vec3( min( 1.0, .8 * hairHalf / hairSoft + .12 * hairRoots ) * hairSoft / hairWide * smoothstep( .15, .55, - hairAway ) * smoothstep( .0008, .0004, hairPixel ) * ( 1.0 - .8 * hairLook.w ) * smoothstep( .15, .4, hairLook.y ) * mix( .25, 1.0, hairForm.z ), - 1.0, 0.0 );
       }
       vAcross = position.x;
       mvPosition.xyz += hairSide * position.x * hairWide;
@@ -140,7 +140,7 @@ function compile(shader) {
       hairWidth = .42;`)
     .replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
-      reflectedLight.indirectSpecular *= .35;`)
+      reflectedLight.indirectSpecular *= .2;`)
     .replace('#include <opaque_fragment>', `
       if ( vHair.y < 0.0 ) outgoingLight = vec3( .06, .016, .008 );
       #include <opaque_fragment>`);

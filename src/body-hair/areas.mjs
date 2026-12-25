@@ -48,8 +48,8 @@ const FIELDS = {
   underarms: ({ pit: [along, , ahead] }) => smooth(1.15, .4, Math.hypot(along / .046, (ahead + .012) / .06)),
   legs({ limb: { kind, t, angle }, share }) {
     if (kind !== 'leg') return 0;
-    const c = cos(angle), inner = smooth(.1, .8, sin(angle)), calf = smooth(.95, 1.16, t) * smooth(2.02, 1.88, t), thigh = 1 - smooth(.95, 1.16, t);
-    const knee = 1 - .6 * bell(t - 1.0, .05) * smooth(.45, .9, c) - .55 * bell(t - 1.02, .05) * smooth(-.4, -.9, c);
+    const c = cos(angle), inner = smooth(.1, .8, sin(angle)), calf = smooth(.95, 1.16, t) * smooth(2.12, 1.8, t), thigh = 1 - smooth(.95, 1.16, t);
+    const knee = 1 - .42 * bell(t - 1.0, .065) * smooth(.3, .95, c) - .4 * bell(t - 1.02, .06) * smooth(-.4, -.9, c);
     // The thigh begins a hand below the hip, and on the inner side near the knee.
     const start = smooth(.24 + .36 * inner, .5 + .36 * inner, t);
     return (share.leg + share.foot) * knee * (calf * (.9 + .08 * c) + thigh * start * (.74 + .14 * c - .22 * inner + .12 * smooth(.55, .9, t)));

@@ -183,7 +183,7 @@ export function thinBeard({ style, eyes, female, curl = .2, grey = 0, lost = 0 }
     out.white = next() < grey ? 1 : 0;
     // Wisps stand in a fine short down.
     if (down && next() * out.density < young) return Object.assign(out, { length: 1.5 + 2.5 * next(), width: .02 + .025 * next() ** 2, lift: .3, curl: .1, tone: 1.3, taper: 1, stray: 1.1, flow: hair.flow });
-    if (!down && next() * out.density < young) return Object.assign(out, { length: .5 + 2.2 * next() ** 1.5, width: terminalWidth.face * (.35 + .6 * next()), lift: .5, curl: 0, tone: .85 + .4 * next(), taper: .3, stray: 1, flow: short.flow });
+    if (!down && next() * out.density < young) return Object.assign(out, { length: .6 + 3.6 * next() ** 1.8, width: terminalWidth.face * (.35 + .6 * next()), lift: .5, curl: 0, tone: .85 + .4 * next(), taper: .3, stray: 1, flow: short.flow });
     const { growth, sparse } = hair, strong = next() ** (sparse ? 2.4 : 1.2);
     out.length = hair.length * (sparse ? .22 + .3 * next() + .55 * strong : .35 + .5 * next() + .35 * strong) * (.4 + .6 * growth);
     out.width = terminalWidth.face * (sparse ? .3 + .75 * strong : .45 + .75 * strong) * (.55 + .45 * growth);
