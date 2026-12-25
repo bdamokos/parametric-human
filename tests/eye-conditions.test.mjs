@@ -36,6 +36,10 @@ for (const file of files) {
     const [upper, lower] = margins(plain, 'l'), [low, still] = margins(heavy, 'l');
     assert.ok(upper - low > 2.2 && upper - low < 3.8, 'down by ' + (upper - low));
     assert.ok(Math.abs(still - lower) < .15, 'the lower lid moved by ' + (still - lower));
+    // Clothes take a copy of the skin while the figure is made.
+    const dressed = assembleHuman(base, { level: 'preview', wardrobe: ['basic_top'] }, { plugins: [eyeConditions({ ptosis: { eye: 'l', amount: .6 } })] });
+    margins(dressed, 'l').forEach((height, i) => assert.ok(Math.abs(height - [low, still][i]) < .1, 'dressed ' + height));
+    dressed.dispose();
     margins(plain, 'r').forEach((height, i) => assert.ok(Math.abs(margins(heavy, 'r')[i] - height) < .15));
     heavy.setPose({ morphs: { blink: 1 } });
     for (const side of ['l', 'r']) {

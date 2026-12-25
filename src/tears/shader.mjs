@@ -130,7 +130,12 @@ const coat = /* glsl */`
 #ifdef USE_CLEARCOAT
   // A thin film still follows a little of the grain below it.
   clearcoatNormal = normalize(mix(mix(normal, clearcoatNormal, 0.65), clearcoatNormal, tearDeep));
-  if (tearWet > 0.0) clearcoatNormal = skinTurn(-vViewPosition, clearcoatNormal, tearRise, faceDirection);
+  if (tearWet > 0.0) {
+    clearcoatNormal = skinTurn(-vViewPosition, clearcoatNormal, tearRise, faceDirection);
+    // Seen from the side, the far slope of the water would turn away and mirror nothing but black.
+    vec3 tearView = normalize(vViewPosition);
+    clearcoatNormal = normalize(clearcoatNormal + max(0.0, 0.3 - dot(clearcoatNormal, tearView)) * tearView);
+  }
 #endif
 `;
 const light = /* glsl */`
