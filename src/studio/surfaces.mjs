@@ -1,11 +1,12 @@
 // What a studio adds to the materials of a figure: skin that tells the still how
 // much light it gets and lets the light behind it through, a grain that stays
 // smooth however close the camera is, eyes that mirror the softbox instead of
-// a lamp, and hair whose fine ends are drawn by chance, right in the mean.
+// a lamp, hair whose fine ends are drawn by chance, right in the mean, and films
+// that are as thin in a still as on the canvas.
 //
 // It works on the finished source of each shader, so a figure without a studio
 // has the same shaders as before.
-import { ShaderChunk } from 'three';
+import { NormalBlending, ShaderChunk } from 'three';
 
 // Where the shader of three.js or of this library has changed, say so.
 const swap = (source, from, to) => {
@@ -29,6 +30,25 @@ vec4 studioGrad( sampler2D map, vec2 at, vec2 dx, vec2 dy ) {
   vec4 even = low.y * ( low.x * textureLod( map, from, 0.0 ) + high.x * textureLod( map, vec2( to.x, from.y ), 0.0 ) )
     + high.y * ( low.x * textureLod( map, vec2( from.x, to.y ), 0.0 ) + high.x * textureLod( map, to, 0.0 ) );
   return mix( seen, even, much );
+}
+`;
+
+// Skin already reads as many textures as a graphics card must offer. The entry
+// map takes the place of two others: a fit of the table of reflectance, and the
+// room of `stage.mjs` as a formula, sharp and as rough or matt skin sees it.
+const room = /* glsl */`
+uniform vec3 studioTop, studioGround, studioWall, studioLamp, studioWay;
+vec2 studioDfg( vec2 at ) {
+  vec4 r = at.x * vec4( -1.0, -0.0275, -0.572, 0.022 ) + vec4( 1.0, 0.0425, 1.04, -0.04 );
+  float a = min( r.x * r.x, exp2( -9.28 * at.y ) ) * r.x + r.y;
+  return vec2( -1.04, 1.04 ) * a + r.zw;
+}
+vec3 studioRoom( vec3 d, float rough ) {
+  float y = d.y, c = dot( d, studioWay ), high = smoothstep( 0.0, 0.8, y ), low = smoothstep( -0.35, 0.05, y );
+  vec4 sharp = vec4( ( 1.0 - low ) * ( 1.0 - high ), low * ( 1.0 - high ), high, smoothstep( 0.55, 1.0, c ) );
+  vec4 matt = vec4( 0.402 + y * ( -0.485 + 0.070 * y ), 0.345 + y * ( 0.081 - 0.211 * y ), 0.253 + y * ( 0.404 + 0.141 * y ), 0.068 + c * ( 0.195 + 0.133 * c ) );
+  vec4 seen = mix( sharp, matt, smoothstep( 0.05, 0.95, rough ) );
+  return 0.75 * ( 0.55 * seen.x * studioGround + seen.y * studioWall + seen.z * studioTop ) + 1.5 * seen.w * studioLamp;
 }
 `;
 
@@ -59,7 +79,7 @@ void studioBehind( inout IncidentLight lamp, vec3 at, vec3 n, vec3 albedo, inout
     passed += step( entry, 0.99999 ) * smoothstep( -0.4, 0.4, thick ) * ( 0.8 * exp( - d * vec3( 0.20, 0.42, 0.68 ) ) + 0.2 * exp( - d * vec3( 0.075, 0.24, 0.42 ) ) );
     dir = mat2( -0.73737, 0.67549, -0.67549, -0.73737 ) * dir;
   }
-  light.directDiffuse += lamp.color * RECIPROCAL_PI * sqrt( albedo ) * passed / 8.0 * known * smoothstep( 0.0, 0.7, - facing ) * vec3( 0.62, 0.34, 0.22 );
+  light.directDiffuse += lamp.color * RECIPROCAL_PI * sqrt( albedo ) * passed / 8.0 * known * smoothstep( - 0.1, 0.5, - facing ) * vec3( 1.05, 0.46, 0.27 );
   lamp.color *= mix( 1.0, open / 8.0, known );
   #ifdef SKIN_FINE
     // What came through is measured now, not guessed from the place on the body.
@@ -72,11 +92,14 @@ export function studioSkin(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
   let text = shader.fragmentShader;
   text = text.replace(/textureGrad\(\s*(skinGrain|skinPits|skinSlopes|skinHeights|map)\s*,/g, 'studioGrad($1,');
-  text = swap(text, '#include <common>', '#include <common>\n' + grain);
+  text = swap(text, '#include <common>', '#include <common>\n' + grain + room);
   if (text.includes('#include <map_fragment>')) text = swap(text, '#include <map_fragment>', swap(ShaderChunk.map_fragment, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )'));
   text = swap(text, 'void main() {', through + 'void main() {');
   if (text.includes('#include <lights_fragment_begin>')) text = swap(text, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin);
-  text = swap(text, /(getDirectionalLightInfo[^]*?)(RE_Direct\()/, '$1studioBehind( directLight, geometryPosition, geometryNormal, diffuseColor.rgb, reflectedLight );\n\t\t$2');
+  for (const name of ['lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
+  text = swap(text, /texture2D\( dfgLUT, (vec2\( [^;]+ \)) \)\.rg;/g, (_, at) => `studioDfg( ${at} );`);
+  text = swap(text, /textureLod\( envMap, envMapRotation \* (\w+), (ENVMAP_MAX_LOD|roughnessToMip\( roughness \)) \)/g, (_, way, mip) => `vec4( studioRoom( ${way}, ${mip === 'ENVMAP_MAX_LOD' ? '1.0' : 'roughness'} ), 1.0 )`);
+  text = swap(text, /(getDirectionalLightInfo[^]*?)(RE_Direct\()/, (_, info, call) => info + 'studioBehind( directLight, geometryPosition, geometryNormal, diffuseColor.rgb, reflectedLight );\n\t\t' + call);
   text = swap(text, '#include <opaque_fragment>', `#include <opaque_fragment>
   if ( studioStill > 0.0 ) {
     const vec3 eye = vec3( 0.2126, 0.7152, 0.0722 );
@@ -103,8 +126,8 @@ float studioPane( vec3 r, mat3 at, vec2 size, vec2 panes, float soft ) {
 }
 float studioCatch( vec3 lamp, vec3 view, vec3 n ) {
   vec3 r = reflect( - view, n );
-  if ( dot( lamp, studioKey ) > 0.999999 ) return studioPane( r, studioBox, studioBoxSize.xy, studioBoxSize.zw, 0.10 ) * 3.6 / ( studioBoxSize.x * studioBoxSize.y * 4.0 );
-  if ( dot( lamp, studioRim ) > 0.999999 ) return studioPane( r, studioStrip, studioStripSize, vec2( 1.0 ), 0.12 ) * 1.4 / ( studioStripSize.x * studioStripSize.y * 4.0 );
+  if ( dot( lamp, studioKey ) > 0.999999 ) return studioPane( r, studioBox, studioBoxSize.xy, studioBoxSize.zw, 0.10 ) * 6.5 / ( studioBoxSize.x * studioBoxSize.y * 4.0 );
+  if ( dot( lamp, studioRim ) > 0.999999 ) return studioPane( r, studioStrip, studioStripSize, vec2( 1.0 ), 0.12 ) * 1.6 / ( studioStripSize.x * studioStripSize.y * 4.0 );
   return lampDisc( lamp, view, n ) * 0.12;
 }
 `;
@@ -128,10 +151,24 @@ export function studioStrands(shader, uniforms) {
   }`);
 }
 
+// The canvas blends glass, lashes and the ends of hair as displayed, where the
+// mean blends light. There the same share of a pale film would be a thick veil,
+// and that of a dark lash almost nothing. This is the share that looks the same
+// over something of the usual brightness behind such a film.
+export function studioSheer(shader, uniforms) {
+  Object.assign(shader.uniforms, uniforms);
+  shader.fragmentShader = swap(swap(shader.fragmentShader, 'void main() {', 'uniform float studioStill;\nvoid main() {'), '#include <opaque_fragment>', `#include <opaque_fragment>
+  if ( studioStill > 0.0 ) {
+    float own = pow( clamp( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0, 1.0 ), 0.4545 ), under = 0.65 - 0.4 * smoothstep( 0.3, 0.6, own ), apart = pow( own, 2.2 ) - pow( under, 2.2 );
+    if ( abs( apart ) > 0.01 ) gl_FragColor.a = clamp( ( pow( mix( under, own, gl_FragColor.a ), 2.2 ) - pow( under, 2.2 ) ) / apart, 0.0, 1.0 );
+  }`);
+}
+
 const kinds = [
   ['skin', studioSkin, ({ userData, name }) => name === 'Human_skin' && userData.skin],
   ['eye', studioEye, ({ userData }) => userData.eye && userData.pupil],
   ['strands', studioStrands, ({ alphaToCoverage, alphaTest }) => alphaToCoverage && alphaTest > 0],
+  ['sheer', studioSheer, ({ isMeshStandardMaterial, transparent, blending, premultipliedAlpha, transmission }) => isMeshStandardMaterial && transparent && blending === NormalBlending && !premultipliedAlpha && !transmission],
 ];
 
 /** Add the studio to the materials of a figure. Returns the function that takes it out. */

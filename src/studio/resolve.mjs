@@ -71,7 +71,7 @@ export function resolveMaterial() {
           all += w;
           sum += w * ( other.a - ${SKIN}.0 - light );
         }
-        return mix( 0.5, 0.74, fair ) * ( 1.0 - smoothstep( 1.4, 3.4, mm ) ) * sum / all;
+        return mix( 0.36, 0.52, fair ) * ( 1.0 - smoothstep( 1.4, 3.4, mm ) ) * sum / all;
       }
 
       void main() {

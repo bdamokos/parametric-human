@@ -127,12 +127,15 @@ export function footprints(things, middle, level, data = new Uint8Array(SIZE * S
   return data;
 }
 
+export const lampWay = (side, at = new Vector3()) => at.set(Math.sin(side), .35, Math.cos(side)).normalize();
+
 // What shiny things mirror and what fills the shadows: the pale side of the room
-// where the lamp is, the sky colour above and the floor below.
+// where the lamp is, the sky colour above and the floor below. `studioRoom` in
+// `surfaces.mjs` is the same room for skin.
 function room(renderer, { sky, wall, key }, side) {
   const scene = new Scene(), colour = c => ({ value: new Color(c) });
   const ball = new Mesh(new SphereGeometry(5, 32, 24), new ShaderMaterial({
-    side: BackSide, uniforms: { top: colour(sky.top), ground: colour(sky.ground), wall: colour(wall[1]), lamp: colour(key.color), way: { value: new Vector3(Math.sin(side), .35, Math.cos(side)).normalize() } },
+    side: BackSide, uniforms: { top: colour(sky.top), ground: colour(sky.ground), wall: colour(wall[1]), lamp: colour(key.color), way: { value: lampWay(side) } },
     vertexShader: 'varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }',
     fragmentShader: `varying vec3 vAt; uniform vec3 top, ground, wall, lamp, way;
       void main() {

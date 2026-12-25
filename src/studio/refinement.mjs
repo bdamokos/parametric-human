@@ -7,7 +7,7 @@
 // Nothing of this exists or runs while the scene moves. Between two samples
 // everything in the scene is as the page left it.
 import {
-  AddEquation, Color, CustomBlending, DepthTexture, HalfFloatType, Mesh, NearestFilter, NormalBlending, OneFactor, OneMinusSrcAlphaFactor,
+  AddEquation, AdditiveBlending, Color, CustomBlending, DepthTexture, HalfFloatType, Mesh, NearestFilter, NormalBlending, OneFactor, OneMinusSrcAlphaFactor,
   OrthographicCamera, PlaneGeometry, Scene, ShaderMaterial, SrcAlphaFactor, UnsignedIntType, Vector2, Vector3, WebGLRenderTarget, ZeroFactor,
 } from 'three';
 import { averageMaterial, passVertex, resolveMaterial } from './resolve.mjs';
@@ -17,7 +17,7 @@ const PROBE = 32;
 
 // Values that differ while a sample is drawn: [object, key, value]. Putting them
 // in keeps what was there, so putting them in once more takes them out.
-export const exchange = list => { for (const entry of list) [entry[0][entry[1]], entry[2]] = [entry[2], entry[0][entry[1]]]; };
+const exchange = list => { for (const entry of list) [entry[0][entry[1]], entry[2]] = [entry[2], entry[0][entry[1]]]; };
 
 const showMaterial = () => new ShaderMaterial({
   name: 'Studio_show', depthTest: false, depthWrite: false, toneMapped: true, vertexShader: passVertex,
@@ -288,7 +288,7 @@ export class PausedRefinement {
 
 // Alpha tells skin from the rest, so what is blended over it leaves it alone.
 function keepAlpha(material) {
-  if (material.blending === NormalBlending) return [[material, 'blending', CustomBlending], [material, 'blendEquation', AddEquation],
-    [material, 'blendSrc', material.premultipliedAlpha ? OneFactor : SrcAlphaFactor], [material, 'blendDst', OneMinusSrcAlphaFactor], [material, 'blendSrcAlpha', ZeroFactor], [material, 'blendDstAlpha', OneFactor]];
+  if (material.blending === NormalBlending || material.blending === AdditiveBlending) return [[material, 'blending', CustomBlending], [material, 'blendEquation', AddEquation],
+    [material, 'blendSrc', material.premultipliedAlpha ? OneFactor : SrcAlphaFactor], [material, 'blendDst', material.blending === AdditiveBlending ? OneFactor : OneMinusSrcAlphaFactor], [material, 'blendSrcAlpha', ZeroFactor], [material, 'blendDstAlpha', OneFactor]];
   return material.blending === CustomBlending ? [[material, 'blendSrcAlpha', ZeroFactor], [material, 'blendDstAlpha', OneFactor]] : [];
 }

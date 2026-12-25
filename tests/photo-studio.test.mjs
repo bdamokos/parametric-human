@@ -149,6 +149,9 @@ if (folder) test('the studio goes into the shaders of a figure and out again', a
     const made = { ...ShaderLib.physical, uniforms: {} };
     m.onBeforeCompile(made, {});
     assert.deepEqual(comparedInBranches(made.fragmentShader), [], m.name);
+    if (m.userData.skin) assert.match(made.fragmentShader, /getDirectionalLightInfo\( directionalLight, directLight \);[^]+\n\s*studioBehind\( directLight[^]+?RE_Direct\(/);
+    // Its textures are as many as a graphics card must offer already, so the studio reads its room from a formula.
+    if (m.userData.skin) assert.doesNotMatch(made.fragmentShader, /texture\w*\(\s*(envMap|dfgLUT)/);
   });
   undress();
   materials.forEach((m, i) => {

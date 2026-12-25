@@ -1,13 +1,13 @@
 // A photographic studio around one or more figures: five setups of light that
 // follow the camera, a seamless backdrop, and stills that refine themselves while
 // nothing moves.
-import { Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three';
+import { Color, Matrix3, Matrix4, Vector2, Vector3, Vector4 } from 'three';
 import { createStudioLights } from '../studio.mjs';
 import { dress } from './surfaces.mjs';
 import { entryMap, ENTRY_BYTES } from './entry.mjs';
-import { exchange, PausedRefinement } from './refinement.mjs';
+import { PausedRefinement } from './refinement.mjs';
 import { closeShadow } from './shadows.mjs';
-import { buildStage, FLOOR, hangBlind } from './stage.mjs';
+import { buildStage, FLOOR, hangBlind, lampWay } from './stage.mjs';
 import { studioPresets } from './presets.mjs';
 import { MiB } from './sampling.mjs';
 
@@ -33,6 +33,7 @@ export function createPhotoStudio({ renderer, scene, camera, humans = [], preset
     studioEntry: { value: null }, studioEntryView: { value: new Matrix4() }, studioEntrySize: { value: new Vector3(0, 1, 0) },
     studioKey: { value: new Vector3() }, studioRim: { value: new Vector3() }, studioBox: { value: new Matrix3() }, studioStrip: { value: new Matrix3() },
     studioBoxSize: { value: new Vector4(1, 1, 1, 1) }, studioStripSize: { value: new Vector2(.10, .42) },
+    studioTop: { value: new Color() }, studioGround: { value: new Color() }, studioWall: { value: new Color() }, studioLamp: { value: new Color() }, studioWay: { value: new Vector3() },
   };
   const view = new Matrix4(), cast = new Map(), middle = new Vector3(0, floor, 0), seen = new Matrix4(), lamps = [{ light: key, size: 0 }, { light: rim, size: 0 }];
   let setup, name, heading = 0, entry = null, disposed = false;
@@ -79,6 +80,7 @@ export function createPhotoStudio({ renderer, scene, camera, humans = [], preset
     rig.updateMatrixWorld(true);
     stage.floor.position.copy(middle);
     scene.environmentRotation.y = heading;
+    lampWay(setup.key.angle * rad + heading, uniforms.studioWay.value);
     const own = stage.uniforms;
     own.stageMiddle.value.copy(middle);
     own.stageBack.value.set(-Math.sin(heading), 0, -Math.cos(heading));
@@ -120,16 +122,9 @@ export function createPhotoStudio({ renderer, scene, camera, humans = [], preset
       entry?.draw(renderer, rim, this.at, this.span);
       direct(uniforms.studioKey, key);
       direct(uniforms.studioRim, rim);
-      this.swaps ??= [[uniforms.studioStill, 'value', 1]];
-      // The soft second layer of the hair is in its chance already.
-      this.now = [...this.swaps];
-      for (const { root } of cast.keys()) root.traverse(object => { if (object.userData.again && object.visible) this.now.push([object, 'visible', false]); });
-      exchange(this.now);
+      uniforms.studioStill.value = 1;
     },
-    sampled() {
-      if (this.now) exchange(this.now);
-      this.now = null;
-    },
+    sampled() { uniforms.studioStill.value = 0; },
     settle() {
       entry?.dispose();
       entry = null;
@@ -179,6 +174,10 @@ export function createPhotoStudio({ renderer, scene, camera, humans = [], preset
       lamps[0].size = setup.key.size;
       lamps[1].size = setup.rim.size;
       uniforms.studioBoxSize.value.set(...setup.box, ...setup.panes);
+      uniforms.studioTop.value.set(setup.sky.top);
+      uniforms.studioGround.value.set(setup.sky.ground);
+      uniforms.studioWall.value.set(setup.wall[1]);
+      uniforms.studioLamp.value.set(setup.key.color);
       scene.environment = stage.paint(setup);
       scene.environmentIntensity = setup.sky.power;
       aim();

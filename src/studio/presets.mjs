@@ -7,11 +7,11 @@ const setup = list => Object.freeze(list);
 export const studioPresets = Object.freeze({
   // A large softbox beside the camera, a white card opposite, a cool strip behind.
   studio: setup({
-    key: { color: 0xfff1e2, power: 2.9, angle: -44, lift: 36, size: .62 },
+    key: { color: 0xfff1e2, power: 2.9, angle: -42, lift: 31, size: .62 },
     fill: { color: 0xf0ede8, power: .62, angle: 40, lift: 8 },
     rim: { color: 0xdbe9ff, power: 2.6, angle: 146, lift: 34, size: .4 },
     sky: { top: 0xf4f3f1, ground: 0x6b5d54, power: .42 },
-    wall: [0x2b3036, 0x7d868c, 0x3a2f2a], floor: 0x767b80, box: [.30, .38], panes: [1, 1],
+    wall: [0x2b3036, 0x7d868c, 0x3a2f2a], floor: 0x767b80, box: [.34, .42], panes: [1, 1],
   }),
   // A tall north window on one side of a pale room.
   window: setup({
@@ -23,16 +23,16 @@ export const studioPresets = Object.freeze({
   }),
   // Low sun through a slatted blind.
   blinds: setup({
-    key: { color: 0xffdfb8, power: 4.0, angle: -38, lift: 24, size: .05 },
+    key: { color: 0xffe6c8, power: 3.9, angle: -38, lift: 24, size: .014 },
     fill: { color: 0xdfe8f6, power: .72, angle: 48, lift: 12 },
     rim: { color: 0xcfe0ff, power: 1.3, angle: 150, lift: 30, size: .5 },
     sky: { top: 0xe9eefa, ground: 0x7a6553, power: .60 },
     wall: [0x5a5149, 0xa28f78, 0x2c241c], floor: 0x8a7d6e, box: [.26, .34], panes: [1, 9],
-    slats: { pitch: .098, open: .62, tilt: 7 },
+    slats: { pitch: .064, open: .60, tilt: 6 },
   }),
   // The sun goes down behind the person, the sky fills from the front.
   sunset: setup({
-    key: { color: 0xffd9b4, power: 1.9, angle: -58, lift: 14, size: .55 },
+    key: { color: 0xffdcbb, power: 2.7, angle: -54, lift: 16, size: .55 },
     fill: { color: 0xc6d6f4, power: .66, angle: 34, lift: 22 },
     rim: { color: 0xff9a4e, power: 5.6, angle: 142, lift: 15, size: .14 },
     sky: { top: 0xb7c8ea, ground: 0x7d5a48, power: .46 },
@@ -40,10 +40,10 @@ export const studioPresets = Object.freeze({
   }),
   // Blue evening outside and one warm lamp in the room.
   dusk: setup({
-    key: { color: 0xffcf9d, power: 2.2, angle: 48, lift: 26, size: .5 },
-    fill: { color: 0x9fbcf2, power: .82, angle: -52, lift: 14 },
+    key: { color: 0xffcf9d, power: 3.1, angle: 48, lift: 26, size: .5 },
+    fill: { color: 0x9fbcf2, power: .95, angle: -52, lift: 14 },
     rim: { color: 0x7fa8ff, power: 2.7, angle: -148, lift: 28, size: .55 },
     sky: { top: 0x9db7ea, ground: 0x4a4350, power: .44 },
-    wall: [0x10182b, 0x33507e, 0x3c2620], floor: 0x3e465a, box: [.22, .28], panes: [1, 1],
+    wall: [0x171d2b, 0x435a7c, 0x43302a], floor: 0x4a5162, box: [.26, .32], panes: [1, 1],
   }),
 });

@@ -14,7 +14,7 @@ export function entryMap(scene, uniforms) {
   const drawn = [];
   scene.traverseVisible(mesh => {
     const { material } = mesh;
-    if (!mesh.isMesh || !mesh.castShadow || Array.isArray(material) || !mesh.layers.isEnabled(0) || !(mesh.constructor === Mesh || mesh.constructor === SkinnedMesh)) return;
+    if (!mesh.isMesh || !mesh.castShadow || Array.isArray(material) || material.transparent || !mesh.layers.isEnabled(0) || !(mesh.constructor === Mesh || mesh.constructor === SkinnedMesh)) return;
     const { map, alphaMap, alphaTest, alphaToCoverage, side } = material, shade = new MeshDepthMaterial({ map, alphaMap, alphaTest: alphaToCoverage ? .5 : alphaTest, side, colorWrite: false });
     shades.set(mesh, readMorphs(shade, mesh));
     drawn.push(mesh);
@@ -31,10 +31,12 @@ export function entryMap(scene, uniforms) {
       uniforms.studioEntry.value = target.depthTexture;
       uniforms.studioEntryView.value = project.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       uniforms.studioEntrySize.value.set(1 / ENTRY, 1000 * span / ENTRY, 1000 * DEEP);
-      const before = renderer.getRenderTarget(), { background, fog, overrideMaterial } = scene, own = drawn.map(mesh => mesh.material);
+      const before = renderer.getRenderTarget(), { background, fog, overrideMaterial } = scene, own = drawn.map(({ material, onBeforeRender }) => ({ material, onBeforeRender }));
       Object.assign(scene, { background: null, fog: null, overrideMaterial: null });
       drawn.forEach(mesh => {
         mesh.material = shades.get(mesh);
+        // What a mesh prepares before it is drawn is for its own material. Only a body needs it here too.
+        if (!mesh.customDepthMaterial) mesh.onBeforeRender = () => {};
         mesh.layers.enable(LAYER);
       });
       try {
@@ -43,7 +45,7 @@ export function entryMap(scene, uniforms) {
         renderer.render(scene, camera);
       } finally {
         drawn.forEach((mesh, i) => {
-          mesh.material = own[i];
+          Object.assign(mesh, own[i]);
           mesh.layers.disable(LAYER);
         });
         Object.assign(scene, { background, fog, overrideMaterial });
