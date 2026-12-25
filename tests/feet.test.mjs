@@ -37,7 +37,7 @@ async function modelled(sex, side = 1) {
   return plainLegs[sex + side] ??= (async () => {
     const leg = await legOf(sex, null, { side }), foot = readFoot(leg.skin), sides = toeSides(leg.skin, foot), { webs } = foot;
     const toes = foot.toes.map((_, k) => leg.skin.places.flatMap((p, i) => p[2] > max(webs[k - 1]?.[2] ?? 0, webs[k]?.[2] ?? 0) && (!k || sides[k - 1][i] === 1) && (k === 4 || sides[k][i] === 0) ? [i] : []));
-    return { ...leg, foot, toes };
+    return { ...leg, foot, toes, sides };
   })();
 }
 async function shaped(sex, feet, side = 1) {
@@ -195,13 +195,13 @@ test('from above five toes show side by side, close to each other as under weigh
 
 test('the webs reach half way along the lesser toes and the shafts stand close together', { skip }, () => both(async sex => {
   for (const feet of [{}, { toes: 'greek' }, { arch: -1 }]) {
-    const { foot, own, toes, places } = await shaped(sex, feet), says = sex + JSON.stringify(feet), now = readFoot(own);
+    const { foot, own, toes, sides, places } = await shaped(sex, feet), says = sex + JSON.stringify(feet), now = readFoot(own);
     now.webs.forEach((web, k) => {
       const ahead = web[2] - foot.webs[k][2], tips = [k, k + 1].map(n => max(...toes[n].map(i => places[i][2]))), end = min(...tips) - 4, rooms = [];
       assert.ok(ahead > 4 && ahead < 12, `${says}: web ${k} comes ${ahead.toFixed(1)} mm forward`);
       for (let z = web[2] + (end - web[2]) / 3; z <= end; z++) {
-        const near = n => toes[n].filter(i => abs(places[i][2] - z) < 3).map(i => places[i][0]);
-        rooms.push(min(...near(k + 1)) - max(...near(k)));
+        const near = side => places.filter((p, i) => sides[k][i] === side && p[1] < 45 && abs(p[2] - z) < 3).map(p => p[0]);
+        rooms.push(min(...near(1)) - max(...near(0)));
       }
       const mean = rooms.reduce((sum, room) => sum + room, 0) / rooms.length;
       assert.ok(mean > -1 && mean < (k ? 1.5 : 3), `${says}: ${mean.toFixed(1)} mm between the shafts of toes ${k} and ${k + 1}, ${rooms.map(v => v.toFixed(1))}`);

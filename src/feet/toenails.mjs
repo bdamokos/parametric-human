@@ -117,7 +117,7 @@ export function toenailSeats(mesh, points = fittedPositions(mesh)) {
         B.elements[3 * c + r] += q.getComponent(r) * p.getComponent(c);
       }
     }
-    const map = B.multiply(A.invert()), z = new Vector3(), y = bed.y.clone().applyMatrix3(map), x = bed.x.clone().applyMatrix3(map), across = x.length(), along = max(.96, y.length());
+    const map = B.multiply(A.invert()), z = new Vector3(), y = bed.y.clone().applyMatrix3(map), x = bed.x.clone().applyMatrix3(map), across = min(1.03, x.length()), along = max(.96, y.length());
     y.normalize();
     // A bent toe looks at the floor, its nail does not.
     y.y = max(y.y, STEEP);
