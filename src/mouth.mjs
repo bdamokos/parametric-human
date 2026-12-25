@@ -5,6 +5,7 @@
 import { BufferAttribute, Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
+import { prepareCheekNormals } from './mouth/cheek-normals.mjs';
 import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
 import { filmMouth } from './mouth/film.mjs';
 import { heightMap } from './mouth/maps.mjs';
@@ -64,17 +65,25 @@ export function* createMouth(figure) {
   const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
 
   yield;
-  const cleanup = [], levels = [];
+  const eyeL = bones.eye_l && new Vector3().setFromMatrixPosition(rest('eye_l'));
+  const eyeR = bones.eye_r && new Vector3().setFromMatrixPosition(rest('eye_r'));
+  const cleanup = [], levels = [], cheekNormals = [];
   for (const [level, meshes] of lod.entries()) for (const mesh of meshes) {
     if (mesh.material.name !== asset.materials.skin || !mesh.geometry.attributes.uv1) continue;
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
     geometry.setAttribute('position', new BufferAttribute(source.attributes.position.array.slice(), 3));
+    if (source.attributes.normal && source.morphAttributes.normal?.length) {
+      geometry.setAttribute('normal', new BufferAttribute(source.attributes.normal.array.slice(), 3));
+    }
     cleanup.push(() => {
       mesh.geometry = source;
       releaseShared(geometry, source);
     });
     yield;
-    levels.push(yield* prepareLips(mesh, fitted(mesh, identity), targets.expression, toMouth, level, maps));
+    const positions = fitted(mesh, identity);
+    levels.push(yield* prepareLips(mesh, positions, targets.expression, toMouth, level, maps));
+    const smoother = prepareCheekNormals(mesh, positions, targets.expression, eyeL, eyeR, origin);
+    if (smoother) cheekNormals.push(smoother);
   }
   yield;
   filmMouth(lod[0]);
@@ -111,6 +120,7 @@ export function* createMouth(figure) {
       writeLips(level, frame);
       result ??= own;
     }
+    for (const smoother of cheekNormals) smoother.update(weights);
     Object.assign(state, { jaw: angle, seal: result.seal, bite: result.bite, opening: Math.max(...result.open) }, tongue.solve(posture, hinge));
     light(result);
     for (const name of chain.slice(1)) place(name);
