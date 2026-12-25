@@ -1091,7 +1091,11 @@ export default {
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "FIXTURES",
+      "planFixture",
+      "PHYSIO_GESTURES",
+      "planGesture"
     ],
     "./node": [
       "parseGLB",
@@ -1284,6 +1288,14 @@ export default {
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
+    ],
+    "./solvers/fixtures": [
+      "FIXTURES",
+      "planFixture"
+    ],
+    "./solvers/gestures-physio": [
+      "PHYSIO_GESTURES",
+      "planGesture"
     ],
     "./examples/jewellery": [
       "jewellery"
