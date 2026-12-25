@@ -147,21 +147,22 @@ function tapered(root, tone) {
 // are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
 const LID = .028;                   // length of a margin, near enough to space the roots
-// Wet lashes of the lower lid lean together, five to eight of them, into points.
-function gather(strands) {
+// Lashes fan out over the round eye, so to meet they lean in by `drawn` times the way their roots are apart.
+// Wet lashes stick together, a few or many of them, in points with bare lid between.
+function gather(strands, sizes, drawn) {
   for (let i = 0, k = 0; i < strands.length; k++) {
-    const group = strands.slice(i, i + [6, 8, 5, 7][k % 4]), mean = read => group.reduce((sum, lash) => sum + read(lash), 0) / group.length;
+    const group = strands.slice(i, i + sizes[k % sizes.length]), mean = read => group.reduce((sum, lash) => sum + read(lash), 0) / group.length;
     const long = 1.12 * Math.max(...group.map(({ form }) => form.length)), root = ({ at, spread }) => at * LID + spread;
-    const clump = { length: long, start: mean(({ form }) => form.start), bend: mean(({ form }) => form.bend), tip: mean(root) + long * mean(({ form }) => form.lean) };
-    for (const lash of group) lash.clump = { ...clump, side: clump.tip - root(lash) };
+    const clump = { length: long, start: mean(({ form }) => form.start), bend: mean(({ form }) => form.bend) };
+    for (const lash of group) lash.clump = { ...clump, aside: drawn * (mean(root) - root(lash)), lean: long * mean(({ form }) => form.lean) };
     i += group.length;
   }
 }
 function soak({ form, clump }, t, p, wet) {
   const start = lerp(form.start, clump.start, wet), bend = lerp(form.bend, clump.bend, wet), length = lerp(form.length, clump.length, wet), a = start + bend * t;
   const dry = form.length * (form.lean * t * (1.25 - .25 * t) - form.pull * t * (1.7 - .7 * t));
-  // They meet well before the tip.
-  const side = lerp(dry, clump.side * min(1, t * (1.75 - .75 * t)), wet);
+  // They meet halfway up and are one from there on.
+  const side = lerp(dry, clump.lean * t + clump.aside * (1 - (1 - min(1, 1.6 * t)) ** 2), wet);
   return p.set(side, length * (cos(start) - cos(a)) / bend, length * (1 - .18 * form.lean * form.lean * (1 - wet)) * (sin(a) - sin(start)) / bend);
 }
 export function lashes(upper, random, density) {
@@ -198,7 +199,7 @@ export function lashes(upper, random, density) {
       });
     }
   }
-  if (!upper) gather(strands);
+  gather(strands, ...upper ? [[7, 10, 5, 9, 12, 6], 2.4] : [[5, 7, 4, 6], 2]);
   return strands;
 }
 
@@ -220,7 +221,7 @@ export function plant(add, material, strands, steps, sides, frame) {
       tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
       x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
       y.crossVectors(tangent, x);
-      const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7), tone = lash.tone * (.8 + .5 * t);
+      const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7) * (1 + .55 * wet), tone = lash.tone * (.8 + .5 * t);
       for (let j = 0; j < sides; j++) {
         const b = 2 * PI * j / sides, id = first + k * sides + j, next = first + k * sides + (j + 1) % sides;
         for (const [m, axis] of ['x', 'y', 'z'].entries()) {
