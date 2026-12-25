@@ -23,6 +23,7 @@
 - Smiles and laughs move the whole face, from the lids to the chin. A laugh has a target of its own, `expr_laugh`, and comes in bursts on the breath. See [smiles and laughs](docs/facial-expression.md#smiles-and-laughs)
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - `planStanding` and `planSitting` give each figure a way of its own [to stand](docs/life.md#ordinary-ways-to-stand) and [to sit](docs/life.md#ordinary-ways-to-sit): folded or clasped arms, a hand in a pocket or on the strap of a bag, hands in the lap or on the armrests
+- Figures [walk on stairs, kerbs, slopes, cobbles and soft ground](docs/walking.md), with a hand on the rail if you like. They choose their footholds before the first step and start, or stop midway, without a jump
 - Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster, and assembling them takes a quarter less time
