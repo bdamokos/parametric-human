@@ -48,15 +48,18 @@ export function gripFrame({ handles }, hold, side, forearm, palm) {
   const k = sign(side), dip = Math.atan2(-forearm.y, forearm.z), slant = clamp(Math.max(24 * degree + .5 * dip, dip - 19 * degree), .3, 1.45);
   const dir = new Vector3(-.10 * k, -Math.sin(slant), Math.cos(slant)), normal = new Vector3(-.94 * k, -.34, 0);
   if (handles.type === 'bar') {
-    // Wrist extended by 18°, palm on top of the bar and behind it.
+    // Wrist extended by 18°, palm on top of the bar and behind it. The fingers
+    // slant along the bar, which keeps them side by side.
     const fall = clamp(dip, -.4, 1.35) - 18 * degree;
-    dir.set(-.10 * k, -Math.sin(fall), Math.cos(fall));
+    dir.set(-.20 * k, -Math.sin(fall), Math.cos(fall));
     normal.set(0, -Math.cos(fall), -Math.sin(fall));
   }
   dir.normalize();
   normal.addScaledVector(dir, -normal.dot(dir)).normalize();
-  const wrist = new Vector3(k * (hold.length === 1 && handles.type === 'bar' ? .4 : 1) * handles.x, handles.y, handles.z).addScaledVector(dir, -.92 * palm).addScaledVector(normal, -(handles.radius + .017));
-  return { wrist, dir, normal };
+  const across = handles.type === 'bar', out = handles.radius + (across ? .024 : .017), on = (across ? .75 : .92) * palm;
+  const wrist = new Vector3(k * (hold.length === 1 && across ? .4 : 1) * handles.x, handles.y, handles.z).addScaledVector(dir, -on).addScaledVector(normal, -out);
+  // `bar` is where it lies in the hand, so that each finger closes on it.
+  return { wrist, dir, normal, ...across && { bar: { at: [0, out, on], axis: [dir.clone().cross(normal).x, normal.x, dir.x] } } };
 }
 
 // A thing that runs ahead takes the shoulders along before the arms are quite
@@ -158,7 +161,7 @@ export function handleTargets(rig, { thing, holding, arms }, object, squeeze = 0
     // The wrist moves only a few millimetres after the first pass.
     for (let i = 0; i < 2; i++) hand = gripFrame(thing, holding, side, forearmTo(shoulder, hand.wrist, arms, k), arms.palm);
     targets[side] = { position: world(hand.wrist).add(object.position), palmNormal: world(hand.normal), fingerDir: world(hand.dir),
-      grasp: { type: 'cylinder', radius }, elbowPole: joint.add(world(new Vector3(.22 * k, -.35, -.3))) };
+      grasp: { type: 'cylinder', radius, bar: hand.bar }, elbowPole: joint.add(world(new Vector3(.22 * k, -.35, -.3))) };
   }
   return targets;
 }
