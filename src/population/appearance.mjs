@@ -143,8 +143,9 @@ function ageingOf(random) {
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `outfits` is a list like OUTFITS for each sex. `nth` counts the
 // women or the men of a sampled group. It deals them clothes, hairstyles and
-// glasses in turn, so that a small group has few repeats.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS } = {}) {
+// glasses in turn, so that a small group has few repeats. `grewUpIn` is a country,
+// and with the age in `year` it decides on the scars of vaccines.
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn }, { seed = 1, outfits = OUTFITS, year = 2026 } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
@@ -209,5 +210,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

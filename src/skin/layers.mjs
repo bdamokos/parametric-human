@@ -8,10 +8,11 @@ import { finish } from '../shared/pose-grid.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
-const { exp, floor, hypot, max, min, round } = Math;
+const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
 export const PARTS = 12;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
-export const SLOPE = .8;    // metres of height to one unit of UV, at full scale
+// Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
+const SLOPE = .8, STEEPEST = 3;
 
 /** The fitted skin in its bind pose: points, smooth normals, joints and what each bone holds. */
 export const skinSurface = (mesh, skeleton) => finish(readSurface(mesh, skeleton));
@@ -73,11 +74,13 @@ export function exit({ points, index }, faces, from, way) {
 
 /**
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
- * that cover it, and `paint(p, n, out, near)`, which adds to `out`: melanin, blood,
- * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`.
+ * that cover it, and `paint(p, n, out, near, texel)`, which adds to `out`: melanin, blood,
+ * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`, and
+ * `texel` is the width of a texel there in millimetres: anything narrower turns into steps.
+ * Together they take away no more than the `melanin` that the skin has.
  */
-export const skinLayers = (surface, items) => finish(layering(surface, items));
-export function* layering(surface, items) {
+export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
+export function* layering(surface, items, melanin = PIGMENT) {
   if (!items.length) return null;
   const { points, normals, uv, index } = surface, cell = .02, grid = new Map(), id = (x, y, z) => (x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0;
   items.forEach((item, k) => item.spots.forEach(([x, y, z, reach], spot) => {
@@ -128,25 +131,43 @@ export function* layering(surface, items) {
     const size = max(c - a, d - b) * 1.03 + 2e-3;
     return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
   });
-  const p = new Float64Array(3), n = new Float64Array(3), out = new Float64Array(6);
+  const p = new Float64Array(3), n = new Float64Array(3), ab = new Float64Array(3), ac = new Float64Array(3), out = new Float64Array(6);
   /** Call `visit(texel, out, bare)` for each texel of a window. `bare` ones carry nothing. */
-  const scan = (window, width, visit) => raster(uv, faces, window, width, (texel, t, w) => {
-    for (let k = 0; k < 3; k++) p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
-    out.fill(0);
-    const near = at(p[0], p[1], p[2]);
-    if (!near) return visit(texel, out, true);
-    for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
-    for (const { paint, spots } of near) paint(p, n, out, spots);
-    visit(texel, out, false);
-  });
+  // Millimetres of skin along one unit of the map, on this triangle.
+  const spread = ([a, b, c]) => {
+    for (let k = 0; k < 3; k++) {
+      ab[k] = points[3 * b + k] - points[3 * a + k];
+      ac[k] = points[3 * c + k] - points[3 * a + k];
+    }
+    const flat = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a));
+    return 1000 * sqrt(hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]) / max(1e-12, abs(flat)));
+  };
+  const scan = (window, width, visit) => {
+    const last = [-1, -1, -1];
+    let wide = 0;
+    raster(uv, faces, window, width, (texel, t, w) => {
+      for (let k = 0; k < 3; k++) p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
+      out.fill(0);
+      const near = at(p[0], p[1], p[2]);
+      if (!near) return visit(texel, out, true);
+      for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
+      if (t.some((i, k) => i !== last[k])) {
+        wide = spread(t) * window.size / width;
+        for (let k = 0; k < 3; k++) last[k] = t[k];
+      }
+      for (const { paint, spots } of near) paint(p, n, out, spots, wide);
+      out[0] = max(out[0], -melanin);
+      visit(texel, out, false);
+    });
+  };
   return { windows, scan };
 }
 
 /** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
 export function vertexPaint({ points, normals }, items, colour, tint, filter) {
   const out = new Float64Array(6);
-  for (const { spots, paint } of items) for (const [x, y, z, reach] of spots) for (let i = 0; i < points.length; i += 3) {
-    if ((points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 > reach * reach) continue;
+  for (const { spots, paint } of items) for (let i = 0; i < points.length; i += 3) {
+    if (!spots.some(([x, y, z, reach]) => (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 <= reach * reach)) continue;
     out.fill(0);
     paint(points.subarray(i, i + 3), normals.subarray(i, i + 3), out);
     for (let c = 0; c < 3; c++) colour[i + c] *= exp(-out[0] * filter[c] - out[1] * BLOOD[c] - out[2] * tint[c]);
@@ -158,11 +179,12 @@ const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
 /**
  * The picture for the shader: colour and gloss in the even layers, slopes and lost
  * pores in the odd ones. `raise` makes up for shadows that only a finer level casts.
+ * `slopes` tells the full scale of the slopes in each part.
  */
 export function layerTexture({ windows, scan }, width, raise = 1) {
-  const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), seen = new Uint8Array(texels);
-  windows.forEach((window, part) => {
-    const first = 8 * texels * part, second = first + 4 * texels, span = 2 * window.size / width * SLOPE;
+  const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), rise = new Float32Array(2 * texels), seen = new Uint8Array(texels);
+  const slopes = windows.map((window, part) => {
+    const first = 8 * texels * part, second = first + 4 * texels, step = 2 * window.size / width;
     for (let i = 0; i < 4 * texels; i++) data[first + i] = i % 4 === 2 ? 0 : 128;
     for (let i = 0; i < 4 * texels; i++) data[second + i] = i % 4 < 2 ? 128 : 0;
     height.fill(0);
@@ -179,14 +201,20 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
       height[i] = raise * out[3];
     });
+    let most = 0;
+    rise.fill(0);
     for (let j = 0; j < width; j++) for (let i = 0; i < width; i++) {
       const o = j * width + i;
       if (!seen[o]) continue;
       const own = height[o], right = i < width - 1 && seen[o + 1] ? height[o + 1] : own, left = i && seen[o - 1] ? height[o - 1] : own;
       const above = j < width - 1 && seen[o + width] ? height[o + width] : own, below = j && seen[o - width] ? height[o - width] : own;
-      if (right !== left) data[second + 4 * o] = code(right - left, span);
-      if (above !== below) data[second + 4 * o + 1] = code(above - below, span);
+      rise[2 * o] = (right - left) / step;
+      rise[2 * o + 1] = (above - below) / step;
+      most = max(most, abs(rise[2 * o]), abs(rise[2 * o + 1]));
     }
+    const span = max(SLOPE, min(STEEPEST, most));
+    for (let o = 0; o < 2 * texels; o++) if (rise[o]) data[second + 4 * (o >> 1) + o % 2] = code(rise[o], span);
+    return span;
   });
   const texture = new DataArrayTexture(data, width, width, 2 * windows.length);
   texture.format = RGBAFormat;
@@ -195,5 +223,5 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
   texture.generateMipmaps = true;
   texture.anisotropy = 4;
   texture.needsUpdate = true;
-  return texture;
+  return { texture, slopes };
 }
