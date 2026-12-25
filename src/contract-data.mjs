@@ -999,6 +999,7 @@ export default {
       "measureConversationRig",
       "createIdleLife",
       "planStanding",
+      "planSweating",
       "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -1167,6 +1168,9 @@ export default {
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/sweating": [
+      "planSweating"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
