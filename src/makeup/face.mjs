@@ -120,10 +120,10 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
       polish(out, mix(.62, .4, sparkle), .7 * eyeshadow.amount * max(onLid, .6 * soft), sparkle * (.55 + .45 * fine) * (1 - .6 * deep));
     }
     if (thin && line) {
-      const w = mix(.35, 2.1, eyeliner.width), u = above.u, spread = .2 + .5 * smudge + .1 * wear;
+      const w = mix(.5, 2.6, eyeliner.width), u = above.u, spread = .27 + .5 * smudge + .1 * wear;
       let on = 0;
       // Thin at the inner corner, full over the outer third, and down on the edge between the lashes.
-      const wide = w * mix(.35, 1, smooth(.05, .8, u)) * (1 + .08 * uneven);
+      const wide = w * mix(.5, 1, smooth(.05, .8, u)) * (1 + .08 * uneven);
       if (ox <= .3) on = over >= 0 ? smooth(wide + spread, wide - spread, over) : smooth(-1.3, -.7, over);
       if (ox <= .3) on *= smooth(.01, .1, u);
       if (long > .3) {
