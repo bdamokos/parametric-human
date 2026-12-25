@@ -21,21 +21,6 @@ export function distributionMean({ sex, age, bmi = 26 }) {
   return within(1.8 * (list[i] + (t - i) * (list[i + 1] - list[i]) - .51) + .02 * (min(bmi, 45) - 26));
 }
 
-// Waist over hips, and hips over stature, in 12,000 people of each sex from our own `samplePeople`: the mean as a
-// polynomial of age and body mass, and the standard deviation round it.
-const TAPES = {
-  female: { ratio: [[.8727, .0134, -.0007, .0619, -.0171], .0592], hips: [[.6369, .0017, .0013, .1361, -.0144], .0265] },
-  male: { ratio: [[.9498, .0204, -.0013, .0951, -.023], .0472], hips: [[.5594, -.001, .0018, .1079, -.0132], .0213] },
-};
-/** How many standard deviations a person's own waist over hips, and hips, lie from others of that sex, age and body mass. 0 where a measure is unknown. */
-export function tapesOf({ sex, age, bmi = 26, dimensions }) {
-  const { waistCircumference: waist, hipCircumference: hips, stature } = dimensions ?? {}, a = (age - 45) / 10, b = (bmi - 26) / 10;
-  const from = (value, [k, spread]) => value > 0 ? min(max((value - k[0] - k[1] * a - k[2] * a * a - k[3] * b - k[4] * b * b) / spread, -2.5), 2.5) : 0;
-  return { ratio: from(waist / hips, TAPES[sex].ratio), hips: from(hips / stature, TAPES[sex].hips) };
-}
-// How much of the form follows the tape. Chance does the rest, so that the spread over a group stays the same.
-const FOLLOW = { distribution: .8, seat: .4 };
-
 /**
  * Share of people with a bunion (Nix et al. 2010, J Foot Ankle Res 3:21), with a
  * second toe longer than the big one (Habib et al. 2026, F1000Research 15:664),
@@ -51,21 +36,16 @@ export function formRates({ sex, age, bmi = 26 }) {
   };
 }
 
-/**
- * The recipe fields `bodyFat`, `glutes` and `feet` of an adult, each only where it says something. With `dimensions`,
- * belly and seat lean towards the person's own waist and hips, so that `fitPerson` need not work against them.
- */
-export function bodyFormOf({ sex, age, bmi = 26, dimensions }, random) {
-  const woman = sex === 'female', rates = formRates({ sex, age, bmi }), normal = () => normalPoint(.003 + .994 * random()), own = tapesOf({ sex, age, bmi, dimensions });
-  const towards = (z, share) => dimensions ? share * z + Math.sqrt(1 - share * share) * normal() : normal();
-  const distribution = two(within(distributionMean({ sex, age, bmi }) + .35 * towards(own.ratio, FOLLOW.distribution)));
+/** The recipe fields `bodyFat`, `glutes` and `feet` of an adult, each only where it says something. */
+export function bodyFormOf({ sex, age, bmi = 26 }, random) {
+  const woman = sex === 'female', rates = formRates({ sex, age, bmi }), normal = () => normalPoint(.003 + .994 * random());
+  const distribution = two(within(distributionMean({ sex, age, bmi }) + .35 * normal()));
   // Skin gives way in old and in heavy people. A few people have lost a great deal of weight, which leaves loose skin everywhere.
   const old = between(age, 58, 88), heavy = between(bmi, 32, 46), either = max(old, heavy), [arms, neck, fold, lost, much] = Array.from({ length: 5 }, random);
   const slimmed = age > 24 && bmi > 21 && lost < .008, slack = (share, by) => two(min(1, max(either * share * (.4 + 1.2 * by), slimmed ? .35 + .5 * much : 0)));
   const bodyFat = told({ distribution, loose_arms: slack(.45, arms), neck: slack(.4, neck), belly_fold: two(max(bmi >= 33 ? (.15 + .6 * between(bmi, 33, 46)) * (.5 + .7 * fold) : 0, slimmed ? .3 + .5 * much : 0)) });
   // A seat that is wide below goes with fat on the hips: about half of young women in one group had that shape (Cao et al. 2018, Ann Plast Surg 81:S76).
-  // Men vary half as much in width and fullness: an estimate that leaves the fit of the hips room.
-  const seat = woman ? .35 : .175, fullness = seat * towards(own.hips, FOLLOW.seat), lift = .35 * normal() - .025 * max(-6, bmi - 26), width = seat * towards(own.hips, FOLLOW.seat) + (woman ? .45 * max(0, -distribution - .15) : 0);
+  const fullness = .35 * normal(), lift = .35 * normal() - .025 * max(-6, bmi - 26), width = .35 * normal() + (woman ? .45 * max(0, -distribution - .15) : 0);
   const glutes = told({ fullness: two(within(fullness)), lift: two(within(lift)), width: two(within(width)) });
   const arch = two(within(.4 * normal())), [toe, has, size, side, other, swells, swollen, way] = Array.from({ length: 8 }, random);
   // Mostly mild, and on both feet but not alike.
