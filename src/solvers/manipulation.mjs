@@ -501,7 +501,7 @@ export function planManipulation(human, object, options = {}) {
       const arriving = t < reach, leaving = t > release && (!keep || setDown);
       const glass = sip && spec.style === 'wrap';
       // The thumb round a vessel lets go before the arm swings away.
-      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .24 : .34) - shift - delay))
+      const progress = held ? 1 : arriving ? ease((t - .04 - delay) / (reach - (glass ? .17 : .34) - shift - delay))
         : leaving ? ease((release + leave - t - shift) / (glass ? 1.1 : sip ? .98 : base && keepLid ? .45 : .62)) : 1;
       const shape = 1 - (1 - progress) ** 2;
       const separate = leaving && !!fit.release;
