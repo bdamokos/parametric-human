@@ -3,10 +3,11 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
-import { assembleHuman, contract } from 'parametric-human';
+import { assembleHuman, contract, definePlugin, pierces } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
-import { adultsOnly, parts } from '../src/accessories/piercings.mjs';
+import { adultsOnly } from '../src/accessories/pierces.mjs';
+import { parts } from '../src/accessories/piercings.mjs';
 import { samplePeople } from '../src/population/index.mjs';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { piercingRates, piercingsOf } from '../src/population/piercings.mjs';
@@ -34,6 +35,46 @@ for (const file of young.slice(0, 2)) test(file + ' takes no piercings', async (
     assert.throws(() => part.install({ figure: child, socket: part.sockets[0], options: {} }), { name: 'RangeError', message: /adult figures only.*child/ }, id);
   }
   child.dispose();
+});
+
+const place = { position: [0, 1.6, .08], normal: [0, 0, 1], tangent: [0, 1, 0], biteMm: 8, bone: 'head' }, bar = { kind: 'curved_barbell' };
+for (const file of young.slice(0, 2)) test(file + ' takes no piercing at a site of its own either', async () => {
+  const base = await loadChild(join(folder, file)), child = assembleChild(base, {}), before = child.lod.map(list => list.length), refusal = { name: 'RangeError', message: /adult figures only.*child/ };
+  // The refusal comes before a look at the rest of the call.
+  assert.throws(() => pierces(child, { site: place, hardware: bar }), refusal);
+  assert.throws(() => pierces(child, {}), refusal);
+  assert.throws(() => pierces.paint({ figure: child, tone: { melanin: 1 } }, { site: place }), refusal);
+  assert.deepEqual(child.lod.map(list => list.length), before);
+  child.dispose();
+  for (const hook of [{ install: ({ figure }) => void pierces(figure, { site: place, hardware: bar }) }, { paint: context => pierces.paint(context, { site: place }) }]) {
+    assert.throws(() => assembleChild(base, {}, { plugins: [definePlugin({ id: 'own', ...hook })] }), refusal);
+  }
+});
+
+test('a site or hardware that makes no sense is refused', () => {
+  const human = assembleHuman(syntheticHuman(), {}), count = human.lod[0].length;
+  for (const [site, message] of [[{ normal: [0, 0, 2] }, /normal as a unit vector/], [{ tangent: [0, 0, 1] }, /tangent across/], [{ bone: 'nose' }, /Unknown joint nose/], [{ biteMm: 25 }, /1 to 20/], [{ biteMm: .008 }, /1 to 20/], [{ hight: 1 }, /Unknown site field hight/]]) {
+    assert.throws(() => pierces(human, { site: { ...place, ...site }, hardware: bar }), { name: 'RangeError', message });
+  }
+  assert.throws(() => pierces(human, { site: { ...place, position: [0, NaN, 0] }, hardware: bar }), TypeError);
+  for (const [hardware, message] of [[{ kind: 'hook' }, /kind from ring/], [{ kind: 'ring', diameter: 2 }, /diameter from 4/], [{ kind: 'stud', gem: 'blue' }, /#rrggbb/], [{ kind: 'stud', metal: 'tin' }, /metal from gold/]]) {
+    assert.throws(() => pierces(human, { site: place, hardware }), { name: 'RangeError', message });
+  }
+  const young = assembleHuman(syntheticHuman(), { age: 17 });
+  assert.throws(() => pierces(young, { site: place, hardware: bar }), { name: 'RangeError', message: /age 17/ });
+  assert.equal(human.lod[0].length, count);
+  human.dispose();
+  young.dispose();
+});
+
+test('where there is no skin the joint carries the piece', () => {
+  const human = assembleHuman(syntheticHuman(), {}), at = new Vector3(), off = { ...place, position: [0, 1.7, .3] };
+  human.setPose({ joints: { head: { pitch: 30 } } });
+  const piece = pierces(human, { site: off, hardware: { kind: 'barbell' } }), { head } = human.bones;
+  // Pierced in a pose, it still goes where the site is in the bind pose.
+  const k = human.skeleton.bones.indexOf(head), rest = new Vector3(...off.position).applyMatrix4(human.skeleton.boneInverses[k]);
+  assert.ok(head.worldToLocal(piece.object.getWorldPosition(at)).distanceTo(rest) < 1e-5);
+  human.dispose();
 });
 
 test('the shares of piercings are those of the survey', () => {
@@ -144,6 +185,25 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
     }
     human.dispose();
   }
+});
+
+for (const file of grown) test(file + ' takes a second brow piercing after it was made, and lets go of it', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live', accessories: ['eyebrow_barbell'] }), meshes = human.lod[0].length, at = new Vector3();
+  const [a, b] = human.plugins.get('accessories/eyebrow_barbell@eyebrow_l').holes.map(({ point }) => new Vector3(...point));
+  const site = { position: a.clone().lerp(b, .5).add(new Vector3(.006, 0, -.002)), normal: [0, 0, 1], tangent: a.clone().sub(b).normalize(), biteMm: 1000 * a.distanceTo(b), bone: 'head' };
+  // In a pose and with an expression, the holes are those of the resting face.
+  human.setPose({ joints: { head: { pitch: 20 } }, morphs: { expr_brow_raise: 1 } });
+  const late = pierces(human, { site, hardware: { ...bar, ball: 2.5 } }), moved = late.object.getWorldPosition(new Vector3());
+  human.setPose({ joints: { head: { pitch: 20 } } });
+  assert.ok(late.object.getWorldPosition(at).distanceTo(moved) > .001, 'it goes with the brow');
+  const first = late.holes.map(({ point }) => point);
+  late.remove();
+  assert.equal(human.lod[0].length, meshes);
+  const again = pierces(human, { site, hardware: bar });
+  again.holes.forEach(({ point }, i) => assert.ok(new Vector3(...point).distanceTo(at.set(...first[i])) < 1e-6));
+  again.remove();
+  again.remove();
+  human.dispose();
 });
 
 const rings = Object.keys(parts).filter(id => /ring|horseshoe/.test(id));

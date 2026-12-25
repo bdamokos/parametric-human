@@ -6,10 +6,15 @@ import { fittedPositions } from '../garment.mjs';
 
 const { skin } = contract.asset.materials;
 
-/** The fitted, unposed skin of a level, with rays against the part near a point. */
-export function skinOf(figure, level) {
+/**
+ * The fitted, unposed skin of a level, with rays against the part near a point.
+ * `weight(name, now)` may give a morph target another weight than it has now.
+ */
+export function skinOf(figure, level, weight = (name, now) => now) {
   const mesh = figure.lod[level].find(object => object.material.name === skin);
-  const points = fittedPositions(mesh), { geometry } = mesh, index = (geometry.userData.fullIndex ?? geometry.index).array;
+  const { geometry, morphTargetInfluences: now = [] } = mesh, own = Array.from(now);
+  for (const [name, i] of Object.entries(mesh.morphTargetDictionary ?? {})) own[i] = weight(name, now[i]);
+  const points = fittedPositions({ geometry, morphTargetInfluences: own }), index = (geometry.userData.fullIndex ?? geometry.index).array;
   const at = i => new Vector3().fromArray(points, 3 * i);
   // The faces with a corner within `reach` of a point.
   function near(centre, reach) {

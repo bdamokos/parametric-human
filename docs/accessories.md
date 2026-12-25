@@ -384,13 +384,72 @@ After [building both bases](building.md), run `HUMAN_BASES=build node --test tes
 ```js
 import { createHangingMotion } from 'parametric-human/solvers';
 
-const swing = createHangingMotion(figure);
-figure.setPose({ joints: { head: { pitch: 20 } } });
+const swing = createHangingMotion(human);
+human.setPose({ joints: { head: { pitch: 20 } } });
 swing.update(1 / 60);
 swing.dispose(); // back to rest after every pose
 ```
 
 For a film that can start anywhere, `swing.seek(time, poseAt)` replays the 1.5 seconds before `time`.
+
+## Piercings of your own
+
+`pierces(figure, { site, hardware })` puts a piercing on an adult figure, wherever you say. The pieces of the [table](#piercings) use it too. Child figures, and recipes with an `age` below 18, throw a RangeError.
+
+`site` is in metres and axes of the figure in its bind pose, as `fittedPositions` gives the skin:
+
+| Field | Meaning |
+| --- | --- |
+| `position` | Halfway between the two holes, up to 5 mm off the skin |
+| `normal` | Unit vector out of the skin. For a hole through a fold, such as an earlobe, the way to its free edge |
+| `tangent` | Unit vector across `normal`, from the second hole to the first. A stud has its head on the first |
+| `biteMm` | Flesh between the holes, from 1 to 20 millimetres |
+| `bone` | Joint that carries the piece, such as `head`. Where no skin is found within 5 mm, it follows this joint alone |
+
+`hardware` is in millimetres:
+
+| Field | Values |
+| --- | --- |
+| `kind` | `ring`, `clicker`, `horseshoe`, `barbell`, `curved_barbell` or `stud` |
+| `gauge` | Thickness of the wire, from 0.5 to 3 |
+| `diameter` | Of a ring. `'fit'` (default) takes the smallest from 5 mm that clears the skin by 0.3 mm, `[8, 10]` the same between two limits |
+| `length` | Of a bar between its ends. By default it fits the holes |
+| `ball` | Diameter of the ends, or `[first, second]`. `flat: true` gives a stud a disc |
+| `metal`, `gem` | As above. The gem sits on a stud, or on the second end of a bar |
+
+This adds a second bar beside the one in the brow:
+
+```js
+import { Vector3 } from 'three';
+import { assembleHuman, pierces } from 'parametric-human';
+
+const pierced = assembleHuman(base, { accessories: ['eyebrow_barbell'] });
+const [upper, lower] = pierced.plugins.get('accessories/eyebrow_barbell@eyebrow_l').holes.map(({ point }) => new Vector3(...point));
+const second = pierces(pierced, {
+  site: {
+    position: upper.clone().lerp(lower, .5).add(new Vector3(.006, 0, -.002)),
+    normal: [0, 0, 1], tangent: upper.clone().sub(lower).normalize(),
+    biteMm: 1000 * upper.distanceTo(lower), bone: 'head',
+  },
+  hardware: { kind: 'curved_barbell', ball: 2.5, metal: 'gold' },
+});
+second.remove();
+```
+
+Rings hang in their holes within `swing`, two angles in degrees: in the plane of the ring and out of it, `[15, 15]` by default. `rest: 'hug'` lays a ring round the edge of a lip instead.
+
+The skin is painted once, while the figure is made. For redness and a press at the holes, pierce from a [plugin](../CONTRACT.md#plugins) and give the same site to `pierces.paint`. A `site` may be a function `({ skin }) => site`, called once the skin is finished:
+
+```js
+import { definePlugin } from 'parametric-human';
+
+const spec = { site: { position: [.045, 1.6, .06], normal: [0, 0, 1], tangent: [0, 1, 0], biteMm: 8, bone: 'head' }, hardware: { kind: 'curved_barbell' } };
+const brow = definePlugin({
+  id: 'second-brow',
+  paint: context => pierces.paint(context, spec),
+  install({ figure }) { pierces(figure, spec); },
+});
+```
 
 ## Jewellery set
 

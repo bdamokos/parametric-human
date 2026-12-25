@@ -13,10 +13,12 @@ const { skin } = contract.asset.materials;
 
 // The skin and clothes around `at`, a point of the socket in metres, on the
 // light level. A piece reaches `reach` metres. `near` leaves out what the piece
-// goes through, and `skip(point)` what it hangs from, both in socket metres.
+// goes through, and `skip(point)` what it hangs from, both in socket metres. `frame`
+// is any other Object3D that moves with the skin there, instead of the socket. With
+// `bind`, the matrix from the unposed skin to it, the figure may stand in any pose.
 // Small parts close to the skin give the detailed one in `on`, a list from skinOf.
-export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0, skip = () => false, on }) {
-  const frame = figure.socket(socket), into = frame.matrixWorld.clone().invert(), centre = new Vector3().fromArray(at);
+export function figureContact(figure, { socket, frame = figure.socket(socket), at = [0, 0, 0], reach, near = 0, skip = () => false, on, bind }) {
+  const into = bind?.clone() ?? frame.matrixWorld.clone().invert(), centre = new Vector3().fromArray(at);
   const patches = [], p = new Vector3();
   const worn = mesh => mesh.isSkinnedMesh && (mesh.material.name === skin || mesh.material.name.startsWith('Garment_'));
   const shapes = on ?? figure.lod[1].filter(worn).map(mesh => ({ mesh, points: fittedPositions(mesh), index: (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array }));
