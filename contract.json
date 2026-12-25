@@ -835,6 +835,7 @@
     "tongue",
     "controls",
     "blood",
+    "sweat",
     "pupilSize",
     "hands",
     "handForce",
@@ -1101,6 +1102,12 @@
       "writeUSDZ",
       "writeVRM",
       "writeVRMA"
+    ],
+    "./sweat": [
+      "sweating",
+      "readSweat",
+      "sweatRates",
+      "sweatZones"
     ],
     "./crowd": [
       "bakePerson",

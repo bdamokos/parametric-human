@@ -839,6 +839,7 @@ export default {
     "tongue",
     "controls",
     "blood",
+    "sweat",
     "pupilSize",
     "hands",
     "handForce",
@@ -1105,6 +1106,12 @@ export default {
       "writeUSDZ",
       "writeVRM",
       "writeVRMA"
+    ],
+    "./sweat": [
+      "sweating",
+      "readSweat",
+      "sweatRates",
+      "sweatZones"
     ],
     "./crowd": [
       "bakePerson",
