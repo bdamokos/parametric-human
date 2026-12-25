@@ -82,7 +82,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8, device } });
 
 `human.setLevel({ ms: 3, pixels: 200 })` moves a figure to its light meshes or to `motion: 'joints'` and `human.setLevel()` brings it back. It keeps everything it was built with and can't go beyond that.
 
-`human.setLOD(1)` shows the light meshes and nothing else.
+`human.setLOD(1)` shows the light meshes and nothing else. Nothing switches by distance on its own: call it from your scene, for example once a figure is more than 5 m away. A [crowd](crowd.md) swaps its full figures itself.
 
 ## In a plugin
 
