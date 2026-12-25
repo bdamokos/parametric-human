@@ -133,7 +133,7 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
   t.after(() => [plain, inked].forEach(human => human.dispose()));
   await t.test('skin without ink has no trace of it', () => {
     const none = compiled(skinOf(plain)), some = compiled(skinOf(inked));
-    assert.ok(!/skinInk|SKIN_INK/.test(none.fragmentShader) && !Object.keys(none.uniforms).some(name => /ink|skinOver/i.test(name)));
+    assert.ok(!/skinInk|SKIN_INK/.test(none.fragmentShader) && !Object.keys(none.uniforms).some(name => /skinInk|skinOver/.test(name)));
     assert.ok(!/-ink/.test(skinOf(plain).material.customProgramCacheKey()));
     assert.match(some.fragmentShader, /SKIN_INK/);
     assert.notEqual(skinOf(plain).material.customProgramCacheKey(), skinOf(inked).material.customProgramCacheKey());

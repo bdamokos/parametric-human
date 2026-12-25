@@ -231,19 +231,19 @@ function around(surface, frame, at, side, high) {
     total.push(s[AROUND]);
   }
   /** Share of the way round the limb from -.5 to .5 and millimetres up it, or null off this limb. */
-  const map = (p, n) => {
+  const map = (p, n, own) => {
     const x = p[0] - start.x, y = p[1] - start.y, z = p[2] - start.z, rise = x * up.x + y * up.y + z * up.z - level, a = x * right.x + y * right.y + z * right.z, b = x * out.x + y * out.y + z * out.z, far = hypot(a, b);
-    if (abs(rise) > reach + .06 || far > .16) return null;
+    if (abs(rise) > reach + .1 || far > .16) return null;
     const row = max(0, min(1, (rise / reach + 1) / 2)) * (rows - 1), k = min(rows - 2, floor(row)), t = row - k, turn = (atan2(a, b) / (2 * PI) + 1) % 1 * AROUND, i = min(AROUND - 1, floor(turn)), s = turn - i;
     const read = list => (1 - t) * ((1 - s) * list[k][i] + s * list[k][(i + 1) % list[k].length]) + t * ((1 - s) * list[k + 1][i] + s * list[k + 1][(i + 1) % list[k + 1].length]);
     // Another limb, or the trunk beside the arm, is another place.
-    if (abs(far - read(radius)) > .012 + .35 * max(0, abs(rise) - reach) || (n && n[0] * (a * right.x + b * out.x) + n[1] * (a * right.y + b * out.y) + n[2] * (a * right.z + b * out.z) < 0)) return null;
+    if (!own && (abs(far - read(radius)) > .012 + .35 * max(0, abs(rise) - reach) || (n && n[0] * (a * right.x + b * out.x) + n[1] * (a * right.y + b * out.y) + n[2] * (a * right.z + b * out.z) < 0))) return null;
     const x1 = read(way) / ((1 - t) * total[k] + t * total[k + 1]);
     return [x1 > .5 ? x1 - 1 : x1, 1000 * rise];
   };
-  return { map, girth: total[rows >> 1], within: (p => {
+  return { map, faces, girth: total[rows >> 1], within: (p => {
     const x = p[0] - start.x, y = p[1] - start.y, z = p[2] - start.z;
-    return abs(x * up.x + y * up.y + z * up.z - level) < reach + .06;
+    return abs(x * up.x + y * up.y + z * up.z - level) < reach + .1;
   }) };
 }
 
@@ -259,8 +259,10 @@ export function placeInk(surface, { at: name, side, shift, turn, wrap }, [wide, 
   if (!round) return null;
   // A band closes with whole repeats of its drawing.
   const period = max(1, Math.round(round.girth / wide)) * wide, { points, normals } = surface, at = new Float32Array(2 * points.length / 3).fill(NaN);
+  const own = new Uint8Array(points.length / 3);
+  for (const f of round.faces) for (let k = 0; k < 3; k++) own[surface.index.getX(f + k)] = 1;
   for (let i = 0; i < points.length / 3; i++) {
-    const p = points.subarray(3 * i, 3 * i + 3), q = round.within(p) && round.map(p, normals.subarray(3 * i, 3 * i + 3));
+    const p = points.subarray(3 * i, 3 * i + 3), q = round.within(p) && round.map(p, normals.subarray(3 * i, 3 * i + 3), own[i]);
     if (q) at.set([q[0] * period, q[1]], 2 * i);
   }
   return { frame, period, girth: round.girth, at };
