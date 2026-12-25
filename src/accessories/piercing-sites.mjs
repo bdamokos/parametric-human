@@ -74,16 +74,20 @@ export function createSites(figure, surface) {
       return hole('the nostril', faces, V(10 * side * mm, rim + (crease - .5) * mm, z), out, V(0, -1, 0));
     },
     septum() {
-      const { faces, tip, base } = face(), usual = Math.max(base.z + 2 * mm, tip.z - 9 * mm);
-      // Both arms of a ring go up into the nostrils where these are deepest.
-      const room = z => Math.min(...[-3.4, 3.4].map(x => cast(faces, V(x * mm, base.y - 6 * mm, z), V(0, 1, 0), .03)[0]?.distance ?? .03));
-      let z = usual;
-      for (let k = -8; k <= 8; k++) if (room(usual + .5 * k * mm) > room(z) + .3 * mm) z = usual + .5 * k * mm;
-      const [under] = cast(faces, V(1e-5, base.y - 1.5 * mm, z), V(0, 1, 0), .02);
-      if (!under) fail('the septum');
-      // Both walls lie deep in the nose. The skin below them carries the ring.
-      const position = under.point.clone().add(V(0, 3 * mm, 0)), walls = [1, -1].map(side => cast(faces, position, V(side, 0, 0), .003)[0]?.distance ?? .002);
-      return { position: position.setX(position.x + (walls[0] - walls[1]) / 2), normal: V(0, -1, 0), tangent: V(1, 0, 0), biteMm: Math.max(1, 1000 * (walls[0] + walls[1])), edge: true, dark: true };
+      const { faces, tip, base } = face(), z = Math.max(base.z + 2 * mm, tip.z - 9 * mm), under = x => cast(faces, V(x, base.y - 1.5 * mm, z), V(0, 1, 0), .02)[0]?.point;
+      const middle = under(1e-5);
+      if (!middle) fail('the septum');
+      // The nostrils are shallow, so the flesh between them hides the holes. The arms of a
+      // ring go up where each of them begins, some way above the skin between them.
+      const [right, left] = [-1, 1].map(side => {
+        for (let x = 4; x < 9; x += .25) {
+          const p = under(side * x * mm);
+          if (p && p.y - middle.y > 2.6 * mm) return p;
+        }
+        return V(side * 5 * mm, middle.y + 2 * mm, z);
+      });
+      const wide = (left.x - right.x) / 2;
+      return { position: V((left.x + right.x) / 2, (left.y + right.y) / 2, z), normal: V(0, -1, 0), tangent: V(1, 0, 0), biteMm: Math.min(20, 2000 * wide), edge: true, dark: true };
     },
     eyebrow(side) {
       const brow = figure.lod[0].find(object => object.name === 'LOD0_brows');

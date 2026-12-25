@@ -13,7 +13,7 @@ const PIECES = {
   tragus_stud: ['tragus', { kind: 'stud', ball: 2.5 }], conch_stud: ['conch', { kind: 'stud', ball: 4, flat: true }], lobe_stud: ['lobe', { kind: 'stud', ball: 3, gem: clear }],
   nostril_stud: ['nostril', { kind: 'stud', ball: 2, gem: clear }], nostril_ring: ['nostril', { kind: 'ring', gauge: .8, diameter: [6, 9] }],
   // It turns about both holes, so it swings back and forth and hardly to the side.
-  septum_ring: ['septum', { kind: 'clicker', gauge: 1.2, diameter: 8 }, { swing: [6, 40] }], septum_horseshoe: ['septum', { kind: 'horseshoe', gauge: 1.2, diameter: 8, ball: 3 }, { swing: [6, 40] }],
+  septum_ring: ['septum', { kind: 'clicker', gauge: 1.2, diameter: [9, 14] }, { swing: [6, 40] }], septum_horseshoe: ['septum', { kind: 'horseshoe', gauge: 1.2, diameter: [9, 14], ball: 3 }, { swing: [6, 40] }],
   eyebrow_barbell: ['eyebrow', { kind: 'curved_barbell', gauge: 1.2, ball: 3 }],
   lip_stud: ['lip', { kind: 'stud', ball: 3 }], lip_ring: ['lip', { kind: 'ring', gauge: .9, diameter: [8, 10] }, { rest: 'hug' }],
   navel_barbell: ['navel', { kind: 'curved_barbell', gauge: 1.6, ball: [4, 5], gem: clear }],

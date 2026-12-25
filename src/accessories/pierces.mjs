@@ -84,7 +84,7 @@ function holesOf({ near }, { position, normal, tangent, bite, edge }, single = f
   if (edge) {
     // Holes out of sight. The skin at the edge below them carries the piece.
     const holes = [1, -1].map(sign => ({ point: position.clone().addScaledVector(tangent, sign * bite / 2), normal: tangent.clone().multiplyScalar(sign), found: true }));
-    const hit = cast(faces, position, normal, .008)[0], at = hit?.point ?? position;
+    const from = position.clone().addScaledVector(normal, -.001), hit = cast(faces, from, normal, .008)[0], at = hit?.point ?? position;
     return { faces, holes, across: true, frame: upright(tangent, normal, at), ends: hit ? [{ point: at, normal: slope(faces, at, hit.face.normal) }] : null };
   }
   const smooth = hole => Object.assign(hole, hole.found && { normal: slope(faces, hole.point, hole.normal) });

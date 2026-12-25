@@ -22,7 +22,8 @@ export function markOf(points, { melanin }, reach = REACH) {
     paint(p, n, out) {
       for (const { point, normal, foot, wire = 1, dark = false } of item.holes) {
         const x = p[0] - point.x, y = p[1] - point.y, z = p[2] - point.z, high = x * n[0] + y * n[1] + z * n[2];
-        if (normal.x * n[0] + normal.y * n[1] + normal.z * n[2] < .1) continue;
+        const faces = normal.x * n[0] + normal.y * n[1] + normal.z * n[2];
+        if (faces < .1) continue;
         const r = 1000 * hypot(x - high * n[0], y - high * n[1], z - high * n[2]);
         if (r > foot + 2.4) continue;
         if (foot) {
@@ -32,11 +33,11 @@ export function markOf(points, { melanin }, reach = REACH) {
           out[3] -= .00006 * under;
           continue;
         }
-        const hole = smooth(.65 * wire + .15, .45 * wire, r);
-        out[0] += 1.7 * shade * hole;
-        out[1] += .3 * hole + .1 * smooth(.65 * wire + .6, .5 * wire, r);
+        const hole = smooth(.65 * wire + .05, .4 * wire, r);
+        out[0] += 2.3 * shade * hole;
+        out[1] += .5 * hole + .06 * smooth(.65 * wire + .25, .5 * wire, r);
         out[3] -= .0001 * hole;
-        if (dark) out[0] += 1.8 * shade * smooth(2.4, .5 * wire, r);
+        if (dark) out[0] += 1.1 * shade * smooth(1.35, .5 * wire, r) * smooth(.5, .85, faces);
       }
     },
   };

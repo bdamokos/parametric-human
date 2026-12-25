@@ -50,7 +50,7 @@ export function ringFrom(at, way, lead, radius) {
 
 /** A ring through two holes, with its middle on the side of `towards`. */
 export function ringThrough(first, second, towards, radius) {
-  const chord = first.clone().sub(second), half = min(chord.length() / 2, radius * .97), lead = chord.normalize(), pivot = first.clone().addScaledVector(lead, -half);
+  const chord = first.clone().sub(second), half = min(chord.length() / 2, radius * .97), lead = chord.normalize(), pivot = first.clone().lerp(second, .5);
   const way = towards.clone().addScaledVector(lead, -towards.dot(lead)).normalize(), rise = Math.sqrt(radius * radius - half * half), from = PI - atan2(half, rise);
   return { pivot, centre: pivot.clone().addScaledVector(way, rise), way, lead, across: lead.clone().cross(way), radius, from, to: -from };
 }
@@ -67,6 +67,19 @@ function depthAt(field, at, into, most = 2.4) {
   for (let deep = .4; deep <= 2 * most; deep += .2) if (field(at.clone().addScaledVector(into, deep)).d > 0) return max(.35, .55 * deep);
   return most;
 }
+// The way into the flesh at a place on the skin, within 50 degrees of straight in. Where
+// a thin rim curls, straight in would soon come out again.
+function inwards(field, at, out) {
+  const straight = out.clone().negate(), side = new Vector3(Math.abs(out.y) < .8 ? 0 : 1, Math.abs(out.y) < .8 ? 1 : 0, 0).cross(out).normalize(), other = out.clone().cross(side);
+  const deep = way => min(1.6, -field(at.clone().addScaledVector(way, 1)).d) + min(1.6, -field(at.clone().addScaledVector(way, 1.8)).d);
+  let best = straight, most = deep(straight);
+  if (most > 1.8) return best;
+  for (const lean of [.35, .85]) for (let k = 0; k < 8; k++) {
+    const angle = k * PI / 4, way = straight.clone().multiplyScalar(cos(lean)).addScaledVector(side, sin(lean) * cos(angle)).addScaledVector(other, sin(lean) * sin(angle)), now = deep(way);
+    if (now > most + .1) [best, most] = [way, now];
+  }
+  return best;
+}
 // Straight into the skin at `at`, from the surface down.
 const dive = (at, into, deep) => [0, .35, .7, 1].map(share => at.clone().addScaledVector(into, share * deep));
 
@@ -82,16 +95,17 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
   if (hidden) {
     for (let angle = PI - .01; angle >= .01 - PI; angle -= STEP) line.push(onRing(ring, angle));
     // From the far end the first skin on either side is what can be seen.
-    const middle = line.length >> 1;
+    const middle = line.length >> 1, ends = [0, line.length - 1];
     for (const step of [-1, 1]) for (let i = middle; line[i]; i += step) {
       const { d, at, out, face } = field(line[i]);
       if (d >= 0) continue;
       holes.push({ at, out, face, dark, sign: -step });
+      ends[step < 0 ? 0 : 1] = min(line.length - 1, max(0, i + step * Math.ceil(2.6 / STEP / ring.radius)));
       break;
     }
-    return { points: line, holes };
+    return { points: line.slice(ends[0], ends[1] + 1), holes };
   }
-  const O = first.at, into = first.normal.clone().negate();
+  const O = first.at, into = inwards(field, O, first.normal);
   line.push(...dive(O, into, second?.open ? 2 : depthAt(field, O, into)).reverse());
   holes.push({ at: O, out: first.normal, face: first.face, dark: false, sign: 1 });
   const stop = second?.open ? second.at : null;
@@ -112,15 +126,15 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
   }
   if (stop) entry = { at: stop, out: second.normal, face: second.face, dark: false };
   if (entry) {
-    const inwards = entry.out.clone().negate(), last = line.at(-1);
+    const last = line.at(-1);
     // The hole lies ahead of the wire and not beside it.
     if (!stop) {
       const ahead = field(last.clone().add(last.clone().sub(line.at(-2)).setLength(.6 * thick)));
       if (ahead.face && ahead.at.distanceTo(entry.at) < 2 * thick) Object.assign(entry, { at: ahead.at, out: ahead.out, face: ahead.face });
-      inwards.copy(entry.out).negate();
     }
     while (line.length > 8 && line.at(-1).distanceTo(entry.at) < .7 * thick) line.pop();
-    line.push(...dive(entry.at, inwards, stop ? 2 : depthAt(field, entry.at, inwards)));
+    const back = inwards(field, entry.at, entry.out);
+    line.push(...dive(entry.at, back, stop ? 2 : depthAt(field, entry.at, back)));
     holes.push({ ...entry, sign: -1 });
   }
   return { points: line, holes };
@@ -164,7 +178,13 @@ export function lipPath({ y, z }, edge, radius, turn, thick) {
   }
   // Behind the edge it follows the lip closely and goes into it, before the teeth.
   const end = way[n - 1], at = min(over, end);
-  line.push(on(at + .2, clear), on(min(end, at + .8), .6 * clear), on(min(end, at + 1.3), -.2), on(min(end, at + 1.6), -1), on(min(end, at + 1.7), -1.9));
+  line.push(on(at + .2, clear), on(min(end, at + .8), .6 * clear), on(min(end, at + 1.3), -.2));
+  // As deep as the lip is thick there.
+  for (const deep of [.7, 1.2, 1.7]) {
+    const p = on(min(end, at + 1.5), -deep), { far, side } = near(...p);
+    if (deep > .7 && (side > 0 || far < .6 * deep)) break;
+    line.push(p);
+  }
   return line.map(([y, z]) => new Vector3(0, y, z));
 }
 
@@ -183,7 +203,7 @@ export function wireAlong(points, thick, holes = [], count = 0, into) {
   const marks = holes.map(({ at, dark, sign }) => {
     let best = 0;
     places.forEach((p, i) => { if (p.distanceTo(at) < places[best].distanceTo(at)) best = i; });
-    return { way: ways[best], sign, reach: dark ? 2.6 : .9 * thick, least: dark ? .02 : .3 };
+    return { way: ways[best], sign, reach: dark ? 3.2 : 1.3 * thick, least: dark ? .02 : .3 };
   });
   for (let i = 0; i <= n; i++) {
     tangent.subVectors(places[min(n, i + 1)], places[max(0, i - 1)]).normalize();

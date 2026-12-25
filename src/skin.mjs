@@ -217,7 +217,7 @@ export function* installSkin(figure, { traits: given, identity, years, paint = (
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
-      const picture = { value: null }, fewer = layers.windows.every(({ size }) => size < .04) && items.length === holes.length && !vessels.length, size = fewer ? 96 : fine ? 512 : 256;
+      const picture = { value: null }, fewer = layers.windows.every(({ size }) => size < .04) && items.length === holes.length && !vessels.length, size = fewer ? 160 : fine ? 512 : 256;
       // Painted when the figure is first drawn.
       Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
         skinOwn: { get value() { return picture.value ??= painted(size); } } });
