@@ -40,8 +40,9 @@ export function* applyCalm(parts, meta, identity, own) {
       move(x, y, z, out) {
         const near = bell((abs(x) - .9 * corner) / mm, 4.5);
         if (near < .001) return out.set(0, 0, 0);
-        // Fullest just inside the corner, at the seam. The upper lip and the chin stay.
-        const h = (y - level(abs(x))) / mm, below = smoothstep(-h, -3, 1.5) * (1 - smoothstep(-h, 2, 11));
+        // Fullest just inside the corner, at the seam. The nose and the chin stay,
+        // and the skin above the upper lip comes along without a ridge.
+        const h = (y - level(abs(x))) / mm, below = smoothstep(-h, -9, 1.5) * (1 - smoothstep(-h, 2, 11));
         return out.set(0, 0, mm * fill * below * near * smoothstep(z, landmarks.parting[2] - .034, landmarks.parting[2] - .022));
       },
       lay: skin => shapeBrows({}, skin, points, mesh.geometry.index, eye, wide => rise(wide) - lower * (1 - smoothstep(wide, 14, 32))),

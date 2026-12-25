@@ -13,6 +13,7 @@ import { fitPerson } from 'parametric-human/population/bodies';
 import { createAid, moveAid, strapIn } from 'parametric-human/props/aids';
 import { createGarmentMotion, evaluateLocomotionPose, evaluateRide, fitRider, planFootsteps, planPush, rideAlong, samplePushedThing } from 'parametric-human/solvers';
 import { evaluateHandInHand, planHandInHand } from 'parametric-human/solvers/hand-holding';
+import { chartAt } from '../src/mouth/lips.mjs';
 
 const folder = process.env.HUMAN_BASES;
 const file = age => join(folder, 'child_' + String(age).padStart(2, '0') + '.glb');
@@ -107,6 +108,19 @@ test('the brows of a child at rest rise from the nose to the arch', { skip: with
     return part.reduce((sum, p) => sum + p.y, 0) / part.length;
   };
   assert.ok(height(.35, .65) > height(0, .25) + .0005, 'the arch lies ' + 1000 * (height(.35, .65) - height(0, .25)) + ' mm above the head of the brow');
+  child.dispose();
+});
+
+// The lower lip comes forward to meet the upper one. A ridge beside the mouth looks like a scar.
+test('the skin above the upper lip stays smooth where a child at rest closes the mouth', { skip: without(4) }, async () => {
+  const child = assembleChild(await loadChild(file(4)), { level: 'preview' }), skin = child.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const { attributes: { normal, uv1 }, morphAttributes } = skin.geometry, turn = morphAttributes.normal[skin.morphTargetDictionary.calm], turns = [], n = new Vector3(), d = new Vector3();
+  for (let i = 0; i < uv1.count; i++) {
+    const [far, , up] = chartAt(uv1, i) ?? [];
+    if (far > .5 && far < 14 && up > 0) turns.push(n.fromBufferAttribute(normal, i).angleTo(d.fromBufferAttribute(turn, i).add(n)) * 180 / Math.PI);
+  }
+  assert.ok(turns.length > 400, turns.length + ' points');
+  assert.ok(Math.max(...turns) < 35, 'the skin turns by ' + Math.max(...turns) + ' degrees');
   child.dispose();
 });
 

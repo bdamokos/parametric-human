@@ -71,7 +71,7 @@ export function trackAt(track, t) {
     state.chest = chest - trunk * DEG;
   }
   const { things } = track.person.outline, wait = waitAt(track, t), peek = peekAt(track, t);
-  if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline), weight: wait.weight };
+  if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline, wait.alone), weight: wait.weight };
   if (peek) {
     state.head = state.chest ?? state.yaw;
     state.chest = state.head + peek.turn;
