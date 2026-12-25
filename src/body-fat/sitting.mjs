@@ -66,8 +66,8 @@ export function makeSitter(figure, mesh, points, size) {
         if (y >= 0) continue;
         const a = clamp(x / STEP + WIDE / 2, 0, WIDE - 1.001), b = clamp((w - BACK) / STEP, 0, LONG - 1.001), p = floor(a), q = floor(b), cell = q * WIDE + p;
         const low = lerp(lerp(under[cell], under[cell + 1], a - p), lerp(under[cell + WIDE], under[cell + WIDE + 1], a - p), b - q), over = low - floorAt;
-        // Between the thighs cloth spans the gap. Behind and at the sides the seat stays round.
-        const inner = smoothstep(w, -.09, .02) * (1 - smoothstep(abs(x), .10, .17)), reach = lerp(.034, ease ? .07 : .055, inner), flat = over < 0 ? .1 * over : over * smoothstep(over, ease ? .015 * inner : 0, reach), by = (flat - over) * (1 - smoothstep(w, .14, .25)), share = clamp(y / min(low, -.03), 0, 1) ** 1.5;
+        // Between the thighs cloth spans the gap. Behind and at the sides the seat stays round, and forward the thighs have more to fill.
+        const inner = smoothstep(w, -.09, .02) * (1 - smoothstep(abs(x), .10, .17)), reach = lerp(.034, (ease ? .07 : .055) + .035 * smoothstep(w, .03, .1), inner), flat = over < 0 ? .1 * over : over * smoothstep(over, ease ? .015 * inner : 0, reach), by = (flat - over) * (1 - smoothstep(w, .14, .25)), share = clamp(y / min(low, -.03), 0, 1) ** 1.5;
         if (abs(by * share) < 1e-5) continue;
         const dy = size * by * share, dx = sign(x) * .4 * max(0, dy) * smoothstep(abs(x), .02, .1);
         // Back through the blend of the joints: columns a, b and c, by Cramer's rule.
