@@ -21,6 +21,7 @@ OPEN = .98         # reach of the lids past the middle of the eye, in radii: the
 EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
 ROSY = np.array([.03, -.09, -.06])
 WARM = np.array([.018, -.080, -.056])
+LIDS = np.array([.02, -.075, -.055])   # and in the thin skin of the lids
 LINING = np.array([.97, .74, .70])  # the wet edge of the lips against the skin
 CREASED = .35       # depth of the furrows across the lips against an adult's
 DOWN = np.array([.60, .53, .46])   # what the down on the scalp leaves of the light, under dense hair
@@ -79,7 +80,7 @@ def even(detail, assets, asset, regions, gain=None):
     out[:, :, :3] *= (1-share*(1-np.clip(keep, 0, 1)))[:, :, None]
     # Rosy lips and a trace of warmth in the cheeks.
     red, cheek = lip[:, :, None], blur(regions[:, :, 4], regions[:, :, 0] > 0)[:, :, None]
-    out[:, :, :3] = (1+out[:, :, :3])*(1+red*ROSY)*(1+cheek*WARM)*(1+down(growth, regions[:, :, 0] > 0)*(DOWN-1))-1
+    out[:, :, :3] = (1+out[:, :, :3])*(1+red*ROSY)*(1+cheek*WARM)*(1+blur(regions[:, :, 7], regions[:, :, 0] > 0, 9)[:, :, None]*LIDS)*(1+down(growth, regions[:, :, 0] > 0)*(DOWN-1))-1
     # The edge of the lining shows in the corners of the mouth, so it is as pale as the lips.
     reach = regions[:, :, 9]
     edge = (smooth(-.5, -2.5, reach)*smooth(-14, -8, reach))[:, :, None]
