@@ -198,7 +198,7 @@ export const flushLayer = flush => ({
 {
   // Vessels do not open evenly: a flush comes in patches a few centimetres wide.
   vec4 patches = skinTile(skinMarks, skinSides(${f(4.3 * MARKS)}, skinSeed.yzx, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)));
-  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + 1.5 * (patches.w - 0.5) + 0.8 * (patches.z - 0.5), 0.35, 1.6) * ${v3(BLOOD)});
+  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + 2.8 * (patches.w - 0.5) + 1.6 * (patches.z - 0.5), 0.2, 1.9) * ${v3(BLOOD)});
 }
 `,
 });

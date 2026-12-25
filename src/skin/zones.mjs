@@ -64,7 +64,7 @@ export function bodyZones(mesh, skeleton) {
     for (let j = 0; j < skinWeight.itemSize; j++) part[sort[skinIndex.getComponent(i, j)]] += skinWeight.getComponent(i, j);
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0, side = sides[p.x > 0 ? 'l' : 'r'], arm = part[2] + part[3], leg = part[4] + part[5];
     // The neck ends at a line from under the chin past the lobes of the ears to the hair of the nape.
-    const below = smooth(.018, -.018, (p.y - head.y + .52 * (p.z - neck.z)) / unit + .013), front = smooth(-.3, .3, n.z);
+    const below = smooth(.03, -.026, (p.y - head.y + .52 * (p.z - neck.z)) / unit + .013), front = smooth(-.3, .3, n.z);
     const neckOut = .62 + .2 * (1 - front), neckSun = sun(p, 0, 0) * (.72 + .28 * smooth(-.2, .8, n.y));
     if (part[0] + part[1] > .5 && uv && onHead(u, v)) {
       // The lining of the mouth neither sweats nor burns.

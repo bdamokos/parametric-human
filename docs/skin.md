@@ -76,7 +76,7 @@ A pose accepts `blood: { blush, heat, pallor, sunburn, regions }`, each amount f
 `regions` holds any of `face`, `neck`, `chest`, `torso`, `arms` and `legs`, and each reddens in its own measure:
 
 ```js
-human.setPose({ blood: { blush: .8, regions: { neck: .8, chest: .45 } } }); // embarrassed
+human.setPose({ blood: { blush: .8, regions: { face: .8, neck: .6, chest: .45 } } }); // embarrassed
 human.setPose({ blood: { heat: .4, regions: { face: .6, neck: .5, chest: .4, arms: .3 } } }); // ten minutes after a run
 human.setPose({ blood: { sunburn: .7 } });
 ```
