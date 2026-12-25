@@ -442,7 +442,7 @@ export function samplePeople({
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
       // Babies draw their own numbers too, and take the colouring of their adult.
       if (parents && !drawn.aid) {
-        const infant = createRandom(mixSeed(mixSeed(seed, 6), id));
+        const infant = createRandom(mixSeed(mixSeed(seed, 8), id));
         if (infant() < parents) drawn.baby = drawBaby(infant, { ...infancy, look: drawn.look });
       }
       if (!accept || accept(drawn)) {
