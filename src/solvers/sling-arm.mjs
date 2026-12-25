@@ -106,7 +106,6 @@ export function slingArm(figure, { side = 'left', height = .035 } = {}, pose = {
     figure.setPose(result);
     figure.root.updateMatrixWorld(true);
     const gap = measure(figure, s, { elbow: place(bones['lowerarm_' + s]), knuckle: place(bones['middle_01_' + s]), front });
-    result.gap = gap; result.x = x;
     if (!Number.isFinite(gap) || Math.abs(gap - ROOM * k) < .002) break;
     room += Math.max(-.03, Math.min(.03, ROOM - gap / k));
   }

@@ -210,7 +210,7 @@ function pattern({ length, depth, slant }, n, m) {
 
 // Let the cloth settle. `x` holds the points of an n by 2m grid, in the frame of
 // the arm. Both panels share the seam behind the elbow.
-function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed }) {
+function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed, crisp = 0 }) {
   const w = 2 * m + 1, id = (i, j) => (i || j <= m ? i * w + j : 2 * m - j), links = [], rests = [], gives = [];
   const link = (a, b, p, q, give, share = 1) => {
     if (a === b) return;
@@ -259,6 +259,24 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed }) {
     }
     if (pass % 2 && !last) continue;
     for (let k = 0; k < x.length; k += 3) {
+      push(trunk, k, off.trunk, 1);
+      push(arm, k, off.arm, 1);
+    }
+  }
+  if (crisp) {
+    // A grid this coarse rounds the folds off. Give them back their height.
+    let even = x.slice();
+    for (let turn = 0; turn < 10; turn++) {
+      const old = even;
+      even = old.slice();
+      for (let i = 1; i < n; i++) for (let j = 1; j < 2 * m; j++) for (let c = 0; c < 3; c++) {
+        const k = 3 * (i * w + j) + c, before = i > 1 ? k - 3 * w : 3 * id(0, j) + c;
+        even[k] = (old[before] + old[k + 3 * w] + old[k - 3] + old[k + 3]) / 4;
+      }
+    }
+    for (let i = 1; i < n; i++) for (let j = 1; j < 2 * m; j++) {
+      const share = crisp * min(1, min(i, n - i, j, 2 * m - j) / 6), k = 3 * (i * w + j);
+      for (let c = 0; c < 3; c++) x[k + c] += share * (x[k + c] - even[k + c]);
       push(trunk, k, off.trunk, 1);
       push(arm, k, off.arm, 1);
     }
@@ -353,7 +371,7 @@ function* envelope(figure, body, map, side, own) {
     const upperEdge = near(tip, .03).filter(([k]) => k % w < mm);
     const pulls = [{ ...hold([...upperEdge, ...near(tip + 2 * mm, .03).filter(([k]) => k % w > mm)], pull[0]), together: upperEdge.map(([k]) => [k, floor(k / w) * w + 2 * mm - k % w]) },
       hold(near(0, .03), pull[1])];
-    yield* settle(x, spots, nn, mm, { arm, trunk, pulls, down, rounds, seed: nn });
+    yield* settle(x, spots, nn, mm, { arm, trunk, pulls, down, rounds, seed: nn, crisp: rounds > 50 ? 0 : .8 });
     yield;
     if (rounds > 50) { x = finer(x, nn, mm); nn *= 2; mm *= 2; }
   }
@@ -483,7 +501,7 @@ function* build(figure, body, side, own) {
   };
   const over = lift(clearOf(crest.clone(), .014), .003);
   const chestPath = trace(map, [starts[0], guides[0], over], { count: 40, guides: [1], fence: q => clearOf(q, .009), pull: 260 });
-  const backPath = trace(map, [over, guides[1], starts[1]], { count: 52, guides: [1], fence, pull: 360 });
+  const backPath = trace(map, [over, guides[1], starts[1]], { count: 52, guides: [1], fence, pull: 1000 });
   const path = [...chestPath, ...backPath.slice(1)], bend = chestPath.length - 1;
   // One round bend over the shoulder.
   for (let pass = 0; pass < 14; pass++) {
