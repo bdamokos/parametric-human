@@ -20,7 +20,7 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 const reach = .012;
 const v3 = p => p?.isVector3 ? p.clone() : new Vector3().fromArray(p);
-const a = new Vector3(), b = new Vector3(), out = new Vector3(), from = new Vector3(), to = new Vector3(), q = new Quaternion(), turn = new Quaternion(), inverse = new Matrix4();
+const a = new Vector3(), b = new Vector3(), out = new Vector3(), from = new Vector3(), to = new Vector3(), q = new Quaternion(), turn = new Quaternion(), inverseTurn = new Quaternion(), inverse = new Matrix4();
 
 // Where a point of an object is during a frame, `t` seconds before its end: on
 // a parabola through three frames, which has the acceleration of the point.
@@ -32,6 +32,8 @@ function track(object, at) {
     start() { look(p[0]); p[1].copy(p[0]); p[2].copy(p[0]); frames.fill(0); },
     next(dt) { p[2].copy(p[1]); p[1].copy(p[0]); frames[1] = frames[0]; frames[0] = dt; look(p[0]); },
     cut() { p[1].copy(p[0]); p[2].copy(p[0]); },
+    // As if it had always gone the way it goes now.
+    straighten() { p[2].copy(p[1]).multiplyScalar(2).sub(p[0]); frames[1] = frames[0]; },
     place(t, place) {
       const [now, last, first] = p, [h, k] = frames;
       if (!h) return place.copy(now);
@@ -72,7 +74,7 @@ export function createChain(spec, { gravity, step }) {
   // One plane for each node and contact: the way out, how far along it the node
   // has to be at the end of the frame, and how the surface goes there.
   const planes = Array.from({ length: n * contacts.length }, () => ({ hit: false, frame: -1, gap: 0, c: 0, nx: 0, ny: 0, nz: 0, x: 0, y: 0, z: 0, u: 0, v: 0, w: 0, t: 0 }));
-  const base = track(anchor, new Vector3()), turned = [new Quaternion(), new Quaternion()], nowTurn = new Quaternion(), nowPlace = new Vector3();
+  const base = track(anchor, new Vector3()), turned = [new Quaternion(), new Quaternion(), new Quaternion()], nowTurn = new Quaternion(), nowPlace = new Vector3();
   let size = 1, frame = 0, weight = 1, stuck = 0;
 
   function look() {
@@ -292,6 +294,17 @@ export function createChain(spec, { gravity, step }) {
       turns[i].premultiply(q.setFromAxisAngle(to, angle)).normalize();
     }
   }
+  const under = (contact, points, i) => contact.push(from.fromArray(points, 3 * i), radius[i] * size, out) ? out.length() : 0;
+  // Part of the way from its shape to the solved chain. The straight way there
+  // can lead through what bulges between them, so lift the nodes out of that.
+  function blend() {
+    for (let j = 0; j < 3 * n; j++) shown[j] = shaped[j] + weight * (shown[j] - shaped[j]);
+    for (const contact of contacts) for (let i = 0; i < n; i++) {
+      if (!light[i]) continue;
+      const before = (1 - weight) * under(contact, shaped, i), deep = under(contact, shown, i);
+      if (deep > before) from.addScaledVector(out, 1 - before / deep).toArray(shown, 3 * i);
+    }
+  }
   function form(points, turnsOut) {
     if (shape) return shape(points, turnsOut);
     for (let i = 0; i < n; i++) {
@@ -324,7 +337,7 @@ export function createChain(spec, { gravity, step }) {
       frame++;
       look();
       base.start();
-      turned[1].copy(turned[0]);
+      turned[1].copy(turned[0]); turned[2].copy(turned[0]);
       for (const { track } of held) track.start();
       basis(0);
       form(shaped, shapedTurns);
@@ -350,27 +363,46 @@ export function createChain(spec, { gravity, step }) {
     },
     next(dt) {
       frame++;
-      turned[1].copy(turned[0]);
+      turned[2].copy(turned[1]); turned[1].copy(turned[0]);
       look();
       base.next(dt);
       for (const { track } of held) track.next(dt);
-      // A jump to another place is a cut. The chain goes along as it is.
-      if (base.p[0].distanceTo(base.p[1]) <= Math.max(.3, 12 * dt)) return;
+      const [now, last, first] = base.p, [h, k] = base.frames;
       q.copy(turned[0]).multiply(turn.copy(turned[1]).invert());
-      for (let i = 0; i < n; i++) {
-        a.fromArray(x, 3 * i).sub(base.p[1]).applyQuaternion(q).add(base.p[0]).toArray(x, 3 * i);
-        a.fromArray(v, 3 * i).applyQuaternion(q).toArray(v, 3 * i);
-        turns[i].premultiply(q);
+      // A jump to another place is a cut. The chain goes along as it is.
+      if (now.distanceTo(last) > Math.max(.3, 12 * dt)) {
+        for (let i = 0; i < n; i++) {
+          a.fromArray(x, 3 * i).sub(last).applyQuaternion(q).add(now).toArray(x, 3 * i);
+          a.fromArray(v, 3 * i).applyQuaternion(q).toArray(v, 3 * i);
+          turns[i].premultiply(q);
+        }
+        base.cut();
+        turned[1].copy(turned[0]); turned[2].copy(turned[0]);
+        for (const { track } of held) track.cut();
+        return;
       }
-      base.cut();
-      turned[1].copy(turned[0]);
-      for (const { track } of held) track.cut();
+      // A jolt harder than links can follow in such small steps, as when a figure
+      // goes from one pose to the next at once: the chain takes over the new speed.
+      turn.copy(turned[2]).multiply(inverseTurn.copy(turned[1]).invert());
+      let most = 0;
+      for (let i = 0; i < n; i++) {
+        from.fromArray(x, 3 * i);
+        a.copy(from).sub(last).applyQuaternion(q).add(now).sub(from).divideScalar(h);
+        if (k) a.add(b.copy(from).sub(last).applyQuaternion(turn).add(first).sub(from).divideScalar(k));
+        most = Math.max(most, a.length());
+        a.toArray(moves, 3 * i);
+      }
+      if (most < 2.5) return;
+      for (let j = 0; j < 3 * n; j++) v[j] += moves[j];
+      base.straighten();
+      turned[2].copy(q.invert()).multiply(turned[1]);
+      for (const { track } of held) track.straighten();
     },
     step(t) { advance(t, Math.exp(-damping * step), 2); },
     write(ahead) {
       if (ahead >= 0 && base.frames[0]) twist(1);
       for (let j = 0; j < 3 * n; j++) shown[j] = x[j] + ahead * v[j];
-      if (weight < 1) for (let j = 0; j < 3 * n; j++) shown[j] = shaped[j] + weight * (shown[j] - shaped[j]);
+      if (weight < 1) blend();
       inverse.copy(anchor.matrixWorld).invert();
       q.copy(turned[0]).invert();
       for (let i = 0; i < n; i++) {

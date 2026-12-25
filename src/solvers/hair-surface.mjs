@@ -148,14 +148,16 @@ function bake(sheets, grid, closing, column, whole) {
     }
   }
   // The neck is open where the head begins. Fill it, or the outside runs in.
-  for (let i = 0; i < count; i++) {
+  if (!whole) for (let i = 0; i < count; i++) {
     const y = origin.y + (floor(i / nx) % ny) * cell;
     if (y > column.y && hypot(origin.x + (i % nx) * cell - column.x, origin.z + floor(i / layer) * cell - column.z - .018) < .053) u[i] = 0;
   }
   for (let i = 0; i < count; i++) held[i] = +(u[i] < 1.5 * cell);
   for (let i = 0; i < count; i++) if (!held[i]) u[i] = Infinity;
   sweep(u, held, size, cell);
-  // What the ball reaches from the front, the back, the sides and the top.
+  // What the ball reaches from the front, the back, the sides and the top. The
+  // sides may cut through the arms and the top through the head, which would let
+  // it into a whole body.
   const open = new Uint8Array(count), queue = [];
   const visit = i => {
     if (!open[i] && u[i] > closing) {
@@ -164,7 +166,7 @@ function bake(sheets, grid, closing, column, whole) {
     }
   };
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    if (!x || !z || x === nx - 1 || y === ny - 1 && !whole || z === nz - 1) visit(x + nx * y + layer * z);
+    if (!z || z === nz - 1 || !whole && (!x || x === nx - 1 || y === ny - 1)) visit(x + nx * y + layer * z);
   }
   while (queue.length) {
     const i = queue.pop(), x = i % nx, y = floor(i / nx) % ny, z = floor(i / layer);
