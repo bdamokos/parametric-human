@@ -36,7 +36,7 @@ export function cellulite(surface, strength, { seed }) {
       const key = [0, 1, 2].map(k => floor(points[i + k] / .025)).join();
       if (!spots.has(key) && site(points[i] - hip.x, points[i + 1] - hip.y, points[i + 2] - hip.z)) spots.set(key, [points[i], points[i + 1], points[i + 2], .045]);
     }
-    if (spots.size) items.push({ point: hip, n: back, wide: true, spots: [...spots.values()], paint(p, n, sum) {
+    if (spots.size) items.push({ point: hip, n: back, wide: .3, spots: [...spots.values()], paint(p, n, sum) {
       const x = p[0] - hip.x, y = p[1] - hip.y, z = p[2] - hip.z, here = site(x, y, z);
       if (!here) return;
       // Soft dents and low bumps strewn through space, which melt into each other: noise

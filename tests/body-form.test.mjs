@@ -151,6 +151,14 @@ if (folder) test('stretch marks grow in number with their strength and most are 
   for (let seed = 1; seed <= 40; seed++) if (sums(1, seed).blood > 0) fresh++;
   assert.ok(fresh > 1 && fresh < 18, fresh + ' of 40 are fresh');
   assert.ok(mean([1, 2, 3, 4, 5].map(seed => sums(1, seed).share)) > 1.6 * mean([1, 2, 3, 4, 5].map(seed => sums(.3, seed).share)));
+  // Bands of different sites run in different directions, so they never meet on one face of the body.
+  for (let seed = 1; seed <= 40; seed++) {
+    const items = paintConditions(surface, { stretch_marks: 1 }, { seed, skin: { melanin: .6, blood: .25, adult: true } });
+    for (const a of items) for (const b of items) {
+      if (a === b || a.n.dot(b.n) < -.5 || a.point.x * b.point.x < 0) continue;
+      assert.ok(a.point.distanceTo(b.point) > .13, seed + ': ' + a.point.distanceTo(b.point));
+    }
+  }
   assert.ok(sums(1, 5, false).sites <= sums(1, 5).sites && sums(1, 5, false).sites <= 12);
   figure.dispose();
 });
