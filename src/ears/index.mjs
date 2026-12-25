@@ -7,7 +7,7 @@ import { addIdentity, plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
-import { MATERIALS, hangLobe } from './lobe.mjs';
+import { MATERIALS, hangLobe, lowerEdge } from './lobe.mjs';
 import { earField, measureEar } from './shape.mjs';
 
 const TARGET = 'ear_shape', SIDES = ['l', 'r'], mm = .001;
@@ -134,8 +134,8 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     mesh.morphTargetInfluences[mesh.morphTargetDictionary[TARGET]] = 1;
   }
   // What hangs from the ear goes where its lobe went.
-  for (const { side, mirror, field } of sides) {
-    const [x, y, z] = field(0, .5, 0, [0, 0, 0]);
+  for (const shaped of sides) {
+    const { side, mirror, ear, field } = shaped, [x, y, z] = ear.lobe > 0 ? lowerEdge(shaped) : field(0, .5, 0, [0, 0, 0]);
     if (Math.hypot(x, y, z) < .05) continue;
     const socket = figure.socket('ear_' + side), at = new Vector3(mirror * x * mm, y * mm, z * mm).add(socket.getWorldPosition(new Vector3()));
     socket.position.copy(socket.parent.worldToLocal(at));

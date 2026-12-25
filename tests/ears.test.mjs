@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Raycaster, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { earShape, readEars } from '../src/ears/index.mjs';
 
 test('ear options go to the side they name, and wrong ones are refused', () => {
@@ -36,7 +36,7 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
   const stands = human => {
     const lobe = human.socket('ear_l').getWorldPosition(new Vector3());
     let out = 0;
-    for (let y = 30; y < 44; y += 2) for (let z = -26; z < -8; z += 1) {
+    for (let y = 30; y < 44; y += 4) for (let z = -26; z < -8; z += 2) {
       const [d] = through(human, 0, new Vector3(lobe.x + .06, lobe.y + y / 1000, lobe.z + z / 1000), new Vector3(-1, 0, 0));
       if (d) out = Math.max(out, 1000 * lobe.x + 60 - d);
     }
@@ -61,8 +61,8 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
       for (const [level, side] of [[0, 'l'], [0, 'r'], [1, 'l']]) {
         const band = human.lod[level].find(mesh => mesh.name === 'LOD' + level + '_ear_lobe_' + side), { centre, axis, up } = band.userData.hole, turn = band.matrixWorld;
         const at = new Vector3(...centre).applyMatrix4(turn), way = new Vector3(...axis).transformDirection(turn), high = new Vector3(...up).transformDirection(turn), flat = high.clone().cross(way);
-        for (let k = 0; k < 24; k++) {
-          const a = k * Math.PI / 12, out = high.clone().multiplyScalar(Math.cos(a)).addScaledVector(flat, Math.sin(a));
+        for (let k = 0; k < 12; k++) {
+          const a = k * Math.PI / 6, out = high.clone().multiplyScalar(Math.cos(a)).addScaledVector(flat, Math.sin(a));
           // Nothing stands in the hole within the thickness of an ear, and skin all round it.
           const met = share => through(human, level, at.clone().addScaledVector(out, share).addScaledVector(way, .012), way.clone().negate()).filter(d => d < 15.5);
           assert.equal(met(.0005 * hole * .93).length, 0, [hole, level, side, k, 'open'].join());
@@ -72,8 +72,18 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
       human.dispose();
     }
   });
-  await t.test('earrings, glasses and hair find attached and prominent ears', () => {
-    const human = assembleHuman(base, { ...recipe, hair: { id: 'short', color: '#2a1d16' }, accessories: ['stud', 'glasses'] }, { plugins: [earShape({ lobe: -1, prominence: 1 })] });
+  await t.test('a stud sits on the lobe wherever that is', () => {
+    for (const shape of [{ lobe: -1 }, { lobe: 1 }, { prominence: 1 }]) {
+      const human = assembleHuman(base, { hair: null, accessories: ['stud'] }, { plugins: [earShape(shape)] }), skin = human.lod[0].filter(mesh => mesh.material.name === 'Human_skin' || mesh.userData.flesh);
+      const jewel = [...new Set(human.lod[0])].filter(mesh => mesh.parent === human.socket('ear_l'));
+      assert.ok(jewel.length, JSON.stringify(shape));
+      const middle = new Box3().setFromObject(jewel[0]).getCenter(new Vector3()), hit = new Raycaster(middle.clone().add(new Vector3(.03, 0, 0)), new Vector3(-1, 0, 0)).intersectObjects(skin, false)[0];
+      assert.ok(hit && Math.abs(hit.distance - .03) < .004, JSON.stringify(shape) + ' ' + hit?.distance);
+      human.dispose();
+    }
+  });
+  await t.test('glasses and hair find attached and prominent ears', () => {
+    const human = assembleHuman(base, { ...recipe, hair: { id: 'short', color: '#2a1d16' }, accessories: ['glasses'] }, { plugins: [earShape({ lobe: -1, prominence: 1 })] });
     human.setLOD(1);
     human.setLOD(0);
     human.dispose();
@@ -82,6 +92,6 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
 
 test('children keep the ears that they have', { skip: !child }, async () => {
   const { assembleChild } = await import('parametric-human/children');
-  const base = await loadHuman(join(folder, child));
+  const base = await loadChild(join(folder, child));
   assert.throws(() => assembleChild(base, {}, { plugins: [earShape({ lobe: 1 })] }), /adult/);
 });

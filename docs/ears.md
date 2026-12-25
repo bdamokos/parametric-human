@@ -40,4 +40,4 @@ The hole goes all the way through, for light, shadows and exported files too. Ea
 
 ## Hair and accessories
 
-Hair, glasses, earrings and hearing aids fit the ear in its new shape. Earrings hang from a pierced lobe, so don't combine them with a stretched one on the same side.
+Hair, glasses, earrings and hearing aids fit the ear in its new shape. Earrings are made for a lobe without a hole, so don’t combine them with a stretched one on the same side.

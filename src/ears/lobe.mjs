@@ -35,10 +35,16 @@ function lobeOf({ ear, measures }) {
   form.centre.y = lerp(7, 6, far) - hole;
   // Half the width of the band above, beside and below the hole. It gets thinner
   // the further it is drawn out, and is thinnest below.
-  return Object.assign(form, { bands: [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far)], thick: lerp(2.3, 1.55, far), join: JOIN, reach: max(9.6, hole + 5.4) });
+  return Object.assign(form, { bands: [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far)], thick: lerp(2.3, 1.55, far), join: 1.15 * JOIN, reach: max(9.6, hole + 5.4) });
 }
 // Behind and above it goes over into the rim of the ear.
 const bandAt = ({ bands: [above, beside, below] }, rise, ahead) => lerp(beside, rise > 0 ? above : below, rise * rise) + 7 * (max(0, rise) * min(0, ahead)) ** 2;
+
+// Where the front of a free lobe's lower edge is, for what hangs from it.
+export function lowerEdge(side) {
+  const { centre, long, along } = lobeOf(side);
+  return [centre.x + 1.5 * along.x - 1, centre.y - long + 1.3, centre.z + 1.5 * along.z];
+}
 
 // How far a point is from the new lobe and which way is out of it.
 function distanceTo(form, p, out) {
@@ -137,7 +143,7 @@ function bandOf(ring, skin, [around, across]) {
     deep.push(d);
     const share = smoothstep(d, -2.2, -.7);
     const start = p.clone();
-    for (let pass = 0; pass < 4 && d < JOIN + 1; pass++) {
+    for (let pass = 0; pass < 4 && d < ring.join + 1; pass++) {
       const own = distanceTo(ring, p, nr), level = union(d, n, own.d, nr, joining(ring, own), g);
       p.addScaledVector(g, -clamp(level / max(.25, g.lengthSq()), -1.2, 1.2));
       if (pass < 3) ({ d, n } = skin.nearest(p));
@@ -220,7 +226,15 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
   const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3();
   for (const [i, { p, n: ns }] of skin.near) {
     const start = distanceTo(ring, p, nr), q = p.clone(), share = smoothstep(start.d, -2.2, -.7);
-    if (start.d > JOIN + 1 || !share) continue;
+    if (start.d > ring.join + 1 || !share) continue;
+    // What is left of the old lobe keeps out of the hole, inside the band.
+    const n0 = (p.x - ring.centre.x) * ring.axis.x + (p.z - ring.centre.z) * ring.axis.z, least = ring.hole + .25 * (ring.bands?.[1] ?? 0);
+    if (ring.hole && start.r < least && Math.abs(n0) < 3.5) {
+      const grow = least / max(.5, start.r);
+      q.sub(ring.centre).addScaledVector(ring.axis, -n0).multiplyScalar(grow).add(ring.centre).addScaledVector(ring.axis, .3 * n0).sub(p);
+      target.position.setXYZ(i, target.position.getX(i) + mirror * q.x * mm, target.position.getY(i) + q.y * mm, target.position.getZ(i) + q.z * mm);
+      continue;
+    }
     for (let pass = 0; pass < 5; pass++) {
       const at = distanceTo(ring, q, nr), flat = (q.x - p.x) * ns.x + (q.y - p.y) * ns.y + (q.z - p.z) * ns.z;
       const level = union(flat, ns, at.d, nr, joining(ring, at), g);
@@ -242,6 +256,8 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
   material.customProgramCacheKey = base.customProgramCacheKey;
   const loop = new Mesh(geometry, material);
   loop.name = 'LOD' + lod + '_ear_lobe_' + side.side;
+  // Earrings measure it with the rest of the skin.
+  loop.userData.flesh = true;
   const parts = [loop];
   if (ear.hole && ear.plug !== 'open') {
     const { origin, shift } = side, jewel = filling(ring, ear, fine), { centre, axis } = ring, at = new Vector3(mirror * axis.x, 0, axis.z);
