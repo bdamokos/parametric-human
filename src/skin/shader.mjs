@@ -118,6 +118,19 @@ void readOwn(vec2 at, vec2 gx, vec2 gy) {
   }
 }
 #endif
+// Patches whose shine changes while the figure is shown. Each texel goes by the nearest.
+#ifdef SKIN_SHEENS
+uniform vec4 skinSheenAt[SKIN_SHEENS]; uniform vec2 skinSheens[SKIN_SHEENS]; float skinCoat = 0.0;
+vec2 sheenAt(vec3 at) {
+  float best = 1e6;
+  vec2 found = vec2(0.0);
+  for (int i = 0; i < SKIN_SHEENS; i++) {
+    float d = distance(at, skinSheenAt[i].xyz) * skinSheenAt[i].w;
+    if (d < best) { best = d; found = skinSheens[i]; }
+  }
+  return found;
+}
+#endif
 `;
 
 // Tendons run to the four knuckles, with hollows between them. Height
@@ -261,6 +274,11 @@ const gloss = `
   #endif
   // Under much melanin nothing is as smooth as glass, the lips included.
   roughnessFactor = clamp(max(roughnessFactor, 4.9 * skinCalm) - 0.17 * oil + 0.1 * skinCavityNow + skinCalm, 0.2, 1.0);
+  #ifdef SKIN_SHEENS
+    vec2 sheen = ownShape.w * sheenAt(vSkinPlace.xyz);
+    skinCoat = sheen.y;
+    roughnessFactor = clamp(mix(roughnessFactor + sheen.x, 0.2, 0.6 * skinCoat), 0.12, 1.0);
+  #endif
 }
 `;
 
@@ -277,6 +295,10 @@ const lit = `
     PhysicalMaterial film = material;
     film.roughness = max(0.2, material.roughness * 0.62);
     reflectedLight.directSpecular += irradiance * (0.13 - skinCalm) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    #ifdef SKIN_SHEENS
+      film.roughness = 0.14;
+      reflectedLight.directSpecular += irradiance * skinCoat * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    #endif
     // Down stands off the skin and lights up where the eye looks along it.
     float graze = 1.0 - clamp(dot(skinSmooth, geometryViewDir), 0.0, 1.0);
     reflectedLight.directSpecular += directLight.color * vSkinZone.w * (1.0 - vSkinMark.z) * skinDown.x * graze * graze * graze * graze
@@ -298,7 +320,7 @@ const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z 
   'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
 export function skinShader(shader, uniforms, fine) {
-  const parts = uniforms.skinParts?.value.length ?? 0;
+  const parts = uniforms.skinParts?.value.length ?? 0, sheens = uniforms.skinSheenAt?.value.length ?? 0;
   Object.assign(shader.uniforms, uniforms);
   const swap = (source, chunk, text) => {
     if (!source.includes(chunk)) throw new Error('The skin shader does not fit this version of three.js: ' + chunk);
@@ -307,7 +329,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + (sheens ? `#define SKIN_SHEENS ${sheens}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.

@@ -43,7 +43,7 @@ assembleHuman(base, { age: 58, ageing: { hormone: 'testosterone', lines: .2 }, h
 | --- | --- | --- |
 | Pace of the face: temples, cheeks, folds and jowls | Length of the nose | Ears and pupils |
 | Fullness of the lips and the skin above them | Loss of height | Upper lids and bags |
-| Where lines come first, and lines round the lips | Lower lids | Spots, redness and dry skin |
+| Where lines come first, and lines round the lips | Lower lids, and how far the chest sinks | Spots, redness and dry skin |
 | How much hair thins, and where: from the temples and crown, or along the parting | When hair turns grey | Upper back, head and hands |
 
 The studies [below](#what-the-years-do) counted women and men. Their curves for women stand for estrogen and those for men for testosterone.

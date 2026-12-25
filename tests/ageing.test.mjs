@@ -53,7 +53,7 @@ test('a man can have lost most of his hair at 28, and one of 75 less than his pe
 });
 
 test('the hormone sets the course of face, lines and hair, and leaves what the body sets', () => {
-  const body = ['noseLength', 'earLength', 'eyeShorter', 'lowerLid', 'upperLid', 'eyes', 'shorter', 'stoop', 'grey', 'spots', 'hands'];
+  const body = ['chest', 'noseLength', 'earLength', 'eyeShorter', 'lowerLid', 'upperLid', 'eyes', 'shorter', 'stoop', 'grey', 'spots', 'hands'];
   for (const age of [40, 55, 70, 90]) {
     const of = (sex, hormone) => ageAmounts({ age, sex, ageing: { lines: .3, ...hormone && { hormone } } }), usual = { female: of('female'), male: of('male') };
     for (const [sex, other, hormone, own] of [['female', 'male', 'testosterone', 'estrogen'], ['male', 'female', 'estrogen', 'testosterone']]) {

@@ -61,12 +61,67 @@ assembleHuman(base, recipe, { plugins: [dot] });
 
 | Field | Meaning |
 | --- | --- |
-| `at` | `chest_apex_l`, `chest_apex_r`, or a place that marks use, with `_l` or `_r` if there are two |
+| `at` | `chest_apex_l`, `chest_apex_r`, a place that marks use, with `_l` or `_r` if there are two, or a name in the `landmarks` of the base |
+| `frame(surface, figure)` | In place of `at`, a [frame of your own](#anywhere-on-the-skin) |
 | `reach` | How far from the place it may paint, up to 200 mm |
 | `paint(x, y)` | Called for each texel, `x` to the right and `y` up as an onlooker sees it, in millimetres along the skin. Returns `null` or what it adds |
-| `shift`, `turn` | Moves the patch by `[right, up]` millimetres and turns it by degrees |
+| `shift`, `turn` | Moves the patch by `[right, up]` millimetres and turns it by degrees. Not with `frame` |
+| `sheen` | `{ roughness, coat }`, a [shine that changes](#a-shine-that-changes) while the figure is shown |
 
 Paint can add `melanin` and `blood`, the two pigments, `vein`, `height` in millimetres, `gloss`, and `plain` from 0 to 1 for skin without pores. The same amount suits every skin colour. No material is copied: patches lie in the picture that also holds marks and veins, become real displacement [offline](offline.md), and are in [exports](exports.md) and crowds. A body too coarse for that picture shows patches with a `reach` of 15 mm or more.
+
+### Anywhere on the skin
+
+A [builder extension](building.md#extensions) can name points of the skin in `meta.landmarks`, as `name: { position: [x, y, z], offsets: {} }` on the plain base. A patch `at` that name goes along with the skin there through every shape and age.
+
+Or find the place yourself. `frame` gets the skin of this person in its bind pose, in metres, and is called once for each level of detail:
+
+```js
+import { Vector3 } from 'three';
+import { definePlugin } from 'parametric-human';
+
+const badge = definePlugin({
+  id: 'badge',
+  skin: () => [{
+    reach: 20,
+    frame({ points, normals, joints }) {
+      // The skin in front of the left knee.
+      const knee = joints.get('calf_l'), p = new Vector3(), point = new Vector3(), n = new Vector3();
+      let best = Infinity;
+      for (let i = 0; i < points.length; i += 3) {
+        const far = Math.hypot(p.fromArray(points, i).x - knee.x, p.y - knee.y) + (p.z > knee.z ? 0 : 1);
+        if (far < best) {
+          best = far;
+          point.copy(p);
+          n.fromArray(normals, i);
+        }
+      }
+      const y = new Vector3(0, 1, 0).addScaledVector(n, -n.y).normalize();
+      return { point, n, x: y.clone().cross(n), y };
+    },
+    paint: (x, y) => Math.max(Math.abs(x), Math.abs(y)) < 12 ? { melanin: .8 } : null,
+  }],
+});
+```
+
+`n` points out of the skin, `x` to the right and `y` up as an onlooker sees it, each of length one. `surface` also holds `uv` and `index`.
+
+### A shine that changes
+
+Keep the object you pass as `sheen` and set its numbers at any time, for example while a cream dries. The next picture shows them, and nothing is painted again:
+
+```js
+import { definePlugin } from 'parametric-human';
+
+const cream = { roughness: 0, coat: .8 };
+const smear = definePlugin({
+  id: 'smear',
+  skin: () => [{ at: 'shoulder_l', reach: 25, sheen: cream, paint: (x, y) => ({ sheen: Math.max(0, 1 - Math.hypot(x, y) / 25) }) }],
+});
+setInterval(() => { cream.coat = Math.max(0, cream.coat - .01); }, 100);
+```
+
+`roughness`, from -1 to 1, is added to that of the skin. `coat`, from 0 to 1, lays a clear wet film on it. `paint` tells with `sheen`, from 0 to 1, how much of both a texel takes, and without it all that is painted does. A figure can have eight such patches. They show from level `live` up. [Offline](offline.md) pictures and exports keep to `gloss`, which stays as it was painted.
 
 ## Adults only
 
