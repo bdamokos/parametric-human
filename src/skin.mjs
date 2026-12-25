@@ -237,7 +237,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       let sum = 0;
       for (let z = 0; z < ZONES.length; z++) sum += flush[z] * own.at(i, z);
       const face = own.at(i, 0) + own.at(i, 1);
-      return sum * (1 - face + face * (.42 + .55 * skinFlow.getX(i) + .2 * skinFlow.getY(i))) + flush[ZONES.length] * own.at(i, SUN);
+      return sum * (1 - face + face * (.64 + .3 * skinFlow.getX(i) + .25 * skinFlow.getY(i))) + flush[ZONES.length] * own.at(i, SUN);
     } : null;
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
@@ -284,7 +284,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       flush.fill(0);
       // The heat of a pose already reddens face, neck and chest, so there a region adds only what is missing.
       for (const [region, value] of Object.entries(flow.regions)) for (const zone of FLUSH_REGIONS[region]) flush[ZONES.indexOf(zone)] = .85 * seen * value * (['face', 'neck', 'chest'].includes(region) ? 1 - .6 * flow.heat : 1);
-      flush[ZONES.length] = 1.35 * seen * flow.sunburn;
+      flush[ZONES.length] = 1.75 * seen * flow.sunburn;
       if (rich.length && flush.some(Boolean)) zoned();
       // Heat brings sweat, which gathers where the skin is oily.
       uniforms.skinWet.value.y = sheen + .9 * flow.heat;

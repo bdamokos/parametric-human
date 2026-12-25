@@ -32,7 +32,7 @@ const vertexBody = `
 const fragmentHead = `
 uniform vec3 skinDrops, skinArm; // How many beads and threads, the seconds that threads have run; the way of the left arm
 float sweatCoat = 0.0, sweatRough = 0.3; vec3 sweatNormal;
-vec2 dropRise = vec2(0.0); float dropCover = 0.0, dropRing = 0.0, dropTurn = 0.0, dropLost = 0.0, runCover = 0.0, runNear = 0.0;
+vec2 dropRise = vec2(0.0); float dropCover = 0.0, dropRing = 0.0, dropTurn = 0.0, dropLost = 0.0, dropBody = 0.0, runCover = 0.0, runNear = 0.0;
 
 vec3 sweatChance(ivec2 cell, int k) {
   uvec3 v = uvec3(cell, k) * 1664525u + 1013904223u;
@@ -47,7 +47,8 @@ float sweatWave(float x, int k) {
 }
 // One bead at most in every cell of a loose grid. 'q' is the place on one side of the body in
 // metres, 'qx' and 'qy' its change to the next pixels, 'radius' the smallest and the largest as part of a cell.
-void sweatBeads(vec2 q, vec2 qx, vec2 qy, float share, float cell, float many, vec2 radius, int k, float pixel) {
+// Small beads are shallow, so they glint only near the light they mirror.
+void sweatBeads(vec2 q, vec2 qx, vec2 qy, float share, float cell, float many, vec2 radius, float steep, int k, float pixel) {
   vec2 at = q / cell;
   ivec2 id = ivec2(floor(at));
   vec3 c = sweatChance(id, k), e = sweatChance(id, k + 1);
@@ -59,12 +60,12 @@ void sweatBeads(vec2 q, vec2 qx, vec2 qy, float share, float cell, float many, v
   d += 0.13 * r * vec2(sin(2.6 * d.y / r + 6.2832 * e.y), sin(2.2 * d.x / r + 6.2832 * c.x));
   float t = length(d) / r;
   if (t >= 1.0 || seen <= 0.0) return;
-  vec2 slope = -0.6 * seen * d / r;
+  vec2 slope = -steep * seen * d / r;
   dropRise += vec2(dot(slope, qx), dot(slope, qy));
   float edge = seen * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), t);
   dropCover = max(dropCover, edge);
   dropRing = max(dropRing, edge * t * t * t);
-  dropTurn = max(dropTurn, 0.6 * soft);
+  dropTurn = max(dropTurn, steep * soft); dropBody = max(dropBody, edge * smoothstep(0.35, 0.62, steep));
 }
 // 'q' is across and down, in metres.
 void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float pixel) {
@@ -78,18 +79,19 @@ void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float
   float age = fract(e.x + skinDrops.z * mix(0.02, 0.07, e.y)), head = 0.06 + 0.94 * (age + 0.036 * sin(26.0 * age)), left = 1.0 - smoothstep(0.86, 1.0, age);
   float bend = 0.62 * sweatWave(q.y / 0.019 + 40.0 * e.x, k + 5) + 0.38 * sweatWave(q.y / 0.0072 + 90.0 * e.y, k + 6);
   float d = q.x - (lane + 0.5 + 0.2 * bend) * WIDE, wave = sweatWave(q.y / 0.0036 + 50.0 * e.x, k + 7);
-  float width = mix(0.0006, 0.0014, e.y) * (0.85 + 0.42 * wave) * smoothstep(0.0, 0.1, y) * left, tip = (head - y) * span, ball = mix(0.0012, 0.0021, e.y) * left;
-  // Behind the drop the thread stays, and thins out where it breaks.
-  float behind = smoothstep(-0.0006, 0.0006, tip) * smoothstep(-0.8, -0.2, wave + 1.0 - 1.1 * min(1.0, tip / 0.05));
+  float width = mix(0.0006, 0.0014, e.y) * (0.85 + 0.42 * wave) * smoothstep(0.0, 0.1, y) * left, tip = (head - y) * span, ball = mix(0.0016, 0.0026, e.y) * left;
+  // Behind the drop the thread stays, narrower the older it is, and at last it breaks.
+  width *= mix(1.0, 0.5, smoothstep(0.0, 0.05, tip));
+  float behind = smoothstep(-0.0006, 0.0006, tip) * smoothstep(-0.8, -0.2, wave + 1.0 - 1.1 * smoothstep(0.015, 0.07, tip));
   float s = d / max(1e-5, width), soft = pixel / max(1e-5, width), seen = 1.0 - smoothstep(0.6, 1.8, soft);
   runNear = max(runNear, behind * exp(-d * d / 9.0e-6));
   if (behind > 0.0 && abs(s) < 1.0) {
-    vec2 slope = vec2(-0.36 * seen * behind * s, 0.0);
+    vec2 slope = vec2(-0.24 * seen * behind * s, 0.0);
     dropRise = vec2(dot(slope, qx), dot(slope, qy));
     float edge = seen * behind * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), abs(s));
     runCover = max(runCover, edge);
     dropRing = max(0.7 * dropRing, 0.4 * edge * s * s);
-    dropTurn = max(dropTurn, 0.36 * soft);
+    dropTurn = max(dropTurn, 0.24 * soft);
   }
   vec2 b = vec2(d, (y - head) * span) / vec2(ball, 1.45 * ball);
   // The drop at the head hangs: flat above, full below.
@@ -102,7 +104,7 @@ void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float
     float edge = seen * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), t);
     dropCover = max(dropCover, edge);
     dropRing = edge * t * t * t;
-    dropTurn = max(dropTurn, soft);
+    dropTurn = max(dropTurn, soft); dropBody = max(dropBody, edge);
   }
 }
 `;
@@ -124,9 +126,9 @@ const surface = `
         vec2 q = skinOnto(place, axis), qx = skinOnto(px, axis), qy = skinOnto(py, axis);
         int k = 10 * axis;
         // Each grid lies at an angle of its own, so that no rows show.
-        sweatBeads(mat2(0.921, 0.389, -0.389, 0.921) * q, mat2(0.921, 0.389, -0.389, 0.921) * qx, mat2(0.921, 0.389, -0.389, 0.921) * qy, w[axis], 0.0013, many.x, vec2(0.10, 0.30), k + 1, pixel);
-        sweatBeads(mat2(0.755, -0.656, 0.656, 0.755) * q, mat2(0.755, -0.656, 0.656, 0.755) * qx, mat2(0.755, -0.656, 0.656, 0.755) * qy, w[axis], 0.0029, many.y, vec2(0.10, 0.29), k + 3, pixel);
-        sweatBeads(mat2(0.985, 0.174, -0.174, 0.985) * q, mat2(0.985, 0.174, -0.174, 0.985) * qx, mat2(0.985, 0.174, -0.174, 0.985) * qy, w[axis], 0.0068, many.z, vec2(0.12, 0.23), k + 5, pixel);
+        sweatBeads(mat2(0.921, 0.389, -0.389, 0.921) * q, mat2(0.921, 0.389, -0.389, 0.921) * qx, mat2(0.921, 0.389, -0.389, 0.921) * qy, w[axis], 0.0013, many.x, vec2(0.10, 0.30), 0.26, k + 1, pixel);
+        sweatBeads(mat2(0.755, -0.656, 0.656, 0.755) * q, mat2(0.755, -0.656, 0.656, 0.755) * qx, mat2(0.755, -0.656, 0.656, 0.755) * qy, w[axis], 0.0029, many.y, vec2(0.10, 0.29), 0.42, k + 3, pixel);
+        sweatBeads(mat2(0.985, 0.174, -0.174, 0.985) * q, mat2(0.985, 0.174, -0.174, 0.985) * qx, mat2(0.985, 0.174, -0.174, 0.985) * qy, w[axis], 0.0068, many.z, vec2(0.12, 0.25), 0.62, k + 5, pixel);
       }
     }
     float running = abs(vSkinMoist.w) * skinDrops.y;
@@ -150,12 +152,12 @@ const surface = `
   sweatNormal = normal;
   if (film > 0.002) {
     // Water shows a little more of the colour below, since less light turns back at the surface.
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.905, 0.89), 0.8 * film) * (1.0 - 0.04 * dropRing * (1.0 - smoothstep(0.3, 1.0, dropTurn)));
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.905, 0.89), 0.8 * film) * (1.0 - (0.03 + 0.09 * dropBody) * dropRing * (1.0 - smoothstep(0.3, 1.0, dropTurn)));
     roughnessFactor = mix(roughnessFactor, max(0.27, 0.74 * roughnessFactor), film);
     // Beads too small to see still scatter the gleam into a broad, bright sheen.
-    float patchy = clamp(film * (0.6 + 1.1 * skinPatch + 0.25 * dropLost) + 0.8 * runNear * film, 0.0, 1.0);
+    float patchy = clamp(film * (0.55 + 1.4 * skinPatch + 0.25 * dropLost) + 0.8 * runNear * film, 0.0, 1.0);
     sweatCoat = max(drops, patchy) * (1.0 - 0.75 * vSkinMark.z);
-    sweatRough = mix(mix(0.42, 0.29, film) + 0.08 * dropLost, sqrt(0.015 + 0.1 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops));
+    sweatRough = mix(mix(0.4, 0.23, film) + 0.08 * dropLost, sqrt(0.015 + 0.1 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops));
     sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.95 - 0.25 * film)), dome, smoothstep(0.0, 0.4, drops)));
     // A bead gathers the light on the side away from the lamp.
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
@@ -177,7 +179,9 @@ export const sweatLayer = uniforms => ({
   light: `
 #ifdef USE_CLEARCOAT
   material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.07, 1.0); // A bead also gathers what enters it and sends a part back from its far side.
-  material.clearcoatF0 = vec3(mix(0.0201, 0.05, dropCover));
+  material.clearcoatF0 = vec3(mix(0.0201, 0.05, dropBody));
+  // Skin under water hardly mirrors: the two bend light almost alike.
+  material.specularColor *= 1.0 - 0.8 * sweatCoat; material.specularColorBlended *= 1.0 - 0.8 * sweatCoat;
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.

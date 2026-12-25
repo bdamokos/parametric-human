@@ -35,7 +35,7 @@ function onFace(s, y, below, out) {
   out[OUTPUT] = (1 - lids * .75) * (1 - lips) * (1 - .8 * ear) * min(1, .54 + .42 * front + .2 * scalp + .8 * upperLip + .3 * nose + .3 * temple + .3 * bell(d, .1, .06) * bell(y, .415, .045) - .1 * bell(d, 0, .07) * bell(y, .69, .05));
   out[GATHER] = min(1, .3 + .7 * temple + .5 * smooth(.14, .22, d) * smooth(.3, .45, y) + .35 * front * smooth(.05, .16, d)) * (1 - lids) * (1 - lips) * (1 - .8 * upperLip) * (1 - ear);
   // The nose, the forehead and the tops of the cheeks burn first.
-  out[SUN] = min(1, .62 + .4 * nose + .22 * front + .3 * bell(d, .13, .06) * bell(y, .42, .06)) * (1 - .55 * lids) * (1 - .5 * lips);
+  out[SUN] = min(1, .7 + .3 * nose + .22 * front + .3 * bell(d, .13, .06) * bell(y, .42, .06)) * (1 - .55 * lids) * (1 - .5 * lips);
 }
 
 /**
@@ -65,12 +65,14 @@ export function bodyZones(mesh, skeleton) {
     const u = uv ? uv.getX(i) : 0, v = uv ? uv.getY(i) : 0, side = sides[p.x > 0 ? 'l' : 'r'], arm = part[2] + part[3], leg = part[4] + part[5];
     // The neck ends at a line from under the chin past the lobes of the ears to the hair of the nape.
     const below = smooth(.03, -.026, (p.y - head.y + .52 * (p.z - neck.z)) / unit + .013), front = smooth(-.3, .3, n.z);
-    const neckOut = .62 + .2 * (1 - front), neckSun = sun(p, 0, 0) * (.72 + .28 * smooth(-.2, .8, n.y));
+    const neckOut = .62 + .2 * (1 - front), shaded = .3 + .7 * smooth(-.8, -.25, n.y), neckSun = sun(p, 0, 0) * (.72 + .28 * smooth(-.2, .8, n.y)) * .75 * shaded;
     if (part[0] + part[1] > .5 && uv && onHead(u, v)) {
       // The lining of the mouth neither sweats nor burns.
       if (!(u > .75 && v > .86)) {
         onFace(...chartAt(u, v), below, out);
         for (const [field, value] of [[OUTPUT, neckOut], [GATHER, .8], [SUN, neckSun]]) out[field] += below * (value - out[field]);
+        // The underside of the chin lies in the shade.
+        out[SUN] *= below + (1 - below) * shaded;
       }
     } else {
       const t = (p.y - pelvis.y) / tall, x = abs(p.x) / unit, high = smooth(.46, .6, t), throat = max(smooth(.94, 1.04, t - .5 * (p.z - neck.z) / tall * front), part[0] + part[1] > .6 ? 1 : 0) * (1 - arm);

@@ -71,13 +71,6 @@ float wetNoise(vec3 p) {
   return mix(mix(mix(wetHash(i), wetHash(i + o.yxx), f.x), mix(wetHash(i + o.xyx), wetHash(i + o.yyx), f.x), f.y),
     mix(mix(wetHash(i + o.xxy), wetHash(i + o.yxy), f.x), mix(wetHash(i + o.xyy), wetHash(i + o.yyy), f.x), f.y), f.z);
 }
-// Single drops that came through ahead of the front, as the depth inside the nearest.
-float wetSpots(vec3 p, float chance) {
-  vec3 cell = floor(p), f = p - cell - 0.5;
-  ivec3 i = ivec3(cell);
-  float size = 0.12 + 0.2 * abs(wetHash(i + 7));
-  return 0.5 + 0.5 * wetHash(i) < chance ? size - length(f - 0.18 * vec3(wetHash(i + 17), wetHash(i + 29), wetHash(i + 43))) : -1.0;
-}
 // Ridges between the places where wet cloth sticks to the skin, a few centimetres long.
 float wetFolds(vec3 p) {
   p += 0.012 * vec3(wetNoise(p * 22.0), wetNoise(p * 22.0 + 31.0), wetNoise(p * 22.0 + 57.0));
@@ -91,18 +84,15 @@ float wetFolds(vec3 p) {
 // what lies beneath shows, how rough it is when wet, and how ragged the front runs.
 const soak = `
 vec3 wetAt = vWetSpot.xyz;
-float wetPixel = length(fwidth(wetAt)), wetFront = vWetSpot.w, wetHigh = 0.0, wetSoft = mix(0.016, 0.06, smoothstep(0.58, 0.72, wetCloth.z)), wetUneven = 0.0, wetSalt = 0.0;
+float wetPixel = length(fwidth(wetAt)), wetFront = vWetSpot.w, wetHigh = 0.0, wetSoft = mix(0.016, 0.06, smoothstep(0.56, 0.7, wetCloth.z)), wetUneven = 0.0, wetSalt = 0.0;
 if (vWetMore.y > -0.7) {
   float broad = wetNoise(wetAt * 17.0) + 0.5 * wetNoise(wetAt * 39.0 + 5.0);
   float lobes = wetNoise(wetAt * vec3(78.0, 60.0, 78.0) + 0.6 * broad);
   // The finest threads draw the water ahead. They blur away in the distance.
   float threads = wetNoise(wetAt * vec3(330.0, 130.0, 330.0)) + 0.6 * wetNoise(wetAt * vec3(210.0, 520.0, 210.0));
-  float chance = 0.05 * wetCloth.w * smoothstep(-0.36, -0.04, wetFront);
-  float spot = max(wetSpots(wetAt * vec3(45.0, 38.0, 45.0) + 0.1 * lobes, chance), 0.6 * wetSpots(wetAt * vec3(83.0, 70.0, 83.0) + 0.12 * lobes + 3.0, chance));
   wetFront += 0.13 * broad + wetCloth.w * (0.034 * lobes + 0.016 * threads * smoothstep(0.006, 0.0015, wetPixel));
-  wetFront = max(wetFront, 0.16 * spot + 0.008 * threads);
   // Here and there the front has slowed down and runs out softly.
-  wetSoft += 0.07 * smoothstep(0.05, 0.75, wetNoise(wetAt * 12.0 + 40.0)) * smoothstep(-1.0, 0.3, spot);
+  wetSoft += 0.07 * smoothstep(0.05, 0.75, wetNoise(wetAt * 12.0 + 40.0));
   // Salt stays in a thin broken line where the water stood last.
   float tide = vWetMore.y + 0.13 * broad + wetCloth.w * (0.034 * lobes + 0.016 * threads);
   wetSalt = smoothstep(0.05, 0.0, abs(tide - 0.03)) * smoothstep(0.04, 0.3, vWetMore.y - vWetSpot.w) * smoothstep(-1.0, 0.5, wetNoise(wetAt * 26.0 + 70.0) + 0.3 * threads);
@@ -112,7 +102,7 @@ float wetEdge = max(wetSoft, min(0.7 * fwidth(wetFront), 0.2)), wetNow = smooths
 if (wetNow > 0.0) wetHigh = wetFolds(wetAt) * smoothstep(0.0, 0.2, wetFront) * (0.25 + 0.75 * vWetMore.x);
 {
   // Little water at the thin outside of the front, more within.
-  float deep = 0.8 + 0.2 * smoothstep(0.0, 0.16, wetFront) + 0.05 * wetUneven, rim = 0.07 * wetNow * smoothstep(0.07, 0.016, wetFront) * smoothstep(0.03, 0.016, wetEdge);
+  float deep = 0.84 + 0.18 * smoothstep(0.0, 0.35, wetFront) + 0.07 * wetUneven, rim = 0.07 * wetNow * smoothstep(0.07, 0.016, wetFront) * smoothstep(0.03, 0.016, wetEdge);
   float amount = max(wetNow * deep + rim, 0.07 * smoothstep(-0.16, 0.0, wetFront));
   vec3 dry = clamp(diffuseColor.rgb, 0.0, 1.0), wet = 0.98 * 0.525 * dry / (1.0 - 0.475 * dry);
   // Black cloth has little scattered light left to lose.
@@ -121,11 +111,13 @@ if (wetNow > 0.0) wetHigh = wetFolds(wetAt) * smoothstep(0.0, 0.2, wetFront) * (
   // Pale cloth darkens as its threads go clear, undyed white towards grey, and lets the
   // colour beneath through.
   float pale = smoothstep(0.35, 0.8, light), dye = max(dry.r, max(dry.g, dry.b)) - min(dry.r, min(dry.g, dry.b));
-  wet = mix(wet, vec3(light), 0.75 * pale * (1.0 - smoothstep(0.12, 0.3, dye))) * (1.0 - 0.36 * pale);
-  wet = mix(wet, wetBeneath * (0.4 + 0.6 * wet), 0.3 * wetCloth.y * vWetMore.x * wetNow * smoothstep(0.2, 0.75, light));
+  wet = mix(wet, vec3(light), 0.75 * pale * (1.0 - smoothstep(0.12, 0.3, dye))) * (1.0 - 0.42 * pale);
+  // It does so where it sticks to the skin, less so along the folds that stand off.
+  float touch = vWetMore.x * wetNow * (1.0 - 0.75 * smoothstep(0.1, 0.5, wetHigh));
+  wet = mix(wet, wetBeneath * (0.35 + 0.65 * wet), min(0.65, 3.4 * wetCloth.y) * touch * smoothstep(0.2, 0.75, light));
   wetSalt *= 1.0 - wetNow;
   if (amount > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, wet, min(amount, 1.0));
-  if (wetSalt > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.77, 0.74), (0.02 + 0.2 * light) * wetSalt);
+  if (wetSalt > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.77, 0.74), (0.04 + 0.34 * light) * wetSalt);
 }
 `;
 

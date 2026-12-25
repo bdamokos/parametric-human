@@ -37,7 +37,7 @@ Skin needs at least the `mapped` step of its [level](levels.md). `layered` skin 
 
 ## On clothes
 
-Clothes get wet from the places where sweat comes through first. A half-moon starts in each armpit, a V under the collar grows down the breastbone, and a stripe runs down the spine. They widen, throw single drops ahead of their edge, meet, and leave the hem and the outside of the sleeves dry the longest. On trousers only the waistband, the small of the back and the hollows of the knees get wet.
+Clothes get wet from the places where sweat comes through first. A half-moon starts in each armpit, a V under the collar grows down the breastbone, and a stripe runs down the spine. They widen, meet, and leave the hem and the outside of the sleeves dry the longest. On trousers only the waistband, the small of the back and the hollows of the knees get wet.
 
 `cloth` is how far the patches have spread, from 0 to 1, for all zones or by zone:
 

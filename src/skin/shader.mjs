@@ -189,7 +189,7 @@ export const flushLayer = flush => ({
   float flush = 0.0, face = zoneShare(0) + zoneShare(1);
   for (int z = 0; z < ${ZONES.length}; z++) flush += skinFlush[z] * zoneShare(z);
   // On a face the cheeks and ears fill first, and the skin round the mouth stays pale.
-  flush *= mix(1.0, 0.42 + 0.55 * skinFlow.x + 0.2 * skinFlow.y, face);
+  flush *= mix(1.0, 0.64 + 0.3 * skinFlow.x + 0.25 * skinFlow.y, face);
   vSkinMoist = vec4(0.0, 0.0, flush + skinFlush[${ZONES.length}] * zoneShare(${SUN}), 0.0);
 }
 `,
