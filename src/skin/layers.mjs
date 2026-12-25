@@ -77,7 +77,7 @@ export function exit({ points, index }, faces, from, way) {
  * that cover it, and `paint(p, n, out, near, texel)`, which adds to `out`: melanin, blood,
  * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`, and
  * `texel` is the width of a texel there in millimetres: anything narrower turns into steps.
- * An item that covers a whole limb is `wide`.
+ * Items over large areas with fine detail are `wide`: the largest part of the map in one picture.
  * Together they take away no more than the `melanin` that the skin has.
  */
 export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
@@ -115,9 +115,10 @@ export function* layering(surface, items, melanin = PIGMENT) {
     const key = root(i), u = uv.getX(i), v = uv.getY(i), box = boxes.get(key) ?? [1, 1, 0, 0];
     boxes.set(key, [min(box[0], u), min(box[1], v), max(box[2], u), max(box[3], v)]);
   }
-  // A field may run the length of a limb. Cut into pieces, it leaves a fine picture for everything else there.
-  if (items.some(item => item.wide)) for (const [key, [a, b, c, d]] of [...boxes]) {
-    const across = ceil((c - a) / .3), up = ceil((d - b) / .3);
+  // A field may run the length of a limb, and patches may meet. Cut into pieces, they leave a fine picture for everything there.
+  const most = min(...items.map(item => item.wide || Infinity));
+  if (most < 1) for (const [key, [a, b, c, d]] of [...boxes]) {
+    const across = ceil((c - a) / most), up = ceil((d - b) / most);
     if (across * up < 2) continue;
     boxes.delete(key);
     for (let f = 0; f < faces.length; f += 3) {

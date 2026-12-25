@@ -427,11 +427,11 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
   stretch_marks(strength, next, skin) {
     const list = [], { melanin } = skin, dusk = melanin / (1 + melanin);
     let fresh = false;
-    const add = (on, turn) => {
+    const add = (on, turn, less) => {
       for (const side of ['l', 'r']) {
-        const seed = floor(1e6 * next()), bands = stretchBands(seed, strength);
+        const seed = floor(1e6 * next()), bands = stretchBands(seed, strength, less);
         list.push([{ on: typeof on === 'string' ? on + '_' + side : on(side), turn: side === 'l' ? turn : -turn }, bands.reach, (x, y, out, texel) => {
-          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.35, .6 * texel));
+          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.3, .7 * texel));
           if (!all) return;
           if (fresh) put(out, .66 * all * (.75 + .5 * noise(x / 5, y / 7, seed + 2)), { blood: .75 * (1 - .5 * dusk), vein: .6 + .2 * dusk, melanin: .34 * dusk, gloss: .2, plain: .5, height: .15 });
           // Old ones wrinkle finely across.
@@ -440,23 +440,26 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
       }
     };
     const some = chance => next() <= chance * (.35 + strength);
-    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) if (some(chance)) add(name, turn);
+    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) if (some(chance)) add(name, turn, name === 'calf');
+    const common = list.length;
     // On the belly they fan out upwards, on the buttocks they slant outwards.
     if (skin.adult) for (const [on, turn, chance] of [[side => limbPlace('trunk', '', [.55, side === 'l' ? 38 : -38]), -16, .5], ['buttock', 55, .55], [side => limbPlace('leg', side, [.42, 80]), 35, .45], [side => limbPlace('leg', side, [.42, -95]), 60, .4]]) if (some(chance)) add(on, turn);
+    // Where two sites meet, the bands of the first one stay.
+    list.unshift(...list.splice(common));
     // Most are years old.
     fresh = next() < .2;
-    return list;
+    return Object.assign(list, { wide: .16, apart: 40 });
   },
   cellulite,
 };
-/** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. */
-function stretchBands(seed, strength) {
-  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = 13 + 13 * next(), bell2 = () => next() + next() + next() - 1.5;
+/** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. `less` is for a small site. */
+function stretchBands(seed, strength, less) {
+  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = (less ? .5 : 1) * (13 + 13 * next()), bell2 = () => next() + next() + next() - 1.5;
   for (let tries = 0; tries < 400 && bands.length < wanted; tries++) {
-    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = 8 + 27 * next() ** 1.15;
+    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = (less ? .7 : 1) * (8 + 27 * next() ** 1.15);
     // They keep apart, but now and then one joins another.
     if (hypot(x, y) > size || bands.some(b => abs(x - b.x) < (next() < .06 ? 1.5 : 6.5) && abs(y - b.y) < .85 * (half + b.half))) continue;
-    bands.push({ x, y, half, wide: 1 + 1.5 * next() ** 1.6, lean: .065 * bell2(), clear: .45 + .55 * next() ** 2.2 });
+    bands.push({ x, y, half, wide: .95 + 1.05 * next() ** 1.6, lean: .065 * bell2(), clear: .45 + .55 * next() ** 2.2 });
   }
   // A stronger case adds bands to those of a milder one.
   bands.length = min(bands.length, max(3, round(bands.length * strength)));
@@ -466,8 +469,9 @@ function stretchBands(seed, strength) {
     if (all) bands.forEach((b, i) => {
       const v = y - b.y, t = abs(v) / b.half;
       if (t >= 1.05 || abs(x - b.x) > 12) return;
-      const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = 1 - .45 * smooth(.75, 1.05, t), half = wide * b.wide * end * (1 + .2 * noise(y / 10, i, seed + 4));
-      const share = b.clear * smooth(1.05, .82, t) * smooth(half + soft, half - soft, abs(u)) * (.8 + .3 * noise(y / 9, i, seed + 5));
+      const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = smooth(1.04, .5, t), half = wide * b.wide * (.25 + .75 * end) * (.7 + .6 * noise(y / 10, i, seed + 4));
+      // On a coarse picture a thin band gets wider and fainter instead of breaking into dots.
+      const drawn = max(half, 1.2 * soft), share = b.clear * half / drawn * smooth(1.04, .72, t) * smooth(drawn + soft, drawn - soft, abs(u)) * (.75 + .5 * noise(y / 13, i, seed + 5));
       if (share > most) [most, off] = [share, u];
     });
     return [all * most, off];
@@ -483,8 +487,17 @@ export const visibleFar = traits => traits.marks.some(({ size }) => size >= LARG
 
 /** Items of paint for conditions with a strength above zero. Some sites are for the skin of an `adult`. */
 export function paintConditions(surface, traits, { seed, skin }) {
-  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : FIELDS.includes(make) ? make(surface, traits[name], { seed: (seed ^ 0x51a7 * (k + 1)) >>> 0, skin }) : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch]) => {
-    const on = at.on ?? at, frame = frameAt(surface, Array.isArray(on) ? face(surface)(on) : typeof on === 'function' ? on(surface) : on, at.on ? at : {});
-    return frame && Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30 });
-  }).filter(Boolean));
+  return Object.entries(SPREAD).flatMap(([name, make], k) => {
+    if (!traits[name]) return [];
+    const own = (seed ^ 0x51a7 * (k + 1)) >>> 0;
+    if (FIELDS.includes(make)) return make(surface, traits[name], { seed: own, skin });
+    const list = make(traits[name], random(own), skin), { wide, apart } = list, kept = [];
+    list.forEach(([at, reach, paint, stretch], i) => {
+      const on = at.on ?? at, frame = frameAt(surface, Array.isArray(on) ? face(surface)(on) : typeof on === 'function' ? on(surface) : on, at.on ? at : {});
+      // Sites come in pairs, left and right. Different ones on the same face of the body keep `apart`, for their lines run in different directions.
+      if (!frame || (apart && kept.some(other => other.i >> 1 !== i >> 1 && other.frame.n.dot(frame.n) > -.5 && 1000 * other.frame.point.distanceTo(frame.point) < .7 * (reach + other.reach) + apart))) return;
+      kept.push({ i, frame, reach, item: Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30, wide }) });
+    });
+    return kept.map(({ item }) => item);
+  });
 }
