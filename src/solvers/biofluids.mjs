@@ -245,6 +245,8 @@ export function planFluid(options) {
   // The most that stays on a slope by surface tension (Furmidge 1962, J Colloid Sci 17:309).
   const holds = slope => slope < .02 || !pull ? Infinity : (fluid.tension * shape.holds / (cbrt(shape.share) * fluid.density * pull * slope)) ** 1.5 * shape.share;
   const flat = 2 * sqrt(fluid.tension / (fluid.density * (pull || 9.81))) * sin(fluid.angle[0] * PI / 360);
+  // Weight flattens what stands higher than the capillary length.
+  const thickest = sqrt(fluid.tension / (fluid.density * (pull || 9.81)));
   const breadth = volume => max(cbrt(volume / shape.share) / 2, sqrt(volume / (PI * flat)));
   // The height of a stream that carries `q` down a slope (Towell and Rothfeld 1966, AIChE J 12:972).
   const streamHeight = (q, stiff, steep) => q > 0 ? (12 * stiff * viscosityAt(fluid, 20) * q * shape.slope / (fluid.density * pull * max(.1, steep))) ** .25 : 0;
@@ -365,7 +367,7 @@ export function planFluid(options) {
   } else release();
   events.push(...cues.map(cue => ({ ...cue })));
   events.sort((a, b) => a.t - b.t);
-  return { fluid, start, duration, end, diameter, shape, flat, seep, rate, parcels, events, stains, runs, pools, breadth, streamHeight };
+  return { fluid, start, duration, end, diameter, shape, flat, thickest, seep, rate, parcels, events, stains, runs, pools, breadth, streamHeight };
 }
 
 /** Where a parcel is at a second, or null outside of its flight. Also how fast it goes. */
@@ -425,13 +427,13 @@ export function sampleFluid(plan, t) {
 
 /**
  * The wet film on the surfaces at a second, as pieces with a `radius` across and a
- * `height`: `{ surface, from, to, normal, radius, height, age }`. Neighbours overlap into one film.
+ * `height`: `{ surface, from, to, normal, radius, height, age, oval }`. An `oval` piece narrows towards `to`. Neighbours overlap into one film.
  */
 export function sampleFilm(plan, t) {
   const pieces = [], { fluid, shape } = plan;
   for (const stain of plan.stains) if (t >= stain.t) {
     const age = t - stain.t, grown = min(1, .3 + age / .004), half = stain.radius * (stain.long - 1), from = stain.along && half > 1e-5 ? add(stain.point, stain.along, -half * .4) : stain.point, to = stain.along && half > 1e-5 ? add(stain.point, stain.along, half * 1.6) : stain.point;
-    pieces.push({ surface: stain.surface, from, to, normal: stain.normal, radius: stain.radius * grown, height: stain.height, age });
+    pieces.push({ surface: stain.surface, from, to, normal: stain.normal, radius: stain.radius * grown, height: stain.height, age, oval: half > 1e-5 && !!stain.along });
   }
   const lying = [];
   for (const pool of plan.pools) if (t >= pool.t) {
@@ -442,7 +444,7 @@ export function sampleFilm(plan, t) {
     if (lying.some(big => big.surface === pool.surface && big.radius > radius && hypot(...add(big.point, pool.point, -1)) < .9 * big.radius)) continue;
     lying.push({ surface: pool.surface, point: pool.point, radius });
     const half = volume === pool.grows[0][1] && pool.along ? pool.radius * (pool.long - 1) : 0;
-    pieces.push({ surface: pool.surface, from: half ? add(pool.point, pool.along, -.4 * half) : pool.point, to: half ? add(pool.point, pool.along, 1.6 * half) : pool.point, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, 1.5 * volume / (PI * radius * radius)), age: t - since, pool: true });
+    pieces.push({ surface: pool.surface, from: half ? add(pool.point, pool.along, -.4 * half) : pool.point, to: half ? add(pool.point, pool.along, 1.6 * half) : pool.point, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 0, pool: true });
   }
   for (const run of plan.runs) {
     const { points, times, widths, heights, normals, feed, begins } = run;
@@ -453,7 +455,7 @@ export function sampleFilm(plan, t) {
       const back = min(1, (head - i) * 8e-4 / max(widths[head], 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
       const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7), lies = max(heights[i], flows), full = widths[i] * shape.slope, k = sqrt(max(0, 1 - back * back));
       const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
-      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (widths[head] - trail) * k), height: max(lies, k * full), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (widths[head] - trail) * k), height: max(lies, min(k * full, plan.thickest)), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;

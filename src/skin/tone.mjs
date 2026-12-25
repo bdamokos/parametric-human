@@ -91,7 +91,7 @@ export const veinTint = melanin => VEIN.map(x => x * exp(-.45 * melanin));
  * Melanin lies above a bruise and hides part of it: least on fair skin, and
  * of the yellow stage most of all.
  */
-export function asPigments(want, { melanin, filter }) {
+export function asPigments(want, { melanin, filter = MELANIN }) {
   const tint = veinTint(melanin), m = filter, b = BLOOD, det = (x, y, z) => x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]);
   const seen = [.06, .1, .26].map((k, i) => want[i] * exp(-k * melanin)), whole = det(m, b, tint);
   let vein = det(m, b, seen) / whole;

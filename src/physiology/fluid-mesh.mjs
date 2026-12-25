@@ -63,7 +63,7 @@ export function figureOpenings(figure) {
 }
 
 // Clear liquid shows as light on its surface, so a highlight stays full where the body of the film is nearly gone.
-function material(wet) {
+function material(wet, clear = false) {
   const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   own.name = wet ? 'Fluid_film' : 'Fluid_drops';
   own.onBeforeCompile = shader => {
@@ -71,12 +71,14 @@ function material(wet) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;')
       .replace('#include <roughnessmap_fragment>', 'if (diffuseColor.a < .003) discard;\nfloat roughnessFactor = vRough;')
       .replace('#include <opaque_fragment>', `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
-        float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + .3 * edge)'}, present = ${wet ? 'smoothstep(.003, .02, diffuseColor.a)' : '1.'};
+        // A clear drop turns the room upside down: the bright upper half shows in its lower side.
+        float lens = ${clear && !wet ? '1. - smoothstep(-.85, .25, dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)))' : '0.'};
+        float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + .35 * edge + .6 * lens)'}, present = ${wet ? 'smoothstep(.003, .02, diffuseColor.a)' : '1.'};
         vec3 light = present * totalSpecular;
         float shown = clamp(body + max(light.r, max(light.g, light.b)), 0., 1.);
-        gl_FragColor = vec4((body * totalDiffuse + light) / max(shown, 1e-4), shown);`);
+        gl_FragColor = vec4((body * totalDiffuse * (1. + ${clear && !wet ? '1.2 * lens - .7 * edge' : '0.'}) + light) / max(shown, 1e-4), shown);`);
   };
-  own.customProgramCacheKey = () => 'fluid-' + wet;
+  own.customProgramCacheKey = () => 'fluid-' + wet + clear;
   return own;
 }
 
@@ -113,8 +115,13 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     if (!reaches.has(surface)) reaches.set(surface, []);
     reaches.get(surface).push([p, r]);
   };
-  for (const stain of plan.stains) for (const k of [-.4, .2, .9, 1.6]) reach(stain.surface, stain.along ? stain.point.map((x, i) => x + k * stain.radius * (stain.long - 1) * stain.along[i]) : stain.point, 1.35 * stain.radius);
-  for (const pool of plan.pools) for (const k of [-.4, .6, 1.6]) reach(pool.surface, pool.along ? pool.point.map((x, i) => x + k * pool.radius * (pool.long - 1) * pool.along[i]) : pool.point, 1.3 * max(pool.radius, plan.breadth(pool.volume)));
+  // A long one lies partly behind the place it was hit, and mostly ahead of it.
+  const lying = ({ surface, point, along, radius, long }, r) => {
+    const half = along ? radius * (long - 1) : 0, count = half > 1e-5 ? min(24, ceil(2 * half / r)) : 0;
+    for (let i = 0; i <= count; i++) reach(surface, count ? point.map((x, k) => x + (2 * i / count - .4) * half * along[k]) : point, r);
+  };
+  for (const stain of plan.stains) lying(stain, 1.35 * stain.radius);
+  for (const pool of plan.pools) lying(pool, 1.3 * max(pool.radius, plan.breadth(pool.volume)));
   for (const run of plan.runs) run.points.forEach((p, i) => reach(run.surface, p, .75 * run.widths[i]));
   for (const [surface, list] of reaches) films.push(film(surface, list));
 
@@ -206,9 +213,15 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     for (let i = 0; i < count; i++) {
       height[i] = 0;
       const x = base[3 * i], y = base[3 * i + 1], z = base[3 * i + 2];
-      for (const { from, to, radius, height: full, age: old } of grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell))) ?? []) {
+      for (const { from, to, radius, height: full, age: old, oval } of grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell))) ?? []) {
         const a = to[0] - from[0], b = to[1] - from[1], c = to[2] - from[2], u = x - from[0], v = y - from[1], w = z - from[2], whole = a * a + b * b + c * c, t = whole ? max(0, min(1, (a * u + b * v + c * w) / whole)) : 0;
-        const d = hypot(u - t * a, v - t * b, w - t * c) / radius + uneven[i];
+        let d = hypot(u - t * a, v - t * b, w - t * c) / radius;
+        if (oval) {
+          // A drop that came in at a slant leaves a round heel and a pointed end.
+          const long = sqrt(whole), s = (a * u + b * v + c * w) / long - long / 2, k = s / (long / 2 + radius), aside = sqrt(max(0, u * u + v * v + w * w - (s + long / 2) ** 2));
+          d = hypot(k, aside / (radius * (1 - .45 * max(0, min(1, k)))));
+        }
+        d += uneven[i];
         if (d >= 1) continue;
         const h = full * min(1, 1.25 * (1 - d * d)) ** .6;
         if (h > height[i]) {
@@ -254,7 +267,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       if (!clear || !height[i]) continue;
       const lens = normals.array[a + 1] - up[a + 1], lit = lens < 0;
       color.array.fill(lit ? 1 : .03, 4 * i, 4 * i + 3);
-      color.array[4 * i + 3] = min(.6, .03 + (lit ? .5 : .75) * abs(lens)) * smooth(0, 4e-5, height[i]);
+      color.array[4 * i + 3] = min(.8, .04 + (lit ? .9 : 1.2) * abs(lens)) * smooth(0, 4e-5, height[i]);
     }
     for (const attribute of [position, normals, color, rough]) attribute.needsUpdate = true;
     own.mesh.visible = height.some(h => h > 0);
@@ -272,12 +285,12 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     for (const name of ['position', 'normal']) geometry.setAttribute(name, new BufferAttribute(new Float32Array(3 * count), 3).setUsage(DynamicDrawUsage));
     paint(geometry, count, max(cover, .1));
     geometry.setIndex(new BufferAttribute(new Uint32Array(6 * count), 1).setUsage(DynamicDrawUsage));
-    tube = add(new Mesh(geometry, material(false)), 'Fluid_threads');
+    tube = add(new Mesh(geometry, material(false, clear)), 'Fluid_threads');
   }
   if (plan.parcels.length) {
     const geometry = new IcosahedronGeometry(.5, 3);
     paint(geometry, geometry.attributes.position.count, max(cover, .1));
-    balls = add(new InstancedMesh(geometry, material(false), plan.parcels.length), 'Fluid_drops');
+    balls = add(new InstancedMesh(geometry, material(false, clear), plan.parcels.length), 'Fluid_drops');
   }
   const cubic = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - 3 * c + d - a) * t * t * t);
   function threads(list) {
