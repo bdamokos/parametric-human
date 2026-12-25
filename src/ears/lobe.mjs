@@ -17,7 +17,7 @@ const GAP = .35;
 
 export const MATERIALS = Object.freeze({
   steel: { color: '#c9ccd0', look: { metalness: 1, roughness: .16 } },
-  wood: { color: '#2e160b', look: { metalness: 0, roughness: .48, specularIntensity: .35 } },
+  wood: { color: '#2e1a10', look: { metalness: 0, roughness: .34, specularIntensity: .1 } },
   silicone: { color: '#1b1b1d', look: { metalness: 0, roughness: .6, specularIntensity: .7 } },
 });
 
