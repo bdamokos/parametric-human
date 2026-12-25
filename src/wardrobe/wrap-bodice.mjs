@@ -274,7 +274,7 @@ export function crossover(ctx) {
     // corners and all their skin influences remain pinned to the skirt.
     const dart = .048 * bell((h - .067) / .066) * free;
     position.setXYZ(i, x * (1 - dart) + relief * turn.shift * returnFold,
-      y + .12 * rim * stand, z + rim * (1 - stand) * bias + relief * (gather + turn.lift * facing));
+      y + .12 * rim * stand, z + rim * (1 - stand) * bias + relief * (gather + turn.lift * facing * (1 - .4 * full)));
   }
   geometry.computeVertexNormals();
 }

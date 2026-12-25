@@ -75,13 +75,13 @@ function patternMesh() {
     }
     return inset.push(d) - 1;
   }
-  function finish(yoke, level, wrap) {
+  function finish(yoke, level, wrap, full) {
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
     geometry.setAttribute('skinIndex', new Uint16BufferAttribute(joints, 4));
     geometry.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
     geometry.setIndex(indices);
-    easeShoulder(geometry, inset, yoke, level, wrap);
+    easeShoulder(geometry, inset, yoke, level, wrap, full);
     geometry.computeVertexNormals();
     return { geometry, inset };
   }
@@ -90,21 +90,26 @@ function patternMesh() {
 
 // Ease the sleeve head into its shorter armhole. Relax over several
 // rows on either side of the seam while keeping the neckline pinned.
-function easeShoulder(geometry, inset, pit, level, wrap) {
+function easeShoulder(geometry, inset, pit, level, wrap, full) {
   const pos = geometry.attributes.position, tri = geometry.index.array;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(pos, i));
-  const patch = new Map(), steps = level ? 3 : 10;
+  const patch = new Map(), round = wrap ? full : 0, steps = level ? 3 : 10;
   for (const [i, p] of points.entries()) {
     // Keep the crossing of a wrap anchored between the two foreparts.
-    const strength = smoothstep(p.y - pit, -.04, .016) * smoothstep(inset[i], .011, .062)
-      * (wrap ? smoothstep(abs(p.x), .056, .114) : 1);
-    if (strength) patch.set(i, { p, strength, neighbours: [], next: new Vector3() });
+    const sewn = smoothstep(inset[i], .011, .062), across = abs(p.x);
+    const sleeve = smoothstep(p.y - pit, -.04, .016) * (wrap ? smoothstep(across, .056, .114) : 1);
+    // The fronts of a wrap turn over a full chest in a curve, without a ridge.
+    const chest = round * sewn * smoothstep(across, .02, .05)
+      * smoothstep(p.y - pit, -.09, -.03) * (1 - smoothstep(p.y - pit, 0, .05));
+    const strength = max(sleeve * sewn, chest);
+    if (strength) patch.set(i, { p, strength, chest, neighbours: [], next: new Vector3() });
   }
   for (let k = 0; k < tri.length; k += 3) for (let j = 0; j < 3; j++) {
     patch.get(tri[k + j])?.neighbours.push(points[tri[k + (j + 1) % 3]]);
   }
-  for (let pass = 0; pass < steps; pass++) {
-    for (const { p, next, strength, neighbours } of patch.values()) {
+  for (let pass = 0; pass < (round ? 2 * steps : steps); pass++) {
+    for (const { p, next, strength: first, chest, neighbours } of patch.values()) {
+      const strength = pass < steps ? first : chest;
       next.setScalar(0);
       for (const q of neighbours) next.add(q);
       next.divideScalar(neighbours.length).lerp(p, 1 - strength * .43);
@@ -264,7 +269,7 @@ export function* bodice(ctx, cover) {
     sleevePattern({ ...ctx, side, rim: armholes[i], vertex, indices });
   }
   yield;
-  const shell = finish(belt + pit, level, ctx.spec.waistRise);
+  const shell = finish(belt + pit, level, ctx.spec.waistRise, full);
   if (!ctx.spec.raglan) shell.seam = setInSeam(shell.geometry, armholes, sleeveStart);
   return { ...shell, depth, full };
 }
