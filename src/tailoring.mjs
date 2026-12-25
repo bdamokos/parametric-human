@@ -90,12 +90,35 @@ const bell = x => Math.exp(-x * x);
 // One turned fold with a shadow on the tension side, in metres.
 const pleat = (d, w) => bell(d / w) - .55 * bell(d / w + 1.65);
 
+// The mesh of the body is finest at the front of the chest. Cloth moved out along
+// the normals of such small triangles would cross itself, so give neighbours less
+// than a centimetre apart much the same direction.
+function even(geometry, shoulder) {
+  const { position, normal } = geometry.attributes, index = geometry.index.array, near = new Map();
+  const a = new Vector3(), b = new Vector3(), mean = new Vector3();
+  const front = p => p.z > .06 && Math.abs(p.x) < shoulder.x && p.y < shoulder.y;
+  for (let k = 0; k < index.length; k++) {
+    const i = index[k], j = index[k % 3 === 2 ? k - 2 : k + 1], pull = 1 - a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, j)) / .012;
+    if (pull <= 0 || !front(a) || !front(b)) continue;
+    for (const [from, to] of [[i, j], [j, i]]) {
+      if (!near.has(from)) near.set(from, []);
+      near.get(from).push([to, pull]);
+    }
+  }
+  for (let pass = 0; pass < 12; pass++) for (const [i, ring] of near) {
+    mean.fromBufferAttribute(normal, i);
+    for (const [j, pull] of ring) mean.addScaledVector(a.fromBufferAttribute(normal, j), pull);
+    normal.setXYZ(i, ...mean.normalize().toArray());
+  }
+}
+
 function drape(figure, geometry, inset, slot, full) {
   const trousers = slot === 'bottom', jacket = slot === 'outerwear';
   const { position, normal } = geometry.attributes;
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
   const p = new Vector3(), n = new Vector3();
+  if (!trousers) even(geometry, shoulder);
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     n.fromBufferAttribute(normal, i);
@@ -143,7 +166,10 @@ function drape(figure, geometry, inset, slot, full) {
         + .003 * pleat(h - .14 + .26 * x + .012 * Math.sin(22 * p.x), .022)) * ramp(.01, .12, x)
         + .002 * pleat(h - .225 + .53 * x, .025) * ramp(.025, .16, x);
       const gather = Math.cos(72 * p.x + 5 * h + .55 * Math.sin(38 * p.x)) * .0015;
-      shift = torso * (1 - .90 * ramp(.4, .94, Math.abs(n.x))) * ((jacket ? .019 : .013) + folds + front * gather);
+      // Less room at the sides, next to the arms. The outer side of a full
+      // chest faces that way too, but it is still at the front.
+      const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
+      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013) + folds + front * gather);
       shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
         + .005 * pleat(d - .112 - .17 * z, .023)));
       // The folded neck band sits closer to the neck than the yoke.

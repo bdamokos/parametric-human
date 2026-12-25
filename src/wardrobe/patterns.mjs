@@ -41,7 +41,7 @@ function unfold(points, index, strength, axis, top) {
     for (const i of ids) part[i] = 1;
     found = true;
   }
-  if (!found) return;
+  if (!found) return false;
   for (const ids of flat) ids.forEach((i, j) => {
     if (!rings.has(i)) rings.set(i, new Map());
     // Close neighbours pull harder, or a fine patch of the mesh would shrink to a dot.
@@ -58,6 +58,7 @@ function unfold(points, index, strength, axis, top) {
     const step = Math.min(1, 2 * part[i]) * MathUtils.smoothstep(strength[i], .02, .4);
     points[i].lerp(mean.divideScalar(all), step);
   }
+  return true;
 }
 
 // Everyday cloth isn't cut to the breasts. It spans from one to the other, falls
@@ -147,19 +148,23 @@ export function drapeFront(figure, geometry, inset) {
   const sleeve = armTest(figure, { geometry });
   const loose = points.map(({ x, z }, i) => sleeve(i) ? 0 : smoothstep(inset[i], .012, .06) * smoothstep(z, -.02, .03) * (1 - smoothstep(Math.abs(x) / width, .95, 1.15)));
   const crests = points.map(p => p.clone());
-  unfold(points, index, loose, shoulder.z - .02, shoulder.y - .11);
   const neighbours = new Map(panel.map(i => [i, []]));
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) {
     neighbours.get(index[k + j])?.push(points[index[k + (j + 1) % 3]]);
   }
-  const average = new Vector3();
-  for (let pass = 0; pass < 12; pass++) {
+  // The finest patches of the mesh can need more than one round.
+  const average = new Vector3(), open = () => unfold(points, index, loose, shoulder.z - .02, shoulder.y - .11);
+  for (let round = 0; round < 4 && (open() || !round); round++) for (let pass = 0; pass < 12; pass++) {
     for (const [i, ring] of neighbours) {
       average.setScalar(0);
       for (const p of ring) average.add(p);
       points[i].lerp(average.divideScalar(ring.length), .4 * strength[i]);
     }
   }
+  // The rib at the hem follows the distance from the edge. Keep that level on a
+  // stomach whose creases gave way above it.
+  const hem = waist(figure);
+  points.forEach((p, i) => p.y += (crests[i].y - p.y) * (1 - smoothstep(inset[i], .035, .08)) * (1 - smoothstep(crests[i].y, hem + .1, hem + .16)));
   hang(figure, geometry, points, inset, index, crests);
   own.forEach((from, i) => position.setXYZ(i, ...points[from].toArray()));
   geometry.computeVertexNormals();

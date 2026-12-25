@@ -101,6 +101,8 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
       const [turn, rise] = bend(arm.wrist.clone().sub(arm.elbow), arm.knuckle.clone().sub(arm.wrist));
       // Inwards, round what it holds, it gives more.
       sum += .5 * (turn / 25) ** 2 + .5 * (rise / 12) ** 2 + ((x[6 * i + 2] - .2) / .2) ** 2;
+      // A forearm that climbs over a full chest would leave its hand in the air.
+      sum += 8 * over((x[6 * i + 2] - .4) / .1);
     }
     return sum;
   }
@@ -125,5 +127,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
   const round = (arm, other) => goal(arm, beside(other, middle(arm), .5).sub(middle(arm)));
   // This forearm stays as it is between palm up and palm down.
   const tucked = arm => goal(arm, gap(arm.knuckle).out.clone().negate().setY(0));
-  return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: Math.max(under(a, b, -1).short, holds ? slack(b, a) : under(b, a, 1).short) };
+  // Over a very full chest they only fit with an elbow up in front. Nobody stands like that.
+  const high = arms.some(({ shoulder, elbow }) => shoulder.y - elbow.y < .7 * upper);
+  return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: high ? upper : Math.max(under(a, b, -1).short, holds ? slack(b, a) : under(b, a, 1).short) };
 }
