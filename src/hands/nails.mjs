@@ -160,13 +160,13 @@ export function* seatNails(mesh, nails) {
       const level = over(c, max(root(c), Y)), rise = lip(Y), round = min(1, max(0, out) / .9);
       let target = level + .03;
       if (out < 0) target -= .4 * smooth(0, .6, -out) + .03;
-      else target += max(0, rise) * sin(.5 * PI * round) - .55 * side * max(0, out - 1.4 * max(0, rise)) ** 2;
+      else target += max(0, rise) * sin(.5 * PI * round) - (bed.even ? .1 : .55) * side * max(0, out - 1.4 * max(0, rise)) ** 2;
       // Past the folds the skin only gives way, and keeps some of its shoulder.
       if (rise < 0 || past > 0) {
         const above = z - target + .1 * max(0, past) ** 2 - (out > 0 ? min(0, rise) : 0);
         target = above > 0 ? z - above * (1 - .4 * smooth(0, 1.6, out)) : z;
       }
-      const deep = target - z, reach = 5 - 1.8 * side - 2.8 * (1 - side) * c ** 4;
+      const deep = target - z, reach = 5 - (bed.even ? 2.4 : 1.8) * side - 2.8 * (1 - side) * c ** 4;
       const amount = (1 - smooth(.8 + side, reach, out)) * (1 - smooth(0, 1.5, beyond)) * (1 - smooth(1.2, 3, deep)) * (1 - side * smooth(.7, 1.6, out) * (1 - smooth(0, .6, up)));
       // Past the corner of the plate the side of the finger goes down as a whole,
       // so that the edge of a body's own nail leaves no ledge.

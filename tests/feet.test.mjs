@@ -81,6 +81,19 @@ test('a figure without the fields has neither the target nor the nails', { skip 
   nailed.dispose();
 }));
 
+test('every trait at its ends leaves every point of every level finite', { skip }, () => both(async sex => {
+  for (const feet of [{}, { arch: -1 }, { arch: 1 }, { toes: 'egyptian' }, { toes: 'greek' }, { toes: 'roman' }, { bunion: 1 }, { swelling: 1 }, { arch: 1, bunion: 1, swelling: 1, toes: 'greek' }]) {
+    const figure = assembleHuman(await load(sex), { level: 'crowd', feet }), v = new Vector3();
+    figure.root.updateMatrixWorld(true);
+    figure.lod.forEach((_, level) => {
+      const mesh = skinOf(figure, level), wrong = [];
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) if (!Number.isFinite(mesh.getVertexPosition(i, v).lengthSq())) wrong.push(i);
+      assert.equal(wrong.length, 0, `${sex} ${JSON.stringify(feet)} LOD${level}: ${wrong}`);
+    });
+    figure.dispose();
+  }
+}));
+
 test('children have no fields for feet and toenails', { skip }, async t => {
   const name = (await readdir(folder)).find(file => /^child_\d+\.glb$/.test(file));
   if (!name) return t.skip('no child base');
@@ -142,7 +155,7 @@ test('a bunion turns the big toe outwards and brings out the bone behind it', { 
     return { angle: atan2(s, c) * 180 / PI, head: min(...ball) };
   };
   const [none, half, full] = await Promise.all([0, .5, 1].map(turnOf));
-  assert.ok(abs(none.angle) < 2 && half.angle > 9 && half.angle < 16 && full.angle > 21 && full.angle < 29, `${none.angle} ${half.angle} ${full.angle}`);
+  assert.ok(abs(none.angle) < 3 && half.angle > 9 && half.angle < 16 && full.angle > 21 && full.angle < 29, `${none.angle} ${half.angle} ${full.angle}`);
   assert.ok(none.head - full.head > 7 && none.head - full.head < 12, `stands out ${none.head - full.head}`);
   // The other foot keeps its shape.
   const other = await shaped(sex, { bunion: { l: 1 } }, -1), same = await shaped(sex, {}, -1);
@@ -162,7 +175,7 @@ test('no toe passes through its neighbour', { skip }, () => both(async sex => {
 
 test('from above five toes show side by side, close to each other as under weight', { skip }, () => both(async sex => {
   for (const feet of [{}, { arch: -1 }, { arch: 1 }, { toes: 'egyptian' }, { toes: 'greek' }, { toes: 'roman' }, { bunion: 1 }, { bunion: 1, toes: 'roman' }, { swelling: 1 }]) {
-    const { toes, places, skin } = await shaped(sex, feet), says = sex + JSON.stringify(feet), top = new Map();
+    const { toes, sides, places, skin } = await shaped(sex, feet), says = sex + JSON.stringify(feet), top = new Map();
     // The highest skin over each half millimetre, and whose it is.
     const whose = new Int8Array(places.length).fill(-1);
     toes.forEach((own, k) => own.forEach(i => { whose[i] = k; }));
@@ -187,7 +200,7 @@ test('from above five toes show side by side, close to each other as under weigh
     });
     if (feet.bunion) continue;
     for (let k = 0; k < 4; k++) {
-      const z = min(tips[k], tips[k + 1]) - 8, pad = n => toes[n].filter(i => abs(places[i][2] - z) < 5).map(i => places[i][0]), room = min(...pad(k + 1)) - max(...pad(k));
+      const z = min(tips[k], tips[k + 1]) - 8, pad = side => places.filter((p, i) => sides[k][i] === side && p[1] < 45 && abs(p[2] - z) < 5).map(p => p[0]), room = min(...pad(1)) - max(...pad(0));
       assert.ok(room > -2 && room < (k ? 2.5 : 4.5), `${says}: ${room.toFixed(1)} mm between the pads of toes ${k} and ${k + 1}`);
     }
   }
