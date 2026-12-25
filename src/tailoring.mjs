@@ -137,9 +137,10 @@ function drape(figure, geometry, inset, slot, full) {
       const torso = (1 - arm) * (1 - ramp(.20, .31, h)) * free;
       const front = ramp(.035, .124, z);
       // A soft volume above the waistband, with tension lines that rise
-      // towards the side seams. Break symmetry at the two hips.
-      const folds = .0035 * pleat(h - .060 - .20 * x + .012 * side, .019)
-        + .003 * pleat(h - .14 + .26 * x + .012 * Math.sin(22 * p.x), .022)
+      // towards the side seams. Break symmetry at the two hips. The stomach
+      // in the middle stays smooth.
+      const folds = (.0035 * pleat(h - .060 - .20 * x + .012 * side, .019)
+        + .003 * pleat(h - .14 + .26 * x + .012 * Math.sin(22 * p.x), .022)) * ramp(.01, .12, x)
         + .002 * pleat(h - .225 + .53 * x, .025) * ramp(.025, .16, x);
       const gather = Math.cos(72 * p.x + 5 * h + .55 * Math.sin(38 * p.x)) * .0015;
       shift = torso * (1 - .90 * ramp(.4, .94, Math.abs(n.x))) * ((jacket ? .019 : .013) + folds + front * gather);
