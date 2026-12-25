@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.
+
 ## 0.2.0 (25 December 2026)
 
 Base files have a new format (`npm run build:bases`); GitHub can also build them in a fork, without Blender.
