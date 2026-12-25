@@ -195,6 +195,20 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 
+  // The back of a skirt lies on the seat. It does not hang down through the board.
+  test(file + ' sits on the back of a skirt', () => {
+    for (const item of ['pleated_skirt', 'a_line_skirt']) {
+      const figure = wear('athletic', item), { skeleton } = figure, plan = planSitToStand({ skeleton, direction: 'sit', assistance: 'unassisted' });
+      evaluateSitToStandPose(skeleton, plan, plan.duration);
+      const { seat, legLength } = plan;
+      let deep = 0;
+      for (const mesh of slot(figure, 0, 'Garment_bottom')) eachFace(mesh, face => {
+        for (const p of face) if (Math.abs(p.x) < .28 * legLength && Math.abs(p.z - seat.z + .025) < .24 * legLength - .025) deep = Math.max(deep, seat.y - p.y);
+      });
+      assert.ok(deep < .06, `${item} hangs ${(1000 * deep).toFixed()} mm through the seat`);
+    }
+  });
+
   // What the wearer sits on is pressed flat out of sight. All the rest of a
   // skirt lies beneath the coat.
   test(file + ' a coat lies over a skirt on the lap', () => {

@@ -26,7 +26,7 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 - `habit` gives the figure a favourite leg, from −1 (right) to 1 (left). It puts less weight on the other one, or none at the ends of the range. Pass `recipe.asymmetry.stance`; the default 0 favours neither.
 - `lean: seconds => ({ x, z })` moves the weight when you want it, such as towards a partner on taking the floor. It is in metres in the figure’s own directions (x to its left, z forward) and adds to the shifts. The soles stay planted, and chest and head follow the hips. Ease it over about a second. 1 to 2.5 cm forward or 2 to 4 cm sideways reads as a shift; more than about 5 cm is held back.
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
-- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this.
+- Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this. For a wrist target on a joint, such as a touch, it needs `legs` from `measureLegs` or a `standing` plan.
 - An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1). Set it to 0 for a hand posed on a table or a rail. Seated and kneeling arms stay where they rest.
 - Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
@@ -50,20 +50,20 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | Use | Hands | Picked |
 | --- | --- | --- |
 | `crossed` | The forearms fold over the lower ribs. One hand holds the other upper arm and the other goes under the arm, or both go under | Often |
-| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag or a wrap dress |
+| `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag |
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
 | `behind` | The same behind the back | Only by name |
 | `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
 
-The seed also picks which arm is on top and how long it takes. One arm leads and the other follows, the upper back rounds as the arms fold, and now and then the hands shift a little. People whose arms do not reach round them do something else instead.
+The seed also picks which arm is on top and how long it takes. The trunk gives first, then one arm goes and the other starts before it has arrived. The upper back rounds, the shoulders close round what the hands have found, and a breath out lets them sink. Just before the arms set out, some of the weight goes over towards the other leg, and it stays there for the next few seconds. To unfold, both forearms drop at once and swing apart, sooner than they came together, then on past where they hang and back. Meanwhile the figure looks somewhere else, eyes first. People whose arms do not reach round them do something else instead.
 
 The arms hang, take up the first use for about half a minute, hang again, and so on. Seeds start at different points, so a row of people does different things. `createIdleLife({ standing, way: 1 })` stays with the first use, `way: 0` lets the arms hang.
 
 For a phone in the hand, give the plan to the phone: [`createPhoneInteraction(human, phone, { seed: 12, standing })`](phones.md). It holds the phone, looks at it and stands the same way.
 
-The hands hold on while the figure breathes and shifts its weight. Once a mixer needs an arm, or the feet, they let go by themselves over about half a second. Fingers come along in the pose as `fingers`.
+The hands hold on while the figure breathes and shifts its weight. Once a [mixer](#share-the-figure-between-layers) needs an arm, or the feet, they let go by themselves in about a second. With a claim made ahead of time they start early, so the arm is free when the claim has faded in. In a live session they start with the claim, and a reach waits until its hand is clear of the other arm, out from behind the back or out of the pocket. A wrist target or arm controls in the pose itself take the arm as far as the target's `weight` or `armShare` says, so fade those in. Fingers come along in the pose as `fingers`.
 
 ### On a ramp, a kerb or a stair
 
@@ -103,7 +103,7 @@ function draw(seconds) {
 }
 ```
 
-`seat` is the height of the seat in metres. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
+`seat` is the height of the seat in metres above the floor, which lies at height 0. The hips are over `root`, so the seat goes under them. Both soles lie flat on the floor, and on a seat that is too high for the legs the heels come up. The seed picks which foot is ahead, how far the knees are apart, how the back curves, where the head goes and what the hands do. Two hands never lie alike.
 
 | `hands` | | Picked |
 | --- | --- | --- |
@@ -143,7 +143,7 @@ import { createChannelMixer, createEmotionTimeline } from 'parametric-human/solv
 
 const mixer = createChannelMixer({ layers: {
   task: { priority: 1, wander: 1 },
-  speech: { priority: 2, undertone: .6 },
+  speech: { priority: 2, undertone: .2 },
   nods: { priority: 3, mode: 'add' },
 } });
 const moods = createEmotionTimeline({ seed: 12, initial: 'contentment' });
@@ -166,7 +166,7 @@ function draw(seconds) {
 - **Layers** return part of a [pose entry](../CONTRACT.md#pose-entries), as an object or as a function of time that runs only while the layer owns something. Placement on the support (`surfaceY`, `seat`, `base`, `scale`) belongs to the base pose, and a layer that sets it gets an error. `replace` layers take a channel over. `add` layers offset whatever is there: a nod also shows on a head that follows a target, and a beat on an arm that hangs freely. The higher `priority` wins, and of two equal claims the later one. A claim can set its own `priority`.
 - **Claims** name regions, single joints or expression targets. Fades start at `at` and `until`. Omit `until` and call `release(seconds)` when the end is not known yet. `weight: 0.8` lets a fifth of the mood show through. `fadeIn` and `fadeOut` override the defaults: `CHANNEL_REGIONS` lists the seconds for taking a region over, and letting go takes twice as long. An expression returns over 0.5 to 0.9 s.
 - **An owner speaks for its whole region.** Channels it leaves out go to rest, so pressed lips cannot leak into a spoken vowel. `root`, `blood`, `pupilSize` and `controls` keep their values unless the owner sets them.
-- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
+- **A smile survives speech.** `undertone` is the share of the mood’s smile that stays in the corners of the mouth and the cheeks while the layer owns the mouth. The smile fades to that share over the first 1.6 s, and `expr_smile_social_l` and `_r` give way further while the lips round, as in *oh*. For speech, .2 leaves the vowels their shape. Set it on a layer or a claim (default 0). Lips, jaw and tongue remain the owner’s alone.
 - **A held arm stays alive.** `wander` is the share of a raised arm’s natural unsteadiness that stays while the layer owns it. Set it on a layer or a claim. The default 0 keeps signs and contacts exact.
 - **Several gestures** can share a layer. List them in `layers: { task: { frames: ['point', 'wave'] } }`, pass both to `sample` and choose one with `claim('task', { frame: 'wave', … })`. Overlapping claims cross over.
 - **Hand-over** keeps position, speed and acceleration continuous, also when a claim is released during its own fade-in. Release a claim before it starts to cancel it. A free arm leaves its hang and returns to it without a jump. When a layer moves the head but not the gaze, the eyes stay on their target, up to a comfortable 20°.
@@ -316,7 +316,7 @@ function cameraChanged(seconds, camera) {
 A glance starts after 0.8–1.25 seconds of stillness, within 0.35–3.5 m, ±58° yaw and −31° to +34° pitch. The eyes lead the turn, followed by a nod and a look away. Motion releases the glance. Call `idle.setViewer(seconds, null)` when the viewer leaves.
 
 - `createPortraitAttention({ seed })` exposes `setViewer`, `sample(seconds)` and `reset()` for custom rigs. Samples include `phase` (`rest`, `turn`, `hold`, `away`, `release`), `weight`, `head`, `eyes`, `blink` and `smile`. Angles already include the fade. `createIdleLife` also compensates for spine, neck and head rotation.
-- `sampleEyeLife(seconds, { seed, blinkRateScale })` returns `{ eyes, blink }` with saccades, slow drift and occasional double blinks. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
+- `sampleEyeLife(seconds, { seed, blinkRateScale, roam })` returns `{ eyes, blink }` with saccades, slow drift and occasional double blinks. By default the look keeps to one point, as for a portrait. `roam: 1` lets it go to a new place every second or two, 3.4° from the last one on average; people looking at a scene make steps of 2–4° (Henderson and Hollingworth 1998). `createIdleLife` does so with a `standing` plan, between glances at the viewer. `blinkRateScale` controls spontaneous blink frequency independently of fixation timing (default 1, off at 0). A facial score overrides the idle sampler’s rate.
 - Both controllers allow seeking after the latest event. To seek earlier, pass `seekable: true` or call `reset()` and replay events in order.
 
 For convergence on a world point, set `pose.gaze` to preserve the bridge’s head aim. Explicit `pose.eyes` also overrides generated eye angles. [Rotation limits](../CONTRACT.md#head-aim-and-eye-gaze) still apply.

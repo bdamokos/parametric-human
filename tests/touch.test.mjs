@@ -244,13 +244,13 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
     figure.setPose(kept);
     const pressed = points(), depth = Array.from({ length: flat.length / 3 }, (_, i) => Math.hypot(pressed[3 * i] - flat[3 * i], pressed[3 * i + 1] - flat[3 * i + 1], pressed[3 * i + 2] - flat[3 * i + 2]));
     return { hand: figure.bones.index_03_r.getWorldPosition(new Vector3()), depth, deepest: Math.max(...depth) };
-  }), [live, still] = shown, { attributes: { skinIndex, skinWeight }, userData: { sourceVertexCount: source } } = finer.lod[0].find(mesh => mesh.material.name === 'Human_skin').geometry;
-  // The flesh of a hand presses against itself at `still` alone.
-  const ofHand = i => [0, 1, 2, 3].reduce((sum, k) => sum + (/^(hand|thumb|index|middle|ring|pinky)_/.test(finer.skeleton.bones[skinIndex.getComponent(i, k)].name) ? skinWeight.getComponent(i, k) : 0), 0) > .01;
+  }), [live, still] = shown, source = finer.lod[0].find(mesh => mesh.material.name === 'Human_skin').geometry.userData.sourceVertexCount;
   t.diagnostic(`${shown.map(({ depth }) => depth.filter(d => d > 2e-4).length).join(' and ')} points give way, by up to ${shown.map(({ deepest }) => (deepest * 1e3).toFixed(1)).join(' and ')} mm`);
   assert.ok(live.hand.distanceTo(still.hand) < 1e-4, 'the hand goes elsewhere on finer skin');
   assert.ok(live.deepest > 5e-4, 'the cheek does not give way');
-  assert.ok(still.depth.slice(0, source).every((d, i) => Math.abs(d - live.depth[i]) < 1e-4 || ofHand(i)), 'the skin gives way elsewhere on finer skin');
+  // The flesh of the hands is left out: only a still figure works it out in every pose.
+  const hands = ['left', 'right'].map(side => handSkin(human.skeleton, side).ids);
+  assert.ok(still.depth.slice(0, source).every((d, i) => hands.some(ids => ids[i] >= 0) || Math.abs(d - live.depth[i]) < 1e-4), 'the skin gives way elsewhere on finer skin');
   assert.ok(still.depth.slice(source).some(d => d > still.deepest / 2), 'the points between stay behind on finer skin');
   assert.ok(seen.get('nose').z > seen.get('cheek').z && seen.get('crown').y > seen.get('forehead').y && seen.get('chin').y < seen.get('lips').y);
 });
