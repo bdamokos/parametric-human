@@ -168,7 +168,7 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       if (!sample(touched, x, y, v, 1) || !v[0]) return;
       const much = v[0] / 255;
       out[0] -= gone * min(1, 2 * much) * (.06 + .12 * melanin);
-      out[1] += .42 * heals * much;
+      out[1] += .33 * heals * much;
       // Skin that heals is swollen and tight.
       out[3] += 1.2e-4 * heals * much;
       out[5] += .4 * gone * much + .85 * heals * min(1, 3 * much);

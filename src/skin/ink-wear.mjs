@@ -213,10 +213,10 @@ export function* clearing(grid, removal, seed = 0) {
  * the needle packed ink, and in patches.
  */
 export function soreness(pen, seed) {
-  const { w, h, cell, wrap } = pen, wide = around(pen, 2.6), patch = cloudy(pen, [11, 5, 2.5], seed + 21), out = new Float32Array(w * h);
+  const { w, h, cell, wrap } = pen, wide = around(pen, 2.6), patch = cloudy(pen, [7, 3, 1.3], seed + 21), out = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = j * w + i, edge = cell * min(j, h - 1 - j, wrap ? h : min(i, w - 1 - i));
-    if (wide[o] > .004) out[o] = clamp((.25 * smooth(0, .12, wide[o]) + .75 * smooth(.12, .62, wide[o])) * (.62 + 1.5 * patch[o])) * smooth(0, 2.6, edge);
+    if (wide[o] > .004) out[o] = clamp((.25 * smooth(0, .12, wide[o]) + .75 * smooth(.12, .62, wide[o])) * (.7 + 1.1 * patch[o])) * smooth(0, 2.6, edge);
   }
   return out;
 }
@@ -228,7 +228,7 @@ export function soreness(pen, seed) {
  */
 export function flakes(grid, seed) {
   const { w, h, cell, data } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [9, 4], seed + 31), film = cloudy(grid, [3.4, 1.3, .6], seed + 32);
-  const bend = cloudy(grid, [1.1, .5], seed + 33), scrap = clouds([2.1, 1, .45], seed + 34), lift = .28;
+  const bend = cloudy(grid, [1.1, .5], seed + 33), scrap = clouds([3, 1.4, .5], seed + 34), lift = .4;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = j * w + i, a = data[4 * o + 3];
     if (!a) continue;
@@ -236,9 +236,9 @@ export function flakes(grid, seed) {
     out[o] = clamp(thin);
     if (!much) continue;
     // A bent place reads the noise, so that the edges fray.
-    const x = i * cell + .7 * bend[o], y = j * cell - .7 * bend[o], here = scrap(x, y), scale = smooth(.06, .34, here);
+    const x = i * cell + .7 * bend[o], y = j * cell - .7 * bend[o], here = scrap(x, y), scale = smooth(.04, .3, here);
     // The side that has come loose stands off the ink and is the paler one.
-    if (scale) out[o] = clamp(thin + much * scale * (.1 + .34 * smooth(.02, .3, here - scrap(x + lift, y + .6 * lift))));
+    if (scale) out[o] = clamp(thin + much * scale * (.13 + .2 * smooth(0, .4, here - scrap(x + lift, y + .6 * lift))));
   }
   return out;
 }
