@@ -83,7 +83,7 @@ A figure at the `crowd` level keeps the shape of the recipe.
 import { solveChestMotion } from 'parametric-human/solvers';
 
 let motion;
-function animate(dt, acceleration) {
+function animate(dt, pose, acceleration) {
   human.setPose(pose);
   motion = solveChestMotion(human.skeleton, { swing: human.chest.swing, acceleration, previous: motion }, dt);
   human.chest.settle({ motion });
@@ -115,6 +115,9 @@ assembleHuman(base, {
 Sampled people have neither operations nor an underlayer unless you ask:
 
 ```js
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf } from 'parametric-human/population/bodies';
+
 const [person] = samplePeople({ surgery: true });
 appearanceOf(person, { underlayers: true });
 ```
