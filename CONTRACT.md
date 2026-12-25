@@ -45,7 +45,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
-| `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair` |
+| `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `sitOnChair`, `vaccineCountries`, `vaccineScarRates` |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/dining` | `diningObject` |

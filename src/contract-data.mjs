@@ -1310,7 +1310,9 @@ export default {
       "TOLERANCE",
       "fitPerson",
       "prepareFit",
-      "appearanceOf"
+      "appearanceOf",
+      "vaccineCountries",
+      "vaccineScarRates"
     ],
     "./solvers/articulation": [
       "VISEMES",

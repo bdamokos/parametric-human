@@ -60,14 +60,14 @@
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
 - Exported clips carry the lids along with the gaze and through a blink
-- `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it
+- `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it. A palm laid on the cheek rests along the jaw, with the fingers beside glasses and the eyes free
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
 - Hands no longer have black points round the wrist on NVIDIA graphics cards
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
 - Veins that differ from person to person, on hands, arms and feet
-- Birthmarks, scars, bruises, plasters and skin conditions, on every skin tone. Sampled people carry them as often as surveys find them
+- Birthmarks, scars, bruises, plasters and skin conditions, on every skin tone. Sampled people carry them as often as surveys find them, and people of a country the [scars of its vaccinations](docs/anthropometry.md#vaccination-scars)
 - `skinHex` draws the nearest colour that measured faces have, and `human.skinHex` tells which. Light behind an ear shines red through it
 - Exported figures keep their iris and pupil at every level, and GLB, VRM and USDZ files carry skin tone, freckles and moles in one colour map
 - Hair lies on shoulders, collars, hoods, scarves, straps and packs, and parts round them
@@ -85,6 +85,7 @@ Breaking:
 - The `shoulder` sockets sit on the blade
 - `gaze` and `eyes` aim the line of sight instead of the pupil’s axis, which stands 4.5° further towards the temple. Figures no longer seem slightly cross-eyed when they look into the camera
 - `pupilSize` is the pupil’s share of the iris as seen through the cornea. For the earlier look multiply by 1.12
+- The same seed gives another pattern of vitiligo
 - `skinHex` is the colour of the skin itself. Values lighter than L* 60 are drawn darker, up to L* 72 for white
 - `appearance.hairSample` is gone. Figures with card hair have an extra mesh and material, `Human_scalp`
 - `createHairPhysics` moves hair in the shader. Read posed hair with `mesh.getVertexPosition`
