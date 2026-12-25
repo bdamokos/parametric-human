@@ -15,7 +15,7 @@ const text = (value, size, color, x, font = 'DejaVu-Sans') => [
   '-font', font, '-fill', color, '-pointsize', String(size), '-gravity', 'West', '-annotate', '+' + x + '+0', value,
 ];
 const labels = { mei: 'Wrap dress', sam: 'Hoodie', ruth: 'Peacoat', ada: 'Blazer' };
-const outfits = { ...labels, idris: 'Dinner jacket', lena: 'Cable sweater', omar: 'Field jacket', tomas: 'Henley' };
+const outfits = { ...labels, idris: 'Dinner jacket', lena: 'Cable sweater', omar: 'Field jacket' };
 const tile = (key, title, size = 39) => ({ keys: [key], title, size });
 
 // Keep the chin in view as the jaw drops or the head nods. Each offset
@@ -57,7 +57,7 @@ function plate(id, rows, { width, footer = 103, format = 'webp' } = {}) {
 }
 
 plate('studio', [['mei', 'sam', 'ruth', 'ada'].map(name => tile(name + '-waist', labels[name], 44))], { width: 3000, footer: 128 });
-plate('wardrobe', [['idris', 'lena', 'omar', 'mei', 'tomas', 'ruth', 'sam', 'ada'].map(name => tile(name + '-full', outfits[name], 34))], { width: 3600, footer: 112 });
+plate('wardrobe', [['idris', 'lena', 'omar', 'mei', 'ruth', 'sam', 'ada'].map(name => tile(name + '-full', outfits[name], 34))], { width: 3200, footer: 112 });
 plate('sockets', [[tile('frames', 'Glasses + stud', 50), tile('pendant', 'Collar', 50),
   tile('time', 'Watch', 50), tile('cuff', 'Bracelet', 50), tile('band', 'Ring', 50)]], { footer: 134, width: 3600 });
 

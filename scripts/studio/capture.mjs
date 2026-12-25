@@ -39,7 +39,7 @@ const at = (h, name) => h.bones[name].getWorldPosition(new Vector3());
 const both = (name, value) => ({ [name + '_l']: value, [name + '_r']: value });
 const relaxed = { ...both('shoulder', { abduct: 12 }), ...both('elbow', { flex: 7 }) };
 const standing = { surfaceY: 0, joints: relaxed };
-const clay = '#b2c4cb', ivory = '#e5ddd0', teal = '#157e80', ink = '#233554', orange = '#e05f38';
+const clay = '#b2c4cb', ivory = '#e5ddd0', teal = '#157e80', ink = '#233554';
 const look = (id, color, trim) => ({ id, color, trim });
 
 const prop = (shape, color) => new Mesh(shape, new MeshStandardMaterial({ color, roughness: .45 }));
@@ -169,39 +169,11 @@ capture('pivot', 'female', {}, { ...detail, eyesOnly: true, target: joint('eye_l
 const pair = ['stud', { id: 'stud', socket: 'ear_r' }];
 const sneakers = look('shoes', '#eae2d0', ink);
 const warm = '#c28e72', honey = '#d7aa83', umber = '#854f39', walnut = '#382321';
-const track = [look('jacket', teal, '#133b49'), look('trousers', ink, '#162138'), sneakers];
-const sports = [look('basic_top', orange), look('basic_shorts', ink), sneakers];
-const layers = [look('long_sleeve', '#dbb776', '#834436'), look('trousers', '#455765', ink), sneakers];
-const academy = { hair: look('bun', walnut), skinHex: warm, accessories: ['glasses', ...pair, 'watch'], wardrobe: track };
-const athlete = { hair: look('short', '#282129'), skinHex: umber, build: 'athletic', wardrobe: sports };
 function stroll(h) {
   const plan = planFootsteps({ skeleton: h.skeleton, targetPos: new Vector3(0, 0, 3) });
   evaluateLocomotionPose(h.skeleton, plan, plan.steps[2].land);
 }
 const walking = { action: stroll, target: h => at(h, 'pelvis').setY(.88) };
-const attitude = { surfaceY: 0, joints: { ...relaxed, spine: { twist: 8 }, head: { yaw: -17, pitch: 2 },
-  elbow_l: { flex: 33 }, shoulder_l: { abduct: 13, raise: -9 }, hip_r: { raise: 6, abduct: 5 }, ankle_r: { flex: 6 } },
-  morphs: { expr_smile_duchenne: .5 } };
-capture('cover', 'female', academy, { pose: attitude, target: h => eyes(h).add(new Vector3(0, -.10, -.028)),
-  az: -32, el: 4, height: .57, width: 1370, pixels: 1536 });
-capture('turn-a', 'female', academy, { pose: attitude, az: 24, width: 704, pixels: 1536 });
-capture('turn-b', 'female', academy, { pose: attitude, az: 147, width: 704, pixels: 1536 });
-capture('turn-c', 'male', athlete, { ...walking, az: -58, width: 825, pixels: 1536 });
-const outfits = [
-  ['short', walnut, layers, ['glasses', 'ring'], 18],
-  ['bob', '#9c4c30', [look('basic_top', '#327992'), look('trousers', '#ece1c7'), sneakers], ['collar', 'watch'], -24],
-  ['ponytail', '#392528', sports, pair, 61],
-  ['braid', '#7b4828', track, pair, -147],
-  ['bun', '#241e23', [look('long_sleeve', '#994653'), look('basic_shorts', ink), sneakers], ['glasses', ...pair], -35],
-  ['long', '#69362d', [look('jacket', '#d66939', ink), look('trousers', ink), sneakers], ['ring'], 36],
-];
-for (const [id, color, wardrobe, accessories, az] of outfits) {
-  const recipe = { skinHex: honey, wardrobe, hair: look(id, color), accessories };
-  capture('wear-' + id, 'female', recipe, { az, width: 532, pixels: 1200 });
-  capture('hair-' + id, 'female', recipe, { az: { bun: 117, long: 138, ponytail: 119, braid: 164 }[id] ?? az,
-    target: h => eyes(h).add(new Vector3(0, id === 'bun' ? -.050 : id === 'long' ? -.086 : -.074,
-      id === 'ponytail' ? -.128 : -.078)), height: id === 'long' ? .54 : .49, el: 5, width: 532, pixels: 595 });
-}
 for (const build of Object.keys(contract.presets.build)) {
   capture('build-' + build, 'male', { build, wardrobe: [look('athletic_jersey', teal, ink), look('basic_shorts', ink), sneakers],
     skinHex: warm, hair: 'short' }, { az: 14, width: 536, pixels: 1210, height: 1.94 });
@@ -243,13 +215,13 @@ function hold(h, radius) {
   rod.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along));
   if (film) h.root.add(rod);
 }
-capture('grasp', 'male', { skinHex: warm, wardrobe: [look('rib_turtleneck', '#7d2f3d'), 'chinos', sneakers] }, { az: -34, el: 11,
+capture('grasp', 'male', { skinHex: warm, wardrobe: [look('rib_turtleneck', '#7d2f3d'), 'chinos', sneakers] }, { az: 60, el: 8,
   pose: { joints: { ...relaxed, shoulder_l: { raise: 25, abduct: 23 }, elbow_l: { flex: 60 } } },
   target: joint('middle_01_l', [-.018, 0, 0]), height: .254, width: 1040, pixels: 1280,
   action: h => hold(h, .026) });
 
 // Surface detail on exposed limbs in the athletic outfit.
-const study = { ...athlete, level: { name: 'live', skin: 'plain', eyes: 'painted' }, skinHex: clay, build: 'muscular',
+const study = { hair: 'short', level: { name: 'live', skin: 'plain', eyes: 'painted' }, skinHex: clay, build: 'muscular',
   wardrobe: [{ id: 'basic_top', sleeve: .54, color: teal }, 'basic_shorts', sneakers] };
 capture('elbow', 'male', study, { ...inset, rake: true, height: .355, az: 66, el: 12, target: joint('lowerarm_l', [0, .015, .062]),
   pose: { joints: { ...relaxed, shoulder_l: { abduct: 27, raise: 8 }, elbow_l: { flex: 77 } } } });

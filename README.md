@@ -4,7 +4,7 @@ Generate realistic 3D adults for Three.js and Blender: dressed, of any age and b
 
 Build two base bodies (`female` and `male`) once from MakeHuman assets, then assemble and pose figures in the browser or Node.
 
-![STUDIO-ALT](docs/media/studio.webp)
+![Four adults of different ages from head to hip in a grey studio, wearing a wrap dress, hoodie, peacoat and blazer](docs/media/studio.webp)
 
 [Quickstart](#quickstart) · [Appearance](#appearance) · [Movement](#movement) · [Faces and speech](#faces-and-speech) · [Levels and crowds](#from-a-crowd-to-a-film-frame) · [Exports](#exports) · [API contract](CONTRACT.md)
 
@@ -51,7 +51,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 ## Appearance
 
-![WARDROBE-ALT](docs/media/wardrobe.webp)
+![Seven dressed adults full length in a grey studio wearing a dinner jacket, cable sweater, field jacket, wrap dress, peacoat, hoodie and blazer](docs/media/wardrobe.webp)
 
 | Part | Included | Example IDs |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in y
 
 Facial hair is a recipe field; [tattoos](docs/tattoo.md), a [jewellery set](docs/accessories.md#jewellery-set) and [custom additions](CONTRACT.md#plugins) are plugins.
 
-![A clean-shaven head, the same head with a short beard, and a geometric forearm tattoo](docs/media/plugins.webp)
+![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)
 
 ### Populations and children
 
@@ -89,7 +89,7 @@ Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street 
 
 ## Movement
 
-![A hand in a cylindrical grip, an overhead reach, a seated figure and a walking stride](docs/media/motion.webp)
+![Four studio panels showing a hand gripping a steel rod, an overhead reach in a polo shirt, a seated woman and a walking stride](docs/media/motion.webp)
 
 Pose joints in degrees, then let a [solver](docs/solvers.md) handle contacts. Here a hand closes on a 26 mm radius cylinder:
 
@@ -107,7 +107,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.
 - **Cloth and hair.** Clothes [swing](docs/drape.md) and hair [falls over shoulders](docs/hair-physics.md).
 
-![AIDS-ALT](docs/media/aids.webp)
+![Three adults on a street: a woman pushing wheelchair rims, an older woman with a walking frame and a man driving a mobility scooter](docs/media/aids.webp)
 
 **Mobility aids.** Push [wheelchairs](docs/wheelchair.md) by their rims, drive [power chairs and scooters](docs/driving.md) by joystick or tiller, use [sticks, crutches and walkers](docs/walking-aids.md), push [prams, rollators and chairs](docs/pushing.md) over slopes and kerbs, or ride [on a bus or train](docs/passengers.md). [Describe custom aids](docs/aids.md) as plain records.
 

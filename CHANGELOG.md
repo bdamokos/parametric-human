@@ -46,13 +46,14 @@ Rebuild base files (`npm run build:bases`), or let GitHub build them in a fork w
 
 - 55 garments and shoes, 34 hairstyles and 79 accessories.
 - Clothes fold where seated or bent; loose garments swing.
+- Oxford shirt sewn from a pattern: cut to measure for each base body, simulated on it and refitted to other builds and ages.
 - Hair grows from scalp roots, lies over shoulders, collars and straps, and thins strand by strand with age or illness.
 - Built-in stubble, moustaches and beards (`facialHair`).
 
 ### Rendering
 
 - Detail by level name or millisecond frame budget (`level`).
-- Hundreds of dressed people in a few WebGL draw calls, swapping nearby figures to full detail (`parametric-human/crowd`).
+- Hundreds of dressed people in a few WebGL draw calls (`parametric-human/crowd`), swapping to full detail nearby; hair and open jackets swing, and people bring what they push, sit in or lean on, wheels turning.
 - Cycles renders with single hairs, pores, woven yarns and hanging cloth, in a studio or real panorama (`film.py`).
 - Build figures and pre-solve garment folds across frames (`prepareHuman`, `prepareClothes`).
 
@@ -73,7 +74,7 @@ Rebuild base files (`npm run build:bases`), or let GitHub build them in a fork w
 
 ### Tests
 
-- `npm test` checks the code in about a minute without bases; `npm run test:changed` runs affected tests.
+- `npm test` checks the code in about three minutes on four cores, without bases; `npm run test:changed` runs affected tests.
 
 ## 0.1.0 (19 December 2026)
 
