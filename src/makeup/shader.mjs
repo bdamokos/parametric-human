@@ -17,7 +17,7 @@ void readLook(vec2 at, vec2 gx, vec2 gy) {
     if (min(q.x, q.y) <= 0.0 || max(q.x, q.y) >= 1.0) continue;
     vec2 qx = gx * part.z, qy = gy * part.z;
     vec4 colour = textureGrad(skinFace, vec3(q, float(1 + 2 * i)), qx, qy), film = textureGrad(skinFace, vec3(q, float(2 + 2 * i)), qx, qy);
-    colour.rgb *= colour.rgb;
+    colour.rgb *= colour.rgb / max(0.002, colour.a);
     makeColour = vec4(makeColour.rgb * (1.0 - colour.a) + colour.rgb, 1.0 - (1.0 - makeColour.a) * (1.0 - colour.a));
     makeFilm = vec3(makeFilm.x * (1.0 - film.y) + film.x, 1.0 - (1.0 - makeFilm.y) * (1.0 - film.y), 0.0);
     // On the lips the shine is a wet film, elsewhere mica in the powder.
@@ -25,7 +25,8 @@ void readLook(vec2 at, vec2 gx, vec2 gy) {
       makeGloss = film.z;
       makeLip = colour.a;
     } else makePearl = makePearl * (1.0 - film.y) + film.z;
-    if (makeParts[i].w > 0.0) makeRise += vec2(textureGrad(skinFace, vec3(q + qx, float(2 + 2 * i)), qx, qy).w, textureGrad(skinFace, vec3(q + qy, float(2 + 2 * i)), qx, qy).w) - film.w;
+    // Relief is for near by, and the slopes of a pixel on the corner of a triangle can be far off.
+    if (makeParts[i].w > 0.0 && max(dot(qx, qx), dot(qy, qy)) < 0.002) makeRise += vec2(textureGrad(skinFace, vec3(q + qx, float(2 + 2 * i)), qx, qy).w, textureGrad(skinFace, vec3(q + qy, float(2 + 2 * i)), qx, qy).w) - film.w;
   }
 }
 `;

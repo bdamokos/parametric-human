@@ -37,8 +37,8 @@ export function lookTexture(mesh, painters, width) {
       film.fill(0);
       paint(s, y, p, film);
       const a = first + 4 * at, b = second + 4 * at;
-      // Roots keep the steps between dark colours small.
-      for (let c = 0; c < 3; c++) data[a + c] = code(sqrt(max(0, film[c])));
+      // The root of a colour keeps the steps between dark ones small. Weighed by its cover, it can be averaged.
+      for (let c = 0; c < 3; c++) data[a + c] = code(sqrt(max(0, film[c]) * film[COVER]));
       data[a + 3] = code(film[COVER]);
       data[b] = code(film[ROUGH]);
       data[b + 1] = code(film[FILM]);
@@ -74,7 +74,10 @@ export function paintOver(map, texture, painters, skin) {
       // The mean of the texels below this one.
       const x0 = max(0, floor((x / width - u) * step)), x1 = min(size, max(x0 + 1, ceil(((x + 1) / width - u) * step))), y0 = max(0, floor((y / height - v) * step)), y1 = min(size, max(y0 + 1, ceil(((y + 1) / height - v) * step)));
       sum.fill(0);
-      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) for (let c = 0; c < 4; c++) sum[c] += c < 3 ? (from[layer + 4 * (j * size + i) + c] / 255) ** 2 : from[layer + 4 * (j * size + i) + 3] / 255;
+      for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
+        const at = layer + 4 * (j * size + i), alpha = from[at + 3];
+        if (alpha) for (let c = 0; c < 4; c++) sum[c] += c < 3 ? from[at + c] ** 2 / alpha / 255 : alpha / 255;
+      }
       const count = (x1 - x0) * (y1 - y0), cover = sum[3] / count, at = channels * (y * width + x);
       if (!(cover > 0)) continue;
       const below = [0, 1, 2].map(c => decoded[data[at + c]]), spots = lips ? 1 : .7 + .3 * max(.55, min(1.35, (below[0] * .3 + below[1] * .6 + below[2] * .1) / max(1e-4, light)));

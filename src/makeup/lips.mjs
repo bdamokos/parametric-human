@@ -60,7 +60,7 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
   const painted = Object.fromEntries(['lipTint', 'lipstick', 'lipGloss'].flatMap(name => look[name] ? [[name, onGround(colourOf(name, look[name], melanin), red)]] : []));
   const fair = min(1, (skin[0] + skin[1] + skin[2]) / 1.1);
   // Dead scales scatter the light, so they are paler and greyer than the lip. Sore skin is redder.
-  const scale = red.map((c, i) => mix(c, min(.8, 1.3 * skin[i]), .3 + .25 * fair)), sore = red.map((c, i) => c * [.86, .5, .52][i]), raw = red.map((c, i) => c * [.5, .2, .22][i]);
+  const scale = red.map((c, i) => mix(c, min(.8, 1.3 * skin[i]), .42 + .3 * fair)), sore = red.map((c, i) => c * [.86, .5, .52][i]), raw = red.map((c, i) => c * [.5, .2, .22][i]);
   const thick = max(1e-4, lips.top[0][1] - lips.bottom[0][1]);
   return (p, v, out) => {
     const depth = lipDepth(lips, p[0], p[1]);
@@ -79,15 +79,15 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
       const [deep, near] = crack(x + side, up, 2.3, seed + 3, .75 * many), [fine, beside] = crack(x + side + .7, up, .85, seed + 4, many);
       // Scales are longer across the lip than along it, lie thickest beside the cracks and thin out to nothing on one side.
       // Their free edge stands up on one side.
-      const plate = x => smooth(.32 - .16 * chapped, .7 - .1 * chapped, rough(x / .55, y / 1.6, seed + 8) + .55 * near + .3 * beside + .22 * noise(x / .3, y / .5, seed + 9) + .25 * smooth(.35, .8, up) - .42);
+      const plate = x => smooth(.32 - .16 * chapped, .7 - .1 * chapped, rough(x / .8, y / 1.9, seed + 8) + .55 * near + .3 * beside + .22 * noise(x / .3, y / .5, seed + 9) + .5 * smooth(.3, .85, up) + .3 * uneven - .55) * smooth(.04, .18, up);
       const loose = plate(x), rim = max(0, loose - plate(x - .22));
       // The border and the skin just outside it are sore, because licking dries them.
       const border = exp(-(((depth + .2) / 1.5) ** 2)) * (.7 + .6 * uneven);
       lay(out, sore, .42 * chapped * (.35 + .65 * healed) * min(1, max(.5 * near * on, border * bare)));
-      lay(out, scale, on * chapped * healed * min(.75, .24 * loose + .75 * rim) * (1 - .5 * balm));
+      lay(out, scale, on * chapped * healed * min(.85, .42 * loose + .75 * rim) * (1 - .5 * balm));
       lay(out, raw, on * chapped * (1 - .45 * balm) * min(.9, .75 * deep + .4 * fine + .3 * pleat));
       polish(out, .82, .85 * on * chapped * (.6 + .4 * loose));
-      out[HEIGHT] += on * chapped * healed * (.025 * loose + .09 * rim - .17 * deep - .07 * fine + .03 * beside);
+      out[HEIGHT] += on * chapped * healed * (.03 * loose + .07 * rim - .17 * deep - .07 * fine + .03 * beside);
     }
     // What is worn off first is the middle, where the lips meet and food passes.
     const used = wear * smooth(.1, 1.1, smooth(.4, .42 * 500 * thick, depth) + .55 * uneven + .25 * wear), blur = .28 + .6 * smudge, away = smudge * (.6 + 2.6 * rough(x / 4, y / 4, seed + 20));
