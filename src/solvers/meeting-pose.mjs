@@ -11,8 +11,9 @@ import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, s
 import { timeInto, trackAt, turnAt, walkAt, whileThere } from './track.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { naturalSpeed } from './walker.mjs';
+import { planStance } from './ways-to-stand.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
-import { lookAround, peekAt, standing, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
+import { lookAround, peekAt, standing as standsFrom, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
@@ -57,6 +58,8 @@ function softKnees({ bones, root, skeleton, setPose }, rest) {
   };
   return { knees, ankles };
 }
+// Somebody's own way to stand, with the feet where this walk left them.
+const stanceAfter = (skeleton, standing, { feet, targetPos: { x, z }, targetYaw }) => ({ ...standing, feet: planStance(skeleton, { habit: standing.habit, mark: { root: { x, z, yaw: -targetYaw } }, leftFoot: feet.left, rightFoot: feet.right }).feet });
 // Keep both feet exactly where the last walk of a plan left them, or one on a
 // small step from there. The knees go between the feet and the hips.
 function standOn(skeleton, { feet, targetYaw }, ankles, step) {
@@ -116,7 +119,7 @@ function glance(track, people, t) {
 
 // From 0 on the way to 1 for somebody who stands and doesn't set off yet.
 function rested(track, walk, t) {
-  const [from, until] = standing(track, track.walks.indexOf(walk), Infinity);
+  const [from, until] = standsFrom(track, track.walks.indexOf(walk), Infinity);
   return ease(until - t) * (walk.start === -Infinity ? 1 : ease(t - from));
 }
 
@@ -181,11 +184,15 @@ function lookTo(human, ahead, entry, target, weight, share) {
  * plan, lets them look at whom they meet. What they ride or push comes back as
  * `thing` and a stick as `aids.left` or `aids.right`, for `moveAid`. With a
  * `phone` from `createPhone`, those who read one in a queue have it in the hand.
+ * With a plan from `planStanding` as `standing`, they stand in their own way.
+ * `claims` gets the mixer, books channels for something else they do and returns
+ * its layers. `lean` is that of `createIdleLife`.
  */
-export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone } = {}) {
+export function createMeetingActor(human, track, { seed = track.person.seed ?? 0, surfaceY = 0, pose = {}, habit, people = [], phone, standing, claims, lean } = {}) {
   // Before a small step the weight goes over the foot that stays.
-  const legs = measureLegs(human.skeleton), over = .55 * (legs.hips.l[0] - legs.hips.r[0]), lean = track.shuffles?.length ? { lean: t => ({ x: over * weightAt(track, whileThere(track, t)) }) } : {};
-  const idle = createIdleLife({ seed, legs, ...lean, seekable: true, restlessness: track.person.restlessness, ...habit !== undefined && { habit } });
+  const legs = measureLegs(human.skeleton), over = .55 * (legs.hips.l[0] - legs.hips.r[0]);
+  if (track.shuffles?.length) lean ??= t => ({ x: over * weightAt(track, whileThere(track, t)) });
+  const life = { seed, legs, seekable: true, restlessness: track.person.restlessness, ...lean && { lean }, ...habit !== undefined && { habit } }, idle = createIdleLife(life);
   const { aid, bag, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
   const waits = phone ? track.waits ?? [] : (track.waits ?? []).map(withoutPhone);
@@ -200,14 +207,17 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     // Hips and legs let go together, or the feet would slide.
     mixer.claim('walk', { channels: ['root', 'pelvis', 'legs'], at, fadeIn, until, fadeOut: .5 });
   }
+  const more = claims?.(mixer);
+  const own = standing && !held && track.walks.map(({ plan }) => createIdleLife({ ...life, standing: stanceAfter(human.skeleton, standing, plan) }));
   return function draw(seconds, state = {}) {
     const t = whileThere(track, seconds), walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const early = walking && time < .5 * plan.duration, stood = stands[Math.max(0, track.walks.indexOf(walk) - early)], place = early ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
+    const from = Math.max(0, track.walks.indexOf(walk) - early);
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
     const look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, lookAround(track, t), rested(track, walk, t), surfaceY) : {};
     const at = bag && bagAt(track, t), minding = at && (at.pushes ? ease(time / .35) * ease((.75 * plan.duration - time) / .4) : ease(3 * at.held) * ease(3 - 3 * at.off));
-    const frame = idle.sample(t, { ...state, apart: stood.apart, pose: { surfaceY, ...pose, ...state.pose, root }, mixer, layers: { walk: { root, joints: stood.joints } } });
+    const frame = (own?.[from] ?? idle).sample(t, { ...state, apart: own ? 0 : stood.apart, pose: { surfaceY, ...pose, ...state.pose, root }, mixer, layers: { ...more, walk: { root, joints: stood.joints } } });
     // A look goes on top of idle life, so that it comes and goes by its weight.
     human.setPose({ ...look, ...frame.pose });
     let aided;
@@ -224,7 +234,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
         const level = NECK * Math.tanh((back + angle) / NECK), turned = ease((Math.abs(angle) + Math.abs(back)) / .15);
         turn(human.bones.neck_01, -.45 * level);
         turn(human.bones.head, -.55 * level);
-        if (turned) solveArmClearance(human.skeleton, { swing: 1, left: turned, right: turned });
+        if (turned && plan.armSwing !== false) solveArmClearance(human.skeleton, { swing: 1, left: turned, right: turned });
       }
       const aside = turnAt(track, t);
       if (aside) {

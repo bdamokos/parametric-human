@@ -8,6 +8,7 @@ import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
+import { createPocketHands } from './pocket-hands.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { HAND_USES, planHandUse, strapSide } from './standing-hands.mjs';
 import { joinBody, settled, strideOf } from './standing.mjs';
@@ -19,10 +20,11 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 // How likely each use of the hands is on what this figure wears and carries.
 // `behind` waits to be asked for: arms need room to come back from there. A bag
 // is in the way of hands before the lap.
-function choices({ recipe }) {
+function choices(human) {
+  const { recipe } = human;
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
-  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/);
-  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: has(trousers) && !coat ? 3.5 : 0, strap: bag ? 4 : 0 };
+  const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), { pockets } = createPocketHands(human);
+  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.
@@ -85,14 +87,14 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   // The leg that carries stands under the body, the other one where it likes.
   const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });
   const own = { left: foot(1, side > 0), right: foot(-1, side < 0) };
-  const feet = ground || leftFoot || rightFoot ? footholds(skeleton, legs, own, { ground, mark, leftFoot, rightFoot }) : own;
+  const { feet = own, ...placed } = ground || leftFoot || rightFoot ? footholds(skeleton, legs, own, { ground, mark, leftFoot, rightFoot }) : {};
   // A foot on a step rests, and the lower one carries.
   const step = (feet.right.y ?? 0) - (feet.left.y ?? 0);
   if (!habit && Math.abs(step) > .05) side = Math.sign(step);
   const arm = channel => ({ raise: vary(channel, 0, 5, -12, 12), abduct: vary(channel + 1, -3, 1.5, -7, 0), twist: vary(channel + 2, 4, 7, -8, 18),
     elbow: vary(channel + 3, 7, 8, -4, 30), wrist: vary(channel + 4, 3, 6, -8, 16) });
   const hips = clamp(.35 * Math.atan2(feet.right.z - feet.left.z, width) * 57.29577951308232 + vary(5, 0, 2, -4, 4), -11, 11);
-  return { legs, habit: habit ?? side * vary(6, .3, .2, 0, .8), feet, hips, chest: -.5 * hips + vary(7, 0, 2, -4, 4), spine: vary(8, 1, 1.6, -2, 5),
+  return { ...placed, legs, habit: habit ?? side * vary(6, .3, .2, 0, .8), feet, hips, chest: -.5 * hips + vary(7, 0, 2, -4, 4), spine: vary(8, 1, 1.6, -2, 5),
     arms: { left: arm(20), right: arm(30) }, head: { yaw: vary(9, 0, 6, -13, 13), pitch: vary(10, 1, 3, -5, 8), tilt: vary(11, 0, 2.6, -6, 6) } };
 }
 
@@ -100,8 +102,9 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
 // a sole sends the foot to the closest place that holds it.
 function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: z0 = 0, yaw = 0 } = {}, surfaceY = 0 } = {}, ...given }) {
   const rig = rigFor(skeleton), land = readGround(ground ?? (() => surfaceY)), c = Math.cos(yaw), s = Math.sin(yaw);
+  const plants = {};
   let level = null;
-  return Object.fromEntries(['left', 'right'].map(name => {
+  const feet = Object.fromEntries(['left', 'right'].map(name => {
     // At rest the ankles are under the hips, and those over the root.
     const [hipX] = legs.hips[name[0]], { height: ankle, ball, under } = rig[name], sole = under ?? plainSole(legs.length, { height: ankle, ball: ball.z });
     const { x, z, turn } = own[name], asked = given[name + 'Foot'];
@@ -118,10 +121,13 @@ function footholds(skeleton, legs, own, { ground, mark: { root: { x: x0 = 0, z: 
       if (!best || good > best.good + 1e-9) best = { at, rest, good };
     }
     if (!asked && !given.rightFoot) level = best.rest.height;
+    plants[name] = { position: best.at, yaw: facing };
     const { at, rest: { height, across, along } } = best, turned = -yaw - facing, up = tilt(across, along, [0, ankle, 0]);
     // The ankle leans over with the foot.
     const dx = at.x - x0, dz = at.z - z0, ct = Math.cos(turned), st = Math.sin(turned);
     return [name, { x: dx * c - dz * s - hipX + up[0] * ct + up[2] * st, y: height - surfaceY + up[1] - ankle, z: dx * s + dz * c + up[2] * ct - up[0] * st,
       turn: turned * 57.29577951308232, across, along }];
   }));
+  // Where both soles are in the world, for a walk that ends there.
+  return { feet, plants, mark: { x: x0, z: z0, yaw, surfaceY } };
 }

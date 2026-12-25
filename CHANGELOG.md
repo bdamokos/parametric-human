@@ -24,12 +24,13 @@
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
 - `planStanding` and `planSitting` give each figure a way of its own [to stand](docs/life.md#ordinary-ways-to-stand) and [to sit](docs/life.md#ordinary-ways-to-sit): folded or clasped arms, a hand in a pocket or on the strap of a bag, hands in the lap or on the armrests
 - Figures [walk on stairs, kerbs, slopes, cobbles and soft ground](docs/walking.md), with a hand on the rail if you like. They choose their footholds before the first step and start, or stop midway, without a jump
-- Walks can vary from step to step and end in a living stance, and hands holding a phone tremble slightly
+- Walks can vary from step to step. `createArrival` leads a walk into [a stance of its own](docs/life.md#arrive-and-stand), on slopes too. Hands holding a phone tremble slightly
 - The same seed gives different idle motion than in 0.1.0
 - Posing dressed figures is up to five times faster, and assembling them takes a quarter less time
 - `prepareHuman` and `prepareChild` assemble a figure between frames, in steps of a few milliseconds, so a page goes on drawing. Sitting down takes a tenth less time per frame, and a dressed figure that stands and talks takes half the time
 - `prepareClothes` gets clothes ready in workers while the figure stays usable: five dressed figures in about three seconds. `cloth.step(seconds, { seen: false })` runs cloth in before a figure appears
 - 55 garments and shoes, 34 hairstyles and 79 accessories, up from 18 in all. Loose hair and clothes can swing
+- The Oxford shirt is [sewn from a pattern](docs/wardrobe.md#the-shirt-sewn-for-the-body): cut to measure for each base, simulated on the body, and refitted for other builds and ages
 - Four phones with working screens, and hands that hold, tap, type and film with them
 - Earrings are fitted about three times as fast
 - A misspelt name in a recipe, a pose or the options of a part stops with the names to choose from
@@ -38,6 +39,7 @@
 - Figures of one base share the targets of their skin in graphics memory. Each further figure takes about 90 MB less there and in the page, and draws faster
 - Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes and for studies of reach and sightlines, with statures by age and region. They have the teeth of their age, load separately and are off by default. `samplePeople({ children: .15 })` draws them into a group
 - Two people of any height walk hand in hand
+- **Groups in conversation.** `planGroup` lets [two to eight people](docs/groups.md) stand and talk, on foot or in a wheelchair. They look at who speaks, make room for whoever comes, laugh together and take leave. `createGroupActor` draws a figure as one of them
 - **Queues and corridors.** `planQueue` and `planPassing` let people [wait in line](docs/meeting.md), move up and pass each other without touching, with prams, wheelchairs, sticks, children and luggage. `parametric-human/props/luggage` has a trolley case and a travel pack
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
 - Film pictures keep the colour of lit skin and cloth: `film.py` uses the Khronos PBR Neutral view and white lamps
@@ -60,6 +62,8 @@
 - Passengers [ride in a bus, tram, metro, train or ferry](docs/passengers.md). They hold a pole, a rail or a strap, sway each in their own way and step before they fall, with a pram, a rollator or a seat on wheels too. `parametric-human/props/holds` has the pole, the rail and the strap
 - Sampled people can come with a stick, a rollator, a wheelchair or a pram, as often as surveys count them
 - `sitOnChair` seats a figure on a chair of any height with its feet on the floor
+- [Meals](docs/dining.md): figures lift bread, fork, spoon and glass, close their lips behind each bite, chew it on one side and swallow. Every round differs a little. A roll loses the mouthful that was bitten off. A pose moves the jaw and the throat with `mouth`
+- [Getting up and sitting down](docs/solvers.md#chair-transfers) are movements of their own. The feet come back under the knees and the trunk swings forward before the hips leave the seat; on the way down the hips land with some speed and the trunk gives. `armrestFront` closes the hands round the ends of the armrests, and `lean` sets how far the trunk comes forward
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
 - Exported clips carry the lids along with the gaze and through a blink
 - `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it. A palm laid on the cheek rests along the jaw, with the fingers beside glasses and the eyes free

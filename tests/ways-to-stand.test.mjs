@@ -8,6 +8,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createChannelMixer, createIdleLife, planArmMotion, planStanding } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
+import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3()), turned = (human, name) => human.bones[name].getWorldQuaternion(new Quaternion());
@@ -52,14 +53,19 @@ test('each sole lies on its own ground, on a ramp, across a slope and on a kerb'
   // The sole of a shoe is flat. The bare foot of the stand-in is a little round.
   const shod = process.env.HUMAN_BASES, human = shod ? assembleHuman(await loadHuman(join(shod, 'female_base.glb')), { level: 'crowd', wardrobe: ['jeans', 'derby'] }) : assembleHuman(syntheticHuman());
   const slope = (pitch, roll) => (x, z) => Math.tan(pitch / 57.29578) * z + Math.tan(roll / 57.29578) * x, kerb = (x, z) => z > .3 ? .15 : 0;
-  show(human, { surfaceY: 0 });
-  const up = side => turned(human, 'foot_' + side).invert(), flat = { l: up('l'), r: up('r') }, ankle = at(human, 'foot_l').y;
+  // The feet of the stand-in are not flat below, so on a slope they rest askew.
+  const rests = ground => {
+    const mark = { surfaceY: 0 }, standing = planStanding(human, { seed: 4, uses: 0, ground, mark });
+    show(human, createIdleLife({ seed: 4, standing }).sample(0, { pose: mark }).pose);
+    return { flat: { l: turned(human, 'foot_l').invert(), r: turned(human, 'foot_r').invert() }, ankle: at(human, 'foot_l').y };
+  };
+  const level = rests(() => 0), tilted = rests(slope(.001, 0));
   for (const [ground, normal, options] of [
     [slope(9, 0), [0, 1, -Math.tan(9 / 57.29578)]], [slope(-6, 7), [-Math.tan(7 / 57.29578), 1, Math.tan(6 / 57.29578)]],
     [kerb, [0, 1, 0], { leftFoot: { position: { x: .4, z: .45 }, yaw: 0 } }],
   ]) {
     const mark = { root: { x: .3, z: 0, yaw: options ? 0 : .5 }, surfaceY: ground(.3, 0) }, standing = planStanding(human, { seed: 4, uses: 0, ground, mark, ...options }), idle = createIdleLife({ seed: 4, standing });
-    const first = {};
+    const first = {}, { flat, ankle } = options ? level : tilted;
     for (let t = 0; t < 40; t += 4) {
       show(human, idle.sample(t, { pose: mark }).pose);
       for (const side of ['l', 'r']) {
@@ -188,12 +194,13 @@ else for (const [file, uses, recipe] of [
   assert.ok(jolt < .005, `${when} jolts by ${1000 * jolt} mm between pictures`);
   if (uses[0] !== 'crossed') return;
   // Each arm goes in one go, there and back, and takes another way back: both
-  // let go at once and fall apart sooner than they folded.
+  // let go at once and fall apart sooner than they folded. Then one goes on to the
+  // pocket.
   const { lead, seconds, leaves, sides } = ways[1], chest = human.bones.spine_03, take = (from, long) => {
     const path = Array.from({ length: Math.ceil(30 * long) }, (_, i) => { show(human, idle.sample(from + i / 30, { pose: { surfaceY: 0 } }).pose); return sides.map(side => chest.worldToLocal(at(human, 'hand_' + side[0]))); });
     return sides.map((_, k) => path.map(hands => hands[k]));
   };
-  const there = take(begin * every, lead + seconds + .3), back = take((begin + 1) * every, leaves + .3);
+  const there = take(begin * every, lead + seconds + .3), back = take((begin + 1) * every, leaves);
   assert.ok(leaves < .8 * seconds, `opening takes ${leaves} s, folding ${seconds} s`);
   for (const [k, side] of sides.entries()) {
     for (const [name, path] of [['folds', there[k]], ['opens', back[k]]]) {
@@ -206,6 +213,16 @@ else for (const [file, uses, recipe] of [
   }
   const starts = back.map(path => path.findIndex(p => p.distanceTo(path[0]) > .02));
   assert.ok(Math.abs(starts[0] - starts[1]) < 7, `one arm falls ${starts} pictures after the arms let go`);
+});
+
+// Left outside, the thumb came through the front of a coat and tore the hem of a shirt.
+if (bases) test('a thumb stays outside a pocket only where nothing hangs over it', async () => {
+  const base = await loadHuman(join(bases, 'female_base.glb'));
+  for (const [thumb, ...wardrobe] of [['in', 'peacoat', 'chinos'], ['in', 'oxford_shirt', 'jeans'], ['out', 'hoodie', 'jeans']]) {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe });
+    assert.equal(planHandUse(human, 'pocket', { side: 'left' }).pockets.left.thumb, thumb, wardrobe[0]);
+    human.dispose();
+  }
 });
 
 // The head leans and turns while people stand. A target on it goes along. One in

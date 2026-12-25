@@ -14,6 +14,7 @@
 // stiff  resistance to bending, and swell the length a buckle may take up
 // point  how far the tip of the elbow stands out, taut how straight the cloth
 //        runs to it
+// thin   how thick the arm is for the sleeve, 1 for one that is cut to fit it
 const fold = values => ({ wave: .04, grow: .3, depth: .009, sharp: .3, cross: 0, wander: .3, reach: .1, round: .6, fan: .1, skew: 0,
   stiff: .008, swell: .6, point: .16, taut: .4, slack: .03, gap: .0014, ...values });
 

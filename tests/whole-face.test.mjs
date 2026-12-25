@@ -10,7 +10,6 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { articulate, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 import { frontView } from './support/front.mjs';
-import { check } from './support/known.mjs';
 import { band, body, depth, named, surface } from './support/mouth.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -44,7 +43,7 @@ for (const file of files) test(file + ' laughs, speaks and blinks at once', asyn
 
 // Skin that lets go of the corner of the mouth too early turns over and shows
 // as a dark hook above the lip.
-for (const file of files) test(file + ' keeps the skin beside a smiling mouth right side out', async t => {
+for (const file of files) test(file + ' keeps the skin beside a smiling mouth right side out', async () => {
   const { geometry, morphTargetDictionary: names } = body(assembleHuman(await loadHuman(join(folder, file))));
   const { position, uv1 } = geometry.attributes, { array } = geometry.index, rest = Array.from({ length: position.count }, (_, i) => new Vector3().fromBufferAttribute(position, i));
   const out = i => Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)), line = rest.filter((_, i) => Math.abs(out(i) - 1) < .03);
@@ -60,7 +59,6 @@ for (const file of files) test(file + ' keeps the skin beside a smiling mouth ri
       near++;
       if (flat.dot(smiling) < 0) turned++;
     }
-    assert.ok(near > 100, `only ${near} triangles near corner for ${name}`);
-    await check(t, !turned, `${turned} of ${near} triangles turned over by ${name}`);
+    assert.ok(near > 100 && !turned, `${turned} of ${near} triangles turned over by ${name}`);
   }
 });

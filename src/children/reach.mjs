@@ -1,7 +1,7 @@
 // Reach, eye level and seated height of a child figure, and a hand that goes
 // to a button. World metres, +Y up.
 import { Vector3 } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { solveHandChain } from '../solvers/hand-ik.mjs';
