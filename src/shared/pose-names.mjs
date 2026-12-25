@@ -23,7 +23,7 @@ export function expectPoseNames(pose) {
 // `held` is what planSitting found there.
 const lap = ['along', 'inward', 'turn', 'on', 'rail', 'held'];
 
-export function checkPose({ joints: given, handForce, handRest, dominantHand }) {
+export function checkPose({ joints: given, handForce, handRest, dominantHand, pockets }) {
   for (const name in given) {
     if (!Object.hasOwn(joints, name)) expectNames({ [name]: 1 }, Object.keys(joints), 'joints');
     expectNames(given[name], joints[name], 'joints.' + name);
@@ -37,6 +37,10 @@ export function checkPose({ joints: given, handForce, handRest, dominantHand }) 
       if (on != null && (!sides.includes(on) || on === side || handRest[on]?.on)) throw new RangeError('Expected handRest.' + side + '.on to be the other hand, which rests on the lap');
       if (rail != null && !(rail.length === 3 && rail.every(Number.isFinite))) throw new TypeError('Expected [x, y, z] in metres for handRest.' + side + '.rail');
     }
+  }
+  if (pockets != null) {
+    expectNames(pockets, sides, 'pockets');
+    for (const side of sides) if (pockets[side]) expectNames(pockets[side], ['pocket', 'thumb', 'depth'], 'pockets.' + side);
   }
   if (handForce == null) return;
   if (Array.isArray(handForce) || handForce.isVector3) throw new TypeError('Expected handForce by side: { left: [x, y, z] }');

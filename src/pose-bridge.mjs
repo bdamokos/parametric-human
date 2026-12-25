@@ -5,7 +5,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
-import { createHelperDriver } from './helpers.mjs';
+import { createHelperDriver } from './shared/helpers.mjs';
 import { turnFolds } from './shared/hinge-fold.mjs';
 import { anglesOf, handModel } from './shared/hand-model.mjs';
 import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
@@ -217,7 +217,9 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
     for (const [s] of sides) {
       const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
-      free[name] = upright && idle;
+      // A hand on its place that brings the joints of its arm leaves nothing to hang.
+      const { joints: led, weight, under } = entry.hands?.['hand_' + s] ?? {};
+      free[name] = upright && idle && !(led && weight >= 1 && !under);
       // Kneeling arms rest at zero controls, so a beat starts there.
       if (idle && !upright) Object.assign(joints, entry.armOffset?.[name]);
     }

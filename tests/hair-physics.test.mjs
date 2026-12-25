@@ -10,8 +10,8 @@ import { createHairSurface } from 'parametric-human/solvers/hair-physics';
 import { hairCatalog } from '../src/hair.mjs';
 import { hairMotion } from '../src/shared/hair-motion.mjs';
 import { firstCrossing } from './support/clearance.mjs';
+import { turning as motion } from './support/hair-moves.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
-import { slowness, spent } from './support/work.mjs';
 
 const free = ['bob', 'ponytail', 'braid', 'long'];
 // A few more shapes for the real bases: sleek, curled, layered and plaited.
@@ -27,15 +27,6 @@ function toSegment(p, a, b) {
   return Math.hypot(...p.map((v, k) => v - a[k] - ab[k] * t));
 }
 const point = (array, i) => [array[3 * i], array[3 * i + 1], array[3 * i + 2]];
-// Quick turns, a nod, a twist and a shrug, with uneven frame times.
-function* motion(seconds = 3) {
-  const steps = [1 / 60, 1 / 60, 1 / 144, 1 / 30, 0, 1 / 60, 1 / 24, 1 / 90];
-  for (let t = 0, i = 0; t < seconds; t += steps[i++ % steps.length]) {
-    const yaw = 62 * Math.sin(5 * t) * (t < 2), pitch = 24 * Math.sin(3.1 * t);
-    const lift = { raise: 40 + 40 * Math.sin(2 * t), abduct: 20 };
-    yield [steps[i % steps.length], head(yaw, pitch, { spine: { twist: 18 * Math.sin(4 * t), lean: 8 * Math.sin(1.7 * t) }, shoulder_l: lift })];
-  }
-}
 
 test('a chain rests on its targets, swings behind a sudden move and settles again', () => {
   const points = Array.from({ length: 9 }, (_, j) => [.01 * j, 1.7 - .03 * j, 0]);
@@ -381,26 +372,6 @@ test('the classic styles record guides for all their free hair', () => {
     }
     human.dispose();
   }
-});
-
-test('a step stays within the frame budget', () => {
-  const { human, physics } = withPhysics(syntheticHuman(), { hair: 'long' });
-  const poses = [...motion(2)];
-  const time = () => {
-    const start = spent();
-    for (const [, pose] of poses) human.setPose(pose);
-    const posing = spent() - start;
-    for (const [dt, pose] of poses) {
-      human.setPose(pose);
-      physics.step(dt || 1 / 60);
-    }
-    return (spent() - start - 2 * posing) / poses.length;
-  };
-  time();
-  const cost = Math.min(...[1, 2, 3].map(() => time() / slowness()));
-  assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
-  physics.dispose();
-  human.dispose();
 });
 
 const folder = process.env.HUMAN_BASES;

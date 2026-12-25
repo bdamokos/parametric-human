@@ -15,7 +15,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | Subpath | Exports |
 | --- | --- |
 | `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
-| `parametric-human/solvers` | `readSpeaking`, `SPEAKING`, `prepareClothes`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, and everything in the solver subpaths below |
+| `parametric-human/solvers` | `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, and everything in the solver subpaths below |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
@@ -36,6 +36,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/conversation` | `planConversation`, `sampleConversation`, `handSpans`, `conversationLookahead`. See [conversation](docs/conversation.md) |
 | `parametric-human/solvers/conversation-rig` | `measureConversationRig`, `claimConversation` |
 | `parametric-human/solvers/spelling` | `spell`, `SPELLED_LANGUAGES` |
+| `parametric-human/solvers/signing` | `createSigner`, `claimSigning`. See [Finger-spelling and signs](docs/signing.md) |
+| `parametric-human/signs/bsl` | `default`: pack with the alphabet of British Sign Language. Plain data under CC0, no Three.js |
+| `parametric-human/signs/dgs` | `default`: the same for German Sign Language |
+| `parametric-human/signs/lsf` | `default`: the same for French Sign Language |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
@@ -142,6 +146,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `joints.clavicle_l/r` | `lift`, `protract`, in degrees on top of the shoulder rhythm. A hand solver that moves the arm later keeps them |
 | `handForce: { left, right }` | Force on the hand in newtons, `[x, y, z]` in world space. The shoulder gives with it |
 | `handRest: { left, right }` | Where a free hand of a seated figure rests: `along` the thigh from hip (0) to knee (1), `inward` towards the other leg in metres, `turn` of the fingers inwards in degrees. `on: 'left'` or `'right'` lays it on that hand, `rail: [x, y, z]` on an armrest with its front there. `planSitting` adds `held`, what the hand found on the lap, and it then lies still there while the figure breathes. Leave `held` out after a change of clothes or of the other values |
+| `pockets: { left, right }` | A hand in a [pocket](docs/solvers.md#hands-in-pockets): `{ pocket, thumb, depth }`, as `createPocketHands` takes it. Call that once for the figure first |
 | `dominantHand` | `'left'` or `'right'`. The blade of that arm hangs a little lower |
 | `joints.head`, `joints.neck` | `pitch`, `yaw`, `tilt` |
 | `joints.shoulder_l/r`, `joints.hip_l/r` | `raise`, `abduct`, `twist` |
@@ -155,6 +160,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. Free arms rest their hands on the thighs. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
+| `mouth: { side, swallow }` | [Chewing and swallowing](docs/mouth.md#shapes-of-the-lips-and-cheeks): the lower jaw sideways in millimetres, the larynx from 0 to 1 |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
 | `blood` | [`blush`, `heat` and `pallor`](docs/skin.md#blood), each from 0 to 1 |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
@@ -173,7 +179,7 @@ human.dispose();
 
 The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
-`base` is a `GLTFLoader` result or its scene. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -246,6 +252,8 @@ For stills, call `human.refinePaused()` after the last pose or solver update. On
 ## Base assets
 
 Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
+
+An adult base can hold a second scene named `clothes` with garments sewn for its body, one unskinned mesh for each, such as `shirt`. The default scene doesn’t contain them, so other viewers show the bare figure. The attributes `_JOINTS`, `_WEIGHTS`, `_EDGE` and `_LIFT` and the `parts` in the extras of the mesh are for the assembler and can change with the schema. A base without this scene is complete.
 
 For renderers that trace light, `mesh.userData.film` holds a surface’s own meshes. See [rendering offline](docs/optics.md#rendering-offline). On a garment, `mesh.userData.structured` says that canvas or padding keeps its shape, which matters when its cloth [hangs by itself](docs/offline.md#folds-in-clothes).
 

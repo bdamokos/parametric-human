@@ -49,7 +49,9 @@ function readAsset(source, kind) {
     throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
   }
   if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
-  return { scene, meta };
+  // Clothes that were sewn for this base lie in a scene beside it.
+  const clothes = source.scenes?.find(s => s.name === asset.clothes.scene);
+  return { scene, meta, sewn: name => clothes?.getObjectByName(name) };
 }
 
 function preset(kind, key) {
@@ -87,7 +89,7 @@ export const prepareHuman = (source, recipe, { signal, budget, wait, ...options 
 // The same assembly for any kind of base. src/children passes its own registry and library.
 export function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   expectNames(fit, contract.options, 'the options');
-  const { scene, meta: native } = readAsset(source, kind);
+  const { scene, meta: native, sewn } = readAsset(source, kind);
   let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
@@ -276,7 +278,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   }
   const shapeMouth = entry => {
     const frame = expressionFrame(entry);
-    return mouth ? mouth.pose(frame, entry.tongue) : frame;
+    return mouth ? mouth.pose(frame, entry.tongue, entry.mouth) : frame;
   };
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
@@ -371,7 +373,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
       yield;
       const worn = garments(), hook = (yield* made(plugin.install?.({
-        figure, recipe: r, meta,
+        figure, recipe: r, meta, sewn,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
         own(resource) {
           cleanup.push(() => resource.dispose());
@@ -410,6 +412,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
+    // Aim the eyes of a posed figure and leave the rest as it is.
+    figure.look = pose.look;
     posing = function* (entry) {
       const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.
@@ -421,6 +425,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (!done) yield* shapeHands();
         if (still) {
           pose.settleArms(() => {});
+          motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           return figure.state;
         }
@@ -448,6 +453,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (shown) show(shown);
         if (hurried() && spent.push(performance.now() - start) > 5) spent.shift();
       }
+      // Hands go into pockets from the finished pose, on the level in view.
+      motion.reach(entry.pockets);
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));

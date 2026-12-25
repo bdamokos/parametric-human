@@ -59,7 +59,7 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
     return ['chair', 'pram'].includes(names[i]) || ticks.length < 20 ? [] : [ticks.filter(t => !p.waits.some(w => w.from < t && w.until > t)).length / ticks.length];
   });
   assert.ok(idle.length > 4 && idle.every(share => share < .5), `arms hang for ${idle.map(v => v.toFixed(2))} of the time`);
-  const still = planQueue({ people: cast(['man', 'man'], i => ({ room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
+  const still = planQueue({ people: cast(['man', 'man'], i => ({ seed: 12 + i, room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
 });
 
@@ -208,6 +208,71 @@ test('giving way to live neighbours comes and goes smoothly', () => {
 });
 
 // Without a pace of their own to settle into, people surge up to a slower one, brake and surge again.
+test('people stand on feet of their own and step from one place to another', () => {
+  const plan = planQueue({ people: cast(['man', 'woman', 'man', 'woman', 'woman', 'man'], () => ({ room: .5 })), path: hall(-9), service: 60, duration: 60 }), degrees = 180 / Math.PI, stands = [];
+  check(plan);
+  plan.people.forEach((track, i) => {
+    const { yaw, feet: { left, right } } = trackAt(track, 0), across = (left.x - right.x) * Math.cos(yaw) + (left.z - right.z) * Math.sin(yaw), ahead = (left.z - right.z) * Math.cos(yaw) - (left.x - right.x) * Math.sin(yaw), out = [yaw - left.yaw, right.yaw - yaw].map(v => v * degrees);
+    assert.ok(across > .15 && across < .3 && Math.abs(ahead) > .04 && Math.abs(ahead) < .19 && out.every(v => v > 2 && v < 16), `${i} stands ${across.toFixed(2)} m wide, ${ahead.toFixed(2)} m ahead and ${out.map(v => v.toFixed(0))} degrees out`);
+    stands.push(`${across.toFixed(2)} ${ahead.toFixed(2)}`);
+    const steps = Array.from({ length: 1200 }, (_, k) => sides.map(side => trackAt(track, k / 20).feet[side].swing > 0)), starts = steps.filter(([l, r], k) => k && (l && !steps[k - 1][0] || r && !steps[k - 1][1])).length;
+    assert.ok(starts > 2 && starts < 16, `${i} moves a foot ${starts} times in a minute`);
+    assert.ok(steps.every(([l, r]) => !(l && r)), `${i} jumps`);
+  });
+  assert.equal(new Set(stands).size, stands.length, `they stand alike: ${stands}`);
+});
+
+test('the steps of people who move up start with the foot behind and get shorter before they stop', () => {
+  const plan = planQueue({ people: cast(['man', 'woman', 'man', 'woman', 'man'], i => ({ room: .1 * i })), path: hall(-9), exit: [{ x: -1.2, z: .2 }, { x: -5, z: -2 }], service: 6, duration: 40 });
+  const walks = plan.people.flatMap(track => track.moves.map((move, k) => ({ ...move, plan: track.walks[k].plan })).filter(({ start, to }) => start > 0 && to !== null));
+  assert.ok(walks.length > 6);
+  for (const { plan: { steps, distance, legLength } } of walks) {
+    // Who opens with the foot in front takes a first step that is too long.
+    const [{ from, support }] = steps, ahead = from.position.z - support.position.z;
+    assert.ok(ahead < .07 * legLength, `the foot that starts is ${ahead.toFixed(2)} m in front of the other one`);
+    const lengths = steps.filter(({ kind }) => kind !== 'close').map(({ advance }) => advance);
+    assert.ok(lengths.at(-1) < .55 * legLength, `a last step of ${lengths.at(-1).toFixed(2)} m on a way of ${distance.toFixed(2)} m`);
+  }
+});
+
+test('whoever is served steps into the turn, without twisting over the foot on the floor', () => {
+  for (const x of [-1.2, 1.2]) for (const z of [.3, -1.2]) {
+    const { people: [track] } = planQueue({ people: cast(['man']), path: hall(-3), exit: [{ x, z }, { x: 5 * x, z: 5 * z }], service: 2, duration: 12 }), { start, plan } = track.walks.at(-1);
+    let most = 0, gone = null;
+    for (let t = 0; t < 5; t += .02) {
+      const { x, z, pelvis, feet } = trackAt(track, start + t), step = plan.steps.find(({ lift, land }) => lift < t && land > t);
+      if (step) most = Math.max(most, Math.abs(pelvis - feet[step.side === 'left' ? 'right' : 'left'].yaw) * 180 / Math.PI);
+      if (gone === null && Math.hypot(x, z) > .5) gone = t;
+    }
+    assert.ok(most < 45, `the hips turn ${most.toFixed(0)} degrees over a foot that stands`);
+    assert.ok(gone < 2, `they turn on the spot and get away after ${gone.toFixed(1)} s`);
+  }
+});
+
+test('people turn a shoulder and keep an arm in for those who pass close, each in their own time', () => {
+  const plan = planPassing({ people: cast(['man', 'man', 'woman', 'woman'], i => ({ from: i % 2 ? 'end' : 'start', enter: 3 * (i >> 1), speed: 1.3 })), path: hall(14), width: 1.9, duration: 18 });
+  const turned = plan.people.map((track, i) => {
+    assert.ok(track.turns.length, `${i} makes no room`);
+    return track.turns.map(({ at, side }) => {
+      // Against the same walk without it.
+      const now = trackAt(track, at), { chest, swing } = trackAt({ ...track, turns: [] }, at), degrees = Math.abs(now.chest - chest) * 180 / Math.PI;
+      assert.ok(degrees > 6 && degrees < 25, `${i} turns ${degrees.toFixed(0)} degrees`);
+      assert.ok(Math.abs(now.swing[side]) <= .3 * Math.abs(swing[side]) + 1e-9, `the arm of ${i} swings on`);
+      assert.ok(Math.abs(now.head - now.yaw) < .15, `${i} looks away from the way`);
+      return at.toFixed(3);
+    });
+  }).flat();
+  assert.equal(new Set(turned).size, turned.length, `they turn at the same time: ${turned}`);
+  assert.ok(closestPair(plan).gap > 0);
+});
+
+test('someone faster walks past a slower one where there is room, and makes way for whoever comes along', () => {
+  const plan = planPassing({ people: cast(['woman', 'woman', 'man'], i => [{ speed: .75 }, { speed: 1.4, enter: 2.5 }, { from: 'end', enter: 5, speed: 1.3 }][i]), path: hall(14), width: 2.3, duration: 20 }), [slow, fast] = plan.people;
+  check(plan);
+  assert.ok(trackAt(fast, 11).z > trackAt(slow, 11).z + 1, 'still behind');
+  assert.ok(closestPair(plan).gap > 0);
+});
+
 test('someone behind a slower walker takes over the pace', () => {
   const plan = planPassing({ people: cast(['woman', 'man'], i => [{ speed: .8 }, { speed: 1.4, enter: 2 }][i]), path: hall(12), width: 1.2, duration: 20 }), [ahead, track] = plan.people;
   const half = .55, paces = [], apart = [];

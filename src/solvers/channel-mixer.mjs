@@ -193,7 +193,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     if (pose.armShare?.[name] === 0) for (const joint of armJoints) delete joints[joint + side];
     if (hands['hand_' + side]) hands['hand_' + side] = { weight: 1, ...hands['hand_' + side] };
   }
-  let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, looks = 0, aimed = 0, moved = false;
+  let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, mouth = pose.mouth, looks = 0, aimed = 0, moved = false;
   // How far the head turns to a target is up to the pose bridge.
   const headKnown = !aims.head.weight, mood = { ...morphs };
   const names = kind => new Set([pose, ...steps.map(step => step.frame)].flatMap(entry => Object.keys(entry[kind] ?? {})));
@@ -215,6 +215,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
     }
     const spoken = weight('tongue', 'mouth');
     if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);
+    if (spoken && (mouth || frame.mouth)) mouth = (adds ? addControls : mixControls)(mouth, frame.mouth, spoken);
 
     // An arm nobody controls hangs freely, and the pose bridge fades it out by
     // its share. So the first controls it gets arrive whole, not faded twice.
@@ -307,6 +308,7 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   }
 
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
+  if (mouth) out.mouth = { side: clamp(mouth.side ?? 0, -6, 6), swallow: clamp(mouth.swallow ?? 0, 0, 1) };
   if (tongue) out.tongue = Object.fromEntries(Object.entries(tongue).map(([name, value]) => [name, clamp(value, 0, 1)]));
   if (out.blood) out.blood = Object.fromEntries(Object.entries(out.blood).map(([name, value]) => [name, clamp(value, 0, 1)]));
   // The head can move under the eyes without taking the gaze along. Beyond a
@@ -322,6 +324,11 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   delete out.armShare;
   delete out.armOffset;
   delete out.hands;
+  // An arm that has let go altogether hangs like one that nobody holds.
+  for (const [side, name] of sides) if (!cover[side] && pose.armShare?.[name] !== undefined) {
+    for (const joint of armJoints) delete joints[joint + side];
+    if (out.fingers) delete (out.fingers = { ...out.fingers })[name];
+  }
   const shares = sides.filter(([side]) => cover[side] > 0 && cover[side] < 1);
   if (shares.length) out.armShare = Object.fromEntries(shares.map(([side, name]) => [name, cover[side]]));
   const lifted = sides.filter(([side]) => cover[side] < 1 && Object.keys(offset[side]).length);
@@ -340,7 +347,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'mouth', 'blood', 'controls']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.

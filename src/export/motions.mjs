@@ -1,6 +1,6 @@
 // Ready-made motions for bakeClip, played by the solvers on a figure.
 import { Vector3 } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { createChannelMixer } from '../solvers/channel-mixer.mjs';
 import { evaluateLocomotionPose, planFootsteps } from '../solvers/footstep-pose.mjs';
 import { createIdleLife } from '../solvers/idle-life.mjs';

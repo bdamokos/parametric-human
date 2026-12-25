@@ -366,12 +366,20 @@ def face_groom(frame, names=('Human_brow_fibres', 'Human_lash_fibres')):
         keep = clear_curves(obstacles, path, radius)
         path, radius = path[keep], radius[keep]
         # The knots keep some distance from the skin. The root goes down until
-        # its hair touches, unless the first span would then cut an edge.
-        low = path.copy()
-        for points, widths in zip(low, radius):
-            q, _, _, d = surface.find_nearest(points[0])
-            points[0] = np.array(q) + (points[0]-np.array(q)) * min(1, (widths[0]+.000006)/max(d, 1e-9))
-        path = np.where(clear_curves(obstacles, low, radius)[:, None, None], low, path)
+        # its hair touches, or as far as the first span cuts no edge.
+        skin_at = np.array([surface.find_nearest(root)[0] for root in path[:, 0]]).reshape(-1, 3)
+        rise = path[:, 0] - skin_at
+        height = np.linalg.norm(rise, axis=1).clip(1e-9)
+        lowest = np.minimum(radius[:, 0] + .000006, height)
+        left = np.arange(len(path))
+        for share in (0, .2, .4, .6, .8):
+            low = path[left]
+            low[:, 0] = skin_at[left] + rise[left] * ((lowest + share*(height-lowest)) / height)[left, None]
+            clear = clear_curves(obstacles, low, radius[left])
+            path[left[clear]] = low[clear]
+            left = left[~clear]
+            if not len(left):
+                break
         return steps, path, radius, tone[keep].astype(np.float32)
 
     return {name: fan(parts[name], 6 if 'brow' in name else 8, brow='brow' in name) for name in names if len(parts[name]['positions'])}
