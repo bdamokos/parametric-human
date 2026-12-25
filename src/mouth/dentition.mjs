@@ -119,13 +119,14 @@ export function dentition(options) {
         refineGums(gums.geometry);
         const before = fitted(gums, names), points = before.slice(), head = figure.skeleton.bones.indexOf(figure.bones.head);
         const { geometry } = gums, { uv, normal, skinIndex } = geometry.attributes, same = samePlace(before);
-        const ridge = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, years, tilt });
+        const { ridge, rim } = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, years, tilt });
         write(gums, points, before);
         evenRow.set(gums, before);
         // Turn the normals of the base by as much as the surface has turned.
         const [was, is] = [before, points].map(list => normalsOf(list, geometry.index, same));
         for (let i = 0; i < normal.count; i++) {
-          const n = [0, 1, 2].map(k => (normal.getComponent(i, k) - was[3 * i + k]) * (1 - ridge[i]) + is[3 * i + k]), length = Math.hypot(...n) || 1;
+          const thin = Math.hypot(rim[3 * i], rim[3 * i + 1], rim[3 * i + 2]);
+          const n = [0, 1, 2].map(k => ((normal.getComponent(i, k) - was[3 * i + k]) * (1 - ridge[i]) + is[3 * i + k]) * (1 - thin) + rim[3 * i + k]), length = Math.hypot(...n) || 1;
           normal.setXYZ(i, ...n.map(value => value / length));
         }
         // Gums hold the pigment of the skin around them, though less of it.

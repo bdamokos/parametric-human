@@ -93,9 +93,9 @@ export function lightMouth(figure, toMouth, levels) {
               clearcoatSpecularDirect *= glint;
               clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
             #endif${deep ? `
-            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '12.0 + 2.0' : '4.0 + 1.0'} * mouthOpening.w));${teeth ? `
+            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '12.0 + 2.0' : '3.0 + 0.8'} * mouthOpening.w));${teeth ? `
             // Behind lips that are hardly open the lower row is in the dark.
-            fall *= mix(1.0, min(1.0, 0.25 + 0.05 * mouthOpening.w), smoothstep(-2.0, -7.0, vMouth.z));` : ''}
+            fall *= mix(1.0, min(1.0, 0.1 + 0.05 * mouthOpening.w), smoothstep(-0.5, -3.0, vMouth.z));` : ''}
             reflectedLight.directDiffuse *= fall;
             reflectedLight.indirectDiffuse *= fall;
             reflectedLight.directSpecular *= fall;

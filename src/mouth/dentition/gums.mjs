@@ -1,8 +1,9 @@
 // The gums around teeth that moved. The sheet follows the necks, runs evenly
 // through the space between two teeth, and closes to a ridge where one is gone. Its
 // margin runs in rounded arches over the necks.
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { archOf, axesOf } from './arrange.mjs';
+import { faceOf } from './crowns.mjs';
 
 const MM = .001;
 // How far the points between two teeth reach down, in heights of the crown, for
@@ -26,10 +27,11 @@ export const zoneAt = (uv, i) => (((1 - uv.getY(i)) % .5) - .002) / .496;
  * Move `points` (flat, fitted bind space) with the crowns. `upper(i)` tells the
  * jaw of a vertex, `recession` how far age has drawn the margin back, in mm, and
  * `years` the share of the years that wear teeth.
- * Returns how much of a ridge each vertex has become.
+ * Returns how much of a ridge each vertex has become, and the way the thin rim
+ * on the enamel faces.
  */
 export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, years, tilt }) {
-  const axes = axesOf(tilt), { up } = axes, ridge = new Float32Array(uv.count), p = new Vector3(), a = new Vector3(), b = new Vector3();
+  const axes = axesOf(tilt), { up } = axes, ridge = new Float32Array(uv.count), rim = new Float32Array(3 * uv.count), p = new Vector3(), a = new Vector3(), b = new Vector3(), inverse = new Matrix4();
   for (const jaw of [1, -1]) {
     const own = crowns.filter(crown => crown.jaw === jaw), arch = archOf(own, axes);
     const row = own.map(crown => ({ crown, matrix: matrices.get(crown), at: arch.nearest(crown.centre)[0], neck: crown.centre.clone().addScaledVector(crown.up, crown.height / 2) }))
@@ -76,21 +78,33 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         const tall = before.crown.height * (1 - share) + after.crown.height * share;
         // A rounded arch over the neck and a short, blunt point. It gets lower with
         // the years, and between teeth that stand apart it is a broad, low bridge.
-        const reach = (gone.has(before.crown.number) || gone.has(after.crown.number) ? .4 : 1) * sized(POINT) * (1 - .55 * years) / (1 + .25 * apart), arc = .5 - .5 * Math.cos(Math.PI * g ** 1.15);
+        const reach = (gone.has(before.crown.number) || gone.has(after.crown.number) ? .4 : 1) * sized(POINT) * (1 - .55 * years) / (1 + .25 * apart), arc = .5 - .5 * Math.cos(Math.PI * g ** 1.5);
         const lower = tall * reach * arc - MM * (recession + Math.min(1.2, .4 * aside) * g * g), line = tall * sized(DART) * g ** 2.8 - lower;
         // The margin itself goes to its new line. What lies above it follows less
         // and less, so that the sheet never folds.
         const edge = smooth(.33, .40, zone) * (1 - smooth(.57, .62, zone)), follow = line * (1 - smooth(1.5, 9, deep)) * (1 - smooth(.62, .85, zone)) * smooth(.12, .3, zone);
         p.addScaledVector(up, jaw * (1 - ridge[i]) * (edge * (MM * (lipAt(zone) - deep) - .05 * tall - lower) + (1 - edge) * follow));
-        // The point is a thin wedge behind the faces of the two teeth, so that their
-        // round sides cut its outline.
-        const back = smooth(.2, .42, zone) * (1 - smooth(.5, .6, zone));
-        p.addScaledVector(near.crown.out, (ridge[i] - 1) * back * MM * g ** 1.5);
+        // On the lip side the margin lies as a thin skin on the enamel and sinks with
+        // it between the teeth. The rows behind it end inside the tooth.
+        const face = smooth(.3, .42, zone) * (1 - smooth(.5, .56, zone)) * (1 - ridge[i]);
+        if (face > 0) {
+          const other = smooth(-.12, .12, share - meet), skin = .12 - .8 * smooth(.465, .485, zone);
+          a.set(0, 0, 0);
+          for (const [{ crown, matrix }, weight] of [[before, 1 - other], [after, other]]) {
+            if (!weight || gone.has(crown.number)) continue;
+            const q = p.clone().applyMatrix4(inverse.copy(matrix).invert()).sub(crown.centre), { point } = faceOf(crown, Math.max(-.9, Math.min(.9, q.dot(crown.along) / (.5 * crown.width))), .5 + q.dot(crown.up) / crown.height);
+            const { out } = crown, move = point.sub(crown.centre).sub(q).dot(out) + skin * MM;
+            a.addScaledVector(out, weight * Math.max(-3 * MM, Math.min(1.5 * MM, move)));
+          }
+          p.addScaledVector(a, face);
+          // The rim is lit like the enamel it lies on.
+          a.copy(before.crown.out).multiplyScalar(1 - other).addScaledVector(after.crown.out, other).multiplyScalar(face * smooth(.4, .45, zone)).toArray(rim, 3 * i);
+        }
       }
       p.toArray(points, 3 * i);
     }
   }
-  return ridge;
+  return { ridge, rim };
 }
 
 /** Normals of a flat list of points, without seams where vertices share a place. */
