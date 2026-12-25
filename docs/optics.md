@@ -78,6 +78,44 @@ Only the level on display is solved. The first pose after `setLOD(0)` brings the
 
 Use both raises together for surprise or interest. The inner raise alone looks sad or worried, and the outer raise alone sceptical. Skin slides over the forehead as the brows rise. In a full felt smile the lower lid straightens and rises over the edge of the iris, and the upper lid stays where it is. However many targets pull at it, the lower lid closes at most 54% of the opening.
 
+## Eyes that differ
+
+`eyeConditions` is a plugin for adults. Everything in it is optional, and left and right are the figure's own.
+
+```js
+import { eyeConditions } from 'parametric-human/eyes/conditions';
+
+const figure = assembleHuman(base, { irisHex: '#5b7f9c' }, {
+  plugins: [eyeConditions({
+    heterochromia: { eye: 'l', irisHex: '#5a3a1c', sector: { at: 200, width: 75 } },
+    ptosis: { eye: 'r', amount: 0.4 },
+    circles: 0.6,
+  })],
+});
+```
+
+| Option | What you see |
+| --- | --- |
+| `heterochromia: { eye, irisHex, sector }` | One iris in another colour. With `sector: { at, width }` only a part of it, in degrees clockwise from the top as you face the figure. Its border follows the fibres |
+| `strabismus: { eye, yaw, pitch }` | One eye turned away by up to 25° sideways and 15° up or down. Yaw is positive to the figure's left and pitch downwards, as for every gaze. The other eye still meets its target |
+| `ptosis: { eye, amount }` | An upper lid that hangs lower, by 5 mm at 1. The brow above it lifts a little. The lid still blinks shut |
+| `cataract: { l, r }` | A clouded lens behind the pupil: a yellowish haze with a few wedges at 0.3, milky at 1. One number clouds both |
+| `bloodshot` | Red eyes, as one number or `{ l, r }`: more and fuller vessels, densest in the corners, and redder rims |
+| `circles` | Dark skin under both eyes, strongest beside the nose. Violet on fair skin, brown on dark skin |
+
+Every amount runs from 0 to 1. The left eye turns in towards the nose with a negative yaw, the right eye with a positive one.
+
+`redden(figure)` from the same module changes the redness of a living figure. `set(l, r)` takes both amounts at any time, and `dispose()` lets go. Several callers can use it at once, and the strongest shows.
+
+```js
+import { redden } from 'parametric-human/eyes/conditions';
+
+const red = redden(figure);
+red.set(0.6);
+```
+
+The colours of the iris, a clouded lens and red eyes also appear in exported files and in the layers for offline renderers. Dark circles show in the live view alone. Painted eyes show a second iris colour and a cataract, without sectors or vessels.
+
 ## Rendering offline
 
 Parts of the eye bring their own meshes for renderers that trace light. `mesh.userData.film.meshes()` returns them for the current pose, and `mesh.userData.film.hidden` tells that they replace the live mesh. [`describeFigure`](offline.md) reads every surface of a figure in this way.

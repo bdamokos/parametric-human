@@ -34,6 +34,8 @@ const FADE = [.0003, .0045];        // the same with the distance from the margi
 // The skin before any lid moved. Solvers for breathing and the like put a copy
 // of the geometry in place, and the copy takes this record along.
 const REST = Symbol('skin at rest');
+/** Positions and normals of a skin before its lids moved. */
+export const skinAtRest = geometry => geometry.userData[REST] ?? geometry.attributes;
 
 // Shares of a face to check: its middle and the middle of each edge, then
 // the points of the face and its edges nearest to the centres of the eye and of
