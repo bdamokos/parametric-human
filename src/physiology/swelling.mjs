@@ -177,7 +177,7 @@ function* hand(at, side, points, index, amount) {
         if (d >= mine) continue;
         mine = d;
         // The skin is tied down at the joints and at the pad of the tip.
-        const start = k ? smooth(-.02, .3, held) : thumb ? .5 * smooth(.35, 1, held) : smooth(.18, .5, held), stop = k < 2 ? smooth(1.02, .7, held) : 0;
+        const start = k ? smooth(-.02, .3, held) : thumb ? .5 * smooth(.35, 1, held) : smooth(0, .34, held), stop = k < 2 ? smooth(1.02, .7, held) : 0;
         here = k < 2 ? .5 * start * min(1, stop + (k || !thumb ? 0 : 1)) + .5 * (k ? 1 : start) : lerp(.5, .18, smooth(.1, .8, held));
         if (d < least) best.copy(q);
       }
@@ -186,7 +186,7 @@ function* hand(at, side, points, index, amount) {
     }
     if (least > 17 * unit || !share) return;
     // Halfway to the next finger nothing moves, so that they never meet.
-    const k = amount * share * .27 * smooth(17 * unit, 13 * unit, least) * smooth(0, 5 * unit, second - least);
+    const k = amount * share * .27 * smooth(17 * unit, 13 * unit, least) * smooth(1.5 * unit, 11 * unit, second - least);
     out.addScaledVector(best, k);
   };
 }

@@ -62,7 +62,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => /_base\.glb$/
         high[k] = max(high[k], v);
       }));
       assert.ok([...low, ...high].every(Number.isFinite) && low.every(v => v >= 0));
-      assert.ok(high[3] < .0045 && (!varicose || high[3] > .0004), 'height ' + high[3]);
+      assert.ok(high[3] < .003 && (!varicose || high[3] > .0003), 'height ' + high[3]);
       for (const { spots } of items) for (const [x, y] of spots) assert.ok(abs(x) > .02 && y < 1.05 && y > 0);
     }
   });
