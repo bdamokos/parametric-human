@@ -21,24 +21,42 @@ function pairsOf({ position: P, normal: N, index: I, part, parts }, rays, groupO
     const area = u.fromArray(P, j).sub(a).cross(v.fromArray(P, k).sub(a)).length() / 2;
     point.set(P[i] + P[j] + P[k], P[i + 1] + P[j + 1] + P[k + 1], P[i + 2] + P[j + 2] + P[k + 2]).divideScalar(3);
     way.set(N[i] + N[j] + N[k], N[i + 1] + N[j + 1] + N[k + 1], N[i + 2] + N[j + 2] + N[k + 2]).normalize();
-    const hit = rays.cast(...point, -way.x, -way.y, -way.z, near, q => groupOf[part[q]] >= 0 && groupOf[part[q]] !== own);
-    if (hit) pairs.push({ over: own, on: groupOf[part[hit.triangle]], area: every * area, gap: hit.t, points: [[t, 1 / 3, 1 / 3], [hit.triangle, hit.u, hit.v]] });
+    const other = q => groupOf[part[q]] >= 0 && groupOf[part[q]] !== own, hit = rays.cast(...point, -way.x, -way.y, -way.z, near, other), [from, out] = [point.toArray(), way.toArray()];
+    if (hit) pairs.push({ covered: () => rays.cast(...from, ...out, near, other), over: own, on: groupOf[part[hit.triangle]], from: t, to: hit.triangle, area: every * area, gap: hit.t, points: [[t, 1 / 3, 1 / 3], [hit.triangle, hit.u, hit.v]] });
   }
   return pairs;
 }
 
-// Give each of them a layer of its own, from 2 on and the outermost first. What
-// lies on it comes along: a brooch, the strap of a bag and the buckle on that.
-// Pieces of one material are one garment, and the body stays where it is.
+// Which of the connected pieces each triangle is part of. Corners in one place
+// are one, whatever their normals or coordinates say.
+function connected({ position: P, index: I, part }, wanted) {
+  const root = new Map(), find = v => { for (let up; (up = root.get(v)) !== v; v = up) root.set(v, root.get(up)); return v; }, places = new Map(), out = new Int32Array(part.length).fill(-1);
+  const corner = v => {
+    const key = [0, 1, 2].map(k => Math.round(1e5 * P[3 * v + k])).join();
+    if (!places.has(key)) { places.set(key, v); root.set(v, v); }
+    return places.get(key);
+  };
+  part.forEach((own, t) => {
+    if (!wanted(own)) return;
+    out[t] = corner(I[3 * t]);
+    for (const k of [1, 2]) root.set(find(corner(I[3 * t + k])), find(out[t]));
+  });
+  return out.map(v => (v < 0 ? v : find(v)));
+}
+
+// Give each of them a layer of its own, from 2 on and the outermost first. The
+// clothes of one material are one garment. What lies on it comes along piece by
+// piece: a brooch, the strap of a bag and the buckle on that, but not the clasp
+// of the same metal down on the bag. The body stays where it is.
 // `moments` puts the figure into the poses it is baked in, one after the other.
 export function partClothes(soup, rays, moments) {
-  const { index, parts } = soup, names = parts.map(({ name, mesh }) => name || mesh.uuid), known = [...new Set(names)], groupOf = parts.map(({ soft, layer }, i) => (soft || layer ? -1 : known.indexOf(names[i])));
+  const { index, part, parts } = soup, names = parts.map(({ name, mesh }) => name || mesh.uuid), known = [...new Set(names)], hair = new Set(part.filter((_, t) => soup.layer[t])), groupOf = parts.map(({ soft }, i) => (soft || hair.has(i) ? -1 : known.indexOf(names[i])));
   const pairs = pairsOf(soup, rays, groupOf), places = parts.map(() => new Matrix4()), corner = new Vector3(), ends = [new Vector3(), new Vector3()];
   for (const _ of moments) {
-    parts.forEach((part, i) => { part.mesh.updateWorldMatrix(true, false); placeOf(part, places[i]); });
+    parts.forEach((piece, i) => { piece.mesh.updateWorldMatrix(true, false); placeOf(piece, places[i]); });
     for (const pair of pairs) if (!pair.off) {
       pair.points.forEach(([t, u, v], e) => {
-        const own = soup.part[t], { mesh, start } = parts[own];
+        const own = part[t], { mesh, start } = parts[own];
         ends[e].set(0, 0, 0);
         [1 - u - v, u, v].forEach((share, c) => ends[e].addScaledVector(mesh.getVertexPosition(index[3 * t + c] - start, corner).applyMatrix4(places[own]), share));
       });
@@ -46,13 +64,21 @@ export function partClothes(soup, rays, moments) {
     }
   }
   const area = pick => pairs.reduce((sum, pair) => sum + (pick(pair) ? pair.area : 0), 0), all = known.map((_, g) => g), lies = all.map(a => all.map(b => area(({ over, on }) => over === a && on === b) - area(({ over, on }) => over === b && on === a)));
-  const loose = all.filter(g => area(({ over, off }) => over === g && off) > enough).sort((a, b) => lies[b][a]), layer = new Map(loose.map((g, i) => [g, i + 2]));
+  const loose = all.filter(g => area(({ over, off }) => over === g && off) > enough).sort((a, b) => lies[b][a]);
+  if (!loose.length) return;
+  // Garments that come away count as one, everything else by its pieces. Only
+  // what looks out tells: the back of a strap has the buckle beneath it too.
+  const pieces = connected(soup, own => groupOf[own] >= 0 && names[own] !== skin && !loose.includes(groupOf[own])), itemOf = t => (pieces[t] < 0 ? `loose ${groupOf[part[t]]}` : pieces[t]), layer = new Map(loose.map((g, i) => [`loose ${g}`, i + 2])), under = new Map();
+  for (const { from, to, area, covered } of pairs) if ((pieces[from] >= 0 || pieces[to] >= 0) && !covered()) for (const [a, b, sign] of [[itemOf(from), itemOf(to), 1], [itemOf(to), itemOf(from), -1]]) {
+    if (!under.has(a)) under.set(a, new Map());
+    under.get(a).set(b, (under.get(a).get(b) ?? 0) + sign * area);
+  }
   for (let size = -1; layer.size > size;) {
     size = layer.size;
-    for (const g of all) {
-      const on = lies[g].indexOf(Math.max(...lies[g]));
-      if (!layer.has(g) && lies[g][on] > 0 && layer.has(on)) layer.set(g, layer.get(on));
+    for (const [item, on] of under) {
+      const [below, most] = [...on].reduce((best, next) => (next[1] > best[1] ? next : best));
+      if (!layer.has(item) && most > 0 && layer.has(below)) layer.set(item, layer.get(below));
     }
   }
-  parts.forEach((part, i) => { part.layer ||= layer.get(groupOf[i]) ?? 0; });
+  part.forEach((own, t) => { if (groupOf[own] >= 0) soup.layer[t] = layer.get(itemOf(t)) ?? 0; });
 }

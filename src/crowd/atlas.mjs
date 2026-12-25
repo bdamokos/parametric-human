@@ -15,7 +15,7 @@ export function stopper(soup) {
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   function stop(t, u, v) {
     const look = soup.parts[soup.part[t]];
-    if (stop.layer !== null && look.layer !== stop.layer) return false;
+    if (stop.layer !== null && soup.layer[t] !== stop.layer) return false;
     if (!look.cutoff && !look.soft) return true;
     stop.met = true;
     rgba.fill(1);

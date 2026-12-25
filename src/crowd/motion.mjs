@@ -7,11 +7,12 @@ import { Matrix4, Vector3 } from 'three';
 import { anyLayer } from './shell.mjs';
 import { placeOf } from './soup.mjs';
 
-// Follow the points of the full figure that lie under these vertices.
-export function follow(soup, { position, shows }, normals, rays) {
-  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => { const part = soup.parts[soup.part[t]]; return !part.soft && (mine === anyLayer || part.layer === mine); };
+// Follow the points of the full figure that lie under these vertices, or under those that are `wanted`.
+export function follow(soup, { position, shows }, normals, rays, wanted = () => true) {
+  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => !soup.parts[soup.part[t]].soft && (mine === anyLayer || soup.layer[t] === mine);
   let mine = anyLayer;
   for (let i = 0; i < n; i++) {
+    if (!wanted(i)) continue;
     mine = shows?.[i] ?? anyLayer;
     const [x, y, z] = position.subarray(3 * i), [dx, dy, dz] = normals.subarray(3 * i);
     const hit = rays.cast(x + .012 * dx, y + .012 * dy, z + .012 * dz, -dx, -dy, -dz, .035, solid) ?? rays.cast(x, y, z, dx, dy, dz, .02, solid);

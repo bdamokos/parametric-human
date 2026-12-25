@@ -49,22 +49,22 @@ function reduceJoints(bones, things, soup, least) {
 // What the loose parts grow from, such as the skin of head and neck under hair:
 // surfaces that go with the joint that carries most of the loose parts, with
 // those above it or with the next one below. Tells it for every triangle.
-function baseOf({ position: p, index, joint, weight, part, parts }, bones) {
+function baseOf({ position: p, index, joint, weight, part, parts, layer }, bones) {
   const carried = new Float64Array(bones.length), triangles = part.length;
   const lead = t => { const v = 4 * index[3 * t]; let best = 0; for (let k = 1; k < 4; k++) if (weight[v + k] > weight[v + best]) best = k; return joint[v + best]; };
-  for (let t = 0; t < triangles; t++) if (parts[part[t]].layer === 1) {
+  for (let t = 0; t < triangles; t++) if (layer[t] === 1) {
     const [a, b, c] = [3 * index[3 * t], 3 * index[3 * t + 1], 3 * index[3 * t + 2]], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
     carried[lead(t)] += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
   }
   const main = bones[carried.indexOf(Math.max(...carried))], above = bone => !!bone && (bone === main || above(bone.parent)), held = bones.map(above), near = bones.map((bone, j) => held[j] || bone === main.parent);
   const grown = parts.map(() => false);
   for (let t = 0; t < triangles; t++) if (held[lead(t)]) grown[part[t]] = true;
-  return Uint8Array.from({ length: triangles }, (_, t) => +(near[lead(t)] && grown[part[t]] && !parts[part[t]].layer));
+  return Uint8Array.from({ length: triangles }, (_, t) => +(near[lead(t)] && grown[part[t]] && !layer[t]));
 }
 
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => { const { soft, layer } = soup.parts[soup.part[t]]; return !soft && (mesh.shows[i] === anyLayer || layer === mesh.shows[i]); };
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft && (mesh.shows[i] === anyLayer || soup.layer[t] === mesh.shows[i]);
   const missed = [];
   let i = 0;
   for (; i < n; i++) {
@@ -227,6 +227,15 @@ function derive(human, things, { side, restore }, reference, { levels = crowdLev
   restore();
   soup.base = baseOf(soup, bones);
   const dense = shell(soup, rays, accept, { size });
+  // Where clothes that come away lie in the clips, so that they keep the points
+  // that they bend with there.
+  dense.poses = [];
+  if (dense.layer.some(l => l > 1)) {
+    const track = follow(soup, dense, vertexNormals(dense), rays, v => dense.layer[v] > 1);
+    for (const _ of glance(human, things, clips, 2)) dense.poses.push(track());
+    human.setPose(reference);
+    restore();
+  }
   let height = 0, radius = 0;
   for (let i = 0; i < dense.position.length; i += 3) {
     height = Math.max(height, dense.position[i + 1]);

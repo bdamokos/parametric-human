@@ -11,6 +11,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createMeetingActor, describeWalker, planPassing } from 'parametric-human/solvers';
 import { sendAhead } from '../src/crowd/ahead.mjs';
 import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { partClothes } from '../src/crowd/away.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
 import { liveFace } from '../src/crowd/face.mjs';
 import { follow, freeJoints, shareAnew } from '../src/crowd/motion.mjs';
@@ -351,7 +352,7 @@ test('a back stays whole behind the hair that covers it', () => {
   // From the side one sees in between once the hair swings.
   const back = new BoxGeometry(.3, .5, .1).translate(0, .5, 0), curtain = new BoxGeometry(.24, .4, .01).translate(0, .5, -.06), position = [], index = [];
   for (const g of [back, curtain]) { const from = position.length / 3; position.push(...g.attributes.position.array); index.push(...Array.from(g.index.array, v => v + from)); }
-  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= back.index.count / 3)), parts: [{ layer: 0 }, { layer: 1 }] };
+  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= back.index.count / 3)), get layer() { return this.part; }, parts: [{}, {}] };
   const mesh = shell(soup, createRays(soup), () => true, { size: .006 }), { position: p, layer } = mesh;
   let area = 0;
   for (let k = 0; k < mesh.index.length; k += 3) {
@@ -366,7 +367,7 @@ test('the ends of locks close over the hood that they lie on', () => {
   // larger than any that the strands leave open.
   const hood = new BoxGeometry(.3, .5, .1).translate(0, .5, 0), locks = [-1, 1].map(side => new BoxGeometry(.1, .4, .01).translate(.06 * side, .5, -.065)), position = [], index = [];
   for (const g of [hood, ...locks]) { const from = position.length / 3; position.push(...g.attributes.position.array); index.push(...Array.from(g.index.array, v => v + from)); }
-  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= hood.index.count / 3)), parts: [{ layer: 0 }, { layer: 1 }] };
+  const soup = { position: Float32Array.from(position), index: Uint32Array.from(index), part: Uint8Array.from({ length: index.length / 3 }, (_, t) => +(t >= hood.index.count / 3)), get layer() { return this.part; }, parts: [{}, {}] };
   const mesh = shell(soup, createRays(soup), () => true, { size: .008 }), hair = { position: mesh.position, index: mesh.index.filter((_, k) => mesh.layer[mesh.index[k - k % 3]]), part: new Uint8Array(mesh.index.length / 3), parts: [{}] }, rays = createRays(hair);
   for (let y = .34; y < .66; y += .02) for (const x of [-.005, .005]) assert.ok(rays.cast(x, y, -.2, 0, 0, 1, .2, () => true), `hood at ${[x, y]}`);
   assert.ok(!rays.cast(.13, .5, -.2, 0, 0, 1, .2, () => true), 'and beside them it shows');
@@ -416,6 +417,24 @@ test('meshes full of holes still come down to size', () => {
   const light = simplify({ position: plane.attributes.position.array, index: Uint32Array.from(index) }, 120);
   assert.ok(light.index.length / 3 <= 120 && light.index.length / 3 > 60, light.index.length / 3 + ' triangles');
   assert.ok(light.into.every(v => v < light.position.length / 3));
+});
+
+test('a strap that is straight now keeps the points with which it bends round a belly later', () => {
+  // The strap of a bag had three points between shoulder and hip, as it hangs
+  // straight in the first pose, and went through the dress in every other.
+  const position = [], index = [], bent = [], grid = (wide, high, at, later) => {
+    const from = position.length / 3;
+    for (let j = 0; j <= high; j++) for (let i = 0; i <= wide; i++) { position.push(...at(i / wide, j / high)); bent.push(...later(i / wide, j / high)); }
+    for (let j = 0; j < high; j++) for (let i = 0; i < wide; i++) { const a = from + j * (wide + 1) + i, b = a + 1, c = a + wide + 1; index.push(a, b, c, b, c + 1, c); }
+  }, belly = y => .1 * Math.sin(Math.PI * y);
+  grid(2, 60, (x, y) => [.02 * x, y, 0], (x, y) => [.02 * x, y, belly(y)]);
+  const strap = position.length / 3, dress = (x, y) => [x, y, .02 * Math.sin(20 * x) * Math.sin(20 * y) - .1];
+  grid(40, 40, dress, () => [NaN, NaN, NaN]);
+  const most = poses => {
+    const light = simplify({ position: Float32Array.from(position), index: Uint32Array.from(index), poses }, 500), heights = [...new Set(light.into.slice(0, strap))].map(v => light.position[3 * v + 1]).sort((a, b) => a - b);
+    return Math.max(...heights.slice(1).map((y, k) => Math.abs(belly((y + heights[k]) / 2) - (belly(y) + belly(heights[k])) / 2)));
+  }, off = most([Float32Array.from(bent)]);
+  assert.ok(off < .006, `the strap goes ${off} m into the belly, or ${most([])} m without the other pose`);
 });
 
 test('a pocket that sinks into the coat it is sewn to leaves no hole there', () => {
@@ -1369,6 +1388,30 @@ test('a jacket that rests on the trousers comes away from them at its hem', () =
   for (let v = 0; v < position.length / 3; v++) if (inLeg(v) && Math.hypot(place(v)[1] - position[3 * v + 1], place(v)[2] - position[3 * v + 2]) > .05) top = Math.max(top, position[3 * v + 1]);
   assert.ok(most < .02, `triangles at the hem grow by ${most} m`);
   assert.ok(top > .75, `the leg ends at ${top} m, the jacket at .7 m`);
+});
+
+test('the buckle on a strap swings with the strap, the button of the same metal stays on the dress', () => {
+  // Sewn to the dress, the buckle was pulled into a long smear as the strap slid.
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const metal = own(new MeshStandardMaterial({ name: 'Metal' })), add = (geometry, material, bone) => addMesh(new Mesh(own(geometry), material), { bone, space: 'template' });
+      add(new BoxGeometry(.3, .5, .2, 6, 10, 4).translate(0, 1, 0), own(new MeshStandardMaterial({ name: 'Dress' })), 'pelvis');
+      add(new BoxGeometry(.06, .3, .004, 4, 20, 1).translate(.1, .95, .106), own(new MeshStandardMaterial({ name: 'Strap' })), 'thigh_l');
+      add(new BoxGeometry(.05, .04, .004, 4, 4, 1).translate(.1, .95, .112), metal, 'thigh_l');
+      add(new BoxGeometry(.05, .04, .004, 4, 4, 1).translate(-.1, .95, .104), metal, 'pelvis');
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] });
+  human.setPose({ surfaceY: 0 });
+  const soup = gather(human), layers = new Map();
+  partClothes(soup, createRays(soup), function* () { human.setPose({ surfaceY: 0, joints: { hip_l: { raise: 40 } } }); human.root.updateMatrixWorld(true); yield; }());
+  human.dispose();
+  soup.layer.forEach((layer, t) => {
+    const { name } = soup.parts[soup.part[t]], x = soup.position[3 * soup.index[3 * t]], key = name === 'Metal' ? (x > 0 ? 'buckle' : 'button') : name;
+    layers.set(key, new Set([...layers.get(key) ?? [], layer]));
+  });
+  assert.deepEqual(['Dress', 'Strap', 'buckle', 'button'].map(key => [...layers.get(key)]), [[0], [2], [2], [0]]);
 });
 
 test('no point of a baked person stays behind when clothes on clothes swing', () => {
