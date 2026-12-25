@@ -71,10 +71,11 @@ See the [solver guide](docs/solvers.md) for units and conventions.
 
 ## Rig
 
-All families share the same 100-joint hierarchy.
+Both adult bases share the same 106-joint hierarchy. Children have it without the six elbow helpers.
 
 - **59 body joints.** `Root`, `pelvis`, `spine_01` to `spine_03`, `neck_01`, `head`, and on each side `clavicle`, `scapula`, `upperarm`, `lowerarm`, `hand`, `thigh`, `calf`, `foot`, `ball`, plus three phalanges for `thumb`, `index`, `middle`, `ring` and `pinky`. `ring_metacarpal` and `pinky_metacarpal` sit between the hand and the last two fingers.
 - **6 shoulder helpers.** `upperarm_half_l/r` hang on the blade and take half the swing of the arm and a quarter of its axial roll. `upperarm_twist_01_l/r` and `upperarm_twist_02_l/r` hang on the upper arm and take 25% and 62% of the roll. All three stand at the head of the humerus. Roll counts from the middle of the range a shoulder has in that direction, so no reachable path makes the skin jump. See [shoulders](docs/shoulder.md).
+- **6 elbow helpers.** `lowerarm_half_l/r` take half the bend and hold the cap over the point of the elbow. `upperarm_fold_l/r` and `lowerarm_fold_l/r` rest in the skin of the crook, each on its own limb. Once forearm and upper arm touch, they turn towards the plane between the two, and the flesh presses flat.
 - **4 leg helpers.** `thigh_half_l/r` and `calf_half_l/r` carry the hip crease and knee through half the limb swing, excluding twist.
 - **16 finger helpers.** `<finger>_01_half_l/r` and `<finger>_02_half_l/r` take half the rotation of their joint, including twist (`includeTwist: true`). They follow on every scene update. See [hands](docs/hands.md).
 - **8 finger pads.** `<finger>_01_pad_l/r` bulge the palm side of a folded finger.

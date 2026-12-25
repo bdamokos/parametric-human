@@ -77,7 +77,7 @@
 
 Breaking:
 
-- The rig has 100 joints: shoulder blades and twist joints in the upper arms, metacarpals, half-rotation helpers and finger pads in the hands, a jaw and four tongue joints
+- The rig has 106 joints: shoulder blades and twist joints in the upper arms, joints that fold the crook of the elbow, metacarpals, half-rotation helpers and finger pads in the hands, a jaw and four tongue joints
 - `upperarm.parent` is the new `scapula`. Look joints up by name
 - `shrug` in hand targets is `shoulder: { lift, protract }`, in degrees
 - `shoulderRhythm` and `armPlane` replace `scapulohumeralRhythm` and `rhythmFromDirection`. `SHOULDER_REST` and `SHOULDER_RAISED` replace `BONE_PIN`
