@@ -48,7 +48,7 @@ function capture(name, family, recipe, settings = {}) {
   if (!select.test(name)) return;
   const { lod, pose = standing, target, action, eyesOnly, plugins, ...camera } = settings;
   const study = camera.wire || eyesOnly;
-  const h = assembleHuman(bases[family], { level: study ? { name: 'live', skin: 'plain', eyes: 'painted' } : film ? 'film' : 'preview', skinHex: clay, irisHex: study ? '#395644' : '#70958a',
+  const h = assembleHuman(bases[family], { level: study ? { name: 'live', body: 'full', skin: 'plain', eyes: 'painted' } : film ? 'film' : 'preview', skinHex: clay, irisHex: study ? '#395644' : '#70958a',
     ...recipe, pose }, { plugins });
   const level = lod ?? (h.detail.body === 'coarse' ? 1 : 0);
   h.setLOD(level);
