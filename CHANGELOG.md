@@ -2,7 +2,7 @@
 
 ## 0.2.0 (25 December 2026)
 
-Rebuild base files (`npm run build:bases`), or let GitHub build them in a fork without Blender.
+Base files have a new format (`npm run build:bases`); GitHub can also build them in a fork, without Blender.
 
 ### People
 
@@ -14,7 +14,7 @@ Rebuild base files (`npm run build:bases`), or let GitHub build them in a fork w
 
 ### Faces and speech
 
-- Adult-sized eyes with refracting cornea, fibrous iris, tear film, single lashes and sliding lids.
+- Eyes with a refracting cornea, fibrous iris, tear film, single lashes and sliding lids.
 - Lips, teeth, gums, cheeks and a jointed tongue form speech sounds on each face's teeth.
 - Lip-sync in any language from IPA, speech engines, aligners, text or recordings, with speaker habits (`speaking`).
 - Whole-face smiles and laughs.
@@ -23,12 +23,12 @@ Rebuild base files (`npm run build:bases`), or let GitHub build them in a fork w
 
 ### Hands
 
-- Adult hand proportions, opposing thumb, folding palm and resting curls; fingers stay clear in fists and grips.
+- Hands with an opposing thumb, folding palm and resting curls; fingers stay clear in fists and grips.
 - Fingernails: custom length, shape, polish and chips.
 - Touch a face, coat or the other hand (`createTouch`).
 - Object tasks: keys, jars, pouring and writing.
 - Meals with bread, fork, spoon and glass: biting, chewing and swallowing.
-- British, German and French manual alphabets and custom signs (`createSigner`).
+- Finger-spelling in British, German and French manual alphabets, plus custom signs (`createSigner`).
 - Four phones with live screens, plus holding, tapping, typing and filming.
 
 ### Movement
@@ -36,7 +36,7 @@ Rebuild base files (`npm run build:bases`), or let GitHub build them in a fork w
 - Collarbone, shoulder blade and arm move as one mechanism.
 - Standing and seated postures (folded arms, pockets, laps) with breathing, sway and weight shifts (`planStanding`, `planSitting`).
 - Getting up from a seat and sitting down with weight moving over the feet, plus walks settling into a stance (`createArrival`).
-- Walking on stairs, kerbs, slopes, cobbles and soft ground; a stair-rail hand holds all the way down and lets go at the top.
+- Walking on stairs, kerbs, slopes, cobbles and soft ground; a hand can hold the stair rail going up and down, opening and sliding off at the top.
 - Sticks, crutches, walkers, rollators, prams, wheelchairs, power chairs and scooters: used, pushed and driven. Custom aids are plain records.
 - Standing and seated passengers in buses, trams, metros, trains and ferries.
 - Collision-free queues, corridors and doorways (`planQueue`, `planPassing`), plus walking hand in hand.

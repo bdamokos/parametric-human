@@ -10,22 +10,26 @@ Build two base bodies (`female` and `male`) once from MakeHuman assets, then ass
 
 ## Quickstart
 
-Requires Node 24+ and the two base files.
-
-**Without Blender:** [let GitHub build the bases for free in a fork](docs/building.md#without-blender); no Blender, MPFB or `MPFB_ASSETS_DIR` needed.
-
-**Build locally:** Blender 5.2 with MPFB ([setup](docs/building.md)) and `MPFB_ASSETS_DIR` set to the extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) (`packs`, `skins`, `hair`):
+Requires Node 24+. Clone and install first:
 
 ```bash
 git clone https://github.com/bdamokos/parametric-human.git
 cd parametric-human
 npm ci
+```
+
+Then get the two bases:
+
+- **Without Blender:** [run the workflow in a fork](docs/building.md#without-blender) (a few minutes) and unpack the download into `build/`. No Blender, MPFB or `MPFB_ASSETS_DIR`.
+- **Locally:** Blender 5.2 with MPFB ([setup](docs/building.md)) and `MPFB_ASSETS_DIR` set to extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) (`packs`, `skins`, `hair`):
+
+```bash
 export MPFB_ASSETS_DIR=/path/to/system-assets
 npm run build:bases
 npm run verify:bases
 ```
 
-Save as `demo.mjs` in the repository root and run `node demo.mjs` to write a dressed, rigged `ada.glb` for Blender or any glTF viewer.
+Save as `demo.mjs` in the repository root and run `node demo.mjs` to write a dressed, rigged `ada.glb` for Blender or any glTF viewer. The second argument to `assembleHuman` is the recipe.
 
 ```js
 import { writeFile } from 'node:fs/promises';
@@ -61,13 +65,13 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars, creases with expressions and blushes.
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush.
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
-![Three dressed figures at a fixed camera scale showing nominal statures of 1.58, 1.745 and 1.91 metres](docs/media/stature.webp)
+![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
 
-Facial hair is a recipe field; [tattoos](docs/tattoo.md), a [jewellery set](docs/accessories.md#jewellery-set) and [custom additions](CONTRACT.md#plugins) are plugins.
+Set a beard with `facialHair` in the recipe; [tattoos](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
 ![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)
 
@@ -79,11 +83,12 @@ Facial hair is a recipe field; [tattoos](docs/tattoo.md), a [jewellery set](docs
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
 
+const bases = { female: base, male: await loadHuman('build/male_base.glb') };
 const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
 const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
 ```
 
-Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; separate bases stay off until loaded.
+Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately.
 
 ![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
 
@@ -126,7 +131,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 ![The same figure at every level, from crowd to film](docs/media/levels.webp)
 
-Pick a named level or a millisecond frame budget:
+Pick a named level or a millisecond budget (laptop integrated graphics):
 
 ```js
 assembleHuman(base, { ...recipe, level: 'live' });    // the default
@@ -135,12 +140,12 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 | [Level](docs/levels.md) | Drawn with |
 | --- | --- |
-| `crowd` | WebGL. [Bake](docs/crowd.md) 300 distinct people in about 4 ms per frame |
+| `crowd` | WebGL. [Bake](docs/crowd.md) once; draw 300 different people in ~4 ms graphics time/frame (1920 × 1080, laptop integrated graphics) |
 | `live` | WebGL, every frame (default) |
 | `preview` | WebGL stills, or Cycles in seconds |
 | `still`, `film` | [Cycles](docs/offline.md), minutes to hours, in a studio or [a real place](docs/offline.md#stand-in-a-real-place) |
 
-![Three hundred different people on a square](docs/media/crowd.webp)
+![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
 A bare figure has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up.
 
@@ -152,7 +157,7 @@ A bare figure has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,0
 
 ## Limits
 
-- In close-ups, skin looks waxy and cloth too smooth, including in Cycles. Figures look best from chest height or further away.
+- In close-ups, skin looks waxy and cloth too smooth, including in Cycles. Figures look best from the chest up or wider.
 - Seated trousers have fewer folds than real ones, and a pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Sweater and coat sleeves barely crease in a sharply bent elbow ([#68](https://github.com/bdamokos/parametric-human/issues/68)).
 - No deaf signer has reviewed the [three manual alphabets](docs/signing.md) yet.
 
