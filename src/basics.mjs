@@ -56,6 +56,8 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       }
       return {
         update() { for (const fit of fits.flat()) fit.update(); },
+        // The seat is measured on the detailed level.
+        sit() { for (const fit of fits[0]) fit.sit?.(); },
         drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
         sleeves: {
           hang(level) { for (const fit of arms[level]) fit.afterPose(); },

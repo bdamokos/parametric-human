@@ -35,7 +35,7 @@ export function checkBodyFat({ bodyFat, glutes, skin }, adult) {
  * metadata with one more identity target, or null for the body of the base.
  */
 export function* applyBodyFat(parts, meta, identity, { bodyFat, glutes, wardrobe }, years, own) {
-  const fat = readBodyFat(bodyFat), seat = readGlutes(glutes), age = years?.skin ?? { seat: 0, arms: 0 };
+  const fat = readBodyFat(bodyFat), seat = readGlutes(glutes), age = { seat: 0, arms: 0, bend: years?.headForward ?? 0, ...years?.skin };
   if (![...Object.values(fat), ...Object.values(seat)].some(Boolean) && age.seat < .02 && age.arms < .02) return null;
   return yield* shapeBodyFat(parts, meta, identity, BODY_FAT, { fat, seat, age, dressed: wardrobe?.length > 0 }, own);
 }

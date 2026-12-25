@@ -1,9 +1,10 @@
 // The buttocks as a hip bends: the crease below them goes, they flatten and grow
-// wider, and the lower valley opens. Each side follows its own hip joint.
+// wider, and the lower valley opens. On a level seat they rest on one plane with the thighs. Each side follows its own hip joint.
 import { MathUtils, Matrix4 } from 'three';
 import { hipBends } from '../shared/hip-bend.mjs';
 import { addShape, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { landmarksOf } from './landmarks.mjs';
+import { RAMP, makeSitter } from './sitting.mjs';
 import { X, Z, aside, behind, bell, chain } from './steps.mjs';
 
 const { max } = Math, { clamp, smoothstep } = MathUtils;
@@ -24,13 +25,26 @@ export function* followHips(figure, { fullness, lift, width, fold, cleft }, age,
     [X, (u, v) => .008 * soft * bell(v, apex.v - .03, .12, .12) * aside(u, v)],
     [X, (u, v, w) => .005 * bell(u, .03, .03, .06) * bell(v, crotch + .035, .05, .05) * behind(w)],
   ], marks);
+  yield;
+  // Both together, for each mesh: the change of the free shape first, then the press of the seat on that.
+  const whole = new Map(), out = [0, 0, 0];
+  let sitter;
+  for (const mesh of [finest, ...all.filter(mesh => mesh !== finest)]) {
+    const from = pointsNow(mesh, identity), by = new Float64Array(from.length);
+    for (let i = 0; i < from.length; i += 3) {
+      move(from[i], from[i + 1], from[i + 2], out);
+      for (let k = 0; k < 3; k++) from[i + k] += by[i + k] = out[k];
+    }
+    sitter ??= makeSitter(figure, finest, from, marks.size);
+    sitter.press(mesh.geometry.attributes, from).forEach((d, i) => { by[i] += d; });
+    whole.set(mesh, by);
+    yield;
+  }
   for (const [name, way] of [[SIDES.l, 1], [SIDES.r, -1]]) {
     // Both together make a whole along the midline, and neither reaches the other thigh.
-    yield* addShape(meshes, figure.meta, identity, name, () => (i, x, y, z, out) => {
-      const share = smoothstep(way * x / marks.size, -.018, .018);
-      if (!share) return;
-      move(x, y, z, out);
-      for (let k = 0; k < 3; k++) out[k] *= share;
+    yield* addShape(meshes, figure.meta, identity, name, mesh => (i, x, y, z, out) => {
+      const share = smoothstep(way * x / marks.size, -.018, .018), by = whole.get(mesh);
+      for (let k = 0; share && k < 3; k++) out[k] = share * by[3 * i + k];
     }, own, { rest: false });
   }
   const bends = hipBends(skeleton), set = weights => {
@@ -42,7 +56,7 @@ export function* followHips(figure, { fullness, lift, width, fold, cleft }, age,
     /** Once the joints have their place, before anything is laid over the skin. */
     posed() {
       const { l, r } = bends();
-      set({ l: smoothstep(l, 20, 94), r: smoothstep(r, 20, 94) });
+      set({ l: smoothstep(l, ...RAMP), r: smoothstep(r, ...RAMP) });
     },
   };
 }

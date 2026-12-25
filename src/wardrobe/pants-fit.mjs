@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
+import { RAMP } from '../body-fat/sitting.mjs';
 import { lapShapes } from '../shared/seated.mjs';
 import { fitCuffs } from './pants-break.mjs';
 
@@ -153,7 +154,10 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const rest = position.array.slice(), normals = normal.array.slice();
   const cuffs = fit.stack && fitCuffs(position, fit, hem);
   const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : [], bends = regions.map(({ id }) => id);
-  const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeAll = shader(geometry, [...cuffIds, ...bends]);
+  // Somebody with buttocks of their own sits on a level seat. Worked out below, once the lap folds.
+  const pressed = fit.sitter && new Float32Array(position.array.length), pressing = [];
+  const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, folds = [...cuffIds, ...bends];
+  let shadeAll = shader(geometry, folds);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), p = new Vector3(), start = new Vector3();
   let active = false;
   function update() {
@@ -167,10 +171,12 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     const { toPelvis, angles, flex, lean } = bendsOf();
     const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map(a => smoothstep(a, 46, 103));
-    if (!max(...lift, ...bend)) return false;
+    const heavy = angles.map(a => pressed ? smoothstep(a * MathUtils.RAD2DEG, ...RAMP) : 0);
+    if (!max(...lift, ...bend, ...heavy)) return false;
     active = position.needsUpdate = true;
     skin.pose(toPelvis);
     fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
+    press(heavy);
     return true;
   }
   function afterPose() {
@@ -195,10 +201,25 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     position.array.set(rest);
     skin.pose(null, blends);
     fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), 0);
+    press(Array(2).fill(smoothstep(raise, ...RAMP)));
     const shape = position.array.slice();
     position.array.set(live);
     return shape;
   });
+  function press([left, right]) {
+    for (const i of pressing) {
+      const by = lerp(right, left, smoothstep(rest[3 * i], -.018, .018));
+      for (let k = 3 * i; k < 3 * i + 3; k++) position.array[k] += by * pressed[k];
+    }
+  }
+  if (pressed) {
+    const shape = lapShapes.get(mesh)(90, 90, fit.sitter.palette);
+    // A braid goes with the trousers it is sewn to.
+    fit.underside ??= fit.sitter.under(geometry, shape);
+    pressed.set(fit.sitter.press(geometry.attributes, shape, fit.underside, .006));
+    for (let i = 0; i < position.count; i++) if (pressed[3 * i] || pressed[3 * i + 1] || pressed[3 * i + 2]) pressing.push(i);
+    shadeAll = shader(geometry, [...new Set([...folds, ...pressing])]);
+  }
   function fold(angles, flex, lift, bend, lean) {
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
     const seated = lift[0] * lift[1];

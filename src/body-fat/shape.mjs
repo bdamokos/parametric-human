@@ -10,25 +10,25 @@ import { X, Y, Z, aside, before, behind, bell, chain, dome, holds, trunk } from 
 const { abs, max } = Math, { clamp, lerp, smoothstep } = MathUtils;
 /** Fat inside the belly, on the flanks and the upper back. `by` below zero takes it away. */
 function middleFat(by, { waist, crotch }) {
-  const round = by > 0, belly = by * (round ? .030 : .016), flank = by * (round ? .009 : .020), back = by * (round ? .008 : .006);
+  const round = by > 0, belly = by * (round ? .030 : .012), flank = by * (round ? .009 : .0135), back = by * (round ? .008 : .006);
   const low = crotch + .035, middle = round ? .135 : lerp(low, waist, .85);
   return [
     [Z, (u, v, w) => belly * (round ? dome : bell)(v, middle, middle - low, waist + .11 - middle) * dome(u, 0, .19) * before(w)],
-    [X, (u, v) => flank * bell(v, waist - .015, .15, .14) * aside(u, v)],
+    [X, (u, v) => flank * bell(v, waist - (round ? .015 : .03), round ? .15 : .20, round ? .14 : .17) * aside(u, v)],
     [Z, (u, v, w) => -back * bell(v, waist + .12, .17, .10) * (.55 + .45 * bell(u, .07, .07, .12)) * behind(w) * trunk(u, v)],
   ];
 }
 
 /** Fat round the hips, on the buttocks and the thighs. */
 function lowerFat(by, { crotch, apex }) {
-  const hip = .018 * by, seat = .013 * by, thigh = .009 * by, inner = .007 * by;
+  const hip = .018 * by, seat = .013 * by, thigh = .009 * by, inner = (by > 0 ? .013 : .007) * by;
   return [
     // Widest just below the joint, and thinning out along the outer thigh.
     [X, (u, v, w) => hip * bell(v, -.055, .27, .17) * aside(u, v) * (1 - .35 * smoothstep(w, .03, .11))],
     [Z, (u, v, w) => -seat * bell(v, apex.v - .02, .17, .16) * bell(u, .085, .16, .13) * behind(w)],
     [Z, (u, v, w) => thigh * (bell(v, -.17, .22, .13) * bell(u, .1, .1, .12)) * (before(w) - behind(w))],
-    // The gap between the thighs closes in part only.
-    [X, (u, v) => -inner * bell(v, crotch - .06, .16, .05) * bell(u, .045, .045, .05)],
+    // The gap between full thighs closes at the top only.
+    [X, (u, v) => -inner * bell(v, crotch - .05, .16, .06) * bell(u, .045, .045, .05)],
   ];
 }
 
@@ -37,18 +37,21 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
   const steps = [], out = fullness * (fullness > 0 ? male ? .036 : .041 : .023), top = apex.v + .135, crease = crotch - .008;
   const deep = apex.w - out;
   if (fullness) steps.push(
-    [Z, (u, v, w) => -out * bell(v, apex.v - .008, apex.v - .008 - crease + .055, .2) * (out > 0 ? cheek(u) : bell(u, .078, .17, .13)) * behind(w)],
+    [Z, (u, v, w) => -out * bell(v, apex.v - .008, apex.v - .008 - crease + (out > 0 ? .055 : .12), .2) * (out > 0 ? cheek(u) : bell(u, .078, .17, .13)) * behind(w)],
     [X, (u, v, w) => .24 * out * bell(v, apex.v - .015, .16, .16) * aside(u, v) * (1 - smoothstep(w, -.05, .09))],
   );
+  // A flat seat runs into the thigh without an edge.
+  if (fullness < 0) steps.push([Z, (u, v, w) => -.016 * fullness * bell(v, crease + .025, .045, .07) * bell(u, .035, .05, .06) * behind(w)]);
   if (width) steps.push(
     [X, (u, v, w) => .0135 * width * bell(v, width > 0 ? -.03 : -.015, .17, .15) * aside(u, v) * (1 - .3 * smoothstep(w, .03, .11))],
   );
   if (lift) {
-    const sunk = max(0, -lift), up = max(0, lift), side = u => bell(u, .076, .19, .15);
+    // A lean seat has little to sink, and no edge below.
+    const sunk = max(0, -lift) * (1 - .6 * max(0, -fullness)), up = max(0, lift), side = u => bell(u, .076, .19, .15);
     steps.push(
-      // Sinking empties the upper half over its whole height, and the lower half fills a wide soft curve.
-      [Z, (u, v, w) => ((sunk * .018 - up * .009) * bell(v, apex.v + .055, .095, .13) + (up * .006 - sunk * .004) * bell(v, apex.v - .055, .12, .1)) * side(u) * behind(w)],
-      [Y, (u, v, w) => (up * .013 - sunk * .020) * smoothstep(-w, .02, .085) * bell(v, apex.v - .06, .16, top - apex.v + .06) * side(u)],
+      // A lift fills the slope from the lower back. Sinking empties the upper half over its whole height, and the lower half fills a wide soft curve.
+      [Z, (u, v, w) => (sunk * .018 * bell(v, apex.v + .055, .095, .13) - up * .007 * bell(v, apex.v + .10, .10, .12) - sunk * .004 * bell(v, apex.v - .055, .12, .1)) * side(u) * behind(w)],
+      [Y, (u, v, w) => (up * .010 - sunk * .020) * smoothstep(-w, .02, .085) * bell(v, apex.v - .06, .16, top - apex.v + .06) * side(u)],
     );
   }
   if (fold) {
@@ -74,7 +77,7 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
  * of the upper arms. With `clothed` it is the outline that cloth is cut on, which
  * spans the crease under the apron and holds the skin of the arm in a wider sleeve.
  */
-function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }, clothed) {
+function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }, { bend, weight }, clothed) {
   const steps = [];
   if (apron) {
     const over = drape(apron, crotch), skin = u => front - 2.4 * max(0, u - .06) ** 2;
@@ -89,12 +92,15 @@ function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotc
   }
   if (neck) {
     // A slack line from behind the point of the chin to the hollow above the breastbone.
-    const { v: angle, w: skin, middle, base } = throat, high = v => bell(v, angle - .004, angle - base + .06, .032);
+    const { v: angle, w: skin, middle, base } = throat;
+    // A neck that bends forward with age has less room between chin and collar, and a thin one less to hang:
+    // less slack, which ends higher.
+    const room = (1 - smoothstep(bend, 2, 9)) * (1 - .6 * max(0, -weight)), much = neck * lerp(.45, 1, room), high = v => bell(v, angle - .004, angle - base + lerp(.024, .06, room), .032);
     const front = (w, held) => smoothstep(w, middle + .01, skin) * (1 - smoothstep(held.head, .6, .97));
     steps.push(
-      [[0, -.6, .8], (u, v, w, held) => .024 * neck * high(v) * bell(u, 0, .066) * front(w, held)],
+      [[0, -.6, .8], (u, v, w, held) => .024 * much * high(v) * bell(u, 0, .066) * front(w, held)],
       // Two faint bands of the flat muscle under the skin.
-      [Z, (u, v, w, held) => .003 * neck * high(v) * bell(u, .017, .013) * front(w, held)],
+      [Z, (u, v, w, held) => .003 * much * high(v) * bell(u, .017, .013) * front(w, held)],
     );
   }
   if (arms) {
@@ -114,7 +120,7 @@ const cheek = u => bell(u, .076, .19, .15) * lerp(1, .74, bell(u, 0, .035));
 const fatOf = ({ weight = 0, body_fat_soft: soft = 0, muscle = 0 }) => clamp(1 + (weight > 0 ? .45 : .4) * weight + .35 * soft - .15 * muscle, .4, 1.8);
 
 /**
- * Add the target `name` with everything that `fat`, `seat` and `age` ask for.
+ * Add the target `name` with everything that `fat`, `seat` and `age` ask for; `bend` is how far age turns the neck forward, in degrees.
  * A `dressed` figure also gets the outline for its clothes. What `distribution` puts on in one place it takes off in another.
  */
 export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { fat, seat, age, dressed }, own) {
@@ -143,14 +149,15 @@ export function* shapeBodyFat({ root, bones, meshes }, meta, identity, name, { f
   const loose = clamp(age.seat, 0, 1);
   steps.push(...seatShape({ ...seat, fullness: clamp(seat.fullness - .3 * loose, -1, 1), lift: clamp(seat.lift - .9 * loose, -1.3, 1), fold: clamp(seat.fold + .3 * loose, -1, 1) }, marks));
   yield;
-  const slack = { ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, move = chain([...steps, ...looseSkin(slack, marks)], marks);
+  const neck = { bend: age.bend, weight: identity.weight ?? 0 };
+  const slack = { ...fat, loose_arms: clamp(fat.loose_arms + age.arms, 0, 1) }, move = chain([...steps, ...looseSkin(slack, marks, neck)], marks);
   const shaped = yield* addShape(meshes, meta, identity, name, mesh => {
     const held = holds(mesh);
     return (i, x, y, z, out) => move(x, y, z, out, held(i));
   }, own);
   if (dressed && (slack.belly_fold || slack.loose_arms)) {
     if (slack.belly_fold) keepDrape(root, slack.belly_fold, marks);
-    const drawn = chain([...steps, ...looseSkin(slack, marks, true)], marks), skin = [0, 0, 0], cloth = [0, 0, 0];
+    const drawn = chain([...steps, ...looseSkin(slack, marks, neck, true)], marks), skin = [0, 0, 0], cloth = [0, 0, 0];
     for (const mesh of skinMeshes(meshes).all) {
       const from = pointsNow(mesh, identity), way = new Float32Array(from.length), held = holds(mesh);
       for (let i = 0; i < from.length; i += 3) {

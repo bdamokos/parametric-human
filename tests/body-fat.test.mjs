@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Matrix4 } from 'three';
-import { assembleHuman, contract, fittedPositions } from 'parametric-human';
+import { Matrix4, Vector3 } from 'three';
+import { assembleHuman, contract, createHelperDriver, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { evaluateLocomotionPose, planFootsteps, solveWholeBodyReach } from 'parametric-human/solvers';
 import { measureHuman } from '../src/population/measure.mjs';
 import { crossings, firstCrossing } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
@@ -180,12 +181,51 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(last > .97);
     figure.setPose({});
     assert.deepEqual(read(), [0, 0]);
-    // No more than twelve millimetres, and none on the other thigh.
-    const mesh = skinOf(figure), { position } = mesh.geometry.morphAttributes, left = position[mesh.morphTargetDictionary.seat_l].array, points = fittedPositions(mesh);
+    // The free seat moves by millimetres. Only the underside, which the seat presses, goes further. Nothing moves on the other thigh.
+    const mesh = skinOf(figure), { position } = mesh.geometry.morphAttributes, left = position[mesh.morphTargetDictionary.seat_l].array, points = fittedPositions(mesh), [, hip, middle] = joint(figure, 'thigh_l');
     for (let i = 0; i < left.length; i += 3) {
-      assert.ok(hypot(left[i], left[i + 1], left[i + 2]) < .016);
-      if (points[i] < -.03) assert.equal(hypot(left[i], left[i + 1], left[i + 2]), 0);
+      const far = hypot(left[i], left[i + 1], left[i + 2]);
+      assert.ok(far < (points[i + 1] < hip + .02 && points[i + 2] < middle + .12 ? .06 : .016), 'moves ' + far + ' at ' + points.slice(i, i + 3));
+      if (points[i] < -.03) assert.equal(far, 0);
     }
+  });
+
+  test(file + ' rests buttocks and thighs on one level plane', () => {
+    const level = { base: 'stand', seat: true, surfaceY: 0, joints: Object.fromEntries(['l', 'r'].flatMap(s => [['hip_' + s, { raise: 90 }], ['knee_' + s, { flex: 90 }]])) };
+    // The lowest skin in strips of 4 cm, from under the seat bones forward along the thigh.
+    const strips = glutes => {
+      const figure = make({ glutes }), mesh = skinOf(figure), at = new Vector3(), low = Array(5).fill(Infinity);
+      figure.setPose(level);
+      figure.root.updateMatrixWorld(true);
+      const hip = figure.bones.thigh_l.getWorldPosition(new Vector3());
+      for (const i of new Set(indexOf(mesh))) {
+        mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld);
+        const strip = Math.floor((at.z - hip.z + .06) / .04);
+        if (low[strip] !== undefined && abs(at.x) < .2) low[strip] = Math.min(low[strip], at.y);
+      }
+      return low;
+    };
+    for (const glutes of [{ fullness: 1, fold: 1, lift: -.5 }, { fullness: -.8, lift: -.7 }]) {
+      const low = strips(glutes);
+      assert.ok(max(...low.map(abs)) < .016, 'the underside lies ' + low.map(y => Math.round(1000 * y)) + ' mm above the seat');
+    }
+  });
+
+  test(file + ' brings the buttocks along when a solver moves the bones', () => {
+    const figure = make({ glutes: { fullness: 1 } }), { skeleton } = figure, drive = createHelperDriver(figure), mesh = skinOf(figure);
+    const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 2.5 } }), pressed = () => mesh.morphTargetInfluences[mesh.morphTargetDictionary.seat_l];
+    let most = 0;
+    for (let t = 0; t < plan.duration; t += .05) {
+      evaluateLocomotionPose(skeleton, plan, t);
+      drive();
+      most = max(most, pressed());
+    }
+    assert.ok(most > 0 && most < .2, 'a stride gives ' + most);
+    figure.setPose({});
+    const hip = joint(figure, 'thigh_l');
+    solveWholeBodyReach(skeleton, { right: { position: new Vector3(-.1, .3, hip[2] + .45) } });
+    drive();
+    assert.ok(pressed() > most, 'a reach to the floor gives ' + pressed());
   });
 
   test(file + ' keeps nothing of the outline its clothes are cut on', () => {
