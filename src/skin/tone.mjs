@@ -86,6 +86,21 @@ const VEIN = [.52, .2, .06];
 /** What a full vein absorbs per channel on skin with this much melanin. */
 export const veinTint = melanin => VEIN.map(x => x * exp(-.45 * melanin));
 
+/**
+ * The melanin, blood and vein that together absorb `want` per channel on somebody's skin.
+ * Melanin lies above a bruise and hides part of it: least on fair skin, and
+ * of the yellow stage most of all.
+ */
+export function asPigments(want, { melanin, filter }) {
+  const tint = veinTint(melanin), m = filter, b = BLOOD, det = (x, y, z) => x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]);
+  const seen = [.06, .1, .26].map((k, i) => want[i] * exp(-k * melanin)), whole = det(m, b, tint);
+  let vein = det(m, b, seen) / whole;
+  vein = max(0, min(2, vein));
+  // Two pigments carry what a vein cannot.
+  const rest = seen.map((x, i) => x - vein * tint[i]), mm = m[0] ** 2 + m[1] ** 2 + m[2] ** 2, bb = b[0] ** 2 + b[1] ** 2 + b[2] ** 2, mb = m[0] * b[0] + m[1] * b[1] + m[2] * b[2], ym = m[0] * rest[0] + m[1] * rest[1] + m[2] * rest[2], yb = b[0] * rest[0] + b[1] * rest[1] + b[2] * rest[2], d = mm * bb - mb * mb;
+  return { melanin: (ym * bb - yb * mb) / d, blood: (yb * mm - ym * mb) / d, vein };
+}
+
 // Mucosa has a colour of its own, with only a little of the skin's pigment. The
 // texture tints the skin by TINT where the mouth is lined.
 const MUCOSA = [.44, .13, .125], TINT = [.98, .43, .42];

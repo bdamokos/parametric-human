@@ -7,7 +7,8 @@ Nothing here touches the skin or its shader. The liquid has meshes of its own, a
 ## A drink that runs down the chin
 
 ```js
-import { createFluidMesh, figureOpenings, figureSurface, planeSurface, planFluid, playFluidEvents } from 'parametric-human/solvers';
+import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
+import { planeSurface, planFluid, playFluidEvents } from 'parametric-human/solvers';
 
 const { mouth_l } = figureOpenings(human);
 const skin = figureSurface(human, { near: { at: mouth_l.at, reach: .25 } });
@@ -79,7 +80,7 @@ Blood is fresh and glossy at first. It sets within about ten minutes, dries from
 
 ### Bruises, grazes and cuts over days
 
-These are [marks of the skin](skin.md#marks) with an age in `days`:
+These are [marks of the skin](skin.md#marks-and-conditions) with an age in `days`:
 
 ```js
 const healing = { skin: { marks: [

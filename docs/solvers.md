@@ -8,7 +8,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
-| `planFluid`, `createFluidMesh`, `playFluidEvents`, `figureSurface`, `figureOpenings`, `sampleFluid`, `sampleFilm`, `sampleStrand` | [Jets, drops, runs and puddles](fluids.md) of water, saliva, tears and other liquids on the body and around it |
+| `planFluid`, `playFluidEvents`, `planeSurface`, `meshSurface`, `sampleFluid`, `sampleFilm`, `sampleStrand` | [Jets, drops, runs and puddles](fluids.md) of water, saliva, tears and other liquids on the body and around it |
 | `planBleeding`, `bloodStage`, `bruisePigments`, `woundStage` | [Bleeding, clotting and healing](fluids.md#bleeding) |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |

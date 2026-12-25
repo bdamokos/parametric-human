@@ -3,11 +3,12 @@
 // millimetres: `x` to the right and `y` up as an onlooker sees it. It adds to
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
+import { bruiseAbsorption, woundStage } from '../shared/healing.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { bell, random, smooth } from './chart.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
-import { asPigments, bruiseAbsorption, woundStage } from './healing.mjs';
+import { asPigments } from './tone.mjs';
 import { vitiligo } from './vitiligo.mjs';
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
@@ -205,7 +206,7 @@ const KINDS = {
       put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + (.8 * fold - .24 * crease) * calm * smooth(1.15, .85, r) + .14 * bell(r, 1.24, .14), blood: .16 * edge + .08 * crease, melanin: (.14 + .05 * skin.melanin) * edge + (.03 + .05 * skin.melanin) * crease - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
-  // Blood under the skin, and what it turns into (healing.mjs).
+  // Blood under the skin, and what it turns into (shared/healing.mjs).
   bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, skin, days }) => {
     // The thin rim clears sooner than the deep middle, so it is already yellow when that is still purple.
     const much = 2.5 * strength, middle = asPigments(bruiseAbsorption(days, { deep: .75 }), skin), rim = asPigments(bruiseAbsorption(days, { deep: .4, pace: 2.1 }), skin), grown = 1.08 - .2 * exp(-days / 1.5), swollen = .7 * smooth(4, 0, days);

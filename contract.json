@@ -882,7 +882,6 @@
       "planLevel"
     ],
     "./solvers": [
-      "figureOpenings",
       "FLUIDS",
       "describeImpact",
       "describeJet",
@@ -896,9 +895,6 @@
       "viscosityAt",
       "meshSurface",
       "planeSurface",
-      "createFluidMesh",
-      "figureOpenings",
-      "figureSurface",
       "BLEEDS",
       "arterialPressure",
       "bloodLook",
@@ -1325,7 +1321,7 @@
       "meshSurface",
       "planeSurface"
     ],
-    "./solvers/fluid-mesh": [
+    "./physiology/fluid-mesh": [
       "createFluidMesh",
       "figureOpenings",
       "figureSurface"

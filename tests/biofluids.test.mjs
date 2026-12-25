@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { describeImpact, describeJet, planFluid, playFluidEvents, readFluid, sampleFilm, sampleFluid, sampleStrand, viscosityAt } from '../src/solvers/biofluids.mjs';
 import { meshSurface, planeSurface } from '../src/solvers/fluid-surface.mjs';
-import { createFluidMesh } from '../src/solvers/fluid-mesh.mjs';
+import { createFluidMesh } from '../src/physiology/fluid-mesh.mjs';
 
 const wall = () => planeSurface({ at: [0, 0, 0], normal: [0, 0, 1], name: 'wall' });
 

@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createFluidMesh, figureOpenings, figureSurface } from '../src/physiology/fluid-mesh.mjs';
 import { arterialPressure, bloodLook, bloodOf, bloodStage, bruiseAbsorption, bruisePigments, planBleeding, woundFlow } from '../src/solvers/bleeding.mjs';
 import { viscosityAt } from '../src/solvers/biofluids.mjs';
 import { planeSurface } from '../src/solvers/fluid-surface.mjs';
-import { asPigments, woundStage } from '../src/skin/healing.mjs';
-import { labOf, pigments, shift, veinTint } from '../src/skin/tone.mjs';
+import { woundStage } from '../src/shared/healing.mjs';
+import { asPigments, labOf, pigments, shift, veinTint } from '../src/skin/tone.mjs';
 import { skinTraits } from '../src/skin.mjs';
 
 test('blood is as thick as measured, more so when slow, cold or rich in cells', () => {
@@ -91,4 +95,33 @@ test('a graze oozes, crusts over, and the crust falls off new skin', () => {
   assert.equal(skinTraits({ marks: [{ id: 'bruise' }] }).marks[0].days, 3);
   assert.equal(skinTraits({ marks: [{ id: 'cut', days: 4 }] }).marks[0].days, 4);
   assert.throws(() => skinTraits({ marks: [{ id: 'keloid', days: 4 }] }), /field of a keloid days/);
+});
+
+const folder = process.env.HUMAN_BASES;
+for (const family of ['female', 'male']) test(`a nosebleed on the ${family} base crosses the lips, reaches the chin and moves with the head`, { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { level: 'live' });
+  human.setPose({ surfaceY: 0 });
+  human.root.updateMatrixWorld(true);
+  const open = figureOpenings(human);
+  for (const name of ['mouth', 'nostril', 'eye']) assert.ok(open[name + '_l'].at[0] > .005 && open[name + '_r'].at[0] < -.005, name);
+  assert.ok(open.eye_l.at[1] > open.nostril_l.at[1] && open.nostril_l.at[1] > open.mouth.at[1] + .012);
+  const { at } = open.nostril_l, skin = figureSurface(human, { near: { at, reach: .16 } }), plan = planBleeding({ kind: 'nosebleed', at, surfaces: [skin], duration: 60 }), [run] = plan.runs;
+  assert.ok(at[1] - Math.min(...run.points.map(p => p[1])) > .045, 'ends above the chin');
+  // Nowhere more than the gap between the lips away from the skin.
+  for (const p of run.points) assert.ok(skin.closest(p, .006), String(p));
+  const blood = createFluidMesh(plan), film = blood.object.getObjectByName('Fluid_film'), place = () => film.geometry.attributes.position.array.slice();
+  blood.update(50);
+  const before = place();
+  human.setPose({ surfaceY: 0, joints: { head: { yaw: 30 } } });
+  human.root.updateMatrixWorld(true);
+  blood.update(50, { skin: skin.read() });
+  const after = place(), turned = figureSurface(human, { near: { at, reach: .2 } });
+  let moved = 0;
+  for (let i = 0; i < after.length; i += 300) {
+    moved = Math.max(moved, Math.hypot(...[0, 1, 2].map(k => after[i + k] - before[i + k])));
+    assert.ok(turned.closest([...after.slice(i, i + 3)], .003), 'off the skin');
+  }
+  assert.ok(moved > .01);
+  blood.dispose();
+  human.dispose();
 });

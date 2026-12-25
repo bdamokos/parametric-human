@@ -1,10 +1,10 @@
 // Bleeding for first-aid training, medicine and film: how blood flows, what each
 // kind of vessel does, and how a film of blood clots, dries and darkens. Motion
-// comes from biofluids.mjs, the age of bruises and scabs from skin/healing.mjs.
+// comes from biofluids.mjs, the age of bruises and scabs from shared/healing.mjs.
 import { expectOptions } from '../shared/options.mjs';
 import { planFluid, readFluid } from './biofluids.mjs';
 
-export { bruiseAbsorption, bruisePigments, woundStage } from '../skin/healing.mjs';
+export { bruiseAbsorption, bruisePigments, woundStage } from '../shared/healing.mjs';
 
 const { exp, floor, max, min, PI, sqrt } = Math;
 const unit = x => max(0, min(1, x));

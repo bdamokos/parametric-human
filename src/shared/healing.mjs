@@ -1,8 +1,5 @@
 // The slow chemistry of blood in and on the skin: how a bruise changes colour
-// over days, and how a graze or a cut crusts over and heals. The skin has
-// three pigments to paint with, so every colour is taken apart into those.
-import { BLOOD, veinTint } from './tone.mjs';
-
+// over days, and how a graze or a cut crusts over and heals.
 const { exp, max, min } = Math;
 const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
@@ -33,7 +30,7 @@ export function bruisePigments(days, pace = 1) {
   };
 }
 
-// Absorption per channel at 610, 550 and 465 nm, as in tone.mjs. Blood deep in the skin
+// Absorption per channel at 610, 550 and 465 nm, as in skin/tone.mjs. Blood deep in the skin
 // loses red and gives back blue. Biliverdin takes red and violet, bilirubin blue alone.
 const FRESH = [.1, 1, .72], DEEP = [.74, .92, .5], GREEN = [.95, .3, .85], YELLOW = [.06, .34, 1.55], BROWN = [.3, .6, .95];
 
@@ -41,21 +38,6 @@ const FRESH = [.1, 1, .72], DEEP = [.74, .92, .5], GREEN = [.95, .3, .85], YELLO
 export function bruiseAbsorption(days, { amount = 1, deep = .6, pace = 1 } = {}) {
   const { haemoglobin, oxygen, biliverdin, bilirubin, iron } = bruisePigments(days, pace), red = haemoglobin * oxygen, blue = haemoglobin * (1 - oxygen);
   return FRESH.map((x, k) => amount * (red * (x + deep * .35 * DEEP[k]) + blue * (deep * DEEP[k] + (1 - deep) * (.5 * x + .5 * DEEP[k])) + biliverdin * GREEN[k] + bilirubin * YELLOW[k] + iron * BROWN[k]));
-}
-
-/**
- * The melanin, blood and vein that together absorb `want` per channel on somebody's skin.
- * Melanin lies above a bruise and hides part of it: least on fair skin, and
- * of the yellow stage most of all.
- */
-export function asPigments(want, { melanin, filter }) {
-  const tint = veinTint(melanin), m = filter, b = BLOOD, det = (x, y, z) => x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]);
-  const seen = [.06, .1, .26].map((k, i) => want[i] * exp(-k * melanin)), whole = det(m, b, tint);
-  let vein = det(m, b, seen) / whole;
-  vein = max(0, min(2, vein));
-  // Two pigments carry what a vein cannot.
-  const rest = seen.map((x, i) => x - vein * tint[i]), mm = m[0] ** 2 + m[1] ** 2 + m[2] ** 2, bb = b[0] ** 2 + b[1] ** 2 + b[2] ** 2, mb = m[0] * b[0] + m[1] * b[1] + m[2] * b[2], ym = m[0] * rest[0] + m[1] * rest[1] + m[2] * rest[2], yb = b[0] * rest[0] + b[1] * rest[1] + b[2] * rest[2], d = mm * bb - mb * mb;
-  return { melanin: (ym * bb - yb * mb) / d, blood: (yb * mm - ym * mb) / d, vein };
 }
 
 /**

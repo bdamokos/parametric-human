@@ -4,8 +4,8 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, Quaternion, Vector3 } from 'three';
 import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
-import { sampleFilm, sampleFluid } from './biofluids.mjs';
-import { meshSurface } from './fluid-surface.mjs';
+import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
+import { meshSurface } from '../solvers/fluid-surface.mjs';
 
 const { abs, ceil, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math;
 const smooth = (a, b, x) => {
