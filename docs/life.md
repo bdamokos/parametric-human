@@ -192,6 +192,7 @@ Place targets of your own with `createChannelMixer({ regions: { glow: 'brows' } 
 A layer can own a hand and say where the wrist goes. Hips and chest counter the reach, and `planArmMotion` turns the mixed targets into [smooth arms](solvers.md#arms-in-motion):
 
 ```js
+import { Vector3 } from 'three';
 import { createHelperDriver } from 'parametric-human';
 import { planArmMotion } from 'parametric-human/solvers';
 
@@ -206,6 +207,18 @@ function draw(seconds) {
   arms.solve(seconds);
   driveHelpers();
 }
+```
+
+A hand to the ear, the cheek, the hair or the glasses belongs on the head. The head moves as the figure breathes, shifts its weight and leans into the reach, so a point in the room that was beside the ear can end up inside the neck, and the arm jumps. Give such a target `frame: 'head'`, with the place and the directions in the space of that joint:
+
+```js
+human.setPose({});
+human.root.updateMatrixWorld(true);
+const { head, eye_l } = human.bones, eye = eye_l.getWorldPosition(new Vector3());
+const inHead = head.matrixWorld.clone().invert(), turn = (x, y, z) => new Vector3(x, y, z).transformDirection(inHead).toArray();
+const ear = { frame: 'head', position: head.worldToLocal(new Vector3(.13, eye.y - .13, eye.z - .06)).toArray(), // the wrist
+  palmNormal: turn(-1, 0, .1), fingerDir: turn(-.15, 1, -.25) };
+layers.task.hands.hand_l = ear; // before planArmMotion
 ```
 
 ### Record, seek and replay
