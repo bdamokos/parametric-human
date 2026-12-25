@@ -10,7 +10,7 @@ import { V, at, bothSides, checkFigure, checkSeed, checkTime, chestFrame, cloudO
 export const HOLD_STYLES = Object.freeze(['cradle', 'shoulder']);
 const sides = ['left', 'right'], digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // Room between the clothes of both, and between a hand or a sleeve and the baby.
-const ROOM = .0055, TOUCH = .004;
+const ROOM = .0055, TOUCH = .004, PRESSED = .0015, SINK = .004;
 // How far a finger curls round a baby at most. A hand that holds one stays open.
 const OPEN = .62;
 
@@ -54,13 +54,13 @@ function handOf(adult, side, frame, chest, gapOf, arms) {
 // Feels its way with one hand: moves the palm along the way out of the baby
 // until it touches, then closes each finger as far as it goes. `gap` is how far
 // the palm and the fingers stay off on average, and `flat` the palm alone.
-function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest) {
+function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest, touching) {
   const target = { ...first, position: first.position.clone() }, out = target.palmNormal.clone().negate(), curl = Object.fromEntries(digits.map(digit => [digit, 0]));
   // The flat hand comes in until any of it touches.
   let found;
   for (let pass = 0; pass < 8; pass++) {
     found = reach(target, curl);
-    const room = Math.min(palm(), hand.length ? least(hand) : Infinity, sleeve([.55, .7, .85, .97])) - TOUCH;
+    const room = Math.min(palm(), hand.length ? least(hand) : Infinity, sleeve([.55, .7, .85, .97])) - touching;
     if (Math.abs(room) < 3e-4) break;
     target.position.addScaledVector(out, -Math.max(-.03, Math.min(.03, room)));
   }
@@ -71,7 +71,7 @@ function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest) 
     for (let pass = 0; pass < 6; pass++) {
       curl[digit] = (low + high) / 2;
       reach(target, curl);
-      if (least(points) < TOUCH) high = curl[digit]; else low = curl[digit];
+      if (least(points) < touching) high = curl[digit]; else low = curl[digit];
     }
     curl[digit] = low;
   }
@@ -87,7 +87,7 @@ function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest) 
 // `gapOf(p)` is the distance of a point from what the hand lies on and `other`
 // the skin of a hand to keep away from.
 // Returns { target, skin }.
-export function layHand(adult, side, ways, frame, chest, gapOf, arms, other = []) {
+export function layHand(adult, side, ways, frame, chest, gapOf, arms, other = [], room = TOUCH) {
   const own = handOf(adult, side, frame, chest, gapOf, arms), found = [];
   for (const { strain = 0, elbow, ...target } of ways) {
     const { positionError, orientationError, wristFlex, elbowFlex, elbow: bend } = own.reach(target, EASY);
@@ -98,7 +98,7 @@ export function layHand(adult, side, ways, frame, chest, gapOf, arms, other = []
   }
   let best = null;
   for (const { cost, target } of found.sort((a, b) => a.cost - b.cost).slice(0, 30)) {
-    const settled = settleHand(own, target, chest), apart = other.reduce((most, p) => settled.skin.reduce((m, q) => Math.min(m, q.distanceTo(p)), most), 1), total = cost + 220 * Math.max(0, .02 - apart) + 80 * Math.abs(settled.gap - TOUCH) + 40 * Math.max(0, settled.flat - 2.5 * TOUCH) + 90 * Math.max(0, .002 - Math.min(own.sleeve([.1, .25, .4, .55, .7]), own.sleeve([.6, .8, .97], 'upper'))) + 500 * Math.max(0, .8 * TOUCH - settled.least);
+    const settled = settleHand(own, target, chest, room), apart = other.reduce((most, p) => settled.skin.reduce((m, q) => Math.min(m, q.distanceTo(p)), most), 1), total = cost + 220 * Math.max(0, .02 - apart) + 80 * Math.abs(settled.gap - room) + 40 * Math.max(0, settled.flat - 2.5 * room) + 90 * Math.max(0, .002 - Math.min(own.sleeve([.1, .25, .4, .55, .7]), own.sleeve([.6, .8, .97], 'upper'))) + 500 * Math.max(0, .8 * room - settled.least);
     if (!best || total < best.total) best = { total, ...settled };
   }
   return best;
@@ -138,7 +138,7 @@ const cradled = (wrapped, k) => {
   const [shoulder, elbow] = limb([.10, -.93, .34], [-.5, .55, .42]);
   // The face is turned to the chest that the baby lies against, and the body
   // curls round it.
-  const head = { pitch: -3, yaw: -20 * k, tilt: 0 }, spine = { lean: 3, side: 8 * k };
+  const head = { pitch: -9, yaw: -24 * k, tilt: 0 }, spine = { lean: 2, side: 8 * k };
   return { pelvis: { lean: -8 }, spine, head, ...wrapped ? bothSides({ hip: { raise: 26, abduct: 1 }, knee: { flex: 24 }, ankle: { flex: 12 }, ...tucked })
     : bothSides({ hip: { raise: 46, abduct: 10, twist: 8 }, knee: { flex: 58 }, ankle: { flex: 14 }, shoulder, elbow, wrist: { flex: 12 }, clavicle: { protract: 7 } }) };
 };
@@ -222,7 +222,7 @@ function finishPlan(adult, baby, kit, placed, gapOf, targets, { style, side, see
   const { body, read, chest, entry, points } = kit, frame = { position: placed.position, quaternion: placed.quaternion };
   const hands = {};
   let skin;
-  for (const name of [side, side === 'left' ? 'right' : 'left']) ({ target: hands[name], skin } = layHand(adult, name, targets[name], frame, chest, gapOf, body.radii, skin));
+  for (const name of [side, side === 'left' ? 'right' : 'left']) ({ target: hands[name], skin } = layHand(adult, name, targets[name], frame, chest, gapOf, body.radii, skin, PRESSED));
   // Only what lies near the adult can ever touch, so later looks measure that.
   const near = gaps(body, read, placed.list).slice(0, 140).map(({ index }) => points[index]);
   return { style, side, seed, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) }, hands, near, cheek: placed.cheek ?? [],
@@ -249,7 +249,7 @@ function cradle(adult, baby, options) {
       const wrist = surface(gapOf, hip.clone().lerp(neck, seat), away, radius(.95) + TOUCH);
       let elbow;
       for (let over = 0, step = .1; step > .004; step /= 2) {
-        elbow = surface(gapOf, neck.clone().addScaledVector(y, (over + step) * 1.2 - .02), below, radius(.1) + TOUCH);
+        elbow = surface(gapOf, neck.clone().addScaledVector(y, (over + step) * 1.2 - .02), below, radius(.1) - SINK);
         if (elbow.distanceTo(wrist) < fore) over += step;
       }
       return { wrist, elbow: wrist.clone().addScaledVector(elbow.sub(wrist).normalize(), fore) };
@@ -270,18 +270,18 @@ function cradle(adult, baby, options) {
   const gapOf = touch(baby), { wrist, elbow } = armBelow(gapOf.wide, seat), forearm = wrist.clone().sub(elbow).normalize();
   // The hand of that arm bends in at the wrist to cup the bottom from below.
   const palm = .075 * chest.scale, cups = [], pole = into(chest, elbow);
-  for (const up of [-.03, .03].map(more => seat + (more - palm) / hip.distanceTo(neck))) for (const turn of [8, 24, 42]) for (const bend of [-10, 0, 12, 24, 36]) {
+  for (const up of [-.10, -.065, -.03, .03].map(more => seat + (more - palm) / hip.distanceTo(neck))) for (const turn of [16, 32, 48, 64]) for (const bend of [0, 12, 24, 36]) {
     const out = V(0, -Math.cos(turn * deg), Math.sin(turn * deg)).applyQuaternion(chest.quaternion), along = forearm.clone();
     out.addScaledVector(y, -out.dot(y)).normalize();
     along.addScaledVector(out, -along.dot(out)).normalize();
     const { fingers, back } = bent(along, out, bend);
-    cups.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .028).addScaledVector(fingers, -palm)), palmNormal: way(back.negate()), fingerDir: way(fingers), pole, elbow, strain: .004 * Math.abs(bend) + .004 * Math.abs(turn - 20) });
+    cups.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .028).addScaledVector(fingers, -palm)), palmNormal: way(back.negate()), fingerDir: way(fingers), pole, elbow, strain: .004 * Math.abs(bend) + .01 * Math.abs(turn - 48) });
   }
   const targets = { [side]: cups };
   // The other forearm crosses below the thighs, palm up, so that the baby lies
   // on both arms.
   const middle = (a, b, t) => at(baby.bones[a + '_l']).lerp(at(baby.bones[a + '_r']), .5).lerp(at(baby.bones[b + '_l']).lerp(at(baby.bones[b + '_r']), .5), t), ways = [];
-  for (const down of [.9, 1.05, 1.2]) for (const tilt of [-25, 0, 25]) for (const turn of [15, 35, 55, 75]) for (const bend of [0, 20]) {
+  for (const down of [.5, .7, .9, 1.1]) for (const tilt of [-25, 0, 25]) for (const turn of [15, 35, 55, 75]) for (const bend of [0, 20, 40]) {
     const under = V(0, -Math.cos(tilt * deg), Math.sin(tilt * deg)).applyQuaternion(chest.quaternion), across = V(k * Math.cos(turn * deg), .12, Math.sin(turn * deg)).applyQuaternion(chest.quaternion);
     under.addScaledVector(y, -under.dot(y)).normalize();
     across.addScaledVector(under, -across.dot(under)).normalize();
