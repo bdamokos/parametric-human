@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Color, ShaderLib } from 'three';
+import { Color, ShaderLib, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
@@ -11,7 +11,7 @@ import { skinDefaults, skinTraits } from '../src/skin.mjs';
 import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
-import { frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
+import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
 import { pigments } from '../src/skin/tone.mjs';
 import { paintVeins, veinLines } from '../src/skin/veins.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -91,7 +91,7 @@ if (folder) test('veins and marks on a real base', async t => {
   });
   await t.test('everything at once fits the shader and stays in range', () => {
     const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
-    const { windows, scan } = skinLayers(surface, items);
+    const { windows, scan } = skinLayers(surface, items, skin.melanin);
     assert.ok(windows.length <= 12);
     const low = Array(6).fill(Infinity), high = Array(6).fill(-Infinity);
     for (const window of windows) scan(window, 128, (_, out) => out.forEach((x, k) => {
@@ -99,7 +99,7 @@ if (folder) test('veins and marks on a real base', async t => {
       high[k] = Math.max(high[k], x);
     }));
     assert.ok(low.concat(high).every(Number.isFinite));
-    assert.ok(low[0] > -3 && low[3] > -.002 && high[3] < .006, low + ' / ' + high);
+    assert.ok(low[0] >= -skin.melanin && low[3] > -.002 && high[3] < .006, low + ' / ' + high);
   });
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
     const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
@@ -158,6 +158,67 @@ if (folder) test('marks and plasters show on the figure', async t => {
       ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .1, 1e4],
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
+  });
+  await t.test('vitiligo never draws a white mask round the eyes and mouth', () => {
+    const at = face(surface), out = new Float64Array(7), dark = { melanin: 2.8, blood: .4 };
+    // The share of a line round each eye and the mouth that has lost its colour.
+    const rings = [[.105, .345, .055, .04], [-.105, .345, .055, .04], [0, .585, .08, .05]].map(([s, y, wide, tall]) => Array.from({ length: 24 }, (_, i) => {
+      const { point, n } = frameAt(surface, at([s + wide * Math.cos(i * Math.PI / 12), y + tall * Math.sin(i * Math.PI / 12)]));
+      return [point.toArray(), n.toArray()];
+    }));
+    let reached = 0;
+    for (let seed = 1; seed <= 100; seed++) {
+      const items = paintConditions(surface, { vitiligo: 1 }, { seed, skin: dark });
+      const [left, right, mouth] = rings.map(ring => ring.filter(([p, n]) => {
+        out.fill(0);
+        for (const { paint } of items) paint(p, n, out);
+        return out[0] < -.5 * dark.melanin;
+      }).length / ring.length);
+      assert.ok(Math.min(left, right) < .5 && Math.max(left, right) < .95 && mouth < .7, `person ${seed}: ${[left, right, mouth]}`);
+      reached = Math.max(reached, Math.min(mouth, Math.max(left, right)));
+    }
+    assert.ok(reached > .25, 'the lines lie where the patches are ' + reached);
+  });
+  await t.test('a white fingertip has a pale nail', () => {
+    const figure = assembleHuman(base, { level: 'live', skinHex: '#4a2d20', skin: { vitiligo: .6, seed: 4 } }), nails = figure.lod[0].find(m => m.material.name === 'Human_nails'), { uv, position } = nails.geometry.attributes, { image } = nails.material.map;
+    const green = { true: [], false: [] };
+    for (let i = 0; i < uv.count; i++) {
+      const v = uv.getY(i);
+      if (v > .4 && v < .6) green[!!figure.skin.white({ x: position.getX(i), y: position.getY(i), z: position.getZ(i) })].push(image.data[4 * (Math.floor(v * image.height) * image.width + Math.floor(uv.getX(i) * image.width)) + 1]);
+    }
+    const mean = list => list.reduce((sum, x) => sum + x, 0) / list.length;
+    assert.ok(mean(green.true) > 1.6 * mean(green.false), mean(green.true) + ' and ' + mean(green.false));
+    figure.dispose();
+  });
+  await t.test('vaccination scars lie on the left upper arm: two are sunken in one place, one is many dots', () => {
+    const shape = id => {
+      const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, strength: 1 }] }).marks, { seed: 5, skin: { melanin: .6, blood: .25 } }), out = new Float64Array(7);
+      assert.ok(point.x > .1 && point.distanceTo(surface.joints.get('upperarm_l')) < .25 && point.distanceTo(surface.joints.get('lowerarm_l')) < .25);
+      const u = n.clone().cross(new Vector3(0, 1, 0)).normalize(), v = n.clone().cross(u), side = 81, dent = [], heights = [];
+      for (let i = 0; i < side * side; i++) {
+        const q = point.clone().addScaledVector(u, (i % side - 40) / 2000).addScaledVector(v, (Math.floor(i / side) - 40) / 2000);
+        out.fill(0);
+        paint(q.toArray(), n.toArray(), out);
+        heights.push(1000 * out[3]);
+        dent.push(heights.at(-1) < -.12);
+      }
+      // Count the dents by filling one after the other.
+      let dents = 0;
+      dent.forEach((on, i) => {
+        if (!on || !dent[i]) return;
+        dents++;
+        for (const open = [i]; open.length;) {
+          const k = open.pop();
+          if (dent[k]) open.push(k - 1, k + 1, k - side, k + side);
+          dent[k] = false;
+        }
+      });
+      return { dents, top: Math.max(...heights), low: Math.min(...heights) };
+    };
+    const [bcg, stamp, smallpox] = ['bcg_scar', 'bcg_multipuncture_scar', 'smallpox_scar'].map(shape);
+    assert.ok(bcg.dents <= 6 && bcg.low < -.12, JSON.stringify(bcg));
+    assert.ok(smallpox.dents === 1 && smallpox.low < 2 * bcg.low && smallpox.top < .4, JSON.stringify(smallpox));
+    assert.ok(stamp.dents >= 10 && stamp.dents <= 18, JSON.stringify(stamp));
   });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {

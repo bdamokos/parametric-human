@@ -23,15 +23,17 @@ export function measureLegLength(skeleton) {
   return rigFor(skeleton).legLength;
 }
 
-// Plain lengths for standing motion, in metres at the current scale.
+// Plain lengths for standing motion, in metres at the current scale. `joints`
+// holds the matrix of every joint at rest, from the middle between the feet.
 export function measureLegs(skeleton) {
-  const { left, right, legLength } = rigFor(skeleton);
+  const { left, right, legLength } = rigFor(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y;
+  const joints = Object.fromEntries(skeleton.bones.map((bone, i) => [bone.name, skeleton.boneInverses[i].clone().invert().premultiply(new Matrix4().makeScale(scale, scale, scale)).elements]));
   return { length: legLength, thigh: (left.a + right.a) / 2, shank: (left.b + right.b) / 2,
-    hips: { l: left.offset.toArray(), r: right.offset.toArray() } };
+    hips: { l: left.offset.toArray(), r: right.offset.toArray() }, joints };
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile', 'standing'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
@@ -347,14 +349,13 @@ function landingOffset(rig, plan, landing) {
   };
   const a = circle('left'), b = circle('right');
   const dz = b.z - a.z, dy = b.y - a.y, d = Math.hypot(dz, dy);
-  if (Math.abs(dz) < .15 * rig.legLength) return 0;
   const along = (d * d + a.radius2 - b.radius2) / (2 * d);
   const normal = Math.sqrt(Math.max(0, a.radius2 - along ** 2));
   const shift = a.z + (along * dz - normal * Math.sign(dz) * dy) / d;
   const limit = rig.legLength * .075;
-  sample.offset = clamp(shift, -limit, limit) * smooth(landing.roll / .7);
-  // Hips held further back than that, as in the braking step, come down to
-  // what the leading leg can reach.
+  sample.offset = Math.abs(dz) < .15 * rig.legLength ? 0 : clamp(shift, -limit, limit) * smooth(landing.roll / .7);
+  // Hips held further back than that, as in the braking step, or a foot that
+  // lands far to the side in a turn: they come down to what that leg can reach.
   center.addScaledVector(forward, sample.offset);
   const reach = side => heightAt(rig[side], feet[side], center, supportFlex(side === landing.side ? -p.gait.transfer : 1 - p.gait.transfer, p.gait));
   const short = Math.max(0, reach(landing.side === 'left' ? 'right' : 'left') - reach(landing.side));
@@ -384,8 +385,20 @@ function stoop(rig, plan, step, time) {
 }
 const tall = (rig, center) => center.y + (rig.left.height + rig.right.height) / 2 + rig.legLength * .995;
 
-// Height the two knees ask for at one moment. Also carries the hips over the feet.
+// The last foot of a stance often stands lower than the other one, or away from
+// the hips. They come down for it all through its step.
 function wantedHeight(rig, plan, frame) {
+  const height = kneeHeight(rig, plan, frame), step = plan.standing && plan.steps.at(-1), { time } = frame.p;
+  if (!step || time <= step.lift) return height;
+  const sample = contact(rig, step);
+  if (sample.sink === undefined) {
+    const last = frameAt(rig, plan, step.land), wish = kneeHeight(rig, plan, last);
+    sample.sink = Math.max(0, wish - Math.min(...sides.map(side => heightAt(rig[side], last.feet[side], last.center, 5))));
+  }
+  return height - sample.sink * smooth((time - step.lift) / (step.land - step.lift)) * (1 - smooth((time - step.land) / step.duration));
+}
+// Height the two knees ask for at one moment. Also carries the hips over the feet.
+function kneeHeight(rig, plan, frame) {
   const { p, feet, center } = frame;
   if (!p.step) return tall(rig, center);
   const { t, gait, drive } = p, walks = smooth(drive / .6);

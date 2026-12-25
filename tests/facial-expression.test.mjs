@@ -153,7 +153,9 @@ test('a smile stays on the face for a while after a laugh, but not through a fri
     assert.ok(jaw < .02, mood);
   }
   assert.ok(after('startled_shock', .4).expr_smile_duchenne < .1);
-  assert.equal(after('neutral', 2).expr_smile_duchenne, 0);
+  const glow = after('neutral', 2);
+  assert.ok(glow.expr_smile_duchenne > .15 && glow.expr_smile_duchenne < .35 && glow.expr_jaw_drop === 0, JSON.stringify(glow));
+  assert.equal(after('neutral', 5.5).expr_smile_duchenne, 0);
 });
 
 test('a single 4.5 second yawn inhales, holds, sighs and closes', () => {

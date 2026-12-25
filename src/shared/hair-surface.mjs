@@ -3,7 +3,7 @@
 // measured once, with the arms hanging, and then follows the joints. Hair
 // chains and, on the GPU, every vertex of the strand cards read the same field.
 import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, Mesh, RGBAFormat, Vector3 } from 'three';
-import { restingPositions } from '../shared/hanging-arms.mjs';
+import { restingPositions } from './hanging-arms.mjs';
 
 const { abs, min, max, floor, ceil, sqrt, hypot } = Math;
 const clamp = (x, lo, hi) => min(hi, max(lo, x));

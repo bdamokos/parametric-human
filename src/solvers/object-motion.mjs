@@ -4,8 +4,9 @@ import { Quaternion, Vector3 } from 'three';
 import { checkObjectFields } from '../shared/object-fields.mjs';
 import { partVertices } from './rigid-motion.mjs';
 import { sipPath } from './rim.mjs';
+import { handBite } from './hand-bite.mjs';
 import { mealPath } from './meal-motion.mjs';
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 import { clamp, DEG, finite, positive, triple, unit } from './vectors.mjs';
 
 export const vec = a => new Vector3().fromArray(a);
@@ -43,6 +44,7 @@ export function readObject(object, hand = 'right') {
   const weight = clamp(massKg / 2, 0, 1);
   const path = motion.type === 'turn' ? turns(motion, grips)
     : motion.type === 'sip' ? sipPath(motion, parts, weight, ease)
+    : motion.handheld ? handBite(motion, parts.find(p => p.bite), hand, ease)
     : ['cut', 'bite'].includes(motion.type) ? mealPath(motion, hand, ease)
     : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));
@@ -73,7 +75,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
     : i === count - 1 ? 2 : (i % 2 ? .15 : .95) + draw(key, i));
   const spare = (count * step - travel) / (shares.reduce((a, b) => a + b) || 1);
   const drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
-  const reset = threaded ? .56 : .55, start = .12 + .38 * effort;
+  const reset = threaded ? .56 : .55, start = varied ? .12 * effort : .12 + .38 * effort;
   const resistance = .16 * effort;
   // The seal takes the load once. As the lid frees, each following
   // stroke needs less time and less counterpressure from the other hand.
@@ -84,18 +86,19 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
     turned += angle;
     const load = i === 0 ? effort : effort * .32 * (1 - i / count);
     const length = i === 0 ? drive + resistance : varied
-      ? (.26 + Math.abs(angle) * .35 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
+      ? (.16 + Math.abs(angle) * .30 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
       : drive - (threaded ? .46 * (effort - load) : 0);
-    const backTime = varied && i ? .6 * length : reset;
-    const pause = varied && i ? .025 + .08 * draw(key, i, 2) : 0;
-    end = begin + length + (i < count - 1 ? backTime + pause : 0);
+    // Curl back into the next stroke without waiting at the start angle.
+    // Leave time for the pads to clear the skirt even on a short stroke.
+    const backTime = varied ? .39 + .06 * draw(key, i, 2) : reset;
+    end = begin + length + (i < count - 1 ? backTime : 0);
     return { begin, before, angle, length, backTime, load };
   });
   const duration = start + end + (rise ? .5 : 0) + (returnSeconds ? .14 + positive(returnSeconds, 'returnSeconds') : 0);
   if (returnSeconds && (rise || count > 1)) throw RangeError('Spring return requires a single turn');
   const spread = threaded ? .76 : .53;
   return {
-    duration, effort, step, spread, reset, varied, regrip: threaded && count > 1 && effort > 0,
+    duration, effort, step, varied,
     checkpoints: [0, start, start + drive + resistance, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
@@ -108,13 +111,15 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
       const angle = before + (wind - spring) * arc;
       const lifted = ease((t - start - end) / .5);
       const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * lifted);
-      const force = i === 0 ? load * ease((t + .08) / start) * (1 - ease(u / drive))
+      const force = i === 0 ? load * ease((t + .08) / (varied ? start + .08 : start)) * (1 - ease(u / drive))
         : load * ease(wind / .3) * ease((1 - wind) / .7);
+      // The supporting hand starts to unwind while the other is still
+      // turning. Both ends of the cycle meet at the same bearing.
+      const counter = varied ? Math.sin(2 * Math.PI * u / (length + backTime))
+        * ease(elapsed / .24) * ease((end - elapsed) / .3) : 0;
       return { offset, rotation: new Quaternion().setFromAxisAngle(up, angle), angle, lifted,
         handRotation: new Quaternion().setFromAxisAngle(up, stroke * step), open, stroke,
-        returning: varied && i > 0 ? open / spread : 0,
-        // The finger path sets its own acceleration within this interval.
-        loosened: i ? 1 : count > 1 ? clamp((back - .08) / .84, 0, 1) : 0,
+        returning: open / spread, counter,
         effort: force };
     },
   };

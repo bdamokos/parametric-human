@@ -15,6 +15,11 @@ const down = new Vector3(0, -1, 0);
 const sign = side => side === 'left' ? 1 : -1;
 // Where a hand rests between the hip and the knee.
 const lapReach = .62;
+// How far back a wrist bends under load before the heel of the hand comes up.
+const wristBack = 72 * DEG;
+// How far a flat hand tips forward on a rail, so that the heel and the ball of
+// the hand both touch.
+const flatTip = 5 * DEG;
 // How far its fingers turn to the inside, in degrees.
 const lapTurn = 11.46;
 
@@ -77,8 +82,9 @@ export function reach(chain, target, palm, release) {
 // has `settled`, from 0 to 1, goes on whatever else stays in.
 const counts = depth => MathUtils.smoothstep(depth, .0005, .0075), parts = 8;
 function wayOut(stops, depthAt, gain, settled = 0) {
+  // The first half millimetre does not count, here or as the place to stop.
   const depths = [];
-  for (const stop of stops) if (depths.push(depthAt(stop)) && depths.at(-1) <= .001) break;
+  for (const stop of stops) if (depths.push(Math.max(0, depthAt(stop) - .0005)) && !depths.at(-1)) break;
   const least = depths.map(d => (1 - settled) * d);
   for (let k = least.length - 1; k > 0; k--) least[k - 1] = Math.min(least[k - 1], least[k]);
   let held = counts(depths[0] - least[0]), way = 0;
@@ -91,24 +97,31 @@ function wayOut(stops, depthAt, gain, settled = 0) {
       held = still;
     }
   }
-  return Math.min(way, gain * Math.max(0, depths[0] - .001));
+  return Math.min(way, gain * depths[0]);
 }
 
 // Turn the elbow out about the line from shoulder to wrist until the forearm
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself as far as it is on its way.
 const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
-export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, { most = Infinity, settled = 0 } = {}) {
+// `way` takes down how much further the elbow turned and the hand rose, or says
+// so if it is known.
+export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, { most = Infinity, settled = 0, way = {} } = {}) {
+  if (way.known) {
+    chain.swing += way.turn;
+    return place(way.height);
+  }
+  way.height = way.turn = 0;
   if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
   let posed = { swing: start, height: 0, position: place(0) }, seen = null;
   const outline = armOutline(skeleton, side[0]), line = new Vector3(), out = new Vector3(), q = new Vector3();
-  // The two deepest points, of those that a turn moves and of those it does
+  // The three deepest points, of those that a turn moves and of those it does
   // not. A single one can catch on the edge of a fold and counts from 4 mm on.
-  const pair = found => Math.max(found[1], found[0] - .004);
+  const deepest = found => Math.max((found[1] + found[2]) / 2, found[0] - .004);
   const note = (found, value) => {
-    if (value > found[0]) { found[1] = found[0]; found[0] = value; } else if (value > found[1]) found[1] = value;
+    for (let k = 0; k < 3; k++) if (value > found[k]) [found[k], value] = [value, found[k]];
   };
   // The depth of a point is looked up once, and only if an answer needs it.
   function look(position) {
@@ -122,20 +135,20 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
     const turned = ({ p, hand }) => hand ? 0 : MathUtils.smoothstep(q.subVectors(p, shoulder).dot(out), .04, .09);
     return {
       turn() {
-        const found = [0, 0];
+        const found = [0, 0, 0];
         marks.forEach((mark, n) => {
           const share = turned(mark);
           if (share && deep(n)) note(found, share * (firm ? firm(mark.p, dir) : deep(n)));
         });
-        return pair(found);
+        return deepest(found);
       },
       lift() {
-        const found = [0, 0];
+        const found = [0, 0, 0];
         marks.forEach((mark, n) => {
           const share = turned(mark), low = mark.hand ? moving : MathUtils.smoothstep(q.dot(line) / length, .4, .7);
           if (low && share < 1) note(found, (1 - share) * deep(n) * low);
         });
-        return pair(found);
+        return deepest(found);
       },
     };
   }
@@ -158,7 +171,9 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   chain.swing = Math.min(bends.at(-1), start + share * swing);
   const stops = heights.filter(h => h < most);
   if (most < Infinity) stops.push(most);
-  return go(share * wayOut(stops, height => from(height).lift(), 3, settled));
+  way.height = share * wayOut(stops, height => from(height).lift(), 3, settled);
+  way.turn = chain.swing - start;
+  return go(way.height);
 }
 
 // Point each phalanx along a direction in the frame of a straight hand: across
@@ -178,66 +193,74 @@ export function relaxFingers(skeleton, side) {
 
 // How far the fingers fan out on a rail and on a lap, in radians towards the
 // little finger, so that each lies beside the next.
-const railFan = [0, -.055, -.015, .08, .14], lapFan = [0, -.03, -.008, .045, .08];
+const railFan = [0, -.058, -.018, .09, .155], lapFan = [0, -.038, -.016, .055, .098];
 
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
 // The middle segment acts as a stop on a convex thigh. Where the root of a
 // digit lands first, it stays there and the outer two joints close on.
-function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
-  const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG);
-  const lowest = -.18 - tip, limits = DIGITS.map((_, i) => [lowest, i ? 1.05 : 1.26]);
-  const top = limits.map(([, high]) => high), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
-  const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0]));
-  const fan = rail ? railFan : lapFan, dir = sign(side), gaps = DIGITS.map(() => [0, 0]), open = DIGITS.map(() => false);
-  const point = () => pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
-    const flex = (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
-    const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
-    return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
-  })));
-  let palmGap;
-  for (let k = 0; k <= 12; k++) {
-    // At the edge of a fold a pad is either clear or deep. End short of it by
-    // as much as it would drop there.
-    if (k === 12) open.forEach((still, i) => { if (still) angles[i] = Math.max(lowest, limits[i][0] - (gaps[i][0] - gaps[i][1]) / (.095 * length)); });
-    point();
-    // Closing a finger also moves the skin around its knuckle. Re-seat
-    // the palm before narrowing the final angular bounds.
+// Where the rail ends in `front`, the gap to its end face, the fingers close
+// round the edge from the middle joint on.
+function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front) {
+  const angles = (rail ? [17, 3, 1, 3, 6] : [37, 18, 8, 11, 16]).map(v => v * DEG - (rail ? tip : 0));
+  const lowest = -.18 - tip, top = DIGITS.map((_, i) => i ? 1.05 : 1.26), rests = DIGITS.map(() => Infinity), tips = DIGITS.map(() => 0);
+  const keys = DIGITS.map(d => [1, 2, 3].map(j => d + '_0' + j + '_' + side[0])), dir = sign(side), fan = rail ? railFan : lapFan;
+  // Closing a finger also moves the skin around its knuckle, so every pose seats the palm again.
+  let palmGap, curl = null;
+  const point = () => {
+    pointFingers(skeleton, side, angles.flatMap((angle, i) => [0, 1, 2].map(j => {
+      const flex = i && j && curl ? curl[i] + (j === 2 ? .5 : 0) - tip : (j ? angle : Math.min(angle, rests[i])) + (i ? [0, 16, 24][j] : [-4, 8, 18][j]) * DEG + (j === 2 ? tips[i] : 0);
+      const spread = dir * (i ? fan[i] : -[.56, .28, .08][j]);
+      return [Math.sin(spread) * Math.cos(flex), -Math.sin(flex), Math.cos(spread) * Math.cos(flex)];
+    })));
     palmGap = correct();
-    if (k === 12) break;
-    let done = true;
-    for (let i = 0; i < DIGITS.length; i++) {
-      const root = patchGap(skeleton, keys[i][0], surface);
-      let gap = patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface)), turn = gap / (.095 * length);
-      if (rests[i] === Infinity) {
-        if (root < .001 && gap > .0003) {
-          rests[i] = angles[i] + Math.min(0, root) / (.05 * length);
-          limits[i][1] = top[i];
-        } else if (root < gap) {
-          // A root close above the lap hardly sinks as its digit closes.
-          turn = root > 0 ? Math.min(turn, root / (.02 * length)) : root / (.095 * length);
-          gap = root;
-        }
-      }
-      open[i] = Number.isFinite(gap) && Math.abs(gap) >= .00004;
-      if (!Number.isFinite(gap)) continue;
-      if (Math.abs(gap) < .00004) continue;
-      const end = gap > 0 ? 0 : 1;
-      limits[i][end] = angles[i];
-      gaps[i][end] = gap;
-      const [lo, hi] = limits[i];
-      // The gap divided by finger length estimates a small correction
-      // in radians. Fall back to bisection when it would overshoot.
-      const estimate = angles[i] + turn;
-      angles[i] = lo < estimate && estimate < hi ? estimate : (lo + hi) / 2;
-      done = false;
-    }
-    if (done) break;
+  };
+  const FAR = .045, start = [...angles], gapTo = key => Math.min(FAR, patchGap(skeleton, key, surface));
+  const padGap = i => Math.min(FAR, patchGap(skeleton, keys[i][1], surface, patchGap(skeleton, keys[i][2], surface)));
+  // The further above what lies there a finger past the edge of the lap is, from 2.6 to 3.6 cm, the less it closes on it.
+  point();
+  const loose = DIGITS.map((_, i) => MathUtils.smoothstep(Math.min(gapTo(keys[i][0]), padGap(i)), .026, .036));
+  // First how far each digit bends until its root lands. A gap divided by a lever
+  // estimates the turn that closes it. The digits move the palm and so each other:
+  // no bounds here, and the result stays a smooth function of the pose.
+  for (let k = 0; k < 9; k++) {
+    if (k) point();
+    const turns = DIGITS.map((_, i) => {
+      const from = angles[i];
+      angles[i] = clamp(from + gapTo(keys[i][0]) / (.05 * length), lowest, top[i]);
+      return Math.abs(angles[i] - from);
+    });
+    if (Math.max(...turns) < 1e-4) break;
   }
+  angles.forEach((angle, i) => { rests[i] = angle; });
+  // Then the outer joints close on, between bounds. A bound that stays twice in a
+  // row counts half, so that both close in.
+  const ends = DIGITS.map((_, i) => [lowest, top[i]]), gaps = DIGITS.map(() => [0, 0]), last = [];
+  for (let k = 0, done; k < 9 && !done; k++) {
+    point();
+    done = true;
+    DIGITS.forEach((_, i) => {
+      const gap = padGap(i), end = gap > 0 ? 0 : 1;
+      if (Math.abs(gap) < .00002) return;
+      done = false;
+      if (last[i] === end) gaps[i][1 - end] /= 2;
+      last[i] = end;
+      ends[i][end] = angles[i];
+      gaps[i][end] = gap;
+      const [lo, hi] = ends[i], [over, under] = gaps[i];
+      angles[i] = clamp(over && under ? lo + (hi - lo) * over / (over - under) : angles[i] + gap / (.095 * length), lo, hi);
+    });
+  }
+  loose.forEach((share, i) => {
+    angles[i] = MathUtils.lerp(angles[i], start[i], share);
+    rests[i] = MathUtils.lerp(rests[i], start[i], share);
+  });
+  point();
   // Past the round of the thigh, where the middle joint lies, the last one curls
-  // on to it. Over an edge, where a pad is either clear or deep, it stays straight.
+  // on to it. Over an edge, such as the hem of a shirt, a pad is either clear or deep.
+  // There it goes half as far as it is clear.
   const clear = DIGITS.map(() => 0), below = DIGITS.map(() => 0);
-  const deep = keys.map(([, middle]) => patchGap(skeleton, middle, surface) < .002 ? .8 : 0);
+  const deep = keys.map(([, middle]) => .8 * (1 - MathUtils.smoothstep(patchGap(skeleton, middle, surface), .001, .004)));
   for (let k = 0; k <= 6; k++) {
     let done = true;
     DIGITS.forEach((_, i) => {
@@ -245,11 +268,25 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip) {
       const gap = patchGap(skeleton, keys[i][2], surface), next = tips[i] + gap / (.03 * length);
       if (!Number.isFinite(gap) || Math.abs(gap) < .0003 || !k && (gap < 0 || gap > .04)) { deep[i] = clear[i] = tips[i]; return; }
       if (gap > 0) clear[i] = tips[i]; else { deep[i] = tips[i]; below[i] = gap; }
-      if (k === 6) tips[i] = below[i] < -.002 ? 0 : clear[i];
+      if (k === 6) tips[i] = below[i] < -.002 ? clear[i] / 2 : clear[i];
       else tips[i] = clear[i] < next && next < deep[i] ? next : k ? (clear[i] + deep[i]) / 2 : deep[i];
       done = false;
     });
     if (done) break;
+    point();
+  }
+  if (front) {
+    const low = DIGITS.map(() => .5), high = DIGITS.map(() => 1.9);
+    curl = DIGITS.map(() => 1.5);
+    for (let k = 0; k < 9; k++) {
+      point();
+      curl = curl.map((turn, i) => {
+        const gap = i ? patchGap(skeleton, keys[i][2], front) : 0;
+        if (gap > 0) low[i] = turn; else high[i] = turn;
+        const next = turn + gap / (.055 * length);
+        return low[i] < next && next < high[i] ? next : (low[i] + high[i]) / 2;
+      });
+    }
     point();
   }
   return palmGap;
@@ -277,10 +314,12 @@ export const nearRail = (chain, rail, L) => onRail(chain, rail, L).addScaledVect
 // Rest a hand on the thigh, or on a rail at the point given. The clothes
 // under it carry the palm and the finger pads. It lies `inward` metres towards
 // the other leg and turns its fingers that way by `turn` degrees. `on` is a
-// hand at rest: this one lies on its back.
-export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, inward = 0, turn = lapTurn, on, settled = 1 }) {
+// hand at rest: this one lies on its back. `out` turns the elbow outwards, in
+// radians, before it looks for the clothes. `front` is how far ahead of the point
+// the rail ends, for a hand that holds on to it.
+export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, out = 0, on, settled = 1, lift = .05 }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
-  chain.swing = 0;
+  chain.swing = out;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
   const normal = Y.clone().projectOnPlane(tangent).normalize();
   const target = rail ? onRail(chain, rail, L) : onThigh(chain, feet[side], along, L).addScaledVector(across, -inward);
@@ -321,6 +360,20 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   // inner side, and rolls to the outside.
   if (!rail) palm.premultiply(inwards).premultiply(rotation(across, dir * .177)).premultiply(rotation(tangent, -dir * .1));
   position = reach(chain, target, palm, 0);
+  const span = at(arm.hand.b).distanceTo(at(arm.knuckle));
+  // A wrist bends back only so far. As the body goes on over the rail the heel
+  // of the hand comes up, and the knuckles take the weight where they are.
+  let tip = 0;
+  if (rail) {
+    const flat = palm.clone(), heel = target.clone(), fore = new Vector3();
+    for (let pass = 0; pass < 4; pass++) {
+      const past = fore.subVectors(position, at(arm.forearm.b)).angleTo(tangent) - wristBack;
+      tip = Math.min(.8, flatTip + (past + Math.hypot(past, .12)) / 2);
+      palm.copy(flat).premultiply(rotation(across, dir * tip));
+      target.copy(heel).addScaledVector(tangent, span * (1 - Math.cos(tip))).addScaledVector(normal, span * Math.sin(tip));
+      position = reach(chain, target, palm, 0);
+    }
+  }
   let lifted = false, over = 0;
   const correct = () => {
     let gap = patchGap(skeleton, side[0], surface);
@@ -336,21 +389,22 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
     }
     return gap;
   };
-  // The palm lands first. A thick cuff then holds the wrist off the lap, and
-  // the hand tips forward on to its knuckles there.
+  // The palm lands first. A thick cuff then holds the wrist off the lap by up to
+  // `lift` leg lengths, and the hand tips forward on to its knuckles there.
   relaxFingers(skeleton, side);
   correct();
-  const landed = target.clone(), flat = palm.clone(), span = at(arm.hand.b).distanceTo(at(arm.knuckle));
+  const landed = target.clone(), flat = palm.clone();
   // On a rail the hand moves out along with a wide coat. On the other hand it
   // stays down.
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : .05) * L, settled });
+  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : lift) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
-  const tip = rail ? 0 : target.distanceTo(landed) / span;
-  const gap = drapeFingers(skeleton, side, surface, rail, correct, L, tip);
+  if (!rail) tip = target.distanceTo(landed) / span;
+  const gap = drapeFingers(skeleton, side, surface, rail, correct, L, tip,
+    front !== undefined && (p => p.x * forward.x + p.z * forward.z - (rail.x * forward.x + rail.z * forward.z) - front));
   const supported = Math.abs(gap) < (lifted ? .02 : .001) && position.distanceTo(target) < .001;
   const contact = supported ? (rail ? 'armrest' : 'thigh') : null;
   const measured = rail ? gap + position.y - target.y : gap;
@@ -362,7 +416,8 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
 const parting = [0, 1.5, 1.5, -3, -4.5];
 export function heldFingers(skeleton, side) {
   const model = handModel(skeleton, side), joints = [];
-  model.hand.traverse(b => { if (b.isBone && b !== model.hand) joints.push(b); });
+  // The pads never turn. A turn from a pose to itself would still move them by a rounding.
+  model.hand.traverse(b => { if (b.isBone && b !== model.hand && !b.name.includes('_pad_')) joints.push(b); });
   const held = joints.map(b => b.quaternion.clone());
   // Go from the fingers as they are now back to those, for a share from 1 to 0.
   return share => {
@@ -381,8 +436,9 @@ export function heldFingers(skeleton, side) {
 
 // The way of a hand between its rest and the pose of a hanging arm, for a
 // release from 0 to 1: up, round what is in the way and down at the side. Turn
-// the palm and drape the fingers ahead of contact, by `turned`.
-export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, target, palm, away, lift }) {
+// the palm and drape the fingers ahead of contact, by `turned`. `under` is how
+// far it is under way, if that began before the release.
+export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, under = release, target, palm, away, lift, way }) {
   const blend = heldFingers(skeleton, side);
   relaxFingers(skeleton, side);
   blend(turned);
@@ -391,9 +447,10 @@ export function letGo(skeleton, side, chain, clothes, start, { release, turned =
   if (palm) hand.premultiply(palm);
   // The rest of the way the free arm clears the clothes by itself.
   chain.swing = start.swing * (1 - release);
-  const ease = smooth(release / .14);
+  // At the moment it leaves, the arm lies as it did.
+  const ease = smooth(release / .14), begun = smooth(under / .1);
   return clearArm(skeleton, chain, clothes, side, away,
-    raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, 1 - smooth((release - .85) / .15));
+    raise => reach(chain, target.clone().addScaledVector(away, ease * raise), hand, release), ease, begun * (1 - smooth((release - .85) / .15)), { way });
 }
 // Leaving the thigh, a hand goes round it to hang at the side.
 export const roundThigh = ({ normal }, { across }) => normal.clone().addScaledVector(across, .8).normalize();
@@ -427,8 +484,9 @@ export function findLap(skeleton, wanted = sides, rest = {}) {
       return Math.sqrt(Math.max(0, b * b - (from.lengthSq() - length ** 2) / a)) - b;
     };
     // A breath or a nod leaves the hand where it is. Only a trunk that takes the
-    // shoulder out of reach draws it back.
-    const place = Math.min(lapReach + .6 * Math.max(0, slope), within(upright(arm.b), .96 * length), within(at(arm.b), .99 * length));
+    // shoulder out of reach draws it back. A place that was chosen for this way
+    // of sitting counts from the shoulder as it is, with the elbow a little bent.
+    const place = Math.min(Math.max(lapReach, wished) + .6 * Math.max(0, slope), rest[side] ? Infinity : within(upright(arm.b), .96 * length), within(at(arm.b), (rest[side] && !rest[side].held ? .95 : .99) * length));
     along[side] = Math.min(place, wished + .6 * Math.max(0, slope));
     // Hands that were given a place in the lap also lie near the hips.
     share[side] = smooth((place - .16) / (rest[side] ? .16 : .26)) * (1 - smooth((Math.abs(slope) - .5) / .47));
@@ -453,7 +511,7 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
     hand.b.traverse(b => { if (b.isBone) bones.push(b); });
     const hanging = bones.map(b => b.quaternion.clone()), chain = armChain(skeleton, side, body);
     carryShoulder(chain, rail ? nearRail(chain, rail, L) : nearThigh(chain, feet[side], L, along[side]), release);
-    const start = starts[side] = how.held ? keepHand(skeleton, side, chain, how) : restHand(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), { ...how, feet, length: L, along: along[side], rail });
+    const start = starts[side] = how.held ? keepHand(skeleton, side, chain, how) : restHand(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), { ...how, feet, length: L, along: along[side], rail, ...rest[side] && { lift: .015 } });
     if (release) {
       const away = roundThigh(start, chain);
       letGo(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });
@@ -469,29 +527,45 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
   return starts;
 }
 
-// Feeling for the cloth anew in every frame makes a hand twitch with a breath.
-// This is `rest` with what each hand found there now, as plain numbers in the
-// space of the thigh below it: wrist, palm, elbow swing and finger joints.
+// What a hand found, as plain numbers: wrist, palm, elbow swing and finger
+// joints. On a lap they are in the space of the thigh below it, on a rail in
+// that of the room.
 const thighBelow = (skeleton, side, on = side) => rigFor(skeleton)[on].hip.b;
 const fingerBones = (skeleton, side) => {
   const joints = [], { hand } = rigFor(skeleton)[side];
   hand.b.traverse(b => { if (b.isBone && b !== hand.b) joints.push(b); });
   return joints;
 };
+export function writeHold(skeleton, side, { target, palm, swing }, thigh) {
+  const at = thigh ? thigh.worldToLocal(target.clone()) : target, turn = thigh ? thigh.getWorldQuaternion(new Quaternion()).invert().multiply(palm) : palm;
+  return [at, turn, swing, ...fingerBones(skeleton, side).map(b => b.quaternion)].flatMap(x => x.toArray?.() ?? x);
+}
+export function readHold(skeleton, side, chain, held, thigh) {
+  const target = new Vector3().fromArray(held), palm = new Quaternion().fromArray(held, 3);
+  if (thigh) {
+    thigh.localToWorld(target);
+    palm.premultiply(thigh.getWorldQuaternion(new Quaternion()));
+  }
+  fingerBones(skeleton, side).forEach((b, i) => b.quaternion.fromArray(held, 8 + 4 * i));
+  chain.swing = held[7];
+  return { position: reach(chain, target, palm, 0), target, palm, swing: held[7] };
+}
+
+// Feeling for the cloth anew in every frame makes a hand twitch with a breath.
+// This is `rest` with what each hand found there now.
 export function holdLap(skeleton, rest) {
   const lap = findLap(skeleton, sides, rest), starts = restHands(skeleton, lap);
   return Object.fromEntries(sides.filter(side => rest[side]).map(side => {
     const { rail, on } = rest[side], start = starts[side];
     if (rail || !start || lap.share[side] < .8) return [side, rest[side]];
-    const thigh = thighBelow(skeleton, side, on), turn = thigh.getWorldQuaternion(new Quaternion()).invert();
-    return [side, { ...rest[side], held: [thigh.worldToLocal(start.target.clone()), turn.multiply(start.palm), start.swing, ...fingerBones(skeleton, side).map(b => b.quaternion)].flatMap(x => x.toArray?.() ?? x) }];
+    return [side, { ...rest[side], held: writeHold(skeleton, side, start, thighBelow(skeleton, side, on)) }];
   }));
 }
-function keepHand(skeleton, side, chain, { on, held }) {
-  const thigh = thighBelow(skeleton, side, on), target = thigh.localToWorld(new Vector3().fromArray(held));
-  const palm = thigh.getWorldQuaternion(new Quaternion()).multiply(new Quaternion().fromArray(held, 3));
-  fingerBones(skeleton, side).forEach((b, i) => b.quaternion.fromArray(held, 8 + 4 * i));
-  chain.swing = held[7];
-  const position = reach(chain, target, palm, 0), { hip, knee } = rigFor(skeleton)[on ?? side];
-  return { position, target, palm, contact: 'thigh', normal: Y.clone().projectOnPlane(at(knee.b).sub(at(hip.b)).normalize()).normalize(), swing: chain.swing };
+// Straight up from a thigh.
+export function offThigh(skeleton, side) {
+  const { hip, knee } = rigFor(skeleton)[side];
+  return Y.clone().projectOnPlane(at(knee.b).sub(at(hip.b)).normalize()).normalize();
+}
+function keepHand(skeleton, side, chain, { on = side, held }) {
+  return { ...readHold(skeleton, side, chain, held, thighBelow(skeleton, side, on)), contact: 'thigh', normal: offThigh(skeleton, on) };
 }
