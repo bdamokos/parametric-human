@@ -12,7 +12,8 @@ import { loadHuman } from '../../src/node/index.mjs';
 const [, , base, family, out] = process.argv;
 const options = { family, level: 'live' };
 // The arms of a dressed figure hang clear of its clothes, so it leads the joints.
-const dressed = assembleHuman(await loadHuman(base), { ...options, wardrobe: ['oxford_shirt', 'chinos', 'derby'] });
+// The scene alone comes without a shirt that was sewn for the base before.
+const dressed = assembleHuman((await loadHuman(base)).scene, { ...options, wardrobe: ['oxford_shirt', 'chinos', 'derby'] });
 // Clothes hide the skin beneath them. The bare figure has all of it.
 const bare = assembleHuman(await loadHuman(base), { ...options, wardrobe: [] });
 bare.setLOD(0);
