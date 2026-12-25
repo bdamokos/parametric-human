@@ -21,7 +21,7 @@ import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
-import { drawTattoos, farTattoo, inkFilter, inkShader, inkTexture, paintTattoos, skinTattoo, stainInk } from './skin/ink.mjs';
+import { tattooing } from './skin/ink.mjs';
 
 const { asset, targets } = contract;
 
@@ -56,7 +56,7 @@ export function skinTraits(given = {}, person = '') {
     }
     if (name === 'tattoos') {
       if (!Array.isArray(value)) throw new TypeError('Expected skin.tattoos as a list');
-      traits.tattoos = value.map(skinTattoo);
+      traits.tattoos = value.map(tattooing.check);
       continue;
     }
     const top = name === 'seed' ? 2 ** 32 : ['pores', 'creases'].includes(name) ? 2 : 1;
@@ -92,7 +92,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   // The skin over the veins of the hands gets thinner with age.
   const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
   const covers = traits.marks.some(({ id }) => id === 'plaster');
-  const far = visibleFar(traits) || traits.tattoos.some(farTattoo);
+  const far = visibleFar(traits) || tattooing.far(traits.tattoos);
   if (!mapped && !far && !traits.tan_lines && !covers) return null;
   const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0, firm = isFirm(years?.lines);
   const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0;
@@ -100,12 +100,12 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
   const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone })];
-  const drawings = drawTattoos(traits.tattoos, traits.seed);
+  const drawings = traits.tattoos.length ? yield* tattooing.draw(traits.tattoos, traits.seed) : [];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);
     vertexPaint(surface, itemsOn(surface).filter(item => item.large), colour, tint, tone.filter);
-    if (drawings.length) stainInk(surface, drawings, tone, colour);
+    if (drawings.length) tattooing.stain(surface, drawings, tone, colour);
   };
   const recolour = (mesh, colour) => {
     const source = mesh.geometry, geometry = mesh.geometry = shareGeometry(source);
@@ -207,36 +207,29 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
     const { material } = mesh, body = marked || drawings.length || spots.length || drawn > .02 ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
     yield;
-    const tattooed = drawings.length ? paintTattoos(body, drawings, tone) : null, ink = tattooed && (yield* layering(body, tattooed.ink));
-    if (ink) ink.soften = tattooed.soften;
+    const tattooed = drawings.length ? yield* tattooing.on(body, drawings, tone, fine, width => layers && (width ? painted(width) : true)) : null, ink = tattooed?.ink;
     if (tattooed) items.push(...tattooed.marks);
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels]));
+    const layers = body && (yield* layering(body, [...items, ...vessels])), painted = width => layerTexture(layers, width, fine ? 1 : 1.8);
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
       const picture = { value: null }, size = fine ? 512 : 256;
       // Painted when the figure is first drawn.
       Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
+        skinOwn: { get value() { return picture.value ??= painted(size); } } });
       cleanup.push(() => picture.value?.dispose());
     }
-    const inked = { value: null }, inks = ink && { skinOver: { value: new Vector3(...inkFilter(tone)) }, skinInkParts: { value: ink.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-      skinInk: { get value() {
-        if (inked.value) return inked.value;
-        const size = fine ? 1024 : 512;
-        return inked.value = inkTexture(ink, size, layers && layerTexture(layers, size, fine ? 1 : 1.8));
-      } } };
-    if (ink) cleanup.push(() => inked.value?.dispose());
+    if (ink) cleanup.push(ink.dispose);
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
     material.onBeforeCompile = shader => {
       skinShader(shader, own, fine);
-      if (inks) inkShader(shader, inks);
+      ink?.shade(shader);
     };
-    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '') + (ink ? '-ink' + ink.windows.length : '');
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '') + (ink?.key ?? '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers, ink });
     yield;

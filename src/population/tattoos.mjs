@@ -14,7 +14,7 @@ export function tattooRates({ sex, age }) {
 }
 
 const SPOTS = { female: ['forearm', 'inner_forearm', 'shoulder_blade', 'ankle', 'upper_arm', 'thigh', 'inner_wrist'], male: ['upper_arm', 'forearm', 'calf', 'shoulder_blade', 'inner_forearm', 'chest'] };
-const SMALL = /ankle|wrist/, ART = ['sprig', 'swallow', 'compass', 'wave', 'rose'];
+const SMALL = /ankle|wrist/, ART = ['sprig', 'swallow', 'compass', 'moon', 'rose'];
 
 /** `skin.tattoos` of one sampled person, often empty. Nobody got one before 18. */
 export function tattoosOf({ sex, age }, hash) {
