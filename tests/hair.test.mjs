@@ -180,7 +180,7 @@ for (const file of folder ? await readdir(folder) : []) {
 
 // Whatever reads or replaces the strands must not have to know their second layer.
 test('the blended layer of the strands follows them and is nobody else\'s concern', () => {
-  const human = assembleHuman(syntheticHuman(), { hair: 'long', level: 'live' }), hair = human.lod.map(lod => lod.filter(m => m.material.name === 'Hair_long_cards'));
+  const human = assembleHuman(syntheticHuman(), { hair: 'afro', level: 'live' }), hair = human.lod.map(lod => lod.filter(m => m.material.name === 'Hair_afro_cards'));
   const layers = mesh => mesh.children.filter(m => m.userData.again);
   assert.ok(hair[1].length && hair[1].every(mesh => !layers(mesh).length), 'the light level has none');
   for (const mesh of hair[0]) {

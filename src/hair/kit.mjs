@@ -778,10 +778,11 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // goes on its `lengths`, since several can be in the making. `options` lists
 // what a recipe may set besides the names that every style takes. Where hair has
 // grown out under its dye, `grown` returns the colour of the first centimetres.
+// `haze` blends the loose hairs round the outline, where coils end in the air.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
-  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color,
+  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
@@ -877,7 +878,7 @@ export function defineStyle(id, build, {
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
-          if (part.uv && !low) soften(mesh, fibres, own);
+          if (haze && part.uv && !low) soften(mesh, fibres, own);
           // Vertex ranges of the fine transition hairs and the line of a
           // parting, in the space of the mesh, for tools that inspect them.
           if (part.uv) mesh.userData.film = filmed(mesh);

@@ -850,7 +850,7 @@ function waves(studio, low) {
 const curly = { cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95 };
 // A coily hairline is dense to its edge. The hair is cut close where it meets
 // the ears and the neck.
-const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1,
+const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, haze: true,
   * follicles({ figure, fit }) { return hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 }); } };
 
 const frameMaterials = new Set(eyewear.flatMap(({ id }) =>
