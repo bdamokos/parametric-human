@@ -93,7 +93,7 @@ if (folder) test('veins and marks on a real base', async t => {
     const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
     const { windows, scan } = skinLayers(surface, items, skin.melanin);
     assert.ok(windows.length <= PARTS);
-    const low = Array(6).fill(Infinity), high = Array(6).fill(-Infinity);
+    const low = Array(7).fill(Infinity), high = Array(7).fill(-Infinity);
     for (const window of windows) scan(window, 128, (_, out) => out.forEach((x, k) => {
       low[k] = Math.min(low[k], x);
       high[k] = Math.max(high[k], x);
