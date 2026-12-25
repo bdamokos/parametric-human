@@ -143,9 +143,18 @@ assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } 
 | `chips` | `0` | Polish lost at the free edge, 0 to 1 |
 | `grown` | `0` | Millimetres of bare nail grown out since the polish or gel went on, 0 to 6 |
 | `worn` | `0` | The free edge itself: uneven and nicked, from 0.5 bitten back, at 1 down to the bed |
+| `bitten` | `0` | Bitten nails: at 1 a third of the plate is gone, its edge is scalloped, the fingertip swells over it and the skin beside it is red and torn |
+| `broken` | `0` | Natural nails that broke: a corner torn off, a split or chips, with dry white layers along the edge. For polish that flakes, use `chips` |
 | `seed` | from the person | Where chips, nicks and brush lines fall |
 
 Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine. People from [`appearanceOf`](anthropometry.md#hair-skin-and-faces) come with nails of their own: mostly short and bare, some polished, chipped, built up or bitten.
+
+```js
+// One hand of somebody who bites two nails and has broken another.
+assembleHuman(base, { nails: { bitten: { thumb_l: 1, index_l: .7 }, broken: { middle_l: 1 }, length: { middle_l: 1.5 }, seed: 4 } });
+```
+
+A nail can be both bitten and broken. `bitten` works at any `length`, and a broken edge shows best from about 1.5 mm.
 
 Polish is a coat with an edge of its own. It stops short of the cuticle and the side folds, hides the ridges of the nail and shines where it lies. Chips show the bare nail.
 
@@ -187,6 +196,33 @@ For artwork drawn one to one, `nailTemplate(human)` returns the `width`, `length
 ### Hands with long nails
 
 Nails of 2 mm and more count when a hand touches something. `solveHandshape`, the grips and the phone keep them out of the palm, the other fingers, the object and the glass. A pinch meets with the pads and a fist closes as far as the nails let it. On a screen a finger lies flatter, and taps with its nail where the pad cannot get to the glass. The first fist with long nails takes a few seconds to find. Plan it while the scene loads: the figure remembers it.
+
+## Worn joints and calluses
+
+`handDetails` gives an adult the hands of a long life or of heavy work.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { handDetails } from 'parametric-human/hands/wear';
+
+assembleHuman(base, { age: 75 }, { plugins: [handDetails({ arthritis: .8, calluses: { palm: 1, pen: .6 }, seed: 2 })] });
+
+// Only the joints you name.
+assembleHuman(base, { age: 70 }, { plugins: [handDetails({ arthritis: { index_l: { dip: 1, pip: .5 }, thumb: { base: .7 } } })] });
+```
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `arthritis` | `0` | 0 to 1 for all joints, or values by digit (`index` for both hands, `index_l` for one) and joint: `pip` and `dip` of a finger, `base` and `ip` of the thumb |
+| `calluses` | `0` | 0 to 1 for all, or `{ palm, fingers, pen }`: below the four fingers, on the inside of their links, and on the middle finger where a pen lies |
+| `writes` | `'right'` | The hand that holds the pen |
+| `seed` | `0` | Which joints are worst, the shape of each node and callus |
+
+With one number for `arthritis`, the end joints, the index and middle finger and the base of the thumb wear most, and no two joints or hands are the same. An end joint grows two hard bumps beside the middle of its back (Heberden's nodes) and leans sideways by up to 15°. A middle joint swells to a spindle (Bouchard's nodes), and the base of the thumb squares the edge of the hand. The skin over a node is smooth, shiny and a little red, brown on dark skin, with shallow folds.
+
+The nodes are part of the figure's own skin at every level. They bend with their joints, the nails lean along, and rings are fitted round them. Calluses are [marks](skin.md#marks-and-conditions), which you can also place one by one. Put `handDetails` before your own plugins for hair and accessories.
+
+A plugin that shapes the skin itself adds a generator function to `figure.reshape` while it installs. Each function gets one skin mesh of the figure, on every level of detail, before anything is laid on it.
 
 ## Sources
 

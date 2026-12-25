@@ -7,11 +7,12 @@ import { attachMesh } from '../attach.mjs';
 import { createRandom, mixSeed } from '../population/math.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
-import { flatten, nailForm, plateMesh, smooth } from './nail-forms.mjs';
+import { flatten, formOn, plateMesh, smooth } from './nail-forms.mjs';
 import { wearNails } from '../shared/nail-reach.mjs';
 import { describeNails, NAILS, readNails } from './nail-look.mjs';
 import { layPictures } from './nail-pictures.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { swellTips } from './nail-sore.mjs';
 import { nailSeats } from './nails.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, sqrt, round, floor, PI } = Math;
@@ -80,7 +81,7 @@ const POLISH = .07, GEL = .16, GLOSS = [.62, .36];
 function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, { width, height, left, bottom, texel }, write) {
   const random = createRandom(seed), { base, half, edge } = bed, { root } = form, c = [0, 0, 0], spot = [0, 0, 0, 0], place = [0, 0];
   const body = edge - base, chipped = flakes(look.chips, form, flat, random), p = [random(), random(), random(), random()].map(x => 2 * PI * x);
-  const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss;
+  const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss, torn = look.bitten || look.broken;
   const natural = u => form.natural(u) - .75 - GROWN[d] + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
   for (let j = 0; j < height; j++) {
     if (j % 32 === 31) yield;
@@ -133,6 +134,18 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
           coated = share;
           // Flakes lie at all angles, so part of the light comes back from any side.
           metal = .65 * share * look.metal;
+        }
+      }
+      if (torn) {
+        // Where it broke the plate is dry and white, and its layers come apart.
+        const short = millimetre * (form.rim(u) - y), layer = .25 + look.broken * (.55 + .5 * sin(4.3 * u + p[2]) + .22 * sin(13 * u + p[3])), bare = plain * (1 - smooth(0, .22, short)), peeled = plain * look.broken * (1 - smooth(layer - .08, layer + .06, short));
+        mix(c, tone.free, .5 * bare + .32 * peeled);
+        rough = min(1, rough + .25 * max(bare, peeled));
+        h -= .035 * peeled;
+        for (const crack of form.cracks) {
+          const down = form.rim(crack.u - .5 / half) - y, aside = millimetre * half * (u - crack.u) - .12 * crack.lean * down - .05 * sin(3 * y + p[0]), line = exp(-((aside / .075) ** 2)) * (1 - smooth(.7 * crack.long, crack.long, down));
+          mix(c, tone.fold, .6 * line);
+          h -= .06 * line;
         }
       }
       mix(c, tone.fold, (painted ? .35 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
@@ -204,8 +217,7 @@ const skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Huma
 function readFigure(figure, options) {
   const { seed, each } = readNails(options, skinTraits({}, personOf(figure.recipe)).seed);
   return { seed, nails: function* () { return (yield* nailSeats(skinOf(figure))).map((seat, k) => {
-    const look = each[NAILS[k]], millimetre = 1e3 * seat.unit, own = mixSeed(seed, k), lengths = { ...look, length: look.length / millimetre, grown: look.grown / millimetre };
-    const form = nailForm(seat.bed, lengths, own);
+    const look = each[NAILS[k]], millimetre = 1e3 * seat.unit, own = mixSeed(seed, k), form = formOn(seat, look, own);
     return { ...seat, name: NAILS[k], digit: k % DIGITS.length, look, millimetre, form, flat: flatten(form, millimetre), seed: own, phase: k % DIGITS.length * 4 };
   }); } };
 }
@@ -215,14 +227,15 @@ export function* installNails(figure, options) {
   const { seed, nails: seat } = readFigure(figure, options), body = skinOf(figure);
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const nails = yield* seat(), looks = nails.map(({ look }) => look), fine = figure.atLeast('body', 'smooth');
-  const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
-  const artful = looks.some(look => look.pictures || look.chips || look.tip), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
+  const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && !look.bitten && !look.broken && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
+  const artful = looks.some(look => look.pictures || look.chips || look.tip || look.bitten || look.broken), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
   const lay = layPictures(Object.fromEntries(nails.map(({ name, flat }) => [name, flat])), texel);
   for (const nail of nails) if (nail.look.pictures) nail.art = lay(nail.name, nail.look.pictures);
   const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   yield;
-  const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
+  const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn || look.bitten || look.broken), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
+  if (looks.some(look => look.bitten) && !Object.isFrozen(figure.reshape)) figure.reshape.push(mesh => swellTips(mesh, mesh === body ? nails : []));
   const { white, tone } = figure.skin ?? {}, own = tones(skin);
   let pale;
   for (const nail of nails) {

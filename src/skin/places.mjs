@@ -16,6 +16,8 @@ const LIMBS = {
   trunk: { names: ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head'], skin: 'pelvis|spine|clavicle|scapula|neck|thigh|breast|upperarm', backs: () => [FRONT, FRONT, FRONT, FRONT, FRONT, FRONT] },
 };
 for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) LIMBS[name] = { names: ['_01', '_02', '_03'].map(x => name + x), skin: name + '_0\\d', backs: hand => [hand, hand, hand] };
+// The same chains with the palm, for places where a digit leaves the hand.
+for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) LIMBS[name + '_root'] = { ...LIMBS[name], skin: `hand|\\w+_metacarpal|${name}_01` };
 
 /**
  * The skin of a limb as a function from `[t, angle]` to a point, or null without
@@ -77,7 +79,14 @@ const LIMB = {
   arm: { shoulder: [.14, 95], upper_arm: [.5, 95], elbow: [1, -15], elbow_fold: [1, 180], forearm: [1.5, 25], inner_forearm: [1.5, 178], wrist: [1.95, 0], inner_wrist: [1.93, 180], back_of_hand: [2.55, 0], palm: [2.5, 180] },
   leg: { thigh: [.5, 0], knee: [1, 0], knee_fold: [1, 180], shin: [1.5, 0], calf: [1.4, 180], ankle: [1.97, -80], foot: [2.5, 0] },
 };
-for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) LIMB[name] = { [name === 'thumb' ? name : name + '_finger']: [.6, 0] };
+for (const name of ['thumb', 'index', 'middle', 'ring', 'pinky']) {
+  const digit = name === 'thumb' ? name : name + '_finger';
+  LIMB[name] = { [digit]: [.6, 0], [digit + '_end_joint']: [2, 0], ...(name !== 'thumb' && { [digit + '_middle_joint']: [1, 0] }),
+    [digit + '_inside']: [name === 'thumb' ? 1.55 : .72, 180], ...(name !== 'thumb' && { [digit + '_middle_inside']: [1.5, 180] }) };
+  LIMB[name + '_root'] = name === 'thumb' ? { thumb_base: [.04, 0] } : { ['below_' + digit]: [.1, 180] };
+}
+// Where a pen lies on the middle finger.
+LIMB.middle.middle_finger_pen_rest = [2.2, 62];
 
 const PLACES = {};
 for (const [name, at] of Object.entries(ONE)) PLACES[name] = surface => face(surface)(at);
