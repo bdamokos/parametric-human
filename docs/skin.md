@@ -169,13 +169,38 @@ const human = assembleHuman(base, {
 | `at`, `side`, `shift`, `turn` | As for [marks](#marks-and-conditions). `forearm` and `left` by default |
 | `size` | Longest side in millimetres, or the height of a band. The size of the drawing by default |
 | `wrap` | `true` closes the drawing round an arm or a leg with whole repeats |
-| `years` | 0 is fresh: dark, sharp, a little red and raised. Lines widen, colours fade and black turns blue-green grey. 3 by default, 80 at most |
-| `removal` | 0–1, how far a laser has cleared it. At 0.6 a patchy ghost is left, at 1 no ink |
+| `years` | 0 is fresh: dark, sharp, raised, a little shiny and red round the lines. Lines widen, colours fade and black turns a cool blue-green grey. 3 by default, 80 at most |
+| `removal` | 0–1, how far a laser has cleared it. At 0.6 outlines are broken, colour is cloudy and the heart of solid black lingers; at 1 no ink is left. The skin stays a little paler |
 | `ink` | One colour for the whole drawing: `#rrggbb` or `black`, `red`, `dark_red`, `green`, `dark_green`, `blue`, `yellow`, `brown`, `white` |
 
-Around an arm or a leg a drawing follows the way over the skin, so it keeps its width. On coarse levels tattoos from 35 mm show in the vertex colours.
+A drawing is laid out over the skin from its middle, so a circle stays a circle and keeps its size round a limb. A band closes with whole repeats. Pictures cover the ink alone: a texel is at most 0.12 mm for a piece up to 100 mm at `layered`, and 0.25 mm at `mapped`. On coarse levels tattoos from 35 mm show in the vertex colours.
 
-A drawing of your own is `{ image: { data, width, height } }` with RGBA bytes from top to bottom, or `{ size: [width, height], shapes }` in millimetres with the middle at zero. `src/skin/tattoo-art.mjs` describes the shapes, and its six drawings are examples to start from.
+A drawing of your own is `{ image: { data, width, height } }` with RGBA bytes from top to bottom, or `{ size: [width, height], shapes }` in millimetres, with the middle at zero and `y` up:
+
+```js
+const heart = {
+  size: [24, 24],
+  shapes: [
+    { fill: 'M 0 -10 C -16 2 -8 14 0 6 C 8 14 16 2 0 -10 Z', ink: 'red' },
+    { fill: 'M 0 -10 C -16 2 -8 14 0 6 C 8 14 16 2 0 -10 Z', shade: { from: [0, -10], to: [0, 4], dense: [1, .5, 0], grain: 'pepper' } },
+    { line: 'M 0 -10 C -16 2 -8 14 0 6 C 8 14 16 2 0 -10 Z', width: .8 },
+  ],
+};
+```
+
+Shapes go over one another in order. `line`, `fill` and `clip` take a list of points or a path in the notation of SVG with absolute `M`, `L`, `C`, `S` and `Z`.
+
+| Shape | Meaning |
+| --- | --- |
+| `line`, `width` | A pen line. A list of widths runs along it, so `[.1, .5, .1]` tapers at both ends |
+| `fill` | A solid area |
+| `circle`, `r`, `width` | A disc, or a ring when it has a width |
+| `ink`, `opacity` | The colour, and how much of the skin it covers |
+| `clear` | `true` leaves the skin free, like the gap a tattooist keeps beside a line |
+| `clip` | An outline that the shape stays in |
+| `shade` | From one density to another between two points: `pepper` for the fine dots of whip shading, `dots` for larger single dots, `smooth` for a grey wash |
+
+The drawings in `src/skin/tattoo-art.mjs` are examples to start from.
 
 `appearanceOf(person, { tattoos: true })` gives tattoos to as many people as a US survey of 2023 found for their age and sex.
 

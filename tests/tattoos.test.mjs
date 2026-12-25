@@ -142,7 +142,7 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
     assert.ok(dark > 100 && !light, dark + ' / ' + light);
   });
   const mesh = skinOf(plain), surface = skinSurface(mesh, mesh.skeleton), { index, points } = surface;
-  await t.test('a circle stays a circle along the skin', () => {
+  await t.test('a circle stays a circle along the skin', t => {
     for (const at of ['forearm', 'upper_arm', 'calf', 'shoulder_blade', 'chest']) {
       const place = placeInk(surface, skinTattoo({ art: 'compass', at, size: 60 }, 0), [60, 60]).at;
       // Walk along lines through the middle of the drawing, over every triangle that they cut.
@@ -167,6 +167,7 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
         }
         return way;
       });
+      t.diagnostic(`${at}: ${across[0].toFixed(1)} mm wide, longest to shortest ${(Math.max(...across) / Math.min(...across)).toFixed(3)}`);
       assert.ok(Math.max(...across) / Math.min(...across) < 1.04 && Math.abs(across[0] - 60) < 3, at + ': ' + across.map(x => x.toFixed(1)));
     }
   });
