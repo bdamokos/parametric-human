@@ -270,9 +270,10 @@ function groom(point, normal, female, random, { grow, reach, sparse }, fine, { d
   const side = Math.sign(point.x), full = density === 1 && !patchy, filled = full ? 1 : fill(spot, density, patchy);
   const { cover = 1, sweep, comb = COMB, stray = 1, lift = [.24, .32], width: [narrow, wide] = [.56, .75], shade = 1 } = hair;
   // Where a beard is thin, its hairs are finer and shorter and its edge gives way.
-  // Tufts would stand there as islands, so single hairs take over from them.
+  // Tufts would stand there as islands, so single hairs take over from them,
+  // in a patchy beard also in part where it is full.
   const growth = full ? hair.growth : hair.growth * lerp(hair.growth, 1, filled), length = full ? hair.length : hair.length * (.5 + .5 * Math.sqrt(filled));
-  const single = fine && (sparse || !full && random() < smoothstep(1 - filled * hair.growth, .05, .5)), finer = full || fine ? 1 : .6 + .4 * filled;
+  const single = fine && (sparse || !full && random() < smoothstep(1 - filled * hair.growth, .05 - .8 * patchy, .5)), finer = full || fine ? 1 : .6 + .4 * filled;
   if (random() >= growth * cover * (single ? filled ** 1.5 : filled)) return;
   const strand = {
     flow: new Vector3(side * sweep + swirl(spot) + .58 * stray * (random() - .5), -1, comb + .48 * stray * (random() - .5)),
