@@ -67,7 +67,7 @@ const figures = people.map(person => person.child
   : assembleHuman(bases[person.sex], fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe));
 ```
 
-`bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population.
+`bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population. Those of a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars).
 
 `drawChild(random, options)` returns a child as plain data: sex, age, stature, face, clothes, hair and colouring, and for every third child around 7 and 10 a lost tooth. `random` is any function that gives numbers from 0 to 1.
 
@@ -174,7 +174,7 @@ draw(0);
 strapIn(pushchair, toddler);
 ```
 
-`strapIn` puts the five-point harness over the clothes of the rider as they sit, and the straps follow them from then on. Without a rider it lies on the seat again. The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
+`strapIn` puts the five-point harness over the clothes of the rider as they sit, and the straps follow them from then on. The clothes give way to the seat: the back of a jacket stays in front of the backrest and its hem bunches on the seat. Without a rider it lies on the seat again. The toddler leans back, sways with the pushchair and keeps the lower legs over the front of the seat. [Pushing](pushing.md) has the options of each call. Run the helper drivers of both figures afterwards.
 
 ### Sitting
 

@@ -448,7 +448,8 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
   const asked = new Set();
   root.traverseVisible(mesh => {
     if (mesh.isLine || mesh.isPoints || mesh.isSprite) skipped.push({ name: mesh.name, reason: mesh.type + ' has no surface' });
-    if (!mesh.isMesh || !include(mesh)) return;
+    // A layer that draws another mesh once more has nothing of its own.
+    if (!mesh.isMesh || mesh.userData.again || !include(mesh)) return;
     const { film } = mesh.userData;
     // Layers that only a renderer draws, such as those of an eye. They are not
     // part of the scene, and several live meshes can name the same ones.
