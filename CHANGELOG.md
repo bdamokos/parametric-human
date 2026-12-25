@@ -17,6 +17,7 @@
 - Soft shadow edges in the studio lights, without a weave of dots on skin
 - Speech, gaze, gestures and ambient motion can share a figure through a channel mixer with smooth, seekable hand-over
 - Raised brows read as intended, and a smile can last through speech
+- People differ in [how they speak](docs/speech.md#manners): `speaking` sets jaw, lips, brows and tempo, and sampled people have it. Brows and blinks go along with the words
 - Conversations: speakers gesture from stroke to stroke with varied hand shapes, their head and trunk move with the stress, and listeners shift, nod, blink and look away
 - Smiles and laughs move the whole face, from the lids to the chin. A laugh has a target of its own, `expr_laugh`, and comes in bursts on the breath. See [smiles and laughs](docs/facial-expression.md#smiles-and-laughs)
 - Standing figures sway like people on a force plate, rest on one hip, breathe visibly and hang their arms loosely
@@ -62,6 +63,7 @@
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
+- Hands no longer have black points round the wrist on NVIDIA graphics cards
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
 - Veins that differ from person to person, on hands, arms and feet
 - Birthmarks, scars, bruises, plasters and skin conditions, on every skin tone. Sampled people carry them as often as surveys find them

@@ -54,7 +54,7 @@ test('a young smile folds softly beside the mouth, without the fine lines of old
   };
   const young = heights(true), old = heights(false);
   assert.ok(young.rough < .01 && old.rough > .03, 'fine lines on the cheek: ' + [young.rough, old.rough]);
-  assert.ok(young.beside < -.15 && young.beside > old.beside, 'a softer fold beside the mouth: ' + [young.beside, old.beside]);
+  assert.ok(Math.abs(young.beside) < .01 && old.beside < -.2, 'no drawn smile line on firm skin; aged skin carries the fold: ' + [young.beside, old.beside]);
 });
 
 test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {
