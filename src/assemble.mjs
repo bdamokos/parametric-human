@@ -323,7 +323,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)), three: meta.stage === 'adult' && navelEdges(base) || undefined }));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)), often: meta.stage === 'adult' && navelEdges(base) || undefined }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
       yield;
       refineHandRelief(skin.geometry);

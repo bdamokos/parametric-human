@@ -81,7 +81,7 @@ function rings(shape, f, ring, seed) {
     [A, 0, -lerp(.11, .18, under) * depth - .4], [A + lip, 0, rim - .9 + .2 * (1 - under)]];
   // One that stands out is a knob with lobes and a crescent of a crease.
   // On one side the skin runs straight into it.
-  const size = r => max(4.8, min(7.2, .7 * r)), wide = size(A), uneven = 1 + .15 * cos(f + 1.3 * seed) + .1 * cos(2 * f + 2 * seed) + .07 * cos(3 * f + seed), dome = 1 + 4.8 * p, cleft = exp((cos(f - 2.1 * seed) - 1) / .22), crease = .45 * p * wide * cleft, droop = -.16 * size(b);
+  const size = r => max(4.8, min(7.2, .7 * r)), wide = size(A), uneven = 1 + .15 * cos(f + 1.3 * seed) + .1 * cos(2 * f + 2 * seed) + .07 * cos(3 * f + seed), dome = 1 + .67 * p * size(b), cleft = exp((cos(f - 2.1 * seed) - 1) / .22), crease = .45 * p * wide * cleft, droop = -.16 * size(b);
   const joined = smoothstep(cos(f - 2.1 * seed - 2.2), .2, 1), groove = 1 - .8 * joined;
   // The last number is how much of the light its crease and the groove round it lose.
   const out = [[0, droop, dome, 0], [.42 * wide * uneven, droop, .9 * dome + .8 * knot - crease, .6 * cleft], [.8 * wide * uneven, .7 * droop, (.42 + .12 * joined) * dome + .6 * knot - .7 * crease, .5 * cleft], [1.04 * wide * uneven, .3 * droop, .9 * joined - 1.1 * groove, .45 * groove], [1.2 * wide * uneven + .4, 0, .5 * joined - 2.1 * groove, .6 * groove], [1.35 * wide + 2.4, 0, -.6 * groove, .15 * groove]];
@@ -160,7 +160,7 @@ export function navelEdges({ geometry }) {
     const u = 500 * (x + a) - 1000 * c.x, v = 500 * (y + b) - 1000 * c.y, r = hypot(u, v) || 1, rho = hypot(u, v / TALL);
     if (rho > WIDE) return false;
     const out = ((x - a) * u + (y - b) * v) / r, along = hypot(x - a, y - b, z - d) ** 2 - out * out, drawn = 1 - smoothstep(rho, 11, 22);
-    return 1000 * sqrt(max(0, along) * (1 - .42 * drawn) ** 2 + (out * (1 + .4 * (1 - smoothstep(rho, 22, 30)))) ** 2) > 1.15 + .45 * max(0, rho - 17);
+    return 1000 * sqrt(max(0, along) * (1 - .42 * drawn) ** 2 + (out * (1 + .4 * (1 - smoothstep(rho, 22, 30)))) ** 2) > 1.4 + .6 * max(0, rho - 17);
   };
 }
 
@@ -273,6 +273,15 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   const shape = navelShape(traits, { fat, slack }), ring = STEP * wider / count, hems = hem.map(local), o = [0, 0, 0], e = .02, moved = [];
   // The skin moves less towards a hem, but the opening keeps its form and stays away from it.
   const room = hems.reduce((least, [u, v]) => min(least, hypot(u, v / TALL)), Infinity), clear = max(5, min(14, room - 5.5 * ring));
+  // An edge between two vertices of a hem is part of it.
+  if (hem.length) {
+    const held = new Set(hem), ends = geometry.userData.sourceEdges ?? [], beside = new Set(near);
+    ends.forEach(([a, b], k) => {
+      if (!held.has(a) || !held.has(b)) return;
+      held.add(sourceVertexCount + k);
+      if (beside.has(sourceVertexCount + k)) hems.push(local(sourceVertexCount + k));
+    });
+  }
   if (hems.length) shape.shift = max(-clear / 1.9, min(clear / 1.9, shape.shift));
   const map = field(shape, ring, seed % 6.283);
   const place = (u, v, out) => {
@@ -326,7 +335,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     shade.changed ||= scar > 0;
     if (deep < .1 && dim < .01) continue;
     // Light that reaches the wall is passed on between the walls, and gets redder each time.
-    const sky = lerp(1, max(.1, opening(shape, a, b, h, du.toArray())), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
+    const sky = lerp(1, max(.13, opening(shape, a, b, h, du.toArray())), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
     [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky)) * (skin[k] / skin[0]) ** (.25 * (1 - sky))));
     // Nor does it mirror a sky that it hardly sees.
     if (skinMark) skinMark.setZ(i, max(skinMark.getZ(i), 1 - sky));
