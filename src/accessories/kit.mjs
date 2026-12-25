@@ -40,8 +40,9 @@ export function part(id, sockets, make, { measure = classicSurfaces, options = [
     * install({ figure, socket, options, addMesh, own }) {
       const frame = figure.socket(socket).matrixWorld.clone().invert();
       const local = bone => worldPoint(figure.bones[bone]).applyMatrix4(frame).multiplyScalar(1000);
-      const surfaces = [];
-      for (const mesh of figure.lod.flat().filter(({ material }) => measure(socket, material.name))) {
+      // Skin that a plugin adds, such as a free lobe, counts as skin.
+      const surfaces = [], nameOf = ({ material, userData }) => userData.flesh ? skin : material.name;
+      for (const mesh of figure.lod.flat().filter(mesh => measure(socket, nameOf(mesh)))) {
         yield;
         const points = fittedPositions(mesh), { geometry } = mesh;
         // A rigid mesh, such as the crown of a hairstyle, keeps its vertices
@@ -53,7 +54,7 @@ export function part(id, sockets, make, { measure = classicSurfaces, options = [
         }
         const vertices = Array.from({ length: points.length / 3 }, (_, i) =>
           new Vector3().fromArray(points, 3 * i).applyMatrix4(place).multiplyScalar(1000));
-        surfaces.push({ vertices, index: (geometry.userData.fullIndex ?? geometry.index).array, material: mesh.material.name });
+        surfaces.push({ vertices, index: (geometry.userData.fullIndex ?? geometry.index).array, material: nameOf(mesh) });
       }
       yield;
       // Merge the shapes of one finish into a single draw. `look` may add

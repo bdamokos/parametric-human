@@ -1,0 +1,43 @@
+# Ears
+
+No two people have the same ears. `face.ear_size`, `face.ear_angle` and `face.ear_lobe` in a recipe cover the usual range. The ears plugin goes further: lobes that grow into the cheek, ears that stand out, a rim and a fold of another form, and lobes stretched round a jewel. It works on adults, with any `face`, `age` and build.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { earShape } from 'parametric-human/ears';
+
+const human = assembleHuman(base, { hair: { id: 'buzz', color: '#241a16' } }, {
+  plugins: [earShape({
+    prominence: .7,
+    antihelix: .6,
+    lobe: { l: -1, r: -.8 },
+  })],
+});
+```
+
+Each number applies to both ears. Write `{ l, r }` for ears that differ.
+
+| Option | Range | What it does |
+|---|---|---|
+| `lobe` | −1 to 1 | −1: attached, the lower edge runs straight into the cheek. 1: a long, round lobe with a notch in front |
+| `prominence` | 0 to 1 | Turns the ear out from the head, until its rim stands about 30 mm away |
+| `size` | −1 to 1 | A smaller or larger ear, on top of `face.ear_size` |
+| `helix` | −1 to 1 | A thin, flat rim, or a thick one that rolls inwards over a furrow |
+| `point` | 0 to 1 | A slightly pointed ear with a knot on the rim (Darwin's tubercle) |
+| `antihelix` | 0 to 1 | A deeper fold inside the rim, with its two branches at the top |
+
+## Stretched lobes
+
+```js
+import { earShape } from 'parametric-human/ears';
+
+const stretched = earShape({ stretched: { l: 12, r: 12, plug: 'tunnel', material: 'steel' } });
+```
+
+`l` and `r` are the width of the hole, 4 to 25 mm. `plug` is `'open'` (default), `'tunnel'` for a flared ring that you can see through, or `'plug'` for a disc. `material` is `'steel'`, `'wood'` or `'silicone'`, and `color` takes `#rrggbb`. A stretched lobe takes the place of `lobe` on that side.
+
+The hole goes all the way through, for light, shadows and exported files too. Each stretched ear adds a mesh for the band of skin and one for the jewel.
+
+## Hair and accessories
+
+Hair, glasses, earrings and hearing aids fit the ear in its new shape. Earrings are made for a lobe without a hole, so don’t combine them with a stretched one on the same side.

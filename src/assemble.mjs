@@ -192,7 +192,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, reshape: [], plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, reshape: [], finer: [], plugins: new Map(), state: null, get disposed() { return disposed; } };
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -329,6 +329,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         for (const change of figure.reshape) yield* change(mesh);
       }
     };
+    // Plugins may ask for finer skin: `edges(base)` picks the edges to divide, like
+    // those of the knuckles, and `shape(mesh)` moves the points once they are there.
     const refine = function* () {
       if (refined) return;
       refined = true;
@@ -338,7 +340,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []];
+      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : [], ...figure.finer.map(({ edges }) => edges(base))];
       const also = attributes => {
         const each = asked.map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
@@ -356,6 +358,10 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();
+        for (const { shape } of figure.finer) {
+          shape(skin);
+          yield;
+        }
       } else if (nails.seats) {
         // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.
