@@ -20,7 +20,7 @@ const PRESS = 1.1, SOFT = 1.5;
 const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
 // The skin of each web reaches this much further along its toes, about half of the
 // lesser ones, and the shafts beside it fill up until this much room is left.
-const WEB = [6, 7.5, 9.5, 10.5], SLIT = 1, FILL = [4, 4, 4, 7];
+const WEB = [6, 7.5, 9.5, 10.5], SLIT = .7, FILL = [4, 4, 4, 7];
 const LEAN = 25 * PI / 180, ROLL = 10 * PI / 180, TUCK = -10 * PI / 180, BONE = 9;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
@@ -134,12 +134,12 @@ function ruleOf(skin, ankle, traits, family) {
     up += level * smooth(jy - 2, jy + .8 * half, up);
     s += toe.grow * front;
     const thick = swelling * smooth(8, 26, s);
-    side *= 1 + .05 * thick;
+    side *= 1 + .03 * thick;
     up += .1 * thick * max(0, y - 6);
     // A soft knuckle at the middle joint, where a base has straight toes.
     if (family === 'female' && k && k < 4) up += 2.5 * bell((s - .62 * reach) / 6.5) * smooth(jy - half, jy + half, up) + .6 * bell((s - .6 * reach) / 9);
-    // The third toe of the bases ends in a point.
-    if (k === 2) side = middle + (side - middle) * (1 + .1 * smooth(reach - 10, reach - 3, s0)), s -= 1.1 * smooth(reach - 5, reach, s0);
+    // The third toe of the bases ends in a point; swelling rounds it by itself.
+    if (k === 2) side = middle + (side - middle) * (1 + .1 * (1 - swelling) * smooth(reach - 10, reach - 3, s0)), s -= 1.1 * smooth(reach - 5, reach, s0);
     // A high arch pulls the toes up at their middle joint.
     up += (k ? 5 : 1.5) * high * bell((s - .58 * reach) / 9);
     if (toe.roll) {
@@ -204,7 +204,7 @@ function ruleOf(skin, ankle, traits, family) {
     // Under weight the heel, the ball and the outer edge lie on the floor out to their rim and spread a little.
     if (p[1] < 30) {
       const x = rim(p[2]), half = (x[1] - x[0]) / 2, aside = max(-1, min(1, (p[0] - x[0] - half) / half)), back = max(0, min(1, (at(.13) - p[2]) / (.13 * length)));
-      const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.1, .5, aside))) * (1 - .6 * high * span);
+      const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.1, .5, aside))) * (1 - high * span);
       const spread = 1.5 * rest * bell((p[1] - 6) / 6);
       to[1] -= 5 * (1 - .6 * back) * rest * (1 - smooth(4, 24, p[1]));
       to[0] += spread * aside ** 3;

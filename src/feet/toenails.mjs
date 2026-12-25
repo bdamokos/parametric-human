@@ -23,7 +23,7 @@ export const readToenails = (given, seed) => readNails(given, seed, KIND);
 // For each toe, from big to little: the share of its width that the nail covers,
 // the way from the tip back to the cuticle and to the end of the bed in millimetres,
 // how much of the moon shows and how uneven the free edges are.
-const WIDE = [.74, .8, .78, .78, .74], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6, 1.9, 1.8, 1.7, 1.6], MOON = [.55, .15, 0, 0, 0], AHEAD = [-.3, -.4, -.3, -.4, -.4];
+const WIDE = [.74, .8, .78, .78, .64], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6, 1.9, 1.8, 1.7, 1.6], MOON = [.55, .15, 0, 0, 0], AHEAD = [-.3, -.4, -.3, -.4, -.4];
 // Flatter and squarer than a fingernail, cut nearly straight across.
 const CUT = { arc: .2, corner: .16, short: 1.3, bow: .1, round: .16, arch: .5, lift: .15 };
 const LITTLE = { ...CUT, arc: .5, corner: .25, bow: .3, round: .36 };
