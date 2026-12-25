@@ -145,6 +145,7 @@ function* assemblingChild(base, child = {}, fit = {}) {
   } });
   const { setPose } = figure;
   figure.setPose = (entry = {}, level) => {
+    if (entry.makeup !== undefined) throw new RangeError('Makeup is for adults, not for children and teenagers');
     figure.seated = entry.seat ? 1 : 0;
     return setPose(entry, level);
   };

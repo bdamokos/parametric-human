@@ -189,29 +189,45 @@ export function plant(add, material, strands, steps, sides, frame) {
   const position = make(3), normal = make(3), color = make(3), strand = make(1);
   const restPosition = new Float32Array(3 * count), restNormal = new Float32Array(3 * count);
   const points = Array.from({ length: steps + 1 }, () => new Vector3()), tangent = new Vector3(), x = new Vector3(), y = new Vector3();
-  strands.forEach((lash, i) => {
-    const { sign, shade: [red, green, blue] = plain } = lash, first = i * stride;
-    for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k]);
-    for (let k = 0; k <= steps; k++) {
-      tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
-      x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
-      y.crossVectors(tangent, x);
-      const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7), tone = lash.tone * (.8 + .5 * t);
-      for (let j = 0; j < sides; j++) {
-        const b = 2 * PI * j / sides, id = first + k * sides + j, next = first + k * sides + (j + 1) % sides;
-        for (const [m, axis] of ['x', 'y', 'z'].entries()) {
-          const n = x[axis] * cos(b) + y[axis] * sin(b);
-          restNormal[3 * id + m] = n;
-          restPosition[3 * id + m] = points[k][axis] + r * n;
-        }
-        color.setXYZ(id, tone * red, tone * green, tone * blue);
-        strand.setX(id, r);
-        if (!k) continue;
-        if (sign > 0) index.push(id - sides, next - sides, id, next - sides, next, id);
-        else index.push(id - sides, id, next - sides, next - sides, id, next);
-      }
+  strands.forEach(({ sign }, i) => {
+    const first = i * stride;
+    for (let k = 1; k <= steps; k++) for (let j = 0; j < sides; j++) {
+      const id = first + k * sides + j, next = first + k * sides + (j + 1) % sides;
+      if (sign > 0) index.push(id - sides, next - sides, id, next - sides, next, id);
+      else index.push(id - sides, id, next - sides, next - sides, id, next);
     }
   });
+  // Shape every lash in the frame of its root. A `coat` makes them `long` and `thick`,
+  // factors that a lash and the share of its length can change, and gives them a colour.
+  function build(coat) {
+    const [r0, g0, b0] = material.color.toArray().map(c => max(c, .002));
+    strands.forEach((lash, i) => {
+      const { shade: [red, green, blue] = plain } = lash, first = i * stride, long = coat?.long(lash, i) ?? 1;
+      for (let k = 0; k <= steps; k++) {
+        lash.path(k / steps, points[k]);
+        if (coat) points[k].multiplyScalar(long);
+      }
+      for (let k = 0; k <= steps; k++) {
+        tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
+        x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
+        y.crossVectors(tangent, x);
+        const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7) * (coat?.thick(lash, i, t) ?? 1), tone = lash.tone * (.8 + .5 * t);
+        for (let j = 0; j < sides; j++) {
+          const b = 2 * PI * j / sides, id = first + k * sides + j;
+          for (const [m, axis] of ['x', 'y', 'z'].entries()) {
+            const n = x[axis] * cos(b) + y[axis] * sin(b);
+            restNormal[3 * id + m] = n;
+            restPosition[3 * id + m] = points[k][axis] + r * n;
+          }
+          color.setXYZ(id, tone * red, tone * green, tone * blue);
+          if (coat) color.setXYZ(id, ...[[red, r0], [green, g0], [blue, b0]].map(([own, base], c) => lerp(tone * own, coat.color[c] / base, coat.cover)));
+          strand.setX(id, r);
+        }
+      }
+    });
+    color.needsUpdate = strand.needsUpdate = true;
+  }
+  build();
   geometry.setIndex(index);
   for (const [name, attribute] of Object.entries({ position, normal, color, strand })) geometry.setAttribute(name, attribute);
   const mesh = add(geometry, material, 'head');
@@ -235,7 +251,7 @@ export function plant(add, material, strands, steps, sides, frame) {
     }
     position.needsUpdate = normal.needsUpdate = true;
     geometry.boundingBox = geometry.boundingSphere = null;
-  } };
+  }, coat: build };
 }
 
 // The brow card stands off the skin to avoid z-fighting. Project just the

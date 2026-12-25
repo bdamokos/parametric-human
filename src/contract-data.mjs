@@ -844,6 +844,7 @@ export default {
     "morphs",
     "tongue",
     "mouth",
+    "makeup",
     "controls",
     "blood",
     "pupilSize",
@@ -1133,6 +1134,12 @@ export default {
       "towards",
       "unpackPeople",
       "walkClip"
+    ],
+    "./makeup": [
+      "makeup",
+      "readMakeup",
+      "makeupProducts",
+      "finishes"
     ],
     "./examples/tattoo": [
       "tattoo"

@@ -840,6 +840,7 @@
     "morphs",
     "tongue",
     "mouth",
+    "makeup",
     "controls",
     "blood",
     "pupilSize",
@@ -1129,6 +1130,12 @@
       "towards",
       "unpackPeople",
       "walkClip"
+    ],
+    "./makeup": [
+      "makeup",
+      "readMakeup",
+      "makeupProducts",
+      "finishes"
     ],
     "./examples/tattoo": [
       "tattoo"

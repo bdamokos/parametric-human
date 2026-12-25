@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { ShaderLib, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { assembleChild } from 'parametric-human/children';
+import { finishes, makeup, makeupProducts, readMakeup } from 'parametric-human/makeup';
+import { loadChild, loadHuman } from 'parametric-human/node';
+import { samplePeople } from 'parametric-human/population';
+import { facePainter } from '../src/makeup/face.mjs';
+import { COVER, SIZE } from '../src/makeup/film.mjs';
+import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const folder = process.env.HUMAN_BASES;
+const without = name => !folder ? 'Set HUMAN_BASES' : !existsSync(join(folder, name + '.glb')) && 'no ' + name + '.glb';
+const everything = { ...Object.fromEntries(makeupProducts.map(name => [name, true])), chapped: .6, balm: .3, smudge: .3, wear: .2 };
+
+test('a look is checked and completed', () => {
+  assert.deepEqual(readMakeup(), { chapped: 0, balm: 0, wear: 0, smudge: 0 });
+  const { lipstick } = readMakeup({ lipstick: { color: '#AA2233', finish: 'matte' } });
+  assert.equal(lipstick.color, '#aa2233');
+  assert.ok(lipstick.coverage > 0 && lipstick.coverage <= 1);
+  assert.deepEqual(readMakeup(readMakeup(everything)), readMakeup(everything));
+  assert.equal(readMakeup({ blush: false }).blush, undefined);
+  for (const [given, error, says] of [[[], TypeError, /object/], [{ rouge: true }, RangeError, /blush/], [{ lipstick: 'red' }, TypeError, /lipstick/], [{ lipstick: { colour: '#aa2233' } }, RangeError, /color/],
+    [{ lipstick: { color: 'red' } }, TypeError, /rrggbb/], [{ lipstick: { finish: 'velvet' } }, RangeError, new RegExp(finishes.join(', '))], [{ blush: { amount: 2 } }, RangeError, /0 to 1/], [{ chapped: -1 }, RangeError, /chapped/], [{ balm: NaN }, TypeError, /balm/]]) {
+    assert.throws(() => readMakeup(given), problem => problem instanceof error && says.test(problem.message), JSON.stringify(given));
+    assert.throws(() => makeup(given), error);
+  }
+});
+
+test('nobody under 18 gets makeup', async () => {
+  const adult = syntheticHuman();
+  for (const age of [2, 13, 17, 17.99]) assert.throws(() => assembleHuman(adult, { age, level: 'crowd' }, { plugins: [makeup()] }), /18 years/);
+  // Also when a plugin after it makes the person young, or it is handed the meta of another base.
+  const later = { id: 'younger', families: null, targets: { identity: [], signed: [], expression: [] }, recipe: recipe => ({ ...recipe, age: 16 }) };
+  assert.throws(() => assembleHuman(adult, { level: 'crowd' }, { plugins: [makeup({ chapped: 1 }), later] }), /18/);
+  for (const meta of [{ stage: 'child' }, { stage: 'adult', kind: 'child' }, {}]) for (const hook of ['recipe', 'install']) assert.throws(() => makeup({ balm: 1 })[hook](hook === 'recipe' ? {} : { meta, recipe: {}, figure: {} }, { meta }), RangeError);
+  assembleHuman(adult, { age: 18, level: 'crowd' }, { plugins: [makeup()] }).dispose();
+
+  // Nothing of it leads to children, and a crowd with children in it never brings a look.
+  const source = new URL('../src/makeup/', import.meta.url);
+  for (const name of await readdir(source)) assert.doesNotMatch(await readFile(new URL(name, source), 'utf8'), /from '[^']*children/, name);
+  const people = samplePeople({ count: 40, seed: 3, children: { share: .6, ages: [3.5, 17.9] } });
+  assert.ok(people.some(({ age }) => age < 13) && people.some(({ age }) => age > 14 && age < 18));
+  assert.doesNotMatch(JSON.stringify(people), /makeup|lipstick/);
+});
+
+for (const base of ['02', '04', '07', '10', '13', '15_female', '15_male', '17_female', '17_male']) test('the base of a child of ' + base.replace('_', ' years, ') + ' turns makeup away', { skip: without('child_' + base) }, async () => {
+  const source = await loadChild(join(folder, 'child_' + base + '.glb')), meta = source.scene.userData.parametricHuman;
+  for (const look of [{}, { balm: 1 }, { chapped: 1 }, everything]) {
+    const plugin = makeup(look);
+    assert.throws(() => assembleChild(source, { level: 'crowd' }, { plugins: [plugin] }), /plugins/);
+    assert.throws(() => assembleHuman(source, { level: 'crowd' }, { plugins: [plugin] }), /adult|human base/);
+    assert.throws(() => plugin.recipe({ family: meta.family }, { meta }), /18 years/);
+    assert.throws(() => plugin.install({ figure: {}, meta, recipe: { age: 30 } }), /18 years/);
+  }
+  const child = assembleChild(source, { level: 'crowd' });
+  for (const look of [{}, { balm: 1 }, everything]) assert.throws(() => child.setPose({ makeup: look }), /adults/);
+  child.dispose();
+});
+
+test('foundation lets the skin through by its coverage, on every tone', () => {
+  const at = coverage => {
+    const film = new Float64Array(SIZE);
+    facePainter(readMakeup({ foundation: { coverage } }), { lips: null, skin: [.4, .2, .13], melanin: 1 })(.12, .42, [.04, 1.6, .1], film);
+    return film[COVER];
+  };
+  assert.ok(at(.2) > .1 && at(.2) < .3 && at(.5) > at(.2) + .15 && at(1) > .8 && at(1) < .97, [.2, .5, 1].map(at).join());
+});
+
+const read = ({ material }, base = ShaderLib[material.isMeshPhysicalMaterial ? 'physical' : 'standard']) => {
+  const shader = { vertexShader: base.vertexShader, fragmentShader: base.fragmentShader, uniforms: {} };
+  material.onBeforeCompile(shader, {});
+  return { key: material.customProgramCacheKey(), ...shader };
+};
+const samplers = ({ fragmentShader }) => [...fragmentShader.matchAll(/^\s*uniform (?:\w+ )?[iu]?sampler\w+ ([^;]+);/gm)].flatMap(([, names]) => names.split(',')).length;
+const bodies = human => human.lod.flat().filter(mesh => mesh.material.name === 'Human_skin');
+for (const variant of ['female', 'male']) test('a look on the ' + variant + ' base', { skip: without(variant + '_base') }, async () => {
+  const source = await loadHuman(join(folder, variant + '_base.glb')), make = plugins => assembleHuman(source, { level: 'live', wardrobe: ['basic_top', 'trousers'] }, { plugins });
+  const bare = make([]), human = make([makeup()]), lashes = ({ lod }) => lod[0].find(mesh => mesh.material.name === 'Human_lash_fibres'), hair = ({ lod }) => lod[0].find(mesh => mesh.material.name === 'Human_brow_fibres').material.color.toArray();
+  const names = mesh => Object.keys(mesh.geometry.attributes).sort();
+  const same = () => {
+    bodies(human).forEach((mesh, i) => {
+      const other = bodies(bare)[i], [a, b] = [read(mesh), read(other)];
+      assert.deepEqual([a.key, a.vertexShader, a.fragmentShader, Object.keys(a.uniforms)], [b.key, b.vertexShader, b.fragmentShader, Object.keys(b.uniforms)]);
+      assert.equal(mesh.material.clearcoat, other.material.clearcoat);
+      assert.deepEqual(names(mesh), names(other));
+      assert.deepEqual(mesh.geometry.attributes.color?.array, other.geometry.attributes.color?.array);
+    });
+    for (const name of ['position', 'normal', 'color', 'strand']) assert.deepEqual(lashes(human).geometry.attributes[name].array, lashes(bare).geometry.attributes[name].array, name);
+    assert.deepEqual(hair(human), hair(bare));
+    assert.equal(human.lod.flat().length, bare.lod.flat().length);
+  };
+  for (const figure of [bare, human]) figure.setPose({ surfaceY: 0 });
+  same();
+
+  human.setPose({ surfaceY: 0, makeup: { ...everything, browFill: { color: '#804020' } } });
+  const [body, far] = [bodies(human)[0], bodies(human).at(-1)], dressed = read(body), plain = read(bodies(bare)[0]);
+  // The skin is at the limit of WebGL already, 16 textures and 16 attributes.
+  assert.equal(samplers(dressed), samplers(plain));
+  bodies(human).forEach((mesh, i) => assert.deepEqual(names(mesh).filter(name => name !== 'color'), names(bodies(bare)[i]).filter(name => name !== 'color')));
+  assert.notEqual(dressed.key, plain.key);
+  const { image } = dressed.uniforms.skinFace.value;
+  assert.equal(image.depth, 9);
+  assert.equal(dressed.uniforms.skinHeights, undefined);
+
+  // Colour sits where it belongs: the lips take the red and nothing outside them does.
+  human.setPose({ surfaceY: 0, makeup: { lipstick: { color: '#c00010', coverage: 1 } } });
+  const lips = read(body).uniforms, { data, width } = lips.skinFace.value.image, [{ x: u0, y: v0, z: scale }] = lips.makeParts.value, cover = (s, y) => {
+    const { uv } = body.geometry.attributes;
+    let least = Infinity, best;
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i), v = uv.getY(i), [a, b] = chartAt(u, v), d = (a - s) ** 2 + (b - y) ** 2;
+      if (onHead(u, v) && d < least) [least, best] = [d, [u, v]];
+    }
+    const [x, z] = [Math.floor((best[0] - u0) * scale * width), Math.floor((best[1] - v0) * scale * width)];
+    return data[4 * (width * width + z * width + x) + 3] / 255;
+  };
+  for (const s of [-.03, 0, .03]) {
+    assert.ok(cover(s, .562) > .8 && cover(s, .605) > .8, 'lips at ' + s + ': ' + [cover(s, .562), cover(s, .605)]);
+    assert.ok(cover(s, .515) < .02 && cover(s, .65) < .02, 'skin at ' + s + ': ' + [cover(s, .515), cover(s, .65)]);
+  }
+
+  // Mascara keeps every root where it was and makes the lashes longer and darker.
+  const reach = figure => {
+    const { position } = lashes(figure).geometry.attributes, [steps, sides] = figure.atLeast('eyes', 'fine') ? [7, 4] : [5, 3], row = (steps + 1) * sides, a = new Vector3(), b = new Vector3(), out = [];
+    for (let i = 0; i < position.count; i += row) out.push(a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, i + steps * sides)));
+    return out;
+  };
+  human.setPose({ surfaceY: 0, makeup: { mascara: { amount: 1, length: 1 } } });
+  const [coated, own] = [reach(human), reach(bare)], mean = list => list.reduce((sum, x) => sum + x, 0) / list.length;
+  assert.ok(mean(coated) > 1.1 * mean(own) && mean(coated) < 1.5 * mean(own), mean(coated) + ' against ' + mean(own));
+  assert.ok(mean([...lashes(human).geometry.attributes.color.array]) < mean([...lashes(bare).geometry.attributes.color.array]));
+
+  human.setPose({ surfaceY: 0 });
+  same();
+  assert.ok(far);
+  human.dispose();
+  bare.dispose();
+});
+
+test('a person of a crowd wears it in the colours of the vertices', { skip: without('female_base') }, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { level: 'crowd' }, { plugins: [makeup({ lipstick: { color: '#c00010', coverage: 1 } })] });
+  human.setPose({});
+  const [mesh] = bodies(human), { color, uv } = mesh.geometry.attributes, reds = [];
+  for (let i = 0; i < uv.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
+    const [s, y] = chartAt(uv.getX(i), uv.getY(i));
+    if (Math.abs(s) < .03 && ((y > .555 && y < .568) || (y > .6 && y < .612))) reds.push(color.getX(i) / color.getY(i));
+  }
+  assert.ok(reds.length && reds.every(red => red > 5), reds.join());
+  human.setPose({ makeup: {} });
+  assert.notEqual(mesh.geometry.attributes.color, color);
+  human.dispose();
+});
