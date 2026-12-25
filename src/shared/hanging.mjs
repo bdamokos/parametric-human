@@ -156,6 +156,10 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
     force.addScaledVector(d, -force.dot(d));
     return omega + stiff;
   }
+  function built({ pivot, root }, part) {
+    b.copy(part.at).add(pivot);
+    return root.chain ? b : b.sub(root.pivot);
+  }
   // Whether a ball at `a`, `arm` from the joint, is under a surface that goes with
   // the anchor. It is known for the end of the frame, so ask there.
   function meets(body, contact, part, i) {
@@ -165,7 +169,9 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
     if (left > 0 && (contact.travel !== undefined || seen.frame === frame) && seen.from.distanceToSquared(local) < left * left) return false;
     const end = root.chain ? root.end : root.p[0], turned = root.chain ? root.endTurn : root.turned[0];
     a.copy(local).applyQuaternion(turned).add(end);
-    if (contact.push(a, part.radius * body.size - (part.slack?.[i] ?? 0), out)) { seen.gap = 0; return true; }
+    // `snug` is the room of a point near the place where it was built.
+    const room = part.snug === undefined ? part.radius : MathUtils.lerp(part.snug, part.radius, MathUtils.smoothstep(built(body, part).distanceTo(c.copy(local).divideScalar(body.size)), .002, .008));
+    if (contact.push(a, room * body.size - (part.slack?.[i] ?? 0), out)) { seen.gap = 0; return true; }
     seen.from.copy(local);
     seen.gap = contact.gap ?? 0;
     seen.travel = contact.travel ?? 0;
@@ -212,7 +218,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
         // Standing on its end it could fall to any side: take the one it was built for.
         if (gain < body.least * arm.length() * out.lengthSq()) {
           if (arm.dot(out) > -.5 * arm.length() * out.length()) continue;
-          b.copy(body.side).applyQuaternion(body.q).multiplyScalar(.05);
+          b.copy(body.side).applyQuaternion(body.q).multiplyScalar(Math.min(.05, 4 * out.length() / arm.length()));
         } else b.multiplyScalar(Math.min(out.lengthSq() / gain, .2 / b.length()));
         n.crossVectors(b, body.d);
         body.d.add(n).normalize();

@@ -284,7 +284,7 @@ export function createChain(spec, { gravity, step }) {
     seat(seated);
     basis(t);
     seat(seats);
-    return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .82, .97);
+    return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .9, .98);
   }
   function advance(t, keep, sweeps) {
     run(keep);

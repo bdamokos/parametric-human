@@ -93,10 +93,18 @@ export function wearsChain(figure, { anchor, strands, pieces, turning, contacts 
       // the field of the trunk is rounder. So where they lay is where they touch.
       const [contact] = contacts;
       if (contact?.rest) {
-        chains.forEach((_, k) => strands[k].nodes.forEach((_, i) => { snug[starts[k] + i] = clamp(contact.rest(places[starts[k] + i]), -.006, strands[k].room + .004); }));
+        // Elsewhere it keeps the room that its zip, its pendant or another chain gave it.
+        chains.forEach(({ body: { radius } }, k) => radius.forEach((least, i) => {
+          const lay = contact.rest(places[starts[k] + i]);
+          snug[starts[k] + i] = clamp(lay, -.012, least + .004);
+          radius[i] = clamp(lay, least, least + .004);
+        }));
         for (const { body } of drops) for (const part of body.outline) {
           p.copy(part.at).add(body.pivot).applyMatrix4(m.copy(into).invert());
-          part.radius = clamp(contact.rest(p), -.0015, .0024);
+          part.radius = .0004;
+          part.snug = clamp(contact.rest(p), -.03, .0024);
+          // The chain carries the bail. A turn of the pendant can't lift it.
+          if (part.at.length() < .006) part.radius = part.snug = -.03;
         }
       }
     }
