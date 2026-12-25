@@ -3,14 +3,15 @@
 import { createRandom, normalPoint } from './math.mjs';
 
 const { max, min } = Math;
-// Shares by kind. Of 81 men in photographs 9 % had an upright oval, 4 % a T, 42 % a
-// round one, 36 % one that lies across and 10 % one that stands out (Graham and
-// Livingston 2022, Aesthetic Plast Surg 46:2167). No open source counts women.
-// Slim young women's are 1.4 times as tall as wide on average (Visconti et al. 2015,
-// as cited by Fell et al. 2023, Eplasty 23:e38), so more of them are upright. The shares are our estimate.
+// Shares by kind, between two counts of adults in photographs. Of 153 women in Kenya
+// 8 % had an upright one, 29 % a T, 24 % an oval, 19 % one that lies across and 19 % one
+// that stands out, and of 258 men 3, 7, 65, 7 and 19 % (Plast Reconstr Surg Glob Open 2025,
+// 13:e7274). Of 81 men in the United States 9 % had an upright one, 4 % a T, 42 % a round
+// one, 36 % one that lies across and 10 % one that stands out (Graham and Livingston 2022,
+// Aesthetic Plast Surg 46:2167). Lying down, as in the first count, more stand out.
 export const KINDS = {
-  female: { upright: .32, tee: .14, round: .27, across: .19, out: .08 },
-  male: { upright: .09, tee: .04, round: .42, across: .36, out: .09 },
+  female: { upright: .11, tee: .3, round: .27, across: .2, out: .12 },
+  male: { upright: .06, tee: .05, round: .55, across: .22, out: .12 },
 };
 
 /** Shares of the kinds at an age and body mass. Weight and age pull an upright navel round and across (Fell et al. 2023). By how much is our estimate. */
@@ -29,7 +30,7 @@ export function navelOf({ sex, age, bmi }, hash) {
     break;
   }
   const within = (x, low = -1, high = 1) => +min(high, max(low, x)).toFixed(2), some = (mean, spread) => mean + spread * normal();
-  const aspect = { upright: some(.72, .16), tee: some(.62, .14), round: some(.05, .14), across: some(-.6, .18), out: some(0, .2) }[kind];
+  const aspect = { upright: some(.72, .16), tee: some(.62, .14), round: some(sex === 'female' ? .2 : .05, .14), across: some(-.6, .18), out: some(0, .2) }[kind];
   return {
     // 21 by 23 mm with a spread of 6 to 7 mm (Yu et al. 2016, Ann Plast Surg 76:346).
     size: within(some(0, .6)), aspect: within(aspect), depth: within(some(0, .45)),

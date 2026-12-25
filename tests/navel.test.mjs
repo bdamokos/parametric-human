@@ -38,7 +38,7 @@ test('sampled navels follow the surveys', () => {
     const all = samplePeople({ count: 600, sex, seed: 4 }).map(person => ({ person, navel: appearanceOf(person).navel }));
     for (const { navel } of all) assert.ok(readNavel(navel));
     const out = all.filter(({ navel }) => navel.button >= .5).length / all.length;
-    assert.ok(out > .05 && out < .13, `${sex}: ${out} stand out`);
+    assert.ok(out > .08 && out < .16, `${sex}: ${out} stand out`);
     const across = list => list.filter(({ navel }) => navel.aspect < -.25 && navel.button < .5).length / list.length;
     const bmi = ({ person }) => person.dimensions.bmi, [light, heavy] = [all.filter(a => bmi(a) < 24), all.filter(a => bmi(a) > 30)];
     assert.ok(across(heavy) > across(light), `${sex}: ${across(light)} of the light and ${across(heavy)} of the heavy lie across`);
