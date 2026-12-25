@@ -38,6 +38,9 @@ export const babyExpressions = Object.freeze({
 // A baby's skin is matt, with fine pores.
 const youngSkin = { oil: .12, pores: .25, creases: .03, moles: 0 };
 
+// Fine hair takes its colour from the skin, a few shades darker.
+const downy = new Color().setRGB(.38, .29, .21), hairName = 'Hair_baby';
+
 const fields = ['outfit', 'ageMonths', 'length', 'colors', 'cap', 'expression', 'skinHex', 'irisHex', 'level', 'name'];
 const own = (table, name) => Object.hasOwn(table, name);
 const oneOf = (table, name, what) => {
@@ -79,7 +82,7 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   dressed.traverse(object => {
     const found = /^LOD[01]_outfit_([a-z]+)(?:_\d+)?$/.exec(object.name), other = found && found[1] !== outfit;
     if (found && !other) worn++;
-    if ((other || !cap && object.material?.name === 'Garment_cap') && !spare.includes(object.parent)) spare.push(object);
+    if ((other || object.material?.name === (cap ? hairName : 'Garment_cap')) && !spare.includes(object.parent)) spare.push(object);
   });
   if (!worn) throw new Error('This base has no clothes for the outfit ' + outfit);
   for (const object of spare) object.removeFromParent();
@@ -100,6 +103,7 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   }
   const simple = !figure.atLeast('cloth', 'woven'), resources = [], materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
+    if (mesh.material.name === hairName) mesh.material.color.set(figure.skinHex).multiply(downy);
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
     if (!own(cloth, slot ?? '')) continue;
     materials[slot] ??= yield* textileInSteps(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],

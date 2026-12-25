@@ -9,6 +9,7 @@ import numpy as np
 
 from .. import brows, eyes, lids, lips, mesh, oral, oral_maps, skin, teeth, tongue
 from ..source import smooth
+from . import hair
 
 # How far to raise the drawn brow: a low, even arch, further above the large eye.
 BROW = ((8, 6.4), (20, 5.4), (30, 3.6), (43, 1.4), (52, 1.2), (58, 1.6))
@@ -17,8 +18,11 @@ GLOBE = .0099       # radius of the eyeball, in metres
 CORNERS = -.0016, -.0008    # height of the inner and the outer corner of the eye over the pupil
 OPEN = .98         # reach of the lids past the middle of the eye, in radii: the globe fills the opening up to here
 EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
-ROSY = np.array([.04, -.13, -.09])
+ROSY = np.array([.03, -.09, -.06])
 WARM = np.array([.015, -.050, -.036])
+CREASED = .35       # depth of the furrows across the lips against an adult's
+DOWN = np.array([.60, .53, .46])   # what the down on the scalp leaves of the light, under dense hair
+DENSE = .52         # how much of the scalp it hides
 TOUCH = .25         # how firmly the resting lips touch, in millimetres
 CALM = .20          # share of a blink in the settled face
 # The shapes an infant's face has.
@@ -38,19 +42,41 @@ def register(name, face, shrink):
     oral.SIZE[name] = .92
     teeth.row = ridge
     skin._detail = partial(even, skin._detail)
+    skin._regions = partial(scalp, skin._regions)
+
+
+def scalp(regions, source, chart):
+    """The regions of the skin, and after them the growth of the hair."""
+    return np.column_stack((regions(source, chart), hair.cover(source, source.rest))).astype(np.float32)
+
+
+def down(cover, inside, reach=8):
+    """Soft, uneven down over the scalp, and a few texels past the edges of the sheet."""
+    grain = np.random.default_rng(31).standard_normal(cover.shape, dtype=np.float32)
+    grain = sum(np.roll(grain, step, axis) for axis in (0, 1) for step in (0, 1))/2
+    cover = np.where(inside, cover, 0)
+    for _ in range(reach):
+        for axis in (0, 1):
+            for step in (1, -1):
+                near = np.roll(inside, step, axis) & ~inside
+                cover = np.where(near, np.roll(cover, step, axis), cover)
+                inside = inside | near
+    return np.clip(DENSE*cover*(1+.22*grain), 0, 1)[:, :, None]
 
 
 def even(detail, assets, asset, regions, gain=None):
     """The pigment of the skin without an adult's blotches. Lips and ears keep theirs."""
+    regions, growth = regions[:, :, :-1], regions[:, :, -1]
     out = detail(assets, asset, regions, gain)
-    # The red ends a few millimetres past the line between the lips.
-    lip = regions[:, :, 1]*np.clip((7.5-regions[:, :, 8])/5, 0, 1)
+    # The red fades out from the line between the lips, without a border.
+    lip = regions[:, :, 1]*smooth(10, 1.5, regions[:, :, 8])
     keep = np.maximum(.6*lip, .6*regions[:, :, 2])
     share = EVEN+(.90-EVEN)*regions[:, :, 7]       # and most of it goes round the eyes
     out[:, :, :3] *= (1-share*(1-np.clip(keep, 0, 1)))[:, :, None]
     # Rosy lips and a trace of warmth in the cheeks.
     red, cheek = lip[:, :, None], blur(regions[:, :, 4], regions[:, :, 0] > 0)[:, :, None]
-    out[:, :, :3] = (1+out[:, :, :3])*(1+red*ROSY)*(1+cheek*WARM)-1
+    out[:, :, :3] = (1+out[:, :, :3])*(1+red*ROSY)*(1+cheek*WARM)*(1+down(growth, regions[:, :, 0] > 0)*(DOWN-1))-1
+    out[:, :, 4] *= CREASED
     return out
 
 

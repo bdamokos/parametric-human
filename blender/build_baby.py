@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import build_child as child
 from human import brows, export, eyes, features, frown, hands, lids, lips, mesh, oral, rig, shapes, skin, smile, whole
-from human.baby import face, skeleton
+from human.baby import face, hair, skeleton
 from human.baby.outfits import OUTFITS, SLOTS, BabyTailor, cap
 from human.baby.source import BabySource
 from human.child.face import spread
@@ -34,7 +34,7 @@ SKIN = (.60, .39, .30)
 CLOTH = {'main': (.40, .54, .52), 'trim': (.80, .76, .68), 'cap': (.70, .56, .40)}
 CALM_LIDS = 0.     # share of a blink in the open eye
 JAW = .36           # share of an adult's jaw opening
-LIPS = .70          # red of the lips against an adult's
+LIPS = .55          # red of the lips against an adult's
 SMILE = .12         # share of a polite smile in the face at rest
 LIGHT = {'body': 5000, 'suit': 5500, 'cap': 1600}      # triangles at LOD1
 
@@ -173,6 +173,7 @@ def build(out, *, assets, quality):
     # Clothes, drawn at the real size of the infant.
     ctx.tailor = BabyTailor(size, heights, body, ctx.rest[np.flatnonzero(source.head)]*source.shrink)
     ctx.objects += dress(ctx, {slot: mesh.material('Garment_'+slot, CLOTH[slot], .9) for slot in SLOTS}, work)
+    ctx.objects += hair.wisps(source, ctx.rest)
     for obj in ctx.objects:
         mesh.bind(obj, ctx.armature)
     if quality != 'low':
