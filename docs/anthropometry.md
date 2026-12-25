@@ -191,7 +191,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -211,7 +211,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. A field you leave out takes the share of the whole world.
 
-Beards, glasses and bags are as common as people were counted with them:
+Beards, glasses and bags are as common as people were counted with them, and painted nails as common as we think:
 
 | | Share | From |
 | --- | --- | --- |
@@ -219,6 +219,35 @@ Beards, glasses and bags are as common as people were counted with them:
 | Styles among them | 29–45% stubble, 36–44% short beard, 9–12% full beard, 6–8% goatee, 2–13% moustache | The same surveys by age. The split into short and full beards is our estimate |
 | Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
+| Polish or gel on the fingernails | 34% of women at 25, 20% from 70, 1% of men | Our estimate, as surveys ask who uses polish and not who has it on |
+
+### Vaccination scars
+
+The vaccines against tuberculosis (BCG) and smallpox leave a scar on the upper arm, and whether somebody has one depends on where and when they grew up. People sampled from a [country](#choosing-people) carry `grewUpIn`, its ISO 3166 code, and `appearanceOf` draws their scars by the year they were born. Skin tone and looks never decide who has one. For somebody who moved, set the country of their childhood:
+
+```js
+const [guest] = samplePeople({ population: countries.BEL, age: 62 });
+appearanceOf({ ...guest, grewUpIn: 'BRA' }, { year: 2026 }).skin.marks;
+```
+
+`year` is the year in which the person has their `age`, 2026 by default. [`childRecipe`](children.md) takes the same two values. Groups such as `'europe'` name no country, so their people have no such scars unless you set `grewUpIn`.
+
+```js
+import { vaccineCountries, vaccineScarRates } from 'parametric-human/population/bodies';
+
+vaccineScarRates({ country: 'GBR', born: 1964 }); // { bcg_scar: .6, bcg_multipuncture_scar: 0, smallpox_scar: .48 }
+vaccineScarRates({ country: 'USA', born: 1980 }); // all 0
+vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody counted them
+```
+
+`null` means that we found no count, and nobody gets that scar. `vaccineCountries` lists the 48 countries with at least one share. Nobody born after a country stopped vaccinating against smallpox has its scar. The [marks](skin.md#marks-and-conditions) are `bcg_scar`, `bcg_multipuncture_scar` from the stamp of Japan, Korea and, until 2000, South Africa, and `smallpox_scar`. Rarely a BCG scar has grown to a keloid.
+
+| | From |
+| --- | --- |
+| Who was offered BCG, and when | [Zwerling et al. 2011](https://doi.org/10.1371/journal.pmed.1001012), [Lancione et al. 2022](https://doi.org/10.1136/bmjgh-2021-007462) |
+| Share of children with BCG since 1980 | [WHO/UNICEF estimates](https://ourworldindata.org/grapher/bcg-immunization-coverage-for-tb-among-1-year-olds), rounded. Children born before the first count get its share |
+| Smallpox vaccination: last year and share | [Taube et al. 2023](https://doi.org/10.1016/S1473-3099(22)00664-8), only where a country was counted itself |
+| Share of the vaccinated who keep a scar | 80% for both. BCG leaves one on 91% of infants after a year ([Jensen et al. 2021](https://doi.org/10.1016/j.heliyon.2020.e05757)) and 76% of adults ([Villanueva et al. 2023](https://doi.org/10.1016/j.heliyon.2023.e15241)). For smallpox it is our estimate |
 
 The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
 

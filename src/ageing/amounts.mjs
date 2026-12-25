@@ -59,8 +59,8 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     earLength: .2 * max(0, age - 27),
     // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
     // Park et al. 2020, 320 people: less of the eye shows each decade, most is lost in the fifties and sixties.
-    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.55 * ramp(age, 42, 82) * more('sag'),
-    hood: 1.9 * ramp(age, 30, 80) * more('sag'), bags: 1.5 * ramp(age, 28, 70) * more('sag', .8),
+    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.05 * ramp(age, 42, 82) * more('sag'),
+    hood: 1.35 * ramp(age, 30, 80) * more('sag'), bags: 1.5 * ramp(age, 28, 70) * more('sag', .8),
     hollow: loss, sag,
     // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
     // year. The cornea gets a pale ring and the white turns yellow.

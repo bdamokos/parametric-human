@@ -109,7 +109,7 @@ function describeMaterial(m, texture, uvs) {
   if (m.specular !== 1 || m.specularColor.some(v => v !== 1)) {
     ext.KHR_materials_specular = { ...(m.specular !== 1 && { specularFactor: round(m.specular) }), ...(m.specularColor.some(v => v !== 1) && { specularColorFactor: m.specularColor.map(round) }) };
   }
-  if (m.clearcoat) ext.KHR_materials_clearcoat = { clearcoatFactor: round(m.clearcoat), clearcoatRoughnessFactor: round(m.clearcoatRoughness) };
+  if (m.clearcoat) ext.KHR_materials_clearcoat = { clearcoatFactor: round(m.clearcoat), ...(m.coatImage && { clearcoatTexture: ref(m.coatImage) }), clearcoatRoughnessFactor: round(m.clearcoatRoughness) };
   if (m.sheen) ext.KHR_materials_sheen = { sheenColorFactor: m.sheenColor.map(v => round(v * m.sheen)), sheenRoughnessFactor: round(m.sheenRoughness) };
   if (m.transmission) {
     ext.KHR_materials_transmission = { transmissionFactor: round(m.transmission) };
