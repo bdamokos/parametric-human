@@ -352,18 +352,38 @@ function tauten(x, spots, n, m, push, { arm, trunk, weave }) {
   };
   const row = j => i => 3 * (i ? i * w + j : j <= m ? j : 2 * m - j), column = i => j => 3 * (i * w + j);
   const hem = k => k < m ? 3 * k : 3 * ((k - m) * w + m), long = m + n + 1;
-  for (let round = 0; round < 6; round++) {
-    const flat = x.slice();
-    even(hem, flat, long, round ? 40 : 160);
-    for (let j = 1; j < 2 * m; j++) if (j !== m) even(row(j), flat, n + 1, round ? 40 : 160);
-    for (let i = 1; i <= n; i++) {
-      even(column(i), flat, m + 1, 6);
-      even(j => 3 * (i * w + m + j), flat, m + 1, 6);
+  // Under tension the bottom edge never bends inwards. Bridge its hollows, and
+  // let the cloth above follow.
+  const bridge = () => {
+    const old = x.slice(), kept = [];
+    const turn = (a, b, c) => (x[hem(b)] - x[hem(a)]) * (x[hem(c) + 1] - x[hem(b) + 1]) - (x[hem(b) + 1] - x[hem(a) + 1]) * (x[hem(c)] - x[hem(b)]);
+    for (let k = m >> 2; k < long; k++) {
+      while (kept.length > 1 && turn(kept.at(-2), kept.at(-1), k) <= 0) kept.pop();
+      kept.push(k);
     }
-    for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) for (let c = 0; c < 3; c++) x[3 * k + c] = mix(x[3 * k + c], flat[3 * k + c], round ? calm[k] : max(calm[k], .75 * min(1, min(k % w, 2 * m - k % w) / 8)));
+    for (let q = 1; q < kept.length; q++) for (let a = kept[q - 1], b = kept[q], k = a + 1; k < b; k++) for (let c = 0; c < 3; c++) x[hem(k) + c] = mix(old[hem(a) + c], old[hem(b) + c], (k - a) / (b - a));
+    even(hem, x, long, 60);
+    for (let i = 1; i <= n; i++) for (let j = 0; j < w; j++) if (j !== m) {
+      const under = fade(spots[i * w + j][1], 0, .06), edge = 3 * min(j, 2 * m - j), beside = max(0, 1 - i / patch) ** 2 * (1 - under), p = 3 * (i * w + j), fold = 3 * (i * w + m);
+      for (let c = 0; c < 3; c++) x[p + c] += under * (x[fold + c] - old[fold + c]) + beside * (x[edge + c] - old[edge + c]);
+    }
+  };
+  for (let round = 0; round < 9; round++) {
+    // The last rounds only make room.
+    const flat = x.slice();
+    if (round < 6) {
+      even(hem, flat, long, round ? 40 : 160);
+      for (let j = 1; j < 2 * m; j++) if (j !== m) even(row(j), flat, n + 1, round ? 40 : 160);
+      for (let i = 1; i <= n; i++) {
+        even(column(i), flat, m + 1, 6);
+        even(j => 3 * (i * w + m + j), flat, m + 1, 6);
+      }
+      for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) for (let c = 0; c < 3; c++) x[3 * k + c] = mix(x[3 * k + c], flat[3 * k + c], round ? calm[k] : max(calm[k], .75 * min(1, min(k % w, 2 * m - k % w) / 8)));
+    }
+    if (round === 6) bridge();
     // Where the arm needs the room, the cloth gives way over a wide patch.
     const held = x.slice(), most = new Float64Array(spots.length);
-    for (let k = 0; k < spots.length; k++) if (calm[k] > 0 && (k >= w || k <= m)) { push(trunk, 3 * k, off.trunk, 1); push(arm, 3 * k, off.arm, 1); }
+    for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) { push(trunk, 3 * k, off.trunk, 1); push(arm, 3 * k, off.arm, 1); }
     const moved = x.map((v, k) => v - held[k]);
     x.set(held);
     for (let k = 0; k < spots.length; k++) {
@@ -376,6 +396,15 @@ function tauten(x, spots, n, m, push, { arm, trunk, weave }) {
         for (let c = 0; c < 3; c++) x[3 * at + c] = held[3 * at + c] + share * moved[3 * k + c];
       }
     }
+    // Neighbouring patches may pull in different ways, so even them out.
+    const given = x.map((v, k) => v - held[k]);
+    even(hem, given, long, 24);
+    for (let j = 1; j < 2 * m; j++) if (j !== m) even(row(j), given, n + 1, 24);
+    for (let i = 1; i <= n; i++) {
+      even(column(i), given, m + 1, 12);
+      even(j => 3 * (i * w + m + j), given, m + 1, 12);
+    }
+    for (let k = 0; k < x.length; k++) x[k] = held[k] + 1.1 * given[k];
   }
   // A few long folds run from the rings across the front panel, where it is pulled.
   const [reach, tall] = spots[n * w], back = spots[0], folds = [
@@ -398,7 +427,7 @@ function tauten(x, spots, n, m, push, { arm, trunk, weave }) {
     lift[p] = up * nx / size; lift[p + 1] = up * ny / size; lift[p + 2] = up * nz / size;
   }
   for (let k = 0; k < x.length; k++) x[k] += lift[k];
-  for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) { push(trunk, 3 * k, off.trunk / 2, 1); push(arm, 3 * k, off.arm / 2, 1); }
+  for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) { push(trunk, 3 * k, off.trunk * (1 - calm[k] / 2), 1); push(arm, 3 * k, off.arm * (1 - calm[k] / 2), 1); }
 }
 
 // Twice as many points along and across.
