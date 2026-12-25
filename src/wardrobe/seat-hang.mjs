@@ -116,7 +116,13 @@ function fallOf(figure, geometry, inset, way) {
     const kept = span ? max(0, read(span, a, b) || 0) * near : -spare;
     if (share > 1e-4 || abs(kept) > 1e-4) ids.push(i), moves.push(share), bent.push(kept), sides.push(smoothstep(position.getX(i), -.03, .03));
   }
-  return { way, ids, moves, bent, sides };
+  // Where the front turns under between the legs: the light runs on evenly there, without a line across.
+  const calm = [];
+  if (way > 0) for (let i = 0; i < count; i++) {
+    const up = (position.getY(i) - hip.y) / size - LOW - fork * dv, by = (1 - smoothstep(abs(position.getX(i)) / size, .06, .11)) * smoothstep(up, -.09, -.05) * (1 - smoothstep(up, .02, .06)) * smoothstep((position.getZ(i) - hip.z) / size, -.02, .02);
+    if (by > .01) calm.push([i, by]);
+  }
+  return { way, ids, moves, bent, sides, calm };
 }
 
 /**
@@ -149,8 +155,17 @@ export function hangSeat(figure, geometry, inset) {
     pressed.forEach((d, k) => { if (d) own[k / 3 | 0] = 1; });
     settle(() => 0);
   }
-  const at = pressed && position.array.slice();
-  geometry.computeVertexNormals();
+  const at = pressed && position.array.slice(), calm = falls.at(-1).calm;
+  for (const [i] of calm) own[i] = 1;
+  const light = (taut = () => 0) => {
+    geometry.computeVertexNormals();
+    const { normal } = geometry.attributes;
+    for (const [i, by] of calm) {
+      const share = .9 * by * (1 - taut(smoothstep(position.getX(i), -.03, .03))), x = lerp(normal.getX(i), .5 * normal.getX(i), share), y = lerp(normal.getY(i), 0, share), z = lerp(normal.getZ(i), 1, share), long = Math.hypot(x, y, z) || 1;
+      normal.setXYZ(i, x / long, y / long, z / long);
+    }
+  };
+  light();
   const bends = hipBends(figure.skeleton);
   let drawn = false;
   const lay = (taut, press) => {
@@ -162,7 +177,7 @@ export function hangSeat(figure, geometry, inset) {
       position.setZ(i, position.getZ(i) + by * pressed[3 * i + 2]);
     }
     const { normal } = geometry.attributes, before = normal.array.slice();
-    geometry.computeVertexNormals();
+    light(taut);
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
     normal.needsUpdate = true;
   };
