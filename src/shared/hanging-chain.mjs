@@ -73,7 +73,7 @@ export function createChain(spec, { gravity, step }) {
   // has to be at the end of the frame, and how the surface goes there.
   const planes = Array.from({ length: n * contacts.length }, () => ({ hit: false, frame: -1, gap: 0, c: 0, nx: 0, ny: 0, nz: 0, x: 0, y: 0, z: 0, u: 0, v: 0, w: 0, t: 0 }));
   const base = track(anchor, new Vector3()), turned = [new Quaternion(), new Quaternion()], nowTurn = new Quaternion(), nowPlace = new Vector3();
-  let size = 1, frame = 0, weight = 1;
+  let size = 1, frame = 0, weight = 1, stuck = 0;
 
   function look() {
     anchor.matrixWorld.decompose(a, turned[0], b);
@@ -130,10 +130,11 @@ export function createChain(spec, { gravity, step }) {
   // from what moves it, and `wedge` a second one, square to it, in a crease.
   const ground = new Float64Array(3 * n), wedge = new Float64Array(3 * n);
   let wedged = false;
+  const moves = new Float64Array(3 * n);
   const along = (p, normals, r) => way[p] * normals[r] + way[p + 1] * normals[r + 1] + way[p + 2] * normals[r + 2];
   function draw(p, r, by) {
     const one = along(p, ground, r), two = wedged ? along(p, wedge, r) : 0;
-    for (let e = 0; e < 3; e++) x[r + e] += by * (way[p + e] - one * ground[r + e] - two * wedge[r + e]);
+    for (let e = 0; e < 3; e++) moves[r + e] += by * (way[p + e] - one * ground[r + e] - two * wedge[r + e]);
   }
   const way = new Float64Array(3 * links), diagonal = new Float64Array(links), side = new Float64Array(links), pulls = new Float64Array(links), loop = new Float64Array(links);
   function pull() {
@@ -143,7 +144,7 @@ export function createChain(spec, { gravity, step }) {
       let down = along(p, ground, p) ** 2, up = along(p, ground, r) ** 2;
       if (wedged) { down += along(p, wedge, p) ** 2; up += along(p, wedge, r) ** 2; }
       // A little give, for a chain that is pulled straight between two ends.
-      diagonal[k] = light[k] * (1.0005 - down) + light[after(k)] * (1.0005 - up) + 1e-9;
+      diagonal[k] = light[k] * (1.0002 - .99 * down) + light[after(k)] * (1.0002 - .99 * up) + 1e-9;
       pulls[k] = d - sizes[k] * size;
     }
     // `side[k]` ties link k to the one before.
@@ -173,11 +174,18 @@ export function createChain(spec, { gravity, step }) {
       const share = (pulls[0] + corner / bend * pulls[links - 1]) / (1 + loop[0] + corner / bend * loop[links - 1]);
       for (let k = 0; k < links; k++) pulls[k] -= share * loop[k];
     }
+    moves.fill(0);
     for (let k = 0; k < links; k++) {
       const j = after(k);
       draw(3 * k, 3 * k, light[k] * pulls[k]);
       draw(3 * k, 3 * j, -light[j] * pulls[k]);
     }
+    // Links in one line are nearly free across it, so that a small error could
+    // throw them far. Take such a step in parts.
+    let most = 0;
+    for (let j = 0; j < 3 * n; j++) most = Math.max(most, Math.abs(moves[j]));
+    const part = most > .02 ? .02 / most : 1;
+    for (let j = 0; j < 3 * n; j++) x[j] += part * moves[j];
   }
   function touch(t, rubs) {
     ground.fill(0);
@@ -206,6 +214,14 @@ export function createChain(spec, { gravity, step }) {
       x[j] -= share * dx; x[j + 1] -= share * dy; x[j + 2] -= share * dz;
     }
   }
+  function longest() {
+    let most = 0;
+    for (let i = 0; i < links; i++) {
+      const p = 3 * i, r = 3 * after(i);
+      most = Math.max(most, Math.sqrt((x[r] - x[p]) ** 2 + (x[r + 1] - x[p + 1]) ** 2 + (x[r + 2] - x[p + 2]) ** 2) / (sizes[i] * size) - 1);
+    }
+    return most;
+  }
   function advance(t, keep, sweeps) {
     basis(t);
     const h2 = step * step;
@@ -228,6 +244,18 @@ export function createChain(spec, { gravity, step }) {
       pull();
     }
     if (contacts.length) touch(t, false);
+    // A jerk can wedge a chain. Draw it together, and if that is no use, begin
+    // again from the shape it was built in.
+    for (let more = 0; more < 6 && longest() > .02; more++) {
+      pull();
+      if (contacts.length) touch(t, false);
+    }
+    stuck = longest() > .1 ? stuck + 1 : Math.min(stuck, 0);
+    if (stuck > 24) {
+      stuck = 0;
+      form(x, turns);
+      old.set(x);
+    }
     for (let j = 0; j < 3 * n; j++) v[j] = (x[j] - old[j]) / step;
     // Links rub on one another.
     for (let i = 1; i < n - 1; i++) for (let j = 3 * i; j < 3 * i + 3; j++) v[j] += .04 * (.5 * (v[j - 3] + v[j + 3]) - v[j]);
@@ -285,11 +313,7 @@ export function createChain(spec, { gravity, step }) {
     seen: (i, place) => place.fromArray(shown, 3 * i), seenTurn: i => shownTurns[i], shapedTurn: i => shapedTurns[i],
     rest,
     // How much longer the longest link is than it was made.
-    get stretch() {
-      let most = 0;
-      for (let i = 0; i < links; i++) most = Math.max(most, a.fromArray(x, 3 * i).distanceTo(b.fromArray(x, 3 * after(i))) / (sizes[i] * size) - 1);
-      return most;
-    },
+    get stretch() { return longest(); },
     wake() {
       weight = MathUtils.clamp(mix(), 0, 1);
       const asleep = weight === 0;
@@ -306,6 +330,7 @@ export function createChain(spec, { gravity, step }) {
       form(shaped, shapedTurns);
       x.set(shaped);
       v.fill(0);
+      stuck = -900;
       turns.forEach((one, i) => one.copy(shapedTurns[i]));
       body.ready = true;
       // Fall through something thick, which leaves no swing behind.
@@ -319,6 +344,7 @@ export function createChain(spec, { gravity, step }) {
         calm = most < .001 ? calm + 1 : 0;
       }
       v.fill(0);
+      stuck = 0;
       twist(6);
       body.write(0);
     },

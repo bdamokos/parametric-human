@@ -37,7 +37,7 @@ export function trunkContact(figure) {
   const surface = () => {
     if (field) return field;
     const meshes = figure.lod[0].filter(({ material }) => material?.name === SKIN || material?.name?.startsWith('Garment_'));
-    field = createHairSurface(figure, { meshes, cell: .006, reach: .36, side: .04, behind: .19, deep: .43, closing: .009 });
+    field = createHairSurface(figure, { meshes, cell: .006, reach: .36, side: .04, behind: .19, deep: .43, closing: .009, whole: true });
     field.update();
     return field;
   };
