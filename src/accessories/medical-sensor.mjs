@@ -351,7 +351,8 @@ function glucoseSensor(context) {
     ? { color: dye, roughness: .88, metalness: 0, kind: 'fabric', map: weave(seed), normalMap: reliefTile('Accessory_glucose_sensor_weave', 64, cloth, .045, [23, 23]) }
     : { color: adhesive, roughness: .72, metalness: 0, kind: 'fabric' };
   const follow = [], first = {};
-  for (const level of [0, 1]) {
+  // Under a sleeve there is nothing to see of it from afar.
+  for (const level of frame.covered ? [0] : [0, 1]) {
     const skin = fittedSkin(figure, level), at = mapSkin(skin, frame), rings = level ? patch ? 12 : 5 : patch ? 26 : 7, columns = level ? 64 : patch ? 168 : 72;
     // Seen from afar the sheet lies a little higher, over the edges of a coarser skin.
     const lift = patch ? (share, ...rest) => level ? .75 : frame.covered ? .3 : lay(share, ...rest) : () => level ? .7 : .34;

@@ -15,8 +15,9 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 const parts = (human, level, id) => human.lod[level].filter(m => m.material.name.startsWith('Accessory_' + id + '_'));
 const bend = { joints: { shoulder_l: { raise: 40, abduct: 20 }, elbow_l: { flex: 120 }, shoulder_r: { raise: 40, abduct: 20 }, elbow_r: { flex: 120 }, wrist_l: { flex: 50, twist: 40 }, wrist_r: { flex: -40, twist: -60 } } };
 
-// The cotton is pressed on the skin at the thumb and lies in the tape.
-accessorySuite([{ id: 'cast', touch: /_cotton$/, wardrobes: [[], ['basic_top', 'trousers'], ['long_sleeve', 'trousers'], ['oxford_shirt', 'trousers'], ['cable_sweater', 'trousers'], ['jacket', 'trousers']] }]);
+// The cotton is pressed on the skin at the thumb and lies in the tape. The poses
+// that hold an arm beside the body are tried below, where it hangs by itself.
+accessorySuite([{ id: 'cast', touch: /_cotton$/, wardrobes: [[], ['basic_top', 'trousers'], ['long_sleeve', 'trousers'], ['oxford_shirt', 'trousers'], ['cable_sweater', 'trousers'], ['jacket', 'trousers']] }], { inPoses: ['raised', 'seated'] });
 
 test('medical accessories name the option that is wrong', () => {
   for (const [part, error] of [
@@ -65,6 +66,23 @@ for (const file of bases) {
             const hit = (/_(housing|shade)$/.test(mesh.material.name) ? null : bare([mesh])) ?? cloth([mesh]);
             await check(t, !hit, hit && [mesh.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, name, JSON.stringify([outfit, identities[i % 3]])].join(' '));
           }
+        }
+      }
+      human.dispose();
+    }
+  });
+
+  test(file + ' cast on a hanging arm keeps off the clothes', async t => {
+    const base = await loadHuman(join(folder, file));
+    for (const [i, outfit] of [['oxford_shirt', 'trousers'], ['long_sleeve', 'trousers'], ['basic_top', 'trousers']].entries()) {
+      const identity = identities[(i + 1) % 3], human = assembleHuman(base, { wardrobe: outfit, accessories: ['cast', { id: 'cast', socket: 'wrist_r', material: 'plaster' }], ...identity });
+      for (const pose of [{}, { joints: { head: { yaw: 30 } } }]) {
+        human.setPose(pose);
+        human.root.updateMatrixWorld(true);
+        for (const level of [0, 1]) {
+          human.setLOD(level);
+          const hit = crossingTest(human.lod[level].filter(m => m.material.name === contract.asset.materials.skin || m.material.name.startsWith('Garment_')))(parts(human, level, 'cast').filter(m => !m.material.name.endsWith('_cotton')));
+          await check(t, !hit, hit && [hit.meshB.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, JSON.stringify([pose, outfit, identity])].join(' '));
         }
       }
       human.dispose();
