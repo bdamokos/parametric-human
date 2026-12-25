@@ -118,8 +118,10 @@ if (wetNow > 0.0) wetHigh = wetFolds(wetAt) * smoothstep(0.0, 0.2, wetFront) * (
   // Black cloth has little scattered light left to lose.
   float light = dot(wet, vec3(0.2126, 0.7152, 0.0722));
   wet = pow(wet, vec3(1.0 + wetCloth.x * light / (light + 0.06)));
-  // Pale cloth turns grey as its threads go clear, and lets the colour beneath through.
-  wet *= 1.0 - 0.26 * smoothstep(0.35, 0.8, light);
+  // Pale cloth darkens as its threads go clear, undyed white towards grey, and lets the
+  // colour beneath through.
+  float pale = smoothstep(0.35, 0.8, light), dye = max(dry.r, max(dry.g, dry.b)) - min(dry.r, min(dry.g, dry.b));
+  wet = mix(wet, vec3(light), 0.75 * pale * (1.0 - smoothstep(0.12, 0.3, dye))) * (1.0 - 0.36 * pale);
   wet = mix(wet, wetBeneath * (0.4 + 0.6 * wet), 0.3 * wetCloth.y * vWetMore.x * wetNow * smoothstep(0.2, 0.75, light));
   wetSalt *= 1.0 - wetNow;
   if (amount > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, wet, min(amount, 1.0));
