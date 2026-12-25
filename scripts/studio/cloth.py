@@ -416,9 +416,11 @@ def outwards(sheets, reach=.05):
         return sum(trees[other].ray_cast((p-.002*n).tolist(), n.tolist(), reach)[0] is not None for p, n in zip(xyz[some], normal[some]))/len(xyz[some])
 
     left, out = list(sheets), []
+    over = {(name, other): covered(other, name)-covered(name, other) for name in left for other in left if other != name}
     while left:
-        # Next is the one that covers the rest the least.
-        out.append(min(left, key=lambda name: sum(covered(other, name)-covered(name, other) for other in left if other != name)))
+        # Next is the one that covers the rest the least. Nothing goes before
+        # what it lies on, however much of it an outer garment hides in turn.
+        out.append(min(left, key=lambda name: (any(over[name, other] > .02 for other in left if other != name), sum(over[name, other] for other in left if other != name))))
         left.remove(out[-1])
     return out
 

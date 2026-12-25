@@ -3,8 +3,7 @@
 // goes. The numbers are for one figure and stay the same for its whole life.
 // Degrees, positive to the left and down. Metres. Sources: docs/life.md.
 import { Vector3 } from 'three';
-import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
-import { pregnancyOf } from '../pregnancy/shape.mjs';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';

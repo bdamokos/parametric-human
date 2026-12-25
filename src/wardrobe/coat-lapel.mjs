@@ -343,8 +343,9 @@ export function dart({ grid, main, level }, surface, s, back) {
 // Past the ends of the shirt front and down inside its collar the coat itself
 // shows, so there it takes the colour of the shirt. A face that reaches out from
 // under the collar of the coat keeps its own.
-function* lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
-  const dye = shade(new Color(linen(recipe, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
+function* lined(ctx, { at, belt, sx, sy, start, gorge, opening, peak }) {
+  const { geometry: { index, attributes: { position, color } }, neck } = ctx;
+  const dye = shade(new Color(linen(ctx, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
   // How far from the seam of the neck the collar surely covers the coat.
   const covers = .03, beyond = new Float32Array(position.count);
   const measure = i => {

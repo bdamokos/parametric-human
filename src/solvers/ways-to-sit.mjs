@@ -3,8 +3,7 @@
 // trunk is and what the hands do. Degrees, positive to the left and down.
 // Metres. Sources: docs/life.md.
 import { Vector3 } from 'three';
-import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
-import { pregnancyOf } from '../pregnancy/shape.mjs';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
 import { measureLegs } from './footstep-pose.mjs';

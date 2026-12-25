@@ -1,8 +1,7 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Vector3 } from 'three';
-import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
-import { pregnancyOf } from '../pregnancy/shape.mjs';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, relaxFingers, restHand, roundThigh } from '../shared/lap-hands.mjs';

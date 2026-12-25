@@ -1,5 +1,5 @@
 import { shirtExtension } from './coat-release.mjs';
-import { selected } from './patterns.mjs';
+import { coverBeneath, selected } from './patterns.mjs';
 import { Color, MathUtils, Ray, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
@@ -214,15 +214,17 @@ export function oxfordStand(ctx, at, low) {
   return standPattern(ctx, at, ctx.belt + end * (ctx.neck.y - ctx.belt) / .47);
 }
 
-// What the front in the opening is made of.
-export function linen(recipe, peak) {
+// What the front in the opening is made of. A coat worn open shows the same top
+// further down between its fronts.
+export function linen({ recipe, spec, parts }, peak) {
+  if (parts) return coverBeneath(recipe, spec).color;
   const shirt = selected(recipe, 'oxford_shirt');
   return peak && !shirt ? '#bdb5a1' : shirt?.color ?? (peak ? '#a7c7df' : '#f6f1e5');
 }
 
 export function* oxford(ctx, cut, cuffs) {
   const shirt = selected(ctx.recipe, 'oxford_shirt');
-  const dye = new Color(linen(ctx.recipe, cut.peak));
+  const dye = new Color(linen(ctx, cut.peak));
   const trim = shirt?.trim == null ? shade(dye, cut.peak ? .79 : .86) : new Color(shirt.trim);
   const insert = yield* sew(ctx, function* (inset) {
     if (cut.peak) {
@@ -257,7 +259,7 @@ export function* oxford(ctx, cut, cuffs) {
 // A narrow fisherman's rib fills the opening under the storm collar.
 // Keep the wales parallel on the chest and turn them around the neck.
 export function* ribInsert(ctx, { at, face, low, start, opening, gorge, throat }) {
-  const dye = new Color(linen(ctx.recipe, true)), ribs = ctx.level || ctx.simple ? 36 : 58;
+  const dye = new Color(linen(ctx, true)), ribs = ctx.level || ctx.simple ? 36 : 58;
   const insert = yield* sew(ctx, ({ grid }) => {
     const wale = x => cos(2 * PI * x / .0065);
     grid(ctx.level ? 26 : 54, ctx.level ? 13 : 26, (u, v) => {

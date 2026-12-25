@@ -1,6 +1,6 @@
 // Floor geometry and timing, independent of animation state. Lengths in metres,
 // times in seconds. Facing +Z, anatomical right is -X. Positive yaw turns right.
-import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
+import { pregnancyAmounts } from '../shared/pregnancy.mjs';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
 import { planArrival } from './walk-arrival.mjs';

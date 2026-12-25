@@ -126,7 +126,7 @@ export const hasTop = recipe => coversTop(recipe) || has(recipe, ...tops);
 // What one sees of the top under an open coat.
 export function coverBeneath(recipe, { slot }) {
   const id = slot === 'outerwear' && tops.find(id => selected(recipe, id) !== undefined), part = id && selected(recipe, id);
-  const color = part?.options?.color ?? part?.color ?? (id === 'oxford_shirt' ? undefined : dyes.get(id)) ?? '#f1ece0', trim = part?.options?.trim ?? part?.trim;
+  const color = part?.options?.color ?? part?.color ?? dyes.get(id) ?? '#f1ece0', trim = part?.options?.trim ?? part?.trim;
   return { color, trim: new Color(trim ?? color).multiplyScalar(trim ? 1 : .86), shirt: id === 'oxford_shirt' };
 }
 

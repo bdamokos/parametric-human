@@ -3,7 +3,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { hang, hangArms, solveArmClearance, weighArms } from '../shared/arm-clearance.mjs';
 import { wornLevels } from '../shared/cloth.mjs';
-import { pregnancyOf } from '../pregnancy/shape.mjs';
+import { pregnancyOf } from '../shared/pregnancy.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';

@@ -1,6 +1,6 @@
 // How a person walks at a given speed. Shape parameters use dimensionless
 // speed, geometry uses metres. Keep these choices out of the leg solver.
-import { pregnancyAmounts } from '../pregnancy/amounts.mjs';
+import { pregnancyAmounts } from '../shared/pregnancy.mjs';
 import { naturalSpeed } from './walker.mjs';
 
 export { naturalSpeed };

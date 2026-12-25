@@ -7,16 +7,12 @@ import { contract } from '../contract.mjs';
 import { plain } from '../geometry.mjs';
 import { DEG } from '../math.mjs';
 import { applyJointMaps } from '../proportions.mjs';
-import { PREGNANT, pregnancyAmounts } from './amounts.mjs';
+import { PREGNANT, pregnancyAmounts } from '../shared/pregnancy.mjs';
+
+export { pregnancyOf, setPregnancy } from '../shared/pregnancy.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils, { hypot, tanh, exp, abs, sqrt } = Math;
 const skinName = contract.asset.materials.skin, arms = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
-
-const known = new WeakMap();
-/** Remember the weeks of a figure for whoever has only its skeleton. */
-export const setPregnancy = (skeleton, weeks) => { known.set(skeleton, weeks); };
-/** Weeks of pregnancy of the figure with this skeleton, 0 for everybody else. */
-export const pregnancyOf = skeleton => known.get(skeleton) ?? 0;
 
 const turn = degrees => new Matrix3().setFromMatrix4(new Matrix4().makeRotationX(degrees * DEG));
 

@@ -1,8 +1,8 @@
-// What changes with the weeks of a pregnancy. All amounts are data: nothing
-// here knows about meshes. Lengths are in metres on a figure of the base's
-// height, angles in degrees, and the rest are shares or factors.
+// What changes with the weeks of a pregnancy, for the body and the solvers alike.
+// All amounts are data: nothing here knows about meshes. Lengths are in metres on
+// a figure of the base's height, angles in degrees, and the rest are shares or
+// factors.
 import { contract } from '../contract.mjs';
-import { finite } from '../math.mjs';
 
 export const PREGNANT = 'pregnant';
 export const { weeks: PREGNANCY_WEEKS, minAge: PREGNANCY_MIN_AGE } = contract.pregnancy;
@@ -11,7 +11,8 @@ const { families } = contract.pregnancy, [none, term] = PREGNANCY_WEEKS;
 /** Weeks of pregnancy, checked. Only the body of an adult takes any, a woman's or a man's. */
 export function readPregnancy(value, { family, kind, stage, age } = {}) {
   if (value === undefined) return 0;
-  const weeks = finite(value, 'pregnancy in weeks');
+  if (!Number.isFinite(value)) throw new TypeError('Expected a finite pregnancy in weeks');
+  const weeks = value;
   if (weeks < none || weeks > term) throw new RangeError('Expected pregnancy from ' + none + ' to ' + term + ' weeks');
   if (!weeks) return 0;
   if (kind !== undefined && kind !== 'body') throw new RangeError('Only an adult can be pregnant, not a base of kind ' + kind);
@@ -20,6 +21,12 @@ export function readPregnancy(value, { family, kind, stage, age } = {}) {
   if (age !== undefined && !(age >= PREGNANCY_MIN_AGE)) throw new RangeError('Expected age from ' + PREGNANCY_MIN_AGE + ' with pregnancy');
   return weeks;
 }
+
+const known = new WeakMap();
+/** Remember the weeks of a figure for whoever has only its skeleton. */
+export const setPregnancy = (skeleton, weeks) => { known.set(skeleton, weeks); };
+/** Weeks of pregnancy of the figure with this skeleton, 0 for everybody else. */
+export const pregnancyOf = skeleton => known.get(skeleton) ?? 0;
 
 // A smooth curve through points, which never overshoots them (Fritsch and Carlson 1980).
 function through(points) {

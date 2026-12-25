@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createTouch } from 'parametric-human/solvers';
 import { fittedPositions } from '../src/garment.mjs';
+import { motionPanels } from '../src/shared/cloth.mjs';
 import { armTest } from '../src/wardrobe/patterns.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -109,6 +110,30 @@ if (folder) for (const [family, ids] of [['female', ['blazer', 'cardigan', 'peac
     human.dispose();
   });
 }
+
+// The hue that covers most of a mesh, whatever its shade. Buttons have many
+// stitches and little area.
+function hue({ geometry: { index, attributes: { position, color } } }) {
+  const seen = new Map(), [a, b, c] = [0, 1, 2].map(() => new Vector3());
+  for (let k = 0; k < index.count; k += 3) {
+    const i = index.getX(k), key = [color.getX(i), color.getY(i)].map(v => (v / color.getZ(i)).toFixed(2)).join();
+    [a, b, c].forEach((p, j) => p.fromBufferAttribute(position, index.getX(k + j)));
+    seen.set(key, (seen.get(key) ?? 0) + b.sub(a).cross(c.sub(a)).length());
+  }
+  return [...seen].reduce((most, entry) => entry[1] > most[1] ? entry : most)[0];
+}
+
+// The collar and the front further down are sewn apart, each with its own dye.
+if (folder) test('an open coat shows one top from the collar to the hem', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), { r, g, b } = new Color('#8a3b52'), own = [r, g].map(v => (v / b).toFixed(2)).join();
+  for (const [wardrobe, wanted] of [[['peacoat', 'oxford_shirt']], [['blazer', 'oxford_shirt']], [['peacoat', { id: 'basic_top', color: '#8a3b52' }], own], [['blazer', { id: 'shift_dress', color: '#8a3b52' }], own]]) {
+    const human = assembleHuman(base, { ...light, pregnancy: 36, age: 30, wardrobe }), [collar] = motionPanels(human).find(p => p.kind === 'lapels').data.layers;
+    const fronts = human.lod.flat().filter(mesh => mesh.userData.beneath).map(hue), above = hue(collar);
+    human.dispose();
+    assert.equal(fronts.length, 2);
+    for (const found of [above, ...fronts]) assert.equal(found, wanted ?? above, wardrobe.map(part => part.id ?? part).join(' over '));
+  }
+});
 
 test('each kind of garment knows its own ways to be worn', () => {
   const base = syntheticHuman(), wear = (id, maternity, pregnancy = 0) => assembleHuman(base, { ...light, pregnancy, wardrobe: [{ id, maternity }] }).dispose();

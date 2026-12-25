@@ -2,7 +2,7 @@
 // assembleHuman. The figure is measured as the survey measured people, and its
 // segment proportions change until the measurements agree.
 import { assembleHuman } from '../assemble.mjs';
-import { readPregnancy } from '../pregnancy/amounts.mjs';
+import { readPregnancy } from '../shared/pregnancy.mjs';
 import { cholesky } from './math.mjs';
 import { AGE } from '../ageing.mjs';
 import { SKULLS } from '../face-shape.mjs';
