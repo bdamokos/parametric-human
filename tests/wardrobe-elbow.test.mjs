@@ -378,13 +378,13 @@ for (const family of ['male', 'female']) {
               'lost sleeve volume on segment ' + j + ' at ' + flex + ' degrees'));
           }
         }
-        for (const frame of ['neutral', 'stand', 45, 46, 49, 'reach', 'deep']) {
+        for (const frame of ['neutral', 'stand', 32, 36, 40, 'reach', 'deep']) {
           const label = 'LOD' + level + ' at ' + frame;
           const deep = { ...reaching, elbow_r: { flex: 130 } };
           const joints = { stand: standing, reach: reaching, deep }[frame] ?? {};
           figure.setPose({ joints });
           if (typeof frame === 'number') evaluateSitToStandPose(skeleton, plan, plan.duration * frame / 56);
-          if (frame === 46 || frame === 'reach') {
+          if (frame === 36 || frame === 'reach') {
             const { tip, gain } = settleBend(figure, arm, cloth);
             assert.ok(gain > .003 && tip < .075, 'elbow profile ' + label);
           } else cloth.settle();
