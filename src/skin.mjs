@@ -94,7 +94,12 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure.chest?.middle)];
+  // Scars of the chest lie on its middle or on the fold below, wherever its shape puts them.
+  const operated = (side, on) => {
+    const { chest } = figure, middle = chest?.middle(side), fold = middle && chest.fold(side);
+    return middle && { point: on === 'fold' ? fold : middle, down: Math.max(20, 1080 * middle.distanceTo(fold) - 18) };
+  };
+  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone, apex: operated }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure.chest?.middle)];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);

@@ -816,6 +816,7 @@ export default {
     "proportions",
     "face",
     "chest",
+    "underlayer",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -991,6 +992,7 @@ export default {
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion",
       "HAIR_STRUCTURES",
       "createChainSolver",
@@ -1219,6 +1221,7 @@ export default {
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion"
     ],
     "./solvers/hair-physics": [
@@ -1676,7 +1679,25 @@ export default {
       "spacing",
       "splay",
       "pectoral"
-    ]
+    ],
+    "sides": [
+      "left",
+      "right",
+      "both"
+    ],
+    "surgery": [
+      "mastectomy",
+      "implant",
+      "flap"
+    ],
+    "underlayers": [
+      "none",
+      "bralette",
+      "everyday",
+      "sports",
+      "binder"
+    ],
+    "adultFrom": 18
   },
   "asymmetry": {
     "ranges": {

@@ -1,7 +1,7 @@
 // Face, hair, colouring and clothes for a sampled person. Surveys give the shares
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
-import { chestOf } from './chests.mjs';
+import { chestOf, surgeryOf, underlayerOf } from './chests.mjs';
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
 import { drawLook, lookOf } from './looks.mjs';
@@ -146,7 +146,10 @@ function ageingOf(random) {
 // women or the men of a sampled group. It deals them clothes, hairstyles and
 // glasses in turn, so that a small group has few repeats. `grewUpIn` is a country,
 // and with the age in `year` it decides on the scars of vaccines.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn }, { seed = 1, outfits = OUTFITS, year = 2026 } = {}) {
+//
+// `surgery` and `underlayers` are off unless asked for: `true` for scars and changes
+// of the chest as common as they are, a number for that many times as many.
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn, surgery: operated }, { seed = 1, outfits = OUTFITS, year = 2026, surgery = operated ?? 0, underlayers = false } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
@@ -186,6 +189,9 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const origin = { folded, broad, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
   const { chest, uneven: larger } = chestOf(sex, age, dimensions?.bmi, trunk);
+  if (!(+surgery >= 0)) throw new RangeError('Expected surgery as true, false or a factor from 0');
+  const healed = +surgery ? surgeryOf(sex, age, createRandom(mixSeed(hash, 6)), +surgery) : null, whole = { ...chest, ...healed?.chest };
+  const underlayer = underlayers ? underlayerOf(sex, age, whole, createRandom(mixSeed(hash, 7))) : 'none';
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
@@ -212,5 +218,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  const paint = { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) };
+  if (healed?.marks.length) paint.marks = [...paint.marks ?? [], ...healed.marks];
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: paint, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

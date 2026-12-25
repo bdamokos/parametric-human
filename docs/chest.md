@@ -33,11 +33,99 @@ A large chest hangs lower by itself, and so does an old one: `age` lowers it, an
 
 The female base has 0.36 litres on each side. Coltman et al. (2022) measured 0.37 ± 0.17 in 97 women of 26 years. [Sampled people](anthropometry.md) get a chest from their sex, age and body mass index. In women, volume follows body mass and not age (Coltman et al. 2017, 356 women). The chest of men gets softer with body mass and age. How droop and form vary is a rough estimate.
 
+## Support
+
+`underlayer` names what an adult wears next to the skin. No garment is drawn. It shapes the chest under any clothes, or without them, and calms its motion. The volume stays the same.
+
+```js
+assembleHuman(base, { chest: { size: .5, droop: .3 }, underlayer: 'everyday' });
+```
+
+| `underlayer` | Shape | Motion against the trunk, sideways, up and down, forward |
+| --- | --- | --- |
+| `none` | Hangs by its own weight | All of it |
+| `bralette` | A little higher | 85, 80 and 85 % |
+| `everyday` | Lifted by 1 to 3 cm, rounder above, closer together | 68, 61 and 70 % |
+| `sports` | Lifted and pressed by a fifth of its depth | 44, 37 and 42 % |
+| `binder` | Flat: more than half of the depth goes, the rest lies wider and further to the side | 25, 20 and 22 % |
+
+The shapes and shares are estimates in the order that support has in practice, not measurements of a product.
+
+## Gravity
+
+The chest gives way to its own weight in every posture. `setPose` does it from the turn of the trunk, so a figure that leans or lies needs nothing else:
+
+| Posture | What happens |
+| --- | --- |
+| Upright, or leaning by less than 6° | The shape of the recipe |
+| Leaning forward, on all fours | Hangs from the ribs, narrower and further out |
+| On the back | Flat and wide, up and towards the arms |
+| On the side | Both sides sink to the lower arm, the upper one as far as the middle |
+| On the front | `human.chest.settle({ on: 'front' })` after the pose presses it flat on what it lies on |
+
+```js
+human.setPose({ root: { pitch: 90 } });
+human.chest.settle({ on: 'front' });
+human.chest.load; // gravity in the axes of the trunk, or null when upright
+```
+
+If your scene turns the figure in another way than by its pose, call `human.chest.settle()` afterwards. The next pose starts afresh.
+
+Large and drooping breasts move most, small and firm ones hardly. The volume doesn't change. Muscle doesn't sink, so on the male base it takes some `size`. In women, gravity alone moves the apex by 26 mm down, 15 mm back and 7 mm outwards (Mills et al. 2016, 14 women), and the figure is set by that. Clothes follow the skin below them.
+
+A figure at the `crowd` level keeps the shape of the recipe.
+
+## Motion
+
+`solveChestMotion` lets the chest swing after every jolt of the trunk:
+
+```js
+import { solveChestMotion } from 'parametric-human/solvers';
+
+let motion;
+function animate(dt, acceleration) {
+  human.setPose(pose);
+  motion = solveChestMotion(human.skeleton, { swing: human.chest.swing, acceleration, previous: motion }, dt);
+  human.chest.settle({ motion });
+}
+```
+
+`acceleration` is that of the trunk in world space in m/s², without gravity: steps, stairs, a jump, or the shaking of a bus. `human.chest.swing` has the frequency and the damping, which follow from the underlayer and the tissue. Each axis is a damped spring that is solved in closed form, so any `dt` is stable. Keep `previous` for each figure. Without it, or after more than two seconds, the chest is at rest.
+
+## Operations
+
+| `chest` field | One of `left`, `right`, `both` |
+| --- | --- |
+| `mastectomy` | A flat closure. That side has no tissue left |
+| `implant` | Round above, sinks little with age, and yields 40 % as much. On the back it keeps its height |
+| `flap` | Rebuilt with tissue from the belly. Almost like a breast, a little firmer |
+
+`size` and the other traits shape the sides that are left, and an implant or a flap. In a pilot study, light implants halved the acceleration of the breast in walking (Norris et al. 2020, two women with and two without).
+
+The [scars](skin.md#scars-of-operations) are marks of their own:
+
+```js
+assembleHuman(base, {
+  age: 52,
+  chest: { size: .4, mastectomy: 'left' },
+  skin: { marks: [{ id: 'mastectomy_scar', side: 'left', months: 30 }] },
+});
+```
+
+Sampled people have neither operations nor an underlayer unless you ask:
+
+```js
+const [person] = samplePeople({ surgery: true });
+appearanceOf(person, { underlayers: true });
+```
+
+`surgery: 3` makes operations three times as common. The shares rest on 4.3 million people in the United States with a history of breast cancer ([American Cancer Society 2025](https://www.cancer.org/research/cancer-facts-statistics/survivor-facts-figures.html)) and on 32 % of births by caesarean ([CDC 2024](https://www.cdc.gov/nchs/fastats/delivery.htm)). How they spread over ages and kinds of operation is a rough estimate.
+
 ## How it works
 
 The front of the trunk is read as a wall, the ribs, and the depth of what lies on it. Traits change the depth. Droop bends each point down along an arc, by an amount that depends on its depth alone, so a breast folds over the skin below and doesn't cut into it. Clothes are cut on the result. Plain tops and jackets hang from where the chest stands out most to the hem, so they don't show the fold below it.
 
-The shape is one more identity target on the body. On the graphics card it takes 16 bytes for each vertex of the body mesh.
+The shape is one more identity target on the body. On the graphics card it takes 16 bytes for each vertex of the body mesh. When a figure leans or lies down for the first time, six more are made from the same description for the loads from each side, for the skin and the clothes over it. A figure that stays upright has none of them, and neither has a flat chest.
 
 ## Paint and relief from a plugin
 
@@ -70,11 +158,14 @@ Paint can add `melanin` and `blood`, the two pigments, `vein`, `height` in milli
 
 ## Adults only
 
-The bases of children have no `chest`, no apex, and take neither the field nor a plugin.
+The bases of children have no `chest`, no apex, and take neither the field, `underlayer`, the scars of operations nor a plugin. A recipe with an `age` below 18 can't have an underlayer, an operation or its scars either.
 
 ## Sources
 
 - Coltman, Steele and McGhee (2017). Breast volume is affected by body mass index but not age. Ergonomics 60:1576.
 - Coltman et al. (2022). [Breast size and shape of female soldiers](https://pmc.ncbi.nlm.nih.gov/articles/PMC8959632/).
+- Mills, Sanchez and Scurr (2016). [Estimating the gravity induced three dimensional deformation of the breast](https://doi.org/10.1016/j.jbiomech.2016.10.012). J Biomech.
+- Norris et al. (2020). [The kinematics of breasts implanted with a reduced mass implant](https://doi.org/10.1093/asj/sjz239). Aesthet Surg J 40:NP253.
+- Scurr, White and Hedger (2011). [Supported and unsupported breast displacement in three dimensions across treadmill activity levels](https://doi.org/10.1080/02640414.2010.521944). J Sports Sci 29:55. 15 cm in all directions together when 21 women with a D cup ran without support, 4 cm when they walked, half of it up and down.
 - Cheong et al. (2019). [Natural symmetry of the breasts](https://pmc.ncbi.nlm.nih.gov/articles/PMC6952140/). Plast Reconstr Surg Glob Open.
 - Arámbula-Sánchez et al. (2025). [Reference values for the male thorax](https://pmc.ncbi.nlm.nih.gov/articles/PMC12399017/).

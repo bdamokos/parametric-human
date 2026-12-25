@@ -6,7 +6,7 @@
 import { expectOptions } from '../shared/options.mjs';
 import { bell, random, smooth } from './chart.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
-import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
+import { face, frameAt, limb, middlePlaces, pairedPlaces } from './places.mjs';
 import { vitiligo } from './vitiligo.mjs';
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
@@ -49,6 +49,32 @@ const flush = (amount, { melanin }) => {
 
 // Redness fades over months, first quickly. Old scars end up pale, on dark skin with a darker rim.
 const redness = months => exp(-months / 9), paleness = months => smooth(3, 24, months);
+
+// The course of a scar as a function from millimetres on its frame to how far away it
+// is, and how far along it as a share of its half from the middle. `arch` hangs through
+// by `sag` between its ends, and one end lies higher by `rise` on either side.
+const arch = (half, sag, rise, low) => (x, y) => {
+  const t = x / half, bow = 1 - t * t, slope = (rise - 2 * sag * t) / half;
+  return [(y - low - sag * bow - rise * t) / sqrt(1 + slope * slope), abs(t), x];
+};
+// Upright, from the fold to `long` above it.
+const stem = long => (x, y) => [x, abs(2 * y / long - 1), y];
+
+// A long cut that closed: at first a red and raised line, later pale and flat, on dark
+// skin with a darker rim, and a little wider where the skin pulls most.
+const cut = ({ strength, seed, skin, months, ...form }, course) => {
+  const red = redness(months), pale = paleness(months), dark = skin.melanin / (1 + skin.melanin), lines = course(form);
+  return { stretch: 1.25, reach: .56 * form.size + 14, paint(x, y, out) {
+    for (const [k, line] of lines.entries()) {
+      const [off, t, along] = line(x, y);
+      if (abs(off) > 12 || t > 1.05) continue;
+      const wander = .5 * noise(along / 17, k + 3, seed) + .22 * noise(along / 5, k + 9, seed), end = smooth(1.02, .9, t), wide = (1.05 + .75 * (1 - t * t)) * (.8 + .3 * noise(along / 13, k, seed + 2)) * sqrt(end), d = abs(off - wander) / max(.3, wide);
+      const core = strength * end * smooth(1.45, .45, d), rim = strength * end * smooth(3, 1.2, d) * (1 - core);
+      put(out, core, { blood: (.85 - .35 * dark) * red + .05 * (1 - dark), melanin: .3 * dark * red - (.12 + .3 * skin.melanin) * pale, gloss: .4, plain: 1, height: .5 * red - .16 * pale + .05 * noise(along / 2.5, off, seed + 3) });
+      put(out, rim, { blood: .32 * red * (1 - .5 * dark), melanin: (.05 + .16 * pale) * dark + .12 * dark * red, plain: .4 });
+    }
+  } };
+};
 
 /**
  * Each kind: its usual size in millimetres, the places where it is common, one of
@@ -223,6 +249,18 @@ const KINDS = {
   }) },
   // Cloth on the skin, made by plaster.mjs.
   plaster: { size: 72, at: ['forearm', 'knee', 'wrist', 'shin'] },
+  // Scars of operations on the chest and the belly of an adult. Each is a course over
+  // the skin that `course` returns, healed like any closed cut.
+  mastectomy_scar: { size: 150, on: 'chest', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.045 * size, .11 * size * way, 0)]) },
+  chest_masculinisation_scar: { size: 155, on: 'chest', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.12 * size, .05 * size * way, -.17 * size)]) },
+  inframammary_scar: { size: 48, on: 'fold', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.05 * size, .02 * size * way, 0)]) },
+  // A line down to the fold and one along it. The ring at the upper end follows the
+  // areola, which the core doesn't draw, so it is left to the plugin that does.
+  anchor_scar: { size: 150, on: 'fold', make: mark => cut(mark, ({ size, way, down }) => [arch(.5 * size, -.16 * size, .02 * size * way, 0), stem(down)]) },
+  lollipop_scar: { size: 60, on: 'fold', make: mark => cut(mark, ({ down }) => [stem(down)]) },
+  // From hip to hip, low on the belly, after an abdominoplasty or when tissue went to the breast.
+  abdominal_scar: { size: 400, on: 'belly', low: .3, make: mark => cut(mark, ({ size }) => [arch(.5 * size, -.12 * size, 0, 0)]) },
+  caesarean_scar: { size: 130, on: 'belly', low: .12, make: mark => cut(mark, ({ size }) => [arch(.5 * size, -.05 * size, 0, 0)]) },
   // Old lines that have long healed: pale, thin and flat. Only a recipe that names them gets them.
   healed_self_harm_scars: { size: 50, at: ['inner_forearm'], make: ({ size, strength, seed, skin }) => {
     const next = random(seed), lines = Array.from({ length: 7 }, (_, i) => ({ y: (i - 3) * size / 8 + 3 * (next() - .5), long: size * (.28 + .2 * next()), x: 8 * (next() - .5), tilt: .16 * (next() - .5), wide: .55 + .4 * next(), clear: .5 + .4 * next() }));
@@ -237,8 +275,11 @@ const KINDS = {
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze(Object.keys(KINDS));
+const surgical = Object.keys(KINDS).filter(id => KINDS[id].on);
+/** Whether only adults can have it. */
+export const isAdultMark = id => surgical.includes(id);
 // Scars and bruises alone change with time, and cloth has no strength.
-const takes = (id, key) => ({ months: /^(surgical|wide|burn)_scar$/, days: /^bruise$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
+const takes = (id, key) => ({ months: /^(surgical|wide|burn|mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$/, at: /^(?!(mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$)/, side: /^(?!(abdominal|caesarean)_scar$)/, days: /^bruise$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };
 /** Complete one entry of `skin.marks`. */
 export function skinMark(given, number) {
@@ -258,7 +299,7 @@ export function skinMark(given, number) {
       if (!Array.isArray(value) || value.length !== 2 || !value.every(x => Number.isFinite(x) && abs(x) <= 200)) throw new RangeError('Expected ' + name + '.shift as two distances in millimetres');
     } else if (key === 'color') {
       if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected ' + name + '.color as #rrggbb');
-    } else if (!Number.isFinite(value) || value < RANGE[key][0] || value > RANGE[key][1]) throw new RangeError('Expected ' + name + '.' + key + ' from ' + RANGE[key].join(' to '));
+    } else if (!Number.isFinite(value) || value < RANGE[key][0] || value > (key === 'size' && given.id === 'abdominal_scar' ? 600 : RANGE[key][1])) throw new RangeError('Expected ' + name + '.' + key + ' from ' + RANGE[key].join(' to '));
     mark[key] = value;
   }
   if (mark.side && middlePlaces.includes(mark.at)) throw new RangeError(name + '.side has no meaning at ' + mark.at + ', which lies in the middle');
@@ -328,11 +369,30 @@ function settle(surface, mark, i, seed) {
 /** Plasters with the frame that each one lies in. */
 export const plasters = (surface, marks, seed) => marks.map((mark, i) => mark.id === 'plaster' && { mark, frame: settle(surface, mark, i, seed).frame }).filter(entry => entry?.frame);
 
-/** One item of paint per mark, for `skinLayers`. */
-export function paintMarks(surface, marks, { seed, skin }) {
-  return marks.map((mark, i) => {
-    const kind = KINDS[mark.id], { own, frame } = kind.make ? settle(surface, mark, i, seed) : {};
-    return frame && Object.assign(item(frame, kind.make({ ...mark, seed: own, skin })), { large: mark.size >= LARGE, bald: /_scar$|keloid/.test(mark.id) });
+// Where the scars of an operation lie: on the chest or its fold, on the side that the
+// mark names or on both, and low on the belly.
+function operated(surface, mark, i, seed, skin, apex) {
+  const { on, low, make } = KINDS[mark.id], own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0;
+  if (on === 'belly') {
+    const point = limb(surface, 'trunk', '')?.([low, 0]), frame = point && frameAt(surface, point, mark);
+    return [[frame, make({ ...mark, seed: own, skin })]];
+  }
+  return ['left', 'right'].filter(side => !mark.side || mark.side === side).map((side, k) => {
+    const { point, down } = apex?.(side[0], on) ?? {}, frame = point && frameAt(surface, point, mark);
+    if (!frame) throw new Error('This base has no chest for a ' + mark.id);
+    return [frame, make({ ...mark, seed: own + k, skin, way: side === 'left' ? 1 : -1, down })];
+  });
+}
+
+/** Paint for each mark, for `skinLayers`. `apex` finds the chest and its fold on one side. */
+export function paintMarks(surface, marks, { seed, skin, apex }) {
+  return marks.flatMap((mark, i) => {
+    const kind = KINDS[mark.id], places = kind.on ? operated(surface, mark, i, seed, skin, apex) : [];
+    if (kind.make && !kind.on) {
+      const { own, frame } = settle(surface, mark, i, seed);
+      places.push([frame, frame && kind.make({ ...mark, seed: own, skin })]);
+    }
+    return places.map(([frame, paint]) => frame && Object.assign(item(frame, paint), { large: mark.size >= LARGE, bald: /_scar$|keloid/.test(mark.id) }));
   }).filter(Boolean);
 }
 

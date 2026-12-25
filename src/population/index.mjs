@@ -323,6 +323,8 @@ function likelihood({ mean, covariance }, pinned) {
 //   children     share of children among them, for street scenes, or
 //                { share, ages: [4, 12] }. Off by default. The rest of the
 //                options is for adults
+//   surgery      true for operations of the chest and the belly as common as they
+//                are, or a factor. Off by default. `appearanceOf` draws them
 //   look         { tones, fair, coiled }, in place of the population's own
 //   accept       person => boolean, for any other rule
 // The limits enter the draw itself: each sex and age counts by its share within
@@ -330,12 +332,13 @@ function likelihood({ mean, covariance }, pinned) {
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, look, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, look, surgery = false, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const { share: young, ...childhood } = typeof children === 'object' ? children : { share: children };
   if (!(young >= 0 && young <= 1)) throw new RangeError('Expected children as a share from 0 to 1, or { share, ages }');
+  if (!(+surgery >= 0)) throw new RangeError('Expected surgery as true, false or a factor from 0');
   const table = resolve(population), band = checkAges(age);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
@@ -432,6 +435,7 @@ export function samplePeople({
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
+      if (+surgery) drawn.surgery = +surgery;
       if (!accept || accept(drawn)) {
         dealt[s]++;
         return drawn;
