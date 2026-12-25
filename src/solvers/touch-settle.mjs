@@ -141,7 +141,7 @@ function surfaceInHand(skin, W, part, box, reach, last, visit) {
       // Around a corner, each triangle counts by its angle there.
       const corner = bs > 1 - 1e-9 ? 0 : bt > 1 - 1e-9 ? 1 : br > 1 - 1e-9 ? 2 : -1;
       a.fromArray(W, 3 * i);
-      b.fromArray(W, 3 * j).sub(a).cross(c.fromArray(W, 3 * k).sub(a)).normalize().multiplyScalar(corner < 0 ? 1 : cornerAngle(W, faces[f], corner));
+      b.fromArray(W, 3 * j).sub(a).cross(c.fromArray(W, 3 * k).sub(a)).normalize().multiplyScalar(corner < 0 ? 1 : cornerAngle(W, ...[0, 1, 2].map(k => 3 * faces[f][(corner + k) % 3])));
       if (d < least - 1e-13) { least = d; own = f; s = bs; t = bt; r = br; n.copy(b); } else n.add(b);
     } };
     search(skin.rings[near] ?? fans[near]);

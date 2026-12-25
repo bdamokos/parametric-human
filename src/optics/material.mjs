@@ -119,13 +119,13 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec2 wall = vec2( lidWall( s.x, eyeRim.x ), lidWall( s.y, eyeRim.y ) );
   vec2 open = 0.5 + 0.5 * s / sqrt( s * s + wall * wall );
   // The brow and the lashes take some of the sky everywhere.
-  eyeSky = max( 0.04, open.x + open.y - 1.0 ) * 0.88;
-  // The upper lid and its lashes shade the band right below them, the lower
-  // lid a narrow one, and both corners lie deep between the lids.
+  eyeSky = max( 0.04, open.x + open.y - 1.0 ) * 0.78;
+  // The upper lid and its lashes cast a soft shadow across the top of the eye,
+  // and both corners sit deeper between the lids.
   float inward = head.x * eyeA.x - eyeSpan[ eyeSide ].x;
   vec2 depth = max( vec2( 0.0 ), vec2( inward, eyeSpan[ eyeSide ].y - inward ) );
-  float corner = exp( - min( depth.x, depth.y ) / 0.0034 );
-  eyeShade = ( 1.0 - 0.64 * exp( - s.x / 0.0026 ) ) * ( 1.0 - 0.22 * exp( - s.y / 0.0008 ) ) * ( 1.0 - 0.34 * corner );
+  float corner = exp( - min( depth.x, depth.y ) / 0.0040 );
+  eyeShade = ( 1.0 - 0.80 * exp( - s.x / 0.0042 ) ) * ( 1.0 - 0.28 * exp( - s.y / 0.0014 ) ) * ( 1.0 - 0.50 * corner );
   eyeSky *= eyeShade;
 
   // Bend the view ray at the cornea and walk it to the iris.
@@ -149,7 +149,9 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec4 stroma = textureGrad( eyeIris, uv, gx, gy );
   vec2 slope = ( stroma.ba * 2.0 - 1.0 ) * vec2( 0.55, 0.75 );
   eyeRelief = normalize( vec3( - out2 * slope.x - vec2( - out2.y, out2.x ) * slope.y, 1.0 ) );
-  eyeIrisColor = mix( eyeTone, eyePigment, stroma.g ) * stroma.r * 2.35;
+  // Dark brown irises absorb more light than light stroma, so scale the stroma gain down for dark tones.
+  float irisGain = mix( 1.65, 2.35, smoothstep( 0.012, 0.065, dot( eyeTone, vec3( 0.2126, 0.7152, 0.0722 ) ) ) );
+  eyeIrisColor = mix( eyeTone, eyePigment, stroma.g ) * stroma.r * irisGain;
   // The chamber wall beyond the root, then the open pupil.
   eyeIrisColor *= 1.0 - 0.75 * smoothstep( 0.97, 1.08, rho );
   eyeIrisColor *= smoothstep( - 0.6 * edge, 0.6 * edge, rho - eyePupil );
@@ -164,7 +166,7 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   // The lining over the white is fuller of blood towards the corners.
   float lining = exp( - min( depth.x, depth.y ) / 0.0052 );
   blood *= mix( vec3( 1.0 ), vec3( 0.97, 0.72, 0.65 ), lining ) * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
-  eyeWhiteColor = mix( vec3( 0.54, 0.477, 0.418 ), vec3( 0.43, 0.414, 0.395 ), 0.55 * limbus ) * blood;
+  eyeWhiteColor = mix( vec3( 0.48, 0.415, 0.355 ), vec3( 0.39, 0.365, 0.335 ), 0.55 * limbus ) * blood;
   eyeWhiteColor *= mix( vec3( ${COOL} ), vec3( 1.0 ), smoothstep( eyeRim.z, eyeRim.z + ${HAZE.toFixed(3)}, angle ) );
   eyeIrisColor *= 1.0 - ${RIM[1].toFixed(3)} * smoothstep( ${RIM[0].toFixed(3)}, 1.0, angle / eyeRim.z );
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
@@ -194,7 +196,7 @@ void RE_Direct_Eye( const in IncidentLight lamp, const in vec3 position, const i
   // Light scatters under the white of the eye, red furthest.
   const vec3 wrap = vec3( 0.32, 0.20, 0.16 );
   vec3 soft = max( vec3( 0.0 ), ( facing + wrap ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) ) );
-  vec3 white = eyeWhiteColor * soft * mix( vec3( pass ), vec3( 1.0 ), vec3( 0.12, 0.05, 0.04 ) );
+  vec3 white = eyeWhiteColor * soft * mix( vec3( pass ), vec3( 1.0 ), vec3( 0.05, 0.02, 0.015 ) );
   vec3 iris = eyeIrisColor * irisLight( local ) * pass;
   light.directDiffuse += lamp.color * RECIPROCAL_PI * mix( white, iris, eyeInside );
   vec3 halfway = normalize( lamp.direction + viewDir );
@@ -205,7 +207,7 @@ void RE_Direct_Eye( const in IncidentLight lamp, const in vec3 position, const i
 vec3 eyeAmbient( vec3 irradiance ) {
   vec3 white = eyeWhiteColor * multiBounce( eyeSky, vec3( 0.45, 0.30, 0.26 ) );
   float rho = min( length( eyeHit ), 1.0 );
-  vec3 iris = eyeIrisColor * causticTile( vec2( 2.0 * rho - 1.0, 0.5 ), ${TILES}.0 ).r * mix( eyeSky, 1.0, 0.15 );
+  vec3 iris = eyeIrisColor * causticTile( vec2( 2.0 * rho - 1.0, 0.5 ), ${TILES}.0 ).r * mix( eyeSky, 1.0, 0.08 );
   return irradiance * RECIPROCAL_PI * mix( white, iris, eyeInside );
 }
 void RE_IndirectDiffuse_Eye( const in vec3 irradiance, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
@@ -213,13 +215,15 @@ void RE_IndirectDiffuse_Eye( const in vec3 irradiance, const in vec3 position, c
   #ifndef USE_ENVMAP
     // No environment to mirror: the sky and ground light still show faintly.
     vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
-    light.indirectSpecular += irradiance * RECIPROCAL_PI * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 );
+    float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
+    light.indirectSpecular += irradiance * RECIPROCAL_PI * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
   #endif
 }
 void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, const in vec3 coatRadiance, const in vec3 position, const in vec3 n, const in vec3 viewDir, const in vec3 coat, const in PhysicalMaterial material, inout ReflectedLight light ) {
   light.indirectDiffuse += eyeAmbient( irradiance );
   vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
-  light.indirectSpecular += radiance * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 );
+  float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
+  light.indirectSpecular += radiance * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
 }
 #undef RE_Direct
 #undef RE_IndirectDiffuse
