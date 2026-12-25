@@ -109,15 +109,17 @@ const cloudy = (grid, sizes, seed) => {
   });
 };
 
-// Weights of a blur on either side, `sigma` in cells.
-const bell = sigma => {
-  const reach = ceil(2.7 * sigma), list = Array.from({ length: 2 * reach + 1 }, (_, i) => exp(-.5 * ((i - reach) / max(sigma, .05)) ** 2)), sum = list.reduce((a, b) => a + b);
-  return { reach, weights: list.map(x => x / sum) };
-};
-
-// Blur a grid with `size` values to a cell. Ink leaves over the outer edge only.
+// Blur a grid with `size` values to a cell, `sigma` in cells. Ink leaves over the outer edge only.
 function blur({ w, h, wrap }, data, sigma, size = 4) {
-  const { reach, weights } = bell(sigma), row = size * w, pad = size * reach, line = new Float32Array(row + 2 * pad), across = new Float32Array(data.length), out = new Float32Array(data.length), full = new Uint8Array(h);
+  const reach = max(1, ceil(2.5 * sigma)), bell = Array.from({ length: reach + 1 }, (_, i) => exp(-.5 * (i / max(sigma, .05)) ** 2)), sum = 2 * bell.reduce((a, b) => a + b) - 1, weights = bell.map(x => x / sum);
+  const row = size * w, pad = size * reach, line = new Float32Array(row + 4 * pad), across = new Float32Array(data.length), out = new Float32Array(data.length), full = new Uint8Array(h), none = new Float32Array(row);
+  let left = wrap ? 0 : row, right = wrap ? row : 0;
+  // Both neighbours at one distance have the same weight.
+  const both = (to, from, near, far, k, low, high) => {
+    const s = weights[k];
+    if (k) for (let i = low; i < high; i++) to[from + i] += s * (line[near + i] + line[far + i]);
+    else for (let i = low; i < high; i++) to[from + i] = s * line[near + i];
+  };
   for (let j = 0; j < h; j++) {
     const from = j * row;
     let first = 0, last = w - 1;
@@ -132,11 +134,17 @@ function blur({ w, h, wrap }, data, sigma, size = 4) {
       line.copyWithin(pad + row, pad, 2 * pad);
     }
     const low = wrap ? 0 : size * max(0, first - reach), high = wrap ? row : size * min(w, last + reach + 1);
-    for (let k = 0; k <= 2 * reach; k++) for (let i = low, s = weights[k], o = size * k; i < high; i++) across[from + i] += s * line[o + i];
+    left = min(left, low);
+    right = max(right, high);
+    for (let k = 0; k <= reach; k++) both(across, from, pad - size * k, pad + size * k, k, low, high);
   }
-  for (let j = 0; j < h; j++) if (full[j]) for (let k = 0; k <= 2 * reach; k++) {
-    const to = j + k - reach, s = weights[k];
-    if (to >= 0 && to < h) for (let i = 0, a = j * row, b = to * row; i < row; i++) out[b + i] += s * across[a + i];
+  const rows = Array.from({ length: h }, (_, j) => full[j] ? across.subarray(j * row, (j + 1) * row) : none);
+  for (let j = 0; j < h; j++) {
+    const to = out.subarray(j * row, (j + 1) * row);
+    for (let k = 0; k <= reach; k++) {
+      const a = rows[j - k] ?? none, b = rows[j + k] ?? none, s = k ? weights[k] : .5 * weights[0];
+      if (a !== none || b !== none) for (let i = left; i < right; i++) to[i] += s * (a[i] + b[i]);
+    }
   }
   return out;
 }
