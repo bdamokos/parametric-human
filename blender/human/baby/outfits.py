@@ -151,6 +151,9 @@ class BabyTailor(Tailor):
         for x in 'lr':
             away, height = graph_distance(p, s.edges(), s.rings['armhole_'+x]), p[:, 2]-self.j['upperarm_'+x][2]
             s.relax(smooth(.07*k, .025*k, away)*smooth(-.03*k, .015*k, height), passes=24)
+        # The nappy runs on into the legs without a step.
+        s.relax(.8*smooth(.040, .012, abs(p[:, 2]-lerp(h['crotch'], h['hip'], .4)))*smooth(.020, .045, abs(p[:, 0])), passes=30)
+        p = np.array(s.p)
         # The toes are round.
         away = np.min([np.linalg.norm(p-p[s.rings['toe_'+x]].mean(axis=0), axis=1) for x in 'lr'], axis=0)
         s.relax(smooth(.030, .012, away)*(s.field('leg') > 0), passes=16)
@@ -168,7 +171,7 @@ class BabyTailor(Tailor):
             # a seam down each side of the trunk. The stitching puckers them.
             behind = smooth(1.50, 1.58, abs(turn))
             side_seam = np.exp(-((abs(turn)-1.54)*.085/.0045)**2)
-            puff = lambda at, seed, tight=0.: self.channels(at+.0022*noise(p, seed, .11), seed, tight)*(.80+.32*noise(p, seed+1, .021))
+            puff = lambda at, seed, tight=0.: self.channels(at+.0022*noise(p, seed, .11), seed, tight)*(.82+.42*noise(p, seed+1, .021))
             wall = lerp(puff(p[:, 2]-waist, seed), puff(p[:, 2]-waist, seed+7), behind)
             full += trunk_only*quilt*lerp(wall, -.55, np.maximum(side_seam, smooth(.014, 0, armhole)))*smooth(h['crotch']+.006, h['hip']+.006, p[:, 2])
         else:
@@ -194,8 +197,10 @@ class BabyTailor(Tailor):
                 lines += stack(seed+key+9+sign, 6, last-.050, last-.006, 2.2*r, depth=(.0020*fold, .0046*fold), width=(.0032, .0050))
                 bent = np.exp(-((way-joint)/.030)**2)*(.5+.5*np.cos(at/r))
                 if quilt:
-                    ends = smooth(.02, .12, arm)*smooth(1, .95, arm) if key == 17 else smooth(.03, .12, down)*smooth(last+.004, last-.012, way)
-                    full += on*ends*quilt*puff(way, seed+key+sign, .5*np.exp(-((way-joint)/.035)**2))*(1-.45*bent)
+                    ends = smooth(1, .95, arm) if key == 17 else smooth(.03, .12, down)*smooth(last+.004, last-.012, way)
+                    padding = puff(way, seed+key+sign, .5*np.exp(-((way-joint)/.035)**2))*(1-.45*bent)
+                    # The top of the sleeve goes down into its seam like the trunk.
+                    full += on*ends*quilt*(lerp(-.55, padding, smooth(0, .014, armhole)) if key == 17 else padding)
                     lines = lines[:10]
                 else:
                     lines += stack(seed+key+13+sign, 4, .45*joint, .85*joint, 1.6*r, depth=(.0012*fold, .0030*fold), width=(.0036, .0062))
@@ -443,11 +448,12 @@ class BabyTailor(Tailor):
 
     def swaddle(self):
         """One cloth in layers. Its left and right corners cross over the chest and
-        leave a V at the neck, and the bottom is folded up over the feet to the belly."""
+        leave a V at the neck, and the bottom is folded up over the feet to the belly.
+        It is drawn with the left corner on top and mirrored at the end."""
         core, up, end = self.core()
         h, top = self.h, up(self.collar_height()-.0060)
         deg, hip, round_ = np.radians, up(h['hip']), .160*np.pi
-        waist, foot = up(h['waist']), up(ROUND)
+        waist = up(h['waist'])
 
         # Upper edges of the layers, by the angle from the front.
         def corner(turn, sign):
@@ -572,7 +578,7 @@ class BabyTailor(Tailor):
         for s in shells:
             p = np.array(s.p)
             p[:, 2] -= floor*smooth(.06, 0, p[:, 2])
-            # The last corner ends on the left hip.
+            # The corner on top comes from the right shoulder and ends on the left hip.
             s.p, s.quads = list(p*[-1, 1, 1]), [quad[::-1] for quad in s.quads]
             self.add(s, 'main', self.cocoon_weights(np.array(s.p)))
         self.vest()
