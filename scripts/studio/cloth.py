@@ -195,6 +195,7 @@ def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
     root = islands(len(first), place[part['faces']])[place]
     was, now = height(worn, before, faces, .03), part['position'].astype(np.float64)
     tree = BVHTree.FromPolygons(after.tolist(), faces.tolist())
+    corner, outside = before[faces[:, 0]], frames(before[faces].astype(np.float64))[:, 2]
     for piece in np.unique(root):
         piece = np.flatnonzero(root == piece)
         near = was[piece]
@@ -204,8 +205,10 @@ def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
             for i, side in zip(piece, near):
                 # Straight back through the sheet. The points on the edge of a
                 # pocket look sideways and would never meet it that way.
-                at, out, _, _ = tree.find_nearest(now[i].tolist(), reach)
-                if at is None:
+                at, out, face, _ = tree.find_nearest(now[i].tolist(), reach)
+                # What was well in front of this triangle before never lay under it.
+                # The turned edge of an open coat looks across the opening.
+                if at is None or (worn[i]-corner[face]) @ outside[face] > gap:
                     continue
                 off, out = now[i]-np.array(at), np.array(out)
                 above = off @ out

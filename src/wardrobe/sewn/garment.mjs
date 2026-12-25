@@ -187,10 +187,10 @@ function* install({ figure, options, own }, source, { slot, weave, color, long, 
 // as it is, and so it does gathered at the sides or from above a belly.
 export const sewn = (name, spec, tailored) => ({
   ...tailored,
-  install(context) {
+  install: Object.assign(context => {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
     const slot = tailored.slots[0], worn = maternity(figure, slot, options.maternity, { usual: 'relaxed' });
     const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
     return hangs ? install(context, source, { slot, ...spec, worn }) : tailored.install(context);
-  },
+  }, { dye: spec.color }),
 });

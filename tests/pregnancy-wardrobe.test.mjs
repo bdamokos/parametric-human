@@ -166,8 +166,8 @@ function hue({ geometry: { index, attributes: { position, color } } }) {
 
 // The collar and the front further down are sewn apart, each with its own dye.
 if (folder) test('an open coat shows one top from the collar to the hem', async () => {
-  const base = await loadHuman(join(folder, 'female_base.glb')), { r, g, b } = new Color('#8a3b52'), own = [r, g].map(v => (v / b).toFixed(2)).join();
-  for (const [wardrobe, wanted] of [[['peacoat', 'oxford_shirt']], [['blazer', 'oxford_shirt']], [['peacoat', { id: 'basic_top', color: '#8a3b52' }], own], [['blazer', { id: 'shift_dress', color: '#8a3b52' }], own]]) {
+  const base = await loadHuman(join(folder, 'female_base.glb')), tone = hex => { const { r, g, b } = new Color(hex); return [r, g].map(v => (v / b).toFixed(2)).join(); }, own = tone('#8a3b52'), usual = tone('#a7c7df');
+  for (const [wardrobe, wanted] of [[['peacoat', 'oxford_shirt'], usual], [['blazer', 'oxford_shirt'], usual], [['peacoat', { id: 'basic_top', color: '#8a3b52' }], own], [['blazer', { id: 'shift_dress', color: '#8a3b52' }], own]]) {
     const human = assembleHuman(base, { ...light, pregnancy: 36, age: 30, wardrobe }), [collar] = motionPanels(human).find(p => p.kind === 'lapels').data.layers;
     const fronts = human.lod.flat().filter(mesh => mesh.userData.beneath).map(hue), above = hue(collar);
     human.dispose();
