@@ -91,13 +91,13 @@ function anatomy(firm) {
     if (both) lines.push({ layer, depth, width, points: points.map(([s, y]) => [-s, y]), wander, ends, broken, swell, soft, roll, turn, step, course });
   };
   // Forehead. Soft horizontal folds across several heights (no high-frequency breaks that read as dots).
-  const wing = (depth, points, broken = .08) => line(across, depth, 1.9, points, { both: false, ends: [.32, .36], broken, soft: .75, swell: .4 });
-  wing(.52, [[-.11, .246], [-.05, .239], [.01, .245], [.07, .24], [.13, .249]]);
-  wing(.66, [[-.155, .214], [-.095, .201], [-.045, .202], [0, .209], [.05, .202], [.1, .2], [.15, .213]]);
-  wing(.58, [[-.145, .18], [-.095, .164], [-.045, .165], [-.008, .171]]);
-  wing(.54, [[.006, .175], [.05, .166], [.095, .165], [.138, .176]]);
-  wing(.46, [[-.12, .148], [-.06, .142], [0, .146], [.06, .143], [.12, .15]]);
-  wing(.44, [[-.055, .124], [-.005, .13], [.045, .124], [.09, .128]]);
+  const wing = (depth, points, broken = .08) => line(across, depth, 1.65, points, { both: false, ends: [.32, .36], broken, soft: .72, swell: .45 });
+  wing(.64, [[-.11, .246], [-.05, .239], [.01, .245], [.07, .24], [.13, .249]]);
+  wing(.88, [[-.155, .214], [-.095, .201], [-.045, .202], [0, .209], [.05, .202], [.1, .2], [.15, .213]]);
+  wing(.74, [[-.145, .18], [-.095, .164], [-.045, .165], [-.008, .171]]);
+  wing(.66, [[.006, .175], [.05, .166], [.095, .165], [.138, .176]]);
+  wing(.54, [[-.12, .148], [-.06, .142], [0, .146], [.06, .143], [.12, .15]]);
+  wing(.46, [[-.055, .124], [-.005, .13], [.045, .124], [.09, .128]]);
   line(across, .12, 1.1, [[.02, .224], [.06, .22], [.11, .224]], { broken: .15, wander: 1.1, soft: .5 });
   line(across, .1, 1.1, [[-.1, .14], [-.06, .142], [-.03, .146]], { both: false, broken: .15, wander: 1.1, soft: .5 });
   // Frown: two lines that lean towards each other between the heads of the brows,
@@ -407,8 +407,8 @@ export function lasting(s, y, age, own = () => 1) {
   const fine = L.mouth * lined(d, y) * (.5 + .5 * here) * (1 - max(front, outer, socket, frown, chin));
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
   return [
-    min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .72 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.46, .04 + here * (.28 * L.smile + .16 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.05 * L.lips * around + .55 * L.mouth * bracket + .9 * L.neck * throat + .14 * all)),
+    min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .78 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
+    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.51, .04 + here * (.31 * L.smile + .19 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.1 * L.lips * around + .72 * L.mouth * bracket + .9 * L.neck * throat + .15 * all)),
   ];
 }
 
@@ -416,7 +416,7 @@ export function lasting(s, y, age, own = () => 1) {
 export function ownLines(seed) {
   const next = random(seed), wide = 7, high = 26, grid = Float32Array.from({ length: wide * high }, () => .4 + 1.05 * next());
   // Give each person their own forehead band emphasis and left-right tilt so older foreheads never repeat one pattern.
-  const bands = Array.from({ length: 5 }, () => { const r = next(); return r < .32 ? .12 + .25 * next() : .55 + .7 * r; });
+  const bands = Array.from({ length: 5 }, () => { const r = next(); return r < .28 ? .28 + .27 * next() : .68 + .67 * r; });
   const frontTilt = .55 * (next() - .5), foldTilt = .38 * (next() - .5);
   return (s, y) => {
     const u = max(0, min(wide - 1.001, (s / .3 + 1) / 2 * (wide - 1))), v = max(0, min(high - 1.001, y / .8 * (high - 1)));
