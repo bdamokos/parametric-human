@@ -276,7 +276,7 @@ export function planPassing(plan) {
     for (let ask = 0; ask < 13; ask++) for (const w of order) {
       if (w.gap >= 0 && w.track.from - w.enter - w.later < (ask < 4 ? .1 : 1)) continue;
       const partners = w.meets.map(m => walkers[m.with]).filter(v => v.track === w.block || v.person === w.block?.person), all = [...partners, ...partners.flatMap(company), w, ...company(w)].filter((v, i, list) => list.indexOf(v) === i);
-      if (!partners.length) continue;
+      if (!partners.length || ask > 3 && ![w, ...partners].every(v => canTurn(v.person.outline))) continue;
       const before = all.map(v => [v, { track: v.track, times: v.times, gap: v.gap, course: v.course, beside: v.beside, enter: v.enter, open: v.open }]), score = () => all.reduce((sum, v) => sum + v.track.from - v.enter + (v.gap < 0 ? 100 : 0), 0), was = score();
       if (ask > 3) for (const v of [[w, ...partners], [w], partners][ask % 3]) v.open = !v.open;
       const more = ask > 3 && Math.floor((ask - 4) / 3) * PI / 12;
