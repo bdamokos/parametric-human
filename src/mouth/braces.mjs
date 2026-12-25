@@ -2,7 +2,7 @@
 // rings or bonded tubes on the first molars, an archwire through the slots and
 // ties that hold it. They are laid on the crowns of the fitted face, and move
 // with the head and the jaw.
-import { BufferAttribute, MeshBasicMaterial, MeshPhysicalMaterial, SkinnedMesh } from 'three';
+import { BufferAttribute, Color, MeshBasicMaterial, MeshPhysicalMaterial, SkinnedMesh } from 'three';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { fitBraces } from './braces/fit.mjs';
@@ -17,10 +17,11 @@ const MM = .001;
 const SURFACES = {
   // Polished steel under a film of saliva.
   metal: { metalness: 1, roughness: .2, clearcoat: .25, clearcoatRoughness: .1 },
-  plain: { metalness: 0, roughness: .34, ior: 1.5, clearcoat: 1, clearcoatRoughness: .07 },
+  // Satin rubber: a mirror-bright film would wash its colour out.
+  plain: { metalness: 0, roughness: .5, ior: 1.4, clearcoat: .3, clearcoatRoughness: .12 },
 };
 // The tooth shows through ceramic and clear rings.
-SURFACES.glass = { ...SURFACES.plain, transparent: true, opacity: .58, roughness: .42, clearcoat: .8, clearcoatRoughness: .16 };
+SURFACES.glass = { ...SURFACES.plain, ior: 1.5, transparent: true, opacity: .5, roughness: .42, clearcoat: .8, clearcoatRoughness: .16 };
 SURFACES.elastics = { ...SURFACES.plain, roughness: .5, clearcoat: .7 };
 // The same film for a path tracer.
 const film = { surface: { coat_weight: 1, coat_ior: 1.336, coat_roughness: .06 } };
@@ -36,7 +37,7 @@ const MIRROR = `#include <lights_fragment_maps>
     float window = smoothstep(0.10, 0.24, way.y) * smoothstep(0.80, 0.62, way.y) * smoothstep(-0.95, -0.7, way.x - 0.3 * way.y);
     float lamp = smoothstep(0.42, 0.5, way.x) * smoothstep(0.74, 0.64, way.x) * smoothstep(-0.45, -0.3, way.y);
     float front = 0.62 * smoothstep(-0.22, 0.02, way.y) + 0.42 * smoothstep(-0.30, -0.42, way.y) * smoothstep(-0.78, -0.6, way.y);
-    vec3 seen = vec3(0.025) + front + 2.6 * window + 1.1 * lamp * (1.0 - window);
+    vec3 seen = vec3(0.05) + front + 2.6 * window + 1.1 * lamp * (1.0 - window);
     seen = mix(seen, vec3(0.16, 0.055, 0.045), smoothstep(0.78, 0.97, abs(way.y)));
     float level = dot(iblIrradiance, vec3(0.333)) * RECIPROCAL_PI;
     radiance = mix(level * seen, radiance * seen, 0.3);
@@ -82,6 +83,13 @@ export const braces = options => {
       const positions = fitted(teeth, meta.targets.identity).map(value => value / MM), joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
       // A tooth that is missing keeps its points and loses its faces.
       const drawn = new Set(teeth.geometry.index.array), crowns = readCrowns(teeth, positions).filter(({ first }) => drawn.has(first));
+      // The colour of each crown, from its own points.
+      const { color: enamel } = teeth.geometry.attributes;
+      for (const crown of crowns) {
+        crown.tone = new Color(0, 0, 0);
+        for (let i = crown.first; i < crown.first + crown.count; i++) crown.tone.add(new Color().fromBufferAttribute(enamel, i));
+        crown.tone.multiplyScalar(1 / crown.count);
+      }
       const parts = fitBraces(crowns, look, { 1: joint('head'), [-1]: joint('jaw') }, 7), meshes = [];
       for (const [name, part] of Object.entries(parts)) {
         if (!part.index.length) continue;
