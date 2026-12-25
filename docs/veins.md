@@ -1,6 +1,6 @@
 # Veins of the legs and swelling
 
-Varicose veins, spider veins and swollen feet or hands, for adults and children, on every skin tone. All of them are off unless a recipe asks, and then cost nothing.
+Varicose veins, spider veins and swollen feet or hands, on every skin tone. [Children](children.md) always wear an outfit and shoes, so on them only swollen hands show. All of them are off unless a recipe asks, and then cost nothing.
 
 ```js
 import { assembleHuman } from 'parametric-human';
@@ -35,9 +35,7 @@ The veins are drawn at the levels that carry [skin maps](levels.md), on the deta
 
 `legVeinsFor({ age, sex, pregnant, standing, bmi })` suggests both amounts for a picker. Spread them over `skin` yourself; age alone never switches them on.
 
-```js
-legVeinsFor({ age: 45, sex: 'female', pregnant: true }); // { varicose, spider_veins }
-```
+`pregnant` and `standing` are true or false. The result is `{ varicose, spider_veins }`.
 
 | | Source |
 | --- | --- |

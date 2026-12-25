@@ -5,7 +5,8 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, fittedPositions } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { assembleChild } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { legVeins, legVeinsFor } from '../src/physiology/vascular.mjs';
 import { readSwelling } from '../src/physiology/swelling.mjs';
 import { finish } from '../src/shared/pose-grid.mjs';
@@ -104,4 +105,13 @@ for (const file of folder ? (await readdir(folder)).filter(name => /_base\.glb$/
     swollen.dispose();
   });
   plain.dispose();
+});
+
+const child = folder && (await readdir(folder)).find(name => /^child_\d+\.glb$/.test(name));
+if (child) test('a child can have swollen hands, and lets go of everything after', async () => {
+  const base = await loadChild(join(folder, child)), [plain, swollen] = [{}, { swelling: { feet: 1, hands: 1 } }].map(recipe => assembleChild(base, { level: 'live', ...recipe }));
+  const [a, b] = [plain, swollen].map(figure => fittedPositions(skinOf(figure))), most = a.reduce((far, v, i) => max(far, abs(v - b[i])), 0);
+  assert.ok(most > .002 && most < .008, 'most ' + most);
+  plain.dispose();
+  swollen.dispose();
 });

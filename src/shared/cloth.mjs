@@ -469,6 +469,8 @@ export function registerMotion(figure, clothes) {
       state.controls.ankle_r = joints?.ankle_r?.flex ?? 0;
     },
     dispose() {
+      // From here on nobody lays the clothes: the skin below them goes first.
+      busy++;
       state.owner?.dispose();
       panels.length = 0;
       motionStates.delete(figure);
