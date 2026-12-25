@@ -5,6 +5,7 @@
 // et al. 2004, J Invest Dermatol 122:14). The muscle at each pulls up a mound about 2 mm
 // wide and a few tenths high, with a small dip where the hair comes out.
 import { BLOOD } from '../skin/tone.mjs';
+import { bloodSeen } from './cold-map.mjs';
 
 const { exp } = Math;
 const f = x => Number(x).toFixed(5), v3 = list => 'vec3(' + list.map(f).join() + ')';
@@ -13,11 +14,12 @@ const CELL = .00235, WIDE = .00112, HIGH = .00033;
 // What blood without oxygen absorbs on top of what BLOOD does: more red, less blue
 // (molar extinction near 610, 550 and 465 nm, S. Prahl, omlc.org/spectra/hemoglobin).
 const SPENT = [.5, .24, -.2];
-// Most blood that closed vessels take from the skin, and that then stands in it.
-const LOST = .24, POOLED = .64;
+// Most blood that closed vessels take from the skin, that then stands in it, and the share of
+// the red that stays away while it does.
+const LOST = .24, POOLED = .85, LEFT = .65;
 
 /** What cold does to a colour, per channel, where it shows fully: the same sum as in the shader. */
-export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) => exp(ends * (.3 + .7 * exp(-.55 * melanin)) * (LOST * pallor * (1 - .7 * cyanosis) * oxygen - POOLED * cyanosis * (SPENT[k] + .15 * oxygen))));
+export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) => exp(ends * bloodSeen(melanin) * (LOST * pallor * (1 - (1 - LEFT) * cyanosis) * oxygen - POOLED * cyanosis * (SPENT[k] + .15 * oxygen))));
 
 /** The layer for `skin.extend`. `skinCold` holds goose bumps, pallor, cyanosis and the melanin of the person. */
 export const coldLayer = uniforms => ({
@@ -81,7 +83,7 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   float ends = vSkinChill.y, pale = skinCold[1], blue = skinCold[2];
   // The whole skin pales a little, and dusk gathers at the ends.
   float dusk = blue * smoothstep(0.08, 0.95, ends + 0.3 * (patches.w - 0.5) * smoothstep(0.02, 0.4, ends));
-  float lost = pale * (0.3 + 0.7 * ends) * (1.0 - 0.7 * dusk);
+  float lost = pale * (0.3 + 0.7 * ends) * (1.0 - ${f(1 - LEFT)} * dusk);
   diffuseColor.rgb *= exp(vSkinChill.z * (${f(LOST)} * lost * ${v3(BLOOD)} - ${f(POOLED)} * dusk * (${v3(SPENT)} + 0.15 * ${v3(BLOOD)})));
   // Stretched over a bump, the skin holds less blood. Light from all around reaches less into the dips between.
   diffuseColor.rgb *= exp(0.05 * coldTop * vSkinChill.z * ${v3(BLOOD)}) * (1.0 - 0.09 * bumps * seen * (1.0 - smoothstep(0.0, 0.45, coldTop)));

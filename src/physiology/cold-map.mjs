@@ -10,7 +10,7 @@ const { abs, exp, hypot, max, min, round } = Math;
 export const BUMPS = 0, ENDS = 1, SEEN = 2, LIPS = 3;
 
 /** How well blood shows under this much melanin. */
-export const bloodSeen = melanin => .3 + .7 * exp(-.55 * melanin);
+export const bloodSeen = melanin => .42 + .58 * exp(-.5 * melanin);
 
 // How strongly each part of the body raises its hairs. Palms, soles and the last
 // links of the digits have none, the face hardly any that show.
