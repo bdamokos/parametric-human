@@ -301,7 +301,7 @@ const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z 
  * Join the skin to a shader of three.js. Each of `layers` lies on top of it: `uniforms`,
  * and the text it adds as `vertexHead` and `vertexBody`, `fragmentHead`, `colour` after the
  * pigments, `surface` once normal and roughness are known, `coat` for the normal of the clear
- * coat and `light` for the finished material.
+ * coat, `light` for the finished material and `gleam` once all light is gathered.
  */
 export function skinShader(shader, uniforms, fine, layers = []) {
   const parts = uniforms.skinParts?.value.length ?? 0, text = name => layers.map(layer => layer[name] ?? '').join('');
@@ -330,7 +330,7 @@ export function skinShader(shader, uniforms, fine, layers = []) {
   float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinCalm);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
-}`);
+}` + text('gleam'));
   if (fine) {
     const diffuse = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );';
     fragment = swap(fragment, '#include <lights_physical_pars_fragment>', behind + swap(ShaderChunk.lights_physical_pars_fragment, diffuse, lit));

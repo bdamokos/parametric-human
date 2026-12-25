@@ -147,6 +147,23 @@ function tapered(root, tone) {
 // are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
 const LID = .028;                   // length of a margin, near enough to space the roots
+// Wet lashes of the lower lid lean together, five to eight of them, into points.
+function gather(strands) {
+  for (let i = 0, k = 0; i < strands.length; k++) {
+    const group = strands.slice(i, i + [6, 8, 5, 7][k % 4]), mean = read => group.reduce((sum, lash) => sum + read(lash), 0) / group.length;
+    const long = 1.12 * Math.max(...group.map(({ form }) => form.length)), root = ({ at, spread }) => at * LID + spread;
+    const clump = { length: long, start: mean(({ form }) => form.start), bend: mean(({ form }) => form.bend), tip: mean(root) + long * mean(({ form }) => form.lean) };
+    for (const lash of group) lash.clump = { ...clump, side: clump.tip - root(lash) };
+    i += group.length;
+  }
+}
+function soak({ form, clump }, t, p, wet) {
+  const start = lerp(form.start, clump.start, wet), bend = lerp(form.bend, clump.bend, wet), length = lerp(form.length, clump.length, wet), a = start + bend * t;
+  const dry = form.length * (form.lean * t * (1.25 - .25 * t) - form.pull * t * (1.7 - .7 * t));
+  // They meet well before the tip.
+  const side = lerp(dry, clump.side * min(1, t * (1.75 - .75 * t)), wet);
+  return p.set(side, length * (cos(start) - cos(a)) / bend, length * (1 - .18 * form.lean * form.lean * (1 - wet)) * (sin(a) - sin(start)) / bend);
+}
 export function lashes(upper, random, density) {
   const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
   for (let i = 0; i < count;) {
@@ -166,8 +183,10 @@ export function lashes(upper, random, density) {
         // The roots scatter over the edge, but none stands clear of the skin.
         at, spread, depth: (random() - .5) * .00016,
         tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
+        form: { start: (upper ? -.34 : .10) + tilt, bend, lean, pull, length },
         // Wet lashes stick together, so the whole tuft ends in one point.
         path(t, p, wet = 0) {
+          if (wet && this.clump) return soak(this, t, p, wet);
           // Closed form of a curve whose rise turns steadily from root to tip.
           // It sets out sideways first and turns up later, which bends it as
           // seen from the front too.
@@ -179,6 +198,7 @@ export function lashes(upper, random, density) {
       });
     }
   }
+  if (!upper) gather(strands);
   return strands;
 }
 

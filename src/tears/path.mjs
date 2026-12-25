@@ -89,8 +89,8 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
   if (fold !== undefined) folded[fold] = max(folded[fold], .7);
   const plain = face(mesh, influences, eyes), creased = face(mesh, folded, eyes), random = createRandom(seed), down = new Vector3(0, -1, 0);
   // From the wing of the nose a face that cries has a deep fold, which leads out to the corner of the mouth and past it.
-  const wing = noseTip(mesh, eyes).y - .004, led = y => .5 * max(0, min(1, (wing - y) / .008)) * max(0, min(1, (y - wing + .036) / .008));
-  return [.1, .1, .6, .68].map((share, k) => {
+  const wing = noseTip(mesh, eyes).y - .004, led = y => .75 * max(0, min(1, (wing - y) / .008)) * max(0, min(1, (y - wing + .036) / .008));
+  return [.1, .1, .74, .5].map((share, k) => {
     const skin = k < 2 ? creased : plain, { lower } = rims[k % 2], start = skin.place(lower[Math.round(share * (lower.length - 1))]), phase = 6.283 * random();
     let at = skin.near(start), way = down.clone();
     const line = [at.rest], widths = [1], lowest = start.y - .125;
@@ -106,7 +106,7 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
         const spot = sign ? skin.near(point.clone().addScaledVector(side, .5 * sign * ASIDE)) : at;
         return spot ? skin.hollow(spot, side) : 0;
       }), pull = k < 2 ? max(-.7, min(.7, 900 * (left - right))) + led(at.rest.y) * (k ? -1 : 1) : 0;
-      slope.normalize().addScaledVector(side, pull).addScaledVector(normal.clone().cross(slope), .2 * sin(.42 * i + phase) + .1 * sin(1.1 * i + 2 * phase));
+      slope.normalize().addScaledVector(side, pull).addScaledVector(normal.clone().cross(slope), .36 * sin(.17 * i + (k < 2 ? phase : 1.9 * k)) + .16 * sin(.42 * i + phase));
       way.multiplyScalar(.7).add(slope.multiplyScalar(.3));
       way.addScaledVector(normal, -way.dot(normal)).normalize();
       const next = skin.near(point.clone().addScaledVector(way, STEP));

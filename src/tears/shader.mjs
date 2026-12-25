@@ -75,15 +75,18 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   if (least > 4.9e-5) return;
   float d = sqrt(least), seed = 31.0 * float(k);
   away /= max(d, 1e-6); along = normalize(along);
-  // The stream is wide here and narrow there, frays at its edges and breaks where little water runs.
-  float swell = tearNoise(vec3(s * 210.0, seed, 0.0)), fray = tearNoise(p * 1500.0) - 0.5, thin = tearNoise(vec3(s * 95.0, seed, 7.0));
-  float broken = smoothstep(0.30, 0.42, thin + 0.42 * run.y - 0.1 * s / max(run.x, 1e-4));
-  float fresh = smoothstep(0.0, 0.02, tearDrop[k].x - s) * exp(-(tearDrop[k].x - s) / 0.018) * step(1e-5, tearDrop[k].y);
-  float w = 0.00115 * run.y * spread * (0.55 + 0.9 * swell) * max(broken, fresh) * (1.0 + 0.25 * fresh) + 0.0004 * fray * run.y;
-  w *= smoothstep(0.0, 0.0015, run.x - s) * mix(1.0, 0.72, s / max(run.x, 1e-4)) * (1.0 + 0.7 * exp(-s / 0.004));
-  if (w > 0.0001) tearLay(d / w, min(0.9, pixel / w + 0.12), 0.52, 1.8, away, px, py);
+  // What a drop leaves behind it: as wide as the drop at first, then a thread that
+  // dries, breaks and holds a small bead here and there.
+  vec2 next = s < tearDrop[k].x && tearDrop[k].y > 1e-4 ? tearDrop[k].xy : vec2(run.x, run.z);
+  float fray = tearNoise(p * 700.0) - 0.5, behind = next.x - s, old = smoothstep(0.002, 0.045, behind);
+  float whole = smoothstep(0.0, 0.2, tearNoise(vec3(s * 150.0, seed, 0.0)) - mix(-0.2, 0.42, old) + 0.12 * (run.y - 1.0));
+  float w = mix(0.62 * next.y, 0.00042 * mix(1.0, spread, 0.6), smoothstep(0.0, 0.014, behind)) * (0.75 + 0.5 * tearNoise(vec3(s * 260.0, seed, 3.0))) * whole;
+  float cell = floor(s / 0.0085), lone = tearHash(vec3(cell, seed, 5.0)), bead = 0.0004 + 0.0004 * tearHash(vec3(cell, seed, 9.0)), from = s - (cell + 0.3 + 0.4 * lone) * 0.0085;
+  if (lone < 0.45) w = max(w, sqrt(max(0.0, bead * bead - 0.4 * from * from)));
+  w = (w + 0.00016 * fray * step(1e-5, w)) * smoothstep(-0.0002, 0.0008, behind);
+  if (w > 0.00006) tearLay(d / w, min(0.9, pixel / w + 0.15), 0.5, 1.1, away, px, py);
   // Skin beside it stays damp.
-  tearDamp = max(tearDamp, run.y * exp(-least / 6.0e-6) * smoothstep(-0.001, 0.006, run.x - s));
+  tearDamp = max(tearDamp, 0.6 * run.y * exp(-least / 2.2e-6) * smoothstep(-0.001, 0.006, run.x - s));
   for (int j = 0; j < 2; j++) {
     vec2 drop = j == 0 ? vec2(run.x, run.z) : tearDrop[k].xy;
     if (drop.y < 0.0001) continue;
@@ -91,7 +94,7 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
     float ahead = s - drop.x, r = drop.y, tall = r * (ahead > 0.0 ? 1.15 : 2.3);
     // Below the end of the way the nearest place no longer moves on.
     vec2 q = vec2(d / r, ahead / tall);
-    float x = length(q) * (1.0 + 0.12 * fray);
+    float x = length(q) * (1.0 + 0.1 * fray);
     if (x > 1.6) continue;
     tearLay(x, min(0.9, pixel / r + 0.08), 0.85, 1.25, normalize(away * q.x + along * q.y * r / tall + 1e-6), px, py);
     tearDeep = max(tearDeep, 1.0 - smoothstep(0.75, 1.0, x));
@@ -112,14 +115,15 @@ const colour = /* glsl */`
       tearTrack(side, p, px, py, pixel);
     }
     float under = max(tearWet, 0.4 * tearDamp);
-    diffuseColor.rgb *= 1.0 - vec3(0.11, 0.12, 0.13) * under;
+    // The edge of a drop sends the light aside and looks dark.
+    diffuseColor.rgb *= 1.0 - vec3(0.08, 0.09, 0.10) * under - tearWet * mix(0.10, 0.34, tearDeep) * smoothstep(0.55, 0.95, tearEdge);
   }
 }
 `;
 
 // A drop gathers the light that enters it on the far side.
 const surface = /* glsl */`
-if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.3 * tearDeep * tearRise, faceDirection), 0.8 * tearDeep));
+if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.55 * tearDeep * tearRise, faceDirection), 0.8 * tearDeep));
 #ifndef USE_CLEARCOAT
   // The plain material has one surface, which takes the shape of the water.
   if (tearWet > 0.0) normal = skinTurn(-vViewPosition, normal, tearRise, faceDirection);
@@ -129,7 +133,7 @@ if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinS
 const coat = /* glsl */`
 #ifdef USE_CLEARCOAT
   // A thin film still follows a little of the grain below it.
-  clearcoatNormal = normalize(mix(mix(normal, clearcoatNormal, 0.65), clearcoatNormal, tearDeep));
+  clearcoatNormal = normalize(mix(mix(normal, clearcoatNormal, 0.9), clearcoatNormal, tearDeep));
   if (tearWet > 0.0) {
     clearcoatNormal = skinTurn(-vViewPosition, clearcoatNormal, tearRise, faceDirection);
     // Seen from the side, the far slope of the water would turn away and mirror nothing but black.
@@ -142,9 +146,20 @@ const light = /* glsl */`
 #ifdef USE_CLEARCOAT
   material.clearcoat = max(tearWet, 0.45 * tearDamp);
   material.clearcoatRoughness = min(1.0, mix(0.42, 0.07, tearWet) + 0.5 * geometryRoughness);
-  material.clearcoatF0 = vec3(0.02 + 0.045 * tearEdge); // water, n = 1.33. The rounded edge mirrors on its inside as well.
+  material.clearcoatF0 = vec3(0.02 + 0.02 * tearDeep); // water, n = 1.33. A drop mirrors on its inside as well.
   // Little is mirrored between water and skin, which bend light alike.
-  material.specularColor *= 1.0 - 0.6 * tearWet; material.specularColorBlended *= 1.0 - 0.6 * tearWet; material.specularF90 *= 1.0 - 0.6 * tearWet;
+  material.specularColor *= 1.0 - 0.3 * tearWet; material.specularColorBlended *= 1.0 - 0.3 * tearWet; material.specularF90 *= 1.0 - 0.3 * tearWet;
 #endif
 `;
-export const tearLayer = uniforms => ({ key: 'tears', uniforms, fragmentHead, colour, surface, coat, light });
+// Skin mirrors its surroundings as well as water does, so an even surround must not whiten the
+// film. Only what is brighter than the average, as a window is, shows in it.
+const gleam = /* glsl */`
+#if defined( USE_CLEARCOAT ) && defined( USE_ENVMAP )
+{
+  const vec3 grey = vec3(0.2126, 0.7152, 0.0722);
+  float seen = dot(clearcoatRadiance, grey), mean = RECIPROCAL_PI * dot(iblIrradiance, grey);
+  clearcoatSpecularIndirect *= smoothstep(1.15, 2.2, seen / max(mean, 1e-5));
+}
+#endif
+`;
+export const tearLayer = uniforms => ({ key: 'tears', uniforms, fragmentHead, colour, surface, coat, light, gleam });
