@@ -87,19 +87,21 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
   assert.equal(flakesOf(human).length, 0);
 
   human.setPose({ surfaceY: 0, sunburn: { dose: 11, days: 6 } });
-  const [strip] = flakesOf(human), at = strip.geometry.attributes.position.array.slice();
-  assert.ok(strip.geometry.index.count > 3000, strip.geometry.index.count / 3 + ' triangles');
+  const strips = flakesOf(human), at = strips.map(strip => strip.geometry.attributes.position.array.slice()), triangles = strips.reduce((sum, { geometry }) => sum + geometry.index.count / 3, 0);
+  assert.ok(triangles > 1000, triangles + ' triangles');
+  // Only the flakes of the head carry expressions.
+  assert.deepEqual(strips.map(({ geometry }) => geometry.morphAttributes.position?.length > 0), [true, false]);
   // Fast on the skin in every pose, and never under the clothes of that day.
-  const arms = { shoulder_l: { abduct: 80 }, elbow_l: { flex: 90 }, shoulder_r: { raise: 120 } }, p = new Vector3(), q = new Vector3();
-  human.setPose({ surfaceY: 0, joints: arms, sunburn: { dose: 11, days: 6 } });
-  assert.equal(flakesOf(human)[0], strip);
+  const arms = { shoulder_l: { abduct: 80 }, elbow_l: { flex: 90 }, shoulder_r: { raise: 120 } }, morphs = { smile: 1, jaw_open: .6, expr_neck_strain: 1 }, p = new Vector3(), q = new Vector3();
+  human.setPose({ surfaceY: 0, joints: arms, morphs, sunburn: { dose: 11, days: 6 } });
+  assert.deepEqual(flakesOf(human).map(mesh => mesh.uuid), strips.map(mesh => mesh.uuid));
   const { position } = body.geometry.attributes, cells = new Map(), size = .012, id = v => v.toArray().map(x => Math.floor(x / size)).join();
   for (let i = 0; i < position.count; i++) {
     const key = id(body.getVertexPosition(i, p));
     cells.set(key, [...cells.get(key) ?? [], p.clone()]);
   }
   let far = 0, count = 0;
-  for (let i = 0; i < strip.geometry.attributes.position.count; i += 23) {
+  for (const strip of strips) for (let i = 0; i < strip.geometry.attributes.position.count; i += 23) {
     strip.getVertexPosition(i, p);
     let least = Infinity;
     for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const o of cells.get(id(q.set(x, y, z).multiplyScalar(size).add(p))) ?? []) least = Math.min(least, o.distanceTo(p));
@@ -112,7 +114,7 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
   same();
   // The same day gives the same skin again.
   human.setPose({ surfaceY: 0, sunburn: { dose: 11, days: 6 } });
-  assert.deepEqual(flakesOf(human)[0].geometry.attributes.position.array, at);
+  assert.deepEqual(flakesOf(human).map(strip => strip.geometry.attributes.position.array), at);
   human.dispose();
   plain.dispose();
 });

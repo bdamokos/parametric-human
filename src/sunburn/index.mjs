@@ -13,7 +13,7 @@ import { cloud } from '../skin/noise.mjs';
 import { pigments, shift } from '../skin/tone.mjs';
 import { CLOTHING, openTo, wearer } from './clothing.mjs';
 import { erythemaDose, peelsFrom, phototypeOf, skinAfterSun } from './course.mjs';
-import { flakes } from './flakes.mjs';
+import { flakes, rimsOf } from './flakes.mjs';
 import { grown, holesIn, peelPicture } from './peeling.mjs';
 import { burnShader } from './shader.mjs';
 import { layLegs, lowerArms, sunShare } from './sky.mjs';
@@ -161,18 +161,22 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
             Object.assign(material, { onBeforeCompile, customProgramCacheKey, needsUpdate: true });
             picture?.texture.dispose();
           });
-          const strip = holes.length ? flakes(mesh, surface, holes, { step: fine ? .55 : 1.1, rows: fine ? 6 : 4, color: dead.clone().lerp(new Color(1, 1, 1), .25), open: i => edge[i], moving: expressions, seed: lasting }) : null;
-          if (!strip) continue;
-          strips.push(strip);
-          strip.mesh.visible = mesh.visible;
-          mesh.parent.add(strip.mesh);
-          for (const level of figure.lod) if (level.includes(mesh)) level.push(strip.mesh);
-          undo.push(() => {
-            strip.mesh.removeFromParent();
-            for (const level of figure.lod) if (level.includes(strip.mesh)) level.splice(level.indexOf(strip.mesh), 1);
-            strip.mesh.geometry.dispose();
-            strip.mesh.material.dispose();
-          });
+          // Expressions move only the skin above the collarbones, so only its flakes carry them.
+          const rims = rimsOf(holes), neck = surface.joints.get('neck_01').y - .06, look = { step: fine ? .55 : 1.1, rows: fine ? 6 : 4, color: dead.clone().lerp(new Color(1, 1, 1), .25), open: i => edge[i], seed: lasting };
+          for (const [part, moving] of [[rims.filter(({ at }) => at.y > neck), expressions], [rims.filter(({ at }) => at.y <= neck), new Set()]]) {
+            const strip = part.length ? flakes(mesh, surface, part, { ...look, moving }) : null;
+            if (!strip) continue;
+            strips.push(strip);
+            strip.mesh.visible = mesh.visible;
+            mesh.parent.add(strip.mesh);
+            for (const level of figure.lod) if (level.includes(mesh)) level.push(strip.mesh);
+            undo.push(() => {
+              strip.mesh.removeFromParent();
+              for (const level of figure.lod) if (level.includes(strip.mesh)) level.splice(level.indexOf(strip.mesh), 1);
+              strip.mesh.geometry.dispose();
+              strip.mesh.material.dispose();
+            });
+          }
         }
       }
       // A body without the skin shader takes the colour into its vertices.

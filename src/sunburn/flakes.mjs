@@ -47,13 +47,16 @@ function cells({ points, index }) {
   };
 }
 
+/** The holes that are large and loose enough for strips, each with its number. */
+export const rimsOf = holes => holes.filter(({ radius, loose }) => radius > .7 && loose > .05).map((hole, number) => ({ ...hole, number }));
+
 /**
- * The strips as one mesh, or null when none is large enough. `holes` are those of the day,
+ * The strips of these rims as one mesh, or null without any.
  * `step` is the width of a column in millimetres, `moving` lists the morph targets that
  * may change with a pose, and `open(i)` is below zero where clothes lay on vertex i.
  */
-export function flakes(body, surface, holes, { step = .7, rows = 6, color, open, moving, seed }) {
-  const { points, normals, index } = surface, find = cells(surface), rims = holes.filter(({ radius, loose }) => radius > .7 && loose > .05);
+export function flakes(body, surface, rims, { step = .7, rows = 6, color, open, moving, seed }) {
+  const { points, normals, index } = surface, find = cells(surface);
   const near = new Map(), key = v => floor(v / .04);
   for (const hole of rims) {
     const id = [hole.at.x, hole.at.y, hole.at.z].map(key).join();
@@ -65,7 +68,8 @@ export function flakes(body, surface, holes, { step = .7, rows = 6, color, open,
     return out;
   };
   const position = [], normal = [], tint = [], sheets = [], anchors = [], faces = [], p = new Vector3(), n = new Vector3(), way = new Vector3(), q = new Vector3(), corner = [new Vector3(), new Vector3(), new Vector3()];
-  rims.forEach((hole, number) => {
+  rims.forEach(hole => {
+    const { number } = hole;
     const others = beside(hole).filter(other => other !== hole), list = [...find(hole.at, .0016 * hole.radius + .004)].map(f => {
       const t = [0, 1, 2].map(k => index.getX(f + k)), flat = t.map(i => {
         p.fromArray(points, 3 * i).sub(hole.at).multiplyScalar(1000);
