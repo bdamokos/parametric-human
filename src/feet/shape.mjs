@@ -20,7 +20,7 @@ const PRESS = 1.1, SOFT = 1.5;
 const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
 // The skin of each web reaches this much further along its toes, about half of the
 // lesser ones, and the shafts beside it fill up until this much room is left.
-const WEB = [6, 8.5, 9.5, 10.5], SLIT = 1, FILL = 4;
+const WEB = [6, 7.5, 9.5, 10.5], SLIT = 1, FILL = 4;
 const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180, BONE = 9;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
@@ -116,7 +116,7 @@ function ruleOf(skin, ankle, traits, family) {
     side = middle + off * (1 + wider * below);
     if (web) {
       // The web comes forward at the sides that face each other, and the back of the foot runs out over it.
-      const on = smooth(.2, .85, face), ahead = min(WEB[gap], .5 * (reach - web.at - 2));
+      const on = smooth(.2, .85, face), ahead = min(WEB[gap] * (gap ? 1 : 1 - .6 * bunion), .5 * (reach - web.at - 2));
       s += ahead * (.35 + .65 * smooth(0, .95, face)) * smooth(web.at - 24, web.at, s0) * (1 - smooth(web.at, reach - 2, s0));
       if (web.fill) side += Math.sign(off) * on * web.fill(s0);
     }
@@ -144,7 +144,7 @@ function ruleOf(skin, ankle, traits, family) {
   const shares = ([x, , z], sides) => {
     const over = webs.map((web, k) => {
       const a = toes[k], b = toes[k + 1], mid = z > web[2] ? web[0] : (a.joint[0] + a.slope0 * (z - a.joint[2]) + b.joint[0] + b.slope0 * (z - b.joint[2])) / 2;
-      const soft = smooth(-9, 9, x - lerp(mid, web[0], smooth(web[2] - 14, web[2], z)));
+      const soft = smooth(k ? -9 : -9 - 4 * bunion, k ? 9 : 9 + 4 * bunion, x - lerp(mid, web[0], smooth(web[2] - 14, web[2], z)));
       return sides[k] < 0 ? soft : lerp(soft, sides[k], smooth(web[2], web[2] + 7, z));
     });
     let left = 1;
@@ -204,7 +204,7 @@ function ruleOf(skin, ankle, traits, family) {
   });
   const gaps = webs.map((_, k) => min(.5, gapBetween(toes[k].pieces, toes[k + 1].pieces) + .5));
   for (let k = 1; k < 5; k++) {
-    const before = slices(k - 1), last = min(...[before, toes[k].pieces].map(list => list.at(-1).z)) - 9, room = k > 1 ? ROOM[k - 1] : lerp(ROOM[0], .5, bunion);
+    const before = slices(k - 1), last = min(...[before, toes[k].pieces].map(list => list.at(-1).z)) - 9, room = k > 1 ? ROOM[k - 1] : lerp(ROOM[0], 1.1, bunion);
     // Skin that lies in the new web may meet.
     const free = list => list.filter(({ z }) => z > min(webs[k - 1][2] + .8 * WEB[k - 1], last));
     const fits = () => {
