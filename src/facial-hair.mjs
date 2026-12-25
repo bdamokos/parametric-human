@@ -238,7 +238,7 @@ function locate(point, normal, female, reach = 124) {
   if (down < -20 || down > reach || z < -60 || x > 73 ||
     normal.x * side + normal.z - normal.y < .45 || (onLip(x, down) && z < Math.min(26, 28.3 - .47 * x))) return;
   // The table is a few tenths of a millimetre off at the red of the lips, and the outline wanders.
-  if (female && down > 64.5 + .0225 * x * x && down < 80 - .0125 * x * x) return;
+  if (female && x < 25.5 && down > Math.min(73.8, 64.5 + .0225 * x * x) && down < Math.max(76, 80 - .0125 * x * x)) return;
   const spot = { x, down, z, across: female ? side * x : point.x, height: down };
   // Let the outline wander, more on the cheeks than around the mouth.
   const stroll = .9 + 1.8 * smoothstep(x, 24, 46);
