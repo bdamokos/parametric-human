@@ -278,8 +278,9 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
       step.gait = { ...own, loading: own.loading - (own.loading - 7 - own.soft) * .8 * spared, limp: .09 * spared };
     }
     step.strike = own.heelStrike * step.roll;
-    // In the middle of a walk a short step still rolls over the ball.
-    const settled = i > 0 && next?.kind === 'walk' && distance > 2.2 * preferred;
+    // In the middle of a walk a short step still rolls over the ball, and so
+    // does the step that opens a turn, as the other foot has to come round.
+    const settled = next?.kind === 'walk' && (steps[0].opens || i > 0 && distance > 2.2 * preferred);
     step.push = own.toeOff * (settled ? Math.min(1, .42 + .61 * step.roll) : step.roll * drive);
     if (step.rise !== undefined) {
       const down = smooth(-step.ledge / (.17 * legLength)), up = smooth(step.ledge / (.17 * legLength));
@@ -476,6 +477,7 @@ export function buildPlan({
         begun = .34 * legLength;
         side = open(change);
         place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
+        steps[0].opens = true;
       } else pivot(origin, heading);
     }
     const holds = ground && !micro ? choose() : null;

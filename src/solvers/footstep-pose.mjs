@@ -347,14 +347,13 @@ function landingOffset(rig, plan, landing) {
   };
   const a = circle('left'), b = circle('right');
   const dz = b.z - a.z, dy = b.y - a.y, d = Math.hypot(dz, dy);
-  if (Math.abs(dz) < .15 * rig.legLength) return 0;
   const along = (d * d + a.radius2 - b.radius2) / (2 * d);
   const normal = Math.sqrt(Math.max(0, a.radius2 - along ** 2));
   const shift = a.z + (along * dz - normal * Math.sign(dz) * dy) / d;
   const limit = rig.legLength * .075;
-  sample.offset = clamp(shift, -limit, limit) * smooth(landing.roll / .7);
-  // Hips held further back than that, as in the braking step, come down to
-  // what the leading leg can reach.
+  sample.offset = Math.abs(dz) < .15 * rig.legLength ? 0 : clamp(shift, -limit, limit) * smooth(landing.roll / .7);
+  // Hips held further back than that, as in the braking step, or a foot that
+  // lands far to the side in a turn: they come down to what that leg can reach.
   center.addScaledVector(forward, sample.offset);
   const reach = side => heightAt(rig[side], feet[side], center, supportFlex(side === landing.side ? -p.gait.transfer : 1 - p.gait.transfer, p.gait));
   const short = Math.max(0, reach(landing.side === 'left' ? 'right' : 'left') - reach(landing.side));
