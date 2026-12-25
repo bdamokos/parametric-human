@@ -81,10 +81,12 @@ export function thinningOf({ area, sex, age }) {
   return COURSE[sex][area] ? atAge(COURSE[sex][area], age) : 1;
 }
 
-// Most lists put beard and body after the head, and no count exists of either. We
-// let the underarms go last: [how far behind the head, the age at which none is
+// The head goes first, then the face and the body. Chest and underarms keep their
+// colour longest (Poonia and Bhalla 2024, doi
+// 10.4103/idoj.idoj_807_23). We found no count, so the
+// pace is our estimate: [how far behind the head, the age at which none is
 // white yet, the years until it may be as white as the head].
-const GREY = { face: [1, 25, 10], chest: [1.6, 32, 25], belly: [1.8, 34, 28], back: [1.8, 34, 28], shoulders: [1.8, 34, 28], arms: [2.6, 40, 40], hands: [2.6, 40, 40], legs: [2.8, 42, 42], feet: [2.8, 42, 42], underarms: [3.4, 45, 50] };
+const GREY = { face: [1, 25, 10], chest: [2.4, 38, 38], belly: [2.2, 38, 36], back: [2.2, 38, 36], shoulders: [2.2, 38, 36], arms: [2.2, 38, 38], hands: [2.2, 38, 38], legs: [2.4, 40, 40], feet: [2.4, 40, 40], underarms: [3.2, 45, 50] };
 /** Share of white hairs on an area for somebody with a share of `grey` on the head. */
 export function greyOf({ area, age, grey }) {
   const [behind, from, years] = GREY[area];
