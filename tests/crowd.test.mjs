@@ -1422,7 +1422,10 @@ test('a strap that slides over a dress stays in front of it and leaves no print 
     id: 'clothes',
     install({ addMesh, own }) {
       const add = (geometry, name, color, bone) => addMesh(new Mesh(own(geometry), own(new MeshStandardMaterial({ name, color }))), { bone, space: 'template' });
-      add(new BoxGeometry(.4, .5, .3, 10, 12, 5).translate(0, 1, 0), 'Dress', '#008000', 'pelvis');
+      // Folds of a few millimetres, so that the dress keeps points between its edges.
+      const dress = new BoxGeometry(.4, .5, .3, 40, 50, 10).translate(0, 1, 0), { position } = dress.attributes;
+      for (let v = 0; v < position.count; v++) if (position.getZ(v) > .149) position.setZ(v, .148 + .004 * Math.sin(40 * position.getX(v)) * Math.sin(40 * position.getY(v)));
+      add(dress, 'Dress', '#008000', 'pelvis');
       add(new BoxGeometry(.03, .25, .004, 3, 20, 1).translate(.06, 1.08, .158), 'Strap', '#ff0000', 'thigh_l');
       add(new SphereGeometry(.13, 24, 16).translate(0, 1.66, 0), 'Hair_ball', '#0000ff', 'head');
     },
@@ -1448,7 +1451,7 @@ test('a strap that slides over a dress stays in front of it and leaves no print 
     }
     return 0;
   }));
-  assert.ok(least > .3, `the dress steps back by ${least.toFixed(2)} of what it can`);
+  assert.ok(least > .7, `the dress steps back by ${least.toFixed(2)} of what it can`);
 });
 
 test('no point of a baked person stays behind when clothes on clothes swing', () => {
