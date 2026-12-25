@@ -12,12 +12,12 @@ from .. import mesh
 from ..child.cloth import lerp, noise, unit
 from ..source import smooth
 
-MATERIAL, COLOUR = 'Hair_baby', (.20, .12, .07)
+MATERIAL, COLOUR = 'Hair_baby', (.30, .20, .13)
 MIDDLE = .053                   # depth of the middle of the head behind the eyes
 WHORL = unit([.12, .50, .86])   # the hair grows away from here
 FRONT = unit([0, -.25, 1.])     # the longest wisps stand here
 # Directions tried over the head, points along a wisp and half its width.
-LEVELS = {'LOD0_hair': (2600, 4, .00026), 'LOD1_hair': (560, 2, .00060)}
+LEVELS = {'LOD0_hair': (4800, 4, .00013), 'LOD1_hair': (900, 2, .00034)}
 
 
 def cover(source, points):
@@ -72,12 +72,12 @@ def strands(source, tree, centre, tries, steps, k):
         if root is None or cover(source, np.array([root]))[0] < .08+.9*chance:
             continue
         top = smooth(.55, .95, way @ FRONT)
-        length = lerp(.010, .021, top)*lerp(.65, 1.3, long)*k
-        rise = lerp(.0007, .0042, top*tall)*k
+        length = lerp(.010, .021, top)*lerp(.75, 1.4, long)*k
+        rise = lerp(.0007, .0026, top*tall)*k
         # Away from the whorl with a slight swirl, and never quite side by side.
         flow = way*(way @ WHORL)-WHORL
         flow = unit(flow+1e-6)
-        flow = unit(flow+(.40+1.1*(stray-.5))*np.cross(way, flow))
+        flow = unit(flow+(.40+.50*(stray-.5))*np.cross(way, flow))
         spine, out = [], []
         for t in np.linspace(0, 1, steps+1):
             point, normal, _, far = tree.ray_cast(Vector(centre), Vector(way))
@@ -87,7 +87,7 @@ def strands(source, tree, centre, tries, steps, k):
             normal *= np.sign(normal @ way)
             spine.append(point+normal*(-.0003*k+(rise+.0006*k)*t**.7))
             out.append(normal)
-            flow = unit(flow+.5*(bend-.5)*np.cross(way, flow))
+            flow = unit(flow+.3*(bend-.5)*np.cross(way, flow))
             way = unit(way+flow*length/(steps*far))
             flow = unit(flow-way*(flow @ way))
         if len(spine) == steps+1:

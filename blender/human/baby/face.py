@@ -20,6 +20,7 @@ OPEN = .98         # reach of the lids past the middle of the eye, in radii: the
 EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
 ROSY = np.array([.03, -.09, -.06])
 WARM = np.array([.015, -.050, -.036])
+LINING = np.array([.97, .74, .70])  # the wet edge of the lips against the skin
 CREASED = .35       # depth of the furrows across the lips against an adult's
 DOWN = np.array([.60, .53, .46])   # what the down on the scalp leaves of the light, under dense hair
 DENSE = .52         # how much of the scalp it hides
@@ -41,6 +42,8 @@ def register(name, face, shrink):
     oral.SHOW[name] = 2.2
     oral.SIZE[name] = .92
     teeth.row = ridge
+    # The short, full lips of an infant keep the line of the source.
+    lips.level = lambda source, rest: rest
     skin._detail = partial(even, skin._detail)
     skin._regions = partial(scalp, skin._regions)
 
@@ -69,13 +72,17 @@ def even(detail, assets, asset, regions, gain=None):
     regions, growth = regions[:, :, :-1], regions[:, :, -1]
     out = detail(assets, asset, regions, gain)
     # The red fades out from the line between the lips, without a border.
-    lip = regions[:, :, 1]*smooth(10, 1.5, regions[:, :, 8])
+    lip = regions[:, :, 1]*smooth(10, 1.5, regions[:, :, 9])
     keep = np.maximum(.6*lip, .6*regions[:, :, 2])
     share = EVEN+(.90-EVEN)*regions[:, :, 7]       # and most of it goes round the eyes
     out[:, :, :3] *= (1-share*(1-np.clip(keep, 0, 1)))[:, :, None]
     # Rosy lips and a trace of warmth in the cheeks.
     red, cheek = lip[:, :, None], blur(regions[:, :, 4], regions[:, :, 0] > 0)[:, :, None]
     out[:, :, :3] = (1+out[:, :, :3])*(1+red*ROSY)*(1+cheek*WARM)*(1+down(growth, regions[:, :, 0] > 0)*(DOWN-1))-1
+    # The edge of the lining shows in the corners of the mouth, so it is as pale as the lips.
+    reach = regions[:, :, 9]
+    edge = (smooth(-.5, -2.5, reach)*smooth(-14, -8, reach))[:, :, None]
+    out[:, :, :3] += .85*edge*(LINING-1-out[:, :, :3])
     out[:, :, 4] *= CREASED
     return out
 

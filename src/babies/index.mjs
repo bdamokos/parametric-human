@@ -39,7 +39,7 @@ export const babyExpressions = Object.freeze({
 const youngSkin = { oil: .12, pores: .25, creases: .03, moles: 0 };
 
 // Fine hair takes its colour from the skin, a few shades darker.
-const downy = new Color().setRGB(.38, .29, .21), hairName = 'Hair_baby';
+const downy = new Color().setRGB(.52, .43, .35), hairName = 'Hair_baby';
 
 const fields = ['outfit', 'ageMonths', 'length', 'colors', 'cap', 'expression', 'skinHex', 'irisHex', 'level', 'name'];
 const own = (table, name) => Object.hasOwn(table, name);

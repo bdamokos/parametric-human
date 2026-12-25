@@ -14,7 +14,7 @@ from ..source import smooth
 FEATURES = {
     'cheek/{s}-cheek-volume-incr': .28, 'cheek/{s}-cheek-inner-incr': .15,
     'nose/nose-scale-vert-decr': .35, 'nose/nose-scale-depth-decr': .30, 'nose/nose-point-up': .25, 'nose/nose-scale-horiz-decr': .25,
-    'mouth/mouth-scale-horiz-decr': .15, 'mouth/mouth-lowerlip-volume-incr': .22, 'mouth/mouth-upperlip-volume-incr': .25,
+    'mouth/mouth-scale-horiz-decr': .15,
     'chin/chin-prominent-decr': .20,
 }
 MOUTH = .0305       # height of the mouth over the chin, in metres

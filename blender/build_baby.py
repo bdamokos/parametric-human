@@ -102,7 +102,7 @@ def build(out, *, assets, quality):
     source = BabySource(MONTHS/12, size, LOOK)
     work, family = 1/source.shrink, 'baby'
     child.soften(MONTHS/12)
-    skin.LIPS, smile.CALM = LIPS, SMILE
+    skin.LIPS, smile.START = LIPS, SMILE
     smile.LID *= .4
     face.register(family, measures, source.shrink)
     ctx = SimpleNamespace(source=source, family=family, variant='standard', identity={}, signed=[], brow='eyebrow010')
@@ -123,10 +123,10 @@ def build(out, *, assets, quality):
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, 1.)
-    ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
+    ctx.rest = lids.rest(smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.expression, CALM_LIDS)
     face.rest_lips(ctx)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
-    turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
+    turns = whole.draw(source, ctx.rest, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
     ctx.expression = face.settle(ctx.expression, ctx.rest, heights['chin']*work, source.shrink)
     ctx.oral.jaw = {name: row for name, row in ctx.oral.jaw.items() if name in ctx.expression}
     turns = {name: turn for name, turn in turns.items() if name in ctx.expression}
