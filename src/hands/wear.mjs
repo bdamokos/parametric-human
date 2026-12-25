@@ -8,6 +8,8 @@ import { definePlugin } from '../plugins.mjs';
 import { createRandom, mixSeed } from '../population/math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
+import { skinSurface } from '../skin/layers.mjs';
+import { frameAt } from '../skin/places.mjs';
 import { handJoints, handUnit } from './landmarks.mjs';
 import { moveSkin } from './knuckles.mjs';
 
@@ -43,7 +45,7 @@ function readJoints(given, seed) {
     const all = share(given, 'arthritis');
     if (all) SIDES.forEach((side, s) => DIGITS.forEach((digit, d) => Object.entries(JOINTS[digit]).forEach(([joint, [bone, often]]) => {
       const random = createRandom(mixSeed(seed, 100 * s + 10 * d + bone));
-      each[digit + '_' + side][joint] = min(1, all * often * (.5 + .75 * random()));
+      each[digit + '_' + side][joint] = min(1, all * often * (.5 + .7 * random()));
     })));
     return each;
   }
@@ -107,18 +109,18 @@ function jointMarks(worn, seed) {
 // middle size: `y` along the finger from the joint, `turn` round it from the
 // middle of the back, positive towards the thumb, and `r` from its axis.
 function nodes(digit, joint, much, random) {
-  const some = () => .72 + .5 * random(), knob = (at, y, tall, wide, long) => (turn, r, s) => tall * exp(-((((turn - at) * r / wide) ** 2 + ((s - y) / long) ** 2) ** 1.35));
-  const belly = exp, list = [];
+  const some = () => .72 + .5 * random(), knob = (at, y, tall, wide, long) => (turn, r, s) => tall * exp(-((((turn - at) * r / wide) ** 2 + ((s - y) / long) ** 2) ** 1.1));
+  const list = [];
   if (joint === 'pip') {
-    // Rounder and wider: the joint swells as a spindle, most to the sides.
-    const tall = 1.9 * much * some(), up = .6 * (random() - .5);
-    list.push((turn, r, s) => tall * belly(-(((s - up) / 8) ** 2)) * (.62 - .38 * cos(2 * turn)) * (.68 + .32 * cos(turn)));
-    for (const way of [1, -1]) list.push(knob(way * (1 + .15 * random()), 1.2 * (random() - .5), 1.5 * much * some(), 4.4, 4.6));
+    // Rounder and wider: the joint swells as a spindle, to the sides and not to the palm.
+    const tall = 1.1 * much * some(), up = .6 * (random() - .5);
+    list.push((turn, r, s) => tall * exp(-(((s - up) / 8.5) ** 2)) * (.6 - .4 * cos(2 * turn)) * smooth(-.8, .35, cos(turn)));
+    for (const way of [1, -1]) list.push(knob(way * (.95 + .3 * random()), 3 * (random() - .5), 2.1 * much * (.5 + .6 * random()), 5.2, 6.4));
   } else {
-    // Two hard bumps beside the middle line, seldom of one size.
-    const thumb = digit === 'thumb' ? 1.2 : 1, tall = 2.7 * much * thumb, one = random() < .5 ? 1 : -1;
-    list.push((turn, r, s) => .3 * tall * belly(-(((s - .4) / 5) ** 2)) * smooth(-.75, .5, cos(turn)));
-    for (const way of [1, -1]) list.push(knob(way * (.72 + .22 * random()), .6 + 1.4 * (random() - .5), tall * (way === one ? .95 + .3 * random() : .6 + .35 * random()), 3 * thumb, 3.1 * thumb));
+    // Two round bumps beside the middle line, seldom of one size or at one height.
+    const thumb = digit === 'thumb' ? 1.2 : 1, tall = 3.7 * much * thumb, one = random() < .5 ? 1 : -1;
+    list.push((turn, r, s) => .12 * tall * exp(-(((s - .4) / 7) ** 2)) * smooth(-.3, .7, cos(turn)));
+    for (const way of [1, -1]) list.push(knob(way * (.72 + .28 * random()), .4 + 2.6 * (random() - .5), tall * (way === one ? .9 + .3 * random() : .4 + .4 * random()), 3.3 * thumb, 3.9 * thumb));
   }
   return (turn, r, s) => list.reduce((sum, bump) => sum + bump(turn, r, s), 0);
 }
@@ -192,6 +194,19 @@ function* shapeHand(mesh, hand, points, ways) {
   if (handSkin) handSkin.needsUpdate = true;
 }
 
+// The lines of the hand wear away under a callus.
+function wearLines(mesh, spots, points) {
+  const { handSkin } = mesh.geometry.attributes;
+  if (!handSkin) return;
+  for (let i = 0; i < handSkin.count; i++) for (const { x, y, z, reach, much } of spots) {
+    const far = Math.hypot(points[3 * i] - x, points[3 * i + 1] - y, points[3 * i + 2] - z) / reach;
+    if (far > 1.2) continue;
+    const part = handSkin.getW(i), half = floor(.5 * part);
+    handSkin.setW(i, part - 2 * half + 2 * Math.round(half * (1 - .8 * much * smooth(1.2, .4, far))));
+  }
+  handSkin.needsUpdate = true;
+}
+
 // The plates go along with the ends of the fingers.
 function leanNails(nails, hands) {
   const { geometry: { attributes: { position, normal, skinIndex } }, bindMatrix } = nails, p = new Vector3();
@@ -220,15 +235,21 @@ export function handDetails({ arthritis = 0, calluses = 0, writes = 'right', see
   if (unknown) throw new RangeError(`Unknown option ${unknown} of handDetails. Expected arthritis, calluses, writes or seed`);
   if (writes !== 'left' && writes !== 'right') throw new RangeError('Expected writes as left or right');
   finite(seed, 'seed');
-  const worn = readJoints(arthritis, seed), marks = [...jointMarks(worn, seed), ...callusMarks(readCalluses(calluses), writes[0], seed)].filter(({ strength }) => strength > .02);
+  const worn = readJoints(arthritis, seed), hard = callusMarks(readCalluses(calluses), writes[0], seed).filter(({ strength }) => strength > .02), marks = [...jointMarks(worn, seed), ...hard];
   const swollen = Object.values(worn).some(joints => Object.values(joints).some(much => much > 0));
   return definePlugin({
     id: 'hands/details',
     recipe: recipe => marks.length ? { ...recipe, skin: { ...recipe.skin, marks: [...recipe.skin?.marks ?? [], ...marks] } } : recipe,
     install({ figure }) {
       adultsOnly(figure, 'handDetails');
-      if (!swollen || !figure.bones.thumb_03_l) return {};
+      if (!marks.length || !figure.bones.thumb_03_l) return {};
       if (Object.isFrozen(figure.reshape)) throw new RangeError('Put handDetails before plugins for hair and accessories, which are laid on the finished hand');
+      const skin = figure.lod[0].find(({ material }) => material.name === 'Human_skin');
+      if (hard.length && figure.atLeast('skin', 'mapped')) {
+        const surface = skinSurface(skin, skin.skeleton), spots = hard.map(({ at, side, shift, size, strength }) => ({ ...frameAt(surface, at + '_' + side[0], { shift }).point, reach: .0005 * size, much: strength }));
+        figure.reshape.push(function* (mesh) { if (mesh === skin) wearLines(mesh, spots, fittedPositions(mesh)); });
+      }
+      if (!swollen) return {};
       const hands = SIDES.map(side => plan(figure.skeleton, side, worn, seed));
       figure.reshape.push(function* (mesh) {
         const points = fittedPositions(mesh), ways = new Map();

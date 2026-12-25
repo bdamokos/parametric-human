@@ -221,29 +221,26 @@ const KINDS = {
       put(out, strength * smooth(1.6, .9, r) * (1 - all), { blood: .22 });
     },
   }) },
-  // Skin that has thickened where a tool, a bar or a pen rubs every day: a low,
-  // hard cushion of dead skin, yellowish and dull, that shines where it is worn
-  // smooth. Its lines are gone in the middle, and coarser round the edge.
+  // Skin that has thickened where a tool, a bar or a pen rubs every day: a low
+  // cushion of dead skin without an edge, yellowish and worn smooth, so that it
+  // shines a little. Its lines have faded. On a dark palm it is yellow-brown.
   callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'pen_rest'], make: ({ size, strength, seed, skin }) => {
-    const dark = skin.melanin / (1 + skin.melanin), next = random(seed), tall = min(.75, .055 * size) * (.8 + .4 * next()), split = next() * PI;
-    return { reach: .85 * size, paint(x, y, out) {
-      const r = hypot(x, 1.3 * y) / (.5 * size) + .3 * noise(x / (.38 * size) + .4, y / (.38 * size) + .6, seed), core = strength * smooth(1.12, .62, r), top = strength * smooth(.8, .15, r), rim = strength * bell(r, 1.02, .2);
-      // Dead skin holds little blood, lets the horn show through and is lighter on a dark palm.
-      put(out, core, { blood: -.24 * (1 - .5 * dark), melanin: .17 * (1 - dark) - .3 * skin.melanin * dark + .035 * noise(x / 1.6, y / 1.6, seed + 3), plain: 1, gloss: -.34 });
-      put(out, top, { gloss: .52 + .16 * noise(x / 2.2, y / 2.2, seed + 5), melanin: .07 * (1 - dark) });
-      // The skin around it is pressed and a little redder, with dry lines that run into the edge.
-      const line = abs(noise((x * cos(split) + y * sin(split)) / 1.1, (y * cos(split) - x * sin(split)) / 3.4, seed + 7)), dry = rim * smooth(.16, .02, line);
-      put(out, rim, { blood: .09 * (1 - dark), gloss: -.15 });
-      put(out, dry, { height: -.12, melanin: .1 });
-      put(out, strength, { height: tall * smooth(1.22, .5, r) * (1 + .06 * noise(x / 2.4, y / 2.4, seed + 9)) });
+    const dark = skin.melanin / (1 + skin.melanin), tall = min(.85, .07 * size) * (.8 + .4 * random(seed)());
+    return { reach: 1.05 * size, paint(x, y, out) {
+      const r = hypot(x, 1.25 * y) / (.5 * size) + .13 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.45, .15, r), top = strength * smooth(1, .1, r);
+      put(out, core, { blood: -.19 * (1 - .4 * dark), melanin: (.23 + .08 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .95, gloss: .12, height: 0 });
+      put(out, top, { gloss: .34 + .1 * noise(x / 2.2, y / 2.2, seed + 5) });
+      put(out, strength * exp(-1.1 * r ** 3), { height: tall });
+      // Dry skin round it.
+      put(out, strength * bell(r, 1.15, .25) * smooth(.1, .5, noise(x / .9, y / .9, seed + 7)), { gloss: -.25, height: -.02 });
     } };
   } },
   // A joint with worn cartilage: the skin over the swelling is tight, smooth and warm.
   swollen_joint: { size: 17, at: ['index_finger_end_joint', 'middle_finger_end_joint', 'index_finger_middle_joint'], make: ({ size, strength, seed, skin }) => ({
     reach: .8 * size, stretch: 1.6,
     paint(x, y, out) {
-      const r = hypot(x, 1.1 * y) / (.5 * size) + .3 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), all = strength * smooth(1.5, .2, r);
-      put(out, all, { ...flush(.42 + .14 * noise(x / 3, y / 3, seed + 3), skin), vein: .08, gloss: .3 });
+      const r = hypot(x, y) / (.5 * size) + .45 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), all = strength * smooth(1.6, .1, r);
+      put(out, all, { ...flush(.34 + .14 * noise(x / 3, y / 3, seed + 3), skin), vein: .08, gloss: .3 });
       put(out, strength * smooth(1.15, .4, r), { plain: .75 });
     },
   }) },

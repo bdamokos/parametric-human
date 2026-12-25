@@ -235,7 +235,7 @@ export function* installNails(figure, options) {
   yield;
   const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn || look.bitten || look.broken), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
-  if (looks.some(look => look.bitten)) figure.reshape.push(mesh => swellTips(mesh, mesh === body ? nails : []));
+  if (looks.some(look => look.bitten) && !Object.isFrozen(figure.reshape)) figure.reshape.push(mesh => swellTips(mesh, mesh === body ? nails : []));
   const { white, tone } = figure.skin ?? {}, own = tones(skin);
   let pale;
   for (const nail of nails) {
