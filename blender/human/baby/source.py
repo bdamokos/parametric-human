@@ -133,12 +133,13 @@ class BabySource(ChildSource):
         low = smooth(.026, .004, x)*smooth(-.009, .001, z)*smooth(.017, .006, z)*smooth(chin+.018, chin+.006, back)
         fold = smooth(.030, .006, x)*bump(back, chin+.014, .008)*smooth(.008, -.002, z)
         q[:, 0] += .0020*np.sign(q[:, 0])*cheek
-        q[:, 1] += -.0028*cheek-.0014*under+.0012*nose*smooth(eye+.008, eye-.004, z)+.0014*tip+.0024*low-.0008*fold
+        q[:, 1] += -.0028*cheek-.0014*under+.0014*tip+.0024*low-.0008*fold
         q[:, 2] += .0012*tip+.0016*low-.0018*fold
         # The lids lie in a shallow socket under a flat brow.
         brow = smooth(eye+.003, eye+.017, z)*smooth(eye+.050, eye+.014, z)*smooth(.048, .026, x)
         brow = brow+.4*bump(x, .010, .006)*bump(z, eye+.009, .006)
-        q[:, 1] += .0036*brow*smooth(.030, .012, back)
+        # The soft, low bridge of the nose stays in front of it.
+        q[:, 1] += .0036*brow*(1-smooth(.013, .004, x)*smooth(eye+.022, eye+.009, z))*smooth(.030, .012, back)
         # From the ears the cheeks run down to the chin in one round line.
         jowl = bump(z, .026, .017)*smooth(.022, .042, x)*smooth(.075, .045, back)
         temple = bump(z, eye+.012, .012)*smooth(.040, .052, x)*smooth(.062, .040, back)

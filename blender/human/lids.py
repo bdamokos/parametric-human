@@ -33,6 +33,11 @@ ALMOND = (0, .33, .53, .77, .94, 1, .99, .91, .73, .44, 0)
 SLING = (0, .12, .22, .38, .64, .88, 1, .95, .75, .43, 0)
 
 
+def breadth():
+    """The globe against an adult's."""
+    return RADIUS/.012
+
+
 def reach(cosine):
     """Distance from the centre to the outer eye, by angle from the optical axis."""
     k = CORNEA*RADIUS
@@ -112,7 +117,7 @@ def hug(source, p, centre, gap, corners=(.0072, .0040)):
     """
     axis, seen = gap
     xs = axis[seen.any(axis=1)]
-    columns, turn = np.linspace(xs[0], xs[-1], 21), .0094
+    columns, turn = np.linspace(xs[0], xs[-1], 21), .0094*breadth()
     q = (p-centre)[source.body]
     shifts = {}
     for sign in (1, -1):
@@ -253,7 +258,7 @@ def seat(source, rest, targets, family):
             bound = reach(-ahead[:, 1]/size)+CONTACT
             ahead[:, 1] = -np.sqrt(np.maximum(bound**2-rho**2, 0))
         radial = q*(limit/r.clip(1e-9))[:, None]
-        share = smooth(.0105, .0085, rho)[:, None]
+        share = smooth(.0105*breadth(), .0085*breadth(), rho)[:, None]
         q[inside] = (radial+share*(ahead-radial))[inside]
         # The way between two points of the globe passes under its surface.
         r = np.linalg.norm(q, axis=1).clip(1e-9)

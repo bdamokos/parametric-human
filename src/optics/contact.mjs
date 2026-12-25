@@ -2,6 +2,7 @@ import { MathUtils, Triangle, Vector3 } from 'three';
 import { finish } from '../shared/pose-grid.mjs';
 import { upload } from '../shared/upload.mjs';
 import { sourceFaces } from './lidline.mjs';
+import { eyeShape } from './anatomy.mjs';
 import { COLUMNS } from './material.mjs';
 import { angle, sine } from './series.mjs';
 
@@ -62,10 +63,10 @@ const elevation = (y, z) => angle(y, max(1e-4, z));
 
 // Each eye gets one slice of slots, `from[e]` to `from[e + 1]`, so that it can
 // be solved by itself.
-function gather({ geometry }, position, eyes) {
+function gather({ geometry }, position, eyes, size) {
   const sides = [[], []], p = new Vector3(), count = geometry.userData.sourceVertexCount ?? position.count;
   for (let i = 0; i < count; i++) {
-    p.fromBufferAttribute(position, i);
+    p.fromBufferAttribute(position, i).divideScalar(size);
     const e = p.x > 0 ? 0 : 1, t = eyes[e].template;
     const dx = (e ? -1 : 1) * (p.x - t.x), dy = p.y - t.y, dz = p.z - t.z;
     const brow = dx > -.018 && dx < .036 && dy > .008 && dy < .025 && dz > -.002;
@@ -99,7 +100,7 @@ function runs(ids, gap) {
   return out.map(([a, b]) => [3 * a, 3 * (b - a + 1)]);
 }
 
-function bindMesh(mesh, eyes, lines) {
+function bindMesh(mesh, eyes, lines, size) {
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   if (geometry.userData[REST]?.position.count !== position.count) geometry.userData[REST] = { position, normal };
   // Values at rest, and the buffers to write to. A buffer that somebody else
@@ -107,7 +108,7 @@ function bindMesh(mesh, eyes, lines) {
   const source = geometry.userData[REST], own = {};
   if (position !== source.position) own.position = position;
   if (normal !== source.normal) own.normal = normal;
-  const { slots, ids, from, owner } = gather(mesh, source.position, eyes), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
+  const { slots, ids, from, owner } = gather(mesh, source.position, eyes, size), n = ids.length, { sourceEdges, sourceVertexCount } = geometry.userData;
   // Subdivision adds the middle of every edge. Those follow both ends.
   const middles = [0, 1].map(e => Int32Array.from((sourceEdges ?? []).flatMap(([a, b], k) => {
     const i = slots.get(a) ?? slots.get(b);
@@ -116,16 +117,16 @@ function bindMesh(mesh, eyes, lines) {
   const influences = mesh.morphTargetInfluences;
   const morph = geometry.morphAttributes, names = Object.entries(mesh.morphTargetDictionary);
   const base = new Float32Array(3 * n), baseNormal = new Float32Array(3 * n);
-  const read = (attribute, out) => ids.forEach((i, k) => {
-    out[3 * k] = attribute.getX(i);
-    out[3 * k + 1] = attribute.getY(i);
-    out[3 * k + 2] = attribute.getZ(i);
+  const read = (attribute, out, by = 1) => ids.forEach((i, k) => {
+    out[3 * k] = attribute.getX(i) / by;
+    out[3 * k + 1] = attribute.getY(i) / by;
+    out[3 * k + 2] = attribute.getZ(i) / by;
   });
-  read(source.position, base);
+  read(source.position, base, size);
   read(source.normal, baseNormal);
   const targets = names.map(([name, index]) => {
     const delta = new Float32Array(3 * n), normal = new Float32Array(3 * n);
-    read(morph.position[index], delta);
+    read(morph.position[index], delta, size);
     if (morph.normal) read(morph.normal[index], normal);
     const moves = [0, 1].map(e => delta.subarray(3 * from[e], 3 * from[e + 1]).some(v => abs(v) > 1e-6));
     return { name, index, delta, normal, moves };
@@ -161,8 +162,14 @@ function bindMesh(mesh, eyes, lines) {
 }
 
 // `meshes()` lists the skins, LOD0 first. `lines` holds the rim of each eye on
-// every skin. `expression` tells posed targets from the fitted identity.
-export function createLidContact(meshes, eyes, shape, lines, expression, hood = 0) {
+// every skin. `expression` tells posed targets from the fitted identity. The lids
+// of an infant are thinner by the `size` of the eye, so they are solved as large as
+// an adult's.
+export function createLidContact(meshes, eyes, shape, lines, expression, hood = 0, size = 1) {
+  if (size !== 1) {
+    eyes = eyes.map(eye => ({ ...eye, template: eye.template.clone().divideScalar(size), centre: eye.centre.clone().divideScalar(size) }));
+    shape = eyeShape({ radius: shape.radius / size, irisAngle: shape.irisAngle, cornea: shape.cornea / size });
+  }
   const neutral = shape.reach;
   let bound;
 
@@ -316,7 +323,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
     }
     part.rims = part.eyes.map((eye, e) => rim(part, e));
     const coarse = part !== bound[0];
-    part.sink = coarse ? SINK : 0;
+    // So does the back of the thin lid of an infant, whose eye is full for it.
+    const sinks = coarse || size !== 1;
+    part.sink = sinks ? SINK : 0;
     part.lap = coarse ? LAP : HEM;
     // Long flat faces that lie close to the eye can dip into it.
     const near = [], loose = [], span = (a, b, at = p0) => (at[3 * a] - at[3 * b]) ** 2 + (at[3 * a + 1] - at[3 * b + 1]) ** 2 + (at[3 * a + 2] - at[3 * b + 2]) ** 2;
@@ -324,7 +333,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
     for (const t of part.active) if (/^blink_[lr]$/.test(t.name)) for (let k = 0; k < 3 * n; k++) shut[k] += t.travel[k];
     for (const faces of part.faces) for (let j = 0; j < faces.length; j += 3) {
       const [a, b, c] = faces.subarray(j, j + 3), dip = max(...[p0, shut].flatMap(at => [span(a, b, at), span(b, c, at), span(c, a, at)])) / (6 * shape.cornea);
-      if (dip > .3 * TOUCH && min(part.height[a], part.height[b], part.height[c]) < dip + .0025) (coarse && part.rear[a] | part.rear[b] | part.rear[c] ? loose : near).push(a, b, c);
+      if (dip > .3 * TOUCH && min(part.height[a], part.height[b], part.height[c]) < dip + .0025) (sinks && part.rear[a] | part.rear[b] | part.rear[c] ? loose : near).push(a, b, c);
     }
     const split = (list, step = 1) => [0, 1].map(e => Uint16Array.from(list.filter((_, k) => owner[list[k - k % step]] === e)));
     // Those that may sink come last.
@@ -435,7 +444,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
   function* bind() {
     const parts = [];
     for (const [i, mesh] of meshes().entries()) {
-      parts.push(bindMesh(mesh, eyes, lines[i]));
+      parts.push(bindMesh(mesh, eyes, lines[i], size));
       yield;
     }
     bound = parts;
@@ -824,13 +833,13 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
   }
 
   // The mesh still adds its weighted targets, which make up `raw - base`.
-  function pack(part, e, key, posed, raw, base) {
+  function pack(part, e, key, posed, raw, base, by = 1) {
     const { from, n, seats, middles } = part, out = part.set[key], start = part.still[key];
-    for (let k = 3 * from[e]; k < 3 * from[e + 1]; k++) out[k] = posed[k] - raw[k] + base[k];
+    for (let k = 3 * from[e]; k < 3 * from[e + 1]; k++) out[k] = by * (posed[k] - raw[k] + base[k]);
     const list = middles[e];
     for (let k = 0, i = 3 * (n + (e && middles[0].length / 3)); k < list.length; k += 3, i += 3) {
       const a = 3 * list[k + 1], b = 3 * list[k + 2];
-      for (let m = 0; m < 3; m++) out[i + m] = start[i + m] + .5 * ((a < 3 * n ? posed[a + m] - raw[a + m] : 0) + (b < 3 * n ? posed[b + m] - raw[b + m] : 0));
+      for (let m = 0; m < 3; m++) out[i + m] = start[i + m] + .5 * by * ((a < 3 * n ? posed[a + m] - raw[a + m] : 0) + (b < 3 * n ? posed[b + m] - raw[b + m] : 0));
     }
   }
 
@@ -862,7 +871,7 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
     for (let e = 0; e < 2; e++) if (!part.solved[e]) {
       solve(part, e);
       shade(part, e);
-      pack(part, e, 'position', part.posed, part.raw, part.base);
+      pack(part, e, 'position', part.posed, part.raw, part.base, size);
       pack(part, e, 'normal', part.posedNormal, part.rawNormal, part.baseNormal);
       part.solved[e] = fresh = true;
     }
@@ -946,14 +955,17 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
             y += w * posed[at + 1];
             z += w * posed[at + 2];
           }
-          to[3 * i] = x;
-          to[3 * i + 1] = y;
-          to[3 * i + 2] = z;
+          to[3 * i] = size * x;
+          to[3 * i + 1] = size * y;
+          to[3 * i + 2] = size * z;
         }
         return to;
       } };
     },
     // Solved elevation of both margins, by even columns across the opening.
-    line: e => bound[0].eyes[e],
+    line(e) {
+      const { left, width, upper, lower } = bound[0].eyes[e];
+      return { left: size * left, width: size * width, upper, lower };
+    },
   };
 }

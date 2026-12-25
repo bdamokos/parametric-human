@@ -224,7 +224,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, scale: meta.stage === 'baby' ? .77 : 1 }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
   const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
@@ -293,7 +293,8 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
         colour = blood.clone();
         const map = paintedSkin(mesh, uniforms, layers, traits.tone);
         paint = { base_color: { map, value: map.userData.factor },
-          subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
+          // Light spreads less far in the small face of an infant.
+          subsurface_radius: .0015 * traits.scale / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

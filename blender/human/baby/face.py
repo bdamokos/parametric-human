@@ -14,11 +14,12 @@ from . import hair
 # How far to raise the drawn brow: a low, even arch, further above the large eye.
 BROW = ((8, 4.2), (20, 4.0), (30, 3.2), (43, 2.0), (52, 1.8), (58, 2.0))
 RIDGE = 3.2         # height of the bare gum ridge over the bite plane, in millimetres
-GLOBE = .0110       # radius of the eyeball, in metres
-CORNERS = -.0016, -.0008    # height of the inner and the outer corner of the eye over the pupil
+GLOBE = .0100       # radius of the eyeball, in metres
+CORNEA = .76        # radius of the cornea against the globe's: 7.6 mm, close to an adult's
+CORNERS = -.0028, -.0018    # height of the inner and the outer corner of the eye over the pupil
 DEPTHS = .0094, .0044       # how far the inner and the outer corner lie before the middle of the globe
-OPEN = .98         # reach of the lids past the middle of the eye, in radii: the globe fills the opening up to here
-EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
+OPEN = 1.06        # reach of the lids past the middle of the eye, in radii
+EVEN = .35          # share of the adult blotches and shadows that is taken off the skin
 ROSY = np.array([.03, -.09, -.06])
 WARM = np.array([.018, -.080, -.056])
 LIDS = np.array([.02, -.075, -.055])   # and in the thin skin of the lids
@@ -27,16 +28,15 @@ CREASED = .35       # depth of the furrows across the lips against an adult's
 DOWN = np.array([.60, .53, .46])   # what the down on the scalp leaves of the light, under dense hair
 DENSE = .52         # how much of the scalp it hides
 TOUCH = .25         # how firmly the resting lips touch, in millimetres
-CALM = .28          # share of a blink in the settled face
 # The shapes an infant's face has.
-EXPRESSION = ('calm', 'blink', 'blink_l', 'blink_r', 'smile', 'jaw_open', 'expr_smile_duchenne', 'expr_brow_furrow', 'expr_brow_raise',
+EXPRESSION = ('blink', 'blink_l', 'blink_r', 'smile', 'jaw_open', 'expr_smile_duchenne', 'expr_brow_furrow', 'expr_brow_raise',
               'expr_inner_brow_raise', 'expr_eye_wide', 'expr_upper_lid_raise', 'expr_lip_part', 'expr_lip_press', 'expr_lip_pucker',
               'expr_lip_seal', 'expr_jaw_drop')
 
 
 def register(name, face, shrink):
     """Add this figure to the tables that the shared code reads by family."""
-    lids.RADIUS = GLOBE/shrink
+    lids.RADIUS, lids.CORNEA = GLOBE/shrink, CORNEA
     lids.FACE[name] = dict(corners=CORNERS, depths=[d/shrink for d in DEPTHS], inner=face['innerCanthus']/2/shrink, outer=min(face['outerCanthus']/2, face['interpupillary']/2+OPEN*GLOBE)/shrink,
                            pupil=face['interpupillary']/2/shrink, height=face['lidOpening']/shrink)
     lids.IRIS = eyes.IRIS = float(np.arcsin(.5*face['irisDiameter']/shrink/lids.RADIUS))
@@ -44,8 +44,6 @@ def register(name, face, shrink):
     oral.SHOW[name] = 2.2
     oral.SIZE[name] = .92
     teeth.row = ridge
-    # The short, full lips of an infant keep the line of the source.
-    lips.level = lambda source, rest: rest
     skin._detail = partial(even, skin._detail)
     skin._regions = partial(scalp, skin._regions)
 
@@ -76,7 +74,7 @@ def even(detail, assets, asset, regions, gain=None):
     # The red fades out from the line between the lips, without a border.
     lip = regions[:, :, 1]*smooth(10, 1.5, regions[:, :, 9])
     keep = np.maximum(.6*lip, .6*regions[:, :, 2])
-    share = EVEN+(.90-EVEN)*regions[:, :, 7]       # and most of it goes round the eyes
+    share = EVEN+(.60-EVEN)*regions[:, :, 7]       # and more of it goes round the eyes
     out[:, :, :3] *= (1-share*(1-np.clip(keep, 0, 1)))[:, :, None]
     # Rosy lips and a trace of warmth in the cheeks.
     red, cheek = lip[:, :, None], blur(regions[:, :, 4], regions[:, :, 0] > 0)[:, :, None]
@@ -143,11 +141,10 @@ def mouth(ctx, quality):
 
 
 def settle(expression, rest, chin, shrink):
-    """The shapes to keep, with the calm and the wide-eyed face. Skin inside the collar stays still."""
+    """The shapes to keep, with the wide-eyed face. Skin inside the collar stays still."""
     free = smooth(chin-.013/shrink, chin-.003/shrink, rest[:, 2])[:, None]
     for name in expression:
         expression[name] = expression[name]*free
-    expression['calm'] = CALM*expression['blink']
     expression['expr_eye_wide'] = expression['expr_upper_lid_raise'].copy()
     return {name: expression[name] for name in EXPRESSION}
 
