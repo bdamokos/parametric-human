@@ -17,10 +17,10 @@ const smooth = (a, b, x) => {
 // and fades before the outer corner. Millimetres: `x` from the pupil towards the
 // temple, `d` down from the edge of the lid. The shader and the vertex colours of
 // the far level read the same numbers.
-const trough = x => 8 + 3 * smooth(-16, 2, x);
+const trough = x => 3.2 + 9.3 * smooth(-19, 3, x);
 function shade(x, d) {
-  const low = trough(x), groove = (d - .75 * low) / 4.5, along = smooth(-24, -13, x) * (1 - .42 * smooth(-12, 10, x)) * (1 - smooth(4, 22, x));
-  return along * smooth(-1, 4, d) * (.75 * (1 - smooth(low - 6, low + 9, d)) + .4 * exp(-groove * groove) * (1 - smooth(-12, 6, x)));
+  const low = trough(x), off = d - low, groove = off / (off > 0 ? 5.5 : 4.2), along = smooth(-21, -14, x) * (1 - .35 * smooth(-10, 8, x)) * (1 - smooth(5, 20, x));
+  return along * smooth(-1, 2.5, d) * (.5 * (1 - smooth(-5, 7, off)) + .5 * exp(-groove * groove) * (1 - .8 * smooth(-9, 8, x)));
 }
 const fragmentHead = /* glsl */`
 uniform vec3 circleEyes[ 2 ];
@@ -28,7 +28,7 @@ uniform float circleLid[ ${COUNT} ]; // height of the lower lid against the pupi
 uniform vec3 circleTint;
 uniform float circleAmount;
 float circleTrough( float x ) {
-  return 8.0 + 3.0 * smoothstep( - 16.0, 2.0, x );
+  return 3.2 + 9.3 * smoothstep( - 19.0, 3.0, x );
 }
 // The place under the nearer eye: across, down from the lid, and 0 for skin further back.
 vec3 circleAt() {
@@ -41,14 +41,15 @@ vec3 circleAt() {
   return vec3( p.x, lid - p.y, smoothstep( - 6.0, 0.0, p.z ) * ( 1.0 - smoothstep( 24.0, 30.0, abs( p.x ) ) ) );
 }
 float circleShade( vec3 at ) {
-  float low = circleTrough( at.x ), groove = ( at.y - 0.75 * low ) / 4.5;
-  float along = smoothstep( - 24.0, - 13.0, at.x ) * ( 1.0 - 0.42 * smoothstep( - 12.0, 10.0, at.x ) ) * ( 1.0 - smoothstep( 4.0, 22.0, at.x ) );
-  return at.z * along * smoothstep( - 1.0, 4.0, at.y ) * ( 0.75 * ( 1.0 - smoothstep( low - 6.0, low + 9.0, at.y ) ) + 0.4 * exp( - groove * groove ) * ( 1.0 - smoothstep( - 12.0, 6.0, at.x ) ) );
+  float off = at.y - circleTrough( at.x ), groove = off / ( off > 0.0 ? 5.5 : 4.2 );
+  float along = smoothstep( - 21.0, - 14.0, at.x ) * ( 1.0 - 0.35 * smoothstep( - 10.0, 8.0, at.x ) ) * ( 1.0 - smoothstep( 5.0, 20.0, at.x ) );
+  return at.z * along * smoothstep( - 1.0, 2.5, at.y ) * ( 0.50 * ( 1.0 - smoothstep( - 5.0, 7.0, off ) ) + 0.50 * exp( - groove * groove ) * ( 1.0 - 0.8 * smoothstep( - 9.0, 8.0, at.x ) ) );
 }
-// A faint pad under the lid, in metres. It has no edge of its own.
+// The groove is a slight hollow with a faint pad above it, in metres.
 float circlePuff( vec3 at ) {
-  float low = circleTrough( at.x ), along = smoothstep( - 16.0, - 4.0, at.x ) * ( 1.0 - smoothstep( 0.0, 17.0, at.x ) );
-  return 0.0004 * circleAmount * at.z * along * smoothstep( 0.0, 6.0, at.y ) * ( 1.0 - smoothstep( low - 5.0, low + 7.0, at.y ) );
+  float low = circleTrough( at.x ), off = at.y - low, along = smoothstep( - 20.0, - 12.0, at.x ) * ( 1.0 - smoothstep( 2.0, 17.0, at.x ) );
+  float groove = off / ( off > 0.0 ? 5.0 : 3.6 );
+  return 0.001 * circleAmount * at.z * along * ( 0.45 * smoothstep( 0.0, 5.0, at.y ) * ( 1.0 - smoothstep( - 4.5, 0.5, off ) ) - 0.80 * exp( - groove * groove ) );
 }
 `;
 // Blood pools unevenly, so the edge and the depth waver a little.
@@ -68,7 +69,7 @@ const surface = /* glsl */`
 
 /** What the dark under the eyes absorbs: violet where fair skin lets the vessels through, brown where pigment gathers in dark skin. */
 export function circleTint(melanin) {
-  const dark = smooth(.3, 1.3, melanin), violet = [.76, .97, .74], brown = [.78, 1.02, 1.20];
+  const dark = smooth(.3, 1.3, melanin), violet = [.98, 1.24, .98], brown = [.80, 1.02, 1.14];
   return violet.map((v, i) => v + dark * (brown[i] - v));
 }
 
