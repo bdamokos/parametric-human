@@ -60,8 +60,9 @@ test('posing rotates joints and never stretches them', () => {
   const rest = Object.fromEntries(Object.entries(human.bones).map(([name, bone]) => [name, bone.position.clone()]));
   human.setPose({ root: { x: 1, yaw: 2, pitch: 12 }, gaze: [3, 1, 4], joints: { spine: { lean: 20, twist: 30, side: -10 },
     shoulder_l: { raise: 150, abduct: 20 }, hip_r: { raise: 95, abduct: 12 }, knee_r: { flex: 100 }, wrist_l: { flex: 30 } } });
-  // Knuckle helpers and the flesh of a finger slide a little, even in the resting hand.
-  for (const [name, bone] of Object.entries(human.bones)) assert.ok(/_01_(half|pad)_/.test(name) ? bone.position.distanceTo(rest[name]) < .003 : bone.position.equals(rest[name]), name);
+  // Helpers carry flesh, not bone. Those of a finger slide a little even at rest, those of an elbow as the fold closes.
+  const slides = name => /_01_(half|pad)_/.test(name) ? .003 : /_fold_/.test(name) ? .12 : /^lowerarm_half/.test(name) ? .04 : 0;
+  for (const [name, bone] of Object.entries(human.bones)) assert.ok(bone.position.distanceTo(rest[name]) <= slides(name), name);
 });
 
 test('explicit zero controls hang the limbs and a flexed knee keeps the shin vertical on a chair', () => {
