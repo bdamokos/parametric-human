@@ -105,6 +105,18 @@ test('there is no body under the clothes, and no way to take them off', { skip: 
   }
 });
 
+test('hair and cap never appear together', { skip: noBaby }, async () => {
+  const base = await loadBaby(babyFile);
+  for (const outfit of ['sleepsuit', 'snowsuit', 'swaddle']) {
+    for (const cap of [true, false]) {
+      const figure = assembleBaby(base, { outfit, cap });
+      const meshes = figure.lod.flat(), wearing = meshes.some(mesh => mesh.name.endsWith('_cap')), hair = meshes.some(mesh => mesh.name.endsWith('_hair'));
+      assert.deepEqual([wearing, hair], [cap, !cap], outfit + ', cap ' + cap);
+      figure.dispose();
+    }
+  }
+});
+
 const route = [[0, 0], [0, 4]];
 // Positions of a baby's joints as seen from a pram.
 const inPram = (baby, thing) => baby.skeleton.bones.map(bone => at(bone).sub(thing.position).applyQuaternion(thing.quaternion.clone().invert()));
