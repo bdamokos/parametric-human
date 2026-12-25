@@ -260,7 +260,7 @@ export function crossover(ctx) {
     // The inside facing continues behind the top one. Let it unwind
     // over a longer distance towards the side, without a ledge across
     // the chest where the two lips meet.
-    const facing = smoothstep(tip - y, -.002, .010 + .032 * smoothstep(abs(d), 0, .036));
+    const facing = smoothstep(tip - y, -.002, .032 + .010 * smoothstep(abs(d), 0, .036));
     const returnFold = smoothstep(tip - y, -.002, .027);
     const turn = surplice(d), relief = front * free;
     const gather = gathers(x, h, knot, d) * smoothstep(inset[i], .005, .045);
