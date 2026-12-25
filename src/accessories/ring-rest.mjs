@@ -43,7 +43,7 @@ export function hangRing(figure, { socket, anchor, surface, meshes, ring, thick,
   const points = [...wire(ring, thick, nearOf(ring)), ...balls].map(({ at, radius }) => ({ at: m(at), radius: .001 * radius }));
   return hangs(figure, {
     socket, anchor, meshes, pivot: m(pivot), down: ring.way, axis: ring.across, shape: 'ring', length: .001 * length, radius: .001 * radius, points,
-    limits: { along: along * PI / 180, across: across * PI / 180 }, damping: .25, least: 1e-17,
+    limits: { along: along * PI / 180, across: across * PI / 180 }, damping: .25,
     contacts: [contactOf(figure, { socket, anchor, surface, reach: length + 2 * radius + 5 })],
   });
 }
