@@ -75,7 +75,7 @@ The front pockets of jeans, chinos, pleated and cargo trousers, joggers and Berm
 
 ### The shirt sewn for the body
 
-Each base brings an Oxford shirt with it. Its flat pattern was cut to measure, sewn together piece by piece and simulated on the standing body, so it hangs from the shoulders with the folds that its seams, collar and buttons give it. `oxford_shirt` wears it buttoned at the levels `live`, `preview`, `still` and `film`. A few steps move it with the joints: the armhole lifts the side when an arm goes up, the elbow gathers the sleeve in its crook, a bent hand pushes its cuff up, and the hem rests on the trousers, rides up on the wrist of a hand in a pocket and goes under the thighs of someone seated.
+A base can bring an Oxford shirt with it, once you [add it](building.md#clothes). Its flat pattern was cut to measure, sewn together piece by piece and simulated on the standing body, so it hangs from the shoulders with the folds that its seams, collar and buttons give it. `oxford_shirt` wears it buttoned at the levels `live`, `preview`, `still` and `film`. A few steps move it with the joints: the armhole lifts the side when an arm goes up, the elbow gathers the sleeve in its crook, a bent hand pushes its cuff up, and the hem rests on the trousers, rides up on the wrist of a hand in a pocket and goes under the thighs of someone seated.
 
 The shirt was cut for the plain body. On every other build, age or set of proportions it is refitted once, while the figure is made: its threads get the length that the pattern would give them on that body, and it stays clear of the skin and the trousers. Its folds stay those of the plain body. This takes about a tenth of a second, in steps that `prepareHuman` spreads over the frames of a page.
 
