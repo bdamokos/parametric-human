@@ -2,7 +2,7 @@
 // a phrase, brows and lids sit a little differently in every phrase, and most blinks
 // fall where a phrase ends. Seconds; sources: docs/speech.md.
 import { blink } from './blink.mjs';
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 
 const { abs, max, min, sqrt } = Math;
 const ease = x => {

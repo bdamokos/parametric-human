@@ -35,7 +35,7 @@ function sleeveWork() {
 
   // One half of the closed arm, mirrored about the bisector. a runs from
   // the joint along the limb, w from its axis towards the crook.
-  function halfArm(profile, { point, taut, fill = 0 }, sign, half, reach) {
+  function halfArm(profile, { point, taut, fill = 0, thin = 1 }, sign, half, reach) {
     const T = tan(half), alpha = PI / 2 - half, C = cos(half), S = sin(half);
     const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, PI / 4));
     const mean = t => {
@@ -44,6 +44,8 @@ function sleeveWork() {
     };
     const r0 = mean(0);
     const closing = smoothstep(alpha, .55, 1.35);
+    // A wide sleeve hangs clear of the arm until the elbow draws its back tight.
+    const drawn = lerp(1, thin, smoothstep(alpha, .1, .8)), back = a => mean(a) * lerp(drawn, 1, smoothstep(a, .02, .16)), heel = back(0);
     const crook = lerp(r0 / max(S, .6), .42 * r0, smoothstep(alpha, .35, 1.30));
     // The free inside line, up to where it meets the other half.
     const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
@@ -55,11 +57,11 @@ function sleeveWork() {
       + full * (1 - smoothstep(a, 0, .07));
     // Thin cloth runs straight from the back of the limb to the tip of the
     // elbow. Thick cloth rounds it off.
-    const tip = r0 * (1 + point * smoothstep(alpha, .25, 1.0)), chord = taut * smoothstep(alpha, .3, .8);
+    const tip = heel * (1 + point * smoothstep(alpha, .25, 1.0)), chord = taut * smoothstep(alpha, .3, .8);
     const cap = beta => {
       const x = min(1, beta / max(alpha, 1e-4)), rise = (1 - cos(PI * x)) / 2;
-      const arc = r0 + rise * (tip - r0) + full * (1 - .6 * rise);
-      const line = r0 * tip * sin(alpha) / (r0 * sin(beta) + tip * sin(alpha - beta) || 1);
+      const arc = heel + rise * (tip - heel) + full * (1 - .6 * rise);
+      const line = heel * tip * sin(alpha) / (heel * sin(beta) + tip * sin(alpha - beta) || 1);
       return lerp(arc, line, chord);
     };
     let arc = 0;
@@ -73,7 +75,7 @@ function sleeveWork() {
     function outer(tau) {
       const run = 1 - (1 - min(1, tau / (reach - .02))) ** 2;
       const d = tau - arc * (1 - run);
-      if (d >= 0) return [d, -mean(d) - bulge(d)];
+      if (d >= 0) return [d, -back(d) - bulge(d)];
       let i = 1;
       while (i < 24 && table[i][0] < -d) i++;
       const [d0, b0] = table[i - 1], [d1, b1] = table[i];
@@ -82,7 +84,7 @@ function sleeveWork() {
     }
     // Filling holds the cloth out where plain cloth pulls straight.
     const core = .90 + .08 * fill - .06 * taut;
-    return { sign, T, C, S, alpha, r0, crook, mean, inner, bulge, cap, core, outer };
+    return { sign, T, C, S, alpha, r0, crook, mean, back, inner, bulge, cap, core, outer };
   }
 
   // Where the two limbs of a closed arm meet, u above the middle of the crook,
@@ -254,8 +256,8 @@ function sleeveWork() {
       const sections = limbs.map(limb => {
         const lo = new Float64Array(cells + 2), hi = new Float64Array(cells + 2), wide = new Float64Array(cells + 2);
         for (let i = 0; i < cells + 2; i++) {
-          const a = i * span / cells, R = .84 * limb.mean(a);
-          lo[i] = -(limb.core - .02) * limb.mean(a) - .8 * limb.bulge(a);
+          const a = i * span / cells, R = .84 * limb.back(a);
+          lo[i] = -(limb.core - .02) * limb.back(a) - .8 * limb.bulge(a);
           hi[i] = max(.25 * R, softMin(R, max(0, a * T + limb.sign * press * smoothstep(a, .055, .165) / C) - .001, .01));
           wide[i] = .97 * R * sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2));
         }

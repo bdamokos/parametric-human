@@ -647,6 +647,12 @@ export default {
       "LOD1_eyes",
       "LOD1_mouth"
     ],
+    "clothes": {
+      "scene": "clothes",
+      "meshes": [
+        "shirt"
+      ]
+    },
     "materials": {
       "skin": "Human_skin",
       "eyes": "Human_eyes",
@@ -837,6 +843,7 @@ export default {
     "eyes",
     "morphs",
     "tongue",
+    "mouth",
     "controls",
     "blood",
     "sweat",
@@ -844,6 +851,7 @@ export default {
     "hands",
     "handForce",
     "handRest",
+    "pockets",
     "dominantHand"
   ],
   "exports": {
@@ -919,6 +927,9 @@ export default {
       "planPassing",
       "yieldTo",
       "describeWalker",
+      "createGroupActor",
+      "planGroup",
+      "sampleGroup",
       "createMeetingActor",
       "describeRider",
       "createRiderActor",
@@ -992,6 +1003,7 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "createArrival",
       "conversationLookahead",
       "handSpans",
       "planConversation",
@@ -1022,6 +1034,8 @@ export default {
       "extractClothColliders",
       "bakeCloth",
       "createGarmentMotion",
+      "createSigner",
+      "claimSigning",
       "createTouch",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
@@ -1265,6 +1279,19 @@ export default {
     ],
     "./solvers/touch": [
       "createTouch"
+    ],
+    "./solvers/signing": [
+      "createSigner",
+      "claimSigning"
+    ],
+    "./signs/bsl": [
+      "default"
+    ],
+    "./signs/dgs": [
+      "default"
+    ],
+    "./signs/lsf": [
+      "default"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"

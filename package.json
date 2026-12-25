@@ -58,6 +58,10 @@
     "./solvers/ocular-gaze": "./src/solvers/ocular-gaze.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
     "./solvers/touch": "./src/solvers/touch.mjs",
+    "./solvers/signing": "./src/solvers/signing.mjs",
+    "./signs/bsl": "./src/signs/bsl.mjs",
+    "./signs/dgs": "./src/signs/dgs.mjs",
+    "./signs/lsf": "./src/signs/lsf.mjs",
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
     "./population": "./src/population/index.mjs",
@@ -87,6 +91,7 @@
     "test": "node scripts/test.mjs fast",
     "test:changed": "node scripts/test.mjs changed",
     "test:all": "node scripts/test.mjs all",
+    "test:speed": "node scripts/test.mjs speed",
     "build:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- --out build",
     "verify:bases": "blender --background --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- build",
     "build:aids": "blender --background --factory-startup --python-exit-code 1 --python blender/build_aids.py -- --out build/aids"

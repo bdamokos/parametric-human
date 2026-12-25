@@ -41,6 +41,9 @@ export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createCha
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { planSitting } from './ways-to-sit.mjs';
 export { planStanding } from './ways-to-stand.mjs';
+export { createArrival } from './walk-to-stand.mjs';
+export { planGroup, sampleGroup } from './group.mjs';
+export { createGroupActor } from './group-pose.mjs';
 export { sampleMotorNoise, samplePosturalSway, sampleStance, sampleHandTremor, sampleGait } from './motor-variability.mjs';
 export { createIdleLife } from './idle-life.mjs';
 export { planArmMotion, prepareArmMotion, createArmMotion } from './arm-motion.mjs';
@@ -55,6 +58,7 @@ export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { createTouch } from './touch.mjs';
+export { claimSigning, createSigner } from './signing.mjs';
 export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
 export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
 export { planDining } from './dining.mjs';
