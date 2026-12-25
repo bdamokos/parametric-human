@@ -1,5 +1,6 @@
 // Ray-cast what the full figure shows onto the light mesh, texel by texel,
 // and compress it into the block formats that desktop GPUs read directly.
+import { onLayer } from './shell.mjs';
 import { sample } from './soup.mjs';
 
 const jitter = Array.from({ length: 16 }, (_, i) => (i ? [(i * .7548776662 + .5) % 1, (i * .5698402910 + .5) % 1] : [.5, .5]));
@@ -15,7 +16,7 @@ export function stopper(soup) {
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
   function stop(t, u, v) {
     const look = soup.parts[soup.part[t]];
-    if (stop.layer !== null && look.layer !== stop.layer) return false;
+    if (stop.layer !== null && !onLayer(soup.layer[t], stop.layer)) return false;
     if (!look.cutoff && !look.soft) return true;
     stop.met = true;
     rgba.fill(1);
