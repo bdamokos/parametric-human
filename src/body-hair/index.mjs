@@ -13,7 +13,7 @@ import { greyOf } from './people.mjs';
 import { blush, razorPatches } from './razor.mjs';
 import { beforeShaving, readBodyHair, readShaving } from './recipe.mjs';
 import { curves, scatter } from './scatter.mjs';
-import { beneath, shade } from './shade.mjs';
+import { below, beneath, hidden, shade } from './shade.mjs';
 
 export { hairAreas, shavingAreas } from './recipe.mjs';
 
@@ -50,12 +50,14 @@ export function growHair(context, { grow, kinds = [{ grow, coarse: true }], colo
     raise(share) { material.userData.hair.hairRaise.value = max(0, min(1, share)); },
     * ready() {
       const garments = figure.lod[0].filter(mesh => mesh.material.name?.startsWith('Garment_'));
-      hairs = yield* scatter(skin, figure.skeleton, kinds, { seed, most: room, garments });
+      // No hair grows through a scar.
+      const bald = figure.skin?.bald, bare = bald ? kinds.map(kind => ({ ...kind, grow: spot => bald(spot.base, true) ? null : kind.grow(spot) })) : kinds;
+      hairs = yield* scatter(skin, figure.skeleton, bare, { seed, most: room, garments });
       if (!hairs.count) return;
       yield;
       // Coils need more pieces than waves.
       const coiled = hairs.curl.some(curl => curl > .7), dense = reaches(detail, 'hair', 'dense');
-      geometry = own(pack(hairs, coiled ? dense ? 15 : 9 : dense ? 6 : 4));
+      geometry = own(pack(hairs, coiled ? dense ? 16 : 10 : dense ? 9 : 5));
       geometry.userData.coarse = hairs.coarse;
       layer = hairLayer(skin, geometry, material, 'LOD0_body_' + name);
       follow = following(skin, hairs, geometry);
@@ -138,9 +140,6 @@ function offline(skin, hairs, tint) {
 const usual = skinHex => '#' + new Color('#15100e').lerp(new Color('#33241c'), max(0, min(1, (luminance(new Color(skinHex)) - .1) / .25))).getHexString();
 const luminance = ({ r, g, b }) => .2126 * r + .7152 * g + .0722 * b;
 
-// How much of the skin hair hides from further off, and how dark cut hairs make it from below.
-const hidden = ({ density, length, width }) => .018 * density * width * length, below = ({ density, width }) => .0042 * density * width;
-
 /** The plugin for the `bodyHair` and `shaving` of a recipe, or null without either. */
 export function bodyHair(recipe) {
   if (recipe.bodyHair == null && recipe.shaving == null) return null;
@@ -155,7 +154,8 @@ export function bodyHair(recipe) {
       const { figure, meta } = context, { family } = meta, hair = beforeShaving(readBodyHair(recipe.bodyHair, family), shaving, recipe.bodyHair, family);
       const white = figure.years?.grey ?? 0, grey = area => white ? greyOf({ area, age: recipe.age, grey: white }) : 0;
       const head = typeof recipe.facialHair === 'object' && recipe.facialHair?.color || typeof recipe.hair === 'object' && recipe.hair?.color, color = hair.color ?? (head || usual(figure.skinHex)), { seed } = hair;
-      const layers = [growHair(context, { kinds: bodyGrowth({ hair, shaving, family, grey }), color, seed })];
+      const lost = figure.hairLoss?.lost.down ?? 0, pale = max(0, min(1, (luminance(new Color(figure.skinHex)) - .08) / .4));
+      const layers = [growHair(context, { kinds: bodyGrowth({ hair, shaving, family, grey, pale, lost }), color, seed })];
       const eyes = new Vector3().fromArray(meta.eyes.l).lerp(new Vector3().fromArray(meta.eyes.r), .5), face = shaving?.face;
       const beard = () => beardAfter({ razor: face, eyes, female: family === 'female', seed, curl: hair.curl ?? .2, grey: grey('face') });
       if (face) layers.push(growHair(context, { grow: beard(), color, seed, name: 'stubble', most: 24000 }));
@@ -172,7 +172,7 @@ export function bodyHair(recipe) {
           const skins = [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === skinName);
           for (const mesh of skins) {
             // The detailed body draws its hairs, and only what lies in the skin is missing.
-            const drawn = figure.lod[0].includes(mesh) && layers[0].ready, kinds = drawn ? [] : bodyGrowth({ hair: { ...hair, down: 0 }, shaving, family, grey }), shaved = face && beard();
+            const drawn = figure.lod[0].includes(mesh) && layers[0].ready, kinds = drawn ? [] : bodyGrowth({ hair: { ...hair, down: 0 }, shaving, family, grey, lost }), shaved = face && beard();
             if (kinds.length) undo.push(shade(mesh, figure.skeleton, tint, spot => kinds.reduce((sum, { grow }) => sum + average(() => hidden(grow(spot) ?? none)), 0)));
             if (shaved) undo.push(shade(mesh, figure.skeleton, beneath(tint), spot => {
               const at = shaved(spot);
@@ -191,4 +191,5 @@ export function bodyHair(recipe) {
     },
   });
 }
+
 const none = { density: 0, length: 0, width: 0 }, average = one => (one() + one() + one() + one() + one() + one()) / 6;

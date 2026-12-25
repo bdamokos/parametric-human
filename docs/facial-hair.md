@@ -28,7 +28,7 @@ Pass a style ID or `{ id, color, density, patchy }`. Without a `color`, the bear
 | `density` | 0 to 1, by default 1 | How far the beard has come in. The corners of the upper lip and the chin fill first, then the jaw and the neck, and the cheeks last |
 | `patchy` | 0 to 1, by default 0 | Thins the beard into islands a few centimetres wide, mostly on the cheeks and between the moustache and the chin |
 
-Both work with every style. Thin places grow single hairs that are finer and shorter, and the edge of the beard thins out.
+Both work with every style. Such a beard, and `wisps`, is drawn hair by hair with the layer of the [body hair](body-hair.md#how-it-is-drawn) at LOD0. Thin places grow finer and shorter hairs, and the edge thins out.
 
 ```js
 const recipes = [

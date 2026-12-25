@@ -13,7 +13,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-Both are for adults: a base of a child or an `age` under 18 throws. The hair ends above the waist and leaves the pelvis and the top of the inner thigh bare at any amount.
+Both are for adults: a base of a child or an `age` under 18 throws. The hair ends at the waist and leaves the pelvis and the top of the inner thigh bare at any amount.
 
 ## Body hair
 

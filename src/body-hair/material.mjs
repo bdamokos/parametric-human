@@ -59,11 +59,11 @@ const curve = /* glsl */`
   varying vec3 vStrand;
   varying vec3 vHair;
   vec3 hairAt( const in float s, const in float size ) {
-    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, tight = max( 0.0, 2.0 * curl - 1.0 ), turns = curl * min( 2.6, 130.0 * size ) * ( 1.0 + .5 * tight );
-    float wide = size * curl * .22 / ( 1.0 + turns ), start = 6.28318 * hairForm.y, turn = start + 6.28318 * turns * s, grown = min( 1.0, 4.0 * s );
+    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, tight = max( 0.0, 2.0 * curl - 1.0 ), turns = curl * min( 2.6, 130.0 * size );
+    float wide = size * curl * ( .2 + .12 * tight ) / ( 1.0 + turns ), start = 6.28318 * hairForm.y, turn = start + 6.28318 * turns * s, grown = min( 1.0, 4.0 * s );
     vec3 n = normalize( hairRise.xyz ), f = normalize( hairWay.xyz );
     return hairRoot
-      + f * ( size * s * ( 1.0 - .3 * lift ) * ( 1.0 - .3 * curl - .25 * tight ) + wide * ( sin( turn ) - sin( start ) ) * .5 * grown )
+      + f * ( size * s * ( 1.0 - .3 * lift ) * ( 1.0 - .3 * curl - .3 * tight ) + wide * ( sin( turn ) - sin( start ) ) * ( .5 + .5 * tight ) * grown )
       + n * ( size * lift * s * ( 1.0 - .55 * s ) + wide * ( 1.0 - cos( turn - start ) ) * .5 * grown - .0002 * ( 1.0 - grown ) )
       + cross( n, f ) * ( size * hairWay.w * s * s * .55 + wide * ( cos( turn ) - cos( start ) ) * grown );
   }
@@ -93,7 +93,8 @@ function compile(shader) {
       float hairHalf = .5 * hairLook.y * ${WIDEST} * hairScale * ( 1.0 - .88 * hairForm.z * position.y * position.y );
       float hairWide = max( hairHalf, 1.15 * hairPixel );
       // At the outline many hairs fall on one pixel. From further off they would draw a dark rim.
-      float hairEdge = 1.0 - .6 * smoothstep( .55, 1.0, 1.0 - abs( dot( normalize( transformedNormal ), hairEye ) ) ) * smoothstep( .0002, .0008, hairPixel );
+      float hairAway = dot( normalize( transformedNormal ), hairEye );
+      float hairEdge = ( 1.0 - .8 * smoothstep( .5, .95, 1.0 - abs( hairAway ) ) * smoothstep( .0001, .0005, hairPixel ) ) * ( 1.0 - .7 * smoothstep( .0, .3, hairAway ) );
       vHair = vec3( min( 1.0, hairEdge * hairHalf / hairWide * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .86 + .3 * position.y ), hairLook.w );
       mvPosition.xyz += hairSide * position.x * hairWide;
       gl_Position = projectionMatrix * mvPosition;`);

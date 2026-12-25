@@ -7,6 +7,7 @@ import {
   SRGBColorSpace, Triangle, Vector3, ZeroFactor,
 } from 'three';
 import { contract } from './contract.mjs';
+import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { WHITE, whiten } from './optics/fibres.mjs';
 
@@ -247,6 +248,20 @@ function locate(point, normal, female, reach = 124) {
   return spot;
 }
 const COMB = -.28, swirl = spot => .2 * wave(spot, .085, 5);
+
+/** Whether a beard is so thin that its hairs show one by one. */
+export const standsSingly = ({ id, density = 1, patchy = 0 }) => Object.hasOwn(profiles, id) && id !== 'stubble' && (!!profiles[id].sparse || density < .97 || patchy > .03);
+
+/**
+ * The hair of such a beard at one point, given as for `beardGrowth`: with `length` in
+ * millimetres, `lift`, `stray` and `shade` besides, or nothing where none grows.
+ */
+export function beardHair(point, normal, female, { id, density = 1, patchy = 0 }) {
+  const { grow, reach, sparse } = profiles[id], spot = locate(point, normal, female, reach), hair = spot && grow(spot);
+  if (!hair || !(hair.growth > 0)) return;
+  const { growth, cover = 1, sweep, comb = COMB, stray = 1, lift, shade = 1 } = hair, filled = fill(spot, density, patchy);
+  return { growth: growth * lerp(growth, 1, filled), cover: sparse ? cover * filled : filled, length: hair.length * (.5 + .5 * Math.sqrt(filled)), lift: lift[0] + .5 * lift[1], stray, shade, sparse, flow: new Vector3(Math.sign(point.x) * sweep + swirl(spot), -1, comb).normalize() };
+}
 
 /**
  * The hair that a razor would find at one point of the face and the upper neck, or
@@ -511,7 +526,9 @@ function install(id, context) {
       depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor }),
   }));
   material.onBeforeCompile = fine ? thicken : even;
-  const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod, grey, { density, patchy }));
+  // The layer of single hairs draws a thin beard on the detailed body.
+  const single = figure.detail.body !== 'coarse' && reaches(figure.detail, 'hair', 'cards') && standsSingly({ id, density, patchy });
+  const meshes = (single ? [1] : [0, 1]).map(lod => attach(context, material, profiles[id], lod, grey, { density, patchy }));
   return { afterPose() { for (const update of meshes) update(); } };
 }
 

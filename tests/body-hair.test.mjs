@@ -108,7 +108,7 @@ for (const file of files) test('hair on the body of ' + file, async () => {
   assert.ok(bytes < 4.2e6, bytes + ' bytes');
 
   // The pelvis is bare at any amount: the trunk below the waist, and the top of the inner thigh.
-  const hip = at('thigh_l'), knee = at('calf_l'), waist = hip.y + .24 * (at('upperarm_l').y - hip.y), bare = hip.clone().lerp(knee, .36), names = human.skeleton.bones.map(bone => bone.name);
+  const hip = at('thigh_l'), knee = at('calf_l'), waist = hip.y + .195 * (at('upperarm_l').y - hip.y), bare = hip.clone().lerp(knee, .36), names = human.skeleton.bones.map(bone => bone.name);
   const trunk = names.map(name => /^(pelvis|spine|butt|glute)/.test(name));
   const { position, uv, skinIndex, skinWeight } = skin.geometry.attributes;
   let nails = 0, palms = 0;

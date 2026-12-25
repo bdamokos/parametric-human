@@ -36,3 +36,8 @@ export function shade(mesh, skeleton, tint, cover) {
 
 /** The colour of hair under a little skin: darker and less red than the hair itself. */
 export const beneath = color => new Color(.8 * color.r, .95 * color.g, 1.1 * color.b);
+
+/** How much of the skin hair hides from further off. */
+export const hidden = ({ density, length, width }) => .018 * density * width * length;
+/** How dark the roots of cut or dense hair make the skin from below. */
+export const below = ({ density, width }) => .0042 * density * width;

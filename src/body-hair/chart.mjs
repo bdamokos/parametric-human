@@ -23,7 +23,7 @@ export const regions = Object.freeze([...REGIONS.map(([name]) => name), 'trunk']
  *   back of the forearm or the front of the leg towards the thumb or the inner side,
  *   `along` down the limb and `around` towards a greater angle
  * - `trunk`: `h` from 0 at the hips to 1 at the shoulder joints, `x` from 0 in the middle to 1 there
- * - `pit`: metres from the top of the armpit as `[along, across]`
+ * - `pit`: metres from the top of the armpit as `[along, across, ahead]`, the last one with a sign
  * - `finger`: `t` from 0 at the knuckle to 2, or -1 off the fingers, and `dorsal` towards 1 on the back of a hand
  * - `base`: the same point on the base before any morph, set by the caller
  */
@@ -86,7 +86,7 @@ export function bodyChart(skeleton, points, normals, { skinIndex, skinWeight }) 
   }
   const spot = {
     point: new Vector3(), normal: new Vector3(), side: 1, share: {}, limb: { kind: '', t: 0, angle: 0, along: new Vector3(), around: new Vector3() },
-    trunk: { h: 0, x: 0 }, base: new Vector3(), pit: [1, 1], finger: { t: -1, along: new Vector3(), dorsal: 0 }, toe: 0,
+    trunk: { h: 0, x: 0 }, base: new Vector3(), pit: [1, 1, 1], finger: { t: -1, along: new Vector3(), dorsal: 0 }, toe: 0,
   }, d = new Vector3();
   /** Fills and returns one and the same object. */
   return (point, normal, bones, amounts) => {
@@ -102,11 +102,12 @@ export function bodyChart(skeleton, points, normals, { skinIndex, skinWeight }) 
     if (spot.limb.kind) own[spot.limb.kind](point, spot.limb);
     spot.trunk.h = (point.y - hips) / (shoulders - hips);
     spot.trunk.x = abs(point.x) / wide;
-    spot.pit[0] = spot.pit[1] = 1;
+    spot.pit[0] = spot.pit[1] = spot.pit[2] = 1;
     if (own.pit) {
       d.subVectors(point, own.pit);
       spot.pit[0] = hypot(d.x, d.y);
       spot.pit[1] = abs(d.z);
+      spot.pit[2] = d.z;
     }
     spot.finger.t = -1;
     if (spot.share.finger > .3) {

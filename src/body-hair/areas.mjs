@@ -15,16 +15,17 @@ const band = (a, b, c, d, x) => smooth(a, b, x) * smooth(d, c, x);
 
 const FIELDS = {
   chest({ trunk: { h, x }, normal, share }) {
-    const front = smooth(.05, .4, normal.z) * smooth(.25, .75, share.trunk), pec = 1 - ((x - .42) / .52) ** 2 - ((h - .74) / .24) ** 2;
+    const front = smooth(.12, .62, normal.z) * smooth(.25, .75, share.trunk), pec = 1 - ((x - .42) / .52) ** 2 - ((h - .74) / .24) ** 2;
     return front * max(bell(x, .22) * band(.44, .66, .84, 1.02, h), .92 * smooth(-.35, .8, pec));
   },
   belly({ trunk: { h, x }, normal, share }) {
-    const front = smooth(.05, .4, normal.z) * smooth(.25, .75, share.trunk), up = smooth(.25, .36, h);
-    return front * up * max(1.2 * bell(x, .14) * smooth(.8, .6, h), .62 * bell(x, .5) * smooth(.72, .5, h));
+    const front = smooth(.05, .4, normal.z) * smooth(.25, .75, share.trunk), up = smooth(.2, .32, h);
+    // The line runs on under the waistband, and thinner hair joins the belly to the chest.
+    return front * max(1.2 * bell(x, .14) * smooth(.2, .23, h) * smooth(.8, .6, h), up * .64 * bell(x, .5) * smooth(.95, .55, h));
   },
   back({ trunk: { h, x }, normal, share }) {
-    const behind = smooth(.05, .4, -normal.z) * smooth(.25, .75, share.trunk) * smooth(.27, .36, h) * smooth(1.16, 1, h);
-    return behind * max(.86 * bell(h - .36, .1) * bell(x, .42), .8 * bell(h - .9, .16) * bell(x - .5, .4), .5);
+    const behind = smooth(.05, .4, -normal.z) * smooth(.25, .75, share.trunk) * smooth(.2, .44, h) * smooth(1.16, 1, h);
+    return behind * max(.86 * bell(h - .38, .13) * bell(x, .42), .8 * bell(h - .9, .16) * bell(x - .5, .4), .5);
   },
   shoulders({ trunk: { h, x }, limb: { kind, t, angle }, normal, share }) {
     const top = share.trunk * smooth(.86, 1, h) * smooth(.45, .75, x) * smooth(1.22, 1.08, h) * smooth(-.45, .1, -normal.z + .5 * normal.y);
@@ -65,11 +66,12 @@ const FIELDS = {
 const FLOWS = {
   chest: ({ side, trunk: { h, x } }, out) => out.set(-side * .95 * smooth(.05, .5, x) * smooth(.98, .8, h), -.55 - .5 * smooth(.45, .1, x), -.1),
   belly: ({ side, trunk: { x } }, out) => out.set(-side * smooth(.03, .3, x), -.8, 0),
-  back: ({ side, trunk: { h } }, out) => out.set(side * (.75 * smooth(.5, .85, h) - .8 * smooth(.55, .35, h)), -.8, 0),
+  back: ({ side, trunk: { h, x } }, out) => out.set(side * smooth(0, .3, x) * (.75 * smooth(.5, .85, h) - .8 * smooth(.55, .35, h)), -.8, 0),
   shoulders: ({ side }, out) => out.set(side * .5, -.6, -.7),
   arms: ({ limb: { along, around, angle, t } }, out) => out.copy(along).multiplyScalar(.85).addScaledVector(around, -(.25 + .4 * smooth(.9, 1.2, t)) * cos(angle)),
   hands: ({ limb: { along, around }, finger }, out) => finger.t >= 0 ? out.copy(finger.along).addScaledVector(around, -.35) : out.copy(along).multiplyScalar(.7).addScaledVector(around, -.75),
-  underarms: ({ side, point }, out) => out.set(-.25 * side, -.75, .5 * (point.z < 0 ? -1 : 1)),
+  // Out of the hollow to the front and to the back.
+  underarms: ({ side, pit: [, , ahead] }, out) => out.set(-.25 * side, -.75, max(-.9, min(.9, ahead / .04))),
   legs: ({ limb: { along, around, angle } }, out) => out.copy(along).multiplyScalar(.9).addScaledVector(around, .4 * sin(angle)),
   feet: ({ side }, out) => out.set(side * .35, 0, 1),
 };
@@ -82,11 +84,11 @@ export const flowOf = (area, spot, out) => FLOWS[area](spot, out);
  * The share of an area that hair covers at a spot, for an `amount` from 0 to 1.
  * `own` about 0 is how the outline of one person wanders there.
  */
-export const coverAt = (ready, amount, own = 0) => amount > .005 && ready > .02 ? smooth(0, .5, ready * (1 + .17 * own) - .86 * (1 - amount)) * (.3 + .7 * amount) : 0;
+export const coverAt = (ready, amount, own = 0) => amount > .005 && ready > .02 ? smooth(0, .68, ready * (1 + .18 * own) - .86 * (1 - amount)) * (.3 + .7 * amount) : 0;
 
 // How far each area rises from the skin, from lying flat to upright, and how it curls by itself.
 export const habit = Object.freeze({
-  chest: [.34, .42], belly: [.28, .35], back: [.24, .25], shoulders: [.26, .2], arms: [.24, .16], hands: [.22, .14], underarms: [.5, .5], legs: [.24, .22], feet: [.3, .15],
+  chest: [.34, .42], belly: [.28, .35], back: [.24, .25], shoulders: [.26, .2], arms: [.24, .16], hands: [.22, .14], underarms: [.62, .62], legs: [.24, .22], feet: [.3, .15],
 });
 
 /** Where a razor skips: over bone and in hollows, from 0 to 1. */

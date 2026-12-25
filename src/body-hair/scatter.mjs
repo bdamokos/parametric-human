@@ -177,8 +177,8 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
 
 /** How far a hair rises, bows and curls: metres along the skin, off it and to the side, `s` from root to tip. The shader has the same curve. */
 export function curve(s, length, lift, bend, curl, phase, out) {
-  const tight = max(0, 2 * curl - 1), turns = curl * min(2.6, 130 * length) * (1 + .5 * tight), size = length * curl * .22 / (1 + turns), turn = 2 * PI * (phase + turns * s), start = 2 * PI * phase, grown = min(1, 4 * s);
-  out[0] = length * s * (1 - .3 * lift) * (1 - .3 * curl - .25 * tight) + size * (sin(turn) - sin(start)) * .5 * grown;
+  const tight = max(0, 2 * curl - 1), turns = curl * min(2.6, 130 * length), size = length * curl * (.2 + .12 * tight) / (1 + turns), turn = 2 * PI * (phase + turns * s), start = 2 * PI * phase, grown = min(1, 4 * s);
+  out[0] = length * s * (1 - .3 * lift) * (1 - .3 * curl - .3 * tight) + size * (sin(turn) - sin(start)) * (.5 + .5 * tight) * grown;
   out[1] = length * lift * s * (1 - .55 * s) + size * (1 - Math.cos(turn - start)) * .5 * grown;
   out[2] = length * bend * s * s * .55 + size * (Math.cos(turn) - Math.cos(start)) * grown;
   return out;
