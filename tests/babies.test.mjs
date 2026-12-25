@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { BABY_MONTHS, assembleBaby, babyLength, babyRecipe, babyWeight, drawBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, fitBabyInPram, planBabyHold, planBabySling, survey, wearCarrier } from 'parametric-human/babies';
 import { bakePerson } from 'parametric-human/crowd';
@@ -145,6 +145,10 @@ for (const [family, wardrobe] of [['female', ['oxford_shirt', 'peacoat', 'chinos
       hold(0);
       hold(2.5);
       assert.ok(hold(1.2).distanceTo(once) < 1e-6, style + ' depends on what was shown before');
+      // Something carries the weight: a forearm below the head, or a hand below the bottom.
+      const elbow = at(adult.bones.lowerarm_l), hand = at(adult.bones.hand_l), carried = at(baby.bones[style === 'cradle' ? 'head' : 'pelvis']);
+      const far = style === 'cradle' ? new Line3(elbow, hand).closestPointToPoint(carried, true, new Vector3()).distanceTo(carried) : hand.distanceTo(carried);
+      assert.ok(far < .16 && hand.y < at(baby.bones.spine_02).y, style + ' without support, ' + far + ' away');
     }
 
     stand();
@@ -156,7 +160,7 @@ for (const [family, wardrobe] of [['female', ['oxford_shirt', 'peacoat', 'chinos
       const before = arms(adult), free = evaluateBabySling(adult, baby, plan, t);
       arms(adult).forEach((x, i) => assert.equal(x, before[i]));
       assert.ok(free.clearance > 0, 'the carrier goes into the chest: ' + free.clearance);
-      for (const s of ['l', 'r']) assert.ok(at(baby.bones['calf_' + s]).y > at(baby.bones.pelvis).y, 'knee below the bottom');
+      for (const s of ['l', 'r']) assert.ok(at(baby.bones['calf_' + s]).y > at(baby.bones.pelvis).y + .02, 'knee below the bottom');
       assert.ok(at(baby.bones.foot_l).distanceTo(at(baby.bones.foot_r)) > .2, 'legs together');
       const held = evaluateBabySling(adult, baby, plan, t, { hands: 'support' });
       assert.equal(Object.keys(held.hands).length, 2);

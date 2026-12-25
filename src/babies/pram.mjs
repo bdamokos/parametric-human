@@ -13,12 +13,21 @@ const SINK = .004, CROWN = .03, WALL = .008, APRON = .855;
 // On its back: the head points ahead under the hood and the face up.
 const SUPINE = new Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2).premultiply(new Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI));
 
-// Legs apart and bent, and loose fists beside the collar, further out
-// with more `spread`. In a swaddling blanket all of them lie straight.
-function posture(wrapped, { bend, spread }) {
+// Legs apart and bent. One loose fist lies up beside the cheek and the other
+// lower on the blanket, further out with more `spread`; `raised` is the side
+// of the first. In a swaddling blanket all of them lie straight.
+function posture(wrapped, { bend, spread }, raised) {
   if (wrapped) return bothSides({ hip: { raise: 6, abduct: 1 }, knee: { flex: 10 }, ankle: { flex: 14 }, ...tucked });
-  const splay = spread * deg, [shoulder, elbow] = limb([Math.sin(splay), -Math.cos(splay), .08], [-.01 * spread, .70, .50]);
-  return bothSides({ hip: { raise: 26 + bend, abduct: 18, twist: 16 }, knee: { flex: 45 + 1.7 * bend }, ankle: { flex: 18 }, shoulder, elbow, wrist: { flex: 14 }, clavicle: { protract: 5 } });
+  const arm = (splay, ahead, fore) => { const [shoulder, elbow] = limb([Math.sin(splay * deg), -Math.cos(splay * deg), ahead], fore); return { shoulder, elbow }; };
+  const up = arm(spread + 12, .10, [-.012 * spread, .74, .42]), down = arm(spread - 4, .22, [-.026 * spread, .44, .60]);
+  const joints = bothSides({ hip: { raise: 26 + bend, abduct: 18, twist: 16 }, knee: { flex: 45 + 1.7 * bend }, ankle: { flex: 18 }, wrist: { flex: 14 }, clavicle: { protract: 5 } }, (s, name) => name === 'knee' && s !== raised ? .9 : 1);
+  for (const s of ['l', 'r']) {
+    const { shoulder, elbow } = s === raised ? up : down;
+    joints['shoulder_' + s] = shoulder;
+    joints['elbow_' + s] = elbow;
+    joints['wrist_' + s] = s === raised ? { flex: 22 } : { flex: 6 };
+  }
+  return joints;
 }
 
 // Fits a baby to the bed of a pram once. `incline` curls the back up off the
@@ -33,11 +42,12 @@ export function fitBabyInPram(baby, pram = 'pram', options = {}) {
   if (!(incline >= 0 && incline <= 25)) throw new RangeError('Expected incline from 0 to 25 degrees');
   checkSeed(seed);
   const wrapped = baby.outfit === 'swaddle', points = cloudOf(baby, .015, () => true), restore = keepPose(baby);
-  const shape = { bend: 0, spread: 26 }, turned = 12 * drift(0, seed, 7, 0);
+  const lean = 12 * drift(0, seed, 7, 0), raised = lean < 0 ? 'r' : 'l', turned = Math.sign(lean || 1) * Math.max(8, Math.abs(lean));
+  const shape = { bend: 0, spread: 26 };
   let entry, list, low, extent;
   // Fold the legs of a long baby and take in its arms until it fits.
   for (let pass = 0; pass < 14; pass++) {
-    entry = { ...!wrapped && { fingers: looseFists }, joints: { ...posture(wrapped, shape), pelvis: { lean: -2 }, spine: { lean: incline }, head: { pitch: 14 - .4 * incline, yaw: turned } } };
+    entry = { ...!wrapped && { fingers: looseFists }, joints: { ...posture(wrapped, shape, raised), pelvis: { lean: -2 }, spine: { lean: incline }, head: { pitch: 14 - .4 * incline, yaw: turned } } };
     putDown(baby, entry, V(0, 0, 0), SUPINE);
     list = posed(points).map((p, i) => ({ p, kind: points[i].kind }));
     low = Math.min(...list.map(({ p }) => p.y));

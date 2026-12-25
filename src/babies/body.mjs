@@ -88,13 +88,17 @@ export function near(list, far, size = .007, open = false, reach = .024) {
 // The distance from the clothes and the skin of a figure as it is posed now.
 // The outline of a body rounds off folds, cuffs and the gap between two legs in
 // a blanket, and hands feel all of those.
-export function feel(figure, far, size = .007) {
-  const cloud = cloudOf(figure, size, () => true, true);
-  return near(posed(cloud).map((p, i) => {
-    const way = V(0, 0, 0);
-    for (const { bone, w, way: rest } of cloud[i].links) way.addScaledVector(part.copy(rest).transformDirection(bone.matrixWorld), w);
-    return { p, way: way.normalize() };
-  }), far, size);
+export const feel = (figure, far, size = .007, reach = .024) => near(surfaceOf(figure, size, () => true), far, size, false, reach);
+
+// Places on the clothes and the skin of a figure now: { p, way, kind, links },
+// with the way out at each.
+export function surfaceOf(figure, size, keep) {
+  const cloud = cloudOf(figure, size, keep, true);
+  return posed(cloud).map((p, i) => {
+    const way = V(0, 0, 0), { kind, links } = cloud[i];
+    for (const { bone, w, way: rest } of links) way.addScaledVector(part.copy(rest).transformDirection(bone.matrixWorld), w);
+    return { p, way: way.normalize(), kind, links };
+  });
 }
 
 // The frame that the chest carries: x to the left, y up and z ahead of it.

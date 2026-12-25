@@ -6,16 +6,17 @@ import { addGrain } from '../props/aid-grain.mjs';
 import { DETAIL, builder, dress, outline } from '../props/parts.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
-import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, into, keepPose, limb, near, outOf, posed, putDown, gaps } from './body.mjs';
+import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, into, keepPose, limb, near, outOf, posed, putDown, gaps, surfaceOf } from './body.mjs';
 import { basis, bent, bringIn, carryBaby, clothedPoints, layHand, measure, reachRound, surface, touch } from './hold.mjs';
 
 export const CARRIER_STYLES = Object.freeze(['structured', 'wrap']);
 const HANDS = ['free', 'support', 'left', 'right'], parts = ['fabric', 'lining', 'webbing', 'plastic'], { clamp, smoothstep, lerp } = MathUtils;
-// Crown of the baby below the chin, cloth above the clothes and its thickness.
-const KISS = .10, LIFT = .006, PANEL = .012, TURNED = 37;
+// Crown of the baby below the chin, the panel off the clothes of both, straps
+// and belt off those of the adult, and the way the head turns.
+const KISS = .045, LIFT = .006, SNUG = .0035, WORN = .002, TURNED = 37;
 
 const posture = (splay, turned) => {
-  const [hip, knee] = limb([Math.sin(splay * deg) * .995, .09, Math.cos(splay * deg) * .995], [.16, -1, -.20], true), [shoulder, elbow] = limb([.34, -.92, .16], [-.05, .95, .28]);
+  const [hip, knee] = limb([Math.sin(splay * deg), .34, Math.cos(splay * deg)], [.12, -1, -.10], true), [shoulder, elbow] = limb([.34, -.92, .16], [-.05, .95, .28]);
   return { pelvis: { lean: -6 }, spine: { lean: 5 }, head: { pitch: 4, yaw: turned }, ...bothSides({ hip, knee, ankle: { flex: 10 }, shoulder, elbow, wrist: { flex: 8 } }) };
 };
 
@@ -62,7 +63,7 @@ export function planBabySling(adult, baby, options = {}) {
     const cloth = panelOf(adult, baby, plan);
     putDown(baby, entry, placed.position, placed.quaternion);
     // Hands lie on the cloth, and on the baby where there is none.
-    const skin = touch(baby), panel = near(cloth, () => Infinity, .009, true), gapOf = p => Math.min(panel(p), skin(p));
+    const skin = touch(baby), panel = near(cloth, () => Infinity, .009, true), gapOf = Object.assign(p => Math.min(panel(p), skin(p)), { wide: p => Math.min(panel(p), skin.wide(p)) });
     const neck = at(baby.bones.neck_01), hip = at(baby.bones.pelvis), world = (x, y, z) => V(x, y, z).applyQuaternion(chest.quaternion).normalize(), way = d => d.clone().applyQuaternion(frame.quaternion.clone().invert());
     // A hand flat on the middle of the back, at one of the heights `ups`. Below
     // the bottom it comes a little from below.
@@ -105,11 +106,11 @@ const blend = (a, b, w) => {
   return [...sum];
 };
 
-// Clothes under the carrier: points with the bones that carry them, in the
-// frame of the chest, sorted into cells to find neighbours.
+// Clothes under the carrier: points with the way out and the bones that carry
+// them, in the frame of the chest, sorted into cells to find neighbours.
 function clothesOf(adult, chest) {
-  const cloud = cloudOf(adult, .009, kind => kind === 'trunk' || kind === 'arm' || kind === 'leg'), cell = .04, cells = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, place = p => p.toArray().map(x => Math.floor(x / cell));
-  const list = posed(cloud).map((p, i) => ({ p: into(chest, p), kind: cloud[i].kind, bones: cloud[i].links.map(({ bone, w }) => [bone, w]) }));
+  const back = chest.quaternion.clone().invert(), cell = .04, cells = new Map(), key = (x, y, z) => x + ',' + y + ',' + z, place = p => p.toArray().map(x => Math.floor(x / cell));
+  const list = surfaceOf(adult, .009, (kind, side, material) => kind === 'trunk' || kind === 'arm' || kind === 'leg' || kind === 'head' && /^Garment_/.test(material)).map(({ p, way, kind, links }) => ({ p: into(chest, p), way: way.applyQuaternion(back), kind, bones: links.map(({ bone, w }) => [bone, w]) }));
   for (const q of list) {
     const k = key(...place(q.p));
     if (!cells.has(k)) cells.set(k, []);
@@ -130,7 +131,46 @@ function clothesOf(adult, chest) {
     sum = sum.filter(([bone]) => !(ribs ? /^(lowerarm|hand|upperarm)/ : /^(lowerarm|hand|upperarm_twist)/).test(bone.name));
     return sum.length ? sum : [[adult.bones.spine_03, 1]];
   };
-  return { list, near, bones };
+  // The way out of the clothes round a point, and how high it is above the
+  // highest fold within `reach` beside it. Null where there are none.
+  const under = (p, reach, ribs = false, given = null) => {
+    const list = near(p).filter(q => !ribs || q.kind !== 'arm'), n = given?.clone() ?? V(0, 0, 0), d = V();
+    if (!given) {
+      for (const q of list) n.addScaledVector(q.way, Math.exp(-p.distanceToSquared(q.p) / .0005));
+      if (n.length() < 1e-6) return null;
+      n.normalize();
+    }
+    let gap = Infinity, level = 0, total = 0;
+    for (const q of list) {
+      const high = d.subVectors(p, q.p).dot(n);
+      if (q.way.dot(n) < .2) continue;
+      if (d.lengthSq() - high * high < reach * reach) gap = Math.min(gap, high);
+      // Between places far apart the cloth goes on level with them.
+      const w = Math.exp(-d.lengthSq() / .0003);
+      total += w;
+      level += w * d.dot(q.way);
+    }
+    if (total > 1e-6) gap = Math.min(gap, level / total);
+    return gap < Infinity ? { n, gap } : null;
+  };
+  // The surface that a line from `c` along `d` comes out of last.
+  const seek = (c, d, ribs = false) => {
+    const own = list.filter(q => !ribs || q.kind !== 'arm');
+    return c.clone().addScaledVector(d, [.012, .02, .035].reduce((far, reach) => far ?? outermost(own, c, d, reach), null) ?? 0);
+  };
+  return { list, near, bones, under, seek };
+}
+
+// How far out along `d` from `c` the furthest point within `reach` beside that
+// line lies.
+function outermost(list, c, d, reach) {
+  let far = null;
+  const x = V();
+  for (const { p } of list) {
+    const along = x.subVectors(p, c).dot(d);
+    if (along > (far ?? 0) && x.lengthSq() - along * along < reach * reach) far = along;
+  }
+  return far;
 }
 
 // Radius of the tight loop round points in a plane, by angle from ahead.
@@ -157,57 +197,55 @@ function loop(points, x0, z0) {
 export function createCarrier(adult, baby, plan, { level = plan.level, colors = plan.colors, sheetsOnly = false } = {}) {
   const detail = DETAIL[level], b = builder(detail), soft = plan.style === 'wrap', { chest } = carryBaby(adult, baby, plan, 0, false), anchor = anchorOf(adult), held = [[anchor, 1]];
   // Everything is drawn in the frame of the chest.
-  const wearer = createBodyEnvelope(adult.skeleton), worn = wearer.read(), child = createBodyEnvelope(baby.skeleton), small = child.read(), q = V(), n = V(), home = chest.quaternion.clone().invert();
-  const probe = (body, read) => (p, normal) => { const gap = body.distance(read, outWorld(p), n); normal.copy(n).applyQuaternion(home); return gap; }, outWorld = p => q.copy(p).applyQuaternion(chest.quaternion).add(chest.position);
-  const body = probe(wearer, worn), kid = probe(child, small), skin = touch(baby), close = p => skin(outWorld(p)), normal = V(), other = V(), clothes = clothesOf(adult, chest), joint = (figure, name) => into(chest, at(figure.bones[name]));
-  const hit = (gap, c, dir, room, from = .32) => {
-    const d = dir.clone().normalize(), p = V();
-    let s = from;
-    for (let i = 0; i < 40; i++) { const step = gap(p.copy(c).addScaledVector(d, s), other) - room; s -= .9 * step; if (Math.abs(step) < 3e-4 || s < 0) break; }
-    return c.clone().addScaledVector(d, Math.max(0, s));
+  const probe = figure => {
+    const body = createBodyEnvelope(figure.skeleton), read = body.read(), q = V(), n = V(), home = chest.quaternion.clone().invert();
+    return (p, normal) => { const gap = body.distance(read, q.copy(p).applyQuaternion(chest.quaternion).add(chest.position), n); normal.copy(n).applyQuaternion(home); return gap; };
   };
-  // Keeps a point off both figures.
-  const clear = (p, room, babyRoom = room) => {
-    for (let i = 0; i < 3; i++) for (const [gap, need] of [[body, room], [kid, babyRoom]]) { const lack = need - gap(p, normal); if (lack > 0) p.addScaledVector(normal, lack); }
+  const body = probe(adult), kid = probe(baby), normal = V(), clothes = clothesOf(adult, chest), joint = (figure, name) => into(chest, at(figure.bones[name]));
+  // Keeps a point off a figure.
+  const clear = (p, gap, room) => {
+    for (let i = 0; i < 3; i++) { const lack = room - gap(p, normal); if (lack > 0) p.addScaledVector(normal, lack); }
     return p;
-  };
-  // The outline of the body is smooth. Folds and seams of the clothes stand
-  // out of it, and what goes over them lies on them.
-  const over = (p, out, room, reach, list = clothes.near(p)) => {
-    let lack = 0;
-    for (const { p: c } of list) {
-      const d = q.subVectors(p, c), high = d.dot(out);
-      if (Math.abs(high) < .03 && d.addScaledVector(out, -high).length() < reach) lack = Math.max(lack, room - high);
-    }
-    return lack;
   };
   const places = [], keep = list => { places.push(...list, null); return list; };
 
-  const shoulder = { 1: joint(adult, 'upperarm_l'), '-1': joint(adult, 'upperarm_r') }, pelvis = joint(adult, 'pelvis'), hip = joint(baby, 'pelvis'), nape = joint(baby, 'neck_01'), headJoint = joint(baby, 'head');
+  const shoulder = { 1: joint(adult, 'upperarm_l'), '-1': joint(adult, 'upperarm_r') }, pelvis = joint(adult, 'pelvis'), hip = joint(baby, 'pelvis'), nape = joint(baby, 'neck_01');
   const bottom = posed(cloudOf(baby, .02, kind => kind === 'trunk')).map(p => into(chest, p).y).reduce((a, c) => Math.min(a, c));
 
   // Belt: tight round whatever is worn at the waist.
-  const tall = soft ? .022 : .036, beltY = clamp(bottom - tall - .012, pelvis.y + .005, pelvis.y + .14), band = clothes.list.filter(c => c.kind !== 'arm' && Math.abs(c.p.y - beltY) < tall + .013);
-  const xs = band.map(c => c.p.x), zs = band.map(c => c.p.z), x0 = (Math.min(...xs) + Math.max(...xs)) / 2, z0 = (Math.min(...zs) + Math.max(...zs)) / 2, thick = soft ? .004 : .0058, ease = soft ? .001 : .003;
-  // It follows the taper of the waist, so each height has a loop of its own.
-  const steps = [-1, -.5, 0, .5, 1], loops = steps.map(s => loop(band.filter(c => Math.abs(c.p.y - beltY - .75 * s * tall) < Math.max(.3 * tall, .013)).map(c => c.p), x0, z0));
-  const radius = (angle, up = 0) => { const s = clamp(2 * up / tall + 2, 0, 4), i = Math.min(3, Math.floor(s)); return lerp(loops[i](angle), loops[i + 1](angle), s - i); };
-  const around = (angle, high = 0) => { const e = .02, r = radius(angle, high), slope = (radius(angle + e, high) - radius(angle - e, high)) / (2 * e), out = V(Math.sin(angle), 0, Math.cos(angle)), side = V(Math.cos(angle), 0, -Math.sin(angle)); return { p: V(x0, beltY + high, z0).addScaledVector(out, r + ease), n: out.addScaledVector(side, -slope / Math.max(.05, r)).normalize() }; };
+  const tall = soft ? .022 : .050, beltY = clamp(bottom - tall - .012, pelvis.y + .005, pelvis.y + .14), band = clothes.list.filter(c => c.kind !== 'arm' && Math.abs(c.p.y - beltY) < tall + .013);
+  const xs = band.map(c => c.p.x), zs = band.map(c => c.p.z), x0 = (Math.min(...xs) + Math.max(...xs)) / 2, z0 = (Math.min(...zs) + Math.max(...zs)) / 2, thick = soft ? .004 : .0048, ease = .0015;
+  // It follows the taper of the waist, so each height has a loop of its own,
+  // pressed into the hollows that a tight string would bridge.
+  const steps = [-1, -.5, 0, .5, 1], round = 72, loops = steps.map(s => {
+    const slab = band.filter(c => Math.abs(c.p.y - beltY - s * tall) < Math.max(.3 * tall, .013)), string = loop(slab.map(c => c.p), x0, z0), polar = slab.map(({ p }) => [Math.atan2(p.x - x0, p.z - z0), Math.hypot(p.x - x0, p.z - z0)]);
+    let ring = Array.from({ length: round }, (_, i) => {
+      const angle = 2 * Math.PI * i / round, own = polar.reduce((most, [a, r]) => Math.abs(Math.atan2(Math.sin(a - angle), Math.cos(a - angle))) < .11 ? Math.max(most, r) : most, 0), tight = string(angle);
+      return own ? Math.max(own, tight - .02) : tight;
+    });
+    for (let pass = 0; pass < 3; pass++) ring = ring.map((r, i) => .5 * r + .25 * (ring[(i + 1) % round] + ring[(i + round - 1) % round]));
+    return ring;
+  });
+  const ringAt = (ring, angle) => { const a = (angle / (2 * Math.PI) % 1 + 1) % 1 * round, i = Math.floor(a); return lerp(ring[i % round], ring[(i + 1) % round], a - i); };
+  const radius = (angle, up = 0) => { const s = clamp(2 * up / tall + 2, 0, 4), i = Math.min(3, Math.floor(s)); return lerp(ringAt(loops[i], angle), ringAt(loops[i + 1], angle), s - i); };
+  const around = (angle, high = 0) => { const e = .09, r = radius(angle, high), slope = (radius(angle + e, high) - radius(angle - e, high)) / (2 * e), out = V(Math.sin(angle), 0, Math.cos(angle)), side = V(Math.cos(angle), 0, -Math.sin(angle)); return { p: V(x0, beltY + high, z0).addScaledVector(out, r + ease), n: out.addScaledVector(side, -slope / Math.max(.05, r)).normalize() }; };
   const count = detail.close ? 72 : 48, belt = keep(Array.from({ length: count + 1 }, (_, i) => { const { p, n } = around(2 * Math.PI * i / count); return { p, n, bones: clothes.bones(p) }; }));
   b.loft('fabric', belt.map(({ n }, i) => {
     // Padded in front and at the sides, webbing over the spine.
-    const back = soft ? 0 : smoothstep(-Math.cos(2 * Math.PI * i / count), .90, .97), high = lerp(tall, .017, back), deep = lerp(thick, .0022, back);
+    const back = soft ? 0 : smoothstep(-Math.cos(2 * Math.PI * i / count), .55, .985), high = lerp(tall, .017, back), deep = lerp(thick, .0022, back);
     return outline(12, high, deep, 3.4, (y, z) => around(2 * Math.PI * i / count, -y).p.addScaledVector(n, deep + z));
   }));
-  // A flat piece of cloth or webbing along places with a way out.
+  // A flat piece of cloth or webbing along places with a way out. Where a place
+  // knows the `shape` below it from edge to edge, the piece bends with it.
   const strip = (material, list, half, deep, round = false, taper = 1) => {
     const last = list.length - 1;
-    b.loft(material, list.map(({ p, n }, i) => {
+    b.loft(material, list.map(({ p, n, shape }, i) => {
       const along = list[Math.min(last, i + 1)].p.clone().sub(list[Math.max(0, i - 1)].p).normalize(), across = along.clone().cross(n).normalize(), up = across.clone().cross(along).normalize(), t = i / last;
       const end = round ? Math.max(.05, Math.sqrt(Math.max(0, 1 - Math.abs(2 * t - 1) ** 9))) : i && i < last ? 1 : .9;
-      return outline(12, half * end * lerp(taper, 1, smoothstep(t, 0, .3)), deep * (round ? Math.sqrt(end) : 1), round ? 2.8 : 6, (x, y) => p.clone().addScaledVector(across, x).addScaledVector(up, deep + y));
+      return outline(12, half * end * lerp(taper, 1, smoothstep(t, 0, .3)), deep * (round ? Math.sqrt(end) : 1), round ? 2.8 : 6, (x, y) => p.clone().addScaledVector(across, x).addScaledVector(up, deep + y + (shape ? bend(shape, x / half) : 0)));
     }));
   };
+  const bend = (shape, x) => { const a = clamp(2 * x + 2, 0, 4), i = Math.min(3, Math.floor(a)); return lerp(shape[i], shape[i + 1], a - i); };
   const buckle = ({ p, n }, along, size = 1, up = .003) => {
     const a = along.clone().addScaledVector(n, -along.dot(n)).normalize(), side = a.clone().cross(n).normalize();
     const plate = (w, l, from, high, shift = 0) => b.loft('plastic', [[0, .03], [0, .94], [.3, 1], [.75, .97], [1, .86], [1, .03]].map(([h, k]) => outline(16, w * k * size, l * k * size, 3.4, (x, y) => p.clone().addScaledVector(side, x).addScaledVector(a, y + shift * size).addScaledVector(n, from + h * high))));
@@ -217,99 +255,93 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   };
   if (!soft) buckle({ ...around(Math.PI), p: around(Math.PI).p }, V(1, 0, 0), 1.15, .0045);
 
-  // The panel: its two sides run from the belt out to the knees, back in at
-  // the ribs and up to the shoulders of the baby.
-  const wide = .115, rows = detail.close ? 18 : 14, columns = detail.close ? 20 : 14, sideOf = k => {
-    // With its back to us, the right leg of the baby is on the left of the adult.
-    const s = k > 0 ? '_r' : '_l', thigh = joint(baby, 'thigh' + s), knee = joint(baby, 'calf' + s), pit = thigh.clone().lerp(knee, .84), trunk = t => hip.clone().lerp(nape, t);
-    const start = around(wide * k / .15, tall * .5).p.add(V(0, 0, 2 * thick));
-    const line = new CatmullRomCurve3([start, hit(kid, pit, V(k * .25, -1, .45), PANEL * .5), hit(kid, pit, V(k * .5, -.1, 1), PANEL * .5), hit(kid, thigh.clone().lerp(knee, .32).add(V(0, .05, 0)), V(k * .9, .35, .6), PANEL * .5), hit(kid, trunk(.55), V(k, 0, .22), PANEL * .5), hit(kid, trunk(.86), V(k * .92, .15, .5), PANEL * .5)], false, 'centripetal');
-    return Array.from({ length: rows + 1 }, (_, i) => clear(line.getPoint(i / rows), i ? LIFT : LIFT + thick, PANEL * .45));
-  }, edge = { 1: sideOf(1), '-1': sideOf(-1) };
-  const grid = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: columns + 1 }, (_, j) => {
-    const u = j / columns, v = i / rows, a = edge[1][i], c = edge[-1][i];
-    if (!j || j === columns) return (j ? c : a).clone();
-    if (!i) { return around(lerp(wide, -wide, u) / .15, tall * .5).p.add(V(0, 0, 2 * thick)); }
-    const p = a.clone().lerp(c, u), bulge = Math.sin(Math.PI * u), axis = hip.clone().lerp(nape, clamp(1.12 * v - .12, 0, .97));
-    p.add(V(0, i === rows ? .012 * bulge : 0, .12 * bulge * Math.min(1, 3 * v)));
-    const out = p.clone().sub(axis).setY(v < .3 ? -.05 * (1 - v / .3) : 0);
-    return v < .2 ? p.lerp(hit(kid, axis, out, PANEL * .5), 5 * v) : hit(kid, axis, out, PANEL * .5).setY(p.y);
+  // The panel is pulled tight round the baby. Every point of it lies on a line
+  // that comes out of the baby: under the thighs from knee to knee, round the
+  // bottom and up the back to the shoulders.
+  const rows = detail.close ? 20 : 15, columns = detail.close ? 22 : 16, spine = (t, x = 0) => hip.clone().lerp(nape, t).add(V(x, 0, 0));
+  // With its back to us, the right leg of the baby is on the left of the adult.
+  const legs = [['_r', .82], ['_r', 0], ['_l', 0], ['_l', .82]].map(([s, t]) => joint(baby, 'thigh' + s).lerp(joint(baby, 'calf' + s), t));
+  const seat = new CatmullRomCurve3([legs[0], legs[1], hip, legs[2], legs[3]], false, 'centripetal'), rays = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: columns + 1 }, (_, j) => {
+    const u = 1 - 2 * j / columns, v = i / rows, climb = clamp((v - .26) / .74, 0, 1), rise = -78 * deg * (1 - smoothstep(v, 0, .46)), fan = u * lerp(42, 74, climb) * deg;
+    const c = spine(.97 * climb, .03 * u * climb).add(seat.getPointAt((1 - u) / 2).sub(hip).multiplyScalar((1 - climb) ** 2.2));
+    return { c, d: V(Math.sin(fan) * Math.cos(rise), Math.sin(rise), Math.cos(fan) * Math.cos(rise)) };
   }));
-  // Cloth pulled tight: every point goes to the middle of its neighbours and
-  // comes back to the clothes that it would go into.
-  for (let pass = 0; pass < 50; pass++) for (let i = 1; i <= rows; i++) for (let j = 1; j < columns; j++) {
-    const p = grid[i][j], sum = grid[i][j - 1].clone().add(grid[i][j + 1]);
-    if (i < rows) sum.add(grid[i - 1][j]).add(grid[i + 1][j]).divideScalar(4); else sum.divideScalar(2).lerp(p, .5);
-    p.lerp(sum, .8);
-    clear(p, LIFT, PANEL * .45);
+  const suit = surfaceOf(baby, .009, kind => !/^(hand|thumb|index|middle|ring|pinky)/.test(kind)).filter(({ links }) => /^(thigh|pelvis|spine|clavicle|scapula|neck)/.test(links.reduce((a, c) => a.w > c.w ? a : c).bone.name)).map(({ p }) => ({ p: into(chest, p) }));
+  const beside = (table, i, j) => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(c => table[i + a]?.[j + c])).filter(x => x != null);
+  // The least that each line needs, evened out over its neighbours, so that no
+  // fold or button shows through.
+  const bare = rays.map(row => row.map(({ c, d }) => outermost(suit, c, d, .012))), wide = bare.map((row, i) => row.map((r, j) => r === null ? null : Math.max(...beside(bare, i, j).filter(x => x < r + .012))));
+  const least = wide.map((row, i) => row.map((r, j) => { if (r === null) return null; const all = beside(wide, i, j); return SNUG + Math.max(bare[i][j], all.reduce((sum, x) => sum + x, 0) / all.length); }));
+  const grid = rays.map((row, i) => row.map(({ c, d }, j) => i ? c.clone().addScaledVector(d, least[i][j] ?? .06) : null)), hem = u => { const { p, n } = around(.86 * u, .3 * tall); return p.addScaledVector(n, 2 * thick); };
+  grid[0] = rays[0].map((_, j) => hem(1 - 2 * j / columns));
+  const pull = V();
+  for (let pass = 0; pass < 160; pass++) for (let i = 1; i <= rows; i++) for (let j = 0; j <= columns; j++) {
+    const { c, d } = rays[i][j], side = !j || j === columns;
+    if (side && i === rows) continue;
+    if (side) pull.copy(grid[i - 1][j]).add(grid[i + 1][j]).multiplyScalar(.5);
+    else if (i === rows) pull.copy(grid[i][j - 1]).add(grid[i][j + 1]).multiplyScalar(.5);
+    else pull.copy(grid[i][j - 1]).add(grid[i][j + 1]).add(grid[i - 1][j]).add(grid[i + 1][j]).multiplyScalar(.25);
+    grid[i][j].copy(c).addScaledVector(d, Math.max(least[i][j] ?? .01, pull.sub(c).dot(d)));
   }
-  const suit = posed(cloudOf(baby, .009, kind => kind === 'trunk' || kind === 'leg')).map(p => ({ p: into(chest, p) }));
-  const folds = grid.map((row, i) => row.map(p => {
-    kid(p, normal);
-    const out = normal.clone();
-    return { out, by: i ? over(p, out, PANEL * .5, .026, suit.filter(c => c.p.distanceToSquared(p) < .0022)) : 0 };
-  }));
-  grid.forEach((row, i) => row.forEach((p, j) => {
-    const near = [-1, 0, 1].flatMap(a => [-1, 0, 1].map(c => folds[i + a]?.[j + c]?.by ?? 0));
-    if (i) p.addScaledVector(folds[i][j].out, Math.max(...near));
-  }));
+  for (const row of grid.slice(1)) for (const p of row) clear(p, body, LIFT);
   b.loft('fabric', grid, { close: false, both: true });
   const low = i => clothesBlend(i / rows), clothesBlend = v => blend(clothes.bones(V(0, beltY, z0 + radius(0))), held, smoothstep(v, 0, .16));
   grid.forEach((row, i) => keep(row.map(p => ({ p, n: V(0, 0, 1), bones: low(i) }))));
-  const border = [...grid[0].map(p => p), ...grid.slice(1).map(row => row.at(-1)), ...grid.at(-1).toReversed().slice(1), ...grid.slice(1, -1).toReversed().map(row => row[0])];
-  b.cord(soft ? 'fabric' : 'lining', border, .0038, { closed: true });
+  b.cord(soft ? 'fabric' : 'lining', [...grid.toReversed().map(row => row[0]), ...grid[0].slice(1, -1), ...grid.map(row => row.at(-1))].map(p => p.clone()), .0034);
+  // A padded collar ends it below the nape.
+  strip('fabric', grid.at(-1).map((p, j) => ({ p: p.clone().addScaledVector(rays[rows][j].d, -.002), n: rays[rows][j].d })), .0125, .0062, true);
   // Two seams shape the seat.
   if (!soft) for (const j of [Math.round(columns * .27), Math.round(columns * .73)]) b.cord('lining', grid.slice(2, -1).map(row => row[j].clone()), .0016);
 
-  // A soft flap holds the nape and the lower back of the head. It leaves the
-  // cheeks and the cap in sight.
-  const crown = headJoint.clone().add(headJoint.clone().sub(nape).normalize().multiplyScalar(.014 * baby.root.scale.x)), flapRows = 6, flapColumns = 10;
-  const flap = Array.from({ length: flapRows + 1 }, (_, i) => Array.from({ length: flapColumns + 1 }, (_, j) => {
-    const v = i / flapRows, u = 2 * j / flapColumns - 1, c = nape.clone().add(V(0, -.035, 0)).lerp(crown, v), a = -u * lerp(58, 46, v) * deg;
-    c.y -= .014 * v * u * u;
-    return hit(close, c, V(Math.sin(a), 0, Math.cos(a)), .0065);
-  }));
-  // Soft cloth spans the hollow of the nape.
-  for (let pass = 0; pass < 6; pass++) for (let i = 1; i < flapRows; i++) for (let j = 1; j < flapColumns; j++) flap[i][j].lerp(flap[i - 1][j].clone().add(flap[i + 1][j]).add(flap[i][j - 1]).add(flap[i][j + 1]).multiplyScalar(.25), .5);
-  // It lies on the panel where they meet and off both people everywhere.
-  for (const row of flap) for (const p of row) { for (let pass = 0; pass < 3; pass++) p.z += Math.max(0, .006 - close(p)); clear(p, LIFT, 0); }
-  b.loft('fabric', flap, { close: false, both: true });
-  b.cord(soft ? 'fabric' : 'lining', [...flap.slice(0, -1).map(row => row[0]), ...flap.at(-1), ...flap.slice(0, -1).toReversed().map(row => row.at(-1))], .0034);
-  flap.forEach(row => keep(row.map(p => ({ p, n: V(0, 0, 1), bones: held }))));
-  if (sheetsOnly) return { sheets: [grid, flap], frame: chest };
+  if (sheetsOnly) return { sheets: [grid], frame: chest };
 
-  // Straps: from beside the shoulder blades of the baby, where they leave its
-  // face in sight, over the shoulder to the middle of the back, and as webbing
-  // round the ribs to the side of the panel.
-  const rope = (points, fixed, room, half, ribs = false) => {
-    const line = new CatmullRomCurve3(points, false, 'centripetal'), size = detail.close ? 44 : 30, pins = new Set(fixed.map(k => Math.round(size * k / (points.length - 1)))), list = Array.from({ length: size + 1 }, (_, i) => line.getPoint(i / size));
-    for (let pass = 0; pass < 60; pass++) for (let i = 1; i < size; i++) {
-      if (!pins.has(i)) list[i].lerp(list[i - 1].clone().add(list[i + 1]).multiplyScalar(.5), .7);
-      clear(list[i], room, PANEL * .5);
+  // Straps: from the upper corners of the panel over the shoulders to the
+  // middle of the back, and as webbing round the ribs to the side of the panel.
+  // They lie on the clothes in between, from the share `from` of their length
+  // to the share `to`, and `straight` ones cannot slip off the shoulder.
+  const rope = (points, half, { from = 0, to = 1, ribs = false, straight = false, loose = null } = {}) => {
+    const size = detail.close ? 48 : 32, line = new CatmullRomCurve3(points, false, 'centripetal'), list = Array.from({ length: size + 1 }, (_, i) => line.getPoint(i / size)), rail = list.map(p => p.x), reach = Math.min(.013, half);
+    const hold = list.map((_, i) => (from ? smoothstep(i / size, .3 * from, from) : 1) * (to < 1 ? 1 - smoothstep(i / size, to, to + .7 * (1 - to)) : 1));
+    const lie = (p, i) => {
+      const found = clothes.under(p, reach, ribs), lack = found && WORN - found.gap;
+      if (found) p.addScaledVector(found.n, lack > 0 ? lack : lack * hold[i]);
+      if (hold[i] < 1) clear(p, kid, LIFT);
+    };
+    for (let pass = 0; pass < 60; pass++) for (let i = 1; i < size + (to === 1); i++) {
+      if (i < size && !(straight && i === size / 2)) list[i].lerp(list[i - 1].clone().add(list[i + 1]).multiplyScalar(.5), .6);
+      if (straight) list[i].x = lerp(list[i].x, rail[i], .5);
+      if (!straight || i !== size / 2) lie(list[i], i);
     }
-    const out = list.map(p => { const gap = body(p, normal), way = normal.clone(); if (kid(p, normal) < gap) way.lerp(normal, .5).normalize(); return way; });
-    const smooth = out.map((n, i) => n.clone().add(out[Math.max(0, i - 1)]).add(out[Math.min(size, i + 1)]).normalize());
-    // It is stiff across, so it lies on the highest fold below its width.
-    const lack = list.map((p, i) => i && i < size ? over(p, smooth[i], room - .001, half, clothes.near(p).filter(c => !ribs || c.kind !== 'arm')) : 0), raised = lack.map((_, i) => { let sum = 0, total = 0; for (let j = -3; j <= 3; j++) { const w = 4 - Math.abs(j); sum += w * Math.max(...[-2, -1, 0, 1, 2].map(m => lack[clamp(i + j + m, 0, size)])); total += w; } return sum / total * Math.min(1, i / 3, (size - i) / 3); });
-    return list.map((p, i) => ({ p: p.addScaledVector(smooth[i], raised[i]), n: smooth[i], bones: clothes.bones(p, ribs) }));
+    let ways = list.map((p, i) => {
+      const way = clothes.under(p, reach, ribs)?.n ?? V(0, 0, 0);
+      if (hold[i] < 1 || !way.lengthSq()) { if (loose) normal.copy(loose); else kid(p, normal); way.multiplyScalar(hold[i]).addScaledVector(normal, 1.001 - hold[i]); }
+      return way.normalize();
+    });
+    for (let pass = 0; pass < 6; pass++) ways = ways.map((n, i) => n.clone().add(ways[Math.max(0, i - 1)]).add(ways[Math.min(size, i + 1)]).normalize());
+    // From edge to edge it bends down onto the clothes.
+    const shapes = list.map((p, i) => {
+      const across = list[Math.min(size, i + 1)].clone().sub(list[Math.max(0, i - 1)]).cross(ways[i]).normalize();
+      return [-1, -.5, 0, .5, 1].map(e => { const found = clothes.under(p.clone().addScaledVector(across, e * half), .009, ribs, ways[i]); return found ? clamp(WORN - found.gap, -.022, .012) * Math.max(hold[i], found.gap < WORN ? 1 : 0) : 0; });
+    });
+    const even = shapes.map((row, i) => row.map((_, j) => { let sum = 0, total = 0; for (let m = -4; m <= 4; m++) { const w = 5 - Math.abs(m); sum += w * Math.max(...[-1, 0, 1].map(o => shapes[clamp(i + m + o, 0, size)][j])); total += w; } return sum / total; }));
+    return list.map((p, i) => ({ p, n: ways[i], shape: even[i], bones: clothes.bones(p, ribs) }));
   };
   const cross = {};
   for (const k of [1, -1]) {
-    const top = shoulder[k], on = (x, y, dir, z = top.z) => hit(body, V(k * x * Math.abs(top.x), top.y + y, z), dir, LIFT);
-    const corner = grid[Math.round(rows * .86)][k > 0 ? 0 : columns].clone(), front = on(.68, -.08, V(0, .35, 1)), peak = on(.56, -.07, V(0, 1, .02)), blade = on(.56, -.09, V(0, .3, -1)), middle = on(.44, -.17, V(0, 0, -1));
-    const long = rope([corner, front, peak, blade, middle], [2], LIFT, .028);
+    const top = shoulder[k], on = (x, y, dir, ribs) => clothes.seek(V(k * x * Math.abs(top.x), top.y + y, top.z), V(...dir).normalize(), ribs);
+    const edge = i => grid[Math.round(rows * i)][k > 0 ? 0 : columns].clone(), wide = soft ? .036 : .030;
+    const long = rope([edge(.9), on(.62, -.06, [0, 0, 1]), on(.58, -.08, [0, 1, 0]), on(.56, -.07, [0, 0, -1]), on(.46, -.17, [0, 0, -1])], wide, { from: .25, straight: true });
     const eased = long.map((c, i) => ({ ...c, bones: blend(held, c.bones, smoothstep(i / (long.length - 1), 0, .28)) }));
     keep(eased);
-    strip('fabric', eased, soft ? .036 : .030, soft ? .0028 : .0062, !soft, .62);
-    const seat = grid[Math.round(rows * .74)][k > 0 ? 0 : columns].clone(), ribs = on(0, -.27, V(k, 0, -.12)), rear = on(.62, -.24, V(0, 0, -1));
-    const under = rope([middle.clone(), rear, ribs, seat], [], LIFT * 1.3, .013, true).map((c, i, all) => ({ ...c, bones: blend(c.bones, held, smoothstep(i / (all.length - 1), .72, 1)) }));
+    strip('fabric', eased, wide, soft ? .0024 : .0052, !soft, .62);
+    const under = rope([long.at(-1).p.clone(), on(.66, -.23, [0, 0, -1], true), on(0, -.27, [k, 0, -.12], true), edge(.70)], .0125, { to: .7, ribs: true, loose: V(k, 0, 0) }).map((c, i, all) => ({ ...c, bones: blend(c.bones, held, smoothstep(i / (all.length - 1), .72, 1)) }));
     keep(under);
     strip(soft ? 'fabric' : 'webbing', under, soft ? .026 : .0125, soft ? .002 : .001);
     cross[k] = eased.at(-4);
     if (!soft) { const m = Math.round(under.length * .84), here = under[m]; buckle(here, under[m - 1].p.clone().sub(here.p), .85); }
   }
   // The strap across the back holds both on the shoulders.
-  const bridge = keep(rope([cross[1].p.clone(), hit(body, V(0, cross[1].p.y, shoulder[1].z), V(0, 0, -1), LIFT), cross[-1].p.clone()], [], LIFT, .013));
+  const bridge = keep(rope([cross[1].p.clone(), clothes.seek(V(0, cross[1].p.y, shoulder[1].z), V(0, 0, -1), true), cross[-1].p.clone()], .0125));
   strip(soft ? 'fabric' : 'webbing', bridge, soft ? .03 : .0125, soft ? .002 : .001);
   if (!soft) buckle(bridge[bridge.length >> 1], V(1, 0, 0), .85);
 
