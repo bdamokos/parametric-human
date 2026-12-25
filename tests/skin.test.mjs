@@ -54,7 +54,7 @@ test('a young smile folds softly beside the mouth, without the fine lines of old
   };
   const young = heights(true), old = heights(false);
   assert.ok(young.rough < .01 && old.rough > .03, 'fine lines on the cheek: ' + [young.rough, old.rough]);
-  assert.ok(young.beside < -.15 && young.beside > old.beside, 'a softer fold beside the mouth: ' + [young.beside, old.beside]);
+  assert.ok(Math.abs(young.beside) < .01 && old.beside < -.2, 'no drawn smile line on firm skin; aged skin carries the fold: ' + [young.beside, old.beside]);
 });
 
 test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {
@@ -168,7 +168,8 @@ if (folder) test('living skin on a real base', async t => {
         const full = pressed({ [name]: 1 }), half = pressed({ [name]: .5 });
         for (const [place, v] of Object.entries(full)) {
           if (open.includes(place)) assert.ok(v > .05, `${name} leaves ${place} at ${v}`);
-          else assert.ok(v < .04, `${name} presses ${place} by ${v}`);
+          // A raised lip straightens its line, which takes a twentieth of its length.
+          else assert.ok(v < .06, `${name} presses ${place} by ${v}`);
           close(half[place], (rest[place] + v) / 2, .01);
         }
       }
@@ -294,6 +295,15 @@ if (folder) test('living skin on a real base', async t => {
     }
     h.dispose();
     assert.ok(!('displacement' in film));
+  });
+
+  await t.test('old skin stays drier than young skin in every pose', () => {
+    const [young, old] = [25, 80].map(age => make({ level: 'live', age })), shine = h => h.skin.uniforms.skinWet.value.y;
+    for (const pose of [{}, { blood: { heat: 1 } }]) {
+      for (const h of [young, old]) h.setPose(pose);
+      assert.ok(shine(old) < shine(young) - .1, JSON.stringify(pose));
+    }
+    for (const h of [young, old]) h.dispose();
   });
 
   await t.test('studio keeps the folds on the refined body and gives everything back', () => {

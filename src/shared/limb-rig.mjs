@@ -1,5 +1,6 @@
 // Limb frames, lengths and sole heights of any skeleton with the contract's joint names.
 import { Quaternion, Vector3 } from 'three';
+import { turnFolds } from './hinge-fold.mjs';
 import { shoulderGirdle } from './shoulder-girdle.mjs';
 import { soleProfile } from './sole-profile.mjs';
 
@@ -29,7 +30,7 @@ function calibrate(skeleton, scale) {
     if (next) q.premultiply(new Quaternion().setFromUnitVectors(direction(b, next), down));
     const half = next && skeleton.getBoneByName(b.name.replace(/_([lr])$/, '_half_$1'));
     const local = a => bind.get(a.parent).q.clone().invert().multiply(bind.get(a).q);
-    return { b, q, half, rest: half && local(b), halfRest: half && local(half) };
+    return { b, q, half, skeleton, rest: half && local(b), halfRest: half && local(half) };
   };
   const pelvis = link(bone('pelvis'));
   const spine = ['spine_01', 'spine_02', 'spine_03'].map(name => link(bone(name)));
@@ -75,7 +76,7 @@ export function rigFor(skeleton) {
 }
 
 export function setWorld(link, frame) {
-  const { b, q, half } = link;
+  const { b, q, half, skeleton } = link;
   const parent = b.parent.getWorldQuaternion(new Quaternion()).normalize();
   b.quaternion.copy(parent.invert()).multiply(frame).multiply(q).normalize();
   if (half) {
@@ -83,6 +84,7 @@ export function setWorld(link, frame) {
       Y.clone().applyQuaternion(b.quaternion));
     half.quaternion.identity().slerp(swing, .5).multiply(link.halfRest);
   }
+  turnFolds(skeleton, b);
 }
 
 // Turn an upper arm like setWorld, on the collarbone and blade that belong to

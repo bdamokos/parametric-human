@@ -6,6 +6,7 @@
 // elbow crease in front to the arm as it is, in the axes of the chest
 // (x to the body's left, y up, z ahead).
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { turnFolds } from './hinge-fold.mjs';
 import { armPlane, clavicleDelta, scapulaDelta, shoulderRhythm, shoulderYield, SHOULDER_STRETCH } from './scapulohumeral.mjs';
 
 const { smoothstep, DEG2RAD: DEG } = MathUtils;
@@ -78,11 +79,12 @@ export function shoulderGirdle(skeleton) {
     const along = place(lower.name).sub(place(upper.name)).normalize();
     const hang = new Quaternion().setFromUnitVectors(DOWN, along); // the turn of the bind pose
     sides[s] = {
-      sign: middles[s].sign, clavicle, scapula, upper,
+      sign: middles[s].sign, clavicle, scapula, upper, lower,
       clavicleBind: c, scapulaBind: b, scapulaInverse: b.clone().invert(), upperBind: u,
       toArm: u.clone().invert().multiply(hang), fromArm: hang.clone().invert().multiply(u),
       axis: along.clone().applyQuaternion(u.clone().invert()), restRoll: rollOf(s, hang), restTurn: hang,
       blade: new Quaternion(), half: index.has('upperarm_half_' + s) ? bone('upperarm_half_' + s) : null,
+      elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
       rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep })),
     };
   }
@@ -134,7 +136,8 @@ export function shoulderGirdle(skeleton) {
   }
 
   // The skin helpers. The half joint takes half the turn between blade and arm
-  // and carries the shoulder cap. The roll joints share out the axial roll.
+  // and carries the shoulder cap. The roll joints share out the axial roll. The
+  // joints of the elbow follow its bend.
   function drive(side) {
     const s = key(side), g = sides[s];
     // Read local rotations, so that helpers work before a world update.
@@ -143,6 +146,8 @@ export function shoulderGirdle(skeleton) {
     const roll = rollOf(s, arm) - g.restRoll;
     for (const { bone: b, keep } of g.rolls) b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - keep) * roll);
     for (const { bone: b } of g.rolls) b.updateMatrixWorld(true);
+    turnFolds(skeleton, g.lower);
+    for (const b of g.elbow) b.updateMatrixWorld(true);
     if (!g.half) return;
     // From the resting arm to this one, with a quarter of the roll.
     r.setFromAxisAngle(direction, g.sign * (1 - HALF.roll) * roll).multiply(arm).multiply(q.copy(g.restTurn).invert());
@@ -152,7 +157,7 @@ export function shoulderGirdle(skeleton) {
   }
 
   const girdle = {
-    chest, sides, chestTurn, read,
+    skeleton, chest, sides, chestTurn, read,
     // The turn of an arm along a direction, `roll` radians outward from the middle of its range.
     aim: (side, along, roll = 0, target = new Quaternion()) => {
       const s = key(side);

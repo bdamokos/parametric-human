@@ -24,6 +24,7 @@ figure.setPose(articulate({ aa: .6, SS: .4 }, { expr_smile_duchenne: .5 })); // 
 | `expr_lip_tuck` | Draws the lower lip under the upper teeth |
 | `expr_lip_funnel`, `expr_lip_pucker` | Pushes the lips forward, open and flared or small and round |
 | `expr_lower_lip_depress` | Lowers the lower lip and leaves the jaw where it is |
+| `expr_lower_lip_depress_l`, `_r` | Does so on a slant, most towards one corner |
 | `expr_upper_lip_raise_l`, `_r` | Raises one side of the upper lip |
 | `expr_lip_stretch`, `expr_lip_part` | Draws the corners apart, or parts the lips slightly |
 | `expr_cheek_puff_l`, `_r` | Fills one cheek with air behind closed lips |
@@ -79,7 +80,7 @@ With the [channel mixer](life.md), speech takes the mouth over from an emotion a
 import { articulate, createChannelMixer, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 
 const plan = planFacialExpression('belly_laugh');
-const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .6 } } });
+const mixer = createChannelMixer({ layers: { speech: { priority: 1, undertone: .2 } } });
 mixer.claim('speech', { channels: ['mouth'], at: 1, until: 3 });
 
 function draw(seconds) {

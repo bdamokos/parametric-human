@@ -24,7 +24,7 @@ function draw(seconds) {
 }
 ```
 
-Plan once. Then ask for any second in any order, for scrubbing and for offline frames. Before `from` and after `until`, an actor stays as it was at that second. A queue or an open corridor for 60 people takes about 5 seconds to plan and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
+Plan once. Then ask for any second in any order, for scrubbing and for offline frames. Before `from` and after `until`, an actor stays as it was at that second. A queue of 60 people takes up to 10 seconds to plan, an open corridor for 60 about 3, and a narrow door with eight people up to 15, so in a live page plan in a [worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API). The same people and seeds give the same plan. Positions are world metres, and a positive yaw turns right.
 
 ## People
 
@@ -121,7 +121,7 @@ Someone with `arrive: seconds` walks in along `entrance` and joins the end. Peop
 
 Nobody stands exactly in line. People stop a few centimetres to one side and face a little away from the one ahead, by a different amount at every place. Two who came together turn to each other. One foot often stays a little behind the other, up to 9 cm. Whoever pushes, leans on a stick or sits in a chair stays straight. Where the line folds, leave 1 m between its lanes, or 1.9 m if people stand side by side.
 
-While they wait, people hold their hands together in front or behind their back, look at a phone, or let their arms hang, each in ways of their own. Between two stances some lift a wrist to check the time. They look around now and then, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Those who read a phone keep it in the hand, also as they walk on, and don't fold their hands. Give every actor a phone, and those who read take it:
+While they wait, people hold their hands together in front or behind their back, or look at a phone, each in ways of their own. They change it after some ten to forty seconds, and let their arms hang for a few seconds in between. Some lift a wrist to check the time. Whoever holds a case or a stick has the other hand free for a phone or to lay on the belly. They look around now and then, eyes first and the head after them at ease, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Those who read a phone keep it in the hand, also as they walk on, and don't fold their hands. Give every actor a phone, and those who read take it:
 
 ```js
 import { createPhone } from 'parametric-human/props/phones';

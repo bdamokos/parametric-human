@@ -6,8 +6,9 @@ import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
 import { createHelperDriver } from './helpers.mjs';
+import { turnFolds } from './shared/hinge-fold.mjs';
 import { anglesOf, handModel } from './shared/hand-model.mjs';
-import { restingAngles } from './shared/hand-library.mjs';
+import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
 import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
@@ -79,7 +80,8 @@ function hangingArm(chest, s, sign, offset = {}) {
 function* hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return { turns: [] };
-  const angles = near ? yield* restingSteps(model) : restingAngles(model);
+  // Hands of its own are the same at every level, so their skin is always asked.
+  const angles = near || ownRestingHands(skeleton) ? yield* restingSteps(model) : restingAngles(model);
   model.solve(angles);
   return { model, angles, turns: model.hinges.map(({ bone, local }) => [bone, local.clone()]) };
 }
@@ -187,7 +189,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
       return {};
     }
     const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
-    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
+    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, offset: aim.eyeOffset, weight }) : gaze.setAngles(eyes ?? {}) };
   }
 
   function apply(entry) {
@@ -303,7 +305,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     return true;
   }
 
-  const shared = shareArms(bones, apply, settleArms);
+  const shared = shareArms(bones, apply, settleArms, side => turnFolds(girdle.skeleton, bones['lowerarm_' + side[0]]));
   function setPose(entry, level) {
     checkPose(entry);
     const controls = figure.updateControls?.(entry, level);

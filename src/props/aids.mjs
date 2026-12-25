@@ -2,6 +2,7 @@
 // use and for crowds.
 import { Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
+import { layOnSeat } from './aid-clothes.mjs';
 import { addGrain } from './aid-grain.mjs';
 import { wearHarness } from './aid-harness.mjs';
 import { loadTyres } from './aid-tyres.mjs';
@@ -37,16 +38,21 @@ export function createAid(aid, { side = 'left', level = 'live', colors = {}, wea
   return root;
 }
 
+const laid = new WeakMap();
 // Straps a seated rider into a pushchair, over the clothes and as both are now:
 // call it after the first `evaluateRide`. The harness then follows the rider by
-// itself. Without a rider it lies on the seat again.
+// itself, and what the rider wears gives way to the seat. Without a rider it lies
+// on the seat again.
 export function strapIn(pushchair, rider) {
   const { aid, level, materials } = pushchair.userData, before = pushchair.getObjectByName('harness_worn'), lying = pushchair.getObjectByName('harness');
   if (aid?.model !== 'pushchair') throw RangeError((aid?.label ?? 'This model') + ' has no harness. Expected a pushchair from `createAid`');
   if (before) { before.traverse(o => { o.geometry?.dispose(); o.skeleton?.dispose(); }); before.removeFromParent(); }
   if (lying) lying.visible = !rider;
+  laid.get(pushchair)?.();
+  laid.delete(pushchair);
   if (!rider) return pushchair;
   const detail = DETAIL[level], { above, w, long } = seatShell(aid, Boolean(detail.close));
+  laid.set(pushchair, layOnSeat(pushchair, { above, w }, rider));
   wearHarness(pushchair, { on: above, w, long }, rider, detail, materials);
   return pushchair;
 }
