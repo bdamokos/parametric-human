@@ -81,13 +81,17 @@ function shapeSkin(mesh, sides, target) {
 }
 
 // No light comes back out of the canal.
-function darken({ geometry: { attributes: { position, color } } }, sides) {
+function darken({ geometry: { attributes: { position, color, skinMark } } }, sides) {
   if (!color) return;
   for (const { mirror, origin, measures: { flap } } of sides) for (let i = 0; i < position.count; i++) {
     const deep = canal((mirror * position.getX(i) - origin.x) / mm, (position.getY(i) - origin.y) / mm, (position.getZ(i) - origin.z) / mm, flap);
-    if (deep > 0) color.setXYZ(i, color.getX(i) * (1 - .93 * deep), color.getY(i) * (1 - .97 * deep), color.getZ(i) * (1 - .97 * deep));
+    if (!deep) continue;
+    color.setXYZ(i, color.getX(i) * (1 - .9 * deep), color.getY(i) * (1 - .97 * deep), color.getZ(i) * (1 - .97 * deep));
+    // Nor does it shine.
+    skinMark?.setZ(i, Math.max(skinMark.getZ(i), deep));
   }
   color.needsUpdate = true;
+  if (skinMark) skinMark.needsUpdate = true;
 }
 
 // Edges of the ears that are too long for the form of a rim.

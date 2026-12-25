@@ -71,10 +71,12 @@ const skull = (y, z) => lerp(-5.5, 0, smoothstep(y, 24, 44)) + lerp(.62, .3, smo
 
 // How far back the rim reaches at a height.
 const BACK = [[-4, -4], [2, -8], [8, -14], [14, -18.4], [20, -20.8], [32, -24], [44, -21.8], [50, -19], [54, -13]];
-function rear(y) {
+const straight = y => {
   const i = max(1, min(BACK.length - 1, BACK.findIndex(([h]) => h > y))), at = y > BACK.at(-1)[0] ? BACK.length - 1 : i, [a, b] = BACK[at - 1], [c, d] = BACK[at];
-  return lerp(b, d, smoothstep(y, a, c));
-}
+  return lerp(b, d, max(0, min(1, (y - a) / (c - a))));
+};
+// Even all the way, or the back of the ear would get dents across.
+const rear = y => .1 * (straight(y - 6) + straight(y + 6)) + .2 * (straight(y - 4) + straight(y - 2) + straight(y + 2) + straight(y + 4));
 
 // The share of a point that belongs to the ear and not to the head.
 const belongs = (x, y, z, from, to) => smoothstep(x - skull(y, z), from, to) * smoothstep(y, -12, -3) * (1 - smoothstep(y, 55, 61)) * (1 - smoothstep(z, 4, 10)) * (1 - smoothstep(rear(y) - z, 1, 6));
@@ -105,10 +107,10 @@ function front(x, y, z, flap, to) {
   to[2] += .5 * small;
   to[0] += 1.1 * small * smoothstep(x, 0, 3);
   const deep = canal(x, y, z, flap);
-  to[0] -= 7 * deep; to[2] += 1.5 * deep;
+  to[0] -= 8 * deep; to[2] += 1.2 * deep;
 }
 // How deep in the canal a point of the resting ear is, from 0 to 1.
-export const canal = (x, y, z, flap) => (1 - smoothstep(x, -7, -4)) * (1 - smoothstep(hypot((y - 21) / 1.25, z - flap + .9), 1.2, 3.6)) * smoothstep(x, -18, -12);
+export const canal = (x, y, z, flap) => (1 - smoothstep(x, -7, -4)) * (1 - smoothstep(hypot((y - 20.6) / 1.35, z - flap + 1.9), 1.8, 4.8)) * smoothstep(x, -18, -12);
 
 // The displacement of a point of the resting ear by the traits `v`.
 export function earField(v, { back, out, head, flap }) {
@@ -200,8 +202,10 @@ export function earField(v, { back, out, head, flap }) {
       dx += a * (cos(turn) - 1) - b * sin(turn);
       dz += b * (cos(turn) - 1) + PULL * a * sin(turn);
       // Its back is round over the bowl, with a hollow between that and the rim.
-      const round = 6 * v.prominence * belongs(over, y, z, .5, 4) * bell(y - 23, 8.5) * smoothstep(rear(y) + 8 - z, 0, 3.5) * bell(x + .5 - .12 * (y - 22), 3.3);
+      const round = 7.4 * v.prominence * belongs(over, y, z, .5, 4) * bell(y - 24, y < 24 ? 11.5 : 9) * smoothstep(rear(y) + 8 - z, 0, 3.5) * bell(x + .5 - .12 * (y - 22), 3.3);
       dx += .32 * round; dz -= .95 * round;
+      // The groove between it and the head goes on up to the top.
+      dx -= 2 * v.prominence * bell(over - .8, 1.8) * span(y, 24, 43, 8) * span(z, -17, -7, 4);
     }
     to[0] = dx; to[1] = dy; to[2] = dz;
     return to;
