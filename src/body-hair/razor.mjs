@@ -20,7 +20,7 @@ const BURN = {
   back: both('shoulder_blade', [0, 0], 28, 32, .7),
   arms: both('forearm', [0, 0], 17, 34, .7),
   underarms: both('underarm', [0, 9], 27, 27, 1),
-  legs: [...both('ankle', [0, 45], 16, 27, 1), ...both('shin', [0, 0], 19, 38, .85), ...both('knee', [0, -12], 24, 25, .9)],
+  legs: [...both('ankle', [0, 45], 16, 27, 1), ...both('shin', [0, 0], 20, 30, .85), ...both('knee', [0, -12], 24, 25, .9)],
 };
 const BUMPS = {
   face: [...both('neck', [-3, 8], 18, 22, 1), ['chin', [0, -8], 13, 7, .3]],
@@ -29,7 +29,7 @@ const BUMPS = {
   back: both('shoulder_blade', [0, 0], 30, 32, .5),
   arms: both('forearm', [0, 0], 16, 34, .4),
   underarms: both('underarm', [0, 9], 25, 26, .7),
-  legs: [...both('thigh', [0, -70], 30, 34, .5), ...both('shin', [0, -10], 17, 36, .55)],
+  legs: [...both('thigh', [0, -70], 30, 34, .5), ...both('shin', [0, 0], 20, 30, .55)],
 };
 // Cuts lie where the blade meets a bone or a bend: `[place, shift, scatter, small]`.
 // Small ones do not run, so none crosses the red of the lips.
@@ -72,8 +72,8 @@ function follicle(x, y, step, seed) {
 /** Sore, dry skin: a patchy flush with short scratches along the stroke and a red point at every hair. */
 function burn({ wide, tall, amount, step, seed, skin }) {
   const dark = dusk(skin);
-  return { reach: 1.5 * max(wide, tall), paint(x, y) {
-    const r = hypot(x / wide, y / tall) + .55 * noise(x / 21 + .5, y / 21 + .5, seed + 2) + .85 * rough(x / 13, y / 17, seed) + .25 * noise(x / 3.4, y / 5, seed + 3), all = amount * smooth(1.4, -.1, r);
+  return { reach: 1.35 * max(wide, tall), paint(x, y) {
+    const r = hypot(x / wide, y / tall) + .55 * noise(x / 21 + .5, y / 21 + .5, seed + 2) + .85 * rough(x / 13, y / 17, seed) + .25 * noise(x / 3.4, y / 5, seed + 3), all = amount * smooth(1.3, -.1, r);
     if (all <= .004) return null;
     const out = {}, patch = smooth(-.35, .5, rough(x / 7, y / 9, seed + 5)), scratch = smooth(.1, .75, noise(x / 1.3, y / 9, seed + 7)) * smooth(-.2, .4, noise(x / 8, y / 11, seed + 8));
     const [far, own] = follicle(x, y, step, seed + 11), point = smooth(.85, .15, far / (.5 + .4 * own)) * smooth(0, .12, 1.25 * smooth(1.5, .1, r) * sqrt(amount) - own), dry = smooth(.25, .7, noise(x / 1.1, y / .9, seed + 13));
@@ -165,13 +165,13 @@ function nick({ days, small, seed, skin }) {
 const FOLD = 2.5;
 const folded = (at, { reach, paint }) => at.startsWith('underarm') ? { reach, paint: (x, y) => paint(x, FOLD * y) } : { reach, paint };
 
-// Pictures left for these marks beside the veins, and the places that go first
+// The pictures that a figure has, and the places that go first
 // when a figure shaves more than they hold: joined ones would all turn coarse.
-// The seam of the sleeve runs through the armpit, which therefore takes two.
-const ROOM = 10, SPARE = ['thigh_r', 'chin', 'thigh_l', 'knee_r', 'shoulder_blade_r', 'forearm_l', 'ankle_r', 'knee_l', 'ankle_l', 'underarm_r', 'shin_r'];
+// Seams of the map run through the neck, the armpit and the ankle, which take two each.
+const ROOM = 12, SPARE = ['thigh_r', 'chin', 'thigh_l', 'knee_r', 'shoulder_blade_r', 'forearm_l', 'ankle_r', 'knee_l', 'ankle_l', 'underarm_r', 'shin_r'];
 function fitting(sores, cuts) {
   let kept = sores;
-  const cost = () => [...new Set([...kept, ...cuts].map(({ at }) => at))].reduce((sum, at) => sum + (at.startsWith('underarm') ? 2 : 1), 0);
+  const cost = () => [...new Set([...kept, ...cuts].map(({ at }) => at))].reduce((sum, at) => sum + (/^(neck|underarm|ankle)/.test(at) ? 2 : 1), 0);
   for (const at of SPARE) {
     if (cost() <= ROOM) break;
     // Every shaved area keeps a mark of each kind that it asks for.
