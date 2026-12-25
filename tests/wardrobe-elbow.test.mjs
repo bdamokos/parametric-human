@@ -326,7 +326,8 @@ for (const family of ['male', 'female']) {
   const file = folder && join(folder, family + '_base.glb');
   if (!file || !existsSync(file)) continue;
   test(family + ' sleeve clearance during sitting, standing and reaching', async t => {
-    const base = await loadHuman(file);
+    // Without the clothes that were sewn for the base: these are the folds of a tailored sleeve.
+    const { scene: base } = await loadHuman(file);
     for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', () => {
       const figure = assembleHuman(base, { level: 'live', wardrobe: [top, 'trousers'] });
       release(figure);

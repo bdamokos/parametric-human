@@ -177,8 +177,8 @@ export function registerMotion(figure, clothes) {
   // once the arms have come to rest on it.
   // Last, a sleeve gives way under the other hand.
   const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
-  const drape = level => finish(draping(level));
-  function* draping(level) {
+  const drape = (level, arms) => finish(draping(level, arms));
+  function* draping(level, arms = true) {
     if (!draped.has(level)) {
       draped.add(level);
       for (const hook of clothes) {
@@ -190,6 +190,8 @@ export function registerMotion(figure, clothes) {
     const fresh = !layers.settled(level);
     yield* layers.settling(level, undefined, state.pockets?.part(level));
     yield;
+    // Clothes with a contact of their own lie on the others before the arms do.
+    if (fresh && arms) for (const hook of clothes) hook.rest?.();
     // Motion lights what it moves by itself.
     if (fresh && !state.owner) layers.shade(level);
     state.pockets?.show(level);
@@ -225,9 +227,9 @@ export function registerMotion(figure, clothes) {
     restore();
     for (const hook of clothes) if (hook.drape) hook.update?.();
   }
-  function lay(level = shownLevel(figure)) {
+  function lay(level = shownLevel(figure), arms) {
     lift();
-    return drape(level);
+    return drape(level, arms);
   }
   // Whether joints have turned by more than a fifth of a degree since.
   function watch(name) {
@@ -265,7 +267,7 @@ export function registerMotion(figure, clothes) {
   // A solver can move the bones after the pose. Bring the clothes up to date.
   function follow(level) {
     driveHelpers();
-    if (!sleeved.has(level) || trunk.turned()) lay(level);
+    if (!sleeved.has(level) || trunk.turned()) lay(level, false);
     else if (arms.turned()) release();
     sleeves(level);
   }
