@@ -10,7 +10,7 @@ import { loadHuman } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
 import { jewellery } from 'parametric-human/examples/jewellery';
 import dgs from 'parametric-human/signs/dgs';
-import { createSigner, solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
+import { createSigner, solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planSitting, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 import { drawnMaterial, eachSurface, splitMetal } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
@@ -65,10 +65,9 @@ function capture(name, family, recipe, settings = {}) {
   // Plan contact uses the bare skeleton. Translate the whole subject to
   // put the lowest outsole on the floor, and size the stool to the seat.
   if (camera.seat || action === stroll) {
-    const shoe = h.lod[level].find(m => m.material.name === 'Garment_feet');
     const p = new Vector3();
     let floor = Infinity;
-    for (const i of shoe.geometry.index.array) {
+    for (const shoe of h.lod[level].filter(m => m.material.name === 'Garment_feet')) for (const i of shoe.geometry.index.array) {
       floor = Math.min(floor, shoe.getVertexPosition(i, p).applyMatrix4(shoe.matrixWorld).y);
     }
     h.root.position.y -= floor;
@@ -190,8 +189,8 @@ for (const build of Object.keys(contract.presets.build)) {
     skinHex: warm, hair: 'short' }, { az: 14, width: 536, pixels: 1210, height: 1.94 });
 }
 for (const [i, stature] of Object.keys(contract.presets.stature).entries()) {
-  capture('stature-' + stature, 'female', { age: [25, 50, 75][i], stature, wardrobe: layers, skinHex: honey,
-    hair: look('bob', ['#763d2d', '#452e25', '#5b3a29'][i]) },
+  capture('stature-' + stature, 'female', { age: [25, 50, 75][i], stature, skinHex: honey, hair: look('lob', ['#763d2d', '#452e25', '#5b3a29'][i]),
+    wardrobe: [look('breton', '#efe9dc', '#24324d'), look('jeans', '#2f4566'), look('court_sneaker', '#eae2d0')] },
   { az: -17, reduceGlare: true, target: [0, .985, 0], width: 558, pixels: 1210, height: 2.155 });
 }
 const ornament = { skinHex: honey, hair: 'bun', wardrobe: sports, accessories: ['glasses', ...pair, 'collar', 'watch', 'ring'] };
@@ -202,13 +201,13 @@ capture('time', 'female', ornament, { ...inset, height: .132, az: 80, target: jo
 capture('band', 'female', ornament, { ...inset, height: .116, az: 74, target: joint('ring_01_l', [0, -.014, 0]) });
 capture('cuff', 'female', { ...ornament, accessories: [] },
   { ...inset, plugins: [jewellery()], height: .135, az: 58, target: joint('hand_l', [0, .012, 0]) });
-const seat = { seat: true, surfaceY: .387, joints: { ...both('hip', { raise: 100, abduct: 8 }), ...both('knee', { flex: 110 }),
-  ...both('ankle', { flex: -10 }), ...both('shoulder', { raise: 17, abduct: 20 }), ...both('elbow', { flex: 52 }), spine: { lean: 10 } } };
-capture('seat', 'female', { ...athlete, hair: 'ponytail', skinHex: honey }, { seat: seat.surfaceY, pose: seat, az: 55, el: 8,
-  target: [0, .68, .25], height: 1.54, width: 980, pixels: 1280 });
+capture('seat', 'female', { skinHex: honey, hair: look('ponytail', '#392528'),
+  wardrobe: [look('cable_sweater', '#e6dcc6'), look('jeans', '#2f4566'), look('court_sneaker', '#eae2d0')] }, { seat: .45, az: 48, el: 6,
+  target: [0, .66, .2], height: 1.54, width: 980, pixels: 1280, action: h => h.setPose(planSitting(h, { seed: 12, seat: .45, hands: 'lap' }).pose) });
 capture('reach', 'male', athlete, { az: -21, target: [0, 1.115, 0], height: 2.44, width: 720, pixels: 1280,
   pose: { surfaceY: 0, joints: { ...relaxed, shoulder_l: { raise: 170 } } } });
-capture('step', 'male', { skinHex: warm, wardrobe: layers, hair: 'short' }, { ...walking, az: 66, width: 808, pixels: 1280 });
+capture('step', 'male', { skinHex: warm, hair: look('side_part', walnut),
+  wardrobe: [look('field_jacket', '#5c6044'), look('basic_top', '#ece5d8'), look('chinos', '#a68a5f'), look('derby', '#5a3522')] }, { ...walking, az: 66, width: 808, pixels: 1280 });
 capture('grasp', 'male', { skinHex: warm, wardrobe: track }, { az: -34, el: 11,
   pose: { joints: { ...relaxed, shoulder_l: { raise: 25, abduct: 23 }, elbow_l: { flex: 60 } } },
   target: joint('middle_01_l', [-.018, 0, 0]), height: .254, width: 1040, pixels: 1280,

@@ -31,7 +31,7 @@ const base = await loadHuman('build/female_base.glb');
 const human = assembleHuman(base, {
   build: 'athletic', age: 48, stature: 'average',
   hair: { id: 'bun', color: '#382321' },
-  wardrobe: [{ id: 'blazer', color: '#1f5f63' }, 'contrast_v_neck', 'pleated_trousers', 'penny_loafer'],
+  wardrobe: [{ id: 'blazer', color: '#1f5f63' }, 'oxford_shirt', 'pleated_trousers', 'penny_loafer'],
   accessories: ['glasses', 'stud', { id: 'stud', socket: 'ear_r' }, 'watch'],
 });
 human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne: 0.5 } });
@@ -132,7 +132,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square](docs/media/crowd.webp)
 
-A bare figure has about 29,000 triangles at `crowd`, 121,000 at `live` and 223,000 from `preview` up.
+A bare figure has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up.
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 
