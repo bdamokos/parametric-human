@@ -186,7 +186,7 @@ for (const [i, stature] of Object.keys(contract.presets.stature).entries()) {
 const ornament = { skinHex: honey, hair: 'bun', wardrobe: [look('contrast_v_neck', '#ece5d8', '#157e80'), look('jeans', '#2f4566'), sneakers], accessories: ['glasses', ...pair, 'collar', 'watch', 'ring'] };
 const inset = { width: 886, pixels: 806 };
 capture('frames', 'female', { ...ornament, accessories: ['glasses', ...pair] }, { ...inset, height: .221, az: 46, target: joint('eye_l', [-.006, -.024, -.036]) });
-capture('pendant', 'female', ornament, { ...inset, height: .17, az: 12, target: joint('neck_01', [0, .001, .045]) });
+capture('pendant', 'female', ornament, { ...inset, height: .126, az: 12, target: joint('neck_01', [-.022, -.002, .05]) });
 capture('time', 'female', ornament, { ...inset, height: .132, az: 80, target: joint('hand_l', [0, .021, 0]) });
 capture('band', 'female', ornament, { ...inset, height: .116, az: 74, target: joint('ring_01_l', [0, -.014, 0]) });
 capture('cuff', 'female', { ...ornament, accessories: [] },
