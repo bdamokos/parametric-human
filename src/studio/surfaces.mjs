@@ -1,7 +1,7 @@
 // What a studio adds to the materials of a figure: skin that tells the still how
 // much light it gets and lets the light behind it through, a grain that stays
 // smooth however close the camera is, eyes that mirror the softbox instead of
-// a lamp, hair whose fine ends are drawn by chance, right in the mean, and films
+// a lamp, hair whose fine ends are drawn by chance, right in the mean, clear glass, and films
 // that are as thin in a still as on the canvas.
 //
 // It works on the finished source of each shader, so a figure without a studio
@@ -29,6 +29,8 @@ vec4 studioGrad( sampler2D map, vec2 at, vec2 dx, vec2 dy ) {
   vec2 from = ( i - 0.5 + w1 / low ) / size, to = ( i + 1.5 + w3 / high ) / size;
   vec4 even = low.y * ( low.x * textureLod( map, from, 0.0 ) + high.x * textureLod( map, vec2( to.x, from.y ), 0.0 ) )
     + high.y * ( low.x * textureLod( map, vec2( from.x, to.y ), 0.0 ) + high.x * textureLod( map, to, 0.0 ) );
+  // The spline blurs a little; what the next coarser level lacks brings the relief back.
+  even += 0.45 * ( even - textureLod( map, at, 1.0 ) );
   return mix( seen, even, much );
 }
 `;
@@ -76,7 +78,7 @@ void studioBehind( inout IncidentLight lamp, vec3 at, vec3 n, vec3 albedo, inout
     float loose = slack + mm * min( 4.0, 1.0 / max( 0.15, abs( facing ) ) );
     open += 1.0 - smoothstep( 0.75 * loose, 2.0 * loose, thick );
     float d = max( 0.0, thick );
-    passed += step( entry, 0.99999 ) * smoothstep( -0.4, 0.4, thick ) * ( 0.8 * exp( - d * vec3( 0.20, 0.42, 0.68 ) ) + 0.2 * exp( - d * vec3( 0.075, 0.24, 0.42 ) ) );
+    passed += step( entry, 0.99999 ) * smoothstep( -0.4, 0.4, thick ) * ( 0.85 * exp( - d * vec3( 0.27, 0.50, 0.74 ) ) + 0.15 * exp( - d * vec3( 0.13, 0.30, 0.46 ) ) );
     dir = mat2( -0.73737, 0.67549, -0.67549, -0.73737 ) * dir;
   }
   light.directDiffuse += lamp.color * RECIPROCAL_PI * sqrt( albedo ) * passed / 8.0 * known * smoothstep( - 0.1, 0.5, - facing ) * vec3( 1.05, 0.46, 0.27 );
@@ -126,8 +128,8 @@ float studioPane( vec3 r, mat3 at, vec2 size, vec2 panes, float soft ) {
 }
 float studioCatch( vec3 lamp, vec3 view, vec3 n ) {
   vec3 r = reflect( - view, n );
-  if ( dot( lamp, studioKey ) > 0.999999 ) return studioPane( r, studioBox, studioBoxSize.xy, studioBoxSize.zw, 0.10 ) * 6.5 / ( studioBoxSize.x * studioBoxSize.y * 4.0 );
-  if ( dot( lamp, studioRim ) > 0.999999 ) return studioPane( r, studioStrip, studioStripSize, vec2( 1.0 ), 0.12 ) * 1.6 / ( studioStripSize.x * studioStripSize.y * 4.0 );
+  if ( dot( lamp, studioKey ) > 0.999999 ) return studioPane( r, studioBox, studioBoxSize.xy, studioBoxSize.zw, 0.10 ) * 15.0 / ( studioBoxSize.x * studioBoxSize.y * 4.0 );
+  if ( dot( lamp, studioRim ) > 0.999999 ) return studioPane( r, studioStrip, studioStripSize, vec2( 1.0 ), 0.12 ) * 0.6 / ( studioStripSize.x * studioStripSize.y * 4.0 );
   return lampDisc( lamp, view, n ) * 0.12;
 }
 `;
@@ -164,10 +166,20 @@ export function studioSheer(shader, uniforms) {
   }`);
 }
 
+// Clear glass has no colour of its own, it only mirrors.
+export function studioGlass(shader) {
+  shader.fragmentShader = swap(shader.fragmentShader, '#include <opaque_fragment>', `
+  vec3 mirror = min( reflectedLight.directSpecular + reflectedLight.indirectSpecular, vec3( 4.0 ) );
+  diffuseColor.a = clamp( max( mirror.r, max( mirror.g, mirror.b ) ), 0.004, 1.0 );
+  outgoingLight = mirror / diffuseColor.a;
+  #include <opaque_fragment>`);
+}
+
 const kinds = [
   ['skin', studioSkin, ({ userData, name }) => name === 'Human_skin' && userData.skin],
   ['eye', studioEye, ({ userData }) => userData.eye && userData.pupil],
   ['strands', studioStrands, ({ alphaToCoverage, alphaTest }) => alphaToCoverage && alphaTest > 0],
+  ['glass', studioGlass, ({ userData, opacity, vertexColors }) => userData.finish === 'lens' && opacity <= .12 && !vertexColors],
   ['sheer', studioSheer, ({ isMeshStandardMaterial, transparent, blending, premultipliedAlpha, transmission }) => isMeshStandardMaterial && transparent && blending === NormalBlending && !premultipliedAlpha && !transmission],
 ];
 

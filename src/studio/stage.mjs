@@ -107,22 +107,34 @@ export function hangBlind(mesh, key, middle, slats) {
   return new Vector4(up.x, up.y, up.z, -up.dot(middle));
 }
 
-const SIZE = 256;
+const SIZE = 256, CELLS = 32, WIDE = 24;
 /**
  * Marks where something comes within 7 cm of the floor: dark and narrow under
  * a sole, wide and faint under a raised heel.
  */
 export function footprints(things, middle, level, data = new Uint8Array(SIZE * SIZE)) {
   data.fill(0);
+  const low = new Float32Array(CELLS * CELLS);
   for (const p of posedPoints(things, 6000)) {
     const above = Math.max(0, p.y - level - .002);
     if (above > .07) continue;
     const x = ((p.x - middle.x) / PRINT + .5) * SIZE, y = ((p.z - middle.z) / PRINT + .5) * SIZE;
     const radius = (.017 + .75 * above) / PRINT * SIZE, strength = 215 * Math.exp(-46 * above);
+    const cell = Math.floor(x / SIZE * CELLS) + CELLS * Math.floor(y / SIZE * CELLS);
+    if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) low[cell] = Math.max(low[cell], Math.exp(-46 * above));
     for (let j = Math.max(0, Math.ceil(y - radius)); j < Math.min(SIZE, y + radius); j++) for (let i = Math.max(0, Math.ceil(x - radius)); i < Math.min(SIZE, x + radius); i++) {
       const w = Math.max(0, 1 - ((i - x) ** 2 + (j - y) ** 2) / radius ** 2), k = i + SIZE * j;
       data[k] = Math.max(data[k], strength * w * w);
     }
+  }
+  // The person above keeps some of the sky from the floor around the feet too.
+  const near = [];
+  low.forEach((on, c) => { if (on) near.push([on, (c % CELLS + .5) * SIZE / CELLS, (Math.floor(c / CELLS) + .5) * SIZE / CELLS]); });
+  if (near.length) for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
+    let sum = 0;
+    for (const [w, x, y] of near) sum += w * Math.exp(-((i - x) ** 2 + (j - y) ** 2) / (2 * WIDE ** 2));
+    const k = i + SIZE * j, edge = Math.min(1, 6 * Math.min(i, j, SIZE - 1 - i, SIZE - 1 - j) / SIZE);
+    data[k] = 255 - (255 - data[k]) * (1 - .30 * edge * sum / (sum + .35 * near.length));
   }
   return data;
 }

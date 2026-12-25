@@ -115,7 +115,7 @@ test('feet mark the floor where they come near it, the nearer the darker', () =>
     sole.updateMatrixWorld();
     return footprints([sole], new Vector3(), 0);
   };
-  const [flat, raised, high] = [.002, .04, .08].map(at), sum = data => data.reduce((a, b) => a + b, 0), wide = data => data.filter(Boolean).length;
+  const [flat, raised, high] = [.002, .04, .08].map(at), sum = data => data.reduce((a, b) => a + b, 0), wide = (data, most = Math.max(...data)) => data.filter(v => v > most / 3).length;
   assert.ok(Math.max(...flat) > 3 * Math.max(...raised) && wide(raised) > wide(flat) && sum(raised) > 0);
   assert.equal(sum(high), 0);
 });
