@@ -67,7 +67,7 @@ function meander(chart, course, next, { radius, wild, step = 2 }) {
   }
   guide.push(course.at(-1));
   const out = [];
-  let place = guide[0], goal = 1, phase = 0, way = next() < .5 ? 1 : -1, drift = 0, lean = 0, knot = 0, swing, length, steps = 0, tilt = null;
+  let place = guide[0], goal = 1, phase = 0, way = next() < .5 ? 1 : -1, drift = 0, lean = 0, knot = 0, swing, length, steps = 0, tilt = null, closest = Infinity;
   // A cord runs nearly straight for a while and then winds up in a knot of loops.
   let loops = next() < .5 ? 0 : 2 + floor(3 * next());
   const turn = () => {
@@ -91,7 +91,11 @@ function meander(chart, course, next, { radius, wild, step = 2 }) {
     while (goal < guide.length - 1 && hypot(...away(guide[goal])) < 14 + 3 * radius) goal++;
     const [x, y] = away(guide[goal]);
     out.push(Object.assign([...place], { knot }));
-    if (goal === guide.length - 1 && hypot(x, y) < 6) break;
+    // At its end, or past it: a cord that missed the end would circle it.
+    if (goal === guide.length - 1) {
+      closest = min(closest, hypot(x, y));
+      if (hypot(x, y) < 6 || hypot(x, y) > closest + 5) break;
+    }
     // The course is followed loosely, so a loop does not jerk when the goal moves on.
     const wanted = atan2(x, y);
     if (tilt === null) tilt = wanted;
@@ -197,7 +201,7 @@ function rope(chart, path, { radius, show, raise, tint, blood, brown = 0, ends: 
 }
 
 // A web: fine lines that fan out from a feeding vein and fork as they thin out.
-function web(chart, centre, size, next, { show, red, blue, fan, dark, sharp }) {
+function web(chart, centre, size, next, { show, red, blue, fan, dark, brown, sharp }) {
   const paths = [], widths = [], tones = [], frame = chart.scale(centre), open = next() < .7, spread = fan !== undefined ? 1.9 : open ? lerp(1.2, 2.6, next()) : TAU, roots = 6 + floor(7 * next()), facing = fan ?? TAU * next();
   const grow = (x, y, angle, long, wide, tone, depth) => {
     const places = [], own = [], bend = (next() - .5) * .16, seed = floor(1e6 * next()), count = max(3, Math.round(long / 1.2));
@@ -228,6 +232,7 @@ function web(chart, centre, size, next, { show, red, blue, fan, dark, sharp }) {
       line = max(line, deep * exp(-((d / wide) ** 2)));
       haze = max(haze, own * smooth(3, 0, d));
     });
+    out[0] = max(out[0], brown * show * line);
     out[1] += dark * show * (1.9 * red * line + .14 * haze);
     out[2] = max(out[2], 1.9 * show * blue * line);
   } };
@@ -243,6 +248,8 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
   // Melanin lies above the blood and hides its colour, as it does with veins. The gloss
   // of dark skin shows every slope, so the same relief looks taller on it.
   const dark = exp(-.4 * skin.melanin), raise = .8 * max(.35, 1 - .5 * soft) * lerp(1, .6, smooth(.8, 2.2, skin.melanin));
+  // Under much of it a web is a fine darker thread.
+  const brown = .34 * max(0, skin.melanin - .8);
   for (const side of ['l', 'r']) {
     const chart = yield* chartOf(surface, side), next = random((seed ^ (side === 'l' ? 0x51c3 : 0x9e27)) >>> 0), share = side === worse ? 1 : rest;
     if (!chart) continue;
@@ -276,7 +283,7 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
       }
       if (show < .02) continue;
       // A few webs lie together, one of them larger.
-      const size = lerp(20, 52, draw() ** 1.3) * lerp(.7, 1, fine), red = lerp(.75, .4, draw()), chosen = { show, dark, red, blue: lerp(.75, .05, red), sharp: true };
+      const size = lerp(20, 52, draw() ** 1.3) * lerp(.7, 1, fine), red = lerp(.75, .4, draw()), chosen = { show, dark, brown, red, blue: lerp(.75, .05, red), sharp: true };
       items.push(web(chart, [t, a], size, draw, chosen));
       for (let i = floor(3 * draw() * fine + .8); i > 0; i--) {
         const angle = TAU * draw(), far = size * lerp(.6, 1, draw());
@@ -287,7 +294,7 @@ export function* legVeins(surface, { varicose = 0, spider_veins: spider = 0 }, {
     const crown = smooth(.35, .95, max(fine, much));
     for (let i = 0; i < 4; i++) {
       const draw = random(floor(4294967296 * next())), red = lerp(.35, .7, draw());
-      if (crown > .02 && i < 1 + 3.5 * crown) items.push(web(chart, [1.88 + .02 * draw(), 66 + 24 * i + 8 * draw()], lerp(20, 32, draw()), draw, { show: crown, dark, red, blue: .75 - .5 * red, fan: .9 * (draw() - .5) || .1, sharp: true }));
+      if (crown > .02 && i < 1 + 3.5 * crown) items.push(web(chart, [1.88 + .02 * draw(), 66 + 24 * i + 8 * draw()], lerp(20, 32, draw()), draw, { show: crown, dark, brown, red, blue: .75 - .5 * red, fan: .9 * (draw() - .5) || .1, sharp: true }));
     }
   }
   return items;
