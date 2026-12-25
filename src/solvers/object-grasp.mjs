@@ -95,7 +95,7 @@ function cap({ skin, scale, size, spec }) {
   poseSkin(skin, values);
   const across = patchPoint(skin, patch(skin, 'middle.pad')).addScaledVector(model.palm.along, -part.radius / scale);
   const wrist = centre.clone().addScaledVector(across.applyQuaternion(turn), -scale);
-  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .24 * part.height, level: 60, palm: .006, opposed: 130, retreat: new Vector3(0, .09, -.037) };
+  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .2 * part.height, level: 60, palm: .006, opposed: 130, retreat: new Vector3(0, .09, -.037) };
 }
 
 // A drawer pull may leave room for only the fingertips behind the rail.

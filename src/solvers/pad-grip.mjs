@@ -83,14 +83,18 @@ function seat(ctx, held, frame, centre, radius, height, level, over) {
 // frame. `distance` returns the outside of everything that is in the way for
 // the present frame. `palm` is the room between the palm and the top, `opposed`
 // the angle round the axis from the fingers to the thumb.
-export function closePads(ctx, frame, { part, held, height, wish, distance, level = 0, passes = 4, palm, opposed = 180 }) {
+export function closePads(ctx, frame, { part, held, height, wish, distance, level = 0, palm, opposed = 180 }) {
   // The thumb must come round with its pad, not bend in from its side.
   const { find, angles } = ctx.skin.model, stiff = angles.map(a => a === find['thumb.roll'] || a === find['thumb.mcp'] ? .5 : 1);
   const { skin, scale } = ctx, { values, wrist, turn } = frame, centre = new Vector3().fromArray(part.center ?? [0, 0, 0]);
   const toHand = new Quaternion(), out = new Vector3(), over = palm === undefined ? undefined : part.height / 2 + palm;
+  // The fingers come down round a lid with some room and close on it at last.
+  // Skin that rubs down its wall catches on the edge.
+  const lid = palm !== undefined, passes = lid ? 5 : 4;
   poseSkin(skin, values);
   for (let pass = 0; pass < passes; pass++) {
-    seat(ctx, held, frame, centre, part.radius, height, level, over);
+    const radius = part.radius + (lid && pass < passes - 2 ? .002 : 0);
+    seat(ctx, held, frame, centre, radius, height, level, over);
     toHand.copy(turn).invert();
     const pads = padsOn(ctx, held, frame, centre), across = new Vector3();
     pads.forEach(({ at }, i) => { if (held[i]) across.add(out.copy(at).setY(0).normalize()); });
@@ -100,12 +104,13 @@ export function closePads(ctx, frame, { part, held, height, wish, distance, leve
       // The thumb goes opposite, or as far round as `opposed` says.
       if (held[i]) out.copy(at).setY(0).normalize().addScaledVector(facing, held.length > 3 ? -.1 : -.6).setY(0).normalize();
       else out.copy(across).applyAxisAngle(new Vector3(0, 1, 0), -skin.model.sign * opposed * DEG);
-      const point = centre.clone().addScaledVector(out, part.radius - .0008);
+      const point = centre.clone().addScaledVector(out, radius - .0008);
       point.y += height;
-      return { place: place(held[i]), slide: .35, face: 1, normal: out.clone().applyQuaternion(toHand),
+      return { place: place(held[i]), slide: lid ? .2 : .35, face: lid ? 2.5 : 1, normal: out.clone().applyQuaternion(toHand),
         point: point.sub(wrist).applyQuaternion(toHand).divideScalar(scale) };
     });
     frame.spots = spots;
-    relax(skin, values, wish, [], { steps: pass === passes - 1 ? 24 : 8, loose: 1.6, stiff, stride: .08, object: { distance: distance(), spots } });
+    const last = pass === passes - 1;
+    relax(skin, values, wish, [], { steps: last ? 24 : lid && !pass ? 20 : 8, loose: 1.6, stiff, stride: .08, object: { distance: distance(), spots } });
   }
 }
