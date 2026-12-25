@@ -16,7 +16,7 @@ Both fields are for adult figures. A figure without them is the plain base, with
 
 ## Standing
 
-With `feet`, even as `{}`, the foot carries weight. Heel, ball, outer edge and the pads of all five toes rest on the same plane within 1 mm, the skin spreads out where it presses, and the inner arch is free. The toes close up as they do under weight: the webs reach about half way along the lesser toes, and the little toe lies against its neighbour. The height of the hips stays the same.
+With `feet`, even as `{}`, the foot carries weight. Heel, ball, outer edge and the pads of all five toes rest on the same plane within 1 mm, the skin spreads out where it presses, and the inner arch is free. The toes close up as they do under weight: the webs reach about half way along the lesser toes, and the little toe lies against its neighbour. The ankle bones show, the outer one lower and further back than the inner one. The height of the hips stays the same.
 
 ## Traits
 
@@ -26,7 +26,7 @@ With `feet`, even as `{}`, the foot carries weight. Heel, ball, outer edge and t
 | --- | --- | --- |
 | `arch` | -1 to 1 | -1 is a flat foot: the inner edge lies on the floor and bulges inwards, the back of the foot is 9 mm lower, and the heel leans. 0 leaves about 13 mm free under the inner edge. 1 leaves 25 mm, lifts the back of the foot by 9 mm and the outer edge just off the floor, and bends the toes a little |
 | `toes` | `egyptian`, `greek`, `roman` | Big toe longest, then an even slope. Second toe 5 mm past the big one. First three level, the outer two slightly shorter. Without it toes keep the length of the base |
-| `bunion` | 0 to 1 | At 1 the big toe leans 25° further to the outside and rolls inwards, and the bone behind it stands out by 8 to 11 mm. The other toes give way |
+| `bunion` | 0 to 1 | At 1 the big toe leans 25° further to the outside and rolls inwards, and the bone behind it stands out by about 9 mm. The other toes give way |
 | `swelling` | 0 to 1 | At 1 the ankle is about 27 mm rounder, the hollows beside the tendon and round the ankle bones are full, and the back of the foot is puffed. It ends a third up the shin |
 
 Toes never pass through each other, whatever the traits. Shoes are cut on the shaped foot, so a bunion or a high instep gets a wider or higher shoe.

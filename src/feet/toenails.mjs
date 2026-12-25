@@ -23,15 +23,17 @@ export const readToenails = (given, seed) => readNails(given, seed, KIND);
 // For each toe, from big to little: the share of its width that the nail covers,
 // the way from the tip back to the cuticle and to the end of the bed in millimetres,
 // how much of the moon shows and how uneven the free edges are.
-const WIDE = [.72, .8, .77, .77, .6], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6, 1.9, 1.8, 1.7, 1.6], MOON = [.55, .15, 0, 0, 0], AHEAD = [.1, -.1, .1, 0, -.1];
+const WIDE = [.74, .8, .78, .78, .64], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6, 1.9, 1.8, 1.7, 1.6], MOON = [.55, .15, 0, 0, 0], AHEAD = [-.3, -.4, -.3, -.4, -.4];
 // Flatter and squarer than a fingernail, cut nearly straight across.
 const CUT = { arc: .2, corner: .16, short: 1.3, bow: .1, round: .16, arch: .5, lift: .15 };
+const LITTLE = { ...CUT, arc: .5, corner: .25, bow: .3, round: .36 };
 // Half a nail in the units of its bed, so that folds and edges are as fine as the nail.
 const HALF = 5;
 // The steepest that a nail goes down towards its edge.
 const STEEP = -.26;
 // Level from side to side: the skin comes up to a nail that lies on a crooked toe.
-const PLANE = (u, v) => [1, v, u * u, v * v];
+// The big one and its neighbour follow the slope of their toe.
+const PLANE = (u, v) => [1, v, u * u, v * v], SLOPE = (u, v) => [1, u, v, u * u, v * v];
 
 // Points spread over triangles, about one for every square of `apart`, as [x, y, z, way up].
 function spread(points, faces, apart) {
@@ -128,6 +130,9 @@ export function toenailSeats(mesh, points = fittedPositions(mesh)) {
     // The frame starts at the root of the toe's end, so that the nail lies ahead of it.
     const back = 24, at = origin.addScaledVector(y, -back * unit).multiplyScalar(1 / unit), toBind = mesh.bindMatrix.clone();
     const local = i => { p.fromArray(points, 3 * i).applyMatrix4(toBind).divideScalar(unit).sub(at); return new Vector3(p.dot(x), p.dot(y), p.dot(z)); };
+    // The skin of a toe that fills up against its neighbour goes to one side, and the nail with it.
+    const strip = bed.vertices.map(local).filter(v => v.y > back + bed.base * k && v.y < back + bed.edge * k), sides = [.25, .75].map(t => strip.filter(v => abs(v.y - back - (bed.base + t * (bed.edge - bed.base)) * k) < 2 / (1e3 * unit)).map(v => v.x)).filter(ring => ring.length > 3);
+    if (sides.length) at.addScaledVector(x, sides.reduce((sum, ring) => sum + min(...ring) + max(...ring), 0) / 2 / sides.length);
     const own = new Set(bed.vertices), places = new Map(bed.vertices.map(i => [i, local(i)])), faces = [];
     bed.sample ??= [];
     if (!bed.sample.length) for (let f = 0; f < index.count; f += 3) if (own.has(index.getX(f)) && own.has(index.getX(f + 1)) && own.has(index.getX(f + 2))) bed.sample.push([index.getX(f), index.getX(f + 1), index.getX(f + 2)]);
@@ -135,7 +140,7 @@ export function toenailSeats(mesh, points = fittedPositions(mesh)) {
     const frame = { centre: 0, half: HALF, base: back + bed.base * k, edge: back + bed.edge * k };
     const skin = spread(faces.flat(), faces.map((_, i) => [3 * i, 3 * i + 1, 3 * i + 2]), .8);
     const joint = skeleton.bones.findIndex(bone => bone.name === 'ball_' + (bed.side > 0 ? 'l' : 'r'));
-    const seat = { bed: { digit: TOES[bed.toe], cut: CUT, give: 3.2, even: max(8, (bed.toe > 3 ? .013 : .009) / unit), joint: { p: at, hinge: { index: joint } }, x, y, z, ...frame, tip: max(...[...places.values()].map(v => v.y)), ...layBed(skin, frame, PLANE) },
+    const seat = { bed: { digit: TOES[bed.toe], cut: bed.toe < 4 ? CUT : LITTLE, give: 3.2, even: max(8, (bed.toe > 3 ? .013 : .009) / unit), joint: { p: at, hinge: { index: joint } }, x, y, z, ...frame, tip: max(...[...places.values()].map(v => v.y)), ...layBed(skin, frame, bed.toe < 2 ? SLOPE : PLANE) },
       unit, toHand: toBind, back: toBind.clone().invert(), toe: bed.toe };
     // Points that finer levels put between those of the base belong to the toe of both their ends.
     seat.own = ({ attributes: { position }, userData: { sourceVertexCount: first = position.count, sourceEdges = [] } }) => {
@@ -167,9 +172,9 @@ export function* installToenails(figure, { toenails, age }) {
   const nails = seats.map((seat, k) => {
     const name = TOENAILS[k], millimetre = 1e3 * seat.unit, own = mixSeed(seed, 40 + k), look = each[name], { bed, toe } = seat;
     if (toenails.gloss === undefined && !look.painted) look.gloss = .32 - .2 * old;
-    seat.bed = { ...bed, thick: (toe ? .4 : .6) + .5 * old, cut: { ...CUT, lift: CUT.lift + .35 * old } };
+    seat.bed = { ...bed, thick: (toe ? .4 : .6) + .5 * old, cut: { ...bed.cut, lift: CUT.lift + .35 * old } };
     const form = nailForm(seat.bed, { ...look, length: look.length / millimetre, grown: look.grown / millimetre }, own);
     return { ...seat, name, digit: toe, look, millimetre, form, flat: flatten(form, millimetre), seed: own, phase: 4 * k, moon: MOON[toe], ahead: AHEAD[toe], ridges: 1 + 1.6 * old };
   });
-  return yield* layPlates(figure, body, nails, { name: 'toenails', described: describeNails(toenails, seed), yellow: old });
+  return yield* layPlates(figure, body, nails, { name: 'toenails', described: describeNails(toenails, seed), yellow: old, quiet: .45 });
 }
