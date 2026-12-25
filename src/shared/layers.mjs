@@ -593,7 +593,7 @@ function fullness(cloth, cols) {
 function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {}) {
   const undone = closed && !closed.fastened;
   const { skeleton, bones } = figure;
-  const garments = figure.lod[level].filter(isGarment);
+  const garments = figure.lod[level].filter(m => isGarment(m) && !m.userData.behind);
   // The shirt in the opening of a coat stays tucked in on the body, and only
   // gives way with the coat over a lap.
   const shirts = new Set(panels.flatMap(({ kind, data }) => kind === 'lapels' ? data.layers : []));
