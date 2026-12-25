@@ -188,6 +188,27 @@ Cards darken towards the roots. A seeded generator gives the same recipe the sam
 
 For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates.
 
+### Baby hairs
+
+`babyHairs()` adds fine single hairs in front of the hairline, on the forehead and the temples, to any style that draws cards.
+
+```js
+import { babyHairs } from 'parametric-human/hair/hairline';
+
+assembleHuman(base, { level: 'live', hair: { id: 'ponytail', color: '#6d4630' } }, { plugins: [babyHairs({ density: 1.2 })] });
+```
+
+| Option | Values | Default |
+|---|---|---|
+| `density` | 0 to 2 | 1 |
+| `length` | 0.4 to 2. At 1 they are 4 to 15 mm long | 1 |
+| `curl` | 0 to 1, from nearly straight to a full bend | 0 |
+| `comb` | `'down'`, `'side'` or `'back'` | `'back'` for tied hair, else `'side'` |
+| `color` | `#rrggbb` | The colour of the hair, a little lighter |
+| `seed` | Any number. Another one gives other hairs | 1 |
+
+They root in the skin and move with the brow. They turn grey with [`age`](ageing.md) and thin out with it, and [hair loss](#hair-loss) takes them too. A shaved head, a wig and hair that is fully covered have none, and only the finest level of detail draws them.
+
 ## Hair loss
 
 `hairLoss` takes away hair as an illness, a treatment or a tight style does, whatever style the figure wears and at every level. Thinning with the years belongs to [age](ageing.md).

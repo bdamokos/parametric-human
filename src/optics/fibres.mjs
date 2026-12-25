@@ -250,7 +250,7 @@ export function rootOnSkin(card, body, anchor) {
     const face = new Triangle(...ids.map(i => new Vector3().fromBufferAttribute(position, i)));
     if (face.getArea() > 1e-12) faces.push({ ids, face });
   }
-  return p => {
+  return (p, lift = -.00004) => {
     let best, distance = Infinity;
     for (const candidate of faces) {
       if (candidate.face.a.distanceToSquared(p) > .015 ** 2) continue;
@@ -262,7 +262,7 @@ export function rootOnSkin(card, body, anchor) {
     }
     if (!best) return;
     best.face.getBarycoord(point, share);
-    return anchor(best.ids.map((id, i) => [id, share.getComponent(i)]), best.face.getNormal(new Vector3()).multiplyScalar(-.00004));
+    return anchor(best.ids.map((id, i) => [id, share.getComponent(i)]), best.face.getNormal(new Vector3()).multiplyScalar(lift));
   };
 }
 
@@ -307,11 +307,16 @@ function browChart(mesh, sign, anchor, root) {
       return hits.at(-1).y - hits[0].y;
     }),
     sample(u, height, lift) {
-      const hits = column(u), y = lerp(hits[0].y, hits.at(-1).y, height);
+      const hits = column(u), goal = lerp(hits[0].y, hits.at(-1).y, height), y = clamp(goal, hits[0].y, hits.at(-1).y), beyond = goal - y;
       const j = hits.findIndex(hit => hit.y >= y), a = hits[j - 1] ?? hits[0], b = hits[j];
       const t = b.y === a.y ? 0 : (y - a.y) / (b.y - a.y);
       const weights = [[a.i, (1 - a.t) * (1 - t)], [a.b, a.t * (1 - t)], [b.i, (1 - b.t) * t], [b.b, b.t * t]];
       const result = new Vector3();
+      if (abs(beyond) > 1e-9) {
+        for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(position, i), weight);
+        result.y += beyond;
+        return root(result, lift || undefined) ?? anchor(weights);
+      }
       for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(lift ? normal : position, i), weight);
       return lift ? anchor(weights, result.setLength(lift)) : root(result) ?? anchor(weights);
     },
@@ -320,8 +325,9 @@ function browChart(mesh, sign, anchor, root) {
 
 // The hairs of one brow. At its head they stand up, further out the lower ones
 // sweep up and the upper ones down until they meet, and the tail thins out hair
-// by hair.
-export function* brows(mesh, family, sign, anchor, root, random, usual, density) {
+// by hair. `sweep` brushes them up, or flat along the arch below 0. `strays` is
+// a source for the few that grow outside it: then only those are returned.
+export function* brows(mesh, family, sign, anchor, root, random, usual, density, { sweep = 0, strays } = {}) {
   // Where fewer hairs are drawn they are thicker, so that the brow keeps its
   // weight. `density` makes it fuller or thinner than usual.
   const count = Math.round(usual * density);
@@ -338,7 +344,8 @@ export function* brows(mesh, family, sign, anchor, root, random, usual, density)
     // Dense along the middle, single hairs at both edges.
     const w = .5 + .62 * (random() + random() - 1), v = lerp(along(low, u), along(high, u), w), edge = abs(2 * w - 1);
     const middle = smoothstep(u, .06, .42), tail = smoothstep(u, .6, .96);
-    const turn = lerp(1.2, .30, smoothstep(u, 0, .34)) - (w - .32) * lerp(.5, 1.05, middle) + (random() < .08 ? 1 : .36) * (random() - .5);
+    const lie = lerp(1.2, .30, smoothstep(u, 0, .34)) - (w - .32) * lerp(.5, 1.05, middle) + (random() < .08 ? 1 : .36) * (random() - .5);
+    const turn = sweep ? lerp(lie, sweep > 0 ? lerp(1.35, .85, u) : .1 - .5 * tail, .8 * abs(sweep)) : lie;
     const length = lerp(.0052, .0088, middle) * (1 - .52 * tail) * (.66 + .5 * random()), bend = .16 + .22 * random();
     const reach = (share, angle, lift) => {
       const x = clamp(u + share * length * cos(angle) / width, .01, .985);
@@ -349,10 +356,18 @@ export function* brows(mesh, family, sign, anchor, root, random, usual, density)
       ...tapered(thick * (.000024 + .000026 * random()) * (1 - .35 * edge) * (1 - .38 * tail) * (.72 + .28 * middle), .5 + random()), knots: [a, b, c],
     };
   };
+  // Short, thin and mostly under the arch, further apart the further out.
+  const stray = () => {
+    const u = lerp(.03, .93, strays()), under = strays() < .72, off = strays() ** 1.6;
+    const v = under ? along(low, u) + .04 - .6 * off : along(high, u) - .04 + .3 * off;
+    const turn = (under ? lerp(.95, .35, u) : lerp(.8, -.25, u)) + .9 * (strays() - .5), length = lerp(.0026, .0056, strays()) * (1 - .4 * off);
+    const at = (share, lift) => sample(clamp(u + share * length * cos(turn) / width, .01, .985), v + share * length * sin(turn) / along(tall, u), lift);
+    return { ...tapered(thick * lerp(.000015, .000026, strays()) * (1 - .35 * off), .75 + .9 * strays()), knots: [at(0, 0), at(.5, .0004), at(1, .0003)] };
+  };
   const hairs = [];
   for (let i = 0; i < count; i++) {
     if (i % 64 === 0) yield;
-    hairs.push(hair(i));
+    hairs.push(strays ? stray() : hair(i));
   }
   return hairs;
 }

@@ -22,7 +22,9 @@ Both eyes share `pupilSize` but aim independently. Dilation compresses the pigme
 
 ## Brows
 
-`brows: { color, density }` sets the colour of the brows and how full they are, from 0.4 to 1.6. The default density is 1. Without a `color`, the hairs are dark brown with a third of the hair colour. With [`age`](ageing.md) they turn grey a few years after the head.
+`brows: { color, density, sweep, strays }` sets the colour of the brows and how full they are, from 0.4 to 1.6. The default density is 1. Without a `color`, the hairs are dark brown with a third of the hair colour. With [`age`](ageing.md) they turn grey a few years after the head.
+
+The hairs stand up beside the nose. Further out the lower ones lean up and the upper ones down until they meet, and at the tail they lie flat. `sweep` from 0 to 1 brushes them up, and from 0 to -1 lays them along the arch. `strays` from 0 to 1 lets short single hairs grow around a brow that nobody plucks, most of them below the arch. Both default to 0. They show from the `layered` level of the eyes up.
 
 ```js
 assembleHuman(base, { hair: { id: 'short', color: '#cfccc6' }, brows: { color: '#8f857d', density: 1.2 } });

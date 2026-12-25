@@ -91,7 +91,7 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
 
 // Morphed points of a card, weighted at build time. A move marks the strand
 // that a point belongs to.
-function surface(mesh) {
+export function surface(mesh) {
   const slots = new Map(), points = [], offsets = [], start = [0], slot = [], share = [];
   function anchor(weights, offset = new Vector3()) {
     const point = new Vector3();
@@ -168,12 +168,14 @@ function surface(mesh) {
   return { anchor, refresh };
 }
 
-function* fitBrows(card, body, family, { tint, density, grey }, dense, { add }, { bald, white } = {}, lost = 0) {
+function* fitBrows(card, body, family, { tint, density, grey, sweep: brushed, strays }, dense, { add }, { bald, white } = {}, lost = 0) {
   const skin = surface(body), brow = surface(card), random = randomSource(3301), fallen = randomSource(4519);
   const root = rootOnSkin(card, body, skin.anchor);
   card.renderOrder = -4;
   let hairs = [], fresh = false;
-  for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density));
+  for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, density, { sweep: brushed }));
+  const loose = strays && randomSource(9127);
+  if (loose) for (const sign of [1, -1]) hairs.push(...yield* brows(card, family, sign, brow.anchor, root, random, dense ? 460 : 280, .2 * strays, { strays: loose }));
   yield;
   if (bald || white || lost) for (const hair of hairs) for (const knot of hair.knots) knot.strand = hair;
   if (lost) hairs = hairs.filter(() => fallen() >= lost);
