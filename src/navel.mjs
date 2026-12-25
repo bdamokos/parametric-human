@@ -99,7 +99,7 @@ function rings(shape, angle, ring, seed) {
   const size = r => max(4.8, min(7.2, .7 * r)), wide = size(A), uneven = 1 + .15 * cos(f + 1.3 * seed) + .1 * cos(2 * f + 2 * seed) + .07 * cos(3 * f + seed), dome = 1 + .9 * p * size(b), cleft = exp((cos(f - 2.1 * seed) - 1) / .3), crease = .4 * p * wide * cleft, droop = -.16 * size(b);
   const joined = smoothstep(cos(f - 2.1 * seed - 2.2), -.3, 1), groove = 1 - .6 * joined;
   // The last number is how much of the light its crease and the groove round it lose.
-  const out = [[0, droop, dome, 0], [.42 * wide * uneven, droop, .9 * dome + .8 * knot - crease, .6 * cleft], [.8 * wide * uneven, .7 * droop, (.5 + .1 * joined) * dome + .6 * knot - .7 * crease, .5 * cleft], [1.04 * wide * uneven, .3 * droop, 1 * joined - .6 * groove, .4 * groove], [1.24 * wide * uneven + .6, 0, .5 * joined - 1.6 * groove, .5 * groove], [1.35 * wide + 2.4, 0, -.6 * groove, .15 * groove]];
+  const out = [[0, droop, dome, 0], [.42 * wide * uneven, droop, .9 * dome + .8 * knot - crease, .6 * cleft], [.8 * wide * uneven, .7 * droop, (.5 + .1 * joined) * dome + .6 * knot - .7 * crease, .5 * cleft], [1.04 * wide * uneven, .3 * droop, joined - .1 * groove, .3 * groove], [1.24 * wide * uneven + .6, 0, .5 * joined - .8 * groove, .4 * groove], [1.35 * wide + 2.4, 0, -.45 * groove, .15 * groove]];
   // The upright cleft of a T is a groove that runs out below.
   if (shape.bar) for (const ring of cup.slice(1, 5)) ring[2] = lerp(ring[2], -.8, .7 * shape.bar * low);
   // Its corners run out into the furrow.
