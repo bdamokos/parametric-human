@@ -215,9 +215,9 @@ function hold(h, radius) {
   rod.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), along));
   if (film) h.root.add(rod);
 }
-capture('grasp', 'male', { skinHex: warm, wardrobe: [look('rib_turtleneck', '#7d2f3d'), 'chinos', sneakers] }, { az: 60, el: 8,
+capture('grasp', 'male', { skinHex: warm, wardrobe: [look('rib_turtleneck', '#7d2f3d'), 'chinos', sneakers] }, { az: 40, el: 45,
   pose: { joints: { ...relaxed, shoulder_l: { raise: 25, abduct: 23 }, elbow_l: { flex: 60 } } },
-  target: joint('middle_01_l', [-.018, 0, 0]), height: .254, width: 1040, pixels: 1280,
+  target: joint('middle_01_l', [-.018, 0, 0]), height: .27, width: 1040, pixels: 1280,
   action: h => hold(h, .026) });
 
 // Surface detail on exposed limbs in the athletic outfit.
