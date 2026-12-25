@@ -10,10 +10,10 @@ const human = assembleHuman(base, { navel: { aspect: .8, hood: .6, size: -.2 } }
 
 | `recipe.navel` | Range | Default | Effect |
 | --- | --- | --- | --- |
-| `size` | -1 to 1 | 0 | Width of the opening, from 10 to 20 mm |
+| `size` | -1 to 1 | 0 | Width of a round opening, from 10 to 20 mm |
 | `aspect` | -1 to 1 | 0.25 for women, -0.1 for men | From a slit that lies across, over round (0), to an upright slit |
 | `depth` | -1 to 1 | 0 | From 6 to 19 mm on a slim body |
-| `button` | 0 to 1 | 0 | How far the floor stands out. It is level with the skin at about 0.5 |
+| `button` | 0 to 1 | 0 | How far the floor stands out. It is level with the skin at about 0.65 |
 | `hood` | -1 to 1 | 0.4 | The fold that hangs over the opening from above, or from below when negative |
 | `bar` | 0 to 1 | 0 | Two arms under the upper fold, which make a T with an upright opening |
 | `height` | -1 to 1 | 0 | Up to 12 mm lower or higher |
