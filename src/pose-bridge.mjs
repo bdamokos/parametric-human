@@ -5,7 +5,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
-import { createHelperDriver } from './helpers.mjs';
+import { createHelperDriver } from './shared/helpers.mjs';
 import { turnFolds } from './shared/hinge-fold.mjs';
 import { anglesOf, handModel } from './shared/hand-model.mjs';
 import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
