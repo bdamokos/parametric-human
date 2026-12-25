@@ -62,6 +62,7 @@
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
 - Skin no longer shadows itself in rings under shadow-casting lights
+- Hands no longer have black points round the wrist on NVIDIA graphics cards
 - [Skin](docs/skin.md) folds with the expression, blushes and pales, and has pores, oil, down, freckles and moles through `recipe.skin`
 - Veins that differ from person to person, on hands, arms and feet
 - Birthmarks, scars, bruises, plasters and skin conditions, on every skin tone. Sampled people carry them as often as surveys find them
