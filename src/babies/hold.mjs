@@ -353,11 +353,11 @@ function upright(adult, baby, options) {
   const neck = at(baby.bones.neck_01), hip = at(baby.bones.pelvis), palm = .075 * chest.scale;
   // The other hand lies spread on the back, between the shoulders.
   const ways = [], back = V(0, 0, -1).applyQuaternion(quaternion);
-  for (const up of [.52, .64, .76]) for (const rise of [.1, .35, .6, .85]) for (const aside of [-.25, 0, .25]) for (const bend of [0, 15, 30]) {
+  for (const up of [.52, .64, .76]) for (const rise of [.1, .35, .6, .85]) for (const aside of [-.25, 0, .25, .5]) for (const short of [0, .03]) for (const bend of [0, 15, 30]) {
     const out = world(-k * aside, 0, 0).multiplyScalar(Math.abs(aside)).add(back).normalize(), along = world(k, rise, 0);
     along.addScaledVector(out, -along.dot(out)).normalize();
     const { fingers, back: top } = bent(along, out, bend);
-    ways.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .024).addScaledVector(fingers, -palm)), palmNormal: way(top.negate()), fingerDir: way(fingers), strain: .3 * Math.abs(up - .64) });
+    ways.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up).addScaledVector(along, -short), out, .024).addScaledVector(fingers, -palm)), palmNormal: way(top.negate()), fingerDir: way(fingers), strain: .3 * Math.abs(up - .64) });
   }
   const targets = { [side]: seatWays(gapOf, { frame, chest, hip, neck, side, shoulder: joint }), [other]: ways };
   return finishPlan(adult, baby, { ...kit, points }, placed, gapOf, targets, options);
