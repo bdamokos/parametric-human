@@ -140,7 +140,9 @@ export function planFluid(options) {
     const open = jet ? .25 * tan(cone * PI / 180) * sqrt(next()) : tan(cone * sqrt(next()) * PI / 180), turn = 2 * PI * next();
     // The whole jet sways a little. Neighbours on it go nearly the same way.
     const [a, b] = jet ? [0, 1].map(k => tan((cone + 60 * jitter) * PI / 180) * sway(t, k)) : [0, 0], way = unit(add(add(axis, aside, open * cos(turn) + a), up, open * sin(turn) + b));
-    fly({ born: t, p: [...at(from, t - start)], v: way.map(x => x * v * (1 + jitter * bellish())), d, volume, jet, level: 0 });
+    // So does its speed, or drops of one jet would overtake each other at once.
+    const uneven = jet ? 1.5 * sway(t, 2) + .1 * bellish() : bellish();
+    fly({ born: t, p: [...at(from, t - start)], v: way.map(x => x * v * (1 + jitter * uneven)), d, volume, jet, level: 0 });
   }
   function release() {
     let whole = 0;
