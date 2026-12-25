@@ -141,7 +141,7 @@ export function* ageing(fresh, years, seed = 0) {
     // Colours go first, black stays longest, most of all where it is solid. Sun and
     // friction differ from place to place, so centimetres of it end up a little paler.
     const light = clamp(2.4 * max(data[o], data[o + 1], data[o + 2]) / a - .04), solid = smooth(.55, .95, near[i]);
-    const kept = 1 - (.42 * (1 - light) * (1 - .9 * solid) * old + .42 * light * faded) * (.9 + .1 * some[i]) - .15 * old * clamp(.5 + slow[i]);
+    const kept = 1 - (.42 * (1 - light) * (1 - .9 * solid) * old + .42 * light * faded) * (.9 + .1 * some[i]) - .2 * old * clamp(.5 + slow[i]);
     // Heavy lines hold more ink that can wander.
     const share = clamp(.15 + .6 * near[i] + .3 * some[i]);
     for (let c = 0; c < 4; c++) {
@@ -161,13 +161,13 @@ export function* ageing(fresh, years, seed = 0) {
 
 // Grains between a third of a millimetre and one, on a tile of 256 cells. Each
 // cell holds its rank among all, so the grains above c cover the share 1 - c.
-const GRAIN = .1, SIDE = 256, SOFT = .6; // SOFT: how gradually a grain ends, as a share of all ranks
+const GRAIN = .1, SIDE = 256, SOFT = .9; // SOFT: how gradually a grain ends, as a share of all ranks
 let grains;
 function grainRank() {
   if (grains) return grains;
   const n = SIDE * SIDE, value = Float32Array.from({ length: n }, (_, i) => {
     const x = (i % SIDE + .5) / SIDE, y = (floor(i / SIDE) + .5) / SIDE;
-    return noise(27 * x, 27 * y, 5, 27) + .7 * noise(52 * x, 52 * y, 6, 52);
+    return noise(17 * x, 17 * y, 5, 17) + .7 * noise(29 * (x + y), 29 * (y - x) + 29, 7, 29) + .6 * noise(47 * x, 47 * y, 6, 47);
   });
   grains = new Float32Array(n);
   Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => value[a] - value[b]).forEach((i, rank) => { grains[i] = (rank + .5) / n; });
@@ -194,11 +194,13 @@ export function* clearing(grid, removal, seed = 0) {
     if (!a) continue;
     const r = data[o] / a, g = data[o + 1] / a, b = data[o + 2] / a, hue = .1 * smooth(.05, .3, r - g) + .26 * smooth(.02, .12, max(g, b) - r) + .2 * smooth(.2, .5, g);
     // A line is dense in itself, and packed ink all around too.
-    const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .3 * smooth(.24, .42, solid) + .24 * packed + hue + .16 * patch[i], left = clamp(1 - removal / lasts);
+    const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .42 * smooth(.24, .42, solid) + .24 * packed + hue + .3 * patch[i], left = clamp(1 - removal / lasts);
     if (!left) continue;
-    const x = floor((i % w) * cell / GRAIN) + seed % 251 & SIDE - 1, y = floor(floor(i / w) * cell / GRAIN) + seed % 239 & SIDE - 1;
-    const share = .45 * (1 - packed), at = (1 - share) * rank[y * SIDE + x] + share * smooth(-.6, .6, dash[i]);
-    const kept = thin * last * clamp((left * (1 + SOFT) - at) / SOFT);
+    // Turned, so that no rows of grains show.
+    const p = (i % w) * cell / GRAIN, q = floor(i / w) * cell / GRAIN, x = floor(.857 * p - .515 * q) + seed % 251 & SIDE - 1, y = floor(.515 * p + .857 * q) + seed % 239 & SIDE - 1;
+    const share = .65 * (1 - packed), at = (1 - share) * rank[y * SIDE + x] + share * smooth(-.6, .6, dash[i]);
+    // Much of what goes is spread evenly: the ink between the grains gets pale before it is gone.
+    const kept = thin * last * (.6 * left * (1 - share) + (.4 + .6 * share) * clamp((left * (1 + SOFT) - at) / SOFT));
     for (let c = 0; c < 4; c++) out[o + c] = data[o + c] * kept;
   }
   return { ...grid, data: out };
@@ -221,19 +223,20 @@ export function soreness(pen, seed) {
 
 /** Thin flakes of dry skin, 0 to 1, over solid ink: some of the cells of a cracked skin, lifted at one side. */
 export function flakes(grid, seed) {
-  const { w, h, cell } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [8, 4], seed + 31), bend = cloudy(grid, [1.6, .9], seed + 32), SIZE = 1.9;
+  const { w, h, cell } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [8, 4], seed + 31), bend = cloudy(grid, [1.6, .9], seed + 32), SIZE = 1.15;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = j * w + i, much = smooth(.6, .9, near[o]) * smooth(-.05, .3, patch[o]);
     if (!much) continue;
-    const x = (i * cell + .8 * bend[o]) / SIZE, y = (j * cell - .8 * bend[o]) / SIZE, a = floor(x), b = floor(y);
+    const x = (i * cell + .5 * bend[o]) / SIZE, y = (j * cell - .5 * bend[o]) / SIZE, a = floor(x), b = floor(y);
     let first = 9, second = 9, id = 0, across = 0;
     for (let q = b - 1; q <= b + 1; q++) for (let p = a - 1; p <= a + 1; p++) {
       const u = x - p - hash(p, q, seed + 1), v = y - q - hash(p, q, seed + 2), d = hypot(u, v);
       if (d < first) [second, first, id, across] = [first, d, hash(p, q, seed + 3), u * cos(6.3 * hash(p, q, seed + 4)) + v * sin(6.3 * hash(p, q, seed + 4))];
       else if (d < second) second = d;
     }
-    // Only a few cells have come loose, and their free side is the paler one.
-    if (id > .62) out[o] = much * smooth(.04, .14, second - first) * clamp(.3 + 1.1 * across) * (.5 + 1.3 * (id - .62));
+    // Only some cells have come loose. They are thin, so they show by the rim of their free side.
+    const gap = second - first;
+    if (id > .55) out[o] = much * smooth(.02, .09, gap) * (.12 + .3 * clamp(2.2 * across) * (.35 + smooth(.4, .1, gap)));
   }
   return out;
 }

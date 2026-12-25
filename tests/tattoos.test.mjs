@@ -200,19 +200,26 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
   });
   await t.test('ink goes on past every seam of the map', () => {
     // Else smaller copies of the picture take in bare skin there, and the band shows a pale, blurred cut.
-    const black = { size: [20, 30], wrap: true, shapes: [{ fill: [[-10, -12], [10, -12], [10, 12], [-10, 12]], sharp: true }] }, width = 512;
-    const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ at: 'upper_arm', art: black, size: 30, wrap: true }, 0)], 1), { melanin: 1 }));
+    const black = { size: [20, 70], wrap: true, shapes: [{ fill: [[-10, -32], [10, -32], [10, 32], [-10, 32]], sharp: true }] }, width = 512;
+    const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ at: 'upper_arm', art: black, size: 70, wrap: true }, 0)], 1), { melanin: 1 }));
+    // A band closes behind the limb, where it is farther round than one drawing is wide.
+    const inked = new Set(), all = placeInk(surface, skinTattoo({ at: 'upper_arm', art: black, size: 70, wrap: true }, 0), [20, 70]).at;
+    for (let f = 0; f < ink.faces.length; f += 3) inked.add([0, 1, 2].map(k => ink.faces[f + k]).join());
+    for (let f = 0; f < index.count; f += 3) {
+      const t = [0, 1, 2].map(k => index.getX(f + k));
+      assert.ok(inked.has(t.join()) || !t.every(i => Math.abs(all[2 * i + 1]) < 30), 'no ink on triangle ' + t);
+    }
     let seams = 0;
     for (const window of ink.windows) {
       const cover = new Float32Array(width * width), { uv } = surface, at = i => [(uv.getX(i) - window.u) / window.size * width, (uv.getY(i) - window.v) / window.high * width];
       ink.scan(window, width, (i, out) => { cover[i] = out[3]; });
-      const place = placeInk(surface, skinTattoo({ at: 'upper_arm', art: black, size: 30, wrap: true }, 0), [20, 30]).at, sides = new Map();
+      const place = placeInk(surface, skinTattoo({ at: 'upper_arm', art: black, size: 70, wrap: true }, 0), [20, 70]).at, sides = new Map();
       for (let f = 0; f < ink.faces.length; f += 3) for (let k = 0; k < 3; k++) {
         const [a, b, c] = [0, 1, 2].map(n => ink.faces[f + (k + n) % 3]);
         sides.set(a + ' ' + b, [a, b, c]);
       }
       for (const [a, b, c] of sides.values()) {
-        if (sides.has(b + ' ' + a) || ![a, b].every(i => Math.abs(place[2 * i + 1]) < 9)) continue;
+        if (sides.has(b + ' ' + a) || ![a, b].every(i => Math.abs(place[2 * i + 1]) < 28)) continue;
         const [p, q, r] = [a, b, c].map(at), mid = [0, 1].map(k => (p[k] + q[k]) / 2), long = [q[1] - p[1], p[0] - q[0]], turn = Math.sign(long[0] * (mid[0] - r[0]) + long[1] * (mid[1] - r[1]));
         // Two millimetres out, along the shortest way in millimetres.
         const mm = [window.size * window.mm[0] / width, window.high * window.mm[1] / width], n = [long[0] / mm[0] * mm[1], long[1] / mm[1] * mm[0]], l = Math.hypot(n[0] * mm[0], n[1] * mm[1]);

@@ -84,7 +84,7 @@ function veiled({ data, ...grid }, years, removal) {
 function loosen({ data }, dry, much) {
   for (let i = 0; i < dry.length; i++) if (dry[i]) for (let c = 0, o = 4 * i; c < 3; c++) data[o + c] = min(data[o + 3], data[o + c] + much * dry[i] * (DRY[c] * data[o + 3] - data[o + c]));
 }
-const DRY = [.34, .31, .29];
+const DRY = [.42, .45, .52];
 
 // Side by side until a band goes round most of a limb, so that its repeats don't age alike.
 function repeated(grid) {
@@ -130,7 +130,7 @@ export function* drawingTattoos(tattoos, seed) {
     yield;
     if (heals > 0) loosen(grid, flakes(aged, own), heals);
     // What the needle did to the skin reaches a little further than the ink, and so do the spots of a laser.
-    const edge = heals || tattoo.removal ? scaled(tattoo.removal ? around(pen, 1.6) : soreness(pen, own), 255, Uint8Array) : null;
+    const edge = heals || tattoo.removal ? scaled(tattoo.removal ? around(pen, 2.2) : soreness(pen, own), 255, Uint8Array) : null;
     out.push({ tattoo, seed: own, grid, heals, touched: edge && { ...pen, data: edge } });
     yield;
   }
@@ -167,7 +167,7 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       const x = w[0] * q[0] + w[1] * q[2] + w[2] * q[4], y = w[0] * q[1] + w[1] * q[3] + w[2] * q[5];
       if (!sample(touched, x, y, v, 1) || !v[0]) return;
       const much = v[0] / 255;
-      out[0] -= gone * min(1, 2 * much) * (.07 + .14 * melanin);
+      out[0] -= gone * min(1, 2 * much) * (.06 + .12 * melanin);
       out[1] += .2 * heals * much;
       out[5] += .4 * gone * much;
       if (!heals || !sample(grid, x, y, v)) return;

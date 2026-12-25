@@ -304,7 +304,7 @@ export function inkWindows({ uv, index, points }, list, most) {
       const ex = q[2] - q[0], ey = q[3] - q[1], gx = q[4] - q[0], gy = q[5] - q[1], area = ex * gy - ey * gx;
       if (abs(area) < 1e-6) continue;
       const u = t.map(i => uv.getX(i)), v = t.map(i => uv.getY(i)), box = [Infinity, Infinity, -Infinity, -Infinity], slack = 1.2 / abs(area) * max(hypot(ex, ey), hypot(gx, gy), hypot(gx - ex, gy - ey));
-      const x0 = max(-grid.w * grid.cell, min(q[0], q[2], q[4])), x1 = max(q[0], q[2], q[4]), y0 = max(-.5 * grid.h * grid.cell, min(q[1], q[3], q[5])), y1 = min(.5 * grid.h * grid.cell, max(q[1], q[3], q[5]));
+      const x0 = max(grid.wrap ? -Infinity : -grid.w * grid.cell, min(q[0], q[2], q[4])), x1 = max(q[0], q[2], q[4]), y0 = max(-.5 * grid.h * grid.cell, min(q[1], q[3], q[5])), y1 = min(.5 * grid.h * grid.cell, max(q[1], q[3], q[5]));
       for (let y = floor(y0) + .5; y < y1 + 1; y++) for (let x = floor(x0) + .5; x < x1 + 1; x++) {
         if (!inked(x, y)) continue;
         const b = ((x - q[0]) * gy - (y - q[1]) * gx) / area, c = (ex * (y - q[1]) - ey * (x - q[0])) / area, a = 1 - b - c;
