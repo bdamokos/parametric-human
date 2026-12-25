@@ -73,8 +73,9 @@ export function exit({ points, index }, faces, from, way) {
 
 /**
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
- * that cover it, and `paint(p, n, out, near)`, which adds to `out`: melanin, blood,
- * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`.
+ * that cover it, and `paint(p, n, out, near, corners, weights)`, which adds to `out`: melanin, blood,
+ * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`,
+ * `corners` and `weights` are the triangle under it.
  */
 export const skinLayers = (surface, items) => finish(layering(surface, items));
 export function* layering(surface, items) {
@@ -136,7 +137,7 @@ export function* layering(surface, items) {
     const near = at(p[0], p[1], p[2]);
     if (!near) return visit(texel, out, true);
     for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
-    for (const { paint, spots } of near) paint(p, n, out, spots);
+    for (const { paint, spots } of near) paint(p, n, out, spots, t, w);
     visit(texel, out, false);
   });
   return { windows, scan };

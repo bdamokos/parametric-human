@@ -165,7 +165,7 @@ const human = assembleHuman(base, {
 
 | Field | Meaning |
 | --- | --- |
-| `art` | `sprig`, `swallow`, `compass`, `wave`, `armband`, `rose`, or a drawing of your own |
+| `art` | `sprig`, `swallow`, `compass`, `armband`, `rose`, `moon`, or a drawing of your own |
 | `at`, `side`, `shift`, `turn` | As for [marks](#marks-and-conditions). `forearm` and `left` by default |
 | `size` | Longest side in millimetres, or the height of a band. The size of the drawing by default |
 | `wrap` | `true` closes the drawing round an arm or a leg with whole repeats |

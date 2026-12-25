@@ -1,13 +1,14 @@
 const { abs, ceil, floor, hypot, max, min } = Math;
 
 // Call `visit(texel, corners, weights)` for every texel under the triangles.
-export function raster(uv, index, { u, v, size }, width, visit) {
-  const seen = new Uint8Array(width * width), w = [0, 0, 0], t = [0, 0, 0], X = [0, 0, 0], Y = [0, 0, 0], scale = width / size;
+// A window is a square of the map, unless it says how `high` it is.
+export function raster(uv, index, { u, v, size, high = size }, width, visit) {
+  const seen = new Uint8Array(width * width), w = [0, 0, 0], t = [0, 0, 0], X = [0, 0, 0], Y = [0, 0, 0], scale = width / size, rise = width / high;
   for (let f = 0; f < index.length; f += 3) {
     for (let k = 0; k < 3; k++) {
       t[k] = index[f + k];
       X[k] = (uv.getX(t[k]) - u) * scale - .5;
-      Y[k] = (uv.getY(t[k]) - v) * scale - .5;
+      Y[k] = (uv.getY(t[k]) - v) * rise - .5;
     }
     // Reach two texels past the edge, so filtering finds no seam.
     const left = max(0, floor(min(X[0], X[1], X[2]) - 2)), right = min(width - 1, ceil(max(X[0], X[1], X[2]) + 2));

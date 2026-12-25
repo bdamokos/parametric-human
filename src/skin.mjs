@@ -21,7 +21,7 @@ import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
-import { drawTattoos, farTattoo, inkFilter, inkShader, inkTexture, paintTattoos, skinTattoo, stainInk } from './skin/ink.mjs';
+import { drawingTattoos, farTattoo, inkFilter, inkShader, inkTexture, inkWidth, paintingTattoos, skinTattoo, stainInk } from './skin/ink.mjs';
 
 const { asset, targets } = contract;
 
@@ -100,7 +100,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
   const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone })];
-  const drawings = drawTattoos(traits.tattoos, traits.seed);
+  const drawings = yield* drawingTattoos(traits.tattoos, traits.seed);
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);
@@ -207,8 +207,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
     const { material } = mesh, body = marked || drawings.length || spots.length || drawn > .02 ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
     yield;
-    const tattooed = drawings.length ? paintTattoos(body, drawings, tone) : null, ink = tattooed && (yield* layering(body, tattooed.ink));
-    if (ink) ink.soften = tattooed.soften;
+    const tattooed = drawings.length ? yield* paintingTattoos(body, drawings, tone) : null, ink = tattooed?.ink;
     if (tattooed) items.push(...tattooed.marks);
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
@@ -223,10 +222,10 @@ export function* installSkin(figure, { traits: given, identity, years }) {
         skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
       cleanup.push(() => picture.value?.dispose());
     }
-    const inked = { value: null }, inks = ink && { skinOver: { value: new Vector3(...inkFilter(tone)) }, skinInkParts: { value: ink.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
+    const inked = { value: null }, inks = ink && { skinOver: { value: new Vector3(...inkFilter(tone)) }, skinInkParts: { value: ink.windows.map(({ u, v, size, high }) => new Vector4(u, v, 1 / size, 1 / high)) },
       skinInk: { get value() {
         if (inked.value) return inked.value;
-        const size = fine ? 1024 : 512;
+        const size = inkWidth(ink, fine, layers);
         return inked.value = inkTexture(ink, size, layers && layerTexture(layers, size, fine ? 1 : 1.8));
       } } };
     if (ink) cleanup.push(() => inked.value?.dispose());

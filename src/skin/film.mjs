@@ -169,7 +169,6 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   }
   // Cover and light of the ink, as square roots because most of it is dark.
   const inked = ink && new Uint8Array(4 * width * width), over = ink && inkFilter(tone);
-  ink?.soften?.(1 / width);
   ink?.scan({ u: 0, v: 0, size: 1 }, width, (at, out) => {
     for (let c = 0; c < 4; c++) inked[4 * at + c] = round(255 * Math.sqrt(max(0, min(1, out[c]))));
   });
