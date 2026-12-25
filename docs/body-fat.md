@@ -32,7 +32,7 @@ These traits run from 0 to 1. They suit bodies that lost a lot of weight and old
 
 | Trait | At 1 |
 | --- | --- |
-| `bodyFat.loose_arms` | Skin hangs from the back of the upper arm, about 20 mm lower with the arm held out level |
+| `bodyFat.loose_arms` | Skin hangs from the back of the upper arm. It moves by up to 20 mm, down and backwards |
 | `bodyFat.belly_fold` | The lower belly hangs over a crease at the groin and runs out at the hips. Clothes span the crease |
 | `bodyFat.neck` | A slack line from the chin to the hollow of the neck, with two faint bands. [`face.chin_fat`](../CONTRACT.md) shapes the chin itself |
 

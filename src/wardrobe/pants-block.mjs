@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { drapeOver, lapEase } from '../body-fat/apron.mjs';
+import { drapeOver } from '../body-fat/apron.mjs';
 import { cutting, clothedPositions, skinBlender } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { armTest, has, waist } from './patterns.mjs';
@@ -100,7 +100,7 @@ export function trouserBlock(figure, body, spec, share, cut) {
   const oval = stack ? .015 : 0;
   const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
-  return { drape, ease: lapEase(figure.root), belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
+  return { drape, belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: backOfLegs(points, arm, belt, hip),
     front: front + ease, back: back - ease, legs: [left, right] };
