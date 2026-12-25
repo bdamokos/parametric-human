@@ -18,7 +18,7 @@ const clamp = (x, low, high) => min(high, max(low, x)), mix = (a, b, t) => a + t
 const colors = { navy: '#25345a', black: '#1b1c1f', white: '#e9e8e3', grey: '#83878c' };
 const cloth = .0013, webbing = { half: .015, thick: .0017 }, padding = { half: .0245, thick: .0075 };
 // The cloth keeps this far from the sleeve and from the clothes on the trunk.
-const off = { arm: .0034, trunk: .0036 };
+const off = { arm: .0044, trunk: .0036 };
 
 // ---- Cloth ------------------------------------------------------------------
 
@@ -309,7 +309,7 @@ function* envelope(figure, body, map, side, own) {
   let wide = 0;
   for (const p of fore) wide = max(wide, abs(p[2]));
   for (const p of high) if (p[1] < elbowDepth) wide = max(wide, abs(p[2]));
-  wide = min(.09, wide + .005);
+  wide = min(.13, wide + .005);
   const bottom = [low(-.05, .1), low(end - .1, end)];
   const box = [[start - .05, min(...bottom) - .06, -wide - .05], [end + .06, elbowDepth + .06, wide + .05]];
   const arm = yield* grid(...box, (x, y, z) => min(lower.reach(x, y, z), above.reach(x, y, z)));
@@ -334,7 +334,7 @@ function* envelope(figure, body, map, side, own) {
     const spots = pattern(cut, nn, mm), w = 2 * mm + 1;
     if (!x) {
       x = new Float64Array(spots.length * 3);
-      const bow = t => sqrt(1 - (1 - min(1, t)) ** 2);
+      const bow = t => sqrt(1 - (1 - clamp(t, 0, 1)) ** 2);
       spots.forEach(([along, y], k) => {
         const sign = k % w < mm ? 1 : k % w > mm ? -1 : 0;
         x[3 * k] = start + along;
@@ -524,7 +524,7 @@ function* build(figure, body, side, own) {
     const turn = row(0, 1).at(-1).p.sub(row(0, 1)[0].p).dot(across) < 0 ? -1 : 1, loop = (list, high, low) => [...list.map(({ p, n }) => p.clone().addScaledVector(n, high)), ...list.toReversed().map(({ p, n }) => p.clone().addScaledVector(n, low))];
     const rows = [.032, .0318, .027, .022, .017, .012, .007, .002].map((deep, i) => loop(row(deep, turn), i ? cloth / 2 + tall : 0, 0)), last = rows.at(-1), bulge = .0032;
     const bar1 = loop(wide.map(t => ({ p: ring.clone().addScaledVector(across, t * webbing.half * .97), n: frame.out })), bulge, -bulge);
-    for (let i = 1; i <= 6; i++) rows.push(last.map((q, j) => { const t = i / 6; return free(q.clone().lerp(bar1[j], t * t * (3 - 2 * t)), .0025); }));
+    for (let i = 1; i <= 6; i++) rows.push(last.map((q, j) => { const t = i / 6; return free(q.clone().lerp(bar1[j], t * t * (3 - 2 * t)), .0045); }));
     const g = surface(rows, { uv: (q, i, j) => [(j < 5 ? j : 9 - j) * 7.5, i * 5] });
     for (let i = 0; i < g.attributes.uv.array.length; i++) g.attributes.uv.array[i] /= 1000;
     shapes.strap.push(g);
