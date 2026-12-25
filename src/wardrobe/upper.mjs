@@ -104,7 +104,9 @@ export function upper(spec) {
           beneath: i => atNeck[i] === 2,
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
-          tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
+          // Skin that runs on under a neckline as far as a full upper chest
+          // would come through the cloth there.
+          tuck: i => Math.min(depth[i] * .5, level && long && arm(i) || atNeck[i] === 2 ? .028 : .015),
         }));
         if (long) slim(body, i => arm(i) ? depth[i] : 0);
       }
