@@ -3,8 +3,9 @@
 // point on the chord of the bend, and the outline of a knuckle turns into
 // corners. This puts them back on the curve that the skin on both sides
 // describes, and lets the flesh give way where fingers press on each other or
-// on the palm. It goes by the joints alone, whoever turned them, and looks when
-// the scene brings its matrices up to date before it is drawn.
+// on the palm, except at the levels for many frames a second. It goes by the
+// joints alone, whoever turned them, and looks when the scene brings its
+// matrices up to date before it is drawn.
 import { Matrix3, Matrix4, Vector3 } from 'three';
 import { plain as flat } from '../geometry.mjs';
 import { measureDrawn, measureHand } from '../shared/hand-contact.mjs';
@@ -29,6 +30,9 @@ const shortest = .0022;
 // far away can do with more: set `userData.stillness` of its skin. With Infinity
 // the hands rest until it is set back.
 const fine = .001;
+// Levels that are drawn ahead of time or one picture at a time. To press the
+// flesh of a hand that closes takes far longer than a frame of the others has.
+const pressed = new Set(['preview', 'still', 'film']);
 // Marks a drawn point that the flesh moves itself, not by the two beside it.
 const DRAWN = -2;
 
@@ -113,11 +117,13 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const next = Int32Array.from(edges, ({ id }) => 3 * (points.get(id) ?? -1));
     const near = [];
     for (let i = 0; i < position.count; i++) if (held(i, ownBones, .2)) near.push({ id: i, at: morphed(i) });
-    const soft = yield* fleshed(side), rounded = new Set(edges.map(edge => edge.id)), layered = new Set([...rounded, ...soft?.ids ?? []]);
+    // Solvers keep the skin of the hand at rest, so take it before it moves.
+    yield* measureHand(skeleton, side);
+    const soft = pressed.has(figure.level.name) ? yield* fleshed(side) : null, rounded = new Set(edges.map(edge => edge.id)), layered = new Set([...rounded, ...soft?.ids ?? []]);
     if (soft) soft.rounded = Uint8Array.from(soft.ids, id => +rounded.has(id));
     yield;
     const knuckles = knucklesOf(skeleton, mesh.bindMatrix, side, near), over = [...new Set(knuckles.flatMap(knuckle => knuckle.points.map(({ id }) => id)))];
-    const place = new Map(over.map((id, i) => [id, i])), tops = over.map(id => ({ id, weights: weights(id), at: morphed(id), alone: !layered.has(id) }));
+    const place = new Map(over.map((id, i) => [id, i])), tops = over.map(id => ({ id, weights: weights(id), at: morphed(id), alone: !layered.has(id), round: rounded.has(id) }));
     for (const knuckle of knuckles) {
       for (const key of ['bone', 'parent']) knuckle[key] = slot(knuckle[key]);
       for (const point of knuckle.points) point.top = place.get(point.id);
@@ -161,15 +167,15 @@ export function* roundHands(figure, mesh, awake = () => true) {
       faces.push(face);
     }
     yield;
-    const room = () => [new Float64Array(3 * points.length), new Uint32Array(points.length)], beside = fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k));
-    return { points, ids: Uint32Array.from(points, ({ id }) => id), weights: shares(points), fans, faces, beside, now: room(), then: room(), posed: new Float64Array(3 * points.length), plain: new Float64Array(3 * points.length), stamp: new Uint32Array(points.length), pass: 0, lit: new Set() };
+    const beside = fans.map((fan, k) => [...new Set(fan.flatMap(f => faces[f]))].filter(j => j !== k)), room = () => new Float64Array(3 * points.length);
+    return { count: points.length, ids: Uint32Array.from(points, ({ id }) => id), at: Float64Array.from(points.flatMap(({ at }) => at.toArray())), weights: shares(points), faces: Uint32Array.from(faces.flat()), beside: joined(beside),
+      all: joined(points.map(({ all }) => all.map(({ id }) => id))), own: Float64Array.from(points.flatMap(({ all }) => all.flatMap(({ n }) => n.toArray()))),
+      posed: room(), plain: room(), now: room(), then: room(), asked: new Uint8Array(points.length), lit: new Uint8Array(points.length), any: false };
   }
 
   // Every drawn point that gives with the flesh: the points of the contact
   // skin, then those between them.
   function* fleshed(side) {
-    // Solvers keep the skin of the hand at rest, so take it before it moves.
-    yield* measureHand(skeleton, side);
     yield* measureDrawn(skeleton, side);
     const flesh = handFlesh(skeleton, side);
     if (!flesh) return null;
@@ -210,10 +216,43 @@ export function* roundHands(figure, mesh, awake = () => true) {
     return { first, frame: Uint32Array.from(all, ([bone]) => 12 * bone), share: Float64Array.from(all, ([, w]) => w) };
   }
 
+  // Lists of numbers in one, where those of item `i` start at `start[i]`.
+  function joined(lists) {
+    const start = new Uint32Array(lists.length + 1);
+    lists.forEach((list, i) => { start[i + 1] = start[i] + list.length; });
+    return { start, list: Uint32Array.from(lists.flat()) };
+  }
+
   const m = new Matrix4(), back = new Matrix4(), local = new Matrix4(), M = new Float64Array(12);
   function blend(frames, { first, frame, share }, i) {
-    M.fill(0);
-    for (let s = first[i]; s < first[i + 1]; s++) for (let k = 0, f = frame[s], w = share[s]; k < 12; k++) M[k] += w * frames[f + k];
+    let a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, h = 0, p = 0, q = 0, r = 0, t = 0;
+    for (let s = first[i], end = first[i + 1]; s < end; s++) {
+      const k = frame[s], w = share[s];
+      a += w * frames[k];
+      b += w * frames[k + 1];
+      c += w * frames[k + 2];
+      d += w * frames[k + 3];
+      e += w * frames[k + 4];
+      f += w * frames[k + 5];
+      g += w * frames[k + 6];
+      h += w * frames[k + 7];
+      p += w * frames[k + 8];
+      q += w * frames[k + 9];
+      r += w * frames[k + 10];
+      t += w * frames[k + 11];
+    }
+    M[0] = a;
+    M[1] = b;
+    M[2] = c;
+    M[3] = d;
+    M[4] = e;
+    M[5] = f;
+    M[6] = g;
+    M[7] = h;
+    M[8] = p;
+    M[9] = q;
+    M[10] = r;
+    M[11] = t;
   }
 
   // Turns a way through the blend of joints in `M` back to the bind pose.
@@ -314,18 +353,20 @@ export function* roundHands(figure, mesh, awake = () => true) {
       bent = true;
       for (let k = 0; k < 12; k++) frames[o + k] = e[4 * (k % 4) + (k >> 2)];
     });
-    const giving = hand.soft && (yield* hand.soft.flesh.updating(.5 * still));
-    if (!bent && !giving && hand.drawn === drawn) return;
+    const pressing = !!hand.soft && pressed.has(figure.level.name), switched = pressing !== hand.pressing;
+    const giving = pressing && (yield* hand.soft.flesh.updating(.5 * still));
+    if (!bent && !giving && !switched && hand.drawn === drawn) return;
     // An open hand that nothing presses has round edges and nothing else, so
     // only those that bent need to be written.
-    const layered = !!hand.soft?.flesh.pressing() || hand.knuckles.some(knuckle => knuckleStrength(knuckle, frames, knuckle.bone, knuckle.parent) > 0);
-    const all = layered || hand.layered || hand.drawn !== drawn;
+    const layered = pressing && hand.soft.flesh.pressing() || hand.knuckles.some(knuckle => knuckleStrength(knuckle, frames, knuckle.bone, knuckle.parent) > 0);
+    const all = layered || hand.layered || switched || hand.drawn !== drawn;
     hand.layered = layered;
+    hand.pressing = pressing;
     hand.drawn = drawn;
     if (bent) curveEdges(hand);
     if (all || bent) write(hand, drawn, all);
     if (all) {
-      if (hand.soft) give(hand.soft, giving, drawn);
+      if (hand.soft && (pressing || switched)) give(hand.soft, pressing, giving, drawn);
       curve(hand, drawn);
     }
     upload(drawn, hand.ranges);
@@ -334,15 +375,15 @@ export function* roundHands(figure, mesh, awake = () => true) {
   }
 
   // Lays the skin of bent knuckles on the bone below.
-  function curve({ knuckles, tops, frames }, { array }) {
+  function curve({ knuckles, tops, frames, pressing }, { array }) {
     const { list } = tops;
     const set = (id, x, y, z) => {
       array[3 * id] = x;
       array[3 * id + 1] = y;
       array[3 * id + 2] = z;
     };
-    for (const { id, alone } of list) if (alone) {
-      set(id, first[3 * id], first[3 * id + 1], first[3 * id + 2]);
+    for (const { id, alone, round } of list) if (alone || !pressing) {
+      if (!round) set(id, first[3 * id], first[3 * id + 1], first[3 * id + 2]);
       drift[id] = 0;
     }
     for (const knuckle of knuckles) bendKnuckle(knuckle, frames, knuckle.bone, knuckle.parent, ({ id, top }, to, share) => {
@@ -360,72 +401,105 @@ export function* roundHands(figure, mesh, awake = () => true) {
   // the triangles round them have turned. Where the skin has gone far, the
   // normals of the bent joints say little and the triangles count alone.
   function light({ shade, frames, ranges }, { array }) {
-    const { normal: lights } = mesh.geometry.attributes, { points, ids, weights, fans, faces, posed, plain: still, stamp, lit } = shade, pass = ++shade.pass, before = [...lit];
+    const { normal: lights } = mesh.geometry.attributes;
     if (lights.count !== position.count) return;
-    const pose = k => {
-      if (stamp[k] === pass) return 3 * k;
-      stamp[k] = pass;
-      const { id, at } = points[k], o = 3 * id, x = at.x + array[o] - first[o], y = at.y + array[o + 1] - first[o + 1], z = at.z + array[o + 2] - first[o + 2];
+    const { count, ids, at, weights, faces, beside, all, own, posed, plain: still, now, then, asked, lit } = shade, { list, start } = beside;
+    // The points to light, those beside them and the corners of the triangles
+    // round all of these.
+    let any = false;
+    asked.fill(0);
+    for (let k = 0; k < count; k++) if (drift[ids[k]] > some) {
+      any = true;
+      asked[k] = 2;
+      for (let j = start[k]; j < start[k + 1]; j++) asked[list[j]] = 2;
+    }
+    if (!any && !shade.any) return;
+    shade.any = any;
+    const near = f => asked[faces[f]] === 2 || asked[faces[f + 1]] === 2 || asked[faces[f + 2]] === 2;
+    for (let f = 0; f < faces.length; f += 3) if (near(f)) for (let c = f; c < f + 3; c++) asked[faces[c]] ||= 1;
+    for (let k = 0, o = 0; k < count; k++, o += 3) if (asked[k]) {
+      const id = 3 * ids[k], rx = at[o], ry = at[o + 1], rz = at[o + 2], x = rx + array[id] - first[id], y = ry + array[id + 1] - first[id + 1], z = rz + array[id + 2] - first[id + 2];
       blend(frames, weights, k);
       for (let row = 0; row < 3; row++) {
-        posed[3 * k + row] = M[4 * row] * x + M[4 * row + 1] * y + M[4 * row + 2] * z + M[4 * row + 3];
-        still[3 * k + row] = M[4 * row] * at.x + M[4 * row + 1] * at.y + M[4 * row + 2] * at.z + M[4 * row + 3];
+        const a = M[4 * row], b = M[4 * row + 1], c = M[4 * row + 2], d = M[4 * row + 3];
+        posed[o + row] = a * x + b * y + c * z + d;
+        still[o + row] = a * rx + b * ry + c * rz + d;
+        now[o + row] = then[o + row] = 0;
       }
-      return 3 * k;
-    };
+    }
     // The way the skin faces at a point, by the triangles round it, and by those
     // of the points beside it: skin bends evenly where its triangles don't.
-    const plainly = (k, from, facings, seen) => {
-      if (seen[k] === pass) return 3 * k;
-      seen[k] = pass;
-      let x = 0, y = 0, z = 0;
-      for (const f of fans[k]) {
-        const a = pose(faces[f][0]), b = pose(faces[f][1]), c = pose(faces[f][2]);
-        const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
-        x += uy * vz - uz * vy;
-        y += uz * vx - ux * vz;
-        z += ux * vy - uy * vx;
-      }
-      const l = Math.sqrt(x * x + y * y + z * z) || 1;
-      facings[3 * k] = x / l;
-      facings[3 * k + 1] = y / l;
-      facings[3 * k + 2] = z / l;
-      return 3 * k;
+    const turn = (f, from, to) => {
+      const a = 3 * faces[f], b = 3 * faces[f + 1], c = 3 * faces[f + 2];
+      const ux = from[b] - from[a], uy = from[b + 1] - from[a + 1], uz = from[b + 2] - from[a + 2], vx = from[c] - from[a], vy = from[c + 1] - from[a + 1], vz = from[c + 2] - from[a + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      to[a] += x;
+      to[a + 1] += y;
+      to[a + 2] += z;
+      to[b] += x;
+      to[b + 1] += y;
+      to[b + 2] += z;
+      to[c] += x;
+      to[c + 1] += y;
+      to[c + 2] += z;
     };
-    const facing = (k, from, to) => {
-      const [facings, seen] = from === posed ? shade.now : shade.then, o = plainly(k, from, facings, seen), list = shade.beside[k];
-      let x = 2 * facings[o], y = 2 * facings[o + 1], z = 2 * facings[o + 2];
-      for (const j of list) {
-        const p = plainly(j, from, facings, seen);
-        x += facings[p];
-        y += facings[p + 1];
-        z += facings[p + 2];
+    for (let f = 0; f < faces.length; f += 3) if (near(f)) {
+      turn(f, posed, now);
+      turn(f, still, then);
+    }
+    const even = (to, o) => {
+      const l = Math.sqrt(to[o] * to[o] + to[o + 1] * to[o + 1] + to[o + 2] * to[o + 2]) || 1;
+      to[o] /= l;
+      to[o + 1] /= l;
+      to[o + 2] /= l;
+    };
+    for (let k = 0; k < count; k++) if (asked[k] === 2) {
+      even(now, 3 * k);
+      even(then, 3 * k);
+    }
+    const facing = (k, facings, to) => {
+      let x = 2 * facings[3 * k], y = 2 * facings[3 * k + 1], z = 2 * facings[3 * k + 2];
+      for (let j = start[k]; j < start[k + 1]; j++) {
+        const o = 3 * list[j];
+        x += facings[o];
+        y += facings[o + 1];
+        z += facings[o + 2];
       }
-      blend(frames, weights, k);
       if (!unbend(x, y, z)) return false;
       to.fromArray(way);
       return to.lengthSq() > 0 && !!to.normalize();
     };
-    lit.clear();
-    for (let k = 0; k < ids.length; k++) {
-      const id = ids[k];
-      if (drift[id] <= some) continue;
-      const { all } = points[k], share = most * smooth(some, more, drift[id]);
-      if (!facing(k, posed, d) || !facing(k, still, was)) continue;
-      const far = smooth(more, 4 * more, drift[id]);
-      lit.add(k);
-      for (const { id: i, n } of all) {
-        const x = n.x + share * (d.x - was.x + far * (was.x - n.x)), y = n.y + share * (d.y - was.y + far * (was.y - n.y)), z = n.z + share * (d.z - was.z + far * (was.z - n.z)), l = Math.sqrt(x * x + y * y + z * z) || 1;
-        lights.setXYZ(i, x / l, y / l, z / l);
+    const drawn = lights.array;
+    for (let k = 0; k < count; k++) {
+      const by = drift[ids[k]];
+      let on = by > some;
+      if (on) {
+        blend(frames, weights, k);
+        on = facing(k, now, d) && facing(k, then, was);
+      }
+      if (!on && !lit[k]) continue;
+      lit[k] = +on;
+      const share = on ? most * smooth(some, more, by) : 0, far = on ? smooth(more, 4 * more, by) : 0;
+      for (let j = all.start[k]; j < all.start[k + 1]; j++) {
+        const o = 3 * all.list[j], nx = own[3 * j], ny = own[3 * j + 1], nz = own[3 * j + 2];
+        let x = nx, y = ny, z = nz, l = 1;
+        if (on) {
+          x += share * (d.x - was.x + far * (was.x - nx));
+          y += share * (d.y - was.y + far * (was.y - ny));
+          z += share * (d.z - was.z + far * (was.z - nz));
+          l = Math.sqrt(x * x + y * y + z * z) || 1;
+        }
+        drawn[o] = x / l;
+        drawn[o + 1] = y / l;
+        drawn[o + 2] = z / l;
       }
     }
-    for (const k of before) if (!lit.has(k)) for (const { id, n } of points[k].all) lights.setXYZ(id, n.x, n.y, n.z);
-    if (lit.size || before.length) upload(lights, ranges);
+    upload(lights, ranges);
   }
 
   // Adds the way of the flesh to the round skin.
   const d = new Vector3(), was = new Vector3();
-  function give({ ids, one, two, from, bare, turn: { elements: e }, given, rounded }, latest, { array }) {
+  function give({ ids, one, two, from, bare, turn: { elements: e }, given, rounded }, pressing, latest, { array }) {
     if (latest) for (let k = 0, o = 0; k < one.length; k++, o += 3) {
       const a = 3 * one[k], b = 3 * two[k];
       if (two[k] === DRAWN) {
@@ -436,9 +510,9 @@ export function* roundHands(figure, mesh, awake = () => true) {
     const body = whole && whole.array;
     for (let k = 0, o = 0; k < ids.length; k++, o += 3) {
       const id = ids[k], to = 3 * id;
-      drift[id] = Math.abs(given[o]) + Math.abs(given[o + 1]) + Math.abs(given[o + 2]);
+      drift[id] = pressing ? Math.abs(given[o]) + Math.abs(given[o + 1]) + Math.abs(given[o + 2]) : 0;
       for (let j = 0; j < 3; j++) {
-        const by = given[o + j];
+        const by = pressing ? given[o + j] : 0;
         array[to + j] = (rounded[k] ? array[to + j] : from[o + j]) + by;
         if (whole) body[to + j] = (rounded[k] ? body[to + j] : bare[o + j]) + by;
       }
