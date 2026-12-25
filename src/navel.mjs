@@ -69,11 +69,14 @@ function outline({ a, b, bar, hood }, f) {
   return (((1 - .75 * bar * smoothstep(up, -.1, .3)) * oval) ** 2.5 + arch ** 2.5) ** .4;
 }
 
-// The rings of the profile in the direction f: [to the side, up, out], in millimetres,
+// The rings of the profile at an angle on the resting skin: [to the side, up, out], in millimetres,
 // and the light that is lost there, from 0 to 1.
 // `ring` is the distance between them on a body of this size.
-function rings(shape, f, ring, seed) {
-  const { a, b, depth, button: p, hood, rim } = shape, c = cos(f), s = sin(f), g = atan2(s / b, c / a), calm = 1 - .65 * slit(shape), A = outline(shape, f) * lerp(.86, 1, max(slit(shape), p)) * (1 + calm * (.1 * cos(g + 1.9 * seed) + .05 * cos(2 * g + seed) + .04 * cos(3 * g + 2.7 * seed))), free = ring / hypot(c, s / TALL), end = RINGS * free;
+function rings(shape, angle, ring, seed) {
+  // The skin comes in evenly from all round, so the part above a wide opening spreads over its
+  // whole width: the angle on the resting skin is that along the ellipse, not that from its middle.
+  const { a, b, depth, button: p, hood, rim } = shape, C = cos(angle), S = sin(angle), mean = .5 * (a + b), X = lerp(a, mean, p) * C, Y = lerp(b, mean, p) * S / TALL;
+  const f = atan2(Y, X), c = cos(f), s = sin(f), g = atan2(s / b, c / a), calm = 1 - .65 * slit(shape), A = outline(shape, f) * lerp(.86, 1, max(slit(shape), p)) * (1 + calm * (.1 * cos(g + 1.9 * seed) + .05 * cos(2 * g + seed) + .04 * cos(3 * g + 2.7 * seed))), free = ring / hypot(C, S / TALL), end = RINGS * free;
   const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / (b + .3 * r), -.35, .8), cover = abs(foldOf(shape)) * mostCover(shape) * (1 + .25 * shape.bar), over = above(A), low = smoothstep(-up * s, -.5, .9);
   // Folds of the scar run up the walls from the floor.
   const plump = smoothstep(a / b, .35, 1.1) * calm, knot = plump * (.9 + .1 * p) * (cos(2 * g + seed) + .8 * cos(3 * g + 2.3 * seed)), folds = 1 + plump * (.11 * cos(3 * g + 1.7 * seed) + .08 * cos(5 * g + .6 * seed));
@@ -103,12 +106,15 @@ function rings(shape, f, ring, seed) {
     list[i][1] -= up * share * held * (1 - .6 * k);
     list[i][2] += [0, 0, 0, 0, .1, .22, .12, 0][i] * (1 + .6 * slit(shape)) * held;
   });
-  const place = ([r, v, h, dim]) => [r * c, r * s + v, h, dim], at = list.map(place), far = i => [i * free * c, i * free * s, 0, 0];
+  const place = ([r, v, h, dim], i) => {
+    const t = min(1, (8 - i) / 3), x = lerp(C, c, t), y = lerp(S, s, t), n = r / hypot(x, y);
+    return [n * x, n * y + v, h, dim];
+  }, at = list.map(place), far = i => [i * free * C, i * free * S, 0, 0];
   // Through the middle, which is as high from every side, to the ring on the other side.
   const level = lerp(1.6 - depth, .93 * dome, k);
   at[0][2] = 1.5 * level - .5 * at[1][2];
   at[0][3] = -.5 * at[1][3];
-  at.unshift(place([-list[1][0], list[1][1], list[1][2], list[1][3]]));
+  at.unshift(place([-list[1][0], list[1][1], list[1][2], list[1][3]], 1));
   at.push(far(8), far(9), far(10));
   return at;
 }
@@ -176,6 +182,21 @@ export function navelEdges({ geometry }) {
   };
 }
 
+// Solves m x = d for rows [...m, d], which it overwrites.
+function solve(m) {
+  const n = m.length;
+  for (let i = 0; i < n; i++) {
+    let p = i;
+    for (let r = i + 1; r < n; r++) if (abs(m[r][i]) > abs(m[p][i])) p = r;
+    [m[i], m[p]] = [m[p], m[i]];
+    for (let r = 0; r < n; r++) if (r !== i) {
+      const f = m[r][i] / m[i][i];
+      if (f) for (let k = i; k <= n; k++) m[r][k] -= f * m[i][k];
+    }
+  }
+  return m.map((row, i) => row[n] / row[i]);
+}
+
 // The least-squares surface w = Q(u, v) through points, of the third degree.
 const terms = (u, v) => [1, u, v, u * u, u * v, v * v, u * u * v, v * v * v];
 function surfaceThrough(points) {
@@ -188,17 +209,15 @@ function surfaceThrough(points) {
     }
   }
   for (let i = 0; i < n; i++) m[i][i] += 1e-6 * points.length;
-  for (let i = 0; i < n; i++) {
-    let p = i;
-    for (let r = i + 1; r < n; r++) if (abs(m[r][i]) > abs(m[p][i])) p = r;
-    [m[i], m[p]] = [m[p], m[i]];
-    for (let r = 0; r < n; r++) if (r !== i) {
-      const f = m[r][i] / m[i][i];
-      for (let k = i; k <= n; k++) m[r][k] -= f * m[i][k];
-    }
-  }
-  const k = m.map((row, i) => row[n] / row[i]);
+  const k = solve(m);
   return (u, v) => terms(u / 40, v / 40).reduce((sum, t, i) => sum + t * k[i], 0);
+}
+
+// A smooth function that has the values w of points [u, v, w], and runs out to 0 beyond them.
+const REACH = 40, nearness = d => d < REACH ? (1 - d / REACH) ** 4 * (4 * d / REACH + 1) : 0;
+function smoothThrough(points) {
+  const k = solve(points.map(([u, v, w], i) => Float64Array.from([...points.map(([a, b], j) => nearness(hypot(u - a, v - b)) + (i === j ? 1e-4 : 0)), w])));
+  return (u, v) => points.reduce((sum, [a, b], i) => sum + k[i] * nearness(hypot(u - a, v - b)), 0);
 }
 
 // How much of the sky a point in the cup sees through the opening. `n` is its
@@ -319,19 +338,12 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
   // Added vertices lie on the straight edges of the base. Round the navel they come up
   // to the curve of the belly, or its flat faces would show.
-  const off = new Map(), rough = i => {
-    let least = off.get(i);
-    if (least === undefined) {
-      const [u, v, w] = local(i), ends = geometry.userData.sourceEdges?.[i - sourceVertexCount];
-      off.set(i, least = i < sourceVertexCount || !ends ? w - Q(u, v) : .5 * (rough(ends[0]) + rough(ends[1])));
-    }
-    return least;
-  };
+  const forms = smoothThrough(ours.map(local).filter(([u, v]) => hypot(u, v) < 75).map(([u, v, w]) => [u, v, w - Q(u, v)]));
   for (const i of near) {
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
     if (rho > 11 && hypot(u, v) > 62) continue;
     // Small forms of the belly stay outside the rim. The base has a shallow dent within it.
-    const own = lerp(rough(i), w - Q(u, v), smoothstep(rho, 17, 20)) * smoothstep(rho, 4.5, RINGS + 1);
+    const own = lerp(forms(u, v), w - Q(u, v), smoothstep(rho, 17, 20)) * smoothstep(rho, 4.5, RINGS + 1);
     surface(u, v, m);
     surface(u + e, v, du).sub(m);
     surface(u, v + e, dv).sub(m);
