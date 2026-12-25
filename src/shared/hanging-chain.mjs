@@ -127,24 +127,30 @@ export function createChain(spec, { gravity, step }) {
   // three diagonals (Deul et al., Direct Position-Based Solver for Stiff Rods,
   // 2018). One link of a loop closes the ends of the system. A node that lies on
   // something can only be drawn along it, so `ground` takes the way out of there
-  // from what moves it.
-  const ground = new Float64Array(3 * n);
+  // from what moves it, and `wedge` a second one, square to it, in a crease.
+  const ground = new Float64Array(3 * n), wedge = new Float64Array(3 * n);
+  let wedged = false;
+  const along = (p, normals, r) => way[p] * normals[r] + way[p + 1] * normals[r + 1] + way[p + 2] * normals[r + 2];
+  function draw(p, r, by) {
+    const one = along(p, ground, r), two = wedged ? along(p, wedge, r) : 0;
+    for (let e = 0; e < 3; e++) x[r + e] += by * (way[p + e] - one * ground[r + e] - two * wedge[r + e]);
+  }
   const way = new Float64Array(3 * links), diagonal = new Float64Array(links), side = new Float64Array(links), pulls = new Float64Array(links), loop = new Float64Array(links);
   function pull() {
     for (let k = 0; k < links; k++) {
       const p = 3 * k, r = 3 * after(k), dx = x[r] - x[p], dy = x[r + 1] - x[p + 1], dz = x[r + 2] - x[p + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
       way[p] = dx / d; way[p + 1] = dy / d; way[p + 2] = dz / d;
-      const down = way[p] * ground[p] + way[p + 1] * ground[p + 1] + way[p + 2] * ground[p + 2], up = way[p] * ground[r] + way[p + 1] * ground[r + 1] + way[p + 2] * ground[r + 2];
+      let down = along(p, ground, p) ** 2, up = along(p, ground, r) ** 2;
+      if (wedged) { down += along(p, wedge, p) ** 2; up += along(p, wedge, r) ** 2; }
       // A little give, for a chain that is pulled straight between two ends.
-      diagonal[k] = light[k] * (1.0005 - down * down) + light[after(k)] * (1.0005 - up * up) + 1e-9;
+      diagonal[k] = light[k] * (1.0005 - down) + light[after(k)] * (1.0005 - up) + 1e-9;
       pulls[k] = d - sizes[k] * size;
     }
     // `side[k]` ties link k to the one before.
     for (let k = 0; k < links; k++) {
       if (!k && !closed) { side[k] = 0; continue; }
       const p = 3 * k, o = 3 * before(k);
-      const one = way[p] * ground[p] + way[p + 1] * ground[p + 1] + way[p + 2] * ground[p + 2], two = way[o] * ground[p] + way[o + 1] * ground[p + 1] + way[o + 2] * ground[p + 2];
-      side[k] = -light[k] * (way[p] * way[o] + way[p + 1] * way[o + 1] + way[p + 2] * way[o + 2] - one * two);
+      side[k] = -light[k] * (way[p] * way[o] + way[p + 1] * way[o + 1] + way[p + 2] * way[o + 2] - along(p, ground, p) * along(o, ground, p) - (wedged ? along(p, wedge, p) * along(o, wedge, p) : 0));
     }
     const corner = side[0], bend = closed ? -diagonal[0] : 0;
     if (closed) {
@@ -168,14 +174,15 @@ export function createChain(spec, { gravity, step }) {
       for (let k = 0; k < links; k++) pulls[k] -= share * loop[k];
     }
     for (let k = 0; k < links; k++) {
-      const p = 3 * k, j = after(k), r = 3 * j, one = light[k] * pulls[k], two = light[j] * pulls[k];
-      const down = way[p] * ground[p] + way[p + 1] * ground[p + 1] + way[p + 2] * ground[p + 2], up = way[p] * ground[r] + way[p + 1] * ground[r + 1] + way[p + 2] * ground[r + 2];
-      x[p] += one * (way[p] - down * ground[p]); x[p + 1] += one * (way[p + 1] - down * ground[p + 1]); x[p + 2] += one * (way[p + 2] - down * ground[p + 2]);
-      x[r] -= two * (way[p] - up * ground[r]); x[r + 1] -= two * (way[p + 1] - up * ground[r + 1]); x[r + 2] -= two * (way[p + 2] - up * ground[r + 2]);
+      const j = after(k);
+      draw(3 * k, 3 * k, light[k] * pulls[k]);
+      draw(3 * k, 3 * j, -light[j] * pulls[k]);
     }
   }
   function touch(t, rubs) {
     ground.fill(0);
+    if (wedged) wedge.fill(0);
+    wedged = false;
     for (let o = 0; o < planes.length; o++) {
       const plane = planes[o], i = o % n;
       if (!plane.hit || !light[i]) continue;
@@ -183,12 +190,18 @@ export function createChain(spec, { gravity, step }) {
       const deep = plane.c - (plane.u * nx + plane.v * ny + plane.w * nz) * t - x[j] * nx - x[j + 1] * ny - x[j + 2] * nz;
       if (deep <= 0) continue;
       x[j] += deep * nx; x[j + 1] += deep * ny; x[j + 2] += deep * nz;
-      ground[j] = nx; ground[j + 1] = ny; ground[j + 2] = nz;
+      const same = nx * ground[j] + ny * ground[j + 1] + nz * ground[j + 2];
+      if (o < n || !(ground[j] || ground[j + 1] || ground[j + 2])) { ground[j] = nx; ground[j + 1] = ny; ground[j + 2] = nz; }
+      else if (Math.abs(same) < .98) {
+        const size = Math.sqrt(1 - same * same);
+        wedge[j] = (nx - same * ground[j]) / size; wedge[j + 1] = (ny - same * ground[j + 1]) / size; wedge[j + 2] = (nz - same * ground[j + 2]) / size;
+        wedged = true;
+      }
       if (!rubs) continue;
       // Coulomb friction against the way that the surface has gone.
       let dx = x[j] - old[j] - plane.u * step, dy = x[j + 1] - old[j + 1] - plane.v * step, dz = x[j + 2] - old[j + 2] - plane.w * step;
-      const along = dx * nx + dy * ny + dz * nz;
-      dx -= along * nx; dy -= along * ny; dz -= along * nz;
+      const off = dx * nx + dy * ny + dz * nz;
+      dx -= off * nx; dy -= off * ny; dz -= off * nz;
       const slip = Math.sqrt(dx * dx + dy * dy + dz * dz), share = slip <= still * deep ? 1 : Math.min(1, sliding * deep / slip);
       x[j] -= share * dx; x[j + 1] -= share * dy; x[j + 2] -= share * dz;
     }
@@ -297,13 +310,13 @@ export function createChain(spec, { gravity, step }) {
       body.ready = true;
       // Fall through something thick, which leaves no swing behind.
       let calm = 0;
-      for (let i = 0; i < 900 && calm < 2; i++) {
+      for (let i = 0; i < 900 && calm < 4; i++) {
         advance(0, .965 - .3 * MathUtils.smoothstep(i, 500, 900), 3);
         if (i % 6) continue;
         twist(2);
         let most = 0;
         for (let j = 0; j < 3 * n; j++) most = Math.max(most, Math.abs(v[j]));
-        calm = most < .0015 ? calm + 1 : 0;
+        calm = most < .001 ? calm + 1 : 0;
       }
       v.fill(0);
       twist(6);

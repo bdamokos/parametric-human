@@ -1,9 +1,33 @@
 // The neck, shoulders and chest with the clothes over them, as a contact for
 // chains and what hangs from them. It is the field that hair falls on, in finer
-// cells and only as far down as a necklace goes. One serves all of a figure.
+// cells and only as far down as a necklace goes. The head above it is two balls,
+// so that a loop can't slip off over it. One of each serves all of a figure.
+import { Matrix4, Vector3 } from 'three';
 import { createHairSurface } from '../solvers/hair-surface.mjs';
 
 const known = new WeakMap(), SKIN = 'Human_skin';
+
+function headContact({ bones, skeleton }) {
+  const bind = bone => skeleton.boneInverses[skeleton.bones.indexOf(bone)], eyes = new Vector3(), p = new Vector3(), centre = new Vector3();
+  for (const bone of [bones.eye_l, bones.eye_r]) eyes.add(p.setFromMatrixPosition(new Matrix4().copy(bind(bone)).invert()));
+  eyes.multiplyScalar(.5);
+  // The skull and the jaw, a little inside the skin of a slim face.
+  const balls = [[0, .012, -.07, .074], [0, -.055, -.045, .044]].map(([x, y, z, radius]) => ({ rest: new Vector3(x, y, z).add(eyes).applyMatrix4(bind(bones.head)), at: new Vector3(), radius }));
+  return {
+    gap: 0, follows: true,
+    update() { for (const { rest, at } of balls) at.copy(rest).applyMatrix4(bones.head.matrixWorld); },
+    push(point, radius, out) {
+      this.gap = Infinity;
+      for (const { at, radius: own } of balls) {
+        const gap = at.distanceTo(point) - own - radius;
+        if (gap < this.gap) { this.gap = gap; centre.copy(at); }
+      }
+      if (this.gap >= 0) return false;
+      out.subVectors(point, centre).normalize().multiplyScalar(-this.gap);
+      return true;
+    },
+  };
+}
 
 export function trunkContact(figure) {
   if (known.has(figure)) return known.get(figure);
@@ -32,6 +56,7 @@ export function trunkContact(figure) {
     // How far a point of the bind pose is from the surface.
     rest: ({ x, y, z }) => surface().sample(x, y, z, found)[3],
   };
-  known.set(figure, contact);
-  return contact;
+  const both = [contact, headContact(figure)];
+  known.set(figure, both);
+  return both;
 }

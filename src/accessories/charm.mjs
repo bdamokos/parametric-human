@@ -72,12 +72,13 @@ export function hangCharm(figure, { kind, box, id, socket, own, finishes, tile, 
   ]));
   const foot = (nodes - 1) * step + 4, loose = [];
   if (kind === 'tag') {
-    const [w, h] = [31, 50], low = foot + 7;
+    // It lies flat against the side of the bag.
+    const [w, h] = [31, 50], low = foot + 7, side = list => list.map(shape => shape.rotateY(tau / 4));
     const edge = inset => outline(w, h, 7, 5, inset).map(p => p.setY(p.y - low + 5));
-    loose.push(add('leather', [plate(w, h, 3, { radius: 5.5, chamfer: .7, y: -low - h / 2 + 5, z: -1.5 }), cord(edge(.3), 1, { closed: true })]),
-      add('thread', [-1, 1].flatMap(side => beads(edge(3.4).map(p => p.setZ(1.6 * side)), 3.4, [2.3, .6, .5], { closed: true, out: new Vector3(0, 0, side) }))),
-      add('metal', [new TorusGeometry(2.7, .75, 8, 28).translate(0, -low, 1.5), new TorusGeometry(2.7, .75, 8, 28).translate(0, -low, -1.5),
-        new TorusGeometry(4.6, .6, 8, 28).rotateY(tau / 4).translate(0, -low + 4.1, 0)]));
+    loose.push(add('leather', side([plate(w, h, 3, { radius: 5.5, chamfer: .7, y: -low - h / 2 + 5, z: -1.5 }), cord(edge(.3), 1, { closed: true })])),
+      add('thread', side([-1, 1].flatMap(face => beads(edge(3.4).map(p => p.setZ(1.6 * face)), 3.4, [2.3, .6, .5], { closed: true, out: new Vector3(0, 0, face) })))),
+      add('metal', side([new TorusGeometry(2.7, .75, 8, 28).translate(0, -low, 1.5), new TorusGeometry(2.7, .75, 8, 28).translate(0, -low, -1.5),
+        new TorusGeometry(4.6, .6, 8, 28).rotateY(tau / 4).translate(0, -low + 4.1, 0)])));
   } else {
     const r = 13, low = foot + 4 + r;
     loose.push(add('leather', [new SphereGeometry(r, 40, 28).translate(0, -low, 0)]),
@@ -88,7 +89,7 @@ export function hangCharm(figure, { kind, box, id, socket, own, finishes, tile, 
   const rest = Array.from({ length: nodes }, (_, k) => [0, -k * step * .001, 0]);
   const chain = hangs(figure, { kind: 'chain', anchor: mount, rest, held: [{ node: 0 }], radius: .002, load: [{ node: nodes - 1, mass: 12 }], contacts, meshes: links, stiffness: 0 });
   const points = kind === 'ball' ? [{ at: [0, -(foot + 17) * .001, 0], radius: .013 }] :
-    [-1, 1].flatMap(i => [0, 1].map(j => ({ at: [i * .0145, -(foot + 4 + j * 44) * .001, 0], radius: .002 })));
+    [-1, 1].flatMap(i => [0, 1].map(j => ({ at: [0, -(foot + 4 + j * 44) * .001, i * .0145], radius: .002 })));
   const drop = hangs(figure, { anchor: mount, parent: chain, node: nodes - 1, meshes: loose, pivot: [0, -foot * .001, 0], length: kind === 'ball' ? .017 : .03, radius: .013, points, contacts, damping: .1 });
   return {
     mount, chain, drop,

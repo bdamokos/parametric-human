@@ -156,7 +156,7 @@ export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0,
 // `parent` for a next piece and has remove().
 export function hangs(figure, { socket, anchor = figure.socket(socket), meshes, contact, contacts = [], ...spec }) {
   if (figure.meta.stage !== 'adult') throw new RangeError('Hanging accessories are for adult figures');
-  const { solver } = hangingFor(figure), near = contact === 'trunk' ? [trunkContact(figure)] :
+  const { solver } = hangingFor(figure), near = contact === 'trunk' ? trunkContact(figure) :
     contact ? [figureContact(figure, { socket, at: [...spec.pivot ?? [0, 0, 0]], ...contact })] : [];
   const all = [...near, ...contacts];
   if (spec.strands) return wearsChain(figure, { anchor, contacts: all, ...spec });
