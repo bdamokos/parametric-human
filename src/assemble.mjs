@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three';
-import { AGED, STANCE, ageAmounts, applyAge, applyStance } from './ageing.mjs';
+import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
@@ -12,6 +12,7 @@ import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
+import { HALVES } from './mouth/lips.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
@@ -21,15 +22,19 @@ import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
-import { createPoseBridge } from './pose-bridge.mjs';
+import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
+import { calibrate } from './shared/arm-clearance.mjs';
+import { finish, hurried, made } from './shared/pose-grid.mjs';
+import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { readSpeaking } from './shared/speaking.mjs';
 
 const { asset } = contract;
 
@@ -66,10 +71,16 @@ function setWeights(meshes, weights) {
   }
 }
 
-export const assembleHuman = (source, recipe, options) => assembleFigure('body', source, recipe, options);
+export const assembleHuman = (source, recipe, options) => finish(assembling('body', source, recipe, options));
+
+// The same figure, assembled between frames for up to `budget` milliseconds at a
+// time, so that a page goes on drawing. Figures asked for together come one after
+// the other. Rejects with the reason of `signal` when that is aborted.
+export const prepareHuman = (source, recipe, { signal, budget, wait, ...options } = {}) =>
+  inTurn(assembling('body', source, recipe, options), { signal, budget, wait });
 
 // The same assembly for any kind of base. src/children passes its own registry and library.
-export function assembleFigure(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+export function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native } = readAsset(source, kind);
   let meta = native;
@@ -83,10 +94,12 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
+  if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
+  if (meta.mouth) for (const name of HALVES) allowed.expression.add(name);
   selectPatterns(r, library.wardrobe);
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
@@ -147,16 +160,24 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     }
   });
   for (const object of remove) object.removeFromParent();
+  readSpeaking(r.speaking);
+  yield;
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
-  const settled = library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release));
-  if (settled) meta = settled;
-  const faced = applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
+  const calmed = yield* library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release)) ?? [];
+  yield;
+  if (calmed) meta = calmed;
+  const faced = yield* applyFace({ root, bones, meshes }, meta, identity, r.face, asymmetry, release => cleanup.push(release));
+  yield;
   if (faced) [meta, identity[FACE]] = [faced, 1];
-  const aged = applyAge({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  // Eyes that are narrow already have less to lose before the lid covers the pupil.
+  const lids = years && { ...years, upperLid: years.upperLid * (1 + .7 * Math.min(0, r.face?.eye_opening ?? 0)) };
+  const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
+  yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
-  const stooped = applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
-  const shaped = applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
+  const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
+  yield;
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
@@ -187,25 +208,32 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   };
   // With joints alone, clothes and what is worn over them settle once, on the
   // standing figure, and move with its joints from there.
-  let still = false;
+  let still = false, posing;
   const spent = [];
-  function settleOnce() {
+  // Take up a pose, or whatever else lays the clothes. Workers solve their folds
+  // for a figure in the making, unless somebody waits for it.
+  const settled = laying => hurried() ? laying() : motion.first(laying);
+  function* lay(level) {
+    yield* motion.draping(level);
+    yield;
+    motion.sleeves(level);
+  }
+  function* settleOnce() {
     const entry = figure.state?.pose, wanted = figure.level.parts.motion === 'joints';
     if (wanted === still) return;
     // A solver may have moved the joints since the last setPose.
     const joints = [root, ...Object.values(bones)].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
     still = false;
     if (wanted) {
-      figure.setPose({});
-      for (const level of [0, 1]) {
-        motion.drape(level);
-        motion.sleeves(level);
-      }
+      yield* settled(function* () {
+        yield* posing({});
+        for (const level of [0, 1]) yield* lay(level);
+      });
     }
     still = wanted;
     spent.length = 0;
     if (!entry) return;
-    figure.setPose(entry);
+    yield* posing(entry);
     for (const [joint, position, quaternion, scale] of joints) {
       joint.position.copy(position);
       joint.quaternion.copy(quaternion);
@@ -216,7 +244,7 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
   // Move to a cheaper level and back, without building anything again.
   figure.setLevel = (next = level) => {
     figure.level = next === level ? level : replan(next, figure, level);
-    settleOnce();
+    finish(settleOnce());
     figure.setLOD(figure.level.parts.body === 'coarse' ? 1 : 0);
     return figure.level;
   };
@@ -260,14 +288,17 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     for (const release of cleanup.reverse()) release();
   };
 
+  let done = false;
   try {
-    const surface = installSkin(figure, { traits, identity, years });
+    const surface = yield* installSkin(figure, { traits, identity, years });
+    yield;
     if (surface) {
       figure.skin = surface;
       installed.push(surface);
     }
-    const optics = installOptics(figure, r);
-    const nails = installNails(figure, r.nails);
+    const optics = yield* installOptics(figure, r);
+    yield;
+    const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
@@ -282,30 +313,34 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
     };
     // Hair and accessories sit on the finished skin, clothes on the plain one.
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
-    let finished = false;
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      installed.push(installHandRelief(figure));
+    let refined = false;
+    const refine = function* () {
+      if (refined) return;
+      refined = true;
+      installed.push(yield* installHandRelief(figure));
+      yield;
       optics.restore();
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      if (reaches(detail, 'body', 'round')) installed.push(refinement = refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && nailEdges(base) }));
+      if (reaches(detail, 'body', 'round')) installed.push(refinement = yield* refineSkin(skin, meta.eyes, { all: reaches(detail, 'body', 'smooth'), hands: onHand(base), also: nails.seats && (yield* nailEdges(base)) }));
       else if (nails.seats) ownPoints(skin, release => cleanup.push(release));
+      yield;
       refineHandRelief(skin.geometry);
-      seatNails(skin, nails.seats);
+      yield;
+      yield* seatNails(skin, nails.seats);
     };
     for (const plugin of all) {
-      if (/^(hair|accessories)\//.test(plugin.id)) finish();
-      const worn = garments(), hook = plugin.install?.({
+      if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
+      yield;
+      const worn = garments(), hook = (yield* made(plugin.install?.({
         figure, recipe: r, meta,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
         own(resource) {
           cleanup.push(() => resource.dispose());
           return resource;
         },
-      }) ?? {};
+      }))) ?? {};
       installed.push(hook);
       if (garments() > worn) {
         clothes.add(hook);
@@ -313,58 +348,81 @@ export function assembleFigure(kind, source, recipe = {}, { plugins = [], regist
       }
       figure.plugins.set(plugin.id, hook);
     }
-    finish();
+    yield;
+    yield* refine();
+    yield;
     // Last, because it moves the lips of the meshes as they will be drawn.
-    mouth = createMouth(figure);
+    mouth = yield* createMouth(figure);
     if (mouth) {
       figure.mouth = mouth.state;
       installed.push({ dispose: mouth.dispose });
     }
-    roundHands(figure, skin);
-    for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) shareMorphs(mesh, release => cleanup.push(release));
+    yield;
+    yield* roundHands(figure, skin);
+    yield;
+    for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
+      shareMorphs(mesh, release => cleanup.push(release));
+      yield;
+    }
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head });
-    figure.setPose = entry => {
+    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
+    posing = function* (entry) {
       const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        yield;
         if (still) {
           pose.settleArms(() => {});
-          for (const hook of installed) if (!clothes.has(hook) && !hook.contact) hook.afterPose?.(figure.state, entry);
+          for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
           return figure.state;
         }
         motion.quietly(() => {
           motion.pose(figure.state.pose);
           for (const hook of clothes) hook.afterPose?.(figure.state, entry);
         });
+        yield;
         // What is worn over the clothes measures the detailed level.
         const read = others.some(hook => hook.afterPose) ? 0 : shown;
+        yield* motion.draping(read);
+        yield;
         // Free arms come to rest on the settled clothes. The skeleton is final then.
-        motion.quietly(() => pose.settleArms(() => motion.drape(read)));
+        motion.quietly(() => pose.settleArms(() => read));
+        yield;
         for (const level of new Set([read, shown])) {
-          motion.drape(level);
-          motion.sleeves(level);
+          yield* lay(level);
+          yield;
         }
-        for (const hook of [optics, ...others]) hook.afterPose?.(figure.state, entry);
+        for (const hook of [optics, ...others]) if (hook.afterPose) {
+          yield* made(hook.afterPose(figure.state, entry));
+          yield;
+        }
       } finally {
         if (shown) show(shown);
-        if (spent.push(performance.now() - start) > 5) spent.shift();
+        if (hurried() && spent.push(performance.now() - start) > 5) spent.shift();
       }
       return figure.state;
     };
-    settleOnce();
-    figure.setPose(r.pose ?? {});
+    figure.setPose = entry => finish(posing(entry));
+    yield;
+    // Arms are measured against the clothes as they were cut, before anything drapes them.
+    yield* calibrate(figure.skeleton);
+    yield* settleOnce();
+    for (const hook of clothes) yield* hook.fit?.() ?? [];
+    for (const hook of installed) yield* hook.ready?.() ?? [];
+    yield* settled(() => posing(r.pose ?? {}));
+    yield;
     motion.guard();
+    done = true;
     return figure;
-  } catch (error) {
-    figure.dispose();
-    throw error;
+  } finally {
+    if (!done) figure.dispose();
   }
 }
+

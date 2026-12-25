@@ -765,6 +765,7 @@
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
     "level",
     "pupilSize"
   ],
@@ -782,6 +783,7 @@
     "joints",
     "armShare",
     "armOffset",
+    "fingers",
     "surfaceY",
     "seat",
     "base",
@@ -795,11 +797,13 @@
     "pupilSize",
     "hands",
     "handForce",
+    "handRest",
     "dominantHand"
   ],
   "exports": {
     ".": [
       "assembleHuman",
+      "prepareHuman",
       "createPoseBridge",
       "groundPose",
       "hairStrands",
@@ -858,6 +862,20 @@
       "hardwarePresets",
       "solveWholeBodyReach",
       "planFootsteps",
+      "measureOutline",
+      "withThings",
+      "riderOutline",
+      "outlineGap",
+      "trackAt",
+      "planQueue",
+      "closestPair",
+      "planPassing",
+      "yieldTo",
+      "describeWalker",
+      "createMeetingActor",
+      "describeRider",
+      "createRiderActor",
+      "thingAt",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -896,9 +914,12 @@
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",
@@ -924,7 +945,15 @@
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
+      "planStanding",
+      "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
       "createOcularGaze",
@@ -1036,6 +1065,8 @@
       "closeLevel",
       "createCrowd",
       "crowdLevels",
+      "followTrack",
+      "personClips",
       "glance",
       "packPeople",
       "standClip",
@@ -1073,6 +1104,14 @@
       "readAid",
       "createAid",
       "wearAid",
+      "moveAid",
+      "strapIn"
+    ],
+    "./props/luggage": [
+      "createTravelPack",
+      "createTrolleyCase",
+      "travelPack",
+      "trolleyCase",
       "moveAid"
     ],
     "./props/holds": [
@@ -1128,6 +1167,16 @@
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
@@ -1224,6 +1273,7 @@
       "childStature",
       "childGait",
       "assembleChild",
+      "prepareChild",
       "measureChild",
       "pressButton",
       "childBase",
@@ -1254,6 +1304,7 @@
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS"
     ],
@@ -1521,9 +1572,8 @@
       "forehead_width",
       "skull_width",
       "skull_length",
-      "brow_slant",
-      "nose_base",
-      "nose_column"
+      "skull_fullness",
+      "brow_slant"
     ]
   },
   "asymmetry": {

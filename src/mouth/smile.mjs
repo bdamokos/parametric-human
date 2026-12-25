@@ -5,9 +5,10 @@
 // corners into the cheek keep their hold while the jaw drops, and pull them
 // further out. The jaw target alone would drag them down and in, and a laugh
 // would look like a shout.
+import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './lips.mjs';
 
-const { abs, hypot, max, min } = Math;
+const { abs, max, min, sqrt } = Math;
 // Targets that drop the jaw, and how far as a share of the first.
 const JAWS = Object.entries({ jaw_open: 1, expr_jaw_drop: .55, expr_lip_part: .14 });
 // Lips that close, fold or push forward are not free to part.
@@ -62,20 +63,25 @@ export function tightness(weights) {
  * little there. `wall(v, x, h)` is where the gums lie behind point `v`: in the
  * smallest children they lie in front of the lining.
  */
-export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
-  const out = new Float32Array(d.length).fill(Infinity);
+export const slackOf = (...given) => finish(measureSlack(...given));
+export function* measureSlack({ d, up, lining, own }, rest, deltas, wall = () => Infinity) {
+  const n = d.length, out = new Float32Array(n).fill(Infinity);
+  const posed = new Float64Array(rest.length);
+  const across = new Float64Array(lining.length), behind = new Float64Array(lining.length), high = new Float64Array(lining.length);
   for (const pose of STRETCHED) {
     const moves = Object.entries(pose).filter(([name]) => deltas.has(name)).map(([name, weight]) => [weight, deltas.get(name)]);
-    const at = i => {
-      let sum = rest[i];
-      for (const [weight, delta] of moves) sum += weight * delta[i];
-      return sum;
-    };
-    const across = new Float64Array(lining.length), behind = new Float64Array(lining.length), high = new Float64Array(lining.length);
-    lining.forEach(([v, w], k) => [across, behind, high].forEach((list, c) => { list[k] = (at(3 * v + c) + at(3 * w + c)) / 2; }));
-    for (let v = 0; v < d.length; v++) {
+    posed.set(rest);
+    for (const [weight, delta] of moves) for (let i = 0; i < posed.length; i++) posed[i] += weight * delta[i];
+    for (let k = 0; k < lining.length; k++) {
+      const [v, w] = lining[k], a = 3 * v, b = 3 * w;
+      across[k] = .5 * (posed[a] + posed[b]);
+      behind[k] = .5 * (posed[a + 1] + posed[b + 1]);
+      high[k] = .5 * (posed[a + 2] + posed[b + 2]);
+    }
+    for (let v = 0; v < n; v++) {
+      if (!(v % 512)) yield;
       if (d[v] < 2 || d[v] > 36) continue;
-      const x = at(3 * v), h = at(3 * v + 2);
+      const q = 3 * v, x = posed[q], y = posed[q + 1], h = posed[q + 2];
       let sum = 0, total = 0, beside = Infinity;
       for (let k = 0; k < across.length; k++) {
         const dx = across[k] - x, dh = high[k] - h, gap = dx * dx + dh * dh, soft = gap + .1, w = 1 / (soft * soft * soft);
@@ -84,24 +90,38 @@ export function slackOf({ d, up, lining, own }, rest, deltas, wall = () => Infin
         if (gap < beside) beside = gap;
       }
       // Beyond the edge of the lining only the gums are in the way.
-      const gums = wall(v, x, h) - at(3 * v + 1) - THICK;
-      out[v] = min(out[v], max(0, sum / total - at(3 * v + 1) - THICK) + 9 * smooth(2.5, 5, beside ** .5));
+      const gums = wall(v, x, h) - y - THICK;
+      out[v] = min(out[v], max(0, sum / total - y - THICK) + 9 * smooth(2.5, 5, sqrt(beside)));
       if (gums < out[v]) out[v] = max(0, gums);
     }
   }
+  yield;
   // The red part bends evenly: beside a point that has to stay, others stay as well.
   // Only the points of the plain body count, so that a subdivided one smiles alike.
-  const skin = [...d.keys()].filter(v => d[v] > 0 && d[v] < 36), first = out.slice();
-  for (const w of skin.filter(v => own[v] && d[v] < RED && first[v] < TIGHT)) for (const v of skin) {
-    if (up[v] > 0 !== up[w] > 0) continue;
-    const apart = hypot(rest[3 * v] - rest[3 * w], rest[3 * v + 1] - rest[3 * w + 1], rest[3 * v + 2] - rest[3 * w + 2]);
-    out[v] = min(out[v], first[w] + EVEN * apart);
+  const skin = [];
+  for (let v = 0; v < n; v++) if (d[v] > 0 && d[v] < 36) skin.push(v);
+  const first = out.slice();
+  for (let wi = 0; wi < skin.length; wi++) {
+    const w = skin[wi], fw = first[w];
+    if (!own[w] || d[w] >= RED || fw >= TIGHT) continue;
+    const upw = up[w] > 0, wx = rest[3 * w], wy = rest[3 * w + 1], wz = rest[3 * w + 2];
+    for (let vi = 0; vi < skin.length; vi++) {
+      const v = skin[vi];
+      if (up[v] > 0 !== upw) continue;
+      const lim = (out[v] - fw) / EVEN;
+      if (lim <= 0) continue;
+      const q = 3 * v, dx = rest[q] - wx, dy = rest[q + 1] - wy, dz = rest[q + 2] - wz, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 < lim * lim) out[v] = fw + EVEN * sqrt(d2);
+    }
   }
   return out;
 }
 
-/** Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none. */
-export function smile({ deltas, smiling, n }, weights, out) {
+/**
+ * Writes that part of a smile to `out`, in millimetres of the mouth. False if there is none.
+ * `parting` scales how far the lower lip stays behind.
+ */
+export function smile({ deltas, smiling, n }, weights, out, parting = 1) {
   const w = name => weights[name] ?? 0, both = w('smile') + w(FELT);
   out.fill(0);
   if (!both && !w('expr_smile_social_l') && !w('expr_smile_social_r')) return false;
@@ -118,7 +138,7 @@ export function smile({ deltas, smiling, n }, weights, out) {
     for (const [drop, delta] of jaws) for (let i = q; i < q + 3; i++) out[i] -= k * drop * hold[v] * delta[i];
     out[q] += k * open * spread[v];
     out[q + 1] += k * open * abs(spread[v]);
-    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * stay[v]);
+    out[q + 2] += max(felt, k * open) * (up * rise[v] - down * parting * stay[v]);
   }
   return true;
 }

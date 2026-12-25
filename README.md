@@ -43,7 +43,7 @@ human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne:
 await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 ```
 
-In a neighbouring project, install the checkout and its Three.js peer with `npm install ../parametric-human three@^0.187.0`. In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pass the result of `await new GLTFLoader().loadAsync(url)`, with the URL of a base, to `assembleHuman` and add `human.root` to the scene. Call `human.dispose()` to release the figure while keeping the base available for reuse.
+In a neighbouring project, install the checkout and its Three.js peer with `npm install ../parametric-human three@^0.187.0`. In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pass the result of `await new GLTFLoader().loadAsync(url)`, with the URL of a base, to `assembleHuman` and add `human.root` to the scene. Call `human.dispose()` to release the figure while keeping the base available for reuse. On a page that is already drawing, use `await prepareHuman(base, recipe)`: it makes the same figure between frames.
 
 ## From a crowd to a film frame
 
@@ -107,6 +107,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Using objects.** [Manipulation](docs/manipulation.md) covers turning a key, opening a jar, pouring and writing. [Dining](docs/dining.md) covers drinking, cutting food and taking a bite.
 - **Whole-body motion.** [`planFootsteps`](docs/walking.md) walks on floors, stairs, slopes and soft ground, with a hand on the rail if you like, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.
 - **Mobility aids.** Wheelchairs, scooters, sticks, crutches, walkers and rollators in use, pushed or on a bus: [walking aids](docs/walking-aids.md), [wheelchair](docs/wheelchair.md), [driving](docs/driving.md), [pushing](docs/pushing.md), [passengers](docs/passengers.md), [records and models](docs/aids.md).
+- **Queues and corridors.** [People wait in line](docs/meeting.md), move up and pass each other without touching, with prams, wheelchairs, cases, sticks and children.
 - **Clothes and hair.** Free arms clear the body and the clothes, trousers break over shoes, and sleeves crease at the elbow. [`createHairPhysics`](docs/hair-physics.md) and [`createGarmentMotion`](docs/drape.md) let hair and loose clothes swing.
 - **Motion of your own.** After custom limb solvers, call `createHelperDriver(human)()`.
 
@@ -143,6 +144,7 @@ Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or a
 The [expression engine](docs/facial-expression.md) blends FACS-inspired channels with appraisal and social masking. The last two panels above show a transition from worry to a polite smile.
 
 - **Speech.** [Mouth and tongue](docs/mouth.md) shape 15 speech sounds that blend with emotion, and lips close on the real teeth of each face. [Lip-sync](docs/speech.md) plays speech from common voices, aligners, text and recordings.
+- **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow the stress and pauses of what people say, standing or seated, with one hand free or both.
 - **Gaze.** [Eyes and head](docs/ocular-gaze.md) move together, track moving targets and stay steady while walking or reclining, with reading scans, gaze-evoked blinks and pupils that react to light. [`pupilSize`](docs/optics.md) sets how much of the visible iris the pupil fills.
 - **Idle life.** [`createIdleLife`](docs/life.md) layers breathing, blinks, weight shifts and soft-tissue motion.
 - **Skin.** [Living skin](docs/skin.md) folds with the expression, blushes and pales, and has freckles, moles and pores of its own.

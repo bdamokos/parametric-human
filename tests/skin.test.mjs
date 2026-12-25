@@ -7,9 +7,9 @@ import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
-import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
 import { ageAmounts } from '../src/ageing/amounts.mjs';
-import { lasting } from '../src/skin/creases.mjs';
+import { creaseHeights, isFirm, lasting } from '../src/skin/creases.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
@@ -38,6 +38,23 @@ test('freckles and moles belong to the person, unless a seed says otherwise', ()
 test('the smile fold of a relaxed face is hardly there in the young and deepens with age', () => {
   const [young, middle, old] = [19, 50, 75].map(age => lasting(.09, .53, ageAmounts({ age }).lines)[1]);
   assert.ok(young < .07 && middle > 3 * young && old > 1.3 * middle && old < .7, [young, middle, old].join());
+});
+
+test('a young smile folds softly beside the mouth, without the fine lines of old skin', () => {
+  assert.deepEqual([19, 25, 30, 45, 70].map(age => isFirm(ageAmounts({ age })?.lines)), [true, true, true, false, false]);
+  const size = 512, heights = firm => {
+    const [across, down] = creaseHeights(size, firm), at = (s, y) => {
+      const [u, v] = uvAt(s, y);
+      return Math.floor((v - WINDOW.v) / WINDOW.size * size) * size + Math.floor((u - WINDOW.u) / WINDOW.size * size);
+    };
+    let rough = 0;
+    // The middle of the cheek, away from every fold.
+    for (let s = .16; s < .2; s += .002) for (let y = .45; y < .52; y += .002) rough = Math.max(rough, Math.abs(across[at(s, y)]), Math.abs(down[at(s, y)]));
+    return { rough, beside: Math.min(...[.106, .11, .114, .118].map(s => down[at(s, .55)])) };
+  };
+  const young = heights(true), old = heights(false);
+  assert.ok(young.rough < .01 && old.rough > .03, 'fine lines on the cheek: ' + [young.rough, old.rough]);
+  assert.ok(Math.abs(young.beside) < .01 && old.beside < -.2, 'no drawn smile line on firm skin; aged skin carries the fold: ' + [young.beside, old.beside]);
 });
 
 test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {

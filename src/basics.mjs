@@ -1,7 +1,7 @@
 // The built-in clothes share the wearer's fitted surface and skin weights.
 import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { bindGarment, cutGarment, fittedPositions, hideCovered } from './garment.mjs';
+import { bindGarment, cutting, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
 import { trimColor } from './shared/trim.mjs';
@@ -22,7 +22,7 @@ import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePa
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
     slots: [slot], options: ['color', ...trim ? ['trim'] : [], ...length],
-    install({ figure, recipe, options, own }) {
+    * install({ figure, recipe, options, own }) {
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
       if (slot === 'top' && coversTop(recipe)) {
@@ -38,9 +38,9 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle, reserve = () => 0 } = pattern(figure, body, options, recipe);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
-        const { geometry, depth, inset } = cutGarment(body, cover, { thickness: .008, ease });
+        const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
-        const interior = simple ? inset : tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
+        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));

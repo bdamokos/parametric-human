@@ -7,7 +7,7 @@ import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
 import { sides, unevenFace } from './asymmetry.mjs';
 import { contract } from './contract.mjs';
 import { amounts, featureFields, hump, shapeBrows } from './face-features.mjs';
-import { addIdentity } from './geometry.mjs';
+import { addIdentity, plain } from './geometry.mjs';
 import { finite } from './math.mjs';
 import { chartAt } from './mouth/lips.mjs';
 import { lidLine } from './optics/lidline.mjs';
@@ -46,12 +46,16 @@ function landmarksOf(points, eye, chart) {
 const verticesOf = (points, landmarks) => Object.fromEntries(Object.entries(landmarks).map(([name, p]) => [name, points.indexOf(p)]));
 
 // The skull above the ears and behind them, in millimetres. Its width is taken
-// over the ears, its length from the forehead to the back. The ears stay. A
-// trait of one changes the head by this many metres.
-export const SKULLS = { skull_width: .01, skull_length: .014 };
-function vault(width, length, x, y, z) {
+// over the ears, its length from the forehead to the back, and fullness rounds
+// or squares the corners between, for the tape around it. The ears stay. A trait
+// of one changes its measure by this many metres.
+export const SKULLS = { skull_width: .016, skull_length: .026, skull_fullness: .02 };
+function vault(width, length, fullness, x, y, z) {
   const { smoothstep } = MathUtils, aside = smoothstep(y, 4, 42) * smoothstep(-z, 25, 85), behind = Math.max(0, -z - 108) / 70;
-  return [500 * SKULLS.skull_width * width * x / 76 * aside, -1000 * SKULLS.skull_length * length * behind ** 1.5 / (.4 + .6 * behind) * smoothstep(y, -75, -30)];
+  const across = x / 76, along = Math.min(0, z + 85) / 95, round = across * across + along * along;
+  // A quarter of the way round, from the ears to the back.
+  const corner = round && 1000 * SKULLS.skull_fullness * fullness * 2 / Math.PI * (2 * across * along) ** 2 / round * Math.min(1, 1 / round) * smoothstep(y, -55, 5);
+  return [500 * SKULLS.skull_width * width * across * aside + corner * across, -1000 * SKULLS.skull_length * length * behind ** 1.5 / (.4 + .6 * behind) * smoothstep(y, -75, -30) + corner * along];
 }
 
 // The rims of the left eye's lids, the lobe of the ear, the side of the skull
@@ -90,15 +94,14 @@ export function fields(value, uneven, marks, eye) {
     const side = Math.sign(x), wide = Math.abs(x), toward = x / Math.hypot(x, .004), off = Math.hypot(x, .008);
     let dx = 0, dy = 0, dz = 0, k;
 
-    dx += (v.nose_width < 0 ? 3.1 : 4.1) * v.nose_width * aside(x, .017) * near([1e3, y > base[1] + .0145 ? 10 : 7.5, 17], 0, y, z, base[1] + .0145, tip[2] - .014);
-    // The wings go up and down with the tip and the column between the nostrils.
-    dy -= 4.4 * v.nose_length * near([25, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
-    dx += 1.3 * v.nose_side * near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
+    dx += 3.1 * v.nose_width * aside(x, .017) * near([1e3, 9, 17], 0, y, z, base[1] + .006, tip[2] - .014);
+    k = near([15, 12, 18], x, y, z, base[1] + .005, tip[2] - .008);
+    dy -= 4.4 * v.nose_length * k;
+    dx += 1.3 * v.nose_side * k;
     dz += 3.6 * v.nose_bridge * near([7.5, 10, 20], x, y, z, (tip[1] + root[1]) / 2 + .004, (tip[2] + root[2]) / 2);
-    // A short nose shrinks towards the lip, which keeps the column between the nostrils in front of it.
-    dz += (v.nose_projection < 0 ? 3.2 : 3.6) * v.nose_projection * near([13, 9, 1e3], x, y, z, tip[1], tip[2]) * MathUtils.smoothstep(z, tip[2] - .018, tip[2] - .001);
-    // The tip turns up with the front of the nostrils, about where the wings end.
-    dy += (v.nose_tilt < 0 ? 2.8 : 1.9) * v.nose_tilt * near([14, 9, 1e3], x, y, z, tip[1], tip[2]) * MathUtils.smoothstep(z, tip[2] - .022, tip[2] - .002);
+    k = near([12, 9, 15], x, y, z, tip[1], tip[2]);
+    dz += 3.6 * v.nose_projection * k;
+    dy += 2.6 * v.nose_tilt * k;
 
     dx += 6.5 * v.jaw_width * aside(x, .05) * near([1e3, 17, 34], 0, y, z, parting[1] - .012, tip[2] - .085);
     dx += 3.8 * v.chin_width * aside(x, .019) * near([1e3, 11, 24], 0, y, z, chin[1] + .01, lower[2] - .008);
@@ -111,19 +114,16 @@ export function fields(value, uneven, marks, eye) {
     k = near([17, 12, 30], wide, y, z, eye.y - .029, eye.z - .012, .05);
     dx += 3.6 * v.cheekbones * k * toward;
     dz += 2 * v.cheekbones * k;
-    dx += 2.6 * v.cheekbones * side * near([14, 12, 22], wide, y, z, eye.y - .026, eye.z - .050, .068);
     // Cheeks fill or hollow beside the mouth. Its corners stay on the teeth, and
     // a hollow stays off the molars, which a smile pulls it against.
     k = near([14, 14, 26], wide, y, z, parting[1] + .010, parting[2] - .026, .042) * MathUtils.smoothstep(wide, v.cheeks < 0 ? .030 : .024, .042);
     dx += 3.6 * v.cheeks * k * side;
     dz += 2.4 * v.cheeks * k;
 
-    // Fuller lips push their borders apart, thin ones only narrow what is between them.
+    k = near([19, 9, 11], x, y, z, parting[1], parting[2] + .004);
+    dy += (v.lips < 0 ? 580 : 300) * (y - parting[1]) * v.lips * k;
     // Thin lips lie flat on the teeth, they don't sink into them.
-    const full = .3 + .7 * v.lips;
-    k = near(v.lips < 0 ? [19, 9, 11] : [22, 9.5, 15], x, y, z, parting[1], parting[2] + .004);
-    dy += (v.lips < 0 ? 580 : 830 * full) * (y - parting[1]) * v.lips * k;
-    dz += (v.lips < 0 ? .4 : 2.4 * full) * v.lips * k;
+    dz += (v.lips < 0 ? .4 : 1.5) * v.lips * k;
     k = near([1e3, 9, 18], 0, y, z, parting[1], parting[2] - .004);
     dx += broad * aside(x, .025) * k;
     dy += .9 * v.mouth_tilt * aside(x, .025) * k;
@@ -132,7 +132,7 @@ export function fields(value, uneven, marks, eye) {
     dz += 2.4 * v.brow_ridge * k;
     dy += (2.8 * v.brow_height + 1.1 * v.brow_tilt * toward) * k;
 
-    const [broader, longer] = vault(v.skull_width, v.skull_length, x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
+    const [broader, longer] = vault(v.skull_width, v.skull_length, v.skull_fullness, x * 1000, (y - eye.y) * 1000, (z - eye.z) * 1000);
     dx += broader;
     dz += longer;
 
@@ -154,7 +154,7 @@ export function fields(value, uneven, marks, eye) {
     }
 
     // The eye moves as one piece, and its lids turn about the eyeball.
-    const e = around(x, y, z), turn = side * 3.6 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
+    const e = around(x, y, z), turn = side * 4 * rad * v.eye_tilt * e, a = x - side * eye.x, b = y - eye.y;
     dx = dx * mm + globe(x) * e - turn * b;
     dy = dy * mm + level(x) * e + turn * a;
     if (!features) return out.set(dx, dy, dz * mm);
@@ -166,10 +166,10 @@ export function fields(value, uneven, marks, eye) {
 // Add the face to a figure that is still in its bind pose and hasn't been
 // rebound. Returns the metadata with one more identity target, whose weight is
 // one, or null for the face of the base.
-export function applyFace(parts, meta, identity, value, asymmetry, own) {
+export function* applyFace(parts, meta, identity, value, asymmetry, own) {
   const wanted = value && readFace(value), uneven = asymmetry?.face ? unevenFace(asymmetry) : null;
   if (!wanted && !uneven) return null;
-  return applyShape(parts, meta, identity, FACE, (landmarks, eye, skin) => {
+  return yield* applyShape(parts, meta, identity, FACE, (landmarks, eye, skin) => {
     if (!wanted) return fields({}, uneven, landmarks, eye);
     const marks = { ...landmarks, ...featuresOf(skin, meta, eye) }, full = fields(wanted, uneven, marks, eye);
     // A coarse lid closes by its shape alone, so it keeps the outline of the base.
@@ -183,7 +183,7 @@ export function applyFace(parts, meta, identity, value, asymmetry, own) {
 // eyeball sideways, up and forwards, `arch` and `jut` for the inside of the mouth, `lining`
 // for the share that skin takes this many millimetres behind the lips, and `lay`, which
 // gives the points of the brows a new place first.
-export function applyShape({ root, bones, meshes }, meta, identity, name, build, own) {
+export function* applyShape({ root, bones, meshes }, meta, identity, name, build, own) {
   root.updateMatrixWorld(true);
   const shift = (offsets, name) => Object.entries(offsets).reduce((sum, [target, list]) =>
     identity[target] && list[name] ? sum.addScaledVector(new Vector3().fromArray(list[name]), identity[target]) : sum, new Vector3());
@@ -195,23 +195,23 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
   const eye = place('eye_l'), size = meta.kind === 'child' ? eye.x / .0315 : 1;
   eye.divideScalar(size);
   const low = eye.y - .19, back = eye.z - .21;
-  const shaped = meshes.map(mesh => {
-    const { geometry } = mesh, { position } = geometry.attributes, points = [];
+  const shaped = [];
+  for (const mesh of meshes) {
+    const { geometry } = mesh, at = Float64Array.from(plain(geometry.attributes.position)), points = [];
     const active = Object.entries(mesh.morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [k, identity[name]]);
-    for (let i = 0; i < position.count; i++) {
-      const p = [position.getX(i), position.getY(i), position.getZ(i)];
-      for (const [k, w] of active) {
-        const t = geometry.morphAttributes.position[k];
-        p[0] += w * t.getX(i); p[1] += w * t.getY(i); p[2] += w * t.getZ(i);
-      }
-      points.push(p.map(x => x / size));
+    for (const [k, w] of active) {
+      const by = plain(geometry.morphAttributes.position[k]);
+      for (let i = 0; i < at.length; i++) at[i] += w * by[i];
     }
-    return { mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') };
-  });
+    for (let i = 0; i < at.length; i += 3) points.push([at[i] / size, at[i + 1] / size, at[i + 2] / size]);
+    shaped.push({ mesh, points, active, globe: mesh.material.name === globes, inner: interior.test(mesh.name) || interior.test(mesh.parent?.name ?? '') });
+    yield;
+  }
   const skin = shaped.find(({ mesh }) => mesh.material.name === contract.asset.materials.skin);
   const { uv1 } = skin.mesh.geometry.attributes, faceVertices = meta.faceVertices ?? verticesOf(skin.points, landmarksOf(skin.points, eye, uv1));
   const known = Object.fromEntries(Object.entries(faceVertices).map(([name, i]) => [name, skin.points[i]]));
   const landmark = id => Object.entries(meta.landmarks[id].offsets).reduce((p, [target, by]) => identity[target] ? p.addScaledVector(new Vector3(...by), identity[target]) : p, new Vector3(...meta.landmarks[id].position)).divideScalar(size);
+  yield;
   const shape = build(known, eye, { ...skin, chart: uv1, landmark });
   const { globe = () => 0, level = () => 0, arch = () => 0, lining, sunk = 0, jut = 0, move, coarse = move, lay } = shape;
 
@@ -221,15 +221,16 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
     const { uv1 } = mesh.geometry.attributes, behind = i => uv1 ? -(chartAt(uv1, i)?.[0] ?? 0) : 0;
     const laid = lay && /_brows$/.test(mesh.name) ? lay(points) : points;
-    laid.forEach(([x, y, z], i) => {
+    for (const [i, [x, y, z]] of laid.entries()) {
+      if (i % 2000 === 1999) yield;
       if (rigid) moved.set([size * globe(x), size * level(x), size * sunk], 3 * i);
       if (inner) moved.set([size * arch(x, z), 0, size * jut], 3 * i);
-      if (rigid || inner || y < low || z < back) return;
+      if (rigid || inner || y < low || z < back) continue;
       const share = lining ? lining(Math.max(0, behind(i) / size)) : 1;
       d.copy(field(x, y, z, b)).multiplyScalar(share);
       if (laid !== points) d.set(d.x + x - points[i][0], d.y + y - points[i][1], d.z + z - points[i][2]);
       moved.set([size * d.x, size * d.y, size * d.z], 3 * i);
-      if (!normal || d.lengthSq() < 1e-12) return;
+      if (!normal || d.lengthSq() < 1e-12) continue;
       n.fromBufferAttribute(normal, i);
       for (const [k, w] of active) {
         const t = mesh.geometry.morphAttributes.normal?.[k];
@@ -245,7 +246,7 @@ export function applyShape({ root, bones, meshes }, meta, identity, name, build,
       across.add(field(x + step * across.x, y + step * across.y, z + step * across.z, ahead).sub(b).multiplyScalar(share / step));
       turned.crossVectors(along, across);
       turned.setLength(long).sub(n).toArray(tilt, 3 * i);
-    });
+    }
     addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
   }
 

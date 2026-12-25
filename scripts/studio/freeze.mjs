@@ -50,7 +50,7 @@ export function freeze(out, name, h, camera) {
     if (strands) surface.strands = saveStrands(out, name + '-' + meshes.length, strands);
     if (m.map) {
       surface.maps = { color: save(out, m.map), normal: save(out, m.normalMap), rough: save(out, m.roughnessMap),
-        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent && !m.userData.finish, cutoff: m.alphaTest, bump: m.bumpScale,
+        srgb: m.map.colorSpace === 'srgb', alpha: m.transparent && !m.userData.finish, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest, bump: m.bumpScale,
         fabric: m.map.name === 'Cotton' || ['knit', 'felt', 'fabric', 'leather'].includes(m.userData.finish), uv: [...g.attributes.uv.array] };
     }
     meshes.push(...splitMetal(surface, mesh));

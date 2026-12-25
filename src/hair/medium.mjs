@@ -9,7 +9,7 @@ import { worldPoint } from '../math.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
 import { cap, defineStyle, fringe, hairlineHeight, lock, meander, openParting, partedCover, stations as spaced, tau, temple, v } from './kit.mjs';
 import { brow } from './brow.mjs';
-import { scalpOf as skinOf } from './short.mjs';
+import { measureSkin, scalpOf as skinOf } from './short.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { cardsOf } from './thin.mjs';
 
@@ -19,7 +19,7 @@ const { sin, cos, abs, sqrt, PI } = Math, { lerp, smoothstep, clamp } = MathUtil
 // a grid of triangles. Hair that hangs below the scalp envelope keeps its
 // distance from this instead of from assumed body sizes.
 const grid = 24, measured = new WeakMap();
-function skin(figure, fit) {
+function* skin(figure, fit) {
   if (measured.has(fit)) return measured.get(fit);
   const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
   const points = fittedPositions(body), index = body.geometry.index.array, count = points.length / 3;
@@ -40,10 +40,12 @@ function skin(figure, fit) {
     points[3 * i] += 6 * lifted * Math.sign(points[3 * i]);
     points[3 * i + 1] += 14 * lifted;
   }
+  yield;
   const at = i => v().fromArray(points, 3 * i), cell = value => Math.floor(value / grid);
   const key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
   const faces = [], corners = [], boxes = [], normals = Array.from({ length: count }, () => v(0, 0, 0)), cells = new Map();
   for (let k = 0; k < index.length; k += 3) {
+    if (!(k % 24576)) yield;
     const ids = [index[k], index[k + 1], index[k + 2]], face = new Triangle(...ids.map(at));
     const low = face.a.clone().min(face.b).min(face.c), high = face.a.clone().max(face.b).max(face.c);
     if (high.y < -380 || low.y > 170 || face.getArea() < 1e-6) continue;
@@ -201,15 +203,16 @@ const scalpOf = spec => ({ figure, fit }) => {
 //   fringe    locks over the forehead
 //   tuck      the side, 1 or -1, that is tucked behind the ear
 //   rigid     the lengths ride on the head alone and tip with it
-function cut(spec, levels) {
+function cut(spec, weigh) {
   const { part, offCentre, beside } = partingOf(spec);
-  return ({ crown, lengths, fit, low, figure, studio }) => {
-    const { centre, radii, offset } = fit, m = skin(figure, fit), { chin } = m;
-    Object.assign(levels, { chin, shoulder: m.shoulder });
+  return function* ({ crown, lengths, fit, low, figure, studio }) {
+    const { centre, radii, offset } = fit, m = yield* skin(figure, fit), { chin } = m;
+    lengths.weight = weigh?.(m);
+    yield;
     const random = generator(spec.seed), cards = !!lengths.cards;
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
-    cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
+    yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
     if (cards && !low) openParting(crown, fit, beside);
     // Away from the head above the ears, away from the neck below them.
     const radial = p => v(p.x - centre.x, Math.max(0, p.y - centre.y), p.z - centre.z + 14 * smoothstep(-p.y, 0, 80));
@@ -219,7 +222,7 @@ function cut(spec, levels) {
     const hang = (angle, y, w, covers = true) => {
       const ear = covers ? Math.max(0, 22 - spec.volume) * smoothstep(abs(sin(angle)), .7, .95) * smoothstep(centre.y + 15 - y, 0, 25) * (1 - smoothstep(centre.y - y, 65, 100)) : 0;
       // In front the jaw swings under the hair when the head turns: leave it room.
-      const inward = 4 * smoothstep(centre.y - y, 60, 140) - 20 * smoothstep(cos(angle), .1, .6) * smoothstep(centre.y - y, 75, 115);
+      const inward = (spec.rigid ? 0 : 4) * smoothstep(centre.y - y, 60, 140) - 20 * smoothstep(cos(angle), .1, .6) * smoothstep(centre.y - y, 75, 115);
       return v(sin(angle) * (radii.x + w + ear - inward), y, centre.z + cos(angle) * (radii.z + .82 * w - inward));
     };
     const wave = spec.wave ?? { length: 90, depth: 0 };
@@ -245,7 +248,7 @@ function cut(spec, levels) {
       }
     };
 
-    function strand({ root, lift, facing, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander }) {
+    function* strand({ root, lift, facing, angle, w, w: full, hem, falls, width, thickness, taper, turn, key, phase, stretch, bend, onset, feather, steps, sweep, from, tilt, fine, stray, wander }) {
       // Hair tucked behind an ear leaves the parting like the rest, combs
       // back over the temple above the ear and falls close behind it.
       const side = Math.sign(sin(angle)) || 1, tucked = side === spec.tuck && abs(angle) > .97 && abs(angle) < 1.95;
@@ -295,8 +298,9 @@ function cut(spec, levels) {
         p.z += way * need.reduce((most, shift, j) => j < i ? most : Math.max(most, shift - (spec.rigid ? .3 : .8) * (p.y - fall[j].y)), 0);
         // The rim of the ear is thin: keep further off it than off the neck.
         // The back and shoulders shift under the hair as the spine twists.
-        // An outer layer passes the ear outside the layers under it.
-        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16)));
+        // An outer layer passes the ear outside the layers under it. Hair that
+        // turns with the head alone sweeps over a broad neck.
+        curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16) + (spec.rigid ? (low ? 15 : 12) * smoothstep(chin + 40 - p.y, 0, 40) : 0)));
       });
       // It rounds the side of the head in a soft bend, without a corner.
       if (!tucked) {
@@ -323,7 +327,7 @@ function cut(spec, levels) {
         const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
         return [width * fan(t) * (1 - taper * tipped) * body, deep(t) * (1 - .6 * taper * tipped) * body];
       }, 14, feather * free(1), key, cards && from ? 6 : 0, spots.at);
-      if (facing && !tucked) temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
+      if (facing && !tucked) yield* temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, rows: spots, ...fine });
       if (stray) fibres(lengths, low, path, lean, key, random, steps, { lanes: [3, 2, 3], half: 4, reach: 1.4 * width, room: fan, rise: surface, lift: 1.8, drift: 1.2, from: .34, to: .45, over: feather, calm: free, rows: spots, ...stray });
@@ -342,7 +346,8 @@ function cut(spec, levels) {
         const root = from === 'part'
           ? part(lerp(span[0], span[1], u)).add(v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
           : dir(angle, from + .05 * shift);
-        strand({
+        yield;
+        yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + 2.5 * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
           hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length, falls: layer.falls,
@@ -358,6 +363,7 @@ function cut(spec, levels) {
     if (!cards) return;
     // The locks are fitted along their centres. Bring the edges of their ends
     // out as well, and the rows above them part of the way, so that no hair kinks.
+    yield;
     const { positions, uv } = lengths.cards;
     for (const { start, across, rows } of cardsOf(uv)) for (let j = 0; j < across; j++) {
       const at = r => 3 * (start + r * across + j), move = v();
@@ -373,7 +379,7 @@ function cut(spec, levels) {
     crown.parting = Array.from({ length: 25 }, (_, i) => offset(part(i / 24), 0));
     // Baby hairs at the open brow and down the front of the sideburns.
     // The lengths hide the nape.
-    fringe(crown, fit, low, { seed: spec.seed + 7, crown: 7, bands: { ...(!spec.fringe && { brow: [0, .98] }), sideburn: [.99, 1.13] } });
+    yield* fringe(crown, fit, low, { seed: spec.seed + 7, crown: 7, bands: { ...(!spec.fringe && { brow: [0, .98] }), sideburn: [.99, 1.13] } });
     // Comb the roots away from the parting on both sides. The fuller side
     // grows from just beyond the line and lies over it, so that the thin
     // roots of the two falls don't leave a seam of bare cap between them.
@@ -390,7 +396,8 @@ function cut(spec, levels) {
         return flat(offset(d, 5.8 + 1.6 * smoothstep(t, 0, .6)), half * (.5 + .5 * smoothstep(t, 0, .3)));
       });
     }
-    if (!spec.fringe || spec.tuck) brow(crown, figure, fit, low, { part: .55 * offCentre, seed: spec.seed + 31, tuck: spec.fringe && spec.tuck });
+    yield* measureSkin(figure, fit);
+    if (!spec.fringe || spec.tuck) yield* brow(crown, figure, fit, low, { part: .55 * offCentre, seed: spec.seed + 31, tuck: spec.fringe && spec.tuck });
     // On the tucked side nothing hangs over the temple, so the hair that
     // grows there shows: it combs back from the hairline over the ear.
     const above = skinOf(figure, fit).ear.upper + .05;
@@ -518,8 +525,8 @@ const specs = {
     layers: [
       { ...under, from: .30, hem: (a, m) => m.shoulder + 10, width: 17, taper: .6, turn: .8, ragged: 16, volume: 8.5 },
       { count: 15, first: .76, span: [.04, 1], hem: (a, m) => lerp(m.chin, m.shoulder, .45), width: 12, taper: .65, turn: i => i % 2 ? .9 : .3,
-        ragged: 20, steps: 19, lift: 2, fine: { ...fine, count: 3 }, stray },
-      { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 13,
+        ragged: 20, steps: 17, lift: 2, fine: { ...fine, count: 3 }, stray },
+      { count: 8, first: 1.0, span: [.3, 1], hem: (a, m) => m.chin + 34, width: 13, taper: .65, turn: .7, ragged: 14, volume: 20, lift: 4, steps: 12,
         fine: { ...fine, count: 3 }, stray },
     ],
   },
@@ -545,13 +552,12 @@ const tints = { french_bob: '#231917', wavy_bob: '#a98a5c', lob: '#4f3426', shag
 // The kit's rule for free lengths, but with all of the weight on the upper
 // spine by the time hair reaches the shoulders of this figure. On a short
 // neck a turn of the head would otherwise drag the ends through them.
+const weigh = ({ shoulder }) => (x, y, z) => {
+  const back = smoothstep(-z, 0, 100);
+  return smoothstep(-y, 38 - 38 * back + 36 * smoothstep(z, 0, 40), Math.min(169, 22 - shoulder) - 18 * back);
+};
 function style(id, spec) {
-  const levels = {};
-  const weight = (x, y, z) => {
-    const back = smoothstep(-z, 0, 100);
-    return smoothstep(-y, 38 - 38 * back + 36 * smoothstep(z, 0, 40), Math.min(169, 22 - levels.shoulder) - 18 * back);
-  };
-  return defineStyle(id, cut(spec, levels), { tint: tints[id], tips: { french_bob: 14, wavy_bob: 24, lob: 18 }[id], weight, structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
+  return defineStyle(id, cut(spec, weigh), { tint: tints[id], tips: { french_bob: 14, wavy_bob: 24, lob: 18 }[id], structure: spec.wave?.depth > 3 ? 'wavy' : 'straight', follicles: scalpOf(spec) });
 }
 export const styles = Object.fromEntries(Object.entries(specs).map(([id, spec]) => [id, style(id, spec)]));
 // The chin bob of the first release, cut the same way: a parting just off
@@ -563,7 +569,7 @@ const bob = {
     { count: 19, hem: (a, m) => m.chin + 8, width: 12, taper: .1, turn: -.6, ragged: 4, feather: 9, steps: 32, fine: { ...fine, to: .08 }, stray },
   ],
 };
-export const classics = { bob: defineStyle('bob', cut(bob, {}), { tint: '#9c4c30', tips: 14, weight: () => 0, follicles: scalpOf(bob) }) };
+export const classics = { bob: defineStyle('bob', cut(bob), { tint: '#9c4c30', tips: 14, weight: () => 0, follicles: scalpOf(bob) }) };
 export const catalog = [
   { id: 'french_bob', label: 'French bob with fringe', group: 'medium', family: 'female', color: tints.french_bob },
   { id: 'wavy_bob', label: 'Wavy bob, side part', group: 'medium', family: 'female', color: tints.wavy_bob },

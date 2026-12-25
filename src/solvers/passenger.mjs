@@ -10,11 +10,12 @@ import { planBalance } from './balance.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { X, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
-import { RADIUS, followArm, holdTarget, shoulderHeight, standHold } from './hand-holds.mjs';
+import { ASIDE, RADIUS, followArm, holdTarget, shoulderHeight, standHold } from './hand-holds.mjs';
 import { parkThing } from './parked.mjs';
 import { evaluateSeated, planSeated } from './passenger-seat.mjs';
 import { readPusher } from './push-force.mjs';
 import { handleTargets } from './push.mjs';
+import { sampleMotorNoise } from './motor-variability.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { table } from './rolling.mjs';
 
@@ -27,12 +28,25 @@ const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clon
 const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .92;
+// Metres by which the weight goes from foot to foot and back, for each metre of
+// leg. It goes up to three times as far between feet that are far apart.
+const IDLE = { x: .016, z: .008 };
+// How far the knees let the body down while the hands take load, as a share of the
+// leg. An arm that hangs on a strap straightens with it.
+const BRACE = .035;
+// What a catching step does to the rest of the body: degrees that the arms go out
+// and forward and bend, that the head nods and the eyes drop, and the share of the
+// lean that the neck and the head take back, less by `loose`.
+const START = { out: 34, ahead: 22, bend: 32, nod: 9, eyes: 14, neck: .5, head: .88, loose: .45 };
 // What an arm does with each hold: newtons per metre, newton seconds per metre,
 // the most it gives, and the share of a push that it takes. A strap only pulls
 // back once it hangs aslant: `pull` is the weight that the hand puts on it.
 const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rail: { stiffness: 380, damping: 55, most: 48, share: .5 }, strap: { pull: 65, damping: 22, most: 45, share: .3 },
   // Each hand on the handles of a thing that stands with its brakes on.
   handle: { stiffness: 300, damping: 60, most: 70, share: .35 } };
+// Where that is not enough people grip harder and keep the arm bent: so many
+// times the force.
+const FIRM = 1.7;
 
 // `motion` is the result of `vehicleMotion`, or { duration, at(t) } of your own
 // with the acceleration of the floor in the frame of the vehicle. `place` is
@@ -42,7 +56,7 @@ const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rai
 // `thing` is what stands in front with its brakes on, and `hands` are those on
 // its handles. `seat` is what the person sits in, against a `board` or not.
 export function planPassenger(options) {
-  const { human, motion, hand = 'right', place = {}, stance = {}, person, steps = true, thing, load, hands, seat, board, seed } = options;
+  const { human, motion, hand = 'right', place = {}, stance = {}, person, steps = true, thing, load, hands, seat, board, seed = 0 } = options;
   let { hold } = options;
   expectOptions(options, ['human', 'motion', 'hold', 'hand', 'place', 'stance', 'person', 'steps', 'thing', 'load', 'hands', 'seat', 'board', 'seed'], 'option for a passenger');
   expectOptions(place, ['x', 'z', 'yaw'], 'part of a place');
@@ -52,7 +66,7 @@ export function planPassenger(options) {
   if (hold && typeof hold !== 'string' && !(RADIUS[hold.type] && hold.at?.length === 3 && [...hold.at, ...hold.axis ?? []].every(Number.isFinite))) throw TypeError('Expected a hold with a type and a place `at`, such as standHold() returns');
   if (typeof motion?.at !== 'function' || !(motion.duration > 0)) throw TypeError('Expected a motion with at(t) and a duration, such as vehicleMotion() returns');
   const { skeleton } = human, rig = rigFor(skeleton), spot = { x: 0, z: 0, yaw: 0, ...place }, { duration } = motion;
-  const c = Math.cos(spot.yaw * degree), s = -Math.sin(spot.yaw * degree), own = t => { const { x = 0, y = 0, z = 0 } = motion.at(t); if (!Number.isFinite(x + y + z)) throw TypeError(`Expected numbers from the motion at ${t.toFixed(2)} s`); return { x: x * c + z * s, y, z: z * c - x * s }; };
+  const c = Math.cos(spot.yaw * degree), s = -Math.sin(spot.yaw * degree), own = t => { const { x = 0, y = 0, z = 0 } = motion.at(t) ?? { x: NaN }; if (!Number.isFinite(x + y + z)) throw TypeError(`Expected numbers from the motion at ${t.toFixed(2)} s`); return { x: x * c + z * s, y, z: z * c - x * s }; };
   const base = { place: spot, duration, legLength: rig.legLength };
   if (seat) return { ...base, ...planSeated({ human, own, duration, seat, hold, hand, hands, board, person, seed }) };
   const arms = measureArms(skeleton, rig), L = rig.legLength, aid = thing && readAid(thing, 'handles', 'wheels');
@@ -62,15 +76,15 @@ export function planPassenger(options) {
   const feet = Object.fromEntries(sides.map(side => [side, { x: sign(side) * width / 2, z: sign(side) * stagger / 2, yaw: -sign(side) * out * degree }]));
   const { ball } = rig.left, shoe = { heel: -.07 * L, toe: ball.z + .075 * L, half: .052 * L }, shoulder = shoulderHeight(rig, arms);
   // What a hand at a place gives the body.
-  const grip = (type, side, [x, y, z], hang) => {
-    const { stiffness, pull, damping, most, share } = HOLDS[type], short = Math.hypot(x - sign(side) * arms.half, Math.max(y - shoulder, shoulder - y - SINK), z) - arms.palm - REACH * (arms.upper + arms.fore);
+  const grip = (type, side, [x, y, z], hang, firm = 1) => {
+    const [stiffness, pull, damping, most, share] = ['stiffness', 'pull', 'damping', 'most', 'share'].map(key => firm * HOLDS[type][key]), short = Math.hypot(x - sign(side) * arms.half, Math.max(y - shoulder, shoulder - y - SINK), z) - arms.palm - REACH * (arms.upper + arms.fore);
     if (short > 0) throw RangeError(`Expected a hold within reach: the ${type} is ${Math.ceil(short * 100)} cm too far from this person's ${side} hand`);
-    const k = stiffness ?? pull / hang, long = (type === 'handle' ? .89 : .93) * REACH * (arms.upper + arms.fore) + arms.palm + (hang ? .2 * hang : 0), up = y - shoulder;
+    const k = stiffness || pull / hang, long = (type === 'handle' ? .89 : .93) * REACH * (arms.upper + arms.fore) + arms.palm + (hang ? .2 * hang : 0), up = y - shoulder;
     // A hand slides along its rail before it pulls hard that way.
     return { side, type, height: y, above: Math.max(0, y - height), share, damping, stiffness: { x: k, z: k }, most: { x: type === 'rail' ? .75 * most : most, z: most },
       arm: { height: shoulder, x: x - sign(side) * arms.half, z: z - (shoe.heel + shoe.toe) / 2, reach: Math.sqrt(Math.max(.01, long ** 2 - (up + (type === 'handle' ? GIVE : SINK)) ** 2)), near: type === 'handle' ? Math.sqrt(Math.max(0, (.45 * (arms.upper + arms.fore)) ** 2 - up * up)) : { pole: .54, rail: .22, strap: 0 }[type] * (arms.upper + arms.fore), slack: type === 'handle' ? .02 : .07 } };
   };
-  const holds = held ? [grip(held.type, held.hand, held.at, held.length)] : [];
+  const holds = held ? [grip(held.type, held.hand, held.at, held.length)] : [], firm = () => [grip(held.type, held.hand, held.at, held.length, FIRM), ...holds.slice(1)];
   let stood = null, room = Infinity;
   if (thing) {
     const taken = takeHold({ skeleton, thing: aid, load, pusher: person }), { handles, solid } = taken.thing;
@@ -84,40 +98,46 @@ export function planPassenger(options) {
     // Toes stay clear of the thing.
     for (const [a, b] of solid) if (a[1] < .25 && (!handles.inside || a[0] < .11 && b[0] > -.11)) room = Math.min(room, z + a[2] - shoe.toe - .02);
   }
-  const ride = (motion, duration) => {
+  const ride = (motion, duration, holds) => {
     const balance = planBalance({ motion, duration, feet, shoe, height, mass, holds, steps, room });
-    const plan = { ...base, duration, balance, shoe, hold: held, holds, arms, mass, steps: balance.steps, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
+    const plan = { ...base, duration, balance, seed, shoe, hold: held, holds, arms, mass, steps: balance.steps, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
     return { ...plan, low: settle(plan, rig) };
   };
-  if (held) checkHold(human, ride(() => ({}), .1));
-  const plan = ride(own, duration);
-  if (held) checkSteps(human, plan);
-  return plan;
+  if (held) checkHold(human, ride(() => ({}), .1, holds));
+  if (!held) return ride(own, duration, holds);
+  try { return checkRide(human, ride(own, duration, holds)); } catch (error) { if (!(error instanceof RangeError)) throw error; }
+  return checkRide(human, ride(own, duration, firm()));
 }
 
 const handAt = (human, plan) => t => evaluatePassenger(human, { ...plan, place: { x: 0, z: 0, yaw: 0 } }, t).hands[plan.hold.hand];
 
-// Refuses a hold that goes through the person at rest, or that lies behind.
+// Refuses a hold that goes through the person at rest, that lies behind, or that
+// takes the arm through the chest.
 function checkHold(human, plan) {
-  const { hold } = plan, { capsules, positionError } = handAt(human, plan)(0), [x, y, z] = hold.at;
-  const inside = (hold.type === 'pole' ? [-.4, -.2, 0, .2, .4] : [0]).some(up => { const point = new Vector3(x, y + up, z); return capsules.some(c => new Line3(c.a, c.end).closestPointToPoint(point, true, new Vector3()).distanceTo(point) < c.radius + hold.radius); });
-  if (inside || positionError > .002 || z < -.05) throw RangeError(`Expected a hold ahead of the body or beside it: this ${hold.type} ${inside ? 'goes through the body' : z < -.05 ? 'is behind it' : "is not where this person's hand gets to"}`);
+  const { hold, arms } = plan, { capsules, positionError, shoulder, elbow } = handAt(human, plan)(0), [x, y, z] = hold.at;
+  const gap = p => Math.min(...capsules.map(c => new Line3(c.a, c.end).closestPointToPoint(p, true, new Vector3()).distanceTo(p) - c.radius));
+  const wrong = (hold.type === 'pole' ? [-.4, -.2, 0, .2, .4] : [0]).some(up => gap(new Vector3(x, y + up, z)) < hold.radius) ? 'goes through the body' : z < -.05 ? 'is behind it' : positionError > .002 ? "is not where this person's hand gets to"
+    : [.5, .75, 1].some(u => gap(shoulder.clone().lerp(elbow, u)) < .085 * (arms.upper + arms.fore)) ? `takes the ${hold.hand} arm through the chest` : null;
+  if (wrong) throw RangeError(`Expected a hold ahead of the body or beside it: this ${hold.type} ${wrong}`);
 }
 
-// Refuses a ride on which a step takes the hand away from its hold.
-function checkSteps(human, plan) {
-  const hand = handAt(human, plan);
-  for (const { lift, land, back } of plan.steps) if (!back) for (let t = lift - .15; t < land + .6; t += .04) if (hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+// Refuses a ride on which the hand comes off its hold when the body steps or
+// leans far, or keeps it only where the arm would brush past the head.
+function checkRide(human, plan) {
+  const hand = handAt(human, { ...plan, strict: true }), far = ({ x, z }) => Math.hypot(x, z) > .2;
+  for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t).lean)) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+  return plan;
 }
 
 // The body at time t in the frame of its first stance: the pelvis over the feet,
 // and how high the legs let it stand.
 function legs(plan, rig, t) {
   const now = { ...plan.balance.sample(t), busy: stepping(plan.steps, t) }, feet = plan.balance.feet(t);
-  const { height } = plan.balance, L = rig.legLength, { lean, base: under } = now;
+  const { height } = plan.balance, L = rig.legLength, wide = 1 + 2 * smooth((Math.hypot(feet.left.x - feet.right.x, feet.left.z - feet.right.z) / L - .4) / .35), idle = Object.fromEntries(['x', 'z'].map((key, channel) => [key, wide * IDLE[key] * L * sampleMotorNoise(t, { seed: plan.seed, channel: 60 + channel, slowest: .07, fastest: .3 }).value]));
+  const { lean, base: under } = now;
   // The hips go the other way when the trunk bends, and keep the centre where
   // the balance has it.
-  const shift = key => under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
+  const shift = key => idle[key] + under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, .45), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5), first = plan.balance.start;
   const base = new Vector3(first[0] + pelvis.x, 0, first[1] + pelvis.z);
   const heights = sides.map(side => {
@@ -141,9 +161,12 @@ function legs(plan, rig, t) {
 // within a sixth of a second, and that changes evenly.
 function settle(plan, rig) {
   const step = 1 / 60, near = 10, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
+  // Who holds on goes down against the push, by the share that the hands take of
+  // what they can.
+  const most = plan.holds.reduce((sum, h) => sum + h.most.x, 0), down = lows.map((_, i) => !most ? 0 : BRACE * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most));
   const around = (list, i, each) => { for (let k = -near; k <= near; k++) each(list[clamp(i + k, 0, count - 1)], k); };
   const least = lows.map((_, i) => { let low = Infinity; around(lows, i, x => { low = Math.min(low, x); }); return low; });
-  return table(least.map((_, i) => { let sum = 0, all = 0; around(least, i, (x, k) => { const w = (1 - (k / (near + 1)) ** 2) ** 2; sum += w * x; all += w; }); return sum / all; }), step);
+  return table(least.map((_, i) => { let sum = 0, all = 0; around(least, i, (x, k) => { const w = (1 - (k / (near + 1)) ** 2) ** 2; sum += w * (x - down[clamp(i + k, 0, count - 1)]); all += w; }); return sum / all; }), step);
 }
 
 function stand(plan, rig, t) {
@@ -153,19 +176,23 @@ function stand(plan, rig, t) {
   return { now, feet: body, orient, lean, pelvis: base.setY(y).sub(middle.clone().applyQuaternion(orient)) };
 }
 
-// 1 while a foot is in the air, and soon before and after.
-const stepping = (steps, t) => steps.reduce((most, { lift, land }) => Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
+// 1 while a foot catches the body, and soon before and after.
+const stepping = (steps, t) => steps.reduce((most, { lift, land, back }) => back ? most : Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
+
+// How far the arms or the head answer the catching steps, `late` by so many
+// seconds and back in `rest`. Each step moves the two arms differently.
+const answer = (steps, t, late, rest, size = () => 1) => 1 - steps.filter(s => !s.back).reduce((left, { lift, land }, i) => left * (1 - size(i) * smooth((t - late - lift + .2) / .3) * (1 - smooth((t - late - land) / rest))), 1);
 
 const tip = ({ x, z }, share) => rotation(X, z * share).multiply(rotation(Z, -x * share));
 
 // Where the hand has its hold at time t, and how a strap hangs.
-function holdNow({ hold, holds: [grip], arms }, force, shoulder) {
+function holdNow({ hold, holds: [grip], arms }, force, shoulder, aside) {
   const point = new Vector3(...hold.at), axis = new Vector3(...hold.axis).normalize();
-  if (hold.type !== 'strap') return { point: followArm(hold, point, axis, shoulder, arms), axis };
+  if (hold.type !== 'strap') return { point: followArm(hold, point, axis, shoulder, arms, aside), axis };
   const top = point.clone().add(new Vector3(0, hold.length, 0)), swing = new Vector3(-force.x / grip.stiffness.x, 0, -force.z / grip.stiffness.z), far = swing.length();
-  // For more the hand pulls harder down, and the strap stays below 30°.
-  if (far > 0) swing.multiplyScalar(.5 * hold.length * Math.tanh(2 * far / hold.length) / far);
-  const held = followArm(hold, top.clone().add(swing.setY(-Math.sqrt(hold.length ** 2 - swing.lengthSq()))), axis, shoulder, arms, top);
+  // For more the hand pulls harder down, and the arm gives the rest.
+  if (far > 0) swing.multiplyScalar(.4 * hold.length * Math.tanh(1.8 * far / hold.length) / far);
+  const held = followArm(hold, top.clone().add(swing.setY(-Math.sqrt(hold.length ** 2 - swing.lengthSq()))), axis, shoulder, arms, aside, top);
   return { point: held, axis, swing: new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), held.clone().sub(top).normalize()) };
 }
 
@@ -182,6 +209,11 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   const { skeleton, root } = human, { balance, arms, hold, stood } = plan, time = clamp(t, 0, plan.duration);
   // Eyes that look at a point in the world need the person in their place.
   const ahead = Z.clone().applyQuaternion(quaternion), entry = { ...pose, surfaceY: 0, root: { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) } };
+  const start = answer(plan.steps, time, 0, .8), arm = Object.fromEntries(sides.map(side => {
+    const odd = side === 'left' ? 1 : 0;
+    return [side, { late: .08 + .08 * odd, up: answer(plan.steps, time, .08 + .08 * odd, .9, i => (i + odd) % 2 ? .55 : 1) }];
+  }));
+  if (start && !pose.gaze) entry.eyes = { ...pose.eyes, pitch: (pose.eyes?.pitch ?? 0) + START.eyes * start };
   human.setPose(life ? life.sample(t, { pose: entry, stance: false }).pose : entry);
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
@@ -197,11 +229,16 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   // Free arms hang down from a trunk that leans, and go out to the sides when
   // the person sways or steps.
   for (const side of sides) if (!plan.holds.some(h => h.side === side) && !pose.joints?.['shoulder_' + side[0]]) {
-    const out = sign(side) * (16 * degree * now.busy + .8 * Math.abs(body.lean.x));
-    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * body.lean.z)).multiply(aim(rig[side].arm)));
+    const { up, late } = arm[side], lean = balance.sample(Math.max(0, time - late)).lean, out = sign(side) * (START.out * degree * up + .8 * Math.abs(lean.x));
+    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * lean.z - START.ahead * degree * up)).multiply(aim(rig[side].arm)));
+    if (up) setWorld(rig[side].forearm, rotation(X, -START.bend * degree * up).multiply(aim(rig[side].forearm)));
   }
-  // The head stays level, a little late.
-  if (neck && head) { setWorld(neck, tip({ x: body.lean.x - .5 * lag.x, z: body.lean.z - .5 * lag.z }, 1).multiply(before[3])); setWorld(head, tip({ x: body.lean.x - .88 * lag.x, z: body.lean.z - .88 * lag.z }, 1).multiply(before[4])); }
+  // The head stays level, a little late. In a step it goes along with the trunk
+  // and looks for the floor.
+  if (neck && head) [[neck, START.neck, .4], [head, START.head, 1]].forEach(([link, share, nod], i) => {
+    const back = share * (1 - START.loose * start);
+    setWorld(link, tip({ x: body.lean.x - back * lag.x, z: body.lean.z - back * lag.z + nod * START.nod * degree * start }, 1).multiply(before[3 + i]));
+  });
   pelvis.b.updateWorldMatrix(true, true);
   // The knees give to reach low handles.
   if (stood) {
@@ -224,7 +261,7 @@ export function evaluatePassenger(human, plan, t, options = {}) {
     // The trunk goes along with an arm that is stretched out.
     for (let pass = 0; pass < 5; pass++) {
       shoulder = at(b);
-      ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder));
+      ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder, ASIDE));
       target = holdTarget(hold, point, axis, shoulder, arms);
       const way = target.position.clone().sub(shoulder), far = way.length(), short = far / arm - STRETCH, over = short > 0 ? short * short / (short + .01) : 0;
       if (over < 1e-4 || pass === 4) break;
@@ -233,7 +270,23 @@ export function evaluatePassenger(human, plan, t, options = {}) {
       spine.forEach((link, i) => setWorld(link, tip(bend, (i + 1) / spine.length).multiply(turned[i])));
       spine[0].b.updateWorldMatrix(false, true);
     }
-    hands[hold.hand] = solveHandChain(skeleton, hold.hand, target, grip);
+    // Where the head is in the way, the hand holds on further out, and else the
+    // arm brushes past it.
+    let best;
+    const solve = (out, slim) => {
+      if (out) {
+        ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder, ASIDE - out));
+        target = holdTarget(hold, point, axis, shoulder, arms);
+      }
+      const { positionError } = hands[hold.hand] = solveHandChain(skeleton, hold.hand, target, { ...grip, forearmRadius: slim * grip.forearmRadius });
+      if (!(positionError >= best?.positionError)) best = { positionError, out, slim };
+      return positionError < .001;
+    };
+    if (![[0, 1], ...hold.type === 'pole' ? [] : [[.08, 1], [.16, 1], [.24, 1], ...plan.strict ? [] : [[.16, .5], [.16, 0]]]].some(way => solve(...way))) {
+      ({ point, axis, swing } = holdNow(plan, now.forces[0], shoulder, ASIDE));
+      target = holdTarget(hold, point, axis, shoulder, arms);
+      solve(best.out, best.slim);
+    }
     result.hold = { point: into(point), position, quaternion, swing };
   }
   if (stood) {

@@ -22,7 +22,7 @@ export const laughs = Object.freeze({
 
 function group({ slot, beat, slower, most, loud }, key, k) {
   if (k < 0) return { at: -Infinity, loud: .4 * loud, bursts: 0, length: 0 };
-  const mirth = draw(key, k, 0), size = k ? .35 + .6 * mirth * mirth : 1;
+  const mirth = draw(key, k, 0), size = k ? .58 + .42 * mirth * mirth : 1;
   const bursts = Math.round(2 + (most - 2) * size);
   return { at: START + slot * (k + (k ? .12 * draw(key, k, 1) - .06 : 0)), loud: loud * size, bursts,
     length: bursts * (beat + .5 * slower * bursts) };
@@ -31,7 +31,8 @@ function group({ slot, beat, slower, most, loud }, key, k) {
 // All from 0 to 1: `pulse` is the burst of this moment, `voice` how far the
 // group holds the mouth open, `air` what is left of the breath, `gasp` the open
 // mouth of the intake and `mirth` how hard the face laughs altogether. `shut`
-// is how far the first bursts of a loud group squeeze the eyes shut.
+// squeezes the eyes fully only on the first strong burst and holds a crescent
+// through the rest of the voiced bursts.
 export function sampleLaugh(t, key, style = laughs.belly_laugh) {
   let k = Math.floor((t - START) / style.slot + .5), now = group(style, key, k);
   if (t < now.at) now = group(style, key, --k);
@@ -46,16 +47,24 @@ export function sampleLaugh(t, key, style = laughs.belly_laugh) {
     if (beats < start(n)) n--;
     else if (n < bursts - 1 && beats >= start(n + 1)) n++;
     const x = (beats - start(n)) / (start(n + 1) - start(n));
-    pulse = loud * (1 - .6 * n / bursts) * (n ? .55 + .45 * draw(key, k, 2 + n) : 1) * ramp(0, .35, x) * (1 - ramp(.35, 1, x));
+    // Spread the first burst's rise over ~110 ms so jaw, lids and head never jump in a single frame.
+    const riseEnd = n ? .35 : .55;
+    pulse = loud * (1 - .6 * n / bursts) * (n ? .55 + .45 * draw(key, k, 2 + n) : 1) * ramp(0, riseEnd, x) * (1 - ramp(riseEnd, 1, x));
     spent = .9 * (n + ramp(0, .8, x)) / bursts;
   }
-  const opens = (at, t) => ramp(at - READY, at + .14, t);
+  const opens = (at, t) => ramp(at - .14, at + .22, t);
+  const voice = Math.max(bursts ? loud * opens(now.at, t) * (1 - ramp(length - .25, length + .3, age)) : 0, next.loud * opens(next.at, t));
+  // Full eye closure happens only on the first strong burst; later bursts keep
+  // a narrow crescent so a glint of the eye stays alive.
+  const firstOpen = (at, t) => ramp(at - .14, at + .24, t);
+  const firstBurst = k === 0 && bursts ? ramp(.55, .95, loud) * firstOpen(now.at, t) * (1 - ramp(.28, .70, age)) : k === -1 ? ramp(.55, .95, next.loud) * firstOpen(next.at, t) : 0;
+  const crescent = (.38 * voice + .24 * pulse + .16 * ramp(.35, .62, t) * (1 - intake)) * ramp(.45, .9, Math.max(loud, next.loud));
   return {
     pulse, air: 1 - spent * (1 - intake),
-    voice: Math.max(bursts ? loud * opens(now.at, t) * (1 - ramp(length - .25, length + .3, age)) : 0, next.loud * opens(next.at, t)),
+    voice,
     // The mouth that opened for the breath stays open for the first burst.
-    gasp: ramp(next.at - INTAKE, next.at - .4 * INTAKE, t) * (1 - opens(next.at, t)) + (age < .14 && bursts ? 1 - opens(now.at, t) : 0),
-    shut: bursts ? ramp(.55, .95, loud) * ramp(.05, .3, age) * (1 - ramp(.35 * length, .85 * length, age)) : 0,
+    gasp: ramp(next.at - INTAKE, next.at - .4 * INTAKE, t) * (1 - opens(next.at, t)) + (age < .22 && bursts ? 1 - opens(now.at, t) : 0),
+    shut: Math.min(1, Math.max(firstBurst, crescent)),
     mirth: loud * (bursts ? 1 - .3 * ramp(length, length + .8, age) : 1) * (1 - intake) + next.loud * intake,
   };
 }

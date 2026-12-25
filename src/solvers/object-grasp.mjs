@@ -211,7 +211,7 @@ function pen({ skin, scale, spec }) {
   // angle of the shaft to the last link before seating the other pads.
   const { normal, radial, along } = model.palm;
   const distal = model.digits.index.at(-1).p.clone().sub(patchPoint(skin, patch(skin, 'index.tip'))).normalize();
-  const y = normal.clone().negate().addScaledVector(radial, four ? .62 : .4).addScaledVector(along, four ? -.20 : -.34);
+  const y = normal.clone().negate().addScaledVector(radial, four ? .68 : .4).addScaledVector(along, four ? -.15 : -.34);
   const angle = (four ? 44 : 34) * DEG;
   y.addScaledVector(distal, -y.dot(distal)).normalize().multiplyScalar(Math.sin(angle)).addScaledVector(distal, Math.cos(angle));
   const pad = patch(skin, 'index.pad');

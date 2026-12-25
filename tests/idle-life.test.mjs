@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { parseGLB } from '../src/node/index.mjs';
+import { createChannelMixer } from '../src/solvers/channel-mixer.mjs';
 import { planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
 import { measureLegLength, measureLegs } from '../src/solvers/footstep-pose.mjs';
 import { createIdleLife } from '../src/solvers/idle-life.mjs';
@@ -67,6 +68,22 @@ test('world targets and authored legs keep control, even during attention', () =
     assert.equal(life.sample(2, { pose }).shift, 0);
   }
   assert.equal(life.sample(2, { stance: false }).shift, 0);
+});
+
+test('a seated torso settles continuously as a world wrist returns to a thigh target', () => {
+  const life = createIdleLife({ seed: 289, seekable: true });
+  const pose = { seat: true, root: { x: .5, z: -.2, yaw: .55 },
+    hands: { hand_l: { frame: 'thigh_l', position: [.014, .055, .18] } } };
+  const mixer = createChannelMixer({ layers: { reach: {} } });
+  mixer.claim('reach', { channels: 'hand_l', at: 0, until: 1, fadeIn: .2, fadeOut: .4 });
+  const layers = { reach: { hands: { hand_l: { position: [1.01, 1, .84] } } } };
+  const spine = t => life.sample(t, { pose, mixer, layers }).pose.joints.spine;
+
+  assert.ok(Math.abs(spine(.8).twist - life.sample(.8, { pose }).pose.joints.spine.twist) > 1);
+  const before = spine(1.34 - .00001), after = spine(1.34 + .00001);
+  for (const axis of ['lean', 'twist', 'side']) {
+    assert.ok(Math.abs(before[axis] - after[axis]) < .001, axis + ' jumps as the wrist finishes settling');
+  }
 });
 
 test('interaction eases out instead of snapping or restarting, then motion resumes', () => {

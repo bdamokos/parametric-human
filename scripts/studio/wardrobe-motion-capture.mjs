@@ -77,7 +77,7 @@ function bind(mesh) {
   }
   const part = { count: ids.length, indices, colors, material: m.name, rgb: m.color.toArray(), rough: m.roughness, metal: m.metalness };
   if (m.map) part.maps = { color: save(m.map), normal: save(m.normalMap), rough: save(m.roughnessMap), uv,
-    srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, cutoff: m.alphaTest,
+    srgb: m.map.colorSpace === 'srgb', alpha: m.transparent, opacity: m.transparent ? m.opacity : 1, cutoff: m.alphaTest,
     fabric: m.bumpMap === m.map, bump: m.bumpScale };
   return { mesh, ids, part: addTextileMaps(part, mesh, save, remap) };
 }

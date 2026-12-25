@@ -80,7 +80,7 @@ function swatch(name) {
 
 const brass = { color: gold, metalness: .9, roughness: .27 }, nickel = { color: '#8f9193', metalness: .95, roughness: .32 };
 const paint = color => ({ color: dark(color, .4), roughness: .42, kind: 'leather' });
-const thread = color => ({ color, roughness: .8 });
+const thread = color => ({ color, roughness: .8, kind: 'fabric' });
 // Waxed thread a little lighter than the leather, and closer to it on dark hides.
 const matched = color => thread(new Color(color).lerp(new Color('#f0dcc0'), .1 + Math.min(.32, 1.2 * new Color(color).getHSL({}).l)));
 
@@ -372,14 +372,14 @@ const step = .006, columns = 180, depth = 78, rise = 40, rows = depth + rise, do
 // its place when the level changes, and only one level of the clothes has to
 // fold for it. Call pose() after the clothes have settled. The parts below are
 // fitted to these points again for each pose.
-function wearer(figure) {
+function* wearer(figure) {
   const { bones, skeleton, root } = figure;
   const names = skeleton.bones.map(({ name }) => name), group = names.map(name => {
     const i = limbs.findIndex(pattern => pattern.test(name));
     return i < 0 ? TRUNK : [ARM, LEG, REST][i];
   });
   const shin = names.map(name => /^calf/.test(name)), knees = ['calf_l', 'calf_r'].map(name => bones[name]);
-  const layerOf = mesh => {
+  const layerOf = function* (mesh) {
     const { geometry } = mesh, { index, attributes: { skinIndex, skinWeight } } = geometry, used = new Map(), upper = [], lower = [];
     const part = i => {
       const share = [0, 0, 0, 0];
@@ -388,16 +388,19 @@ function wearer(figure) {
     };
     const low = i => [0, 1, 2, 3].every(j => !skinWeight.getComponent(i, j) || shin[skinIndex.getComponent(i, j)]);
     for (let k = 0; k < index.count; k += 3) {
+      if (!(k % 24576)) yield;
       const ids = [0, 1, 2].map(j => index.getX(k + j)), parts = ids.map(part);
       if (parts.includes(REST)) continue;
       (ids.every(low) ? lower : upper).push(...ids);
     }
+    yield;
     // The shins come last, so that they can be left out.
     const number = i => used.get(i) ?? used.set(i, used.size).get(i);
     const triangles = Uint32Array.from(upper, number), high = used.size, all = Uint32Array.from([...triangles, ...lower.map(number)]), ids = Uint32Array.from(used.keys());
     // The identity of the skin is fixed. Clothes settle in place, so read
     // their positions afresh.
     const still = mesh.material.name.startsWith('Garment_') ? null : fittedPositions(mesh);
+    yield;
     return {
       ids, source: () => still ?? geometry.attributes.position.array, counts: { points: [high, ids.length], corners: [triangles.length, all.length] }, triangles: all, parts: Uint8Array.from(ids, part),
       points: new Float32Array(ids.length * 3), spots: new Float32Array(ids.length * 3),
@@ -407,7 +410,8 @@ function wearer(figure) {
   };
   const [near, far] = figure.lod.map(level => level.filter(mesh => mesh.isSkinnedMesh && dressedSurfaces('', mesh.material.name)));
   const folds = mesh => mesh.material.name.startsWith('Garment_') && !near.includes(mesh);
-  const layers = [...new Set([...near, ...far.filter(mesh => !folds(mesh))])].map(layerOf);
+  const layers = [];
+  for (const mesh of new Set([...near, ...far.filter(mesh => !folds(mesh))])) layers.push(yield* layerOf(mesh));
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
   const body = {
     layers, palette,
@@ -450,9 +454,16 @@ function wearer(figure) {
   };
   // The coarse clothes stand out further in places. Find out where, while all
   // of them lie as they were cut, and leave room for either level from then on.
-  const own = contour(body.pose()).map;
-  body.layers = [...layers, ...far.filter(folds).map(layerOf)];
-  const both = contour(body.pose()).map;
+  body.pose();
+  yield;
+  const own = contour(body).map;
+  const loose = [];
+  for (const mesh of far.filter(folds)) loose.push(yield* layerOf(mesh));
+  body.layers = [...layers, ...loose];
+  body.pose();
+  yield;
+  const both = contour(body).map;
+  yield;
   body.layers = layers;
   const out = both.map((r, cell) => Math.min(.006, Math.max(0, r - own[cell])));
   // Joints carry such a place a little way over the map.
@@ -847,13 +858,13 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
 
 const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
 
-// A bag for the library. `design(kit)` adds solid groups and straps and returns
-// fit(body, map), which places them on the wearer in the current pose.
+// A bag for the library. `design(kit)` adds solid groups and straps in short steps
+// and returns fit(body, map), which places them on the wearer in the current pose.
 function bag(id, sockets, design) {
   return {
     sockets, options: ['color', ...id === 'backpack' ? [] : ['side']],
-    install({ figure, socket, options, own }) {
-      const { skeleton } = figure, body = wearer(figure), finishes = new Map(), groups = [], straps = [];
+    * install({ figure, socket, options, own }) {
+      const { skeleton } = figure, body = yield* wearer(figure), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
       const kit = {
@@ -884,9 +895,11 @@ function bag(id, sockets, design) {
         },
       };
       if (![1, -1].includes(kit.side = { l: 1, r: -1 }[kit.side] ?? kit.side)) throw new RangeError('Expected side l or r');
-      const fit = design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point();
+      const fit = yield* design(kit), normal = new Matrix4(), blend = new Matrix4(), v = point();
+      yield;
       body.pose();
       fit(body, contour(body));
+      yield;
 
       const meshes = [...finishes.values()].map(({ material, items, tile }) => {
         const positions = [], normals = [], uvs = [], index = [], skin = [], weights = [];
@@ -960,8 +973,17 @@ function bag(id, sockets, design) {
           position.needsUpdate = normals.needsUpdate = true;
         }
       }
+      yield;
       write();
-      return { contact: true, afterPose() { body.pose(); fit(body, contour(body)); write(); } };
+      return { contact: true, * afterPose() {
+        body.pose();
+        yield;
+        const map = contour(body);
+        yield;
+        fit(body, map);
+        yield;
+        write();
+      } };
     },
   };
 }
@@ -1061,7 +1083,7 @@ function ringSeat(frames, end) {
 
 // ---- Crossbody bag ----------------------------------------------------------
 
-function crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
+function* crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
   const [w, h, d] = [212, 150, 56];
   finish('leather', { swatch: 'leather', color });
   finish('strap', { swatch: 'leather', color });
@@ -1074,6 +1096,7 @@ function crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
   // Supple leather: the flap dips a little between its corners.
   const settle = slouch('crossbody_bag', [w, h, d], 3.2), supple = p => settle(p).setZ(p.z + Math.min(1, Math.max(0, p.z / d)) * (1.1 * Math.sin(p.x * .034 + 1) * Math.sin(p.y * .04) - .9 * (p.x / w * 2) ** 4));
   const flap = sheet(line, rounded(w / 2 + 2, 36, reachOf(line)), 2.2, { steps: 44, spans: 14 });
+  yield;
   const skin = facing(flap.frames), border = rim(flap.frames, 5.5, .3), hang = -76;
   const bagShapes = solid('spine_01', {
     leather: [pouch([w, h, d - 1], { top: 9, bottom: 24, edge: 3, bulge: 3, z: 1 }), flap.geometry,
@@ -1090,6 +1113,7 @@ function crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
       plate(23, 7, 3, { radius: 1.6, chamfer: .8, y: hang, z: d + 12 }),
     ],
   }, supple);
+  yield;
   const belt = strap('strap'), edges = [strap('edge_strap', 1), strap('edge_strap', 1)], tip = strap('strap'), rings = [-1, 1].map(() => solid('spine_01', {
     metal: [loop(21, 15, 6.5, 1.5, 0, -2.5, 1.2)],
     leather: [fold(15, 2.7, 5, 1.2), plate(15.4, 25, 5.4, { radius: 1, chamfer: .7, y: 18, z: -1.4 })],
@@ -1101,7 +1125,7 @@ function crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
   });
   return (body, map) => {
     const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
-    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, trim: [.007, .007] });
+    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, lift: .004, trim: [.007, .007] });
     bind(edges, frames, .0007, .0002);
     rings.forEach((ring, k) => { ring.matrix = ringSeat(frames, k); });
     const at = .24, reach = .062 / spanOf(frames);
@@ -1113,7 +1137,7 @@ function crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
 
 // ---- Messenger bag ----------------------------------------------------------
 
-function messenger({ side, color = '#4f533e', finish, solid, strap }) {
+function* messenger({ side, color = '#4f533e', finish, solid, strap }) {
   const [w, h, d] = [345, 262, 84], hide = '#4a2b1b';
   finish('canvas', { swatch: 'canvas', color });
   finish('leather', { swatch: 'leather', color: hide });
@@ -1142,18 +1166,22 @@ function messenger({ side, color = '#4f533e', finish, solid, strap }) {
     metal.push(loop(35, 27, 5, 1.7, x, -200, z), cord([point(x, -199, z - 1.6), point(x, -201.5, z + .9), point(x, -207, z + 2), point(x, -215.4, z + 2.1)], 1.25));
   }
   for (const k of [-1, 1]) leather.push(plate(6, 44, 46, { radius: 1.5, chamfer: 1, x: k * (w / 2 + 1.5), y: -24, z: d / 2 - 23 }));
+  yield;
   const body = solid('pelvis', {
     canvas: [pouch([w, h, d - 1], cloth), flap.geometry],
     leather, thread: stitches, metal,
   }, soft);
+  yield;
   const belt = strap('strap'), double = strap('strap'), rings = [-1, 1].map(() => solid('spine_01', {
     metal: [loop(51, 21, 4, 2.1, 0, -5, 1.3)],
     leather: [fold(42, 3.3, 5.5, 1.3), plate(43, 44, 6.4, { radius: 1.5, chamfer: .9, y: 27, z: -1.6 })],
     thread: [-18, 18].flatMap(x => beads([point(x, 9, 4.9), point(x, 46, 4.9)], 5, [3.4, .9, .8])),
   }));
+  yield;
   const slider = solid('spine_03', {
     metal: [frame(42, 22, 4.2, 2.6, { radius: 1.5, chamfer: .7, z: 4.6 }), plate(44, 4.4, 2.2, { radius: 1, chamfer: .6, z: 5.2 })],
   });
+  yield;
   return (wearer, map) => {
     const matrix = body.matrix = rest(wearer, { joint: 'spine_01', rise: .012, angle: 128, side, box: [w, h, d + 10], ends: 60, swing: 50, roll: -1.5 * side });
     const frames = sling(wearer, map, { side, matrix, ring: [w / 2 + 12, -14, d / 2], strap: belt, half: .0205, thick: .0026, trim: [.012, .012] });
@@ -1167,7 +1195,7 @@ function messenger({ side, color = '#4f533e', finish, solid, strap }) {
 
 // Stiff box calf with painted edges. The strap clips off, and the handle folds
 // round two rings on top of the flap.
-function documents({ side, color = '#0e0e10', finish, solid, strap }) {
+function* documents({ side, color = '#0e0e10', finish, solid, strap }) {
   const [w, h, d] = [350, 256, 58], top = 6.3;
   finish('leather', { swatch: 'calf', color });
   finish('strap', { swatch: 'calf', color });
@@ -1179,6 +1207,7 @@ function documents({ side, color = '#0e0e10', finish, solid, strap }) {
   const flap = sheet(line, rounded(w / 2 + 1.5, 16, reachOf(line)), 2.4, { steps: 42, spans: 12 });
   // The tongue is sewn to the flap and slides under a bar on the front.
   const pull = [[-64, d + 6], [-68, d + 6.2], [-119, d + 5.8], [-130, d + 4], [-140, d + 2.4], [-164, d + 2]];
+  yield;
   const tongue = sheet(pull, rounded(18, 9, reachOf(pull)), 2.2, { steps: 26, spans: 4 });
   const [over, above] = [flap, tongue].map(({ frames }) => facing(frames)), shell = { top: 6, bottom: 14, edge: 2.2 };
   // All the way round the tongue. Its upper end is cut straight.
@@ -1222,18 +1251,23 @@ function documents({ side, color = '#0e0e10', finish, solid, strap }) {
     leather.push(plate(4, 28, 22, { radius: 1, chamfer: .8, x: k * (w / 2 + 1.4), y: -25, z: middle - 11 }),
       fold(19 - 3.4, 2.7, 0, 0).rotateY(tau / 4).translate(k * (w / 2 + 3.4), -12, middle));
   }
+  yield;
   const body = solid('pelvis', { leather, edge, thread: stitches, metal }, slouch('document_bag', [w, h, d], 1.4));
+  yield;
   const belt = strap('strap'), double = strap('strap'), edges = Array.from({ length: 2 }, () => strap('edge_strap', 1));
   // Swivel clips on the folded ends of the strap.
+  yield;
   const clips = [-1, 1].map(() => solid('spine_01', {
     metal: [loop(28, 9, 2.4, 1.4, 0, 2, 1.3), new CylinderGeometry(2.9, 2.9, 6, 16).translate(0, -5.4, 1.3),
       loop(9.5, 17, 4.6, 1.5, 0, -16.6, 1.3), plate(3, 8, 3, { radius: 1, chamfer: .5, x: 5, y: -14, z: -.2 })],
     leather: [fold(23, 2.8, 6.5, 1.3), plate(24, 28, 5.8, { radius: 1, chamfer: .6, y: 21, z: -1.5 })],
     thread: [-9, 9].flatMap(x => beads([point(x, 10, 4.5), point(x, 33, 4.5)], 3.9, [2.8, .65, .5])),
   }));
+  yield;
   const slider = solid('spine_03', {
     metal: [frame(25, 16, 3.2, 2.4, { radius: 1.5, chamfer: .6, z: 4.4 }), plate(27, 3.6, 2, { radius: 1, chamfer: .5, z: 5 })],
   });
+  yield;
   return (wearer, map) => {
     const matrix = body.matrix = rest(wearer, { joint: 'spine_01', rise: -.012, angle: 128, side, box: [w, h, d + 10], ends: 54, swing: 50, roll: -.9 * side });
     const frames = sling(wearer, map, { side, matrix, ring: [w / 2 + 4, 0, d / 2], strap: belt, half: .0115, thick: .0026, trim: [.026, .026] });
@@ -1265,7 +1299,7 @@ function zip(line, out, open, { half = 8.5, pull = 32 } = {}) {
   };
 }
 
-function backpack({ color = '#2c2d30', finish, solid, strap }) {
+function* backpack({ color = '#2c2d30', finish, solid, strap }) {
   const [w, h, d] = [282, 420, 138], hide = '#4a2b1b', back = 14;
   const shell = [w, h, d - back], cloth = { top: 98, bottom: 42, edge: 8, bulge: 4, z: back, tall: 24, wide: 12 };
   finish('canvas', { swatch: 'canvas', color });
@@ -1295,6 +1329,7 @@ function backpack({ color = '#2c2d30', finish, solid, strap }) {
   // The haul loop, with a leather grip around its middle.
   const arch = (from, to, n) => Array.from({ length: n }, (_, i) => Math.PI * (from + (to - from) * i / (n - 1)))
     .map(a => point(-44 * Math.cos(a), -12 + 46 * Math.sin(a) ** .7, back + 13)), away = p => point(p.x * .6, p.y + 16, 0);
+  yield;
   const pack = solid('spine_03', {
     canvas: [pouch(shell, cloth),
       pouch([pw, ph, pd + 3], { top: 28, bottom: 34, edge: 6, bulge: 3, tall: 8 }).translate(0, top, d - 3)],
@@ -1316,6 +1351,7 @@ function backpack({ color = '#2c2d30', finish, solid, strap }) {
     k, pad: strap('pad_strap'), run: strap('strap', 1), tail: strap('strap', 1), loose: strap('strap', 1), hemmed: strap('strap', 1), edges: [strap('edge_strap', 1), strap('edge_strap', 1)],
     buckle: solid('spine_03', { metal: [frame(25, 15, 4, 3, { radius: 1.4, chamfer: .7, z: 1.6 }), plate(27, 4, 2.6, { radius: 1, chamfer: .6, z: 3.4 })] }),
   }));
+  yield;
   return (body, map) => {
     const matrix = pack.matrix = rest(body, { joint: 'neck_01', rise: -.06, angle: 180, box: [w - 60, h, d + 30], tuck: 15 });
     for (const { k, pad, run, tail, loose, hemmed, edges, buckle } of harness) {

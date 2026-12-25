@@ -10,7 +10,7 @@ import { triangleCells } from '../shared/closest.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
-import { scalpOf } from './short.mjs';
+import { measureLine, measureSkin } from './short.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
@@ -19,8 +19,8 @@ const behind = axis => aim(PI, axis);
 // Hair pulled back still grows from around the ears: the skin there carries
 // roots from the temples down to the measured edge, and to the kit's hairline
 // elsewhere.
-const defineStyle = (id, build, options) => define(id, build, { ...options, follicles({ figure, fit }) {
-  const near = scalpOf(figure, fit).outline;
+const defineStyle = (id, build, options) => define(id, build, { ...options, * follicles({ figure, fit }) {
+  const near = yield* measureLine(figure, fit);
   return Object.assign(hairlineCover(angle => {
     const a = abs(MathUtils.euclideanModulo(angle + PI, tau) - PI), kit = hairlineHeight(angle);
     return lerp(kit, near(angle), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
@@ -32,7 +32,7 @@ const defineStyle = (id, build, options) => define(id, build, { ...options, foll
 // cells. Triangles of the torso are large, so sample their edges and centres
 // as well as their corners.
 const bodies = new WeakMap(), cell = 30;
-function body(figure, fit) {
+function* body(figure, fit) {
   if (bodies.has(fit)) return bodies.get(fit);
   const slot = (x, y, z) => ((Math.floor(x / cell) + 128) * 256 + Math.floor(y / cell) + 128) * 256 + Math.floor(z / cell) + 128;
   const flank = [], patch = 10, corners = [], normals = [], worn = [], { centre } = fit;
@@ -56,6 +56,7 @@ function body(figure, fit) {
     const bare = mesh.material.name === contract.asset.materials.skin;
     if (!bare && !(mesh.isSkinnedMesh && mesh.material.name.startsWith('Garment_'))) continue;
     const points = Float64Array.from(fittedPositions(mesh)), { index: { array }, userData: { sourceIndex, fullIndex } } = mesh.geometry, own = { points, array, bare };
+    yield;
     for (let k = 0; k < points.length; k += 3) {
       points[k] = (points[k] - fit.origin.x) * 1000;
       points[k + 1] = (points[k + 1] - fit.origin.y) * 1000;
@@ -65,10 +66,13 @@ function body(figure, fit) {
     if (!bare) continue;
     // The bare triangles, for foot().
     const face = [v(), v(), v()], [a, b, c] = face;
-    for (let k = 0; k < array.length; k += 3) if (read(own, array, k, face)) {
+    for (let k = 0; k < array.length; k += 3) {
+      if (k % 24576 === 24573) yield;
+      if (!read(own, array, k, face)) continue;
       corners.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
       normals.push(b.clone().sub(a).cross(c.sub(a)).normalize());
     }
+    yield;
     // The ears are looked for on the faces of the base, so the hairline stays where it is when the head is subdivided.
     const beside = (axis, middle, reach) => (a, b, c) => Math.min(a[axis], b[axis], c[axis]) - middle < reach && Math.max(a[axis], b[axis], c[axis]) - middle > -reach;
     const level = beside('y', centre.y - 22, 53), across = beside('z', centre.z, 56);
@@ -76,6 +80,7 @@ function body(figure, fit) {
       if (abs(found.p.y - centre.y + 22) < 52 && abs(found.p.z - centre.z) < 55) flank.push(found);
     });
   }
+  yield;
   // The samples in their cells, once hair that hangs asks for them.
   let cells = null;
   function sorted() {
@@ -178,7 +183,7 @@ function body(figure, fit) {
     ear.top = Math.max(ear.top, p.y), ear.front = Math.max(ear.front, p.z), ear.back = Math.min(ear.back, p.z);
   }
   if (ear.top > -Infinity) for (const { p } of flank) if (p.y > ear.top + 8) ear.wide = Math.max(ear.wide, abs(p.x));
-  bodies.set(fit, { behindNape, clear: (p, room, margin) => margin ? sweep(clear(p, room), margin) : clear(p, room), settle, normal: p => nearest(p, 90)?.n, foot, ear, scalp: scalpOf(figure, fit) });
+  bodies.set(fit, { behindNape, clear: (p, room, margin) => margin ? sweep(clear(p, room), margin) : clear(p, room), settle, normal: p => nearest(p, 90)?.n, foot, ear, scalp: yield* measureSkin(figure, fit) });
   return bodies.get(fit);
 }
 
@@ -429,7 +434,7 @@ function loft(d, volume) {
 // root instead of square. `roll` turns it a little about its length, so that two
 // cards of nearly one height cross at a slant along the hair. Flat ones would
 // come up through one another square across it.
-function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0) {
+function* card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0) {
   const slack = Math.min(2, (curve.getLength() / steps / 12) ** 2), { colors, uv } = cards, start = colors.length;
   cards.ribbon(steps, lane, t => {
     const s = t ** 1.4, p = curve.getPointAt(s), way = curve.getTangentAt(s), side = way.clone().cross(rest(p, slack)).normalize(), w = half(t);
@@ -462,15 +467,16 @@ function card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 0
   // The hairs of a card start one after another over the first quarter of the bundle, so
   // that no card begins in a blunt end. Along a parting they start together.
   for (let c = 2 * start / 3 + 1; c < uv.length; c += 2) uv[c] = lerp(edge ? .2 : .02, 1, uv[c]);
+  yield;
 }
 
 // The whole head combed into one tie, or into a tie behind each ear.
 // Without cards the kit's solid cap carries broad ribbons instead.
-function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, studio = false } = {}) {
+function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, studio = false } = {}) {
   const { centre, radii, offset } = fit, { top, front, back, wide } = skin.ear;
   const tieOf = root => ties.length < 2 || root.x >= parting ? ties[0] : ties[1];
   if (!hair.cards) {
-    cap(hair, fit, { axis: ties[0].y, tied: true }, low);
+    yield* cap(hair, fit, { axis: ties[0].y, tied: true }, low);
     for (let i = -14; i <= 14; i++) {
       const root = aim(i * .225, hairlineHeight(i * .225) + .045), tie = tieOf(root);
       const curve = new CatmullRomCurve3(Array.from({ length: 11 }, (_, j) => {
@@ -561,7 +567,10 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     return lie(d, lerp(low ? 3.4 : 1.5, 3.4 + nape(d), smoothstep(beside(d), .02, .07 + .03 * nape(d))));
   };
   hair.row(1, () => under(v(0, 1, 0)), true);
-  for (let k = 1; k <= rows; k++) hair.row(ring, angle => under(aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, shy(tau - angle)))))), false, () => .77 + .5 * smoothstep(k / rows, .7, 1));
+  for (let k = 1; k <= rows; k++) {
+    hair.row(ring, angle => under(aim(tau - angle, cos(k / rows * Math.acos(Math.min(.95, shy(tau - angle)))))), false, () => .77 + .5 * smoothstep(k / rows, .7, 1));
+    yield;
+  }
   if (!low && ties.length > 1) openParting(hair, fit, beside, { half: .013, seat: under });
 
   // The comb at the hairline, each card towards the tie on its own side.
@@ -578,10 +587,10 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     if (!wispy) laid.push({ angle, half });
     // A broad root on the exposed nape would read as a square tuft.
     const base = wispy ? .1 : lerp(.24, .7, smoothstep(cos(angle), 0, .3));
-    card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
+    yield* card(hair.cards, sweepTo(root, tie, t => lerp(start, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, zone,
       t => half * lerp(base, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .3 + lift * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, slant());
     if (low || (cos(angle) < .24 && i % 3)) continue;
-    card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
+    yield* card(hair.cards, sweepTo(root, tie, t => lerp(start - .012, .21, t), 6), normal, studio ? 9 : 6, wispy ? 3 : 2,
       t => half * (.36 + .42 * t), t => .6 + 2 * sin(PI * t), t => 4 * sin(phase + 2.4 * t) * t);
   }
 
@@ -601,7 +610,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     if (open < 1 || open > 40) continue;
     for (let k = 0; k < count; k++) {
       const middle = angle + turn * (k + 1) / (count + 1), root = aim(middle, Math.max(line(middle), hairlineHeight(middle)) + .012 * more()), phase = tau * more(), end = .15 + .3 * more(), broad = 3.4 + 1.6 * more();
-      card(hair.cards, sweepTo(root, tieOf(root), t => lerp(.01, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, 0,
+      yield* card(hair.cards, sweepTo(root, tieOf(root), t => lerp(.01, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, 0,
         t => broad * lerp(.24, 1, smoothstep(t, 0, .16)) * (1 - .92 * smoothstep(t, .5, 1)), t => .2 + .8 * sin(PI * t), t => .9 * sin(phase + 5 * t), undefined, .4 * (more() - .5));
     }
   }
@@ -630,7 +639,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const edge = parted(turn + .02).sub(parted(turn - .02)).multiply(radii).normalize();
       root.setX(root.x + away * (.007 + .004 * random())).normalize();
       const [curve, rest] = grow(root, away > 0 ? ties[0] : ties[1], .82 + .16 * random(), 2 + .8 * nape(root), 16, -.2 + .5 * random()), half = (low ? 11 : studio ? 3 : 4) * (.85 + .3 * random());
-      card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .92 * smoothstep(t, .4, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge, slant());
+      yield* card(hair.cards, curve, rest, low ? 6 : 13, j % 5 ? 0 : 1, t => half * (1 - .92 * smoothstep(t, .4, 1)), t => .8 * sin(PI * t), t => .7 * sin(phase + 4 * t) * smoothstep(t, 0, .3), edge, slant());
     }
   }
   // They are still narrow where they come up through the hair around them.
@@ -641,11 +650,11 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
     // Each lies in a layer of its own, so that no two cut through one another.
     const [curve, rest] = grow(root, tie, far, 2.6 + .8 * nape(root), 36, (i < sheet ? -.3 : .5) + 1.2 * random());
     if (i < sheet) {
-      card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.1 + .9 * smoothstep(t, .05, .45)) * (1 - .92 * smoothstep(t, .55, 1)), () => 0, t => .8 * sin(phase + 4 * t), undefined, slant());
+      yield* card(hair.cards, curve, rest, low ? 6 : 13, 0, t => 5.2 * (.1 + .9 * smoothstep(t, .05, .45)) * (1 - .92 * smoothstep(t, .55, 1)), () => 0, t => .8 * sin(phase + 4 * t), undefined, slant());
       continue;
     }
     for (const m of low ? [0] : [-1, 0, 1]) {
-      card(hair.cards, curve, rest, low ? 6 : 13, m ? 1 : 0,
+      yield* card(hair.cards, curve, rest, low ? 6 : 13, m ? 1 : 0,
         t => (low ? 2.4 : 1) * wide * (.1 + .9 * smoothstep(t, .05, .45)) * (1 - .92 * smoothstep(t, .55, 1)),
         t => rise * sin(PI * t) + .4 * abs(m),
         t => m * 1.7 * wide * (1 - .85 * smoothstep(t, .35, 1)) + .8 * sin(phase + 5 * t), undefined, slant());
@@ -656,7 +665,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
   for (const tie of ties) for (let i = 0, fan = low ? 12 : 30; i < fan; i++) {
     const angle = tau * (i + random()) / fan, root = aim(angle, Math.min(.95, hairlineHeight(angle) + .05 + .25 * (i % 3))), half = (low ? 5 : 3.2) * (.8 + .4 * random()), from = .62 + .12 * random();
     if (tieOf(root) !== tie || root.dot(tie) > .95 || root.dot(tie) < -.5) continue;
-    card(hair.cards, sweepTo(root, tie, t => lerp(from, 1, t), 7, -.3 + random()), normal, low ? 4 : 7, 0, t => half * (.15 + .85 * smoothstep(t, 0, .4)) * (1 - .3 * t), () => 0, () => 0);
+    yield* card(hair.cards, sweepTo(root, tie, t => lerp(from, 1, t), 7, -.3 + random()), normal, low ? 4 : 7, 0, t => half * (.15 + .85 * smoothstep(t, 0, .4)) * (1 - .3 * t), () => 0, () => 0);
   }
   // Hair rooted between the kit's hairline and the ear.
   const cover = low ? 22 : 120;
@@ -682,13 +691,14 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       const over = p.z < front + 8 && p.z > back - 12 ? shore(p.z, 0) + .5 : -Infinity;
       return p.y < over ? skin.settle(p.setY(over).setX(mirror * (wide + lift + 3)), lift) : p;
     }));
-    card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (.45 + .55 * smoothstep(t, 0, .15)) * (1 - .6 * smoothstep(t, .6, 1)),
+    yield* card(hair.cards, curve, normal, low ? 6 : 12, y < top - 6 ? 2 + i % 2 : rise < 1 ? 2 : i % 2, t => half * (.45 + .55 * smoothstep(t, 0, .15)) * (1 - .6 * smoothstep(t, .6, 1)),
       t => .3 + bow * sin(PI * t), t => 1.2 * sin(phase + 4 * t) * t);
   }
+  yield;
   // The edge grows out of the scalp itself: fine short hairs from the brow past the
   // temple and the sideburn round to the nape, thicker further in, all of them
   // swept up into the comb.
-  const grown = () => {
+  const grown = function* () {
     const { scalp } = skin, side = generator(seed + 131), fine = low ? 190 : studio ? 2500 : 1560, { colors } = hair.cards;
     for (let i = 0; i < fine; i++) {
       const mirror = i % 2 ? 1 : -1, above = i % 6 > 3;
@@ -707,7 +717,7 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
         return scalp.at(d, spare + lerp(1.1, Math.min(5.5, 1.2 * loft(d, volume) + top), smoothstep(scalp.inside(d) + .4 * s, .03, .3)));
       }));
       const half = (low ? 3 : studio ? .95 : 1.25) * (.7 + .7 * thick) * lerp(.7, 1.25, smoothstep(rim, 0, .15));
-      card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < (above ? .015 : .035) ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.4 + .6 * smoothstep(t, 0, .2)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
+      yield* card(hair.cards, curve, seat(() => .5), low ? 4 : 6, rim < (above ? .015 : .035) ? 3 : rim < .09 ? 2 + i % 2 : i % 3, t => half * (.4 + .6 * smoothstep(t, 0, .2)) * (1 - .75 * smoothstep(t, .5, 1)), t => .3 * sin(PI * t), t => .8 * sin(phase + 4 * t) * t);
       // A dark root on bare skin would read as a tick.
       const bare = .5 * (1 - smoothstep(rim, 0, .05));
       let mean = 0;
@@ -715,18 +725,18 @@ function groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, 
       for (let c = start; c < colors.length; c++) colors[c] = lerp(colors[c], mean, bare);
     }
   };
-  if (low) return grown();
+  if (low) return yield* grown();
   // Loose hairs bow off the combed surface part of the way to the tie.
   for (let i = 0; i < 48; i++) {
     const angle = tau * random(), root = aim(angle, lerp(hairlineHeight(angle) + .04, .95, random()));
     const from = .45 * random(), span = .2 + .3 * random(), bow = 2.5 + 5 * random(), phase = tau * random();
-    card(hair.cards, sweepTo(root, tieOf(root), t => from + span * t, 7, 1), normal, 8, i % 3 ? 3 : 2,
+    yield* card(hair.cards, sweepTo(root, tieOf(root), t => from + span * t, 7, 1), normal, 8, i % 3 ? 3 : 2,
       t => 3.4 * sin(PI * t) ** .3, t => bow * sin(PI * t), t => 2.5 * sin(phase + 4 * t));
   }
   const grownFrom = hair.cards.positions.length / 3;
-  grown();
+  yield* grown();
   // Short fine hairs pulled back along the whole hairline, a few escaped.
-  fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
+  yield* fringe(hair, fit, low, { tied: true, seed: seed + 7, crown: 5 });
   hair.cards.fine.start = grownFrom;
 }
 
@@ -743,24 +753,24 @@ const forward = mirror => t => v(mirror * (lerp(.3, 0, smoothstep(t, .05, .2)) -
 const off = room => t => 5 + (room - 5) * smoothstep(t, 0, .1) + 10 * smoothstep(t, .03, .12) * (1 - smoothstep(t, .5, .68));
 
 export const styles = {
-  low_ponytail: defineStyle('low_ponytail', ({ crown, lengths, fit, low, figure, studio }) => {
-    const tie = behind(-.34), skin = body(figure, fit);
-    groom(crown, fit, low, [tie], skin, { studio });
+  low_ponytail: defineStyle('low_ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
+    const tie = behind(-.34), skin = yield* body(figure, fit);
+    yield* groom(crown, fit, low, [tie], skin, { studio });
     const frame = hang(skin, fit.offset(tie, 8),
       t => v(.03, -lerp(.35, 1, smoothstep(t, 0, .16)), -lerp(1, .04, smoothstep(t, 0, .22))), 285,
       t => 4 + 22 * smoothstep(t, 0, .2));
     tail(lengths, low, frame, () => v(0, 1, -1), 'tail');
   }, { structure: 'tail', weight: fall(-10, 115) }),
 
-  chignon: defineStyle('chignon', ({ crown, fit, low, figure, studio }) => {
-    groom(crown, fit, low, [behind(-.36)], body(figure, fit), { studio });
+  chignon: defineStyle('chignon', function* ({ crown, fit, low, figure, studio }) {
+    yield* groom(crown, fit, low, [behind(-.36)], yield* body(figure, fit), { studio });
     const anchor = fit.offset(behind(-.38), 5);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 28, rope: 13, turns: 1.75, rise: 15, squash: 1.25, start: -2.2, strands: 12 });
   }),
 
-  pigtails: defineStyle('pigtails', ({ crown, lengths, fit, low, figure, studio }) => {
-    const skin = body(figure, fit);
-    groom(crown, fit, low, sides, skin, { parting: -.04, seed: 11, studio });
+  pigtails: defineStyle('pigtails', function* ({ crown, lengths, fit, low, figure, studio }) {
+    const skin = yield* body(figure, fit);
+    yield* groom(crown, fit, low, sides, skin, { parting: -.04, seed: 11, studio });
     // Two short tails on the route of the plaits, one a little fuller and longer.
     sides.forEach((tie, k) => {
       const length = 246 + 16 * k, scale = length / 350, route = forward(Math.sign(tie.x)), room = off(29 - k);
@@ -769,9 +779,9 @@ export const styles = {
     });
   }, { structure: 'tail', weight: fall(-6, 30) }),
 
-  twin_braids: defineStyle('twin_braids', ({ crown, lengths, fit, low, figure, studio }) => {
-    const skin = body(figure, fit);
-    groom(crown, fit, low, sides, skin, { parting: .05, studio });
+  twin_braids: defineStyle('twin_braids', function* ({ crown, lengths, fit, low, figure, studio }) {
+    const skin = yield* body(figure, fit);
+    yield* groom(crown, fit, low, sides, skin, { parting: .05, studio });
     // The two plaits differ a little in weight, weave and length.
     sides.forEach((tie, k) => {
       const frame = hang(skin, fit.offset(tie, 8), forward(Math.sign(tie.x)), 352 - 18 * k, off(18), 16);
@@ -779,9 +789,9 @@ export const styles = {
     });
   }, { structure: 'braid', weight: fall(-6, 30) }),
 
-  side_braid: defineStyle('side_braid', ({ crown, lengths, fit, low, figure, studio }) => {
-    const tie = v(.7, -.44, -.56), skin = body(figure, fit);
-    groom(crown, fit, low, [tie], skin, { studio });
+  side_braid: defineStyle('side_braid', function* ({ crown, lengths, fit, low, figure, studio }) {
+    const tie = v(.7, -.44, -.56), skin = yield* body(figure, fit);
+    yield* groom(crown, fit, low, [tie], skin, { studio });
     const frame = hang(skin, fit.offset(tie, 8), forward(1), 340, off(19), 18);
     plait(lengths, low, frame, 'plait', { width: 10.5, turns: 6, studio });
   }, { structure: 'braid', weight: fall(-6, 30) }),
@@ -789,9 +799,9 @@ export const styles = {
 
 // The three tied styles of the first release, on the same groom.
 export const classics = {
-  ponytail: defineStyle('ponytail', ({ crown, lengths, fit, low, figure, studio }) => {
-    const tie = behind(.32), skin = body(figure, fit);
-    groom(crown, fit, low, [tie], skin, { seed: 17, studio });
+  ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
+    const tie = behind(.32), skin = yield* body(figure, fit);
+    yield* groom(crown, fit, low, [tie], skin, { seed: 17, studio });
     // The tail springs back off the crown before it falls.
     // Keep the cross-section facing up and back as the tail falls.
     // The nearest surface can switch to the inside of a raised collar,
@@ -802,17 +812,17 @@ export const classics = {
     tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21 });
   }, { structure: 'tail', weight: fall(-10, 115) }),
 
-  braid: defineStyle('braid', ({ crown, lengths, fit, low, figure, studio }) => {
-    const tie = behind(-.4), skin = body(figure, fit);
-    groom(crown, fit, low, [tie], skin, { seed: 19, studio });
+  braid: defineStyle('braid', function* ({ crown, lengths, fit, low, figure, studio }) {
+    const tie = behind(-.4), skin = yield* body(figure, fit);
+    yield* groom(crown, fit, low, [tie], skin, { seed: 19, studio });
     const frame = hang(skin, fit.offset(tie, 8), t => v(-.02, -1, -lerp(.7, .03, smoothstep(t, 0, .18))), 335,
       t => 5 + 15 * smoothstep(t, 0, .1));
     plait(lengths, low, frame, 'plait', { width: 11.5, turns: 6.2, studio, seed: 15 });
   }, { structure: 'braid', weight: fall(-8, 90) }),
 
-  bun: defineStyle('bun', ({ crown, fit, low, figure, studio }) => {
+  bun: defineStyle('bun', function* ({ crown, fit, low, figure, studio }) {
     const tie = behind(.6);
-    groom(crown, fit, low, [tie], body(figure, fit), { seed: 23, studio });
+    yield* groom(crown, fit, low, [tie], yield* body(figure, fit), { seed: 23, studio });
     const anchor = fit.offset(tie, 4);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 32, rope: 15, turns: 1.9, rise: 21, squash: 1.1, start: -1.4, strands: 12, seed: 29 });
   }),

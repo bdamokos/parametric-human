@@ -14,7 +14,7 @@ function pupilSize(value) {
 
 // Install in the fitted bind pose. Both pupils share geometry and a control,
 // but the gaze pivots carry them independently through convergence.
-export function installOptics(figure, recipe) {
+export function* installOptics(figure, recipe) {
   const rest = pupilSize(recipe.pupilSize === undefined ? .36 * (1 - (figure.years?.eyes.pupil ?? 0)) : recipe.pupilSize);
   const cleanup = [], resources = new Set(), movers = [];
   let previous, lids;
@@ -62,13 +62,17 @@ export function installOptics(figure, recipe) {
     for (const [level, meshes] of figure.lod.entries()) {
       const globe = meshes.find(mesh => mesh.material.name === contract.asset.materials.eyes);
       if (!globe || !shape) continue;
-      const eye = fitGlobe(figure, recipe, globe, shape, figure.atLeast('eyes', 'layered') && !level, tools);
+      yield;
+      const eye = yield* fitGlobe(figure, recipe, globe, shape, figure.atLeast('eyes', 'layered') && !level, tools);
       movers.push(eye.dilate);
       live ??= eye.material;
     }
-    if (shape) lids = fitLids(figure, shape, live?.userData.eye, tools);
+    yield;
+    if (shape) lids = yield* fitLids(figure, shape, live?.userData.eye, tools);
     // Plugins can inspect the fitted surfaces before the first pose.
     update({});
+    yield;
+    yield* lids?.contact.ready() ?? [];
     lids?.pose();
   } catch (error) {
     dispose();
@@ -78,6 +82,8 @@ export function installOptics(figure, recipe) {
   return {
     // Put the lids back to the skin's own shape, as before the first pose.
     restore,
+    // Read the skin again once it is the one that will be drawn.
+    ready: () => lids?.contact.ready() ?? [],
     update(entry) {
       restore();
       return update(entry);

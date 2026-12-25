@@ -27,9 +27,10 @@ const sag = .35, deepest = .022;
 const heel = .034, highest = .030;
 
 // `drawn` says how far a watch holds the cuff of a side back.
-export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn }) {
-  const p = new Vector3();
-  return panels[0].data.map(({ side, elbow, axis, cuff: sewn }, n) => {
+export function* cuffRest({ skeleton, bones, root }, panels, { points, geometry: { attributes, index }, drawn }) {
+  const p = new Vector3(), rests = [];
+  for (const [n, { side, elbow, axis, cuff: sewn }] of panels[0].data.entries()) {
+    yield;
     const cuff = sewn - (drawn[side] ?? 0), across = new Vector3(0, 0, 1).cross(axis).normalize(), front = new Vector3().crossVectors(axis, across);
     const near = (array, i, from, to, wide) => {
       p.fromArray(array, 3 * i).sub(elbow);
@@ -68,13 +69,16 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: 
       return (x, y) => { const c = turn(x, y), f = c % 1; return (1 - f) * inner[c | 0] + f * inner[((c | 0) + 1) % turns]; };
     }
     // The wrist, which the hand can bend and the forearm can turn. Edges of its
-    // skin that leave the cuff count up to where they do.
+    // skin that leave a stretch or pass the rim count up to where they do.
     const { skinIndex, skinWeight } = attributes, joints = new Map(), lower = skeleton.bones.indexOf(bones['lowerarm_' + side]);
     const blend = (i, share = 1) => [0, 1, 2, 3].map(k => ({ joint: skinIndex.getComponent(i, k), w: share * skinWeight.getComponent(i, k), at: new Vector3().fromArray(points, 3 * i) }))
       .filter(({ joint, w }) => w && joints.set(joint, new Matrix4()));
     // The cuff itself with the heel of the hand, which a bent wrist brings back into
     // it, and the sleeve behind it, which goes only part of the way.
-    const stretches = [[-.025, .035, rim, 1], [-.060, -.025, ring(-.064, -.025), smoothstep(-.036, -reach, -.02)]].filter(([, , cloth]) => cloth.length).map(([low, high, cloth, share]) => {
+    const stretches = [];
+    for (const [low, high, cloth, share] of [[-.025, .035, rim, 1], [-.060, -.025, ring(-.064, -.025), smoothstep(-.036, -reach, -.02)]]) {
+      if (!cloth.length) continue;
+      yield;
       const [from, to] = [cuff + low, cuff + high], along = new Float64Array(points.length / 3).fill(NaN), arm = [], corners = plain(index);
       for (let i = 0; i < points.length / 3; i++) {
         const t = near(points, i, from - .05, to + .05, .06);
@@ -84,15 +88,15 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: 
       }
       for (let k = 0; k < corners.length; k++) {
         const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2], s = along[a], t = along[b];
-        if (s < t) for (const end of [from, to]) if (s < end && t > end) arm.push([...blend(a, (t - end) / (t - s)), ...blend(b, (end - s) / (t - s))]);
+        if (s < t) for (const end of high > 0 ? [from, cuff, to] : [from, to]) if (s < end && t > end) arm.push([...blend(a, (t - end) / (t - s)), ...blend(b, (end - s) / (t - s))]);
       }
-      return { arm, share, radius: lining(cloth), places: new Float64Array(3 * arm.length) };
-    });
+      stretches.push({ arm, share, radius: lining(cloth), places: new Float64Array(3 * arm.length) });
+    }
     const [{ arm: wrist, radius } = { arm: [] }] = stretches;
     const hand = skeleton.bones.indexOf(bones['hand_' + side]), wristAt = new Vector3().setFromMatrixPosition(skeleton.boneInverses[hand].clone().invert()).sub(elbow).dot(axis);
     const bind = new Matrix4(), turned = new Matrix4(), down = new Vector3(), sideways = new Vector3(), spot = new Vector3();
     let resting = false;
-    return {
+    rests.push({
       hang() {
         bind.multiplyMatrices(skeleton.bones[lower].matrixWorld, skeleton.boneInverses[lower]).invert();
         down.set(0, -1, 0).transformDirection(root.matrixWorld).transformDirection(bind);
@@ -174,6 +178,7 @@ export function cuffRest({ skeleton, bones, root }, panels, { points, geometry: 
           position.needsUpdate = true;
         }
       },
-    };
-  });
+    });
+  }
+  return rests;
 }

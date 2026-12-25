@@ -10,6 +10,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
 | `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
+| `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
+| `planStanding` | [Ordinary ways to stand](life.md#ordinary-ways-to-stand), one or more for each seed |
 | `createIdleLife`, `createPortraitAttention`, `sampleEyeLife` | [Shifts in stance, blinks, gaze and viewer response](life.md) |
 | `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait`, `sampleMotorNoise` | [Seeded human variability](life.md#natural-variability) |
 | `planGazeShifts`, `planReading`, `planInspection`, `sampleOcularGaze`, `createOcularGaze`, `pupilDiameter` | [Saccades with eye–head coordination, causal smooth pursuit with catch-up saccades, VOR across walking and non-upright frames, reading/inspection scans, gaze-evoked blinks and the pupil light response](ocular-gaze.md) |
@@ -34,6 +36,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
+| `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
@@ -45,7 +48,7 @@ Create a [helper driver](../CONTRACT.md#rig) once per figure and call it after t
 
 On an assembled figure, `human.setPose({})` lets the arms hang under their own weight, with the forearms near plumb, the elbows slightly bent and the fingers relaxed. Standing poses, including poses from `createIdleLife`, rest each arm against the body and the clothes as that pose drapes them. Every level gives the same arms.
 
-To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. On a high perch, where the thighs slope steeply, and where no lap is within reach, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
+To pose an arm yourself, supply a shoulder, elbow or wrist control on that side. Even `shoulder_l: { abduct: 0 }` keeps the left arm straight down. With `seat: true`, free arms bring the hands to rest on the thighs, palms and fingers down on the clothes. A breath or a turn of the head leaves them where they lie, and `armOffset` lifts them off for a gesture. `handRest` moves each hand along or across the thigh, on to the other hand or to an armrest, and [`planSitting`](life.md#ordinary-ways-to-sit) picks a place for each. On a high perch, where the thighs slope steeply, and where no lap is within reach, the arms hang down instead. Floor-sitting and kneeling poses keep their own arm positions. Walking adjusts the free arms through the swing. Set `armSwing: { right: false }` in the plan to reserve the right arm for a gesture or grip. In a chair transfer, a released hand returns to this hang.
 
 For custom animation, call `solveArmClearance(human.skeleton, { right: false })` once after sampling the arm rotations and before hand IK and the helper driver. Both sides default to enabled. Pass a number from 0 to 1 for a side to ease contact in, `swing: 1` for a full walking swing, and `up` when the whole figure is tilted. The result gives the added shoulder angles in radians as `{ left, right }`. The solver uses the fitted skin and garment shapes, before secondary cloth motion. It fades out for raised arms and returns zero on standalone skeletons without fitted surfaces.
 
@@ -76,8 +79,9 @@ function draw(seconds) {
 - **`pose(seconds)`** sets the figure before its targets are read and the arms are solved. Planning calls it once for every thirtieth of a second between `from` (default 0) and `to`. Set `step` to change that. Playback does not call it: pose the figure yourself, then call `solve`.
 - **Contact.** On an assembled figure the arms keep clear of the skin and the clothes as measured on that figure, and of each other. Where the arms cross, each keeps to one side of the other from the first touch until they part. Thick clothes press flat under a forearm, and hands rest on the cloth. Where a target puts the hand or its fingers into the body or the other arm, the wrist gives way.
 - **Hands that meet.** Targets that bring the wrists or the palms within 14 cm of each other mean the hands to touch: a mug held in both, a clap, joined palms. The hands then go where the targets say, and the rest of the arms still keep clear.
+- **Arms that lie on each other.** `planArmMotion(skeleton, targets, { to, laid: true })` leaves the arms to targets that already bring them round each other, as folded arms do, and keeps them clear of the body alone.
 - **Hands that touch.** `contact` from 0 to 1 says that a hand is meant to lie on the body, on the other arm or on an object it holds. At 1 the wrist keeps its place, as deep as the target puts it, and the elbow makes room. It takes hold as `weight` nears 1. Without a fade by weight, raise it over the last few centimetres.
-- **Targets on a joint.** With `frame: 'spine_03'` or any other joint, `position`, `quaternion`, `palmNormal` and `fingerDir` are in the space of that joint and move with it. On a joint of the other arm, such as `frame: 'hand_l'`, the hand goes along wherever that arm ends up. A channel mixer can cross over between such a target and one in the room.
+- **Targets on a joint.** With `frame: 'spine_03'` or any other joint, `position`, `quaternion`, `palmNormal`, `fingerDir` and `elbowPole` are in the space of that joint and move with it. `elbowFrame` names another joint for `elbowPole`. On a joint of the other arm, such as `frame: 'hand_l'`, the hand goes along wherever that arm ends up. A channel mixer can cross over between such a target and one in the room.
 - **Results** hold `position`, `quaternion`, `elbow`, `shoulder`, `weight`, `positionError`, `orientationError` and `swivel` for each side, and the smallest `bodyClearance` and `armClearance` in metres, `Infinity` beyond about 2 cm. `positionError` is the distance to the full target, so it is large while `weight` is below 1. At full weight it says how far the wrist gave way.
 - **Whole-body reach.** Call `solveWholeBodyReach` inside `pose` and pass `spine: false`, so the trunk bends once.
 - **Cost.** Each second of motion takes 0.3 to 0.5 s to plan on a bare figure or in light clothes and 1 to 2 s in a coat with a backpack, most of it for `pose`. `planArmMotion` blocks for that long. Playback takes 0.1 to 0.5 ms a frame. Plan again when the targets change.
@@ -135,6 +139,7 @@ function walk(seconds) {
 - `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement).
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
+- `short` lets the last foot stop that far behind the other one, as most people stand. The plan returns `apart`, how far the left foot is ahead. Pass it on to `createIdleLife(…).sample(t, { apart })`, so that the feet stay there.
 - The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
 
 `route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall.
@@ -172,7 +177,7 @@ function sample(seconds) {
 }
 ```
 
-Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails.
+Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
 - Duration defaults to 1.8 seconds at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
