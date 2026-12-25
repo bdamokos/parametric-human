@@ -20,7 +20,7 @@ const turned = (d, y, x0, y0, wide, tall, tilt) => {
   const a = d - x0, b = y - y0, c = Math.cos(tilt), s = Math.sin(tilt);
   return exp(-(((a * c - b * s) / wide) ** 2) - ((a * s + b * c) / tall) ** 2);
 };
-const cheek = (d, y) => turned(d, y, .158, .44, .072, .036, .42);
+const cheek = (d, y) => turned(d, y, .162, .438, .08, .041, .42);
 const hollow = (d, y) => turned(d, y, .215, .492, .085, .026, .5);
 const bone = (d, y) => turned(d, y, .172, .4, .056, .018, .38);
 
@@ -54,7 +54,7 @@ export function facePainter(look, { lips, skin, melanin, seed = 1 }) {
     }
     if (rouge) {
       const on = blush.amount * cheek(d, y) * lip * (1 + .14 * uneven) * (1 - .55 * wear);
-      lay(out, rouge, .56 * on);
+      lay(out, rouge, (.56 - .08 * min(2, melanin)) * on);
       finishWith(out, blush.finish, .12 * on);
     }
     if (glow) {
@@ -87,7 +87,8 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
   const { eyeshadow, eyeliner, mascara, browFill, wear, smudge } = look;
   if (!eye || !(eyeshadow || eyeliner || browFill || (mascara && smudge))) return null;
   const { sign, upper, lower, upperAt, lowerAt } = eye, corner = upper.at(-1), first = upper[0], above = {}, below = {};
-  const lid = eyeshadow && onGround(linear(eyeshadow.color), skin), crease = eyeshadow && (eyeshadow.crease ? onGround(linear(eyeshadow.crease), skin) : lid.map((c, i) => c * [.5, .42, .4][i]));
+  // Mica gives its own light back, so a shimmer stays bright on dark skin.
+  const lid = eyeshadow && onGround(linear(eyeshadow.color), skin.map(c => mix(c, .4, eyeshadow.shimmer))), crease = eyeshadow && (eyeshadow.crease ? onGround(linear(eyeshadow.crease), skin) : lid.map((c, i) => c * [.5, .42, .4][i]));
   const line = eyeliner && linear(eyeliner.color), dark = line ?? (mascara && linear(mascara.color)), powder = browFill && (browFill.color ? linear(browFill.color) : hair ?? skin.map(c => .2 * c));
   // The wing goes on in the line of the lower lid and rises towards the tail of the brow.
   const rise = .5, way = [Math.cos(rise), Math.sin(rise)], long = eyeliner ? 9.5 * eyeliner.wing : 0;
@@ -115,7 +116,9 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
       const soft = smooth(17, 8, at) * smooth(-.4, .2, over) * out1 * in1;
       // Oil carries powder into the fold after some hours.
       const fold = wear * bell(at, 5.2, .45), kept = (1 - .4 * wear) * (1 + .14 * uneven);
-      lay(out, lid, eyeshadow.amount * kept * min(1, 1.05 * onLid + .4 * soft * (1 - onLid)));
+      // Loose powder is grainy, most where little of it lies.
+      const grain = 1 + .16 * fine + .12 * noise(mm / .28, h / .28, seed + 54);
+      lay(out, lid.map(c => c * grain), eyeshadow.amount * kept * min(1, 1.05 * onLid + .4 * soft * (1 - onLid)));
       lay(out, crease, .72 * eyeshadow.amount * kept * deep);
       // Darker along the lashes, where the brush starts.
       lay(out, crease, .45 * eyeshadow.amount * kept * smooth(4.5, 0, at) * smooth(-.4, .2, over) * out1 * smooth(.05, .6, above.u));

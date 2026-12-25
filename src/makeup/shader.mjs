@@ -70,7 +70,7 @@ const light = `
 #ifdef USE_CLEARCOAT
   if (makeGloss > 0.004) {
     material.clearcoat = max(material.clearcoat, min(1.0, makeGloss));
-    material.clearcoatRoughness = mix(0.34, 0.12, smoothstep(0.2, 0.95, makeGloss));
+    material.clearcoatRoughness = mix(0.34, 0.07, smoothstep(0.2, 0.95, makeGloss));
     material.clearcoatF0 = vec3(0.045);
   } else if (material.clearcoat < 0.002) material.clearcoat = 0.0;
 #endif

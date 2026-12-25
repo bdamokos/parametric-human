@@ -13,7 +13,7 @@ import { colourOf, FINISH, onGround } from './look.mjs';
 const { abs, exp, floor, max, min } = Math, mix = (a, b, t) => a + (b - a) * t;
 
 // How wet each finish of a lip colour shines.
-const SHEEN = { matte: .04, satin: .24, dewy: .5, gloss: 1 };
+const SHEEN = { matte: .04, satin: .42, dewy: .6, gloss: 1 };
 
 /** Millimetres that a full scale of relief stands for. */
 export const RELIEF = .3;
@@ -38,7 +38,7 @@ function crack(x, up, wide, seed, many) {
 function pleats(x, up, seed) {
   let deep = 0;
   for (const [wide, much] of [[1.15, 1], [.62, .7]]) {
-    const across = x * (1 - .2 * up) + .16 * noise(up * 4, x / 2.2, seed + 1), cell = floor(across / wide);
+    const across = x * (1 - .2 * up) + .16 * noise(up * 4, x / 2.2, seed + 1) + .5 * rough(x / 5, up * 1.6, seed + 4), cell = floor(across / wide);
     for (let i = cell - 1; i <= cell + 1; i++) {
       const a = hash(i, 17, seed), middle = .5 + .3 * hash(i, 19, seed), long = .42 + .3 * hash(i, 23, seed), along = (up - middle) / long;
       if (abs(along) > 1 || hash(i, 31, seed) > .55) continue;
@@ -70,7 +70,10 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
     const wet = upper ? smooth(.571, .581, v) : smooth(.593, .584, v), bare = 1 - wet, uneven = rough(x / 2.3, y / 2.3, seed);
     const healed = 1 - .75 * balm, pleat = depth > -1 ? pleats(x, up, seed + (upper ? 60 : 90)) * smooth(-.6, 1.2, depth) : 0;
     // The skin of the upper lip is stretched on the map where it turns in, too coarse for fine relief.
-    out[HEIGHT] -= (.045 + .035 * chapped) * pleat * bare * (upper ? smooth(.05, .4, up) : 1);
+    const flat = bare * (upper ? smooth(.2, .55, up) : 1), inside = smooth(-.2, 1.5, depth);
+    // Between the pleats the lip swells into small cushions, which finer lines cross.
+    const cushion = inside * flat * (noise((x + .5 * rough(x / 5, up * 1.6, seed + 4)) / 1.15, y / 3.4, seed + 12) + .3 * rough(x / 2.6, y / 1.5, seed + 13));
+    out[HEIGHT] += flat * (.05 * cushion + .008 * inside * noise(x / 1.1, y / .4, seed + 14) - (.045 + .035 * chapped) * pleat);
     if (chapped > 0 && depth > -4) {
       const on = smooth(-.2, 1.2, depth) * bare, side = upper ? 0 : 50, many = .25 + .75 * chapped;
       const [deep, near] = crack(x + side, up, 2.3, seed + 3, .75 * many), [fine, beside] = crack(x + side + .7, up, .85, seed + 4, many);
@@ -89,7 +92,7 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
     // What is worn off first is the middle, where the lips meet and food passes.
     const used = wear * smooth(.1, 1.1, smooth(.4, .42 * 500 * thick, depth) + .55 * uneven + .25 * wear), blur = .28 + .6 * smudge, away = smudge * (.6 + 2.6 * rough(x / 4, y / 4, seed + 20));
     // Colour gathers in the pleats, where it is darkest and stays longest. The border wavers a little and creeps into them.
-    const edge = depth + .16 * noise(x / 1.3, y / 1.3, seed + 30) + .17 * max(0, noise(x / .4, y / 4, seed + 32)), stays = 1 - .7 * pleat;
+    const edge = depth + .16 * noise(x / 1.3, y / 1.3, seed + 30) + .12 * max(0, noise(x / .6, y / 4, seed + 32)), stays = 1 - .7 * pleat;
     const deeper = rgb => pleat > .02 && lay(out, rgb.map(c => .35 * c), .6 * pleat * out[COVER]);
     const coat = ({ finish }, share) => {
       polish(out, FINISH[finish].rough, FINISH[finish].film * share, SHEEN[finish] * (1 + .4 * uneven));
@@ -107,8 +110,8 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
       // The soft natural border goes under the powder round a painted one.
       lay(out, skin, .5 * lipstick.coverage * smooth(-3, -1.2, depth) * smooth(.3, -.5, depth) * (1 - wear) * (1 - smudge));
       // A stick leaves more in the middle of the lip than along its border, and nowhere quite the same.
-      const tone = (.8 + .2 * smooth(0, 3.2, depth)) * (1 + .1 * uneven);
-      lay(out, painted.lipstick.map(c => c * tone), min(.97, (.96 + .05 * uneven) * cover * (1 - gone)));
+      const tone = (.76 + .24 * smooth(0, 3.4, depth)) * (1 + .16 * uneven + .1 * cushion), ends = smooth(1.02, .8, abs(p[0]) / lips.wide);
+      lay(out, painted.lipstick.map(c => c * tone), min(.97, (.93 + .06 * uneven - .07 * max(0, cushion)) * (.55 + .45 * ends) * cover * (1 - gone)));
       deeper(painted.lipstick);
       coat(lipstick, min(1, 1.15 * cover) * (1 - .9 * gone));
       // A coat of lipstick fills the finest relief.
@@ -118,12 +121,13 @@ export function lipPainter(look, { lips, red, skin, melanin, seed = 1 }) {
       const on = smooth(-.1, 1, depth) * (1 - .8 * wet) * (1 - .9 * used) * smooth(.97, .8, abs(p[0]) / lips.wide);
       lay(out, painted.lipGloss, .85 * gloss.coverage * on);
       polish(out, .3, on * (.35 + .6 * gloss.shine), gloss.shine * (.93 + .1 * uneven));
-      out[HEIGHT] *= 1 - .3 * on * gloss.shine;
+      // The film stands thicker on each cushion and breaks a window up into glints.
+      out[HEIGHT] = out[HEIGHT] * (1 - .3 * on * gloss.shine) + .09 * on * cushion;
     }
     if (balm > 0) {
       const on = balm * smooth(-1, .7, depth) * (1 - .6 * wet);
-      polish(out, .34, .85 * on, .62 * (1 + .3 * uneven));
-      out[HEIGHT] *= 1 - .3 * on;
+      polish(out, .32, .9 * on, .8 * (1 + .2 * uneven));
+      out[HEIGHT] = out[HEIGHT] * (1 - .3 * on) + .06 * on * cushion;
     }
   };
 }
