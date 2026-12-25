@@ -175,7 +175,7 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
   for (const side of sides) {
     const s = side === 'left' ? 1 : -1, sole = feet[side], a = swing[side] ?? 0, b = a + (bend[side] ?? 0);
     const elbow = arm.z + arm.back + arm.upper * Math.sin(a) + .7 * shoulders, hand = elbow + forearm.ahead + (forearm.lower + .1) * Math.sin(b);
-    const joint = at(chest, s * (arm.x + arm.out), elbow, top);
+    const joint = at(chest, s * (arm.x + arm.out), elbow + (hold[side] ? hold.weight * (hold.elbow ?? 0) : 0), top);
     if (o.grips) {
       const out = at(chest, s * (arm.x + ELBOW), arm.z + arm.back + .04 + shoulders);
       parts.push([...at(chest, s * arm.x, arm.z + shoulders), ...out, arm.r, arm.low, arm.high], [...out, ...at(yaw, s * o.grips[0], o.grips[1]), forearm.r, forearm.low, arm.low + .1]);
@@ -188,8 +188,9 @@ function placeBody(o, { x, z, yaw, pelvis = yaw, chest = yaw, head = chest, feet
       const [across, ahead] = hold[side] ?? [0, 0], w = hold[side] ? hold.weight : 0, x = s * (arm.x + arm.out + forearm.out + round - .3 * Math.max(0, hand - arm.z - .1));
       parts.push([...joint, ...at(chest, x + w * (across - x), hand + w * (ahead - hand), top), forearm.r, forearm.low - HANG, w && hold.high ? hold.high : arm.low + .1]);
     }
-    // The knee of a leg bends as it trails and most early in its swing.
-    const hip = at(pelvis, s * leg.x, leg.z), swung = sole.swing ?? 0, phase = Math.PI * swung, trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
+    // The knee of a leg bends as it trails and most early in its swing, but
+    // hardly in a small step on the spot.
+    const hip = at(pelvis, s * leg.x, leg.z), swung = sole.small ? 0 : sole.swing ?? 0, phase = Math.PI * swung, trail = (sole.x - hip[0]) * Math.sin(pelvis) - (sole.z - hip[1]) * Math.cos(pelvis);
     const give = leg.length * (.06 * (1 - swung) + .24 * Math.sin(phase) + .08 * Math.sin(2 * phase)) + .6 * (1 - swung) * Math.max(0, trail - .32);
     const knee = at(pelvis, 0, give, [(hip[0] + sole.x) / 2, (hip[1] + sole.z) / 2]);
     // A thigh is slimmer at the knee than at the hip.

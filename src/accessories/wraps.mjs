@@ -165,6 +165,12 @@ function climb(stations, level, top, room = 30) {
   return lifts.some(Boolean) ? blurRing(lifts, 4) : lifts;
 }
 
+// Distance from a point of a cross-section to the nearest layer.
+const closeTo = (layers, [r, y]) => layers.flat().reduce((least, [a, b, c, d]) => {
+  const u = c - a, v = d - b, t = clamp(((r - a) * u + (y - b) * v) / (u * u + v * v || 1), 0, 1);
+  return min(least, Math.hypot(r - a - t * u, y - b - t * v));
+}, Infinity);
+
 // Move a point of a cross-section out of every layer, along the shortest way.
 function press(layers, p, gap) {
   for (let pass = 0; pass < 12; pass++) {
@@ -497,7 +503,10 @@ function roll(stations, columns, section, { exponent = .84, least = () => 0, gap
   const clear = (i, [u, v]) => gap(i) * (1 - sag * smoothstep(u, .1, .7) * smoothstep(-v, .1, .7)) + ply * smoothstep(u, -.4, .3);
   const cuts = stations.map((layers, i) => {
     const { r, y, a, b, lean = 0, droop = 0 } = section(i), angle = tau * i / count;
-    const heart = press(layers, [r, y], a * .6);
+    let heart = press(layers, [r, y], a * .6);
+    // Between two layers it is pushed to and fro and the roll shrinks to a
+    // point. Then it lies on top of them.
+    if (closeTo(layers, heart) < 1 || reachAt(layers, heart[1]) > heart[0]) heart = [r, shelfAt(layers, r, y + 20) + a * .6];
     // The cloth can slide around the section, and its folds go with it.
     const slide = shift(angle), first = Math.floor(slide);
     const places = steps.map((_, j) => [0, 1].map(k => lerp(steps[mod(j + first, columns)][k], steps[mod(j + first + 1, columns)][k], slide - first)));

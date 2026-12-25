@@ -11,10 +11,21 @@ import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-mo
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
+import { handFlesh } from '../src/shared/hand-flesh.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const near = (a, b, tolerance, message) => assert.ok(Math.abs(a - b) <= tolerance, `${message}: ${a} against ${b}`);
 const fist = Object.fromEntries(FINGERS.map(digit => [digit, { mcp: 85, pip: 95, dip: 55 }]));
+// How far digits run into each other, on the skin as it is drawn: a clenched
+// hand is squeezed flat where it presses on itself.
+const depths = (skeleton, side) => {
+  const flesh = handFlesh(skeleton, side), { model } = flesh.skin;
+  return values => {
+    model.apply(values);
+    flesh.update();
+    return overlap(flesh.skin);
+  };
+};
 const bend = ({ mcp, pip, dip }) => mcp + pip + dip;
 
 test('angles survive the trip through the joints', () => {
@@ -142,9 +153,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const h = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => h.dispose());
     for (const side of ['left', 'right']) {
-      const skin = handSkin(h.skeleton, side), { angles } = skin.model;
+      const skin = handSkin(h.skeleton, side), { angles } = skin.model, drawn = depths(h.skeleton, side);
       for (const name of [...Object.keys(HANDSHAPES), ...Object.keys(LETTERS)]) {
-        const { values, contacts } = planHandshape(h.skeleton, side, name), { digits, palm, pair } = overlap(skin, values);
+        const { values, contacts } = planHandshape(h.skeleton, side, name), { press } = { ...HANDSHAPES, ...LETTERS }[name], { digits, palm, pair } = press ? drawn(values) : overlap(skin, values);
         assert.ok(digits < .0005 && palm < .0012, `${side} ${name} overlaps ${pair} by ${digits}, palm ${palm}`);
         values.forEach((value, i) => assert.ok(value >= angles[i].low - 1e-4 && value <= angles[i].high + 1e-4, `${side} ${name} ${angles[i].digit} ${angles[i].control}`));
         const wanted = { ...HANDSHAPES, ...LETTERS }[name].contacts;
@@ -158,15 +169,43 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
+  // Skin of the folded web that only lies behind the ring finger must not hold
+  // the little finger back.
+  test(file + ' brings the thumb to the little finger', async t => {
+    const h = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
+    t.after(() => h.dispose());
+    const shape = { angles: { index: { mcp: 12, pip: 20, dip: 10, spread: 5 }, middle: { mcp: 18, pip: 24, dip: 12 }, ring: { cup: 8, mcp: 38, pip: 34, dip: 16, spread: -2 },
+      pinky: { cup: 22, mcp: 62, pip: 38, dip: 14, spread: -2 }, thumb: { abduct: 30, flex: 38, roll: 44, mcp: 34, ip: 14 } }, contacts: [{ a: 'thumb.pad', b: 'pinky.pad', face: .8 }] };
+    const { contacts: [{ gap }], overlap: { digits } } = planHandshape(h.skeleton, 'left', shape);
+    assert.ok(Math.abs(gap) < .001 && digits < .0005, `leaves ${gap}, overlaps by ${digits}`);
+  });
+
+  test(file + ' hangs the hands of each person in their own way, with every finger clear', async t => {
+    const base = await loadHuman(join(folder, file)), make = options => {
+      const h = assembleHuman(base, options);
+      t.after(() => h.dispose());
+      return ['left', 'right'].map(side => {
+        const skin = handSkin(h.skeleton, side), values = skin.model.measure();
+        assert.ok(overlap(skin, values).digits < .0005, `${JSON.stringify(options)} ${side}`);
+        return ['index', 'middle', 'ring', 'pinky'].map(digit => values[skin.model.find[digit + '.pip'].index]);
+      });
+    };
+    // Seeds of a hand that is nearly open, one that is curled and one whose fingers lie close.
+    const [open, curled] = [0, 31, 33].map(seed => make({ restingHands: seed }));
+    assert.ok(Math.abs(open[0][1] - curled[0][1]) > .05, 'two people have the same hands');
+    for (const hand of [...open, ...curled]) hand.forEach((bend, i) => assert.ok(!i || bend > hand[i - 1] - .04, 'the curl falls from finger to finger'));
+    make({ restingHands: 31, level: 'crowd' }).flat().forEach((bend, i) => near(bend, curled.flat()[i], 1e-3, 'another hand in the distance'));
+  });
+
   test(file + ' moves between handshapes with every digit clear', async t => {
     const h = assembleHuman(await loadHuman(join(folder, file)));
     t.after(() => h.dispose());
-    const skin = handSkin(h.skeleton, 'left'), thumb = skin.model.find['thumb.flex'].index;
+    const skin = handSkin(h.skeleton, 'left'), thumb = skin.model.find['thumb.flex'].index, drawn = depths(h.skeleton, 'left');
     for (const [from, to] of [['relaxed', 'fist'], ['fist', 'pad_pinch'], ['fist', 'T'], ['M', 'A'], ['O', 'F']]) {
       const move = planHandTransition(h.skeleton, 'left', from, to), frames = 60;
       let last;
       for (let i = 0; i <= frames; i++) {
-        const values = move.at(i / frames), { digits, palm, pair } = overlap(skin, values);
+        const values = move.at(i / frames), { digits, palm, pair } = drawn(values);
         assert.ok(digits < .0005 && palm < .0015, `${from} to ${to} at ${i / frames}: ${pair} ${digits}, palm ${palm}`);
         if (last) values.forEach((value, k) => assert.ok(Math.abs(value - last[k]) < .13, `${from} to ${to} jumps at ${i / frames}`));
         last = values;

@@ -1138,7 +1138,9 @@ function createGuard(crew) {
     if (!held) detour.set(goal);
     const moment = { ...present, arms: arms.map((pose, i) => ({ ...pose, free: pose.weight || detour.subarray(4 * i, 4 * i + 4).some(x => Math.abs(x) > 1e-5) ? 1 : 0 })) };
     // After a cut there is no way there to mind, so the arms start out apart.
-    if (!held) detour.set(advance(moment, goal, goal, goal, Infinity));
+    // Those that a target only begins to move start where they are, which may be
+    // on each other or on the body.
+    if (!held) detour.set(advance(moment, goal, goal, goal, Infinity).map(x => x * smoothstep(Math.max(...arms.map(pose => pose.weight)), 0, 1)));
     else {
       const old = detour.slice();
       for (let i = 0; i < 8; i++) {

@@ -5,9 +5,10 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { shareArms } from './arm-share.mjs';
 import { aimAngles, createGazeDriver, gazeOf, steadyEyes } from './gaze.mjs';
-import { createHelperDriver } from './helpers.mjs';
+import { createHelperDriver } from './shared/helpers.mjs';
+import { turnFolds } from './shared/hinge-fold.mjs';
 import { anglesOf, handModel } from './shared/hand-model.mjs';
-import { restingAngles } from './shared/hand-library.mjs';
+import { ownRestingHands, restingAngles } from './shared/hand-library.mjs';
 import { restingSteps } from './shared/hand-contact.mjs';
 import { DEG, DOWN, X, Y, Z, finite, positive, turn, worldPoint, worldRotation } from './math.mjs';
 import { hang, sampleClothes, solveArmClearance } from './shared/arm-clearance.mjs';
@@ -79,7 +80,8 @@ function hangingArm(chest, s, sign, offset = {}) {
 function* hangingHand(skeleton, side, near) {
   const model = skeleton && handModel(skeleton, side);
   if (!model?.complete) return { turns: [] };
-  const angles = near ? yield* restingSteps(model) : restingAngles(model);
+  // Hands of its own are the same at every level, so their skin is always asked.
+  const angles = near || ownRestingHands(skeleton) ? yield* restingSteps(model) : restingAngles(model);
   model.solve(angles);
   return { model, angles, turns: model.hinges.map(({ bone, local }) => [bone, local.clone()]) };
 }
@@ -187,7 +189,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
       return {};
     }
     const weight = aim ? aim.weight ?? (eyes ? 0 : 1) : 0;
-    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, weight }) : gaze.setAngles(eyes ?? {}) };
+    return { gaze: weight ? gaze.lookAt(aim.target, { angles: eyes, offset: aim.eyeOffset, weight }) : gaze.setAngles(eyes ?? {}) };
   }
 
   function apply(entry) {
@@ -215,7 +217,9 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     const joints = { ...entry.joints }, free = { up: Y.clone().applyQuaternion(world), posed: true };
     for (const [s] of sides) {
       const name = s === 'l' ? 'left' : 'right', idle = !joints['shoulder_' + s] && !joints['elbow_' + s] && !joints['wrist_' + s];
-      free[name] = upright && idle;
+      // A hand on its place that brings the joints of its arm leaves nothing to hang.
+      const { joints: led, weight, under } = entry.hands?.['hand_' + s] ?? {};
+      free[name] = upright && idle && !(led && weight >= 1 && !under);
       // Kneeling arms rest at zero controls, so a beat starts there.
       if (idle && !upright) Object.assign(joints, entry.armOffset?.[name]);
     }
@@ -303,7 +307,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     return true;
   }
 
-  const shared = shareArms(bones, apply, settleArms);
+  const shared = shareArms(bones, apply, settleArms, side => turnFolds(girdle.skeleton, bones['lowerarm_' + side[0]]));
   function setPose(entry, level) {
     checkPose(entry);
     const controls = figure.updateControls?.(entry, level);

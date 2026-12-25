@@ -15,7 +15,12 @@ const named = (meshes, { mesh }) => ({ mesh: meshes.indexOf(mesh), count: mesh.g
 // the points both have and put the ones between them halfway. Hair of another
 // level is other hair, and stays as it is.
 function onMesh(part, { userData, attributes }) {
-  const offsets = part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x)), n = sourceCount({ userData, attributes });
+  // Glasses move as one, their front all the way and the ends behind the ears hardly.
+  if (part.front) {
+    const { position } = attributes, ids = Array.from({ length: position.count }, (_, i) => i), [from, to] = part.front;
+    return { ids, offsets: ids.flatMap(i => { const share = Math.max(0, Math.min(1, (position.getZ(i) - from) / (to - from))); return part.by.map(x => share * x); }) };
+  }
+  const offsets = part.by ? part.percent.flatMap(share => part.by.map(x => .01 * share * x)) : part.offsets ?? part.push.flatMap(tenths => part.out.map(x => -1e-4 * tenths * x)), n = sourceCount({ userData, attributes });
   if (part.count === attributes.position.count) return { ids: part.ids, offsets };
   if (part.source !== n) return { ids: [], offsets: [] };
   const moved = new Map();
@@ -27,12 +32,26 @@ function onMesh(part, { userData, attributes }) {
   return { ids: [...moved.keys()], offsets: [...moved.values()].flat() };
 }
 
+// Outward normals of single points of a surface.
+function normalsOf({ points: P, faces }, ids) {
+  const way = new Map(ids.map(i => [i, new Vector3()])), a = new Vector3(), b = new Vector3(), c = new Vector3();
+  for (let f = 0; f < faces.length; f += 3) {
+    const face = [faces[f], faces[f + 1], faces[f + 2]];
+    if (!face.some(i => way.has(i))) continue;
+    a.fromArray(P, 3 * face[0]);
+    b.fromArray(P, 3 * face[1]).sub(a).cross(c.fromArray(P, 3 * face[2]).sub(a));
+    for (const i of face) way.get(i)?.add(b);
+  }
+  for (const n of way.values()) n.normalize();
+  return way;
+}
+
 // How far each point near a settled hand has to go. `at` is the hand in the
 // space of the parts, `most(part)` the deepest a hand may press there. A dent names its
 // mesh by the place in the list and says how many points that has, so it fits
 // every figure of the same recipe.
 export function dentOf(meshes, skin, parts, at, most) {
-  const wanted = new Map(), a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const wanted = new Map();
   meet(skin, parts, at, 0, (part, gap, _n, _p, _hand, vertex) => {
     const depth = -gap;
     if (!soft(part) || depth < 1e-4 || depth > (part.kind === 'strap' ? .03 : most(part) + .002)) return;
@@ -44,19 +63,30 @@ export function dentOf(meshes, skin, parts, at, most) {
   // The layers under the one that is touched give way as far as it reaches them.
   for (const [outer, own] of wanted) for (const part of parts) {
     if (!soft(part) || part !== outer && wanted.has(part)) continue;
-    const deepest = Math.max(...own.values()), wide = .008 + 1.5 * deepest, reach = 1.8 * wide;
-    const { points: P, faces } = part, share = new Map(), marks = [...own].map(([i, depth]) => [outer.points[3 * i], outer.points[3 * i + 1], outer.points[3 * i + 2], depth]);
+    const deepest = Math.max(...own.values()), wide = .008 + 1.5 * deepest, reach = 1.8 * wide, faced = normalsOf(outer, [...own.keys()]);
+    const { points: P } = part, share = new Map(), way = new Map(), marks = [...own].map(([i, depth]) => [outer.points[3 * i], outer.points[3 * i + 1], outer.points[3 * i + 2], depth, faced.get(i)]);
     for (const i of part.vertices) {
       const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
-      let value = part === outer ? own.get(i) ?? 0 : 0;
+      let value = 0;
       // A strap goes down as one piece under the whole hand, until it lies on something.
       if (part.kind === 'strap') {
         const far = Math.sqrt(Math.min(...marks.map(([u, v, w]) => (x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2)));
         value = (deepest + .002) * Math.max(0, Math.min(1, (.09 - far) / .06));
         if (value) for (const below of parts) if ((below.kind === 'cloth' || below.kind === 'skin') && nearest(below, x, y, z, value)) value = Math.max(0, Math.min(value, found.gap - .001));
-      } else for (const [u, v, w, depth] of marks) {
-        const d = (x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2;
-        if (d < reach * reach && depth > value) value = Math.max(value, depth * Math.exp(-d / (wide * wide)));
+      } else {
+        // All points round a contact go the same way, or a tight fold, like
+        // the one beside a nail, would turn inside out.
+        const out = new Vector3();
+        for (const [u, v, w, depth, normal] of marks) {
+          const d = (x - u) ** 2 + (y - v) ** 2 + (z - w) ** 2;
+          if (d >= reach * reach) continue;
+          // The other side of a finger stays where it is.
+          const under = Math.max(0, Math.min(1, 1.5 + 125 * ((x - u) * normal.x + (y - v) * normal.y + (z - w) * normal.z)));
+          const near = depth * Math.exp(-d / (wide * wide)) * under * under * (3 - 2 * under);
+          value = Math.max(value, near);
+          out.addScaledVector(normal, near);
+        }
+        if (out.lengthSq()) way.set(i, out.normalize());
       }
       if (value < 2e-4) continue;
       if (part !== outer) {
@@ -67,24 +97,34 @@ export function dentOf(meshes, skin, parts, at, most) {
       share.set(i, value);
     }
     if (!share.size) continue;
-    // Inwards, against the normal of the surface at each point.
-    const way = new Map([...share.keys()].map(i => [i, new Vector3()]));
-    for (let f = 0; f < faces.length; f += 3) {
-      const ids = [faces[f], faces[f + 1], faces[f + 2]];
-      if (!ids.some(i => way.has(i))) continue;
-      a.fromArray(P, 3 * ids[0]);
-      b.fromArray(P, 3 * ids[1]).sub(a).cross(c.fromArray(P, 3 * ids[2]).sub(a));
-      for (const i of ids) way.get(i)?.add(b);
-    }
     const ids = [...share.keys()];
-    if (part.kind === 'strap') for (const n of way.values()) n.copy(parts.out);
-    out.push({ ...named(meshes, part), ids, offsets: ids.flatMap(i => way.get(i).normalize().multiplyScalar(-share.get(i)).toArray().map(x => Math.round(x * 1e6) / 1e6)) });
+    if (part.kind === 'strap') for (const i of ids) way.set(i, parts.out);
+    out.push({ ...named(meshes, part), ids, offsets: ids.flatMap(i => way.get(i).clone().multiplyScalar(-share.get(i)).toArray().map(x => Math.round(x * 1e6) / 1e6)) });
   }
   if (parts.out) for (const part of parts) if (part.kind === 'hair') {
     const flat = flatten(skin, part, at, parts.out, parts.find(({ kind }) => kind === 'skin'));
     if (flat) out.push({ ...named(meshes, part), ...flat });
   }
   return out;
+}
+
+// What the fingers hold goes with them: glasses as a whole, cloth less and less
+// around the fingers. Each part still lacks `by`, the way it goes.
+const HELD = .075;
+export function heldBy(meshes, { point, held, parts }) {
+  if (held) {
+    const all = meshes.filter(({ parent, material }) => parent === held.mesh.parent && material.name.startsWith(held.name)), depths = all.flatMap(({ geometry: { attributes: { position } } }) => Array.from({ length: position.count }, (_, i) => position.getZ(i)));
+    const [back, ahead] = depths.reduce(([low, high], z) => [Math.min(low, z), Math.max(high, z)], [Infinity, -Infinity]);
+    return all.map(mesh => ({ ...named(meshes, { mesh }), front: [back + .2 * (ahead - back), ahead - .025].map(x => Math.round(x * 1e4) / 1e4) }));
+  }
+  return parts.filter(part => part.kind === 'cloth' && nearest(part, point.x, point.y, point.z, .006)).map(part => {
+    const ids = [], percent = [], p = new Vector3();
+    for (const i of part.vertices) {
+      const u = Math.min(1, (HELD - p.fromArray(part.points, 3 * i).distanceTo(point)) / (HELD - .012)), share = Math.round(100 * u * u * (3 - 2 * u));
+      if (u > 0 && share) { ids.push(i); percent.push(share); }
+    }
+    return { ...named(meshes, part), ids, percent };
+  }).filter(({ ids }) => ids.length);
 }
 
 // Hair on its way out of the body, along `out`, ends below the hand. Around the
@@ -189,8 +229,8 @@ export function createDents(figure) {
     if (plan?.geometry === state.geometry) return plan;
     const { position, skinIndex, skinWeight } = state.geometry.attributes, { ids, offsets } = onMesh(part, state.geometry), place = new Map(ids.map((i, k) => [i, k]));
     const corners = [], faces = [];
-    // Flat hair keeps its shading.
-    if (!part.push) {
+    // Flat hair and glasses keep their shading.
+    if (!part.push && !part.front) {
       let ring = rings.get(state.geometry);
       if (!ring) rings.set(state.geometry, ring = ringsOf(state.geometry));
       const near = new Set();
@@ -268,7 +308,7 @@ export function createDents(figure) {
     }
     if (!state.ranges.includes(plan.ranges)) state.ranges.push(plan.ranges);
     upload(position, state.whole ? undefined : plan.ranges);
-    if (part.push) return;
+    if (part.push || part.front) return;
     // Turn the normals with the faces: add what the faces gain.
     gather(plan, P, after);
     for (let k = 0; k < ids.length; k++) {
@@ -283,21 +323,27 @@ export function createDents(figure) {
   }
 
   // While the arm is still on its way, or gives way to something else, the
-  // hand is not where the dent is. Then the touch before may still be.
+  // hand is not where the dent is. Then the touch before may still be. A hand
+  // that leaves in another space names the joint with the dent as its `frame`.
   function mark({ frame: bone, dent, weight = 1, under }, share) {
     const there = share * Math.max(0, 10 * Math.min(1, weight) - 9), left = share * Math.max(0, 1 - 10 * weight);
-    if (there) for (const { parts, share } of dent ?? []) for (const part of parts) apply(bone, part, there * share);
+    // Glasses slip back while the hand is on its way.
+    for (const { parts, share: own, frame = bone } of dent ?? []) for (const part of parts) if (part.front || there) apply(frame, part, (part.front ? share : there) * own);
     if (left && under) mark(under, left);
   }
 
   function press() {
+    lift();
     for (const state of states.values()) state.rows.length = 0;
     if (!quiet) for (const hand of Object.values(shown.hands ?? {})) mark(hand, 1);
   }
 
+  // Tells whether there was anything to take back.
   function lift() {
+    let any = false;
     for (const state of states.values()) {
       if (!state.ids.length) continue;
+      any = true;
       const { position, normal } = state.geometry.attributes, live = state.geometry === state.mesh.geometry;
       state.ids.forEach((i, k) => {
         state.known[i] = 0;
@@ -309,6 +355,7 @@ export function createDents(figure) {
       if (live) for (const ranges of state.ranges) for (const attribute of [position, normal]) upload(attribute, state.whole ? undefined : ranges);
       state.ranges.length = state.ids.length = state.points.length = state.normals.length = 0;
     }
+    return any;
   }
 
   // Everything that writes to the same meshes lifts the dents first.

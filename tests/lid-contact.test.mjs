@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { Line3, MathUtils, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createTissueMotion } from 'parametric-human/solvers';
@@ -141,6 +141,59 @@ for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
           if (blink === 1) assert.ok(eyeball <= (level ? 1 : .5), `${eyeball.toFixed(1)} mm2 of eyeball at ${label}`);
           assert.ok(backs <= 3, `${backs.toFixed(1)} mm2 of lid backs at ${label}`);
         }
+      }
+      human.dispose();
+    }
+  });
+}
+
+// The skin above a shutting margin used to turn by the angle of the margin. Close
+// to a corner that is a longer way, so it hung over the corner as a hook. On deep
+// set eyes the eye pushed the back of the lid out through its skin, and lashes
+// stood off the margin.
+for (const file of folder ? ['female_base.glb', 'male_base.glb'] : []) {
+  test(file + ' shuts its lids smoothly from corner to corner', async () => {
+    const base = await loadHuman(join(folder, file)), { eyes: centres } = base.meta ?? assembleHuman(base).meta;
+    const [lines] = rimLines([base.scene.getObjectByName('LOD0_body')], ['l', 'r'].map(side => new Vector3(...centres[side])), eyeShape(centres).radius);
+    for (const recipe of [{}, { morphs: { face_narrow: .95 }, face: { eye_opening: .86, eye_tilt: -.46, lid_hood: .4, lid_crease: .57, eye_width: .36 } }]) {
+      const human = assembleHuman(base, { level: 'live', ...recipe }), body = human.lod[0].find(mesh => /_body$/.test(mesh.name)), lash = human.lod[0].find(mesh => mesh.material.name === 'Human_lash_fibres');
+      const { normal } = body.geometry.attributes, at = new Vector3(), place = i => body.localToWorld(body.getVertexPosition(i, new Vector3()));
+      const rims = () => {
+        human.root.updateMatrixWorld(true);
+        return lines.map(line => ['upper', 'lower'].map(key => line[key].map(row => row.reduce((sum, [i, w]) => sum.addScaledVector(place(i), w), new Vector3()))));
+      };
+      const height = (row, x) => {
+        const i = Math.max(1, row.findIndex((p, k) => k && (p.x - x) * (row[k - 1].x - x) <= 0)), a = row[i - 1], b = row[i];
+        return MathUtils.lerp(a.y, b.y, MathUtils.clamp((x - a.x) / (b.x - a.x || 1), 0, 1));
+      };
+      // Skin over the ends of the upper margins, as it lies with the eyes open.
+      human.setPose({});
+      const over = rims().map(([upper]) => {
+        const ends = [upper[0].x, upper.at(-1).x].sort((a, b) => a - b), out = [];
+        for (let i = 0; i < normal.count; i++) if (normal.getZ(i) > .3) {
+          const p = place(i), y = p.y - height(upper, p.x), inside = Math.min(p.x - ends[0], ends[1] - p.x);
+          if (inside > 0 && inside < .007 && y > .0005 && y < .008 && p.z > upper[0].z - .012) out.push(i);
+        }
+        assert.ok(out.length > 10);
+        return out;
+      });
+      for (const blink of [.5, .9, 1]) {
+        human.setPose({ morphs: { blink } });
+        const label = JSON.stringify({ recipe, blink }), now = rims();
+        now.forEach(([upper], e) => {
+          const hang = Math.max(...over[e].map(i => place(i)).map(p => height(upper, p.x) - p.y));
+          assert.ok(hang < .0004, `skin hangs ${(hang * 1e3).toFixed(2)} mm below the margin at ${label}`);
+        });
+        const { position, strand } = lash.geometry.attributes, thick = i => strand.getX(i), sides = Array.from(strand.array).findIndex(r => r !== thick(0));
+        let off = 0;
+        for (let i = 0; i < position.count; i += sides) if (!i || thick(i) > thick(i - 1)) {
+          const root = new Vector3();
+          for (let j = 0; j < sides; j++) root.addScaledVector(at.fromBufferAttribute(position, i + j), 1 / sides);
+          lash.localToWorld(root);
+          off = Math.max(off, Math.min(...now.flat().flatMap(row => row.slice(1).map((b, k) => new Line3(row[k], b).closestPointToPoint(root, true, at).distanceTo(root)))));
+        }
+        assert.ok(off < .0002, `a lash starts ${(off * 1e3).toFixed(2)} mm off the margin at ${label}`);
+        if (blink === 1) for (const side of ['l', 'r']) assert.ok(frontView(human, 0, side).backs < 1, 'the back of a lid shows at ' + label);
       }
       human.dispose();
     }

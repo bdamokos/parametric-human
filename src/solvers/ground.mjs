@@ -108,8 +108,14 @@ export function draftSole(sole) {
       const key = Math.round(p.x / .022) + (end < 0 ? 'heel' : 'toe'), old = cells.get(key);
       if (!old || end * p.z > end * old.z) cells.set(key, p);
     }
+    const points = [...new Set(cells.values())].map(p => ({ ...p, behind: undefined })), rows = new Map();
+    for (const i of [...points.keys()].sort((a, b) => points[a].z - points[b].z)) {
+      const q = points[i], across = Math.round(q.x / .022), last = rows.get(across);
+      if (q.z - points[last]?.z < .045) q.behind = last;
+      rows.set(across, i);
+    }
     const { back, front, ball } = sole;
-    drafts.set(sole, { points: [...new Set(cells.values())], back, front, ball });
+    drafts.set(sole, { points, back, front, ball });
   }
   return drafts.get(sole);
 }

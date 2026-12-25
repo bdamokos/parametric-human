@@ -5,6 +5,7 @@ import { checkObjectFields } from '../shared/object-fields.mjs';
 import { vesselLiquid } from './liquid.mjs';
 import { loft } from './flatware.mjs';
 import { placeSetting } from './place-setting.mjs';
+import { roll } from './roll.mjs';
 
 // A continuous cursive "hello", measured in millimetres on the sheet.
 // Seen from the writer's side, the line advances towards negative X.
@@ -42,7 +43,7 @@ export const OBJECTS = {
         bands: [[-.046, .003, '#f5cb80'], [0, .051, '#ede2ca'], [.046, .003, '#f5cb80']] },
     ],
     handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: -.004 }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, pitch: .014, rise: .089, carry: [0, .039, -.056] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 68, strokeDeg: 34, torqueNm: 1.36, pitch: .014, rise: .089, carry: [0, .02, -.02] },
   },
   switch: {
     massKg: .018,
@@ -111,7 +112,7 @@ export const OBJECTS = {
         color: '#ac6031', bands: [[0, .048, '#e8dabe'], [.026, .004, '#973c30'], [-.026, .004, '#973c30']] },
     ],
     handles: [{ part: 'lid', style: 'cap' }, { part: 'body', style: 'wrap', offset: .002 }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 45, torqueNm: 1.24, pitch: .012, rise: .068, carry: [0, .032, -.047] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 135, strokeDeg: 34, torqueNm: 1.24, pitch: .012, rise: .068, carry: [0, .02, -.01] },
   },
   waterBottle: {
     massKg: .49,
@@ -125,7 +126,7 @@ export const OBJECTS = {
         color: '#a1c6d3', bands: [[.0085, .046, '#f4f4ec'], [-.023, .017, '#176989']] },
     ],
     handles: [{ part: 'cap', style: 'cap' }, { part: 'body', style: 'wrap' }],
-    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 180, strokeDeg: 50, seed: 7, torqueNm: .48, pitch: .011, rise: .053, carry: [0, .03, -.036] },
+    motion: { type: 'turn', axis: [0, 1, 0], angleDeg: 360, strokeDeg: 48, seed: 7, torqueNm: .48, pitch: .011, rise: .053, carry: [0, .02, 0] },
   },
   canister: {
     massKg: .58,
@@ -146,10 +147,21 @@ export function createObjectProp(object, options = {}) {
   const { segments = 48 } = options;
   const root = new Group(), moving = new Group(), fixed = new Group();
   root.add(moving, fixed);
-  const liquids = [], morsels = [];
+  const liquids = [], morsels = [], rolls = [];
   const draw = object.motion?.ink && trace(object.motion, fixed);
   for (const part of object.parts) {
     const { center = [0, 0, 0], color = '#b1bac1' } = part;
+    if (part.bite) {
+      const food = roll({ ...part, color }, segments);
+      for (const mesh of [food.group, food.mouthful]) mesh.position.fromArray(center);
+      food.group.name = part.id;
+      moving.add(food.group);
+      const apart = new Group();
+      apart.add(food.mouthful);
+      root.add(apart);
+      rolls.push({ ...food, apart });
+      continue;
+    }
     const geometry = shell(part, segments);
     const mesh = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: .36, metalness: part.metalness ?? 0 }));
     mesh.name = part.id;
@@ -184,10 +196,14 @@ export function createObjectProp(object, options = {}) {
       for (const liquid of liquids) liquid.update(moving.quaternion, frame.fill);
       if (draw) draw(frame);
       setting?.apply(frame);
-      for (const piece of morsels) {
-        const left = 1 - (frame.eaten ?? 0);
-        piece.visible = left > 0;
-        piece.scale.setScalar(left);
+      for (const { whole, body, mouthful, apart } of rolls) {
+        const { squeeze = 0, torn, position, rotation } = frame.mouthful ?? {}, hold = torn && !frame.eaten ? { position, rotation } : frame.moving;
+        whole.visible = !torn;
+        body.visible = !!torn;
+        for (const piece of [whole, body, mouthful]) piece.userData.squeeze(squeeze);
+        apart.position.fromArray(hold.position);
+        apart.quaternion.fromArray(hold.rotation);
+        mouthful.visible = !!torn && !frame.eaten;
       }
     },
     dispose() {

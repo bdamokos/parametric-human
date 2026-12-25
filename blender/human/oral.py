@@ -48,7 +48,9 @@ def prepare(ctx):
     """Fit the frame behind the lips, then measure how the jaw and the identity
     targets move it. Runs before the skeleton."""
     source = ctx.source
-    rest = ctx.rest = lips.close(source, ctx.rest)
+    level = lips.level(source, ctx.rest)
+    ctx.lowered = ctx.rest-level
+    rest = ctx.rest = lips.close(source, level)
     chart = ctx.lips = lips.Chart(source, rest)
     seam = rest[chart.ring][abs(rest[chart.ring, 0]) < .004]
     inner = chart.ids[(chart.upper > 0) & (chart.d < -3) & (chart.d > -14) & (abs(rest[chart.ids, 0]) < .004)]
@@ -150,10 +152,10 @@ def gum(jaw, arch, columns):
     # The margin arches over each neck and climbs into a papilla that
     # fills the space up to where two teeth touch.
     fill, bare = np.array([(cell.fill, cell.kind is None) for cell in cells])[which].T
-    crest = .95-(.24+.16*front)*fill*gap**2.8
+    crest = .95-(.26+.20*front)*fill*gap**2.8
     crest *= size[:, 1]
     depth = np.interp(stations, .5*(ends[1:]+ends[:-1]), sizes[:, 2])
-    outer = depth*(.44-.145*front)*(1-.50*(1-bare)*gap**2.6)
+    outer = depth*(.44-.145*front)*(1-.32*(1-bare)*gap**2.6)
     inner = depth*(.43-.02*front)*(1-.50*(1-bare)*gap**2.6)
     root = (1-bare)*np.cos(np.pi*phase)**2  # Roots show through the bone.
     socket = .6-.9*bare

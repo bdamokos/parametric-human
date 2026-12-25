@@ -104,6 +104,11 @@ for (const file of folder ? await readdir(folder) : []) {
       const { first, rows, cols } = forepart, button = closure.buttons.at(-1);
       const world = id => mesh.localToWorld(mesh.getVertexPosition(id, new Vector3()));
       const closed = world(button.anchor);
+      // Bent far over the lap, a closed jacket folds in deeper than the shirt
+      // lies under it. So the part that only an open one shows is not drawn.
+      const { geometry: linen } = layers[0], { position: cotton } = linen.attributes;
+      const below = () => linen.index.array.some(i => Math.abs(cotton.getX(i)) < .06 && cotton.getY(i) < button.pivot.y - .02);
+      assert.ok(!below(), 'a part of the shirt that nobody sees is drawn');
       // The fronts are sewn to the quarters below them, a lap of wool apart.
       const tail = panel(figure, 'tails');
       const sewn = () => Array.from({ length: cols + 1 }, (_, k) =>
@@ -136,6 +141,7 @@ for (const file of folder ? await readdir(folder) : []) {
       const body = meshes.find(m => m.uuid === mesh.userData.coatInsert), ray = new Ray(new Vector3(), new Vector3(0, 0, -1)), spot = new Vector3();
       for (const time of [.62, .66]) {
         motion.unbutton(time);
+        assert.ok(below(), 'the open front shows no shirt below the button at ' + time);
         const hits = [mesh, ...layers.slice(0, 1), body].map(m => {
           const near = [], found = new Map();
           eachFace(m, face => { if (face.some(p => p.z > 0 && Math.abs(p.x) < .06 && Math.abs(p.y - closed.y - .10) < .08)) near.push(face.map(p => p.clone())); });
@@ -202,6 +208,7 @@ for (const file of folder ? await readdir(folder) : []) {
       for (const [i, tip] of hands.entries()) assert.ok(at(tip).distanceTo(resting[i]) < .0001);
       // Nothing of the open coat stays behind in the cloth.
       motion.reset();
+      assert.ok(!below(), 'the shirt is still drawn under the fastened jacket');
       for (const [m, shape] of shapes().entries()) assert.deepEqual(shape, untouched[m], meshes[m].material.name + ' is not as it was');
     }
   });
