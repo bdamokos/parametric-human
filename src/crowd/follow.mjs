@@ -1,6 +1,6 @@
 // Members of a crowd who walk the plans of queues and corridors, at the same
 // places and in the same step as full figures would.
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { createRiderActor } from '../solvers/meeting-aids.mjs';
 import { createMeetingActor } from '../solvers/meeting-pose.mjs';
 import { peekAt } from '../solvers/waiting.mjs';

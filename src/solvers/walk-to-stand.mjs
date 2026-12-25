@@ -3,7 +3,7 @@
 // trunk and arms go over into the stance, which has begun by then: the weight
 // goes to the leg that likes to carry and the hands go to what they do first.
 import { Quaternion, Vector3 } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';

@@ -1,8 +1,8 @@
 import { Matrix4, Quaternion } from 'three';
-import { contract } from './contract.mjs';
-import { Y } from './math.mjs';
-import { followKnuckle } from './shared/hand-model.mjs';
-import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
+import { contract } from '../contract.mjs';
+import { Y } from '../math.mjs';
+import { followKnuckle } from './hand-model.mjs';
+import { shoulderGirdle } from './shoulder-girdle.mjs';
 
 // Local rest rotation from the inverse binds, so the figure may already be posed.
 function restRotation(bone, skeleton) {

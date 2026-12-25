@@ -1,7 +1,7 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
 import { Triangle, Vector3 } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
 import { layerContact } from './layers.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
