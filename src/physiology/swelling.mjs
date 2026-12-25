@@ -108,10 +108,12 @@ function* leg(at, side, points, index, amount) {
     const s = p.dot(up), a = p.dot(ahead) / reach, c = p.dot(beside), high = y - sole;
     const u = p.dot(front), v = p.dot(across), r = hypot(u, v) + 1e-6, turn = atan2(v, u);
     // Round the leg. In front it hands over to the back of the foot.
-    const forward = smooth(.25, .8, u / r) * smooth(18 * unit, -12 * unit, s), held = smooth(LOW + 2 * unit, -14 * unit, s) * (1 - forward);
+    const forward = smooth(.25, .8, u / r) * smooth(18 * unit, -12 * unit, s), held = smooth(-66 * unit, 4 * unit, s) * (1 - forward);
     if (held > 0) {
       const wide = 9 * unit * smooth(.82 * long, .02 * long, s) ** 1.1 + .8 * unit * smooth(.8 * long, .5 * long, s) * smooth(.02 * long, .3 * long, s);
-      const k = held * amount * (wide * (s < 0 ? smooth(-46 * unit, 0, s) : 1) + 1.1 * hollow((turn / (2 * PI) + 1) * N % N, (s - LOW) / step));
+      // Fullest just over the ankle, where the leg is otherwise at its thinnest.
+      const round = 4.5 * unit * exp(-(((s - 45 * unit) / (38 * unit)) ** 2));
+      const k = held * amount * (wide + round + 1.1 * hollow((turn / (2 * PI) + 1) * N % N, (s - LOW) / step));
       out.addScaledVector(front, k * u / r).addScaledVector(across, k * v / r);
     }
     // The cushion on the foot, which stops short of the toes.
