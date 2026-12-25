@@ -298,6 +298,10 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       const name = 'hand_' + side, w = weight(name, name);
       if (w) hands[name] = mixHand(hands[name], frame.hands?.[name], w);
     }
+    // There is no way between two places on the lap, so a hand changes over halfway.
+    if (!adds && frame.handRest) for (const [side, name] of sides) {
+      if (weight('hand_' + side, 'hand_' + side) >= .5) out.handRest = { ...out.handRest, [name]: frame.handRest[name] };
+    }
   }
 
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
@@ -334,7 +338,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.
