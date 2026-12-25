@@ -66,6 +66,8 @@
     "./solvers/doors": "./src/solvers/doors.mjs",
     "./props/doors": "./src/props/doors.mjs",
     "./solvers/lying": "./src/solvers/lying.mjs",
+    "./solvers/interaction-mesh": "./src/solvers/interaction-mesh.mjs",
+    "./solvers/close-pose": "./src/solvers/close-pose.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
     "./population": "./src/population/index.mjs",
     "./population/countries": "./src/population/countries.mjs",

@@ -1099,7 +1099,11 @@ export default {
       "planDoor",
       "evaluateDoor",
       "LYING_WAYS",
-      "planLying"
+      "planLying",
+      "buildInteractionMesh",
+      "deformInteractionMesh",
+      "planClosePose",
+      "evaluateClosePose"
     ],
     "./node": [
       "parseGLB",
@@ -1320,6 +1324,14 @@ export default {
     "./solvers/lying": [
       "LYING_WAYS",
       "planLying"
+    ],
+    "./solvers/interaction-mesh": [
+      "buildInteractionMesh",
+      "deformInteractionMesh"
+    ],
+    "./solvers/close-pose": [
+      "planClosePose",
+      "evaluateClosePose"
     ],
     "./examples/jewellery": [
       "jewellery"

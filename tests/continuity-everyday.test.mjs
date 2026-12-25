@@ -5,6 +5,7 @@ import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createIdleLife } from 'parametric-human/solvers';
+import { evaluateClosePose, planClosePose } from 'parametric-human/solvers/close-pose';
 import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
 import { planFixture } from 'parametric-human/solvers/fixtures';
 import { PHYSIO_GESTURES, planGesture } from 'parametric-human/solvers/gestures-physio';
@@ -49,3 +50,11 @@ test('the breath of somebody who lies down is continuous', options, () => dresse
     smooth(way, posed(t => human.setPose(plan.evaluate(t).pose)), { to: 4, step: 1 / 10, ...touching });
   }
 }));
+
+test('two people in contact move without jumps', options, () => dressed(a => dressed((b, posedB) => {
+  const posedA = posing(a);
+  for (const kind of ['embrace', 'dance_hold', 'assisted_rise']) {
+    const plan = planClosePose(a, b, { kind });
+    for (const posed of [posedA, posedB]) smooth(kind, posed(t => evaluateClosePose(plan, t)), { ...touching, to: plan.duration, step: 1 / 8, jump: 1e-3, memory: 1e-5 });
+  }
+}, 'male')));
