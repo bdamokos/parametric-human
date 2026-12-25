@@ -1,5 +1,5 @@
-// What film.py draws only in close-ups: threads and fibres of woven cloth, the
-// lines of the skin and the single hairs of stubble. Runs in Blender.
+// What film.py draws only in close-ups: threads and fibres of woven cloth, and
+// the single hairs of stubble. Runs in Blender.
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -28,17 +28,9 @@ def belt(rows=40, round_=80):
     n = round_+1
     return a, h, normal, np.concatenate((np.stack((i, i+1, i+n+1), 1), np.stack((i, i+n+1, i+n), 1)))
 
-# Lines level and upright on the belt of a ball, each vertex with a sign of its own.
 a, h, normal, faces = belt()
-sign = random.choice([-1, 1], (2, len(a), 1))
-level = np.stack((np.cos(a), 0*a, np.sin(a)*-1), 1)  # As exported, with y up.
-steep = np.stack((-np.sin(a)*np.sin(h), np.cos(h), -np.cos(a)*np.sin(h)), 1)
-skin = dict(position=(.1*normal).astype(np.float32), normal=normal.astype(np.float32), faces=faces,
-            layers=dict(rest=(.1*normal).astype(np.float32), skinLines0=(level*sign[0]).astype(np.float32), skinLines1=(steep*sign[1]).astype(np.float32)))
-film.ruled(skin)
-lines, front = skin['layers']['lines'], (np.abs(h) < .4) & (np.abs(a) < 2)
-slope = [float(np.polyfit(.1*way[front], lines[front, k], 1)[0]) for k, way in ((0, a), (1, h))]
-bend = [float(np.std(lines[front, k]-np.polyval(np.polyfit(.1*way[front], lines[front, k], 1), .1*way[front]))) for k, way in ((0, a), (1, h))]
+skin = dict(position=(.1*normal).astype(np.float32), normal=normal.astype(np.float32), faces=faces, layers={})
+front = (np.abs(h) < .4) & (np.abs(a) < 2)
 
 # A thousand bristles on the front of the ball.
 root = normal[random.choice(np.flatnonzero(front), 1000)]
@@ -64,7 +56,7 @@ def printed(*colours):
     return surface('twill', dict(texture=0, value=(.5, .5, .5)))
 
 cut = fabric.fibres(dict(position=skin['position'], normal=skin['normal'], faces=faces), fabric.weaves['twill'], Bare(camera=None), normal[:, 0] > 0)
-result = dict(slope=slope, bend=bend, hairs=len(points), low=float(np.linalg.norm(points[:, 0], axis=1).min()), lift=float((np.linalg.norm(points[:, -1], axis=1)-.1).min()),
+result = dict(hairs=len(points), low=float(np.linalg.norm(points[:, 0], axis=1).min()), lift=float((np.linalg.norm(points[:, -1], axis=1)-.1).min()),
               length=float(np.median(np.linalg.norm(points[:, -1]-points[:, 0], axis=1))), beard=[float(beard[front].mean()), float(beard[np.abs(a) > 2.6].max())],
               near=surface('twill').woven_as(.0002) is fabric.weaves['twill'], far=surface('twill').woven_as(.002) is None, knit=surface('knit').woven_as(.0002) is None,
               grey=printed((.4, .4, .4), (.8, .8, .8)).plain().tolist(), check=printed((.8, .1, .1), (.8, .8, .8)).plain() is None,
@@ -73,14 +65,11 @@ with open(out, 'w') as file:
     json.dump(result, file)
 `;
 
-test('close-ups draw threads, fibres, skin lines and beard hairs where they belong', needsBlender, async t => {
+test('close-ups draw threads, fibres and beard hairs where they belong', needsBlender, async t => {
   const folder = await mkdtemp(join(tmpdir(), 'close-')), out = join(folder, 'out.json');
   t.after(() => rm(folder, { recursive: true }));
   runBlender(script, [studio, out], { label: 'close-up' });
   const r = JSON.parse(await readFile(out, 'utf8'));
-  // One metre along the skin counts as one, whichever way each direction points.
-  for (const slope of r.slope) assert.ok(Math.abs(slope - 1) < .12, 'slope ' + r.slope);
-  for (const bend of r.bend) assert.ok(bend < .004, 'bend ' + r.bend);
   assert.ok(r.hairs > 500 && r.hairs < 750, r.hairs + ' hairs');
   assert.ok(r.low > .0999 && r.lift > 0 && r.length > .0008 && r.length < .0025, `hairs from ${r.low}, ${r.lift} up, ${r.length} long`);
   assert.ok(r.beard[0] > .01 && !r.beard[1], 'roots ' + r.beard);

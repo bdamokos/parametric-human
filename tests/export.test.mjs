@@ -58,8 +58,7 @@ test('a mesh nobody here knows keeps its material, textures and film details', (
     thickness: .01, ior: 1.6, sheen: .4, sheenColor: new Color(1, .5, .25), clearcoat: .7 });
   const visor = new Mesh(new BoxGeometry(.2, .1, .02), material);
   visor.name = 'visor';
-  visor.userData.film = { surface: { subsurface_weight: .3, subsurface_radius_scale: [1, .3, .2], coat_ior: 1.4 }, displacement: [{ map, scale: .001 }, { map: folds, scale: .002, mid: 0 }],
-    attributes: { frost: { size: 1, data: new Float32Array(24).fill(.5) } } };
+  visor.userData.film = { surface: { subsurface_weight: .3, subsurface_radius_scale: [1, .3, .2], coat_ior: 1.4 }, displacement: [{ map, scale: .001 }, { map: folds, scale: .002, mid: 0 }] };
   human.bones.head.add(visor);
   const description = describeFigure(human), mesh = find(description, 'visor'), { surface, alpha } = description.materials[mesh.material];
   assert.ok(farthest(visor, mesh) < 1e-6);
@@ -70,14 +69,12 @@ test('a mesh nobody here knows keeps its material, textures and film details', (
   assert.equal(surface.geometry_opacity.channels, 'a');
   assert.deepEqual(mesh.displacement.map(({ value, mid }) => [value, mid]), [[.001, .5], [.002, 0]]);
   assert.notEqual(mesh.displacement[0].texture, mesh.displacement[1].texture);
-  assert.ok(mesh.attributes.frost.data.length === 24 && mesh.attributes.frost.data[7] === .5);
   const texture = description.textures[surface.base_color.texture];
   assert.equal(texture.color_space, 'srgb');
   assert.deepEqual([...texture.data], [...map.image.data]);
   // The WebGL figure alone, without what was attached for film.
   const plain = describeFigure(human, { film: false });
   assert.equal(plain.materials[find(plain, 'visor').material].surface.subsurface_weight, undefined);
-  assert.ok(!find(plain, 'visor').attributes.frost);
   visor.userData.film.surface = { subsurfaceWeight: 1 };
   assert.throws(() => describeFigure(human), /subsurfaceWeight/);
 });
@@ -224,18 +221,6 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
   assert.ok(skin.attributes.position.count > skin.userData.sourceVertexCount, 'the test needs a rounded head');
   assert.equal(sent.index.length, skin.userData.sourceIndex.count);
   assert.ok(sent.index.every(i => i < skin.userData.sourceVertexCount));
-  // The lines of the skin lie on it: level on the brow, and none off the head.
-  const eye = human.meta.eyes.l, [level, upright] = ['skinLines0', 'skinLines1'].map(name => sent.attributes[name].data);
-  assert.equal(level.length, sent.rest.length);
-  let brow = 0;
-  for (let i = 0; i < level.length; i += 3) {
-    const [x, y, z] = sent.rest.subarray(i, i + 3), long = Math.hypot(...level.subarray(i, i + 3));
-    if (y < eye[1] - .4) assert.equal(long, 0);
-    if (Math.abs(x) > .03 || y < eye[1] + .035 || y > eye[1] + .06 || z < eye[2] - .02 || !long) continue;
-    brow++;
-    assert.ok(Math.abs(long - 1) < 1e-5 && Math.abs(level[i + 1]) < .5 && Math.abs(upright[i + 1]) > .7, `lines at ${x}, ${y}, ${z}`);
-  }
-  assert.ok(brow > 5, brow + ' places on the brow');
   for (const m of description.meshes) for (const values of [m.position, m.normal]) assert.ok(values.every(Number.isFinite), m.name);
   // What offline cloth needs. Without the skin under the clothes it falls into
   // the body, with the wrong garment two of them hang as one, and it falls

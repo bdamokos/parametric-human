@@ -10,7 +10,7 @@ import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
-import { foldRelief, layerRelief, linesAlong, openings, paintedSkin, vellus } from './skin/film.mjs';
+import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
@@ -199,15 +199,21 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels]));
+    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
-      const picture = { value: null }, size = fine ? 512 : 256;
-      // Painted when the figure is first drawn.
-      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { value: layers.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) },
-        skinOwn: { get value() { return picture.value ??= layerTexture(layers, size, fine ? 1 : 1.8); } } });
-      cleanup.push(() => picture.value?.dispose());
+      const size = fine ? 512 : 256, parts = layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
+      // Painted when the figure is first drawn. The slopes have a scale of their own in each part.
+      let picture;
+      const painted = () => {
+        if (picture) return picture;
+        const { texture, slopes } = layerTexture(layers, size, fine ? 1 : 1.8);
+        slopes.forEach((slope, i) => { parts[i].w = slope; });
+        return picture = texture;
+      };
+      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return painted() && parts; } }, skinOwn: { get value() { return painted(); } } });
+      cleanup.push(() => picture?.dispose());
     }
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
@@ -264,9 +270,8 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
     for (let j = 0; j < skinWeight.itemSize; j++) if (forearms[skinIndex.getComponent(i, j)]) sum += skinWeight.getComponent(i, j);
     return sum;
   };
-  let folds, paint, colour, own, lines;
+  let folds, paint, colour, own;
   Object.defineProperties(film, {
-    attributes: { configurable: true, enumerable: true, get() { return lines ??= linesAlong(mesh); } },
     displacement: { configurable: true, enumerable: true, get() {
       const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
       for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
@@ -296,7 +301,7 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
     folds?.dispose();
     own?.forEach(({ map }) => map.dispose());
     paint?.base_color.map.dispose();
-    for (const name of ['attributes', 'displacement', 'surface', 'strands']) delete film[name];
+    for (const name of ['displacement', 'surface', 'strands']) delete film[name];
     Object.defineProperties(film, had);
   };
 }

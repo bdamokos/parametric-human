@@ -186,14 +186,12 @@ Return only what differs from the mesh: `material`, a standard one with the pict
 Attach it to the mesh it belongs to, in a plugin or in your own code. The exporter knows nothing about the mesh and copies what you give it.
 
 ```js
-function refine(mesh, { relief, frost, points, counts, finer }) {
+function refine(mesh, { relief, points, counts, finer }) {
   mesh.userData.film = {
     // OpenPBR inputs that replace or add to the material.
     surface: { subsurface_weight: .4, subsurface_radius: .003, coat_weight: 1 },
     // Relief in metres along the normal, or a list of them to add up.
     displacement: { map: relief, scale: .0004, mid: .5 },
-    // More numbers per vertex, beside the attributes of the geometry.
-    attributes: { frost: { size: 1, data: frost } },
     // Curves in metres, drawn instead of the mesh, or on it where it is skin.
     strands: human => ({ space: 'world', points, counts, radius: [.00004, .00001], melanin: .8, roughness: .28 }),
     // Meshes that the live figure doesn't have, placed in the world.
@@ -209,7 +207,6 @@ function refine(mesh, { relief, frost, points, counts, finer }) {
 - Colour strands with `melanin` from 0 to 1, or with `color`: one colour, one per strand or one per point.
 - Each of the `meshes` can have a `userData.film` of its own. The function runs once per export, even if several live meshes share it.
 - A `skinZone` attribute on the body, four numbers per vertex, varies the skin: the first scales the depth of the pores, the third makes the surface oilier, from −1 for dry.
-- `skinLines0` and `skinLines1` on the body, unit vectors at rest, say which way the fine lines of the skin run across the face and up and down it. `film.py` lays the plates and furrows of the skin along them.
 - `material.userData.role` set to `skin`, `sclera`, `iris`, `cornea`, `tears`, `teeth` or `mucosa` gives any material the light scattering of that tissue.
 - An unknown name in `surface` throws an error.
 
