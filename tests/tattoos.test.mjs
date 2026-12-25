@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ShaderLib } from 'three';
 import { assembleHuman } from 'parametric-human';
@@ -8,10 +9,11 @@ import { loadChild, loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { tattooRates } from '../src/population/tattoos.mjs';
 import { skinTraits } from '../src/skin.mjs';
-import { ageInk, clearInk, drawArt, drawTattoos, inkFilter, placeInk, skinTattoo } from '../src/skin/ink.mjs';
+import { ageInk, clearInk, drawArt, drawTattoos, inkFilter, inkWidth, paintingTattoos, placeInk, skinTattoo } from '../src/skin/ink.mjs';
 import { labOf, pigments } from '../src/skin/tone.mjs';
 import { tattooArt } from '../src/skin/tattoo-art.mjs';
 import { skinSurface } from '../src/skin/layers.mjs';
+import { finish } from '../src/shared/pose-grid.mjs';
 
 const total = ({ data, cell }) => data.reduce((sum, x, i) => sum + (i % 4 === 3 ? x : 0), 0) * cell * cell;
 const bar = { size: [20, 20], shapes: [{ line: [[-8, 0], [8, 0]], width: .6 }] };
@@ -28,8 +30,15 @@ test('a recipe says what is wrong with a tattoo', () => {
   bad({ removal: 2 }, /removal from 0 to 1/);
   bad({ ink: 'gold' }, /Unknown ink/);
   bad({ colour: 'red' }, /colour/);
+  for (const line of ['L 1 2', 'M 1 2 Q 3 4 5 6', 'M 1 2 C 3 4 5', '']) bad({ art: { size: [20, 20], shapes: [{ line }] } }, /path/);
   assert.throws(() => skinTraits({ tattoos: {} }), TypeError);
   assert.deepEqual(skinTraits().tattoos, []);
+});
+
+test('the rest of the skin knows tattoos by one name', () => {
+  const root = new URL('../src/', import.meta.url), found = readdirSync(root, { recursive: true }).filter(name => name.endsWith('.mjs')).flatMap(name =>
+    [...readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8').matchAll(/^import (.*) from '.*\/(ink|ink-draw|ink-map|tattoo-art)\.mjs'/gm)].map(([, what, from]) => [name.split(/[\\/]/).at(-1), what, from]));
+  for (const [name, what, from] of found) assert.ok(name === 'ink.mjs' || (what === '{ tattooing }' && from === 'ink'), name + ' imports ' + what);
 });
 
 test('every drawing stays inside its size and has solid and open parts', () => {
@@ -49,17 +58,26 @@ test('a picture becomes ink the right way up', () => {
   assert.ok(at(.85) > .9 && at(.3) === 0);
 });
 
+test('dots cover as much skin as the shading asks for, without a wash between them', () => {
+  for (const grain of ['pepper', 'dots']) for (const tone of [.1, .3, .5]) {
+    const side = 20, grid = drawArt({ size: [side, side], shapes: [{ fill: [[-9, -9], [9, -9], [9, 9], [-9, 9]], sharp: true, shade: { from: [0, 0], to: [1, 0], dense: [tone, tone], grain } }] }, { size: side });
+    assert.ok(Math.abs(total(grid) / 18 ** 2 / tone - 1) < .15, grain + ' ' + tone + ': ' + total(grid) / 18 ** 2);
+    const cover = grid.data.filter((_, i) => i % 4 === 3);
+    assert.ok(cover.filter(x => x > .05 && x < .95).length < .75 * cover.filter(x => x > .05).length);
+  }
+});
+
 test('ink spreads and fades over the years without a jump', () => {
   const fresh = drawArt(bar, { size: 20 }), ages = [0, .25, 1, 5, 10, 25, 40, 50].map(years => ageInk(fresh, years, 4));
   // Hardly any time: nothing gets lost by the blur itself.
   assert.ok(Math.abs(total(ages[0]) / total(fresh) - 1) < .002);
   let before = { wide: 0, top: 2, sum: Infinity };
   for (const grid of ages) {
-    const line = across(grid), top = Math.max(...line), wide = line.filter(x => x > top / 2).length, sum = total(grid);
-    assert.ok(wide >= before.wide && top < before.top && sum <= before.sum + 1e-6);
+    const line = across(grid), top = Math.max(...line), wide = grid.cell * line.filter(x => x > top / 2).length, sum = total(grid);
+    assert.ok(wide >= before.wide - grid.cell && top < before.top && sum <= before.sum + 1e-6);
     before = { wide, top, sum };
   }
-  assert.ok(before.wide * fresh.cell > 1 && before.sum > .55 * total(fresh), before.wide * fresh.cell + ' mm');
+  assert.ok(before.wide > 1 && before.sum > .55 * total(fresh), before.wide + ' mm');
   const lost = ink => total(ageInk(drawArt(bar, { size: 20, ink }), 15, 4));
   assert.ok(lost('yellow') < lost('black'));
 });
@@ -77,8 +95,8 @@ test('a laser takes shading first and leaves nothing in the end', () => {
 
 test('dark skin mutes red ink, and black ink is never a hole', () => {
   const seen = (hex, ink) => {
-    const tone = pigments(hex), [{ grid }] = drawTattoos([skinTattoo({ art: { size: [20, 20], shapes: [{ circle: [0, 0], r: 8, ink }] }, years: 1 }, 0)], 1), o = 4 * ((grid.h >> 1) * grid.w + (grid.w >> 1)), a = grid.data[o + 3];
-    return hex.map((v, c) => v * (1 - a) + inkFilter(tone)[c] * grid.data[o + c]);
+    const tone = pigments(hex), [{ grid }] = drawTattoos([skinTattoo({ art: { size: [20, 20], shapes: [{ circle: [0, 0], r: 8, ink }] }, years: 1 }, 0)], 1), o = 4 * ((grid.h >> 1) * grid.w + (grid.w >> 1)), a = grid.data[o + 3] / 65535;
+    return hex.map((v, c) => v * (1 - a) + inkFilter(tone)[c] * grid.data[o + c] / 65535);
   };
   const fair = [.75, .53, .42], dark = [.06, .03, .018], chroma = rgb => Math.hypot(...labOf(rgb).slice(1)), light = ([r, g, b]) => .2126 * r + .7152 * g + .0722 * b;
   assert.ok(chroma(seen(dark, 'red')) < .6 * chroma(seen(fair, 'red')));
@@ -115,7 +133,8 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
   t.after(() => [plain, inked].forEach(human => human.dispose()));
   await t.test('skin without ink has no trace of it', () => {
     const none = compiled(skinOf(plain)), some = compiled(skinOf(inked));
-    assert.ok(!/skinInk|SKIN_INK/.test(none.fragmentShader) && !none.uniforms.skinInk);
+    assert.ok(!/skinInk|SKIN_INK/.test(none.fragmentShader) && !Object.keys(none.uniforms).some(name => /skinInk|skinOver/.test(name)));
+    assert.ok(!/-ink/.test(skinOf(plain).material.customProgramCacheKey()));
     assert.match(some.fragmentShader, /SKIN_INK/);
     assert.notEqual(skinOf(plain).material.customProgramCacheKey(), skinOf(inked).material.customProgramCacheKey());
     const { image } = some.uniforms.skinInk.value;
@@ -130,27 +149,41 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
     }
     assert.ok(dark > 100 && !light, dark + ' / ' + light);
   });
-  await t.test('a wide drawing keeps its width around the forearm', () => {
-    const mesh = skinOf(plain), surface = skinSurface(mesh, mesh.skeleton), place = placeInk(surface, skinTattoo({ art: 'compass', at: 'forearm', size: 60 }, 0), [60, 60]), { index, points, normals } = surface;
-    // Walk along the level of the drawing's middle, over every triangle that it cuts.
-    let way = 0;
-    for (const f of place.faces) {
-      const cut = [], corner = [0, 1, 2].map(k => {
-        const i = index.getX(f + k), p = points.subarray(3 * i, 3 * i + 3);
-        return { p, q: place.map(p, normals.subarray(3 * i, 3 * i + 3)) };
+  const mesh = skinOf(plain), surface = skinSurface(mesh, mesh.skeleton), { index, points } = surface;
+  await t.test('a circle stays a circle along the skin', t => {
+    for (const at of ['forearm', 'upper_arm', 'calf', 'shoulder_blade', 'chest']) {
+      const place = placeInk(surface, skinTattoo({ art: 'compass', at, size: 60 }, 0), [60, 60]).at;
+      // Walk along lines through the middle of the drawing, over every triangle that they cut.
+      const across = Array.from({ length: 12 }, (_, d) => {
+        const c = Math.cos(d * Math.PI / 12), s = Math.sin(d * Math.PI / 12);
+        let way = 0;
+        for (let f = 0; f < index.count; f += 3) {
+          const cut = [], corner = [0, 1, 2].map(k => {
+            const i = index.getX(f + k), x = place[2 * i], y = place[2 * i + 1];
+            return { p: points.subarray(3 * i, 3 * i + 3), q: [c * x + s * y, c * y - s * x] };
+          });
+          if (corner.some(({ q }) => Number.isNaN(q[0]))) continue;
+          for (let k = 0; k < 3; k++) {
+            const a = corner[k], b = corner[(k + 1) % 3];
+            if (a.q[1] <= 0 === b.q[1] <= 0) continue;
+            const s = a.q[1] / (a.q[1] - b.q[1]);
+            cut.push({ x: a.q[0] + s * (b.q[0] - a.q[0]), p: [0, 1, 2].map(c => a.p[c] + s * (b.p[c] - a.p[c])) });
+          }
+          if (cut.length < 2) continue;
+          const [a, b] = cut.sort((m, n) => m.x - n.x), low = Math.max(-30, a.x), high = Math.min(30, b.x);
+          if (high > low) way += 1000 * Math.hypot(...a.p.map((v, c) => v - b.p[c])) * (high - low) / (b.x - a.x);
+        }
+        return way;
       });
-      if (corner.some(({ q }) => !q)) continue;
-      for (let k = 0; k < 3; k++) {
-        const a = corner[k], b = corner[(k + 1) % 3];
-        if (a.q[1] <= 0 === b.q[1] <= 0) continue;
-        const s = a.q[1] / (a.q[1] - b.q[1]);
-        cut.push({ x: a.q[0] + s * (b.q[0] - a.q[0]), p: [0, 1, 2].map(c => a.p[c] + s * (b.p[c] - a.p[c])) });
-      }
-      if (cut.length < 2 || Math.abs(cut[0].x - cut[1].x) > 40) continue;
-      const [a, b] = cut.sort((m, n) => m.x - n.x), low = Math.max(-30, a.x), high = Math.min(30, b.x);
-      if (high > low) way += 1000 * Math.hypot(...a.p.map((v, c) => v - b.p[c])) * (high - low) / (b.x - a.x);
+      t.diagnostic(`${at}: ${across[0].toFixed(1)} mm wide, longest to shortest ${(Math.max(...across) / Math.min(...across)).toFixed(3)}`);
+      assert.ok(Math.max(...across) / Math.min(...across) < 1.04 && Math.abs(across[0] - 60) < 3, at + ': ' + across.map(x => x.toFixed(1)));
     }
-    assert.ok(Math.abs(way - 60) < 3, way + ' mm');
+  });
+  await t.test('the pictures are fine enough for a needle', () => {
+    for (const [at, given] of [['forearm', { art: 'compass', size: 100 }], ['calf', { art: 'compass', size: 100 }], ['upper_arm', { art: 'armband' }]]) {
+      const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ at, ...given }, 0)], 1), { melanin: 1 }));
+      for (const [fine, most] of [[true, .12], [false, .25]]) assert.ok(ink.wide / inkWidth(ink, fine) <= most, at + ' ' + ink.wide / inkWidth(ink, fine));
+    }
   });
   await t.test('a coarse body carries the ink in its vertex colours', () => {
     const [none, some] = [undefined, { tattoos: [{ art: 'armband', at: 'upper_arm' }] }].map(skin => build(skin, { level: 'crowd' })), colours = human => human.lod[0].find(m => m.material.name === 'Human_skin').geometry.attributes.color?.array ?? [];
