@@ -206,6 +206,7 @@ Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The 
 import { definePopulation } from 'parametric-human/population';
 
 samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
+samplePeople({ count: 40, piercings: true, tattoos: true });    // as often as surveys found them, off by default
 definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
 ```
 

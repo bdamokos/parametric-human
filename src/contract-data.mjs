@@ -870,6 +870,7 @@ export default {
       "library",
       "setWatchTime",
       "hangs",
+      "pierces",
       "figureContact",
       "cutGarment",
       "createStudioLights",

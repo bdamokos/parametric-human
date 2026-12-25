@@ -9,7 +9,7 @@
 //
 // A pendulum turns about `pivot`, a point in the space of its `anchor`:
 //   { anchor, pivot, down, length, radius, shape, axis, thickness, limits,
-//     frequency, damping, target, parent, contacts, near }
+//     frequency, damping, target, parent, contacts, near, points }
 // `down` points from the pivot to the centre of mass as the part was built and
 // `length` is that distance. A `ring` lies in the plane with normal `axis`. The
 // solver writes position and quaternion of `target` (one object or a list, all
@@ -94,6 +94,9 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       // Where the anchor's side of the joint is: now and in the two frames before.
       p: [new Vector3(), new Vector3(), new Vector3()], frames: [0, 0], turned: [new Quaternion(), new Quaternion()], frameTurn: new Quaternion(), ready: false,
     };
+    // A push almost along the arm turns nothing. In a small ring the arms are short,
+    // so there a flatter push counts too.
+    body.least = 1e-3 * Math.min(1, Math.max(0, ...body.outline.map(({ at }) => at.length())) / .02) ** 2;
     body.node = node;
     body.offset = body.parent ? pivot.clone().sub(body.parent.chain ? body.parent.rest[node] : body.parent.pivot) : null;
     body.root = body.parent ? body.parent.root ?? body.parent : body;
@@ -200,7 +203,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
         c.crossVectors(b, arm);
         const gain = c.dot(out);
         // Standing on its end it could fall to any side: take the one it was built for.
-        if (gain < 1e-3 * arm.length() * out.lengthSq()) {
+        if (gain < body.least * arm.length() * out.lengthSq()) {
           if (arm.dot(out) > -.5 * arm.length() * out.length()) continue;
           b.copy(body.side).applyQuaternion(body.q).multiplyScalar(.05);
         } else b.multiplyScalar(Math.min(out.lengthSq() / gain, .2 / b.length()));

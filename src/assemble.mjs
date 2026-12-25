@@ -34,6 +34,7 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { createHeld } from './shared/held.mjs';
 import { restHanging } from './shared/hung.mjs';
 
 const { asset } = contract;
@@ -289,7 +290,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   let done = false;
   try {
-    const surface = yield* installSkin(figure, { traits, identity, years });
+    const surface = yield* installSkin(figure, { traits, identity, years, paint: tone => all.flatMap(plugin => plugin.paint?.({ figure, recipe: r, tone }) ?? []) });
     yield;
     if (surface) {
       figure.skin = surface;
@@ -330,6 +331,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       yield;
       yield* seatNails(skin, nails.seats);
     };
+    const held = createHeld(figure);
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
       yield;
@@ -348,6 +350,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       }
       figure.plugins.set(plugin.id, hook);
     }
+    installed.push(held);
     yield;
     yield* refine();
     yield;

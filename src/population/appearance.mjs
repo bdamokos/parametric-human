@@ -145,7 +145,9 @@ function ageingOf(random) {
 // women or the men of a sampled group. It deals them clothes, hairstyles and
 // glasses in turn, so that a small group has few repeats. `piercings: true` and
 // `tattoos: true` add those to adults, as often as surveys found them.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed = 1, outfits = OUTFITS, piercings = false, tattoos = false } = {}) {
+// By default they follow the options of `samplePeople`.
+export function appearanceOf(person, { seed = 1, outfits = OUTFITS, piercings = person.piercings ?? false, tattoos = person.tattoos ?? false } = {}) {
+  const { id = 0, nth, sex, age, look, dimensions } = person;
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);

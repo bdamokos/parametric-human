@@ -67,9 +67,9 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
     facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
-    accessories: createRegistry('accessory', ({ sockets, ...rest }, label) => {
+    accessories: createRegistry('accessory', ({ sockets, paint, ...rest }, label) => {
       only(rest, [], label);
-      return { sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
+      return { paint, sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
     }),
     // The plugins for one recipe, in the order in which they go on.
     resolve(recipe) {
@@ -78,6 +78,8 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
         expectNames(options, extra.socket ? ['socket', ...part.options] : part.options, part.id);
         plugins.push(definePlugin({
           id, families: part.families, targets: part.targets,
+          // What it leaves on the skin, asked for while the skin is made.
+          ...part.paint && { paint: context => part.paint({ ...context, ...extra, options }) },
           install: context => part.install({
             ...context, ...extra, options,
             addMesh(mesh, settings = {}) {
