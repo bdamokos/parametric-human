@@ -9,6 +9,9 @@ import { smoothstep as smooth } from './vectors.mjs';
 const HZ = 50;
 // Seconds for the way back, and how far out the hands go on it.
 const BACK = .5, OUT = .045;
+// Only at some speed do the hands drop below the rim on the way back, with the
+// wheels in radians per second. Slower, they slide back along the rim.
+const DROPS = [4, 6], ALONG = { lift: .014, out: .022 };
 // Seconds in which a hand gets from the rim to the lap, and soon keeps pace
 // with the rim no more.
 const AWAY = .65, SLOW = .12;
@@ -81,8 +84,9 @@ export function planStrokes({ spin, from, until, reach, glides = [], chair: { ri
         } else if (next && x > hold.b) {
           const span = (next.a - hold.b) / HZ, u = (x - hold.b) / HZ / span;
           angle = hermite(on(hold, turned[hold.b][side]), rate(side, hold.b), next.start[side], rate(side, next.a), u, span);
-          lift = -reach.drop * bump(u);
-          out = OUT * bump(u);
+          const quick = clamp((speeds[hold.b] - DROPS[0]) / (DROPS[1] - DROPS[0]));
+          lift = (ALONG.lift - quick * (ALONG.lift + reach.drop)) * bump(u);
+          out = (ALONG.out + quick * (OUT - ALONG.out)) * bump(u);
           grip = .8 * Math.max(clamp(1 - u / .2), clamp((u - .82) / .18));
         }
         state[S] = { angle, lift, out, grip, point: handPoint(geometry, S, angle, lift, out) };

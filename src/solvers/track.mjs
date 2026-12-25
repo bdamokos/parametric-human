@@ -25,7 +25,7 @@ export function planOnward(track, start, options) {
   const { person, walks } = track, { plan } = walks.at(-1), { feet } = plan;
   if (person.outline.rides) return { start, plan: planRide({ startPos: plan.targetPos, startYaw: plan.targetYaw, speed: person.speed, ...options }) };
   return { start, plan: buildPlan({ ...legsOf(person), speed: person.speed, seed: (person.seed ?? 0) + walks.length,
-    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, ...stanceOf(person, walks.length), ...burden(person), ...options }) };
+    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, ...stanceOf(person, walks.length), onward: !person.outline.grips && !person.support, ...burden(person), ...options }) };
 }
 
 // How somebody stands after walk `k`. Everybody has a width of their own, turns

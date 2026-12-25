@@ -337,7 +337,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, toeOut,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, toeOut, onward = false,
 }) {
   const small = girth(legLength, profile);
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
@@ -467,10 +467,20 @@ export function buildPlan({
   else {
     // When the goal is behind us, reorient before advancing. Preserve a
     // lateral adjustment as a single opening move and a gather.
-    if (!micro && Math.abs(heading - yaw) > 65 * degree) pivot(origin, heading);
+    // With `onward` the turn is part of the walk: the foot on that side opens it
+    // with a step along the way, and the next ones come round.
+    let begun = 0;
+    if (!micro && Math.abs(heading - yaw) > 65 * degree) {
+      if (onward && !ground && distance > 1.4 * legLength) {
+        const change = heading - yaw, first = yaw + Math.sign(change) * 45 * degree;
+        begun = .34 * legLength;
+        side = open(change);
+        place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
+      } else pivot(origin, heading);
+    }
     const holds = ground && !micro ? choose() : null;
     if (holds) side = holds[0].side;
-    const lengths = micro ? [distance] : holds ? holds.map(h => h.advance) : load ? cappedStrides(distance, preferred, load, arriving(distance)) : strides(distance, preferred, gait.pace);
+    const lengths = micro ? [distance] : holds ? holds.map(h => h.advance) : load ? cappedStrides(distance - begun, preferred, s => load(s + begun), arriving(distance)) : strides(distance - begun, preferred, gait.pace);
     // No two steps alike. What one step gains the others give back, so the
     // walk still ends on its mark.
     const vary = lengths.map((_, i) => variability && i && i < lengths.length - 1 ? sampleGait(i, { seed, amount: variability }) : null);
@@ -482,7 +492,7 @@ export function buildPlan({
     const spare = extra.reduce((a, b) => a + b, 0) / Math.max(1, lengths.length - 2);
     const even = [...lengths];
     lengths.forEach((_, i) => { if (extra[i]) lengths[i] += extra[i] - spare; });
-    let s = 0;
+    let s = begun;
     for (let i = 0; i < lengths.length; ++i) {
       const hold = holds?.[i];
       if (hold) {
@@ -498,6 +508,8 @@ export function buildPlan({
       let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent + (load?.(s).face ?? 0);
       if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
       angle = yaw + delta(angle - yaw);
+      // No leg turns further in than that against the foot on the floor.
+      if (begun) angle = feet[other(side)].yaw + clamp(angle - feet[other(side)].yaw, -72 * degree, 72 * degree);
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
       let radius = last ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
@@ -520,6 +532,7 @@ export function buildPlan({
         center.add(gap);
       }
       place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      if (begun && i < 2) steps.at(-1).comes = Math.min(1, Math.abs(steps.at(-1).to.yaw - steps.at(-1).from.yaw) / (90 * degree));
       if (stride !== 1) steps.at(-1).stride = stride;
       if (hold) steps.at(-1).foothold = true;
       // The rhythm comes from the even walk, so a longer step is a faster one
@@ -603,6 +616,8 @@ export function buildPlan({
     step.duration *= 1 + (step.paired ? .045 : .02) * beat + (step.paired && Math.abs(step.ledge) < .06 ? .3 * smooth(rest - .3) : 0);
   });
   for (const step of steps) {
+    // A foot that comes round takes longer.
+    if (step.comes) step.duration *= 1 + .3 * step.comes;
     if (step.vary) step.duration *= 1 + step.vary.duration;
     if (spared && step.kind === 'walk') step.duration *= 1 + (step.side === walker.weaker.side ? .15 : -.15) * spared * step.roll;
     delete step.even;
