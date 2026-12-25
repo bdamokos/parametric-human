@@ -461,7 +461,7 @@ class BabyTailor(Tailor):
 
         def bottom(turn):
             """The end that is folded up lies highest on one side of the belly."""
-            return hip+.034+.017*np.cos(turn-.75)-.006*np.cos(2*turn+.4)+.0013*np.sin(5*turn+1)
+            return hip+.058+.015*np.cos(turn-.75)-.006*np.cos(2*turn+.4)+.0013*np.sin(5*turn+1)
 
         soft = lambda turn, way, seed, size: noise(np.column_stack((.08*np.cos(turn), .08*np.sin(turn), way)), seed, size)
         folds = {
@@ -471,9 +471,11 @@ class BabyTailor(Tailor):
                 # Across the back.
                 *fan(18, 8, ((.150, hip+.04), .020), ((.17, top-.03), (.34, top-.10)), depth=(.0024, .0050))],
             -1: [*fan(22, 9, ((-.078, top-.010), .010), ((-.150, waist+.01), (.03, waist+.03)), depth=(.0036, .0070)),
-                 *fan(24, 3, ((-.150, waist-.01), .010), ((-.09, top-.05), (-.02, top-.05)), cut=.6)],
-            'end': [*fan(31, 9, ((-.150, hip+.004), .010), ((-.045, .030), (.070, hip-.02))),
-                    *fan(33, 8, ((.150, hip+.010), .010), ((.055, .030), (-.050, hip-.035)), cut=.6),
+                 *fan(24, 3, ((-.150, waist-.01), .010), ((-.09, top-.05), (-.02, top-.05)), cut=.6),
+                 *fan(26, 7, ((-.160, hip+.050), .012), ((-.100, top-.040), (-.235, top-.060)), depth=(.0050, .0088), cut=.45)],
+            'end': [*fan(31, 9, ((-.150, hip+.014), .012), ((-.045, .030), (.070, hip-.02))),
+                    *fan(33, 8, ((.150, hip+.020), .012), ((.055, .030), (-.050, hip-.035)), cut=.6),
+                    *fan(41, 5, ((-.205, hip-.010), .012), ((-.140, .045), (-.085, .060)), depth=(.0050, .0088), cut=.4),
                     # Gathers at the feet, and more of them behind.
                     *fan(35, 6, ((-.052, .004), .010), ((-.100, .105), (.030, .115)), cut=.6, width=(.0035, .0075)),
                     *fan(37, 6, ((.056, .004), .010), ((.105, .110), (-.015, .095)), cut=.6, width=(.0035, .0075)),
@@ -510,10 +512,10 @@ class BabyTailor(Tailor):
         def hem(inside, turn, seed):
             """The edge is sewn double and stands off a little where it is loose."""
             loose = np.clip(.5+.9*noise(np.column_stack((np.cos(turn), np.sin(turn), 0*turn)), 50+seed, .55), 0, 1)
-            return .0004*smooth(.0078, .0062, inside)+.0028*loose*lerp(.6, 1, .5+.5*np.cos(turn))*smooth(.034, 0, inside)
+            return .0004*smooth(.0078, .0062, inside)+.0034*loose*smooth(-.75, .15, np.cos(turn))*smooth(.034, 0, inside)
 
         def closing(turn, way):
-            lift = .0022+beneath(turn, way, 1)
+            lift = .0026+beneath(turn, way, 1)
             return lift+ridges(.080*turn, way, folds['end'], round_)*smooth(.016, .050, way)+.0011*soft(turn, way, 60, .036)+hem(bottom(turn)-way, turn, 3)
 
         def rows(s, turn, low, edge, lift, count, more=1.5, lean=lambda turn, way: turn):
