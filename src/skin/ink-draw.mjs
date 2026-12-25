@@ -161,22 +161,36 @@ export function* drawing(given, { size, wrap = false, ink = null } = {}) {
     }
     return grid;
   }
-  // Fill what lies between lines, with `rows` cuts to a cell.
-  const area = (lines, box, put) => {
-    const rings = lines.map(points => points.map(([x, y]) => [toX(x), toY(y)])), rows = 4, first = floor(box[0]), sum = new Float32Array(ceil(box[2]) - first + 3);
-    for (let j = floor(box[1]); j <= box[3]; j++) {
-      sum.fill(0);
-      for (let s = 0; s < rows; s++) {
-        const y = j - .5 + (s + .5) / rows, cuts = [];
-        for (const points of rings) for (let k = 0; k < points.length; k++) {
-          const a = points[k], b = points[k + 1 === points.length ? 0 : k + 1];
-          if (a[1] <= y !== b[1] <= y) cuts.push(a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
-        }
-        cuts.sort((a, b) => a - b);
-        for (let k = 0; k + 1 < cuts.length; k += 2) for (let i = max(first, floor(cuts[k] + .5)); i <= min(first + sum.length - 1, cuts[k + 1] + .5); i++) sum[i - first] += max(0, min(i + .5, cuts[k + 1]) - max(i - .5, cuts[k])) / rows;
-      }
-      for (let i = 0; i < sum.length; i++) if (sum[i]) put(i + first, j, min(1, sum[i]));
+  // The cover of what lies between lines, with `rows` cuts to a cell. Shades and
+  // clips of one outline follow each other, so the last ones stay at hand.
+  const masks = new Map(), area = shape => {
+    const key = shape.fill ?? shape.line, had = masks.get(key);
+    if (had && had.sharp === shape.sharp) return had;
+    const rings = outlines(shape).map(points => points.map(([x, y]) => [toX(x), toY(y)])), all = rings.flat(), rows = 4;
+    const [x0, x1] = [min, max].map(pick => all.reduce((v, p) => pick(v, p[0]), all[0][0])), [y0, y1] = [min, max].map(pick => all.reduce((v, p) => pick(v, p[1]), all[0][1]));
+    const first = floor(x0) - 1, low = floor(y0) - 1, W = ceil(x1) - first + 2, H = ceil(y1) - low + 2, data = new Float32Array(W * H), cuts = Array.from({ length: rows * H }, () => []);
+    for (const points of rings) for (let k = 0; k < points.length; k++) {
+      const a = points[k], b = points[k + 1 === points.length ? 0 : k + 1], [c, d] = a[1] < b[1] ? [a, b] : [b, a], slope = (d[0] - c[0]) / (d[1] - c[1]);
+      // Cut `i` lies at the height (i + .5) / rows - .5 above `low`.
+      for (let i = ceil((c[1] - low + .5) * rows - .5), end = (d[1] - low + .5) * rows - .5; i < end; i++) cuts[i].push(c[0] - first + slope * ((i + .5) / rows - .5 + low - c[1]));
     }
+    cuts.forEach((list, i) => {
+      const o = floor(i / rows) * W;
+      list.sort((a, b) => a - b);
+      for (let k = 0; k + 1 < list.length; k += 2) {
+        const l = list[k] + .5, r = list[k + 1] + .5, a = floor(l), b = floor(r);
+        if (a === b) data[o + a] += (r - l) / rows;
+        else {
+          data[o + a] += (a + 1 - l) / rows;
+          for (let j = a + 1; j < b; j++) data[o + j] += 1 / rows;
+          data[o + b] += (r - b) / rows;
+        }
+      }
+    });
+    const mask = { first, low, W, H, data, sharp: shape.sharp };
+    if (masks.size > 2) masks.delete(masks.keys().next().value);
+    masks.set(key, mask);
+    return mask;
   };
   let work = 0;
   for (const [id, shape] of given.shapes.entries()) {
@@ -189,7 +203,7 @@ export function* drawing(given, { size, wrap = false, ink = null } = {}) {
       else if (i < 0 || i >= w) return;
       if (cover[j * w + i] < much) cover[j * w + i] = much;
     };
-    const { circle, r } = shape, lines = circle && !shape.width ? [] : outlines(shape);
+    const { circle, r } = shape, lines = shape.fill || (circle && !shape.width) ? [] : outlines(shape);
     if (circle && !shape.width) {
       const x = toX(circle[0]), y = toY(circle[1]), reach = r * scale / cell;
       grow(x, y, reach + 1);
@@ -205,23 +219,23 @@ export function* drawing(given, { size, wrap = false, ink = null } = {}) {
         if (p * p + q * q < (wide + .5) ** 2) put(i, j, min(1, wide + .5 - sqrt(p * p + q * q)) * min(1, 2 * wide));
       }
     } else {
-      for (const points of lines) for (const [x, y] of points) grow(toX(x), toY(y), 1);
-      area(lines, box, put);
+      const { first, low, W, H, data: mask } = area(shape);
+      box = [first, low, first + W - 1, low + H - 1];
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (mask[j * W + i]) put(first + i, low + j, min(1, mask[j * W + i]));
     }
     if (!(box[2] >= box[0])) continue;
     if (shape.clip) {
-      const width = ceil(box[2]) - floor(box[0]) + 3, from = floor(box[1]), some = new Float32Array(width * (ceil(box[3]) - from + 2));
-      area(outlines({ fill: shape.clip }), box, (i, j, much) => { some[(j - from) * width + i - floor(box[0])] = much; });
-      for (let j = max(0, from); j <= min(h - 1, box[3]); j++) for (let k = floor(box[0]); k <= box[2]; k++) {
-        const i = wrap ? (k % w + w) % w : k;
-        if (i >= 0 && i < w) cover[j * w + i] *= some[(j - from) * width + k - floor(box[0])];
+      const { first, low, W, H, data: mask } = area({ fill: shape.clip });
+      for (let j = max(0, floor(box[1])); j <= min(h - 1, box[3]); j++) for (let k = floor(box[0]); k <= box[2]; k++) {
+        const i = wrap ? (k % w + w) % w : k, x = k - first, y = j - low;
+        if (i >= 0 && i < w && cover[j * w + i]) cover[j * w + i] *= x >= 0 && y >= 0 && x < W && y < H ? min(1, mask[y * W + x]) : 0;
       }
     }
     // Ink goes over what is there. `clear` keeps the skin free, as a tattooist leaves a gap.
     const colour = own ?? inkColour(shape.ink), { shade } = shape, bottom = max(0, floor(box[1])), top = min(h - 1, ceil(box[3])), start = floor(box[0]), end = ceil(box[2]), across = end - start + 1;
     const from = shade?.from, way = shade && [shade.to[0] - from[0], shade.to[1] - from[1]], span = shade && way[0] ** 2 + way[1] ** 2, thick = shade && (DOTS[shade.grain ?? 'pepper'] ?? null);
     // How dense the shading is at a place of the drawing. A list gives steps between.
-    const tone = (x, y) => along(shade.dense, clamp(((x - from[0]) * way[0] + (y - from[1]) * way[1]) / span));
+    const steps = shade && Float32Array.from({ length: 257 }, (_, i) => along(shade.dense, i / 256)), tone = (x, y) => steps[256 * clamp(((x - from[0]) * way[0] + (y - from[1]) * way[1]) / span) + .5 | 0];
     let dots = null;
     if (thick) {
       dots = new Float32Array(across * (top - bottom + 1));
