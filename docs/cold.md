@@ -3,6 +3,7 @@
 A figure can feel the cold: goose bumps on arms, thighs and shoulders, pale and then dusky fingertips, nails, toes, ears, nose and lips, and a shiver in the jaw, shoulders, arms and hands.
 
 ```js
+import { assembleHuman } from 'parametric-human';
 import { cold } from 'parametric-human/physiology';
 import { shiver } from 'parametric-human/solvers';
 
