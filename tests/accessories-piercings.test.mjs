@@ -142,16 +142,17 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
     assert.ok(own.windows.length <= PARTS);
     for (const [id, { anchor, mark, rings }] of human.plugins) if (mark) {
       assert.ok(mark.holes.length, id);
-      // One end is where the piece sits on the skin. The septum has its holes inside.
+      // One end is where the piece sits on the skin. The septum has its holes inside, and
+      // the lips still close after they were painted.
       at.set(0, 0, 0);
       if (!/septum|navel|eyebrow/.test(id)) {
         const { ends } = anchor.levels[0];
         ends[0].ids.forEach((v, i) => at.addScaledVector(new Vector3().fromArray(points, 3 * v), ends[0].share[i]));
-        assert.ok(mark.holes[0].point.distanceTo(at) < .0006, id + ' ' + JSON.stringify(person));
+        assert.ok(mark.holes[0].point.distanceTo(at) < (/lip/.test(id) ? .002 : .0006), id + ' ' + JSON.stringify(person));
         at.set(0, 0, 0);
       }
       for (const { point, normal, foot } of mark.holes) {
-        assert.ok(mark.spots.some(([x, y, z, reach]) => point.distanceTo(at.set(x, y, z)) < reach - .001 * (foot + 2.4)), id + ' lies in the painted part');
+        assert.ok(mark.spots.some(([x, y, z, reach]) => point.distanceTo(at.set(x, y, z)) < reach - .001 * (foot + 2.4)), id + ' lies in the painted part ' + JSON.stringify(person) + [...mark.spots.map(spot => 1000 * point.distanceTo(at.fromArray(spot)))]);
         at.set(0, 0, 0);
         const out = new Float64Array(7);
         mark.paint(point.toArray(), normal.toArray(), out);

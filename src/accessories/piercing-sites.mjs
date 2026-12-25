@@ -10,11 +10,11 @@ const along = (p, d, by) => p.clone().addScaledVector(d, by);
 const fail = name => { throw new RangeError('This figure has no skin for a piercing at ' + name); };
 
 // A hole through a fold of flesh, seen from `outside` along `inwards`. `edge` is the way to
-// its free edge.
-function hole(name, faces, target, outwards, edge) {
+// its free edge. A wall is taken for no more than `most` millimetres thick.
+function hole(name, faces, target, outwards, edge, most = 4.5) {
   const [hit, back] = cast(faces, along(target, outwards, .03), outwards.clone().negate(), .05);
   if (!hit) fail(name);
-  const biteMm = Math.min(4.5, Math.max(1, back ? 1000 * (back.distance - hit.distance) : 3));
+  const biteMm = Math.min(most, Math.max(1, back ? 1000 * (back.distance - hit.distance) : 3));
   return { position: along(hit.point, outwards, -biteMm * mm / 2), normal: edge, tangent: outwards, biteMm };
 }
 // Two holes in the open, `first` above.
@@ -57,7 +57,7 @@ export function createSites(figure, surface) {
         const drop = front(y) - front(y - mm);
         if (drop > step) [rim, step] = [y, drop];
       }
-      if (ring) return hole('the nostril', faces, V(10 * side * mm, rim + RIM * mm, tip.z - BACK * mm), out, V(0, -1, 0));
+      if (ring) return hole('the nostril', faces, V(10 * side * mm, rim + RIM * mm, tip.z - BACK * mm), out, V(0, -1, 0), 2.5);
       // A stud sits in the crease over the wing, at the rear third of it. The wing
       // ends behind where the skin turns from it to the cheek.
       const wide = (y, z) => (cast(faces, V(40 * side * mm, y, z), V(-side, 0, 0))[0]?.point.x ?? 0) * side;

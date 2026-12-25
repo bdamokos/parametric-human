@@ -205,7 +205,7 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
           hug = () => { handle.room = held.follow(loop.radius, made); };
         } else loop = snug({ faces, frame, thick: gauge, sizes: round.length ? round : sizes.slice(-1), make: d => {
           const loop = circle(first.at, second.at, towards, d / 2);
-          return Object.assign(loop, { balls: ringBalls(wanted, loop) });
+          return Object.assign(loop, { hole: at.edge ? null : first.at, balls: ringBalls(wanted, loop) });
         } });
         handle.rings.push({ pivot: loop.pivot.toArray(), centre: loop.centre.toArray(), across: loop.across.toArray(), length: loop.pivot.distanceTo(loop.centre), radius: loop.radius, wire: gauge });
       }

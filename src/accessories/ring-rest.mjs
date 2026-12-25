@@ -59,7 +59,8 @@ export function snug({ faces, frame, make, thick, sizes, room = .3 }) {
 
 /** Let a ring swing about its hole. `frame` is where the piece lies on the unposed skin and `bind` leads from there to its `joint`. `along` and `across` are limits in degrees, in its plane and out of it. */
 export function hangRing(figure, { joint, bind, frame, anchor, surface, meshes, ring, thick, balls = [], along, across }) {
-  const { pivot, centre, radius } = ring, length = pivot.distanceTo(centre), m = p => p.clone().multiplyScalar(.001);
+  // It turns where it can be seen to go in.
+  const { centre, radius } = ring, pivot = ring.hole ?? ring.pivot, length = pivot.distanceTo(centre), m = p => p.clone().multiplyScalar(.001);
   const points = [...wire(ring, thick, nearOf(ring)), ...balls].map(({ at, radius }) => ({ at: m(at), radius: .001 * radius }));
   return hangs(figure, {
     anchor, meshes, pivot: m(pivot), down: ring.way, axis: ring.across, shape: 'ring', length: .001 * length, radius: .001 * radius, points,
