@@ -175,8 +175,10 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
     return { position: at(arm.hand.b), contact: null, gap: null, release };
   }
 
+  // Over hands on the thighs the elbows go out as the trunk comes down.
+  const out = .42 * ramp(motion.lean, 8 * degree, 32 * degree);
   const support = rail => {
-    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, settled });
+    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, out: rail ? 0 : out, settled });
     if (rail && release) hand.position = hand.target;
     return hand;
   };

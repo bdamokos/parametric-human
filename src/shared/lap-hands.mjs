@@ -304,11 +304,12 @@ export const nearRail = (chain, rail, L) => onRail(chain, rail, L).addScaledVect
 // Rest a hand on the thigh, or on a rail at the point given. The clothes
 // under it carry the palm and the finger pads. It lies `inward` metres towards
 // the other leg and turns its fingers that way by `turn` degrees. `on` is a
-// hand at rest: this one lies on its back. `front` is how far ahead of the point
+// hand at rest: this one lies on its back. `out` turns the elbow outwards, in
+// radians, before it looks for the clothes. `front` is how far ahead of the point
 // the rail ends, for a hand that holds on to it.
-export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, on, settled = 1 }) {
+export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, out = 0, on, settled = 1 }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
-  chain.swing = 0;
+  chain.swing = out;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
   const normal = Y.clone().projectOnPlane(tangent).normalize();
   const target = rail ? onRail(chain, rail, L) : onThigh(chain, feet[side], along, L).addScaledVector(across, -inward);

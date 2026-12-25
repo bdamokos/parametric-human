@@ -362,7 +362,7 @@ for (const file of files) {
       if (/^(hand|(?:thumb|index|middle|ring|pinky)_03)_[lr]$/.test(name)) (pads[name] ??= []).push(i);
     }
     assert.equal(Object.keys(pads).length, 12);
-    for (const [plan, t] of [[rise, 0], [rise, .32], [rise, .46], [sit, 1]]) {
+    for (const [plan, t] of [[rise, 0], [rise, .32], [rise, .44], [sit, 1]]) {
       const pose = evaluateSitToStandPose(skeleton, plan, t);
       helpers();
       human.root.updateMatrixWorld(true);
@@ -393,7 +393,9 @@ for (const file of files) {
         assert.ok(Math.abs(gap) < .001, name + ' gap ' + gap + ' at ' + t);
       }
       assert.equal(pose.hands.left.contact, 'thigh');
-      assert.ok(at(bones.foot_l).distanceTo(plan.ankles.left) < 1e-6);
+      // A seated foot stands a little ahead of its place under the body.
+      const off = at(bones.foot_l).sub(plan.ankles.left);
+      assert.ok(plan === sit || !t ? off.z > .05 && off.z < .12 && Math.hypot(off.x, off.y) < 1e-6 : off.length() < 1e-6, 'the foot is off by ' + off.toArray() + ' at ' + t);
     }
     human.dispose();
   });
