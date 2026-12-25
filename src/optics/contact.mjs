@@ -166,6 +166,8 @@ function bindMesh(mesh, eyes, lines, size) {
 // of an infant are thinner by the `size` of the eye, so they are solved as large as
 // an adult's.
 export function createLidContact(meshes, eyes, shape, lines, expression, hood = 0, size = 1) {
+  // The caller reads how far they are closed from its own list.
+  const given = eyes;
   if (size !== 1) {
     eyes = eyes.map(eye => ({ ...eye, template: eye.template.clone().divideScalar(size), centre: eye.centre.clone().divideScalar(size) }));
     shape = eyeShape({ radius: shape.radius / size, irisAngle: shape.irisAngle, cornea: shape.cornea / size });
@@ -916,9 +918,9 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
       for (let e = 0; e < 2; e++) {
         if (!changed(e, forward[e], weight[e], dip[e])) continue;
         any = moved[e] = true;
-        eyes[e].closed = min(1, weight[e]);
+        const closed = given[e].closed = min(1, weight[e]);
         for (const part of bound) {
-          Object.assign(part.eyes[e], { forward: forward[e], weight: weight[e], closed: eyes[e].closed, sunk: smoothstep(eyes[e].closed, .1, .5), dip: dip[e] });
+          Object.assign(part.eyes[e], { forward: forward[e], weight: weight[e], closed, sunk: smoothstep(closed, .1, .5), dip: dip[e] });
           part.solved[e] = false;
         }
       }
