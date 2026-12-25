@@ -5,6 +5,7 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { elbowDrape, elbowFit, sleeveProfile } from '../elbow-fit.mjs';
 import { sleeveFabric } from '../sleeve-fabric.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
+import { overElbow } from './elbow.mjs';
 import { palette } from './rest.mjs';
 
 const { smoothstep, clamp } = MathUtils;
@@ -244,6 +245,8 @@ export function* steps(figure, garment) {
     pose() {
       const p = geometry.attributes.position.array, { lift, slide } = ride[long];
       chest.multiplyMatrices(skeleton.bones[breast].matrixWorld, skeleton.boneInverses[breast]).invert();
+      let known = false;
+      const placed = () => known ? matrices : (known = true, palette(figure, matrices));
       const up = arms.map(raised), folded = ends.map(end => end.push(p)).includes(true);
       if (folded || max(...up) > 1e-4) {
         total.fill(0);
@@ -264,10 +267,9 @@ export function* steps(figure, garment) {
           p[q] *= grow; p[q + 1] += by; p[q + 2] = tube.axis + (p[q + 2] - tube.axis) * grow;
         }
         shade();
-        palette(figure, matrices);
-        for (const [j, hole] of holes.entries()) if (up[j] > .002) hole(matrices, smoothstep(up[j], .002, .08));
+        for (const [j, hole] of holes.entries()) if (up[j] > .002) hole(placed(), smoothstep(up[j], .002, .08));
       }
-      for (const elbow of elbows) elbow();
+      for (const elbow of elbows) elbow(placed);
     },
   };
 }
@@ -294,9 +296,9 @@ function* fold(figure, garment, sides) {
   const worn = fits.filter(fit => drapes[fit.side]), { position: { array: p }, normal: { array: n } } = mesh.geometry.attributes;
   for (const fit of worn) yield* fit.ahead();
   return worn.map(fit => {
-    const ids = fit.contact, kept = new Float32Array(6 * ids.length);
+    const ids = fit.contact, kept = new Float32Array(6 * ids.length), tighten = overElbow(figure, garment, sides[fit.side]);
     // A hardly bent arm leaves the sleeve as it hung.
-    return () => {
+    return placed => {
       const share = smoothstep(drapes[fit.side].bend(), 14, 58);
       if (!share) return;
       for (let k = 0; k < ids.length; k++) for (let c = 0, q = 3 * ids[k]; c < 3; c++) { kept[6 * k + c] = p[q + c]; kept[6 * k + 3 + c] = n[q + c]; }
@@ -305,6 +307,7 @@ function* fold(figure, garment, sides) {
         p[q + c] = kept[6 * k + c] + share * (p[q + c] - kept[6 * k + c]);
         n[q + c] = kept[6 * k + 3 + c] + share * (n[q + c] - kept[6 * k + 3 + c]);
       }
+      tighten(placed(), share);
     };
   });
 }
