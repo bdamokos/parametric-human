@@ -6,13 +6,13 @@ import { addGrain } from '../props/aid-grain.mjs';
 import { DETAIL, builder, dress, outline } from '../props/parts.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
-import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, into, keepPose, limb, outOf, posed, putDown, gaps } from './body.mjs';
-import { basis, bringIn, carryBaby, easiest, measure, reachRound, seatWays, settleHand, surface } from './hold.mjs';
+import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, into, keepPose, limb, near, outOf, posed, putDown, gaps } from './body.mjs';
+import { basis, bent, bringIn, carryBaby, clothedPoints, layHand, measure, reachRound, surface, touch } from './hold.mjs';
 
 export const CARRIER_STYLES = Object.freeze(['structured', 'wrap']);
 const HANDS = ['free', 'support', 'left', 'right'], parts = ['fabric', 'lining', 'webbing', 'plastic'], { clamp, smoothstep, lerp } = MathUtils;
 // Crown of the baby below the chin, cloth above the clothes and its thickness.
-const KISS = .10, LIFT = .006, PANEL = .012;
+const KISS = .10, LIFT = .006, PANEL = .012, TURNED = 37;
 
 const posture = (splay, turned) => {
   const [hip, knee] = limb([Math.sin(splay * deg) * .995, .09, Math.cos(splay * deg) * .995], [.16, -1, -.20], true), [shoulder, elbow] = limb([.34, -.92, .16], [-.05, .95, .28]);
@@ -41,13 +41,14 @@ export function planBabySling(adult, baby, options = {}) {
   checkSeed(seed);
   if (baby.outfit === 'swaddle') throw new RangeError('Swaddled legs do not go round a waist. Expected a sleepsuit or a snowsuit in a carrier');
   adult.root.updateMatrixWorld(true);
-  const restore = [keepPose(adult), keepPose(baby)], turned = drift(0, seed, 3, 0) < 0 ? -25 : 25;
+  const restore = [keepPose(adult), keepPose(baby)], turned = drift(0, seed, 3, 0) < 0 ? -TURNED : TURNED;
   try {
     let best = null, chin;
+    const cloud = clothedPoints(baby);
     // The thighs open as far as the adult is wide, from 40 degrees each. The
     // trunk leans the way that brings it closest.
     for (const splay of [40, 47, 54, 61]) for (const tip of [-4, 3, 10]) {
-      const kit = measure(adult, baby, 'left', posture(splay, turned)), { chest, own, pose, points } = kit, a = tip * deg;
+      const kit = measure(adult, baby, 'left', posture(splay, turned), cloud), { chest, own, pose, points } = kit, a = tip * deg;
       chin ??= chinOf(adult, chest);
       const facing = basis(V(0, Math.cos(a), -Math.sin(a)), V(0, -Math.sin(a), -Math.cos(a))), up = V(0, 1, 0).applyQuaternion(chest.quaternion);
       const crown = pose(own(facing)).reduce((most, p, i) => points[i].kind === 'head' ? Math.max(most, p.dot(up)) : most, -Infinity);
@@ -56,32 +57,42 @@ export function planBabySling(adult, baby, options = {}) {
       if (!best || cost < best.cost) best = { cost, kit, placed, splay };
     }
     const { kit, placed, splay } = best, { body, read, chest, entry, points, shoulder } = kit, frame = { position: placed.position, quaternion: placed.quaternion };
+    const close = gaps(body, read, placed.list), plan = { style, hands, colors: { ...colors }, level, seed, splay, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) },
+      near: close.slice(0, 140).map(({ index }) => points[index]), clearance: close[0].gap };
+    const cloth = panelOf(adult, baby, plan);
     putDown(baby, entry, placed.position, placed.quaternion);
-    const own = createBodyEnvelope(baby.skeleton), soft = own.read(), n = V(), gapOf = p => own.distance(soft, p, n) - PANEL;
+    // Hands lie on the cloth, and on the baby where there is none.
+    const skin = touch(baby), panel = near(cloth, () => Infinity, .009, true), gapOf = p => Math.min(panel(p), skin(p));
     const neck = at(baby.bones.neck_01), hip = at(baby.bones.pelvis), world = (x, y, z) => V(x, y, z).applyQuaternion(chest.quaternion).normalize(), way = d => d.clone().applyQuaternion(frame.quaternion.clone().invert());
-    // A hand below the bottom, or flat on the back at one of the heights `ups`.
-    const lay = (side, ups) => {
+    // A hand flat on the middle of the back, at one of the heights `ups`. Below
+    // the bottom it comes a little from below.
+    const lay = (side, ups, under = 0) => {
       const s = side === 'left' ? 1 : -1, ways = [];
-      if (ups) for (const aside of [.1, .5, .9]) for (const rise of [0, .35, .8]) for (const up of ups) for (const wide of [null, .1, .25]) {
-        const out = world(s * aside, .1, 1), along = world(-s, rise, 0);
+      for (const aside of [0, .4]) for (const rise of [0, .4]) for (const up of ups) for (const wide of [null, .1, .25]) for (const bend of [0, 25]) {
+        const out = world(s * aside, .1 - under, 1), along = world(-s, rise, 0);
         along.addScaledVector(out, -along.dot(out)).normalize();
-        const p = surface(own, soft, hip.clone().lerp(neck, up), out, .024 + PANEL).addScaledVector(along, -.075 * chest.scale);
-        ways.push({ position: into(frame, p), palmNormal: way(out.negate()), fingerDir: way(along), strain: .1 * Math.abs(aside - .3), ...wide !== null && { pole: shoulder[side].clone().add(V(s * wide, -.27, .06)) } });
-      } else ways.push(...seatWays(own, soft, { frame, chest, hip, neck, side, shoulder: shoulder[side], room: PANEL }));
-      return settleHand(adult, side, easiest(adult, side, ways, frame, chest, gapOf, body.radii), frame, chest, gapOf, body.radii);
+        const { fingers, back } = bent(along, out, bend), p = surface(gapOf, hip.clone().lerp(neck, up), out, .024).addScaledVector(fingers, -.085 * chest.scale);
+        ways.push({ position: into(frame, p), palmNormal: way(back.negate()), fingerDir: way(fingers), strain: .3 * aside, ...wide !== null && { pole: shoulder[side].clone().add(V(s * wide, -.27, .06)) } });
+      }
+      return layHand(adult, side, ways, frame, chest, gapOf, body.radii).target;
     };
-    const reaches = target => reachRound(adult, frame, chest, { left: target }).left.positionError < .004;
-    // The bottom of a long baby can hang out of reach. Then that hand takes the
-    // small of the back, and the other one stays above it.
-    let low = lay('left'), above = lay('right', [.35, .55]);
-    const high = { left: lay('left', [.35, .55]), right: above };
-    if (!reaches(low)) { low = lay('left', [0, .1]); above = lay('right', [.6, .72]); }
-    const near = gaps(body, read, placed.list);
-    return { style, hands, colors: { ...colors }, level, seed, splay, entry, place: { position: into(chest, placed.position), quaternion: chest.quaternion.clone().invert().multiply(placed.quaternion) },
-      near: near.slice(0, 140).map(({ index }) => points[index]), clearance: near[0].gap, high, both: { left: low, right: above } };
+    return { ...plan, high: { left: lay('left', [.35, .55]), right: lay('right', [.35, .55]) }, both: { left: lay('left', [-.05, .08], .3), right: lay('right', [.62, .76]) } };
   } finally {
     for (const back of restore) back();
   }
+}
+
+// The cloth on the back of a planned baby as places with the way out.
+function panelOf(adult, baby, plan) {
+  const { sheets, frame } = createCarrier(adult, baby, plan, { level: 'preview', sheetsOnly: true }), axis = [baby.bones.pelvis, baby.bones.neck_01].map(bone => into(frame, at(bone))), long = axis[1].clone().sub(axis[0]), list = [], fine = 3;
+  for (const sheet of sheets) for (let i = 0; i + 1 < sheet.length; i++) for (let j = 0; j + 1 < sheet[i].length; j++) {
+    const [a, b, c, d] = [sheet[i][j], sheet[i][j + 1], sheet[i + 1][j], sheet[i + 1][j + 1]], way = d.clone().sub(a).cross(c.clone().sub(b)).normalize();
+    for (let u = 0; u <= fine; u++) for (let v = 0; v <= fine; v++) {
+      const p = a.clone().lerp(b, u / fine).lerp(c.clone().lerp(d, u / fine), v / fine), t = clamp(p.clone().sub(axis[0]).dot(long) / long.lengthSq(), 0, 1), out = p.clone().sub(axis[0]).addScaledVector(long, -t);
+      list.push({ p: outOf(frame, p), way: way.clone().multiplyScalar(Math.sign(way.dot(out)) || 1).applyQuaternion(frame.quaternion) });
+    }
+  }
+  return list;
 }
 
 function checkHands(hands) {
@@ -141,13 +152,14 @@ function loop(points, x0, z0) {
 }
 
 // The carrier for both figures as they are now: a group in the frame of the
-// chest of the adult, and in `places` the bones that carry each part of it.
-export function createCarrier(adult, baby, plan, { level = plan.level, colors = plan.colors } = {}) {
+// chest of the adult, and in `places` the bones that carry each part of it. With
+// `sheetsOnly` just the places of the cloth on the back of the baby.
+export function createCarrier(adult, baby, plan, { level = plan.level, colors = plan.colors, sheetsOnly = false } = {}) {
   const detail = DETAIL[level], b = builder(detail), soft = plan.style === 'wrap', { chest } = carryBaby(adult, baby, plan, 0, false), anchor = anchorOf(adult), held = [[anchor, 1]];
   // Everything is drawn in the frame of the chest.
   const wearer = createBodyEnvelope(adult.skeleton), worn = wearer.read(), child = createBodyEnvelope(baby.skeleton), small = child.read(), q = V(), n = V(), home = chest.quaternion.clone().invert();
   const probe = (body, read) => (p, normal) => { const gap = body.distance(read, outWorld(p), n); normal.copy(n).applyQuaternion(home); return gap; }, outWorld = p => q.copy(p).applyQuaternion(chest.quaternion).add(chest.position);
-  const body = probe(wearer, worn), kid = probe(child, small), normal = V(), other = V(), clothes = clothesOf(adult, chest), joint = (figure, name) => into(chest, at(figure.bones[name]));
+  const body = probe(wearer, worn), kid = probe(child, small), skin = touch(baby), close = p => skin(outWorld(p)), normal = V(), other = V(), clothes = clothesOf(adult, chest), joint = (figure, name) => into(chest, at(figure.bones[name]));
   const hit = (gap, c, dir, room, from = .32) => {
     const d = dir.clone().normalize(), p = V();
     let s = from;
@@ -175,14 +187,17 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   const bottom = posed(cloudOf(baby, .02, kind => kind === 'trunk')).map(p => into(chest, p).y).reduce((a, c) => Math.min(a, c));
 
   // Belt: tight round whatever is worn at the waist.
-  const tall = soft ? .022 : .036, beltY = clamp(bottom - tall - .012, pelvis.y + .005, pelvis.y + .14), band = clothes.list.filter(c => c.kind !== 'arm' && Math.abs(c.p.y - beltY) < .6 * tall);
-  const xs = band.map(c => c.p.x), zs = band.map(c => c.p.z), x0 = (Math.min(...xs) + Math.max(...xs)) / 2, z0 = (Math.min(...zs) + Math.max(...zs)) / 2, radius = loop(band.map(c => c.p), x0, z0), thick = soft ? .004 : .0075;
-  const around = angle => { const e = .02, r = radius(angle), slope = (radius(angle + e) - radius(angle - e)) / (2 * e), out = V(Math.sin(angle), 0, Math.cos(angle)), side = V(Math.cos(angle), 0, -Math.sin(angle)); return { p: V(x0, beltY, z0).addScaledVector(out, r + .004), n: out.addScaledVector(side, -slope / Math.max(.05, r)).normalize() }; };
+  const tall = soft ? .022 : .036, beltY = clamp(bottom - tall - .012, pelvis.y + .005, pelvis.y + .14), band = clothes.list.filter(c => c.kind !== 'arm' && Math.abs(c.p.y - beltY) < tall + .013);
+  const xs = band.map(c => c.p.x), zs = band.map(c => c.p.z), x0 = (Math.min(...xs) + Math.max(...xs)) / 2, z0 = (Math.min(...zs) + Math.max(...zs)) / 2, thick = soft ? .004 : .0058, ease = soft ? .001 : .003;
+  // It follows the taper of the waist, so each height has a loop of its own.
+  const steps = [-1, -.5, 0, .5, 1], loops = steps.map(s => loop(band.filter(c => Math.abs(c.p.y - beltY - .75 * s * tall) < Math.max(.3 * tall, .013)).map(c => c.p), x0, z0));
+  const radius = (angle, up = 0) => { const s = clamp(2 * up / tall + 2, 0, 4), i = Math.min(3, Math.floor(s)); return lerp(loops[i](angle), loops[i + 1](angle), s - i); };
+  const around = (angle, high = 0) => { const e = .02, r = radius(angle, high), slope = (radius(angle + e, high) - radius(angle - e, high)) / (2 * e), out = V(Math.sin(angle), 0, Math.cos(angle)), side = V(Math.cos(angle), 0, -Math.sin(angle)); return { p: V(x0, beltY + high, z0).addScaledVector(out, r + ease), n: out.addScaledVector(side, -slope / Math.max(.05, r)).normalize() }; };
   const count = detail.close ? 72 : 48, belt = keep(Array.from({ length: count + 1 }, (_, i) => { const { p, n } = around(2 * Math.PI * i / count); return { p, n, bones: clothes.bones(p) }; }));
-  b.loft('fabric', belt.map(({ p, n }, i) => {
+  b.loft('fabric', belt.map(({ n }, i) => {
     // Padded in front and at the sides, webbing over the spine.
     const back = soft ? 0 : smoothstep(-Math.cos(2 * Math.PI * i / count), .90, .97), high = lerp(tall, .017, back), deep = lerp(thick, .0022, back);
-    return outline(12, high, deep, 3.4, (y, z) => V(p.x, p.y - y, p.z).addScaledVector(n, deep + z));
+    return outline(12, high, deep, 3.4, (y, z) => around(2 * Math.PI * i / count, -y).p.addScaledVector(n, deep + z));
   }));
   // A flat piece of cloth or webbing along places with a way out.
   const strip = (material, list, half, deep, round = false, taper = 1) => {
@@ -207,14 +222,14 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   const wide = .115, rows = detail.close ? 18 : 14, columns = detail.close ? 20 : 14, sideOf = k => {
     // With its back to us, the right leg of the baby is on the left of the adult.
     const s = k > 0 ? '_r' : '_l', thigh = joint(baby, 'thigh' + s), knee = joint(baby, 'calf' + s), pit = thigh.clone().lerp(knee, .84), trunk = t => hip.clone().lerp(nape, t);
-    const { p } = around(wide * k / .15), start = p.clone().addScaledVector(V(0, tall * .5, 0), 1).add(V(0, 0, 2 * thick));
+    const start = around(wide * k / .15, tall * .5).p.add(V(0, 0, 2 * thick));
     const line = new CatmullRomCurve3([start, hit(kid, pit, V(k * .25, -1, .45), PANEL * .5), hit(kid, pit, V(k * .5, -.1, 1), PANEL * .5), hit(kid, thigh.clone().lerp(knee, .32).add(V(0, .05, 0)), V(k * .9, .35, .6), PANEL * .5), hit(kid, trunk(.55), V(k, 0, .22), PANEL * .5), hit(kid, trunk(.86), V(k * .92, .15, .5), PANEL * .5)], false, 'centripetal');
     return Array.from({ length: rows + 1 }, (_, i) => clear(line.getPoint(i / rows), i ? LIFT : LIFT + thick, PANEL * .45));
   }, edge = { 1: sideOf(1), '-1': sideOf(-1) };
   const grid = Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: columns + 1 }, (_, j) => {
     const u = j / columns, v = i / rows, a = edge[1][i], c = edge[-1][i];
     if (!j || j === columns) return (j ? c : a).clone();
-    if (!i) { const angle = lerp(wide, -wide, u) / .15, { p } = around(angle); return p.add(V(0, tall * .5, 2 * thick)); }
+    if (!i) { return around(lerp(wide, -wide, u) / .15, tall * .5).p.add(V(0, 0, 2 * thick)); }
     const p = a.clone().lerp(c, u), bulge = Math.sin(Math.PI * u), axis = hip.clone().lerp(nape, clamp(1.12 * v - .12, 0, .97));
     p.add(V(0, i === rows ? .012 * bulge : 0, .12 * bulge * Math.min(1, 3 * v)));
     const out = p.clone().sub(axis).setY(v < .3 ? -.05 * (1 - v / .3) : 0);
@@ -246,19 +261,26 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   // Two seams shape the seat.
   if (!soft) for (const j of [Math.round(columns * .27), Math.round(columns * .73)]) b.cord('lining', grid.slice(2, -1).map(row => row[j].clone()), .0016);
 
-  // A soft flap holds the back of the neck.
-  const crown = headJoint.clone().add(headJoint.clone().sub(nape).normalize().multiplyScalar(.055 * baby.root.scale.x)), flapRows = 6, flapColumns = 10;
+  // A soft flap holds the nape and the lower back of the head. It leaves the
+  // cheeks and the cap in sight.
+  const crown = headJoint.clone().add(headJoint.clone().sub(nape).normalize().multiplyScalar(.014 * baby.root.scale.x)), flapRows = 6, flapColumns = 10;
   const flap = Array.from({ length: flapRows + 1 }, (_, i) => Array.from({ length: flapColumns + 1 }, (_, j) => {
     const v = i / flapRows, u = 2 * j / flapColumns - 1, c = nape.clone().add(V(0, -.035, 0)).lerp(crown, v), a = -u * lerp(58, 46, v) * deg;
     c.y -= .014 * v * u * u;
-    return clear(hit(kid, c, V(Math.sin(a), 0, Math.cos(a)), PANEL * .5 + .004 + .001 * v), LIFT, PANEL * .5 + .003);
+    return hit(close, c, V(Math.sin(a), 0, Math.cos(a)), .0065);
   }));
+  // Soft cloth spans the hollow of the nape.
+  for (let pass = 0; pass < 6; pass++) for (let i = 1; i < flapRows; i++) for (let j = 1; j < flapColumns; j++) flap[i][j].lerp(flap[i - 1][j].clone().add(flap[i + 1][j]).add(flap[i][j - 1]).add(flap[i][j + 1]).multiplyScalar(.25), .5);
+  // It lies on the panel where they meet and off both people everywhere.
+  for (const row of flap) for (const p of row) { for (let pass = 0; pass < 3; pass++) p.z += Math.max(0, .006 - close(p)); clear(p, LIFT, 0); }
   b.loft('fabric', flap, { close: false, both: true });
   b.cord(soft ? 'fabric' : 'lining', [...flap.slice(0, -1).map(row => row[0]), ...flap.at(-1), ...flap.slice(0, -1).toReversed().map(row => row.at(-1))], .0034);
   flap.forEach(row => keep(row.map(p => ({ p, n: V(0, 0, 1), bones: held }))));
+  if (sheetsOnly) return { sheets: [grid, flap], frame: chest };
 
-  // Straps: from the top of the panel over the shoulder to the middle of the
-  // back, and as webbing round the ribs to the side of the panel.
+  // Straps: from beside the shoulder blades of the baby, where they leave its
+  // face in sight, over the shoulder to the middle of the back, and as webbing
+  // round the ribs to the side of the panel.
   const rope = (points, fixed, room, half, ribs = false) => {
     const line = new CatmullRomCurve3(points, false, 'centripetal'), size = detail.close ? 44 : 30, pins = new Set(fixed.map(k => Math.round(size * k / (points.length - 1)))), list = Array.from({ length: size + 1 }, (_, i) => line.getPoint(i / size));
     for (let pass = 0; pass < 60; pass++) for (let i = 1; i < size; i++) {
@@ -274,7 +296,7 @@ export function createCarrier(adult, baby, plan, { level = plan.level, colors = 
   const cross = {};
   for (const k of [1, -1]) {
     const top = shoulder[k], on = (x, y, dir, z = top.z) => hit(body, V(k * x * Math.abs(top.x), top.y + y, z), dir, LIFT);
-    const corner = grid.at(-1)[k > 0 ? 0 : columns].clone(), front = on(.55, -.07, V(0, .35, 1)), peak = on(.56, -.07, V(0, 1, .02)), blade = on(.56, -.09, V(0, .3, -1)), middle = on(.44, -.17, V(0, 0, -1));
+    const corner = grid[Math.round(rows * .86)][k > 0 ? 0 : columns].clone(), front = on(.68, -.08, V(0, .35, 1)), peak = on(.56, -.07, V(0, 1, .02)), blade = on(.56, -.09, V(0, .3, -1)), middle = on(.44, -.17, V(0, 0, -1));
     const long = rope([corner, front, peak, blade, middle], [2], LIFT, .028);
     const eased = long.map((c, i) => ({ ...c, bones: blend(held, c.bones, smoothstep(i / (long.length - 1), 0, .28)) }));
     keep(eased);

@@ -20,12 +20,13 @@ export function checkFigure(figure, baby) {
 }
 
 // Points on the surface of a figure, one in every cube of `size` metres of the
-// body as it was bound. `keep(kind, side, material)` says which.
-export function cloudOf({ skeleton }, size, keep) {
+// body as it was bound. `keep(kind, side, material)` says which. With `ways`
+// each of them knows its way out of the surface too.
+export function cloudOf({ skeleton }, size, keep, ways = false) {
   const { bones, boneInverses } = skeleton, points = [], taken = new Set(), kinds = bones.map(b => kindOf(b.name)), p = V();
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
     if (mesh.skeleton !== skeleton || !/^(Human_skin|Garment_)/.test(mesh.material.name)) continue;
-    const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry, used = index && new Set(index.array);
+    const { index, attributes: { position, normal, skinIndex, skinWeight } } = mesh.geometry, used = index && new Set(index.array);
     for (let i = 0; i < position.count; i++) {
       if (used && !used.has(i)) continue;
       const links = [];
@@ -39,9 +40,11 @@ export function cloudOf({ skeleton }, size, keep) {
       if (!most || !keep(kind, name.at(-1), mesh.material.name)) continue;
       Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix);
       const cube = kind + name.at(-1) + p.toArray().map(x => Math.floor(x / size)).join();
-      if (taken.has(cube)) continue;
-      taken.add(cube);
-      points.push({ kind, links: links.map(([bone, w]) => ({ bone: bones[bone], w, rest: p.clone().applyMatrix4(boneInverses[bone]) })) });
+      // A hem has cloth with its other side out right behind it, so both count.
+      const out = ways && V().fromBufferAttribute(normal, i).transformDirection(mesh.bindMatrix), place = ways ? cube + out.toArray().map(x => x > 0) : cube;
+      if (taken.has(place)) continue;
+      taken.add(place);
+      points.push({ kind, links: links.map(([bone, w]) => ({ bone: bones[bone], w, rest: p.clone().applyMatrix4(boneInverses[bone]), ...ways && { way: out.clone().transformDirection(boneInverses[bone]) } })) });
     }
   }
   return points;
@@ -55,6 +58,43 @@ export function posed(points) {
     for (const { bone, w, rest } of links) p.addScaledVector(part.copy(rest).applyMatrix4(bone.matrixWorld), w);
     return p;
   });
+}
+
+// The distance of a point from a surface that is given as a list of places
+// { p, way }, about `size` apart, with the way out at each. Further away than
+// `reach` the rough distance `far(p)` is near enough. Nothing is inside an
+// `open` sheet but what lies right behind it.
+export function near(list, far, size = .007, open = false, reach = .024) {
+  const cells = new Map(), d = V(), key = (x, y, z) => (x * 73856093 ^ y * 19349663 ^ z * 83492791) >>> 0, cell = x => Math.floor(x / reach);
+  for (const q of list) {
+    const k = key(cell(q.p.x), cell(q.p.y), cell(q.p.z));
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(q);
+  }
+  return p => {
+    const x = cell(p.x), y = cell(p.y), z = cell(p.z);
+    let least = reach * reach, found = null;
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const q of cells.get(key(x + i, y + j, z + k)) ?? []) {
+      const r = q.p.distanceToSquared(p);
+      if (r < least) [least, found] = [r, q];
+    }
+    if (!found) { const rough = far(p); return rough < -reach ? rough : Math.max(reach, rough); }
+    const high = d.subVectors(p, found.p).dot(found.way);
+    // Beside the nearest place the surface goes on, so its height counts there.
+    return least - high * high < size * size ? high : (open ? 1 : Math.sign(high)) * Math.sqrt(least);
+  };
+}
+
+// The distance from the clothes and the skin of a figure as it is posed now.
+// The outline of a body rounds off folds, cuffs and the gap between two legs in
+// a blanket, and hands feel all of those.
+export function feel(figure, far, size = .007) {
+  const cloud = cloudOf(figure, size, () => true, true);
+  return near(posed(cloud).map((p, i) => {
+    const way = V(0, 0, 0);
+    for (const { bone, w, way: rest } of cloud[i].links) way.addScaledVector(part.copy(rest).transformDirection(bone.matrixWorld), w);
+    return { p, way: way.normalize() };
+  }), far, size);
 }
 
 // The frame that the chest carries: x to the left, y up and z ahead of it.
@@ -78,6 +118,13 @@ export function limb(upper, lower, knee) {
   const turn = new Euler().setFromRotationMatrix(new Matrix4().makeBasis(V().crossVectors(y, z), y, z), 'ZXY');
   return [{ raise: -turn.x / deg, abduct: turn.z / deg, twist: turn.y / deg }, { flex: flex / deg }];
 }
+
+// The loose fist of a baby whose hands rest.
+const digit = flex => ({ mcp: flex, pip: 1.25 * flex, dip: .6 * flex, spread: 0 });
+export const looseFists = Object.fromEntries(['left', 'right'].map((side, i) => [side, { thumb: { abduct: 4, flex: 12, roll: 18, mcp: 16, ip: 22 }, index: digit(38 + 4 * i), middle: digit(46 + 3 * i), ring: digit(50), pinky: digit(52 - 3 * i) }]));
+
+// Arms that a blanket holds along the body, with the hands well inside it.
+export const tucked = { shoulder: { raise: 4, abduct: -7 }, elbow: { flex: 12 } };
 
 // Joints of both sides from those of one. `vary` changes the angles of a side.
 export function bothSides(joints, vary = () => 1) {

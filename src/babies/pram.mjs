@@ -5,7 +5,7 @@ import { pramBed } from '../props/aids-wheeled.mjs';
 import { readAid } from '../shared/aids.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { fitRider } from '../solvers/ride.mjs';
-import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, infantBreath, keepPose, limb, nudge, posed, putDown } from './body.mjs';
+import { V, at, bothSides, checkFigure, checkSeed, checkTime, cloudOf, deg, drift, infantBreath, keepPose, limb, looseFists, nudge, posed, putDown, tucked } from './body.mjs';
 
 const { clamp } = MathUtils;
 // How deep a baby lies in the mattress, and what stays free below the crown.
@@ -13,11 +13,11 @@ const SINK = .004, CROWN = .03, WALL = .008, APRON = .855;
 // On its back: the head points ahead under the hood and the face up.
 const SUPINE = new Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2).premultiply(new Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI));
 
-// Legs apart and bent, hands loose on the chest, further down with more
-// `spread`. In a swaddling blanket all of them lie straight.
+// Legs apart and bent, and loose fists beside the collar, further out
+// with more `spread`. In a swaddling blanket all of them lie straight.
 function posture(wrapped, { bend, spread }) {
-  if (wrapped) return bothSides({ hip: { raise: 6, abduct: 1 }, knee: { flex: 10 }, ankle: { flex: 14 }, shoulder: { raise: 4, abduct: 3 }, elbow: { flex: 12 } });
-  const out = Math.sin(spread * deg), [shoulder, elbow] = limb([out, -Math.cos(spread * deg), .12], [-.62, .42, .34]);
+  if (wrapped) return bothSides({ hip: { raise: 6, abduct: 1 }, knee: { flex: 10 }, ankle: { flex: 14 }, ...tucked });
+  const splay = spread * deg, [shoulder, elbow] = limb([Math.sin(splay), -Math.cos(splay), .08], [-.01 * spread, .70, .50]);
   return bothSides({ hip: { raise: 26 + bend, abduct: 18, twist: 16 }, knee: { flex: 45 + 1.7 * bend }, ankle: { flex: 18 }, shoulder, elbow, wrist: { flex: 14 }, clavicle: { protract: 5 } });
 }
 
@@ -29,15 +29,15 @@ export function fitBabyInPram(baby, pram = 'pram', options = {}) {
   const record = readAid(pram);
   if (record.model !== 'pram') throw new RangeError(record.label + ' has no carrycot. Expected a pram');
   expectNames(options, ['incline', 'blanket', 'seed'], 'the options of fitBabyInPram');
-  const { incline = 10, blanket = true, seed = 0 } = options;
+  const { incline = 16, blanket = true, seed = 0 } = options;
   if (!(incline >= 0 && incline <= 25)) throw new RangeError('Expected incline from 0 to 25 degrees');
   checkSeed(seed);
   const wrapped = baby.outfit === 'swaddle', points = cloudOf(baby, .015, () => true), restore = keepPose(baby);
-  const shape = { bend: 0, spread: 30 }, turned = 12 * drift(0, seed, 7, 0);
+  const shape = { bend: 0, spread: 26 }, turned = 12 * drift(0, seed, 7, 0);
   let entry, list, low, extent;
   // Fold the legs of a long baby and take in its arms until it fits.
   for (let pass = 0; pass < 14; pass++) {
-    entry = { joints: { ...posture(wrapped, shape), pelvis: { lean: -2 }, spine: { lean: incline }, head: { pitch: 5 - .6 * incline, yaw: turned } } };
+    entry = { ...!wrapped && { fingers: looseFists }, joints: { ...posture(wrapped, shape), pelvis: { lean: -2 }, spine: { lean: incline }, head: { pitch: 14 - .4 * incline, yaw: turned } } };
     putDown(baby, entry, V(0, 0, 0), SUPINE);
     list = posed(points).map((p, i) => ({ p, kind: points[i].kind }));
     low = Math.min(...list.map(({ p }) => p.y));
@@ -48,7 +48,7 @@ export function fitBabyInPram(baby, pram = 'pram', options = {}) {
     if (high) shape.bend -= 3; else if (long) shape.bend += 5;
     if (wide) shape.spread = Math.max(4, shape.spread - 4);
   }
-  const crown = Math.min(pramBed.z + pramBed.halfLength - CROWN, extent.crown - extent.feet + pramBed.z - pramBed.halfLength + CROWN + .1);
+  const crown = Math.min(pramBed.z + pramBed.halfLength - CROWN, extent.crown - extent.feet + pramBed.z - pramBed.halfLength + CROWN + .02);
   const position = V(0, pramBed.y - SINK - low, crown - extent.crown);
   baby.setPose(entry);
   const pelvis = at(baby.bones.pelvis);
