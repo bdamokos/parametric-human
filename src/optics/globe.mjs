@@ -75,8 +75,8 @@ function eyeballs(source, eyes, shape, turns) {
 
 // Flat mean colours at an angle from the optical axis. `edge` is where the
 // pupil seems to end, seen through the cornea.
-function flatColours(shape, tone, light = 1) {
-  const dark = new Color(.004, .004, .004), iris = tone.clone().multiplyScalar(.92 * light), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495).multiplyScalar(light), limit = shape.irisAngle;
+function flatColours(shape, tone, light = 1, dark = new Color(.004, .004, .004)) {
+  const iris = tone.clone().multiplyScalar(.92 * light), rim = iris.clone().multiplyScalar(.55), white = new Color(.56, .53, .495).multiplyScalar(light), limit = shape.irisAngle;
   return (angle, edge) => (angle < edge ? dark : angle < .88 * limit ? iris : angle < limit ? rim : white);
 }
 
@@ -85,19 +85,26 @@ function paint(geometry, shape, eyes, tone) {
   const { position, normal } = geometry.attributes, p = position.clone(), n = normal?.clone();
   const rest = .45 * shape.irisAngle, limit = shape.irisAngle, points = [];
   const color = new Float32BufferAttribute(new Float32Array(3 * position.count), 3);
-  const colours = flatColours(shape, tone);
+  const colours = flatColours(shape, tone), rings = [];
   const v = new Vector3(), at = new Vector3();
   for (let i = 0; i < position.count; i++) {
     const centre = position.getX(i) > 0 ? eyes.l : eyes.r;
     v.fromBufferAttribute(position, i).sub(at.fromArray(centre)).normalize();
     const angle = acos(min(1, v.z));
+    rings.push([centre === eyes.l ? 'l' : 'r', angle]);
     color.setXYZ(i, ...colours(angle, .92 * rest * 1.08).toArray());
     if (angle > .01 && angle < .97 * limit) points.push({ i, angle, centre, x: v.x / sin(angle), y: v.y / sin(angle) });
   }
   geometry.setAttribute('position', p);
   geometry.setAttribute('color', color);
   if (n) geometry.setAttribute('normal', n);
-  return size => {
+  // Give one eye another iris, and another colour behind the pupil.
+  const tint = (side, tone, lens) => {
+    const colours = flatColours(shape, tone, 1, lens);
+    rings.forEach(([on, angle], i) => { if (on === side) color.setXYZ(i, ...colours(angle, .92 * rest * 1.08).toArray()); });
+    color.needsUpdate = true;
+  };
+  return { tint, dilate: size => {
     const wanted = size * limit;
     for (const { i, angle, centre, x, y } of points) {
       // The narrow step between pupil and iris moves as a pair.
@@ -111,7 +118,7 @@ function paint(geometry, shape, eyes, tone) {
     }
     p.needsUpdate = true;
     if (n) n.needsUpdate = true;
-  };
+  } };
 }
 
 // `traced` picks the refracting eye. Returns the pupil control and, for a
@@ -126,7 +133,10 @@ export function* fitGlobe(figure, recipe, mesh, shape, traced, { own, release })
     const geometry = mesh.geometry = shareGeometry(source);
     release(() => releaseShared(geometry, source));
     mesh.material = own(new MeshPhysicalMaterial({ name: material.name, vertexColors: true, roughness: .16, ior: 1.336, clearcoat: .5, clearcoatRoughness: .05 }));
-    return { dilate: paint(geometry, shape, eyes, tone) };
+    const { dilate, tint } = paint(geometry, shape, eyes, tone);
+    mesh.userData.tintEye = tint;
+    release(() => delete mesh.userData.tintEye);
+    return { dilate };
   }
   const maps = { iris: own(yield* holdTexture(irisMap)).texture, white: own(yield* holdTexture(whiteMap)).texture };
   maps.caustic = own(yield* causticFor(shape)).texture;
@@ -145,11 +155,13 @@ export function* fitGlobe(figure, recipe, mesh, shape, traced, { own, release })
   mesh.userData.plain = own(paintedEye(mesh, shape, live, figure.atLeast('eyes', 'fine') ? 1024 : 512)).plain;
   // A crowd bake asks for the colour per vertex, which includes the mean shade
   // of the lids and lashes.
-  const { eyeSpace } = mesh.geometry.attributes, colours = flatColours(shape, tone, .8), at = new Vector3();
-  mesh.userData.colorAt = i => colours(at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
+  const { eyeSpace } = mesh.geometry.attributes, colours = [0, 1].map(() => flatColours(shape, tone, .8)), at = new Vector3();
+  mesh.userData.tintEye = (side, tone, lens) => { colours[side === 'l' ? 0 : 1] = flatColours(shape, tone, .8, lens); };
+  mesh.userData.colorAt = i => colours[eyeSpace.getW(i) > .5 ? 1 : 0](at.fromBufferAttribute(eyeSpace, i).angleTo(FRONT), live.userData.pupil.value * MAGNIFIED * shape.iris.radius / shape.limbus * shape.irisAngle);
   release(() => {
     delete mesh.userData.film;
     delete mesh.userData.colorAt;
+    delete mesh.userData.tintEye;
     delete mesh.userData.plain;
   });
   return {

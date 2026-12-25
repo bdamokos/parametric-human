@@ -106,7 +106,7 @@ function surface(mesh) {
     return point;
   }
   // Only the targets that reach these points, as flat offsets.
-  let ids, rest, targets, now, drawn, fresh;
+  let ids, rest, targets, now, drawn, fresh, known;
   function read({ array }, out = new Float32Array(3 * ids.length)) {
     for (let k = 0; k < ids.length; k++) for (let j = 0; j < 3; j++) out[3 * k + j] = array[3 * ids[k] + j];
     return out;
@@ -117,12 +117,14 @@ function surface(mesh) {
     now = new Float32Array(3 * ids.length);
     drawn = new Float32Array(3 * ids.length).fill(NaN);
     fresh = new Uint8Array(3 * ids.length);
-    targets = mesh.geometry.morphAttributes.position.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
+    known = mesh.geometry.morphAttributes.position;
+    targets = known.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
   }
   // On a grid of 20 microns, so that a move too small to see changes nothing.
   // `shifted` says that the lids moved the mesh itself.
   function refresh(shifted) {
-    if (!targets) gather();
+    // A plugin may give the mesh another target.
+    if (known !== mesh.geometry.morphAttributes.position) gather();
     const { morphTargetInfluences: influences } = mesh;
     let news = shifted;
     for (const target of targets) if (target.weight !== influences[target.index]) {
