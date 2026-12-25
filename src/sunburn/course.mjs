@@ -14,8 +14,8 @@ const smooth = (a, b, x) => {
 // for type I up to 90 to 150 for type VI (D'Orazio et al. 2013, Int J Mol Sci 14:12222).
 const TYPES = [[73.9, 2.1], [72, 2.6], [69.7, 4.2], [63.1, 5.7], [50.2, 7.5], [40.5, 14.1]];
 // How readily each type tans and peels, after the same table of D'Orazio: I never tans,
-// I and II peel, V and VI hardly ever burn.
-const TANS = [0, .14, .34, .56, .6, .5], PEELS = [1, 1, .7, .25, .08, .03];
+// I and II peel, V and VI hardly ever do.
+const TANS = [0, .14, .34, .56, .6, .5], PEELS = [1, 1, .7, .16, .02, .01];
 const between = (list, type) => {
   const i = max(0, min(4, Math.floor(type - 1))), t = min(1, max(0, type - 1 - i));
   return list[i] + t * (list[i + 1] - list[i]);
