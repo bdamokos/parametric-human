@@ -7,6 +7,9 @@ import { softShadow } from '../soft-shadow.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
+// Whatever else is worn in the mouth says so with `material.userData.mouthPart`:
+// 'teeth' for what stands in the light of the teeth, or 'lining' for the depth behind them.
+const isInside = ({ name, userData }) => INSIDE.includes(name) || Boolean(userData.mouthPart);
 
 // The front teeth stand in the light of the room. Behind them only the gap
 // between the two rows lets it in, and the dark sets in along the arch, sooner
@@ -30,7 +33,7 @@ export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const teeth = material.name === 'Human_teeth', throat = material.name === 'Human_throat';
+    const teeth = material.name === 'Human_teeth' || material.userData.mouthPart === 'teeth', throat = material.name === 'Human_throat';
     const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
@@ -92,7 +95,7 @@ export function lightMouth(figure, toMouth, levels) {
     };
     material.customProgramCacheKey = () => key;
   }
-  for (const mesh of new Set(figure.lod.flat())) if (INSIDE.includes(mesh.material.name)) patch(mesh.material, false);
+  for (const mesh of new Set(figure.lod.flat())) if (isInside(mesh.material)) patch(mesh.material, false);
   for (const { mesh } of levels) patch(mesh.material, true);
 
   return profile => {
