@@ -668,9 +668,9 @@ export function overlap(skin, values) {
 }
 
 // A named place on the skin: digit.link.face, or palm. Links are proximal,
-// middle and distal, faces are pad, back, radial, ulnar and tip.
+// middle and distal, pulp is the full part of the fingertip. Faces are pad, back, radial, ulnar and tip.
 const facing = { pad: [0, 1], back: [0, -1], radial: [1, 0], ulnar: [-1, 0] };
-const span = { proximal: .55, middle: .5, distal: .52, tip: .9 };
+const span = { proximal: .55, middle: .5, distal: .52, pulp: .66, tip: .9 };
 export function patch(skin, name) {
   if (skin.patches[name]) return skin.patches[name];
   const { model, rest, members, link, faces, fans } = skin, parts = name.split('.');
@@ -685,7 +685,7 @@ export function patch(skin, name) {
     candidates = members[PALM];
   } else {
     if (!DIGITS.includes(digit) || !(place in span) || !(face in facing || face === 'tip')) throw wrong();
-    const chain = model.digits[digit].slice(-3), at = { proximal: 0, middle: 1, distal: 2 }[place] + (digit === 'thumb' && place === 'proximal' ? 1 : 0);
+    const chain = model.digits[digit].slice(-3), at = { proximal: 0, middle: 1, distal: 2, pulp: 2 }[place] + (digit === 'thumb' && place === 'proximal' ? 1 : 0);
     const hinge = chain[at], list = members[DIGITS.indexOf(digit)], own = model.hinges.indexOf(hinge);
     along = new Vector3(0, 1, 0).applyQuaternion(hinge.bindQ);
     let length = 0;
@@ -917,6 +917,21 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
       row[q.index] = -1;
       add(wish[p.index] - values[p.index] - wish[q.index] + values[q.index], 1 / (5 * DEG) ** 2);
     }
+    // Turn a patch with normal `na` to look against `nb`, the normal of another
+    // patch of the hand or of the wall it rests on.
+    const spin = (ids, cross, sense) => {
+      const at = skin.link[ids.find(i => skin.link[i] >= 0) ?? ids[0]];
+      if (at >= 0) for (const h of chains[at]) for (const { index, line } of hinges[h].controls) row[index] += sense * line.dot(cross);
+    };
+    const oppose = (ids, na, nb, weight, others) => {
+      const cross = na.clone().cross(nb).negate(), size = cross.length(), angle = Math.atan2(size, -na.dot(nb));
+      if (size < 1e-6) return;
+      cross.multiplyScalar(1 / size);
+      row.fill(0);
+      spin(ids, cross, 1);
+      if (others) spin(others, cross, -1);
+      add(Math.min(angle, .6), weight);
+    };
     for (const goal of goals) {
       const first = goal.first ??= patch(skin, goal.a), second = goal.second ??= patch(skin, goal.b);
       patchPoint(skin, first, pa);
@@ -936,22 +951,7 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
         for (let j = 0; j < n; j++) row[j] = J[3 * j + k] - normal[k] * (J[3 * j] * normal[0] + J[3 * j + 1] * normal[1] + J[3 * j + 2] * normal[2]);
         add(error[k] - along * normal[k], w * tangent * tangent * .25);
       }
-      // Turn the two pads to face each other.
-      const face = (goal.face ?? 1) / (9 * DEG) ** 2;
-      if (face) {
-        const cross = na.clone().cross(nb).negate(), size = cross.length(), angle = Math.atan2(size, -na.dot(nb));
-        if (size > 1e-6) {
-          cross.multiplyScalar(1 / size);
-          row.fill(0);
-          const spin = (ids, sense) => {
-            const at = skin.link[ids.find(i => skin.link[i] >= 0) ?? ids[0]];
-            if (at >= 0) for (const h of chains[at]) for (const { index, line } of hinges[h].controls) row[index] += sense * line.dot(cross);
-          };
-          spin(first.ids, 1);
-          spin(second.ids, -1);
-          add(Math.min(angle, .6), face);
-        }
-      }
+      if (goal.face !== 0) oppose(first.ids, na, nb, (goal.face ?? 1) / (9 * DEG) ** 2, second.ids);
     }
     // Digits that hold the object rest their nearest skin on it. A pad with a
     // place of its own goes there, exactly along the normal, roughly across it.
@@ -967,7 +967,7 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
       for (let j = 0; j < n; j++) row[j] = J[3 * j] * best.normal[0] + J[3 * j + 1] * best.normal[1] + J[3 * j + 2] * best.normal[2];
       add(target.object - best.gap, 1 / .0008 ** 2);
     }
-    for (const { place, point, normal, slide = 1 } of object?.spots ?? []) {
+    for (const { place, point, normal, slide = 1, face = 0 } of object?.spots ?? []) {
       const spot = patch(skin, place), miss = pb.copy(point).sub(patchPoint(skin, spot, pa));
       J.fill(0);
       spot.ids.forEach((i, k) => motion(skin, chains, i, spot.weight[k], J));
@@ -980,6 +980,9 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
         for (let j = 0; j < n; j++) row[j] = J[3 * j + k] - out * (J[3 * j] * normal.x + J[3 * j + 1] * normal.y + J[3 * j + 2] * normal.z);
         add(miss.getComponent(k), 1 / (.004 * slide) ** 2);
       }
+      // A pad can also be asked to lie flat on its place, or it touches with
+      // a corner of the nail.
+      if (face) oppose(spot.ids, patchNormal(skin, spot, na), normal, face / (9 * DEG) ** 2);
     }
     for (let i = 0; i < n; i++) {
       low[i] = Math.max(-stride, angles[i].low - values[i]);
