@@ -324,13 +324,9 @@ const grown = hairline(outline), young = hairline(round);
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
-// A child's line recedes to the grown one between 12 and 18.
-function lineOf({ kind, age }) {
-  if (kind !== 'child') return grown;
-  if (!(age > 13)) return young;
-  const t = smoothstep(age, 13, 18);
-  return angle => lerp(young(angle), grown(angle), t);
-}
+// Teenagers have the grown line. The locks and the fine hairs of the brow are laid
+// out for it, and a lower one would show the backing under them as a dark band.
+const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
   const line = lineOf(given.figure.meta), work = install(given);

@@ -21,6 +21,11 @@ FADE = (13, 15, 17), (1, .35, .15)                # how much finer and paler the
 LIMBUS = .0115                                    # width of the iris, full size from the second year
 # How far to raise the drawn brow. A child's brow is a low, even arch.
 BROW = ((8, 5.0), (20, 3.8), (30, 1.8), (43, -.2), (52, .2), (58, 1.0))
+# A teenager's at 15 and 17, level at rest: with an arch in a young woman, low and straight in a young man.
+TEEN_BROW = {
+    'female': ((8, 1.8, 2.1), (20, 1.5, 1.9), (30, 1.5, 2.0), (43, 1.5, 2.0), (52, 2.2, 1.6), (58, 2.9, 1.4)),
+    'male': ((8, 1.2, 1.0), (20, 1.0, .8), (30, .8, .6), (43, .8, .6), (52, 1.3, .9), (58, 2.0, 1.3)),
+}
 
 
 def register(name, age, shrink, sex=None):
@@ -31,7 +36,7 @@ def register(name, age, shrink, sex=None):
         size = {part: float(np.interp(age, (15, 17), values))/shrink for part, values in TEENS[sex].items()}
         lids.FACE[name] = {part: value if part == 'height' else value/2 for part, value in size.items()}
     lids.IRIS = eyes.IRIS = float(np.arcsin(.5*LIMBUS/shrink/lids.RADIUS))
-    brows.LEVEL[name] = BROW
+    brows.LEVEL[name] = BROW if sex is None else tuple((at, float(np.interp(age, (15, 17), lift))) for at, *lift in TEEN_BROW[sex])
     oral.SHOW[name] = 2.2
     oral.SIZE[name] = float(np.interp(age, (13, 18), (.95, 1)))
 

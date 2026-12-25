@@ -4,7 +4,16 @@
 import { sampleMotorNoise } from './motor-variability.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-export const naturalSpeed = (length, profile) => Math.sqrt((profile === 'child' ? .245 : .22) * 9.81 * length);
+// How grown up a walk is, from 0 for the profile 'child' to 1 for 'adult'. A number stays as it is.
+export function grownShare(profile = 'adult') {
+  const share = profile === 'child' ? 0 : profile === 'adult' ? 1 : profile;
+  if (!(typeof share === 'number' && share >= 0 && share <= 1)) throw RangeError("Expected the profile 'adult', 'child' or a number from 0 to 1");
+  return share;
+}
+export const naturalSpeed = (length, profile) => {
+  const share = grownShare(profile);
+  return Math.sqrt((share === 1 ? .22 : .245 - .025 * share) * 9.81 * length);
+};
 
 // Peak knee extension at 60°/s. From 50 on a survey of US adults, below that
 // extended towards young adults.
@@ -52,13 +61,13 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   return walker;
 }
 
-// The walk of somebody from 13.5 to 18. Until 15 the steps are those of a
-// child, and they even out to an adult's by 18.
+// The walk of somebody from 13.5 to 18. Pace and steps go from a child's to an
+// adult's in proportion to age, and the steps even out by 18.
 const EVEN = [[13.5, 2.5], [14, 2.1], [15, 1.7], [16, 1.4], [17, 1.2], [18, 1]];
 export function teenGait(age) {
   const k = Math.max(1, EVEN.findIndex(([at], i) => at >= age || i === EVEN.length - 1));
   const [[a, low], [b, high]] = [EVEN[k - 1], EVEN[k]];
-  return { profile: age < 15 ? 'child' : 'adult', variability: +(low + (high - low) * clamp((age - a) / (b - a), 0, 1)).toFixed(2) };
+  return { profile: age >= 18 ? 'adult' : +clamp((age - 13.5) / 4.5, 0, 1).toFixed(3), variability: +(low + (high - low) * clamp((age - a) / (b - a), 0, 1)).toFixed(2) };
 }
 
 // The same abilities for one leg.

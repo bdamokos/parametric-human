@@ -23,7 +23,8 @@ function rise(wide) {
 export function* applyCalm(parts, meta, identity, own) {
   return yield* applyShape(parts, meta, identity, CALM, (landmarks, eye, { mesh, points, chart }) => {
     const seam = points.filter((p, i) => abs(chartAt(chart, i)?.[0] ?? 9) < 1.3);
-    // Past 13 both corrections fade out towards the face of an adult.
+    // Past 13 the fill fades out towards the lips of an adult. The brows of a
+    // teenager are calm in the base already.
     const teenFade = 1 - smoothstep(meta.age, 13, 18);
     const corner = max(...seam.map(p => p[0])), fill = (3 - 1.5 * smoothstep(meta.age, 4, 13)) * teenFade;
     // On the round forehead of the youngest the head of the brow lies higher.
@@ -47,7 +48,7 @@ export function* applyCalm(parts, meta, identity, own) {
         const h = (y - level(abs(x))) / mm, below = smoothstep(-h, -9, 1.5) * (1 - smoothstep(-h, 2, 11));
         return out.set(0, 0, mm * fill * below * near * smoothstep(z, landmarks.parting[2] - .034, landmarks.parting[2] - .022));
       },
-      lay: skin => shapeBrows({}, skin, points, mesh.geometry.index, eye, wide => (rise(wide) - lower * (1 - smoothstep(wide, 14, 32))) * teenFade),
+      ...!meta.sex && { lay: skin => shapeBrows({}, skin, points, mesh.geometry.index, eye, wide => rise(wide) - lower * (1 - smoothstep(wide, 14, 32))) },
     };
   }, own);
 }

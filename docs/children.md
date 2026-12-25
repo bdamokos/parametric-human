@@ -52,7 +52,7 @@ person.child.base; // childBase(person.age, person.sex), such as '17_female'
 
 `loadChild` reads the file of that base, and `assembleChild(teen, childRecipe(person))` dresses the figure, as for a child.
 
-Teenagers are drawn when `ages` reaches them: `ages` in `drawChild`, or `children: { share, ages: [14, 17] }` in `samplePeople`. Their eyes, skin, brows and hairline turn into those of adults as they grow up.
+Teenagers are drawn when `ages` reaches them: `ages` in `drawChild`, or `children: { share, ages: [14, 17] }` in `samplePeople`. Their eyes, skin and brows turn into those of adults as they grow up, and they have an adult's hairline.
 
 `childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both.
 
@@ -152,7 +152,7 @@ import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers'
 const walk = planFootsteps({ skeleton: child.skeleton, targetPos: { x: 0, z: 6 }, ...childGait(child.age), seed: 3 });
 ```
 
-Up to 15, `childGait` selects the `'child'` walking profile, with longer steps for the legs and a quicker pace than an adult, and a stride that varies more from one to the next. Speeds, steps and variability follow [Voss et al. (2020)](https://doi.org/10.1016/j.gaitpost.2020.05.010) for ages 5 to 13. Younger children continue their trend. From 15 it selects the adult walk, with an unevenness that settles until 18.
+Up to 13.5, `childGait` selects the `'child'` walking profile, with longer steps for the legs and a quicker pace than an adult, and a stride that varies more from one to the next. Speeds, steps and variability follow [Voss et al. (2020)](https://doi.org/10.1016/j.gaitpost.2020.05.010) for ages 5 to 13. Younger children continue their trend. From there pace, steps and unevenness turn into those of an adult, year by year until 18: `profile` is then a number between 0 for a child and 1 for an adult.
 
 ### Hand in hand
 

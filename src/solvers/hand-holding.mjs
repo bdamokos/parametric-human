@@ -10,7 +10,7 @@ import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
 import { evaluateLocomotionPose, measureLegLength, planFootsteps } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { naturalSpeed } from './walking-profile.mjs';
+import { naturalSpeed, teenGait } from './walker.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
@@ -208,7 +208,8 @@ function hold(A, B, cross, out, across) {
 
 // --- The walk ----------------------------------------------------------------
 
-const profileOf = figure => figure.meta?.kind === 'child' ? { profile: 'child' } : {};
+// The hold evens out the steps, so only the pace and their length go with the age.
+const profileOf = figure => figure.meta?.kind !== 'child' ? {} : { profile: figure.age > 13.5 ? teenGait(figure.age).profile : 'child' };
 const opposite = { left: 'right', right: 'left' };
 
 function person(figure, side) {

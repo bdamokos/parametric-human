@@ -175,8 +175,17 @@ class ChildSource(Source):
         slim = 1+down*(d['neckCircumference']*k/girth-1)
         # Below the seam of a collar it draws in, so that it stays under the cloth.
         seam = d['suprasternaleHeight']+.0153*d['stature']-(d['stature']-d['headHeight'])
-        slim *= 1-.30*smooth((seam+.002)*k, (seam-.018)*k, q[:, 2])
-        q[:, 0] *= slim
+        if self.sex:
+            # A teenager's collar lies close, so the neck keeps its width down past the rim and
+            # spreads there as a grown one does. Then it draws in, clear of a sinking shoulder.
+            wide = 1+.10*smooth(.45*base, (seam-.004)*k, q[:, 2])
+            ahead = (middle[1]-q[:, 1])/np.hypot(q[:, 0], q[:, 1]-middle[1]).clip(1e-9)
+            rim = (seam+.020-.020*(.5+.5*ahead)**1.4)*k          # the neckline is lower in front
+            slim *= 1-.42*smooth(0, .020*k, rim-q[:, 2])
+        else:
+            wide = 1
+            slim *= 1-.30*smooth((seam+.002)*k, (seam-.018)*k, q[:, 2])
+        q[:, 0] *= slim*wide
         q[:, 1] = middle[1]+(q[:, 1]-middle[1])*slim
         self.neck = np.array([0, middle[1], -.045])
         self.linear = np.where(near[:, None], factor*np.column_stack((slope**0, slope**0, slope)), 1.)

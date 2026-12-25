@@ -75,14 +75,27 @@ test('teenagers are drawn only when asked, dressed, and children stay who they w
 
 test('the walk of a teenager turns into that of an adult step by step', () => {
   assert.deepEqual(childGait(13), { profile: 'child', variability: 2.5 });
-  assert.equal(childGait(14).profile, 'child');
-  assert.equal(childGait(15).profile, 'adult');
+  assert.equal(childGait(13.5).profile, 'child');
   let last = childGait(13.5).variability;
   for (let age = 13.6; age < 18; age += .1) {
     const { variability } = childGait(age);
     assert.ok(variability <= last && last - variability < .1, 'variability at ' + age);
     last = variability;
   }
+  // Pace and steps of a girl and a boy, whose legs are the same share of their stature at every age.
+  for (const [sex, tall] of [['girls', 1.64], ['boys', 1.8]]) {
+    const walk = age => {
+      const leg = .485 * (age < 18 ? childStature(age, { sex }) : tall), { profile } = age < 18 ? childGait(age) : { profile: 'adult' };
+      const { speed, gait } = planFootsteps({ legLength: leg, targetPos: { x: 0, z: 12 }, profile, variability: 0 });
+      return { speed, step: gait.stepLength };
+    };
+    const ages = [13, 14, 15, 16, 17, 18], walks = ages.map(walk);
+    for (let i = 1; i < ages.length; i++) for (const part of ['speed', 'step']) {
+      const change = walks[i][part] / walks[i - 1][part] - 1;
+      assert.ok(change > -.03 && change < .05, `the ${part} of ${sex} changes by ${(100 * change).toFixed(1)}% from ${ages[i - 1]} to ${ages[i]}`);
+    }
+  }
+  assert.throws(() => planFootsteps({ legLength: .8, targetPos: { x: 0, z: 4 }, profile: 1.2 }), RangeError);
   assert.equal(typicalWalker({ age: 14 }).age, 14);
   assert.throws(() => typicalWalker({ age: 13 }), RangeError);
 });
@@ -171,6 +184,9 @@ test('teenagers walk, sit, hold hands, wait, ride and bake', { skip: without('15
   const pair = planHandInHand({ left: girl, right: boy, points: [{ x: 0, z: 0 }, { x: 0, z: 4 }] });
   const { error } = evaluateHandInHand(pair, pair.duration / 2);
   assert.ok(error.left.position < .01 && error.right.position < .01, 'hands apart');
+  // Their common pace lies between the ones they have alone.
+  const paces = [girl, boy].map(({ skeleton, age }) => planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, profile: childGait(age).profile }).speed).sort((a, b) => a - b);
+  close(pair.speed, paces[0] + .12 * (paces[1] - paces[0]), 1e-6, 'pace of the pair');
 
   for (const figure of [girl, boy]) figure.setPose({ surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } });
   const people = [girl, boy].map((figure, i) => describeWalker(figure, measureOutline(figure), { seed: 30 + i }));
