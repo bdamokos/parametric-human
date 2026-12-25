@@ -151,9 +151,10 @@ function patches(next) {
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
  * and `seed` places its patches. The red of `young` lips stays inside their
- * border. `uneven` is the share of older skin in the patches. Only `rich` meshes shade their hollows. `folds` is how far the folds of the
- * `neck`, of the `smile` and below the corners of the `mouth` stand open, and
- * `eyes` lists the middle of each eye where the mesh was modelled.
+ * border. `uneven` is the share of older skin in the patches. Only `rich`
+ * meshes shade their hollows. `folds` is how far the folds of the `neck`, of
+ * the `smile` and below the corners of the `mouth` stand open, and `eyes`
+ * lists the middle of each eye where the mesh was modelled.
  */
 export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, uneven = 0, folds = {}, eyes = [] }) {
   const { melanin, filter } = pigment;
