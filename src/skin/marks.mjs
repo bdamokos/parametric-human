@@ -427,20 +427,20 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
   stretch_marks(strength, next, skin) {
     const list = [], { melanin } = skin, dusk = melanin / (1 + melanin);
     let fresh = false;
-    const add = (on, turn, less) => {
+    const add = (on, turn) => {
       for (const side of ['l', 'r']) {
-        const seed = floor(1e6 * next()), bands = stretchBands(seed, strength, less);
+        const seed = floor(1e6 * next()), bands = stretchBands(seed, strength);
         list.push([{ on: typeof on === 'string' ? on + '_' + side : on(side), turn: side === 'l' ? turn : -turn }, bands.reach, (x, y, out, texel) => {
-          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.3, .7 * texel));
+          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.5, .7 * texel));
           if (!all) return;
           if (fresh) put(out, .66 * all * (.75 + .5 * noise(x / 5, y / 7, seed + 2)), { blood: .75 * (1 - .5 * dusk), vein: .6 + .2 * dusk, melanin: .34 * dusk, gloss: .2, plain: .5, height: .15 });
-          // Old ones wrinkle finely across.
-          else put(out, all, { melanin: -(.16 + .42 * melanin), blood: -.08, gloss: .45, plain: .8, height: -.13 + .05 * noise(u / 4, y / 1.3, seed + 2) });
+          // Old ones wrinkle finely across. On dark skin the same loss of pigment stands out more.
+          else put(out, all * (.72 - .3 * dusk), { melanin: -(.16 + .42 * melanin), blood: -.08, gloss: .35, plain: .8, height: -.2 + .14 * noise(u / 4, y / 1.3, seed + 2) });
         }]);
       }
     };
     const some = chance => next() <= chance * (.35 + strength);
-    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) if (some(chance)) add(name, turn, name === 'calf');
+    for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35]]) if (some(chance)) add(name, turn);
     const common = list.length;
     // On the belly they fan out upwards, on the buttocks they slant outwards.
     if (skin.adult) for (const [on, turn, chance] of [[side => limbPlace('trunk', '', [.55, side === 'l' ? 38 : -38]), -16, .5], ['buttock', 55, .55], [side => limbPlace('leg', side, [.42, 80]), 35, .45], [side => limbPlace('leg', side, [.42, -95]), 60, .4]]) if (some(chance)) add(on, turn);
@@ -452,11 +452,11 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
   },
   cellulite,
 };
-/** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. `less` is for a small site. */
-function stretchBands(seed, strength, less) {
-  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = (less ? .5 : 1) * (13 + 13 * next()), bell2 = () => next() + next() + next() - 1.5;
+/** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. */
+function stretchBands(seed, strength) {
+  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = 13 + 13 * next(), bell2 = () => next() + next() + next() - 1.5;
   for (let tries = 0; tries < 400 && bands.length < wanted; tries++) {
-    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = (less ? .7 : 1) * (8 + 27 * next() ** 1.15);
+    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = 8 + 27 * next() ** 1.15;
     // They keep apart, but now and then one joins another.
     if (hypot(x, y) > size || bands.some(b => abs(x - b.x) < (next() < .06 ? 1.5 : 6.5) && abs(y - b.y) < .85 * (half + b.half))) continue;
     bands.push({ x, y, half, wide: .95 + 1.05 * next() ** 1.6, lean: .065 * bell2(), clear: .45 + .55 * next() ** 2.2 });
@@ -469,9 +469,9 @@ function stretchBands(seed, strength, less) {
     if (all) bands.forEach((b, i) => {
       const v = y - b.y, t = abs(v) / b.half;
       if (t >= 1.05 || abs(x - b.x) > 12) return;
-      const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = smooth(1.04, .5, t), half = wide * b.wide * (.25 + .75 * end) * (.7 + .6 * noise(y / 10, i, seed + 4));
+      const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = smooth(1.04, .66, t), half = wide * b.wide * (.25 + .75 * end) * (.9 + .2 * noise(y / 10, i, seed + 4));
       // On a coarse picture a thin band gets wider and fainter instead of breaking into dots.
-      const drawn = max(half, 1.2 * soft), share = b.clear * half / drawn * smooth(1.04, .72, t) * smooth(drawn + soft, drawn - soft, abs(u)) * (.75 + .5 * noise(y / 13, i, seed + 5));
+      const drawn = max(half, 1.2 * soft), share = b.clear * half / drawn * smooth(1.04, .72, t) * smooth(drawn + soft, drawn - soft, abs(u)) * (.8 + .4 * noise(y / 13, i, seed + 5));
       if (share > most) [most, off] = [share, u];
     });
     return [all * most, off];

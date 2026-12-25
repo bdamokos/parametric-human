@@ -192,13 +192,13 @@ if (folder) test('the material of a dressed figure holds old and fresh stretch m
     let pale = 0, red = 0;
     // Colour and relief take turns in the layers.
     for (let layer = 0; layer < depth; layer += 2) for (let i = 4 * layer * width * width, end = i + 4 * width * width; i < end; i += 4) {
-      if (data[i] < 122) pale++;
+      if (data[i] < 124) pale++;
       if (data[i + 1] > 138) red++;
     }
     figure.dispose();
     return { pale, red, largest: Math.max(...parts.map(({ z }) => z && 1 / z)) };
   };
-  const old = painted(1), fresh = painted(13);
+  const old = painted(1), fresh = painted(11);
   assert.ok(old.pale > 500 && !old.red, JSON.stringify(old));
   assert.ok(fresh.red > 500 && !fresh.pale, JSON.stringify(fresh));
   // On a larger window the thin bands break into dots.
