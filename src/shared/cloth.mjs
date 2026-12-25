@@ -148,7 +148,7 @@ export const wornLevels = new WeakMap();
 export const asCut = mesh => wornLevels.get(mesh.skeleton)?.cut.get(mesh);
 // A solver that moves the bones can lay the clothes over them as they stand, by
 // skeleton: sit() before it measures the seat, lay() before it places the arms
-// and sleeves() when they are in place.
+// and sleeves() when they are in place. level() is the level it is done on.
 export const drapes = new WeakMap();
 
 // The level of detail on display.
@@ -381,7 +381,7 @@ export function registerMotion(figure, clothes) {
     yield* layers.ahead(level);
   }
   const quiet = work => (...values) => quietly(() => work(...values));
-  drapes.set(skeleton, { lay: quiet(lay), sleeves: quiet(() => {
+  drapes.set(skeleton, { level: state.level, lay: quiet(lay), sleeves: quiet(() => {
     driveHelpers();
     sleeves(shownLevel(figure));
   }), sit: quiet(() => {

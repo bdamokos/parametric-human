@@ -107,11 +107,13 @@ const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018
 // `way` takes down how far the elbow turned and the hand rose, or says so if it
 // is known.
 export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, { most = Infinity, settled = 0, way = {} } = {}) {
-  if (!share) return place(0);
   if (way.known) {
     chain.swing = way.swing;
     return place(way.height);
   }
+  way.height = 0;
+  way.swing = chain.swing;
+  if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
   let posed = { swing: start, height: 0, position: place(0) }, seen = null;
