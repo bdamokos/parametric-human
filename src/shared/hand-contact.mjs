@@ -793,7 +793,7 @@ function cholesky(A, b, n) {
 const stiffness = 1 / .00008 ** 2;
 export function press(A, b, near, low, high, x) {
   const n = x.length, B = new Float64Array(n * n), slope = new Float64Array(n), step = new Float64Array(n), next = new Float64Array(n);
-  const held = new Uint8Array(n);
+  const held = new Uint8Array(n), pinned = new Uint8Array(n);
   const cost = x => {
     let sum = 0;
     for (let i = 0; i < n; i++) {
@@ -826,7 +826,7 @@ export function press(A, b, near, low, high, x) {
       }
     }
     for (let i = 0; i < n; i++) {
-      held[i] = x[i] <= low[i] && slope[i] > 0 || x[i] >= high[i] && slope[i] < 0 ? 1 : 0;
+      held[i] = pinned[i] || x[i] <= low[i] && slope[i] > 0 || x[i] >= high[i] && slope[i] < 0 ? 1 : 0;
       step[i] = held[i] ? 0 : -slope[i];
     }
     for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) if (held[i] || held[j]) B[i * n + j] = i === j ? 1 : 0;
@@ -843,7 +843,15 @@ export function press(A, b, near, low, high, x) {
         if (gain < 1e-7 * (1 + Math.abs(now))) return;
       }
     }
-    if (!better) return;
+    if (better) {
+      pinned.fill(0);
+      continue;
+    }
+    // A joint just short of its limit stops there, and that can turn the rest
+    // of the step uphill. Hold it and let the others go on.
+    let more = false;
+    for (let i = 0; i < n; i++) if (!held[i] && (x[i] + step[i] < low[i] || x[i] + step[i] > high[i])) more = pinned[i] = 1;
+    if (!more) return;
   }
 }
 

@@ -63,10 +63,10 @@ function cap({ skin, scale, size, spec }) {
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
     // The two fingers bend over the cap and bring the palm close to it. The
-    // others fold away under the palm.
+    // others curl loosely above it.
     const values = anglesOf(model, { thumb: { abduct: 42, flex: 20, roll: 52, mcp: 4, ip: 10 },
-      index: { mcp: 22, pip: 64, dip: 16, spread: 2 }, middle: { mcp: 26, pip: 66, dip: 16, spread: 0 },
-      ring: { mcp: 60, pip: 90, dip: 45, spread: -2, cup: 4 }, pinky: { mcp: 62, pip: 92, dip: 45, spread: -6, cup: 10 } });
+      index: { mcp: 22, pip: 60, dip: 30, spread: 2 }, middle: { mcp: 26, pip: 62, dip: 30, spread: 0 },
+      ring: { mcp: 50, pip: 74, dip: 36, spread: -2, cup: 4 }, pinky: { mcp: 52, pip: 76, dip: 36, spread: -6, cup: 10 } });
     const gap = 2 * part.radius / scale;
     relax(skin, values, values.slice(), ['index', 'middle'].map(d => ({ a: 'thumb.pulp.pad', b: d + '.pulp.pad', slide: .2, face: .5, gap })),
       { steps: 24, loose: 2, stride: .055 });
@@ -84,17 +84,18 @@ function cap({ skin, scale, size, spec }) {
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
   const turn = handFrame(model, along, normal);
-  // The palm arches close over a wide lid. The fingers reach across it and
-  // curve down on the rim.
+  // The lid lies deep in the hand, close under the palm. The fingers reach
+  // over its far edge and the bent thumb lies along the near side. A thumb
+  // straight opposite the fingers would hold the palm up.
   const values = anglesOf(model, {
-    thumb: { abduct: 42, flex: 20, roll: 52, mcp: 0, ip: 10 },
-    index: { mcp: 0, pip: 55, dip: 30, spread: 13 }, middle: { mcp: 0, pip: 55, dip: 30, spread: 3 },
-    ring: { mcp: 2, pip: 57, dip: 30, spread: -9, cup: 5 }, pinky: { mcp: 4, pip: 53, dip: 30, spread: -22, cup: 12 },
+    thumb: { abduct: 42, flex: 20, roll: 40, mcp: 10, ip: 25 },
+    index: { mcp: 0, pip: 65, dip: 30, spread: 13 }, middle: { mcp: 0, pip: 65, dip: 30, spread: 3 },
+    ring: { mcp: 2, pip: 67, dip: 30, spread: -9, cup: 5 }, pinky: { mcp: -6, pip: 70, dip: 30, spread: -30, cup: 12 },
   });
   poseSkin(skin, values);
-  const across = patchPoint(skin, patch(skin, 'middle.pad')).lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
+  const across = patchPoint(skin, patch(skin, 'middle.pad')).addScaledVector(model.palm.along, -part.radius / scale);
   const wrist = centre.clone().addScaledVector(across.applyQuaternion(turn), -scale);
-  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .24 * part.height, level: 15, retreat: new Vector3(0, .09, -.037) };
+  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .2 * part.height, level: 60, palm: .006, opposed: 130, retreat: new Vector3(0, .09, -.037) };
 }
 
 // A drawer pull may leave room for only the fingertips behind the rail.
@@ -131,17 +132,29 @@ function wrap({ skin, scale, size, side, spec }) {
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
   if (spec.shallow) return pull(skin, scale, centre, radius);
-  // A wide vessel sits further out in a small hand, so that the thumb clears
-  // it and the end of its pad comes down flat.
-  const wrist = centre.clone().addScaledVector(along, -(spec.opposed ? .83 * size + .6 * radius : .9 * size)).addScaledVector(normal, -radius - .23 * size);
+  // A slim vessel lies close under the knuckles, where every link of the
+  // fingers can reach the wall. A wide one sits further out in a small hand,
+  // or the thumb wedges against it and slides up. So does a hand that slopes
+  // down to it. A tall lid is held nearer the fingertips, which spares the
+  // wrist above it.
+  const vessel = spec.opposed && part.fixed, tilt = spec.pitch ?? 0;
+  const reach = vessel ? Math.max((.87 + .62 * tilt) * size, .46 * size + (1.25 + 1.3 * tilt) * radius) : spec.opposed ? .83 * size + .6 * radius : .9 * size;
+  const wrist = centre.clone().addScaledVector(along, -reach).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
   // The vessel lies at the roots of the fingers, so that the thumb has room
   // to come round the near side. Start it nearly straight and turned to face
   // the wall. A thumb that starts bent wedges its base against the vessel
-  // and slides up beside it.
-  const values = spec.opposed
-    ? anglesOf(model, { thumb: { abduct: 42, flex: 15, roll: 52, mcp: 0, ip: 10 } }, model.measure())
-    : model.measure();
+  // and slides up beside it. The fingers close evenly along the wall from an
+  // open hand. From a fist round a bar they would settle on their tips and
+  // arch over it, and from inside the wall they would slip off sideways.
+  const measured = model.measure();
+  const facing = spec.opposed ? anglesOf(model, { thumb: { abduct: 42, flex: 15, roll: 52, mcp: 0, ip: 10 } }, measured) : measured;
+  const wish = vessel ? anglesOf(model, {
+    index: { mcp: 45, pip: 40, dip: 25, spread: -6 }, middle: { mcp: 47, pip: 42, dip: 25, spread: 0 },
+    ring: { mcp: 45, pip: 40, dip: 25, spread: -2 }, pinky: { mcp: 41, pip: 36, dip: 20, spread: -5 },
+  }, facing) : undefined;
+  const bent = { mcp: 20, pip: 20, dip: 15 };
+  const values = vessel ? anglesOf(model, { index: bent, middle: bent, ring: bent, pinky: bent }, wish) : facing;
   const held = [0, 1, 2, 3, 4];
   const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
   // Oppose the fingers across the wall. The thumb pad should come
@@ -164,7 +177,7 @@ function wrap({ skin, scale, size, side, spec }) {
   // Open just enough for the wall to pass the fingertips. Keep the
   // thumb on the same relaxed curve as the other fingers.
   const open = spec.steady || spec.liftToFace && !horizontal ? mix(values, restingHand(model), .74) : undefined;
-  return { wrist, turn, values, normal, held, retreat, open, spots };
+  return { wrist, turn, values, wish, normal, held, retreat, open, spots };
 }
 
 function press({ skin, scale, spec }) {
@@ -490,7 +503,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     near.gap -= clearance;
     return near;
   };
-  const path = [values], current = values.slice();
+  const path = [values], current = values.slice(), caught = [];
   const steps = narrow || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
@@ -510,8 +523,13 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
       }
     }
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
+    // The curled little finger of a large hand can catch on the vessel as the
+    // wrist draws back. It opens as far as it must to come clear, but earlier.
+    if (support) gaps(skin, outside, scale).forEach((gap, d) => { if (gap < -.0008 && DIGITS[d]) caught.push([i, DIGITS[d]]); });
     path.push(current.slice());
   }
+  for (const [i, digit] of caught.reverse()) if (i < steps)
+    for (const a of skin.model.angles) if (a.digit === digit) path[i][a.index] = path[i + 1][a.index];
   const clock = pace(path.map((digits, i) => ({ digits, quaternion: turn,
     position: wrist.clone().addScaledVector(retreat, withdrawal(i / steps, separate)) })),
     separate ? .65 : spec.steady ? .72 : .51, separate ? 5 : spec.steady ? 6 : 10);
