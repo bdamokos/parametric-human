@@ -20,7 +20,7 @@ const dome = .0018, dip = .0014;
 // Gives the back of the resting hand its row of knuckles. The base has a smooth
 // one, and a knuckle shows in every hand that is not full.
 export function* raiseKnuckles(mesh) {
-  const { geometry, skeleton, bindMatrix } = mesh, { index, userData, attributes: { position, normal } } = geometry, full = userData.fullPosition;
+  const { geometry, skeleton, bindMatrix } = mesh, { position } = geometry.attributes;
   const points = fittedPositions(mesh), ways = new Map(), at = i => new Vector3().fromArray(points, 3 * i), p = new Vector3();
   for (const side of ['l', 'r']) {
     const near = [], palm = skeleton.bones.findIndex(({ name }) => name === 'hand_' + side);
@@ -36,6 +36,13 @@ export function* raiseKnuckles(mesh) {
     }
     yield;
   }
+  yield* moveSkin(mesh, ways, points);
+}
+
+// Moves points of the skin by `ways`, from their number to a vector in metres,
+// and lets the light turn with them. `known` tells solvers to leave the change out.
+export function* moveSkin({ geometry }, ways, points, known = true) {
+  const { index, userData, attributes: { position, normal } } = geometry, full = userData.fullPosition;
   const faces = [], corners = plain(index), moved = new Uint8Array(position.count);
   for (const i of ways.keys()) moved[i] = 1;
   for (let k = 0; k < corners.length; k += 3) if (moved[corners[k]] || moved[corners[k + 1]] || moved[corners[k + 2]]) faces.push([corners[k], corners[k + 1], corners[k + 2]]);
@@ -53,9 +60,10 @@ export function* raiseKnuckles(mesh) {
   };
   const before = facing();
   yield;
-  const n = new Vector3(), reshaped = userData.reshaped ??= new Map();
+  const n = new Vector3(), reshaped = known && (userData.reshaped ??= new Map());
   for (const [i, way] of ways) {
     for (const attribute of full && full !== position ? [position, full] : [position]) attribute.setXYZ(i, attribute.getX(i) + way.x, attribute.getY(i) + way.y, attribute.getZ(i) + way.z);
+    if (!reshaped) continue;
     const [x = 0, y = 0, z = 0] = reshaped.get(i) ?? [];
     reshaped.set(i, [x + way.x, y + way.y, z + way.z]);
   }

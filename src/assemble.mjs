@@ -18,6 +18,7 @@ import { raiseKnuckles } from './hands/knuckles.mjs';
 import { installNails } from './hands/nail-art.mjs';
 import { nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
+import { soreNails } from './hands/nail-sore.mjs';
 import { knuckleEdges, roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
 import { lightInside } from './shared/inside.mjs';
@@ -191,7 +192,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, reshape: [], plugins: new Map(), state: null, get disposed() { return disposed; } };
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -296,7 +297,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   let done = false;
   try {
-    const surface = yield* installSkin(figure, { traits, identity, years });
+    const surface = yield* installSkin(figure, { traits, identity, years, sore: soreNails(r.nails, skinTraits({}, person).seed) });
     yield;
     if (surface) {
       figure.skin = surface;
@@ -320,6 +321,14 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     // Hair and accessories sit on the finished skin, clothes on the plain one.
     const skin = lod[0].find(object => object.material.name === asset.materials.skin);
     let refined = false;
+    // Plugins shape the skin of this one figure, at every level, before anything
+    // is laid on it: each function in `figure.reshape` takes one mesh.
+    const reshape = function* () {
+      if (Object.freeze(figure.reshape).length) for (const mesh of new Set(lod.flat())) if (mesh.material.name === asset.materials.skin) {
+        if (mesh !== skin || !reaches(detail, 'body', 'round') && !nails.seats) ownPoints(mesh, release => cleanup.push(release));
+        for (const change of figure.reshape) yield* change(mesh);
+      }
+    };
     const refine = function* () {
       if (refined) return;
       refined = true;
@@ -363,6 +372,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         }
         geometry.userData.reshaped = own;
       }
+      yield* reshape();
     };
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();

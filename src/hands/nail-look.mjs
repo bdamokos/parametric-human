@@ -34,6 +34,8 @@ const options = {
   chips: span(0, 1),
   grown: span(0, 6, ' mm'),
   worn: span(0, 1),
+  bitten: span(0, 1),
+  broken: span(0, 1),
 };
 
 const named = value => value !== null && typeof value === 'object' && !value.isTexture && !value.image;
@@ -58,7 +60,7 @@ export function readNails(given = {}, seed = 0) {
   for (const nail of Object.values(each)) {
     const { length = 0, shape = 'natural', color, tip, pictures } = nail, painted = Boolean(color || tip || pictures);
     Object.assign(nail, { length, shape, painted, built: nail.built ?? (length >= 6 && shape !== 'natural'), gloss: nail.gloss ?? (painted ? 1 : .4),
-      metal: nail.metal ?? 0, chips: nail.chips ?? 0, grown: nail.grown ?? 0, worn: nail.worn ?? 0 });
+      metal: nail.metal ?? 0, chips: nail.chips ?? 0, grown: nail.grown ?? 0, worn: nail.worn ?? 0, bitten: nail.bitten ?? 0, broken: nail.broken ?? 0 });
   }
   return { seed: own, each };
 }

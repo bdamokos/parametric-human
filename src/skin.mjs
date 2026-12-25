@@ -74,9 +74,10 @@ export function bloodFlow(given = {}) {
 
 /**
  * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
- * each region in their vertex colours.
+ * each region in their vertex colours. `sore` gives items of paint that go with
+ * another part of the body, such as the skin round bitten nails.
  */
-export function* installSkin(figure, { traits: given, identity, years }) {
+export function* installSkin(figure, { traits: given, identity, years, sore }) {
   // Severe patchy loss also takes a part of the beard and of one brow.
   const { hairLoss: loss } = figure, traits = { ...given, fuzz: given.fuzz * (1 - (loss?.lost.down ?? 0)) };
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
@@ -195,7 +196,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: table.width }, skinWork: { get value() { return atWork(table, mesh.morphTargetInfluences, work); } },
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marks },
       skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
-    const { material } = mesh, body = marked || spots.length || drawn > .02 ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots)] : [];
+    const { material } = mesh, body = marked || spots.length || sore || drawn > .02 ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots), ...sore?.(mesh, tone) ?? []] : [];
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
