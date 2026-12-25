@@ -45,7 +45,7 @@ function draw(seconds) {
 | `film` | Record one-handed in landscape by default. The index rests on the top edge and the little finger supports the lower edge. Use `orientation: 'portrait'` for an upright recording. |
 | `open` | Open the clamshell from 0 to 180 degrees between 0.12 and 0.72 seconds. Other modes use the flat display. |
 
-One hand holds the phone the way its width asks for. Round a phone that fits the hand, the index finger lies along the back, the middle and ring fingertips fold round the far edge and the little finger carries the lower one. On a phone wider than 95% of the palm's length the fingertips stay on the back. For two-thumb typing each hand holds its own half, and the fingers of the two hands stop at the middle. The skin rests on the case, and on the camera plate where a finger lands there. A hold is solved once for each hand and phone.
+One hand holds the phone the way its width asks for. Round a phone that fits the hand, the index finger lies along the back, the middle and ring fingertips fold round the far edge and the little finger carries the lower one. On a phone wider than 95% of the palm's length the fingertips stay on the back, and so do those with [long nails](hands.md#nails), whatever the phone. For two-thumb typing each hand holds its own half, and the fingers of the two hands stop at the middle. The skin rests on the case, and on the camera plate where a finger lands there. A hold is solved once for each hand and phone.
 
 `hand` is the active hand or the first typing thumb, either `right` or `left`. The physical camera control fixes the active hand to the right. Keep scrolling, typing and opening in portrait.
 
@@ -53,7 +53,7 @@ In a mode for one hand the other one relaxes. `freeHand: 'busy'` leaves it as th
 
 For a continuous take use `motion.sample(t, { mode: 'film', hand: 'left' })`. The timer reads elapsed scene seconds. The thumb rests beside the stop control, so there are no repeated shutter presses or tap contacts. Use `view.image` for the viewfinder content. Recording is a screen animation and does not access a camera or write a video file.
 
-Each frame includes `pose`, `hands`, `centre`, `contacts` and the optional `display`. For each active hand, `target` is the world-space contact point, `point` includes the planned lift, and `pad` is the measured distal skin position. `error` is the residual distance to `point` in metres. Check it when using unusual body proportions or a custom thumb sequence. Use `samplePhoneGesture(t, options)` for the device-independent gesture timing and normalized paths before keyboard layout and skin fitting.
+Each frame includes `pose`, `hands`, `centre`, `contacts` and the optional `display`. For each active hand, `target` is the world-space contact point, `point` includes the planned lift, and `pad` is the measured distal skin position. `tap` is `'pad'`, or `'nail'` where a [long nail](hands.md#nails) is in the way of the pad and touches the glass itself. `error` is the residual distance to `point` in metres. Check it when using unusual body proportions or a custom thumb sequence. Use `samplePhoneGesture(t, options)` for the device-independent gesture timing and normalized paths before keyboard layout and skin fitting.
 
 ## Script a conversation
 

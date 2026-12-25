@@ -95,6 +95,7 @@ def build(family_id, variant_id, out, extensions=(), *, assets=None, quality='lo
     joints = rig.joints(source, ctx.rest, ctx.eyes)
     eye_shift = {name: {s: delta[source.groups[f'helper-{s}-eye']].mean(axis=0) for s in 'lr'} for name, delta in ctx.identity.items()}
     anchors = hands.anchors(source, ctx.rest, joints)
+    anchors.update({name: (joint['skin'], np.full(len(joint['skin']), 1/len(joint['skin']))) for name, joint in joints.items() if 'skin' in joint})
     joint_shift = {name: rig.offsets(source, delta, eye_shift[name], anchors) for name, delta in ctx.identity.items()}
     chain, chain_shift = oral.joints(ctx)
     joints.update(chain)
