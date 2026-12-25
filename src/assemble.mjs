@@ -2,11 +2,13 @@ import { Color, Vector3 } from 'three';
 import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
+import { BODY_FAT, applyBodyFat, checkBodyFat, followHips } from './body-fat/index.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
+import { FEET, applyFeet, checkFeet, installToenails } from './feet/index.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
@@ -96,6 +98,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  const adult = native.stage === 'adult';
+  checkBodyFat(r, adult);
+  checkFeet(r, adult);
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
@@ -178,6 +183,12 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
+  const fatter = adult && (yield* applyBodyFat({ root, bones, meshes }, meta, identity, r, years, release => cleanup.push(release)));
+  yield;
+  if (fatter) [meta, identity[BODY_FAT]] = [fatter, 1];
+  const footed = adult && (yield* applyFeet({ root, bones, meshes }, meta, identity, r.feet, release => cleanup.push(release)));
+  yield;
+  if (footed) [meta, identity[FEET]] = [footed, 1];
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
@@ -304,6 +315,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     yield;
     const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
+    if (r.toenails) installed.push(yield* installToenails(figure, r));
+    const hips = fatter && followHips(figure);
+    if (hips) installed.push(hips);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
