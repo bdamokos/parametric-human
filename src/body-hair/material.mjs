@@ -6,7 +6,7 @@ import { WHITE } from '../optics/fibres.mjs';
 
 const { max, min, round, sqrt } = Math;
 // The longest and the widest hair that the packed numbers hold, in metres.
-const LONGEST = .08, WIDEST = .00016, SIGHT = .00035;
+const LONGEST = .08, WIDEST = .00016;
 
 /** A flat strip of `steps` pieces that the instances share. */
 function strip(steps) {
@@ -127,6 +127,12 @@ export function hairMaterial(color) {
   return material;
 }
 
+/**
+ * How much of the list to draw where a pixel spans so many metres: up to 4, all of
+ * it, near by, 1 for the coarse hair alone, and less from further off.
+ */
+export const keptAt = pixel => pixel < .0011 ? max(1, min(4, 4.2 - 3.2 * (pixel - .00035) / .00075)) : max(.2, (.0011 / pixel) ** .8);
+
 const drawing = new Vector2(), eye = new Vector3(), place = new Vector3();
 /**
  * The hairs as a layer on the skin they stand on. It shares the joints of that mesh
@@ -154,7 +160,7 @@ export function hairLayer(skin, geometry, material, name) {
       for (const bone of near) far = min(far, place.setFromMatrixPosition(bone.matrixWorld).distanceTo(eye));
       far = max(.05, far - .12);
     }
-    const pixel = 2 * far / (elements[5] * hairView.value), kept = pixel <= SIGHT ? 4 : max(.12, 4 * (SIGHT / pixel) ** 1.6);
+    const pixel = 2 * far / (elements[5] * hairView.value), kept = keptAt(pixel);
     hairKept.value = kept;
     // The list is in the order of the keys, evenly from 0 to 1 for coarse hair and from 1 to 4 for fine hair.
     const { coarse } = geometry.userData;

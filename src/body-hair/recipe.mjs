@@ -46,15 +46,16 @@ const MARKS = { missed: 1, burn: 1, bumps: 1, nicks: 12 };
 /**
  * Every shaved area as `{ days, missed, burn, bumps, nicks }`: days since the
  * razor, the share of hairs it left standing in hollows and over bones, sore
- * skin, ingrown hairs, and the number of small cuts.
+ * skin, ingrown hairs, and the number of small cuts. A face also has the
+ * `density` and `patchy` of the beard that would grow, as in facial-hair.mjs.
  */
 export function readShaving(given) {
   if (given === undefined || given === null) return null;
   known(table(given, 'shaving'), shavingAreas, 'area of shaving');
   return Object.fromEntries(Object.entries(given).map(([area, value]) => {
     const name = 'shaving.' + area, entry = typeof value === 'number' ? { days: value } : table(value, name);
-    known(entry, ['days', ...Object.keys(MARKS)], 'field of ' + name);
-    return [area, { days: share(entry.days ?? 0, name + '.days', 60), ...Object.fromEntries(Object.entries(MARKS).map(([key, top]) => [key, share(entry[key] ?? 0, name + '.' + key, top)])) }];
+    known(entry, ['days', ...Object.keys(MARKS), ...area === 'face' ? ['density', 'patchy'] : []], 'field of ' + name);
+    return [area, { days: share(entry.days ?? 0, name + '.days', 60), ...area === 'face' && { density: share(entry.density ?? 1, name + '.density'), patchy: share(entry.patchy ?? 0, name + '.patchy') }, ...Object.fromEntries(Object.entries(MARKS).map(([key, top]) => [key, share(entry[key] ?? 0, name + '.' + key, top)])) }];
   }));
 }
 

@@ -1,5 +1,6 @@
 // The hair that a recipe asks for, as functions of a spot on the skin.
 import { Vector3 } from 'three';
+import { beardGrowth } from '../facial-hair.mjs';
 import { awkward, coverAt, flowOf, habit, readiness } from './areas.mjs';
 import { smooth } from './chart.mjs';
 import { fullLength, growingShare, growthRate, terminalDensity, terminalWidth, vellusDensity, vellusGrowth, vellusLength, vellusWidth } from './growth.mjs';
@@ -14,8 +15,8 @@ export const razorFor = (shaving, area) => shaving?.[area === 'shoulders' ? 'bac
 
 /** The length in millimetres of a hair after a razor, or as it was where the razor missed it. */
 export function afterRazor({ days, missed }, area, full, hard, next, patch, rate = growthRate[area], share = growingShare[area]) {
-  // Razors skip whole patches rather than single hairs.
-  if (missed && patch < missed * (.1 + .9 * hard) - .02) return { length: min(full, 3.2 + rate * (days + 6) * (.7 + .6 * next())), cut: 0 };
+  // A razor skips small patches rather than single hairs, and those are there since the last time or the one before.
+  if (missed && next() < .75 * smooth(.02, -.16, patch - missed * (.08 + .92 * hard))) return { length: min(full, 1 + rate * (days + 4) * (.6 + .8 * next())), cut: 0 };
   const grown = next() < share ? days * rate * (.75 + .5 * next()) : .25 * days * rate * next();
   return { length: min(full, LEFT + grown), cut: 1 };
 }
@@ -25,13 +26,13 @@ export function afterRazor({ days, missed }, area, full, hard, next, patch, rate
  * them. `grey` is the share of white hair of an area.
  */
 export function bodyGrowth({ hair, shaving, family, grey = () => 0 }) {
-  const next = random((hair.seed ^ 0x7a11) >>> 0), flow = new Vector3(), thick = noise(next, .045), spots = noise(next, .02), outline = noise(next, .06), out = {};
-  const areas = hairAreas.filter(area => hair[area] > .005), patchOf = point => .5 + .5 * spots(point);
+  const next = random((hair.seed ^ 0x7a11) >>> 0), flow = new Vector3(), thick = noise(next, .045), spots = noise(next, .02), skips = noise(next, .012), outline = noise(next, .09), out = {};
+  const areas = hairAreas.filter(area => hair[area] > .005), patchOf = point => .5 + .5 * skips(point);
   const curlOf = area => min(1, hair.curl === null ? habit[area][1] : .45 * habit[area][1] + .8 * hair.curl);
   function coarse(spot) {
     if (spot.share.head > .35) return null;
     let area, cover = 0, dense = 0;
-    const own = max(-1, min(1, outline(spot.point) + .5 * spots(spot.point)));
+    const own = max(-1, min(1, outline(spot.point) + .3 * spots(spot.point)));
     for (const name of areas) {
       const here = coverAt(readiness(name, spot), hair[name], own);
       dense = max(dense, here * terminalDensity[name]);
@@ -93,4 +94,34 @@ export function bodyGrowth({ hair, shaving, family, grey = () => 0 }) {
     return out;
   }
   return [...areas.length ? [{ grow: coarse, coarse: true }] : [], ...hair.down > .02 ? [{ grow: down, coarse: false }] : []];
+}
+
+/**
+ * The hair that a razor left on a face. `eyes` is the middle of the eyes on the base, and
+ * `density` and `patchy` say how full the beard would be.
+ */
+export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 }) {
+  const next = random((seed ^ 0x3be4) >>> 0), spots = noise(next, .007), point = new Vector3(), out = {}, { density = 1, patchy = 0 } = razor;
+  return spot => {
+    if (spot.share.head < .05 && spot.share.trunk > .6 && spot.trunk.h > 1.4) return null;
+    if (spot.trunk.h < .95) return null;
+    const hair = beardGrowth(point.subVectors(spot.base, eyes).multiplyScalar(1000), spot.normal, female, { density, patchy });
+    if (!hair) return null;
+    const { x, y } = point, full = 300, lip = y > -72 && Math.abs(x) < 30;
+    // Under the jaw, along its edge, round the chin and beside the nose a blade does not lie flat.
+    const hard = max(smooth(-92, -108, y), .8 * smooth(38, 52, Math.abs(x)) * smooth(-60, -80, y), lip ? .5 : .1);
+    const { length, cut } = afterRazor(razor, 'face', full, hard, next, .5 + .5 * spots(spot.point), growthRate.face, .85);
+    out.density = terminalDensity.face * hair.growth * hair.cover * (lip || y < -80 && Math.abs(x) < 28 ? 1.35 : 1);
+    out.length = length;
+    out.width = terminalWidth.face * (.72 + .5 * next()) * (.6 + .4 * hair.growth);
+    // Beard hair leaves the skin steeply.
+    out.lift = .62 - .3 * smooth(1, 7, length);
+    out.curl = curl * smooth(1.5, 9, length);
+    out.tone = 1;
+    out.taper = cut ? .05 : .5;
+    out.stray = .8;
+    out.white = next() < grey ? 1 : 0;
+    out.flow = hair.flow;
+    return out;
+  };
 }

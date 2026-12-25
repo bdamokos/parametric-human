@@ -3,14 +3,17 @@
 //
 // The areas of a recipe end at the waist and on the thigh. `growHair` puts
 // hair anywhere on the skin of an adult for a plugin that brings its own.
-import { Color, Float32BufferAttribute } from 'three';
+import { Color, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { reaches } from '../ladder.mjs';
-import { bodyGrowth } from './grow.mjs';
+import { beardAfter, bodyGrowth } from './grow.mjs';
 import { hairLayer, hairMaterial, pack } from './material.mjs';
-import { beforeShaving, hairAreas, readBodyHair, readShaving } from './recipe.mjs';
+import { greyOf } from './people.mjs';
+import { razorPatches } from './razor.mjs';
+import { beforeShaving, readBodyHair, readShaving } from './recipe.mjs';
 import { curves, scatter } from './scatter.mjs';
+import { beneath, shade } from './shade.mjs';
 
 export { hairAreas, shavingAreas } from './recipe.mjs';
 
@@ -125,17 +128,54 @@ function offline(skin, hairs, tint) {
   };
 }
 
+// How much of the skin hair hides from further off, and how dark cut hairs make it from below.
+const hidden = ({ density, length, width }) => .013 * density * width * length, below = ({ density, width }) => .0042 * density * width;
+
 /** The plugin for the `bodyHair` and `shaving` of a recipe, or null without either. */
 export function bodyHair(recipe) {
   if (recipe.bodyHair == null && recipe.shaving == null) return null;
+  const shaving = readShaving(recipe.shaving);
   return definePlugin({
     id: 'body-hair', families: ['female', 'male'],
+    ...shaving && { skin({ figure }) {
+      return razorPatches({ shaving, figure, seed: recipe.bodyHair?.seed ?? 0, coiled: (recipe.bodyHair?.curl ?? 0) > .6 });
+    } },
     install(context) {
       expectAdult(context);
-      const { figure, meta: { family } } = context, shaving = readShaving(recipe.shaving), hair = beforeShaving(readBodyHair(recipe.bodyHair, family), shaving, recipe.bodyHair, family);
-      const grey = figure.years?.grey ?? 0, own = typeof recipe.hair === 'object' && recipe.hair?.color;
-      const kinds = bodyGrowth({ hair, shaving, family, grey: area => (area === 'underarms' ? .25 : .55) * grey ** 1.5 });
-      return growHair(context, { kinds, color: hair.color ?? (own || '#33241c'), seed: hair.seed });
+      const { figure, meta } = context, { family } = meta, hair = beforeShaving(readBodyHair(recipe.bodyHair, family), shaving, recipe.bodyHair, family);
+      const white = figure.years?.grey ?? 0, grey = area => white ? greyOf({ area, age: recipe.age, grey: white }) : 0;
+      const head = typeof recipe.facialHair === 'object' && recipe.facialHair?.color || typeof recipe.hair === 'object' && recipe.hair?.color, color = hair.color ?? (head || '#33241c'), { seed } = hair;
+      const layers = [growHair(context, { kinds: bodyGrowth({ hair, shaving, family, grey }), color, seed })];
+      const eyes = new Vector3().fromArray(meta.eyes.l).lerp(new Vector3().fromArray(meta.eyes.r), .5), face = shaving?.face;
+      const beard = () => beardAfter({ razor: face, eyes, female: family === 'female', seed, curl: hair.curl ?? .2, grey: grey('face') });
+      if (face) layers.push(growHair(context, { grow: beard(), color, seed, name: 'stubble', most: 24000 }));
+      const undo = [], tint = new Color(color);
+      return {
+        get hairs() { return layers[0].hairs; },
+        get stubble() { return layers[1]?.hairs; },
+        raise(share) { layers[0].raise?.(share); },
+        * ready() {
+          for (const layer of layers) yield* layer.ready?.() ?? [];
+          yield;
+          const skins = [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === skinName);
+          for (const mesh of skins) {
+            // The detailed body draws its hairs, and only what lies in the skin is missing.
+            const drawn = figure.lod[0].includes(mesh) && layers[0].ready, kinds = drawn ? [] : bodyGrowth({ hair: { ...hair, down: 0 }, shaving, family, grey }), shaved = face && beard();
+            if (kinds.length) undo.push(shade(mesh, figure.skeleton, tint, spot => kinds.reduce((sum, { grow }) => sum + hidden(grow(spot) ?? none), 0)));
+            if (shaved) undo.push(shade(mesh, figure.skeleton, beneath(tint), spot => {
+              const at = shaved(spot);
+              return at ? below(at) + (drawn ? 0 : hidden(at)) : 0;
+            }));
+            yield;
+          }
+        },
+        afterPose() { for (const layer of layers) layer.afterPose?.(); },
+        dispose() {
+          for (const layer of layers) layer.dispose?.();
+          for (const back of undo.reverse()) back();
+        },
+      };
     },
   });
 }
+const none = { density: 0, length: 0, width: 0 };

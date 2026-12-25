@@ -20,7 +20,7 @@ const FIELDS = {
   },
   belly({ trunk: { h, x }, normal, share }) {
     const front = smooth(.05, .4, normal.z) * smooth(.25, .75, share.trunk), up = smooth(.25, .36, h);
-    return front * up * max(1.08 * bell(x, .12) * smooth(.8, .6, h), .62 * bell(x, .5) * smooth(.72, .5, h));
+    return front * up * max(1.2 * bell(x, .14) * smooth(.8, .6, h), .62 * bell(x, .5) * smooth(.72, .5, h));
   },
   back({ trunk: { h, x }, normal, share }) {
     const behind = smooth(.05, .4, -normal.z) * smooth(.25, .75, share.trunk) * smooth(.27, .36, h) * smooth(1.16, 1, h);
@@ -82,7 +82,7 @@ export const flowOf = (area, spot, out) => FLOWS[area](spot, out);
  * The share of an area that hair covers at a spot, for an `amount` from 0 to 1.
  * `own` about 0 is how the outline of one person wanders there.
  */
-export const coverAt = (ready, amount, own = 0) => amount > .005 && ready > .02 ? smooth(0, .5, ready * (1 + .3 * own) - .86 * (1 - amount)) * (.3 + .7 * amount) : 0;
+export const coverAt = (ready, amount, own = 0) => amount > .005 && ready > .02 ? smooth(0, .5, ready * (1 + .17 * own) - .86 * (1 - amount)) * (.3 + .7 * amount) : 0;
 
 // How far each area rises from the skin, from lying flat to upright, and how it curls by itself.
 export const habit = Object.freeze({

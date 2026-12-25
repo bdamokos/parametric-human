@@ -24,6 +24,8 @@ export const regions = Object.freeze([...REGIONS.map(([name]) => name), 'trunk']
  *   `along` down the limb and `around` towards a greater angle
  * - `trunk`: `h` from 0 at the hips to 1 at the shoulder joints, `x` from 0 in the middle to 1 there
  * - `pit`: metres from the top of the armpit as `[along, across]`
+ * - `finger`: `t` from 0 at the knuckle to 2, or -1 off the fingers, and `dorsal` towards 1 on the back of a hand
+ * - `base`: the same point on the base before any morph, set by the caller
  */
 export function bodyChart(skeleton, points, normals, { skinIndex, skinWeight }) {
   const at = new Map(), region = [];
@@ -82,7 +84,7 @@ export function bodyChart(skeleton, points, normals, { skinIndex, skinWeight }) 
   }
   const spot = {
     point: new Vector3(), normal: new Vector3(), side: 1, share: {}, limb: { kind: '', t: 0, angle: 0, along: new Vector3(), around: new Vector3() },
-    trunk: { h: 0, x: 0 }, pit: [1, 1], finger: { t: -1, along: new Vector3(), dorsal: 0 }, toe: 0,
+    trunk: { h: 0, x: 0 }, base: new Vector3(), pit: [1, 1], finger: { t: -1, along: new Vector3(), dorsal: 0 }, toe: 0,
   }, d = new Vector3();
   /** Fills and returns one and the same object. */
   return (point, normal, bones, amounts) => {

@@ -74,7 +74,7 @@ const COLUMNS = { root: 3, normal: 3, flow: 3, lift: 1, bend: 1, length: 1, widt
  * number of hairs: beyond that they get fewer and wider.
  */
 export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garments = [] } = {}) {
-  const { points, normals } = restingSkin(mesh), { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes, index = geometry.index.array, count = points.length / 3;
+  const { points, normals } = restingSkin(mesh), { geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes, index = geometry.index.array, count = points.length / 3;
   const chart = bodyChart(skeleton, points, normals, geometry.attributes), next = random(seed ^ 0x2b0d7), size = skinIndex.itemSize;
   const p = new Vector3(), n = new Vector3(), flow = new Vector3(), side = new Vector3(), bones = [], amounts = [];
   const at = i => {
@@ -83,7 +83,9 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
       bones.push(skinIndex.getComponent(i, j));
       amounts.push(skinWeight.getComponent(i, j));
     }
-    return chart(p.fromArray(points, 3 * i), n.fromArray(normals, 3 * i), bones, amounts);
+    const spot = chart(p.fromArray(points, 3 * i), n.fromArray(normals, 3 * i), bones, amounts);
+    spot.base.fromBufferAttribute(position, i);
+    return spot;
   };
   yield;
   const shown = new Uint8Array(count), swirl = noise(next, .05), eddy = noise(next, .014);
@@ -136,7 +138,10 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
           }
         }
         n.normalize();
-        const hair = grow(chart(p, n, [...mix.keys()], [...mix.values()]));
+        const spot = chart(p, n, [...mix.keys()], [...mix.values()]);
+        spot.base.set(0, 0, 0);
+        for (let c = 0; c < 3; c++) spot.base.addScaledVector(side.fromBufferAttribute(position, t[c]), share[c]);
+        const hair = grow(spot);
         if (!hair || next() * high > hair.density) continue;
         // Hairs wander off the common way, neighbours together and each a little by itself.
         flow.copy(hair.flow).addScaledVector(n, -hair.flow.dot(n)).normalize();

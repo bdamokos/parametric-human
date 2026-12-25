@@ -1122,6 +1122,13 @@ export default {
       "unpackPeople",
       "walkClip"
     ],
+    "./body-hair": [
+      "growHair",
+      "bodyHair",
+      "hairAreas",
+      "shavingAreas",
+      "expectAdult"
+    ],
     "./examples/tattoo": [
       "tattoo"
     ],
