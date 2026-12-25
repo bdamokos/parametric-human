@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ShaderLib } from 'three';
 import { assembleHuman } from 'parametric-human';
@@ -32,6 +33,12 @@ test('a recipe says what is wrong with a tattoo', () => {
   for (const line of ['L 1 2', 'M 1 2 Q 3 4 5 6', 'M 1 2 C 3 4 5', '']) bad({ art: { size: [20, 20], shapes: [{ line }] } }, /path/);
   assert.throws(() => skinTraits({ tattoos: {} }), TypeError);
   assert.deepEqual(skinTraits().tattoos, []);
+});
+
+test('the rest of the skin knows tattoos by one name', () => {
+  const root = new URL('../src/', import.meta.url), found = readdirSync(root, { recursive: true }).filter(name => name.endsWith('.mjs')).flatMap(name =>
+    [...readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8').matchAll(/^import (.*) from '.*\/(ink|ink-draw|ink-map|tattoo-art)\.mjs'/gm)].map(([, what, from]) => [name.split(/[\\/]/).at(-1), what, from]));
+  for (const [name, what, from] of found) assert.ok(name === 'ink.mjs' || (what === '{ tattooing }' && from === 'ink'), name + ' imports ' + what);
 });
 
 test('every drawing stays inside its size and has solid and open parts', () => {
@@ -126,7 +133,8 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
   t.after(() => [plain, inked].forEach(human => human.dispose()));
   await t.test('skin without ink has no trace of it', () => {
     const none = compiled(skinOf(plain)), some = compiled(skinOf(inked));
-    assert.ok(!/skinInk|SKIN_INK/.test(none.fragmentShader) && !none.uniforms.skinInk);
+    assert.ok(!/skinInk|SKIN_INK/.test(none.fragmentShader) && !Object.keys(none.uniforms).some(name => /ink|skinOver/i.test(name)));
+    assert.ok(!/-ink/.test(skinOf(plain).material.customProgramCacheKey()));
     assert.match(some.fragmentShader, /SKIN_INK/);
     assert.notEqual(skinOf(plain).material.customProgramCacheKey(), skinOf(inked).material.customProgramCacheKey());
     const { image } = some.uniforms.skinInk.value;

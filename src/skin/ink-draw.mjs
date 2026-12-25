@@ -2,13 +2,14 @@
 //
 // A cell holds the light that comes back from the ink, already multiplied by
 // the cover, and the cover. Row 0 lies at the bottom.
-import { INKS, tattooArt } from './tattoo-art.mjs';
-
 const { abs, ceil, floor, hypot, max, min, PI, round, sqrt } = Math;
 const CELL = .1, MOST = 8e5; // millimetres to a cell, and the most cells of one drawing
 const clamp = x => max(0, min(1, x));
 const linear = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
 
+
+/** Light that comes back from a full cover of each ink, linear. */
+export const INKS = Object.freeze({ black: [.012, .013, .015], red: [.4, .022, .022], dark_red: [.16, .012, .016], green: [.035, .15, .05], dark_green: [.014, .05, .026], blue: [.025, .09, .33], yellow: [.72, .43, .035], brown: [.12, .05, .022], white: [.78, .76, .7] });
 /** Linear light from a full cover of an ink: a name or #rrggbb. */
 export function inkColour(ink = 'black') {
   if (Object.hasOwn(INKS, ink)) return INKS[ink];
@@ -137,8 +138,8 @@ const FULL = .55; // the most that round dots cover before they run into each ot
  * blue and cover for each cell. `wrap` art repeats to the sides, and has no
  * margin there.
  */
-export function* drawing(art, { size, wrap = false, ink = null } = {}) {
-  const given = typeof art === 'string' ? tattooArt[art] : art, { image } = given, [W, H] = image ? [image.width, image.height] : given.size;
+export function* drawing(given, { size, wrap = false, ink = null } = {}) {
+  const { image } = given, [W, H] = image ? [image.width, image.height] : given.size;
   // Room at the edge for ink that spreads.
   const scale = size / (wrap ? H : max(W, H)), wide = W * scale, high = H * scale, margin = 3, mx = wrap ? 0 : margin;
   const cell = max(CELL, sqrt((wide + 2 * mx) * (high + 2 * margin) / MOST)), w = 2 * round((wide + 2 * mx) / cell / 2), h = 2 * round((high + 2 * margin) / cell / 2), data = new Float32Array(4 * w * h), own = ink && inkColour(ink);

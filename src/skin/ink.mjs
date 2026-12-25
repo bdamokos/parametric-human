@@ -3,8 +3,9 @@
 // A drawing becomes a grid in millimetres that holds how much of each cell the
 // ink covers and the light that comes back from it, already multiplied by the
 // cover (ink-draw.mjs). Years and a laser change that grid here. Each vertex of
-// the skin knows its place in the drawing (ink-map.mjs).
-import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat } from 'three';
+// the skin knows its place in the drawing (ink-map.mjs). The rest of the skin
+// reaches all of it through `tattooing`, at the end.
+import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, Vector3, Vector4 } from 'three';
 import { expectOptions } from '../shared/options.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './chart.mjs';
@@ -20,7 +21,8 @@ const clamp = x => max(0, min(1, x));
 export { inkWindows, placeInk } from './ink-map.mjs';
 
 /** Draw art at a size in millimetres, at once. */
-export const drawArt = (art, options) => finish(drawing(art, options));
+export const drawArt = (art, options) => finish(drawing(drawingOf(art), options));
+const drawingOf = art => typeof art === 'string' ? tattooArt[art] : art;
 
 const RANGE = { size: [5, 400], turn: [-360, 360], years: [0, 80], removal: [0, 1] };
 /** Check one entry of `skin.tattoos` and complete it. */
@@ -30,7 +32,7 @@ export function skinTattoo(given, i) {
   expectOptions(given, ['art', 'at', 'side', 'size', 'shift', 'turn', 'years', 'removal', 'ink', 'wrap'], 'field of ' + name);
   const { art, at = 'forearm', side = null, shift = [0, 0], ink = null, wrap } = given;
   if (typeof art === 'string' ? !Object.hasOwn(tattooArt, art) : !art?.image && !Array.isArray(art?.shapes)) throw new RangeError(name + '.art is not a drawing or one of ' + Object.keys(tattooArt).join(', '));
-  const drawing = typeof art === 'string' ? tattooArt[art] : art;
+  const drawing = drawingOf(art);
   if (drawing.image) {
     const { data, width, height } = drawing.image;
     if (!(width > 0 && height > 0) || data?.length !== 4 * width * height) throw new RangeError('Expected ' + name + '.art.image as RGBA data with its width and height');
@@ -261,7 +263,7 @@ function* fresh({ art, size, wrap, ink }) {
   let had = known.get(key);
   known.delete(key);
   if (!had) {
-    const grid = yield* drawing(art, { size, wrap, ink });
+    const grid = yield* drawing(drawingOf(art), { size, wrap, ink });
     had = { ...grid, data: scaled(grid.data, FULL, Uint16Array) };
   }
   known.set(key, had);
@@ -430,3 +432,32 @@ export function stainInk(surface, drawn, tone, colour) {
     }
   }
 }
+
+/** All that the skin of a figure asks of its tattoos. Without a tattoo, none of it runs. */
+export const tattooing = Object.freeze({
+  check: skinTattoo,
+  adults: expectAdult,
+  far: tattoos => tattoos.some(farTattoo),
+  draw: drawingTattoos,
+  stain: stainInk,
+  /**
+   * The tattoos on one mesh: `marks` for the painted layers of its skin, and
+   * `ink` or null. `under(width)` gives the picture of those layers, or null.
+   */
+  *on(surface, drawn, tone, fine, under) {
+    const { ink, marks } = yield* paintingTattoos(surface, drawn, tone);
+    if (!ink) return { ink, marks };
+    const over = inkFilter(tone);
+    let picture = null;
+    const uniforms = { skinOver: { value: new Vector3(...over) }, skinInkParts: { value: ink.windows.map(({ u, v, size, high }) => new Vector4(u, v, 1 / size, 1 / high)) },
+      // Painted when the figure is first drawn.
+      skinInk: { get value() {
+        if (!picture) {
+          const width = inkWidth(ink, fine, under(0));
+          picture = inkTexture(ink, width, under(width));
+        }
+        return picture;
+      } } };
+    return { marks, ink: { over, scan: ink.scan, key: '-ink' + ink.windows.length, shade: shader => inkShader(shader, uniforms), dispose: () => picture?.dispose() } };
+  },
+});

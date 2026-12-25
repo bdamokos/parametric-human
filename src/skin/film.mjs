@@ -7,7 +7,6 @@ import { creaseHeights, FULL, METRES, NARROW, SOFT } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
-import { inkFilter } from './ink.mjs';
 import { readTexture } from '../shared/read.mjs';
 
 const { abs, exp, floor, max, min, round } = Math;
@@ -168,7 +167,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 10);
   }
   // Cover and light of the ink, as square roots because most of it is dark.
-  const inked = ink && new Uint8Array(4 * width * width), over = ink && inkFilter(tone);
+  const inked = ink && new Uint8Array(4 * width * width), over = ink?.over;
   ink?.scan({ u: 0, v: 0, size: 1 }, width, (at, out) => {
     for (let c = 0; c < 4; c++) inked[4 * at + c] = round(255 * Math.sqrt(max(0, min(1, out[c]))));
   });

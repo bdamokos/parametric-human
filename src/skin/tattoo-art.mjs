@@ -12,8 +12,6 @@
 // skin, in 'dots', one by one and a little larger, or 'smooth', a grey wash.
 
 const { cos, sin, PI, hypot, max, min } = Math;
-/** Light that comes back from a full cover of each ink, linear. */
-export const INKS = Object.freeze({ black: [.012, .013, .015], red: [.4, .022, .022], dark_red: [.16, .012, .016], green: [.035, .15, .05], dark_green: [.014, .05, .026], blue: [.025, .09, .33], yellow: [.72, .43, .035], brown: [.12, .05, .022], white: [.78, .76, .7] });
 
 const mix = (a, b, t) => a + (b - a) * t;
 const range = (n, make) => Array.from({ length: n }, (_, i) => make(i, n > 1 ? i / (n - 1) : 0));

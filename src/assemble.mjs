@@ -25,7 +25,7 @@ import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
-import { expectAdult } from './skin/ink.mjs';
+import { tattooing } from './skin/ink.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { registerMotion } from './shared/cloth.mjs';
@@ -113,7 +113,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
   const traits = skinTraits(r.skin, person), lost = loss?.lost ?? {};
-  expectAdult(traits.tattoos, meta.stage, r.age);
+  tattooing.adults(traits.tattoos, meta.stage, r.age);
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
   const brows = readBrows(r.brows);
