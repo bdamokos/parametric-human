@@ -116,7 +116,7 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
       // Millimetres from the cuticle straight across its curve, and from the sides.
       const slope = (root(u + .01) - root(u - .01)) / (.02 * half), cuticle = millimetre * grown / hypot(1, slope);
       const side = (X < 0 ? X - row.left : row.right - X) - millimetre * covered, room = side + 3 * beside;
-      let h = 0, plain = 1, coated = 0, rough = GLOSS[0] - GLOSS[1] * bare, metal = 0;
+      let h = 0, clear = 0, plain = 1, coated = 0, rough = GLOSS[0] - GLOSS[1] * bare, metal = 0;
       if (built) {
         const inside = min(cuticle - .25 - look.grown, room - .1), share = clamp(inside / .3);
         mix(c, tone.gel, .75 * share);
@@ -156,8 +156,12 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
         const reach = look.broken * 1.5 * smooth(.75, .1, abs(u - .45 * sin(p[2]))) * (1 + .12 * sin(3.1 * u + p[3])), peeled = plain * look.broken * smooth(.05, .5, reach) * (1 - smooth(reach - .7, reach + .1, short));
         mix(c, tone.free, .22 * bare);
         mix(c, tone.bed, .22 * peeled);
+        // Past the finger light goes through the torn plate, most where it is thinnest.
+        clear = bare * look.broken * smooth(line - .2, line + .5, y) * (.4 + .32 * smooth(2.2, .1, short));
         rough += .16 * bare - .2 * peeled;
         h -= .035 * peeled;
+        // A bitten edge is a thin, pale, dry line.
+        mix(c, tone.shred, .5 * look.bitten * plain * smooth(.32, .06, short + .06 * sin(17 * u + p[1])));
         for (const crack of form.cracks) {
           const down = form.rim(crack.u - .5 / half) - y, aside = millimetre * half * (u - crack.u) - .12 * crack.lean * down - .05 * sin(3 * y + p[0]), line = exp(-((aside / .075) ** 2)) * (1 - smooth(.7 * crack.long, crack.long, down));
           mix(c, tone.fold, .6 * line);
@@ -165,7 +169,7 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
         }
       }
       mix(c, tone.fold, (painted ? .35 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
-      write(i, j, c, h, plain, painted ? coated : 1, rough, metal);
+      write(i, j, c, h, plain, painted ? coated : 1, rough, metal, clear);
     }
   }
 }
@@ -193,12 +197,12 @@ function* drawNails(nails, texel, plain) {
   }
   const bottom = -1.4, high = Math.ceil((tall - bottom + PAD) / texel), band = Math.ceil(UNDER / texel), W = across, H = high + band, size = W * H;
   const colours = new Uint8Array(4 * size), finish = plain ? null : new Uint8Array(4 * size), relief = new Uint8Array(4 * size), heights = new Float32Array(size), ridged = new Float32Array(size);
-  const show = (at, c) => { for (let k = 0; k < 3; k++) colours[at + k] = shown[max(0, min(4095, round(4095 * c[k])))]; colours[at + 3] = 255; };
+  const show = (at, c, clear = 0) => { for (let k = 0; k < 3; k++) colours[at + k] = shown[max(0, min(4095, round(4095 * c[k])))]; colours[at + 3] = round(255 * (1 - clear)); };
   for (const nail of nails) {
     const { flat, x, wide, look, tone } = nail, left = flat.left - PAD;
-    yield* paintNail(nail, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
+    yield* paintNail(nail, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal, clear) => {
       const at = j * W + x + i;
-      show(4 * at, c);
+      show(4 * at, c, clear);
       heights[at] = h;
       ridged[at] = bare;
       if (finish) finish.set([255 * coated, 255 * rough, 255 * metal, 255], 4 * at);
@@ -300,6 +304,7 @@ export function* installNails(figure, options) {
     name: 'Human_nails', map, normalMap, ior: 1.5, clearcoat: smooth(.3, 1, glossy), clearcoatRoughness: .3 - .25 * glossy,
     ...(finish ? { roughnessMap: finish, metalnessMap: finish, clearcoatMap: finish, metalness: 1, roughness: 1, clearcoatNormalMap: normalMap, clearcoatNormalScale: new Vector2(1, 1) } : { roughness: GLOSS[0] - GLOSS[1] * gloss }),
   });
+  if (looks.some(look => look.broken)) material.transparent = true;
   material.userData.nails = describeNails(options, seed);
   const mesh = new SkinnedMesh(geometry, material);
   mesh.name = 'LOD0_nails';
