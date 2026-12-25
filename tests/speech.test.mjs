@@ -135,7 +135,7 @@ test('the tip of the tongue dips in a short vowel between t and n, and lies low 
 
 test('speech owns the mouth while it talks and leaves the rest to the mood', () => {
   const plan = planSpeech([...utter('mˈama', {}), ...utter('pˈapa.', { start: 3 })]), mixer = createChannelMixer({ layers: { speech: { undertone: .6 } } });
-  const { claims, frame, release } = claimSpeech(mixer, plan, { at: 2 }), mood = planFacialExpression('belly_laugh', 4);
+  const { claims, frame, release } = claimSpeech(mixer, plan, { at: 2, face: false }), mood = planFacialExpression('belly_laugh', 4);
   assert.equal(claims.length, 2);
   const at = t => ({ mood: sampleFacialExpression(mood, t).expressions, own: mixer.mix(t, { morphs: sampleFacialExpression(mood, t).expressions }, { speech: frame }).morphs });
   for (const { symbol, start, end } of plan.sounds.filter(({ symbol }) => symbol !== 'sil')) {

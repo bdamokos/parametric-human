@@ -58,24 +58,26 @@ function strides(distance, preferred, pace, longest = 1.18) {
 
 // What the hands push, pull or carry changes the walk along the route. `load`
 // takes the distance walked and returns any of: `pace` (share of the free
-// speed), `maxStep` (m), `both` (more double support, share of a step), `ahead`
+// speed), `stride` (share of the usual step), `maxStep` (m), `both` (more double support, share of a step), `ahead`
 // (hips over the feet, m), `turn` (share of the pelvis and thorax rotation),
 // `swing` (share of the arm swing) and `face` (how far the body turns away from
 // its line of travel, radians).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
+    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, maxStep, both, ahead, turn, swing, face };
+    return { pace, stride, maxStep, both, ahead, turn, swing, face };
   };
 }
+
+const longest = (preferred, { stride, maxStep }) => Math.min(preferred * stride, maxStep);
 
 // Even steps in a measure where the longest step allowed is always 1.
 function cappedStrides(distance, preferred, load, pace) {
   const n = Math.max(1, Math.ceil(distance / .05)), ds = distance / n, count = [0];
-  for (let i = 0; i < n; ++i) count.push(count[i] + ds / Math.min(preferred, load((i + .5) * ds).maxStep));
+  for (let i = 0; i < n; ++i) count.push(count[i] + ds / longest(preferred, load((i + .5) * ds)));
   let i = 0, at = 0, before = 0;
   return strides(count[n], 1, pace, 1).map((length, k, all) => {
     at += length;
@@ -198,10 +200,10 @@ function pace(walk, { transfer, distance, legLength, preferred, speed, slow, adv
     landed += step.even ?? step.advance;
     const next = (before + landed) / 2, span = [centre, i === last ? distance : next];
     centre = span[1];
-    const swing = step.from.position.distanceTo(step.to.position) / preferred;
+    const usual = preferred * (step.stride ?? 1), swing = step.from.position.distanceTo(step.to.position) / usual;
     const edge = Math.min(1 - .12 / Math.max(1, i) ** 2, 1 - .10 / Math.max(1, last - i) ** 2);
     return { step, length: Math.max(0, span[1] - span[0]), slow: slow(Math.max(0, i ? span[0] : 0), span[1]),
-      least: preferred / speed * ((i && i < last ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
+      least: usual / speed * ((i && i < last ? .62 : .74) + .16 * Math.min(2, swing)), ease: 1 + (edge - 1) * ramp };
   });
   const seconds = (item, v) => Math.max(item.least, item.length / (v * item.ease));
   const budget = walkDuration(distance, legLength, speed) - DEFAULT_APA.walk;
@@ -257,7 +259,9 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
   knots.forEach(k => { k.gait = gait; });
   steps.forEach((step, i) => {
     const next = steps[i + 1], care = Math.max(caution, step.slip ?? 0, .5 * (step.after ?? 0));
-    let own = care > caution + .01 ? walkingProfile(legLength, speed * (1 - .35 * (care - caution)), { caution: care, profile }) : gait;
+    // Whoever takes shorter steps because they walk slower also moves like it.
+    const slower = step.stride < 1 ? step.load.pace : 1;
+    let own = care > caution + .01 || slower < 1 ? walkingProfile(legLength, speed * slower * (1 - .35 * (care - caution)), { caution: care, profile }) : gait;
     if (step.load) {
       const { both, turn, swing, ahead } = step.load;
       own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing, elbow: swing };
@@ -505,7 +509,7 @@ export function buildPlan({
         // The feet keep taking turns. Land wider, beside the support.
         while (!clear(side, radius) && radius < .6 * legLength) radius += .01;
       }
-      const amplitude = micro ? 0 : clamp(lengths[i] / preferred)
+      const { stride = 1 } = load?.(s - lengths[i] / 2) ?? {}, amplitude = micro ? 0 : clamp(lengths[i] / (preferred * stride))
         * clamp(Math.cos(delta(angle - tangent)));
       // The foot that closes may stop a little behind the other one.
       const gap = last && short && Math.abs(delta(finish - angle)) < 1e-7 ? new Vector3(-Math.sin(angle), 0, Math.cos(angle)).multiplyScalar(short / 2) : null;
@@ -514,6 +518,7 @@ export function buildPlan({
         center.add(gap);
       }
       place(plant(center, angle, side, radius), micro ? 'adjust' : 'walk', lengths[i], amplitude, vary[i]);
+      if (stride !== 1) steps.at(-1).stride = stride;
       if (hold) steps.at(-1).foothold = true;
       // The rhythm comes from the even walk, so a longer step is a faster one
       // and the timing keeps its own measured variation.
