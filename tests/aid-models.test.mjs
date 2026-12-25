@@ -80,6 +80,19 @@ for (const [id, record] of Object.entries(aids)) if (record.wheels) test(`the li
   assert.ok(low < .6 * high);
 });
 
+// One that leans forward lets the shirt of whoever sits there show through from behind.
+test('a backrest leans back as much as its record says', () => {
+  for (const id of ['wheelchair', 'power_chair', 'scooter']) {
+    const model = createAid(id), { contacts: { back: [, y, z] }, seat: { width } } = aids[id];
+    model.updateMatrixWorld(true);
+    for (const up of [-.08, .12, .2]) {
+      const [hit] = new Raycaster(new Vector3(.2 * width, y + up, z + .3), new Vector3(0, 0, -1)).intersectObject(model, true);
+      assert.ok(Math.abs(hit.point.z - (z - .1 * up)) < .012, `${id}: ${up} m above the middle the backrest is ${(1000 * (hit.point.z - (z - .1 * up))).toFixed(0)} mm off`);
+    }
+    model.userData.dispose();
+  }
+});
+
 const still = { position: new Vector3(), quaternion: new Quaternion() }, wheelsOf = root => ['fixed_left', 'caster_right'].map(name => root.getObjectByName(name));
 // The points of a wheel near the floor: how far below it, and how long the flat patch is.
 function contact(wheel) {

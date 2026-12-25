@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
 import { finish, poseGrid } from '../shared/pose-grid.mjs';
+import { forearmShares } from './sleeve-pattern.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -14,8 +15,8 @@ function* unroll(mesh, cut, { side, elbow, frame }, least = .5) {
   const { position, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
   const { bones } = mesh.skeleton;
   // The helper that takes half the turn of the shoulder belongs half to the chest.
-  const limb = bones.map(b => !b.name.endsWith('_' + side) || !/^(clavicle|scapula|upperarm|lowerarm)_/.test(b.name) ? 0 : b.name.includes('_half_') ? .5 : 1);
-  const lower = bones.findIndex(b => b.name === 'lowerarm_' + side), arm = bones.map((b, j) => /^(upper|lower)arm_/.test(b.name) && limb[j] > 0);
+  const limb = bones.map(b => !b.name.endsWith('_' + side) || !/^(clavicle|scapula|upperarm|lowerarm)_/.test(b.name) ? 0 : b.name.startsWith('upperarm_half_') ? .5 : 1);
+  const lower = forearmShares(bones), arm = bones.map((b, j) => /^(upper|lower)arm_/.test(b.name) && limb[j] > 0);
   const p = new Vector3(), along = new Vector3(), across = new Vector3(), front = new Vector3();
   const out = [];
   for (let i = 0, k = 0; i < position.count; i++, k += 3) {
@@ -25,7 +26,7 @@ function* unroll(mesh, cut, { side, elbow, frame }, least = .5) {
     let turn = 0, influence = 0, chest = 1;
     for (let j = 4 * i; j < 4 * i + 4; j++) {
       const bone = joints[j], weight = weights[j];
-      if (bone === lower) turn += weight;
+      turn += lower[bone] * weight;
       influence += limb[bone] * weight;
       if (arm[bone]) chest -= weight;
     }

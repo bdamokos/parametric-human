@@ -30,8 +30,7 @@ test('clothes and their order leave the rounded head alone', () => {
   const [bare, ...dressed] = [[], wardrobe, wardrobe.toReversed()].map(worn => assembleHuman(base, { level: 'live', wardrobe: worn }));
   const whole = human => (skin(human).geometry.userData.fullPosition ?? skin(human).geometry.attributes.position).array;
   // Compared by hand: assert needs gigabytes to print how long arrays differ.
-  // The hands round their joints on a copy of their own, which can cost the last bit.
-  for (const human of dressed) assert.ok(whole(human).length === whole(bare).length && whole(human).every((v, i) => Math.abs(v - whole(bare)[i]) < 1e-6));
+  for (const human of dressed) assert.ok(whole(human).length === whole(bare).length && whole(human).every((v, i) => v === whole(bare)[i]));
   for (const human of [bare, ...dressed]) human.dispose();
 });
 
@@ -82,6 +81,11 @@ for (const file of folder ? await readdir(folder) : []) {
       }
     } else assert.ok(!detailed.material.map && !uv);
     const p = new Vector3(), q = new Vector3();
+    // The flesh of a hand gives by the points that are drawn, so its folds take
+    // their shape from the level. All other skin stays where it was.
+    const { skinIndex } = plain.geometry.attributes, onHand = Uint8Array.from({ length: skinIndex.count }, (_, i) =>
+      +[0, 1, 2, 3].some(k => plain.geometry.attributes.skinWeight.getComponent(i, k) && /^(hand|thumb|index|middle|ring|pinky)_/.test(plain.skeleton.bones[skinIndex.getComponent(i, k)].name)));
+    const same = (i, mesh) => assert.ok(mesh.getVertexPosition(i, p).distanceTo(plain.getVertexPosition(i, q)) < (onHand[i] ? .0025 : 1e-6));
     for (let i = 0; i < position.count; i++) {
       let sum = 0;
       for (let j = 0; j < 4; j++) sum += skinWeight.getComponent(i, j);
@@ -89,14 +93,14 @@ for (const file of folder ? await readdir(folder) : []) {
       detailed.getVertexPosition(i, p);
       assert.ok(Number.isFinite(p.lengthSq()));
       if (i < plain.geometry.attributes.position.count) {
-        assert.ok(p.distanceTo(plain.getVertexPosition(i, q)) < 1e-6);
+        same(i, detailed);
       }
     }
     // A rounded head changes no pose, not even where the free arm comes to rest.
     const round = assembleHuman(source, { level: 'live', pose }), rounded = skin(round);
     assert.ok(rounded.geometry.index.count > plain.geometry.index.count && rounded.geometry.index.count < detailed.geometry.index.count);
     for (let i = 0; i < plain.geometry.attributes.position.count; i++) {
-      assert.ok(rounded.getVertexPosition(i, p).distanceTo(plain.getVertexPosition(i, q)) < 1e-6);
+      same(i, rounded);
     }
     for (const human of [round, fine, light]) human.dispose();
     assert.ok(plain.visible && plain.geometry.index.count);

@@ -98,9 +98,11 @@ export function timing({ path, start = 0, reach = .8, hold, leave = .9, cycles =
       }
       const way = share < 1 && detour?.[back ? 1 : 0];
       if (way) spec.swing = detourAt(way, share);
-      // Skin and cloth spring back as the hand lifts off. Hair stands higher.
+      // Skin and cloth spring back as the hand lifts off. Hair stands higher, and
+      // glasses slip back slowly.
       const pressed = Math.max(0, 1 - height * lift / .004), combed = Math.max(0, 1 - height * lift / .03);
-      const dent = [[key.dent, 1 - u], [next.dent, u]].flatMap(([parts = [], share]) => [[parts.filter(part => !part.push), share * pressed], [parts.filter(part => part.push), share * combed]])
+      const kinds = [[part => part.push, combed], [part => part.front, 1 - jerk(back)], [part => !part.push && !part.front, pressed]];
+      const dent = [[key.dent, 1 - u], [next.dent, u]].flatMap(([parts = [], share]) => kinds.map(([kind, much]) => [parts.filter(kind), share * much]))
         .filter(([parts, share]) => parts.length && share).map(([parts, share]) => ({ parts, share }));
       if (dent.length) spec.dent = dent;
       else delete spec.dent;
