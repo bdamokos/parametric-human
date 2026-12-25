@@ -117,7 +117,7 @@ export function earField(v, { back, out, head }) {
     if (v.point) {
       // Darwin's tubercle, a knot on the rim behind the top, that also leans forwards.
       const knot = bell(hypot(y - 43.6, z + 21), 2.7), corner = bell(hypot(y - 45, z + 20), 6.5) * smoothstep(x - skull(y, z), 2, 6);
-      dy += v.point * (1.5 * knot + 2.4 * corner); dz -= v.point * (1.9 * knot + 1.7 * corner);
+      dy += v.point * (1.2 * knot + 1.6 * corner); dz -= v.point * (1.6 * knot + 1.1 * corner);
       dx += .8 * v.point * knot;
     }
     const lobe = own * (1 - smoothstep(y, 6, 15));

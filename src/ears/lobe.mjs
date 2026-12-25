@@ -15,8 +15,8 @@ const JOIN = 4;
 
 export const MATERIALS = Object.freeze({
   steel: { color: '#c9ccd0', look: { metalness: 1, roughness: .16 } },
-  wood: { color: '#6b4024', look: { metalness: 0, roughness: .55, clearcoat: .25, clearcoatRoughness: .4 } },
-  silicone: { color: '#1b1b1d', look: { metalness: 0, roughness: .48, sheen: .3, sheenRoughness: .6 } },
+  wood: { color: '#6b4024', look: { metalness: 0, roughness: .78, specularIntensity: .4 } },
+  silicone: { color: '#1b1b1d', look: { metalness: 0, roughness: .6, specularIntensity: .7 } },
 });
 
 // The new lobe: its middle, its axis, which is the way through the hole, and half
@@ -25,12 +25,12 @@ function lobeOf({ ear, measures }) {
   const hole = ear.hole / 2, far = smoothstep(ear.hole, 5, 25), slope = LEVEL.slope - lobeTurn(ear), axis = new Vector3(cos(slope), 0, sin(slope)), along = new Vector3(-sin(slope), 0, cos(slope));
   // The front of the ear above, before anything makes room for the new lobe.
   const front = [LEVEL.at[0] + measures.level * cos(LEVEL.slope), LEVEL.at[1], LEVEL.at[2] + measures.level * sin(LEVEL.slope)], [x, , z] = earField({ ...ear, hole: 0, lobe: 0 }, measures)(...front, [0, 0, 0]);
-  const form = { hole, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, hole ? -.6 : -1.4) };
+  const form = { hole, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, hole ? -.6 : -.9) };
   if (!hole) {
     // A free lobe.
     form.long = 4 + 5.5 * ear.lobe;
     form.centre.y = 5 - 2.6 * ear.lobe;
-    return Object.assign(form, { broad: 5 + 3 * ear.lobe, thick: 2.7, join: JOIN * min(1, 2 * ear.lobe), reach: 10 });
+    return Object.assign(form, { broad: 5 + 2.6 * ear.lobe, thick: 2.7, join: JOIN * min(1, 2 * ear.lobe), reach: 10 });
   }
   form.centre.y = lerp(7, 6, far) - hole;
   // Half the width of the band above, beside and below the hole. It gets thinner
@@ -145,7 +145,7 @@ function bandOf(ring, skin, [around, across]) {
     placeOn(ring, a, b, p);
     let { d, n } = skin.nearest(p);
     deep.push(d);
-    const share = smoothstep(d, -2.2, -.7);
+    const share = smoothstep(d, -1.9, -.6);
     const start = p.clone();
     for (let pass = 0; pass < 4 && d < ring.join + 1; pass++) {
       const own = distanceTo(ring, p, nr), level = union(d, n, own.d, nr, joining(ring, own), g);
@@ -229,16 +229,17 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
   // The skin of the lobe comes to meet the band.
   const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3();
   for (const [i, { p, n: ns }] of skin.near) {
-    const start = distanceTo(ring, p, nr), q = p.clone(), share = smoothstep(start.d, -2.2, -.7);
-    if (start.d > ring.join + 1 || !share) continue;
+    const start = distanceTo(ring, p, nr), q = p.clone(), share = smoothstep(start.d, -1.9, -.6);
+    if (start.d > ring.join + 1) continue;
     // What is left of the old lobe keeps out of the hole, inside the band.
-    const n0 = (p.x - ring.centre.x) * ring.axis.x + (p.z - ring.centre.z) * ring.axis.z, least = ring.hole + .25 * (ring.bands?.[1] ?? 0);
-    if (ring.hole && start.r < least && Math.abs(n0) < 3.5) {
+    const n0 = (p.x - ring.centre.x) * ring.axis.x + (p.z - ring.centre.z) * ring.axis.z, least = ring.hole + .5 * (ring.bands?.[1] ?? 0);
+    if (ring.hole && start.r < least && Math.abs(n0) < 4) {
       const grow = least / max(.5, start.r);
       q.sub(ring.centre).addScaledVector(ring.axis, -n0).multiplyScalar(grow).add(ring.centre).addScaledVector(ring.axis, .3 * n0).sub(p);
       target.position.setXYZ(i, target.position.getX(i) + mirror * q.x * mm, target.position.getY(i) + q.y * mm, target.position.getZ(i) + q.z * mm);
       continue;
     }
+    if (!share) continue;
     for (let pass = 0; pass < 5; pass++) {
       const at = distanceTo(ring, q, nr), flat = (q.x - p.x) * ns.x + (q.y - p.y) * ns.y + (q.z - p.z) * ns.z;
       const level = union(flat, ns, at.d, nr, joining(ring, at), g);
