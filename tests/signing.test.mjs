@@ -78,8 +78,7 @@ for (const [family, word] of Object.entries(spelling)) test(`the ${family} spell
   human.dispose();
 });
 
-// A signer whose face freezes, whose doubled letters look like one, or whose
-// brows drop in the middle of a question cannot be read.
+// A signer whose face freezes or whose doubled letters look like one cannot be read.
 test('one hand spells double letters while the face says the word and stays alive', { skip: !process.env.HUMAN_BASES }, async () => {
   const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), human = assembleHuman(base);
   // Clothes cut the drawn skin. If hands met with that finer skin, every letter would take four times as long to plan.
@@ -100,7 +99,13 @@ test('one hand spells double letters while the face says the word and stays aliv
   }
   assert.ok(Math.max(...lids) > .5, 'no blink');
   assert.ok(Math.max(...lips) > .8, 'the lips never close for the b');
-  // Signs described by hand: a fingertip on the temple, then on the cheek of a tilted head.
+  human.dispose();
+});
+
+// Signs described by hand: a fingertip on the temple, then on the cheek of a
+// tilted head. The brows dropped in between, and the hand jumped off the head.
+test('signs described by hand reach the face, under brows that stay up', { skip: !process.env.HUMAN_BASES }, async () => {
+  const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')));
   const shapes = { point: dgs.shapes.point }, signs = {
     know: { time: .3, strong: { shape: 'point', place: 'temple', patch: 'index.tip', along: [-.6, .6, -.4], palm: [-.6, -.5, -.6], turn: 16 } },
     sweet: { time: .3, head: { tilt: 12 }, strong: { shape: 'point', place: 'cheek', patch: 'index.tip', along: [-.6, .6, -.4], palm: [-.6, -.5, -.6], turn: 16 } },
