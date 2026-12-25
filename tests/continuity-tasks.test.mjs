@@ -49,7 +49,7 @@ test('a way to stand or to sit is continuous', () => {
   smooth(label('sitting'), posed(t => human.setPose(sitting.sample(t, { pose }).pose)), { to: 3, step: 1 / 10, ...daily });
 });
 
-test('any chair is continuous', { todo: 'planSitToStand drops the pelvis by millimetres as skin crosses the edge of the seat, and bends wrists on armrests beyond 95 degrees' }, () => {
+test('any chair is continuous', () => {
   const chair = { direction: pick(['rise', 'sit']), assistance: pick(['unassisted', 'thigh_push', 'armrest_push']), seatHeight: among(.38, .56), yaw: among(-3, 3), duration: among(1.4, 3) };
   const plan = planSitToStand({ skeleton, ...chair });
   smooth(label('chair', chair), posed(t => evaluateSitToStandPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...settling });

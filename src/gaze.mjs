@@ -17,13 +17,13 @@ export function aimAngles(direction) {
 export function gazeOf(entry) {
   const { gaze } = entry;
   if (gaze == null) return null;
-  const { target, headShare = 1, headTarget = target, weight, headWeight, headOffset, steady = 0, line } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
+  const { target, headShare = 1, headTarget = target, weight, headWeight, headOffset, eyeOffset, steady = 0, line } = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
   const [point, headPoint] = [target, headTarget].map(p => p?.isVector3 ? p.clone() : new Vector3().fromArray(p ?? []));
   for (const p of [point, headPoint]) [p.x, p.y, p.z].forEach(v => finite(v, 'gaze target'));
   for (const [name, share] of Object.entries({ headShare, weight: weight ?? 1, headWeight: headWeight ?? 1, steady })) {
     if (!(share >= 0 && share <= 1)) throw new RangeError('Expected ' + name + ' from 0 to 1');
   }
-  return { target: point, headTarget: headPoint, headShare, weight, headWeight, headOffset, steady, line };
+  return { target: point, headTarget: headPoint, headShare, weight, headWeight, headOffset, eyeOffset, steady, line };
 }
 
 // Eye angles that keep their sight line while the head turns from one frame to
@@ -69,12 +69,14 @@ export function createGazeDriver({ bones }) {
       finite(pitch, 'eye pitch');
       return each(pivot => set(pivot, yaw * DEG, pitch * DEG));
     },
-    // With angles, the eyes stop part way from there to the target.
-    lookAt(target, { angles: { yaw: fromYaw = 0, pitch: fromPitch = 0 } = {}, weight = 1 } = {}) {
+    // With angles, the eyes stop part way from there to the target. With an offset, they look past it.
+    lookAt(target, { angles: { yaw: fromYaw = 0, pitch: fromPitch = 0 } = {}, offset: { yaw: pastYaw = 0, pitch: pastPitch = 0 } = {}, weight = 1 } = {}) {
+      finite(pastYaw, 'eye yaw');
+      finite(pastPitch, 'eye pitch');
       const toBody = worldRotation(head).multiply(toHead).invert();
       return each(pivot => {
         const { yaw, pitch } = aimAngles(target.clone().sub(worldPoint(pivot.bone)).applyQuaternion(toBody));
-        return set(pivot, fromYaw * DEG + weight * (yaw - fromYaw * DEG), fromPitch * DEG + weight * (pitch - fromPitch * DEG));
+        return set(pivot, fromYaw * DEG + weight * (yaw + (pastYaw - fromYaw) * DEG), fromPitch * DEG + weight * (pitch + (pastPitch - fromPitch) * DEG));
       });
     },
   };

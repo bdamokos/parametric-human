@@ -5,8 +5,8 @@ import { channelRegion } from './channel-mixer.mjs';
 import { createFacialExpressionEngine } from './facial-expression.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 
-// Longer than the slowest onset in the score table.
-const settled = 3;
+// Longer than the slowest onset and laugh afterglow in the score table.
+const settled = 6;
 // A mood that lasts still ebbs and flows, each part of the face on its own.
 const parts = { brows: 70, eyelids: 71, mouth: 72 };
 
