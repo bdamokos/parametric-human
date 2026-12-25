@@ -2,7 +2,7 @@ import test from 'node:test';
 import { checkGripTransitions } from './support/arm-speed.mjs';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planDining } from 'parametric-human/solvers';
@@ -59,6 +59,11 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
     assert.ok(!empty.rest && !empty.bite && empty.remaining === 0);
     assert.deepEqual(sample(0), full);
     if (name === 'cut') {
+      // Loading the blade compresses the steak. A gap should only
+      // appear when the final stroke frees the fork's portion.
+      const underKnife = sample(.53 * object.motion.seconds);
+      assert.equal(underKnife.x, full.x);
+      assert.ok(bite.scale.y < 1 && bite.position.y < .016);
       const cut = sample(object.motion.seconds + .34);
       assert.ok(cut.bite && cut.x > full.x && cut.remaining === full.remaining);
       // The points curve down into the portion, clear of the plate.
@@ -67,6 +72,8 @@ test('a meal empties its dish and a backwards seek restores the cut and soup lev
       const height = tine.localToWorld(tip).y;
       assert.ok(height < prop.fixed.position.y, 'tines curl away from the food');
       assert.ok(height > .007, 'fork pierces the plate');
+      const depth = bite.position.y + .009 - height;
+      assert.ok(depth > .005 && depth < .008, 'tines should enter the top of the portion');
       // Cutting leaves the grill marks flat. From the moment the fork
       // rises they keep the same orientation relative to its handle.
       const relative = () => prop.fixed.quaternion.clone().invert().multiply(bite.quaternion);
@@ -109,6 +116,89 @@ test('a full glass lifts more slowly and returns on a lower arc', () => {
   assert.ok(up.offset.y - down.offset.y > .01, 'set-down retraces the lift');
 });
 
+test('the glass keeps tipping as the level falls and the sip ends in a swallow', () => {
+  const glass = diningObject('glass');
+  const path = readObject(glass, 'left');
+  const [, , arrival, , leave] = path.checkpoints;
+  const sip = u => path.at(arrival + u * (leave - arrival));
+  const a = sip(.44), b = sip(.62);
+  assert.ok(a.fill > b.fill && Math.abs(b.rotation.x) > Math.abs(a.rotation.x), 'glass frozen while draining');
+  assert.ok(sip(.74).swallow > .5 && !sip(0).swallow && !sip(1).swallow);
+  // The head and glass can reach their end poses smoothly and still
+  // look like a single fast nod if they straighten together.
+  const halfway = part => {
+    let a = .7, b = 1.3;
+    for (let i = 0; i < 16; i++) {
+      const t = (a + b) / 2;
+      if (sip(t)[part] > .5) a = t;
+      else b = t;
+    }
+    return b * (leave - arrival);
+  };
+  const delay = halfway('headTip') - halfway('tip');
+  assert.ok(delay > .15 && delay < .25, 'chin comes down with the glass');
+  glass.motion.after += .06;
+  const smaller = readObject(glass, 'left');
+  const [, , start, , end] = smaller.checkpoints;
+  assert.ok(end - start < leave - arrival, 'a smaller sip takes just as long');
+  // An authored sip length should extend the hold alone, leaving both
+  // the weighted lift and the return to the table unchanged.
+  glass.motion.seconds = 2;
+  const timed = readObject(glass, 'left');
+  assert.equal(timed.at(start + 1.99).approach, 1);
+  assert.ok(timed.at(start + 2.1).approach < 1);
+  assert.ok(Math.abs(timed.duration - smaller.duration - 2 + end - start) < 1e-8);
+});
+
+test('the slice comes free and the knife settles as the fork rises', t => {
+  const dish = diningObject('cut'), path = readObject(dish, 'right');
+  const first = path.bites[0], cut = path.at(dish.motion.seconds), bite = path.at(first);
+  const piece = path.at(dish.motion.seconds + .39);
+  assert.ok(Math.abs(piece.support.offset.z) > .01, 'the slice still lines up with the rest of the food');
+  assert.ok(bite.offset.y + .012 < cut.offset.y, 'knife stays suspended above the plate');
+  assert.ok(Math.abs(bite.offset.x) > Math.abs(cut.offset.x), 'knife stays in the path of the fork');
+  // The cut travels across the dish. Its resting place stays on the
+  // same side of the rim, with the handle settling under the hand.
+  const last = path.at(path.bites.at(-1)), leaving = path.at(first + .61);
+  assert.ok(last.offset.distanceTo(bite.offset) < .005, 'blade drifts across the rim between bites');
+  const handle = frame => new Vector3(0, .15, 0).applyQuaternion(frame.rotation).add(frame.offset);
+  assert.ok(handle(leaving).y < handle(bite).y - .002, 'knife hand goes rigid as the fork leaves');
+  // A falling handle alone can leave the blade floating above the rim.
+  const prop = createObjectProp(dish);
+  t.after(() => prop.dispose());
+  const plate = prop.root.getObjectByName('remaining').parent.children.find(n => n.geometry?.type === 'LatheGeometry');
+  const blade = prop.moving.getObjectByName('blade'), edge = blade.geometry.attributes.position;
+  const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0));
+  prop.root.updateMatrixWorld(true);
+  for (const { offset, rotation } of [path.at(first - .4), bite, leaving, last]) {
+    let gap = Infinity;
+    for (let i = 0; i < edge.count; i++) {
+      const p = down.ray.origin.fromBufferAttribute(edge, i).add(blade.position).applyQuaternion(rotation).add(offset);
+      if (p.y > .023) continue;
+      p.y += .02;
+      const [hit] = down.intersectObject(plate);
+      if (hit) gap = Math.min(gap, hit.distance - .02);
+    }
+    assert.ok(Math.abs(gap) < .001, `resting blade is ${1000 * gap} mm from plate`);
+  }
+  const strip = path.at(first + .33);
+  assert.ok(strip.meal.withdrawal > 0 && strip.seal > .5 && strip.eaten < 1, 'lips wait until the food is gone');
+  const chews = [];
+  let high = false, swallowed = false;
+  for (let t = first + .61; t < path.bites[1] - first; t += 1 / 30) {
+    const { pulse, swallow, seal } = path.at(t);
+    if (pulse > .4 && !high) {
+      assert.ok(!swallowed && seal > .9, 'mouth reopened while chewing');
+      chews.push(t);
+    }
+    high = pulse > .4;
+    if (swallow > .5) swallowed = true;
+  }
+  assert.ok(swallowed && chews.length >= 6 && chews.length <= 10);
+  const gaps = chews.slice(1).map((t, i) => t - chews[i]);
+  assert.ok(Math.max(...gaps) - Math.min(...gaps) > .05, 'jaw ticks at a fixed rate');
+});
+
 const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],
   family: ['male', 'female'], hand: ['left', 'right'], mode: ['standing', 'seated'] }, {
   fixed: [
@@ -144,8 +234,14 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       for (const [side, { part, open }] of Object.entries(frame.hands)) {
         const gaps = objectContact(human, side, object.parts, frame);
         for (const [id, digits] of Object.entries(gaps)) {
-          for (const [d, gap] of Object.entries(digits))
+          for (const [d, gap] of Object.entries(digits)) {
             assert.ok(gap > -.001, `${side} ${d} in ${id} by ${-gap} at ${time}`);
+          }
+        }
+        // Leaning in for the bite must not push the hand off a resting knife.
+        if (name === 'cut') {
+          const miss = frame.arms[side].positionError;
+          assert.ok(miss < .001, `${side} hand ${miss} from its place at ${time}`);
         }
         if (!open && name === 'mug') {
           assert.ok(gaps.handle.thumb < .001, 'thumb misses the upper rail');
@@ -154,7 +250,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         }
         const carrying = part === 'pin_shaft' ? ['thumb', 'index', 'middle', 'ring'] : ['thumb', 'index'];
         if (!open) for (const d of carrying)
-          assert.ok(Math.abs(gaps[part][d]) < .001, `${side} ${d} off ${part}`);
+          assert.ok(gaps[part][d] < .001, `${side} ${d} off ${part}`);
       }
       return frame;
     };
@@ -187,6 +283,7 @@ if (folder) for (const { name, family, hand, mode } of cases) {
       const chewing = sample(arrival + .94);
       assert.equal(piece.visible, false);
       assert.ok(chewing.eaten === 1 && human.mouth.jaw !== 0);
+      assert.ok(human.mouth.opening < 1, 'lips part with the jaw while chewing');
       const raised = sample(arrival + .03);
       assert.ok(piece.visible && human.mouth.opening > 8);
       // The centre of a roll is well outside the mouth. The bite itself
@@ -200,10 +297,16 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         const { position, elbow, quaternion } = raised.arms[side];
         const palm = handSkin(human.skeleton, side).model.palm.along.clone().applyQuaternion(quaternion);
         assert.ok(position.clone().sub(elbow).angleTo(palm) < Math.PI / 3, 'wrist folded back at the mouth');
-        sample(arrival + .43);
-        const closing = lips();
-        assert.ok(piece.visible && piece.getWorldPosition(bite).distanceTo(closing.upper.lerp(closing.lower, .5)) < .015,
-          'retreating fork takes the bite away from the mouth');
+        // Testing only the centre misses a corner of the slice
+        // protruding through the lower lip as the fork comes out.
+        for (const t of [.22, .33, .43]) {
+          sample(arrival + t);
+          const closing = lips();
+          const front = new Box3().setFromObject(piece, true).max.z;
+          const mouth = Math.min(closing.lower.z, closing.upper.z);
+          assert.ok(piece.visible && front < mouth && mouth - front < .03,
+            'food crosses the closing lips or leaves the mouth');
+        }
         // Check the outer tines too, as the fork comes in obliquely.
         const points = prop.fixed.children.filter(p => p.name.startsWith('pin_tine'));
         assert.ok(points.length);
@@ -276,6 +379,14 @@ if (folder) for (const { name, family, hand, mode } of cases) {
     }
     assert.deepEqual(sample(middle).moving, frame.moving);
     if (name === 'glass') {
+      // The lower lip comes down to receive the rim. A closed pout
+      // throughout the lift can pass the distance check on its own.
+      const [, , arrival, , leave] = readObject(object, hand).checkpoints;
+      sample(plan.contact + arrival);
+      assert.ok(human.mouth.opening > 2, 'lips stay shut as the rim arrives');
+      assert.ok(human.mouth.opening < 8, 'mouth opens as wide for the rim as for a bite');
+      sample(plan.contact + arrival + .74 * (leave - arrival));
+      assert.ok(human.mouth.opening < 2, 'lips stay apart during the swallow');
       // The far rim can hit the nose just as the first edge reaches the
       // mouth, before the head tilts back for the last sip.
       const last = structuredClone(object);
