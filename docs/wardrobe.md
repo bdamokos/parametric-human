@@ -45,8 +45,11 @@ For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. T
 How a garment is cut is separate from the body in it. Every piece except shoes takes `cut: 'fitted'` or `'straight'`, on either base:
 
 ```js
-assembleHuman(femaleBase, { wardrobe: [{ id: 'blazer', cut: 'straight' }, { id: 'pleated_trousers', cut: 'straight' }, 'derby'] });
-assembleHuman(maleBase, { wardrobe: [{ id: 'shift_dress', cut: 'fitted' }, 'penny_loafer'] });
+import { loadHuman } from 'parametric-human/node';
+
+const female = await loadHuman('build/female_base.glb'), male = await loadHuman('build/male_base.glb');
+assembleHuman(female, { wardrobe: [{ id: 'blazer', cut: 'straight' }, { id: 'pleated_trousers', cut: 'straight' }, 'derby'] });
+assembleHuman(male, { wardrobe: [{ id: 'shift_dress', cut: 'fitted' }, 'penny_loafer'] });
 ```
 
 | | `fitted` | `straight` |
