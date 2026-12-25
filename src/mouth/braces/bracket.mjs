@@ -45,7 +45,7 @@ export function base(width, height, lay) {
   points.push(lay(0, 0, PAD));
   const faces = skin(4, count);
   for (let i = 0; i < count; i++) faces.push([3 * count + i, 3 * count + (i + 1) % count, 4 * count]);
-  return [points, faces, points.map((_, i) => i < count ? .4 : i < 3 * count ? .8 : .45)];
+  return [points, faces, points.map((_, i) => i < count ? .5 : i < 3 * count ? 1 : i < 4 * count ? .85 : .5)];
 }
 
 /** A little cement that was pressed out round the base. `spread(i)` is how far, in mm. */
