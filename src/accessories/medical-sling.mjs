@@ -13,8 +13,8 @@ import { generator } from '../strands.mjs';
 import { columns, contour, cord, crestOf, frameAt, layer, lay, outline, ribbon, seat, surface, trace, wearer } from './carry.mjs';
 import { point, tau } from './kit.mjs';
 
-const { abs, ceil, floor, hypot, max, min, round, sin, sqrt, PI } = Math;
-const clamp = (x, low, high) => min(high, max(low, x)), mix = (a, b, t) => a + t * (b - a);
+const { abs, ceil, exp, floor, hypot, max, min, round, sin, sqrt, PI } = Math;
+const clamp = (x, low, high) => min(high, max(low, x)), mix = (a, b, t) => a + t * (b - a), smooth = x => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 const colors = { navy: '#25345a', black: '#1b1c1f', white: '#e9e8e3', grey: '#83878c' };
 const cloth = .0013, webbing = { half: .015, thick: .0017 }, padding = { half: .0245, thick: .0075 };
 // The cloth keeps this far from the sleeve and from the clothes on the trunk.
@@ -332,7 +332,102 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed, crisp 
     if (turn % 4 === 3) { push(trunk, k, off.trunk, 1); push(arm, k, off.arm, .5); }
   }
   for (let i = 1; i < reach; i++) for (let j = 0; j < w; j++) push(arm, 3 * (i * w + j), off.arm / 2, 1);
+  if (crisp) tauten(x, spots, n, m, push, { arm, trunk, weave });
   for (let j = m + 1; j < w; j++) for (let c = 0; c < 3; c++) x[3 * j + c] = x[3 * (2 * m - j) + c];
+}
+
+// The weight of the arm draws the bottom of the envelope tight: the seam behind
+// the elbow and the fold under the arm hang as one curve, and the folds of the
+// panels die out on their way down to it and round the elbow.
+function tauten(x, spots, n, m, push, { arm, trunk, weave }) {
+  const w = 2 * m + 1, fade = (d, from, to) => 1 - smooth((d - from) / (to - from));
+  const calm = spots.map(([along, y]) => max(fade(y, .012, .06), fade(hypot(along, y - .04), .08, .15)));
+  const patch = n >> 3;
+  // Long waves stay and short ones go.
+  const even = (list, step, count, turns) => {
+    for (let turn = 0; turn < turns; turn++) for (let k = 1 + turn % 2; k < count - 1; k += 2) for (let c = 0; c < 3; c++) {
+      const i = list(k) + c;
+      step[i] = (step[list(k - 1) + c] + step[i] * 2 + step[list(k + 1) + c]) / 4;
+    }
+  };
+  const row = j => i => 3 * (i ? i * w + j : j <= m ? j : 2 * m - j), column = i => j => 3 * (i * w + j);
+  const hem = k => k < m ? 3 * k : 3 * ((k - m) * w + m), long = m + n + 1;
+  // Under tension the bottom edge never bends inwards. Bridge its hollows, and
+  // let the cloth above follow.
+  const bridge = () => {
+    const old = x.slice(), kept = [];
+    const turn = (a, b, c) => (x[hem(b)] - x[hem(a)]) * (x[hem(c) + 1] - x[hem(b) + 1]) - (x[hem(b) + 1] - x[hem(a) + 1]) * (x[hem(c)] - x[hem(b)]);
+    for (let k = m >> 2; k < long; k++) {
+      while (kept.length > 1 && turn(kept.at(-2), kept.at(-1), k) <= 0) kept.pop();
+      kept.push(k);
+    }
+    for (let q = 1; q < kept.length; q++) for (let a = kept[q - 1], b = kept[q], k = a + 1; k < b; k++) for (let c = 0; c < 3; c++) x[hem(k) + c] = mix(old[hem(a) + c], old[hem(b) + c], (k - a) / (b - a));
+    even(hem, x, long, 60);
+    for (let i = 1; i <= n; i++) for (let j = 0; j < w; j++) if (j !== m) {
+      const under = fade(spots[i * w + j][1], 0, .06), edge = 3 * min(j, 2 * m - j), beside = max(0, 1 - i / patch) ** 2 * (1 - under), p = 3 * (i * w + j), fold = 3 * (i * w + m);
+      for (let c = 0; c < 3; c++) x[p + c] += under * (x[fold + c] - old[fold + c]) + beside * (x[edge + c] - old[edge + c]);
+    }
+  };
+  for (let round = 0; round < 9; round++) {
+    // The last rounds only make room.
+    const flat = x.slice();
+    if (round < 6) {
+      even(hem, flat, long, round ? 40 : 160);
+      for (let j = 1; j < 2 * m; j++) if (j !== m) even(row(j), flat, n + 1, round ? 40 : 160);
+      for (let i = 1; i <= n; i++) {
+        even(column(i), flat, m + 1, 6);
+        even(j => 3 * (i * w + m + j), flat, m + 1, 6);
+      }
+      for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) for (let c = 0; c < 3; c++) x[3 * k + c] = mix(x[3 * k + c], flat[3 * k + c], round ? calm[k] : max(calm[k], .75 * min(1, min(k % w, 2 * m - k % w) / 8)));
+    }
+    if (round === 6) bridge();
+    // Where the arm needs the room, the cloth gives way over a wide patch.
+    const held = x.slice(), most = new Float64Array(spots.length);
+    for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) { push(trunk, 3 * k, off.trunk, 1); push(arm, 3 * k, off.arm, 1); }
+    const moved = x.map((v, k) => v - held[k]);
+    x.set(held);
+    for (let k = 0; k < spots.length; k++) {
+      const far = hypot(moved[3 * k], moved[3 * k + 1], moved[3 * k + 2]), i = floor(k / w), j = k % w;
+      if (far < .0001) continue;
+      for (let p = -patch; p <= patch; p++) for (let q = -patch; q <= patch; q++) {
+        const share = max(0, 1 - (p * p + q * q) / (patch * patch)) ** 2, r = abs(i + p), t = i + p < 0 || (!r && j + q > m) ? 2 * m - j - q : j + q, at = r * w + t;
+        if (r > n || t < 0 || t > 2 * m || (!r && t > m) || share * far <= most[at]) continue;
+        most[at] = share * far;
+        for (let c = 0; c < 3; c++) x[3 * at + c] = held[3 * at + c] + share * moved[3 * k + c];
+      }
+    }
+    // Neighbouring patches may pull in different ways, so even them out.
+    const given = x.map((v, k) => v - held[k]);
+    even(hem, given, long, 24);
+    for (let j = 1; j < 2 * m; j++) if (j !== m) even(row(j), given, n + 1, 24);
+    for (let i = 1; i <= n; i++) {
+      even(column(i), given, m + 1, 12);
+      even(j => 3 * (i * w + m + j), given, m + 1, 12);
+    }
+    for (let k = 0; k < x.length; k++) x[k] = held[k] + 1.1 * given[k];
+  }
+  // A few long folds run from the rings across the front panel, where it is pulled.
+  const [reach, tall] = spots[n * w], back = spots[0], folds = [
+    [[reach, tall], [.05, .62 * tall], .0034], [[reach, tall], [.03, .42 * tall], .0042], [[reach, tall], [.3 * reach, .3 * tall], .0032],
+    [back, [.62 * reach, .5 * tall], .003], [back, [.42 * reach, .34 * tall], .0036],
+  ].map(([[a, b], [c, d], high]) => ({ a, b, c: c + (weave() - .5) * .02, d: d + (weave() - .5) * .012, high: high * (.8 + .4 * weave()), bend: (weave() - .5) * .016 }));
+  const lift = new Float64Array(x.length);
+  for (let i = 1; i < n; i++) for (let j = 1; j < m; j++) {
+    const k = i * w + j, [along, y] = spots[k], p = 3 * k;
+    let up = 0;
+    for (const { a, b, c, d, high, bend } of folds) {
+      const long = hypot(c - a, d - b), u = [(c - a) / long, (d - b) / long], t = ((along - a) * u[0] + (y - b) * u[1]) / long;
+      if (t <= 0 || t >= 1) continue;
+      const wide = .005 + .007 * t, side = ((y - b) * u[0] - (along - a) * u[1] - bend * sin(PI * t)) / wide;
+      up += high * smooth(t / .25) * smooth((1 - t) / .5) * (exp(-side * side) - .35 * exp(-(((side - 1.7) / 1.2) ** 2)));
+    }
+    up *= (1 - calm[k]) * min(1, j / 5);
+    const e = [0, 1, 2].map(c => x[p + 3 * w + c] - x[p - (i > 1 ? 3 * w : 0) + c]), f = [0, 1, 2].map(c => x[p + 3 + c] - x[p - 3 + c]);
+    const nx = e[1] * f[2] - e[2] * f[1], ny = e[2] * f[0] - e[0] * f[2], nz = e[0] * f[1] - e[1] * f[0], size = (nz < 0 ? -1 : 1) * (hypot(nx, ny, nz) || 1);
+    lift[p] = up * nx / size; lift[p + 1] = up * ny / size; lift[p + 2] = up * nz / size;
+  }
+  for (let k = 0; k < x.length; k++) x[k] += lift[k];
+  for (let k = 0; k < spots.length; k++) if (k >= w || k <= m) { push(trunk, 3 * k, off.trunk * (1 - calm[k] / 2), 1); push(arm, 3 * k, off.arm * (1 - calm[k] / 2), 1); }
 }
 
 // Twice as many points along and across.
@@ -419,7 +514,7 @@ function* envelope(figure, body, map, side, own) {
     const upperEdge = near(tip, .03).filter(([k]) => k % w < mm);
     const pulls = [{ ...hold([...upperEdge, ...near(tip + 2 * mm, .03).filter(([k]) => k % w > mm)], pull[0]), together: upperEdge.map(([k]) => [k, floor(k / w) * w + 2 * mm - k % w]) },
       hold(near(0, .03), pull[1])];
-    yield* settle(x, spots, nn, mm, { arm, trunk, pulls, down, rounds, seed: nn, crisp: rounds > 50 ? 0 : .8 });
+    yield* settle(x, spots, nn, mm, { arm, trunk, pulls, down, rounds, seed: nn, crisp: rounds > 50 ? 0 : .5 });
     yield;
     if (rounds > 50) { x = finer(x, nn, mm); nn *= 2; mm *= 2; }
   }
