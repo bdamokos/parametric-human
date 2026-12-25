@@ -87,7 +87,7 @@ export function createSigner(figure, pack, { dominant = 'right', touch = createT
       if (!spec) throw new RangeError('Unknown handshape ' + name);
       const model = handModel(skeleton, hands[role]), like = nearestHand(model, ({ family }) => pack.angles?.[family]?.[name]);
       const wanted = readSignShape(spec), plan = planHandshape(skeleton, hands[role], wanted, like ? { near: pack.angles[like.family][name] } : { tries: 3 });
-      shapes.set(key, { key, angles: namedAngles(plan.model, plan.values), values: plan.values, press: wanted.press, lead: wanted.lead ?? [], brief: true });
+      shapes.set(key, { key, angles: namedAngles(plan.model, plan.values), values: plan.values, press: wanted.press, lead: wanted.lead ?? [], contacts: wanted.contacts, brief: true });
     }
     return shapes.get(key);
   }

@@ -10,7 +10,7 @@ import { claimSigning, createChannelMixer, createIdleLife, createSigner } from '
 import bsl from 'parametric-human/signs/bsl';
 import dgs from 'parametric-human/signs/dgs';
 import lsf from 'parametric-human/signs/lsf';
-import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
+import { handSkin, overlap, patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { readSignShape } from '../src/shared/sign-shapes.mjs';
 import { meet } from '../src/solvers/touch-settle.mjs';
 
@@ -84,6 +84,16 @@ for (const [family, word] of Object.entries(spelling)) test(`the ${family} spell
   human.root.updateMatrixWorld(true);
   const height = name => human.bones[name].getWorldPosition(new Vector3()).y;
   for (const digit of ['index', 'middle', 'ring']) assert.ok(height(digit + '_03_r') < height('neck_01'), `the ${digit} finger of a P stands before the face`);
+  human.dispose();
+});
+
+// The thumb of an E lies under fingers that stay closed for an I or a Y, and
+// passed through them on its way out.
+test('the thumb comes out from under closed fingers between two letters', { skip: !process.env.HUMAN_BASES }, async () => {
+  const human = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'))), skin = handSkin(human.skeleton, 'right');
+  const word = createSigner(human, dgs).spell('IEY', { mouth: false }), deep = [];
+  for (let t = word.stations[0].end; t < word.stations[2].start; t += 1 / 60) deep.push(overlap(skin, word.pose(t).hands.hand_r.digits).digits);
+  assert.ok(Math.max(...deep) < .0012, `${(1e3 * Math.max(...deep)).toFixed(1)} mm in each other`);
   human.dispose();
 });
 

@@ -25,7 +25,7 @@ const span = (a, b) => a.reduce((most, value, i) => Math.max(most, Math.abs(valu
 
 // From a finished handshape to one with every digit free, by steps that never
 // pass through each other.
-function opening(skin, closed, { lead, press, brief }, fists) {
+function opening(skin, closed, { lead, press, brief, contacts = [] }, fists) {
   const { model } = skin, way = [pressed(closed, press)], values = Float64Array.from(closed);
   // The fingers let go of each other once the thumb is off them.
   let held = 1;
@@ -51,11 +51,13 @@ function opening(skin, closed, { lead, press, brief }, fists) {
   if (last) {
     go(thumb(brief ? { abduct: 38, flex: 12, mcp: 12, ip: 12 } : { abduct: 42, flex: -16, mcp: 0, ip: 0 }), 24, 1);
   }
-  const free = thumb(brief ? { abduct: 34, flex: 14, mcp: 10, ip: 10 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
   // On a brief way, fingers stay closed that are closed in both shapes, and so do
-  // closed ones beside fingers that stand up.
+  // closed ones beside fingers that stand up. Where the thumb has to come out
+  // from under a finger, it leaves to the side and the fingers let it go.
+  const under = contacts.some(({ a, b }) => /^thumb\..*back$/.test(a) && fists.includes(b.split('.')[0]));
+  const free = thumb(brief ? { abduct: 32, flex: under ? 0 : 14, mcp: 10, ip: 10 } : { abduct: 30, flex: -12, roll: 0, mcp: 0, ip: 0 });
   const bends = model.angles.filter(({ digit, control }) => digit !== 'thumb' && control === 'pip'), up = brief && bends.some(({ index }) => closed[index] < .8);
-  const stay = new Set([...fists, ...up ? bends.filter(({ index }) => closed[index] > 1.5).map(({ digit }) => digit) : []]);
+  const stay = new Set([...under ? [] : fists, ...up ? bends.filter(({ index }) => closed[index] > 1.5).map(({ digit }) => digit) : []]);
   go((a, now) => {
     if (a.digit === 'thumb') return free(a);
     if (stay.has(a.digit)) return undefined;
