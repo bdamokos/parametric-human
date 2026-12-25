@@ -101,7 +101,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
   for (let i = 0, tries = 0; i < count && tries < 9 * count; tries++) {
     // Two in five stand by themselves, so that the groups have no edge.
     const alone = next() < .4, [a, b] = alone ? [0, 0] : groups[floor(4 * next())], turn = 2 * PI * next(), far = alone ? 1.45 * sqrt(next()) : .4 * sqrt(-2 * Math.log(1 - .95 * next())), x = a + wide * far * cos(turn), y = b + tall * far * sin(turn);
-    const flat = next() < .3 + .25 * dark, size = flat ? .75 + (.8 + .5 * dark) * next() : .55 + 1.4 * next() ** 2.1;
+    const flat = next() < .3 + .25 * dark, size = flat ? .5 + (.6 + .45 * dark) * next() ** 1.4 : .5 + 1.25 * next() ** 2.1;
     if (hypot(x / wide, y / tall) > 1.45 || list.some(p => hypot(x - p.x, y - p.y) < .85 * (size + p.size))) continue;
     const kind = next(), lean = 2 * PI * next();
     list.push({ x, y, size, flat, tall: .75 + .5 * next(), age: .55 + .45 * next(), white: !flat && size > .95 && kind < .2, loop: !flat && size > 1.05 && kind > .55, c: cos(lean), s: sin(lean), own: floor(1e6 * next()) });
@@ -116,7 +116,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
     for (const p of list) {
       const u = x - p.x, v = y - p.y, d = hypot(u, v) / p.size;
       if (d > 3.2) continue;
-      const q = d * (1 + .3 * noise(u / p.size + .5, v / p.size + .5, p.own));
+      const q = d * (1 + .4 * noise(u / p.size + .5, v / p.size + .5, p.own) + .3 * noise(2.3 * u / p.size, 2.3 * v / p.size, p.own + 2));
       if (p.flat) {
         add(out, strong * p.age * smooth(1.6, .35, q), { blood: .3 * (1 - .8 * dark), melanin: .1 + 1.7 * dark * dark });
         continue;

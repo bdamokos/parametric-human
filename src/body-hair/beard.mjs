@@ -20,7 +20,7 @@ export function singleBeard({ facialHair, hair, age }) {
       const { figure, meta } = context, white = figure.years?.grey ?? 0, color = style.color ?? hair?.color ?? '#482f25';
       const eyes = new Vector3().fromArray(meta.eyes.l).lerp(new Vector3().fromArray(meta.eyes.r), .5);
       const growth = () => thinBeard({ style, eyes, female: meta.family === 'female', grey: white ? greyOf({ area: 'face', age, grey: white }) : 0, lost: figure.hairLoss?.lost.beard ?? 0 });
-      const layer = growHair(context, { grow: growth(), color, name: 'beard', most: 24000 });
+      const layer = growHair(context, { grow: growth(), color, name: 'beard', most: 36000 });
       if (!layer.ready) return {};
       let back;
       return {

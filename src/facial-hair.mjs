@@ -260,7 +260,7 @@ export function beardHair(point, normal, female, { id, density = 1, patchy = 0 }
   const { grow, reach, sparse } = profiles[id], spot = locate(point, normal, female, reach), hair = spot && grow(spot);
   if (!hair || !(hair.growth > 0)) return;
   const { growth, cover = 1, sweep, comb = COMB, stray = 1, lift, shade = 1 } = hair, filled = fill(spot, density, patchy);
-  return { growth: growth * lerp(growth, 1, filled), cover: sparse ? cover * filled : filled, length: hair.length * (.5 + .5 * Math.sqrt(filled)), lift: lift[0] + .5 * lift[1], stray, shade, sparse, flow: new Vector3(Math.sign(point.x) * sweep + swirl(spot), -1, comb).normalize() };
+  return { growth: growth * lerp(growth, 1, filled), filled, cover: sparse ? cover * filled : filled, length: hair.length * (.5 + .5 * Math.sqrt(filled)), lift: lift[0] + .5 * lift[1], stray, shade, sparse, flow: new Vector3(Math.sign(point.x) * sweep + swirl(spot), -1, comb).normalize() };
 }
 
 /**

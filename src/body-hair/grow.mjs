@@ -162,8 +162,8 @@ export function thinBeard({ style, eyes, female, curl = .2, grey = 0, lost = 0 }
     if (spot.trunk.h < .95) return null;
     const hair = beardHair(point.subVectors(spot.base, eyes).multiplyScalar(1000), spot.normal, female, style);
     if (!hair) return null;
-    const { growth, cover, sparse } = hair, middle = point.y > -72 && Math.abs(point.x) < 30 || point.y < -80 && Math.abs(point.x) < 28;
-    out.density = terminalDensity.face * growth * cover * (sparse ? .28 : middle ? 1.7 : 1.15) * (1 - lost);
+    const { growth, cover, sparse, filled } = hair, middle = point.y > -72 && Math.abs(point.x) < 30 || point.y < -80 && Math.abs(point.x) < 28;
+    out.density = terminalDensity.face * growth * cover * (sparse ? .28 : (middle ? 1.7 : 1.15) * (1 + 1.3 * smooth(.75, 1, filled))) * (1 - lost);
     out.length = hair.length * (.45 + .75 * next() ** .8) * (.4 + .6 * growth);
     out.width = terminalWidth.face * (sparse ? .62 : .82) * (.6 + .6 * next()) * (.55 + .45 * growth);
     out.lift = hair.lift;
