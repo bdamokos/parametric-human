@@ -9,8 +9,7 @@
 - [Nails](docs/hands.md#nails) can be painted, chipped, grown out, lengthened and shaped, and carry your own pictures without distortion. Hands with long nails pinch, grip and type without pushing them through skin or glass. Sampled people have nails of their own
 - Collarbone, shoulder blade and arm move as one mechanism in poses, reaches, walks and chair transfers, with shrugs, loads on the hand and long reaches. Shoulders and armpits keep their form overhead, across the chest and under axial twist, in every build and in clothes. See [shoulders](docs/shoulder.md)
 - Lips, cheeks, teeth, gums and a jointed tongue form speech sounds, blend with emotion and close on the teeth of each face
-- Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known
-- Lips part and meet in one movement at a speed measured in people, and *ee* no longer turns into a grin
+- Lip-sync: figures speak any language written in IPA, from the timings of common speech engines and aligners, from text, or from a recording. Lips close for every p, b and m whose time is known, and part and meet in one movement at the speed measured in people
 - Eyes have adult size, a refracting cornea, a fibrous iris, a tear film and single lashes, and take less GPU time in portraits
 - Pupils rest at 36% of the visible iris (4.1 mm), as in a lit room
 - Blinks close, and lids slide on the eye without clipping through any mix of blink, squint, smile and gaze, at every level
