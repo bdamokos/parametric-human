@@ -6,7 +6,7 @@ Build, dress and pose adult figures in Three.js. Generate the `female` and `male
 
 [Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
 
-Both bases share a 100-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
+Both bases share a 106-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
 
 ## Quickstart
 

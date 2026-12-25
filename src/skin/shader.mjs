@@ -310,10 +310,13 @@ export function skinShader(shader, uniforms, fine) {
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
-  // Little light finds its way into a fold, and what does comes back a little redder.
-  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.82, 1.0, 1.05));
-  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.9, 1.0, 1.04)) * (1.0 - 0.15 * skinPit);
-  float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinWet.w);
+  // Light skin loses normal relief to subsurface scatter, so keep firmer cavity shade there while easing smoothly on dark skin.
+  float dark = smoothstep(0.18, 0.92, clamp(skinWet.w / 0.028, 0.0, 1.0));
+  float cav = mix(0.47, 0.105, dark);
+  float mark = mix(0.25, 0.070, dark);
+  vec3 hidden = pow(vec3(1.0 - cav * skinCavity), vec3(0.92, 1.0, 1.02));
+  hidden *= pow(vec3(1.0 - mark * vSkinMark.z), vec3(0.95, 1.0, 1.02)) * (1.0 - 0.15 * skinPit);
+  float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinWet.w);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
 }`);

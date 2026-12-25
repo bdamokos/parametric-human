@@ -89,7 +89,7 @@ function draw(t) {
 
 The planner calls `human.setPose`, then poses the arms and fingers. It uses [arm motion](solvers.md#arms-in-motion) to plan both elbow paths across the action. The hands approach in a loose version of the grip. Once they take the load, the solver keeps the pads on the object using the planned elbow as a guide. Plan once and reuse the result. Run the helper driver after sampling. Supply the underlying pose with the `pose` option. Place the prop under an identity scene root. Call `prop.dispose()` to detach it and release its materials and geometry.
 
-For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the task. For a lid that lifts away, the active hand keeps the lid. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in degrees when fitting an object into a scene.
+For your own meshes use `frame.moving` and `frame.fixed` directly. Each gives a world `position` and a unit `rotation` in xyzw order. `plan.contact` and `plan.release` are seconds at the beginning and end of the main action. For `OBJECTS.waterBottle`, the bottle returns to the worktop at `plan.release`. Continue to `plan.duration` to see the other hand set down the cap beside it. The wider jar lid stays in the hand. In `frame.hands`, `open` is 0 for a closed grasp and 1 for full release. Inspect `frame.arms[side].positionError` in metres and `orientationError` in degrees when fitting an object into a scene.
 
 For a handle with opposed sides, allow roughly 68 mm of clear length for a fingertip pinch or 100 mm for a whole-hand grip. The fingers need room behind the handle too. Use `style: 'grip'` or `'pinch'` with the local `point` and outward `normal` of [solveGrip](solvers.md#contact-geometry). A `wrap` can set `yawDeg` in degrees to turn the fingers from straight ahead towards the body's midline. The solver rejects a missing part, a cylinder wider than the hand can wrap or a handle that cannot be pinched.
 
@@ -99,10 +99,10 @@ For a handle with opposed sides, allow roughly 68 mm of clear length for a finge
 | --- | --- | --- |
 | `OBJECTS.jar` | 72 × 16 mm | Fingers over the lid and around the edge |
 | `OBJECTS.jam` | 86 × 23 mm | Wide lid under the palm |
-| `OBJECTS.waterBottle` | 28 × 15 mm | Palm close for the first turn, fingertips for the rest |
+| `OBJECTS.waterBottle` | 28 × 15 mm | A full turn in several short grips, with the palm close to the cap |
 | `OBJECTS.canister` | 76 × 75 mm | Whole hand around a tall cap |
 
-Use a `cap` handle for a short round lid gripped from above. The solver compares the diameter with the hand span to choose a pinch or a grip around the rim. On a small threaded cap with resistance and more than one stroke, the hand braces the first turn close to the palm. It changes to a fingertip grip as it returns for the next turn. Use `wrap` for a tall cap held from the side. Set the lid part's `marker` to a contrasting colour for a stripe across the top and edge. It turns with the lid and stays still as the fingers lift and return.
+Use a `cap` handle for a short round lid gripped from above. The solver compares the diameter with the hand span to choose a pinch or a grip around the rim. On a small threaded cap the thumb opposes the index and middle fingers with the ring finger on the rim. The palm stays close for the first, stronger turn. The fingertips spread on every return. Use `wrap` for a tall cap held from the side. Set the lid part's `marker` to a contrasting colour for a stripe across the top and edge. It turns with the lid and stays still as the fingers lift and return.
 
 ## Handles and effort
 

@@ -26,6 +26,8 @@ const face = {
   forehead: { find: ({ eyes, tall }) => [[0, eyes.y + .72 * tall, eyes.z - .04], forward] },
   lips: { front: ({ mouth, tall }) => [mouth.y + .13 * tall, mouth.y - .13 * tall] },
   under_chin: { far: ({ tall }) => 1.1 * tall, find: ({ mouth, tall, eyes }) => [[0, mouth.y - .3 * tall, eyes.z - .25 * tall], [0, -1, .12]] },
+  // On what is worn before the eyes, in the middle.
+  glasses: { worn: true, find: ({ eyes }) => [[0, eyes.y, eyes.z - .03], forward] },
   crown: { find: ({ eyes, ears }) => [[0, eyes.y, ears.z], [0, 1, 0]] },
   eye: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.36 * wide, eyes.y - .1 * tall, eyes.z - .02], [s * .35, 0, 1]] },
   brow: { sided: true, find: ({ eyes, wide, tall }, s) => [[s * 1.1 * wide, eyes.y + .3 * tall, eyes.z - .03], forward] },

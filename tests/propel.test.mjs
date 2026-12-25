@@ -94,6 +94,19 @@ test('steady strokes have the cadence, contact and timing that were measured', (
   assert.ok(Math.abs(short.window.contactArc - 55 * degree) < 1e-12 && short.pushes > pushCycle(chair, straight(3)).pushes);
 });
 
+// Catches a turn that happens between the grips, while both hands are off the
+// rims, and hands that only nudge them.
+test('a turn on the spot is made by the hands', () => {
+  for (const dyaw of [Math.PI / 2, -Math.PI]) for (const seed of [null, 1, 2]) {
+    const { c, s } = run(pivot(dyaw), { seed, limits: { back: -14 * degree, front: 34 * degree } }), way = side => Math.max(...s.map(x => x[side].angle)) - Math.min(...s.map(x => x[side].angle));
+    let open = 0;
+    for (let i = 1; i <= N; i++) if (!s[i].L.contact && !s[i].R.contact) open += s[i].progress - s[i - 1].progress;
+    assert.ok(open < .2, `${Math.round(open * 100)} % of the turn with open hands`);
+    assert.ok(way('L') > 34 * degree && way('R') > 34 * degree && c.pushes < 6);
+    for (const { L, R } of s) for (const { angle, contact } of [L, R]) assert.ok(!contact || angle > -14.01 * degree && angle < 34.01 * degree, 'out of reach');
+  }
+});
+
 // Catches strokes that are copies of each other.
 test('a seed makes every stroke its own, and the same again', () => {
   const read = seed => { const c = pushCycle(chair, straight(8), { seed }), pushes = c.phases.filter(p => p.kind === 'push').slice(1); return { c, pushes, times: pushes.slice(1).map((p, i) => p.start - pushes[i].start) }; };
@@ -181,7 +194,8 @@ test('mistakes are named', () => {
 const folder = process.env.HUMAN_BASES;
 
 // Catches an elbow that snaps to the other side of the arm, which the hands on
-// the rims do not show, and a trunk that stays upright on a ramp.
+// the rims do not show, a trunk that stays upright on a ramp, and one that keeps
+// still on the level while the arms push.
 test('real figures move without a snap and lean as far as it was measured', { skip: !folder }, async () => {
   const names = ['lowerarm', 'upperarm', 'hand', 'calf'].flatMap(n => [n + '_l', n + '_r']);
   // Gagnon 2015, table 4: least and most trunk flexion over a stroke.
@@ -206,8 +220,17 @@ test('real figures move without a snap and lean as far as it was measured', { sk
         earlier = before; before = joints;
       }
       const [low, high] = [Math.min(...lean), Math.max(...lean)], spare = (most - least) / 3 + 1;
+      assert.ok(high - low > 7, `${family} ${heightScale} dips by ${(high - low).toFixed(1)}° on ${pitch}°`);
       assert.ok(Math.abs(low - least) < spare && Math.abs(high - most) < spare, `${family} ${heightScale} leans ${low.toFixed(0)} to ${high.toFixed(0)}° on ${pitch}°`);
     }
     rider.dispose();
   }
+});
+
+// Catches a short person in clothes who gets no chair to drive, because the arms
+// miss the rims by a centimetre from an upright trunk.
+test('short arms take the trunk further ahead to the rims', { skip: !folder }, async () => {
+  const rider = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { build: 'soft', heightScale: .95, wardrobe: ['rib_turtleneck', 'chinos'], level: 'crowd' }), p = planPropel({ rider, route: [[0, 0], [0, 3]] });
+  for (let t = 0; t < p.duration; t += .1) for (const { positionError } of Object.values(evaluatePropel(rider, p, t).hands)) assert.ok(positionError < .002, `a hand is off by ${positionError} m at ${t.toFixed(1)} s`);
+  rider.dispose();
 });

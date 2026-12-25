@@ -62,11 +62,13 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   const { bones, boneInverses } = skeleton;
   const bind = bones.map((_, i) => new Vector3().setFromMatrixPosition(boneInverses[i].clone().invert()));
   const segment = bones.map(b => segmentOf(b.name));
+  // The joints that carry the flesh of an elbow count as the bone they sit on.
+  const stems = bones.map((b, i) => /^(upperarm_fold|lowerarm_(half|fold))_/.test(b.name) ? bones.findIndex(s => s.name === b.name.replace(/_(half|fold)/, '')) : i);
   const at = name => bind[bones.findIndex(b => b.name === name)];
   // Straight axes from each joint to the next one along the limb.
-  const axes = bones.map((b, i) => {
+  const axes = stems.map(i => {
     if (segment[i] < 0) return null;
-    const child = b.children.findLast(c => c.isBone && segmentOf(c.name) >= 0);
+    const b = bones[i], child = b.children.findLast(c => c.isBone && segmentOf(c.name) >= 0 && !/_fold_/.test(c.name));
     const next = b.name.startsWith('hand_') ? at(b.name.replace('hand', 'middle_01'))
       : b.name.startsWith('upperarm_') ? at('lowerarm_' + b.name.at(-1)) : child && bind[bones.indexOf(child)];
     const from = next ? bind[i] : bind[bones.indexOf(b.parent)], to = next ?? bind[i];
@@ -125,7 +127,7 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
       for (let j = 0; j < holding; j++) {
         const b = held[j], w = shares[j] /= sum;
         if (segment[b] >= 0) arm += w;
-        if (w > most) [main, most] = [b, w];
+        if (w > most) [main, most] = [stems[b], w];
       }
       if (arm > .2 && arm < .8) return; // continuous fabric or skin across the armhole
       if (arm > .5) {
