@@ -21,8 +21,6 @@ const CROWDED = {
 };
 // How much of a change of the bite reaches each tooth, from the central incisor.
 const FRONT = [1, .97, .75, .3, .08, 0, 0];
-// The upper incisors of the bases stand this far in front of the lower ones and overlap them by so much, in mm.
-const JET = 3.1, BITE = .8;
 const LEVELS = [.12, .24, .36, .5, .65, .85];
 
 /** The axes of the row: up and forward in bind space. */
@@ -101,8 +99,6 @@ function space(a, b) {
 export function arrange(crowns, options, tilt) {
   const axes = axesOf(tilt), { up, forward } = axes, matrices = new Map();
   const flip = createRandom(mixSeed(options.seed, 11))() < .5;
-  // Edge to edge the two rows would cut into each other, so the bite opens there.
-  const ahead = JET + options.overjet, lift = ahead < 2.6 ? BITE * Math.max(0, 1 - Math.max(0, Math.abs(ahead) - 1.6)) : 0;
   for (const jaw of [1, -1]) {
     const row = crowns.filter(crown => crown.jaw === jaw), arch = archOf(row, axes), next = createRandom(mixSeed(options.seed, 20 + jaw));
     const edge = row.reduce((sum, c) => sum + c.centre.dot(up) - jaw * c.height / 2, 0) / row.length / MM;
@@ -113,9 +109,9 @@ export function arrange(crowns, options, tilt) {
       const crowd = { out: x * vary(), turn: turn * vary(), short: short * vary() };
       const pivot = crown.centre.clone().addScaledVector(crown.up, crown.height / 2), move = new Vector3(), spin = new Quaternion();
       // The bite: both jaws share a change, and an underbite moves the whole lower row.
-      const jet = options.overjet, [mine, whole] = jaw > 0 ? [jet > 0 ? .65 * jet : .3 * jet, 0] : jet > 0 ? [-.35 * jet, 0] : [0, -.7 * jet];
+      const jet = options.overjet, [mine, whole] = jaw > 0 ? [jet > 0 ? .65 * jet : .45 * jet, 0] : jet > 0 ? [-.35 * jet, 0] : [0, -.55 * jet];
       move.addScaledVector(forward, (mine * FRONT[k] + whole) * MM);
-      move.addScaledVector(up, FRONT[k] * MM * (-jaw * .5 * options.overbite - (jaw < 0 ? lift : 0)));
+      move.addScaledVector(up, FRONT[k] * MM * -jaw * .5 * options.overbite);
       move.addScaledVector(crown.out, (out + crowd.out) * MM).addScaledVector(crown.up, (crowd.short - erupt) * MM);
       const hand = Math.sign(new Vector3().crossVectors(crown.out, crown.along).dot(crown.up));
       const about = (axis, angle) => spin.premultiply(new Quaternion().setFromAxisAngle(axis, angle * DEGREE));
@@ -157,7 +153,7 @@ export function arrange(crowns, options, tilt) {
         else if (plain) distance = reach;
         else {
           const outline = before.outline(reach);
-          distance = settle(d => space(outline, tooth.outline(d)), space(before.even, tooth.even), Math.max(reach - 1.6, -2.4), reach + 4);
+          distance = settle(d => space(outline, tooth.outline(d)), space(before.even, tooth.even), Math.max(reach - 3, -3.6), reach + 4);
         }
         distance += tooth.along;
         matrices.set(tooth.crown, tooth.slid(distance));
@@ -165,5 +161,23 @@ export function arrange(crowns, options, tilt) {
       }
     }
   }
+  giveWay(crowns, matrices, axes);
   return matrices;
+}
+
+// A lower front tooth that would stand in an upper one stays lower, as teeth that
+// meet stop each other from growing on.
+function giveWay(crowns, matrices, axes) {
+  const front = jaw => crowns.filter(crown => crown.jaw === jaw && crown.number % 10 < 5), { up } = axes;
+  for (const crown of front(-1)) {
+    const lower = matrices.get(crown), top = p => p.clone().applyMatrix4(lower).dot(up) / MM, high = Math.max(...crown.grid.flatMap(ring => ring.points.map(top)));
+    const near = front(1).filter(other => other.centre.clone().applyMatrix4(matrices.get(other)).distanceTo(crown.centre.clone().applyMatrix4(lower)) < 16 * MM);
+    const heights = Array.from({ length: 9 }, (_, i) => high - .15 - .5 * i), above = near.map(other => slices(other, matrices.get(other), axes, heights));
+    let down = 0;
+    for (; down < 2.4; down += .2) {
+      const own = slices(crown, new Matrix4().makeTranslation(up.clone().multiplyScalar(-down * MM)).multiply(lower), axes, heights);
+      if (above.every(other => space(own, other) > -.1)) break;
+    }
+    if (down) lower.premultiply(new Matrix4().makeTranslation(up.clone().multiplyScalar(-down * MM)));
+  }
 }

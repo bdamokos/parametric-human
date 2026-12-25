@@ -31,29 +31,33 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
       k = k < 0 ? row.length : k;
       const before = row[Math.max(0, k - 1)], after = row[Math.min(row.length - 1, k)], share = before === after ? 0 : (s - before.at) / (after.at - before.at);
       const t = smooth(.15, .85, share), deep = jaw * (p.dot(up) - before.neck.dot(up) * (1 - share) - after.neck.dot(up) * share) / MM;
-      const hold = (1 - smooth(1.5, 9, deep)) * (1 - smooth(6, 14, far / MM));
-      const closest = share < .5 ? before : after;
-      if (gone.has(closest.crown.number) && zone > .27 && zone < .66) {
-        const { crown } = closest, side = p.clone().sub(crown.centre), x = Math.abs(side.dot(crown.along)) / (.5 * crown.width);
-        const lone = n => gone.has((share < .5 ? row[k - 1 + n] : row[k + n])?.crown.number), outer = side.dot(crown.along) * (crown.side === 'l' ? 1 : -1) > 0 ? 1 : -1;
-        // The bone has gone with the root: the ridge is lower and thinner than the
-        // gum was, and highest next to the neighbours that still hold it.
-        const w = (lone(outer) ? 1 : 1 - smooth(.72, 1.12, x)) * smooth(.27, .36, zone) * (1 - smooth(.58, .66, zone));
+      const hold = (1 - smooth(.5, 6.5, deep)) * (1 - smooth(6, 14, far / MM)) * smooth(.05, .32, zone);
+      if (zone > .27 && zone < .9) for (const { crown } of row) {
+        if (!gone.has(crown.number)) continue;
+        const side = a.copy(p).sub(crown.centre).dot(crown.along), x = side / (.5 * crown.width);
+        if (Math.abs(x) > 1.4 || Math.abs(a.dot(crown.out)) > 2 * crown.depth) continue;
+        const beside = row[row.findIndex(entry => entry.crown === crown) + (x * (crown.side === 'l' ? 1 : -1) > 0 ? 1 : -1)]?.crown;
+        // The bone has gone with the root: the ridge is thin and a little sunken,
+        // and stands highest next to the neighbours that still hold it.
+        const near = 1 - smooth(1, beside && gone.has(beside.number) ? 1.2 : 1.4, Math.abs(x)), w = near * smooth(.27, .36, zone) * (1 - smooth(.58, .66, zone));
         const u = Math.max(-1, Math.min(1, (.5 - zone) / .13)), front = crown.number % 10 < 4;
         const half = crown.depth * (front ? .40 : .36), across = Math.sin(.5 * Math.PI * u) * half - (front ? .12 : 0) * crown.depth;
-        const height = crown.height / 2 + (.5 + 1.1 * (1 - x * x * .6) + 3.4 * (1 - Math.cos(.5 * Math.PI * u))) * MM;
-        a.copy(crown.centre).addScaledVector(crown.along, side.dot(crown.along)).addScaledVector(crown.out, across).addScaledVector(crown.up, height);
+        const height = crown.height / 2 + (.5 - .7 * Math.min(1, x * x) + 3.4 * (1 - Math.cos(.5 * Math.PI * u))) * MM;
+        a.copy(crown.centre).addScaledVector(crown.along, side).addScaledVector(crown.out, across).addScaledVector(crown.up, height);
         p.lerp(a, w);
-        ridge[i] = w;
+        // No papilla is left on the side of the palate or the tongue either.
+        const low = crown.height / 2 + .5 * MM - a.copy(p).sub(crown.centre).dot(crown.up);
+        if (zone > .52 && low > 0) p.addScaledVector(crown.up, near * low);
+        ridge[i] = Math.max(ridge[i], w);
       }
       const margin = smooth(.30, .42, zone) * (1 - smooth(.56, .64, zone));
       a.copy(p).applyMatrix4(before.matrix).sub(p);
       b.copy(p).applyMatrix4(after.matrix).sub(p);
-      const apart = Math.max(0, b.clone().sub(a).dot(arch.direction((before.at + after.at) / 2)) / MM);
+      const apart = a.distanceTo(b) / MM;
       p.addScaledVector(a.lerp(b, t), hold);
       // A papilla that no longer reaches a contact is low and blunt.
       const middle = 1 - (2 * share - 1) ** 2;
-      p.addScaledVector(up, jaw * MM * margin * (recession + Math.min(1.8, .75 * apart) * middle ** 3));
+      p.addScaledVector(up, jaw * MM * margin * (recession + Math.min(2.6, .75 * apart) * middle ** 2));
       p.toArray(points, 3 * i);
     }
   }

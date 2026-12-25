@@ -6,7 +6,7 @@ import { around } from './crowns.mjs';
 const MM = .001;
 // A .0195 inch wire of strands that make one turn in 1.6 mm.
 const RADIUS = .25, PITCH = 1.6, SIDES = 9, STEP = .16;
-const PAD = { rings: 5, sides: 14, wide: 1.7, tall: 1.25, thick: .75 };
+const PAD = { rings: 5, sides: 14, wide: 1.45, tall: 1.05, thick: .7 };
 
 function build(points, index, flip = false) {
   const geometry = new BufferGeometry();
@@ -61,12 +61,14 @@ function pads(teeth) {
   return build(points, index);
 }
 
-export function addRetainer(crowns, jaw, { addMesh, own }) {
+/** `tone` is the colour of the teeth as a factor on that of the base. */
+export function addRetainer(crowns, jaw, tone, { addMesh, own }) {
   const teeth = crowns.filter(crown => crown.jaw === jaw && crown.number % 10 < 4 && !crown.missing)
     .map(crown => ({ crown, high: crown.kind === 'canine' ? .42 : .5, at: (crown.side === 'l' ? 1 : -1) * (crown.number % 10) })).sort((a, b) => a.at - b.at);
   if (teeth.length < 2) return [];
   const steel = own(new MeshStandardMaterial({ name: 'Dental_wire', color: '#c9c8c4', metalness: 1, roughness: .3 }));
-  const resin = own(new MeshPhysicalMaterial({ name: 'Dental_resin', color: '#d8cdb4', roughness: .38, clearcoat: .6, clearcoatRoughness: .12 }));
+  const resin = own(new MeshPhysicalMaterial({ name: 'Dental_resin', color: '#c3b495', roughness: .42, clearcoat: .6, clearcoatRoughness: .12 }));
+  resin.color.multiply(tone);
   return [[wire(teeth), steel, 'wire'], [pads(teeth), resin, 'pads']].map(([geometry, material, name]) => {
     const mesh = new Mesh(own(geometry), material);
     mesh.name = 'retainer_' + name + (jaw > 0 ? '_upper' : '_lower');

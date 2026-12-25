@@ -1,7 +1,7 @@
 // Teeth of one person: their shade, how they stand, what is missing and what a
 // dentist has added. It changes the teeth and gums of the figure before the lips
 // and the tongue measure them, so speech and smiles meet the new row.
-import { BufferAttribute, Matrix3, Matrix4, Vector3 } from 'three';
+import { BufferAttribute, Color, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
 import { definePlugin } from '../plugins.mjs';
@@ -39,6 +39,11 @@ export function dentition(options) {
       const tones = new Map(), matrices = new Map();
       let crowns = [];
 
+      const makeOwn = mesh => {
+        const { geometry } = mesh;
+        ownPoints(mesh, back);
+        back(() => { mesh.geometry = geometry; });
+      };
       // Write fitted points back as points of the base, which its identity targets then move.
       const write = (mesh, points, before) => {
         const { position } = mesh.geometry.attributes;
@@ -56,7 +61,7 @@ export function dentition(options) {
         crowns = readCrowns(teeth, before);
         const placed = moved ? arrange(crowns, given, tilt) : new Map(crowns.map(crown => [crown, new Matrix4()]));
         for (const [crown, matrix] of placed) matrices.set(crown, matrix);
-        ownPoints(teeth, back);
+        makeOwn(teeth);
         const { geometry } = teeth, { position, normal, uv } = geometry.attributes, p = new Vector3(), n = new Vector3(), turn = new Matrix3();
         const seeds = crowns.map(() => next()), color = ownColour(teeth), resin = new Float32Array(3 * position.count);
         if (toned || fillings.length) Object.assign(geometry.attributes, crownAttributes(crowns, before, position.count, seeds, fillings));
@@ -64,14 +69,17 @@ export function dentition(options) {
           const tone = toneOf({ ...given, age, years }, crown, next), worn = (WEAR[crown.kind] ?? .5) * years * (.8 + .4 * seeds[k]) * MM;
           tones.set(crown, tone);
           turn.setFromMatrix4(matrices.get(crown));
+          const upTo = i => p.fromArray(points, 3 * i).sub(crown.centre).dot(crown.up);
+          let ground = -Infinity;
+          if (worn) ground = worn + Math.min(...Array.from({ length: crown.count }, (_, i) => upTo(crown.first + i)));
           for (let i = crown.first; i < crown.first + crown.count; i++) {
+            const high = upTo(i);
             p.fromArray(points, 3 * i);
             n.fromBufferAttribute(normal, i);
-            const high = p.clone().sub(crown.centre).dot(crown.up) + crown.height / 2;
-            if (high < worn) {
-              // Worn flat, across the corners too.
-              p.addScaledVector(crown.up, worn - high);
-              n.addScaledVector(crown.up, -smooth(0, .3 * MM, worn - high) * 1.5).normalize();
+            if (high < ground) {
+              // Worn nearly flat, across the corners too.
+              p.addScaledVector(crown.up, .72 * (ground - high));
+              n.addScaledVector(crown.up, -smooth(0, .3 * MM, ground - high) * 1.5).normalize();
             }
             p.applyMatrix4(matrices.get(crown)).toArray(points, 3 * i);
             n.applyMatrix3(turn).normalize();
@@ -96,7 +104,7 @@ export function dentition(options) {
       const recession = 1.3 * years ** 1.5;
       if (gums && teeth && (moved || gone.size || recession)) {
         const before = fitted(gums, names), points = before.slice(), head = figure.skeleton.bones.indexOf(figure.bones.head);
-        ownPoints(gums, back);
+        makeOwn(gums);
         const { geometry } = gums, { uv, normal, skinIndex } = geometry.attributes, same = samePlace(before);
         const ridge = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, tilt });
         write(gums, points, before);
@@ -113,9 +121,9 @@ export function dentition(options) {
         }
       }
 
-      if (retainer) {
-        const now = readCrowns(teeth ?? { geometry: {} }, fitted(teeth, names));
-        for (const jaw of [1, -1]) if (retainer === 'both' || (retainer === 'upper') === (jaw > 0)) addRetainer(now, jaw, { addMesh, own });
+      if (retainer && teeth) {
+        const now = readCrowns(teeth, fitted(teeth, names)), white = new Color(1, 1, 1);
+        for (const jaw of [1, -1]) if (retainer === 'both' || (retainer === 'upper') === (jaw > 0)) addRetainer(now, jaw, toned ? tones.get(crowns.find(crown => crown.jaw === jaw))(.4) : white, { addMesh, own });
       }
       if (light) far(light);
       return { dispose() { for (const f of undo.reverse()) f(); } };
@@ -123,7 +131,7 @@ export function dentition(options) {
       // The plain mouth of the second level takes the same shade, places and spaces.
       function far(mesh) {
         const before = fitted(mesh, names), points = before.slice(), { up } = axesOf(tilt), p = new Vector3(), q = new Vector3();
-        ownPoints(mesh, back);
+        makeOwn(mesh);
         const color = ownColour(mesh), { normal, skinIndex } = mesh.geometry.attributes, jaw = figure.skeleton.bones.indexOf(figure.bones.jaw), turn = new Matrix3();
         const middle = toneOf({ ...given, age, years }, { kind: 'lateral' }, () => .5)(.3);
         for (let i = 0; i < color.count; i++) {

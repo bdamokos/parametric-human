@@ -1,6 +1,6 @@
 // What a crown looks like up close, drawn in its own millimetres: the clear edge
-// of an incisor with the lobes of dentine behind it, fine cracks, the lines of
-// growth, dentine that wear has laid bare, and fillings.
+// of an incisor with the lobes of dentine behind it, fine cracks,
+// dentine that wear has laid bare, and fillings.
 import { BufferAttribute, Vector3 } from 'three';
 
 const MM = 1000;
@@ -66,8 +66,6 @@ const colour = /* glsl */`
   crack *= detail * lip;
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.60, 0.46), min(1.0, 0.7 * crack));
   crownRough += 0.15 * crack;
-  // Lines of growth, a quarter of a millimetre apart, dull the lower half a little.
-  crownRough += detail * lip * (1.0 - 0.7 * old) * 0.05 * (1.0 + sin(h * 25.0 + 0.8 * cloud)) * smoothstep(0.35, 0.6, h / vCrownOf.y) * smoothstep(0.12, 0.05, wide);
   if (vCrownAt.w > 0.5) {
     // On a chewing face a filling follows the fissures. On a front tooth it
     // rebuilds a corner.
@@ -111,6 +109,12 @@ export function paintEnamel(material, uniforms) {
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = max(metalnessFactor, crownMetal);');
   };
   material.customProgramCacheKey = () => name;
+  // The lines of growth in the relief of the base are deeper than close-ups bear.
+  const relief = material.normalScale.clone();
+  material.normalScale.multiplyScalar(.25);
   material.needsUpdate = true;
-  return () => Object.assign(material, { onBeforeCompile: before, customProgramCacheKey: key });
+  return () => {
+    Object.assign(material, { onBeforeCompile: before, customProgramCacheKey: key });
+    material.normalScale.copy(relief);
+  };
 }
