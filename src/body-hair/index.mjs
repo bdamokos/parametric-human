@@ -117,11 +117,15 @@ function offline(skin, hairs, tint) {
     for (let i = from; i < to; i++) for (const [k, c] of ['r', 'g', 'b'].entries()) color[3 * (i - from) + k] = min(1, tint[c] * hairs.tone[i] * (1 - hairs.white[i]) + white[c] * hairs.white[i]);
     return { ...curves(hairs, { from, to }), skinIndex: hairs.joints.subarray(4 * from, 4 * to), skinWeight: hairs.weights.subarray(4 * from, 4 * to), color, roughness };
   };
-  const others = human => {
+  // The skin leaves the down of its forearms out where these hairs bring it.
+  const forearm = skin.skeleton.bones.map(bone => /^lowerarm/.test(bone.name));
+  let downy = false;
+  for (let i = hairs.coarse; i < hairs.count && !downy; i++) downy = forearm[hairs.joints[4 * i]];
+  const others = (human, known) => {
     const value = had?.value ?? had?.get?.call(film);
-    return [typeof value === 'function' ? value(human) : value].flat().filter(Boolean);
+    return [typeof value === 'function' ? value(human, known) : value].flat().filter(Boolean);
   };
-  Object.defineProperty(film, 'strands', { configurable: true, enumerable: true, value: human => [...others(human), ...hairs.coarse ? [set(0, hairs.coarse, .3)] : [], ...hairs.count > hairs.coarse ? [set(hairs.coarse, hairs.count, .35)] : []] });
+  Object.defineProperty(film, 'strands', { configurable: true, enumerable: true, value: (human, known = {}) => [...others(human, { ...known, downy: downy || known.downy }), ...hairs.coarse ? [set(0, hairs.coarse, .3)] : [], ...hairs.count > hairs.coarse ? [set(hairs.coarse, hairs.count, .35)] : []] });
   return () => {
     delete film.strands;
     if (had) Object.defineProperty(film, 'strands', had);

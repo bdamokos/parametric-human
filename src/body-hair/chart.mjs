@@ -66,21 +66,23 @@ export function bodyChart(skeleton, points, normals, { skinIndex, skinWeight }) 
     };
   }
 
-  // The top of an armpit is the highest skin between arm and trunk that faces down.
+  // The top of an armpit is the highest skin between arm and trunk that faces down,
+  // half way from the fold in front to the fold behind.
   const share = new Float64Array(regions.length), TRUNK = regions.indexOf('trunk'), ARM = regions.indexOf('arm');
   const joints = skinIndex.array, weights = skinWeight, size = skinIndex.itemSize;
   for (const side of ['l', 'r']) {
     const { mirror } = sides[side], shoulder = joint('upperarm_' + side);
-    let top = -Infinity;
+    const hollow = [];
     for (let i = 0; i < points.length / 3; i++) {
       const x = points[3 * i] * mirror, y = points[3 * i + 1], z = points[3 * i + 2];
-      if (y < shoulder.y - .2 || y > shoulder.y || normals[3 * i + 1] > -.35 || abs(z - shoulder.z) > .045 || x < .55 * wide || x > 1.45 * wide || y < top) continue;
+      if (y < shoulder.y - .2 || y > shoulder.y || normals[3 * i + 1] > -.35 || abs(z - shoulder.z) > .045 || x < .55 * wide || x > 1.45 * wide) continue;
       let arm = 0;
       for (let j = 0; j < size; j++) if (region[joints[size * i + j]] === ARM) arm += weights.getComponent(i, j);
       if (arm < .1 || arm > .95) continue;
-      top = y;
-      sides[side].pit = new Vector3().fromArray(points, 3 * i);
+      hollow.push(new Vector3().fromArray(points, 3 * i));
     }
+    const top = Math.max(...hollow.map(p => p.y)), high = hollow.filter(p => p.y > top - .02);
+    if (high.length) sides[side].pit = high.find(p => p.y === top).setZ((Math.min(...high.map(p => p.z)) + Math.max(...high.map(p => p.z))) / 2);
   }
   const spot = {
     point: new Vector3(), normal: new Vector3(), side: 1, share: {}, limb: { kind: '', t: 0, angle: 0, along: new Vector3(), around: new Vector3() },

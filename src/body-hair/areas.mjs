@@ -44,7 +44,7 @@ const FIELDS = {
     const s = finger.t, tuft = s < 0 ? 0 : max(1.1 * bell(s - (finger.thumb ? .5 : .48), .2), finger.thumb ? 0 : .6 * bell(s - 1.42, .16));
     return smooth(.2, .65, dorsal) * max(hand, smooth(.4, .9, share.finger) * tuft * smooth(.4, .8, dorsal));
   },
-  underarms: ({ pit: [along, across] }) => smooth(1.12, .62, Math.hypot(along / .04, across / .046)),
+  underarms: ({ pit: [along, across] }) => smooth(1.12, .62, Math.hypot(along / .034, across / .046)),
   legs({ limb: { kind, t, angle }, share }) {
     if (kind !== 'leg') return 0;
     const c = cos(angle), inner = smooth(.1, .8, sin(angle)), calf = smooth(.95, 1.16, t) * smooth(2.02, 1.88, t), thigh = 1 - smooth(.95, 1.16, t);
@@ -92,7 +92,7 @@ export const habit = Object.freeze({
 /** Where a razor skips: over bone and in hollows, from 0 to 1. */
 export function awkward({ limb: { kind, t, angle }, pit, share, trunk: { x } }, area) {
   if (area === 'legs') return kind === 'leg' ? max(.9 * bell(t - 1, .09), smooth(1.72, 1.92, t), .55 * bell(t - 1.5, .3) * bell(angle, .22), .5 * smooth(.6, .3, t)) : 0;
-  if (area === 'underarms') return smooth(.25, 1, Math.hypot(pit[0] / .04, pit[1] / .046));
+  if (area === 'underarms') return smooth(.25, 1, Math.hypot(pit[0] / .034, pit[1] / .046));
   if (area === 'arms') return max(bell(t - 1, .1), smooth(1.8, 1.95, t));
   return min(1, .3 + .5 * smooth(.6, 1, x) + share.arm);
 }
