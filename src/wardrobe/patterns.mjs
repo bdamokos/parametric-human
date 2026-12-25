@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
 
 // Recipes retain the caller's names and options. Only the installers
@@ -110,10 +110,11 @@ export function limbRadius({ bones }, from, to) {
 
 // A belt seam or covered sleeve depends on what else is in the outfit,
 // including pieces installed later. Classify just the built-in patterns.
-const tops = [], coats = [];
+const tops = [], coats = [], dyes = new Map();
 export function includePatterns(parts) {
   for (const [id, { slots, install }] of Object.entries(parts)) {
     names.set(install, id);
+    if (install.dye) dyes.set(id, install.dye);
     if (slots.includes('outerwear')) coats.push(id);
     if (slots.includes('top')) tops.push(id);
   }
@@ -121,6 +122,13 @@ export function includePatterns(parts) {
 }
 export const coversTop = recipe => has(recipe, ...coats);
 export const hasTop = recipe => coversTop(recipe) || has(recipe, ...tops);
+
+// What one sees of the top under an open coat.
+export function coverBeneath(recipe, { slot }) {
+  const id = slot === 'outerwear' && tops.find(id => selected(recipe, id) !== undefined), part = id && selected(recipe, id);
+  const color = part?.options?.color ?? part?.color ?? (id === 'oxford_shirt' ? undefined : dyes.get(id)) ?? '#f1ece0', trim = part?.options?.trim ?? part?.trim;
+  return { color, trim: new Color(trim ?? color).multiplyScalar(trim ? 1 : .86), shirt: id === 'oxford_shirt' };
+}
 
 export function ankleShare(recipe) {
   if (has(recipe, 'chelsea_boot')) return .72;

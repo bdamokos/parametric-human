@@ -225,7 +225,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   const draft = design(fit, level);
   const { rows, columns, point, edge, details } = draft.panel ? yield* hangSkirt(figure, draft, waist, fit, pattern) : draft;
   function stitch(v) {
-    const { a, d, lift } = v, color = panel && d < panel(a) ? knit(d, panel(a)) : v.color;
+    const { a, d, lift } = v, color = panel ? knit(v.color, panel(a) - d) : v.color;
     let anchor = v.anchor;
     if (!anchor && d < .238) {
       anchor = waist.at(a, d);
@@ -250,7 +250,8 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   }
   // A soft knitted panel over the bump, sewn to the cloth below it.
   const soft = edge.clone().lerp(patternMain(rows), .5);
-  const knit = (d, end) => soft.clone().multiplyScalar(end - d < .004 ? .7 : .88);
+  // Its lower edge runs across the rows of stitches, so it blends from row to row.
+  const knit = (cloth, above) => cloth.clone().lerp(soft, smoothstep(above, -.009, .009)).multiplyScalar(1 - .12 * smoothstep(above, -.009, .009));
   if (low) for (const v of waist.edge) {
     v.p.y -= low(v.p);
     belly.lay(v.p);

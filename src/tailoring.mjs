@@ -316,13 +316,19 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
       const pocket = v => Math.abs(v.p.x) + .43 * (v.p.y - belt) - .096;
       const seam = v => v.p.z - .03;
       const cloth = part => paint(part, 0);
-      if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
-        const [below, above] = split(ring, v => v.p.y - belt + .17);
-        cloth(below);
-        stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
-      } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
-        stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
-      } else cloth(ring);
+      const below = ring => {
+        if (ring.length < 3) return;
+        if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
+          const [below, above] = split(ring, v => v.p.y - belt + .17);
+          cloth(below);
+          stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
+        } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
+          stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
+        } else cloth(ring);
+      };
+      // A knitted panel over a pregnant belly, sewn on along a curve below it.
+      if (finish?.panel) stripes(ring, v => finish.panel(v.p), [[-.002, 1], [.001, 6], [.0019]], below);
+      else below(ring);
     }
   }
   function bands(ring) {

@@ -40,6 +40,18 @@ The Oxford collar defaults to fastened on its own and open under a blazer. In ei
 
 For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. The jacket includes its pleated shirt front, bow tie, silk shawl collar and cuff details. The trousers have side adjusters and a satin braid down each leg.
 
+### Over a pregnant belly
+
+With [`pregnancy`](../CONTRACT.md) in the recipe, clothes get room for the belly by themselves. Set `maternity` on a garment to choose how it is worn. Without a pregnancy it changes nothing.
+
+| Garments | `maternity` | By default |
+| --- | --- | --- |
+| Trousers, shorts and skirts | `'under_bump'` dips the waistband below the belly, `'over_bump'` adds a knitted panel over it | `'under_bump'`, from 22 weeks `'over_bump'` |
+| Tops and dresses | `'ruched'` gathers the side seams, `'relaxed'` falls looser, `'empire'` falls from above the belly | Depends on the cut |
+| Outerwear and `cardigan` | `'open'` parts the fronts over the belly and shows the top beneath, `'relaxed'` keeps them closed with more room | `'relaxed'`, from 24 weeks `'open'` |
+
+`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. An open coat takes the colour of the top or dress in the recipe for what it shows. From 18 weeks the waist seam of `shift_dress` lies above the belly.
+
 ### Foundation pieces
 
 | ID | Slot | Cut and options |

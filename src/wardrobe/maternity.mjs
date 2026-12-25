@@ -16,14 +16,18 @@ const modes = {
 const trousers = ['basic_shorts', 'trousers', 'jeans', 'pleated_trousers', 'chinos', 'wide_leg_trousers', 'joggers', 'cargo_pants',
   'bermuda_shorts', 'track_shorts', 'pencil_skirt', 'pleated_skirt', 'a_line_skirt', 'maxi_skirt'];
 
-/** How a garment is worn. `usual` is what a top does over a belly by itself. */
-export function maternity(figure, slot, value = 'auto', usual = 'ruched') {
-  if (!modes[slot].includes(value)) throw new RangeError(`Expected maternity ${modes[slot].map(v => `'${v}'`).join(', ')}`);
+/**
+ * How a garment is worn. `usual` is what a top does over a belly by itself, and
+ * `opens` marks one that has a front to leave open, like a coat.
+ */
+export function maternity(figure, slot, value = 'auto', { usual = 'ruched', opens = false } = {}) {
+  const ways = opens ? modes.outerwear : modes[slot];
+  if (!ways.includes(value)) throw new RangeError(`Expected maternity ${ways.map(v => `'${v}'`).join(', ')}`);
   const weeks = figure.pregnancy ?? 0;
   if (!(weeks > 0)) return 'none';
   if (value !== 'auto') return value;
   if (slot === 'bottom') return weeks < 22 ? 'under_bump' : 'over_bump';
-  return slot === 'top' ? usual : weeks < 24 ? 'relaxed' : 'open';
+  return slot === 'top' && !opens ? usual : weeks < 24 ? 'relaxed' : 'open';
 }
 
 const step = .01, turns = 96, forms = new WeakMap();
@@ -55,6 +59,20 @@ function form(figure) {
   const made = { raw, rows, low, top, z: hip.z, hip: hip.y, belt: waist(figure), cuts: new Map() };
   forms.set(figure, made);
   return made;
+}
+
+// The skin with its hollows bridged. Only what stands out holds it up.
+function domed(raw, rows) {
+  const at = (cells, i, j) => cells[clamp(j, 0, rows - 1) * turns + (i + turns) % turns];
+  let cells = Float64Array.from(raw);
+  for (let pass = 0; pass < 60; pass++) {
+    const old = cells, free = pass > 54;
+    cells = old.map((_, k) => {
+      const i = k % turns, j = floor(k / turns), mean = .3 * (at(old, i - 1, j) + at(old, i + 1, j)) + .2 * (at(old, i, j - 1) + at(old, i, j + 1));
+      return free ? mean : max(raw[k], mean);
+    });
+  }
+  return cells;
 }
 
 /**
@@ -101,6 +119,18 @@ export function bump(figure, { ease, fall }) {
       p.z = middle + dz * (1 + by / r);
       return p;
     },
+    // Lay soft jersey over it as one smooth dome, across the navel and the folds
+    // of the skin. `out` is how far its layer stands off beside the usual ease.
+    span(p, out = 0, share = 1) {
+      const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz);
+      const by = share * smoothstep(cos(a), -.2, .4) * (1 - smoothstep(p.y, top - .15, top - .04)) * smoothstep(figure.pregnancy, 6, 18);
+      if (!by || r < 1e-6) return p;
+      shape.dome ??= domed(raw, rows);
+      const to = lerp(r, max(radius(raw, a, p.y) + .004, radius(shape.dome, a, p.y) + ease + out), by) / r;
+      p.x *= to;
+      p.z = middle + dz * to;
+      return p;
+    },
     // Lay the sewn edge on the skin at its height.
     lay(p) {
       const dz = p.z - middle, r = hypot(p.x, dz), a = atan2(p.x, dz), to = radius(raw, a, p.y) + .001;
@@ -108,6 +138,9 @@ export function bump(figure, { ease, fall }) {
       return p;
     },
     angle: p => atan2(p.x, p.z - middle),
+    // The depth of the axis, and how far out the skin lies.
+    middle,
+    skin: (a, y) => radius(raw, a, y),
   };
 }
 
@@ -132,7 +165,14 @@ export function panelSeam(figure, mode, band) {
   const shape = mode === 'over_bump' && form(figure);
   return shape && (a => lerp(band, .82 * (shape.belt - shape.hip), smoothstep(cos(a), -.05, .75)));
 }
+/** The same for cloth that is cut from the body: how far below that seam a point lies. */
+export function panelCut(figure, mode, band) {
+  const seam = panelSeam(figure, mode, band), shape = seam && form(figure);
+  return seam ? p => shape.belt - p.y - seam(atan2(p.x, p.z - shape.z)) : undefined;
+}
+/** The share of the front in what goes round the body, by a point of it. */
+export const ahead = (figure, p) => max(0, cos(atan2(p.x, p.z - form(figure).z))) ** 2;
 /** Extra length of a front hem over the bump. */
 export const hemDrop = figure => figure.pregnancy > 0 ? .035 * smoothstep(figure.pregnancy, 10, 36) : 0;
 /** Small gathers in the side seams beside the belly. */
-export const ruche = (a, y) => .0022 * sin(y * 2 * PI / .021 + 1.2 * sin(3 * a)) * exp(-(((abs(a) - 1.35) / .3) ** 2));
+export const ruche = (a, y) => .0036 * sin(y * 2 * PI / .034 + 1.2 * sin(3 * a)) * exp(-(((abs(a) - 1.3) / .34) ** 2));

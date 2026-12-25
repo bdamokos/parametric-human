@@ -231,7 +231,7 @@ export function* oxford(ctx, cut, cuffs) {
     } else {
       yield* sewOxford(inset, cut, dye, trim, shirt?.buttoned ?? false);
       yield;
-      shirtExtension(inset, cut, dye, trim);
+      if (cut.closure) shirtExtension(inset, cut, dye, trim);
       cut.square(inset);
     }
     yield;

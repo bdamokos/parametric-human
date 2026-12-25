@@ -4,7 +4,7 @@ import { contract } from './contract.mjs';
 import { bindGarment, cutting, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
-import { bump, dip, dipBelow, maternity } from './wardrobe/maternity.mjs';
+import { ahead, bump, dip, dipBelow, hemDrop, maternity, panelCut, ruche } from './wardrobe/maternity.mjs';
 import { trimColor } from './shared/trim.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
@@ -23,7 +23,7 @@ import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePa
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
     slots: [slot], options: ['color', ...slot === 'feet' ? [] : ['maternity'], ...trim ? ['trim'] : [], ...length],
-    * install({ figure, recipe, options, own }) {
+    install: Object.assign(function* ({ figure, recipe, options, own }) {
       const worn = maternity(figure, slot, options.maternity);
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
@@ -38,7 +38,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        const { cover, underBelt, atCollar, settle, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
+        const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
@@ -47,12 +47,17 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
           const belly = bump(figure, { ease: slot === 'outerwear' ? .018 : .006, fall: .6 }), { position } = geometry.attributes;
           const sleeve = armTest(figure, { geometry }), p = new Vector3();
           for (let i = 0; i < position.count; i++) if (!sleeve(i)) {
-            belly.clear(p.fromBufferAttribute(position, i), 0, MathUtils.smoothstep(inset[i], 0, .03));
+            const share = MathUtils.smoothstep(inset[i], 0, .03), over = hangs?.(p.fromBufferAttribute(position, i)) ?? 0, out = over && Math.sqrt(over) * hangs.over(p);
+            belly.clear(p, out, Math.max(share, over));
+            if (slot === 'top' && worn !== 'none') {
+              const loose = worn === 'relaxed' ? .008 : 0, gather = worn === 'ruched' ? ruche(belly.angle(p), p.y) : 0;
+              belly.span(p, loose + share * gather + out, Math.max(share, over));
+            }
             position.setXYZ(i, p.x, p.y, p.z);
           }
           geometry.computeVertexNormals();
         }
-        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
+        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
@@ -72,7 +77,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
-    },
+    }, { dye: color }),
   };
 }
 
@@ -101,18 +106,22 @@ function bottom(full) {
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);
       return Math.min(edge - p.y, length(p) + drop);
     }
-    return { cover, underBelt, settle: full };
+    return { cover, underBelt, settle: full, panel: panelCut(figure, worn, full ? .030 : .016) };
   };
 }
 
 function top(full, jacket = false) {
-  return (figure, body, { sleeve }, recipe) => {
+  return (figure, body, { sleeve }, recipe, worn) => {
     const onArm = armTest(figure, body), chin = headTest(figure, body), watches = watchedWrists(recipe);
     // Down to the wrist, or to the watch on it.
     const long = full && ['wrist_l', 'wrist_r'].map(wrist => limbLength(figure, 'lowerarm_', 'hand_', watches.has(wrist) ? .83 : jacket ? .97 : .95));
     const length = full ? p => long[p.x > 0 ? 0 : 1](p)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), low = dipBelow(figure, recipe), neck = worldPoint(figure.bones.neck_01);
+    // Over a bump the front hem hangs down over the waistband.
+    const drop = jacket || worn === 'none' ? 0 : hemDrop(figure), edge = p => hem - (low ? low(p) : 0);
+    // A band below the bump has its button and fly there, one over it is flat.
+    const hangs = drop && Object.assign(p => drop / .035 * ahead(figure, p) * (1 - MathUtils.smoothstep(p.y - edge(p), .01, .06)), { over: p => low ? .021 + .017 * MathUtils.smoothstep(p.y - edge(p), -.032, -.004) : .013 });
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
     // chest meet in an uneven line. Cut it round the whole arm instead. The skin
     // in there runs along the arm, a few millimetres outside of that cut: count
@@ -141,9 +150,9 @@ function top(full, jacket = false) {
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
       atCollar[i] = depth <= .006 ? 1 : depth <= underNeck(p.z - neck.z) ? 2 : 0;
-      return Math.min(p.y - hem + (low ? low(p) : 0), depth, end);
+      return Math.min(p.y - hem + (low ? low(p) : 0) + (drop && drop * ahead(figure, p)), depth, end);
     }
-    return { cover, atCollar, settle: !jacket, reserve: i => full && onArm(i) ? bared : 0 };
+    return { cover, atCollar, settle: !jacket, hangs: hangs || undefined, reserve: i => full && onArm(i) ? bared : 0 };
   };
 }
 

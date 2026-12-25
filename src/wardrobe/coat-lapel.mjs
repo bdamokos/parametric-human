@@ -402,7 +402,8 @@ export function* tailoredFront(details, ctx, peak = false) {
   yield;
   fastening(ctx, cut);
   yield;
-  if (!peak) cut.closure = yield* releasePattern(ctx, cut);
+  // Worn open over a belly, there is nothing left to unbutton.
+  if (!peak && !ctx.parts) cut.closure = yield* releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
   const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? yield* oxford(ctx, cut, cuffs) : yield* ribInsert(ctx, cut);
   ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, hand: cut.hand, closure: cut.closure, belt: cut.belt, sy: cut.sy,

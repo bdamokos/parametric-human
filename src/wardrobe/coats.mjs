@@ -58,6 +58,7 @@ const waist = (x, y) => (1 - smoothstep(x, .155, .205)) * bell((y - .105) / .084
 
 // The one- and two-button cuts carry the shirt collar and cuffs.
 const blazer = coat({
+  opens: { top: .74, gap: .042, more: .035 },
   color: '#1f2c3b', weave: 'hopsack', ease: .009, sleeve: .93, neck: -.017, vee: .065, veeWidth: .045,
   extend: tails('blazer'),
   cut: (x, y) => .003 * shoulderPad(x, y) + .0025 * bell((y - .26) / .086) * bell(x / .145),
@@ -65,6 +66,7 @@ const blazer = coat({
 });
 
 const peacoat = coat({
+  opens: { top: .62, gap: .040, more: .025 },
   color: '#293951', weave: 'melton', ease: .019, neck: -.017,
   extend: tails('peacoat'),
   cut: (x, y) => .009 * shoulderPad(x, y) + .008 * waist(x, y) + .006 * smoothstep(y, .35, .43),
@@ -84,6 +86,7 @@ const peacoat = coat({
 });
 
 const trucker = coat({
+  opens: { top: .52, gap: .040 },
   color: '#466c8e', weave: 'denim', ease: .014, neck: -.013, sleeve: .95,
   cut: (x, y, d) => .004 * waist(x, y) + .005 * smoothstep(x, .19, .23) * bell((d - .066) / .046),
   decorate({ strip, face, stud, pocket, main, trim, dark, reverse }, ctx) {
@@ -117,6 +120,7 @@ const trucker = coat({
 });
 
 const bomber = coat({
+  opens: { top: .52, gap: .040 },
   color: '#536753', trim: '#293c36', weave: 'satin', ribbed: true, ease: .013, padding: .004, neck: -.019,
   cut: (x, y, d) => .014 * waist(x, y) + .012 * smoothstep(x, .17, .24) * smoothstep(d, .036, .095),
   decorate({ strip, zip, stud, reverse, main, trim, dark }, ctx) {
@@ -142,6 +146,7 @@ const bomber = coat({
 });
 
 const field = coat({
+  opens: { top: .60, gap: .042, more: .025 },
   color: '#968162', trim: '#695a43', weave: 'canvas', ease: .016, neck: -.012,
   extend: tails('field'),
   cut: (x, y) => .008 * waist(x, y) * (1 - bell((y - .065) / .05)) + .005 * bell((y - .402) / .064),
@@ -168,6 +173,7 @@ const field = coat({
 });
 
 const biker = coat({
+  opens: { top: .52, gap: .040 },
   color: '#343237', trim: '#1e1e22', weave: 'leather', ease: .01, neck: -.012, sleeve: .95,
   cut: (x, y) => .008 * shoulderPad(x, y) + .003 * bell((y - .055) / .025),
   decorate({ strip, fold, face, zip, stud, main, trim, dark, reverse }, ctx) {
@@ -205,6 +211,7 @@ function quilting(x, y) {
 const chamber = h => 1 - Math.cos((h - .04) * Math.PI / .08) ** 4;
 
 const puffer = coat({
+  opens: { top: .52, gap: .040 },
   color: '#8d4731', trim: '#2c2d2e', weave: 'nylon', ribbed: true, sleeve: .93, ease: .016, padding: .013, neck: .012,
   yoke(p, { shoulder, neck, belt }) {
     return quilting(.18 * Math.abs(p.x) / shoulder.x, .47 * (p.y - belt) / (neck.y - belt)) - .36;

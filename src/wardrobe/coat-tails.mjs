@@ -134,9 +134,11 @@ function join(rim, first, indices) {
 
 function* panel(ctx, style, extras) {
   const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
-  const fitted = style === 'blazer' && figure.meta.family === 'female';
+  const { parts } = ctx, fitted = style === 'blazer' && figure.meta.family === 'female';
   const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
-  const pattern = fitted ? fittedJacket : patterns[style];
+  const cutOf = fitted ? fittedJacket : patterns[style];
+  // A closed coat gets a front edge where it is worn open.
+  const pattern = parts && !cutOf.vents.some(v => !v.a) ? { ...cutOf, vents: [front(.07, .02, 0), ...cutOf.vents] } : cutOf;
   const fit = block(ctx, pattern, tailored), { length, pelvis } = fit;
   fit.ventEase = style === 'field' && fit.bellows ? .014 : 0;
   const tensionAt = tension(pattern, length);
@@ -157,7 +159,7 @@ function* panel(ctx, style, extras) {
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
   const metals = [], quarters = [], seam = [], laid = [], edges = [];
-  const opens = tailored && style === 'blazer';
+  const opens = tailored && style === 'blazer' && !parts, mouths = [];
   // The front of the hem has a longer way over a belly.
   const drop = ctx.worn === 'none' ? 0 : hemDrop(figure);
   const edge = shade(main, .55), thread = shade(main, 1.14);
@@ -286,8 +288,8 @@ function* panel(ctx, style, extras) {
     for (const col of cols) {
       const { vent, sign, lip } = col;
       const split = vent && row.d > vent.start * length;
-      if (vent && sign > 0 && !split && !(opens && !vent.a)) { current.push(current.at(-1)); continue; }
-      const { a, shorten } = cut(style, pattern.vents, col, t);
+      if (vent && sign > 0 && !split && !((opens || parts) && !vent.a)) { current.push(current.at(-1)); continue; }
+      const { a: turned, shorten } = cut(style, pattern.vents, col, t), a = parts && sign && !vent.a ? turned + sign * 1e-5 : turned;
       let color = row.rib ? rib : main, lift = 0;
       if (lip?.a && t > lip.start) { lift = .0006; color = shade(main, 1.05); }
       if (split && vent.a) { lift = sign * .0014; color = edge; }
@@ -409,17 +411,19 @@ function* panel(ctx, style, extras) {
       // The upper front moves up to its edge, the one beneath stays under it.
       ahead: pocket.shared ? undefined : sign === overlapSide(ctx) ? .115 : pocket.ahead,
       lining: shade(main, .5), bag: pocket.bag ?? (length - pocket.mouth[4][1]) / cos(pocket.heading) - .022, axis: { x: pocket.shared ? 0 : sign * .03, z: fit.hip.z }, low: pocket.pouch && belt - length + pocket.pouch,
-      mouth: pocket.mouth.map(place),
+      mouth: mouths[mouths.push(pocket.mouth.map(place)) - 1],
     });
   }
   const parting = pattern.vents?.find(v => !v.a);
   yield;
-  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens ? parting.start * length : 0, quarters });
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens && !parts ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
     level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
+  // What a coat that is worn open has to draw aside below the waist.
+  if (parts) legs.front = { length, faces: shellFaces, mouths, refit: legs.refit };
   return legs;
 }
 

@@ -239,6 +239,7 @@ export const knits = {
   }),
   cardigan: upper({
     color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
+    opens: { top: .66, gap: .044, more: .03 },
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({

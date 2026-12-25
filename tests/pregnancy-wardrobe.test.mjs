@@ -77,10 +77,43 @@ if (folder) for (const [family, weeks, builds] of [['female', 38, women], ['male
   });
 }
 
+// How wide the coat itself stands open at the height of the waist, in metres,
+// leaving out the top one sees between its fronts.
+function opening(human, level) {
+  const at = name => human.bones[name].getWorldPosition(new Vector3()), { y, z } = at('thigh_l'), waist = at('spine_01').y, rows = 6, low = waist - .03;
+  const cloth = new Float64Array(rows * turns);
+  for (const mesh of human.lod[level]) if (/^Garment_(top|outerwear)/.test(mesh.material.name) && !mesh.userData.beneath) {
+    outline(fittedPositions(mesh), mesh.geometry.index.array, z, low, rows, armTest(human, mesh)).forEach((r, i) => { cloth[i] = max(cloth[i], r); });
+  }
+  assert.ok(waist > y);
+  return min(...Array.from({ length: rows }, (_, j) => {
+    let left = 0, right = 0;
+    while (left < 20 && !cloth[j * turns + left]) left++;
+    while (right < 20 && !cloth[j * turns + (turns - 1 - right) % turns]) right++;
+    return (left + right) * 2 * PI / turns * max(...cloth.subarray(j * turns, (j + 1) * turns));
+  }));
+}
+
+if (folder) for (const [family, ids] of [['female', ['blazer', 'cardigan', 'peacoat', 'field_jacket', 'denim_jacket']], ['male', ['blazer', 'cardigan']]]) for (const id of ids) {
+  test(`${family}: ${id} parts over the belly and shows the top beneath`, async t => {
+    const base = await loadHuman(join(folder, family + '_base.glb')), wear = maternity => assembleHuman(base, { ...light, pregnancy: 36, age: 30, wardrobe: [{ id, maternity }, { id: 'jeans', maternity: 'under_bump' }] });
+    const shut = wear('relaxed'), closed = opening(shut, 0);
+    shut.dispose();
+    const human = wear('open');
+    for (const level of [0, 1]) {
+      const wide = opening(human, level), { least, bare, where } = room(human, level);
+      t.diagnostic(`LOD${level}: opens ${(1000 * wide).toFixed(0)} mm, ${(1000 * closed).toFixed(0)} when closed, ${(1000 * least).toFixed(1)} mm from the skin at ${where}, bare ${(100 * bare).toFixed(1)} %`);
+      assert.ok(wide > closed + .04, `opens ${wide} m, ${closed} m when closed`);
+      assert.ok(least > 0 && bare < .01, `${least} m from the skin, ${bare} bare`);
+    }
+    human.dispose();
+  });
+}
+
 test('each kind of garment knows its own ways to be worn', () => {
   const base = syntheticHuman(), wear = (id, maternity, pregnancy = 0) => assembleHuman(base, { ...light, pregnancy, wardrobe: [{ id, maternity }] }).dispose();
   for (const [id, good, bad] of [['jeans', 'under_bump', 'open'], ['trousers', 'over_bump', 'ruched'], ['pencil_skirt', 'over_bump', 'empire'], ['basic_top', 'ruched', 'over_bump'],
-    ['oxford_shirt', 'relaxed', 'open'], ['blazer', 'open', 'under_bump'], ['jacket', 'relaxed', 'ruched'], ['wrap_dress', 'empire', 'wide']]) {
+    ['oxford_shirt', 'relaxed', 'open'], ['blazer', 'open', 'under_bump'], ['cardigan', 'open', 'ruched'], ['jacket', 'relaxed', 'ruched'], ['wrap_dress', 'empire', 'wide']]) {
     for (const value of [undefined, 'auto', 'none', good]) wear(id, value);
     assert.throws(() => wear(id, bad), { name: 'RangeError', message: /Expected maternity 'auto'/ });
   }
@@ -103,28 +136,40 @@ if (folder) test('a hand finds the belly at 38 weeks', async () => {
   human.dispose();
 });
 
-if (folder) test('a bag strap lies outside of the belly', { todo: 'the strap of a crossbody bag cuts 13 mm into a shirt at 34 weeks' }, async t => {
-  const base = await loadHuman(join(folder, 'female_base.glb'));
-  // Against the same strap without a pregnancy: it is laid into the cloth a little.
+// The strap is fitted to the clothes as they lie in the pose, so measure it there.
+if (folder) for (const family of ['female', 'male']) test(`${family}: a bag strap lies on the clothes over the belly`, async t => {
+  const base = await loadHuman(join(folder, family + '_base.glb'));
   const strapped = pregnancy => {
-    const carrying = assembleHuman(base, { ...light, pregnancy, age: 30, wardrobe: ['oxford_shirt', 'chinos'], accessories: ['crossbody_bag'] });
-    const { cloth, low, rows, z } = room(carrying), straps = [];
-    carrying.root.updateMatrixWorld(true);
-    carrying.root.traverse(mesh => { if (mesh.isMesh && /strap/.test(mesh.name + mesh.material.name)) straps.push(mesh); });
-    let least = Infinity, points = 0, where;
-    const p = new Vector3();
-    for (const mesh of straps) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
-      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-      const a = Math.round(atan2(p.x, p.z - z) * turns / (2 * PI)), j = Math.round((p.y - low) / step);
-      if (abs(a) > 13 || j < 0 || j >= rows) continue;
-      points++;
-        const gap = hypot(p.x, p.z - z) - cloth[j * turns + (a + turns) % turns];
-      if (gap < least) [least, where] = [gap, [5 * a, p.y - low]];
+    const human = assembleHuman(base, { ...light, pregnancy, age: 30, wardrobe: ['oxford_shirt', 'chinos'], accessories: ['crossbody_bag'] });
+    human.root.updateMatrixWorld(true);
+    const at = name => human.bones[name].getWorldPosition(new Vector3()), { y, z } = at('thigh_l'), low = y + .01, rows = ceil((at('spine_03').y - low) / step), p = new Vector3();
+    const posed = mesh => Float64Array.from({ length: 3 * mesh.geometry.attributes.position.count }, (_, k) => {
+      if (!(k % 3)) mesh.getVertexPosition(k / 3, p).applyMatrix4(mesh.matrixWorld);
+      return p.getComponent(k % 3);
+    });
+    const cloth = new Float64Array(rows * turns), straps = new Set();
+    for (const mesh of human.lod[0]) if (/^Garment_(top|bottom)/.test(mesh.material.name)) {
+      outline(posed(mesh), mesh.geometry.index.array, z, low, rows, armTest(human, mesh)).forEach((r, i) => { cloth[i] = max(cloth[i], r); });
     }
-    carrying.dispose();
-    return { least, points, where };
+    human.root.traverse(mesh => { if (mesh.isMesh && /strap/.test(mesh.name)) straps.add(mesh); });
+    let least = Infinity, points = 0;
+    for (const mesh of straps) {
+      const strap = posed(mesh);
+      for (let k = 0; k < strap.length; k += 3) {
+        const a = atan2(strap[k], strap[k + 2] - z) * turns / (2 * PI), v = (strap[k + 1] - low) / step, i = Math.floor(a), j = Math.floor(v);
+        if (abs(a) > 13 || j < 0 || j >= rows - 1) continue;
+        const cell = (i, j) => cloth[j * turns + (i + turns) % turns], s = a - i, u = v - j;
+        const under = (cell(i, j) * (1 - s) + cell(i + 1, j) * s) * (1 - u) + (cell(i, j + 1) * (1 - s) + cell(i + 1, j + 1) * s) * u;
+        points++;
+        least = min(least, hypot(strap[k], strap[k + 2] - z) - under);
+      }
+    }
+    human.dispose();
+    return { least, points };
   };
-  const [before, after] = [0, 34].map(strapped);
-  t.diagnostic(`strap ${[before, after].map(({ least, where }) => (1000 * least).toFixed(1) + ' at ' + where)} mm from the shirt at 0 and 34 weeks`);
-  assert.ok(after.points > 20 && after.least > before.least - .003, `${after.least} m, ${before.least} before`);
+  for (const weeks of [0, 34, 38, 40]) {
+    const { least, points } = strapped(weeks);
+    t.diagnostic(`${weeks} weeks: ${(1000 * least).toFixed(1)} mm`);
+    assert.ok(points > 20 && least > 0, `${least} m at ${weeks} weeks, ${points} points`);
+  }
 });

@@ -35,12 +35,16 @@ function shift(ctx) {
 function skirt(pattern) {
   const bodice = pattern.bodice && upper({ ...pattern.bodice,
     color: pattern.color, trim: pattern.trim, weave: pattern.weave });
+  // From the middle of a pregnancy on, the waist seam lies above the bump.
+  const empire = pattern.lifted && upper({ ...pattern.bodice, waistRise: pattern.lifted,
+    color: pattern.color, trim: pattern.trim, weave: pattern.weave });
   return {
     slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim', 'maternity'],
-    * install(context) {
+    install: Object.assign(function* (context) {
       const { figure, recipe, options, own } = context;
       const worn = bodice ? 'none' : maternity(figure, 'bottom', options.maternity);
-      const top = bodice && (yield* bodice.install(context));
+      const lifted = empire && figure.pregnancy >= 18 && options.maternity !== 'none', rise = lifted ? pattern.lifted : pattern.bodice?.waistRise;
+      const top = bodice && (yield* (lifted ? empire : bodice).install(context));
       const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
       const material = yield* textileInSteps('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
       const design = (fit, level) => patternPieces(pattern, fit, level, main, trim);
@@ -49,7 +53,7 @@ function skirt(pattern) {
         yield;
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         pieces.push(yield* skirtShell(figure, body, level, material, own, Boolean(bodice) || hasTop(recipe),
-          pattern, design, top ? pattern.bodice.waistRise : 0, worn));
+          pattern, design, top ? rise : 0, worn));
       }
       if (top) pieces.unshift(top);
       return {
@@ -61,7 +65,7 @@ function skirt(pattern) {
         ahead: level => top?.ahead(level) ?? [],
         dispose() { for (const piece of pieces.reverse()) piece.dispose(); },
       };
-    },
+    }, { dye: pattern.color }),
   };
 }
 
@@ -96,6 +100,7 @@ export const skirts = {
     bodice: { long: true, sleeve: .47, neck: -.009, vee: .021, ease: .013, decorate: chambray },
   }),
   shift_dress: skirt({
+    lifted: .10,
     cut: 'shift', color: '#c98d42', trim: '#273948', weave: 'pique',
     length: .93, flare: .014, folds: 7, amplitude: .004, band: .018,
     bodice: { neck: -.025, sleeve: .63, ease: .017, decorate: shift },

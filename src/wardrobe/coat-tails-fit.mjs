@@ -248,6 +248,12 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
   return {
     mesh,
     hang,
+    // The pattern itself has changed.
+    refit() {
+      matchSeam();
+      base.set(position.array);
+      normals.set(normal.array);
+    },
     update() {
       // The bodice grain is assigned after the extension is installed.
       if (!grainMatched) {

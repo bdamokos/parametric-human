@@ -67,7 +67,7 @@ export function jersey({ weave, ease }) {
 // volume into a continuous band, bridge the two cups under tension,
 // and round into the ribs just above the underband. There is no separate
 // visible mesh to penetrate the shirt during animation.
-function support(form, female, span) {
+function support(form, female, span, pregnant) {
   let peak = 0, apex = .6 * span;
   for (let i = 0; i <= 16; i++) {
     const h = span * (.43 + .34 * i / 16);
@@ -82,7 +82,8 @@ function support(form, female, span) {
     const t = (h - centre) / (h < centre ? .099 : .143);
     const rounded = peak + (female ? .004 : 0) - rise * (1 - bell(t));
     const join = smoothstep(h, band - .045, band + .04);
-    return lerp(form.front(h), rounded, join);
+    // Late in a pregnancy the belly begins right below the bust.
+    return lerp(form.front(h), pregnant ? Math.max(rounded, form.front(h)) : rounded, join);
   } };
 }
 
@@ -90,7 +91,7 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
   const span = shoulder.y - belt, heavy = weight(spec), female = figure.meta.family === 'female';
   const tailored = spec.weave === 'hopsack', soft = spec.weave === 'cashmere';
   const form = measurements(body, figure, belt, shoulder);
-  const bra = support(form, female, span), stretch = jersey(spec);
+  const bra = support(form, female, span, figure.pregnancy > 0), stretch = jersey(spec);
   const shaped = stretch && female;
   const ease = .009 + (spec.ease ?? .011) + heavy * .007 - (shaped ? .009 : stretch ? .003 : 0);
   const widthAt = h => form.width(min(h, span * .67)) + ease * .85;
