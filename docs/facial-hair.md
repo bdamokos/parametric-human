@@ -31,9 +31,11 @@ Pass a style ID or `{ id, color, density, patchy }`. Without a `color`, the bear
 Both work with every style. Thin places grow single hairs that are finer and shorter, and the edge of the beard thins out.
 
 ```js
-facialHair: { id: 'stubble', density: .4, patchy: .5 }    // the first year on testosterone, or a man of 19
-facialHair: { id: 'full_beard', density: .4 }             // a beard that never closes
-facialHair: 'wisps'                                       // hair on the upper lip and chin, as many women have
+const recipes = [
+  { facialHair: { id: 'stubble', density: .4, patchy: .5 } },    // the first year on testosterone, or a man of 19
+  { facialHair: { id: 'full_beard', density: .4 } },             // a beard that never closes
+  { facialHair: 'wisps' },                                       // hair on the upper lip and chin, as many women have
+];
 ```
 
 ## Styles

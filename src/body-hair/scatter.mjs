@@ -108,6 +108,8 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
     areas[f] = 5e3 * hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
     kinds.forEach((_, k) => { expected[k] += areas[f] * (densities[k][a / 3] + densities[k][b / 3] + densities[k][c / 3]) / 3; });
   }
+  // Chance adds a few hairs to the number expected, and `most` holds.
+  most *= .98;
   // Coarse hair comes first and takes up to two thirds of the room.
   const wanted = expected.reduce((sum, n, k) => sum + (kinds[k].coarse ? n : 0), 0), coarse = min(1, .68 * most / (wanted || 1)), rest = expected.reduce((sum, n) => sum + n, 0) - wanted;
   const fine = min(1, (most - wanted * coarse) / (rest || 1));
