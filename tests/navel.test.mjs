@@ -49,15 +49,28 @@ test('sampled navels follow the surveys', () => {
   assert.deepEqual(appearanceOf(person).navel, appearanceOf(person).navel);
 });
 
-// The faces within `reach` metres of the navel: points, and faces turned against their normals.
-function around(human, reach = .034) {
-  const mesh = human.lod[0].find(m => m.material.name === contract.asset.materials.skin), { index, attributes: { uv, normal } } = mesh.geometry, points = fittedPositions(mesh);
-  let best = 1, at = 0;
-  for (let i = 0; i < (mesh.geometry.userData.sourceVertexCount ?? uv.count); i++) {
-    const d = Math.hypot(uv.getX(i) - .3805, uv.getY(i) - .4363);
-    if (d < best) [best, at] = [d, i];
+const skinOf = human => human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
+
+// The vertex of the base in the middle of the navel. The picture of the skin does not move with it.
+const middles = new WeakMap();
+function middleOf(base, make) {
+  if (!middles.has(base)) {
+    const plain = make(false), { geometry: { attributes: { uv }, userData } } = skinOf(plain);
+    let best = 1, at = 0;
+    for (let i = 0; i < userData.sourceVertexCount; i++) {
+      const d = Math.hypot(uv.getX(i) - .3805, uv.getY(i) - .4363);
+      if (d < best) [best, at] = [d, i];
+    }
+    middles.set(base, at);
+    plain.dispose();
   }
-  const c = points.slice(3 * at, 3 * at + 3), near = new Set(), p = i => [0, 1, 2].map(k => 1000 * (points[3 * i + k] - c[k]));
+  return middles.get(base);
+}
+
+// The faces within `reach` metres of the navel: points, and faces turned against their normals.
+function look(human, at, reach = .034) {
+  const mesh = skinOf(human), { index, attributes: { uv, normal } } = mesh.geometry, points = fittedPositions(mesh);
+  const c = points.slice(3 * at, 3 * at + 3), near = new Set(), p = i => [0, 1, 2].map(k => 1000 * (points[3 * i + k] - c[k])), picture = [];
   for (let i = 0; i < uv.count; i++) if (Math.hypot(points[3 * i] - c[0], points[3 * i + 1] - c[1]) < reach && Math.abs(points[3 * i + 2] - c[2]) < .04) near.add(i);
   let turned = 0, area = 0, longest = 0;
   for (let f = 0; f < index.count; f += 3) {
@@ -65,15 +78,20 @@ function around(human, reach = .034) {
     if (!t.every(i => near.has(i))) continue;
     const [a, b, d] = t.map(p), u = b.map((v, k) => v - a[k]), v = d.map((w, k) => w - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], size = Math.hypot(...n) / 2;
     area += size;
+    const far = Math.hypot(...[0, 1].map(k => t.reduce((sum, i) => sum + p(i)[k], 0) / 3));
+    if (far > 16 && far < 32) {
+      const [x, y] = [1, 2].map(k => [uv.getX(t[k]) - uv.getX(t[0]), uv.getY(t[k]) - uv.getY(t[0])]);
+      picture.push(Math.abs(x[0] * y[1] - x[1] * y[0]) / size);
+    }
     // Further out the base has long faces of its own.
     if (t.every(i => Math.hypot(...p(i).slice(0, 2)) < 21)) longest = Math.max(longest, Math.hypot(...u));
     if (t.reduce((sum, i) => sum + n[0] * normal.getX(i) + n[1] * normal.getY(i) + n[2] * normal.getZ(i), 0) < 0) turned += size;
   }
-  return { mesh, points, near, p, turned: turned / area, longest, depth: Math.max(...[...near].map(i => p(i)[2])) - Math.min(...[...near].map(i => p(i)[2])) };
+  return { mesh, points, near, p, picture: picture.sort((a, b) => a - b), turned: turned / area, longest, depth: Math.max(...[...near].map(i => p(i)[2])) - Math.min(...[...near].map(i => p(i)[2])) };
 }
 
 for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind on the ${sex} base`, async t => {
-  const base = await loadHuman(join(folder, sex + '_base.glb')), make = (navel, more) => assembleHuman(base, { family: sex, wardrobe, navel, ...more });
+  const base = await loadHuman(join(folder, sex + '_base.glb')), make = (navel, more) => assembleHuman(base, { family: sex, wardrobe, navel, ...more }), middle = middleOf(base, make), around = human => look(human, middle);
   await t.test('holds at the ends of every trait and on every build', () => {
     const ends = Object.entries(ranges).flatMap(([name, range]) => range.filter(Boolean).map(v => ({ [name]: v })));
     const bodies = [{}, { morphs: { weight: 1, body_fat_soft: 1 }, age: 80 }, { morphs: { weight: -1, muscle: 1 } }];
@@ -92,6 +110,13 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
     assert.ok([...near].filter(i => normal.getZ(i) < -.2).length > 10, 'skin that faces back');
     human.dispose();
   });
+  await t.test('the picture of the skin is not stretched round it', () => {
+    for (const navel of [{ size: 1 }, { aspect: -.8, size: .6, hood: .8 }, { button: 1 }]) {
+      const human = make(navel), { picture } = around(human), share = f => picture[Math.floor(f * picture.length)];
+      assert.ok(share(.05) > .5 * share(.5) && share(.95) < 2 * share(.5), `${JSON.stringify(navel)}: from ${share(.05) / share(.5)} to ${share(.95) / share(.5)} of the usual scale`);
+      human.dispose();
+    }
+  });
   await t.test('clothes over it leave the skin alone, and every figure has the same vertices', () => {
     const [bare, plain, dressed, flat] = [make({}), make(false), make({}, { wardrobe: ['long_sleeve', 'jeans'] }), make(false, { wardrobe: ['long_sleeve', 'jeans'] })];
     const at = human => around(human).mesh.geometry.attributes.position;
@@ -106,12 +131,7 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
     assert.ok(figure.bounds.flat().every(Number.isFinite), 'every corner of a face exists');
     const { position } = part, count = position.length / 3, near = new Set();
     assert.ok(count < 18000 && part.normal.length === position.length && part.uv[0].length === 2 * count, 'only the corners in use');
-    let best = 1, at = 0;
-    for (let i = 0; i < count; i++) {
-      const d = Math.hypot(part.uv[0][2 * i] - .3805, part.uv[0][2 * i + 1] - .4363);
-      if (d < best) [best, at] = [d, i];
-    }
-    for (let i = 0; i < count; i++) if (Math.hypot(...[0, 1, 2].map(k => position[3 * i + k] - position[3 * at + k])) < .03) near.add(i);
+    for (let i = 0; i < count; i++) if (Math.hypot(...[0, 1, 2].map(k => position[3 * i + k] - position[3 * middle + k])) < .03) near.add(i);
     const edges = new Map();
     for (let f = 0; f < part.index.length; f += 3) for (let k = 0; k < 3; k++) {
       const a = part.index[f + k], b = part.index[f + (k + 1) % 3];
