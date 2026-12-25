@@ -24,9 +24,9 @@ const human = assembleHuman(base, {
 Sizes follow the [CEAP classes](https://pubmed.ncbi.nlm.nih.gov/15622385/): varicose veins are wider than 3 mm, reticular veins 1 to 3 mm, spider veins less than 1 mm.
 
 - **Where.** The long trunk on the inner side of the leg and the short one up the calf stay flat and shine through. Their branches wind and bulge, first on the inner and back calf. Spider veins lie on the back of the thigh, in the hollow of the knee and on the upper calf, where the [Edinburgh Vein Study](https://pubmed.ncbi.nlm.nih.gov/18848475/) found most of them, and on the outer thigh. Strong ones form a fan round the inner ankle.
-- **How much.** At 0.3 a few cords show on one calf. At 1 both legs have the chronic picture. One leg is always worse than the other. A higher amount adds to the same veins, so a leg gets worse without changing.
+- **How much.** At 0.3 one cord begins to show on the calf. At 0.8 each leg has one main winding cord and two or three side ones. At 1 there are more, over the shin and thigh too. One leg is always worse than the other. A higher amount adds to the same veins, so a leg gets worse without changing.
 - **Whose.** The course follows `skin.seed`, as [moles and other veins](skin.md#traits-of-a-person) do.
-- **Skin tones.** Melanin lies above the blood and hides its colour. Fair skin shows blue-green cords and red webs. Dark skin shows the relief, its sheen and a slightly darker line.
+- **Skin tones.** Melanin lies above the blood and hides its colour. Fair skin shows blue-green cords and red webs. Dark skin shows a slightly darker line with a soft relief and sheen.
 - **Body fat** lowers the relief.
 
 The veins are drawn at the levels that carry [skin maps](levels.md), on the detailed body. They are painted in up to twelve pictures of 512 × 512 texels when the figure is first drawn, about 34 MB on the graphics card. Lines finer than a texel fade into a blush.
@@ -54,9 +54,12 @@ Fluid gathers in the parts that hang lowest. It fills the hollows beside the Ach
 
 | At 1 | Change |
 | --- | --- |
-| Girth above the ankle | about +25 mm |
-| Girth of the middle calf | about +11 mm |
-| Girth round the instep | about +20 mm |
-| Girth of a finger | about +8% |
+| Girth above the ankle | about +46 mm |
+| Girth of the lower calf | about +37 mm |
+| Girth of the middle calf | about +20 mm |
+| Girth round the instep | about +32 mm |
+| Girth of a finger | about +20%, less where two fingers lie close |
+
+At 0.3 the change is slight. At 1 the ankle bones and the Achilles hollows are gone.
 
 The soles and the joints stay where they are. Shoes, trousers, rings, watches and nails are fitted to the changed skin, as they are for any [build](../CONTRACT.md#families). For a shoe that no longer fits, choose an open or a wider one.
