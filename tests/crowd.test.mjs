@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, Bone, Box3, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, FrontSide, Group, InstancedMesh, Line3, Matrix4, Mesh, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, Raycaster, Scene, Skeleton, SkinnedMesh, SphereGeometry, SpotLight, TorusGeometry, Triangle, Vector3 } from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assembleHuman, definePlugin } from 'parametric-human';
 import { bakePerson, createCrowd, followTrack, glance, packPeople, standClip, towards, unpackPeople, walkClip } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { createMeetingActor, describeWalker, planPassing } from 'parametric-human/solvers';
 import { sendAhead } from '../src/crowd/ahead.mjs';
-import { compress, decodeBlocks } from '../src/crowd/atlas.mjs';
+import { bakeAtlas, compress, decodeBlocks, stopper } from '../src/crowd/atlas.mjs';
 import { partClothes } from '../src/crowd/away.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
 import { liveFace } from '../src/crowd/face.mjs';
@@ -305,6 +305,18 @@ test('a wire of metal leaves the cloth around it dull', () => {
   });
   assert.ok(Math.max(...wired.metal) < 10, `metal up to ${Math.max(...wired.metal)} of 255`);
   assert.ok(tin.metal.filter(m => m > 250).length > 20, 'a hat of metal stays one');
+});
+
+// Catches hair in the colour of the ear or the cheek that it hangs behind.
+test('a double shows what lies at its surface, and not what faces that from a few millimetres away', () => {
+  const root = new Group(), bones = [root.add(new Bone()).children[0]], sheet = (color, z, turn, side = FrontSide) => root.add(new Mesh(new PlaneGeometry(.1, .1).rotateY(turn).translate(0, 0, z), new MeshStandardMaterial({ color, side }))).children.at(-1);
+  const hair = sheet('#ff0000', 0, 0, DoubleSide), ear = sheet('#00ff00', .012, Math.PI), sleeve = sheet('#0000ff', .012, 0), { attributes: { position, normal, uv }, index } = new PlaneGeometry(.08, .08).translate(0, 0, .003);
+  const seen = (...meshes) => {
+    const soup = gather({ root, skeleton: { bones } }, meshes), { color } = bakeAtlas({ position: position.array, uv: uv.array, index: index.array, metres: .02 }, normal.array, soup, createRays(soup), stopper(soup), 4);
+    return Array.from(color.subarray(0, 3), Math.round).join();
+  };
+  assert.equal(seen(hair, ear), '1,0,0', 'the ear is painted on the hair behind it');
+  assert.equal(seen(hair, sleeve), '0,0,1', 'a sleeve that lies a little farther out than the double is lost');
 });
 
 test('hair finer than a texel comes out as its average, so it never glitters', () => {
