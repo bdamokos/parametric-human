@@ -65,7 +65,7 @@ function cap({ skin, scale, size, spec }) {
     // The two fingers bend over the cap and bring the palm close to it. The
     // others curl loosely above it.
     const values = anglesOf(model, { thumb: { abduct: 42, flex: 20, roll: 52, mcp: 4, ip: 10 },
-      index: { mcp: 22, pip: 60, dip: 30, spread: 2 }, middle: { mcp: 26, pip: 62, dip: 30, spread: 0 },
+      index: { mcp: 22, pip: 64, dip: 16, spread: 2 }, middle: { mcp: 26, pip: 66, dip: 16, spread: 0 },
       ring: { mcp: 50, pip: 74, dip: 36, spread: -2, cup: 4 }, pinky: { mcp: 52, pip: 76, dip: 36, spread: -6, cup: 10 } });
     const gap = 2 * part.radius / scale;
     relax(skin, values, values.slice(), ['index', 'middle'].map(d => ({ a: 'thumb.pulp.pad', b: d + '.pulp.pad', slide: .2, face: .5, gap })),
@@ -84,18 +84,17 @@ function cap({ skin, scale, size, spec }) {
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
   const turn = handFrame(model, along, normal);
-  // The lid lies deep in the hand, close under the palm. The fingers reach
-  // over its far edge and the bent thumb lies along the near side. A thumb
-  // straight opposite the fingers would hold the palm up.
+  // The palm arches close over a wide lid. The fingers reach across it and
+  // curve down on the rim.
   const values = anglesOf(model, {
-    thumb: { abduct: 42, flex: 20, roll: 40, mcp: 10, ip: 25 },
-    index: { mcp: 0, pip: 65, dip: 30, spread: 13 }, middle: { mcp: 0, pip: 65, dip: 30, spread: 3 },
-    ring: { mcp: 2, pip: 67, dip: 30, spread: -9, cup: 5 }, pinky: { mcp: -6, pip: 70, dip: 30, spread: -30, cup: 12 },
+    thumb: { abduct: 42, flex: 20, roll: 52, mcp: 0, ip: 10 },
+    index: { mcp: 0, pip: 55, dip: 30, spread: 13 }, middle: { mcp: 0, pip: 55, dip: 30, spread: 3 },
+    ring: { mcp: 2, pip: 57, dip: 30, spread: -9, cup: 5 }, pinky: { mcp: 4, pip: 53, dip: 30, spread: -22, cup: 12 },
   });
   poseSkin(skin, values);
-  const across = patchPoint(skin, patch(skin, 'middle.pad')).addScaledVector(model.palm.along, -part.radius / scale);
+  const across = patchPoint(skin, patch(skin, 'middle.pad')).lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
   const wrist = centre.clone().addScaledVector(across.applyQuaternion(turn), -scale);
-  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .2 * part.height, level: 60, palm: .006, opposed: 130, retreat: new Vector3(0, .09, -.037) };
+  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .24 * part.height, level: 15, retreat: new Vector3(0, .09, -.037) };
 }
 
 // A drawer pull may leave room for only the fingertips behind the rail.
