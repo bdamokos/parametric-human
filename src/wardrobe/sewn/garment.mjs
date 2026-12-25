@@ -4,7 +4,9 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { contract } from '../../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
+import { worldPoint } from '../../math.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
+import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { coversTop, waist, watchedWrists } from '../patterns.mjs';
 import { textileInSteps } from '../textiles.mjs';
@@ -74,6 +76,25 @@ function read({ geometry: { index, attributes }, userData: { parts } }) {
   return { parts, seam, inset, cloth, index: index.array, lift: lift.array, uv: uv.array, joints: joints.array, weights: weight, rest: position.array, restNormal: normal.array };
 }
 
+// Lets a hand into the pockets beneath: the hem rides up on the wrist. Returns
+// what lays the cloth over the hands of the moment.
+function overPockets(figure, { mesh, rest, seam, parts }) {
+  const trunk = Uint8Array.from(seam, s => +(s < 0)), belt = waist(figure), centre = worldPoint(figure.bones.pelvis).z, held = new Map();
+  let low = belt;
+  for (let i = 0; i < seam.length; i++) if (trunk[i]) low = Math.min(low, rest[3 * i + 1]);
+  // Laid with the sleeves, which start from the cloth as it hung.
+  const hold = cloth => ({ ...cloth, lay(wrist, much) { held.set(cloth, [wrist.clone(), much]); }, lift() { held.delete(cloth); } });
+  for (const level of [0, 1]) hangOver(figure, { level, mesh, faces: parts[0].count, belt, length: belt - low, centre, open: false, rest, trunk, hold });
+  let laid = [];
+  return {
+    lift() { for (const cloth of laid) cloth.lift(); },
+    lay() {
+      laid = [...held.keys()];
+      for (const [cloth, [wrist, much]] of held) cloth.lay(wrist, much);
+    },
+  };
+}
+
 function* install({ figure, options, own }, source, { slot, weave, color, long }) {
   const garment = { ...read(source), long }, { rest, restNormal, index, parts, cloth } = garment;
   const dye = new Color(options.color ?? color), edge = trimColor(dye, options, { tone: .7 });
@@ -98,6 +119,7 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
     yield;
   }
   const motion = yield* steps(figure, garment), { position, normal } = geometry.attributes, posed = [position, normal].map(({ array }) => array.slice()), state = motionStates.get(figure);
+  const hands = overPockets(figure, garment);
   let settle;
   function comeDown() {
     (settle ??= comeToRest(figure, garment, waist(figure)))();
@@ -114,9 +136,11 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
       // Runs when the arms are in place. In motion the trousers still move
       // after that, and the cloth comes to rest on them at the end of the step.
       hang() {
+        hands.lift();
         position.array.set(rest);
         normal.array.set(restNormal);
         motion.pose();
+        hands.lay();
         posed[0].set(position.array);
         posed[1].set(normal.array);
         if (!state.owner) comeDown();
