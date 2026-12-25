@@ -1,17 +1,17 @@
 // The button line stays on centre front. The free folded edge faces
-// the wearer's left on a women's shirt and right on a men's shirt.
+// the wearer's left on a fitted shirt and right on a straight one.
 // The stitched edge is caught in the front panel on the other side.
 import { MathUtils } from 'three';
 import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
-import { shade } from './coat-details.mjs';
+import { overlapSide, shade } from './coat-details.mjs';
 
 const { lerp } = MathUtils;
 const { sin, PI } = Math;
 
 export function buttonBand(ctx, options) {
   const { top, bottom, count, dye, width = .030, knit = false, half = false, kind = 'pearl' } = options;
-  const { figure, front, grid, level, simple } = ctx;
-  const side = figure.meta.family === 'female' ? 1 : -1;
+  const { front, grid, level, simple } = ctx;
+  const side = -overlapSide(ctx);
   const fine = !level && !simple, rise = knit ? .0045 : .0034;
   const rows = Math.ceil((top - bottom) / (fine ? .009 : .015));
   const cross = [

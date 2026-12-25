@@ -5,6 +5,7 @@ import { worldPoint } from '../math.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { relaxingSkirt } from './cloth-settle.mjs';
 import { bareLegs } from './bare-legs.mjs';
+import { letOut } from './cut.mjs';
 import { armTest, waist } from './patterns.mjs';
 import { panelGrain } from './textiles.mjs';
 
@@ -17,7 +18,7 @@ const yoke = .12;
 
 // Cut both edges of the yoke on the actual body. In particular, keep *all*
 // the corners of the top edge, with the same offset and weights as the shirt.
-function* waistline(body, belt, arm) {
+function* waistline(body, belt, arm, points) {
   const { geometry, inset } = yield* cutting(body, (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + yoke),
     { thickness: .008 });
   const { position } = geometry.attributes, blend = skinBlender(geometry.attributes);
@@ -32,6 +33,10 @@ function* waistline(body, belt, arm) {
     const width = max(...ring.map(v => abs(v.p.x)));
     for (const v of ring) v.a = Math.atan2(v.p.x / width, (2 * v.p.z - front - back) / (front - back));
     ring.sort((a, b) => a.a - b.a);
+  }
+  if (points) {
+    letOut(top, points, arm, belt);
+    letOut(bottom, points, arm, belt, yoke);
   }
   function sample(ring, a) {
     let j = ring.findIndex(v => v.a > a);
@@ -73,7 +78,9 @@ function measure(figure, points, arm, pattern, waistRise) {
     front = max(front, z);
     back = max(back, -z);
   }
-  const width = clamp(seat + .013, leg + .022, leg + .032);
+  const { shape = 0 } = pattern;
+  const width = shape > 0 ? clamp(seat + .010, leg + .016, leg + .024) : shape < 0 ? max(seat + .018, leg + .022)
+    : clamp(seat + .013, leg + .022, leg + .032);
   const clearance = worldPoint(figure.bones.upperarm_l).x + .044;
   return { hip, knee, ankle, rise, thigh, shin, belt, length, width, leg, clearance,
     front: max(.126, front + .021), back: max(.115, back + .018) };
@@ -204,7 +211,8 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   const points = fittedPositions(body), arm = armTest(figure, body);
   const fit = measure(figure, points, arm, pattern, waistRise), { belt, length } = fit;
   yield;
-  const waist = yield* waistline(body, belt, arm), bind = legFit(figure, fit);
+  const loose = pattern.loose && pattern.shape < 0 && points;
+  const waist = yield* waistline(body, belt, arm, loose), bind = legFit(figure, fit);
   const positions = [], colors = [], uv = [], joints = [], weights = [], indices = [], cloth = [];
   function vertex({ p, skin }, color) {
     const id = positions.length / 3;

@@ -10,14 +10,14 @@ import { textileInSteps } from './textiles.mjs';
 
 function pantsPattern(spec) {
   return {
-    slots: ['bottom'], options: ['color', 'trim', 'break'],
+    slots: ['bottom'], options: ['color', 'trim', 'break', 'cut'],
     * install({ figure, recipe, options, own }) {
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
       yield;
-      const fit = trouserBlock(figure, bodies[0], spec, share, options.break);
+      const fit = trouserBlock(figure, bodies[0], spec, share, options);
       if (fit.stack) trouserBreak(figure, fit, spec);
       const shells = [];
       for (const [level, body] of bodies.entries()) {

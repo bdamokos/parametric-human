@@ -36,9 +36,31 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 
 Outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
 
-The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The female blazer has a single waist button, a high-hip hem and one rear vent. The male cut has a longer skirt and paired vents.
+The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The fitted blazer has a single waist button, a high-hip hem and one rear vent. The [straight cut](#fitted-or-straight) has a longer skirt and paired vents.
 
 For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. The jacket includes its pleated shirt front, bow tie, silk shawl collar and cuff details. The trousers have side adjusters and a satin braid down each leg.
+
+### Fitted or straight
+
+How a garment is cut is separate from the body in it. Every piece except shoes takes `cut: 'fitted'` or `'straight'`, on either base:
+
+```js
+assembleHuman(femaleBase, { wardrobe: [{ id: 'blazer', cut: 'straight' }, { id: 'pleated_trousers', cut: 'straight' }, 'derby'] });
+assembleHuman(maleBase, { wardrobe: [{ id: 'shift_dress', cut: 'fitted' }, 'penny_loafer'] });
+```
+
+| | `fitted` | `straight` |
+| --- | --- | --- |
+| Tops, shirts, knitwear, jackets | Taken in at the waist | Falls from the chest to the hip |
+| `blazer` | One button, short skirt, one vent | Longer skirt, paired vents |
+| Trousers | Follows the calf | Keeps the width of the thigh down to the hem |
+| Skirts | Close over the hip. `pencil_skirt` narrows to the hem | Falls from the hip with little or no flare |
+| Dresses | Both parts as above | `shift_dress` hangs clear of the waist. `shirt_dress` and `wrap_dress` stay belted |
+| Buttoned fronts | Right over left | Left over right |
+
+Jeans and cargo trousers close left over right in both cuts. The foundation pieces are cut close to the skin, so `fitted` leaves them as they are.
+
+Leave `cut` out for the usual shape of a piece. The blazer, the jerseys and the side on which a front closes then follow the base: fitted on the female one, straight on the male one. An `oxford_shirt` with a `cut` is tailored on the figure and not [the one sewn for the body](#the-shirt-sewn-for-the-body). [`presentation`](anthropometry.md#sex-and-gender) sets the cut for sampled people.
 
 ### Foundation pieces
 
@@ -55,7 +77,7 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 ## Fit and movement
 
-The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions on the two bases. Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
+The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
 The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
 
@@ -79,7 +101,7 @@ Each base brings an Oxford shirt with it. Its flat pattern was cut to measure, s
 
 The shirt was cut for the plain body. On every other build, age or set of proportions it is refitted once, while the figure is made: its threads get the length that the pattern would give them on that body, and it stays clear of the skin and the trousers. Its folds stay those of the plain body. This takes about a tenth of a second, in steps that `prepareHuman` spreads over the frames of a page.
 
-It lies in a scene named `clothes` beside the figure in the GLB, so other viewers show the figure without it. Pass the whole result of `loadHuman` or `GLTFLoader` to `assembleHuman`. With `gltf.scene` alone, with an open collar, over a watch and at the level `crowd`, the Oxford is tailored on the figure like the other shirts. A coat draws its own shirt front and cuffs.
+It lies in a scene named `clothes` beside the figure in the GLB, so other viewers show the figure without it. Pass the whole result of `loadHuman` or `GLTFLoader` to `assembleHuman`. With `gltf.scene` alone, with an open collar or a `cut`, over a watch and at the level `crowd`, the Oxford is tailored on the figure like the other shirts. A coat draws its own shirt front and cuffs.
 
 ### Animation
 
