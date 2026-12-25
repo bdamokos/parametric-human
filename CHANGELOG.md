@@ -74,6 +74,7 @@
 - Hair lies on shoulders, collars, hoods, scarves, straps and packs, and parts round them
 - Seams, nostrils and collars show no dark dots from a few metres away, and stubble stays an even shade there
 - Hair is lit like fibres, and its roots are drawn on the scalp. At `live` it takes a third of the triangles
+- Coily styles and locs blend the fine hairs of their outline into the background at LOD0
 - Tied hair is combed from the hairline to the tie, with clean partings and closed over the ears
 - `hairStrands` returns the hair of a posed figure as single strands for offline renderers
 
