@@ -9,7 +9,8 @@ import { assembleHuman, contract, createHelperDriver } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { tattoo } from 'parametric-human/examples/tattoo';
 import { jewellery } from 'parametric-human/examples/jewellery';
-import { solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
+import dgs from 'parametric-human/signs/dgs';
+import { createSigner, solveFingerGrasp, planFootsteps, evaluateLocomotionPose, planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers';
 import { drawnMaterial, eachSurface, splitMetal } from './surfaces.mjs';
 
 const [, , out, pattern = '.'] = process.argv;
@@ -234,3 +235,13 @@ capture('ink', 'male', { ...example, facialHair: { id: 'trim', color: '#482f25' 
   az: 57, el: 23, height: .258, width: 824, pixels: 1060,
   target: h => at(h, 'lowerarm_l').lerp(at(h, 'hand_l'), .52) });
 
+// One word of the German manual alphabet, each letter in the middle of its beat.
+const spelled = 'hand';
+const signer = { skinHex: warm, hair: look('lob', '#2b1c17'), wardrobe: [look('rib_turtleneck', '#7d2f3d'), 'chinos', sneakers], accessories: ['stud', { id: 'stud', socket: 'ear_r' }] };
+for (const [i, letter] of [...spelled].entries()) {
+  capture('sign-' + letter, 'female', signer, { az: -8, el: 1, target: h => eyes(h).add(new Vector3(-.07, -.17, 0)), height: .62, width: 800, pixels: 1000,
+    action: h => {
+      const word = createSigner(h, dgs).spell(spelled, { mouth: false }), { start, end } = word.stations[i];
+      h.setPose(word.pose((start + end) / 2, standing));
+    } });
+}

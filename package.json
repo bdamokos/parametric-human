@@ -1,7 +1,7 @@
 {
   "name": "parametric-human",
-  "version": "0.1.0",
-  "description": "Parametric, anatomically neutral 3D human bases for Three.js, with a pose bridge, gaze control and a Blender builder",
+  "version": "0.2.0",
+  "description": "Parametric people for Three.js and Blender: any adult age and build, dressed, with speech, gestures, walking and everyday movement",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/bdamokos/parametric-human.git" },
   "homepage": "https://github.com/bdamokos/parametric-human#readme",

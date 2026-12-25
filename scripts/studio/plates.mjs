@@ -90,3 +90,4 @@ plate('expressions', Array.from({ length: Math.ceil(tiles.length / 7) }, (_, i) 
 plate('plugins', [[tile('clean', 'Base', 49), tile('trim', 'Facial hair', 49), tile('ink', 'Forearm ink', 49)]],
   { footer: 118 });
 plate('optics', [[22, 45, 72].map(size => tile('iris-' + size, 'Pupil / iris    ' + size + '%', 46))], { footer: 116 });
+plate('signing', [[...'hand'].map(letter => tile('sign-' + letter, letter.toUpperCase(), 46))], { width: 2400, footer: 112 });
