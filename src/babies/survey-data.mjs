@@ -72,8 +72,8 @@ export default {
   face: {
     interpupillary: 0.0435,
     innerCanthus: 0.0250,
-    outerCanthus: 0.0700,
-    lidOpening: 0.0106,
+    outerCanthus: 0.0710,
+    lidOpening: 0.0117,
     irisDiameter: 0.0118,
   },
 };
