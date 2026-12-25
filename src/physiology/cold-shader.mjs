@@ -8,16 +8,16 @@ import { BLOOD } from '../skin/tone.mjs';
 
 const { exp } = Math;
 const f = x => Number(x).toFixed(5), v3 = list => 'vec3(' + list.map(f).join() + ')';
-const CELL = .00235, WIDE = .00112, HIGH = .00034;
+const CELL = .00235, WIDE = .00112, HIGH = .00033;
 
 // What blood without oxygen absorbs on top of what BLOOD does: more red, less blue
 // (molar extinction near 610, 550 and 465 nm, S. Prahl, omlc.org/spectra/hemoglobin).
-const SPENT = [.42, .3, -.12];
+const SPENT = [.5, .24, -.2];
 // Most blood that closed vessels take from the skin, and that then stands in it.
-const LOST = .24, POOLED = .5;
+const LOST = .24, POOLED = .64;
 
 /** What cold does to a colour, per channel, where it shows fully: the same sum as in the shader. */
-export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) => exp(ends * (.3 + .7 * exp(-.55 * melanin)) * (LOST * pallor * (1 - .7 * cyanosis) * oxygen - POOLED * cyanosis * (SPENT[k] + .3 * oxygen))));
+export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) => exp(ends * (.3 + .7 * exp(-.55 * melanin)) * (LOST * pallor * (1 - .7 * cyanosis) * oxygen - POOLED * cyanosis * (SPENT[k] + .15 * oxygen))));
 
 /** The layer for `skin.extend`. `skinCold` holds goose bumps, pallor, cyanosis and the melanin of the person. */
 export const coldLayer = uniforms => ({
@@ -42,17 +42,19 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   for (int j = 0; j < 4; j++) {
     vec2 cell = near + vec2(j & 1, j >> 1);
     vec3 c = coldChance(ivec2(cell), k);
-    vec2 d = at - cell - 0.5 - 0.62 * (c.xy - 0.5);
-    float r = ${f(WIDE / CELL)} * mix(0.72, 1.0, c.z), t = dot(d, d) / (r * r);
+    vec2 d = at - cell - 0.5 - 0.84 * (c.xy - 0.5), way = c.yz - 0.5;
+    // The hair leaves at a slant, so a mound is longer that way and steeper behind.
+    d += 0.5 * d * dot(d, way);
+    float r = ${f(WIDE / CELL)} * mix(0.7, 1.0, fract(7.0 * c.z)), t = dot(d, d) / (r * r);
     // Some hairs hardly rise, and in mild cold most don't yet.
-    float own = amount * smoothstep(0.0, 0.5, amount * 1.6 - 0.75 * c.y) * mix(0.45, 1.0, c.x);
+    float own = amount * smoothstep(0.0, 0.5, amount * 1.5 - 0.8 * fract(11.0 * c.x)) * mix(0.45, 1.0, fract(5.0 * c.y));
     if (t >= 1.0) continue;
-    float side = 1.0 - t, top = side * side, pit = 0.42 * exp(-t * 22.0);
+    float side = 1.0 - t, top = side * side, pit = 0.2 * exp(-t * 26.0);
     // The slope of (1 - t)^2 less the dip, back from the turned grid.
-    vec2 slope = own * seen * ${f(HIGH / CELL)} * d / (r * r) * (-4.0 * side + 2.0 * 22.0 * pit);
+    vec2 slope = own * seen * ${f(HIGH / CELL)} * d / (r * r) * (-4.0 * side + 2.0 * 26.0 * pit);
     slope = slope * mat2(0.94, 0.34, -0.34, 0.94);
     coldRise += vec2(dot(slope, qx), dot(slope, qy));
-    coldTop = max(coldTop, own * (top - pit));
+    coldTop = max(coldTop, seen * own * (top - pit));
   }
 }
 `,
@@ -61,6 +63,9 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
   // Neighbouring pixels are compared out here, before any branch.
   vec3 px = dFdx(vSkinPlace.xyz), py = dFdy(vSkinPlace.xyz);
   float pixel = max(length(px), length(py)), bumps = skinCold[0] * vSkinChill.x, seen = 1.0 - smoothstep(0.00045, 0.0013, pixel);
+  // Bumps, and the dusk below, gather in faint patches of a few centimetres.
+  vec4 patches = skinTile(skinMarks, skinSides(0.04500, skinSeed.yzx, px, py));
+  bumps *= clamp(0.85 + 0.9 * (patches.z - 0.5), 0.3, 1.0);
   if (bumps > 0.01) {
     coldLost = bumps * (1.0 - seen);
     if (seen > 0.0) {
@@ -74,13 +79,12 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
     }
   }
   float ends = vSkinChill.y, pale = skinCold[1], blue = skinCold[2];
-  // The whole skin pales a little. Dusk gathers at the ends and in faint patches of a few centimetres.
-  vec4 patches = skinTile(skinMarks, skinSides(${f(.045)}, skinSeed.yzx, px, py));
+  // The whole skin pales a little, and dusk gathers at the ends.
   float dusk = blue * smoothstep(0.08, 0.95, ends + 0.3 * (patches.w - 0.5) * smoothstep(0.02, 0.4, ends));
   float lost = pale * (0.3 + 0.7 * ends) * (1.0 - 0.7 * dusk);
-  diffuseColor.rgb *= exp(vSkinChill.z * (${f(LOST)} * lost * ${v3(BLOOD)} - ${f(POOLED)} * dusk * (${v3(SPENT)} + 0.3 * ${v3(BLOOD)})));
-  // Stretched over a bump, the skin holds less blood.
-  diffuseColor.rgb *= exp(0.10 * coldTop * vSkinChill.z * ${v3(BLOOD)});
+  diffuseColor.rgb *= exp(vSkinChill.z * (${f(LOST)} * lost * ${v3(BLOOD)} - ${f(POOLED)} * dusk * (${v3(SPENT)} + 0.15 * ${v3(BLOOD)})));
+  // Stretched over a bump, the skin holds less blood. Light from all around reaches less into the dips between.
+  diffuseColor.rgb *= exp(0.05 * coldTop * vSkinChill.z * ${v3(BLOOD)}) * (1.0 - 0.09 * bumps * seen * (1.0 - smoothstep(0.0, 0.45, coldTop)));
   // Cold skin is dry. Under much melanin that and the missing blood turn it ashen.
   float ash = 0.34 * (1.0 - exp(-0.8 * skinCold[3])) * pale * (0.25 + 0.75 * ends) * (1.0 - 0.6 * vSkinChill.w);
   float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));

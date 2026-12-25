@@ -106,6 +106,8 @@ for (const variant of ['female', 'male']) test('cold on the ' + variant + ' base
   };
   assert.ok(mean(/^index_03/, ENDS) > .85 && mean(/^lowerarm/, ENDS) < .15 && mean(/^index_03/, BUMPS) < .02);
   assert.ok(mean(/^lowerarm/, BUMPS) > .5 && mean(/^thigh/, BUMPS) > .8);
+  // All round the arm, also where its part of the UV map lies beside the face.
+  for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > .95 && /^lowerarm_[lr]$/.test(bones[skinIndex.getComponent(i, k)].name)) assert.ok(shares[4 * i + BUMPS] > 100, 'smooth at ' + i);
   human.setPose({});
   assert.deepEqual([...uniforms.skinCold.value.slice(0, 3)], [0, 0, 0]);
   // Shivering moves the hands by millimetres and the feet not at all.
