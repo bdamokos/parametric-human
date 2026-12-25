@@ -128,7 +128,8 @@ export function wetCloth(figure) {
     return (spread, reached) => {
       for (let zone = 0; zone < levels.length; zone++) {
         levels[zone] = through(spread[zone]);
-        peaks[zone] = through(max(spread[zone], reached?.[zone] ?? 0));
+        // Belts and waistbands rub the salt away.
+        peaks[zone] = slot === 'bottom' ? levels[zone] : through(max(spread[zone], reached?.[zone] ?? 0));
       }
     };
   }

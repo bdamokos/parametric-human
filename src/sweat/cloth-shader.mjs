@@ -122,7 +122,7 @@ if (wetNow > 0.0) wetHigh = wetFolds(wetAt) * smoothstep(0.0, 0.2, wetFront) * (
   wet = mix(wet, wetBeneath * (0.4 + 0.6 * wet), wetCloth.y * vWetMore.x * wetNow * smoothstep(0.2, 0.75, light));
   wetSalt *= 1.0 - wetNow;
   if (amount > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, wet, min(amount, 1.0));
-  if (wetSalt > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.77, 0.74), (0.07 + 0.16 * light) * wetSalt);
+  if (wetSalt > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.77, 0.74), (0.02 + 0.2 * light) * wetSalt);
 }
 `;
 
