@@ -59,16 +59,16 @@ void sweatBeads(vec2 q, vec2 qx, vec2 qy, float share, float cell, float many, v
   d += 0.13 * r * vec2(sin(2.6 * d.y / r + 6.2832 * e.y), sin(2.2 * d.x / r + 6.2832 * c.x));
   float t = length(d) / r;
   if (t >= 1.0 || seen <= 0.0) return;
-  vec2 slope = -0.92 * seen * d / r;
+  vec2 slope = -0.78 * seen * d / r;
   dropRise += vec2(dot(slope, qx), dot(slope, qy));
   float edge = seen * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), t);
   dropCover = max(dropCover, edge);
   dropRing = max(dropRing, edge * t * t * t);
-  dropTurn = max(dropTurn, 0.92 * soft);
+  dropTurn = max(dropTurn, 0.78 * soft);
 }
 // 'q' is across and down, in metres.
 void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float pixel) {
-  const float WIDE = 0.0115;
+  const float WIDE = 0.0135;
   float lane = floor(q.x / WIDE);
   vec3 c = sweatChance(ivec2(int(lane), k), 71);
   float span = mix(0.055, 0.15, c.y), down = q.y / span + 9.0 * c.x, part = floor(down), y = down - part;
@@ -78,11 +78,11 @@ void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float
   float age = fract(e.x + skinDrops.z * mix(0.02, 0.07, e.y)), head = 0.06 + 0.94 * (age + 0.036 * sin(26.0 * age)), left = 1.0 - smoothstep(0.86, 1.0, age);
   float bend = 0.62 * sweatWave(q.y / 0.019 + 40.0 * e.x, k + 5) + 0.38 * sweatWave(q.y / 0.0072 + 90.0 * e.y, k + 6);
   float d = q.x - (lane + 0.5 + 0.30 * bend) * WIDE, wave = sweatWave(q.y / 0.0036 + 50.0 * e.x, k + 7);
-  float width = mix(0.00042, 0.00095, e.y) * (0.85 + 0.42 * wave) * smoothstep(0.0, 0.1, y) * left, tip = (head - y) * span, ball = mix(0.0009, 0.0015, e.y) * left;
+  float width = mix(0.0008, 0.0018, e.y) * (0.85 + 0.42 * wave) * smoothstep(0.0, 0.1, y) * left, tip = (head - y) * span, ball = mix(0.0012, 0.0021, e.y) * left;
   // Behind the drop the thread stays, and thins out where it breaks.
   float behind = smoothstep(-0.0006, 0.0006, tip) * smoothstep(-1.0, -0.35, wave + 1.1 - 0.9 * min(1.0, tip / 0.06));
   float s = d / max(1e-5, width), soft = pixel / max(1e-5, width), seen = 1.0 - smoothstep(1.2, 3.2, soft);
-  runNear = max(runNear, behind * exp(-d * d / 5.0e-6));
+  runNear = max(runNear, behind * exp(-d * d / 9.0e-6));
   if (behind > 0.0 && abs(s) < 1.0) {
     vec2 slope = vec2(-0.7 * seen * behind * s, 0.0);
     dropRise = vec2(dot(slope, qx), dot(slope, qy));
@@ -119,7 +119,7 @@ const surface = `
       w /= max(1e-6, w.x + w.y + w.z);
       // Glands differ from spot to spot, so beads stand thick in one place and thin in the next.
       float uneven = clamp(1.0 + 1.5 * skinPatch, 0.35, 1.5), full = smoothstep(0.75, 1.0, wet);
-      vec3 many = skinDrops.x * uneven * vec3(0.95 * smoothstep(0.08, 0.5, wet) * (1.0 - 0.45 * full), 0.8 * smoothstep(0.22, 0.85, wet), 0.5 * smoothstep(0.5, 1.0, wet));
+      vec3 many = skinDrops.x * uneven * vec3(1.0 * smoothstep(0.08, 0.45, wet) * (1.0 - 0.4 * full), 1.1 * smoothstep(0.12, 0.6, wet), 0.7 * smoothstep(0.45, 0.95, wet));
       for (int axis = 0; axis < 3; axis++) if (w[axis] > 0.2) {
         vec2 q = skinOnto(place, axis), qx = skinOnto(px, axis), qy = skinOnto(py, axis);
         int k = 10 * axis;
@@ -146,17 +146,17 @@ const surface = `
     }
   }
   float drops = max(dropCover, runCover);
-  vec3 dome = skinTurn(-vViewPosition, skinSmooth, dropRise, faceDirection), lens = skinTurn(-vViewPosition, normal, -0.6 * dropRise, faceDirection);
+  vec3 dome = skinTurn(-vViewPosition, skinSmooth, dropRise, faceDirection), lens = skinTurn(-vViewPosition, normal, -0.38 * dropRise, faceDirection);
   sweatNormal = normal;
   if (film > 0.002) {
     // Water shows a little more of the colour below, since less light turns back at the surface.
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.905, 0.89), 0.8 * film) * (1.0 - 0.22 * dropRing);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.935, 0.905, 0.89), 0.8 * film) * (1.0 - 0.07 * dropRing * (1.0 - smoothstep(0.3, 1.0, dropTurn)));
     roughnessFactor = mix(roughnessFactor, max(0.27, 0.74 * roughnessFactor), film);
     // Beads too small to see still scatter the gleam into a broad, bright sheen.
-    float patchy = clamp(film * (0.72 + 0.5 * skinPatch + 0.35 * dropLost) + 0.8 * runNear * film, 0.0, 1.0);
+    float patchy = clamp(film * (0.6 + 1.1 * skinPatch + 0.25 * dropLost) + 0.8 * runNear * film, 0.0, 1.0);
     sweatCoat = max(drops, patchy) * (1.0 - 0.75 * vSkinMark.z);
-    sweatRough = mix(mix(0.36, 0.2, film) + 0.1 * dropLost, sqrt(0.0081 + 0.2 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops));
-    sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.85)), dome, smoothstep(0.0, 0.4, drops)));
+    sweatRough = mix(mix(0.42, 0.29, film) + 0.08 * dropLost, sqrt(0.015 + 0.1 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops));
+    sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.95 - 0.25 * film)), dome, smoothstep(0.0, 0.4, drops)));
     // A bead gathers the light on the side away from the lamp.
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
     #ifndef USE_CLEARCOAT
@@ -176,7 +176,7 @@ export const sweatLayer = uniforms => ({
 `,
   light: `
 #ifdef USE_CLEARCOAT
-  material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.09, 1.0); material.clearcoatF0 = vec3(0.0201);
+  material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.07, 1.0); material.clearcoatF0 = vec3(0.0201);
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.

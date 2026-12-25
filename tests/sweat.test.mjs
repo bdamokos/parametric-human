@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { ShaderLib } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { sweating, sweatRates, sweatZones } from 'parametric-human/sweat';
+import { bloodFlow } from '../src/skin.mjs';
+import { readSweat } from '../src/sweat/index.mjs';
+import { wetness } from '../src/sweat/rates.mjs';
+
+const zoneOf = name => sweatZones.indexOf(name);
+
+test('sweat rejects what it cannot draw', () => {
+  assert.throws(() => readSweat({ levle: 1 }), /Unknown levle/);
+  assert.throws(() => readSweat({ level: 1.5 }), RangeError);
+  assert.throws(() => readSweat({ zones: { knee: 1 } }), /Unknown knee/);
+  assert.throws(() => readSweat({ zones: { neck: NaN } }), TypeError);
+  assert.throws(() => readSweat({ cloth: { chest: 1 } }), /Unknown chest/);
+  assert.throws(() => readSweat([]), TypeError);
+  assert.throws(() => bloodFlow({ regions: { knee: 1 } }), /Unknown knee/);
+  assert.throws(() => bloodFlow({ regions: { face: 2 } }), RangeError);
+});
+
+test('one level wets every zone by its rate, and a zone of its own overrides it', () => {
+  const { skin } = readSweat({ level: .5 });
+  assert.ok(skin[zoneOf('forehead')] > skin[zoneOf('chest')] && skin[zoneOf('upper_back')] > skin[zoneOf('chest')] && skin[zoneOf('chest')] > skin[zoneOf('arms')], skin.join());
+  for (const level of [.1, .4, .8]) wetness(level).forEach((wet, z) => assert.ok(wet > 0 && wet <= wetness(level + .2)[z] && wet <= 1));
+  const own = readSweat({ level: .5, zones: { forehead: 0, legs: 1 } });
+  assert.equal(own.skin[zoneOf('forehead')], 0);
+  assert.equal(own.skin[zoneOf('legs')], 1);
+  assert.equal(own.skin[zoneOf('chest')], skin[zoneOf('chest')]);
+  for (const zone of sweatZones) assert.ok(sweatRates.female[zone] < sweatRates.male[zone]);
+});
+
+test('clothes get as wet as the skin below them, unless the pose says otherwise', () => {
+  const sweat = { level: .6, zones: { chest: 1 } };
+  assert.deepEqual(readSweat(sweat).cloth, readSweat(sweat).skin);
+  assert.ok(readSweat({ ...sweat, cloth: 0 }).cloth.every(wet => wet === 0));
+  const own = readSweat({ ...sweat, cloth: { zones: { underarms: .7 } } }).cloth;
+  assert.deepEqual(own.map((wet, z) => wet > 0 && sweatZones[z]).filter(Boolean), ['underarms']);
+});
+
+test('sweat stands on its own beside children', async () => {
+  const folder = new URL('../src/sweat/', import.meta.url);
+  for (const name of await readdir(folder)) assert.doesNotMatch(await readFile(new URL(name, folder), 'utf8'), /children/, name);
+});
+
+const folder = process.env.HUMAN_BASES;
+for (const variant of ['female', 'male']) test('sweat and flush on the ' + variant + ' base', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const base = await loadHuman(join(folder, variant + '_base.glb')), make = plugins => assembleHuman(base, { level: 'preview', wardrobe: ['basic_top', 'trousers'] }, { plugins });
+  const bodyOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const program = ({ material }) => {
+    const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { vertexShader, fragmentShader, uniforms: {} };
+    material.onBeforeCompile(shader);
+    return shader;
+  };
+  const plain = make([]), human = make([sweating()]), body = bodyOf(human), before = bodyOf(plain);
+  const same = () => {
+    assert.equal(body.material.customProgramCacheKey(), before.material.customProgramCacheKey());
+    assert.deepEqual(Object.keys(body.geometry.attributes), Object.keys(before.geometry.attributes));
+    assert.equal(body.material.clearcoat, before.material.clearcoat);
+    for (const part of ['vertexShader', 'fragmentShader']) assert.equal(program(body)[part], program(before)[part]);
+  };
+  // Dry skin at rest is the skin without the plugin: the same program, the same attributes.
+  same();
+  human.setPose({ sweat: { level: 0 }, blood: { regions: { face: 0 }, sunburn: 0 } });
+  same();
+
+  human.setPose({ sweat: { level: .7, time: 3 }, blood: { regions: { neck: .8 } } });
+  const key = body.material.customProgramCacheKey(), wet = program(body);
+  assert.notEqual(key, before.material.customProgramCacheKey());
+  // WebGL 2 promises 16 attributes, and 16 pictures in the fragment shader.
+  const attributes = new Set([...(wet.vertexShader.match(/^\s*attribute [^;]+;/gm) ?? [])].flatMap(line => line.replace(/^\s*attribute \w+ /, '').replace(';', '').split(/,\s*/)));
+  assert.ok(attributes.has('skinZones') && attributes.size + 5 <= 16, [...attributes].join());
+  const [zones] = human.skin.zones().values();
+  assert.equal(body.geometry.attributes.skinZones.array.byteLength, 16 * zones.count);
+
+  // Every spot of the skin belongs to its zones as a whole, and each zone lies where its name says.
+  const { position } = body.geometry.attributes, sums = sweatZones.map(() => [0, 0, 0, 0]);
+  let off = 0;
+  for (let i = 0; i < zones.count; i++) {
+    let whole = 0;
+    for (let z = 0; z < sweatZones.length; z++) {
+      const share = zones.at(i, z);
+      whole += share;
+      if (share > .5) [share, position.getX(i), position.getY(i), position.getZ(i)].forEach((x, k) => { sums[z][k] += k ? share * x : x; });
+    }
+    if (Math.abs(whole - 1) > .03) off++;
+  }
+  assert.ok(off < zones.count * .002, off + ' of ' + zones.count + ' vertices belong to no zone');
+  const [head, face, neck, chest, abdomen, upper, lower, pits, , legs] = sums.map(([n, x, y, z]) => ({ x: x / n, y: y / n, z: z / n }));
+  assert.ok(head.y > face.y && face.y > neck.y && neck.y > chest.y && chest.y > abdomen.y && abdomen.y > legs.y, JSON.stringify([head, face, neck, chest, abdomen, legs]));
+  assert.ok(upper.y > lower.y && chest.z > upper.z && abdomen.z > lower.z);
+  assert.ok(Math.abs(pits.x) < .01 && pits.y > abdomen.y && pits.y < neck.y);
+
+  // A sweaty figure dries completely.
+  human.setPose({});
+  assert.equal(body.material.customProgramCacheKey(), key);
+  const { skinSweat, skinGlaze } = program(body).uniforms;
+  assert.ok([...skinSweat.value, ...skinGlaze.value].every(value => value === 0));
+  human.dispose();
+  plain.dispose();
+});

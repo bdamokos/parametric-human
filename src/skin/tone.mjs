@@ -85,7 +85,7 @@ export const shift = (melanin, blood, channel, filter = MELANIN) => exp(-melanin
  */
 export const bloodSeen = melanin => {
   const through = exp(-melanin);
-  return through / (through + .045);
+  return through / (through + .2);
 };
 
 // A vein takes away red light, which reaches deep, and hardly any blue, so the

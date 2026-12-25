@@ -63,15 +63,27 @@ function frame(dt) {
 }
 ```
 
-A pose accepts `blood: { blush, heat, pallor }`, each from 0 to 1. Without it the skin rests in its own colour.
+A pose accepts `blood: { blush, heat, pallor, sunburn, regions }`, each amount from 0 to 1. Without it the skin rests in its own colour.
 
 | Signal | Where | Rises and settles in (63 %) |
 | --- | --- | --- |
 | `blush` | Cheeks, ears, nose tip, neck | 6 s, 22 s |
 | `heat` | Face, neck and chest, with sweat on oily skin | 40 s, 110 s |
 | `pallor` | Whole skin, most on the face | 2.5 s, 14 s |
+| `sunburn` | Nose, forehead and cheeks first, then every place that a T-shirt leaves bare | Stays |
+| `regions` | Each region that you name | 40 s, 110 s on the face, up to 140 s, 280 s on the legs |
 
-`sampleBloodFlow` returns the state that the blood is heading for. It takes a named `emotion` or a `blend` with `intensity`, and `arousal`, `exertion`, `embarrassment` and `cold` from 0 to 1. `stepBloodFlow` ends in the same place however the time is divided.
+`regions` holds any of `face`, `neck`, `chest`, `torso`, `arms` and `legs`, and each reddens in its own measure:
+
+```js
+human.setPose({ blood: { blush: .8, regions: { neck: .8, chest: .45 } } }); // embarrassed
+human.setPose({ blood: { heat: .4, regions: { face: .6, neck: .5, chest: .4, arms: .3 } } }); // ten minutes after a run
+human.setPose({ blood: { sunburn: .7 } });
+```
+
+The flush comes in patches a few centimetres wide, since vessels do not open evenly. How much of it shows depends on the melanin above the vessels, which the light crosses twice: the same flush is red on fair skin, a warm brown on brown skin and hardly a change of colour on the darkest. Regions run into each other and lie right on every build. A figure measures them when a region or sunburn is first used, in about 0.4 s and 1.3 MB. [Hours of work and rest](sweat.md#hours-of-work-and-rest) give all of these values at any time.
+
+`sampleBloodFlow` returns the state that the blood is heading for. It takes a named `emotion` or a `blend` with `intensity`, and `arousal`, `exertion`, `embarrassment`, `cold`, `heat` (warm surroundings) and `sunburn` from 0 to 1. With `regional: true` it also gives `regions`. `stepBloodFlow` ends in the same place however the time is divided.
 
 ## Skin tones
 
