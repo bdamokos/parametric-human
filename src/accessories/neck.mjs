@@ -840,7 +840,7 @@ function loosen(figure, socket, meshes) {
       });
       pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .3 };
     }
-    return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load }] : [], pendant, room: .001 * (path.rise + .3) };
+    return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load, slide: { from: 2, to: nodes.length - 2 } }] : [], pendant, room: .001 * (path.rise + .3) };
   });
   return { pieces, strands };
 }

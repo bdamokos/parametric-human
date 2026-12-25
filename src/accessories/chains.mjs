@@ -89,17 +89,23 @@ export function wearsChain(figure, { anchor, strands, pieces, turning, contacts 
     on = active;
     if (active && !bound) {
       bind();
-      // Where the chain lay clear of the skin, on a zip or on another chain, it
-      // keeps some of that.
+      // The chain and what hangs from it were laid on the exact skin and clothes, and
+      // the field of the trunk is rounder. So where they lay is where they touch.
       const [contact] = contacts;
-      if (contact?.rest) chains.forEach(({ body: { radius } }, k) => radius.forEach((least, i) => { radius[i] = clamp(contact.rest(places[starts[k] + i]), least, least + .004); }));
+      if (contact?.rest) {
+        chains.forEach((_, k) => strands[k].nodes.forEach((_, i) => { snug[starts[k] + i] = clamp(contact.rest(places[starts[k] + i]), -.006, strands[k].room + .004); }));
+        for (const { body } of drops) for (const part of body.outline) {
+          p.copy(part.at).add(body.pivot).applyMatrix4(m.copy(into).invert());
+          part.radius = clamp(contact.rest(p), -.0015, .0024);
+        }
+      }
     }
     if (active) anchor.add(group); else group.removeFromParent();
     for (const { mesh, source, geometry } of bound) active ? dress(mesh, geometry, skeleton) : dress(mesh, source, figure.skeleton);
     lifted();
   }
-  const { solver } = record;
-  const chains = strands.map(({ nodes, closed, held, room, load }, k) => solver.add({ kind: 'chain', anchor, closed, held, load, contacts, mix,
+  const { solver } = record, snug = Float64Array.from(strands.flatMap(({ nodes, room }) => nodes.map(() => room)));
+  const chains = strands.map(({ nodes, closed, held, room, load }, k) => solver.add({ kind: 'chain', anchor, closed, held, load, contacts, mix, snug: i => snug[starts[k] + i],
     rest: nodes.map(({ at }) => at), faces: nodes.every(({ out }) => out) ? nodes.map(({ out }) => out) : undefined, radius: nodes.map(() => room),
     target: carriers.slice(starts[k], starts[k] + nodes.length), shape: (points, turns) => shape(starts[k], points, turns), awake: k ? undefined : awake }));
   const drops = strands.flatMap(({ pendant }, k) => pendant ? [solver.add({ anchor, parent: chains[k], target: carriers[hooks[k]], contacts, ...pendant })] : []);

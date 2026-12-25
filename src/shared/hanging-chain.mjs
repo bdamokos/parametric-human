@@ -4,7 +4,7 @@
 // Physics Simulation, 2019).
 //
 //   { kind: 'chain', anchor, rest, closed, held, length, radius, load, contacts,
-//     friction, stiffness, damping, faces, target, shape, mix, awake }
+//     friction, stiffness, damping, faces, target, shape, mix, awake, snug }
 //
 // `rest` are the nodes as the part was built, in the space of the `anchor`, best
 // about 7 mm apart. `held` lists what holds the chain, { node, object, at }: a
@@ -16,6 +16,13 @@
 // for flat links. `shape(points, turns)` may write the world places and turns
 // of the nodes that a rest starts from, and `mix()` how far the solved chain
 // takes over from it, from 0 to 1. At 0 the chain sleeps, and `awake(on)` tells.
+//
+// A load with `slide: { from, to, friction, damping }` is a bead that runs along
+// the chain between two nodes. The part of its weight along the chain pulls it
+// against a friction given in radians, and what hangs from its node goes with it.
+//
+// `snug(i)` is the room of a node close to the place where it was built, when that
+// is known better than `radius`: there a fitted chain stays exactly as it was laid.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 const reach = .012;
@@ -46,7 +53,7 @@ function track(object, at) {
 }
 
 export function createChain(spec, { gravity, step }) {
-  const { anchor, closed = false, contacts = [], stiffness = .3, damping = 1.2, mix = () => 1, shape, awake } = spec;
+  const { anchor, closed = false, contacts = [], stiffness = .3, damping = 1.2, mix = () => 1, shape, awake, snug } = spec;
   if (!anchor?.isObject3D) throw new TypeError('A chain needs an anchor');
   const rest = (spec.rest ?? []).map(v3), n = rest.length;
   if (n < 3) throw new RangeError('A chain needs at least three nodes');
@@ -63,9 +70,24 @@ export function createChain(spec, { gravity, step }) {
   const radius = Float64Array.from({ length: n }, (_, i) => spec.radius?.[i] ?? (typeof spec.radius === 'number' ? spec.radius : 0));
   // A node weighs as much as the links beside it, half of each.
   const own = i => ((closed || i ? sizes[(i + links - 1) % links] : 0) + (closed || i < links ? sizes[i] : 0)) / 2 * links / total / longer;
-  const light = Float64Array.from({ length: n }, (_, i) => 1 / own(i));
-  for (const { node, mass } of spec.load ?? []) light[node] = 1 / (1 / light[node] + mass);
-  for (const { node } of held) light[node] = 0;
+  const masses = Float64Array.from({ length: n }, (_, i) => own(i)), light = new Float64Array(n), beads = [];
+  for (const { node, mass, slide } of spec.load ?? []) {
+    if (!slide) { masses[node] += mass; continue; }
+    const { from = 0, to = n - 1, friction = .17, damping = 3 } = slide;
+    if (!(from >= 0 && from <= node && node <= to && to < n)) throw new RangeError('Expected a load that slides between two nodes on either side of node ' + node);
+    beads.push({ node, mass, from, to, grip: Math.tan(friction), damping, u: node, speed: 0 });
+  }
+  function weigh() {
+    for (let i = 0; i < n; i++) light[i] = masses[i];
+    for (const { u, mass } of beads) {
+      const i = Math.floor(u);
+      light[i] += mass * (1 - u + i);
+      if (u > i) light[i + 1] += mass * (u - i);
+    }
+    for (let i = 0; i < n; i++) light[i] = 1 / light[i];
+    for (const { node } of held) light[node] = 0;
+  }
+  weigh();
   const x = new Float64Array(3 * n), v = new Float64Array(3 * n), old = new Float64Array(3 * n), shown = new Float64Array(3 * n), shaped = new Float64Array(3 * n);
   const turns = rest.map(() => new Quaternion()), shapedTurns = rest.map(() => new Quaternion()), shownTurns = rest.map(() => new Quaternion());
   const before = i => i ? i - 1 : closed ? n - 1 : 0, after = i => i < n - 1 ? i + 1 : closed ? 0 : n - 1;
@@ -87,6 +109,12 @@ export function createChain(spec, { gravity, step }) {
     if (base.frames[0]) nowTurn.slerpQuaternions(turned[1], turned[0], 1 - t / base.frames[0]);
     else nowTurn.copy(turned[0]);
   }
+  // The room of a node, with its place at the end of the frame.
+  function roomOf(i, place) {
+    if (!snug) return radius[i] * size;
+    a.subVectors(place, base.p[0]).applyQuaternion(q.copy(turned[0]).invert()).divideScalar(size);
+    return MathUtils.lerp(snug(i), radius[i], MathUtils.smoothstep(a.distanceTo(rest[i]), .004, .02)) * size;
+  }
   // What surface each node may meet from where it is.
   function survey(t) {
     for (let k = 0, o = 0; k < contacts.length; k++) {
@@ -105,7 +133,7 @@ export function createChain(spec, { gravity, step }) {
         plane.x = from.x; plane.y = from.y; plane.z = from.z;
         const rate = t > 0 ? 1 / t : 0;
         plane.u = (to.x - from.x) * rate; plane.v = (to.y - from.y) * rate; plane.w = (to.z - from.z) * rate;
-        const room = radius[i] * size;
+        const room = roomOf(i, to);
         plane.hit = contact.push(to, room + reach, out);
         if (!plane.hit) { plane.gap = Math.max(.003, contact.gap ?? 0); continue; }
         const depth = out.length();
@@ -224,7 +252,22 @@ export function createChain(spec, { gravity, step }) {
     }
     return most;
   }
+  // Beads run down the chain, to its lowest point if nothing stops them.
+  function run(keep) {
+    for (const bead of beads) {
+      const i = Math.min(n - 2, Math.floor(bead.u)), f = bead.u - i;
+      lean(to, i, x).multiplyScalar(1 - f).addScaledVector(lean(b, i + 1, x), f).normalize();
+      const along = gravity.dot(to), grip = bead.grip * Math.sqrt(Math.max(0, gravity.lengthSq() - along * along)) * step;
+      bead.speed += along * step;
+      bead.speed = Math.sign(bead.speed) * Math.max(0, Math.abs(bead.speed) - grip) * keep * Math.exp(-bead.damping * step);
+      const u = bead.u + bead.speed * step / (sizes[i] * size);
+      bead.u = MathUtils.clamp(u, bead.from, bead.to);
+      if (bead.u !== u) bead.speed = 0;
+    }
+    if (beads.length) weigh();
+  }
   function advance(t, keep, sweeps) {
+    run(keep);
     basis(t);
     const h2 = step * step;
     for (let i = 0; i < n; i++) {
@@ -294,7 +337,7 @@ export function createChain(spec, { gravity, step }) {
       turns[i].premultiply(q.setFromAxisAngle(to, angle)).normalize();
     }
   }
-  const under = (contact, points, i) => contact.push(from.fromArray(points, 3 * i), radius[i] * size, out) ? out.length() : 0;
+  const under = (contact, points, i) => contact.push(from.fromArray(points, 3 * i), roomOf(i, from), out) ? out.length() : 0;
   // Part of the way from its shape to the solved chain. The straight way there
   // can lead through what bulges between them, so lift the nodes out of that.
   function blend() {
@@ -313,6 +356,30 @@ export function createChain(spec, { gravity, step }) {
     }
   }
 
+  // Where something hangs from the chain. On a bead it moves, and there it turns
+  // as it would after a run along the chain as it was built.
+  const lay = (i, way) => faces ? q.setFromRotationMatrix(inverse.makeBasis(ways[i], faces[i], b.crossVectors(ways[i], faces[i]))) : q.setFromUnitVectors(ways[way], ways[i]);
+  function hook(node) {
+    const bead = beads.find(one => one.node === node), other = new Quaternion();
+    if (!bead) return {
+      place: out => out.fromArray(x, 3 * node), turn: out => out.copy(turns[node]),
+      seen: out => out.fromArray(shown, 3 * node), seenTurn: out => out.copy(shownTurns[node]),
+    };
+    const first = lay(node, node).clone().invert(), runs = rest.map((_, i) => i === node ? new Quaternion() : lay(i, node).clone().multiply(first));
+    const at = (points, u, out) => {
+      const i = Math.floor(u);
+      out.fromArray(points, 3 * i);
+      return u > i ? out.lerp(a.fromArray(points, 3 * i + 3), u - i) : out;
+    };
+    const turnAt = (list, u, out) => {
+      const i = Math.floor(u);
+      out.copy(list[i]).multiply(runs[i]);
+      return u > i ? out.slerp(other.copy(list[i + 1]).multiply(runs[i + 1]), u - i) : out;
+    };
+    const drawn = () => node + weight * (bead.u - node);
+    return { place: out => at(x, bead.u, out), turn: out => turnAt(turns, bead.u, out), seen: out => at(shown, drawn(), out), seenTurn: out => turnAt(shownTurns, drawn(), out) };
+  }
+
   const body = {
     chain: true, anchor, objects: [anchor, ...held.map(({ track }) => track.object)], contacts, ready: false, asleep: false, parent: null, targets, length: total * longer, count: n,
     points: shown, radius,
@@ -321,10 +388,11 @@ export function createChain(spec, { gravity, step }) {
     get end() { return base.p[0]; },
     get endTurn() { return turned[0]; },
     get mixed() { return weight; },
-    // A node, with the way it is turned from its rest.
-    node: (i, place) => place.fromArray(x, 3 * i), turn: i => turns[i],
-    seen: (i, place) => place.fromArray(shown, 3 * i), seenTurn: i => shownTurns[i], shapedTurn: i => shapedTurns[i],
-    rest,
+    // A node, and the turns of the shape from the rest.
+    node: (i, place) => place.fromArray(x, 3 * i), shapedTurn: i => shapedTurns[i],
+    rest, hook,
+    // How far along the chain, in nodes, its beads are.
+    get beads() { return beads.map(({ u }) => u); },
     // How much longer the longest link is than it was made.
     get stretch() { return longest(); },
     wake() {
@@ -343,6 +411,8 @@ export function createChain(spec, { gravity, step }) {
       form(shaped, shapedTurns);
       x.set(shaped);
       v.fill(0);
+      for (const bead of beads) { bead.u = bead.node; bead.speed = 0; }
+      weigh();
       stuck = -900;
       turns.forEach((one, i) => one.copy(shapedTurns[i]));
       body.ready = true;
@@ -354,9 +424,11 @@ export function createChain(spec, { gravity, step }) {
         twist(2);
         let most = 0;
         for (let j = 0; j < 3 * n; j++) most = Math.max(most, Math.abs(v[j]));
+        for (const { speed } of beads) most = Math.max(most, Math.abs(speed));
         calm = most < .001 ? calm + 1 : 0;
       }
       v.fill(0);
+      for (const bead of beads) bead.speed = 0;
       stuck = 0;
       twist(6);
       body.write(0);
@@ -417,10 +489,12 @@ export function createChain(spec, { gravity, step }) {
       }
     },
     basis,
-    save: () => ({ stretch: body.stretch, x: [...x], v: [...v], turns: turns.map(one => one.toArray()), turned: turned.map(one => one.toArray()), tracks: [base, ...held.map(h => h.track)].map(({ p, frames }) => ({ p: p.map(one => one.toArray()), frames: [...frames] })) }),
+    save: () => ({ stretch: body.stretch, x: [...x], v: [...v], turns: turns.map(one => one.toArray()), turned: turned.map(one => one.toArray()), beads: beads.map(({ u, speed }) => [u, speed]), tracks: [base, ...held.map(h => h.track)].map(({ p, frames }) => ({ p: p.map(one => one.toArray()), frames: [...frames] })) }),
     load(state) {
       frame++;
       x.set(state.x); v.set(state.v);
+      beads.forEach((bead, i) => { [bead.u, bead.speed] = state.beads[i]; });
+      weigh();
       state.turns.forEach((one, i) => turns[i].fromArray(one));
       state.turned.forEach((one, i) => turned[i].fromArray(one));
       [base, ...held.map(h => h.track)].forEach((track, k) => { state.tracks[k].p.forEach((one, i) => track.p[i].fromArray(one)); track.frames.splice(0, 2, ...state.tracks[k].frames); });

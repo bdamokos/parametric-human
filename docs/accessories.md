@@ -379,7 +379,7 @@ After [building both bases](building.md), run `HUMAN_BASES=build node --test tes
 
 ## What hangs loose
 
-`hoop_large`, `huggie`, `pearl_drop`, the stone of `collar`, all necklaces but `choker`, `glasses_chain` and the charms of bags hang by gravity on adult figures and come to rest after every `setPose`. A necklace keeps its fitted shape up to 15 degrees of lean. From there to 30 degrees it goes over to a chain that hangs clear of the chest or lies on whatever is below it. If you turn or lay down the figure through its parent or root afterwards, call `settleHanging(figure)`. For a swing, pose the figure and then update the motion once a frame:
+`hoop_large`, `huggie`, `pearl_drop`, the stone of `collar`, all necklaces but `choker`, `glasses_chain` and the charms of bags hang by gravity on adult figures and come to rest after every `setPose`. A necklace keeps its fitted shape up to 15 degrees of lean. From there to 30 degrees it goes over to a chain that hangs clear of the chest or lies on whatever is below it. The pendant, the locket and the medallion of `layered_chains` slide to the lowest point of their chain. If you turn or lay down the figure through its parent or root afterwards, call `settleHanging(figure)`. For a swing, pose the figure and then update the motion once a frame:
 
 ```js
 import { createHangingMotion } from 'parametric-human/solvers';
@@ -495,4 +495,4 @@ hook.position.x = .1;
 solver.update(1 / 60); // chain.body.points are the nodes in the world
 ```
 
-Hold both ends for a cord between two points, with `object` and `at` for each if they are on different objects. Set `closed: true` for a loop that lies round something. `target` takes one object for each node, for links that you draw yourself.
+Hold both ends for a cord between two points, with `object` and `at` for each if they are on different objects. Set `closed: true` for a loop that lies round something. `target` takes one object for each node, for links that you draw yourself. Give a load `slide: { from, to }` to let it run along the chain between two nodes, together with what hangs from its node.

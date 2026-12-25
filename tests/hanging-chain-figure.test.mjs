@@ -52,6 +52,10 @@ for (const file of adults) test(file + ' necklaces hang by gravity when the trun
       assert.ok(deep < .5, [id, name, deep.toFixed(2), 'mm under the surface'].join(' '));
       for (const { stretch } of solver.save().bodies.filter(body => body.x)) assert.ok(stretch < .02, [id, name, 'longer by', stretch].join(' '));
     }
+    // On the side, the pendant has gone to the lowest point of its chain.
+    const at = new Vector3(), low = solver.save().bodies.findLast(body => body.x), [u] = low.beads, height = k => at.fromArray(low.x, 3 * k).y;
+    const heights = Array.from({ length: low.x.length / 3 }, (_, k) => height(k));
+    assert.ok(height(Math.round(u)) < Math.min(...heights) + .004, id + ' stops ' + (height(Math.round(u)) - Math.min(...heights)) + ' above the lowest link');
     human.setPose(leaning);
     // Clear of the chest and below the throat it is plumb.
     const drop = solver.save().bodies.find(body => body.d);

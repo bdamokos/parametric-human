@@ -9,15 +9,18 @@
 //
 // A pendulum turns about `pivot`, a point in the space of its `anchor`:
 //   { anchor, pivot, down, length, radius, shape, axis, thickness, limits,
-//     frequency, damping, target, parent, contacts, near, points }
+//     frequency, damping, target, parent, contacts, near, points, middle }
 // `down` points from the pivot to the centre of mass as the part was built and
-// `length` is that distance. A `ring` lies in the plane with normal `axis`. The
+// `length` is that distance. A `ring` lies in the plane with normal `axis`, about
+// `middle` if that is not where the mass is: a wire through a lobe turns in the hole
+// that shows, and hangs from both. The
 // solver writes position and quaternion of `target` (one object or a list, all
 // children of the anchor with geometry in its space). `parent` is the pendulum
 // it hangs from, which has the same anchor. `limits` are radians in the plane
 // of the ring (`along`) and out of it (`across`): the last 30% resists, so that
 // gravity from the side holds it at the limit. A pendulum may also hang from a
-// chain, at its `node`. Then the limits are against the links there.
+// chain, at its `node`. Then the limits are against the links there, and it slides
+// along with a load on that node that does.
 //
 // { kind: 'chain', ... } adds a chain, which hanging-chain.mjs describes.
 //
@@ -42,19 +45,22 @@ function shortest(from, to, axis, q) {
 }
 
 // Points of the body that can touch something, in the space of the anchor.
-function outline({ shape, pivot, down, length, axis, radius, thickness, points }, near) {
+function outline({ shape, pivot, down, length, axis, radius, thickness, points, middle }, near) {
   if (points) return points.map(({ at, radius = 0 }) => ({ at: v3(at).sub(pivot), radius }));
-  const centre = down.clone().multiplyScalar(length);
+  const centre = middle ? v3(middle).sub(pivot) : down.clone().multiplyScalar(length);
   if (shape !== 'ring') return [{ at: centre, radius }];
   const side = axis.clone().cross(down), list = [];
-  const put = angle => list.push({ at: centre.clone().addScaledVector(down, radius * Math.cos(angle)).addScaledVector(side, radius * Math.sin(angle)), radius: thickness });
+  const put = angle => {
+    const at = centre.clone().addScaledVector(down, radius * Math.cos(angle)).addScaledVector(side, radius * Math.sin(angle));
+    if (at.length() > near) list.push({ at, radius: thickness });
+  };
   // From the far side to the pivot, closer together where the ring passes the
   // edge of what it goes through.
   put(0);
   for (let angle = 0, away; ; ) {
     away = 2 * radius * Math.cos(angle / 2);
     angle += Math.min(.4, (away > .024 ? .009 : .0025) / radius);
-    if (2 * radius * Math.cos(angle / 2) <= near || angle >= Math.PI) break;
+    if (angle >= Math.PI) break;
     put(angle);
     put(-angle);
   }
@@ -89,7 +95,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
       targets: target ? [target].flat() : [], limits: [along, across],
       // The simple pendulum that swings as fast: I / (m l), about the rim for a ring.
       swing: length + (shape === 'ring' ? 1 : .4) * radius * radius / length,
-      outline: contacts.length ? outline({ shape, pivot, down, length, axis, radius, thickness: spec.thickness ?? 0, points: spec.points }, near) : [],
+      outline: contacts.length ? outline({ shape, pivot, down, length, axis, radius, thickness: spec.thickness ?? 0, points: spec.points, middle: spec.middle }, near) : [],
       size: 1, d: new Vector3(), speed: new Vector3(), q: new Quaternion(), place: new Vector3(), before: new Vector3(), move: new Vector3(),
       // Where the anchor's side of the joint is: now and in the two frames before.
       p: [new Vector3(), new Vector3(), new Vector3()], frames: [0, 0], turned: [new Quaternion(), new Quaternion()], frameTurn: new Quaternion(), ready: false,
@@ -98,6 +104,7 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
     // so there a flatter push counts too.
     body.least = 1e-3 * Math.min(1, Math.max(0, ...body.outline.map(({ at }) => at.length())) / .02) ** 2;
     body.node = node;
+    body.hook = parent?.body.chain ? parent.body.hook(node) : null;
     body.offset = body.parent ? pivot.clone().sub(body.parent.chain ? body.parent.rest[node] : body.parent.pivot) : null;
     body.root = body.parent ? body.parent.root ?? body.parent : body;
     bodies.push(body);
@@ -213,13 +220,14 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
           n.normalize();
           const into = body.speed.dot(n);
           if (into < 0) body.speed.addScaledVector(n, -into);
-          body.speed.multiplyScalar(.98);
         }
         hit = touched = true;
         orient(body);
       }
       if (!hit) break;
     }
+    // What it touches rubs on it.
+    if (moving && touched) body.speed.multiplyScalar(.98);
     return touched;
   }
   const rate = body => body.frequency ? (2 * Math.PI * body.frequency) ** 2 : pull / (body.swing * body.size);
@@ -228,9 +236,8 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
   // end of a frame. A parabola through three frames has the pivot's acceleration.
   function joint(body, t) {
     if (body.parent?.chain) {
-      const chain = body.parent;
-      body.frameTurn.copy(chain.turn(body.node));
-      return chain.node(body.node, body.place).add(a.copy(body.offset).multiplyScalar(body.size).applyQuaternion(body.frameTurn));
+      body.hook.turn(body.frameTurn);
+      return body.hook.place(body.place).add(a.copy(body.offset).multiplyScalar(body.size).applyQuaternion(body.frameTurn));
     }
     if (body.parent) {
       body.frameTurn.copy(body.parent.frameTurn);
@@ -254,16 +261,16 @@ export function createHangingSolver({ gravity = [0, -9.81, 0], posed = false } =
     if (ahead) body.d.addScaledVector(body.speed, ahead).normalize();
     orient(body);
     // From the world back into the space of the anchor.
-    const chain = body.parent?.chain ? body.parent : null, own = body.root.chain ? body.root : null;
+    const { hook } = body, own = body.root.chain ? body.root : null;
     turn.copy(own ? own.endTurn : body.frameTurn).invert();
-    if (own && own.mixed < 1) turn.multiply(toLocal.slerpQuaternions(own.shapedTurn(body.parent.chain ? body.node : 0), body.q, own.mixed));
+    if (own && own.mixed < 1) turn.multiply(toLocal.slerpQuaternions(own.shapedTurn(hook ? body.node : 0), body.q, own.mixed));
     else turn.multiply(body.q);
     if (Math.abs(turn.w) > 1 - 1e-13) turn.identity();
     body.shown ??= { q: new Quaternion(), p: new Vector3() };
     body.shown.q.copy(turn);
-    if (chain) {
+    if (hook) {
       m.copy(body.anchor.matrixWorld).invert();
-      body.shown.p.copy(body.offset).multiplyScalar(body.size).applyQuaternion(chain.seenTurn(body.node)).add(chain.seen(body.node, a)).applyMatrix4(m);
+      body.shown.p.copy(body.offset).multiplyScalar(body.size).applyQuaternion(hook.seenTurn(toLocal)).add(hook.seen(a)).applyMatrix4(m);
     } else if (body.parent) body.shown.p.copy(body.offset).applyQuaternion(body.parent.shown.q).add(body.parent.shown.p);
     else body.shown.p.copy(body.pivot);
     for (const object of body.targets) {
