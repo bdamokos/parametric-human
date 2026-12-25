@@ -79,6 +79,15 @@ export function living(rgb) {
 /** Factor on the skin colour for more or less of either pigment. */
 export const shift = (melanin, blood, channel, filter = MELANIN) => exp(-melanin * filter[channel] - blood * BLOOD[channel]);
 
+/**
+ * How much of a change of the blood still shows through this much melanin. Light crosses
+ * the pigment twice on its way to the vessels, while the pigment itself sends some back.
+ */
+export const bloodSeen = melanin => {
+  const through = exp(-melanin);
+  return through / (through + .045);
+};
+
 // A vein takes away red light, which reaches deep, and hardly any blue, so the
 // skin over it turns towards blue and green (Kienle et al. 1996, Appl Opt
 // 35:1151). Melanin above it hides the difference.

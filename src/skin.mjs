@@ -12,15 +12,16 @@ import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
-import { skinShader } from './skin/shader.mjs';
+import { flushLayer, skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
-import { pigments, veinTint } from './skin/tone.mjs';
+import { bloodSeen, pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
 import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
+import { amounts, bodyZones, FLUSH_REGIONS, SUN, zoneAttribute, ZONES } from './skin/zones.mjs';
 
 const { asset, targets } = contract;
 
@@ -60,12 +61,16 @@ export function skinTraits(given = {}, person = '') {
   return traits;
 }
 
-const bloodKeys = ['blush', 'heat', 'pallor'];
+const bloodKeys = ['blush', 'heat', 'pallor', 'sunburn'], flushed = Object.keys(FLUSH_REGIONS);
 export function bloodFlow(given = {}) {
   if (given === null || typeof given !== 'object') throw new TypeError('Expected blood as an object');
-  const flow = { blush: 0, heat: 0, pallor: 0 };
+  const flow = { blush: 0, heat: 0, pallor: 0, sunburn: 0, regions: {} };
   for (const [name, value] of Object.entries(given)) {
-    if (!bloodKeys.includes(name)) throw new RangeError('Unknown blood flow ' + name + ', not one of ' + bloodKeys.join(', '));
+    if (name === 'regions') {
+      flow.regions = amounts(value, flushed, 'blood.regions');
+      continue;
+    }
+    if (!bloodKeys.includes(name)) throw new RangeError('Unknown blood flow ' + name + ', not one of ' + [...bloodKeys, 'regions'].join(', '));
     if (finite(value, 'blood.' + name) < 0 || value > 1) throw new RangeError('Expected blood.' + name + ' from 0 to 1');
     flow[name] = value;
   }
@@ -152,7 +157,8 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
     skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
-  const rich = [];
+  const rich = [], layers = [], flush = new Float32Array(ZONES.length + 1), seen = bloodSeen(tone.melanin);
+  const zones = new Map(), bloodNow = () => [...uniforms.skinBlood.value.toArray(), ...flush].join();
   let bald = null, white = null;
   // The mesh keeps the shape of the base, but the joints have moved with the identity.
   const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
@@ -199,16 +205,16 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
+    const drawing = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
-    if (layers) {
-      const size = fine ? 512 : 256, parts = layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
+    if (drawing) {
+      const size = fine ? 512 : 256, parts = drawing.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
       // Painted when the figure is first drawn. The slopes have a scale of their own in each part.
       let picture;
       const painted = () => {
         if (picture) return picture;
-        const { texture, slopes } = layerTexture(layers, size, fine ? 1 : 1.8);
+        const { texture, slopes } = layerTexture(drawing, size, fine ? 1 : 1.8);
         slopes.forEach((slope, i) => { parts[i].w = slope; });
         return picture = texture;
       };
@@ -217,26 +223,56 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     }
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
-    material.onBeforeCompile = shader => skinShader(shader, own, fine);
-    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '');
+    material.onBeforeCompile = shader => skinShader(shader, own, fine, layers);
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (drawing ? '-' + drawing.windows.length : '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
-    rich.push({ mesh, table, layers });
+    rich.push({ mesh, table, drawing });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, drawing, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, flushOf, bloodNow }));
+  }
+  // The flush of each vertex as in the shader, without its patches.
+  function flushOf(mesh) {
+    const own = flush.some(Boolean) && zones.get(mesh), { skinFlow } = mesh.geometry.attributes;
+    return own ? i => {
+      let sum = 0;
+      for (let z = 0; z < ZONES.length; z++) sum += flush[z] * own.at(i, z);
+      const face = own.at(i, 0) + own.at(i, 1);
+      return sum * (1 - face + face * (.3 + .42 * skinFlow.getX(i) + .36 * skinFlow.getY(i))) + flush[ZONES.length] * own.at(i, SUN);
+    } : null;
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
-  const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
+  const { mesh: finest, drawing } = rich[0] ?? {}, whole = {};
   for (const mesh of finest ? bodies : []) {
     mesh.userData.wholeColour = width => {
-      const blood = uniforms.skinBlood.value;
-      if (whole.width !== width || !blood.equals(whole.blood)) Object.assign(whole, { width, blood: blood.clone(), map: paintedSkin(finest, uniforms, layers, tone, { width, whole: true }) });
+      const blood = bloodNow();
+      if (whole.width !== width || blood !== whole.blood) Object.assign(whole, { width, blood, map: paintedSkin(finest, uniforms, drawing, tone, { width, whole: true, flush: flushOf(finest) }) });
       return whole.map;
     };
     cleanup.push(() => delete mesh.userData.wholeColour);
   }
-  const flow = { blush: 0, heat: 0, pallor: 0 };
+  // Another layer on the skin: what it adds to the shader, and `prepare(mesh, zones, material)`
+  // for attributes. Nothing of it exists until then.
+  function extend(layer) {
+    if (layers.some(({ key }) => key === layer.key)) return;
+    layers.push(layer);
+    for (const { mesh } of rich) {
+      const { material } = mesh, key = material.customProgramCacheKey;
+      material.customProgramCacheKey = () => key.call(material) + '+' + layer.key;
+      layer.prepare?.(mesh, zones.get(mesh), material);
+      material.needsUpdate = true;
+    }
+  }
+  /** Shares of the zones of the body on each finest skin mesh. The first call measures them. */
+  function zoned() {
+    if (!zones.size) {
+      for (const { mesh } of rich) zones.set(mesh, bodyZones(mesh, skeleton));
+      extend({ ...flushLayer(flush), prepare: (mesh, own) => mesh.geometry.setAttribute('skinZones', zoneAttribute(own)) });
+    }
+    return zones;
+  }
+  const flow = { blush: 0, heat: 0, pallor: 0, sunburn: 0, regions: {} };
   return {
-    traits, tone, uniforms,
+    traits, tone, uniforms, extend, zones: zoned,
     /** Whether a scar keeps hair away from a point, and whether hairs have lost their colour there, or null. */
     bald, white,
     /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */
@@ -245,6 +281,10 @@ export function* installSkin(figure, { traits: given, identity, years }) {
       cover();
       Object.assign(flow, bloodFlow(entry.blood));
       uniforms.skinBlood.value.set(.42 * flow.blush, .4 * flow.heat, .25 * flow.pallor, 1);
+      flush.fill(0);
+      for (const [region, value] of Object.entries(flow.regions)) for (const zone of FLUSH_REGIONS[region]) flush[ZONES.indexOf(zone)] = .5 * seen * value;
+      flush[ZONES.length] = .62 * seen * flow.sunburn;
+      if (rich.length && flush.some(Boolean)) zoned();
       // Heat brings sweat, which gathers where the skin is oily.
       uniforms.skinWet.value.y = sheen + .9 * flow.heat;
     },
@@ -284,12 +324,12 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
       return all.length > 1 ? all : relief;
     } },
     surface: { configurable: true, enumerable: true, get() {
-      const blood = uniforms.skinBlood.value;
+      const blood = traits.bloodNow();
       // Frames with the same blood share one picture.
-      if (!paint || !blood.equals(colour)) {
+      if (!paint || blood !== colour) {
         paint?.base_color.map.dispose();
-        colour = blood.clone();
-        const map = paintedSkin(mesh, uniforms, layers, traits.tone);
+        colour = blood;
+        const map = paintedSkin(mesh, uniforms, layers, traits.tone, { flush: traits.flushOf(mesh) });
         paint = { base_color: { map, value: map.userData.factor },
           subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
