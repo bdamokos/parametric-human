@@ -302,6 +302,10 @@ function cut(spec, weigh) {
         // turns with the head alone sweeps over a broad neck.
         curve.push(m.clear(p, thickness + .45 * Math.max(0, full - 7) * smoothstep(p.y, chin + 30, chin + 70) + (p.y > chin + 55 ? (p.z < 15 ? 13 : 11.5) : p.y > chin - 20 ? (p.z > 20 ? 17 : 11) : p.z < -25 ? 21 : 16) + (spec.rigid ? (low ? 15 : 12) * smoothstep(chin + 40 - p.y, 0, 40) : 0)));
       });
+      // On high shoulders a lock can plunge deeper into them than clear()
+      // reaches. It ends there, lying on the shoulder.
+      const under = curve.findIndex((p, i) => i > 5 && [.5, 1].some(f => m.gap(curve[i - 1].clone().lerp(p, f)) < 0));
+      if (under > 0) curve.length = under;
       // It rounds the side of the head in a soft bend, without a corner.
       if (!tucked) {
         for (let pass = 0; pass < 4; pass++) for (let i = 3; i < Math.min(9, curve.length - 1); i++) curve[i].multiplyScalar(.5).addScaledVector(curve[i - 1], .25).addScaledVector(curve[i + 1], .25);
