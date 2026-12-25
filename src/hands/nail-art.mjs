@@ -41,6 +41,9 @@ function tones(skin) {
   return Object.fromEntries(Object.entries(all).map(([name, color]) => [name, color.toArray()]));
 }
 
+// Skin without its pigment, for a nail on a white patch.
+const unpigmented = (skin, { melanin, filter }) => new Color(...skin.toArray().map((x, k) => min(.9, x * exp(max(0, melanin - .15) * filter[k]))));
+
 // The moon is large on the thumb and mostly hidden on the little finger, and no
 // two free edges are the same.
 const MOON = [1, .72, .66, .45, 0], GROWN = [.2, -.1, .15, 0, -.2];
@@ -151,7 +154,7 @@ function texture(data, width, height, colour) {
 
 // All nails side by side. The row above them is their underside.
 const PAD = .6, UNDER = 1.2;
-function* drawNails(nails, tone, texel, plain) {
+function* drawNails(nails, texel, plain) {
   let across = 0, tall = 0;
   for (const nail of nails) {
     nail.x = across;
@@ -163,8 +166,8 @@ function* drawNails(nails, tone, texel, plain) {
   const colours = new Uint8Array(4 * size), finish = plain ? null : new Uint8Array(4 * size), relief = new Uint8Array(4 * size), heights = new Float32Array(size), ridged = new Float32Array(size);
   const show = (at, c) => { for (let k = 0; k < 3; k++) colours[at + k] = shown[max(0, min(4095, round(4095 * c[k])))]; colours[at + 3] = 255; };
   for (const nail of nails) {
-    const { flat, x, wide, look } = nail, left = flat.left - PAD;
-    yield* paintNail({ ...nail, tone }, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
+    const { flat, x, wide, look, tone } = nail, left = flat.left - PAD;
+    yield* paintNail(nail, nail.digit, { width: wide, height: high, left, bottom, texel }, (i, j, c, h, bare, coated, rough, metal) => {
       const at = j * W + x + i;
       show(4 * at, c);
       heights[at] = h;
@@ -212,26 +215,28 @@ export function* installNails(figure, options) {
   const { seed, nails: seat } = readFigure(figure, options), body = skinOf(figure);
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
   const nails = yield* seat(), looks = nails.map(({ look }) => look), fine = figure.atLeast('body', 'smooth');
-  // Both hands share the picture of plain nails.
   const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
   const artful = looks.some(look => look.pictures || look.chips || look.tip), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
   const lay = layPictures(Object.fromEntries(nails.map(({ name, flat }) => [name, flat])), texel);
   for (const nail of nails) if (nail.look.pictures) nail.art = lay(nail.name, nail.look.pictures);
-  const drawn = plain ? nails.slice(0, DIGITS.length) : nails, skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
-  yield;
-  const { map, normalMap, finish, place } = yield* drawNails(drawn, tones(skin), texel, plain);
-
+  const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   yield;
   const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
-  for (const [k, nail] of nails.entries()) {
+  const { white, tone } = figure.skin ?? {}, own = tones(skin);
+  let pale;
+  for (const nail of nails) {
     const { bed, unit, back, form, flat } = nail, { points, places, below, index: faces } = plateMesh(bed, form, flat, grid), first = position.length / 3;
-    for (const [i, [x, y, z]] of points.entries()) {
+    let bare = 0;
+    for (const [x, y, z] of points) {
       p.copy(bed.joint.p).addScaledVector(bed.x, x).addScaledVector(bed.y, y).addScaledVector(bed.z, z).multiplyScalar(unit).applyMatrix4(back);
       position.push(p.x, p.y, p.z);
-      uv.push(...place(drawn[k % drawn.length], places[i], below[i]));
       joint.push(bed.joint.hinge.index);
+      if (white?.(p)) bare++;
     }
+    // Where the skin has lost its pigment, so has the bed.
+    nail.tone = bare > .5 * points.length ? pale ??= tones(unpigmented(skin, tone)) : own;
+    Object.assign(nail, { places, below });
     for (const i of faces) index.push(first + i);
     // Shorter nails stay behind the pad, whatever it touches.
     if (nail.look.length >= 2) {
@@ -244,6 +249,14 @@ export function* installNails(figure, options) {
     }
   }
   yield;
+  // Both hands share the picture of plain nails of the same tone.
+  const drawn = plain ? nails.filter((nail, k) => nails.findIndex(({ digit, tone }) => digit === nail.digit && tone === nail.tone) === k) : nails;
+  const { map, normalMap, finish, place } = yield* drawNails(drawn, texel, plain);
+  yield;
+  for (const nail of nails) {
+    const shown = plain ? drawn.find(({ digit, tone }) => digit === nail.digit && tone === nail.tone) : nail;
+    nail.places.forEach((spot, i) => uv.push(...place(shown, spot, nail.below[i])));
+  }
   wearNails(figure.skeleton, Object.fromEntries(reaching));
   const count = joint.length, geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
