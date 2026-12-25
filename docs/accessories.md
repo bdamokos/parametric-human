@@ -251,6 +251,7 @@ Every colour option takes a Three.js colour.
 | `coilColor` | `cochlear_implant` | Colour of the coil cover. Accepts the same [colours as the housing](#hearing-devices). |
 | `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
 | `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
+| `charm` | `crossbody_bag`, `messenger_bag` | `tag` or `ball`, on a short chain at the ring of the strap |
 | `strap` | `smart_watch` | `sport` or `milanese`. The woven steel loop takes no `color`. |
 | `face` | `smart_watch` | `digital` or `analog` |
 | `face` | `round_smart_watch` | `orbit` or `analog` |
@@ -374,7 +375,7 @@ After [building both bases](building.md), run `HUMAN_BASES=build node --test tes
 
 ## What hangs loose
 
-`hoop_large`, `huggie` and `pearl_drop` hang by gravity on adult figures and come to rest after every `setPose`. If you turn or lay down the figure through its parent or root afterwards, call `settleHanging(figure)`. For a swing, pose the figure and then update the motion once a frame:
+`hoop_large`, `huggie`, `pearl_drop`, the stone of `collar`, all necklaces but `choker`, `glasses_chain` and the charms of bags hang by gravity on adult figures and come to rest after every `setPose`. A necklace keeps its fitted shape up to 15 degrees of lean. From there to 30 degrees it goes over to a chain that hangs clear of the chest or lies on whatever is below it. If you turn or lay down the figure through its parent or root afterwards, call `settleHanging(figure)`. For a swing, pose the figure and then update the motion once a frame:
 
 ```js
 import { createHangingMotion } from 'parametric-human/solvers';
@@ -410,3 +411,25 @@ Name the `socket` of your own pieces, even the default one. The plugin knows the
 To let `setWatchTime` drive a custom watch, give a mesh a `userData.setTime(clock, readings)` function. `clock` holds the fields of the time above and the clockwise angles `hour`, `minute`, `second` and `day24` in radians from twelve. `readings` is whatever the caller passed, or `undefined`.
 
 Let a part of your own hang with `hangs(figure, { socket, meshes, pivot, down, length, limits, damping })` in its `install`, in metres and radians of the socket. `pivot` is the point it hangs from, and `length` the way from there to its centre of mass. Pass the result as `parent` to hang a second piece below the first. `contact: { reach }` lets it rest on skin and clothes within that distance.
+
+A chain, a cord or a strand has several nodes instead of one joint. `createHangingSolver` takes both kinds and knows no figure, so any `Object3D` can carry one:
+
+```js
+import { Object3D } from 'three';
+import { createHangingSolver } from 'parametric-human/solvers';
+
+const hook = new Object3D(), tag = new Object3D(), solver = createHangingSolver();
+hook.add(tag);
+const chain = solver.add({
+  kind: 'chain', anchor: hook, radius: .001,
+  rest: Array.from({ length: 10 }, (_, i) => [0, -.007 * i, 0]),
+  held: [{ node: 0 }], load: [{ node: 9, mass: 5 }],
+  contacts: [{ push: (p, r, out) => p.y < r && Boolean(out.set(0, r - p.y, 0)) }], // a floor
+});
+solver.add({ anchor: hook, parent: chain, node: 9, target: tag, pivot: [0, -.063, 0], length: .02 });
+solver.settle();
+hook.position.x = .1;
+solver.update(1 / 60); // chain.body.points are the nodes in the world
+```
+
+Hold both ends for a cord between two points, with `object` and `at` for each if they are on different objects. Set `closed: true` for a loop that lies round something. `target` takes one object for each node, for links that you draw yourself.
