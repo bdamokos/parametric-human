@@ -9,3 +9,8 @@ export function fitted(mesh, names) {
   }
   return out;
 }
+
+// Where the teeth and gums of a figure would stand in an even row, by mesh, for
+// those that were moved. The soft tongue keeps the form it has there: it is too
+// coarse to follow a single tooth, and sinks a little into one that leans in.
+export const evenRow = new WeakMap();

@@ -45,7 +45,7 @@ const colour = /* glsl */`
   reach = max(0.25, reach * (1.0 - 0.55 * old) );
   float up = h - worn, clear = front * (1.0 - smoothstep(0.45 * reach, 1.3 * reach, up));
   clear = max(clear, 0.55 * front * smoothstep(0.74, 0.98, abs(u)) * (1.0 - smoothstep(3.0, 6.5, h)));
-  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.74, 0.81, 0.89), 0.75 * detail * clear);
+  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.77, 0.82, 0.87), 0.75 * detail * clear);
   // Light caught in the very edge draws a pale line round it.
   float halo = front * lip * exp(-pow((up - 0.12) / 0.17, 2.0)) * (1.0 - 0.8 * old);
   diffuseColor.rgb *= 1.0 + detail * halo * vec3(0.24, 0.18, 0.10);

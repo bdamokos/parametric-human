@@ -174,7 +174,7 @@ Teeth have FDI numbers. The first digit is the quarter of the mouth: 1 upper rig
 | `fillings` | `{ tooth, material }`. `amalgam` lies in the chewing face of a premolar or molar. `composite` also mends a corner of a front tooth, slightly off its colour |
 | `retainer` | `upper`, `lower` or `both`: a twisted wire bonded behind the front teeth |
 
-Each tooth moves as one rigid piece about its neck and then slides along the arch until it touches its neighbour, so rows close up without teeth standing in each other. The gums follow, and the lips and the tongue meet the teeth where they now are. The second level of detail takes over the shade, the places and the spaces, without fillings and retainers.
+Each tooth moves as one rigid piece about its neck and then slides along the arch until it touches its neighbour, so rows close up without teeth standing in each other. The gums follow, and the lips meet the teeth where they now are. The second level of detail takes over the shade, the places and the spaces, without fillings and retainers.
 
 To place something on a tooth, `readCrowns(mesh, positions)` lists the 28 crowns of `Human_teeth` with their axes and sizes, and `faceOf(crown, across, high)` gives a point and its normal on the lip side.
 

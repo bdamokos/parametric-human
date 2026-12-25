@@ -1,6 +1,6 @@
 // Teeth of one person: their shade, how they stand, what is missing and what a
 // dentist has added. It changes the teeth and gums of the figure before the lips
-// and the tongue measure them, so speech and smiles meet the new row.
+// measure them, so speech and smiles meet the new row.
 import { BufferAttribute, Color, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { ownPoints } from '../geometry.mjs';
@@ -14,7 +14,7 @@ import { fitGums, normalsOf, samePlace, smooth, zoneAt } from './dentition/gums.
 import { readDentition } from './dentition/options.mjs';
 import { addRetainer } from './dentition/retainer.mjs';
 import { toneOf, yearsOf } from './dentition/shades.mjs';
-import { fitted } from './fitted.mjs';
+import { evenRow, fitted } from './fitted.mjs';
 
 const { asset } = contract, MM = .001;
 // How much of an incisor's height the years take, in mm at 80.
@@ -90,6 +90,7 @@ export function dentition(options) {
           }
         });
         write(teeth, points, before);
+        if (moved) evenRow.set(teeth, before);
         if (gone.size) {
           const out = new Uint8Array(position.count), { index } = geometry;
           for (const crown of crowns) if (gone.has(crown.number)) out.fill(1, crown.first, crown.first + crown.count);
@@ -108,6 +109,7 @@ export function dentition(options) {
         const { geometry } = gums, { uv, normal, skinIndex } = geometry.attributes, same = samePlace(before);
         const ridge = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, tilt });
         write(gums, points, before);
+        if (moved) evenRow.set(gums, before);
         // Turn the normals of the base by as much as the surface has turned.
         const [was, is] = [before, points].map(list => normalsOf(list, geometry.index, same));
         for (let i = 0; i < normal.count; i++) {
