@@ -1,6 +1,6 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { armTest } from './patterns.mjs';
+import { armTest, castWrists } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
 import { worldPoint, Z } from '../math.mjs';
 
@@ -122,6 +122,11 @@ function measure(figure, body, arm, end) {
     const reach = r * max(...near.map(q => hypot((q.x - x) / w, (q.z - z) / d)));
     sections.push({ t, x, z, w: w / r, d: d / r, r, reach });
   }
+  // A coat goes over a forearm cast, which is thickest beyond its upper rim.
+  if (castWrists(figure.recipe).has('wrist_' + arm.side)) for (const s of sections) {
+    const wall = .012 * smoothstep(s.t, .02, .06);
+    s.r += wall; s.reach += wall;
+  }
   // Run one smooth line through them, over the elbow as well.
   return t => {
     const out = { x: 0, z: 0, w: 0, d: 0, r: 0, reach: 0 };
@@ -212,7 +217,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const arm = armLine(figure, side, spec), press = long && elbowRelief(spec, arm.cuff);
   const { elbow, sign, upper, upperLength: length } = arm;
   const end = long ? arm.cuff : (sleeve - 1) * length;
-  const band = long ? .030 : .016, start = min(-.55 * length, end - band - .019);
+  const band = long ? .030 : spec.rolled ? .042 : .016, start = min(-.55 * length, end - band - .019);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name + '_' + side]);
   const half = joint('upperarm_half'), upperTwist = joint('upperarm_twist_01'), lowerTwist = joint('upperarm_twist_02');
   const shoulder = joint('upperarm'), lower = joint('lowerarm');
@@ -362,11 +367,14 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   }
   // Press the seam, roll the facing out, then turn it under at the cut.
   // Keep the band continuous even at the lower level of detail.
+  // Cloth rolled up lies in several layers and ends in a step.
+  const layers = spec.rolled ? .0032 : 0;
   sew(end - band - .002, -.0016);
+  if (layers) sew(end - band - .0008, .4 * layers);
   if (fineKnit && fine) around = circumference(4 * rim.length);
-  sew(end - band + .001, .0008);
-  if (fine) sew(end - .5 * band, .0011);
-  sew(end - .0025, .0012);
-  sew(end - .0006, .0004);
+  sew(end - band + .001, .0008 + layers);
+  if (fine) sew(end - .5 * band, .0011 + layers);
+  sew(end - .0025, .0012 + layers);
+  sew(end - .0006, .0004 + .7 * layers);
   sew(end, -.0023);
 }

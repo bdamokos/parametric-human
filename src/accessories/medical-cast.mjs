@@ -13,7 +13,7 @@ import { clamp, fittedSkin, lerp, mod, noise, reliefTile, step, surface, wear, w
 const { abs, atan2, ceil, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math, tau = 2 * PI;
 // Millimetres: from the elbow joint to the rim, from the knuckles to the rim at
 // the back and in the palm, the advance of the tape in one turn round the arm.
-const start = 46, short = { back: 9, palm: 15 }, pitch = 36;
+const start = 48, short = { back: 9, palm: 15 }, pitch = 36;
 const room = { forearm: { padding: 4, wall: 6 }, hand: { padding: 2.6, wall: 3.6 } };
 // The grid of the measured arm: directions round it and millimetres between rows.
 const around = 96, spacing = 2.5;
@@ -147,7 +147,7 @@ function form(context, frame) {
   // The rims below the elbow and before the knuckles, as places along the arm.
   const bend = local(worldPoint(bones['upperarm' + frame.s])), crook = atan2(bend[1] - arm.elbow[1], bend[2] - arm.elbow[2]);
   const loose = noise(context.side > 0 ? 5 : 9), [i1, p1] = [joint('index_01'), joint('pinky_01')];
-  const upper = turn => arm.elbow[0] + start + 9 * cos(turn - crook) + 2.2 * (loose(5 * mod(turn / tau, 1), 1, 5) - .5);
+  const upper = turn => arm.elbow[0] + start + 14 * cos(turn - crook) + 2.2 * (loose(5 * mod(turn / tau, 1), 1, 5) - .5);
   const lower = turn => {
     const [, w] = place(60, turn, 34), u = clamp((w - p1[1]) / (i1[1] - p1[1]), -.12, 1.12);
     return lerp(p1[0], i1[0], u) - lerp(short.palm, short.back, .5 + .5 * cos(turn)) + 6 * exp(-(((mod(turn, tau) - 1.85) / .55) ** 2))
