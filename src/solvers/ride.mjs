@@ -104,16 +104,22 @@ function lowestSkin({ root, bones }, scale) {
   return low;
 }
 
-// The thighs with what lies on them: skin, clothes and the skirt of a coat.
-function lapOf({ skeleton, bones }, scale) {
-  const arm = skeleton.bones.map(b => /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)), middle = at(bones.thigh_l).add(at(bones.thigh_r)).add(at(bones.calf_l)).add(at(bones.calf_r)).divideScalar(4), points = [], p = new Vector3();
+// Skin and clothes without the arms, within `near` of a place.
+function around(skeleton, middle, near) {
+  const arm = skeleton.bones.map(b => /^(clavicle|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name)), points = [], p = new Vector3();
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
     const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
     if (mesh.skeleton === skeleton && skinIndex) for (let i = 0; i < position.count; i++) {
       if ([0, 1, 2, 3].some(j => arm[skinIndex.getComponent(i, j)] && skinWeight.getComponent(i, j) > .1)) continue;
-      if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(middle) < .4 * scale) points.push(p.clone());
+      if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(middle) < near) points.push(p.clone());
     }
   }
+  return points;
+}
+
+// The thighs with what lies on them: skin, clothes and the skirt of a coat.
+function lapOf({ skeleton, bones }, scale) {
+  const points = around(skeleton, at(bones.thigh_l).add(at(bones.thigh_r)).add(at(bones.calf_l)).add(at(bones.calf_r)).divideScalar(4), .4 * scale);
   // How far a wrist has to come up so that it and the palm ahead of it lie on top.
   return ({ position, fingerDir }, up) => [0, .05, .1].reduce((lift, ahead) => {
     const c = position.clone().addScaledVector(fingerDir, ahead * scale), q = new Vector3();
@@ -142,6 +148,13 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
     human.setPose(pose);
     const above = lowestSkin(human, scale) - seatY - PRESSED;
     if (above > 0 && above < .1) { pose.surfaceY -= above; human.setPose(pose); }
+    // A broad back, a coat or a loose shirt sits further forward. A backrest
+    // gives by half a centimetre.
+    if (pass === 1) {
+      const wide = (seat.width ?? .4) / 2 - .03, deep = around(human.skeleton, new Vector3(0, contacts.back[1], contacts.back[2]), .4).reduce((most, { x, y, z }) =>
+        Math.abs(x) > wide || y < seatY + .06 || y > seatY + .44 ? most : Math.max(most, contacts.back[2] + slope * (contacts.back[1] - y) - z), 0);
+      if (deep > .005) { pose.root.z += deep - .005; human.setPose(pose); }
+    }
     const rig = rigFor(human.skeleton);
     for (const [s, name] of sides) {
       const h = at(bones['thigh_' + s]), leg = rig[name], sole = leg.height;

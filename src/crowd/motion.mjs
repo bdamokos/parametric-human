@@ -4,12 +4,12 @@
 // where the full figure's surface went, and share its vertices among them to
 // suit (the two steps of skinning decomposition, Le and Deng 2012).
 import { Matrix4, Vector3 } from 'three';
-import { anyLayer } from './shell.mjs';
+import { anyLayer, onLayer } from './shell.mjs';
 import { placeOf } from './soup.mjs';
 
 // Follow the points of the full figure that lie under these vertices.
 export function follow(soup, { position, shows }, normals, rays) {
-  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => { const part = soup.parts[soup.part[t]]; return !part.soft && (mine === anyLayer || part.layer === mine); };
+  const n = position.length / 3, corner = new Int32Array(3 * n).fill(-1), share = new Float32Array(3 * n), solid = t => !soup.parts[soup.part[t]].soft && onLayer(soup.layer[t], mine);
   let mine = anyLayer;
   for (let i = 0; i < n; i++) {
     mine = shows?.[i] ?? anyLayer;

@@ -2,6 +2,7 @@
 // Compose a shared torso correction, analytical legs and the wrist solver.
 // See docs/solvers.md for the contact and segment mass model.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
+import { turnFolds } from '../shared/hinge-fold.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 
@@ -49,7 +50,7 @@ function rig(skeleton) {
     return { side, thigh, calf, foot, ball, upper, lower, hand };
   });
   const layers = skeleton.bones.map(b => ({ b, initial: b.quaternion.clone(), last: q() }));
-  const r = { girdle: shoulderGirdle(skeleton), pelvis, spine, neck, head, legs, helpers, layers, initial: pelvis.position.clone(), last: v() };
+  const r = { skeleton, girdle: shoulderGirdle(skeleton), pelvis, spine, neck, head, legs, helpers, layers, initial: pelvis.position.clone(), last: v() };
   cache.set(skeleton, r);
   return r;
 }
@@ -63,6 +64,8 @@ function restore(r) {
     if (r.saved && l.last.equals(l.b.quaternion)) l.b.quaternion.copy(l.initial);
     else l.initial.copy(l.b.quaternion);
   }
+  // The joints that carry the flesh of a bent elbow also move.
+  for (const { side, lower } of r.legs) if (r.reached?.[side]) turnFolds(r.skeleton, lower);
   r.pelvis.updateWorldMatrix(true, true);
 }
 
@@ -73,6 +76,7 @@ function save(r, targets, engaged) {
     half.quaternion.identity().slerp(swing, .5).multiply(rest);
     half.updateWorldMatrix(false, false);
   }
+  r.reached = Object.fromEntries(sides.map(side => [side, Boolean(targets[side])]));
   r.last.copy(r.pelvis.position);
   for (const l of r.layers) l.last.copy(l.b.quaternion);
   r.saved = true;

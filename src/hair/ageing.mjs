@@ -23,8 +23,9 @@ export function lostAt(d, thinning, male, hairline) {
   // The spot on the crown is not a circle, and it thins out over several centimetres.
   const round = atan2(d.x, .6 * (d.y - whorl.y) + .8 * (d.z - whorl.z));
   // How far the front has gone back, at the corners more than in the middle.
-  const back = thinning * (.1 + .5 * bell(side - .72, .3) + .45 * smoothstep(thinning, .42, .8)) * (1 - smoothstep(side, 1.05, 1.45));
-  const front = back > .02 ? 1 - smoothstep(d.y - hairline(angle), .5 * back, 1.4 * back + .08) : 0;
+  const most = thinning * (.1 + .5 * bell(side - .72, .3) + .45 * smoothstep(thinning, .42, .8)), back = most * (1 - smoothstep(side, 1.05, 1.45));
+  // It ends gradually towards the ears, or the sideburns would begin at an upright edge.
+  const front = (1 - smoothstep(d.y - hairline(angle), .5 * back, 1.4 * back + .08)) * smoothstep(most, .005, .025) * (1 - smoothstep(side, 1, 1.4));
   const spot = (.35 + .62 * smoothstep(thinning, .3, .68)) * smoothstep(thinning, .12, .4) * (1 - smoothstep(d.angleTo(whorl) * (1 + .09 * sin(2 * round + 1) + .07 * sin(3 * round + 2.4)), .16 * thinning, .36 + .92 * thinning));
   const crown = (.55 + .4 * smoothstep(thinning, .4, .8)) * thinning * bell(d.angleTo(top), .62);
   // In the end a ring round the sides and the back is left.

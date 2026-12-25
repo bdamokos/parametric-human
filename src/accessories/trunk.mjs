@@ -3,7 +3,7 @@
 // cells and only as far down as a necklace goes. The head above it is two balls,
 // so that a loop can't slip off over it. One of each serves all of a figure.
 import { Matrix4, Vector3 } from 'three';
-import { createHairSurface } from '../solvers/hair-surface.mjs';
+import { createHairSurface } from '../shared/hair-surface.mjs';
 
 const known = new WeakMap(), SKIN = 'Human_skin';
 

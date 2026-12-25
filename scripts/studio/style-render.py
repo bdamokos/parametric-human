@@ -364,7 +364,23 @@ def face_groom(frame, names=('Human_brow_fibres', 'Human_lash_fibres')):
         # hair between knots. Only plant complete, unobstructed strands.
         path, radius = path.astype(np.float32), radius.astype(np.float32)
         keep = clear_curves(obstacles, path, radius)
-        return steps, path[keep], radius[keep], tone[keep].astype(np.float32)
+        path, radius = path[keep], radius[keep]
+        # The knots keep some distance from the skin. The root goes down until
+        # its hair touches, or as far as the first span cuts no edge.
+        skin_at = np.array([surface.find_nearest(root)[0] for root in path[:, 0]]).reshape(-1, 3)
+        rise = path[:, 0] - skin_at
+        height = np.linalg.norm(rise, axis=1).clip(1e-9)
+        lowest = np.minimum(radius[:, 0] + .000006, height)
+        left = np.arange(len(path))
+        for share in (0, .2, .4, .6, .8):
+            low = path[left]
+            low[:, 0] = skin_at[left] + rise[left] * ((lowest + share*(height-lowest)) / height)[left, None]
+            clear = clear_curves(obstacles, low, radius[left])
+            path[left[clear]] = low[clear]
+            left = left[~clear]
+            if not len(left):
+                break
+        return steps, path, radius, tone[keep].astype(np.float32)
 
     return {name: fan(parts[name], 6 if 'brow' in name else 8, brow='brow' in name) for name in names if len(parts[name]['positions'])}
 

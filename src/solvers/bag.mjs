@@ -51,7 +51,7 @@ function pushed(track, i, time) {
       list.push(most);
     }
     // Round a corner the side of the foot takes it along.
-    const end = list.at(-1), n = list.length - 1, share = list.map((p, k) => (end > .8 ? Math.min(1, p / end) : Math.max(Math.min(1, p), ease((k / n - .35) / .55))));
+    const [first] = list, end = list.at(-1) - first, n = list.length - 1, share = list.map((p, k) => (end > .8 ? Math.min(1, (p - first) / end) : Math.max(Math.min(1, p - first), ease((k / n - .35) / .55))));
     for (let k = n - 1; k > 0; k--) share[k] = Math.max(share[k], share[k + 1] - SLIDE * STEP / way);
     pushes.set(plan, share);
   }

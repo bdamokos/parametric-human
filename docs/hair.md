@@ -71,12 +71,12 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 47,400 | 78,900 | 14,800 | 16,000 | 5,600 |
-| `short_curls` | Short tapered curls | – | 42,100 | 95,100 | 12,800 | 15,700 | 5,500 |
-| `twist_out` | Twist-out | – | 37,500 | 82,200 | 11,700 | 16,000 | 5,600 |
+| `afro` | Rounded afro | – | 47,200 | 78,200 | 14,700 | 16,000 | 5,600 |
+| `short_curls` | Short tapered curls | – | 41,900 | 94,100 | 12,800 | 15,700 | 5,500 |
+| `twist_out` | Twist-out | – | 37,300 | 81,000 | 11,600 | 16,000 | 5,600 |
 | `curly_bob` | Curly bob | `curly` | 25,400 | 66,600 | 10,100 | 31,200 | 11,700 |
 | `long_curls` | Long ringlets | `curly` | 47,200 | 123,000 | 14,900 | 66,300 | 19,100 |
-| `locs` | Shoulder-length locs | `coily` | 49,400 | 146,600 | 15,500 | 25,400 | 9,800 |
+| `locs` | Shoulder-length locs | `coily` | 50,200 | 148,400 | 15,500 | 25,800 | 9,900 |
 
 ### Updos, tails and braids
 
@@ -91,6 +91,8 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `twin_braids` | Twin braids | `braid` | 45,500 | 202,400 | 12,700 | 35,800 | 13,300 |
 | `side_braid` | Side braid | `braid` | 37,900 | 151,700 | 8,100 | 27,800 | 11,100 |
 
+Dyed locs grow out for months before they are dyed again. On dark skin, light ones start with 2 to 4 cm of dark hair at the scalp. `hair: { id: 'locs', color: '#c9a56a', roots: '#5a3d2b' }` names another colour for the roots, and `roots` equal to `color` leaves them out.
+
 The last five columns are triangle counts on the female base, rounded to the nearest hundred. They include the backing, not the [follicle layer](#follicles), and precede alpha testing. Both card presets share the same LOD1 topology.
 
 ## Materials and export
@@ -104,7 +106,7 @@ The last five columns are triangle counts on the female base, rounded to the nea
 
 The sizes include mipmaps. Each figure adds 1.4 MB for its [follicles](#follicles). Strands thin out towards the hairline to soften it. A recessed solid backing fills gaps at a distance.
 
-[The hair shader](../src/hair/shading.mjs) lights each strand along its direction with the two highlights of a hair fibre, a clear one at the root side and a coloured one towards the tip. Every vertex carries the share of the sky that reaches it through the hair around it, measured on the finished style, so partings, the inside of a curl and the underside of long hair are dark without extra passes.
+[The hair shader](../src/hair/shading.mjs) lights each strand along its direction with the two highlights of a hair fibre, a clear one at the root side and a coloured one towards the tip. Every vertex carries the share of the sky that reaches it through the hair around it, measured on the finished style, so partings, the inside of a curl and the underside of long hair are dark without extra passes. A pixel has only four samples to show the thin hairs at an edge, so LOD0 draws the cards of `afro`, `twist_out`, `short_curls` and `locs` a second time and blends them into the samples left open. That second layer is a child of the mesh of the cards, is not part of `human.lod` and stays out of exports.
 
 The vertex colours carry the shading of the strands and their backing for renderers without the shader. On export, multiply the card texture’s linear RGB by the linear vertex colour and material tint (`color`). Preserve the UVs (V runs from root to tip), double-sided rendering, alpha testing at 0.35 and depth writes. `human.dispose()` releases the geometries, materials and texture.
 

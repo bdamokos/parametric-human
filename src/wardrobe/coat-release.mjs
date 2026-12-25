@@ -1,5 +1,5 @@
-import { MathUtils } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { BufferAttribute, MathUtils } from 'three';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';
@@ -176,4 +176,14 @@ export function shirtExtension(ctx, cut, dye, trim) {
     ctx.lower(i, .026);
   }
   closure.cotton = Float32Array.from(cotton);
+  closure.inside = [top, ctx.vertexCount()];
+}
+
+// The extension is drawn from the moment the fronts part. Under a closed jacket
+// nobody sees it, and where the trunk bends over the lap the coat folds in
+// deeper than it lies.
+export function stow({ geometry }, { inside: [first, end] }) {
+  const { index } = geometry, { array } = index, corner = k => array[k - k % 3];
+  geometry.userData.sewnIndex = index;
+  geometry.setIndex(new BufferAttribute(array.filter((_, k) => corner(k) < first || corner(k) >= end), 1));
 }

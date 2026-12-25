@@ -8,6 +8,7 @@ import { patchPocket } from './pockets.mjs';
 import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
 import { tails } from './coat-tails.mjs';
 import { upper } from './upper.mjs';
+import { sewn } from './sewn/garment.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { breton } from './shirt-breton.mjs';
 
@@ -87,6 +88,33 @@ function pintucks(ctx) {
   for (let i = 0; i < 3; i++) button(front(0, start - .009 - i * .031, .004), .0045, pearl);
 }
 
+const oxford = upper({
+  extend: tails('oxford'),
+  collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
+  neck: -.017, vee: .065, veeWidth: .045,
+  * decorate(ctx) {
+    const { belt, neck, shoulder, options, main, trim } = ctx;
+    const at = collarEdge(ctx), sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
+    // Grade the closed stand from the throat. An open front follows
+    // the deeper cut of the V into the top of the placket.
+    const buttoned = options.buttoned ?? true;
+    const edge = (opening(ctx) - belt) / sy;
+    const low = buttoned ? Math.min(.423, edge) : edge;
+    const cut = { at, sx, sy, belt, low, face: details(ctx).face, hand: overlapSide(ctx),
+      stand: oxfordStand(ctx, at, low) };
+    yield* sewOxford(ctx, cut, main, trim, buttoned);
+    yield;
+    yield* turndown(ctx, cut, main, trim, buttoned, function* (make) {
+      const part = yield* sew(ctx, make);
+      fitStand(ctx, part);
+      return part;
+    });
+    pocket(ctx, 1);
+    yoke(ctx);
+  },
+  finishDetails(mesh, ctx) { fitStand(ctx, mesh); },
+});
+
 export const shirts = {
   contrast_v_neck: upper({
     color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070, extend: tails('jersey'),
@@ -109,32 +137,7 @@ export const shirts = {
       collar(ctx, at, { dye: ctx.trim, start: .16, spread: .45, length: .062, tipping: pearl });
     },
   }),
-  oxford_shirt: upper({
-    extend: tails('oxford'),
-    collared: true, color: '#a7c7df', trim: '#92b2cd', weave: 'oxford', long: true, sleeve: .95, ease: .012,
-    neck: -.017, vee: .065, veeWidth: .045,
-    * decorate(ctx) {
-      const { belt, neck, shoulder, options, main, trim } = ctx;
-      const at = collarEdge(ctx), sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
-      // Grade the closed stand from the throat. An open front follows
-      // the deeper cut of the V into the top of the placket.
-      const buttoned = options.buttoned ?? true;
-      const edge = (opening(ctx) - belt) / sy;
-      const low = buttoned ? Math.min(.423, edge) : edge;
-      const cut = { at, sx, sy, belt, low, face: details(ctx).face, hand: overlapSide(ctx),
-        stand: oxfordStand(ctx, at, low) };
-      yield* sewOxford(ctx, cut, main, trim, buttoned);
-      yield;
-      yield* turndown(ctx, cut, main, trim, buttoned, function* (make) {
-        const part = yield* sew(ctx, make);
-        fitStand(ctx, part);
-        return part;
-      });
-      pocket(ctx, 1);
-      yoke(ctx);
-    },
-    finishDetails(mesh, ctx) { fitStand(ctx, mesh); },
-  }),
+  oxford_shirt: sewn('shirt', { weave: 'oxford', color: '#a7c7df', long: true }, oxford),
   pintuck_blouse: upper({
     color: '#994f69', trim: '#75384e', weave: 'satin', long: true, sleeve: .64, ease: .016, neck: -.023, vee: .015, tucked: true,
     shape: gather, decorate: pintucks,
