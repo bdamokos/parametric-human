@@ -4,12 +4,12 @@
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
 import { expectOptions } from '../shared/options.mjs';
-import { random, smooth } from './chart.mjs';
-import { hash, noise, rough } from './noise.mjs';
+import { bell, random, smooth } from './chart.mjs';
+import { crinkle, hash, noise, rough } from './noise.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
 import { vitiligo } from './vitiligo.mjs';
 
-const { abs, cos, exp, floor, hypot, max, min, PI, round, sin, sqrt } = Math;
+const { abs, cos, exp, floor, hypot, log, max, min, PI, round, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Round dots in a share of the cells of a grid, each at a place and of a size of its own.
@@ -119,22 +119,42 @@ const KINDS = {
       put(out, strength * smooth(1.18, 1, r) * (1 - core), { melanin: .15 * skin.melanin + .05 });
     } };
   } },
-  // Scar tissue that grows out over the wound on all sides, in firm, shining lobes
-  // with a steep round shoulder (Andrews et al. 2016, Matrix Biol 51:37).
+  // Scar tissue that grows out over the wound: two ends joined by a bridge, a rope along a
+  // cut, or a body with claws. Firm, with a steep shoulder, a flatter and paler middle, and
+  // folds and fine creases that break its shine (Andrews et al. 2016, Matrix Biol 51:37).
   keloid: { size: 34, at: ['shoulder', 'breastbone', 'upper_back', 'jaw'], make: ({ size, strength, seed, skin }) => {
-    const next = random(seed), count = 5 + floor(3 * next()), dark = skin.melanin / (1 + skin.melanin), tall = min(3.8, .15 * size);
-    const lobes = Array.from({ length: count }, (_, i) => {
-      const t = 2 * i / (count - 1) - 1, r = size * (.25 - .08 * t * t) * (.8 + .4 * next());
-      return [(i % 2 ? 1 : -1) * size * (.03 + .13 * next()), t * (.5 * size - r), r];
-    });
+    const next = random(seed), kind = ['ends', 'claws', 'rope'][floor(3 * next())], dark = skin.melanin / (1 + skin.melanin), tall = min(3.2, .1 * size), flow = .035 * size, lobes = [];
+    const bow = size * (.05 + .07 * next()) * (next() < .5 ? -1 : 1), much = 19, half = { ends: .3, claws: .24, rope: .5 }[kind], uneven = 9 * next();
+    // Along the wound, then the claws at both of its ends.
+    for (let i = 0; i < much; i++) {
+      const t = 2 * i / (much - 1) - 1, way = noise(1.7 * t + uneven, .5, seed), wide = kind === 'ends' ? .09 + .13 * abs(t) ** 1.7 * (t < 0 ? 1 : .8) : kind === 'claws' ? .13 + .05 * way : (.11 + .05 * way) * (1 - .45 * t ** 4);
+      lobes.push([bow * (1 - 2 * t * t) + .05 * size * noise(1.3 * t, uneven, seed + 1), t * size * half, size * wide]);
+    }
+    if (kind === 'claws') for (const [end, aside] of [[1, .75], [1, -.6], [-1, .65], [-1, -.8]]) {
+      const way = aside + .5 * (next() - .5), bend = -1.1 * aside * next(), long = size * (.16 + .22 * next()), thick = .07 + .035 * next();
+      let x = -bow, y = end * half * size;
+      for (let k = 0; k < 9; k++) {
+        x += long / 9 * sin(way + bend * k / 9);
+        y += end * long / 9 * cos(way + bend * k / 9);
+        lobes.push([x, y, size * thick * (1 - .075 * k)]);
+      }
+    }
     return { reach: .75 * size + 4, paint(x, y, out) {
-      // Round lobes melt into each other, and rise from the skin like a drop.
       let sum = 0;
-      for (const [a, b, r] of lobes) sum += max(0, 1 - ((x - a) ** 2 + (y - b) ** 2) / (2.6 * r * r)) ** 2;
-      const deep = .16 * size * (sum + .16 * noise(x / (.17 * size), y / (.17 * size), seed + 3) - .34), core = smooth(-.05, .5, deep), rise = max(0, 1 - exp(-deep / (.17 * size))) ** .8 * (.55 + .6 * (1 - exp(-.8 * sum))), top = smooth(.2, 1.6, deep), far = lobes.reduce((least, [a, b, r]) => min(least, hypot(x - a, y - b) - 1.12 * r), Infinity) + .8 * noise(x / 4, y / 4, seed + 7), pulled = smooth(.16 * size + 2, 0, far) ** 2 * (1 - core);
-      put(out, core, { blood: .62 * (1 - .75 * dark) + .1 * noise(x / 6, y / 6, seed + 4), melanin: .02 + .2 * dark, gloss: (.8 - .3 * dark) * top, plain: 1, height: strength * tall * rise * (1 + .12 * noise(x / 9, y / 9, seed + 5)) });
-      // It pulls the skin around it up into a short slope, darker or redder than the rest.
-      put(out, strength * pulled, { blood: .3 * (1 - .6 * dark), melanin: .34 * dark, plain: .5, height: .09 * tall });
+      for (const [a, b, r] of lobes) sum += exp((r - hypot(x - a, y - b)) / flow);
+      const deep = flow * log(sum) + .05 * size * noise(x / (.16 * size), y / (.16 * size), seed + 3) + .25 * noise(x / 1.9, y / 1.9, seed + 8);
+      if (deep < -5) return;
+      const core = strength * smooth(-.5, .7, deep), rim = bell(deep, .5, 1.3) * (.5 + .5 * noise(x / 5, y / 5, seed + 7)), flat = smooth(.1 * size, .19 * size, deep);
+      // It rises out of the skin without a groove, and folds run across it.
+      const rise = 1 - exp(-(max(0, deep + 1) ** 1.6) / (.3 * size)), fold = 1 - 2 * abs(noise(x / 7 + .8 * noise(x / 6, y / 6, seed + 9), y / 4.3, seed + 5)), crease = -crinkle(x / 1.5, y / 1.5, seed + 6), spots = rough(x / 5.5, y / 5.5, seed + 4);
+      put(out, strength, { height: tall * rise * (1 - .22 * flat + .05 * fold + .05 * spots) - .06 * core * crease });
+      put(out, core, {
+        blood: (.42 - .16 * flat + .2 * spots) * (1 - .7 * dark) + .05 * crease, vein: .22 * max(0, spots + .25) * (1 - .4 * dark),
+        melanin: .03 + dark * (.3 - .16 * flat + .4 * spots) + (.03 + .1 * dark) * crease, gloss: .46 - .42 * dark - .12 * crease, plain: .75,
+      });
+      // Fine vessels show on fair skin.
+      put(out, core * (1 - dark) * smooth(.09, .02, abs(noise(x / 3.4, y / 3.4, seed + 12))) * smooth(0, .4, noise(x / 8, y / 8, seed + 13)), { blood: .3 });
+      put(out, strength * max(0, rim), { blood: .14 * (1 - .6 * dark), melanin: .05 + .3 * dark });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
