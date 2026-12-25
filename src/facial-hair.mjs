@@ -2,48 +2,57 @@
 // tuft of fine fibres. Every root keeps the same barycentric coordinates on
 // its skin triangle through every expression.
 import {
-  BufferGeometry, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
-  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor,
-  Triangle, Vector3, ZeroFactor,
+  BufferGeometry, Color, CustomBlending, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, LinearFilter,
+  LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, SrcAlphaFactor,
+  SRGBColorSpace, Triangle, Vector3, ZeroFactor,
 } from 'three';
 import { contract } from './contract.mjs';
-import { whiten } from './optics/fibres.mjs';
+import { WHITE, whiten } from './optics/fibres.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const generator = seed => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 
 // Four tufts side by side, from dense to a few stray hairs, with the roots at
 // V = 0. Fibres differ in length, thickness, curl and tone. Scattered pale and
-// dark hairs keep a tuft from reading as one flat colour.
-function fibres() {
+// dark hairs keep a tuft from reading as one flat colour. With age a `share` of the
+// fibres turns white, each on its own, and the others keep the `tint`. With
+// `glow` those are brighter, as red and fair hair lets light through.
+const encoded = value => 255 * (value < .0031308 ? 12.92 * value : 1.055 * value ** (1 / 2.4) - .055);
+function fibres(tint, share, glow) {
   const width = 128, height = 512, size = width * 4, random = generator(4711);
+  let hairs = 0;
   const pixels = new Uint8Array(size * height * 4);
   for (const [lane, count] of [26, 17, 9, 4].entries()) for (let i = 0; i < count; i++) {
     const centre = .1 + .8 * (i + random()) / count, lean = (random() - .5) * .22;
     const curl = .012 + .05 * random() ** 2, turns = 4 + 7 * random(), phase = 6.3 * random();
     // Staggered roots keep the base of a card from reading as a cut edge.
     const start = .13 * random(), end = 1 - .5 * random() ** 1.5, radius = 1.15 + 1.15 * random();
-    const odd = random(), tone = odd < .07 ? 225 + 30 * random() : 88 + 105 * random(), warm = .84 + .16 * random();
+    const odd = random(), warm = .84 + .16 * random(), rank = ++hairs * .61803398875 % 1, level = .4 + .26 * (7 * rank % 1);
+    const tone = lerp(odd < .07 ? .94 + .06 * random() : .46 + .46 * random(), 1, .6 * glow);
+    const [red, green, blue] = rank < share ? [WHITE.r * level, WHITE.g * level, WHITE.b * level]
+      : [tint.r * tone, tint.g * tone * (.5 + .5 * warm), tint.b * tone * warm];
     for (let y = Math.floor(start * height); y < end * height; y++) {
       const t = y / height, near = Math.min(1, 3 * t);
       const bend = curl * (Math.sin(turns * t + phase) + .4 * Math.sin(2.7 * turns * t - phase));
       const x = width * (lane + clamp(centre + lean * t + near * bend, .03, .97));
       const r = radius * Math.sqrt(1 - smoothstep(t, end - .35, end) * .9) * (.45 + .55 * smoothstep(t, start, start + .06));
-      const value = tone * (.9 + .1 * Math.sin(17 * t + phase));
+      const value = .9 + .1 * Math.sin(17 * t + phase);
       for (let j = Math.floor(x - r - 1); j <= x + r + 1; j++) {
         const at = 4 * (y * size + clamp(j, lane * width, lane * width + width - 1));
         const across = Math.abs(x - j - .5), coverage = 255 * clamp(r + .5 - across, 0, 1);
         if (pixels[at + 3] >= coverage) continue;
         // Round the fibre: darker towards its sides.
         const shade = value * (1 - .4 * Math.min(1, across / r) ** 2);
-        pixels.set([shade, shade * (.5 + .5 * warm), shade * warm, coverage], at);
+        pixels.set([encoded(red * shade), encoded(green * shade), encoded(blue * shade), coverage], at);
       }
     }
   }
   // Bleed colour into the gaps so filtered edges stay hair-coloured.
-  for (let i = 0; i < pixels.length; i += 4) if (!pixels[i + 3]) pixels.set([105, 99, 94], i);
+  const mean = [[tint.r, WHITE.r, .41], [tint.g, WHITE.g, .39], [tint.b, WHITE.b, .37]].map(([own, white, level]) => encoded(lerp(own * lerp(level, .6, glow), white * .45, share)));
+  for (let i = 0; i < pixels.length; i += 4) if (!pixels[i + 3]) pixels.set(mean, i);
   const map = new DataTexture(pixels, size, height);
   map.name = 'Facial_hair_fibres';
+  map.colorSpace = SRGBColorSpace;
   map.magFilter = LinearFilter;
   map.minFilter = LinearMipmapLinearFilter;
   map.generateMipmaps = map.needsUpdate = true;
@@ -53,50 +62,45 @@ function fibres() {
 
 // One strand: points as [distance to the tip, side, lift, shade], then faces.
 const shapes = {
-  // Two triangles meeting at the widest part of a curved lock.
-  blade: { points: [[0, 0, 0, .51], [.37, -1, .61, .94], [.37, 1, .61, 1.14], [1, 0, 1, 1.37]], faces: [0, 2, 1, 1, 2, 3] },
-  // Straight from a broad root to the tip.
-  spike: { points: [[0, -1, 0, .53], [0, 1, 0, .53], [1, 0, 1, 1.37]], faces: [0, 1, 2] },
   // A short cut hair, nearly even in tone.
   bristle: { points: [[0, -1, 0, .82], [0, 1, 0, .82], [1, 0, 1, 1]], faces: [0, 1, 2] },
   // A tuft that narrows to an irregular point.
   card: {
-    points: [[0, -.85, 0, .5], [0, .85, 0, .5], [.34, -1, .62, .86], [.34, 1, .62, .86],
-      [.7, -.74, 1.02, 1.05], [.7, .74, 1.02, 1.05], [1, -.26, 1, 1.15], [1, .26, 1, 1.15]],
-    faces: [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 6, 6, 5, 7],
+    points: [[0, -.85, 0, .55], [0, .85, 0, .55], [.48, -1, .84, .95], [.48, 1, .84, .95], [1, -.36, 1, 1.15], [1, .36, 1, 1.15]],
+    faces: [0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5],
   },
   flat: { points: [[0, -1, 0, .6], [0, 1, 0, .6], [1, -.6, 1, 1.1], [1, .6, 1, 1.1]], faces: [0, 1, 2, 2, 1, 3] },
 };
 
 // Outlines in millimetres from the midpoint of the template eyes: `x` to the
 // side, `down`, and `z` forwards. Each returns a distance inside the edge.
-const cheekLine = z => 62 + .6 * (z - 10) - 35 * smoothstep(-z, 20, 42);
+const cheekLine = z => 62 + .6 * (z - 10) - 44 * smoothstep(-z, 23, 49);
 // The same cheek under a full-width sideburn that reaches into the hairline.
-const sideburnLine = z => 62 + .6 * (z - 10) - 48 * smoothstep(-z, 14, 37);
+const sideburnLine = z => 62 + .6 * (z - 10) - 48 * smoothstep(-z, 19, 45);
 // Passes below the lower lip and rises outside the corners of the mouth.
 const mouthLine = x => 95 - 8 * (1 - smoothstep(x, 2, 14)) - 32 * smoothstep(x, 13, 31);
 const onLip = (x, down) => x < 30 && down < 70;
 // Split at the philtrum. The upper and lower outlines sweep down to meet the
 // beard a few millimetres beyond each corner of the mouth.
-const lip = ({ x, down }, rise = .016, parting = .6) =>
-  Math.min(down - (49 + rise * x * x), 60 + .014 * x * x - down, x + parting, 32 - x);
+const lip = ({ x, down }, rise = .009, parting = 3) =>
+  Math.min(down - (49.5 + rise * x * x), 61 + .013 * x * x - down, x + parting, 33 - x);
 const jaw = ({ x, down, z }, line = cheekLine) => Math.min(down - line(z), x < 31 ? down - mouthLine(x) : Infinity,
-  123 - .009 * x * x - down, z + 24 + .48 * x, z + 52 - 6 * (1 - smoothstep(down, 0, 25)));
+  123 - .009 * x * x - down, z + 26 + .48 * x, z + 59);
 // Slow variation over the skin, from -1 to 1. It follows the signed position,
 // so the two sides of the face never match.
 const wave = ({ across, height, z }, scale, phase = 0) => (Math.sin((across + .4 * z) * scale + phase + 1.7 * Math.sin(height * scale * .61 + phase))
   + Math.sin((height * .8 - .55 * across + z) * scale * 1.37 + 2.3 * phase)) / 2;
 
 // Comb outwards on the lip, inwards along the jaw and under the chin.
-const lipSweep = x => .22 + .44 * smoothstep(x, 0, 8) - .56 * smoothstep(x, 18, 30);
+const lipSweep = x => .06 + .5 * smoothstep(x, 1, 14) - .56 * smoothstep(x, 18, 30);
 const jawSweep = x => -.25 * smoothstep(x, 0, 40);
 
 // A full moustache parts under the nose and is combed clear of the mouth.
 const longLip = (spot, length) => {
   const { x } = spot;
   return {
-    growth: smoothstep(lip(spot, .016, 2.2), -2.2, 3.8), length: length * (.66 + .34 * smoothstep(x, 1, 11)) * (1 + .14 * wave(spot, .6)),
-    sweep: .12 + 1.15 * smoothstep(x, 0, 9) - .8 * smoothstep(x, 19, 31), stray: .62,
+    growth: smoothstep(lip(spot, .009, 3), -2.6, 3.4), length: length * (.72 + .28 * smoothstep(x, 1, 13)) * (1 + .14 * wave(spot, .6)),
+    sweep: .05 + .95 * smoothstep(x, 1, 16) - .7 * smoothstep(x, 20, 32), stray: .7,
     lift: [.09, .22], width: [.36, .36], shade: 1 + .12 * wave(spot, .9),
   };
 };
@@ -105,26 +109,25 @@ const feather = (edge, inside) => lerp(1, inside, smoothstep(edge, -3, 9));
 const cards = (near, far) => [{ shape: 'card', density: near, radius: .001 }, { shape: 'flat', density: far, radius: .0023 }];
 
 // `lods` sets the strand shape, strands per square millimetre and half width
-// in metres. `reach` is the lowest root on the neck, and `natural` lets the
-// outline and the growth direction wander. `grow` returns the hair at one point
+// in metres. `reach` is the lowest root on the neck. `grow` returns the hair at one point
 // of the skin: `growth` fades the edge from 0 to 1, `cover` thins the hair
 // inside it, and `sweep` and `comb` lean it outwards and forwards.
 const profiles = {
   trim: {
-    natural: false,
-    lods: [{ shape: 'blade', density: .97, radius: .00067 }, { shape: 'spike', density: .46, radius: .0012 }],
+    lods: [{ shape: 'flat', density: 1.2, radius: .0011 }, { shape: 'flat', density: .4, radius: .0021 }],
     grow(spot) {
-      const { x, down } = spot;
-      if (onLip(x, down)) return { growth: smoothstep(lip(spot), -1.5, 2), length: 8.5, sweep: lipSweep(x) };
-      return { growth: smoothstep(jaw(spot), -3.2, 5), length: 6 + 4 * smoothstep(down, 68, 105), sweep: jawSweep(x) };
+      const { x, down } = spot, look = { stray: .8, lift: [.1, .26], width: [.4, .5], shade: 1 + .1 * wave(spot, .7) };
+      if (onLip(x, down)) return { growth: smoothstep(lip(spot), -2, 3), length: 7, sweep: lipSweep(x), ...look };
+      const edge = Math.min(jaw(spot), down + 15);
+      return { growth: smoothstep(edge, -4, 7), length: 5.5 + 4 * smoothstep(down, 68, 105), sweep: jawSweep(x), ...look };
     },
   },
   stubble: {
     lods: [{ shape: 'bristle', density: 1.75, radius: .001 }, { shape: 'bristle', density: .6, radius: .0018 }], reach: 146,
     grow(spot) {
       const { x, down, z } = spot, upper = onLip(x, down);
-      const growth = upper ? smoothstep(lip(spot, .009, 1.6), -2, 4)
-        : smoothstep(Math.min(down - sideburnLine(z) + 5, z + 50), -13, 17)
+      const growth = upper ? smoothstep(lip(spot, .009, 2), -2, 4)
+        : smoothstep(Math.min(down - sideburnLine(z) + 5, z + 57), -13, 17)
           * (x < 31 ? smoothstep(down - mouthLine(x), -6, 6) : 1) * (1 - smoothstep(down, 122, 145)) * smoothstep(down, -20, -6);
       return {
         growth, cover: .74 + .2 * wave(spot, .3), length: 2.3 + .4 * wave(spot, .5), sweep: upper ? lipSweep(x) : jawSweep(x),
@@ -133,11 +136,11 @@ const profiles = {
     },
   },
   moustache: {
-    lods: cards(2.5, .9),
+    lods: cards(3.2, .9),
     grow: spot => onLip(spot.x, spot.down) ? longLip(spot, 9.5) : undefined,
   },
   goatee: {
-    lods: cards(2.2, .8),
+    lods: cards(3, .8),
     grow(spot) {
       const { x, down, z } = spot;
       if (onLip(x, down)) return longLip(spot, 9);
@@ -151,14 +154,14 @@ const profiles = {
     },
   },
   full_beard: {
-    lods: cards(1.27, .54),
+    lods: cards(1.48, .5),
     grow(spot) {
       const { x, down, z } = spot;
       if (onLip(x, down)) return longLip(spot, 10.5);
       const edge = Math.min(jaw(spot, sideburnLine), down + 17, z + 72 - 40 * smoothstep(down, 82, 108));
       const low = smoothstep(down, 50, 104), chin = low * smoothstep(z, -8, 18);
       return {
-        growth: smoothstep(edge, -6, 9), cover: feather(edge, .4),
+        growth: smoothstep(edge, -6, 9), cover: feather(edge, .48),
         length: (8.5 + 6.5 * low + 8 * chin) * (1 + .14 * wave(spot, .5)) * (.45 + .55 * smoothstep(edge, -2, 17)),
         sweep: -.3 * smoothstep(x, 4, 40) + .22 * wave(spot, .45), comb: -.3 + .5 * chin, stray: .85,
         lift: [.09, .26], width: [.46, .5], shade: 1 + .13 * wave(spot, .6),
@@ -177,24 +180,22 @@ export const facialHairCatalog = [
 ];
 
 // Lay out the style before fitting so it moves with the expression.
-function groom(point, normal, female, random, { grow, reach = 124, natural = true }, fine) {
+function groom(point, normal, female, random, { grow, reach = 124 }, fine) {
   const x = Math.abs(point.x), down = -point.y + (female ? 4 : 0), z = point.z - (female ? 6 : 0);
   const side = Math.sign(point.x);
   // Exclude the insides of the mouth and nose, the ears and the lower neck.
-  if (down < (natural ? -20 : -9) || down > reach || z < -54 || x > 72 ||
-    normal.x * side + normal.z - normal.y < .45 || (onLip(x, down) && z < 29 - .47 * x)) return;
+  if (down < -20 || down > reach || z < -60 || x > 73 ||
+    normal.x * side + normal.z - normal.y < .45 || (onLip(x, down) && z < Math.min(26, 28.3 - .47 * x))) return;
   const spot = { x, down, z, across: point.x, height: down };
-  if (natural) {
-    // Let the outline wander, more on the cheeks than around the mouth.
-    const stroll = .9 + 1.8 * smoothstep(x, 24, 46);
-    spot.down += stroll * (.7 * wave(spot, .13, 1) + .45 * wave(spot, .47, 2));
-    spot.x = Math.max(0, x + .8 * wave(spot, .19, 4));
-  }
+  // Let the outline wander, more on the cheeks than around the mouth.
+  const stroll = .9 + 1.8 * smoothstep(x, 24, 46);
+  spot.down += stroll * (.7 * wave(spot, .13, 1) + .45 * wave(spot, .47, 2));
+  spot.x = Math.max(0, x + .8 * wave(spot, .19, 4));
   const hair = grow(spot);
   if (!hair) return;
   const { growth, cover = 1, length, sweep, comb = -.28, stray = 1, lift = [.24, .32], width = [.56, .75], shade = 1 } = hair;
   if (random() >= growth * cover) return;
-  const swirl = natural ? .2 * wave(spot, .085, 5) : 0;
+  const swirl = .2 * wave(spot, .085, 5);
   const strand = {
     flow: new Vector3(side * sweep + swirl + .58 * stray * (random() - .5), -1, comb + .48 * stray * (random() - .5)),
     length: .001 * length * (.74 + .51 * random()) * (.42 + .58 * growth),
@@ -205,17 +206,17 @@ function groom(point, normal, female, random, { grow, reach = 124, natural = tru
   // Cards bow sideways, twist and thin out towards the edge of the beard.
   if (!fine) return strand;
   return {
-    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.78 + .5 * random()),
+    ...strand, length: .001 * length * (.5 + .85 * random()) * (.3 + .7 * growth), tone: shade * (.96 + .56 * random()),
     warm: .93 + .14 * random(), bend: .4 * (random() - .5), roll: 1.8 * (random() - .5),
-    lane: clamp(Math.floor(4 * (1 - growth) + 1.6 * random()), 0, 3), slice: random(), flip: random() < .5,
+    lane: clamp(Math.floor(4 * (1 - growth) + 1.3 * random()), 0, 3), slice: random(), flip: random() < .5,
   };
 }
 
-function scatter(body, { eyes, family }, profile, { density, shape }, { bald, white } = {}, lost) {
+function scatter(body, { eyes, family }, profile, { density, shape, radius }, { bald, white } = {}, lost) {
   const { index, attributes: { position } } = body.geometry;
   const centre = new Vector3().fromArray(eyes.l).lerp(new Vector3().fromArray(eyes.r), .5);
   const face = new Triangle(), p = new Vector3(), normal = new Vector3();
-  const corners = new Map(), patches = [];
+  const corners = new Map(), patches = [], cheeks = [], around = new Map();
   const point = i => new Vector3().fromBufferAttribute(position, i).sub(centre).multiplyScalar(1000);
   function corner(i) {
     if (!corners.has(i)) corners.set(i, new Vector3());
@@ -240,16 +241,33 @@ function scatter(body, { eyes, family }, profile, { density, shape }, { bald, wh
       strands.push({ u, v, w, ...strand });
     }
     if (strands.length) patches.push({ a: corner(a), b: corner(b), c: corner(c), strands });
+    if (shape !== 'bristle') continue;
+    // How much of the skin round each corner the bristles cover, and their tone.
+    const area = face.getArea() * 1e-6, hair = strands.reduce((sum, { width, length }) => sum + width * radius * length, 0);
+    cheeks.push([a, b, c]);
+    for (const i of [a, b, c]) {
+      const sum = around.get(i) ?? around.set(i, { skin: 0, hair: 0, strands: [] }).get(i);
+      sum.skin += area;
+      sum.hair += hair;
+      sum.strands.push(...strands);
+    }
   }
-  return { corners, patches };
+  const faces = cheeks.filter(triangle => triangle.some(i => around.get(i).hair)), points = new Map();
+  for (const triangle of faces) for (const i of triangle) if (!points.has(i)) {
+    const { skin, hair, strands } = around.get(i);
+    // The bare corners at the edge fade out in the tone of the others.
+    points.set(i, { id: points.size, at: corner(i), cover: hair / skin, strands: hair ? strands : triangle.flatMap(j => around.get(j).strands) });
+  }
+  return { corners, patches, sheet: { points: [...points.values()], faces: faces.flat().map(i => points.get(i).id) } };
 }
 
 function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
   const { shape, radius } = profile.lods[lod], { points, faces } = shapes[shape];
-  const { corners, patches } = scatter(body, meta, profile, profile.lods[lod], skin, lost);
+  const { corners, patches, sheet } = scatter(body, meta, profile, profile.lods[lod], skin, lost);
   const { geometry } = mesh, colors = [], indices = [], uv = [];
-  const hairs = whiten(patches.flatMap(({ strands }) => strands), mesh.material.color, grey, 7103);
-  if (skin?.white) whiten(hairs, mesh.material.color, ({ pale }) => .8 * pale, 7121);
+  const hairs = patches.flatMap(({ strands }) => strands), { color, map } = mesh.material;
+  if (!map || skin?.white) whiten(hairs, color, grey, 7103);
+  if (skin?.white) whiten(hairs, color, ({ pale }) => .8 * pale, 7121);
   for (const { strands } of patches) for (const { tone, warm, width, lane, slice, flip, shade: [red, green, blue] = [1, 1, 1] } of strands) {
     const first = colors.length / 3;
     // A card shows as much of the atlas lane as it is wide, so that fibres
@@ -262,13 +280,23 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
     for (const i of faces) indices.push(first + i);
   }
   if (uv.length) geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  const bristles = colors.length / 3, spread = sheet.points.length && new Float32BufferAttribute(new Float32Array(4 * (bristles + sheet.points.length)), 4).setUsage(DynamicDrawUsage);
+  // Tapers show more of their pale tip than of their root, by area.
+  const bristle = shapes.bristle.points.reduce((sum, [, , , shade]) => sum + shade / 3, 0);
+  for (const { cover, strands } of sheet.points) {
+    const mean = [0, 0, 0], all = strands.reduce((sum, { width, length }) => sum + width * length, 0);
+    for (const { tone, width, length, shade = [1, 1, 1] } of strands) shade.forEach((v, k) => { mean[k] += bristle * tone * v * width * length / all; });
+    spread.setW(colors.length / 3, 1 + cover);
+    colors.push(...mean);
+  }
   const position = new Float32BufferAttribute(colors.length, 3).setUsage(DynamicDrawUsage);
   const normals = new Float32BufferAttribute(colors.length, 3).setUsage(DynamicDrawUsage);
-  geometry.setIndex(indices).setAttribute('position', position).setAttribute('color', new Float32BufferAttribute(colors, 3));
+  geometry.setIndex([...sheet.faces.map(k => bristles + k), ...indices]).setAttribute('position', position).setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setAttribute('normal', normals);
+  if (spread) geometry.setAttribute('spread', spread);
   const toHead = new Matrix4(), root = new Vector3(), normal = new Vector3();
   const along = new Vector3(), across = new Vector3(), point = new Vector3(), out = new Vector3();
-  const moved = new Set();
+  const moved = new Set(), slopes = sheet.points.map(() => new Vector3());
   let at;
   function vertex(t, side, height) {
     point.copy(root).addScaledVector(along, t).addScaledVector(across, side).addScaledVector(normal, height);
@@ -303,41 +331,103 @@ function bindHair(mesh, body, meta, profile, lod, grey, skin, lost) {
         for (const [t, side, rise] of points) vertex(t, side + drift * t * t, rise * height + twist * t * side);
       }
     }
+    // The sheet waits in one point until the shader opens it, so nobody else
+    // who reads the mesh finds it beside the hairs.
+    for (const slope of slopes) slope.set(0, 0, 0);
+    for (let i = 0; i < sheet.faces.length; i += 3) {
+      const a = sheet.faces[i], b = sheet.faces[i + 1], c = sheet.faces[i + 2], { at: from } = sheet.points[a];
+      across.subVectors(sheet.points[b].at, from).cross(along.subVectors(sheet.points[c].at, from));
+      slopes[a].add(across);
+      slopes[b].add(across);
+      slopes[c].add(across);
+    }
+    sheet.points.forEach(({ at: corner }, k) => {
+      const i = bristles + k;
+      point.copy(corner).addScaledVector(slopes[k].normalize(), .0002);
+      // Hair that lies downwards faces up a little more than the skin.
+      out.copy(slopes[k]).y += .3;
+      out.normalize();
+      normals.setXYZ(i, out.x, out.y, out.z);
+      spread.setXYZ(i, point.x, point.y, point.z);
+    });
+    if (spread) spread.needsUpdate = true;
     position.needsUpdate = normals.needsUpdate = true;
     geometry.boundingBox = geometry.boundingSphere = null;
   };
 }
 
-function attach({ figure, meta, own, addMesh }, material, profile, lod) {
-  // A beard turns white some eight years before the head.
-  const body = figure.lod[lod].find(mesh => mesh.material.name === contract.asset.materials.skin), grey = figure.years?.grey ?? 0;
+// Up close every fibre has an edge. From further off its texels average with the
+// gaps beside it: most would fall below the cut, and a moustache would vanish
+// some metres away. There the average itself says how much of a pixel is hair.
+// A tuft is 128 texels wide, and `hairs` counts those in one pixel.
+function thicken(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <alphatest_fragment>', `
+    #ifdef ALPHA_TO_COVERAGE
+      float hairs = fwidth( vMapUv.x ) * float( textureSize( map, 0 ).x );
+      diffuseColor.a = mix( smoothstep( alphaTest, alphaTest + fwidth( diffuseColor.a ), diffuseColor.a ), saturate( 2.2 * diffuseColor.a ), smoothstep( 40.0, 160.0, hairs ) );
+      if ( diffuseColor.a < .03 ) discard;
+    #else
+      #include <alphatest_fragment>
+    #endif`);
+}
+
+// A bristle is far thinner than a pixel some metres away, and the few samples
+// that hit one would make dark dots. There a sheet over the skin takes over that
+// shows as much hair as the bristles cover on average.
+function even(shader) {
+  shader.vertexShader = 'attribute vec4 spread;\nvarying float vHair;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    #include <begin_vertex>
+    transformed += spread.xyz;
+    vHair = spread.w;`);
+  shader.fragmentShader = 'varying float vHair;\n' + shader.fragmentShader.replace('#include <alphatest_fragment>', `
+    // Metres that a pixel spans.
+    float pixel = isOrthographic ? abs( dFdx( vViewPosition.x ) ) : abs( dFdx( vViewPosition.x / vViewPosition.z ) * vViewPosition.z );
+    float far = smoothstep( .0004, .0018, pixel );
+    // Bristles stand off the skin a little, so they hide more than they cover.
+    diffuseColor.a = vHair < .5 ? 1.0 - far : far * ( 1.0 - exp( 1.15 * ( 1.0 - vHair ) ) );
+    if ( diffuseColor.a < .004 ) discard;`);
+}
+
+function attach({ figure, meta, own, addMesh }, material, profile, lod, grey) {
+  const body = figure.lod[lod].find(mesh => mesh.material.name === contract.asset.materials.skin);
   const mesh = new Mesh(own(new BufferGeometry()), material);
   mesh.name = 'LOD' + lod + '_facial_hair';
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
+  // Stubble blends with the skin, so that has to be there before it.
+  if (!material.map) mesh.renderOrder = 1;
   addMesh(mesh, { bone: 'head', lod, space: 'fitted' });
 
   // The first pose runs after optional skin subdivision. Bind to the final
   // triangles, then reuse the same roots for the rest of the animation.
   let update;
   return () => {
-    update ??= bindHair(mesh, body, meta, profile, lod, 2.7 * grey / (1 + 1.7 * grey), figure.skin ?? undefined, figure.hairLoss?.lost.beard);
+    update ??= bindHair(mesh, body, meta, profile, lod, grey, figure.skin ?? undefined, figure.hairLoss?.lost.beard);
     update();
   };
 }
 
 function install(id, context) {
-  const { options: { color = context.recipe.hair?.color ?? '#482f25' }, own } = context;
+  const { options: { color = context.recipe.hair?.color ?? '#482f25' }, own, figure } = context;
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected facial hair color as #rrggbb');
-  const fine = profiles[id].lods[0].shape === 'card';
+  // A beard turns white some eight years before the head.
+  const years = figure.years?.grey ?? 0, grey = 2.7 * years / (1 + 1.7 * years), fine = profiles[id].lods[0].shape !== 'bristle';
+  const pigment = new Color(color), most = Math.max(pigment.r, pigment.g, pigment.b), least = Math.min(pigment.r, pigment.g, pigment.b);
+  const glow = smoothstep(most, .1, .25) * smoothstep(1 - least / (most || 1), .5, .8);
+  // White skin takes the colour of whole tufts, on top of that of single hairs.
+  // The first white hairs are thin and lie apart: the pigment still sets the
+  // colour, and that of red and fair beards for longest.
+  const mixed = figure.skin?.white ? 0 : grey * smoothstep(grey, -.2, .5) * (1 - .45 * glow * (1 - grey));
   const material = own(new MeshStandardMaterial({
-    name: 'Facial_hair', color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
+    name: 'Facial_hair', color: fine && mixed ? '#ffffff' : color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
     // Coverage picks the samples a fibre fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
-    ...(fine ? { map: own(fibres()), alphaTest: .35, alphaToCoverage: true,
-      blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {}),
+    ...(fine ? { map: own(fibres(mixed ? pigment : new Color('#ffffff'), mixed, glow)), alphaTest: .35, alphaToCoverage: true,
+      blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor } : {
+      depthWrite: false, blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor }),
   }));
-  const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod));
+  material.onBeforeCompile = fine ? thicken : even;
+  const meshes = [0, 1].map(lod => attach(context, material, profiles[id], lod, grey));
   return { afterPose() { for (const update of meshes) update(); } };
 }
 

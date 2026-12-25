@@ -1125,7 +1125,7 @@ function* crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
   });
   return (body, map) => {
     const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
-    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, trim: [.007, .007] });
+    const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, lift: .004, trim: [.007, .007] });
     bind(edges, frames, .0007, .0002);
     rings.forEach((ring, k) => { ring.matrix = ringSeat(frames, k); });
     const at = .24, reach = .062 / spanOf(frames);

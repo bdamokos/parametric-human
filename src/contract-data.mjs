@@ -766,6 +766,7 @@ export default {
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
     "level",
     "pupilSize"
   ],
@@ -913,9 +914,12 @@ export default {
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",
@@ -941,6 +945,12 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation",
+      "claimConversation",
+      "measureConversationRig",
       "createIdleLife",
       "planStanding",
       "planSitting",
@@ -1094,7 +1104,8 @@ export default {
       "readAid",
       "createAid",
       "wearAid",
-      "moveAid"
+      "moveAid",
+      "strapIn"
     ],
     "./props/luggage": [
       "createTravelPack",
@@ -1156,6 +1167,16 @@ export default {
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/conversation": [
+      "conversationLookahead",
+      "handSpans",
+      "planConversation",
+      "sampleConversation"
+    ],
+    "./solvers/conversation-rig": [
+      "claimConversation",
+      "measureConversationRig"
     ],
     "./solvers/idle-life": [
       "createIdleLife"
@@ -1279,6 +1300,7 @@ export default {
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS"
     ],

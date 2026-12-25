@@ -12,11 +12,13 @@ import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
+import { HALVES } from './mouth/lips.mjs';
 import { installOptics } from './optics.mjs';
 import { installNails, nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { lightInside } from './shared/inside.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
@@ -33,6 +35,7 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { readSpeaking } from './shared/speaking.mjs';
 
 const { asset } = contract;
 
@@ -97,6 +100,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
+  if (meta.mouth) for (const name of HALVES) allowed.expression.add(name);
   selectPatterns(r, library.wardrobe);
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
@@ -157,6 +161,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     }
   });
   for (const object of remove) object.removeFromParent();
+  readSpeaking(r.speaking);
   yield;
   const asymmetry = r.asymmetry ? readAsymmetry(r.asymmetry) : null;
   const calmed = yield* library.settle?.({ root, bones, meshes }, meta, identity, release => cleanup.push(release)) ?? [];
@@ -360,6 +365,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       shareMorphs(mesh, release => cleanup.push(release));
       yield;
     }
+    for (const mesh of lod.flat()) [mesh.material].flat().forEach(lightInside);
     show(0);
     // Longer legs lift the hips of an ungrounded figure instead of sinking its feet.
     const hipHeight = shaped && contract.pose.referenceHipHeight * (stature - meta.statureOffsets[PROPORTIONS]) / contract.pose.referenceHeight
@@ -407,9 +413,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     };
     figure.setPose = entry => finish(posing(entry));
     yield;
-    yield* settleOnce();
-    // Arms are measured against the clothes as they were cut.
+    // Arms are measured against the clothes as they were cut, before anything drapes them.
     yield* calibrate(figure.skeleton);
+    yield* settleOnce();
     for (const hook of clothes) yield* hook.fit?.() ?? [];
     for (const hook of installed) yield* hook.ready?.() ?? [];
     yield* settled(() => posing(r.pose ?? {}));

@@ -41,11 +41,20 @@ writeFileSync('people.bin', packPeople([ada]));
 
 Add `settle: 1` to a clip and cloth and hair swing with it. They are worked out from that many seconds before each clip starts, so they are in full swing from its first frame. `walkClip` and `standClip` do this.
 
+No two people walk alike. `manner` takes any seed, such as a name, and draws how far each arm swings, how much the chest turns against the hips, how upright somebody goes, how bent the elbows are and where the head points. The steps stay the same. You can also give what differs yourself:
+
+```js
+const clips = { walk: human => walkClip(human, { manner: 'ada' }) };
+const hurried = human => walkClip(human, { speed: 1.7, manner: { left: 1.3, right: 1.3, elbows: 25, lean: 4 } });
+```
+
+`left`, `right` and `chest` are shares of the usual swing, `lean`, `elbows` and `head` are degrees. For people of other ages and abilities pass a [`walker`](walking.md).
+
 `standClip(human, { seed, way })` stands the way of that seed. `way: 0` lets the arms hang, 1 and 2 give the hands [something to do](life.md#ordinary-ways-to-stand). Bake two or three of them for each person and nobody in the queue matches the next.
 
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
-1. The visible outside of the figure becomes one surface, open at the hems.
+1. The visible outside of the figure becomes one surface, open at the hems. Hair and coats that swing get their own.
 2. It is simplified to 3,500, 900 and 300 triangles, with more of them on the face and hands.
 3. Colour and relief are traced from the real materials into one texture per level.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
@@ -75,6 +84,8 @@ Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake 
 A double has the folds of the pose it was baked in, `reference`, which is standing with arms and legs a little apart. A long skirt on somebody who sits therefore bends without new folds.
 
 Hair keeps a surface of its own where it lies on a collar, a scarf or the back, so it swings away from them. Its materials are those whose name starts with `Hair_`; name others that hang loose with `loose: material => …`.
+
+A coat or a cardigan gets a surface of its own as well when the clips move it away from what it lies on by more than 25 millimetres. The bake finds such clothes by itself. Trousers and shirts go on a little way below them, so the hem can swing without pulling them along.
 
 The bake reads colours, maps and vertex colours. When your plugin paints in a shader, tell it the result: per vertex with `mesh.userData.colorAt = index => color`, or as a texture for the mesh's `uv` with `mesh.userData.wholeColour = width => texture`.
 
@@ -164,7 +175,7 @@ What a member shows depends on the camera and the time only, so any frame can be
 | Triangles on screen | 0.2 million | 0.6 million |
 | Graphics memory for 300 different people | 84 MB | 84 MB |
 
-With five [full figures](#walk-up-to-somebody) among the 300, their cloth from the bake, a frame takes 8 to 10 ms on a laptop with Apple M3 at the same size, and 95 of 100 frames stay within 12 ms. Without them it takes 3 ms there.
+With five [full figures](#walk-up-to-somebody) among the 300, their cloth from the bake, a frame takes 8 to 10 ms on a laptop with Apple M3 at the same size, and 95 of 100 frames stay within 12 ms. Without them it takes 3 ms there. On the Intel Arc graphics of the table a frame with the five takes 16 to 17 ms, and 95 of 100 stay within 34 ms. Without them it takes 3 to 4 ms.
 
 Time depends more on how much of the picture people fill than on how many there are. A person takes 0.7 MB in the file and needs 20 to 40 seconds to bake on one processor core.
 

@@ -17,10 +17,11 @@ import {
   FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPocketHands,
   createPortraitAttention, createRiderActor, createTouch, describeRider, describeWalker, evaluateAided, evaluateDrive, evaluateHandrail,
   evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, groundCobbles,
-  groundStairs, measureOutline, planAided, planArmMotion, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection,
-  planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleDrive,
+  groundStairs, measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection,
+  planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleConversation,
+  sampleDrive,
   sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, thingAt, trackAt, vehicleMotion,
+  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -261,6 +262,7 @@ test('speech is continuous at three times the tempo', () => {
   const plan = planSpeech(utter(twister, { tempo: 3, next: random(3) }));
   const none = { alveolar: 0, sibilant: 0, velar: 0, retroflex: 0, palatal: 0, low: 0, back: 0 };
   smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
+  smooth('brows and lids', t => sampleUpperFace(plan, t).morphs, { from: -.4, to: plan.end + .6, fastest: 30 });
   smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
 });
 
@@ -270,6 +272,26 @@ test('breath, sway and tremor are continuous', () => {
   smooth('stance', t => sampleStance(t, { seed: 2, restlessness: 8 }), { to: 30, fastest: 5 });
   smooth('tremor', t => sampleHandTremor(t, { load: 2 }), { to: 5, fastest: .5 });
   smooth('noise', t => { const { value, velocity } = sampleMotorNoise(t, { seed: 1 }); return { value, velocity }; }, { to: 10 });
+});
+
+test('conversation passes the floor without a jump in the head, torso or balance', () => {
+  const plan = planConversation({
+    seed: 33, participants: [{ id: 'a', mark: { x: -.6, z: 0 } }, { id: 'b', mark: { x: .6, z: 0 } }],
+    turns: [{ speaker: 'a', at: .75, reactions: { b: 'disagree' }, words: [
+      { word: 'That', start: 0, end: .33, stress: .8 },
+      { word: 'one.', start: .35, end: .67, stress: 1 },
+      { word: 'There.', start: .99, end: 1.32, stress: 1 },
+    ] }, { speaker: 'b', at: 3.17, words: [{ word: 'Okay.', start: 0, end: .44, stress: 1 }] }],
+  });
+  for (const id of ['a', 'b']) smooth('conversation ' + id, t => {
+    const { head, trunk, balance, brows, face, breath, rest, blink, shrug, hands: { l, r } } = sampleConversation(plan, id, t);
+    const hand = (it, from, to) => it ? it.pose.slice(from, to).map(x => x * it.share) : Array(to - from).fill(0);
+    return {
+      head: Object.values(head), torso: Object.values(trunk), shift: [balance.x, balance.z],
+      brows: Object.values(brows), face: [face.expr_smile_duchenne ?? 0, face.expr_lip_press ?? 0], breath, rest, blink, shrug,
+      place: [...hand(l, 0, 3), ...hand(r, 0, 3)], turn: [...hand(l, 3, 6), ...hand(r, 3, 6)], fingers: [...hand(l, 6, 13), ...hand(r, 6, 13)],
+    };
+  }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, blink: 60, place: 5, turn: 900, fingers: 15 } });
 });
 
 test('heads in a crowd turn continuously, also after somebody who goes by', () => {
@@ -320,13 +342,13 @@ test('every export is checked for continuity or has a reason not to be', async (
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createOcularGaze createTissueMotion stepBloodFlow stepBreathing',
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
-    'puts a thing where a checked function says': 'carryRider moveAid moveHold wearAid',
+    'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'personClips phoneUse planRide prepareArmMotion rideMotion',
-    'mixes or cuts movements, channel-mixer.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimSpeech composeChannels createChannelMixer',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength measureChild measureLegLength measureLegs motionPath movingGeometry partVertices
+    'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels createChannelMixer',
+    'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

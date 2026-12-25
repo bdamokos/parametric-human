@@ -25,8 +25,9 @@ export {
   createFacialExpressionEngine, planFacialExpression, sampleFacialExpression, FACIAL_EMOTIONS, FACIAL_EXPRESSION_KEYS,
 } from './facial-expression.mjs';
 export { articulate, VISEMES } from './articulation.mjs';
-export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleViseme, SPEECH_EFFORTS } from './speech.mjs';
+export { claimSpeech, planSpeech, poseSound, sampleEmphasis, sampleUpperFace, sampleViseme, SPEECH_EFFORTS } from './speech.mjs';
 export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
+export { readSpeaking, SPEAKING } from '../shared/speaking.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
 export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
@@ -63,6 +64,8 @@ export { planHandshape, solveHandshape } from './handshapes.mjs';
 export { planHandTransition } from './hand-transition.mjs';
 export { motionPath, pointAt, directionAt, partVertices, movingGeometry } from './rigid-motion.mjs';
 export { assessLoad, gripStrength, strengthReferences, frictionPresets, hardwarePresets } from './load.mjs';
+export { conversationLookahead, handSpans, planConversation, sampleConversation } from './conversation.mjs';
+export { claimConversation, measureConversationRig } from './conversation-rig.mjs';
 export { planPush, planKerb, evaluatePush, samplePushedThing, chestTarget, assessPush, assessKerb, attendantPush } from './push.mjs';
 export { assessCorner } from './push-corner.mjs';
 export { fitRider, planRide, rideAlong, rideMotion, ridePose, carryRider, evaluateRide, rideHands } from './ride.mjs';

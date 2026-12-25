@@ -105,7 +105,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     // the cheek hangs over it, the chin lies behind. It opens into a soft dip.
     dy -= 1.5 * min(sag, 1.3) * near(24, mouthY - 1, mouthZ - 4, 6, 6, 12);
     const [below, aside] = beside ? besideLine(corner, w, y) : [0, 0];
-    k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + .5) / 4.5)) * bell(max(0, aside - 5), 9) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
+    k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + 1) / 9.5)) * bell(max(0, aside - 10), 12) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
     dz += 3.5 * k;
     dx += 1.5 * k;
     // The jowl breaks the line of the jaw.

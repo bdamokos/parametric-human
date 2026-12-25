@@ -42,16 +42,26 @@ function armLoad({ joints = {}, armShare = {}, hands }, reference, root) {
     load.turn -= share * sign * sin(raise);
     load.up[side] = share * ease((Math.max(raise, open) - .3) / 1.2);
   }
-  // A wrist target says where the hand will be, in the world.
-  for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
-    const { position, weight = 1 } = hands?.['hand_' + side] ?? hands?.[name] ?? {};
-    if (!position || !weight) continue;
+  if (!hands) return load;
+  const { x = 0, z = 0, yaw = 0 } = root ?? {}, c = cos(yaw), s = sin(yaw);
+  // Only world targets can predict an independent reach. For a target mixed
+  // across joint frames, follow each world target by its share of the blend.
+  function wristLoad({ position, frame, over, share = 1 }, sign, weight) {
+    if (over) {
+      wristLoad(over, sign, weight * (1 - share));
+      weight *= share;
+    }
+    if (frame || !position || !weight) return;
     const [px, , pz] = Array.isArray(position) ? position : [position.x, position.y, position.z];
-    const { x = 0, z = 0, yaw = 0 } = root ?? {}, dx = px - x, dz = pz - z, share = weight * reference;
-    const ahead = clamp((dx * sin(yaw) + dz * cos(yaw)) / .6, -.5, 1), out = clamp((sign * (dx * cos(yaw) - dz * sin(yaw)) - .2) / .6, -.6, 1);
-    load.z += share * .0173 * ahead;
-    load.x += share * sign * .0173 * Math.max(0, out);
-    load.turn -= share * sign * ahead;
+    const dx = px - x, dz = pz - z;
+    const ahead = clamp((dx * s + dz * c) / .6, -.5, 1), out = clamp((sign * (dx * c - dz * s) - .2) / .6, -.6, 1);
+    load.z += weight * .0173 * ahead;
+    load.x += weight * sign * .0173 * Math.max(0, out);
+    load.turn -= weight * sign * ahead;
+  }
+  for (const [side, name, sign] of [['l', 'left', 1], ['r', 'right', -1]]) {
+    const goal = hands?.['hand_' + side] ?? hands?.[name];
+    if (goal) wristLoad(goal, sign, (goal.weight ?? 1) * reference);
   }
   return load;
 }
@@ -250,7 +260,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
     }
-    morphs.blink = Math.max(morphs.blink ?? 0, eye.blink, attending * view.blink);
+    morphs.blink = Math.max(morphs.blink ?? 0, (1 - (mixer?.owned('idle_blink', t) ?? 0)) * eye.blink, attending * view.blink);
     // Whatever the caller owns goes on last, so nothing above can touch it.
     const own = mask ? composeChannels(pose, [{ frame: base, weight: mask }]) : pose;
     const out = mixer ? mixer.mix(t, own, layers) : own;
