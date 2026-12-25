@@ -32,7 +32,7 @@ const trunk = (u, v) => 1 - smoothstep(u, lerp(.22, .16, smoothstep(v, .2, .34))
 /** Fat inside the belly, on the flanks and the upper back. `by` below zero takes it away. */
 function middleFat(by, { waist, crotch }) {
   const round = by > 0, belly = by * (round ? .030 : .016), flank = by * (round ? .009 : .020), back = by * (round ? .008 : .006);
-  const low = crotch + .015, middle = lerp(low, waist, round ? .72 : .85);
+  const low = crotch + .035, middle = round ? .135 : lerp(low, waist, .85);
   return [
     [Z, (u, v, w) => belly * (round ? dome : bell)(v, middle, middle - low, waist + .11 - middle) * dome(u, 0, .19) * before(w)],
     [X, (u, v) => flank * bell(v, waist - .015, .15, .14) * aside(u, v)],
@@ -58,22 +58,22 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
   const steps = [], out = fullness * (fullness > 0 ? male ? .036 : .041 : .023), top = apex.v + .135, crease = crotch - .008;
   const deep = apex.w - out;
   if (fullness) steps.push(
-    [Z, (u, v, w) => -out * dome(v, apex.v - .004, apex.v - .004 - crease + .012, .155, out > 0 ? 1.15 : 1.5) * dome(u, .078, .15, .095) * lerp(1, .72, bell(u, 0, .035)) * behind(w)],
-    [X, (u, v, w) => .16 * out * bell(v, apex.v, .13, .12) * aside(u, v) * behind(w)],
+    [Z, (u, v, w) => -out * bell(v, apex.v - .008, apex.v - .008 - crease + .055, .2) * (out > 0 ? cheek(u) : bell(u, .078, .17, .13)) * behind(w)],
+    [X, (u, v, w) => .24 * out * bell(v, apex.v - .015, .16, .16) * aside(u, v) * (1 - smoothstep(w, -.05, .09))],
   );
   if (width) steps.push(
     [X, (u, v, w) => .0135 * width * bell(v, width > 0 ? -.03 : -.015, .17, .15) * aside(u, v) * (1 - .3 * smoothstep(w, .03, .11))],
   );
   if (lift) {
-    const sunk = max(0, -lift), up = max(0, lift);
+    const sunk = max(0, -lift), up = max(0, lift), side = u => bell(u, .076, .19, .15);
     steps.push(
-      [Z, (u, v, w) => ((sunk * .012 - up * .011) * bell(v, apex.v + .055, .09, .1) + (up * .007 - sunk * .009) * bell(v, apex.v - .045, .065, .085)) * dome(u, .078, .12, .09) * behind(w)],
-      // What stands out behind the thigh sinks, by how far it stands out.
-      [Y, (u, v, w) => (up * .014 - sunk * .031) * smoothstep(-w, .045, -deep + .004) * bell(v, apex.v - .015, .125, top - apex.v + .015) * dome(u, .078, .13, .1)],
+      // Sinking empties the upper half over its whole height, and the lower half fills a wide soft curve.
+      [Z, (u, v, w) => ((sunk * .021 - up * .009) * bell(v, apex.v + .055, .095, .13) + (up * .006 - sunk * .008) * bell(v, apex.v - .055, .12, .1)) * side(u) * behind(w)],
+      [Y, (u, v, w) => (up * .013 - sunk * .024) * smoothstep(-w, .02, .085) * bell(v, apex.v - .06, .16, top - apex.v + .06) * side(u)],
     );
   }
   if (fold) {
-    const low = crease - .016 * max(0, -lift), line = u => low + 1.4 * (u - .05) ** 2, along = u => smoothstep(u, .008, .03) * (1 - smoothstep(u, .07, .145));
+    const low = crease - .020 * max(0, -lift), line = u => low + 1.4 * (u - .05) ** 2, along = u => smoothstep(u, .008, .03) * (1 - smoothstep(u, .07, .145));
     if (fold > 0) steps.push(
       // The skin gathers towards the line first, so that the mesh has points on it.
       [Y, (u, v, w) => { const d = v - line(u); return -.5 * fold * d * bell(d, 0, .04) * along(u) * behind(w); }],
@@ -89,6 +89,9 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
   }
   return steps;
 }
+
+// Across one buttock: broad, easing out over the side of the hip, a little lower in the valley.
+const cheek = u => bell(u, .076, .19, .15) * lerp(1, .74, bell(u, 0, .035));
 
 // How much of the body can move: nearly all of it is fat on a heavy one, little on a thin one.
 const fatOf = ({ weight = 0, body_fat_soft: soft = 0, muscle = 0 }) => clamp(1 + (weight > 0 ? .45 : .4) * weight + .35 * soft - .15 * muscle, .4, 1.8);
