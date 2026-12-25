@@ -225,7 +225,7 @@ test('a dressed figure on a real base comes through whole', { skip: !bases && 's
   assert.equal(sent.index.length, skin.userData.sourceIndex.count);
   assert.ok(sent.index.every(i => i < skin.userData.sourceVertexCount));
   // The lines of the skin lie on it: level on the brow, and none off the head.
-  const eye = human.metadata.eyes.l, [level, upright] = ['skinLines0', 'skinLines1'].map(name => sent.attributes[name].data);
+  const eye = human.meta.eyes.l, [level, upright] = ['skinLines0', 'skinLines1'].map(name => sent.attributes[name].data);
   assert.equal(level.length, sent.rest.length);
   let brow = 0;
   for (let i = 0; i < level.length; i += 3) {
