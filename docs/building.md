@@ -144,10 +144,46 @@ Where the skin under a garment has moved by a millimetre or more, the garment is
 | --- | --- |
 | `shape(ctx)` | After the neutral surface. `ctx.rest` holds the vertices in MPFB order. |
 | `targets(ctx)` | Before the skeleton. Add offsets to `ctx.identity` or `ctx.expression`, and list signed ones in `ctx.signed`. |
+| `rig(ctx, joints, joint_shift)` | Before the armature. Add bones to `joints`. |
+| `body_mesh(ctx, body, offsets)` | After the body has its weights, before it is reduced to LOD1 and gets its shape keys. Append vertices to `body`. |
 | `surfaces(ctx)` | After the meshes are bound. Edit `ctx.objects` or append to it. |
 | `metadata(ctx, meta)` | Before export |
 
-Verify the result with `verifyAsset(bytes, { extensions: true })` and claim new targets in a [runtime plugin](../CONTRACT.md#plugins).
+A joint is a `dict` with `head` and `tail` in metres (Z up, front along −Y), `roll` in radians and the name of its `parent`. `joint_shift[target][name]` is how far an identity target moves it. A joint without an entry stays where it is. Leave the other joints and their parents as they are.
+
+In `body_mesh`, `body` is the Blender object `LOD0_body`:
+
+- Keep its vertices first and in their order, and append yours after them. Use the first material slot and fill the UV layer `UVMap`.
+- Give each new vertex weights in `body.vertex_groups`, in at most four groups that add up to 1. Add a group with the name of the bone where there is none yet.
+- `offsets[name]` holds one row of metres per vertex for every identity and expression target. To let new vertices follow a target, put a longer array in its place: `offsets[name] = np.vstack((offsets[name], rows))`. Rows left out at the end count as zero.
+- New vertices lie outside the chart of the lips. They get their own normals under every target, and take their share of the triangles of LOD1.
+
+This one adds a tail bone and a small patch of skin that hangs on it:
+
+```python
+import bmesh
+import numpy as np
+
+
+def rig(ctx, joints, joint_shift):
+    hip = joints['pelvis']['head']
+    joints['tail'] = dict(head=hip+[0, .12, 0], tail=hip+[0, .3, 0], roll=0, parent='pelvis')
+    for shift in joint_shift.values():
+        shift['tail'] = shift['pelvis']
+
+
+def body_mesh(ctx, body, offsets):
+    count, (x, y, z) = len(body.data.vertices), ctx.armature.data.bones['tail'].tail_local
+    shape = bmesh.new()
+    shape.from_mesh(body.data)
+    shape.faces.new([shape.verts.new((x+a, y, z+b)) for a, b in ((.03, 0), (-.03, 0), (-.03, .06), (.03, .06))]).smooth = True
+    shape.to_mesh(body.data)
+    shape.free()
+    body.vertex_groups.new(name='tail').add(range(count, count+4), 1, 'REPLACE')
+    offsets['weight'] = np.vstack((offsets['weight'], np.tile([0, .02, 0], (4, 1))))
+```
+
+`verifyAsset(bytes, { extensions: true })` accepts bones, meshes, materials and targets beyond those of the contract. The bones of the contract must all be there under their own parents. Verify the result with it and claim new targets in a [runtime plugin](../CONTRACT.md#plugins).
 
 ## Adding a family
 
