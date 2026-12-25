@@ -9,7 +9,7 @@ import { motionStates } from '../../shared/cloth.mjs';
 import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
-import { armTest, coversTop, waist, watchedWrists } from '../patterns.mjs';
+import { armTest, castWrists, coversTop, waist, watchedWrists } from '../patterns.mjs';
 import { textileInSteps } from '../textiles.mjs';
 import { trunkFit } from '../trunk-fit.mjs';
 import { cuffs, drawBack } from './cuffs.mjs';
@@ -182,13 +182,13 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
 }
 
 // `tailored` with the garment `name` of the base in its place on every figure
-// that can wear it. Under a coat, open, over a watch and in the distance it stays
+// that can wear it. Under a coat, open, over a watch or a cast and in the distance it stays
 // as it is.
 export const sewn = (name, spec, tailored) => ({
   ...tailored,
   install(context) {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
-    const worn = source && options.buttoned !== false && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
+    const worn = source && options.buttoned !== false && !coversTop(recipe) && !watchedWrists(recipe).size && !castWrists(recipe).size && figure.atLeast('cloth', 'woven');
     return worn ? install(context, source, { slot: tailored.slots[0], ...spec }) : tailored.install(context);
   },
 });

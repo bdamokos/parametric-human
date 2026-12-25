@@ -876,6 +876,7 @@
       "createLibrary",
       "library",
       "setWatchTime",
+      "castHold",
       "cutGarment",
       "createStudioLights",
       "definePart",

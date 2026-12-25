@@ -4,7 +4,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { armTest, castWrists, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
@@ -32,6 +32,8 @@ export function upper(spec) {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
       if (slot === 'top' && coversTop(recipe)) return;
+      // Both sleeves are rolled above the elbow over a forearm cast.
+      if (long && slot !== 'outerwear' && castWrists(recipe).size) return yield* upper({ ...spec, long: false, ribbed: false, rolled: true, sleeve: .8 }).install({ figure, recipe, options, own });
       const simple = !figure.atLeast('cloth', 'woven');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
