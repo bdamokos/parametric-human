@@ -461,9 +461,15 @@ const shaved = {
 const fadeEdge = a => -.205 + .054 * sin(9 * abs(a) + 1.4) - .65 * smoothstep(abs(a), 1.5, 2.4);
 const fadeField = field => {
   const outline = a => max(field.outline(a), fadeEdge(a));
-  // The front line is a little crisper from the brow to the sideburn. The clippers
-  // grade upwards from the ears and the nape.
-  return { ...field, outline, inside: d => min(lerp(1, 1.7, smoothstep(d.z, .2, .6)) * field.inside(d), d.y - fadeEdge(atan2(d.x, d.z))) };
+  // The clippers grade upwards from the ears, the nape and the sideburns, so in
+  // front of an ear only the height counts. The line at the temple stays crisp.
+  const { front, upper } = field.ear, crest = upper + .05, foot = field.outline(front - .18);
+  const climb = y => y > crest ? .1 + y - crest : .1 * max(0, y - foot) / (crest - foot);
+  return { ...field, outline, inside(d) {
+    const a = atan2(d.x, d.z), rim = field.inside(d);
+    const rise = rim > 0 ? lerp(climb(d.y), rim, smoothstep(abs(a), front - .15, front + .12)) : rim;
+    return min(rise, lerp(3, 1.7, smoothstep(d.z, .45, .7)) * rim, d.y - fadeEdge(a));
+  } };
 };
 const grade = (d, rim) => smoothstep(rim, .14, .68 + .25 * smoothstep(d.z, .06, .38));
 const fadeBlend = d => smoothstep(d.y + .14 * max(0, d.z), .44, .78);
