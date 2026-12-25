@@ -83,7 +83,7 @@ A `timeline` entry holds from its second `at` until the next one, and what it le
 
 `water` tells the grams on a square metre of skin and cloth and the rate of sweat of each zone.
 
-`sweatRates` from `parametric-human/sweat` holds the rates of hard work behind all of this, in g/m² an hour.
+`readSweat` from `parametric-human/sweat` checks and completes the `sweat` of a pose, and `sweatRates` holds the rates of hard work behind all of this, in g/m² an hour.
 
 ## Sources
 
