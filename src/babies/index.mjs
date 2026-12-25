@@ -38,10 +38,14 @@ export const babyExpressions = Object.freeze({
 // A baby's skin is matt, with fine pores.
 const youngSkin = { oil: .12, pores: .25, creases: .03, moles: 0 };
 
-// Fine hair takes its colour from the skin, a few shades darker.
-const downy = new Color().setRGB(.52, .43, .35), hairName = 'Hair_baby';
-// So does the brow, which is hardly more than a shadow yet.
-const faint = new Color().setRGB(.50, .40, .32), brow = skin => ({ color: '#' + new Color(skin).multiply(faint).getHexString(), density: .42 });
+// Fine hair takes its colour from the skin, a few shades darker, and is close to
+// black on dark skin. So does the brow, which is hardly more than a shadow yet.
+const downy = new Color().setRGB(.52, .43, .35), faint = new Color().setRGB(.50, .40, .32), hairName = 'Hair_baby';
+function growth(skin, tint) {
+  const color = new Color(skin), light = .21 * color.r + .72 * color.g + .07 * color.b;
+  return color.multiply(tint).multiplyScalar(Math.min(1, Math.max(.3, .3 + 2.6 * (light - .1))));
+}
+const brow = skin => ({ color: '#' + growth(skin, faint).getHexString(), density: .42 });
 
 const fields = ['outfit', 'ageMonths', 'length', 'colors', 'cap', 'expression', 'skinHex', 'irisHex', 'level', 'name'];
 const own = (table, name) => Object.hasOwn(table, name);
@@ -107,7 +111,7 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   if (meta.outfitTargets?.[outfit]) for (const side of 'lr') figure.bones['hand_' + side].scale.setScalar(.001);
   const simple = !figure.atLeast('cloth', 'woven'), resources = [], materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
-    if (mesh.material.name === hairName) mesh.material.color.set(figure.skinHex).multiply(downy);
+    if (mesh.material.name === hairName) mesh.material.color.copy(growth(figure.skinHex, downy));
     const slot = /^Garment_(\w+)$/.exec(mesh.material.name)?.[1];
     if (!own(cloth, slot ?? '')) continue;
     materials[slot] ??= yield* textileInSteps(slot, resource => (resources.push(resource), resource), simple, cloth[slot][0],
