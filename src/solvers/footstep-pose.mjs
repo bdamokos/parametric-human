@@ -23,11 +23,13 @@ export function measureLegLength(skeleton) {
   return rigFor(skeleton).legLength;
 }
 
-// Plain lengths for standing motion, in metres at the current scale.
+// Plain lengths for standing motion, in metres at the current scale. `joints`
+// holds the matrix of every joint at rest, from the middle between the feet.
 export function measureLegs(skeleton) {
-  const { left, right, legLength } = rigFor(skeleton);
+  const { left, right, legLength } = rigFor(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y;
+  const joints = Object.fromEntries(skeleton.bones.map((bone, i) => [bone.name, skeleton.boneInverses[i].clone().invert().premultiply(new Matrix4().makeScale(scale, scale, scale)).elements]));
   return { length: legLength, thigh: (left.a + right.a) / 2, shank: (left.b + right.b) / 2,
-    hips: { l: left.offset.toArray(), r: right.offset.toArray() } };
+    hips: { l: left.offset.toArray(), r: right.offset.toArray() }, joints };
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',

@@ -57,6 +57,8 @@ export function gripPads(human, side, part, pose, load, values) {
       // The end link lies along the wall at 0 and points straight at it at 90.
       slope: Math.asin(Math.max(-1, Math.min(1, -line.dot(out)))) / DEG,
       upright: Math.asin(Math.max(-1, Math.min(1, line.y))) / DEG,
+      // Fingers that stand on their tips arch over the wall.
+      arch: 1000 * (Math.min(...members[d].filter(i => link[i] === model.hinges.indexOf(chain.at(-2))).map(i => Math.hypot(points[i].x, points[i].z))) - part.radius),
       deepest: 1000 * Math.min(...members[d].map(i => Math.max(Math.hypot(points[i].x, points[i].z) - part.radius, Math.abs(points[i].y) - half))),
       bend: digit === 'thumb' ? [angle('mcp'), angle('ip')] : [angle('mcp'), angle('pip'), angle('dip')],
     };
@@ -71,7 +73,8 @@ export function gripPads(human, side, part, pose, load, values) {
 }
 
 // What a hand that holds must show. `kind` is cap for a pinch by the pads,
-// lid for a disk held in the whole hand, wrap for a vessel or a tall lid.
+// lid for a disk held in the whole hand, wrap for a tall lid, vessel for a jar or
+// bottle in the other hand.
 // The limits come from holds that look right on the smallest and the largest
 // hand. Two fingers beside each other on a narrow cap meet it a little inside
 // the middle of their pads, and the little finger reaches round a wide lid.
@@ -80,7 +83,9 @@ const LIMITS = {
   lid: { height: .35, below: 5.5, thumb: [35, 40], finger: [60, 25], opposed: 155 },
   wrap: { thumb: [45, 40], finger: [55, 25], opposed: 110, slope: 35, level: 30 },
 };
-const kindOf = ({ style, part }) => style === 'wrap' ? 'wrap' : part.radius < .02 ? 'cap' : 'lid';
+// The hand that carries the vessel closes along it, not only with its tips.
+LIMITS.vessel = { ...LIMITS.wrap, arch: 6 };
+const kindOf = ({ style, part }) => style === 'wrap' ? part.fixed ? 'vessel' : 'wrap' : part.radius < .02 ? 'cap' : 'lid';
 
 // Everything about the hold of one hand in this frame that does not look like
 // a hold. Empty for a good one.
@@ -119,6 +124,7 @@ export function faultsOf({ digits, opposed }, kind) {
     if (digit !== 'thumb') {
       over(digit + ' PIP', d.bend[1], limit.pip);
       over(digit + ' DIP', d.bend[2], limit.dip);
+      over(digit + ' mm arched over the wall', d.arch, limit.arch);
     } else over('thumb end link off the wall', Math.abs(d.slope), limit.slope);
   }
   over('thumb mm above the index finger', digits.thumb.y - digits.index.y, limit.level);

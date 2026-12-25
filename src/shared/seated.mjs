@@ -13,7 +13,7 @@ export const limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
 
 // The grid: how far a hip is raised, how far its knee is bent, and how far the
 // pelvis leans forward, in degrees. The first raise is the cloth as it hangs.
-const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 112, 135], lean: [0, 40] };
+const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 112, 135], lean: [0, 20, 40] };
 // A skirt goes round both legs, so one raised by itself has a grid of its own.
 const alone = { raise: [20, 45, 60, 77, 95, 120], flex: [15, 50, 80, 105, 130] };
 // Between these a garment hands over from hanging to lying on the lap.
@@ -370,9 +370,11 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
   }
 
   // Whoever has both thighs near level sits on something. It touches the
-  // lowest place under them and ends short of the knee.
+  // lowest place under them and ends short of the knee. A skirt has enough cloth
+  // to fall over the side of a narrow seat and into it again on another pose, so
+  // its seat is as wide as the cloth.
   function seatFor(tubes, set, raise, flex, lean) {
-    if (Math.abs(raise - lean - 90) > 32 || flex < 40) return null;
+    if (Math.abs(raise - lean - 90) > 35 || flex < 40) return null;
     const tilt = degToRad(lean), up = [0, Math.cos(tilt), -Math.sin(tilt)], ahead = [0, Math.sin(tilt), Math.cos(tilt)], p = new Vector3();
     const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], calf = rest.calf_l.clone().applyMatrix4(set.thigh_l);
     let height = Infinity, wide = 0, hips = 0, edge = dot(calf, ahead) - .09;
@@ -391,7 +393,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     // Calves that lean back need the room under the thighs.
     around(/calf/, p => { if (dot(p, up) < height) edge = Math.min(edge, dot(p, ahead) - .025); });
     edge = Math.max(edge, dot(calf, ahead) - .2);
-    return { up, ahead, hips: tuck ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(.225, wide + .015), round: .04,
+    return { up, ahead, hips: tuck ? hips + gap + .004 : Infinity, height: height - .003, edge, wide: Math.max(round ? .28 : .225, wide + .015), round: .04,
       // The feet stand on the floor, unless they are up in the air.
       floor: Math.min(height - .15, ...sides.map(s => dot(rest['foot_' + s].clone().applyMatrix4(set['calf_' + s]), up) - rest['foot_' + s].y)) + .012 };
   }
