@@ -42,7 +42,7 @@ function thin(points, size, use, count = points.length / 3, far = () => 0) {
 }
 
 export function comeToRest(figure, garment, belt) {
-  const { mesh, arrays: { position: rest, inset } } = garment, { skinIndex, skinWeight } = mesh.geometry.attributes, names = figure.skeleton.bones.map(b => b.name);
+  const { mesh, rest, inset } = garment, { skinIndex, skinWeight } = mesh.geometry.attributes, names = figure.skeleton.bones.map(b => b.name);
   const bones = new Float64Array(12 * names.length), skin = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), trousers = figure.lod[0].find(m => m.isSkinnedMesh && m.material.name === 'Garment_bottom') ?? skin;
   const arm = (attributes, i, side) => {
     let share = 0;
@@ -176,7 +176,7 @@ function carried({ mesh }, bones, names) {
 // The joints take the front of the hem no further than the crease of the hip.
 // On someone seated the cloth keeps its length and slides out over the lap.
 const slide = .085;
-function lap({ mesh, arrays: { position: rest } }, bones, belt, middle, sides) {
+function lap({ mesh, rest }, bones, belt, middle, sides) {
   const ids = [], far = [], share = [];
   let low = belt;
   for (let i = 1; i < rest.length; i += 3) low = Math.min(low, rest[i]);
@@ -201,7 +201,7 @@ function lap({ mesh, arrays: { position: rest } }, bones, belt, middle, sides) {
   };
 }
 
-function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, { gap, depth, cell, span, grain = .02, facing: least, beneath, hold, turn }) {
+function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, span, grain = .02, facing: least, beneath, hold, turn }) {
   // Cloth further in than the depth is taken out only part of the way. Where
   // the way out turns, it goes through a thigh and is longer.
   const [short, long] = depth, deepest = long + .02;
@@ -363,7 +363,7 @@ function layer({ mesh, cloth, arrays: { position: rest, lift } }, bones, under, 
       for (let j = slots * k; j < slots * (k + 1); j++) {
         const l = around[j], o = 3 * l, dx = X - spots[o], dy = Y - spots[o + 1], dz = Z - spots[o + 2], out = dx * way[o] + dy * way[o + 1] + dz * way[o + 2];
         // The slope lies across the way out, so the height of the stitch above the node drops out of it.
-        const push = gap + (lift?.[i] ?? 0) + support[l] + slope[o] * dx + slope[o + 1] * dy + slope[o + 2] * dz - out;
+        const push = gap + lift[i] + support[l] + slope[o] * dx + slope[o + 1] * dy + slope[o + 2] * dz - out;
         if (push <= 0) continue;
         const s = share[j] * Math.min(deepest, push);
         u += s * way[o]; v += s * way[o + 1]; w += s * way[o + 2];

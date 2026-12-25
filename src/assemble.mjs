@@ -42,7 +42,9 @@ function readAsset(source, kind) {
     throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
   }
   if (meta.schema !== contract.schema) throw new RangeError('Unsupported base schema ' + meta.schema + '. Rebuild with the current builder.');
-  return { scene, meta };
+  // Clothes that were sewn for this base lie in a scene beside it.
+  const clothes = source.scenes?.find(s => s.name === asset.clothes.scene);
+  return { scene, meta, sewn: name => clothes?.getObjectByName(name) };
 }
 
 function preset(kind, key) {
@@ -80,7 +82,7 @@ export const prepareHuman = (source, recipe, { signal, budget, wait, ...options 
 // The same assembly for any kind of base. src/children passes its own registry and library.
 export function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
   expectNames(fit, contract.options, 'the options');
-  const { scene, meta: native } = readAsset(source, kind);
+  const { scene, meta: native, sewn } = readAsset(source, kind);
   let meta = native;
   resolveTargets(meta, plugins);
   let r = { family: meta.family, variant: meta.variant, heightScale: 1, morphs: {}, ...recipe };
@@ -330,7 +332,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
       yield;
       const worn = garments(), hook = (yield* made(plugin.install?.({
-        figure, recipe: r, meta,
+        figure, recipe: r, meta, sewn,
         addMesh: (mesh, options) => attachMesh(figure, mesh, options, jointShift),
         own(resource) {
           cleanup.push(() => resource.dispose());
