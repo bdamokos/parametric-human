@@ -50,7 +50,7 @@ export const PUSH_DEFAULTS = Object.freeze({
   rise: 0.12,             // m, height of a loop over the rim
   outboard: 0.045,        // m, lateral clearance of the recovery path
   hop: 0.015,             // m, clearance when re-placing a hand on a stopped wheel
-  hold: false,            // re-place one hand at a time and rest once on a long way, as on a slope
+  hold: false,            // re-place one hand at a time, as on a slope
   follows: false,         // the hands are already where the first push begins
   leads: null,            // `begins` of the stretch that goes on from this one: the hands go there at the end
   seed: null,             // makes every stroke a little different, null keeps them alike
@@ -136,16 +136,21 @@ const ALIKE = { late: 0, early: 0, pace: 1, rest: 1, glide: 0, deep: 1, apart: 0
 // part of the contact, goes for another speed, rests the hands for longer or
 // shorter, lets the chair glide after every few strokes, brings the hands back
 // less deep, and one hand is ahead of the other.
-// On a slope they differ more, and at stroke `pause` a tired rider stops the
-// chair with both hands and rests for a moment before the push.
-function strokeOf(i, { seed, A, slope, pause }) {
+// On a slope they differ more, and before each of the strokes `pauses` a tired
+// rider stops the chair with both hands and rests.
+function strokeOf(i, { seed, A, slope, pauses = [] }) {
   if (seed === null) return ALIKE;
   const key = keyOf(seed, i), r = slot => draw(key, slot), late = .07 * A * r(0), early = .12 * A * r(1), lazy = j => draw(keyOf(seed, j), 6);
-  return { late, early, pace: slope ? .76 + .34 * r(2) : .84 + .21 * r(2), rest: slope ? .8 + .5 * r(3) : .9 + .3 * r(3), glide: i && [-1, 1, 2].every(j => lazy(i) > lazy(i + j)) ? .3 + .4 * r(7) : 0, deep: .8 + .2 * r(4), apart: i && i !== pause ? Math.min(late, early) * (2 * r(5) - 1) : 0 };
+  return { late, early, pace: slope ? .76 + .34 * r(2) : .84 + .21 * r(2), rest: slope ? .8 + .5 * r(3) : .9 + .3 * r(3), glide: i && [-1, 1, 2].every(j => lazy(i) > lazy(i + j)) ? .3 + .4 * r(7) : 0, deep: .8 + .2 * r(4), apart: i && !pauses.includes(i) ? Math.min(late, early) * (2 * r(5) - 1) : 0 };
 }
 
+// After so many strokes uphill, 20 to 30 seconds, a rider needs a rest.
+const tires = (seed, i) => Math.round(27 + 8 * draw(keyOf(seed, i), 8));
+
 function buildStrokes(n, s, Tf, c0, q1 = c0.q1) {
-  const c = { ...c0, q1, pause: c0.slope && n > 7 ? Math.round(n * (.45 + .25 * draw(keyOf(c0.seed, 0), 8))) : -1 };
+  const c = { ...c0, q1, pauses: [] };
+  // Nobody rests just before the top.
+  if (c.slope && c.seed !== null) for (let i = tires(c.seed, 0); i < n - 6; i += tires(c.seed, i)) c.pauses.push(i);
   // Returns the phase list without the braking contact plus the entry speed.
   const phases = [];
   const wc = s * c.cruise;
@@ -154,9 +159,9 @@ function buildStrokes(n, s, Tf, c0, q1 = c0.q1) {
   for (let i = 0; i < n; i++) {
     const own = strokeOf(i, c), next = i === n - 1 ? ALIKE : strokeOf(i + 1, c);
     let arc = i === 0 ? c.q1 : c.A - own.late - own.early, m0 = i === 0 ? Math.min(0, c.q - c.q1) : own.late - c.p;
-    if (i === c.pause && c.seed !== null) {
+    if (c.pauses.includes(i)) {
       const stop = Math.min(.5 * arc, 0.75 * w * w / c.brakeDecel);
-      phases.push(velocityPhase('brake', w, 0, stop, { m0 }), { kind: 'settle', omega0: 0, omega1: 0, dpsi: 0, T: .45 + .35 * draw(keyOf(c.seed, i), 9) });
+      phases.push(velocityPhase('brake', w, 0, stop, { m0 }), { kind: 'settle', omega0: 0, omega1: 0, dpsi: 0, T: 2 + 1.5 * draw(keyOf(c.seed, i), 9) });
       arc -= stop; m0 += stop; w = 0;
     }
     const target = Math.min(own.pace * wc + 0.5 * c.coast * c.recovery, cap(w, arc));

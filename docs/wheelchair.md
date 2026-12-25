@@ -1,6 +1,6 @@
 # Driving a wheelchair
 
-A seated figure drives a manual chair by its handrims. Both hands take hold of the rims, push, let go and swing back for the next stroke, while the trunk leans against the push. Corners are pivots on the spot, a ramp takes short quick strokes and a rest on the way, and downhill the rims run through the hands. Everything is a function of time, so you can seek to any frame.
+A seated figure drives a manual chair by its handrims. Both hands take hold of the rims, push, let go and swing back for the next stroke, while the trunk leans against the push. Corners are pivots on the spot, a ramp takes short quick strokes, a long one also rests on the way, and downhill the rims run through the hands. Everything is a function of time, so you can seek to any frame.
 
 Save this as `drive.mjs` in the repository root, with a [base in `build/`](../README.md#quickstart), and run `node drive.mjs`:
 
@@ -81,7 +81,7 @@ A gripping hand turns exactly with its wheel, and the wheel gains speed only und
 ## How it works
 
 1. **Reach.** The contact on the rim starts as far back, and ends as far ahead, as the arms of this figure allow. With short arms the trunk stays further ahead, up to 18° from upright.
-2. **Strokes.** Each push speeds the wheels up smoothly, and the chair loses speed in between: about 15 % on the level and half of it on a ramp of 5°. After more than seven strokes up a slope, one rest comes at about the middle, where the hands hold the rims. The number of strokes and the last glide are solved so that the chair stops where the route ends. In a turn on the spot one hand pushes while the other pulls, grip after grip, and the chair hardly rolls on in between.
+2. **Strokes.** Each push speeds the wheels up smoothly, and the chair loses speed in between: about 15 % on the level and half of it on a ramp of 5°. After about 30 strokes up a slope, 20 to 30 seconds, the rider rests for 2 to 3.5 seconds with the hands holding the rims. The number of strokes and the last glide are solved so that the chair stops where the route ends. In a turn on the spot one hand pushes while the other pulls, grip after grip, and the chair hardly rolls on in between.
 3. **Force.** The mass, the rolling resistance and the slope give the force that the hands supply. The trunk leans forward against it, and much further on a ramp. It dips with every push, from just before the hands take hold, and comes up while they go back. The hips lead and the chest follows a little later. It is upright before a corner, where the shoulders turn ahead of the chair, and the hands go straight to where the next stretch begins. The neck brings the gaze up again as far as it bends, and the head nods with the strokes.
 4. **Hands.** The rim lies across the palm. Both wrists are solved onto it in every frame. The elbows point back and out, far enough for the forearms to pass the armrests.
 5. **Casters.** They run along with the frame and swing round to trail.

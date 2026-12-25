@@ -167,13 +167,15 @@ test('the trunk comes up before a turn, the shoulders turn with the hands, and l
 
 // Catches a driver who glides up a ramp as if with a motor, with one stroke like
 // the other, and one who sits and waits before and after a turn.
-test('a ramp takes speed between the strokes and a rest on the way, and a turn follows without a wait', () => {
-  const { cycle } = plan({ route: [[0, 0], [0, 7]], ground: groundSlope({ pitch: 4.8, start: -3, length: 12 }) }).pieces[0], ways = cycle.phases.filter(p => p.kind === 'recovery').slice(0, -1);
+test('a ramp takes speed between the strokes, only a long climb takes rests, and a turn follows without a wait', () => {
+  const climb = z => plan({ route: [[0, 0], [0, z]], ground: groundSlope({ pitch: 4.8, start: -3, length: z + 5 }) }).pieces[0], { cycle } = climb(7), ways = cycle.phases.filter(p => p.kind === 'recovery').slice(0, -1);
   assert.ok(ways.every(({ speedIn, speedOut }) => speedOut < .8 * speedIn), 'the chair rolls on uphill');
   const arcs = cycle.phases.filter(p => p.kind === 'push').map(p => p.wheelArc);
   assert.ok(Math.max(...arcs) > 1.15 * Math.min(...arcs), 'every push is as long as the other');
-  const rest = cycle.phases.slice(0, -4).filter(p => p.kind === 'settle');
-  assert.ok(rest.length === 1 && rest[0].duration > .4 && rest[0].duration < 1, `${rest.length} rests`);
+  const rests = ({ cycle: { phases } }) => phases.flatMap(({ kind, duration }, i) => kind === 'settle' && i < phases.length - 4 ? [{ after: phases.slice(0, i).reduce((sum, p) => sum + p.duration, 0), duration }] : []);
+  assert.deepEqual(rests({ cycle }), [], 'a rest on a short ramp');
+  const [rest] = rests(climb(20));
+  assert.ok(rest?.after > 18 && rest.after < 36 && rest.duration >= 2, `rests for ${rest?.duration} s after ${rest?.after} s`);
   const turning = plan({ route: [[0, 0], [0, 2], [2, 2]] });
   let still = 0, most = 0;
   for (let t = 1; t < turning.duration - 1.5; t += .02) {
