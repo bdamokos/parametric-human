@@ -55,7 +55,8 @@ for (const file of bases) {
     for (const [i, outfit] of outfits.entries()) {
       const accessories = ['l', 'r'].map((s, k) => ({ id: 'glucose_sensor', socket: 'shoulder_' + s, model: ['disc', 'capsule'][(i + k) % 2], patch: k === 0 }));
       const human = assembleHuman(base, { wardrobe: outfit.length ? [...outfit, 'trousers'] : [], accessories, ...identities[i % 3] });
-      for (const [name, pose] of [...Object.entries(poses), ['bend', bend]]) {
+      assert.equal(parts(human, 0, 'glucose_sensor').length, i < 2 ? 6 : 0, 'drawn only where a sleeve leaves it free');
+      for (const [name, pose] of i < 2 ? [...Object.entries(poses), ['bend', bend]] : []) {
         human.setPose(pose);
         human.root.updateMatrixWorld(true);
         for (const level of [0, 1]) {

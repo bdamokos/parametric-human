@@ -24,7 +24,7 @@ A continuous glucose sensor on the back of the upper arm, halfway between should
 
 The tape follows the skin in every pose; the housing stays rigid.
 
-A short sleeve that ends near the site moves the sensor down by up to 40 mm, clear of the hem. Under a longer sleeve it stays in place and lies flat, so it does not show. The sleeve of `basic_top` covers it by default: set `sleeve` to `.4` to show the sensor.
+A short sleeve that ends near the site moves the sensor down by up to 40 mm, clear of the hem. Under a longer sleeve it is not drawn. The sleeve of `basic_top` covers it by default: set `sleeve` to `.4` to show the sensor.
 
 ## Cast
 

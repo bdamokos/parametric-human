@@ -179,7 +179,7 @@ function stand({ middle, ring }, spot) {
 const sunk = feet => max(-2.2, .5 * min(0, ...feet));
 
 // The housing, in one piece with the joints of its middle, so that no pose bends it.
-function housing(skin, at, model, flatten) {
+function housing(skin, at, model) {
   const out = surface(), below = plate(at, model), carrier = skin.blend(below.middle), columns = 96, p = new Vector3();
   // It stands square to the skin that carries all of it.
   const { centre, up, U, V } = stand(below, parts => mixed(skin.points, parts, new Vector3()));
@@ -223,15 +223,13 @@ function housing(skin, at, model, flatten) {
     let h = base + row.h;
     // The foot goes down to the skin on every side, and a little into it.
     if (row.foot) h = min(feet[j], h) - .45;
-    // Under cloth the housing lies as flat as the tape.
-    if (flatten) h = row.foot ? feet[j] - .3 : lerp(feet[j], 0, clamp(row.inset / least)) + .1 + .05 * row.h;
-    points.push([u, v, flatten ? h : h - base, a * row.out, b * row.out, row.up]);
+    points.push([u, v, h - base, a * row.out, b * row.out, row.up]);
     q.copy(centre).addScaledVector(U, u / 1000).addScaledVector(V, v / 1000).addScaledVector(up, h / 1000);
     normal.copy(U).multiplyScalar(a * row.out).addScaledVector(V, b * row.out).addScaledVector(up, row.up).normalize();
     out.add(q, normal, carrier, [.5 + u / 40, .5 + v / 40], [row.light, row.light, row.light]);
   });
   out.grid(0, rows.length, columns, { closed: true });
-  return Object.assign(out, { points, soles, below, flatten });
+  return Object.assign(out, { points, soles, below });
 }
 
 // Between the corners of a wide triangle of skin the joints would carry a fine
@@ -321,9 +319,9 @@ function follower(skin, laid, rigid, stiff) {
 
 // Set the housing down on the posed skin, as stiff as it is. Only the edge of
 // its foot goes on into the skin on every side, wherever that has gone.
-function seat({ mesh, points, soles, below, flatten }, joint, spot, facing) {
+function seat({ mesh, points, soles, below }, joint, spot, facing) {
   const { centre, up, U, V } = stand(below, spot), p = new Vector3(), blend = new Matrix4();
-  const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, feet = soles.map(parts => 1000 * p.copy(spot(parts)).sub(centre).dot(up)), base = flatten ? 0 : sunk(feet);
+  const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, feet = soles.map(parts => 1000 * p.copy(spot(parts)).sub(centre).dot(up)), base = sunk(feet);
   blend.elements.fill(0);
   for (let k = 0; k < 4; k++) if (skinWeight.getComponent(0, k)) joint(skinIndex.getComponent(0, k)).elements.forEach((e, m) => { blend.elements[m] += skinWeight.getComponent(0, k) * e; });
   if (abs(blend.determinant()) < .02) return;
@@ -350,12 +348,13 @@ function glucoseSensor(context) {
   const look = patch
     ? { color: dye, roughness: .88, metalness: 0, kind: 'fabric', map: weave(seed), normalMap: reliefTile('Accessory_glucose_sensor_weave', 64, cloth, .045, [23, 23]) }
     : { color: adhesive, roughness: .72, metalness: 0, kind: 'fabric' };
+  // Cloth lies on the skin there. Nothing under it may show through.
+  if (frame.covered) return;
   const follow = [], first = {};
-  // Under a sleeve there is nothing to see of it from afar.
-  for (const level of frame.covered ? [0] : [0, 1]) {
+  for (const level of [0, 1]) {
     const skin = fittedSkin(figure, level), at = mapSkin(skin, frame), rings = level ? patch ? 12 : 5 : patch ? 26 : 7, columns = level ? 64 : patch ? 168 : 72;
     // Seen from afar the sheet lies a little higher, over the edges of a coarser skin.
-    const lift = patch ? (share, ...rest) => level ? .75 : frame.covered ? .3 : lay(share, ...rest) : () => level ? .7 : .34;
+    const lift = patch ? (share, ...rest) => level ? .75 : lay(share, ...rest) : () => level ? .7 : .34;
     // The last two rings turn the edge down to the skin and show how thin it is.
     const body = sheet(skin, at, frame, {
       from: under, to: rim, rings, columns, scale: 2.12 * tape.b, below: !patch,
@@ -368,16 +367,16 @@ function glucoseSensor(context) {
     const lower = wear(context, id, patch ? 'patch' : 'adhesive', body.build(), first.lower ? { like: first.lower.material } : { ...look, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
     // The soft shade that a thin edge casts on the skin beside it.
     const shade = sheet(skin, at, frame, {
-      from: turn => rim(turn) - .8, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, below: !patch, lift: () => .2,
+      from: turn => rim(turn) - .15, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, below: !patch, lift: () => .2,
       shade: share => [1, 1, 1, .27 * (1 - step(share, .12, 1)) ** 1.6],
     });
-    const soft = wear(context, id, 'shade', shade.build(), first.soft ? { like: first.soft.material } : { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, level);
+    const soft = wear(context, id, 'shade', shade.build(), first.soft ? { like: first.soft.material } : { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
     soft.castShadow = false;
     if (!level) Object.assign(first, { lower, soft });
     let rigid;
     if (!level) {
-      rigid = housing(skin, at, model, frame.covered);
-      rigid.mesh = wear(context, id, 'housing', rigid.build(), { color: '#f0ede6', roughness: .45, metalness: 0 }, frame.covered ? 0 : undefined);
+      rigid = housing(skin, at, model);
+      rigid.mesh = wear(context, id, 'housing', rigid.build(), { color: '#f0ede6', roughness: .45, metalness: 0 });
     }
     follow.push(follower(skin, [{ mesh: lower, places: body.places }, { mesh: soft, places: shade.places }], rigid, patch ? null : { at, below: plate(at, model) }));
   }
