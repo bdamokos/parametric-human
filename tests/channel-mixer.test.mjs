@@ -327,6 +327,19 @@ test('typing errors are reported instead of owning nothing', () => {
   assert.equal(mixer.log.length, 0);
 });
 
+test('a hand changes its place on the lap halfway through a hand-over', () => {
+  const lap = along => ({ handRest: { left: { along }, right: { along } } }), pose = { seat: true, handRest: { right: { along: .6 } } };
+  const mixer = createChannelMixer({ layers: { rest: { priority: 1 }, thought: { priority: 2 }, beat: { priority: 3, mode: 'add' } } });
+  mixer.claim('rest', { channels: ['hand_l'], at: 0, fadeIn: 0 });
+  mixer.claim('thought', { channels: ['hands'], at: 2, until: 5, fadeIn: 1, fadeOut: 1 });
+  mixer.claim('beat', { channels: ['hands'], at: 0, fadeIn: 0 });
+  const at = t => mixer.mix(t, pose, { rest: lap(.5), thought: lap(.4), beat: lap(.3) }).handRest;
+  assert.deepEqual(at(1), { left: { along: .5 }, right: { along: .6 } });
+  assert.deepEqual([at(2.4), at(5.6)], [at(1), at(1)]);
+  assert.deepEqual([at(2.6), at(4), at(5.4)], Array(3).fill({ left: { along: .4 }, right: { along: .4 } }));
+  assert.deepEqual(pose.handRest, { right: { along: .6 } });
+});
+
 test('two wrist targets cross over, and one alone fades in by weight', () => {
   const mixer = createChannelMixer({ layers });
   mixer.claim('task', { channels: ['hand_l'], at: 0 });
