@@ -86,7 +86,7 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
   const same = () => {
     bodies(human).forEach((mesh, i) => {
       const other = bodies(bare)[i], [a, b] = [read(mesh), read(other)];
-      assert.deepEqual([a.key, a.vertexShader, a.fragmentShader, Object.keys(a.uniforms)], [b.key, b.vertexShader, b.fragmentShader, Object.keys(b.uniforms)]);
+      assert.deepEqual([a.key, a.vertexShader, a.fragmentShader], [b.key, b.vertexShader, b.fragmentShader]);
       assert.equal(mesh.material.clearcoat, other.material.clearcoat);
       assert.deepEqual(names(mesh), names(other));
       assert.deepEqual(mesh.geometry.attributes.color?.array, other.geometry.attributes.color?.array);
@@ -99,14 +99,15 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
   same();
 
   human.setPose({ surfaceY: 0, makeup: { ...everything, browFill: { color: '#804020' } } });
-  const [body, far] = [bodies(human)[0], bodies(human).at(-1)], dressed = read(body), plain = read(bodies(bare)[0]);
+  const [body] = bodies(human), dressed = read(body), plain = read(bodies(bare)[0]);
   // The skin is at the limit of WebGL already, 16 textures and 16 attributes.
   assert.equal(samplers(dressed), samplers(plain));
   bodies(human).forEach((mesh, i) => assert.deepEqual(names(mesh).filter(name => name !== 'color'), names(bodies(bare)[i]).filter(name => name !== 'color')));
   assert.notEqual(dressed.key, plain.key);
   const { image } = dressed.uniforms.skinFace.value;
   assert.equal(image.depth, 9);
-  assert.equal(dressed.uniforms.skinHeights, undefined);
+  // Three.js keeps the uniforms of the last program it built, also for one it built before, so each has to carry them all.
+  assert.ok(dressed.uniforms.skinHeights.value.isTexture);
 
   // Colour sits where it belongs: the lips take the red and nothing outside them does.
   human.setPose({ surfaceY: 0, makeup: { lipstick: { color: '#c00010', coverage: 1 } } });
@@ -138,7 +139,16 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
 
   human.setPose({ surfaceY: 0 });
   same();
-  assert.ok(far);
+  assert.ok('skinFace' in read(body).uniforms);
+  // Another plugin may wrap the material on the outside or put back what it found, and the look goes on once.
+  const { material } = body, { onBeforeCompile, customProgramCacheKey } = material;
+  material.onBeforeCompile = (shader, renderer) => onBeforeCompile.call(material, shader, renderer);
+  human.setPose({ makeup: { balm: 1 } });
+  assert.equal(read(body).fragmentShader.split('MAKE_PARTS 1').length, 2);
+  Object.assign(material, { onBeforeCompile: () => {}, customProgramCacheKey });
+  delete material.customProgramCacheKey;
+  human.setPose({ makeup: { balm: .5 } });
+  assert.match(material.customProgramCacheKey(), /makeup1/);
   human.dispose();
   bare.dispose();
 });

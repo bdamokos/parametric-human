@@ -72,14 +72,14 @@ const light = `
     material.clearcoat = max(material.clearcoat, min(1.0, makeGloss));
     material.clearcoatRoughness = mix(0.34, 0.12, smoothstep(0.2, 0.95, makeGloss));
     material.clearcoatF0 = vec3(0.045);
-  }
+  } else if (material.clearcoat < 0.002) material.clearcoat = 0.0;
 #endif
 // Flakes of mica mirror the light in the colour of the powder.
 material.specularColor += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.55); material.specularColorBlended += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.55);
 `;
 
 /** Add a look to a skin shader that is ready otherwise. */
-export function lookShader(shader, uniforms, parts) {
+export function lookShader(shader, parts) {
   const swap = (source, chunk, text) => {
     if (!source.includes(chunk)) throw new Error('Make-up does not fit this skin shader: ' + chunk);
     return source.replace(chunk, () => text);
@@ -88,8 +88,6 @@ export function lookShader(shader, uniforms, parts) {
   let fragment = swap(shader.fragmentShader, 'uniform sampler2D skinSlopes, skinHeights,', 'uniform sampler2D skinSlopes,');
   fragment = swap(fragment, 'textureGrad(skinHeights, face,', 'textureGrad(skinFace, vec3(face, 0.0),');
   fragment = swap(fragment, 'struct SkinSides', head(parts) + 'struct SkinSides');
-  delete shader.uniforms.skinHeights;
-  Object.assign(shader.uniforms, uniforms);
   // After all that belongs to the skin itself, a sunburn included, and before water that stands on it.
   fragment = swap(fragment, '#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + colour);
   fragment = swap(fragment, '#include <clearcoat_normal_fragment_begin>', surface + '#include <clearcoat_normal_fragment_begin>');

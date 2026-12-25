@@ -92,11 +92,18 @@ export function makeup(look = {}) {
       // The skin shader reads its look from here. The wrapper stays on the material and does nothing while no look is worn.
       function shade(mesh) {
         const { material } = mesh, state = { parts: 0, uniforms: { skinFace: { value: null }, makeParts: { value: [] }, makeSkin: { value: new Vector3() } } };
+        let before;
         state.hold = () => {
-          if (!state.parts || material.customProgramCacheKey().includes(KEY)) return;
+          state.held = false;
+          material.customProgramCacheKey();
+          if (state.held) return;
           const { onBeforeCompile, customProgramCacheKey } = material;
           material.onBeforeCompile = (shader, renderer) => {
             onBeforeCompile.call(material, shader, renderer);
+            // Three.js keeps one set of uniforms for all programs of a material, the last one it was given.
+            // So each brings those of the others, also of other plugins.
+            Object.assign(shader.uniforms, { ...before, ...shader.uniforms, ...state.uniforms });
+            before = shader.uniforms;
             if (!state.parts) return;
             const { value: heights } = shader.uniforms.skinHeights, { value: texture } = state.uniforms.skinFace;
             state.heights = heights;
@@ -104,15 +111,21 @@ export function makeup(look = {}) {
               addHeights(texture, heights);
               texture.userData.heights = true;
             }
-            lookShader(shader, state.uniforms, state.parts);
+            lookShader(shader, state.parts);
           };
-          material.customProgramCacheKey = () => customProgramCacheKey.call(material) + (state.parts ? KEY + state.parts : '');
+          material.customProgramCacheKey = () => {
+            state.held = true;
+            return customProgramCacheKey.call(material) + (state.parts ? KEY + state.parts : '');
+          };
           material.needsUpdate = true;
         };
         return state;
       }
       function paintRich(mesh, list) {
-        if (!drawn.has(mesh)) drawn.set(mesh, shade(mesh));
+        if (!drawn.has(mesh)) {
+          if (!list.length) return;
+          drawn.set(mesh, shade(mesh));
+        }
         const state = drawn.get(mesh), { material } = mesh, { uniforms } = state, before = state.parts;
         uniforms.skinFace.value?.dispose();
         uniforms.skinFace.value = list.length ? lookTexture(mesh, list, figure.atLeast('skin', 'layered') ? 1024 : 512) : null;
