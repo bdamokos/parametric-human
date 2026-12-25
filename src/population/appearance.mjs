@@ -2,6 +2,7 @@
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
+import { speakingOf } from './speaking.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
 import { ageAmounts } from '../ageing/amounts.mjs';
@@ -184,6 +185,12 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
+  // Ageing already softens and hoods the upper lid, so fade resting lid narrowing above ~58 to prevent slit eyes.
+  if (age > 58) {
+    const fade = between(age, 58, 76);
+    if (merged.eye_opening < 0) merged.eye_opening = +(merged.eye_opening * (1 - .75 * fade)).toFixed(2);
+    if (merged.lid_hood > .55) merged.lid_hood = +(merged.lid_hood - (merged.lid_hood - .55) * fade).toFixed(2);
+  }
   // Keep full lips, upper-lip balance and mouth projection from stacking into a single extreme beak.
   const mouthLoad = Math.max(0, merged.lips) + Math.max(0, merged.lip_balance) + Math.max(0, merged.mouth_projection);
   if (mouthLoad > 1.35) {
@@ -200,5 +207,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions }, { seed
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, wardrobe, accessories };
 }

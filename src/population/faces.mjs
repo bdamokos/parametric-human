@@ -83,19 +83,19 @@ const KIND = {
 };
 const KINDS = ['inner_fold', 'brow_arch', 'lip_balance', 'mouth_corners', 'ear_angle', 'forehead_slope', 'cheek_fold'];
 const KIND_MEAN = {
-  female: { eye_opening: .05, lid_crease: .3, brow_thickness: -.55, brow_arch: .35, lip_balance: -.15, mouth_corners: .1, nose_hump: -.15, forehead_slope: -.15, jaw_angle: -.35, ear_size: -.25, lip_bow: .1 },
-  male: { eye_opening: 0, lid_crease: .15, lid_hood: .15, brow_thickness: .4, lip_balance: -.15, mouth_corners: .1, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
+  female: { eye_opening: .05, lid_crease: .3, brow_thickness: -.55, brow_arch: .35, lip_balance: -.15, mouth_corners: .2, nose_hump: -.15, forehead_slope: -.15, jaw_angle: -.35, ear_size: -.25, lip_bow: .1 },
+  male: { eye_opening: 0, lid_crease: .15, lid_hood: .15, brow_thickness: .4, lip_balance: -.15, mouth_corners: .2, nose_hump: .2, forehead_slope: .4, jaw_angle: .4, ear_size: .2, ear_angle: .1 },
 };
 const KIND_SPREAD = { brow_arch: .65, mouth_corners: .55, lip_seam: .6, lip_balance: .55, eye_opening: .45, eye_depth: .75, lid_hood: .75, lid_crease: .75, inner_fold: .35, chin_fat: .35, jowls: .35, usual: .62 };
 // How far brows rise outwards on average, and how much of that the base already has.
 const SLANT = { female: [.1, 0], male: [.55, .5] };
 // Expressions a face has at rest: calm and attentive, never staring, startled, puckered or scowling.
-const SMILE = { female: .13, male: .11 };
+const SMILE = { female: .08, male: .065 };
 const restOf = sex => [
-  [['expr_smile_social_l', 'expr_smile_social_r'], SMILE[sex], [], 0, .4],
-  [['expr_brow_raise'], .09, ['expr_brow_furrow'], .035, .4],
-  [[], 0, ['expr_lid_tighten'], .18, -.15],
-  [['expr_lip_pucker'], .025, ['expr_lip_press'], .12, -.15],
+  [['expr_smile_social_l', 'expr_smile_social_r'], SMILE[sex], [], 0, .18],
+  [['expr_brow_raise'], .07, ['expr_brow_furrow'], .025, .3],
+  [[], 0, ['expr_lid_tighten'], .14, -.2],
+  [['expr_lip_pucker'], .02, ['expr_lip_press'], .09, -.2],
 ];
 
 export function kindOf(sex, random, bmi = 25, look = {}) {

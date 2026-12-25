@@ -117,7 +117,7 @@ def soften(age):
     for name in ('ROUND', 'APPLE', 'DENT', 'DIMPLE', 'NOOK', 'PRESS', 'TAUT'):
         setattr(smile, name, share*getattr(smile, name))
     skin.LIPS = float(np.interp(age, (2, 13), LIP_RED))
-    smile.CALM = .45
+    smile.START = .45
 
 
 def scaled(value, factor):
@@ -156,9 +156,9 @@ def build(age, out, *, assets, quality, outfits):
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     face.spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, float(np.interp(float(age), (2, 7, 16), (1, .8, 0))))
-    ctx.rest = lids.rest(smile.calm(ctx.rest, ctx.expression), ctx.expression, CALM_LIDS)
+    ctx.rest = lids.rest(ctx.rest, ctx.expression, CALM_LIDS)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
-    turns = whole.draw(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
+    turns = whole.draw(source, ctx.rest, smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
     hands.joints(source, ctx.rest, joints)
     skeleton.helpers(joints)
     for side in 'lr':

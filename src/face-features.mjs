@@ -80,9 +80,10 @@ export function featureFields(value, marks, centre) {
     out[1] -= 2.2 * inner;
     out[2] += 2.4 * inner;
 
-    // The margins slide on the eyeball, staying over the top of the iris and never dropping below it at rest.
+    // The margins slide on the eyeball, staying over the top of the iris without closing into slits.
     const band = max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
-    const lift = effOpen < 0 ? 1.35 : marks.young ? 1.75 : .7, drop = effOpen < 0 || marks.young ? .85 : .35;
+    const lift = effOpen < 0 ? (marks.young ? 1.35 : .85) : marks.young ? 1.75 : .7;
+    const drop = effOpen < 0 ? (marks.young ? .85 : .7) : marks.young ? .85 : .35;
     const upperSlide = (effOpen * lift - .55 * gap) * (1 - smoothstep(t, 0, 9));
     const lowerSlide = (-effOpen * drop + .45 * gap) * (1 - smoothstep(low - b, 0, 8));
     const slide = band * lerp(lowerSlide, upperSlide, top);
