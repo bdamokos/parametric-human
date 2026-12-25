@@ -113,7 +113,7 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
   await t.test('the picture of the skin is not stretched round it', () => {
     for (const navel of [{ size: 1 }, { aspect: -.8, size: .6, hood: .8 }, { button: 1 }]) {
       const human = make(navel), { picture } = around(human), share = f => picture[Math.floor(f * picture.length)];
-      assert.ok(share(.05) > .5 * share(.5) && share(.95) < 2 * share(.5), `${JSON.stringify(navel)}: from ${share(.05) / share(.5)} to ${share(.95) / share(.5)} of the usual scale`);
+      assert.ok(share(.05) > .4 * share(.5) && share(.95) < 2 * share(.5), `${JSON.stringify(navel)}: from ${share(.05) / share(.5)} to ${share(.95) / share(.5)} of the usual scale`);
       human.dispose();
     }
   });

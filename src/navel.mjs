@@ -53,7 +53,7 @@ export function navelShape({ size, aspect, depth, button, hood, bar, height, tur
 
 const bump = (x, at, size) => exp(-.5 * ((x - at) / size) ** 2);
 // How much wider than tall, from 0 when round to 1 for a slit across.
-const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), mostCover = shape => min(8, lerp(lerp(.5, 1.05, smoothstep(shape.a / shape.b, .4, .9)), 1.75, slit(shape)) * shape.b);
+const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), mostCover = shape => min(8, lerp(lerp(.5, 1.3, smoothstep(shape.a / shape.b, .4, .9)), 1.75, slit(shape)) * shape.b);
 // How deep the furrow is that a wide opening lies in under its fold, in millimetres.
 // The fold over a wide opening always closes a good part of it.
 const foldOf = shape => (shape.hood < 0 ? -1 : 1) * max(abs(shape.hood), .85 * slit(shape));
@@ -225,10 +225,12 @@ function smoothThrough(points) {
 const SKY = Array.from({ length: 24 }, (_, i) => [sqrt((i + .5) / 24), i * 2.399963]);
 export function opening(shape, x, y, h, n) {
   const { a, b, bar } = shape, hood = foldOf(shape), shut = abs(hood) * mostCover(shape), tall = max(.8, b - .5 * shut), wide = a + 1.5 * bar, plane = .4 - .85 * shape.dish - .9 * furrowOf(shape), mid = -.5 * hood * mostCover(shape);
+  // Under a round one the light falls on the lower wall and leaves the upper one dark.
+  const bright = lerp(1.6, .8, slit(shape));
   let sum = 0;
   for (const [r, f] of SKY) {
     const dx = r * wide * cos(f) - x, dy = mid + r * tall * sin(f) - y, dz = plane - h, d = dx * dx + dy * dy + dz * dz;
-    sum += max(0, n[0] * dx + n[1] * dy + n[2] * dz) * dz / (d * d + 4) * (1 + .8 * dy / sqrt(d));
+    sum += max(0, 1 + bright * dy / sqrt(d)) * max(0, n[0] * dx + n[1] * dy + n[2] * dz) * dz / (d * d + 4);
   }
   return min(1, sum * wide * tall / SKY.length * 1.15);
 }
@@ -377,7 +379,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     shade.changed ||= scar > 0 || pigment < .99;
     if (deep < .1 && dim < .01) continue;
     // Light that reaches the wall is passed on between the walls, and gets redder each time.
-    const sky = lerp(1, max(lerp(.2, .06, wide), opening(shape, a, b, h, du.toArray()) * exp(-max(0, deep - 1) * (1 - shape.button) / lerp(30, 9, wide))), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
+    const sky = lerp(1, max(lerp(.1, .06, wide), lerp(1.3, 1, wide) * opening(shape, a, b, h, du.toArray()) * exp(-max(0, deep - 1) * (1 - shape.button) / lerp(30, 9, wide))), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
     [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky)) * (skin[k] / skin[0]) ** (lerp(.4, .2, wide) * (1 - sky))));
     // Nor does it mirror a sky that it hardly sees.
     if (skinMark) skinMark.setZ(i, max(skinMark.getZ(i), 1 - sky));
