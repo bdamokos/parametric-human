@@ -25,19 +25,37 @@ const felt = {
 // within seconds, and the heat of work leaves over minutes.
 const pace = { blush: [6, 22], heat: [40, 110], pallor: [2.5, 14] };
 
+// How much of the flush of work and of warm air each region of the body takes, and
+// how much of an emotional flush. Face and neck redden first and most, the trunk and
+// limbs later and less, and only the face, neck and upper chest blush. The shares
+// are our choice.
+const regionShare = {
+  face: { work: 1, feeling: 1 }, neck: { work: .85, feeling: .75 }, chest: { work: .7, feeling: .45 },
+  torso: { work: .45, feeling: 0 }, arms: { work: .4, feeling: 0 }, legs: { work: .3, feeling: 0 },
+};
+// Seconds to cover 63 % of the way up and down. The face turns first and clears
+// first, the limbs follow over several minutes.
+const regionPace = { face: [40, 110], neck: [55, 130], chest: [75, 160], torso: [100, 200], arms: [120, 240], legs: [140, 280] };
+
 /**
  * Where the blood is heading. `emotion` is a name from `FACIAL_EMOTIONS` or a
- * `blend` of weights. `exertion`, `arousal`, `embarrassment` and `cold` run from 0 to 1.
+ * `blend` of weights. `exertion`, `arousal`, `embarrassment`, `cold`, `heat` (warm
+ * surroundings) and `sunburn` run from 0 to 1. With `regional: true` the result also
+ * holds `regions`, the flush of the face, neck, chest, torso, arms and legs. `sunburn`
+ * is passed through when given.
  */
-export function sampleBloodFlow({ emotion, blend, intensity = 1, exertion, arousal, embarrassment, cold } = {}) {
+export function sampleBloodFlow({ emotion, blend, intensity = 1, exertion, arousal, embarrassment, cold, heat, sunburn, regional } = {}) {
   const parts = Object.entries(blend ?? (emotion ? { [emotion]: 1 } : {})), total = parts.reduce((sum, [, w]) => sum + max(0, w), 0) || 1;
   const out = { blush: 0, heat: 0, pallor: 0 }, strength = unit(intensity) * (.7 + .3 * unit(arousal));
   for (const [name, w] of parts) for (const [key, value] of Object.entries(felt[name] ?? {})) out[key] += strength * value * max(0, w) / total;
   const work = unit(exertion), shy = unit(embarrassment), chill = unit(cold);
   // Working muscles warm the blood, and it wins over fear and cold.
-  out.heat = unit(out.heat + work * (.35 + .65 * work));
+  const feeling = unit(1 - (1 - out.blush) * (1 - .95 * shy) * (1 - out.heat)), warm = unit(work * (.35 + .65 * work) + .45 * unit(heat));
+  out.heat = unit(out.heat + work * (.35 + .65 * work) + .45 * unit(heat));
   out.blush = unit(1 - (1 - out.blush) * (1 - .95 * shy) * (1 - .3 * work));
   out.pallor = unit((1 - (1 - out.pallor) * (1 - .8 * chill)) * (1 - .8 * work) * (1 - .5 * shy));
+  if (sunburn !== undefined) out.sunburn = unit(sunburn);
+  if (regional) out.regions = Object.fromEntries(Object.entries(regionShare).map(([name, share]) => [name, 1 - (1 - feeling * share.feeling) * (1 - warm * share.work)]));
   return out;
 }
 
@@ -45,9 +63,11 @@ export function sampleBloodFlow({ emotion, blend, intensity = 1, exertion, arous
 export function stepBloodFlow(previous, dt, state) {
   if (!(Number.isFinite(dt) && dt >= 0)) throw new RangeError('Expected nonnegative seconds');
   const goal = sampleBloodFlow(state), out = {};
+  const toward = (to, from, seconds) => to + (from - to) * exp(-dt / seconds[to < from ? 1 : 0]);
   for (const key of Object.keys(goal)) {
-    const from = unit(previous?.[key]);
-    out[key] = goal[key] + (from - goal[key]) * exp(-dt / pace[key][goal[key] < from ? 1 : 0]);
+    if (key === 'sunburn') out[key] = goal[key];
+    else if (key === 'regions') out[key] = Object.fromEntries(Object.entries(goal[key]).map(([name, to]) => [name, toward(to, unit(previous?.regions?.[name]), regionPace[name])]));
+    else out[key] = toward(goal[key], unit(previous?.[key]), pace[key]);
   }
   return out;
 }

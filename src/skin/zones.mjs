@@ -7,20 +7,18 @@ import { Uint32BufferAttribute, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { bell, chartAt, onHead, smooth } from './chart.mjs';
 import { sunReach } from './tan.mjs';
+import { FLUSH_REGIONS, ZONES } from '../shared/body-zones.mjs';
 
 const { abs, hypot, max, min, round } = Math;
 
-export const ZONES = Object.freeze(['forehead', 'face', 'neck', 'chest', 'abdomen', 'upper_back', 'lower_back', 'underarms', 'arms', 'legs']);
+export { ZONES };
 // What else a vertex carries: how much of the sweat of its zone it gives, how
 // readily drops gather and run there, how much sun reaches it past a T-shirt, and
 // whether it lies on an arm.
 export const OUTPUT = 10, GATHER = 11, SUN = 12, ARM = 13;
 const FIELDS = 16;
 
-/** The zones that each region of a flush covers. */
-export const FLUSH_REGIONS = Object.freeze({
-  face: ['forehead', 'face'], neck: ['neck'], chest: ['chest'], torso: ['abdomen', 'upper_back', 'lower_back', 'underarms'], arms: ['arms'], legs: ['legs'],
-});
+export { FLUSH_REGIONS };
 
 // On the face: the forehead with the scalp, and what differs from place to place.
 // Beads stand on the forehead, the upper lip and beside the nose, few on the chin
