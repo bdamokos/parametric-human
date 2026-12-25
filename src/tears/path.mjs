@@ -7,7 +7,7 @@ import { lidLine, sourceFaces } from '../optics/lidline.mjs';
 import { createRandom } from '../population/math.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
 
-export const POINTS = 14;
+export const POINTS = 18;
 const STEP = .0015, CELL = .006, ASIDE = .004;
 const { floor, hypot, max, min, sin } = Math;
 
@@ -88,6 +88,8 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
   const folded = [...influences], fold = mesh.morphTargetDictionary.expr_smile_duchenne;
   if (fold !== undefined) folded[fold] = max(folded[fold], .7);
   const plain = face(mesh, influences, eyes), creased = face(mesh, folded, eyes), random = createRandom(seed), down = new Vector3(0, -1, 0);
+  // From the wing of the nose a face that cries has a deep fold, which leads out to the corner of the mouth and past it.
+  const wing = noseTip(mesh, eyes).y - .004, led = y => .5 * max(0, min(1, (wing - y) / .008)) * max(0, min(1, (y - wing + .036) / .008));
   return [.1, .1, .6, .68].map((share, k) => {
     const skin = k < 2 ? creased : plain, { lower } = rims[k % 2], start = skin.place(lower[Math.round(share * (lower.length - 1))]), phase = 6.283 * random();
     let at = skin.near(start), way = down.clone();
@@ -103,15 +105,20 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
       const [left, here, right] = [1, 0, -1].map(sign => {
         const spot = sign ? skin.near(point.clone().addScaledVector(side, .5 * sign * ASIDE)) : at;
         return spot ? skin.hollow(spot, side) : 0;
-      }), pull = max(-1.1, min(1.1, 2600 * (left - right)));
-      slope.normalize().addScaledVector(side, pull).addScaledVector(normal.clone().cross(slope), .22 * sin(.42 * i + phase) + .12 * sin(1.1 * i + 2 * phase));
-      way.multiplyScalar(.55).add(slope.multiplyScalar(.45));
+      }), pull = k < 2 ? max(-.7, min(.7, 900 * (left - right))) + led(at.rest.y) * (k ? -1 : 1) : 0;
+      slope.normalize().addScaledVector(side, pull).addScaledVector(normal.clone().cross(slope), .2 * sin(.42 * i + phase) + .1 * sin(1.1 * i + 2 * phase));
+      way.multiplyScalar(.7).add(slope.multiplyScalar(.3));
       way.addScaledVector(normal, -way.dot(normal)).normalize();
       const next = skin.near(point.clone().addScaledVector(way, STEP));
       if (!next || next.point.distanceTo(point) < .2 * STEP) break;
       at = next;
       line.push(at.rest);
-      widths.push(min(1.9, .85 + 1.6 * (1 - fall) + 900 * max(0, here) + .25 * Math.abs(pull)));
+      widths.push(min(1.6, .85 + 1.6 * (1 - fall) + 500 * max(0, here) + .3 * Math.abs(pull)));
+    }
+    // Take the corners of the mesh out of the line. The ends stay where they are.
+    for (let pass = 0; pass < 12; pass++) for (let i = 1; i < line.length - 1; i++) {
+      line[i].multiplyScalar(2).add(line[i - 1]).add(line[i + 1]).multiplyScalar(.25);
+      widths[i] = (2 * widths[i] + widths[i - 1] + widths[i + 1]) / 4;
     }
     // Even steps along the way.
     const along = [0];

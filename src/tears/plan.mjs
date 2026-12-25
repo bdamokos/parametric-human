@@ -48,7 +48,7 @@ export function planTracks({ tracks, time }, lengths) {
     // A drop sticks, gathers and slips on, three times on its way.
     const at = reach * (way - .85 * sin(6 * PI * way) / (6 * PI));
     // It swells at the lid and ends in the drop that hangs below, which slowly drains again.
-    const size = .00125 * (.75 + .25 * amount) * smooth(0, .12, way) * (1 - smooth(.9, 1, way)), late = max(0, now - .9 * TRAVEL) / (1 - .9 * TRAVEL);
-    return { reach, width: .55 + .45 * amount, at, size, end: .00095 * (.8 + .2 * amount) + .0005 * smooth(0, .12, late) * (1 - smooth(.3, 1, late)) };
+    const size = .00145 * (.75 + .25 * amount) * smooth(0, .12, way) * (1 - smooth(.9, 1, way)), late = max(0, now - .9 * TRAVEL) / (1 - .9 * TRAVEL);
+    return { reach, width: .55 + .45 * amount, at, size, end: .0011 * (.8 + .2 * amount) + .0005 * smooth(0, .12, late) * (1 - smooth(.3, 1, late)) };
   });
 }

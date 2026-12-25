@@ -29,7 +29,7 @@ export const tearUniforms = () => ({
 
 const fragmentHead = /* glsl */`
 uniform vec4 tearPath[${TRACKS * POINTS}], tearRun[${TRACKS}], tearDrop[${TRACKS}], tearEye; uniform vec3 tearNose, tearBlood;
-float tearWet = 0.0, tearDamp = 0.0, tearDeep = 0.0; vec2 tearRise = vec2(0.0);
+float tearWet = 0.0, tearDamp = 0.0, tearDeep = 0.0, tearEdge = 0.0; vec2 tearRise = vec2(0.0);
 float tearHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1370)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float tearNoise(vec3 p) {
   vec3 c = floor(p), f = p - c;
@@ -57,6 +57,7 @@ void tearLay(float x, float soft, float steep, float dome, vec3 away, vec3 px, v
   if (here <= 0.0) return;
   float slope = -steep * pow(min(x, 1.0), dome);
   tearRise = mix(tearRise, slope * vec2(dot(away, px), dot(away, py)), here);
+  tearEdge = mix(tearEdge, pow(min(x, 1.0), dome), here);
   tearWet = max(tearWet, here);
 }
 void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
@@ -119,6 +120,11 @@ const colour = /* glsl */`
 // A drop gathers the light that enters it on the far side.
 const surface = /* glsl */`
 if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.3 * tearDeep * tearRise, faceDirection), 0.8 * tearDeep));
+#ifndef USE_CLEARCOAT
+  // The plain material has one surface, which takes the shape of the water.
+  if (tearWet > 0.0) normal = skinTurn(-vViewPosition, normal, tearRise, faceDirection);
+  roughnessFactor = mix(mix(roughnessFactor, 0.42, 0.5 * tearDamp), 0.12, tearWet);
+#endif
 `;
 const coat = /* glsl */`
 #ifdef USE_CLEARCOAT
@@ -131,9 +137,9 @@ const light = /* glsl */`
 #ifdef USE_CLEARCOAT
   material.clearcoat = max(tearWet, 0.45 * tearDamp);
   material.clearcoatRoughness = min(1.0, mix(0.42, 0.07, tearWet) + 0.5 * geometryRoughness);
-  material.clearcoatF0 = vec3(0.032); // water, and the light that the skin below it sends back once more
+  material.clearcoatF0 = vec3(0.02 + 0.045 * tearEdge); // water, n = 1.33. The rounded edge mirrors on its inside as well.
   // Little is mirrored between water and skin, which bend light alike.
-  material.specularColor *= 1.0 - 0.4 * tearWet; material.specularColorBlended *= 1.0 - 0.4 * tearWet; material.specularF90 *= 1.0 - 0.4 * tearWet;
+  material.specularColor *= 1.0 - 0.6 * tearWet; material.specularColorBlended *= 1.0 - 0.6 * tearWet; material.specularF90 *= 1.0 - 0.6 * tearWet;
 #endif
 `;
 export const tearLayer = uniforms => ({ key: 'tears', uniforms, fragmentHead, colour, surface, coat, light });

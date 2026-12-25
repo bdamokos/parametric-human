@@ -5,10 +5,10 @@ The `crying` plugin fills the eyes with tears, lets them run down the cheeks and
 ```js
 import { assembleHuman } from 'parametric-human';
 import { crying } from 'parametric-human/tears';
-import { sampleFacialExpression } from 'parametric-human/solvers/facial-expression';
+import { planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers/facial-expression';
 
 const human = assembleHuman(base, { hair: { id: 'short' } }, { plugins: [crying()] });
-const { morphs } = sampleFacialExpression('holding_back_tears', 1);
+const { expressions: morphs } = sampleFacialExpression(planFacialExpression('holding_back_tears'), 2);
 
 human.setPose({ morphs, tears: { level: .3 } });          // wet, red eyes
 human.setPose({ morphs, tears: { level: 1, time: 2.4 } }); // tears run down both cheeks
@@ -36,4 +36,4 @@ The tears run where water would: from the inner corner and the outer half of eac
 
 Under more melanin the redness turns to a slightly deeper brown, and shows mostly in the eyes and along the rims of the lids.
 
-Tracks are drawn on the detailed skin (`setLOD(0)`, levels from `preview`). Files written by the exporters hold the full eyes, not the tracks.
+Tracks are drawn on the detailed skin (`setLOD(0)`, levels from `live`). Files written by the exporters hold the full eyes, not the tracks.
