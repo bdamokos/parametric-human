@@ -105,12 +105,25 @@ function spread(weights, joints, { position, index, layer }, lid, passes = 40) {
   const missed = lid.filter(v => !held.has(v));
   const near = new Map(missed.map(v => [v, new Set()])), row = new Float32Array(joints);
   for (let k = 0; k < index.length; k += 3) for (let j = 0; j < 3; j++) near.get(index[k + j])?.add(index[k + (j + 1) % 3]).add(index[k + (j + 2) % 3]);
+  const old = new Map(missed.map(v => [v, weights.slice(v * joints, (v + 1) * joints)]));
   for (const v of missed) weights.fill(0, v * joints, (v + 1) * joints);
   for (let pass = 0; pass < passes; pass++) for (const v of pass & 1 ? missed.toReversed() : missed) {
     row.fill(0);
     let sum = 0;
     for (const u of near.get(v)) for (let j = 0; j < joints; j++) { const w = weights[u * joints + j]; row[j] += w; sum += w; }
     if (sum) for (let j = 0; j < joints; j++) weights[v * joints + j] = row[j] / sum;
+  }
+  // The far side of a thin plate can be a piece of its own that nothing leads
+  // to. It stays with what it went with, or goes with the nearest point.
+  for (const v of missed) {
+    if (weights.subarray(v * joints, (v + 1) * joints).some(w => w)) continue;
+    if (old.get(v).some(w => w)) { weights.set(old.get(v), v * joints); continue; }
+    let near = -1, least = Infinity;
+    for (let u = 0; u < known.length; u++) if (known[u]) {
+      const d = (position[3 * u] - position[3 * v]) ** 2 + (position[3 * u + 1] - position[3 * v + 1]) ** 2 + (position[3 * u + 2] - position[3 * v + 2]) ** 2 + (layer[u] === layer[v] ? 0 : 1);
+      if (d < least) [near, least] = [u, d];
+    }
+    if (near >= 0) weights.copyWithin(v * joints, near * joints, (near + 1) * joints);
   }
 }
 

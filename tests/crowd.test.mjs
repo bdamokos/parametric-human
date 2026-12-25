@@ -21,6 +21,7 @@ import { simplify } from '../src/crowd/simplify.mjs';
 import { gather } from '../src/crowd/soup.mjs';
 import { createTapes } from '../src/crowd/tape.mjs';
 import { passersby } from './support/passersby.mjs';
+import { createAid, moveAid } from '../src/props/aids.mjs';
 import { createDetail } from '../src/crowd/detail.mjs';
 import { comb, thin } from '../src/crowd/thin.mjs';
 import { hairMaterial, sweep } from '../src/optics/fibres.mjs';
@@ -181,6 +182,41 @@ test('a full figure goes through a baked clip again with its things, without sol
   release();
   assert.ok(cart.parent === scene && bag.parent === human.bones.hand_l);
   crowd.dispose();
+  human.dispose();
+});
+
+// Catches a plate that stays behind on the figure's root.
+test('a chair, a rollator and a pram leave no part behind', () => {
+  const human = assembleHuman(syntheticHuman()), v = new Vector3(), w = new Vector3(), matrix = new Matrix4(), inThing = new Matrix4();
+  for (const kind of ['wheelchair', 'rollator', 'pram']) {
+    const thing = createAid(kind), position = new Vector3(0, 0, .9), quaternion = new Quaternion(), names = [];
+    thing.traverse(({ name }) => { if (/^(fixed|caster)_(left|right)$/.test(name)) names.push(name); });
+    assert.ok(names.length > 2);
+    const roll = {
+      duration: 1, frames: 8,
+      pose(h, t) {
+        nod.pose(h, t);
+        moveAid(thing, { position, quaternion: quaternion.setFromAxisAngle(w.set(0, 1, 0), .3 * Math.sin(2 * Math.PI * t)), wheels: Object.fromEntries(names.map(name => [name, { spin: 2 * Math.PI * t, steer: .4 * Math.sin(2 * Math.PI * t) }])) });
+      },
+    };
+    const { joints, levels: [level], clips: { roll: { data } } } = bakePerson(human, { levels: [{ triangles: 3500, texels: 256, reach: .03, samples: 1 }], clips: { roll }, things: [thing] });
+    const own = joints.indexOf('thing_0'), moved = matrix.set(...data.subarray(12 * own, 12 * own + 12), 0, 0, 0, 1);
+    // From the bake into the thing.
+    roll.pose(human, 0);
+    thing.updateMatrixWorld(true);
+    inThing.copy(thing.matrixWorld).invert().multiply(moved);
+    const box = new Box3();
+    thing.position.set(0, 0, 0);
+    thing.quaternion.identity();
+    box.setFromObject(thing).expandByScalar(.01);
+    for (let i = 0; i < level.position.length / 3; i++) {
+      v.fromArray(level.position, 3 * i);
+      if (!box.containsPoint(w.copy(v).applyMatrix4(inThing))) continue;
+      const shares = [0, 1, 2, 3].map(k => [joints[level.joints[4 * i + k]], level.weights[4 * i + k]]).filter(([, share]) => share);
+      for (const [name] of shares) assert.match(name, /^(thing|part|free)_/, kind + ' hangs on ' + name);
+    }
+    thing.userData.dispose();
+  }
   human.dispose();
 });
 
