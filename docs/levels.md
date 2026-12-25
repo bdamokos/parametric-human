@@ -101,6 +101,8 @@ const beads = definePlugin({
 
 `figure.detail` holds the step of every part, for example `figure.detail.hair === 'solid'`. Meshes that a plugin adds are counted, timed, [baked into crowds](crowd.md) and [exported](offline.md) without registration.
 
+In WebGL every material of a figure is lit at a point inside its triangles, so seams, nostrils and collars stay clean from afar. If your material adds a value of its own to the shader, declare it with `varying` in both the vertex and the fragment shader.
+
 Add a part of your own with steps from light to rich:
 
 ```js
