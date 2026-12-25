@@ -8,7 +8,7 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { prepareCheekNormals } from './mouth/cheek-normals.mjs';
 import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
 import { filmMouth } from './mouth/film.mjs';
-import { fitted } from './mouth/fitted.mjs';
+import { evenRow, fitted } from './mouth/fitted.mjs';
 import { heightMap, overWorn } from './mouth/maps.mjs';
 import { lightMouth } from './mouth/light.mjs';
 import { createThroat } from './mouth/throat.mjs';
@@ -52,7 +52,9 @@ export function* createMouth(figure) {
   const headIndex = skeleton.bones.indexOf(bones.head);
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
   yield;
-  const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
+  const measure = of => heightMap(hard.map(mesh => ({ mesh, positions: of(mesh) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
+  const maps = measure(mesh => fitted(mesh, identity));
+  const even = hard.some(mesh => evenRow.has(mesh)) ? measure(mesh => evenRow.get(mesh) ?? fitted(mesh, identity)) : maps;
   // Lips also lie over what is worn on the teeth (`userData.underLips`). The tongue doesn't meet it.
   const worn = lod[0].filter(mesh => mesh.userData.underLips);
   const covered = worn.length ? overWorn(maps, worn.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex) : maps;
@@ -84,7 +86,7 @@ export function* createMouth(figure) {
   const light = lightMouth(figure, toMouth, levels);
   yield;
   const tongue = createTongue({
-    figure, rests, posed, toMouth, frame, maps, fitted: mesh => fitted(mesh, identity),
+    figure, rests, posed, toMouth, frame, maps: even, fitted: mesh => fitted(mesh, identity),
     info: { tip: at(info.tongue.tip), above: info.tongue.above },
   });
   cleanup.push(tongue.dispose);

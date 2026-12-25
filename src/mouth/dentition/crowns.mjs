@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 
 const KINDS = ['central', 'lateral', 'canine', 'premolar1', 'premolar2', 'molar1', 'molar2'];
 const ROWS = [[1, 'l', 20], [1, 'r', 10], [-1, 'l', 30], [-1, 'r', 40]];
-export const TURN = 2 * Math.PI;
+const TURN = 2 * Math.PI;
 
 // Share of the height of a crown at a vertex: 0 at the biting edge, 1 at the
 // neck and up to 1.28 at the end of the root stub.
@@ -37,17 +37,18 @@ function rings(uv, first, count) {
  *
  * `number` is the FDI number, `jaw` 1 for the upper row and -1 for the lower,
  * `side` that of the figure. `centre` is the middle of the crown between neck and
- * edge. `out` points to the lip, `along` away from the midline and `up` from the
- * biting edge to the gum, whichever the jaw. Lengths are those of the positions.
+ * edge. A `missing` tooth has its place but no triangles. `out` points to the
+ * lip, `along` away from the midline and `up` from the biting edge to the gum,
+ * whichever the jaw. Lengths are those of the positions.
  */
 export function readCrowns(mesh, positions) {
-  const { uv } = mesh.geometry.attributes, starts = [0];
+  const { index, attributes: { uv } } = mesh.geometry, starts = [0], drawn = new Set(index.array);
   for (let i = 1; i < uv.count; i++) if (uv.getY(i) < uv.getY(i - 1) - .5) starts.push(i);
   if (starts.length !== 28) throw new RangeError('Expected 28 crowns, found ' + starts.length);
   return starts.map((first, k) => {
     const [jaw, side, tens] = ROWS[Math.floor(k / 7)], count = (starts[k + 1] ?? uv.count) - first;
     const grid = rings(uv, first, count).map(({ share, ids }) => ({ share, points: ids.map(i => new Vector3().fromArray(positions, 3 * i)) }));
-    const crown = { jaw, side, kind: KINDS[k % 7], number: tens + 1 + k % 7, first, count, grid };
+    const crown = { jaw, side, kind: KINDS[k % 7], number: tens + 1 + k % 7, first, count, missing: !drawn.has(first), grid };
     const middle = share => {
       const ring = ringAt(crown, share).slice(1);
       return ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(ring.length);
@@ -78,7 +79,7 @@ function ringAt({ grid }, share) {
 }
 
 // The point at a share of the height and a part of the way round.
-function around(crown, share, turn) {
+export function around(crown, share, turn) {
   const ring = ringAt(crown, share), u = (turn - Math.floor(turn)) * (ring.length - 1), i = Math.floor(u);
   return ring[i].clone().lerp(ring[Math.min(i + 1, ring.length - 1)], u - i);
 }
