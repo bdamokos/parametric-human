@@ -67,7 +67,7 @@ const figures = people.map(person => person.child
   : assembleHuman(bases[person.sex], fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe));
 ```
 
-`bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population.
+`bases` holds the loaded bases under their sex or age. The children take the statures and colouring of the population. Those of a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars).
 
 `drawChild(random, options)` returns a child as plain data: sex, age, stature, face, clothes, hair and colouring, and for every third child around 7 and 10 a lost tooth. `random` is any function that gives numbers from 0 to 1.
 

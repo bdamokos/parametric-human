@@ -590,7 +590,7 @@ function layOn(skeleton, side, shape) {
   }
 }
 // How far a finger that holds on presses into a sleeve, in metres.
-const PRESS = .002;
+const PRESS = .001;
 // Each finger closes link by link until it lies on that sleeve. An arm that is
 // held at a slant is nearer to some fingers than to others.
 function laidRound(skeleton, side, shape, loose) {
