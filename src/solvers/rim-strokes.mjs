@@ -10,7 +10,8 @@ const HZ = 50;
 // Seconds for the way back, and how far out the hands go on it.
 const BACK = .5, OUT = .045;
 // Only at some speed do the hands drop below the rim on the way back, with the
-// wheels in radians per second. Slower, they slide back along the rim.
+// wheels in radians per second. Slower, they go back along the rim, a little
+// off it from the first moment to the last.
 const DROPS = [4, 6], ALONG = { lift: .014, out: .022 };
 // Seconds in which a hand gets from the rim to the lap, and soon keeps pace
 // with the rim no more.
@@ -86,7 +87,7 @@ export function planStrokes({ spin, from, until, reach, glides = [], chair: { ri
           angle = hermite(on(hold, turned[hold.b][side]), rate(side, hold.b), next.start[side], rate(side, next.a), u, span);
           const quick = clamp((speeds[hold.b] - DROPS[0]) / (DROPS[1] - DROPS[0]));
           lift = (ALONG.lift - quick * (ALONG.lift + reach.drop)) * bump(u);
-          out = (ALONG.out + quick * (OUT - ALONG.out)) * bump(u);
+          out = (1 - quick) * ALONG.out * smooth(Math.min(u, 1 - u) / .25) + quick * OUT * bump(u);
           grip = .8 * Math.max(clamp(1 - u / .2), clamp((u - .82) / .18));
         }
         state[S] = { angle, lift, out, grip, point: handPoint(geometry, S, angle, lift, out) };

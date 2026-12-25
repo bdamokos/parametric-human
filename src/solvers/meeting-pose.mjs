@@ -16,8 +16,8 @@ import { lookAround, peekAt, standing, stepAt, waitAt, weightAt, withoutPhone } 
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
-// Knees as soft as at the first moment of a walk, over feet that stay where
-// they stand, the left one `apart` metres ahead of the right one.
+// Knees as soft as at the last moment of a walk, over feet that stay where they
+// stand, by the plan of that walk.
 function softKnees({ bones, root, skeleton, setPose }, rest) {
   const height = () => (root.updateMatrixWorld(true), bones.pelvis.getWorldPosition(new Vector3()).y), at = name => bones[name].getWorldPosition(new Vector3());
   setPose({ surfaceY: 0 });
@@ -25,30 +25,36 @@ function softKnees({ bones, root, skeleton, setPose }, rest) {
     const [hip, knee, ankle] = ['thigh_', 'calf_', 'foot_'].map(name => at(name + side));
     return { side, thigh: knee.clone().sub(hip), shank: ankle.sub(knee) };
   });
-  const { feet } = evaluateLocomotionPose(skeleton, rest, 0), lower = tall - height();
+  const { feet } = evaluateLocomotionPose(skeleton, rest, 0);
   // From the place of a foot in a plan to its ankle, facing ahead.
   const ankles = Object.fromEntries(sides.map(side => {
     const foot = rest.apa ? rest.steps[0][rest.steps[0].side === side ? 'from' : 'support'] : rest.feet[side];
     return [side, feet[side].ankle.clone().sub(foot.position).applyAxisAngle(up, foot.yaw)];
   }));
-  const knees = apart => Object.assign({}, ...legs.map(({ side, thigh, shank }) => {
-    const ahead = (side === 'l' ? 1 : -1) * apart / 2;
-    // The thigh goes forward by an angle and the shank back by as much as brings
-    // the ankle under the hip again.
-    const long = Math.hypot(shank.y, shank.z), behind = Math.atan2(shank.z, -shank.y);
-    const bent = up => {
-      const c = Math.cos(up), s = Math.sin(up), z = ahead + thigh.z + shank.z - thigh.z * c + thigh.y * s;
-      return { back: behind - Math.asin(z / long), high: thigh.y * c + thigh.z * s - Math.sqrt(long * long - z * z) };
-    };
-    // From a straight leg on.
-    let least = Math.atan2(ahead + thigh.z + shank.z, -thigh.y - shank.y) - Math.atan2(thigh.z, -thigh.y), most = least + .6;
-    for (let i = 0; i < 30; i++) {
-      const up = (least + most) / 2;
-      if (bent(up).high < thigh.y + shank.y + lower) least = up; else most = up;
-    }
-    const back = bent(least).back;
-    return { ['hip_' + side]: { raise: least / degree }, ['knee_' + side]: { flex: (least + back) / degree }, ['ankle_' + side]: { flex: -back / degree } };
-  }));
+  const knees = plan => {
+    setPose({ surfaceY: 0 });
+    evaluateLocomotionPose(skeleton, plan, plan.duration);
+    // The wider somebody stands, the lower the hips.
+    const { apart = 0 } = plan, lower = tall - height();
+    return { apart, joints: Object.assign({}, ...legs.map(({ side, thigh, shank }) => {
+      const ahead = (side === 'l' ? 1 : -1) * apart / 2;
+      // The thigh goes forward by an angle and the shank back by as much as brings
+      // the ankle under the hip again.
+      const long = Math.hypot(shank.y, shank.z), behind = Math.atan2(shank.z, -shank.y);
+      const bent = up => {
+        const c = Math.cos(up), s = Math.sin(up), z = ahead + thigh.z + shank.z - thigh.z * c + thigh.y * s;
+        return { back: behind - Math.asin(z / long), high: thigh.y * c + thigh.z * s - Math.sqrt(long * long - z * z) };
+      };
+      // From a straight leg on.
+      let least = Math.atan2(ahead + thigh.z + shank.z, -thigh.y - shank.y) - Math.atan2(thigh.z, -thigh.y), most = least + .6;
+      for (let i = 0; i < 30; i++) {
+        const up = (least + most) / 2;
+        if (bent(up).high < thigh.y + shank.y + lower) least = up; else most = up;
+      }
+      const back = bent(least).back;
+      return { ['hip_' + side]: { raise: least / degree }, ['knee_' + side]: { flex: (least + back) / degree }, ['ankle_' + side]: { flex: -back / degree } };
+    })) };
+  };
   return { knees, ankles };
 }
 // Keep both feet exactly where the last walk of a plan left them, or one on a
@@ -186,7 +192,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const facing = new Vector3(0, 0, 1).applyQuaternion(human.bones.head.getWorldQuaternion(new Quaternion()).invert());
-  const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = [0, ...track.walks.map(({ plan }) => plan.apart ?? 0)].map(apart => ({ apart, joints: knees(apart) })), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, waits, { phone, seed });
+  const { knees, ankles } = softKnees(human, track.walks[0].plan), stands = track.walks.map(({ plan }) => knees(plan)), mixer = createChannelMixer({ layers: { walk: { priority: 1 } } }), hands = createWaitingHands(human, outline, waits, { phone, seed });
   for (const { start, plan, late } of track.walks) if (start > -Infinity) {
     // Both feet carry again before the first step.
     const at = Math.max(0, start - .7), fadeIn = Math.max(0, start - at), until = start + plan.duration + (late?.(Infinity) ?? 0);
@@ -196,7 +202,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   }
   return function draw(seconds, state = {}) {
     const t = whileThere(track, seconds), walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
-    const early = walking && time < .5 * plan.duration, stood = stands[track.walks.indexOf(walk) + !early], place = early ? plan.apa.rest.center : plan.targetPos;
+    const early = walking && time < .5 * plan.duration, stood = stands[Math.max(0, track.walks.indexOf(walk) - early)], place = early ? plan.apa.rest.center : plan.targetPos;
     const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
     const look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, lookAround(track, t), rested(track, walk, t), surfaceY) : {};

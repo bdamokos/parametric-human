@@ -271,13 +271,16 @@ export function planPassing(plan) {
       }
     }
     // Whoever still can't get through asks those who come along to make more
-    // room, and does the same.
-    for (let ask = 0; ask < 4; ask++) for (const w of order) {
-      if (w.gap >= 0 && w.track.from - w.enter - w.later < .1) continue;
+    // room, and does the same. At last one of them turns the other way round,
+    // or both do.
+    for (let ask = 0; ask < 13; ask++) for (const w of order) {
+      if (w.gap >= 0 && w.track.from - w.enter - w.later < (ask < 4 ? .1 : 1)) continue;
       const partners = w.meets.map(m => walkers[m.with]).filter(v => v.track === w.block || v.person === w.block?.person), all = [...partners, ...partners.flatMap(company), w, ...company(w)].filter((v, i, list) => list.indexOf(v) === i);
       if (!partners.length) continue;
-      const before = all.map(v => [v, { track: v.track, times: v.times, gap: v.gap, course: v.course, beside: v.beside, enter: v.enter }]), score = () => all.reduce((sum, v) => sum + v.track.from - v.enter + (v.gap < 0 ? 100 : 0), 0), was = score();
-      for (const v of partners) for (const [a, b] of [[v, w], [w, v]]) a.press.set(b.i, Math.min(PI / 2, (a.press.get(b.i) ?? 0) + PI / 12));
+      const before = all.map(v => [v, { track: v.track, times: v.times, gap: v.gap, course: v.course, beside: v.beside, enter: v.enter, open: v.open }]), score = () => all.reduce((sum, v) => sum + v.track.from - v.enter + (v.gap < 0 ? 100 : 0), 0), was = score();
+      if (ask > 3) for (const v of [[w, ...partners], [w], partners][ask % 3]) v.open = !v.open;
+      const more = ask > 3 && Math.floor((ask - 4) / 3) * PI / 12;
+      for (const v of partners) for (const [a, b] of [[v, w], [w, v]]) a.press.set(b.i, ask > 3 ? more : Math.min(PI / 2, (a.press.get(b.i) ?? 0) + PI / 12));
       for (const v of all) lean(v);
       all.forEach((v, i) => settle(v, othersOf(v, ...all.slice(i + 1)), true));
       if (score() >= was) for (const [v, old] of before) Object.assign(v, old);

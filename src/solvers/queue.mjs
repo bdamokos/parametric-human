@@ -162,12 +162,14 @@ export function planQueue(plan) {
       }
       return false;
     };
-    const step = (to, earliest, next) => {
-      const goal = settled(to, earliest + 4), waypoints = off ? [] : line.at.filter(a => a > to + .15 && a < s - .15).reverse().map(a => line.point(a));
-      const went = go({ from: s, to }, earliest, { targetPos: goal, targetYaw: goal.yaw, waypoints, speed }, next);
-      if (went) s = to;
-      return went;
-    };
+    // Feet come to rest a little differently each time, so there may be room
+    // only a hand further back.
+    const back = [0, .05, .1, .15], step = (to, earliest, next) => back.some(more => {
+      const at = to + more, goal = settled(at, earliest + 4), waypoints = off ? [] : line.at.filter(a => a > at + .15 && a < s - .15).reverse().map(a => line.point(a));
+      if (more && !(to && s - at > patience) || !go({ from: s, to: at }, earliest, { targetPos: goal, targetYaw: goal.yaw, waypoints, speed }, next)) return false;
+      s = at;
+      return true;
+    });
 
     if (person.arrive !== undefined) {
       const start = Math.max(0, person.arrive), [first, ...rest] = entrance ?? [];
@@ -185,10 +187,15 @@ export function planQueue(plan) {
       } while (++plans < 3);
       if (ahead) for (const was = ahead.moves.filter(m => m.start <= when).at(-1) ?? ahead.moves[0], k = Math.ceil(Math.max(when, was.end) / TICK); s < line.length + 5; s += .03)
         if (closest(createTrack(person, place(s)), company, k, k, CLEAR + room / 3).gap >= CLEAR + room / 3) break;
-      const goal = settled(s, when + 4), waypoints = [...rest, ...line.at.filter(a => a > s + .4).reverse().map(a => line.point(a))];
       since = when;
       const later = (mate ?? ahead)?.moves.find(m => m.start > when)?.start + notice;
-      if (s === undefined || !go({ from: null, to: s }, Math.max(start, (ahead?.moves[0].start ?? 0) + 1), { targetPos: goal, targetYaw: goal.yaw, waypoints, speed: usual ?? 1.25 }, later || duration)) track.from = Infinity;
+      const comes = more => {
+        const goal = settled(s + more, when + 4), waypoints = [...rest, ...line.at.filter(a => a > s + more + .4).reverse().map(a => line.point(a))];
+        if (!go({ from: null, to: s + more }, Math.max(start, (ahead?.moves[0].start ?? 0) + 1), { targetPos: goal, targetYaw: goal.yaw, waypoints, speed: usual ?? 1.25 }, later || duration)) return false;
+        s += more;
+        return true;
+      };
+      if (s === undefined || !(mate || !s ? [0] : back).some(comes)) track.from = Infinity;
       // They come into view on the move.
       else track.from = track.moves[0].start + 1;
     } else {
@@ -230,7 +237,7 @@ export function planQueue(plan) {
     }
     // The next one stands behind the whole company.
     if (mate) for (let m = mate; m; m = m.mate) m.behind = Math.max(m.behind, track.behind);
-    else last = track;
+    else if (track.from < Infinity) last = track;
     track.mate = mate;
   });
   planWaits(tracks, duration, path[0]);
