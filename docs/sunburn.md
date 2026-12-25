@@ -45,3 +45,9 @@ Clothes leave a line of their own. A watch leaves a sharp one, the shape of its 
 Dead skin opens in many small holes, three days or so after a bad burn, on the nose first and never on the lips. They grow, run into each other and leave outlines like islands on a map. Inside lies new skin, pinker, smoother and without the tan. The loose edge is real geometry: strips up to 6 mm wide that are fast on the skin outside, rise and curl back over it. They follow joints and expressions. The same person peels in the same pattern each time.
 
 Skin needs at least the `mapped` step of its [level](levels.md) for all of this. Simpler skin takes redness and tan into the colours of its vertices, without peeling.
+
+## Cost
+
+A burn adds 16 bytes to each vertex of the skin. Peeling adds up to about 20 MB of strips and, at `preview`, 5.6 MB for each of up to twelve parts of the skin that peel (a quarter of that at `live`). Everything is made in the first pose with another dose or day, which takes a second or two, and goes when the dose is 0 again. To play days as a film, prepare the frames ahead.
+
+[Files for other programs](exports.md) can't hold a burn. Set the dose to 0 before you export.
