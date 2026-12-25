@@ -66,9 +66,9 @@ test('a group rests calm rather than cross, and its look reaches the faces', () 
   assert.ok(low.length > 25 && usual.length > 15 && mean(usual, root) - mean(low, root) > .4, 'a low nose without the fold');
 });
 
-test('a fold of the eyes changes nobody but in the face and the colour of hair and eyes', () => {
+test('a fold of the eyes changes nobody but in the face, the body hair and the colour of hair and eyes', () => {
   const [plain, folded] = [0, 1].map(share => samplePeople({ count: 60, seed: 6, children: .3, look: { folded: share } }));
-  const body = ({ look, ...person }) => ({ ...person, look: { ...look, folded: null, broad: null } }), clothes = ({ face, morphs, irisHex, brows, hair, facialHair, ...recipe }) => ({ ...recipe, hair: hair?.id, density: brows.density, beard: facialHair?.id });
+  const body = ({ look, ...person }) => ({ ...person, look: { ...look, folded: null, broad: null } }), clothes = ({ face, morphs, irisHex, brows, hair, facialHair, bodyHair, shaving, ...recipe }) => ({ ...recipe, hair: hair?.id, density: brows.density, beard: facialHair?.id !== 'wisps' && facialHair?.id });
   assert.deepEqual(folded.map(body), plain.map(body));
   const [worn, usual] = [folded, plain].map(group => group.filter(({ look }) => look).map(one => clothes(appearanceOf(one))));
   assert.deepEqual(worn, usual);

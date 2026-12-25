@@ -11,7 +11,7 @@ export const shavingAreas = Object.freeze(['face', 'chest', 'belly', 'back', 'ar
 // the range. An area that a recipe names takes its own value.
 const PATTERN = {
   female: { chest: .02, belly: .1, back: 0, shoulders: 0, arms: .5, hands: .1, underarms: .85, legs: .75, feet: .1 },
-  male: { chest: .9, belly: .85, back: .25, shoulders: .3, arms: 1, hands: .6, underarms: 1.1, legs: 1.15, feet: .6 },
+  male: { chest: .9, belly: .9, back: .4, shoulders: .35, arms: 1, hands: .75, underarms: 1.1, legs: 1.15, feet: .6 },
 };
 
 function share(value, name, top = 1) {
@@ -46,15 +46,16 @@ const MARKS = { missed: 1, burn: 1, bumps: 1, nicks: 12 };
 /**
  * Every shaved area as `{ days, missed, burn, bumps, nicks }`: days since the
  * razor, the share of hairs it left standing in hollows and over bones, sore
- * skin, ingrown hairs, and the number of small cuts.
+ * skin, ingrown hairs, and the number of small cuts. A face also has the
+ * `density` and `patchy` of the beard that would grow, as in facial-hair.mjs.
  */
 export function readShaving(given) {
   if (given === undefined || given === null) return null;
   known(table(given, 'shaving'), shavingAreas, 'area of shaving');
   return Object.fromEntries(Object.entries(given).map(([area, value]) => {
     const name = 'shaving.' + area, entry = typeof value === 'number' ? { days: value } : table(value, name);
-    known(entry, ['days', ...Object.keys(MARKS)], 'field of ' + name);
-    return [area, { days: share(entry.days ?? 0, name + '.days', 60), ...Object.fromEntries(Object.entries(MARKS).map(([key, top]) => [key, share(entry[key] ?? 0, name + '.' + key, top)])) }];
+    known(entry, ['days', ...Object.keys(MARKS), ...area === 'face' ? ['density', 'patchy'] : []], 'field of ' + name);
+    return [area, { days: share(entry.days ?? 0, name + '.days', 60), ...area === 'face' && { density: share(entry.density ?? 1, name + '.density'), patchy: share(entry.patchy ?? 0, name + '.patchy') }, ...Object.fromEntries(Object.entries(MARKS).map(([key, top]) => [key, share(entry[key] ?? 0, name + '.' + key, top)])) }];
   }));
 }
 

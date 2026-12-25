@@ -32,6 +32,7 @@
     "./export": "./src/export.mjs",
     "./export/formats": "./src/export/index.mjs",
     "./crowd": "./src/crowd/index.mjs",
+    "./body-hair": "./src/body-hair/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./contract.json": "./contract.json",
     "./aid.schema.json": "./aid.schema.json",
