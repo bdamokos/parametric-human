@@ -180,7 +180,7 @@ def build(out, *, assets, quality):
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(figure, 'LOD1_body', {**offsets, 'chart': chart}, LIGHT['body'])
+    low, low_offsets = mesh.reduce(figure, 'LOD1_body', {**offsets, 'chart': chart}, LIGHT['body'], face.lidded(ctx))
     flat = low_offsets.pop('chart')
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
     mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name}, corners)

@@ -140,6 +140,16 @@ def mouth(ctx, quality):
     return [*objects, oral.light(ctx)]
 
 
+def lidded(ctx):
+    """The skin of the lids round their margins, which need every vertex to shut."""
+    rest = ctx.rest[ctx.source.body]
+    share = np.zeros(len(rest))
+    for centre in (ctx.eyes[side][0] for side in 'lr'):
+        off = rest-centre
+        share += smooth(1.35, 1.15, np.linalg.norm(off, axis=1)/lids.RADIUS)*(off[:, 1] < 0)
+    return share
+
+
 def settle(expression, rest, chin, shrink):
     """The shapes to keep, with the wide-eyed face. Skin inside the collar stays still."""
     free = smooth(chin-.013/shrink, chin-.003/shrink, rest[:, 2])[:, None]
