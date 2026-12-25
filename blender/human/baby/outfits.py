@@ -18,7 +18,7 @@ OUTFITS = ('sleepsuit', 'snowsuit', 'swaddle')
 COLUMNS = 72
 ROUND = .036                    # height of the round end of a swaddle
 # The loose roll at the neck of a swaddle: share of the way, metres outwards and up.
-COWL = (0, .2, .4, .55, .68, .8, 1), (0, .0010, .0016, .0004, -.0024, -.0062, -.0130), (0, .0050, .0098, .0122, .0118, .0080, -.0020)
+COWL = (0, .2, .4, .55, .68, .8, 1), (0, .0010, .0016, .0004, -.0024, -.0062, -.0130), (0, .0070, .0138, .0172, .0168, .0120, -.0020)
 
 
 def wrap(turn):
@@ -30,6 +30,46 @@ def unit_rows(v):
     return v/np.linalg.norm(v, axis=1, keepdims=True)
 
 
+def fan(seed, count, start, stop, *, width=(.0056, .0100), depth=(.0034, .0074), bow=.012, cut=.45):
+    """Folds that run out from the place `start` (a point and its spread) where the cloth
+    is held, over the line `stop`, in metres on the cloth. Some begin late and some
+    die out early."""
+    r, folds = np.random.default_rng(seed), []
+    for spot in (np.arange(count)+r.uniform(.12, .88, count))/count:
+        a = np.array(start[0])+r.normal(size=2)*start[1]
+        b = lerp(np.array(stop[0]), np.array(stop[1]), spot)
+        late, early = r.uniform(0, .30), r.uniform(1-cut, 1.05)
+        folds.append((lerp(a, b, late), lerp(a, b, early), r.uniform(-bow, bow), r.uniform(*width), r.uniform(*depth), r.choice((-1, 1))))
+    return folds
+
+
+def stack(seed, count, low, high, reach, *, width=(.0026, .0044), depth=(.0014, .0032)):
+    """Short folds across a sleeve or a leg where it is pushed together, from the
+    height `low` to `high` and at most `reach` metres long."""
+    r, folds = np.random.default_rng(seed), []
+    for y in lerp(low, high, (np.arange(count)+r.uniform(.2, .8, count))/count):
+        x, half, tilt = r.uniform(-reach, reach), r.uniform(.35, .75)*reach, r.uniform(-.35, .35)
+        folds.append((np.array([x-half, y-tilt*half]), np.array([x+half, y+tilt*half]), r.uniform(-.004, .004), r.uniform(*width), r.uniform(*depth), r.choice((-1, 1))))
+    return folds
+
+
+def ridges(x, y, folds, around=np.inf):
+    """Height of the cloth over all folds. Where two meet, they fork. `x` repeats
+    after `around` metres."""
+    total = np.zeros(len(x))
+    for a, b, bow, width, depth, lean in folds:
+        middle = .5*(a[0]+b[0])
+        across = x-middle if np.isinf(around) else np.mod(x-middle+.5*around, around)-.5*around
+        along = np.subtract(b, a)
+        long = np.linalg.norm(along)
+        along /= long
+        t = ((across+middle-a[0])*along[0]+(y-a[1])*along[1])/long
+        off = (y-a[1])*along[0]-(across+middle-a[0])*along[1]-4*bow*t*(1-t)
+        wide = width*lerp(.60, 1.25, np.clip(t, 0, 1))*np.where(off*lean > 0, 1.30, .80)
+        total += (depth*np.exp(-(off/wide)**2)*smooth(-.04, .22, t)*smooth(1.06, .62, t))**3
+    return np.cbrt(total)
+
+
 class BabyTailor(Tailor):
     """Cuts for an infant. The size unit `k` is that of the child clothes."""
 
@@ -39,11 +79,12 @@ class BabyTailor(Tailor):
     def sections(self, ease, flare=None):
         """A round belly, and a seat that narrows into the legs."""
         shape = super().sections(ease, flare)
-        shape.a[0], shape.b[0], shape.z[0] = .80*shape.a[0], .60*shape.b[0], shape.z[0]-.016
+        shape.a[0], shape.b[0], shape.z[0] = .80*shape.a[0], .70*shape.b[0], shape.z[0]-.016
         shape.b[1] -= .0040
         shape.y[1] -= .0050
-        shape.b[2] += .0050
-        shape.y[2] -= .0035
+        shape.b[2] += .0070
+        shape.y[2] -= .0055
+        shape.a[1] -= .0030
         return shape
 
     def make(self, outfit):
@@ -71,7 +112,7 @@ class BabyTailor(Tailor):
         a, b, c = (self.j[n+side] for n in ('thigh_', 'calf_', 'foot_'))
         heel, toe = self.foot_line(side)
         thigh, calf, ankle = (d[n+'Circumference']/(2*np.pi) for n in ('thigh', 'calf', 'ankle'))
-        half = .5*d['footBreadth']+ease[2]
+        half = .46*d['footBreadth']+ease[2]
         instep = c+[0, 0, .006]
         line = np.array([a, b, instep, toe])
         ends = np.concatenate(([0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))))
@@ -79,8 +120,8 @@ class BabyTailor(Tailor):
         room = .5*d['hipBreadth']-abs(a[0])
         leg = Tube(line, [(0, room+ease[0]+.45*nappy, .98*thigh+ease[0]+.60*nappy), (.55*knee, .92*thigh+ease[0]+.10*nappy, .95*thigh+ease[0]+.15*nappy), (knee, .98*calf+ease[1], 1.02*calf+ease[1]),
                           (lerp(knee, low, .4), calf+ease[1], calf+ease[1]), (low-.03, 1.02*ankle+ease[2], 1.02*ankle+ease[2]),
-                          (lerp(low, 1, .5), .95*half, .018+.6*ease[2]), (1, .84*half, .0145+.6*ease[2])])
-        foot = Tube([heel, toe], [(0, .80*half, .0185+.6*ease[2]), (.6, half, .0195+.6*ease[2]), (1, .86*half, .0165+.6*ease[2])], front=(0, 0, 1))
+                          (lerp(low, 1, .5), .95*half, .0165+.6*ease[2]), (.90, .92*half, .0136+.6*ease[2]), (1, .0134+.6*ease[2], .0126+.6*ease[2])])
+        foot = Tube([heel, toe], [(0, .80*half, .0180+.6*ease[2]), (.55, .94*half, .0172+.6*ease[2]), (.85, .96*half, .0146+.6*ease[2]), (1, .0138+.6*ease[2], .0128+.6*ease[2])], front=(0, 0, 1))
         return leg, foot
 
     def suit(self, *, trunk, sleeve, leg, seed, rows, leg_rows, gap, collar, quilt=0., fold=1., nappy=0.):
@@ -96,7 +137,7 @@ class BabyTailor(Tailor):
         tubes = {x: self.sleeve(x, sleeve, end=-.009) for x in 'lr'}
         legs = {x: self.footed_leg(x, leg, nappy) for x in 'lr'}
         s = shirt(dict(trunk=body, sleeves=tubes, hem=waist, armpit=h['armpit']-.004, tip=h['tip']+.008*k, neck=self.neckline(gap, .008, .003)),
-                  columns=COLUMNS, rows=rows, arm=6, sleeve_rows=36)
+                  columns=COLUMNS, rows=rows, arm=6, sleeve_rows=46)
         lower = trousers(dict(trunk=body, legs={x: tube for x, (tube, _) in legs.items()}, waist=waist, crotch=h['crotch']-.004-.5*nappy, rise=.020, start=.10),
                          columns=COLUMNS, top=9, leg_rows=leg_rows)
         self.sew(s, lower)
@@ -110,39 +151,78 @@ class BabyTailor(Tailor):
         for x in 'lr':
             away, height = graph_distance(p, s.edges(), s.rings['armhole_'+x]), p[:, 2]-self.j['upperarm_'+x][2]
             s.relax(smooth(.07*k, .025*k, away)*smooth(-.03*k, .015*k, height), passes=24)
+        # The toes are round.
+        away = np.min([np.linalg.norm(p-p[s.rings['toe_'+x]].mean(axis=0), axis=1) for x in 'lr'], axis=0)
+        s.relax(smooth(.030, .012, away)*(s.field('leg') > 0), passes=16)
         s.relax(np.where(s.field('leg') > 0, 0, smooth(1-14/sum(rows), 1-5/sum(rows), s.field('v'))))
         p = np.array(s.p)
         n = normals(p, s.quads)
         arm, side, down, half = s.field('s'), s.field('side'), s.field('leg'), s.field('legside')
         trunk_only = (side == 0) & (down == 0)
-        full = fold*.0010*noise(p*[1, .7, .4], seed, .050)
-        # Its waistband shows through the jersey.
-        full += trunk_only*.14*nappy*smooth(h['hip']+.048, h['hip']+.038, p[:, 2])
+        full = fold*.0009*noise(p*[1, .7, .4], seed, .050)
+        armhole = graph_distance(p, s.edges(), [*s.rings['armhole_l'], *s.rings['armhole_r']])
+        turn = np.arctan2(p[:, 0], -p[:, 1])
+        facing = smooth(.15, .6, abs(n[:, 1]))
         if quilt:
-            # Padded channels run round the trunk, the sleeves and the legs. They end at the seams.
-            seam = smooth(0, .018, graph_distance(p, s.edges(), [*s.rings['armhole_l'], *s.rings['armhole_r']]))
-            puff = lambda at, pitch: abs(np.sin(np.pi*at/pitch))**.6-.55
-            full += trunk_only*seam*smooth(h['crotch']+.012, h['hip']+.012, p[:, 2])*quilt*puff(p[:, 2]-waist, .031)
+            # Padded channels of uneven height run round the trunk, the sleeves and the legs, with
+            # a seam down each side of the trunk. The stitching puckers them.
+            behind = smooth(1.50, 1.58, abs(turn))
+            side_seam = np.exp(-((abs(turn)-1.54)*.085/.0045)**2)
+            puff = lambda at, seed, tight=0.: self.channels(at+.0022*noise(p, seed, .11), seed, tight)*(.80+.32*noise(p, seed+1, .021))
+            wall = lerp(puff(p[:, 2]-waist, seed), puff(p[:, 2]-waist, seed+7), behind)
+            full += trunk_only*quilt*lerp(wall, -.55, np.maximum(side_seam, smooth(.014, 0, armhole)))*smooth(h['crotch']+.006, h['hip']+.006, p[:, 2])
+        else:
+            # The jersey pulls in soft folds from the groin over the hip and under the arms.
+            for sign in (1, -1):
+                for face, way in ((n[:, 1] < 0, 0), (n[:, 1] > 0, 4)):
+                    groin = [*fan(seed+71+sign+way, 5, ((sign*.012, h['crotch']+.004), .005), ((sign*.080, h['hip']-.040), (sign*.086, h['hip']+.040)), width=(.0050, .0078), depth=(.0038, .0070), cut=.45),
+                             *fan(seed+81+sign+way, 5, ((sign*.070, h['armpit']-.012), .007), ((sign*.020, h['armpit']-.012), (sign*.050, h['waist'])), width=(.0050, .0080), depth=(.0030, .0058), cut=.45)]
+                    full += (side == 0)*face*facing*ridges(p[:, 0], p[:, 2], groin)*smooth(.014, .030, abs(p[:, 0]))
+            full += .0004*np.exp(-((armhole-.0065)/.0035)**2)-.0009*np.exp(-(armhole/.0032)**2)
+        # Its waistband shows through the cloth.
+        full += trunk_only*.10*nappy*smooth(h['hip']+.048, h['hip']+.038, p[:, 2])
         for x, sign in (('l', 1), ('r', -1)):
-            sleeve_on, leg_on = side*sign > 0, half*sign > 0
-            if quilt:
-                full += sleeve_on*smooth(.02, .12, arm)*smooth(1, .93, arm)*quilt*puff(arm*tubes[x].start[-1], .029)
-                full += leg_on*smooth(.08, .20, down)*smooth(.76, .70, down)*quilt*puff(down*legs[x][0].start[-1], .031)
-                continue
-            full += sleeve_on*self.creases(p, tubes[x], .52, .17, .0016*fold, seed+18+sign)
-            full += sleeve_on*self.creases(p, tubes[x], .86, .12, .0017*fold, seed+28+sign, around=True)
-            full += leg_on*smooth(.05, .2, down)*self.creases(p, legs[x][0], .42, .12, .0023*fold, seed+38+sign)
-            # The jersey bunches at the hip and over the ankle.
-            full += leg_on*smooth(.02, .10, down)*self.creases(p, legs[x][0], .14, .07, .0019*fold, seed+58+sign)
-            full += leg_on*smooth(.05, .2, down)*self.creases(p, legs[x][0], .70, .08, .0021*fold, seed+48+sign, around=True)
+            for on, tube, r, key in ((side*sign > 0, tubes[x], .026, 17), (half*sign > 0, legs[x][0], .034, 47)):
+                _, share, across, ahead = tube.station(p)
+                bend = tube.dirs[1]-tube.dirs[0] if key == 17 else np.array([0, 1., 0])
+                inner = np.arctan2(bend @ tube.side[0], bend @ tube.front[0])
+                at, way, long = r*(np.arctan2(across, ahead)-inner), share*tube.start[-1], tube.start[-1]
+                joint = tube.start[1]
+                last = long if key == 17 else tube.start[2]+.004
+                size = dict(width=(.0040, .0066), depth=(.0030*fold, .0062*fold))
+                lines = [fold_ for k in (1, -1) for fold_ in fan(seed+key+2*sign+5*k, 5, ((k*.004, joint), .006), ((k*2.7*r, joint-.036), (k*2.4*r, joint+.040)), bow=.006, cut=.6, **size)]
+                lines += stack(seed+key+9+sign, 6, last-.050, last-.006, 2.2*r, depth=(.0020*fold, .0046*fold), width=(.0032, .0050))
+                bent = np.exp(-((way-joint)/.030)**2)*(.5+.5*np.cos(at/r))
+                if quilt:
+                    ends = smooth(.02, .12, arm)*smooth(1, .95, arm) if key == 17 else smooth(.08, .20, down)*smooth(last+.004, last-.012, way)
+                    full += on*ends*quilt*puff(way, seed+key+sign, .5*np.exp(-((way-joint)/.035)**2))*(1-.45*bent)
+                    lines = lines[:10]
+                else:
+                    lines += stack(seed+key+13+sign, 4, .45*joint, .85*joint, 1.6*r, depth=(.0012*fold, .0030*fold), width=(.0036, .0062))
+                ease_in = smooth(.03, .16, arm) if key == 17 else smooth(.02, .12, down)
+                full += on*ease_in*ridges(at, way, lines, 2*np.pi*r)
+                if key == 47 and not quilt:
+                    # The seam of the bootee, gathered a little.
+                    full -= on*.0010*np.exp(-((way-last-.004+.005*np.cos(at/r))/.0042)**2)*(1+.3*noise(p, seed, .012))
         full[list(s.fixed)] = 0
         s.p = list(p+n*full[:, None])
+        s.relax(np.full(len(p), .8), passes=1)
         for x in 'lr':
             self.rib(s, 'cuff_'+x, .0165, inwards=.0024, slot='trim')
         self.rib(s, 'neck', collar, inwards=.0022, slot='trim')
         weights = self.suit_weights(s)
         self.add(s, 'main', weights)
         return s, weights
+
+    @staticmethod
+    def channels(at, seed, tight):
+        """Height of padded channels of 28 to 45 mm between their stitch lines. `tight`
+        is the share by which the padding is squeezed."""
+        r = np.random.default_rng(seed)
+        lines = np.cumsum(r.uniform(.028, .045, 30))-.6
+        k = np.searchsorted(lines, at).clip(1, 29)
+        t = (at-lines[k-1])/(lines[k]-lines[k-1])
+        return np.sin(np.pi*t.clip(0, 1))**.55*(1-tight)*r.uniform(.85, 1.12, 31)[k]-.55
 
     @staticmethod
     def sew(s, lower):
@@ -203,20 +283,20 @@ class BabyTailor(Tailor):
 
     def sleepsuit(self):
         s, weights = self.suit(trunk=(.007, .0075, .004, .0035, (.002, .003), .0015), sleeve=(.0030, .0030, .0020), leg=(.0050, .0040, .0030),
-                               seed=5, rows=(24, 11, 8), leg_rows=56, gap=.0022, collar=.0085, nappy=.010)
+                               seed=5, rows=(24, 11, 8), leg_rows=68, gap=.0022, collar=.0085, nappy=.010)
         # A narrow placket with press studs runs down from the collar.
         top = self.front(s, 0, self.h['notch']-.004)[0][2]
         z = np.linspace(top, self.h['hip']+.004, 44)
-        self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0062, .0017, 'main')
+        self.band(s, weights, z, .0068, .0013, 'main')
         for z in np.linspace(top-.010, self.h['hip']+.012, 7):
             self.stud(s, weights, z, .0032)
 
     def snowsuit(self):
         s, weights = self.suit(trunk=(.016, .0165, .0145, .012, (.008, .010), .004), sleeve=(.0090, .0090, .0035), leg=(.0125, .0115, .0075),
-                               seed=31, rows=(34, 12, 8), leg_rows=54, gap=.0040, collar=.0085, quilt=.0042, fold=.8)
+                               seed=31, rows=(34, 12, 8), leg_rows=66, gap=.0040, collar=.0085, quilt=.0042, fold=.8)
         self.hood_rim(s)
         z = np.linspace(self.h['notch']-.014, self.h['hip'], 60)
-        self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0042, .0024, 'trim')
+        self.band(s, weights, z, .0042, .0022, 'trim')
 
     def hood_rim(self, s, around=72, section=14):
         """The padded hood lies back on the shoulders and its lined rim goes round the collar."""
@@ -248,10 +328,32 @@ class BabyTailor(Tailor):
         near = quads[face]
         return point, normal*np.sign(-normal[1]), near[int(np.linalg.norm(p[near]-point, axis=1).argmin())]
 
+    def band(self, s, weights, heights, wide, high, slot):
+        """A flat band down the middle of the front. It lies on the cloth, with its edges sewn down."""
+        p, quads = np.array(s.p), [list(dict.fromkeys(q)) for q in s.quads]
+        tree = BVHTree.FromPolygons([Vector(v) for v in p], quads)
+        places = np.array([-1, -.96, -.80, 0, .80, .96, 1])
+        lifts = np.array([-.0014, .55*high, high, 1.1*high, high, .55*high, -.0014])
+        strip, rings, shares = Surface(), [], []
+        for i, z in enumerate(heights):
+            ring, size = [], .92 if i in (0, len(heights)-1) else 1
+            for x, lift in zip(places, lifts):
+                point, normal, face, _ = tree.ray_cast(Vector((x*size*wide, -.5, z)), Vector((0, 1, 0)))
+                point, normal, ids = np.array(point), np.array(normal), quads[face]
+                near = 1/(np.linalg.norm(p[ids]-point, axis=1)+1e-5)
+                shares.append((ids, near/near.sum()))
+                ring.append(point+normal*np.sign(-normal[1])*(lift if size == 1 else -.0014))
+            rings.append(strip.add(np.array(ring)))
+        for i, (a, b) in enumerate(zip(rings, rings[1:])):
+            for j in range(len(places)-1):
+                strip.quad(a[j], a[j+1], b[j+1], b[j], slot, ('band', i, j))
+        strip.panels['band'] = [[int(v) for v in ring] for ring in rings], len(places)//2
+        self.add(strip, slot, {name: np.array([np.asarray(value)[ids] @ share for ids, share in shares]) for name, value in weights.items()})
+
     def stud(self, s, weights, z, radius, around=12):
         """A flat round press stud on the placket."""
         point, normal, nearest = self.front(s, 0, z)
-        point = point+normal*.0033
+        point = point+normal*.0014
         across = unit(np.cross(normal, [0, 0, 1.]))
         up = np.cross(across, normal)
         t = 2*np.pi*np.arange(around)/around
@@ -278,9 +380,9 @@ class BabyTailor(Tailor):
         deep = .5*d['chestDepth']
         top, (y, wide, back) = self.collar_height(), self.neck_section(self.collar_height())
         return Trunk([
-            (0, .050, .043, -.014), (ROUND, .059, .051, -.017), (.080, .067, .057, -.018), (h['knee']-.004, .079, .063, -.018),
-            (.180, hip+.0175, deep+.011, -.016), (.225, hip+.0195, deep+.013, -.014), (h['hip']+.012, hip+.018, deep+.013, -.013),
-            (h['waist'], hip+.012, deep+.009, -.013), (h['armpit']-.022, chest+.017, deep+.010, -.014), (h['armpit']+.014, chest+.013, deep+.007, -.012), (h['shoulder']+.001, chest-.006, deep-.004, -.007),
+            (0, .064, .044, -.014), (ROUND, .076, .052, -.017), (.080, .079, .056, -.018), (h['knee']-.004, .084, .061, -.018),
+            (.180, hip+.0170, deep+.009, -.016), (.225, hip+.0185, deep+.011, -.014), (h['hip']+.012, hip+.0165, deep+.011, -.013),
+            (h['waist'], hip+.0105, deep+.007, -.013), (h['armpit']-.022, chest+.015, deep+.008, -.014), (h['armpit']+.014, chest+.013, deep+.007, -.012), (h['shoulder']+.001, chest-.006, deep-.004, -.007),
             (h['tip']+.0010, lerp(chest, wide, .52), lerp(deep, back, .55), -.002+.4*y), (top-.0060, wide+.0095, back+.0095, y), (top+.02, wide+.0085, back+.0085, y)], square=2.15)
 
     def core(self, around=240):
@@ -342,41 +444,14 @@ class BabyTailor(Tailor):
         leave a V at the neck, and the bottom is folded up over the feet to the belly."""
         core, up, end = self.core()
         h, top = self.h, up(self.collar_height()-.0060)
-        deg, hip = np.radians, up(h['hip'])
+        deg, hip, round_ = np.radians, up(h['hip']), .160*np.pi
         waist, foot = up(h['waist']), up(ROUND)
-
-        def tension(seed, count, start, stop, *, width=(.0045, .0095), depth=(.0022, .0056), bow=.012, cut=.45):
-            """Folds that run out from the place `start` where the cloth is held and
-            spread over the line `stop`. Some begin late and some die out early."""
-            r, folds = np.random.default_rng(seed), []
-            spots = (np.arange(count)+r.uniform(.12, .88, count))/count
-            for spot in spots:
-                a = np.array(start[0])+r.normal(size=2)*start[1]
-                b = lerp(np.array(stop[0]), np.array(stop[1]), spot)
-                late, early = r.uniform(0, .30), r.uniform(1-cut, 1.05)
-                folds.append((lerp(a, b, late), lerp(a, b, early), r.uniform(-bow, bow), r.uniform(*width), r.uniform(*depth), r.choice((-1, 1))))
-            return folds
-
-        def ridges(turn, way, folds):
-            """Height of the cloth over all folds. Where two meet, they fork."""
-            total = np.zeros(len(turn))
-            for a, b, bow, width, depth, lean in folds:
-                a, b = np.array(a), np.array(b)
-                x = .080*(np.mod(turn-.5*(a[0]+b[0])/.080+np.pi, 2*np.pi)-np.pi)+.5*(a[0]+b[0])
-                along = b-a
-                long = np.linalg.norm(along)
-                along /= long
-                t = ((x-a[0])*along[0]+(way-a[1])*along[1])/long
-                off = (way-a[1])*along[0]-(x-a[0])*along[1]-4*bow*t*(1-t)
-                wide = width*lerp(.60, 1.25, np.clip(t, 0, 1))*np.where(off*lean > 0, 1.35, .70)
-                total += (depth*np.exp(-(off/wide)**2)*smooth(-.04, .22, t)*smooth(1.06, .62, t))**3
-            return np.cbrt(total)
 
         # Upper edges of the layers, by the angle from the front.
         def corner(turn, sign):
             """From one shoulder down across the chest to the other hip."""
             t = np.clip((deg(50)-sign*turn)/deg(158), 0, 1)
-            return lerp(top+.0075, hip-.012, (.35*t+.65*smooth(-.02, 1, t))**1.55)+.0016*np.sin(9*t+sign)*smooth(.05, .3, t)
+            return lerp(top+.0115, hip-.012, (.35*t+.65*smooth(-.02, 1, t))**1.55)+.0016*np.sin(9*t+sign)*smooth(.05, .3, t)
 
         def tail(way, sign):
             """Where a corner ends on the back, by the angle from the front."""
@@ -388,19 +463,19 @@ class BabyTailor(Tailor):
 
         soft = lambda turn, way, seed, size: noise(np.column_stack((.08*np.cos(turn), .08*np.sin(turn), way)), seed, size)
         folds = {
-            1: [*tension(12, 11, ((-.128, hip+.012), .007), ((-.045, top-.075), (.175, hip+.055))),
-                *tension(14, 5, ((.080, top-.012), .008), ((-.055, waist-.01), (.075, waist-.03)), cut=.6, depth=(.0014, .0030)),
-                *tension(16, 6, ((-.120, hip+.030), .010), ((-.05, waist+.05), (.03, hip+.05)), cut=.75, width=(.0024, .0042), depth=(.0010, .0022)),
+            1: [*fan(12, 11, ((-.128, hip+.012), .007), ((-.045, top-.075), (.175, hip+.055))),
+                *fan(14, 5, ((.080, top-.012), .008), ((-.055, waist-.01), (.075, waist-.03)), cut=.6, depth=(.0024, .0050)),
+                *fan(16, 6, ((-.120, hip+.030), .010), ((-.05, waist+.05), (.03, hip+.05)), cut=.75, width=(.0040, .0056), depth=(.0018, .0036)),
                 # Across the back.
-                *tension(18, 8, ((.150, hip+.04), .020), ((.17, top-.03), (.34, top-.10)), depth=(.0014, .0030))],
-            -1: [*tension(22, 9, ((-.078, top-.010), .010), ((-.150, waist+.01), (.03, waist+.03)), depth=(.0026, .0056)),
-                 *tension(24, 3, ((-.150, waist-.01), .010), ((-.09, top-.05), (-.02, top-.05)), cut=.6)],
-            'end': [*tension(31, 9, ((-.150, hip+.004), .010), ((-.045, .030), (.070, hip-.02))),
-                    *tension(33, 8, ((.150, hip+.010), .010), ((.055, .030), (-.050, hip-.035)), cut=.6),
+                *fan(18, 8, ((.150, hip+.04), .020), ((.17, top-.03), (.34, top-.10)), depth=(.0024, .0050))],
+            -1: [*fan(22, 9, ((-.078, top-.010), .010), ((-.150, waist+.01), (.03, waist+.03)), depth=(.0036, .0070)),
+                 *fan(24, 3, ((-.150, waist-.01), .010), ((-.09, top-.05), (-.02, top-.05)), cut=.6)],
+            'end': [*fan(31, 9, ((-.150, hip+.004), .010), ((-.045, .030), (.070, hip-.02))),
+                    *fan(33, 8, ((.150, hip+.010), .010), ((.055, .030), (-.050, hip-.035)), cut=.6),
                     # Gathers at the feet, and more of them behind.
-                    *tension(35, 6, ((-.052, .004), .010), ((-.100, .105), (.030, .115)), cut=.6, width=(.0035, .0075)),
-                    *tension(37, 6, ((.056, .004), .010), ((.105, .110), (-.015, .095)), cut=.6, width=(.0035, .0075)),
-                    *tension(39, 11, ((.250, .010), .030), ((.130, .150), (.380, .150)), cut=.6, width=(.0035, .0075))],
+                    *fan(35, 6, ((-.052, .004), .010), ((-.100, .105), (.030, .115)), cut=.6, width=(.0035, .0075)),
+                    *fan(37, 6, ((.056, .004), .010), ((.105, .110), (-.015, .095)), cut=.6, width=(.0035, .0075)),
+                    *fan(39, 11, ((.250, .010), .030), ((.130, .150), (.380, .150)), cut=.6, width=(.0035, .0075))],
         }
         rolls = {1: [((.02, top-.008), (.27, top-.001), .003, .0030, .0032, 1), ((.05, top-.017), (.20, top-.010), -.004, .0034, .0026, -1)],
                  -1: [((-.03, top-.009), (-.25, top-.003), .003, .0032, .0030, 1), ((-.06, top-.018), (-.17, top-.012), -.004, .0034, .0024, -1)]}
@@ -420,7 +495,7 @@ class BabyTailor(Tailor):
             """The corner that comes from the left (1) or the right shoulder (-1).
             Its other end is tucked in under the bottom end."""
             hidden = cover(turn, way, 0) if sign > 0 else np.maximum(cover(turn, way, 0), cover(turn, way, 1))
-            lift = ridges(turn, way, folds[sign])*smooth(top+.004, top-.020, way)+ridges(turn, way, rolls[sign])+.0009*soft(turn, way, 40+sign, .034).clip(-1, 1)
+            lift = ridges(.080*turn, way, folds[sign], round_)*smooth(top+.004, top-.020, way)+ridges(.080*turn, way, rolls[sign], round_)+.0009*soft(turn, way, 40+sign, .034).clip(-1, 1)
             lift = (.0022+lift+hem(corner(turn, sign)-way, turn, sign))*(1-.8*hidden)
             if sign > 0:
                 lift = lift+beneath(turn, way, -1)
@@ -433,11 +508,11 @@ class BabyTailor(Tailor):
         def hem(inside, turn, seed):
             """The edge is sewn double and stands off a little where it is loose."""
             loose = np.clip(.5+.9*noise(np.column_stack((np.cos(turn), np.sin(turn), 0*turn)), 50+seed, .55), 0, 1)
-            return .0007*smooth(.0078, .0062, inside)+.0026*loose*lerp(.35, 1, .5+.5*np.cos(turn))*smooth(.020, 0, inside)
+            return .0004*smooth(.0078, .0062, inside)+.0028*loose*lerp(.35, 1, .5+.5*np.cos(turn))*smooth(.034, 0, inside)
 
         def closing(turn, way):
             lift = .0022+beneath(turn, way, 1)
-            return lift+ridges(turn, way, folds['end'])*smooth(.008, .034, way)+.0011*soft(turn, way, 60, .036)+hem(bottom(turn)-way, turn, 3)
+            return lift+ridges(.080*turn, way, folds['end'], round_)*smooth(.008, .034, way)+.0011*soft(turn, way, 60, .036)+hem(bottom(turn)-way, turn, 3)
 
         def rows(s, turn, low, edge, lift, count, more=1.5, lean=lambda turn, way: turn):
             """Rows from below up to the edge, denser towards it, where the cloth turns under."""
@@ -464,6 +539,7 @@ class BabyTailor(Tailor):
         tip = s.add(np.array(s.p)[rings[0]].mean(axis=0))[0]
         for a, b in zip(rings[0], np.roll(rings[0], -1)):
             s.quad(b, a, tip, tip, 'main')
+        s.relax(np.isin(np.arange(len(s.p)), np.concatenate(rings[:-6])), passes=2)
         shells.append(s)
         for sign, across, down in ((-1, 84, 30), (1, 116, 44)):
             s = Surface()
@@ -486,6 +562,7 @@ class BabyTailor(Tailor):
                 for j in range(across-1):
                     s.quad(a[j], a[j+1], b[j+1], b[j], 'main', ('flap', i, j))
             s.panels['flap'] = [[int(v) for v in row] for row in rings], across//2
+            s.relax(np.isin(np.arange(len(s.p)), np.concatenate([ring[6:-6] for ring in rings[1:-6]])), passes=2)
             shells.append(s)
         floor = min(v[2] for s in shells for v in s.p)
         for s in shells:
