@@ -111,7 +111,8 @@ function fallOf(figure, geometry, inset, way) {
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
     const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
     if (!(by > 1e-4 || spare > 1e-4)) continue;
-    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .002, .03), 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05)), share = max(0, by || 0) * near;
+    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .036, .075), short ? 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05) : 0), share = max(0, by || 0) * near;
+    // It starts below the band and its seam, which stay as they are.
     // What is left on a bent hip: less than nothing where a lap takes some back.
     const kept = span ? max(0, read(span, a, b) || 0) * near : -spare;
     if (share > 1e-4 || abs(kept) > 1e-4) ids.push(i), moves.push(share), bent.push(kept), sides.push(smoothstep(position.getX(i), -.03, .03));

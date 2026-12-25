@@ -66,7 +66,7 @@ export function makeSitter(figure, mesh, points, size) {
   const lift = (under, x, y, w, ease) => {
     const low = read(under, clamp(x / STEP + WIDE / 2, 0, WIDE - 1.001), (w - BACK) / STEP, WIDE), over = low - plane + ease;
     // Between the thighs cloth spans the gap. Behind and at the sides the seat stays round, and forward the thighs have more to fill.
-    const inner = smoothstep(w, -.09, .02) * (1 - smoothstep(abs(x), .10, .17)), reach = lerp(.034, (ease ? .07 : .055) + .045 * smoothstep(w, .03, .1), inner), flat = over < 0 ? .1 * over : over * smoothstep(over, ease ? .015 * inner : 0, reach);
+    const inner = smoothstep(w, -.09, .02) * (1 - smoothstep(abs(x), .10, .17)), reach = lerp(.034, (ease ? .07 : .055) + .07 * smoothstep(w, .03, .1), inner), flat = over < 0 ? .1 * over : over * smoothstep(over, ease ? .015 * inner : 0, reach);
     return (flat - over) * (1 - smoothstep(w, .14, .25)) * clamp(y / min(low, -.03), 0, 1) ** 1.5;
   };
   // What is pressed goes out to the sides: a seat is widest just above the plane and meets it nearly
