@@ -8,7 +8,7 @@ import { finish } from '../shared/pose-grid.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
-const { abs, exp, floor, hypot, max, min, round } = Math;
+const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
 export const PARTS = 12;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
@@ -74,8 +74,9 @@ export function exit({ points, index }, faces, from, way) {
 
 /**
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
- * that cover it, and `paint(p, n, out, near)`, which adds to `out`: melanin, blood,
- * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`.
+ * that cover it, and `paint(p, n, out, near, texel)`, which adds to `out`: melanin, blood,
+ * vein, height in metres, gloss and lost pores. `near` lists the spots close to `p`, and
+ * `texel` is the width of a texel there in millimetres: anything narrower turns into steps.
  * Together they take away no more than the `melanin` that the skin has.
  */
 export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
@@ -130,18 +131,35 @@ export function* layering(surface, items, melanin = PIGMENT) {
     const size = max(c - a, d - b) * 1.03 + 2e-3;
     return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
   });
-  const p = new Float64Array(3), n = new Float64Array(3), out = new Float64Array(6);
+  const p = new Float64Array(3), n = new Float64Array(3), ab = new Float64Array(3), ac = new Float64Array(3), out = new Float64Array(6);
   /** Call `visit(texel, out, bare)` for each texel of a window. `bare` ones carry nothing. */
-  const scan = (window, width, visit) => raster(uv, faces, window, width, (texel, t, w) => {
-    for (let k = 0; k < 3; k++) p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
-    out.fill(0);
-    const near = at(p[0], p[1], p[2]);
-    if (!near) return visit(texel, out, true);
-    for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
-    for (const { paint, spots } of near) paint(p, n, out, spots);
-    out[0] = max(out[0], -melanin);
-    visit(texel, out, false);
-  });
+  // Millimetres of skin along one unit of the map, on this triangle.
+  const spread = ([a, b, c]) => {
+    for (let k = 0; k < 3; k++) {
+      ab[k] = points[3 * b + k] - points[3 * a + k];
+      ac[k] = points[3 * c + k] - points[3 * a + k];
+    }
+    const flat = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a));
+    return 1000 * sqrt(hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]) / max(1e-12, abs(flat)));
+  };
+  const scan = (window, width, visit) => {
+    const last = [-1, -1, -1];
+    let wide = 0;
+    raster(uv, faces, window, width, (texel, t, w) => {
+      for (let k = 0; k < 3; k++) p[k] = w[0] * points[3 * t[0] + k] + w[1] * points[3 * t[1] + k] + w[2] * points[3 * t[2] + k];
+      out.fill(0);
+      const near = at(p[0], p[1], p[2]);
+      if (!near) return visit(texel, out, true);
+      for (let k = 0; k < 3; k++) n[k] = w[0] * normals[3 * t[0] + k] + w[1] * normals[3 * t[1] + k] + w[2] * normals[3 * t[2] + k];
+      if (t.some((i, k) => i !== last[k])) {
+        wide = spread(t) * window.size / width;
+        for (let k = 0; k < 3; k++) last[k] = t[k];
+      }
+      for (const { paint, spots } of near) paint(p, n, out, spots, wide);
+      out[0] = max(out[0], -melanin);
+      visit(texel, out, false);
+    });
+  };
   return { windows, scan };
 }
 
