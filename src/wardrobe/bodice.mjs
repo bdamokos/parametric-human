@@ -94,12 +94,14 @@ function easeShoulder(geometry, inset, pit, level, wrap, full) {
   const pos = geometry.attributes.position, tri = geometry.index.array;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(pos, i));
   const patch = new Map(), round = wrap ? full : 0, steps = level ? 3 : 10;
+  const tip = points.reduce((low, p, i) => inset[i] || abs(p.x) > .03 || p.y < pit - .1 || p.z < 0 || low?.y < p.y ? low : p, null);
   for (const [i, p] of points.entries()) {
     // Keep the crossing of a wrap anchored between the two foreparts.
     const sewn = smoothstep(inset[i], .011, .062), across = abs(p.x);
     const sleeve = smoothstep(p.y - pit, -.04, .016) * (wrap ? smoothstep(across, .056, .114) : 1);
     // The fronts of a wrap turn over a full chest in a curve, without a ridge.
-    const chest = round * sewn * smoothstep(across, .02, .05)
+    // The point of the V stays as it is cut.
+    const chest = round && tip && round * sewn * lerp(smoothstep(tip.y - p.y, 0, .035), 1, smoothstep(across, .04, .09))
       * smoothstep(p.y - pit, -.09, -.03) * (1 - smoothstep(p.y - pit, 0, .05));
     const strength = max(sleeve * sewn, chest);
     if (strength) patch.set(i, { p, strength, chest, neighbours: [], next: new Vector3() });
