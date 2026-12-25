@@ -34,6 +34,9 @@ function dots(x, y, seed, share) {
   return most;
 }
 
+// Thin skin lies in fine creases: narrow valleys that run mostly one way and cross here and there. From 0 down to about -1.6.
+const crinkle = (x, y, seed) => -smooth(.26, 0, abs(noise(x / 2.6, y / .85, seed))) - .6 * smooth(.2, 0, abs(noise((x + .7 * y) / 1.1, (y - .5 * x) / 2.4, seed + 1)));
+
 // How far inside a shape of round lobes a point lies, in the unit of `lobes`.
 const within = (lobes, x, y) => {
   let most = -Infinity;
@@ -151,7 +154,7 @@ const KINDS = {
   bcg_scar: { size: 9, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
     const next = random(seed), light = 1 / (1 + 2.5 * skin.melanin), low = (.4 + .2 * next()) * (.13 + .87 * light), grain = .5 * (next() - .5);
     // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
-    const pink = next() < .65 ? light : .4 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .29 : .35, from = 2 * PI * next();
+    const pink = next() < .65 ? light : .55 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .29 : .35, from = 2 * PI * next();
     // They lie in a broken ring or close together.
     const lobes = Array.from({ length: count }, (_, i) => {
       const t = from + 2 * PI * (i + .8 * next()) / (count + .8), far = size * (wide + .1 * (next() - .5));
@@ -164,9 +167,7 @@ const KINDS = {
         const along = (x - u) * c + (y - v) * d, across = (y - v) * c - (x - u) * d;
         lobe = max(lobe, deep * smooth(1.9, .3, hypot(along / 1.6, across) / thick + .8 * noise(x / 1.7 + .5, y / 1.7 + .5, seed + 8) + .35 * noise(x / .8 + .5, y / .8 + .5, seed + 9)));
       }
-      // Fine creases run across the arm through the middle.
-      const crease = noise(x / 2.6, (y + grain * x) / .55, seed + 3);
-      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .25 * light - .15 * (1 - light), plain: .6, height: .24 * crease * (.25 + .75 * light) * (1 - .4 * lobe) + .12 * (1 - lobe) });
+      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .3 * light - .1 * (1 - light), plain: .6, height: .13 * crinkle(x, y + grain * x, seed + 3) * (.4 + .6 * light) + .12 * (1 - lobe) });
       put(out, strength * lobe, { blood: .2 * light + .55 * pink, vein: .22 * pink, melanin: .1 + .3 * pink + .04 * skin.melanin * (1 - light), height: -low });
     } };
   } },
@@ -177,7 +178,7 @@ const KINDS = {
     for (const way of [1, -1]) {
       const turn = .3 * (next() - .5), slant = .5 + .5 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
       for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) {
-        const u = step * i + .5 * (next() - .5), v = step * k + .5 * (next() - .5), clear = next() < .12 ? .25 * next() : 1 - .45 * next() ** 2, r = step * (.36 + .1 * next()), lean = slant + .3 * (next() - .5);
+        const u = step * i + .5 * (next() - .5), v = step * k + .5 * (next() - .5), clear = next() < .12 ? .25 * next() : 1 - .45 * next() ** 2, r = step * (.34 + .1 * next()), lean = slant + .3 * (next() - .5);
         spots.push([a + u * cos(turn) - v * sin(turn), b + u * sin(turn) + v * cos(turn), r, clear, cos(lean), sin(lean)]);
       }
     }
@@ -186,8 +187,8 @@ const KINDS = {
       for (const [a, b, r, clear, c, s] of spots) {
         const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.2 * (v * c - u * s)) / r + .22 * noise(x / 2.3 + .5, y / 2.3 + .5, seed + 5);
         if (d > 2.2) continue;
-        put(out, strength * clear * smooth(1.3, .5, d), { melanin: -(.13 + .28 * skin.melanin), blood: -.05, gloss: .12, plain: .8 });
-        put(out, strength * clear, { height: .1 * bell(d, 1.1, .28) - .3 * smooth(1.1, .4, d), melanin: (.02 + .02 * skin.melanin) * bell(d, 1.5, .35), blood: .03 * bell(d, 1.5, .35) });
+        put(out, strength * clear * smooth(1.2, .75, d), { melanin: -(.03 + .3 * skin.melanin), blood: -.03, gloss: .34, plain: .8 });
+        put(out, strength * clear, { height: .09 * bell(d, 1.25, .25) - .34 * smooth(1.1, .5, d) + .07 * crinkle(x, y, seed + 7) * smooth(1, .7, d), melanin: (.05 + .02 * skin.melanin) * bell(d, 1.25, .3), blood: .09 * bell(d, 1.25, .3) });
       }
     } };
   } },
@@ -203,16 +204,17 @@ const KINDS = {
     return { reach: 1.1 * size, paint(x, y, out) {
       const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, turn = atan2(b, a);
       const off = smooth(.05 * size, .42 * size, far), r = far / (.5 * size) + .16 * off * noise(1.3 * a + 3, 1.3 * b, seed) + .1 * rough(x / 3.2, y / 3.2, seed + 1), core = strength * smooth(1.25, .6, r);
-      // More pigment along parts of the edge.
-      const edge = bell(r, 1.05, .16) * smooth(-.35, .35, noise(a + 4, b + 4, seed + 6));
+      // More pigment along the edge, in some parts than in others.
+      const edge = bell(r, 1.05, .16) * (.45 + .55 * smooth(-.35, .35, noise(a + 4, b + 4, seed + 6)));
       let pit = 0, fold = 0;
+      const crease = -crinkle(x / 1.7, (y + .3 * x) / 1.7, seed + 4) * smooth(1.05, .8, r);
       for (const [u, v, wide, low] of pits) pit = max(pit, low * smooth(1.6, 0, hypot(x - u, y - v) / wide + .3 * noise(x / 1.5, y / 1.5, seed + 7)));
       for (const [at, wide, to, from, high] of folds) {
         const aside = atan2(sin(turn - at), cos(turn - at)) * far + .5 * noise(far / 1.8, at, seed + 2);
         fold = max(fold, high * smooth(1.6, 0, abs(aside) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
       }
-      put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .02 + .06 * pit, gloss: .15 - .3 * dark, plain: .55 });
-      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + (.5 * fold + .2 * noise(x / 2.4, (y + .3 * x) / .7, seed + 4)) * calm * smooth(1.1, .7, r), blood: .16 * edge, melanin: (.14 + .05 * skin.melanin) * edge - (.05 + .1 * skin.melanin) * fold });
+      put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .02 + .06 * pit, gloss: .36 - .3 * dark, plain: .8 });
+      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + (.8 * fold - .24 * crease) * calm * smooth(1.15, .85, r) + .14 * bell(r, 1.24, .14), blood: .16 * edge + .08 * crease, melanin: (.14 + .05 * skin.melanin) * edge + (.03 + .05 * skin.melanin) * crease - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
