@@ -15,13 +15,14 @@ import { depth, distance, named, seen, surface, through } from './support/mouth.
 test('wrong options of braces are refused, and one colour becomes a list', () => {
   assert.deepEqual(readBraces({ ties: '#2f7fd0' }).ties, ['#2f7fd0']);
   assert.equal(readBraces({ ties: 'steel' }).ties, 'steel');
+  assert.deepEqual([readBraces().ties, readBraces({ brackets: 'ceramic' }).ties], [['#8d9299'], 'clear']);
   for (const [bad, says] of [[{ jaws: 'left' }, /braces\.jaws/], [{ ties: 'blue' }, /#rrggbb/], [{ ties: [] }, /#rrggbb/], [{ bands: 1 }, /true or false/], [{ colour: '#ffffff' }, /Unknown option/], [{ elastics: 'class1' }, /class2/], [null, /object/]]) {
     assert.throws(() => braces(bad), says);
   }
 });
 
 test('the closed parts of a bracket face outwards', () => {
-  for (const [name, list] of Object.entries({ wings: bracket(3.2, .2).slice(0, 2), ring: elastic(3.2, 0, .2), wire: steelTie(3.2, 0, .2), hook: [hook(1, 1.4)], left: molarTube(3.8, 0, -1).slice(0, 1), right: molarTube(3.8, 0, 1).slice(0, 1) })) {
+  for (const [name, list] of Object.entries({ wings: bracket(3.2, .2).slice(0, 2), ring: elastic(3.2, 0, .2), wire: steelTie(3.2, 0, .2), hook: [hook(1, 1.4)], tube: [molarTube(3.8, 0)] })) {
     for (const [points, faces] of list) {
       const volume = faces.reduce((sum, [a, b, c]) => sum + new Vector3().crossVectors(points[a], points[b]).dot(points[c]) / 6, 0);
       assert.ok(volume > .02, name + ' ' + volume);

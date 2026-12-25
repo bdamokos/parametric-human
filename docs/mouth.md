@@ -222,7 +222,7 @@ figure.setPose({ morphs: { expr_smile_duchenne: 1, jaw_open: .1 } });
 | --- | --- | --- |
 | `jaws` | `both`, `upper`, `lower` | `both` |
 | `brackets` | `metal`, `ceramic` | `metal` |
-| `ties` | `#rrggbb` for elastic rings, a list of colours that repeats along each row, or `steel` for twisted wire | Grey rings |
+| `ties` | `#rrggbb` for elastic rings, a list of colours that repeats along each row, `clear` or `steel` for twisted wire | Grey rings, or clear ones on ceramic |
 | `wire` | `niti` (round, 0.41 mm), `steel` (rectangular, 0.48 × 0.64 mm), `tooth` (round, tooth-coloured) | `niti` |
 | `bands` | `true` for steel rings round the first molars, `false` for bonded tubes | `true` |
 | `elastics` | `class2` runs from the upper canines to the lower first molars, `class3` from the lower canines to the upper ones | None |
