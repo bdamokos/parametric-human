@@ -142,7 +142,7 @@ class BabyTailor(Tailor):
                          columns=COLUMNS, top=9, leg_rows=leg_rows)
         self.sew(s, lower)
         for x in 'lr':
-            self.close(s, s.rings['toe_'+x])
+            self.seal(s, s.rings['toe_'+x])
         s.fixed = {int(i) for name in ('neck', 'cuff_l', 'cuff_r') for i in s.rings[name]}
         low = [join(list(pair), .012) for pair in legs.values()]
         shoulders = join([body, self.yoke('l', sleeve[0]), self.yoke('r', sleeve[0])], .030*k)
@@ -250,7 +250,7 @@ class BabyTailor(Tailor):
             s.panels[name] = [[place[int(i)] for i in row] for row in rows], middle
         s.rings.update({'toe_'+x: [place[int(i)] for i in lower.rings['cuff_'+x]] for x in 'lr'})
 
-    def close(self, s, ring, rounds=5):
+    def seal(self, s, ring, rounds=5):
         """Close the end of a tube with a few rings and a middle point."""
         edge = np.array(s.p)[ring]
         middle, flip = edge.mean(axis=0), self.outward(s, None, ring)
