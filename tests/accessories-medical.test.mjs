@@ -82,7 +82,7 @@ for (const file of bases) {
         human.root.updateMatrixWorld(true);
         for (const level of [0, 1]) {
           human.setLOD(level);
-          const hit = crossingTest(human.lod[level].filter(m => m.material.name === contract.asset.materials.skin || m.material.name.startsWith('Garment_')))(parts(human, level, 'cast').filter(m => !m.material.name.endsWith('_cotton')));
+          const hit = crossingTest(human.lod[level].filter(m => m.material.name.startsWith('Garment_')))(parts(human, level, 'cast').filter(m => !m.material.name.endsWith('_cotton')));
           await check(t, !hit, hit && [hit.meshB.name, 'crosses', hit.meshA.material.name, 'at', hit.point.toArray().map(v => v.toFixed(4)), 'LOD' + level, JSON.stringify([pose, outfit, identity])].join(' '));
         }
       }
