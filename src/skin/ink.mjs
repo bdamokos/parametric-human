@@ -2,7 +2,7 @@
 //
 // A drawing becomes a grid in millimetres that holds how much of each cell the
 // ink covers and the light that comes back from it, already multiplied by the
-// cover (ink-draw.mjs). Years and a laser change that grid here. Each vertex of
+// cover (ink-draw.mjs). Years and a laser change that grid (ink-wear.mjs). Each vertex of
 // the skin knows its place in the drawing (ink-map.mjs). The rest of the skin
 // reaches all of it through `tattooing`, at the end.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat, Vector3, Vector4 } from 'three';
@@ -10,15 +10,17 @@ import { expectOptions } from '../shared/options.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './chart.mjs';
 import { drawing, inkColour, strokes } from './ink-draw.mjs';
+import { ageing, around, blur, clearing, flakes, soreness } from './ink-wear.mjs';
 import { corners, inkWindows, limbOf, placeInk, scanInk } from './ink-map.mjs';
 import { middlePlaces, pairedPlaces } from './places.mjs';
 import { tattooArt } from './tattoo-art.mjs';
 
-const { abs, ceil, cos, exp, floor, hypot, max, min, PI, round, sin } = Math;
+const { abs, ceil, exp, floor, hypot, max, min } = Math;
 const FAR = 35;     // millimetres from which a tattoo shows on a coarse body
 const FULL = 65535; // full cover, or all light, in a finished grid
 const clamp = x => max(0, min(1, x));
 export { inkWindows, placeInk } from './ink-map.mjs';
+export { ageInk, clearInk, spreadOf } from './ink-wear.mjs';
 
 /** Draw art at a size in millimetres, at once. */
 export const drawArt = (art, options) => finish(drawing(drawingOf(art), options));
@@ -62,177 +64,6 @@ export function expectAdult(tattoos, stage, age) {
 }
 export const farTattoo = ({ size, wrap }) => wrap || size >= FAR;
 
-// ------------------------------------------------------------------ Noise
-
-const hash = (x, y, seed) => {
-  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177);
-  h = Math.imul(h ^ h >>> 13, 1103515245);
-  return ((h ^ h >>> 16) >>> 0) / 4294967296;
-};
-// Gradient noise (Perlin 2002, "Improving noise"), about -1 to 1.
-function noise(x, y, seed) {
-  const a = floor(x), b = floor(y), p = x - a, q = y - b, u = p * p * p * (p * (6 * p - 15) + 10), v = q * q * q * (q * (6 * q - 15) + 10);
-  const at = (i, j) => {
-    const turn = 2 * PI * hash(a + i, b + j, seed);
-    return cos(turn) * (p - i) + sin(turn) * (q - j);
-  };
-  const low = at(0, 0) + u * (at(1, 0) - at(0, 0)), high = at(0, 1) + u * (at(1, 1) - at(0, 1));
-  return 1.5 * (low + v * (high - low));
-}
-// Octaves of it, `sizes` in millimetres. Each is turned, so no lattice shows.
-const clouds = (sizes, seed) => {
-  const parts = sizes.map((size, k) => ({ c: cos(.6 + 1.9 * k) / size, s: sin(.6 + 1.9 * k) / size, much: .72 ** k })), all = hypot(...parts.map(({ much }) => much));
-  return (x, y) => parts.reduce((sum, { c, s, much }, k) => sum + much * noise(c * x - s * y + 9.7 * k, s * x + c * y + 3.1 * k, seed + 37 * k), 0) / all;
-};
-
-// ------------------------------------------------------------- Whole grids
-
-// A slow function of the place, for every cell: read each few cells, and between them in a line.
-function filled({ w, h, cell }, step, read) {
-  const n = max(1, round(step / cell)), W = ceil(w / n) + 1, H = ceil(h / n) + 1, few = new Float32Array(W * H), out = new Float32Array(w * h);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) few[j * W + i] = read(i * n, j * n);
-  for (let j = 0; j < h; j++) {
-    const b = floor(j / n), v = j / n - b;
-    for (let i = 0; i < w; i++) {
-      const a = floor(i / n), u = i / n - a, o = b * W + a;
-      out[j * w + i] = (1 - v) * ((1 - u) * few[o] + u * few[o + 1]) + v * ((1 - u) * few[o + W] + u * few[o + W + 1]);
-    }
-  }
-  return out;
-}
-// Clouds over a drawing. Round a limb they meet themselves.
-const cloudy = (grid, sizes, seed) => {
-  const at = clouds(sizes, seed), { w, cell, wrap } = grid, join = min(12, .25 * w * cell);
-  return filled(grid, min(...sizes) / 6, (i, j) => {
-    const x = i * cell, y = j * cell, t = wrap ? smooth(w * cell - join, w * cell, x) : 0;
-    return (1 - t) * at(x, y) + (t && t * at(x - w * cell, y));
-  });
-};
-
-// Blur a grid with `size` values to a cell, `sigma` in cells. Ink leaves over the outer edge only.
-function blur({ w, h, wrap }, data, sigma, size = 4) {
-  const reach = max(1, ceil(2.5 * sigma)), bell = Array.from({ length: reach + 1 }, (_, i) => exp(-.5 * (i / max(sigma, .05)) ** 2)), sum = 2 * bell.reduce((a, b) => a + b) - 1, weights = bell.map(x => x / sum);
-  const row = size * w, pad = size * reach, line = new Float32Array(row + 4 * pad), across = new Float32Array(data.length), out = new Float32Array(data.length), full = new Uint8Array(h), none = new Float32Array(row);
-  let left = wrap ? 0 : row, right = wrap ? row : 0;
-  // Both neighbours at one distance have the same weight.
-  const both = (to, from, near, far, k, low, high) => {
-    const s = weights[k];
-    if (k) for (let i = low; i < high; i++) to[from + i] += s * (line[near + i] + line[far + i]);
-    else for (let i = low; i < high; i++) to[from + i] = s * line[near + i];
-  };
-  for (let j = 0; j < h; j++) {
-    const from = j * row;
-    let first = 0, last = w - 1;
-    while (first < w && !data[from + size * first + size - 1]) first++;
-    if (first === w) continue;
-    while (!data[from + size * last + size - 1]) last--;
-    full[j] = 1;
-    line.fill(0);
-    line.set(data.subarray(from, from + row), pad);
-    if (wrap) {
-      line.copyWithin(0, row, row + pad);
-      line.copyWithin(pad + row, pad, 2 * pad);
-    }
-    const low = wrap ? 0 : size * max(0, first - reach), high = wrap ? row : size * min(w, last + reach + 1);
-    left = min(left, low);
-    right = max(right, high);
-    for (let k = 0; k <= reach; k++) both(across, from, pad - size * k, pad + size * k, k, low, high);
-  }
-  const rows = Array.from({ length: h }, (_, j) => full[j] ? across.subarray(j * row, (j + 1) * row) : none);
-  for (let j = 0; j < h; j++) {
-    const to = out.subarray(j * row, (j + 1) * row);
-    for (let k = 0; k <= reach; k++) {
-      const a = rows[j - k] ?? none, b = rows[j + k] ?? none, s = k ? weights[k] : .5 * weights[0];
-      if (a !== none || b !== none) for (let i = left; i < right; i++) to[i] += s * (a[i] + b[i]);
-    }
-  }
-  return out;
-}
-
-// The cover around each cell, as the mean over a bell of `sigma` millimetres.
-function around(grid, sigma) {
-  const { w, h, cell, wrap, data } = grid, n = max(1, round(.6 * sigma / cell)), W = ceil(w / n), H = ceil(h / n), few = new Float32Array(W * H);
-  for (let j = 0; j < h; j++) for (let i = 0, b = floor(j / n) * W; i < w; i++) few[b + floor(i / n)] += data[4 * (j * w + i) + 3] / (n * n);
-  const soft = blur({ w: W, h: H, wrap }, few, sigma / cell / n, 1), out = new Float32Array(w * h);
-  for (let j = 0; j < h; j++) {
-    const y = max(0, min(H - 1.001, (j + .5) / n - .5)), b = floor(y), v = y - b;
-    for (let i = 0; i < w; i++) {
-      const x = max(0, min(W - 1.001, (i + .5) / n - .5)), a = floor(x), u = x - a, o = b * W + a, p = min(1, W - 1 - a), q = b + 1 < H ? W : 0;
-      out[j * w + i] = (1 - v) * ((1 - u) * soft[o] + u * soft[o + p]) + v * ((1 - u) * soft[o + q] + u * soft[o + q + p]);
-    }
-  }
-  return out;
-}
-
-// Four cells in one, for ink that has lost its finer lines.
-function halved({ w, h, cell, data, ...grid }) {
-  const W = w >> 1, H = h >> 1, out = new Float32Array(4 * W * H);
-  for (let j = 0; j < 2 * H; j++) for (let i = 0; i < 2 * W; i++) for (let c = 0, from = 4 * (j * w + i), to = 4 * ((j >> 1) * W + (i >> 1)); c < 4; c++) out[to + c] += .25 * data[from + c];
-  return { ...grid, w: W, h: H, cell: 2 * cell, data: out };
-}
-
-// ------------------------------------------------------------------ Years
-
-/** How far ink has spread after some years, as the sigma of a blur in millimetres. */
-export const spreadOf = years => .02 + .05 * min(1, years) + .0125 * years;
-
-/**
- * The drawing after some years. Cells of the dermis that hold the ink die, and
- * others take it up again a little further on (Baranska et al. 2018, J Exp Med
- * 215:1115), so lines widen and gaps close. How many millimetres that makes in a
- * year, and how much gets lost, is our choice by eye: nobody has measured it.
- */
-export const ageInk = (grid, years, seed) => finish(ageing(grid, years, seed));
-function* ageing(fresh, years, seed = 0) {
-  const sigma = spreadOf(years), grid = .75 * sigma > 2.2 * fresh.cell && !(fresh.w % 2 || fresh.h % 2) ? halved(fresh) : fresh, { w, h, cell, data } = grid;
-  const near = around(grid, .6);
-  yield;
-  const some = cloudy(grid, [9, 5], seed + 1);
-  yield;
-  const soft = new Float32Array(data.length), firm = new Float32Array(data.length), old = 1 - exp(-years / 28), faded = 1 - exp(-years / 13);
-  for (let i = 0, o = 0; i < w * h; i++, o += 4) {
-    const a = data[o + 3];
-    if (!a) continue;
-    // Colours go first, black stays longest, most of all where it is solid.
-    const light = clamp(2.4 * max(data[o], data[o + 1], data[o + 2]) / a - .04), solid = smooth(.55, .95, near[i]);
-    const kept = 1 - (.42 * (1 - light) * (1 - .9 * solid) * old + .42 * light * faded) * (.9 + .1 * some[i]);
-    // Heavy lines hold more ink that can wander.
-    const share = clamp(.15 + .6 * near[i] + .3 * some[i]);
-    for (let c = 0; c < 4; c++) {
-      soft[o + c] = data[o + c] * kept * share;
-      firm[o + c] = data[o + c] * kept * (1 - share);
-    }
-  }
-  yield;
-  const wide = blur(grid, soft, 1.35 * sigma / cell);
-  yield;
-  const fine = blur(grid, firm, .75 * sigma / cell);
-  for (let i = 0; i < wide.length; i++) wide[i] += fine[i];
-  return { ...grid, data: wide };
-}
-
-/**
- * The drawing after laser sessions. Dense ink lasts longest, black goes first,
- * red soon after, then green and blue, then yellow and white. The ink breaks up in clouds of a
- * few millimetres, so outlines fade in stretches.
- */
-export const clearInk = (grid, removal, seed) => finish(clearing(grid, removal, seed));
-function* clearing(grid, removal, seed = 0) {
-  if (!removal) return grid;
-  const { w, h, data } = grid, out = new Float32Array(data.length), near = around(grid, .7);
-  yield;
-  const cloud = cloudy(grid, [12, 6, 3], seed + 11);
-  yield;
-  for (let i = 0, o = 0; i < w * h; i++, o += 4) {
-    const a = data[o + 3];
-    if (!a) continue;
-    const r = data[o] / a, g = data[o + 1] / a, b = data[o + 2] / a, hue = .08 * smooth(.02, .12, max(g, b) - r) + .2 * smooth(.2, .5, g) - .07 * smooth(.05, .3, r - g);
-    const lasts = max(.16, .33 + .36 * smooth(.1, .85, near[i]) + hue + .32 * cloud[i] * (1 - .25 * near[i])), kept = 1 - smooth(.5 * lasts, min(1, 1.35 * lasts), removal);
-    for (let c = 0; c < 4; c++) out[o + c] = data[o + c] * kept;
-  }
-  return { ...grid, data: out };
-}
-
 // The thin skin over the ink sends back a little light, blue most of all. More
 // of the ink of an old tattoo lies deep, and what a laser leaves does too.
 const VEIL = [.016, .022, .029], DEEP = [.074, .123, .157];
@@ -248,6 +79,12 @@ function veiled({ data, ...grid }, years, removal) {
   }
   return { ...grid, data: out };
 }
+
+// Dry skin over the ink scatters light. The cover stays.
+function loosen({ data }, dry, much) {
+  for (let i = 0; i < dry.length; i++) if (dry[i]) for (let c = 0, o = 4 * i; c < 3; c++) data[o + c] = min(data[o + 3], data[o + c] + much * dry[i] * (DRY[c] * data[o + 3] - data[o + c]));
+}
+const DRY = [.34, .31, .29];
 
 // Side by side until a band goes round most of a limb, so that its repeats don't age alike.
 function repeated(grid) {
@@ -290,8 +127,10 @@ export function* drawingTattoos(tattoos, seed) {
     const aged = yield* ageing(pen, tattoo.years, own);
     yield;
     const grid = veiled(yield* clearing(aged, tattoo.removal, own), tattoo.years, tattoo.removal), heals = smooth(.25, .02, tattoo.years) * (1 - tattoo.removal);
-    // What the needle did to the skin reaches a little further than the ink, and a laser's spots further still.
-    const edge = heals || tattoo.removal ? scaled(around(pen, tattoo.removal ? 1.6 : .9), 255, Uint8Array) : null;
+    yield;
+    if (heals > 0) loosen(grid, flakes(aged, own), heals);
+    // What the needle did to the skin reaches a little further than the ink, and so do the spots of a laser.
+    const edge = heals || tattoo.removal ? scaled(tattoo.removal ? around(pen, 1.6) : soreness(pen, own), 255, Uint8Array) : null;
     out.push({ tattoo, seed: own, grid, heals, touched: edge && { ...pen, data: edge } });
     yield;
   }
@@ -329,11 +168,11 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       if (!sample(touched, x, y, v, 1) || !v[0]) return;
       const much = v[0] / 255;
       out[0] -= gone * min(1, 2 * much) * (.07 + .14 * melanin);
-      out[1] += .4 * heals * min(1, 2.2 * much);
+      out[1] += .2 * heals * much;
       out[5] += .4 * gone * much;
       if (!heals || !sample(grid, x, y, v)) return;
       out[3] += 9e-5 * heals * v[3] / FULL;
-      out[4] += .2 * heals * v[3] / FULL;
+      out[4] += .16 * heals * (.4 + much) * v[3] / FULL;
     } });
   }
   const found = list.length ? inkWindows(surface, list, most) : null, places = list.map(({ place }) => place);
@@ -398,12 +237,29 @@ export function inkShader(shader, { skinInk, skinInkParts, skinOver }) {
   swap('void main() {', `#define SKIN_INK ${skinInkParts.value.length}
 ${own ? '' : 'uniform sampler2DArray skinInk; '}uniform vec4 skinInkParts[SKIN_INK]; uniform vec3 skinOver;
 vec4 readInk(vec2 at, vec2 gx, vec2 gy) {
+  // Pictures overlap. The one whose edge is farthest away has ink all around this place.
+  int best = -1; float most = 0.0;
   for (int i = 0; i < SKIN_INK; i++) {
     vec4 part = skinInkParts[i];
-    vec2 q = (at - part.xy) * part.zw;
-    if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) return textureGrad(${map}, vec3(q, float(${2 * own} + i)), gx * part.zw, gy * part.zw);
+    vec2 q = (at - part.xy) * part.zw, room = min(q, 1.0 - q) / part.zw;
+    float inside = min(room.x, room.y);
+    if (inside > most) { most = inside; best = i; }
   }
-  return vec4(0.0);
+  if (best < 0) return vec4(0.0);
+  vec4 part = skinInkParts[best];
+  // Where the skin turns away a pixel sees a long, thin strip of the map, at any angle to it.
+  // Graphics chips differ in how they filter that, so the strip is read in steps along its length.
+  float a = gx.x * gx.x + gy.x * gy.x, b = gx.x * gx.y + gy.x * gy.y, c = gx.y * gx.y + gy.y * gy.y, m = 0.5 * (a + c), d = length(vec2(0.5 * (a - c), b));
+  vec2 way = a > c ? vec2(m + d - c, b) : vec2(b, m + d - a);
+  way = dot(way, way) > 0.0 ? normalize(way) : vec2(1.0, 0.0);
+  float wide = sqrt(m + d), thin = max(sqrt(max(0.0, m - d)), 0.1 * wide), n = clamp(ceil(wide / max(thin, 1e-9) - 0.2), 1.0, 10.0);
+  vec2 sx = way * wide / n * part.zw, sy = vec2(-way.y, way.x) * thin * part.zw, q = (at - part.xy) * part.zw;
+  vec4 sum = vec4(0.0);
+  for (int i = 0; i < 10; i++) {
+    if (float(i) >= n) break;
+    sum += textureGrad(${map}, vec3(q + (float(i) + 0.5 - 0.5 * n) * sx, float(${2 * own} + best)), sx, sy);
+  }
+  return sum / n;
 }
 void main() {`);
   swap('#include <color_fragment>', `#include <color_fragment>

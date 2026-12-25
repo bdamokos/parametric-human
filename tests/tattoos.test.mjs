@@ -37,7 +37,7 @@ test('a recipe says what is wrong with a tattoo', () => {
 
 test('the rest of the skin knows tattoos by one name', () => {
   const root = new URL('../src/', import.meta.url), found = readdirSync(root, { recursive: true }).filter(name => name.endsWith('.mjs')).flatMap(name =>
-    [...readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8').matchAll(/^import (.*) from '.*\/(ink|ink-draw|ink-map|tattoo-art)\.mjs'/gm)].map(([, what, from]) => [name.split(/[\\/]/).at(-1), what, from]));
+    [...readFileSync(new URL(name.replaceAll('\\', '/'), root), 'utf8').matchAll(/^import (.*) from '.*\/(ink|ink-draw|ink-map|ink-wear|tattoo-art)\.mjs'/gm)].map(([, what, from]) => [name.split(/[\\/]/).at(-1), what, from]));
   for (const [name, what, from] of found) assert.ok(name === 'ink.mjs' || (what === '{ tattooing }' && from === 'ink'), name + ' imports ' + what);
 });
 
@@ -91,6 +91,19 @@ test('a laser takes shading first and leaves nothing in the end', () => {
   const [soft, dense] = [left(shade), left(heavy)];
   for (const list of [soft, dense]) for (let i = 1; i < list.length; i++) assert.ok(list[i] < list[i - 1] || list[i] === 0);
   assert.ok(dense[3] > .1 && dense[3] < .6 && soft[3] < .05 && dense[5] === 0, dense + ' / ' + soft);
+});
+
+test('a laser breaks a thin line into dashes before it clears packed black, and takes black before green', () => {
+  const clear = (shape, ink) => {
+    const grid = drawArt({ size: [60, 60], shapes: [{ ...shape, ink }] }, { size: 60 }), { w, h, data } = clearInk(grid, .6, 7), row = 4 * (h >> 1) * w, line = Array.from({ length: w }, (_, i) => data[row + 4 * i + 3]).slice(w * .1 | 0, w * .9 | 0);
+    return { left: total({ data, cell: grid.cell }) / total(grid), line };
+  };
+  const thin = { line: [[-28, 0], [28, 0]], width: .5 }, broad = { circle: [0, 0], r: 24 }, dashes = clear(thin, 'black'), packed = clear(broad, 'black');
+  const gaps = dashes.line.filter((x, i, all) => x < .05 && all[i - 1] >= .05).length;
+  assert.ok(gaps > 6 && dashes.line.some(x => x > .2), gaps + ' gaps');
+  assert.ok(dashes.left < .7 * packed.left, dashes.left + ' / ' + packed.left);
+  const [red, green] = ['red', 'green'].map(ink => clear(broad, ink).left);
+  assert.ok(packed.left < red && red < green, [packed.left, red, green].join(' < '));
 });
 
 test('dark skin mutes red ink, and black ink is never a hole', () => {
@@ -184,6 +197,32 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
       const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ at, ...given }, 0)], 1), { melanin: 1 }));
       for (const [fine, most] of [[true, .12], [false, .25]]) assert.ok(ink.wide / inkWidth(ink, fine) <= most, at + ' ' + ink.wide / inkWidth(ink, fine));
     }
+  });
+  await t.test('ink goes on past every seam of the map', () => {
+    // Else smaller copies of the picture take in bare skin there, and the band shows a pale, blurred cut.
+    const black = { size: [20, 30], wrap: true, shapes: [{ fill: [[-10, -12], [10, -12], [10, 12], [-10, 12]], sharp: true }] }, width = 512;
+    const { ink } = finish(paintingTattoos(surface, drawTattoos([skinTattoo({ at: 'upper_arm', art: black, size: 30, wrap: true }, 0)], 1), { melanin: 1 }));
+    let seams = 0;
+    for (const window of ink.windows) {
+      const cover = new Float32Array(width * width), { uv } = surface, at = i => [(uv.getX(i) - window.u) / window.size * width, (uv.getY(i) - window.v) / window.high * width];
+      ink.scan(window, width, (i, out) => { cover[i] = out[3]; });
+      const place = placeInk(surface, skinTattoo({ at: 'upper_arm', art: black, size: 30, wrap: true }, 0), [20, 30]).at, sides = new Map();
+      for (let f = 0; f < ink.faces.length; f += 3) for (let k = 0; k < 3; k++) {
+        const [a, b, c] = [0, 1, 2].map(n => ink.faces[f + (k + n) % 3]);
+        sides.set(a + ' ' + b, [a, b, c]);
+      }
+      for (const [a, b, c] of sides.values()) {
+        if (sides.has(b + ' ' + a) || ![a, b].every(i => Math.abs(place[2 * i + 1]) < 9)) continue;
+        const [p, q, r] = [a, b, c].map(at), mid = [0, 1].map(k => (p[k] + q[k]) / 2), long = [q[1] - p[1], p[0] - q[0]], turn = Math.sign(long[0] * (mid[0] - r[0]) + long[1] * (mid[1] - r[1]));
+        // Two millimetres out, along the shortest way in millimetres.
+        const mm = [window.size * window.mm[0] / width, window.high * window.mm[1] / width], n = [long[0] / mm[0] * mm[1], long[1] / mm[1] * mm[0]], l = Math.hypot(n[0] * mm[0], n[1] * mm[1]);
+        const [x, y] = mid.map((v, k) => Math.floor(v + 2 * turn * n[k] / l));
+        if (Math.min(x, y) < 0 || Math.max(x, y) >= width) continue;
+        seams++;
+        assert.ok(cover[y * width + x] > .8, `bare at ${x}, ${y}: ${cover[y * width + x]}`);
+      }
+    }
+    assert.ok(seams > 3, seams + ' places on seams');
   });
   await t.test('a coarse body carries the ink in its vertex colours', () => {
     const [none, some] = [undefined, { tattoos: [{ art: 'armband', at: 'upper_arm' }] }].map(skin => build(skin, { level: 'crowd' })), colours = human => human.lod[0].find(m => m.material.name === 'Human_skin').geometry.attributes.color?.array ?? [];

@@ -281,7 +281,8 @@ export function corners({ at, period }, t, out) {
   return out;
 }
 
-const PARTS = 12; // most pictures of ink on one figure
+const PARTS = 12;  // most pictures of ink on one figure
+const MARGIN = 3; // millimetres of ink past the edge of a picture and of a piece of the map
 const both = (a, b) => ({ box: [min(a.box[0], b.box[0]), min(a.box[1], b.box[1]), max(a.box[2], b.box[2]), max(a.box[3], b.box[3])], mm: [max(a.mm[0], b.mm[0]), max(a.mm[1], b.mm[1])] });
 const spans = ({ box, mm }) => [(box[2] - box[0]) * mm[0], (box[3] - box[1]) * mm[1]];
 
@@ -356,7 +357,7 @@ export function inkWindows({ uv, index, points }, list, most) {
     parts.splice(parts.indexOf(part), 1, ...Array.from({ length: times }, (_, i) => ({ mm, box: box.map((x, k) => k % 2 !== side ? x : box[side] + long * (i + (k > 1))) })));
   }
   const windows = parts.map(part => {
-    const { box: [a, b, c, d], mm } = part, edge = mm.map(m => 1.5 / m);
+    const { box: [a, b, c, d], mm } = part, edge = mm.map(m => MARGIN / m);
     return { u: a - edge[0], v: b - edge[1], size: c - a + 2 * edge[0], high: d - b + 2 * edge[1], mm };
   });
   return { windows, faces, wide: max(...windows.map(({ size, high, mm }) => max(size * mm[0], high * mm[1]))) };
@@ -376,16 +377,59 @@ function occupied({ w, h, cell, wrap, data }) {
 }
 
 /** Call `visit(texel, out)` for each texel of a window. `read(k, x, y, out)` puts the ink of drawing `k` over `out`. */
-export function scanInk({ uv }, places, faces, window, width, read, visit) {
+export function scanInk({ uv, index }, places, faces, window, width, read, visit) {
   const out = new Float64Array(4), q = places.map(() => new Float64Array(6)), on = places.map(() => false), last = [-1, -1, -1];
-  raster(uv, faces, window, width, (texel, t, w) => {
-    if (t[0] !== last[0] || t[1] !== last[1] || t[2] !== last[2]) for (let k = 0; k < places.length; k++) {
-      on[k] = !!corners(places[k], t, q[k]);
+  const paint = (texel, t, w) => {
+    if (t[0] !== last[0] || t[1] !== last[1] || t[2] !== last[2]) {
+      for (let k = 0; k < places.length; k++) on[k] = !!corners(places[k], t, q[k]);
       [last[0], last[1], last[2]] = t;
     }
     out.fill(0);
     for (let k = 0; k < places.length; k++) if (on[k]) read(k, w[0] * q[k][0] + w[1] * q[k][2] + w[2] * q[k][4], w[0] * q[k][1] + w[1] * q[k][3] + w[2] * q[k][5], out);
     visit(texel, out);
+  };
+  // The whole map at once is for others to filter.
+  if (!window.mm) return raster(uv, faces, window, width, paint);
+  const done = new Uint8Array(width * width);
+  raster(uv, faces, window, width, (texel, t, w) => {
+    done[texel] = 1;
+    paint(texel, t, w);
   });
+  // Past a seam of the map the drawing goes on as its last triangle has it. Else a
+  // smaller copy of the picture, or a pixel that sees the skin aslant, takes in bare skin there.
+  const { u, v, size, high = size, mm } = window, tx = size * mm[0] / width, ty = high * mm[1] / width, far = new Float32Array(width * width).fill(MARGIN);
+  for (const t of seams(index, faces)) {
+    const X = t.map(i => ((uv.getX(i) - u) * width / size - .5) * tx), Y = t.map(i => ((uv.getY(i) - v) * width / high - .5) * ty), area = (X[1] - X[0]) * (Y[2] - Y[0]) - (Y[1] - Y[0]) * (X[2] - X[0]);
+    if (abs(area) < 1e-6) continue;
+    const ex = X[1] - X[0], ey = Y[1] - Y[0], long = ex * ex + ey * ey, w = [0, 0, 0];
+    for (let j = max(0, ceil((min(Y[0], Y[1]) - MARGIN) / ty)); j < width && j * ty < max(Y[0], Y[1]) + MARGIN; j++) for (let i = max(0, ceil((min(X[0], X[1]) - MARGIN) / tx)); i < width && i * tx < max(X[0], X[1]) + MARGIN; i++) {
+      const o = j * width + i, x = i * tx - X[0], y = j * ty - Y[0];
+      if (done[o]) continue;
+      const s = max(0, min(1, (x * ex + y * ey) / long)), d = hypot(x - s * ex, y - s * ey);
+      if (d >= far[o]) continue;
+      far[o] = d;
+      w[1] = (x * (Y[2] - Y[0]) - y * (X[2] - X[0])) / area;
+      w[2] = (ex * y - ey * x) / area;
+      w[0] = 1 - w[1] - w[2];
+      paint(o, t, w);
+    }
+  }
 }
 
+// Triangles with a side where the map ends, that side first.
+const known = new WeakMap();
+function seams(index, faces) {
+  if (known.has(faces)) return known.get(faces);
+  const count = 1 + faces.reduce((a, b) => max(a, b), 0), key = (a, b) => a * count + b, ways = new Set(), out = [];
+  // The triangle on the other side runs the other way along it.
+  for (let f = 0; f < index.count; f += 3) for (let k = 0; k < 3; k++) {
+    const a = index.getX(f + k), b = index.getX(f + (k + 1) % 3);
+    if (a < count && b < count) ways.add(key(a, b));
+  }
+  for (let f = 0; f < faces.length; f += 3) for (let k = 0; k < 3; k++) {
+    const t = [faces[f + k], faces[f + (k + 1) % 3], faces[f + (k + 2) % 3]];
+    if (!ways.has(key(t[1], t[0]))) out.push(t);
+  }
+  known.set(faces, out);
+  return out;
+}
