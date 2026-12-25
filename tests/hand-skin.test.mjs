@@ -11,6 +11,7 @@ import { createPhoneInteraction, evaluatePassenger, evaluateSitToStandPose, plan
 import { nailOptions } from '../src/hands/nails.mjs';
 import { handSurface, nailBeds } from '../src/hands/landmarks.mjs';
 import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
+import { comparedInBranches } from './support/branches.mjs';
 import { digitDepth } from './support/digits.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
@@ -173,6 +174,24 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     for (let i = 0; i < flat.width * flat.height; i++) change[i % flat.width < flat.height ? 0 : 1] += Math.abs(bent.data[4 * i] - flat.data[4 * i]);
     assert.ok(change[0] > .1 * flat.sum[0], `the bent hand changes by ${(100 * change[0] / flat.sum[0]).toFixed(1)} %`);
     assert.equal(change[1], 0, 'the other hand keeps its relief');
+  });
+
+  // Catches black points round the wrist: a pixel of the hand beside one of the
+  // arm, compared inside a branch that only the hand takes, has no slope to go by
+  // on some graphics cards.
+  test(file + ' compares no neighbouring pixels inside a branch of a shader', async t => {
+    assert.equal(comparedInBranches('float f(float x) { return fwidth(x); } void main() { if (a > 0.) { b = f(a); } else b = dFdx(a); float c = dFdx(a); }').length, 2);
+    const base = await loadHuman(join(folder, file)), male = file.startsWith('male');
+    for (const skin of ['mapped', 'layered']) {
+      const human = assembleHuman(base, { level: { name: 'live', skin }, age: 70, hair: 'short', ...male && { facialHair: 'stubble' } });
+      t.after(() => human.dispose());
+      const materials = new Set(human.lod.flat().flatMap(mesh => mesh.material));
+      for (const material of materials) {
+        const made = { ...ShaderLib[material.isMeshDepthMaterial ? 'depth' : 'physical'], uniforms: {} };
+        material.onBeforeCompile(made, {});
+        assert.deepEqual(comparedInBranches(made.fragmentShader), [], `${skin}: ${material.name}`);
+      }
+    }
   });
 
   // Catches folds that are read when a pose is set, but not when a solver bends

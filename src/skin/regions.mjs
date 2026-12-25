@@ -24,7 +24,8 @@ function face(s, y, light, melanin, red, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   // The border of the red, which narrows to the corners faster than an ellipse.
-  const along = max(0, 1 - (d / .072) ** 2), lips = smooth(.008, -.006, y < .582 ? .582 - .035 * along ** .8 - y : y - .582 - .036 * along ** .6) * smooth(.076, .066, d);
+  // On the upper lip it has two peaks, with the bow between them.
+  const along = max(0, 1 - (d / .072) ** 2), lips = (y < .582 ? smooth(.006, -.0045, .582 - .043 * along ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012) - y) : smooth(.008, -.006, y - .582 - .036 * along ** .6)) * smooth(.076, .066, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
   const cheek = bell(d, .125, .055) * bell(y, .455, .06), medial = bell(d, .075, .03) * bell(y, .43, .05);
