@@ -123,7 +123,7 @@ export function* seatNails(mesh, nails) {
         at.to = [at.x, at.y, at.z];
         at.soft = (1 - smooth(.55 * bed.even, bed.even, at.out)) * (1 - smooth(rim(1) - 3, rim(1), at.y)) * smooth(-6, -2.5, at.z - over(0, bed.base));
       }
-      yield* soften(near, plain(index), place, 40, .5);
+      yield* soften(near, plain(index), place, 10, .5);
       for (const at of near.values()) {
         [at.x, at.y, at.z] = at.to;
         at.out = outside(at.x, at.y);
