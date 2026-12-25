@@ -164,10 +164,10 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 
 | ID | Piece | Socket |
 | --- | --- | --- |
-| `helix_stud`, `helix_ring` | 3 mm gem, or ring round the rim, from 7 mm | `helix_l`, `helix_r` |
+| `helix_stud`, `helix_ring` | 3 mm gem with a disc behind the ear, or ring of 6 to 8 mm that rests on the rim | `helix_l`, `helix_r` |
 | `tragus_stud` | 2.5 mm ball | `tragus_l`, `tragus_r` |
 | `conch_stud` | 4 mm disc in the bowl of the ear | `conch_l`, `conch_r` |
-| `lobe_stud` | 3 mm gem in the first, second (default) or third `hole` up the lobe | `ear_l`, `ear_r` |
+| `lobe_stud` | 3 mm gem in the first, second (default) or third `hole` up the lobe, with a disc behind it | `ear_l`, `ear_r` |
 | `nostril_stud`, `nostril_ring` | 2 mm gem in the crease over the wing, or snug ring through the wing, from 6 mm | `nostril_l`, `nostril_r` |
 | `septum_ring`, `septum_horseshoe` | Clicker, or open horseshoe with two balls, 9 to 14 mm | `septum` |
 | `eyebrow_barbell` | Curved bar with 3 mm balls | `eyebrow_l`, `eyebrow_r` |
@@ -176,9 +176,9 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 
 `metal` (or `color`) is `titanium` (default), `gold`, `silver`, `black` or `#rrggbb`. `gem` is the colour of the stone, or `false` for plain metal. `size` is the main measure in millimetres: the head of a stud, the diameter of a ring or the length of a bar. Without a `size`, a ring is the smallest that goes round the flesh.
 
-Rings in the nose and the rim of the ear [hang](#what-hangs-loose) in their hole: after every pose they come to rest under gravity, against the skin. A septum ring swings up to 40° forward and back, one in the nostril up to 15° and one in the ear up to 8°. A lip ring lies on the edge of the lip, in a smile too, and goes back into the lip behind it. Every ring bends into its hole.
+Rings in the nose and the rim of the ear [hang](#what-hangs-loose) in their hole: after every pose they come to rest under gravity, against the skin. A septum ring swings up to 40° forward and back, one in the nostril up to 15° and one in the ear up to 12°. A lip ring lies on the edge of the lip, in a smile too, and goes back into the lip behind it. Every ring bends into its hole.
 
-The skin is dark right at each hole and under each ball. This goes into the picture of [marks](skin.md), from the `live` level up. On a figure without other marks each pierced place adds about 0.2 MB of texture, at most 2.5 MB.
+The skin is dark right at each hole and under each ball. This goes into the picture of [marks](skin.md), from the `live` level up. On a figure without other marks each pierced place adds 0.2 to 0.5 MB of texture, at most 6.3 MB.
 
 ```js
 const human = assembleHuman(base, {
@@ -414,7 +414,7 @@ For a film that can start anywhere, `swing.seek(time, poseAt)` replays the 1.5 s
 | `gauge` | Thickness of the wire, from 0.5 to 3 |
 | `diameter` | Of a ring. `'fit'` (default) takes the smallest from 5 mm that clears the skin by 0.3 mm, `[8, 10]` the same between two limits |
 | `length` | Of a bar between its ends. By default it fits the holes |
-| `ball` | Diameter of the ends, or `[first, second]`. `flat: true` gives a stud a disc |
+| `ball` | Diameter of the ends, or `[first, second]`. `flat: true` gives a stud a disc, `back: true` one behind the fold that it goes through |
 | `metal`, `gem` | As above. The gem sits on a stud, or on the second end of a bar |
 
 This adds a second bar beside the one in the brow:

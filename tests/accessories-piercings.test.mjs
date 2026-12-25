@@ -142,6 +142,7 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
     assert.ok(own.windows.length <= PARTS);
     for (const [id, { anchor, mark, rings }] of human.plugins) if (mark) {
       assert.ok(mark.holes.length, id);
+      if (/helix_ring/.test(id)) assert.equal(mark.holes.length, 2, 'in at the front of the rim and out behind it');
       // One end is where the piece sits on the skin. The septum has its holes inside, and
       // the lips still close after they were painted.
       at.set(0, 0, 0);

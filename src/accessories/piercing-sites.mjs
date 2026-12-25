@@ -147,11 +147,15 @@ export function createSites(figure, surface) {
       const floor = line.reduce((a, b) => depth(b) > depth(a) ? b : a), from = line.indexOf(floor);
       if (depth(floor) > 3 * mm) {
         const over = line.findIndex((p, i) => i > from && depth(p) < 1.4 * mm), below = line.findLastIndex((p, i) => i < from && depth(p) < 1.4 * mm);
-        const rim = line[over < 0 ? from : over], low = line[Math.max(0, below)], hit = front(rim.y + 4.2 * mm);
+        // The rim is where the skin over the hollow steps out most, as seen from the front.
+        let edge = from + 1;
+        for (let i = from + 1; i < (over < 0 ? line.length : over + 1); i++) if (line[i].z - line[i - 1].z > line[edge].z - line[edge - 1].z) edge = i;
+        const rim = line[Math.min(edge, line.length - 1)], low = line[Math.max(0, below)], hit = front(rim.y + 4.8 * mm);
         const y = Math.max(low.y + 2.2 * mm, rim.y - 2.4 * mm), wall = front(Math.min(y, floor.y + .4 * (rim.y - floor.y)));
-        // The gem lies free before the hollow, against the lower part of the upper rim.
-        const brim = Math.max(...[-2.6, -1.3, 0, 1.3, 2.6].flatMap(x => [-1.5, 0, 1.5].map(h => cast(faces, V(x * mm, y + h * mm, deep.z + .08), V(0, 0, -1))[0]?.point.z ?? -1)));
-        const position = V(0, y, brim - .3 * mm);
+        // The gem lies in the mouth of the hollow, with its upper edge under the rim, and on the
+        // lower lip where that comes near.
+        const lip = Math.max(...[-1.6, 0, 1.6].flatMap(x => [-1.8, -.9, 0].map(h => cast(faces, V(x * mm, Math.min(y + h * mm, rim.y - .6 * mm), deep.z + .08), V(0, 0, -1))[0]?.point.z ?? -1)));
+        const position = V(0, y, Math.max(rim.z - 1.5 * mm, lip - .3 * mm));
         return { ...pair(hit.point, wall.point, ahead), hollow: { position, normal: V(0, -.12, 1).normalize(), under: V(0, rim.y - .6 * mm, rim.z - 4 * mm) } };
       }
       const [upper, lower] = [9, 0].map(up => {
