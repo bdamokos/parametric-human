@@ -196,20 +196,21 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
     const chests = [{ size: 1 }, { size: 1, droop: 1 }, { size: -1 }, { size: .5, droop: 1, splay: 1, spacing: 1 }, { size: .6, projection: 1, spacing: -1 }, { pectoral: 1, size: .3 }];
     for (const [k, wardrobe] of wardrobes.entries()) for (const j of process.env.HUMAN_SWEEP ? chests.keys() : [k % chests.length, (k + 1) % chests.length]) {
       const more = { wardrobe, ...j === 1 && { age: 70, morphs: { weight: .8 } }, level: 'live' }, figure = assembleHuman(base, { ...more, chest: chests[j] });
-      // Skin that shows through somewhere above the lowest ribs.
+      // Skin of the trunk above the lowest ribs. An arm may press on the clothes and a raised shoulder on a collar.
       const through = (figure, pose) => {
+        const skin = skinOf(figure), { skinIndex, skinWeight } = skin.geometry.attributes, trunk = Array.from({ length: skinIndex.count }, (_, i) =>
+          [0, 1, 2, 3].reduce((sum, k) => sum + (/^(spine|clavicle|scapula)/.test(skin.skeleton.bones[skinIndex.getComponent(i, k)].name) && skinWeight.getComponent(i, k)), 0) > .5);
         figure.setPose(pose);
         const { y } = figure.bones.spine_03.getWorldPosition(new Vector3());
-        return firstCrossing([skinOf(figure)], clothesOf(figure).filter(mesh => !/feet/.test(mesh.material.name)), { includeA: (mesh, ids, face) => face[0].y > y });
+        return firstCrossing([skin], clothesOf(figure).filter(mesh => !/feet/.test(mesh.material.name)), { includeA: (mesh, ids, face) => face[0].y > y && ids.every(i => trunk[i]) });
       };
       for (const [name, pose] of Object.entries(poses)) {
         const hit = through(figure, pose);
-        if (hit) {
-          const plain = assembleHuman(base, more), before = through(plain, pose);
-          plain.dispose();
-          if (before) continue;
-        }
-        assert.ok(!hit, `${wardrobe} ${JSON.stringify(chests[j])} ${name}: skin through ${hit?.meshB.name} at ${hit?.point.toArray().map(v => v.toFixed(3))}`);
+        if (!hit) continue;
+        // A wide twist can open a neckline on any chest.
+        const plain = assembleHuman(base, more), before = through(plain, pose);
+        plain.dispose();
+        assert.ok(before, `${wardrobe} ${JSON.stringify(chests[j])} ${name}: skin through ${hit.meshB.material.name} at ${hit.point.toArray().map(v => v.toFixed(3))}`);
       }
       figure.dispose();
     }
