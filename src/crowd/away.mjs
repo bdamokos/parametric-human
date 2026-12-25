@@ -66,10 +66,12 @@ export function partClothes(soup, rays, moments) {
   const area = pick => pairs.reduce((sum, pair) => sum + (pick(pair) ? pair.area : 0), 0), all = known.map((_, g) => g), lies = all.map(a => all.map(b => area(({ over, on }) => over === a && on === b) - area(({ over, on }) => over === b && on === a)));
   const loose = all.filter(g => area(({ over, off }) => over === g && off) > enough).sort((a, b) => lies[b][a]);
   if (!loose.length) return;
-  // Garments that come away count as one, everything else by its pieces. Only
-  // what looks out tells: the back of a strap has the buckle beneath it too.
+  // Garments that come away count as one, everything else by its pieces. A piece
+  // goes with what it never leaves: a buckle reaches over the dress on both sides
+  // of its strap, and a button of the dress pokes through it. Only what looks out
+  // tells, as the back of a strap has the buckle beneath it too.
   const pieces = connected(soup, own => groupOf[own] >= 0 && names[own] !== skin && !loose.includes(groupOf[own])), itemOf = t => (pieces[t] < 0 ? `loose ${groupOf[part[t]]}` : pieces[t]), layer = new Map(loose.map((g, i) => [`loose ${g}`, i + 2])), under = new Map();
-  for (const { from, to, area, covered } of pairs) if ((pieces[from] >= 0 || pieces[to] >= 0) && !covered()) for (const [a, b, sign] of [[itemOf(from), itemOf(to), 1], [itemOf(to), itemOf(from), -1]]) {
+  for (const { from, to, area, covered, off } of pairs) if (!off && (pieces[from] >= 0 || pieces[to] >= 0) && !covered()) for (const [a, b, sign] of [[itemOf(from), itemOf(to), 1], [itemOf(to), itemOf(from), -1]]) {
     if (!under.has(a)) under.set(a, new Map());
     under.get(a).set(b, (under.get(a).get(b) ?? 0) + sign * area);
   }

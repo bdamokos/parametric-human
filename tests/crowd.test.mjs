@@ -1390,16 +1390,17 @@ test('a jacket that rests on the trousers comes away from them at its hem', () =
   assert.ok(top > .75, `the leg ends at ${top} m, the jacket at .7 m`);
 });
 
-test('the buckle on a strap swings with the strap, the button of the same metal stays on the dress', () => {
-  // Sewn to the dress, the buckle was pulled into a long smear as the strap slid.
+test('the buckle on a strap swings with the strap, the buttons of the same metal stay on the dress', () => {
+  // Sewn to the dress, the buckle was pulled into a long smear as the strap slid,
+  // and so was a button that pokes through the strap when it went along.
   const clothes = definePlugin({
     id: 'clothes',
     install({ addMesh, own }) {
       const metal = own(new MeshStandardMaterial({ name: 'Metal' })), add = (geometry, material, bone) => addMesh(new Mesh(own(geometry), material), { bone, space: 'template' });
       add(new BoxGeometry(.3, .5, .2, 6, 10, 4).translate(0, 1, 0), own(new MeshStandardMaterial({ name: 'Dress' })), 'pelvis');
-      add(new BoxGeometry(.06, .3, .004, 4, 20, 1).translate(.1, .95, .106), own(new MeshStandardMaterial({ name: 'Strap' })), 'thigh_l');
-      add(new BoxGeometry(.05, .04, .004, 4, 4, 1).translate(.1, .95, .112), metal, 'thigh_l');
-      add(new BoxGeometry(.05, .04, .004, 4, 4, 1).translate(-.1, .95, .104), metal, 'pelvis');
+      add(new BoxGeometry(.03, .3, .004, 4, 20, 1).translate(.1, .95, .106), own(new MeshStandardMaterial({ name: 'Strap' })), 'thigh_l');
+      add(new BoxGeometry(.07, .02, .004, 12, 4, 1).translate(.1, .95, .112), metal, 'thigh_l');
+      for (const x of [-.1, .1]) add(new BoxGeometry(.02, .02, .012, 4, 4, 1).translate(x, .85, .106), metal, 'pelvis');
     },
   });
   const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] });
@@ -1408,10 +1409,46 @@ test('the buckle on a strap swings with the strap, the button of the same metal 
   partClothes(soup, createRays(soup), function* () { human.setPose({ surfaceY: 0, joints: { hip_l: { raise: 40 } } }); human.root.updateMatrixWorld(true); yield; }());
   human.dispose();
   soup.layer.forEach((layer, t) => {
-    const { name } = soup.parts[soup.part[t]], x = soup.position[3 * soup.index[3 * t]], key = name === 'Metal' ? (x > 0 ? 'buckle' : 'button') : name;
+    const { name } = soup.parts[soup.part[t]], y = soup.position[3 * soup.index[3 * t] + 1], key = name === 'Metal' ? (y > .9 ? 'buckle' : 'button') : name;
     layers.set(key, new Set([...layers.get(key) ?? [], layer]));
   });
   assert.deepEqual(['Dress', 'Strap', 'buckle', 'button'].map(key => [...layers.get(key)]), [[0], [2], [2], [0]]);
+});
+
+test('a strap that slides over a dress stays in front of it and leaves no print behind', () => {
+  // The dress stepped back only where the strap lay in the first pose. In others
+  // it hid the strap, and a piece of the buckle was painted on the cloth.
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const add = (geometry, name, color, bone) => addMesh(new Mesh(own(geometry), own(new MeshStandardMaterial({ name, color }))), { bone, space: 'template' });
+      add(new BoxGeometry(.4, .5, .3, 10, 12, 5).translate(0, 1, 0), 'Dress', '#008000', 'pelvis');
+      add(new BoxGeometry(.03, .25, .004, 3, 20, 1).translate(.06, 1.08, .158), 'Strap', '#ff0000', 'thigh_l');
+      add(new SphereGeometry(.13, 24, 16).translate(0, 1.66, 0), 'Hair_ball', '#0000ff', 'head');
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] }), step = { duration: 1, frames: 2, loop: false, pose: (figure, t) => figure.setPose({ surfaceY: 0, joints: { hip_l: { abduct: 30 * t } } }) };
+  const { levels: [level], clips: { step: { data, frames } } } = bakePerson(human, { levels: small.slice(0, 1), clips: { step } }), { position, index, uv, joints, weights, surface } = level, size = data.length / frames, rgba = texels(level);
+  human.dispose();
+  const last = v => [0, 1].map(row => [0, 1, 2, 3].reduce((sum, k) => sum + weights[4 * v + k] / 255 * [0, 1, 2, 3].reduce((all, c) => all + data[(frames - 1) * size + 12 * joints[4 * v + k] + 4 * row + c] * (c < 3 ? position[3 * v + c] : 1), 0), 0)), moved = v => Math.hypot(...last(v).map((x, k) => x - position[3 * v + k]));
+  const front = [], strap = [];
+  for (let k = 0; k < index.length; k += 3) {
+    const t = [...index.subarray(k, k + 3)], z = t.map(v => position[3 * v + 2]);
+    if (Math.min(...z) > .14 && t.every(v => position[3 * v + 1] > .7 && position[3 * v + 1] < 1.3)) (Math.min(...t.map(moved)) > .01 ? strap : front).push(t);
+  }
+  const middle = (t, of) => [0, 1].map(c => t.reduce((sum, v) => sum + of(v)[c] / 3, 0)), red = t => { const [x, y] = middle(t, v => [uv[2 * v], uv[2 * v + 1]]).map(s => Math.floor(s / 65535 * level.texels)); return rgba[4 * (y * level.texels + x)] > 2 * rgba[4 * (y * level.texels + x) + 1]; };
+  assert.ok(strap.length > 1 && strap.every(red) && front.length > 1, `${strap.filter(red).length} of ${strap.length} triangles of the strap are red, the dress has ${front.length}`);
+  assert.equal(front.filter(red).length, 0, 'the dress is green all over');
+  // How much farther back than the strap the dress steps under each triangle of it.
+  const back = (t, shares) => t.reduce((sum, v, i) => sum + shares[i] * surface[4 * v + 3] / 255, 0), least = Math.min(...strap.map(t => {
+    const [x, y] = middle(t, last);
+    for (const corners of front) {
+      const [[ax, ay], [bx, by], [cx, cy]] = corners.map(last), whole = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay), u = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / whole, v = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / whole;
+      if (Math.min(u, v, 1 - u - v) >= 0) return back(corners, [1 - u - v, u, v]) - back(t, [1 / 3, 1 / 3, 1 / 3]);
+    }
+    return 0;
+  }));
+  assert.ok(least > .3, `the dress steps back by ${least.toFixed(2)} of what it can`);
 });
 
 test('no point of a baked person stays behind when clothes on clothes swing', () => {

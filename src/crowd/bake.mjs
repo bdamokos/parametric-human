@@ -11,7 +11,7 @@ import { alongOf, restOf } from './look.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
 import { createRays } from './rays.mjs';
-import { anyLayer, shell, vertexNormals } from './shell.mjs';
+import { anyLayer, onLayer, shell, vertexNormals } from './shell.mjs';
 import { simplify } from './simplify.mjs';
 import { gather } from './soup.mjs';
 
@@ -64,7 +64,7 @@ function baseOf({ position: p, index, joint, weight, part, parts, layer }, bones
 
 // Joint weights for every vertex of the shell, from the surface beneath it.
 function carry(mesh, soup, rays, stand, joints) {
-  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft && (mesh.shows[i] === anyLayer || soup.layer[t] === mesh.shows[i]);
+  const normals = vertexNormals(mesh), n = mesh.position.length / 3, label = new Uint16Array(n).fill(65535), out = new Float32Array(n * joints), solid = t => !soup.parts[soup.part[t]].soft && onLayer(soup.layer[t], mesh.shows[i]);
   const missed = [];
   let i = 0;
   for (; i < n; i++) {
@@ -112,6 +112,29 @@ function spread(weights, joints, { position, index, layer }, lid, passes = 40) {
     for (const u of near.get(v)) for (let j = 0; j < joints; j++) { const w = weights[u * joints + j]; row[j] += w; sum += w; }
     if (sum) for (let j = 0; j < joints; j++) weights[v * joints + j] = row[j] / sum;
   }
+}
+
+// Mark what lies within `reach` metres under clothes that come away when the
+// points are here. A strap that slides across the chest would sink into the dress
+// where only the way it lay before is drawn farther away.
+function coverIn(at, { index, layer, under }, free, reach = .03) {
+  const normal = vertexNormals({ position: at, index }), cells = new Map(), key = (x, y, z) => `${x},${y},${z}`, cell = i => [at[i], at[i + 1], at[i + 2]].map(x => Math.floor(x / reach));
+  layer.forEach((l, v) => {
+    if (l < 2 || Number.isNaN(at[3 * v])) return;
+    const id = key(...cell(3 * v));
+    if (!cells.has(id)) cells.set(id, []);
+    cells.get(id).push(3 * v);
+  });
+  layer.forEach((l, v) => {
+    const i = 3 * v;
+    if (l === 1 || under[v] || Number.isNaN(at[i]) || !free(v)) return;
+    const [x, y, z] = cell(i);
+    for (let k = 0; k < 27; k++) for (const u of cells.get(key(x + k % 3 - 1, y + Math.floor(k / 3) % 3 - 1, z + Math.floor(k / 9) - 1)) ?? []) {
+      if (l && layer[u / 3] >= l) continue;
+      const dx = at[u] - at[i], dy = at[u + 1] - at[i + 1], dz = at[u + 2] - at[i + 2];
+      if (dx * dx + dy * dy + dz * dz < reach * reach && dx * normal[i] + dy * normal[i + 1] + dz * normal[i + 2] > 0) { under[v] = 1; return; }
+    }
+  });
 }
 
 // Cloth swings, so a leg counts as covered a little way out from under a hem
@@ -227,15 +250,6 @@ function derive(human, things, { side, restore }, reference, { levels = crowdLev
   restore();
   soup.base = baseOf(soup, bones);
   const dense = shell(soup, rays, accept, { size });
-  // Where clothes that come away lie in the clips, so that they keep the points
-  // that they bend with there.
-  dense.poses = [];
-  if (dense.layer.some(l => l > 1)) {
-    const track = follow(soup, dense, vertexNormals(dense), rays, v => dense.layer[v] > 1);
-    for (const _ of glance(human, things, clips, 2)) dense.poses.push(track());
-    human.setPose(reference);
-    restore();
-  }
   let height = 0, radius = 0;
   for (let i = 0; i < dense.position.length; i += 3) {
     height = Math.max(height, dense.position[i + 1]);
@@ -252,8 +266,21 @@ function derive(human, things, { side, restore }, reference, { levels = crowdLev
   // Each level is cut down from the one before. What a garment hangs over is
   // drawn a little farther away. Hands and heads don't move under their cuffs
   // and collars, and shoes would sink into the ground.
-  const { position: D } = dense;
-  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, v => D[3 * v + 1] > .15 * scale && matters(D[3 * v], D[3 * v + 1], D[3 * v + 2]) === 1), { weights, label } = carry(dense, soup, rays, stand, limit);
+  const { position: D } = dense, free = v => D[3 * v + 1] > .15 * scale && matters(D[3 * v], D[3 * v + 1], D[3 * v + 2]) === 1;
+  // Clothes that come away lie elsewhere in the clips. They keep the points that
+  // they bend with there, and what they slide over counts as covered too.
+  dense.poses = [];
+  if (dense.layer.some(l => l > 1)) {
+    const track = follow(soup, dense, vertexNormals(dense), rays);
+    for (const _ of glance(human, things, clips, 2)) {
+      const at = track();
+      coverIn(at, dense, free);
+      dense.poses.push(at.map((x, i) => (dense.layer[Math.floor(i / 3)] > 1 ? x : NaN)));
+    }
+    human.setPose(reference);
+    restore();
+  }
+  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free), { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),
@@ -319,7 +346,7 @@ function derive(human, things, { side, restore }, reference, { levels = crowdLev
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
     // A shoulder must not show the hair that lies on it, or it stays when the
     // hair swings away.
-    const layerOf = (...corners) => { const shows = Math.min(...corners.map(v => light.shows[mesh.source[v]])); return shows === anyLayer ? null : shows; };
+    const layerOf = (...corners) => Math.min(...corners.map(v => light.shows[mesh.source[v]]));
     const atlas = bakeAtlas(mesh, normal, soup, rays, accept, texels, { reach, samples, layerOf });
     // Cloth around an opening shows its inside as well: the same triangles once
     // more, facing the other way.
