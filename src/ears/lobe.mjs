@@ -15,7 +15,7 @@ const JOIN = 4;
 
 export const MATERIALS = Object.freeze({
   steel: { color: '#c9ccd0', look: { metalness: 1, roughness: .16 } },
-  wood: { color: '#6b4024', look: { metalness: 0, roughness: .78, specularIntensity: .4 } },
+  wood: { color: '#53301c', look: { metalness: 0, roughness: .78, specularIntensity: .4 } },
   silicone: { color: '#1b1b1d', look: { metalness: 0, roughness: .6, specularIntensity: .7 } },
 });
 
@@ -137,16 +137,16 @@ const joining = ({ hole, join, reach, bands }, { r, y }) => max(.05, join * (hol
 
 function bandOf(ring, skin, [around, across]) {
   const { hole } = ring;
-  const points = [], normals = [], from = [], deep = [], p = new Vector3(), nr = new Vector3(), g = new Vector3();
+  const points = [], normals = [], from = [], p = new Vector3(), nr = new Vector3(), g = new Vector3();
   // Skin further down the band is that of the lobe's edge.
   const floor = hole ? ring.centre.y + hole + .8 : 4, bottom = ring.centre.y - (hole ? hole + 2 * ring.bands[2] : ring.long), lookup = new Vector3();
   for (let i = 0; i < around; i++) for (let j = 0; j < across; j++) {
     const a = 2 * PI * i / around, b = hole ? 2 * PI * j / across : PI * j / (across - 1), front = hole ? sin(b) : cos(b);
     placeOn(ring, a, b, p);
     let { d, n } = skin.nearest(p);
-    deep.push(d);
-    const share = smoothstep(d, -1.9, -.6);
-    const start = p.clone();
+    // The edge of the hole stays as it is: the old skin makes way for it.
+    const start = p.clone(), wide = ring.bands?.[1], { r } = distanceTo(ring, p, nr), edge = hole ? smoothstep(r, hole + .3 * wide, hole + .75 * wide) : 1;
+    const share = edge * smoothstep(d, -1.9, -.6);
     for (let pass = 0; pass < 4 && d < ring.join + 1; pass++) {
       const own = distanceTo(ring, p, nr), level = union(d, n, own.d, nr, joining(ring, own), g);
       p.addScaledVector(g, -clamp(level / max(.25, g.lengthSq()), -1.2, 1.2));
@@ -155,8 +155,9 @@ function bandOf(ring, skin, [around, across]) {
     const own = distanceTo(ring, p, nr);
     union(d, n, own.d, nr, joining(ring, own), g);
     p.lerpVectors(start, p, share);
+    distanceTo(ring, p, nr);
     points.push(p.clone());
-    normals.push(g.clone().normalize());
+    normals.push(nr.clone().lerp(g.normalize(), share).normalize());
     lookup.copy(p);
     if (lookup.y < floor) {
       const s = (floor - lookup.y) / (floor - bottom);
@@ -167,7 +168,7 @@ function bandOf(ring, skin, [around, across]) {
   const index = [];
   for (let i = 0; i < around; i++) for (let j = 0; j < across - (hole ? 0 : 1); j++) {
     const a = i * across + j, b = i * across + (j + 1) % across, c = (i + 1) % around * across + j, d = (i + 1) % around * across + (j + 1) % across;
-    for (const face of [[a, c, b], [b, c, d]]) if (!face.every(k => deep[k] < -.8)) index.push(...face);
+    index.push(a, c, b, b, c, d);
   }
   return { points, normals, from, index };
 }
@@ -227,9 +228,9 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
   ring.centre.addScaledVector(ring.axis, .2 - ring.thick);
   const band = bandOf(ring, skin, fine ? ear.hole ? [112, 28] : [72, 28] : [32, 10]);
   // The skin of the lobe comes to meet the band.
-  const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3();
+  const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3(), back = new Vector3();
   for (const [i, { p, n: ns }] of skin.near) {
-    const start = distanceTo(ring, p, nr), q = p.clone(), share = smoothstep(start.d, -1.9, -.6);
+    const start = distanceTo(ring, p, nr), q = p.clone(), facing = nr.clone(), share = smoothstep(start.d, -1.9, -.6);
     if (start.d > ring.join + 1) continue;
     // What is left of the old lobe keeps out of the hole, inside the band.
     const n0 = (p.x - ring.centre.x) * ring.axis.x + (p.z - ring.centre.z) * ring.axis.z, least = ring.hole + .5 * (ring.bands?.[1] ?? 0);
@@ -245,6 +246,9 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
       const level = union(flat, ns, at.d, nr, joining(ring, at), g);
       q.addScaledVector(g, -clamp(level / max(.25, g.lengthSq()), -1.2, 1.2));
     }
+    // Behind the cheek the underside of the old lobe faces the new one: it draws back, and the band closes the corner.
+    const under = smoothstep(-ns.dot(facing), -.35, .25) * smoothstep(-back.copy(p).sub(ring.centre).dot(ring.along), 2, 5);
+    q.lerp(back.copy(p).addScaledVector(ns, -.8), under);
     q.sub(p).multiplyScalar(share);
     if (q.length() < .01) continue;
     target.position.setXYZ(i, target.position.getX(i) + mirror * q.x * mm, target.position.getY(i) + q.y * mm, target.position.getZ(i) + q.z * mm);
@@ -269,7 +273,7 @@ export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
     own(jewel.geometry);
     own(jewel.material);
     jewel.name = 'LOD' + lod + '_ear_' + ear.plug + '_' + side.side;
-    jewel.applyMatrix4(new Matrix4().makeBasis(new Vector3(0, 1, 0).cross(at), at, new Vector3(0, 1, 0)).setPosition(mirror * (centre.x * mm + origin.x + shift.x), centre.y * mm + origin.y + shift.y, centre.z * mm + origin.z + shift.z));
+    jewel.applyMatrix4(new Matrix4().makeBasis(at.clone().cross(ring.up), at, ring.up).setPosition(mirror * (centre.x * mm + origin.x + shift.x), centre.y * mm + origin.y + shift.y, centre.z * mm + origin.z + shift.z));
     parts.push(jewel);
   }
   for (const part of parts) {
