@@ -1,0 +1,93 @@
+import { Vector2 } from 'three';
+import { finite } from '../../math.mjs';
+import { layEye, liveEyes } from './layer.mjs';
+
+const { max } = Math;
+
+// A red eye has more vessels in view, not another white. The map of the calm eye
+// is read again upside down and turned, so new vessels cross the old ones and run
+// further in, and from a coarser size, so the old ones fill. They start in the
+// corners and under the lids and fade towards the cornea. Between them the lining turns pink.
+const head = /* glsl */`
+uniform vec2 eyeRed;
+`;
+const white = /* glsl */`
+{
+  float red = eyeSide == 0 ? eyeRed.x : eyeRed.y;
+  vec4 full = texture2D( eyeWhite, 0.5 + 0.5 * flat2, 1.4 );
+  float crossing = texture2D( eyeWhite, 0.5 + 0.5 * 1.34 * vec2( flat2.x, - flat2.y ) ).r;
+  float turned = texture2D( eyeWhite, 0.5 + 0.5 * 1.20 * vec2( 0.92 * flat2.x + 0.39 * flat2.y, 0.92 * flat2.y - 0.39 * flat2.x ) ).r;
+  float other = texture2D( eyeWhite, 0.5 + 0.5 * 1.42 * vec2( 0.95 * flat2.x + 0.31 * flat2.y, 0.31 * flat2.x - 0.95 * flat2.y ) ).r;
+  float far = smoothstep( eyeRim.z - 0.05, eyeRim.z + 0.60, angle ), corner = exp( - min( depth.x, depth.y ) / 0.0050 );
+  float reach = red * ( 0.24 + 0.76 * far );
+  float vessels = reach * ( 1.9 * full.r + 1.7 * crossing + smoothstep( 0.15, 0.6, red ) * 1.2 * turned + smoothstep( 0.4, 1.0, red ) * 1.5 * other );
+  float pink = red * ( 0.20 + 0.42 * far * ( 0.4 + full.g ) + 0.50 * corner );
+  eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) );
+}
+`;
+
+// The wet rim and the caruncle at the nose redden with the white.
+function redRims(figure, value) {
+  const mesh = figure.lod[0].find(({ material }) => material.name === 'Human_waterline');
+  if (!mesh) return () => {};
+  const { material } = mesh, { onBeforeCompile: plain } = material, key = Object.getOwnPropertyDescriptor(material, 'customProgramCacheKey');
+  material.onBeforeCompile = (shader, renderer) => {
+    plain.call(material, shader, renderer);
+    shader.uniforms.eyeRed = value;
+    shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vEyeSide;\nvoid main() {\nvEyeSide = position.x;');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nvoid main() {')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * vec3( 0.0, 0.50, 0.44 ) );');
+  };
+  material.customProgramCacheKey = () => 'human-waterline+red';
+  material.needsUpdate = true;
+  return () => {
+    material.onBeforeCompile = plain;
+    if (key) Object.defineProperty(material, 'customProgramCacheKey', key);
+    else delete material.customProgramCacheKey;
+    material.needsUpdate = true;
+  };
+}
+
+const reds = new WeakMap();
+
+/**
+ * Redden the eyes of a figure. `set(l, r)` takes how much, from 0 to 1, for its
+ * left and right eye. Several callers may redden one figure: each has a `set` and
+ * a `dispose` of its own, and the strongest shows. Painted eyes stay as they are.
+ */
+export function redden(figure) {
+  const live = liveEyes(figure), mine = [0, 0];
+  if (!live) return { set() {}, dispose() {} };
+  let shared = reds.get(figure);
+  if (!shared) {
+    const value = { value: new Vector2() }, asked = new Set();
+    shared = { asked, value };
+    reds.set(figure, shared);
+  }
+  const { asked, value } = shared;
+  asked.add(mine);
+  const show = () => {
+    value.value.fromArray([0, 1].map(e => max(0, ...[...asked].map(ask => ask[e]))));
+    // Nothing is laid on the eyes before somebody has red ones.
+    if (!shared.release && (value.value.x || value.value.y)) {
+      const parts = [layEye(live.material, { key: 'red', uniforms: { eyeRed: value }, head, white }), redRims(figure, value)];
+      shared.release = () => parts.forEach(part => part());
+    }
+  };
+  return {
+    set(l = 0, r = l) {
+      for (const [e, amount] of [l, r].entries()) {
+        if (finite(amount, 'redness of an eye') < 0 || amount > 1) throw new RangeError('Expected the redness of an eye from 0 to 1');
+        mine[e] = amount;
+      }
+      show();
+    },
+    dispose() {
+      if (!asked.delete(mine)) return;
+      show();
+      if (asked.size) return;
+      shared.release?.();
+      reds.delete(figure);
+    },
+  };
+}

@@ -1,6 +1,7 @@
 // Crying: eyes that fill, tears that run down the face and skin that reddens.
 import { eyeShape } from '../optics/anatomy.mjs';
 import { finite } from '../math.mjs';
+import { redden } from '../optics/conditions/redden.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { noseTip, tearPaths } from './path.mjs';
@@ -24,6 +25,7 @@ export const crying = (options = {}) => {
       adultsOnly(figure, 'Crying');
       const body = figure.lod[0].find(mesh => mesh.geometry.attributes.skinPlace && mesh.name === 'LOD0_body'), { eyes } = figure.meta;
       const rich = body && eyes && figure.skin?.extend, weights = rich && [...body.morphTargetInfluences];
+      const eyesRed = redden(figure);
       let uniforms, lengths = null;
       // Nothing is added to the skin until the first tear.
       function begin() {
@@ -33,7 +35,7 @@ export const crying = (options = {}) => {
         uniforms.tearBlood.value.fromArray(flush(figure.skin.tone.melanin));
         const paths = tearPaths(body, weights, eyes, eyeShape(eyes).radius, seed);
         lengths = paths?.map(({ length }) => length) ?? [0, 0, 0, 0];
-        paths?.forEach(({ points, length }, k) => points.forEach((p, j) => uniforms.tearPath.value[k * points.length + j].set(p.x, p.y, p.z, length * j / (points.length - 1))));
+        paths?.forEach(({ points }, k) => points.forEach((p, j) => uniforms.tearPath.value[k * points.length + j].set(p.x, p.y, p.z, p.width)));
         figure.skin.extend({ ...tearLayer(uniforms), prepare(mesh, material) {
           // Any clear coat at all brings its code. The shader sets how much there is.
           material.clearcoat ||= 1e-4;
@@ -43,17 +45,19 @@ export const crying = (options = {}) => {
         update(entry) {
           const state = readTears(entry.tears);
           figure.welling = state.pool;
+          eyesRed.set(.8 * state.redness);
           if (!rich || !uniforms && dry(state)) return;
           if (!uniforms) begin();
           uniforms.tearEye.value.w = state.redness;
           planTracks(state, lengths).forEach(({ reach, width, at, size, end }, k) => {
-            uniforms.tearRun.value[k].set(reach, width, end, reach > 0 ? 1 : 0);
+            uniforms.tearRun.value[k].set(reach, width, end, reach > 0 ? lengths[k] : 0);
             uniforms.tearDrop.value[k].set(at, size, 0, 0);
           });
           return { tears: state };
         },
         dispose() {
           delete figure.welling;
+          eyesRed.dispose();
         },
       };
     },

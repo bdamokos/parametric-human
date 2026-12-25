@@ -36,8 +36,8 @@ function follow(mesh, pitch) {
 
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
-function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0, white) {
-  const random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
+function fitLashes(lids, material, dense, { add }, grey = 0, lost = 0, white) {
+  const { eyes, contact, rims } = lids, random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
   for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
     if (!lost || fallen() >= lost) strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }

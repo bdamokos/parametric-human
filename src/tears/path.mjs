@@ -8,7 +8,7 @@ import { createRandom } from '../population/math.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
 
 export const POINTS = 14;
-const STEP = .0015, CELL = .006;
+const STEP = .0015, CELL = .006, ASIDE = .004;
 const { floor, hypot, max, min, sin } = Math;
 
 // The front of the face as triangles: `rest` on the base, `at` on this figure.
@@ -66,36 +66,52 @@ function face(mesh, influences, eyes) {
     });
     return { point, normal: normal.normalize(), rest };
   }
+  // How hollow the skin is across a stream: metres that it rises on both sides.
+  const hollow = ({ point, normal }, side) => [1, -1].reduce((sum, sign) => {
+    const beside = near(point.clone().addScaledVector(side, sign * ASIDE));
+    return sum + (beside ? beside.point.sub(point).dot(normal) : 0);
+  }, 0);
   const place = row => row.reduce((sum, [i, w]) => sum.addScaledVector(new Vector3().fromArray(at, 3 * i), w), new Vector3());
-  return { near, place };
+  return { near, place, hollow };
 }
 
 /**
  * Four ways of `POINTS` places each on the base and their lengths: from the inner corner of the
  * left and the right eye, then from the outer half of either lower lid. `influences` are the
- * weights of the face at rest. Returns null for a mesh without lids.
+ * weights of the face at rest. Each place has a `width` as well: a stream spreads where it
+ * slows down. Returns null for a mesh without lids.
  */
 export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
   const rims = ['l', 'r'].map((side, e) => lidLine(mesh, new Vector3(...eyes[side]), radius, e ? -1 : 1));
   if (!rims.every(Boolean)) return null;
-  const skin = face(mesh, influences, eyes), random = createRandom(seed), down = new Vector3(0, -1, 0);
+  // The fold beside the mouth shows best on a face that moves, and it is there that tears find it.
+  const folded = [...influences], fold = mesh.morphTargetDictionary.expr_smile_duchenne;
+  if (fold !== undefined) folded[fold] = max(folded[fold], .7);
+  const plain = face(mesh, influences, eyes), creased = face(mesh, folded, eyes), random = createRandom(seed), down = new Vector3(0, -1, 0);
   return [.1, .1, .6, .68].map((share, k) => {
-    const { lower } = rims[k % 2], start = skin.place(lower[Math.round(share * (lower.length - 1))]), phase = 6.283 * random();
+    const skin = k < 2 ? creased : plain, { lower } = rims[k % 2], start = skin.place(lower[Math.round(share * (lower.length - 1))]), phase = 6.283 * random();
     let at = skin.near(start), way = down.clone();
-    const line = [at.rest], lowest = start.y - .125;
+    const line = [at.rest], widths = [1], lowest = start.y - .125;
     for (let i = 0; i < 110 && at; i++) {
       const { point, normal } = at;
       // Under the jaw a drop lets go.
       if (i > 20 && normal.y < -.72 || point.y < lowest) break;
       const slope = down.clone().addScaledVector(normal, normal.y);
       // Pores turn a thin stream a little to either side, and what is on its way keeps its heading.
-      slope.normalize().addScaledVector(normal.clone().cross(slope), .22 * sin(.42 * i + phase) + .12 * sin(1.1 * i + 2 * phase));
+      const fall = slope.length(), side = normal.clone().cross(slope).normalize();
+      // Water clings to a hollow, so the stream turns to the side that is more so.
+      const [left, here, right] = [1, 0, -1].map(sign => {
+        const spot = sign ? skin.near(point.clone().addScaledVector(side, .5 * sign * ASIDE)) : at;
+        return spot ? skin.hollow(spot, side) : 0;
+      }), pull = max(-1.1, min(1.1, 2600 * (left - right)));
+      slope.normalize().addScaledVector(side, pull).addScaledVector(normal.clone().cross(slope), .22 * sin(.42 * i + phase) + .12 * sin(1.1 * i + 2 * phase));
       way.multiplyScalar(.55).add(slope.multiplyScalar(.45));
       way.addScaledVector(normal, -way.dot(normal)).normalize();
       const next = skin.near(point.clone().addScaledVector(way, STEP));
       if (!next || next.point.distanceTo(point) < .2 * STEP) break;
       at = next;
       line.push(at.rest);
+      widths.push(min(1.9, .85 + 1.6 * (1 - fall) + 900 * max(0, here) + .25 * Math.abs(pull)));
     }
     // Even steps along the way.
     const along = [0];
@@ -104,7 +120,8 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
     for (let j = 0, i = 1; j < POINTS; j++) {
       const s = length * j / (POINTS - 1);
       while (i < line.length - 1 && along[i] < s) i++;
-      points.push(line.length < 2 ? line[0].clone() : line[i - 1].clone().lerp(line[i], (s - along[i - 1]) / (along[i] - along[i - 1] || 1)));
+      const t = (s - along[i - 1]) / (along[i] - along[i - 1] || 1), width = line.length < 2 ? 1 : widths[i - 1] + t * (widths[i] - widths[i - 1]);
+      points.push(Object.assign(line.length < 2 ? line[0].clone() : line[i - 1].clone().lerp(line[i], t), { width }));
     }
     return { points, length };
   });

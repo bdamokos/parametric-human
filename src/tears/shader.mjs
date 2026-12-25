@@ -7,20 +7,20 @@ import { BLOOD } from '../skin/tone.mjs';
 import { POINTS } from './path.mjs';
 
 export const TRACKS = 4;
-const { min } = Math;
+const { max, min } = Math, DEEP = [.16, .27, .17];
 
 /**
  * What full redness absorbs per channel. Under much melanin a flush hardly shows as red: the
- * skin turns deeper all over.
+ * skin turns a little deeper and browner, with a hint of violet.
  */
 export const flush = melanin => {
-  const dark = min(1, melanin / 1.6);
-  return BLOOD.map(x => .54 * (1 - .55 * dark) * (x + .35 * dark * (1 - x)));
+  const dark = min(1, max(0, melanin - .25) / 1.7);
+  return BLOOD.map((x, i) => .54 * x * (1 - dark) + DEEP[i] * dark);
 };
 
 export const tearUniforms = () => ({
-  tearPath: { value: Array.from({ length: TRACKS * POINTS }, () => new Vector4()) }, // place, then metres from the start
-  tearRun: { value: Array.from({ length: TRACKS }, () => new Vector4()) },           // reach, width, size of the drop at the end, whether it runs at all
+  tearPath: { value: Array.from({ length: TRACKS * POINTS }, () => new Vector4()) }, // places at even steps, then the width there
+  tearRun: { value: Array.from({ length: TRACKS }, () => new Vector4()) },           // reach, width, size of the drop at the end, the whole length or 0
   tearDrop: { value: Array.from({ length: TRACKS }, () => new Vector4()) },          // where the running drop is, and its size
   tearEye: { value: new Vector4() },                                                 // centre of the left eye, then the redness
   tearNose: { value: new Vector3() },
@@ -62,14 +62,14 @@ void tearLay(float x, float soft, float steep, float dome, vec3 away, vec3 px, v
 void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   vec4 run = tearRun[k];
   if (run.w <= 0.0) return;
-  float least = 1e9, s = 0.0; vec3 away = vec3(0.0), along = vec3(0.0);
+  float least = 1e9, s = 0.0, spread = 1.0; vec3 away = vec3(0.0), along = vec3(0.0);
   for (int i = k * ${POINTS}; i < k * ${POINTS} + ${POINTS - 1}; i++) {
     vec4 a = tearPath[i], b = tearPath[i + 1];
     vec3 ab = b.xyz - a.xyz, ap = p - a.xyz;
     float t = clamp(dot(ap, ab) / max(1e-12, dot(ab, ab)), 0.0, 1.0);
     vec3 off = ap - t * ab;
     float d = dot(off, off);
-    if (d < least) { least = d; s = mix(a.w, b.w, t); away = off; along = ab; }
+    if (d < least) { least = d; s = (float(i - k * ${POINTS}) + t) * run.w / ${POINTS - 1}.0; spread = mix(a.w, b.w, t); away = off; along = ab; }
   }
   if (least > 4.9e-5) return;
   float d = sqrt(least), seed = 31.0 * float(k);
@@ -78,7 +78,7 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   float swell = tearNoise(vec3(s * 210.0, seed, 0.0)), fray = tearNoise(p * 1500.0) - 0.5, thin = tearNoise(vec3(s * 95.0, seed, 7.0));
   float broken = smoothstep(0.30, 0.42, thin + 0.42 * run.y - 0.1 * s / max(run.x, 1e-4));
   float fresh = smoothstep(0.0, 0.02, tearDrop[k].x - s) * exp(-(tearDrop[k].x - s) / 0.018) * step(1e-5, tearDrop[k].y);
-  float w = 0.00125 * run.y * (0.55 + 0.9 * swell) * max(broken, fresh) * (1.0 + 0.25 * fresh) + 0.0004 * fray * run.y;
+  float w = 0.00115 * run.y * spread * (0.55 + 0.9 * swell) * max(broken, fresh) * (1.0 + 0.25 * fresh) + 0.0004 * fray * run.y;
   w *= smoothstep(0.0, 0.0015, run.x - s) * mix(1.0, 0.72, s / max(run.x, 1e-4)) * (1.0 + 0.7 * exp(-s / 0.004));
   if (w > 0.0001) tearLay(d / w, min(0.9, pixel / w + 0.12), 0.52, 1.8, away, px, py);
   // Skin beside it stays damp.
@@ -111,14 +111,14 @@ const colour = /* glsl */`
       tearTrack(side, p, px, py, pixel);
     }
     float under = max(tearWet, 0.4 * tearDamp);
-    diffuseColor.rgb *= mix(vec3(1.0), pow(max(diffuseColor.rgb, vec3(1e-4)), vec3(0.035)), under);
+    diffuseColor.rgb *= 1.0 - vec3(0.11, 0.12, 0.13) * under;
   }
 }
 `;
 
 // A drop gathers the light that enters it on the far side.
 const surface = /* glsl */`
-if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.45 * tearDeep * tearRise, faceDirection), 0.8 * tearDeep));
+if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.3 * tearDeep * tearRise, faceDirection), 0.8 * tearDeep));
 `;
 const coat = /* glsl */`
 #ifdef USE_CLEARCOAT
