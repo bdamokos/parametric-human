@@ -29,7 +29,7 @@ export const GRIPS = {
     angles: { index: finger(2, 4, 2, -3), middle: finger(2, 4, 2, 0), ring: finger(2, 5, 2, 2), pinky: finger(3, 6, 3, 4), thumb: { abduct: -16, flex: -4, roll: 2, mcp: 2, ip: 6 } } },
   // Thumb and index finger on a fold or an edge, which goes with them.
   pinch: { patch: 'index.tip', holds: true, axis: link('index'), along: [-.45, .75, -.5], room: .01, press: .0015, slide: .4, face: .15, lie: [{ patch: 'thumb.tip', weight: 1.5, face: .05 }],
-    angles: { index: finger(48, 46, 26, 4), middle: finger(58, 70, 38, 0), ring: finger(66, 82, 42, -2), pinky: finger(70, 84, 42, -5), thumb: { abduct: 26, flex: 10, roll: 22, mcp: 12, ip: 18 } } },
+    angles: { index: finger(48, 46, 26, 4), middle: finger(50, 54, 30, 0), ring: finger(54, 58, 32, -3), pinky: finger(54, 58, 32, -8), thumb: { abduct: 26, flex: 10, roll: 22, mcp: 12, ip: 18 } } },
   // Bent fingers over an arm.
   clasp: { patch: 'middle.proximal.pad', axis: palm, along: [-1, .15, 0], wide: .02, room: .012, press: .002, slide: .3, face: .8, loose: 2,
     lie: [...pads(1, 'index', 'middle', 'ring', 'pinky'), { patch: 'thumb.distal.pad', weight: .5 }],

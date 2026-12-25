@@ -25,7 +25,7 @@ human.setPose(scratch.pose(.9)); // any second, in any order
 | `using` | [What touches](#ways-to-touch), default `'fingers'` |
 | `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. On an arm up means towards the shoulder, and across towards the front of the arm. |
 | `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. Glasses, and cloth in a `pinch`, go with the hand. |
-| `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one on average (0.5; no two strokes are quite alike), and `loop: true` to go round instead of back and forth |
+| `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one (0.5), and `loop: true` to go round instead of back and forth |
 | `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (0.4, or 0 after a stroke) and to leave (0.9) |
 | `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` as the touched part of the body faces. For arms and hands that is the way the chest faces. |
 | `palm` | Way the palm faces, in the same directions. The hand then keeps `along` and `palm`. Without it, the hand turns to suit wrist and arm. |
@@ -95,16 +95,13 @@ When both hands go to the far side, the arms fold: the first in the list lies be
 // Push the glasses up: half a stroke, from which the hand leaves
 touch.plan({ place: 'glasses', using: 'index', path: [[0, 0], [0, .005]], cycles: .5, period: .7, hold: .15 });
 
-// Rub the palms: both hands stroke, against each other
-touch.plan([
-  { hand: 'left', place: { before: 'sternum', distance: .17, at: [0, -.1], facing: [1, 0, 0] }, using: 'flat', along: [0, .3, .95], path: [[0, .012], [0, -.012]], cycles: 5, period: .42 },
-  { hand: 'right', place: 'palm', using: 'flat', path: [[0, -.02], [0, .025]], cycles: 5, period: .42 },
-]);
+// Tug at a collar twice, down and a little in
+touch.plan({ place: 'collar', using: 'pinch', path: [[0, 0], [-.004, -.012]] });
 ```
 
 ## The course of a touch
 
-The hand gets there in one movement, fastest before halfway, and comes down on the place without a stop above it. A stroke begins as the hand arrives, and the hand leaves out of it. Shoulder and elbow lead and the wrist follows. The fingers hang loose until the hand is close, and again soon after it leaves. The way back is one of its own, closer to the body.
+The hand gets there in one movement, fastest before halfway, and comes down on the place without a stop above it. A stroke begins as the hand arrives, and the hand leaves out of it. Shoulder and elbow lead and the wrist follows. The fingers hang loose until the hand is close, and let go last. The way back is one of its own, closer to the body.
 
 The eyes glance at the hand first. Trunk and head set out a tenth of a second before it when the touch starts late enough, arrive before it and return after it. A gaze target in the pose underneath keeps the eyes.
 
