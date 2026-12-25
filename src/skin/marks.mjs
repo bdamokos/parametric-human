@@ -431,7 +431,7 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
       for (const side of ['l', 'r']) {
         const seed = floor(1e6 * next()), bands = stretchBands(seed, strength);
         list.push([{ on: typeof on === 'string' ? on + '_' + side : on(side), turn: side === 'l' ? turn : -turn }, bands.reach, (x, y, out, texel) => {
-          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.35, .6 * texel));
+          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.35, .5 * texel));
           if (!all) return;
           if (fresh) put(out, .66 * all * (.75 + .5 * noise(x / 5, y / 7, seed + 2)), { blood: .75 * (1 - .5 * dusk), vein: .6 + .2 * dusk, melanin: .34 * dusk, gloss: .2, plain: .5, height: .15 });
           // Old ones wrinkle finely across.
@@ -445,7 +445,7 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
     if (skin.adult) for (const [on, turn, chance] of [[side => limbPlace('trunk', '', [.55, side === 'l' ? 38 : -38]), -16, .5], ['buttock', 55, .55], [side => limbPlace('leg', side, [.42, 80]), 35, .45], [side => limbPlace('leg', side, [.42, -95]), 60, .4]]) if (some(chance)) add(on, turn);
     // Most are years old.
     fresh = next() < .2;
-    return list;
+    return Object.assign(list, { wide: true });
   },
   cellulite,
 };
@@ -467,7 +467,8 @@ function stretchBands(seed, strength) {
       const v = y - b.y, t = abs(v) / b.half;
       if (t >= 1.05 || abs(x - b.x) > 12) return;
       const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = 1 - .45 * smooth(.75, 1.05, t), half = wide * b.wide * end * (1 + .2 * noise(y / 10, i, seed + 4));
-      const share = b.clear * smooth(1.05, .82, t) * smooth(half + soft, half - soft, abs(u)) * (.8 + .3 * noise(y / 9, i, seed + 5));
+      // On a coarse picture a thin band gets wider and fainter instead of breaking into dots.
+      const drawn = max(half, 1.6 * soft), share = b.clear * half / drawn * smooth(1.05, .82, t) * smooth(drawn + soft, drawn - soft, abs(u)) * (.8 + .3 * noise(y / 9, i, seed + 5));
       if (share > most) [most, off] = [share, u];
     });
     return [all * most, off];
@@ -483,8 +484,8 @@ export const visibleFar = traits => traits.marks.some(({ size }) => size >= LARG
 
 /** Items of paint for conditions with a strength above zero. Some sites are for the skin of an `adult`. */
 export function paintConditions(surface, traits, { seed, skin }) {
-  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : FIELDS.includes(make) ? make(surface, traits[name], { seed: (seed ^ 0x51a7 * (k + 1)) >>> 0, skin }) : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch]) => {
+  return Object.entries(SPREAD).flatMap(([name, make], k) => !traits[name] ? [] : FIELDS.includes(make) ? make(surface, traits[name], { seed: (seed ^ 0x51a7 * (k + 1)) >>> 0, skin }) : make(traits[name], random((seed ^ 0x51a7 * (k + 1)) >>> 0), skin).map(([at, reach, paint, stretch], i, { wide }) => {
     const on = at.on ?? at, frame = frameAt(surface, Array.isArray(on) ? face(surface)(on) : typeof on === 'function' ? on(surface) : on, at.on ? at : {});
-    return frame && Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30 });
+    return frame && Object.assign(item(frame, { reach, paint, stretch }), { large: reach >= 30, wide });
   }).filter(Boolean));
 }

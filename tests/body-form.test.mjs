@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
+import { ShaderLib } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { assembleChild } from 'parametric-human/children';
@@ -152,4 +153,28 @@ if (folder) test('stretch marks grow in number with their strength and most are 
   assert.ok(mean([1, 2, 3, 4, 5].map(seed => sums(1, seed).share)) > 1.6 * mean([1, 2, 3, 4, 5].map(seed => sums(.3, seed).share)));
   assert.ok(sums(1, 5, false).sites <= sums(1, 5).sites && sums(1, 5, false).sites <= 12);
   figure.dispose();
+});
+
+if (folder) test('the material of a dressed figure holds old and fresh stretch marks in a fine picture', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  // The least melanin and the most blood in the picture, as steps of 8 bits from bare skin.
+  const painted = seed => {
+    const figure = assembleHuman(base, { level: 'live', wardrobe: ['basic_top', 'basic_shorts'], skin: { seed, stretch_marks: .9 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin');
+    const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
+    material.onBeforeCompile(shader);
+    const { data, width, depth } = shader.uniforms.skinOwn.value.image, parts = shader.uniforms.skinParts.value;
+    let pale = 0, red = 0;
+    // Colour and relief take turns in the layers.
+    for (let layer = 0; layer < depth; layer += 2) for (let i = 4 * layer * width * width, end = i + 4 * width * width; i < end; i += 4) {
+      if (data[i] < 122) pale++;
+      if (data[i + 1] > 138) red++;
+    }
+    figure.dispose();
+    return { pale, red, largest: Math.max(...parts.map(({ z }) => z && 1 / z)) };
+  };
+  const old = painted(1), fresh = painted(13);
+  assert.ok(old.pale > 500 && !old.red, JSON.stringify(old));
+  assert.ok(fresh.red > 500 && !fresh.pale, JSON.stringify(fresh));
+  // On a larger window the thin bands break into dots.
+  for (const { largest } of [old, fresh]) assert.ok(largest < .36, largest);
 });
