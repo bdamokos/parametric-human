@@ -766,6 +766,7 @@ export default {
     "proportions",
     "face",
     "asymmetry",
+    "speaking",
     "level",
     "pupilSize"
   ],
@@ -913,9 +914,12 @@ export default {
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS",
       "readSpeech",
+      "readSpeaking",
+      "SPEAKING",
       "SPEECH_FORMATS",
       "hearSpeech",
       "spell",
@@ -1297,6 +1301,7 @@ export default {
       "sampleViseme",
       "poseSound",
       "sampleEmphasis",
+      "sampleUpperFace",
       "claimSpeech",
       "SPEECH_EFFORTS"
     ],

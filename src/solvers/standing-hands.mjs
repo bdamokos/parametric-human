@@ -161,25 +161,31 @@ export const HAND_USES = {
   },
 };
 
-// Where a strap runs over the chest, or null. Negative x is the right side.
-function strapOf({ skeleton, lod }, height, sided = false) {
-  const p = v(), sum = v();
-  let count = 0;
+// Points of the straps over the chest, at one height. The strap of a pack forks
+// low down: one end hangs and the other goes back under the arm. The hand takes
+// it above the fork.
+function strapPoints({ skeleton, lod }, height) {
+  const p = v(), found = [];
   for (const mesh of lod[0]) if (mesh.visible && /^Accessory_.*_strap$/.test(mesh.material.name) && mesh.skeleton === skeleton) {
     for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
       mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
-      if (Math.abs(p.y - height) > .015 || p.z < 0) continue;
-      sum.add(p.setX(sided ? p.x : -Math.abs(p.x)));
-      count++;
+      if (p.y > height - .015 && p.y < height + .115 && p.z >= 0) found.push(p.clone());
     }
   }
-  return count ? sum.divideScalar(count) : null;
+  const at = [0, .02, .04, .06, .08, .1].map(up => found.filter(q => Math.abs(q.y - height - up) <= .015)).filter(near => near.length);
+  return at.find(near => { const z = near.map(q => q.z); return Math.max(...z) - Math.min(...z) < .07; }) ?? at[0] ?? [];
+}
+const mean = points => points.reduce((sum, p) => sum.add(p), v()).divideScalar(points.length);
+// Where a strap runs over the chest, or null. Negative x is the right side.
+function strapOf(human, height) {
+  const points = strapPoints(human, height);
+  return points.length ? mean(points.map(p => p.setX(-Math.abs(p.x)))) : null;
 }
 // The hand on the side of the strap. With a strap on each side, either will do.
 export function strapSide(human) {
   human.setPose({ surfaceY: 0 });
-  const height = worldPoint(human.bones.spine_03).y, { x } = strapOf(human, height + .1, true) ?? { x: 0 };
-  return Math.abs(x) < .02 ? null : x > 0 ? 'left' : 'right';
+  const across = strapPoints(human, worldPoint(human.bones.spine_03).y + .1).map(p => p.x);
+  return !across.length || Math.min(...across) < -.05 && Math.max(...across) > .05 ? null : mean(across.map(x => v(x))).x > 0 ? 'left' : 'right';
 }
 
 // The same goal in the space of a joint.
@@ -580,13 +586,15 @@ function layOn(skeleton, side, shape) {
     reach(arm, wrist.addScaledVector(palm, .8 * deep), turned);
   }
 }
+// How far a finger that holds on presses into a sleeve, in metres.
+const PRESS = .003;
 // Each finger closes link by link until it lies on that sleeve. An arm that is
 // held at a slant is nearer to some fingers than to others.
 function laidRound(skeleton, side, shape, loose) {
   const skin = padded(skeleton, side), worn = drapes.get(skeleton), model = handModel(skeleton, side), hand = skeleton.getBoneByName('hand_' + side[0]), links = ['mcp', 'pip', 'dip'];
   if (!skin || !worn) return shape;
-  // Side by side, as they hang.
-  shape = shape.map((value, i) => ['spread', 'cup'].includes(model.angles[i].control) ? loose[i] : value);
+  // Side by side, closer than they hang.
+  shape = shape.map((value, i) => ({ spread: .25 * loose[i], cup: loose[i] })[model.angles[i].control] ?? value);
   poseSkin(skin, shape);
   const place = name => hand.localToWorld(patchPoint(skin, patch(skin, name)).clone()), at = worn.outline(side === 'left' ? 'right' : 'left', place('palm'));
   const closed = FINGERS.map(() => [0, 0, 0]);
@@ -600,7 +608,7 @@ function laidRound(skeleton, side, shape, loose) {
     poseSkin(skin, bent());
     going.forEach((l, f) => {
       if (l > 2) return;
-      const lies = beyond[l].some(name => { const p = at(place(FINGERS[f] + '.' + name)); return p.along > 0 && p.along < 1 && p.out < p.sleeve - give(p); });
+      const lies = beyond[l].some(name => { const p = at(place(FINGERS[f] + '.' + name)); return p.along > 0 && p.along < 1 && p.out < p.sleeve - give(p) - PRESS; });
       if (lies) { closed[f] = last[f]; going[f]++; } else if (closed[f][l] > 1.7) going[f]++;
     });
   }
