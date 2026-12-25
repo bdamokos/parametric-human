@@ -8,7 +8,8 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { prepareCheekNormals } from './mouth/cheek-normals.mjs';
 import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
 import { filmMouth } from './mouth/film.mjs';
-import { heightMap } from './mouth/maps.mjs';
+import { fitted } from './mouth/fitted.mjs';
+import { heightMap, overWorn } from './mouth/maps.mjs';
 import { lightMouth } from './mouth/light.mjs';
 import { createThroat } from './mouth/throat.mjs';
 import { createTongue } from './mouth/tongue.mjs';
@@ -16,18 +17,6 @@ import { createTongue } from './mouth/tongue.mjs';
 const { asset, targets } = contract;
 const JAW = 'jaw', SIDEWAYS = 6;
 const ONE = new Vector3(1, 1, 1);
-
-// Bind-space positions with the fixed identity weights applied.
-function fitted(mesh, names) {
-  const { position } = mesh.geometry.attributes, out = Float64Array.from(position.array);
-  for (const name of names) {
-    const index = mesh.morphTargetDictionary?.[name], w = mesh.morphTargetInfluences?.[index];
-    if (!w) continue;
-    const delta = mesh.geometry.morphAttributes.position[index].array;
-    for (let i = 0; i < out.length; i++) out[i] += w * delta[i];
-  }
-  return out;
-}
 
 export function* createMouth(figure) {
   const { bones, skeleton, meta, lod } = figure, info = meta.mouth;
@@ -64,6 +53,9 @@ export function* createMouth(figure) {
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
   yield;
   const maps = heightMap(hard.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
+  // Lips also lie over what is worn on the teeth (`userData.underLips`). The tongue doesn't meet it.
+  const worn = lod[0].filter(mesh => mesh.userData.underLips);
+  const covered = worn.length ? overWorn(maps, worn.map(mesh => ({ mesh, positions: fitted(mesh, identity) })), toMouth, headIndex) : maps;
 
   yield;
   const cleanup = [], levels = [], throats = [], cheekNormals = [];
@@ -82,7 +74,7 @@ export function* createMouth(figure) {
       releaseShared(geometry, source);
     });
     yield;
-    levels.push(yield* prepareLips(mesh, positions, targets.expression, toMouth, level, maps));
+    levels.push(yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered));
     throats.push(createThroat(mesh, positions, joints, meta.family, k));
     const smoother = prepareCheekNormals(mesh, positions, targets.expression, eyeL, eyeR, origin);
     if (smoother) cheekNormals.push(smoother);
@@ -121,7 +113,7 @@ export function* createMouth(figure) {
     const angle = jaw(weights, side), hinge = new Matrix4().multiplyMatrices(toMouth, posed[JAW]).multiply(frame);
     let result;
     for (const level of levels) {
-      const own = solveLips(level, weights, hinge, maps, side);
+      const own = solveLips(level, weights, hinge, covered, side);
       writeLips(level, frame);
       result ??= own;
     }

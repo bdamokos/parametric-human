@@ -14,6 +14,7 @@ import * as offline from 'parametric-human/export';
 import * as formats from 'parametric-human/export/formats';
 import * as jewellery from 'parametric-human/examples/jewellery';
 import * as tattoo from 'parametric-human/examples/tattoo';
+import * as mouthBraces from '../src/mouth/braces.mjs';
 import * as node from 'parametric-human/node';
 import * as population from 'parametric-human/population';
 import * as bodies from 'parametric-human/population/bodies';
@@ -95,6 +96,7 @@ const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
+  'parametric-human/mouth/braces': mouthBraces,
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,

@@ -85,7 +85,7 @@ export function band(human, low, high, lower, level = 0) {
 export function seen(human, level) {
   const skin = body(human, level), found = new Set();
   const seam = band(human, -1.2, 1.2, undefined, level).map(p => p.y), low = Math.min(...seam) - .012, high = Math.max(...seam) + .012;
-  const parts = human.lod[level].filter(m => /_(body|teeth|gums|tongue|throat|mouth)$/.test(m.name)).map(mesh => ({ mesh, faces: surface(mesh).faces }));
+  const parts = human.lod[level].filter(m => /_(body|teeth|gums|tongue|throat|mouth|braces_\w+)$/.test(m.name)).map(mesh => ({ mesh, faces: surface(mesh).faces }));
   for (const yaw of [-35, 0, 35].map(d => d * Math.PI / 180)) {
     const cells = new Map(), c = Math.cos(yaw), s = Math.sin(yaw);
     for (const { mesh, faces } of parts) for (const face of faces) {
@@ -115,7 +115,7 @@ export function through(human, start = 5) {
   for (let i = 0; i < uv1.count; i++) d.push(60 * (Math.hypot(4 * uv1.getX(i) - 2, 2 - 4 * uv1.getY(i)) - 1));
   const id = new Map(points.map((p, i) => [p, i])), ray = new Ray(), covers = [];
   covers.push(...faces.filter(face => face.every(p => d[id.get(p)] < -2)));
-  for (const name of ['LOD0_gums', 'LOD0_teeth']) if (named(human, name)) covers.push(...surface(named(human, name)).faces);
+  for (const name of ['LOD0_gums', 'LOD0_teeth', 'LOD0_braces_metal', 'LOD0_braces_plain']) if (named(human, name)) covers.push(...surface(named(human, name)).faces);
   const boxes = covers.map(face => new Box3().setFromPoints(face));
   let worst = 0;
   points.forEach((p, i) => {

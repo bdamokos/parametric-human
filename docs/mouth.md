@@ -168,3 +168,28 @@ Lips change from matte skin at the outer border to a wet inner edge, with fine v
 | Light scattering in enamel and mucosa under a film of saliva, as OpenPBR parameters in `mesh.userData.film` | Offline rendering | |
 
 The lips meet and the jaw, tongue and teeth move at every level.
+
+## Braces
+
+The `braces` plugin puts fixed orthodontic braces on an adult's teeth: a twin bracket on every tooth up to the second premolars, rings on the first molars, an archwire through the slots and a tie round each bracket.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { braces } from 'parametric-human/mouth/braces';
+
+const figure = assembleHuman(base, recipe, {
+  plugins: [braces({ ties: ['#d8307a', '#2f7fd0'], elastics: 'class2' })],
+});
+figure.setPose({ morphs: { expr_smile_duchenne: 1, jaw_open: .1 } });
+```
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `jaws` | `both`, `upper`, `lower` | `both` |
+| `brackets` | `metal`, `ceramic` | `metal` |
+| `ties` | `#rrggbb` for elastic rings, a list of colours that repeats along each row, or `steel` for twisted wire | Grey rings |
+| `wire` | `niti` (round, 0.41 mm), `steel` (rectangular, 0.48 × 0.64 mm), `tooth` (round, tooth-coloured) | `niti` |
+| `bands` | `true` for steel rings round the first molars, `false` for bonded tubes | `true` |
+| `elastics` | `class2` runs from the upper canines to the lower first molars, `class3` from the lower canines to the upper ones | None |
+
+Brackets sit 4 to 5 mm from the biting edge and stand about 2 mm off the enamel. They follow the crowns of the fitted face, and the wire bends where a tooth stands out of line. The lower part moves with the jaw, and the lips close over the braces. They show on LOD0 only.
