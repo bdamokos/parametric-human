@@ -77,7 +77,8 @@ plate('builds', [
 plate('stature', [[tile('stature-short', '25 years  /  1.58 m', 32), tile('stature-average', '50 years  /  1.745 m', 32),
   tile('stature-tall', '75 years  /  1.91 m', 32)]]);
 
-const expressions = ['neutral', ...contract.targets.expression, 'gaze'];
+// Lip seal and laugh change little on their own, so they are left out.
+const expressions = ['neutral', ...contract.targets.expression.filter(id => !['expr_lip_seal', 'expr_laugh'].includes(id)), 'gaze'];
 const tiles = expressions.map(key => {
   const name = key.replace('expr_smile_duchenne', 'Duchenne smile').replace(/^expr_/, '').replaceAll('_', ' ').replace(/ [lr]$/, s => s.toUpperCase());
   return tile('face-' + key, key === 'gaze' ? 'Gaze   /   0.00° error' : name[0].toUpperCase() + name.slice(1), 30);
