@@ -182,8 +182,8 @@ function between(moments, side, u) {
     row[0] ??= row[1];
     row[3] ??= row[2];
     if (name === 'way') {
-      const [height, swing] = blendRow(row, u);
-      found.way = { known: true, height: Math.max(0, height), swing };
+      const [height, turn] = blendRow(row, u);
+      found.way = { known: true, height: Math.max(0, height), turn };
     } else found[name] = { held: blendHold(row.map(({ held }) => held), u), gap: mix(row[1].gap, row[2].gap, u), contact: row[u < .5 ? 1 : 2].contact };
   }
   return found;
@@ -225,7 +225,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   };
   const start = support(rest === 1);
   if (!release && (rest === 0 || rest === 1)) {
-    note.way = [0, start.swing];
+    note.way = [0, 0];
     return { position: start.position, contact: start.contact, gap: start.gap };
   }
 
@@ -252,7 +252,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   // Turn the palm and drape the fingers ahead of wrist contact.
   const way = felt.way ?? {}, position = letGo(skeleton, side, chain, way.known ? null : clothes(), start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift, way,
     turned: settling ? release ** 3 : release, palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
-  note.way = [way.height, way.swing];
+  note.way = [way.height, way.turn];
   return { position, contact: null, gap: null, release };
 }
 

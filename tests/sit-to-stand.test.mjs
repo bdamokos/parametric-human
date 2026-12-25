@@ -71,6 +71,23 @@ test('both directions share endpoints and remain continuous through hand release
   human.dispose();
 });
 
+// The hands go from one moment at which they feel for the clothes to the next. What
+// was shown before must not decide which moments these are, or a clip would look
+// different forwards, backwards and at another rate.
+test('a moment looks the same in whatever order it is shown', () => {
+  const human = assembleHuman(base), { skeleton, bones } = human, links = [bones.hand_l, bones.thumb_03_l, bones.lowerarm_r, bones.pinky_02_r];
+  for (const assistance of ['thigh_push', 'armrest_push']) {
+    const plan = () => planSitToStand({ skeleton, assistance }), whole = plan(), times = Array.from({ length: 20 }, (_, i) => .1 * i + .013);
+    const sample = (plan, t) => { evaluateSitToStandPose(skeleton, plan, t); return links.map(at); };
+    const on = times.map(t => sample(whole, t)), back = times.toReversed().map(t => sample(whole, t)).reverse();
+    times.forEach((t, i) => {
+      const alone = i % 4 ? back[i] : sample(plan(), t);
+      on[i].forEach((v, k) => assert.ok(Math.max(v.distanceTo(back[i][k]), v.distanceTo(alone[k])) < 1e-6, `${assistance}: ${links[k].name} is elsewhere at ${t} s`));
+    });
+  }
+  human.dispose();
+});
+
 test('standing up is not sitting down backwards, and the hips land with some speed', () => {
   const human = assembleHuman(base), { skeleton, bones } = human, D = 1 / 60;
   const seen = (plan, t) => { const { trunkLean, seated } = evaluateSitToStandPose(skeleton, plan, t); return { lean: trunkLean * degrees, seated, hip: at(bones.pelvis).y, hands: at(bones.hand_l).add(at(bones.hand_r)).multiplyScalar(.5) }; };
@@ -166,7 +183,7 @@ test('armrest support stays on the rail and the elbows unfold continuously after
 
 // Dressed figures cost seconds each. So every outfit is on one sex, and one figure shows all that its clothes can spoil.
 const folder = process.env.HUMAN_BASES;
-const joints = Object.entries({ 'left hand': 'hand_l', 'right hand': 'hand_r', 'left elbow': 'lowerarm_l', 'right elbow': 'lowerarm_r', 'left finger': 'index_03_l', 'right finger': 'index_03_r' });
+const joints = Object.entries({ 'left hand': 'hand_l', 'right hand': 'hand_r', 'left elbow': 'lowerarm_l', 'right elbow': 'lowerarm_r', 'left finger': 'index_03_l', 'right finger': 'index_03_r', 'left thumb': 'thumb_03_l', 'right thumb': 'thumb_03_r' });
 for (const family of folder ? ['male', 'female'] : []) {
   const real = await loadHuman(join(folder, family + '_base.glb'));
   const figure = (build, wardrobe) => {
@@ -207,7 +224,8 @@ for (const family of folder ? ['male', 'female'] : []) {
       assert.ok(hop < .0025, 'the pelvis hops by ' + hop + ' at frame ' + i);
       if (assistance) for (const [k, [name]] of joints.entries()) {
         const change = c[k + 1].clone().sub(b[k + 1]).sub(b[k + 1].clone().sub(a[k + 1])).length();
-        assert.ok(change < .022, name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
+        // Thumbs that felt for the lap in every picture hopped by 2 cm.
+        assert.ok(change < (name.endsWith('thumb') ? .012 : .022), name + ' jumps by ' + (1e3 * change).toFixed(1) + ' mm at frame ' + i);
       }
     }
     // The clothes round the arms of the frame before have no say in the next.

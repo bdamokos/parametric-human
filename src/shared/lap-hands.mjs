@@ -104,15 +104,14 @@ function wayOut(stops, depthAt, gain, settled = 0) {
 // and its sleeve clear the trunk and the lap. What lies too near the wrist for
 // that raises it instead, as does the hand itself as far as it is on its way.
 const bends = [0, .12, .26, .42, .62, .86, 1.12, 1.35], heights = [0, .008, .018, .032, .05, .075, .11];
-// `way` takes down how far the elbow turned and the hand rose, or says so if it
-// is known.
+// `way` takes down how much further the elbow turned and the hand rose, or says
+// so if it is known.
 export function clearArm(skeleton, chain, clothes, side, away, place, moving, share, { most = Infinity, settled = 0, way = {} } = {}) {
   if (way.known) {
-    chain.swing = way.swing;
+    chain.swing += way.turn;
     return place(way.height);
   }
-  way.height = 0;
-  way.swing = chain.swing;
+  way.height = way.turn = 0;
   if (!share) return place(0);
   const { across, shoulder, dir, forward, swing: start } = chain;
   const { depth, firm } = clothes.depth(across.clone().multiplyScalar(dir), forward);
@@ -173,7 +172,7 @@ export function clearArm(skeleton, chain, clothes, side, away, place, moving, sh
   const stops = heights.filter(h => h < most);
   if (most < Infinity) stops.push(most);
   way.height = share * wayOut(stops, height => from(height).lift(), 3, settled);
-  way.swing = chain.swing;
+  way.turn = chain.swing - start;
   return go(way.height);
 }
 
