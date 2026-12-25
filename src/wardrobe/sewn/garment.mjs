@@ -11,6 +11,7 @@ import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
 import { armTest, coversTop, waist, watchedWrists } from '../patterns.mjs';
 import { textileInSteps } from '../textiles.mjs';
+import { trunkFit } from '../trunk-fit.mjs';
 import { cuffs, drawBack } from './cuffs.mjs';
 import { refit } from './refit.mjs';
 import { comeToRest } from './rest.mjs';
@@ -124,10 +125,15 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
     yield;
   }
   const motion = yield* steps(figure, garment), wrists = long ? yield* cuffs(figure, garment, [0, 1].map(level => skinOf(figure, level))) : [], { position, normal } = geometry.attributes, posed = [position, normal].map(({ array }) => array.slice()), state = motionStates.get(figure);
-  const hands = overPockets(figure, garment);
+  const belt = waist(figure), hands = overPockets(figure, garment);
+  // As the trunk bends, the short side slides down over the trousers in soft folds.
+  const trunk = yield* trunkFit(figure, [[mesh]], {
+    belt, top: belt + .23, grips: 0, stiff: .06, calmed: .5, heavy: 0, shares: Object.values(contract.pose.trunkShares),
+    beneath: figure.lod[0].filter(m => /^(Human_skin|Garment_bottom)$/.test(m.material.name)),
+  });
   let settle, laid = false;
   function comeDown() {
-    (settle ??= comeToRest(figure, garment, waist(figure)))();
+    (settle ??= comeToRest(figure, garment, belt))();
     position.needsUpdate = normal.needsUpdate = true;
   }
   state.swing = () => {
@@ -141,9 +147,12 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
   const asSewn = () => {
     position.array.set(rest);
     normal.array.set(restNormal);
+    trunk.hang(0);
   };
   return {
     drape() {},
+    ask() { trunk.ask(0); },
+    ahead: () => trunk.ahead(0),
     // What the arms find when they come to rest on it, whatever pose it lay in.
     rest() {
       asSewn();
