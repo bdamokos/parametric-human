@@ -71,6 +71,8 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.05 * ramp(age, 42, 82) * more('sag'),
     hood: 1.35 * ramp(age, 30, 80) * more('sag'), bags: 1.5 * ramp(age, 28, 70) * more('sag', .8),
     hollow: loss, sag,
+    // Breasts sink with age. Their size doesn't change with it (Coltman et al. 2017).
+    chest: (male ? .3 : .85) * ramp(age, 25, 85) * more('sag'),
     // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
     // year. The cornea gets a pale ring and the white turns yellow.
     eyes: { pupil: .35 * ramp(age, 25, 85), arcus: .75 * from25(age, 68, 8), yellow: from25(age, 62, 11) },

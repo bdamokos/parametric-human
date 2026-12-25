@@ -1,6 +1,7 @@
 // Face, hair, colouring and clothes for a sampled person. Surveys give the shares
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
+import { chestOf } from './chests.mjs';
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
 import { drawLook, lookOf } from './looks.mjs';
@@ -163,8 +164,9 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   // Spread over all bits, or person 21 of one seed would be person 31 of the next.
   let hash = 2166136260 ^ Math.imul(seed - 1, 0x9e3779b1);
   for (const c of String(id)) hash = Math.imul(hash ^ c.charCodeAt(0), 16777619);
-  // One stream for each kind of trait, so that a change to one leaves the others as they are.
-  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds] = [1, 2, 3, 4].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
+  // One stream for each kind of trait, so that a change to one leaves the others as they are
+  // and no two go together. The manner of speaking has the fifth.
+  const random = createRandom(hash), features = createRandom(~hash), [growth, dress, things, kinds, trunk] = [1, 2, 3, 4, 6].map(stream => createRandom(mixSeed(hash, stream))), years = createRandom(hash ^ 0x5bd1e995);
   // Women and men are counted apart. Eight places on, two who share a list are a whole outfit apart.
   const place = nth + (unusual && (style === 'masculine' || sex === 'male') ? 8 : 0);
   const deal = (stream, own) => nth === undefined ? own : (mixSeed(seed, stream) / 2 ** 32 + place * (Math.sqrt(5) - 1) / 2) % 1;
@@ -173,7 +175,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const styles = from(STYLES, list => list[coiled ? 'coiled' : age < 55 ? 'young' : 'old']);
   const ageing = { ...ageingOf(years), ...hormone !== undefined && { hormone } }, { thinning } = ageAmounts({ age, sex, ageing }), testosterone = hormoneOf(sex, ageing) === 'testosterone';
   // On a female body the hormone draws from a stream of its own, to leave the rest of the person alone.
-  const added = sex === 'female' && testosterone && createRandom(mixSeed(hash, 6)), addedBeard = added && facialHairOf(age, added);
+  const added = sex === 'female' && testosterone && createRandom(mixSeed(hash, 7)), addedBeard = added && facialHairOf(age, added);
   // Men who lose their hair often shave what is left. Most keep a shadow of it.
   const shaves = (sex === 'male' ? random() : added ? added() : 1) < .03 + .4 * thinning;
   const shaved = shaves && presentation !== 'feminine', length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;
@@ -203,6 +205,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
 
   const origin = { folded, broad, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
+  const { chest, uneven: larger } = chestOf(sex, age, dimensions?.bmi, trunk);
   const kind = kindOf(sex, kinds, dimensions?.bmi, origin);
   const merged = { ...face, ...kind.face };
   if (merged.eye_opening - merged.brow_ridge > .8) merged.eye_opening = +(merged.brow_ridge + .8).toFixed(2);
@@ -229,5 +232,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (testosterone ? .12 : .3) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age, presentation: style }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

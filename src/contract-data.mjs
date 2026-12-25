@@ -815,6 +815,7 @@ export default {
     "skin",
     "proportions",
     "face",
+    "chest",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -1668,11 +1669,30 @@ export default {
       "brow_slant"
     ]
   },
+  "chest": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "size",
+      "droop",
+      "fullness",
+      "projection",
+      "spacing",
+      "splay",
+      "pectoral"
+    ]
+  },
   "asymmetry": {
     "ranges": {
       "face": [
         0,
         2
+      ],
+      "chest": [
+        -1,
+        1
       ],
       "shoulders": [
         -1,
