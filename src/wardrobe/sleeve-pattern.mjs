@@ -275,9 +275,9 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
     const snug = ribbed ? smoothstep(-d, -band - .020, -band + .002) : 0;
     const wrist = max(middle.r + .0042, middle.reach + (ribbed ? .0044 : .0028)) + (jacket ? .0033 : 0) + (level ? .0013 : 0);
     // The turned hem of a short sleeve lies right against the biceps.
-    // The taper of a long one still passes the thickest part of the forearm.
-    const flesh = smoothstep(t, -.05, 0) * (middle.reach + (level ? .0075 : .005));
-    const radius = long ? max(lerp(cut, min(cut, wrist), snug), flesh) : max(cut, middle.reach + (level ? .0065 : .004));
+    // The taper of a long one gives way to the thickest part of the forearm.
+    const sewn = lerp(cut, min(cut, wrist), snug), flesh = middle.reach + (level ? .0075 : .005);
+    const radius = long ? sewn + smoothstep(t, -.07, .04) * max(0, flesh - sewn) : max(cut, middle.reach + (level ? .0065 : .004));
     return ({ x, z, j }) => {
       const angle = long ? elbowTurn(t, end, z, jacket && !thick, innerSpan) : 0;
       arm.frame(angle, along, across, front);
