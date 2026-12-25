@@ -90,7 +90,7 @@ function rings(shape, angle, ring, seed) {
   // a wide lip and slopes down like a funnel. The floor lies up under the fold.
   // The scar rises from the middle of the floor, with a groove round it.
   const rise = plump * (1 - p) * (.28 + .12 * sin(2.6 * seed)) * depth;
-  const under = lerp(.45 + .4 * abs(hood), 1, slit(shape)) * smoothstep(up * s, -.8, 1), lip = 2.4 + 5.4 * (1 - under) * (1 - slit(shape) * c * c), lift = lerp(.22, .6, slit(shape)) * b * up;
+  const under = lerp(.45 + .4 * abs(hood), 1, slit(shape)) * smoothstep(up * s, lerp(-.15, -.8, slit(shape)), 1), lip = 2.4 + 5.8 * (1 - under) * (1 - slit(shape) * c * c), lift = lerp(.22, .6, slit(shape)) * b * up;
   const pocket = lerp(A, 1 / hypot(c / max(a, .62 * b), s / max(.8 * b, .7 * a)), .75), wall = (slope, round) => folds * lerp(slope * A, round, under);
   const cup = [[0, lift, 2.2 - depth + rise], [wall(.2, .36 * pocket), lift, 1.4 * knot + .4 - lerp(.86, 1, under) * depth + .75 * rise, min(.42, .3 - .22 * knot)], [wall(.42, .78 * pocket), .7 * lift, .9 * knot - lerp(.6, .92, under) * depth, min(.36, .24 - .17 * knot)], [wall(.69, .97 * lerp(A, pocket, .6)), .25 * lift, -lerp(.36, .6, under) * depth],
     [A, 0, -lerp(.17, .18, under) * depth - .4], [A + lip, 0, rim - .9 - .3 * (1 - under)]];
@@ -413,7 +413,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     shade.changed ||= scar > 0 || pigment < .99;
     if (deep < .1 && dim < .01) continue;
     // Light that reaches the wall is passed on between the walls, and gets redder each time.
-    const sky = lerp(1, max(lerp(.15, .09, wide), lerp(1.4, 1, wide) * opening(shape, acrossIt, upIt, h, du.toArray()) * exp(-max(0, deep - 1) * (1 - shape.button) / lerp(30, 9, wide))), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
+    const sky = lerp(1, max(lerp(.15, .09, wide), lerp(1.6, 1, wide) * opening(shape, acrossIt, upIt, h, du.toArray()) * exp(-max(0, deep - 1) * (1 - shape.button) / lerp(30, 9, wide))), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
     [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky)) * (skin[k] / skin[0]) ** (lerp(.3, .15, wide) * (1 - sky))));
     // Nor does it mirror a sky that it hardly sees.
     if (skinMark) skinMark.setZ(i, max(skinMark.getZ(i), 1 - sky));
