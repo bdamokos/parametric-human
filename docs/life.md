@@ -53,7 +53,7 @@ The same seed always stands the same way: how far apart the feet are, how much t
 | `clasp` | One hand on the back of the other, in front of the lap | Without a crossbody bag |
 | `wrist` | One hand round the other wrist, in front of the lap | As `clasp` |
 | `behind` | The same behind the back | Only by name |
-| `pocket` | One hand in a front trouser pocket | Often, with trousers and no coat or jacket |
+| `pocket` | One hand in the outermost [pocket](solvers.md#hands-in-pockets) on its side | With a pocket in reach, most often in trousers |
 | `strap` | One hand on the strap of a bag | Often, with a bag |
 | `hip` | One hand on the hip | Seldom |
 

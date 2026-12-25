@@ -843,6 +843,7 @@ export default {
     "hands",
     "handForce",
     "handRest",
+    "pockets",
     "dominantHand"
   ],
   "exports": {

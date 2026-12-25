@@ -124,7 +124,10 @@ function clearElbow({ shoulder, dir, a, b }, wrist, points) {
   return best;
 }
 
+const made = new WeakMap();
+// A figure has one pair of hands: a second call returns the same object.
 export function createPocketHands(figure, options = {}) {
+  if (made.has(figure)) return made.get(figure).set(options);
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
   const { cut } = state.layers;
@@ -379,6 +382,33 @@ export function createPocketHands(figure, options = {}) {
     }
   }
 
+  // Lay the arms, and open the clothes for the hands unless they stay `shut`.
+  function put(shut = false) {
+    restoreBones();
+    figure.root.updateMatrixWorld(true);
+    const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
+    const before = bones.map(b => b.quaternion.clone());
+    active = [];
+    for (const side of used) {
+      const spec = wanted[side], share = smoothstep(spec.depth, 0, entry), within = Math.max(0, (spec.depth - entry) / (1 - entry));
+      const inside = { ...spec, depth: within };
+      reachIn(side, place(side, inside), share);
+      if (within > 0 && !shut) active.push({ side, spec: inside });
+    }
+    figure.root.updateMatrixWorld(true);
+    written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
+    if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
+  }
+
+  // The pose can say it as well. What it asked for goes with it.
+  let posed = false;
+  state.reach = (pockets, shut) => {
+    if (!pockets && !posed) return;
+    posed = !!pockets;
+    api.set({ left: null, right: null, ...pockets });
+    state.quietly(() => put(shut));
+  };
+
   const api = {
     // Name a pocket for each hand, or null to leave that arm alone.
     set(next = {}) {
@@ -393,23 +423,7 @@ export function createPocketHands(figure, options = {}) {
       return api;
     },
     // Call after every pose or step of a walk.
-    apply: () => state.quietly(() => {
-      restoreBones();
-      figure.root.updateMatrixWorld(true);
-      const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
-      const before = bones.map(b => b.quaternion.clone());
-      active = [];
-      for (const side of used) {
-        const spec = wanted[side], share = smoothstep(spec.depth, 0, entry), within = Math.max(0, (spec.depth - entry) / (1 - entry));
-        const inside = { ...spec, depth: within };
-        reachIn(side, place(side, inside), share);
-        if (within > 0) active.push({ side, spec: inside });
-      }
-      figure.root.updateMatrixWorld(true);
-      written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
-      if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
-      return api;
-    }),
+    apply: () => state.quietly(() => { put(); return api; }),
     pockets: side => pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).map(p => p.name),
     dispose() {
       restoreBones();
@@ -417,7 +431,11 @@ export function createPocketHands(figure, options = {}) {
       for (const cloth of cloths.values()) cloth.dispose();
       cloths.clear();
       asides.clear();
+      state.reach = null;
+      made.delete(figure);
     },
   };
-  return api.set(options);
+  api.set(options);
+  made.set(figure, api);
+  return api;
 }

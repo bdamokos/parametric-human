@@ -54,8 +54,8 @@ function released(t, mixer) {
 }
 
 // A pose with what the hands are about, below what the pose itself wants of an arm.
-function held(given, { joints, fingers, body, bent, armShare, leaves }, asked) {
-  const base = { ...given, joints: { ...joinBody(given.joints, body, bent), ...joints }, fingers: { ...fingers, ...given.fingers }, armShare };
+function held(given, { joints, fingers, body, bent, armShare, leaves, pockets }, asked) {
+  const base = { ...given, joints: { ...joinBody(given.joints, body, bent), ...joints }, fingers: { ...fingers, ...given.fingers }, ...pockets ? { pockets: { ...pockets, ...given.pockets } } : { armShare } };
   const sides = Object.keys(asked).filter(side => asked[side].controls > 0);
   if (given.hands) base.hands = Object.fromEntries(Object.entries(given.hands).map(([name, target]) => {
     const share = leaves[name === 'hand_l' ? 'left' : name === 'hand_r' ? 'right' : name] ?? 1;

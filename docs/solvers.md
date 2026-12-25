@@ -108,10 +108,13 @@ function draw(seconds) {
 ```
 
 - Call `apply()` after every pose or walking sample, in place of the helper driver. The next `setPose` puts the arms and the clothes back.
+- A pose can ask for it too: `human.setPose({ pockets: { left: { depth: 1, thumb: 'out' } } })`, without `apply()`. Call `createPocketHands(human)` once before. `planStanding` does that for people who [stand with a hand in a pocket](life.md).
 - `'auto'` takes the outermost garment with a pocket on that side. `hands.pockets('left')` lists the names you can use instead: `'front'` for trousers, `'side'` for a coat or jacket and `'pouch'` for a hoodie. Clothes without a pocket in reach throw a `RangeError` that names the pockets there are.
 - `thumb: 'out'` rests the thumb along the outside of the pocket. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth. For both hands that takes 15 to 55 ms on a laptop, or 6 to 13 ms with `setLOD(1)`, so it is quick enough to scrub but drops frames in a game.
 - `hands.set({ left: null })` takes a hand out. A side you leave out stays with the pose, so the other arm can swing, wave or hold something.
 - With `'front'` under an open jacket or a cardigan, the front is swept back and catches behind the wrist. The hem of an untucked shirt rides up. A long buttoned coat covers the trouser pockets.
+
+A figure has one pair of hands, so a second `createPocketHands(human)` returns the same object.
 
 The first `apply()` prepares the hands and their pockets in about half a second. Call it once while loading. After that, two hands in pockets add about 1 ms to a frame, or 0.4 ms with `setLOD(1)`.
 

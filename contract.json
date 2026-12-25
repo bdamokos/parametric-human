@@ -839,6 +839,7 @@
     "hands",
     "handForce",
     "handRest",
+    "pockets",
     "dominantHand"
   ],
   "exports": {
