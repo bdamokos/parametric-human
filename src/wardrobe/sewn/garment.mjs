@@ -8,8 +8,10 @@ import { worldPoint } from '../../math.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
 import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
-import { coversTop, waist, watchedWrists } from '../patterns.mjs';
+import { slim } from '../cuff-rest.mjs';
+import { armTest, coversTop, waist, watchedWrists } from '../patterns.mjs';
 import { textileInSteps } from '../textiles.mjs';
+import { cuffs, drawBack } from './cuffs.mjs';
 import { refit } from './refit.mjs';
 import { comeToRest } from './rest.mjs';
 import { steps } from './steps.mjs';
@@ -97,7 +99,7 @@ function overPockets(figure, { mesh, rest, seam, parts }) {
 }
 
 function* install({ figure, options, own }, source, { slot, weave, color, long }) {
-  const cut = { ...read(source), long }, garment = fits(figure, source.geometry) ? cut : yield* refit(figure, cut), { rest, restNormal, index, parts, cloth } = garment;
+  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut), garment = long ? drawBack(figure, hung) : hung, { rest, restNormal, index, parts, cloth } = garment;
   const dye = new Color(options.color ?? color), edge = trimColor(dye, options, { tone: .7 });
   const geometry = own(new BufferGeometry()), colors = new Float32Array(rest.length);
   for (let i = 0; i < colors.length; i += 3) dye.toArray(colors, i);
@@ -116,11 +118,12 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
   mesh.userData.sewn = true;
   yield;
   for (const level of [0, 1]) {
-    const body = skinOf(figure, level), depth = yield* covered(fittedPositions(body), body.geometry.attributes.normal.array, garment, long ? .045 : .075);
+    const body = skinOf(figure, level), onArm = armTest(figure, body), reserve = long ? .045 : .075, depth = yield* covered(fittedPositions(body), body.geometry.attributes.normal.array, garment, reserve);
     restore.push(hideCovered(body, i => depth[i] > .03, { tuck: i => Math.min(.012, .3 * depth[i]) }));
+    if (long) slim(body, i => depth[i] && onArm(i) ? depth[i] + reserve : 0);
     yield;
   }
-  const motion = yield* steps(figure, garment), { position, normal } = geometry.attributes, posed = [position, normal].map(({ array }) => array.slice()), state = motionStates.get(figure);
+  const motion = yield* steps(figure, garment), wrists = long ? yield* cuffs(figure, garment, [0, 1].map(level => skinOf(figure, level))) : [], { position, normal } = geometry.attributes, posed = [position, normal].map(({ array }) => array.slice()), state = motionStates.get(figure);
   const hands = overPockets(figure, garment);
   let settle, laid = false;
   function comeDown() {
@@ -153,6 +156,7 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
         hands.lift();
         asSewn();
         motion.pose();
+        for (const cuff of wrists) cuff.hang();
         hands.lay();
         posed[0].set(position.array);
         posed[1].set(normal.array);
