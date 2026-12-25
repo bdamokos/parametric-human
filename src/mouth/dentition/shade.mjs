@@ -25,7 +25,7 @@ export function shadeOf(crowns, before, after, gone) {
     if (gone.has(crown.number)) return;
     const row = crowns.filter(other => other.jaw === crown.jaw && other !== crown && !gone.has(other.number) && other.centre.distanceTo(crown.centre) < .5 * (crown.width + other.width) + .003);
     // The cheeks stand closer to each tooth further back.
-    const corner = 1 - .5 * smooth(1.6, 6, crown.number % 10);
+    const corner = 1 - .6 * smooth(1.4, 5.5, crown.number % 10);
     for (let i = crown.first; i < crown.first + crown.count; i++) {
       const added = [after, before].map(points => {
         p.fromArray(points, 3 * i);
