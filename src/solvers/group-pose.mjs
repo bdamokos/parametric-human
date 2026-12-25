@@ -34,7 +34,8 @@ const far = ({ moves, walks }) => moves.filter(({ at }) => walks.some(({ start, 
 function talk(human, group, i, { plan, id }) {
   const track = group.people[i];
   human.setPose({ surfaceY: 0 });
-  const rest = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
+  // Between gestures hands do what the way to stand has them do.
+  const { fold, ...rest } = measureConversationRig(human), rig = structuredClone(rest), person = plan.participants[id];
   if (!person) throw RangeError(`Unknown participant "${id}". There are ${Object.keys(plan.participants).join(', ')}.`);
   // Hands on wheels, a handle or a stick stay there, and the others wait while they walk.
   const { outline, support: stick } = track.person, held = ['l', 'r'].filter(side => outline.rides || outline.grips || stick?.hand[0] === side);
