@@ -503,7 +503,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     near.gap -= clearance;
     return near;
   };
-  const path = [values], current = values.slice();
+  const path = [values], current = values.slice(), caught = [];
   const steps = narrow || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
@@ -523,8 +523,13 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
       }
     }
     relax(skin, current, wish, [], { steps: 6, stride: .09, object: { distance } });
+    // The curled little finger of a large hand can catch on the vessel as the
+    // wrist draws back. It opens as far as it must to come clear, but earlier.
+    if (support) gaps(skin, outside, scale).forEach((gap, d) => { if (gap < -.0008 && DIGITS[d]) caught.push([i, DIGITS[d]]); });
     path.push(current.slice());
   }
+  for (const [i, digit] of caught.reverse()) if (i < steps)
+    for (const a of skin.model.angles) if (a.digit === digit) path[i][a.index] = path[i + 1][a.index];
   const clock = pace(path.map((digits, i) => ({ digits, quaternion: turn,
     position: wrist.clone().addScaledVector(retreat, withdrawal(i / steps, separate)) })),
     separate ? .65 : spec.steady ? .72 : .51, separate ? 5 : spec.steady ? 6 : 10);
