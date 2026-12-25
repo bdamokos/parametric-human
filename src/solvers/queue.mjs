@@ -4,8 +4,8 @@
 import { HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { canTurn, depth, halfWidth } from './outline.mjs';
-import { append, closest, createTrack, planOnward, TICK } from './track.mjs';
-import { planWaits } from './waiting.mjs';
+import { append, burden, closest, createTrack, planOnward, TICK } from './track.mjs';
+import { planSteps, planWaits } from './waiting.mjs';
 import { clamp, known } from './vectors.mjs';
 
 
@@ -60,6 +60,9 @@ const NUDGE = .7;
 // Smallest gaps between two in a line, in metres: on the move, for sleeves of
 // a pair, and standing, where the line bends and shoulders sway.
 const AIR = .06, BRUSH = -.03, CLEAR = .05;
+// The last step before a stop, and how much longer steps are for each metre
+// before it, as shares of the leg.
+const LAST = .4, SHORTER = .4;
 // What rolls behind a hand swings round when they turn to leave: room for that.
 const SWING = .1;
 
@@ -141,8 +144,10 @@ export function planQueue(plan) {
     const go = (move, earliest, options, soon = duration) => {
       // A bag goes along in the hand, or over the floor before the feet.
       const lifted = move.leaves || move.from === null, bag = person.bag && (lifted ? { bag: move.leaves ? 'carry' : 'floor', sets: !move.leaves } : { bag: 'push' });
-      const { plan } = planOnward(track, 0, { ...options, ...bag && !lifted && { armSwing: undefined, speed: Math.min(NUDGE, options.speed) } });
-      const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw }), mates = mate ? [mate] : [], known = [new Map(), new Map()];
+      // The steps get shorter before a stop, so that nobody lunges into it.
+      const from = track.walks.at(-1).plan.targetPos, way = polyline([from, ...options.waypoints ?? [], options.targetPos]).length, legs = person.legLength, gentle = !move.leaves && !person.outline.rides && burden(person, s => ({ maxStep: legs * (LAST + SHORTER * Math.max(0, way - s)) }));
+      const { plan } = planOnward(track, 0, { ...gentle, ...options, ...bag && !lifted && { armSwing: undefined, speed: Math.min(NUDGE, options.speed) } });
+      const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw, feet: plan.feet }), mates = mate ? [mate] : [], known = [new Map(), new Map()];
       for (let start = Math.max(earliest, free); start < duration; start += TICK) {
         const walk = { start, plan, ...bag }, end = start + plan.duration, from = Math.ceil(start / TICK), there = Math.ceil(end / TICK) + 1;
         // Those who belong together may brush each other's sleeves.
@@ -229,6 +234,7 @@ export function planQueue(plan) {
     track.mate = mate;
   });
   planWaits(tracks, duration, path[0]);
+  planSteps(tracks, duration);
   return { kind: 'queue', people: tracks, duration, served };
 }
 

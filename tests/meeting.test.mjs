@@ -59,7 +59,7 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
     return ['chair', 'pram'].includes(names[i]) || ticks.length < 20 ? [] : [ticks.filter(t => !p.waits.some(w => w.from < t && w.until > t)).length / ticks.length];
   });
   assert.ok(idle.length > 4 && idle.every(share => share < .5), `arms hang for ${idle.map(v => v.toFixed(2))} of the time`);
-  const still = planQueue({ people: cast(['man', 'man'], i => ({ room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
+  const still = planQueue({ people: cast(['man', 'man'], i => ({ seed: 12 + i, room: .1, ...i && { waits: ['phone'] } })), path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], apart: 0, duration: 20 });
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
 });
 

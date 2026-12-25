@@ -6,15 +6,17 @@ import { bagAt, bent, HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { farthest, outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
-import { handsOf, peekAt, waitAt } from './waiting.mjs';
+import { smoothstep } from './vectors.mjs';
+import { handsOf, peekAt, stepAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
 export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth });
 
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
-export function createTrack(person, { x, z, yaw = 0 }) {
-  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
+export function createTrack(person, { x, z, yaw = 0, feet }) {
+  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false, ...standAt(person, { x, z, yaw, feet }) });
+  if (!person.outline.rides) rest.apart = (rest.feet.left.position.z - rest.feet.right.position.z) * Math.cos(yaw) - (rest.feet.left.position.x - rest.feet.right.position.x) * Math.sin(yaw);
   return { person, walks: [{ start: -Infinity, plan: rest, ...person.bag && { bag: 'floor' } }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 
@@ -23,14 +25,27 @@ export function planOnward(track, start, options) {
   const { person, walks } = track, { plan } = walks.at(-1), { feet } = plan;
   if (person.outline.rides) return { start, plan: planRide({ startPos: plan.targetPos, startYaw: plan.targetYaw, speed: person.speed, ...options }) };
   return { start, plan: buildPlan({ ...legsOf(person), speed: person.speed, seed: (person.seed ?? 0) + walks.length,
-    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, ...!person.outline.grips && !person.support && { short: Math.min(1, person.legLength / .7) * shortOf((person.seed ?? 0) + 7 * walks.length) }, ...burden(person), ...options }) };
+    startYaw: plan.targetYaw, leftFoot: feet.left, rightFoot: feet.right, ...stanceOf(person, walks.length), ...burden(person), ...options }) };
 }
-// People rarely stop with their feet level: one stays up to 9 cm behind.
-const shortOf = seed => Math.max(-.03, Math.min(.04 + .035 * sampleMotorNoise(0, { seed, channel: 73 }).value, .09));
+
+// How somebody stands after walk `k`. Everybody has a width of their own, turns
+// the feet out by 3 to 15 degrees and leaves the one that comes last 5 to 18 cm
+// behind. Hands that hold on to something keep the feet level.
+function stanceOf({ seed = 0, legLength, outline, support }, k) {
+  const small = Math.min(1, legLength / .82), draw = (channel, at = 0) => (1 + Math.tanh(1.1 * sampleMotorNoise(37.7 * at, { seed, channel }).value)) / 2, out = .09 + .1 * draw(260);
+  return { stanceWidth: small * (.165 + .085 * draw(261) + .03 * draw(262, k)), toeOut: { left: out + .06 * (draw(263, k) - .4), right: out + .06 * (draw(264, k) - .3) }, ...!outline.grips && !support && { short: small * (.05 + .13 * draw(265, k)) } };
+}
+// The feet of somebody who stands from the start, or where a walk left them.
+function standAt(person, { x, z, yaw, feet }) {
+  if (feet) return { leftFoot: feet.left, rightFoot: feet.right };
+  const { stanceWidth, toeOut, short = 0 } = stanceOf(person, 0), first = sampleMotorNoise(0, { seed: person.seed ?? 0, channel: 266 }).value < 0 ? 1 : -1;
+  const foot = (k, out) => ({ x: x + k * stanceWidth / 2 * Math.cos(yaw) - k * first * short / 2 * Math.sin(yaw), z: z + k * stanceWidth / 2 * Math.sin(yaw) + k * first * short / 2 * Math.cos(yaw), yaw: yaw - k * out, out });
+  return { stanceWidth, leftFoot: foot(1, toeOut.left), rightFoot: foot(-1, toeOut.right) };
+}
 
 // Hands that push, pull or lean on a stick don't swing, and the feet stay behind the wheels.
 export function burden({ outline, maxStep, support, bag, hand = support?.hand ?? bag?.hand }, load) {
-  return { ...(outline.grips || hand) && { armSwing: !outline.grips && { left: hand !== 'left', right: hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => ({ maxStep, ...load?.(s) }) : load } };
+  return { ...(outline.grips || hand) && { armSwing: !outline.grips && { left: hand !== 'left', right: hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => { const own = load?.(s); return { ...own, maxStep: Math.min(maxStep, own?.maxStep ?? Infinity) }; } : load } };
 }
 
 export function walkAt({ walks }, t) {
@@ -56,7 +71,15 @@ export function trackAt(track, t) {
     state.head = state.chest - (look?.(time) ?? 0);
     state.chest += twist(time);
   }
+  const aside = turnAt(track, t);
+  if (aside) {
+    state.head ??= state.chest;
+    state.chest += aside.angle;
+    state.swing = { ...state.swing, [aside.side]: state.swing[aside.side] * (1 - aside.tucked) };
+  }
   const { things } = track.person.outline, wait = waitAt(track, t), peek = peekAt(track, t);
+  const step = stepAt(track, t);
+  if (step) state.feet = { ...state.feet, [step.side]: { ...step, swing: step.moving, small: true } };
   if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline, wait.alone), weight: wait.weight };
   if (peek) {
     state.head = state.chest ?? state.yaw;
@@ -66,6 +89,17 @@ export function trackAt(track, t) {
   if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? bagAt(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
   if (track.person.bag) state.lean = Math.max(state.lean ?? 0, STOOP * bent(bagAt(track, t)));
   return state;
+}
+// The shoulder somebody turns to make room in passing: { angle, side, tucked },
+// radians to the right, the side of the other one and how far the arm there
+// has stopped swinging, or null.
+export function turnAt({ turns }, t) {
+  let most = null;
+  for (const { at, angle, side } of turns ?? []) {
+    const w = Math.min(smoothstep((t - at + 1) / .65), smoothstep((at + .8 - t) / .65));
+    if (w > (most?.w ?? 0)) most = { w, angle: angle * w, side, tucked: .8 * w };
+  }
+  return most;
 }
 export const sampleAt = (plan, time) => plan.sample ? plan.sample(time) : sampleWalk(plan, time);
 

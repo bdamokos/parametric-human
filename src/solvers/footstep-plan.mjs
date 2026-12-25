@@ -337,7 +337,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, toeOut,
 }) {
   const small = girth(legLength, profile);
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
@@ -364,7 +364,8 @@ export function buildPlan({
     if (!foot) return plant(point(startPos), startYaw, side);
     const yaw = foot.yaw ?? startYaw;
     if (!Number.isFinite(yaw)) throw RangeError('Invalid foot yaw');
-    return { position: point(foot.position ?? foot), yaw: startYaw + delta(yaw - startYaw) };
+    // Feet that stand turned out say nothing about where the body faces.
+    return { position: point(foot.position ?? foot), yaw: startYaw + delta(yaw + sign(side) * (foot.out ?? 0) - startYaw), ...foot.out && { out: foot.out } };
   };
   const feet = { left: initial(leftFoot, 'left'), right: initial(rightFoot, 'right') };
   if (feet.left.position.distanceTo(feet.right.position) < .09 * small) throw RangeError('Overlapping initial stance');
@@ -390,7 +391,8 @@ export function buildPlan({
   const path = route(points);
   const distance = path.length;
   const heading = distance ? startYaw + delta(path.heading(0) - startYaw) : startYaw;
-  const micro = distance <= .55 + 1e-8 && points.length <= 2;
+  // A small way is one step to any side, or two if a load keeps steps ahead shorter.
+  const micro = distance <= .55 + 1e-8 && points.length <= 2 && !(load && distance > 1.15 * load(distance / 2).maxStep && Math.abs(heading - startYaw) < 35 * degree);
   const finish = targetYaw ?? (distance && !micro ? path.heading(1) : startYaw);
   if (!Number.isFinite(finish)) throw RangeError('Invalid target yaw');
   const turn = delta(finish - startYaw);
@@ -529,6 +531,11 @@ export function buildPlan({
       }
     }
   }
+  // `toeOut` turns each foot out by its own angle where the walk ends. Heading
+  // and gathering have used the feet as if they were straight.
+  if (toeOut) for (const side of ['left', 'right']) if (steps.some(({ to }) => to === feet[side]) || !(side === 'left' ? leftFoot : rightFoot)) feet[side].out = toeOut[side];
+  for (const side of ['left', 'right']) for (const foot of new Set([...steps.flatMap(step => step.side === side ? [step.from, step.to] : [step.support]), feet[side]]))
+    if (foot.out) foot.yaw -= sign(side) * foot.out;
   if (ground) {
     // Every plant rests on what is really under it. The feet turn out a little
     // before that, so do it here and not at the end.
