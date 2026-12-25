@@ -99,17 +99,17 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' has skin that hangs from its arms, belly and neck', () => {
     const own = plain(), { points, figure } = own;
     const arm = joint(figure, 'upperarm_l'), elbow = joint(figure, 'lowerarm_l'), long = hypot(...arm.map((v, k) => elbow[k] - v)), way = arm.map((v, k) => (elbow[k] - v) / long);
-    const under = list => {
-      let most = 0;
-      for (let i = 0; i < list.length; i += 3) {
-        const p = [0, 1, 2].map(k => list[i + k] - arm[k]), t = p.reduce((sum, v, k) => sum + v * way[k], 0) / long;
-        // Along the arm as it was, so that the ends can be told from the middle.
-        if (points[i] > arm[0] && t > .3 && t < .6 && hypot(...p) < .3) most = max(most, p[0] * way[1] - p[1] * way[0]);
-      }
-      return most;
-    };
-    const hangs = under(shaped({ bodyFat: { loose_arms: 1 } }).points) - under(points);
-    assert.ok(hangs > .013 && hangs < .027, 'arm ' + hangs);
+    // The furthest that skin of the upper arm goes, square to the arm and down.
+    const loose = shaped({ bodyFat: { loose_arms: 1 } }).points;
+    let hangs = 0, at = 0, along = 0, down = 0;
+    for (let i = 0; i < points.length; i += 3) {
+      const by = [0, 1, 2].map(k => loose[i + k] - points[i + k]), far = hypot(...by);
+      if (points[i] < 0 || far <= hangs) continue;
+      [hangs, down] = [far, by[1]];
+      [at, along] = [[0, 1, 2].reduce((sum, k) => sum + (points[i + k] - arm[k]) * way[k], 0) / long, by.reduce((sum, v, k) => sum + v * way[k], 0)];
+    }
+    assert.ok(at > .2 && at < .8 && down < 0 && abs(along) < .1 * hangs, 'arm at ' + [at, along, down]);
+    assert.ok(hangs > .015 && hangs < .021, 'arm ' + hangs);
     const { hip } = own, belly = shaped({ bodyFat: { belly_fold: 1 } }).points;
     let sinks = 0, out = 0;
     for (let i = 0; i < points.length; i += 3) if (abs(points[i]) < .04 && abs(points[i + 1] - hip[1]) < .1 && points[i + 2] > hip[2]) sinks = max(sinks, points[i + 1] - belly[i + 1]), out = max(out, belly[i + 2] - points[i + 2]);
@@ -205,10 +205,13 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' without the new fields is the figure it was', () => {
     const [own, empty] = [{}, { bodyFat: { distribution: 0 }, glutes: { lift: 0 } }].map(recipe => skinOf(make(recipe)));
     assert.deepEqual(Object.keys(own.morphTargetDictionary), Object.keys(empty.morphTargetDictionary));
-    // The targets and attributes of the base, and nothing else.
     const template = base.scene.getObjectsByProperty('isSkinnedMesh', true).find(mesh => mesh.name === own.name);
     assert.deepEqual(own.morphTargetDictionary, template.morphTargetDictionary);
-    assert.deepEqual(Object.keys(own.geometry.attributes).sort(), Object.keys(template.geometry.attributes).sort());
+    // The mouth is reworked on every figure, so from the neck down.
+    const [now, was] = [own, template].map(mesh => mesh.geometry.attributes.position.array), { elements } = own.skeleton.boneInverses[own.skeleton.bones.findIndex(bone => bone.name === 'neck_01')].clone().invert();
+    for (let i = 0; i < was.length; i += 3) if (was[i + 1] < elements[13]) for (let k = i; k < i + 3; k++) assert.equal(now[k], was[k]);
+    assert.deepEqual(Object.keys(own.geometry.attributes), Object.keys(empty.geometry.attributes));
+    assert.ok(!('clothed' in own.geometry.attributes));
     assert.deepEqual(fittedPositions(own), fittedPositions(empty));
   });
 
