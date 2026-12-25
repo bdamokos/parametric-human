@@ -85,7 +85,7 @@ for (const file of files) {
   });
 
   test(file + ' teeth move as rigid pieces, neighbours stay apart and the gums hold them', async () => {
-    const base = await loadHuman(join(folder, file)), even = assembleHuman(base), first = crownsOf(even);
+    const base = await loadHuman(join(folder, file)), even = assembleHuman(base, {}, { plugins: [dentition({ shade: 'A2' })] }), first = crownsOf(even);
     const bare = human => { const gums = resting(human, 'LOD0_gums'); return crownsOf(human).filter(c => !c.missing).map(c => Math.max(...[.1, .25, .4, .75].map(turn => distance(around(c, 1.2, turn), gums)))); };
     const usual = Math.max(...bare(even));
     for (const options of rows) {

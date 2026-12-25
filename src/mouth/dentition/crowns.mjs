@@ -47,7 +47,7 @@ export function readCrowns(mesh, positions) {
   if (starts.length !== 28) throw new RangeError('Expected 28 crowns, found ' + starts.length);
   return starts.map((first, k) => {
     const [jaw, side, tens] = ROWS[Math.floor(k / 7)], count = (starts[k + 1] ?? uv.count) - first;
-    const grid = rings(uv, first, count).map(({ share, ids }) => ({ share, points: ids.map(i => new Vector3().fromArray(positions, 3 * i)) }));
+    const grid = rings(uv, first, count).map(({ share, ids }) => ({ share, ids, points: ids.map(i => new Vector3().fromArray(positions, 3 * i)) }));
     const crown = { jaw, side, kind: KINDS[k % 7], number: tens + 1 + k % 7, first, count, missing: !drawn.has(first), grid };
     const middle = share => {
       const ring = ringAt(crown, share).slice(1);

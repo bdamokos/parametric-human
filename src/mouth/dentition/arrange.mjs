@@ -53,8 +53,8 @@ export function archOf(crowns, { up }) {
 }
 
 // The outline of a crown at some heights of the row, as flat polygons.
-function slices(crown, matrix, { up, forward }, heights) {
-  const rings = crown.grid.filter(ring => ring.share > .025).map(ring => ring.points.slice(1).map(p => {
+function slices(crown, matrix, { up, forward }, heights, from = .025) {
+  const rings = crown.grid.filter(ring => ring.share > from).map(ring => ring.points.slice(1).map(p => {
     const q = p.clone().applyMatrix4(matrix);
     return [q.x / MM, q.dot(forward) / MM, q.dot(up) / MM];
   }));
@@ -166,17 +166,18 @@ export function arrange(crowns, options, tilt) {
 }
 
 // A lower front tooth that would stand in an upper one stays lower, as teeth that
-// meet stop each other from growing on.
+// meet stop each other from growing on. The edges count here, as they meet first.
 function giveWay(crowns, matrices, axes) {
   const front = jaw => crowns.filter(crown => crown.jaw === jaw && crown.number % 10 < 5), { up } = axes;
   for (const crown of front(-1)) {
     const lower = matrices.get(crown), top = p => p.clone().applyMatrix4(lower).dot(up) / MM, high = Math.max(...crown.grid.flatMap(ring => ring.points.map(top)));
     const near = front(1).filter(other => other.centre.clone().applyMatrix4(matrices.get(other)).distanceTo(crown.centre.clone().applyMatrix4(lower)) < 16 * MM);
-    const heights = Array.from({ length: 9 }, (_, i) => high - .15 - .5 * i), above = near.map(other => slices(other, matrices.get(other), axes, heights));
+    const heights = Array.from({ length: 17 }, (_, i) => high - .05 - .25 * i), above = near.map(other => slices(other, matrices.get(other), axes, heights, 0));
     let down = 0;
     for (; down < 2.4; down += .2) {
-      const own = slices(crown, new Matrix4().makeTranslation(up.clone().multiplyScalar(-down * MM)).multiply(lower), axes, heights);
-      if (above.every(other => space(own, other) > -.1)) break;
+      const own = slices(crown, new Matrix4().makeTranslation(up.clone().multiplyScalar(-down * MM)).multiply(lower), axes, heights, 0);
+      // The finer crowns that are drawn are a little fuller than these.
+      if (above.every(other => space(own, other) > .1)) break;
     }
     if (down) lower.premultiply(new Matrix4().makeTranslation(up.clone().multiplyScalar(-down * MM)));
   }

@@ -12,7 +12,9 @@ import { readCrowns, shareAt } from './dentition/crowns.mjs';
 import { crownAttributes, paintEnamel } from './dentition/enamel.mjs';
 import { fitGums, normalsOf, samePlace, smooth, zoneAt } from './dentition/gums.mjs';
 import { readDentition } from './dentition/options.mjs';
+import { refineCrowns, refineGums } from './dentition/refine.mjs';
 import { addRetainer } from './dentition/retainer.mjs';
+import { shadeOf } from './dentition/shade.mjs';
 import { toneOf, yearsOf } from './dentition/shades.mjs';
 import { evenRow, fitted } from './fitted.mjs';
 
@@ -57,11 +59,14 @@ export function dentition(options) {
       };
 
       if (teeth) {
+        makeOwn(teeth);
+        const plain = readCrowns(teeth, fitted(teeth, names)), placed = moved ? arrange(plain, given, tilt) : new Map();
+        refineCrowns(teeth.geometry, plain);
         const before = fitted(teeth, names), points = before.slice();
         crowns = readCrowns(teeth, before);
-        const placed = moved ? arrange(crowns, given, tilt) : new Map(crowns.map(crown => [crown, new Matrix4()]));
-        for (const [crown, matrix] of placed) matrices.set(crown, matrix);
-        makeOwn(teeth);
+        crowns.forEach((crown, k) => matrices.set(crown, placed.get(plain[k]) ?? new Matrix4()));
+        teeth.material.userData.mouthDeep = true;
+        back(() => { delete teeth.material.userData.mouthDeep; });
         const { geometry } = teeth, { position, normal, uv } = geometry.attributes, p = new Vector3(), n = new Vector3(), turn = new Matrix3();
         const seeds = crowns.map(() => next()), color = ownColour(teeth), resin = new Float32Array(3 * position.count);
         if (toned || fillings.length) Object.assign(geometry.attributes, crownAttributes(crowns, before, position.count, seeds, fillings));
@@ -90,7 +95,9 @@ export function dentition(options) {
           }
         });
         write(teeth, points, before);
-        if (moved) evenRow.set(teeth, before);
+        const shade = shadeOf(crowns, before, points, gone);
+        for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * shade[i], color.getY(i) * shade[i] ** 1.15, color.getZ(i) * shade[i] ** 1.3);
+        evenRow.set(teeth, before);
         if (gone.size) {
           const out = new Uint8Array(position.count), { index } = geometry;
           for (const crown of crowns) if (gone.has(crown.number)) out.fill(1, crown.first, crown.first + crown.count);
@@ -102,25 +109,29 @@ export function dentition(options) {
         }
       }
 
-      const recession = 1.3 * years ** 1.5;
-      if (gums && teeth && (moved || gone.size || recession)) {
-        const before = fitted(gums, names), points = before.slice(), head = figure.skeleton.bones.indexOf(figure.bones.head);
+      const recession = 2 * years ** 1.5;
+      if (gums && teeth) {
         makeOwn(gums);
+        refineGums(gums.geometry);
+        const before = fitted(gums, names), points = before.slice(), head = figure.skeleton.bones.indexOf(figure.bones.head);
         const { geometry } = gums, { uv, normal, skinIndex } = geometry.attributes, same = samePlace(before);
-        const ridge = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, tilt });
+        const ridge = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, years, tilt });
         write(gums, points, before);
-        if (moved) evenRow.set(gums, before);
+        evenRow.set(gums, before);
         // Turn the normals of the base by as much as the surface has turned.
         const [was, is] = [before, points].map(list => normalsOf(list, geometry.index, same));
         for (let i = 0; i < normal.count; i++) {
           const n = [0, 1, 2].map(k => normal.getComponent(i, k) + is[3 * i + k] - was[3 * i + k]), length = Math.hypot(...n) || 1;
           normal.setXYZ(i, ...n.map(value => value / length));
         }
+        // Gums hold the pigment of the skin around them, though less of it.
+        const color = ownColour(gums), skin = figure.skinHex ? new Color(figure.skinHex) : null;
+        const dark = skin ? .75 * (1 - smooth(.03, .22, .2126 * skin.r + .7152 * skin.g + .0722 * skin.b)) : 0;
         if (gone.size) {
           // The dark of the pocket round a neck goes with the tooth.
-          const color = ownColour(gums);
           for (let i = 0; i < color.count; i++) for (let k = 0; k < 3; k++) color.setComponent(i, k, color.getComponent(i, k) * (1 - ridge[i]) + ridge[i] * (.98 - .1 * (Math.abs(zoneAt(uv, i) - .5) < .03)));
         }
+        if (dark) for (let i = 0; i < color.count; i++) [.62, .70, .72].forEach((share, k) => color.setComponent(i, k, color.getComponent(i, k) * (1 - dark * share)));
       }
 
       if (retainer && teeth) {
