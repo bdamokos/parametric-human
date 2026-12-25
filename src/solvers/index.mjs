@@ -3,6 +3,7 @@
 export { solveHandChain, solveTwoHandTargets, solveFingerGrasp } from './hand-ik.mjs';
 export { solveArmClearance } from '../shared/arm-clearance.mjs';
 export { solveWholeBodyReach } from './whole-body-ik.mjs';
+export { slingArm } from './sling-arm.mjs';
 export { planFootsteps, measureLegLength, measureLegs, evaluateLocomotionPose } from './footstep-pose.mjs';
 export { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, SHOULDER_REST, SHOULDER_RAISED, SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';

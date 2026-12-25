@@ -915,6 +915,7 @@ export default {
       "strengthReferences",
       "frictionPresets",
       "hardwarePresets",
+      "slingArm",
       "solveWholeBodyReach",
       "planFootsteps",
       "measureOutline",
