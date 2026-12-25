@@ -314,7 +314,7 @@ function unit(list) {
 }
 
 // Draws the net from `goal` into place. `rest` is the length of every link.
-const gap = { skin: .004, trousers: .022 }, look = .035, ball = 1 / (2 * .05), sweeps = 40;
+const gap = { skin: .004, trousers: .022, belt: .029 }, look = .035, ball = 1 / (2 * .05), sweeps = 40;
 function settle({ size, side, place, out, links, free }, goal, rest, skin, belt) {
   const q = goal.slice(), least = new Float64Array(size), own = new Float64Array(size), degree = new Float64Array(size), mean = new Float64Array(3 * size);
   const near = [skin.trunk, skin.arm.l, skin.arm.r].map(ids => [skin.was, skin.now].map(points => sorted(points, ids, look)));
@@ -329,9 +329,15 @@ function settle({ size, side, place, out, links, free }, goal, rest, skin, belt)
     return top;
   }
   const height = k => q[3 * k] * out[3 * k] + q[3 * k + 1] * out[3 * k + 1] + q[3 * k + 2] * out[3 * k + 2];
+  // From the waistband down there has to be room for trousers, and the most for
+  // the loops of a belt.
+  const room = y => y < belt ? mapLinear(smoothstep(y, belt - .07, belt - .035), 0, 1, gap.trousers, gap.belt) : mapLinear(smoothstep(y, belt + .02, belt + .07), 0, 1, gap.belt, gap.skin);
   // Cloth may lie as close as it did on the plain body, and else as the gap.
-  // From the waistband down that leaves room for trousers.
-  for (let k = 0; k < size; k++) own[k] = max(side[k] ? -gap.skin : mapLinear(smoothstep(place[3 * k + 1], belt + .01, belt + .05), 0, 1, -gap.trousers, -gap.skin), support(k, place, 0));
+  // Over a belt it keeps the gap, give or take a little.
+  for (let k = 0; k < size; k++) {
+    const least = side[k] ? gap.skin : room(place[3 * k + 1]);
+    own[k] = clamp(support(k, place, 0), -least, least > gap.trousers ? .004 - least : Infinity);
+  }
   for (const k of links) degree[k]++;
   for (let sweep = 0; sweep < sweeps; sweep++) {
     if (sweep % 10 === 0) for (let k = 0; k < size; k++) least[k] = height(k) + support(k, q, 1) - own[k];
