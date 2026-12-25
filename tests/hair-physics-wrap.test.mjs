@@ -10,8 +10,8 @@ import { loadHuman } from 'parametric-human/node';
 import { createChainSolver, createHairPhysics, extractHairColliders, extractWornColliders } from 'parametric-human/solvers/hair-physics';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { cover } from './support/cover.mjs';
+import { shrugging as motion } from './support/hair-moves.mjs';
 import { head, outfits } from './support/worn.mjs';
-import { slowness, spent } from './support/work.mjs';
 
 // The colliders of each outfit, beyond the body. The surface holds the rest.
 const expected = { jacket: [], blazer: [], hoodie: [], scarf: [], backpack: [], crossbody: [], headphones: ['band'], implant: ['coil', 'processor'] };
@@ -35,22 +35,6 @@ function segmentGap(p0, p1, q0, q1) {
   }
   return best;
 }
-// Turns, tilts, nods and a shrug, with uneven frame times.
-function* motion(seconds = 2.5) {
-  const steps = [1 / 60, 1 / 60, 1 / 144, 1 / 30, 1 / 60, 1 / 24, 1 / 90, 1 / 60];
-  for (let t = 0, i = 0; t < seconds; t += steps[i++ % steps.length]) {
-    const shrug = { raise: 18 + 18 * Math.sin(2.3 * t), abduct: 12 };
-    yield [steps[i % steps.length], {
-      joints: {
-        head: { yaw: 60 * Math.sin(3.4 * t), pitch: 22 * Math.sin(2.1 * t), tilt: 12 * Math.sin(1.6 * t) },
-        neck: { pitch: 5 * Math.sin(2.1 * t) },
-        spine: { twist: 12 * Math.sin(2.7 * t) },
-        shoulder_l: shrug, shoulder_r: shrug,
-      },
-    }];
-  }
-}
-
 // Every free point and every segment against every worn collider, as far as
 // the styled hair leaves room for it.
 function rest(physics) {
@@ -265,33 +249,6 @@ test('the same steps give the same wrapped hair, and settling forgets the past',
     run.physics.dispose();
     run.human.dispose();
   }
-});
-
-test('a step with every worn collider stays within the frame budget', () => {
-  const human = assembleHuman(syntheticHuman(), {
-    hair: 'long', wardrobe: ['hoodie'],
-    accessories: ['backpack', 'knit_scarf', 'headphones_everyday', { id: 'cochlear_implant', socket: 'ear_r' }],
-  });
-  const physics = createHairPhysics(human), poses = [...motion(2)];
-  assert.ok(physics.colliders.filter(c => c.kind).length > 6 && physics.surface.wraps);
-  const time = () => {
-    let elapsed = 0;
-    for (const [dt, pose] of poses) {
-      human.setPose(pose);
-      const start = spent();
-      physics.step(dt);
-      elapsed += spent() - start;
-    }
-    return elapsed / poses.length;
-  };
-  time();
-  // The quickest of a few runs, so that a busy machine does not fail the budget.
-  let cost = Infinity;
-  for (let run = 0; run < 8 && cost >= 1; run++) cost = Math.min(cost, time() / slowness());
-  console.log('Dressed hair', cost.toFixed(3), 'ms/step');
-  assert.ok(cost < 1, cost.toFixed(3) + ' ms a step');
-  physics.dispose();
-  human.dispose();
 });
 
 // The cards between two chains that part over a strap or collar would cut

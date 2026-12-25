@@ -24,8 +24,6 @@ export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.
 export const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
 /** Whether the skin of a face is still firm, from the shares of its lines of age. */
 export const isFirm = lines => !(lines?.smile >= .25);
-// The hollow a few millimetres beside the corner of the mouth, where the cheek holds it.
-const TUCK = [[.0635, .566], [.0665, .582], [.0645, .598]];
 
 // Some folds are drawn in by the muscles that end in them, although the skin on
 // both sides moves together: the smile fold by those that lift the lip and its
@@ -34,7 +32,6 @@ const TUCK = [[.0635, .566], [.0665, .582], [.0645, .598]];
 // would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
   { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
-  { path: TUCK, reach: [.022, .01], from: .64, to: .61, by: { smile: .14, expr_smile_duchenne: .2, expr_smile_social: .18, expr_dimpler_smirk: .2 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
 
@@ -130,12 +127,11 @@ function anatomy(firm) {
   line(across, .32, .7, [[.071, .374], [.09, .392], [.115, .401], [.152, .4]], { ends: [.3, .5], broken: .4, wander: 1.3 });
   line(across, .16, .7, [[.079, .399], [.092, .412], [.108, .418]], { ends: [.3, .5], broken: .5, wander: 1.5 });
   line(across, .12, .45, [[.121, .389], [.139, .388], [.158, .379]], { ends: [.4, .5], wander: 1.6 });
-  // Smile and corner folds: firm skin relies on geometry rather than a drawn
-  // normal-map slope (which reads as a scar); older skin carries the fold on
-  // the same path as `ageing/face.mjs` so it deepens with a smile or laugh.
-  if (firm) {
-    line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
-  } else {
+  // Smile and corner folds: firm skin relies on geometry rather than drawn
+  // normal-map slopes (which read as a scar or dark corner pinch); older skin
+  // carries the fold on the same path as `ageing/face.mjs` so it deepens with a
+  // smile or laugh.
+  if (!firm) {
     line(down, .62, 1.5, SMILE, { wander: .55, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
     line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .5, step: 2.4 });
   }
@@ -163,7 +159,6 @@ function anatomy(firm) {
     const s = .088 * (next() - .5), y = .662 + .045 * next(), a = 2 * PI * next(), r = .004 + .004 * next();
     line(across, .14 + .12 * next(), 1.6, [[s - r * cos(a), y - .6 * r * sin(a)], [s, y + .001], [s + r * cos(a), y + .6 * r * sin(a)]], { both: false, ends: [.4, .4] });
   }
-  line(down, .7, 1.8, TUCK, { ends: [.45, .45], swell: .35, wander: .2, soft: .8 });
   return lines;
 }
 

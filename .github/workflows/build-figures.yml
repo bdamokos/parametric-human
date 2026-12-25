@@ -1,0 +1,19 @@
+# Builds figures for anybody who has no Blender at hand, also in a fork. See docs/building.md.
+name: Build figures
+on:
+  workflow_dispatch:
+    inputs:
+      figures: { description: Which figures, type: choice, options: [adults, children, all], default: adults }
+      quality: { description: "Skin: low has no pictures, standard 2K, studio 4K", type: choice, options: [low, standard, studio], default: standard }
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/figures
+        with: { figures: "${{ inputs.figures }}", quality: "${{ inputs.quality }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: figures, path: build, retention-days: 1, if-no-files-found: error }

@@ -4,8 +4,8 @@
 // worn-surface.mjs. Metres at the size of the base, in the surface's space.
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { bary, closest, covered, crossed, found, nearest } from '../shared/worn-surface.mjs';
-import { contacts, cornerAngle, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press } from '../shared/hand-contact.mjs';
+import { bary, closest, covered, crossed, found, inside, nearest } from '../shared/worn-surface.mjs';
+import { contacts, cornerAngle, crossCores, motion, patch, patchNormal, patchPoint, poseSkin, press, within as sits } from '../shared/hand-contact.mjs';
 
 const DEG = Math.PI / 180;
 // Standard deviations: joints in degrees, the wrist in metres and degrees.
@@ -20,6 +20,10 @@ const chainsOf = skin => skin.chains ??= skin.model.hinges.map((_, i) => {
 });
 
 const p = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
+
+// Cloth may end beside a point, so only a look along `out` tells if it covers it.
+// The skin of a hand closes round every finger.
+const under = ({ out, closed }, part, x, y, z) => (closed && part.kind === 'skin' ? inside : covered)(part, x, y, z, out);
 
 // Every place where hand and surface are closer than `reach`, both ways round.
 // visit(part, gap, normal, point, hand, vertex) with the normal pointing out of
@@ -58,7 +62,7 @@ export function meet(skin, parts, at, reach, visit) {
         // a fingertip in an open collar. Less than this is flesh that gives way.
         if (part.kind === 'hard' && found.gap < -.005) continue;
         const { gap, nx, ny, nz } = found;
-        if (parts.out && !covered(part, x, y, z, parts.out)) continue;
+        if (parts.out && !under(parts, part, x, y, z)) continue;
         n.set(nx, ny, nz);
         visit(part, gap, n, p.set(x, y, z), [[i, 1]], -1);
         continue;
@@ -261,35 +265,52 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     for (let j = 0; j < angles.length; j++) line[lead + j] = J[3 * j] * local.x + J[3 * j + 1] * local.y + J[3 * j + 2] * local.z;
     return line;
   }
+  // The full fingers of a fist press on each other from the start, each pair in its own measure.
+  const held = new Float64Array(64), other = face => Math.min(...skin.faces[face].map(k => skin.region[k])), pair = (i, face) => {
+    const a = skin.region[i], b = other(face);
+    return a < b ? 8 * a + b : 8 * b + a;
+  };
+  // Beside a folded joint a point outside can look sunk.
+  const sunk = (i, face, gap) => gap > -.0005 || sits(skin, i, other(face));
+  poseSkin(skin, values);
+  contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { held[pair(i, face)] = Math.max(held[pair(i, face)], -gap); }, { palm: false });
   // How far the hand is past what is allowed: into the surface, into itself.
   const past = () => {
-    let into = 0, self = 0;
+    let into = 0;
+    const by = new Float64Array(64);
     meet(skin, parts, at, 0, (part, gap, _n, _p, hand) => { into = Math.max(into, -gap - allow(hand[0][0], part)); });
-    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => { if (!folded(i, face, gap)) self = Math.max(self, -gap - .0006); }, { palm: false });
-    return { into, self };
+    contacts(skin, 0, (i, face, u, v, w, nx, ny, nz, gap) => {
+      const k = pair(i, face), deep = -gap - .0008 - held[k];
+      if (deep > by[k] && sunk(i, face, gap)) by[k] = deep;
+    }, { palm: false });
+    return { into, by, self: Math.max(...by) };
   };
-  // In the web between two fingers, points that belong together can count as an
-  // overlap from one step to the next. No point got in deeper than it moved.
-  const web = new Set(), inside = new Set();
-  let rested;
-  const rest = () => {
-    rested = Float64Array.from(skin.posed);
-    inside.clear();
-    contacts(skin, 0, i => inside.add(i), { palm: false });
+  // Digits that press on each other do so little by little. Look for the point in
+  // the step where two seem to run into each other. If they are deep at once,
+  // they were touching before, seen only now, as at the web between them.
+  const seenLate = before => {
+    let low = 0, high = .125, late = null;
+    for (let round = 0; round < 7; round++) {
+      const share = round ? .5 * (low + high) : high;
+      for (let i = 0; i < angles.length; i++) next[i] = values[i] + share * x[lead + i];
+      poseSkin(skin, next);
+      const { by } = past();
+      if (by.some((deep, k) => deep > before.by[k] + .0002)) {
+        high = share;
+        late = by;
+      } else if (round) low = share;
+      else return false;
+    }
+    let any = false;
+    late.forEach((deep, k) => {
+      if (deep < before.by[k] + .0004) return;
+      held[k] += deep;
+      any = true;
+    });
+    return any;
   };
-  const moved = i => Math.hypot(skin.posed[3 * i] - rested[3 * i], skin.posed[3 * i + 1] - rested[3 * i + 1], skin.posed[3 * i + 2] - rested[3 * i + 2]);
-  const folded = (i, face, gap) => {
-    if (web.has(i)) return true;
-    if (gap > -.0006 || !rested || inside.has(i) || -gap < .0004 + moved(i) + Math.max(...skin.faces[face].map(moved))) return false;
-    web.add(i);
-    return true;
-  };
-  poseSkin(skin, values);
-  // The full fingers of a fist press on each other from the start.
   let depth = past(), pull = 0;
-  rest();
-  const packed = depth.self > .0002 ? depth.self + .001 : 0;
-  const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, packed, .0002);
+  const fine = (now, before) => now.into <= Math.max(before.into, .0002) && now.self <= Math.max(before.self, .0002);
   for (let step = 0; step < steps; step++) {
     A.fill(0);
     B.fill(0);
@@ -363,7 +384,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     // Digits against each other, here or where the step `from` here ends.
     const apart = (found, from) => {
       for (const [i, face, u, v, w, nx, ny, nz, gap] of found) {
-        if (web.has(i)) continue;
+        if (!sunk(i, face, gap)) continue;
         J.fill(0);
         motion(skin, chains, i, 1, J);
         const [f, g, h] = skin.faces[face], line = new Float64Array(m);
@@ -375,7 +396,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
           line[lead + j] = J[3 * j] * nx + J[3 * j + 1] * ny + J[3 * j + 2] * nz;
           if (from) travelled += line[lead + j] * from[lead + j];
         }
-        near.push({ line, need: Math.min(-.0002 - gap, .003) + travelled });
+        near.push({ line, need: Math.min(-.0002 - held[pair(i, face)] - gap, .003) + travelled });
       }
     };
     const touching = reach => { const list = []; contacts(skin, reach, (...found) => list.push(found), { palm: false }); return list; };
@@ -430,10 +451,11 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
     if (!fine(reached, depth)) {
       at.p.copy(old.p);
       at.q.copy(old.q);
-      break;
+      if (!seenLate(depth)) break;
+      poseSkin(skin, values);
+      continue;
     }
     depth = reached;
-    rest();
     pull = 0;
     for (let i = 0; i < m; i++) pull = Math.max(pull, Math.abs(x[i]));
     values.set(next);
@@ -449,8 +471,14 @@ export function clearanceOf(skin, parts, at, name) {
   let best = null;
   for (const part of parts) {
     if (part.kind === 'hair' || !nearest(part, point.x, point.y, point.z, .03) || best && found.gap >= best.gap) continue;
-    const { gap } = found;
-    if (gap < -.002 && (part.kind === 'hard' && gap < -.005 || parts.out && !covered(part, point.x, point.y, point.z, parts.out))) continue;
+    let { gap } = found;
+    if (gap < -.005 && part.kind === 'hard') continue;
+    if (gap < -.002 && parts.out && !under(parts, part, point.x, point.y, point.z)) {
+      // Behind a face of a thin finger, but beside the finger.
+      if (!parts.closed || part.kind !== 'skin') continue;
+      gap = -gap;
+      if (best && gap >= best.gap) continue;
+    }
     best = { gap, kind: part.kind };
   }
   return best;

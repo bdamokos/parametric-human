@@ -124,7 +124,10 @@ function clearElbow({ shoulder, dir, a, b }, wrist, points) {
   return best;
 }
 
+const made = new WeakMap();
+// A figure has one pair of hands: a second call returns the same object.
 export function createPocketHands(figure, options = {}) {
+  if (made.has(figure)) return made.get(figure).set(options);
   const state = motionStates.get(figure), { skeleton } = figure;
   if (!state) throw new TypeError('Expected an assembled figure');
   const { cut } = state.layers;
@@ -251,9 +254,9 @@ export function createPocketHands(figure, options = {}) {
     }
     const chain = armChain(skeleton, side, trunk()), hang = figure.bones['upperarm_' + side[0]], stitches = [];
     chain.shoulder.setFromMatrixPosition(new Matrix4().copy(skeleton.boneInverses[skeleton.bones.indexOf(hang)]).invert());
-    for (const { mesh, apart } of [...pocket.shells, ...coversOf(figure, pocket)]) {
-      const p = cut.get(mesh);
-      for (let i = 0; i < p?.length; i += 3) if (chain.dir * p[i] > .04 && !apart?.(i / 3)) stitches.push(p[i], p[i + 1], p[i + 2]);
+    for (const { mesh, apart, rest, trunk } of [...pocket.shells, ...coversOf(figure, pocket)]) {
+      const p = rest ?? cut.get(mesh);
+      for (let i = 0; i < p?.length; i += 3) if (chain.dir * p[i] > .04 && !apart?.(i / 3) && (!trunk || trunk[i / 3])) stitches.push(p[i], p[i + 1], p[i + 2]);
     }
     plan.swing = clearElbow(chain, origin, stitches);
     model.solve(values);
@@ -319,7 +322,10 @@ export function createPocketHands(figure, options = {}) {
   // brushes them aside before it reaches the pocket.
   function asideFor(side, spec, level) {
     const plan = settled(side, spec.pocket, spec.thumb), key = plan.key + level;
-    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => asideCloth(cover, side === 'left' ? 1 : -1, plan, cut)));
+    if (!asides.has(key)) asides.set(key, coversOf(figure, { ...spec.pocket, level }).map(cover => {
+      const cloth = asideCloth(cover, side === 'left' ? 1 : -1, plan, cut);
+      return cover.hold?.(cloth) ?? cloth;
+    }));
     return asides.get(key);
   }
 
@@ -352,7 +358,7 @@ export function createPocketHands(figure, options = {}) {
       const key = active.map(({ side, spec }) => side + spec.pocket.name + spec.thumb).join();
       return Object.assign(cut => {
         const parted = new Map(cut);
-        for (const { mesh, at, by } of all) {
+        for (const { mesh, at, by } of all) if (parted.has(mesh)) {
           const shape = parted.get(mesh).slice();
           at.forEach((i, n) => { for (let c = 0; c < 3; c++) shape[i + c] += by[3 * n + c]; });
           parted.set(mesh, shape);
@@ -379,6 +385,33 @@ export function createPocketHands(figure, options = {}) {
     }
   }
 
+  // Lay the arms, and open the clothes for the hands unless they stay `shut`.
+  function put(shut = false) {
+    restoreBones();
+    figure.root.updateMatrixWorld(true);
+    const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
+    const before = bones.map(b => b.quaternion.clone());
+    active = [];
+    for (const side of used) {
+      const spec = wanted[side], share = smoothstep(spec.depth, 0, entry), within = Math.max(0, (spec.depth - entry) / (1 - entry));
+      const inside = { ...spec, depth: within };
+      reachIn(side, place(side, inside), share);
+      if (within > 0 && !shut) active.push({ side, spec: inside });
+    }
+    figure.root.updateMatrixWorld(true);
+    written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
+    if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
+  }
+
+  // The pose can say it as well. What it asked for goes with it.
+  let posed = false;
+  state.reach = (pockets, shut) => {
+    if (!pockets && !posed) return;
+    posed = !!pockets;
+    api.set({ left: null, right: null, ...pockets });
+    state.quietly(() => put(shut));
+  };
+
   const api = {
     // Name a pocket for each hand, or null to leave that arm alone.
     set(next = {}) {
@@ -393,23 +426,7 @@ export function createPocketHands(figure, options = {}) {
       return api;
     },
     // Call after every pose or step of a walk.
-    apply: () => state.quietly(() => {
-      restoreBones();
-      figure.root.updateMatrixWorld(true);
-      const used = sides.filter(side => wanted[side]?.depth > 0), bones = used.flatMap(side => [...armBones(side), ...digitBones(side)]);
-      const before = bones.map(b => b.quaternion.clone());
-      active = [];
-      for (const side of used) {
-        const spec = wanted[side], share = smoothstep(spec.depth, 0, entry), within = Math.max(0, (spec.depth - entry) / (1 - entry));
-        const inside = { ...spec, depth: within };
-        reachIn(side, place(side, inside), share);
-        if (within > 0) active.push({ side, spec: inside });
-      }
-      figure.root.updateMatrixWorld(true);
-      written = bones.map((b, i) => [b, b.quaternion.clone(), before[i]]);
-      if (active.length || state.pockets === hold) state.pocket(active.length ? hold : null);
-      return api;
-    }),
+    apply: () => state.quietly(() => { put(); return api; }),
     pockets: side => pocketsOf(figure).filter(p => on(p, side) && !p.level && reachable(figure, p)).map(p => p.name),
     dispose() {
       restoreBones();
@@ -417,7 +434,11 @@ export function createPocketHands(figure, options = {}) {
       for (const cloth of cloths.values()) cloth.dispose();
       cloths.clear();
       asides.clear();
+      state.reach = null;
+      made.delete(figure);
     },
   };
-  return api.set(options);
+  api.set(options);
+  made.set(figure, api);
+  return api;
 }

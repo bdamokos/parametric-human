@@ -1,9 +1,10 @@
 // The seat of plain trousers and shorts. Cloth spans the valley between the
 // buttocks, and falls from their fullest line down the thigh instead of going into
 // the crease below them. As a hip bends, the cloth is drawn over the skin again.
-// The front does the same over a belly that hangs.
+// The front does the same over a belly that hangs, and lies flat on a sitter's lap.
 import { MathUtils } from 'three';
 import { worldPoint } from '../math.mjs';
+import { lapEase } from '../body-fat/apron.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
 const { abs, max, min } = Math, { lerp, smoothstep } = MathUtils;
@@ -59,7 +60,7 @@ export function hangSeat(figure, geometry, inset, way = -1) {
   }
   // Then across, from one side to the other. Where the legs part, each has its own.
   for (let j = 0; j < ROWS; j++) {
-    const line = over.subarray(j * COLUMNS, (j + 1) * COLUMNS), across = hull(line), share = smoothstep(j, fork - .01 / dv, fork + .025 / dv) * (1 - smoothstep(j, level(.085), level(.13)));
+    const line = over.subarray(j * COLUMNS, (j + 1) * COLUMNS), across = hull(line), share = smoothstep(j, fork + (way < 0 ? -.01 : .05) / dv, fork + (way < 0 ? .025 : .12) / dv) * (1 - smoothstep(j, level(.085), level(.13)));
     for (let i = 0; i < COLUMNS; i++) if (!Number.isNaN(line[i])) line[i] = lerp(line[i], across[i], share);
   }
   let fill = over.map((d, at) => d - seen[at]);
@@ -77,18 +78,18 @@ export function hangSeat(figure, geometry, inset, way = -1) {
     }
     return all > .05 ? sum / all : NaN;
   };
-  const ids = [], moves = [], sides = [];
+  const ids = [], moves = [], eased = [], sides = [], ease = way < 0 ? () => 0 : lapEase(figure.root);
   for (let i = 0; i < count; i++) {
     const a = u(i), b = v(i);
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
-    const by = read(fill, a, b), deep = read(seen, a, b) - back(i);
-    if (!(by > 1e-4)) continue;
-    const share = by * (1 - smoothstep(deep, .012 * size, .055 * size)) * smoothstep(inset[i], .002, .03);
-    if (share > 1e-4) ids.push(i), moves.push(share), sides.push(smoothstep(position.getX(i), -.03, .03));
+    const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y);
+    if (!(by > 1e-4 || spare > 1e-4)) continue;
+    const outer = 1 - smoothstep(deep, .012 * size, .055 * size), share = max(0, by || 0) * outer * smoothstep(inset[i], .002, .03);
+    if (share > 1e-4 || spare * outer > 1e-4) ids.push(i), moves.push(share), eased.push(spare * outer), sides.push(smoothstep(position.getX(i), -.03, .03));
   }
   const rest = Float64Array.from(ids, i => position.getZ(i));
   const settle = taut => {
-    ids.forEach((i, k) => position.setZ(i, rest[k] + way * moves[k] * (1 - taut(k))));
+    ids.forEach((i, k) => position.setZ(i, rest[k] + way * (moves[k] * (1 - taut(k)) - eased[k] * taut(k))));
     position.needsUpdate = true;
   };
   settle(() => 0);

@@ -70,6 +70,34 @@ for (const file of files) {
       assert.ok(back > 1, back + ' mm back in ' + JSON.stringify(morphs));
     }
   });
+
+  test(file + ' cheek normal smoothing leaves resting normals exact and smooths beside the mouth in a laugh', () => {
+    const body = human.lod[0].find(m => m.material.name === 'Human_skin');
+    human.setPose({});
+    const restNormals = body.geometry.attributes.normal.array.slice();
+    const lipD = body.geometry.attributes.lipDistance;
+
+    human.setPose({ morphs: laugh });
+    const laughNormals = body.geometry.attributes.normal.array.slice();
+    let cheekChanged = 0, lipMaxDiff = 0;
+    for (let i = 0; i < lipD.count; i++) {
+      const diff = Math.hypot(
+        laughNormals[3 * i] - restNormals[3 * i],
+        laughNormals[3 * i + 1] - restNormals[3 * i + 1],
+        laughNormals[3 * i + 2] - restNormals[3 * i + 2],
+      );
+      if (lipD.getX(i) <= 8) lipMaxDiff = Math.max(lipMaxDiff, diff);
+      else if (diff > 1e-4) cheekChanged++;
+    }
+    assert.ok(cheekChanged > 100, 'expected beside-mouth cheek normals to blend during laugh: ' + cheekChanged);
+    assert.equal(lipMaxDiff, 0, 'lip-edge normals must stay untouched: ' + lipMaxDiff);
+
+    human.setPose({});
+    const afterRest = body.geometry.attributes.normal.array;
+    let restMaxDiff = 0;
+    for (let i = 0; i < restNormals.length; i++) restMaxDiff = Math.max(restMaxDiff, Math.abs(afterRest[i] - restNormals[i]));
+    assert.equal(restMaxDiff, 0, 'returning to rest must restore exact resting normals: ' + restMaxDiff);
+  });
 }
 
 // A small face has less flesh between its skin and its gums than an adult's.

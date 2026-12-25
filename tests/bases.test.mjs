@@ -393,7 +393,9 @@ for (const file of files) {
         assert.ok(Math.abs(gap) < .001, name + ' gap ' + gap + ' at ' + t);
       }
       assert.equal(pose.hands.left.contact, 'thigh');
-      assert.ok(at(bones.foot_l).distanceTo(plan.ankles.left) < 1e-6);
+      // A seated foot stands a little ahead of its place under the body.
+      const off = at(bones.foot_l).sub(plan.ankles.left);
+      assert.ok(plan === sit || !t ? off.z > .05 && off.z < .12 && Math.hypot(off.x, off.y) < 1e-6 : off.length() < 1e-6, 'the foot is off by ' + off.toArray() + ' at ' + t);
     }
     human.dispose();
   });

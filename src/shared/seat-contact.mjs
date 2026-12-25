@@ -81,7 +81,7 @@ function sort(skeleton, meshes, cut) {
     }
     // Loose cloth hangs past the edge of a seat, so the legs inside bear
     // the weight. Trousers follow them all the way round.
-    if (tails) continue;
+    if (tails || mesh.userData.sewn) continue;
     const seated = () => [...kind.keys()].filter(id => kind.get(id) === 'lap');
     if (mesh.userData.hangs) skirt = true;
     else if (name?.startsWith('Garment_')) result.seat.push(skinner(mesh, seated()).group(1, .03));

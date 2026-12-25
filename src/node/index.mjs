@@ -65,7 +65,10 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
     const { name } = json.nodes[i];
     if (parents[name]) check(parents[name] === node.name, 'Wrong parent for ' + name);
   }
-  const meshes = json.nodes.filter(node => node.mesh != null);
+  // Sewn clothes lie in a scene of their own and may be left out.
+  const { clothes } = contract.asset, dressed = (json.scenes.find(scene => scene.name === clothes.scene)?.nodes ?? []).map(i => json.nodes[i]);
+  check(extensions || includes(clothes.meshes, dressed.map(node => node.name)), 'Unexpected clothes');
+  const meshes = json.nodes.filter(node => node.mesh != null && !dressed.includes(node));
   const { quality = 'low' } = meta.appearance ?? {};
   check(contract.asset.qualities.includes(quality), 'Unknown build quality');
   const features = quality === 'low' ? [] : contract.asset.features;

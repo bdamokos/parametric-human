@@ -4,7 +4,7 @@
 // Method and sources: docs/passengers.md.
 import { gravity } from './push-force.mjs';
 import { table } from './rolling.mjs';
-import { draw } from './seeded.mjs';
+import { draw } from '../shared/seeded.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const u = clamp(x); return u * u * (3 - 2 * u); };

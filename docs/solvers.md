@@ -32,11 +32,13 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `motionPath`, `assessLoad`, `gripStrength` | Move a rigid body and compare force or torque with the contact capacity |
 | `solveWholeBodyReach(skeleton, { left, right }, { plantedFeet })` | Bends the spine, hips and knees only when the arms fall short. Throws if the centre of mass would leave the support polygon. |
 | `planFootsteps(options)` and `evaluateLocomotionPose(skeleton, plan, t)` | A footstep plan and a seekable [walking pose](#walking), on a level floor or on [real ground](walking.md). |
+| `createArrival(human, { route, seed })` | A walk that [ends in a stance](life.md#arrive-and-stand) and goes on as idle motion |
 | `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints` | [Ground to walk on](walking.md#ground), and the prints left in it |
 | `typicalWalker(options)` | [What a person of an age can do](walking.md#the-walker) |
 | `assessRoute(skeleton, plan, options)` and `ROUTE_REFERENCES` | [What a route asks](walking.md#what-a-route-asks) of the person: clearance, support, knee effort, grip |
 | `planHandrail(options)` and `evaluateHandrail(skeleton, plan, t)` | [A hand on a rail](walking.md#a-hand-on-the-rail) beside the walk |
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
+| `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
@@ -107,10 +109,13 @@ function draw(seconds) {
 ```
 
 - Call `apply()` after every pose or walking sample, in place of the helper driver. The next `setPose` puts the arms and the clothes back.
+- A pose can ask for it too: `human.setPose({ pockets: { left: { depth: 1, thumb: 'out' } } })`, without `apply()`. Call `createPocketHands(human)` once before. `planStanding` does that for people who [stand with a hand in a pocket](life.md).
 - `'auto'` takes the outermost garment with a pocket on that side. `hands.pockets('left')` lists the names you can use instead: `'front'` for trousers, `'side'` for a coat or jacket and `'pouch'` for a hoodie. Clothes without a pocket in reach throw a `RangeError` that names the pockets there are.
 - `thumb: 'out'` rests the thumb along the outside of the pocket. `depth` runs from 0, beside the pocket, to 1, all the way in. The cloth is shaped again for each new depth. For both hands that takes 15 to 55 ms on a laptop, or 6 to 13 ms with `setLOD(1)`, so it is quick enough to scrub but drops frames in a game.
 - `hands.set({ left: null })` takes a hand out. A side you leave out stays with the pose, so the other arm can swing, wave or hold something.
 - With `'front'` under an open jacket or a cardigan, the front is swept back and catches behind the wrist. The hem of an untucked shirt rides up. A long buttoned coat covers the trouser pockets.
+
+A figure has one pair of hands, so a second `createPocketHands(human)` returns the same object.
 
 The first `apply()` prepares the hands and their pockets in about half a second. Call it once while loading. After that, two hands in pockets add about 1 ms to a frame, or 0.4 ms with `setLOD(1)`.
 
@@ -140,6 +145,7 @@ function walk(seconds) {
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
 - `short` lets the last foot stop that far behind the other one, as most people stand. The plan returns `apart`, how far the left foot is ahead. Pass it on to `createIdleLife(…).sample(t, { apart })`, so that the feet stay there.
+- `standing` takes a plan from `planStanding`, and the last two feet land in that stance. `createArrival` poses the walk and [the way into it](life.md#arrive-and-stand).
 - The initial weight shift takes 0.72 s for walking or 0.58 s for adjustments and turns. Set `apaDuration` to tune it or `enableApa: false` to omit it. Set `headLead: false` or `armSwing: { right: false }` to leave those local rotations to another animation.
 
 `route.duration` runs to the moment the body has settled, about 1.4 s after the last footfall.
@@ -158,7 +164,7 @@ The phase sequence follows [Perry’s description of normal gait](https://www.oa
 
 ## Chair transfers
 
-Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. You can scrub either motion in seconds. Both feet stay flat at their initial floor targets.
+Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. The two are movements of their own, and you can scrub either in seconds. Rising, the feet come back under the knees one after the other and the trunk swings forward for about half a second before the hips leave the seat. Hips and knees then open together, and the trunk is upright last. Sitting down, the hips go down ever quicker, land at about 0.5 m/s, and the trunk gives a little under the landing. After that the trunk comes up, the hips slide back and the feet move forward a few centimetres.
 
 ```js
 import { createHelperDriver } from 'parametric-human';
@@ -167,7 +173,7 @@ import { planSitToStand, evaluateSitToStandPose } from 'parametric-human/solvers
 const { skeleton } = human;
 const helpers = createHelperDriver(human);
 const chair = planSitToStand({
-  skeleton, seatHeight: .455, duration: 1.8,
+  skeleton, seatHeight: .455, duration: 2,
   direction: 'rise', assistance: 'thigh_push'
 });
 function sample(seconds) {
@@ -180,11 +186,14 @@ function sample(seconds) {
 Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
-- Duration defaults to 1.8 seconds at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
-- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the arms swing forward for balance when rising. On descent the arms reach less far, and the hands move back towards the lap before the hips touch down. In `thigh_push` the hands travel with the thighs past seat-off. In `armrest_push` they move to the rails and stay there through seat-off, sliding up to 3% of leg length outwards to pass a wide coat.
+- `armrestFront` is how far the front ends of the armrests lie ahead of the middle of the seat. The hands then hold those ends with the fingers round the edge. Without it an armrest is taken as longer than the hand, which lies flat on it.
+- `lean`, from 25 to 60, is how far the trunk leans forward, in degrees. The default of 41 suits an adult who gets up easily. Older people often lean further.
+- The hands feel for the clothes at even steps of the movement, fifteen in a second, and go on smoothly from one to the next. A moment looks the same forwards, backwards and at any frame rate.
+- Duration defaults to 2 seconds for rising and 2.3 for sitting down at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
+- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the hands stay there until the hips are off the seat, and come back to the lap as the hips land. In `thigh_push` they press on until about 0.3 seconds after the hips have left, and take hold of the thighs well before they land. In `armrest_push` they do the same on the armrests, sliding up to 3% of leg length outwards to pass a wide coat.
 - On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers and the lap of a skirt or coat as it is draped in that pose. The seat bears trousers, pressed flat under the thighs, and the legs inside a skirt, not loose hems. Elbows turn out until the sleeves clear the trunk and the lap, a cuff too thick to lie flat lifts the wrist on to the knuckles, and a belly on the lap sends the hands towards the knees. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
 
-The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.
+The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. Sitting down goes through them in reverse order. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.
 
 ## Grips and loads
 

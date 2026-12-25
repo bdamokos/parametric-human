@@ -17,14 +17,15 @@ function dish(bowl, segments) {
   return plate;
 }
 
-function portion(width, color, segments) {
+function portion([halfWidth, half, depth], color, segments) {
+  const width = 2 * halfWidth;
   const food = new Group();
-  const sections = [-.5, .5].map(x => [x * width, .009, .012]);
+  const sections = [-.5, .5].map(x => [x * width, half, depth]);
   const body = loft({ sections, roundness: .45 }, segments).rotateZ(-Math.PI / 2);
   const colors = [], base = new Color(color), crust = new Color('#763520');
   const p = body.attributes.position;
   for (let i = 0; i < p.count; i++) {
-    const browning = Math.max(0, p.getY(i) / .009) ** 4;
+    const browning = Math.max(0, p.getY(i) / half) ** 4;
     base.clone().lerp(crust, browning).toArray(colors, 3 * i);
   }
   body.setAttribute('color', new Float32BufferAttribute(colors, 3));
@@ -32,9 +33,9 @@ function portion(width, color, segments) {
   fillet.castShadow = fillet.receiveShadow = true;
   food.add(fillet);
   for (const x of [-.24, .16]) {
-    const mark = new Mesh(new BoxGeometry(.0017, .00035, .016),
+    const mark = new Mesh(new BoxGeometry(.0017, .00035, 4 / 3 * depth),
       new MeshStandardMaterial({ color: '#4b2011', roughness: .75 }));
-    mark.position.set(width * x, .009, 0);
+    mark.position.set(width * x, half, 0);
     mark.rotation.y = .3;
     food.add(mark);
   }
@@ -44,7 +45,7 @@ function portion(width, color, segments) {
 // Everything in this group is measured from the tabletop, including the
 // portion being lifted. A backward seek can put it straight back on the plate.
 export function placeSetting(course, bite, segments) {
-  const { servings, width, bowl } = course;
+  const { servings, bowl, piece } = course;
   if (!Number.isInteger(servings) || servings < 1 || servings > 32) throw RangeError('Expected 1 to 32 servings');
   const table = new Group();
   table.add(dish(bowl, segments));
@@ -53,7 +54,7 @@ export function placeSetting(course, bite, segments) {
     : new Group();
   food.name = 'remaining';
   table.add(food);
-  const lifted = bowl ? bite : portion(width * (course.sliced ? .86 : 1), bite.material.color, segments);
+  const lifted = bowl ? bite : portion(piece, bite.material.color, segments);
   lifted.name = bite.name;
   const holder = bite.parent, anchor = bite.position.clone();
   if (!bowl) {
@@ -70,6 +71,7 @@ export function placeSetting(course, bite, segments) {
   }
   table.add(lifted);
   const pose = new Quaternion(), point = new Vector3();
+  const half = bowl ? .009 : piece[1], centre = .007 + half;
   return {
     table,
     apply({ meal, eaten }) {
@@ -87,7 +89,7 @@ export function placeSetting(course, bite, segments) {
           piece.visible = i >= meal.index;
           const press = i === meal.index ? compression : 0;
           piece.scale.y = 1 - press;
-          piece.position.set(x + (i + 1 - meal.index) * step, .016 - .009 * press, 0);
+          piece.position.set(x + (i + 1 - meal.index) * step, centre - half * press, 0);
         });
       }
       // A slice rotates with the tines after it comes free. A spoonful
@@ -98,20 +100,15 @@ export function placeSetting(course, bite, segments) {
       } else {
         point.copy(anchor);
         pose.copy(holder.quaternion);
-        if (!bowl) pose.multiply(flat);
       }
       point.applyQuaternion(holder.quaternion).add(holder.position).sub(table.position);
-      // At the lips the food passes from the tines to the mouth.
-      // Keep following the moving lips as the empty fork withdraws.
-      if (meal.inside) point.lerp(new Vector3().fromArray(meal.inside).sub(table.position), meal.transfer);
-      lifted.position.set(x + shift, .016, meal.draw).lerp(point, take);
+      lifted.position.set(x + shift, centre, meal.draw).lerp(point, take);
       lifted.quaternion.identity().slerp(pose, take);
-      const amount = (bowl ? take : 1) * (1 - eaten);
-      lifted.visible = amount > 0;
+      // It stays whole until the closed lips hide it.
+      const amount = bowl ? take : 1;
+      lifted.visible = amount > 0 && eaten < 1;
       lifted.scale.set(amount, amount * (1 - compression), amount);
-      lifted.position.y -= .009 * compression;
+      lifted.position.y -= half * compression;
     },
   };
 }
-
-const flat = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 2);

@@ -189,6 +189,10 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       }
     }
     const below = smoothstep(d, fork, fork + .076);
+    // What falls from a belly that hangs. Up at the waistband the rim has it already.
+    const hang = overHip * fit.drape(x, fit.rise - d) * smoothstep(lerp(cos(a), v, below), 0, .45);
+    z += hang;
+    if (anchor) anchor.p.z += hang;
     const nx = lerp(sin(a), u, below), nz = lerp(cos(a), v, below);
     let fullness = lift, light = tone, relief = lift, overlap = 0;
     // On the bent lap the scoop opens sideways. Pushing its lip

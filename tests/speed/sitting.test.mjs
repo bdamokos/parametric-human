@@ -5,12 +5,12 @@ import test from 'node:test';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitToStand, prepareClothes } from 'parametric-human/solvers';
-import { lapCrew } from '../src/shared/lap-solver.mjs';
-import { shoulderCrew } from '../src/wardrobe/shoulder-shell.mjs';
-import { tieCrew } from '../src/wardrobe/shoulder-ties.mjs';
-import { sleeveCrew } from '../src/wardrobe/sleeve-shell.mjs';
-import { trunkCrew } from '../src/wardrobe/trunk-solver.mjs';
-import { slowness, spent } from './support/work.mjs';
+import { lapCrew } from '../../src/shared/lap-solver.mjs';
+import { shoulderCrew } from '../../src/wardrobe/shoulder-shell.mjs';
+import { tieCrew } from '../../src/wardrobe/shoulder-ties.mjs';
+import { sleeveCrew } from '../../src/wardrobe/sleeve-shell.mjs';
+import { trunkCrew } from '../../src/wardrobe/trunk-solver.mjs';
+import { slowness, spent } from '../support/work.mjs';
 
 const folder = process.env.HUMAN_BASES, file = folder && join(folder, 'female_base.glb');
 const missing = folder ? await access(file).then(() => false, () => 'no female base in HUMAN_BASES') : 'set HUMAN_BASES to a folder of generated bases';

@@ -18,7 +18,7 @@ import { handleTargets } from './push.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { table } from './rolling.mjs';
-import { keyOf } from './seeded.mjs';
+import { keyOf } from '../shared/seeded.mjs';
 
 const sign = side => side === 'left' ? 1 : -1;
 const at = b => b.getWorldPosition(new Vector3());

@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as files from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, posix, resolve } from 'node:path';
-import test, { after } from 'node:test';
+import test from 'node:test';
 import { parse } from 'acorn';
 import * as three from 'three';
 import * as main from 'parametric-human';
@@ -25,6 +25,7 @@ import * as holds from 'parametric-human/props/holds';
 import * as luggage from 'parametric-human/props/luggage';
 import * as phones from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
+import bsl from 'parametric-human/signs/bsl';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const root = new URL('../', import.meta.url), read = path => files.readFile(new URL(path, root), 'utf8');
@@ -82,21 +83,23 @@ test('every link leads to a file and a heading in it, and the README links every
   assert.deepEqual(wrong, []);
 });
 
-// Detail, fine steps in time, fitting a body and baking a dressed person take
-// long and have tests of their own, so the examples do without.
+// Detail, fine steps in time, ways to use the hands, fitting a body and baking a
+// dressed person take long and have tests of their own, so the examples do without.
 const assembleHuman = (base, recipe, options) => main.assembleHuman(base, { ...recipe, level: 'crowd' }, options);
 const assembleChild = (base, options) => children.assembleChild(base, { ...options, level: 'crowd' });
 const fitPerson = () => ({ recipe: {}, measured: {}, residuals: {}, beyond: [] });
 const bakePerson = (human, options) => crowd.bakePerson(assembleHuman(syntheticHuman()), { ...options, levels: [{ triangles: 300, texels: 64, reach: .06, samples: 1 }], size: .06 });
 const bakeClip = (human, rig, motion, options) => formats.bakeClip(human, rig, motion, { ...options, fps: 5 });
 const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 });
+const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(human, { ...options, uses: Array.isArray(uses) ? uses : 0 });
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
-  'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones };
-const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion } : {});
+  'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
+  'parametric-human/signs/bsl': { default: bsl } };
+const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
 // An example's functions are called once, with something for each parameter.
@@ -105,12 +108,13 @@ const given = { seconds: .5, t: .5, dt: 1 / 60, delta: 1 / 60, exertion: .2, fac
 
 const folder = process.env.HUMAN_BASES && resolve(process.env.HUMAN_BASES), home = process.cwd(), work = fs.mkdtempSync(join(tmpdir(), 'human-docs-'));
 process.chdir(work);
-after(() => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
+// Not in `after`, which Node may call before the page when a pattern leaves out the others.
+process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
 
 for (const page of pages) {
   const blocks = examples(await read(page));
-  // Ages, faces, fingers, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
-  const built = /README|ageing|drape|hands|touch|anthropometry|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  // Ages, faces, fingers, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
+  const built = /README|ageing|drape|hands|signing|touch|anthropometry|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
 }
@@ -129,7 +133,7 @@ async function run(page, blocks, built) {
     for (const name of defines) missing.delete(name);
     release(defines);
     if (!scope.human && takes.includes('human')) scope.human = assembleHuman(base, { hair: 'ponytail', wardrobe: ['basic_top'] });
-    const values = { ...scope, ...Object.fromEntries(imported.map(({ from, name, local }) => [local, moduleOf(from)[name]])) };
+    const values = { ...scope, ...Object.fromEntries(imported.map(({ from, name, local }) => [local, moduleOf(from)[name ?? 'default']])) };
     if (built && values.loadHuman) values.loadHuman = async () => built;
     for (const name of body.flatMap(declaration)) delete values[name];
     const calls = body.filter(({ type, params }) => type === 'FunctionDeclaration' && params.flatMap(bound).every(name => name in given || name in scope))

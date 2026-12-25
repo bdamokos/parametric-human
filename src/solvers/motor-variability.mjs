@@ -3,7 +3,7 @@
 // frames can be drawn in any order and agree on any machine. Sources and
 // measured ranges: docs/life.md.
 import { sin } from './exact-math.mjs';
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 import { handSide } from './vectors.mjs';
 
 function finite(x) {

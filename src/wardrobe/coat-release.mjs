@@ -1,5 +1,5 @@
 import { BufferAttribute, MathUtils } from 'three';
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { motionPanels } from '../shared/cloth.mjs';
 import { shade } from './coat-details.mjs';
 import { sewButton } from './coat-lapel-buttons.mjs';

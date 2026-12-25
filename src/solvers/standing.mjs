@@ -109,7 +109,14 @@ function through(keys, u) {
 // (-1) to the left one. `bent` is how much of what the use asks of the rest of
 // the body is there. `leaves` is how much somebody else may have of each arm:
 // nothing before it has come `clear` of what it is about.
-export function sampleHandUse({ sides, keys, back, shifts, body, clear: [from, to] = [0, 0] }, u, load = 0, left = 0) {
+export function sampleHandUse({ use, sides, keys, back, shifts, body, pockets, clear: [from, to] = [0, 0] }, u, load = 0, left = 0) {
+  const off = clamp((1 - u * (1 - left) - from) / (to - from || 1), 0, 1), leaves = Object.fromEntries(sides.map(side => [side, to ? off * off * (3 - 2 * off) : 1]));
+  if (pockets) {
+    // First the arm bends until the hand is over the mouth, then the hand goes
+    // in and slows down on the way.
+    const x = clamp(u * (1 - left), 0, 1), y = clamp(2 * x - 1, 0, 1), depth = x < .5 ? .4 * x : .2 + .8 * y * (1 + y * (1 - y));
+    return { use, leaves, joints: {}, fingers: {}, bent: 0, armShare: {}, pockets: Object.fromEntries(Object.entries(pockets).map(([side, how]) => [side, { ...how, depth }])) };
+  }
   const step = (a, b) => { const x = clamp((u * (1 - left) - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
   let at = through(keys, u);
   if (left) at = blend([through(back, left), at, keys.at(-1)], [1, 1 - left, left - 1]);
@@ -122,8 +129,7 @@ export function sampleHandUse({ sides, keys, back, shifts, body, clear: [from, t
     const name = 'clavicle_' + side[0];
     out[name] = blend([out[name], hung[name]], [1, shares[side] - 1]);
   }
-  const off = 1 - u * (1 - left), leaves = to ? clamp((off - from) / (to - from), 0, 1) : 1, open = leaves * leaves * (3 - 2 * leaves);
-  return { joints: out, fingers, body, bent, armShare: shares, leaves: Object.fromEntries(sides.map(side => [side, open])) };
+  return { use, joints: out, fingers, body, bent, armShare: shares, leaves };
 }
 
 // Add to a pose what a use of the hands asks of the rest of the body.
@@ -201,3 +207,6 @@ export function sampleAbout({ ways, first, every }, t, way) {
   return { lean: sum('lean'), lift: sum('lift'), protract: sum('protract'), yaw: sum('yaw'), pitch: sum('pitch'), eyes: { yaw: parts.reduce((x, part) => x + part.eyes.yaw, 0), pitch: parts.reduce((x, part) => x + part.eyes.pitch, 0) }, shifts: parts.filter(part => part.shift > 0),
     swing: Object.fromEntries(['left', 'right'].map(side => [side, parts.reduce((total, { sides, swing }) => total + (swing[sides.indexOf(side)] ?? 0), 0)])) };
 }
+
+// Whoever stands in a way of their own changes legs less often.
+export const restlessnessOf = standing => standing ? 1.2 : 1.8;
