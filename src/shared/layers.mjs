@@ -32,7 +32,8 @@ const tight = .0012, thin = .002, flat = .0015;
 // Stitches above this height over the waist belong to the chest.
 const blend = [.13, .24];
 
-const isGarment = mesh => mesh.isSkinnedMesh && mesh.material.name?.startsWith('Garment_');
+// Sewn clothes come to rest on their own.
+const isGarment = mesh => mesh.isSkinnedMesh && !mesh.userData.sewn && mesh.material.name?.startsWith('Garment_');
 const isSkin = mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin';
 const slotOf = mesh => mesh.material.name.slice(8);
 
@@ -1676,7 +1677,7 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (cut.size) return;
       for (const mesh of figure.lod.flat()) {
         if (isSkin(mesh)) cut.set(mesh, fittedPositions(mesh));
-        else if (isGarment(mesh)) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
+        else if (isGarment(mesh) || mesh.userData.sewn) cut.set(mesh, mesh.geometry.attributes.position.array.slice());
       }
     },
     // Measure the clothes on one level against each other, in short steps.

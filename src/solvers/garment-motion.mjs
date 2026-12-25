@@ -250,6 +250,7 @@ export function createGarmentMotion(figure) {
     // Halfway through the action the fronts no longer overlap.
     if (!stands) layers.settle(level, stitches, fastening?.open > .5 ? button.part : state.pockets?.part(level));
     state.pockets?.show(level);
+    state.swing?.(seconds, settle);
     fresh = false;
     dents.get(figure)?.press();
     return fastening;

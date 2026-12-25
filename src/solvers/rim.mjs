@@ -14,14 +14,18 @@ export function lipReader(human) {
     if (r >= .985 && r <= 1.15 && Math.abs(x) < .32) ids[Number(y < 0)].push(i);
   }
   if (ids.some(a => !a.length)) throw RangeError('Missing lip samples');
-  const point = new Vector3();
+  const point = new Vector3(), turn = new Quaternion();
+  // Straight into the mouth between the teeth, in the frame of the head.
+  const { head } = human.bones, { skeleton } = mesh, { tilt } = human.meta.mouth;
+  const inwards = new Vector3(0, Math.sin(tilt), -Math.cos(tilt))
+    .applyQuaternion(new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(head)]));
   return () => {
     const [upper, lower] = ids.map(row => {
       const centre = new Vector3();
       for (const i of row) centre.add(mesh.getVertexPosition(i, point));
       return centre.divideScalar(row.length).applyMatrix4(mesh.matrixWorld);
     });
-    return { upper, lower };
+    return { upper, lower, inward: inwards.clone().applyQuaternion(head.getWorldQuaternion(turn)) };
   };
 }
 
@@ -62,19 +66,28 @@ export function sipPath(motion, parts, weight, ease) {
       const early = .20 * ease((fill - .55) / .33);
       const rise = .52 * ease((t - lift + early) / (.40 * drink + early)) + .48 * ease(u / .76);
       const remaining = lift + drink - t;
-      const back = Math.min(.60, .33 * drink);
+      const back = Math.min(.60, .44 * drink);
       const tip = rise * ease(remaining / back);
       const headTip = rise * ease((remaining + .19) / back);
       const swallow = ease((u - .59) / .13) * ease((.94 - u) / .17);
       // The lower lip receives the rim first. Narrow the opening as
       // liquid reaches it, then keep the lips together on withdrawal.
-      const receive = ease((t / lift - .65) / .28) * (1 - ease(u / .34));
+      const receive = ease((t / lift - .65) / .28) * (1 - ease((t - lift - .02) / .22));
+      // The lips shape themselves to the rim and let go with it. Then
+      // they press together and the rest of the mouthful goes down.
+      const since = t - lift - drink;
+      const rounded = ease((t - lift + .24) / .24) * (1 - ease((since + .03) / .15));
+      const pressed = ease((since - .02) / .16) * (1 - ease((since - .72) / .34));
+      const shut = ease((since + .02) / .12) * (1 - ease((since - 1.2) / .3));
+      const gulp = span => Math.sin(Math.PI * clamp(span / .66, 0, 1)) ** 2;
+      const larynx = Math.max(gulp(t - lift - .59 * drink), .85 * gulp(since - .34));
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
       const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);
       const arc = t <= lift ? new Vector3(0, .068, 0) : new Vector3(0, .033, .021);
       return {
-        approach, ready, tip, headTip, chin, rotation, edge, swallow, receive,
+        approach, ready, tip, headTip, chin, rotation, edge, swallow, receive, rounded, pressed, shut, larynx,
+        settled: ease(u / .7),
         fill: fill + (after - fill) * ease((u - .14) / .58),
         offset: arc.multiplyScalar(4 * approach * (1 - approach)),
       };
@@ -83,22 +96,24 @@ export function sipPath(motion, parts, weight, ease) {
 }
 
 export function sipping(entry, move) {
-  const { ready, tip, headTip, chin, swallow, receive } = move;
+  const { ready, tip, headTip, chin, swallow, receive, rounded, pressed, shut, larynx, settled } = move;
   entry.gaze.headWeight *= 1 - ready;
   // Follow the vessel during pickup. Near the mouth look down over
   // the rim without converging on a target just below the eyes.
   entry.gaze.weight *= 1 - ready;
   entry.eyes = { yaw: 0, pitch: ready * (19 + 6 * tip) };
   const nod = 3.5 * (1 - Math.min(1, chin / 12));
-  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - headTip * (22 - nod) - chin * (1 - .5 * headTip)) };
-  entry.joints.spine.lean += 6 * ready - 8 * headTip + .9 * swallow;
+  entry.joints.head = { ...entry.joints.head, pitch: ready * (9 - headTip * (22 - nod) - chin * (1 - .5 * headTip)) + 3.2 * larynx * pressed };
+  // Lean in to meet the glass, then hand it back from an upright seat.
+  entry.joints.spine.lean += 6 * ready * (1 - .65 * settled) - 6 * headTip + .9 * swallow;
   // Keep the corners together as the lower lip settles under the rim.
-  const seal = ready * move.approach * (1 - .38 * receive);
+  const seal = Math.max(ready * move.approach * (1 - .38 * receive) * (.72 + .26 * swallow), shut);
   entry.tongue = { ...entry.tongue, velar: .85 * swallow };
-  entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .42 * swallow,
-    jaw_open: .075 * ready + .055 * receive, expr_lower_lip_depress: .10 * receive,
-    expr_lip_part: .12 * receive, expr_lip_funnel: .20 * ready, expr_lip_pucker: .22 * ready,
-    expr_lip_seal: (.72 + .26 * swallow) * seal, expr_lip_press: .13 * seal + .18 * swallow };
+  entry.mouth = { ...entry.mouth, swallow: larynx };
+  entry.morphs = { ...entry.morphs, blink: .30 * ready + .25 * tip + .20 * swallow,
+    jaw_open: .075 * rounded + .10 * receive, expr_lower_lip_depress: .10 * receive,
+    expr_lip_part: .12 * receive, expr_lip_funnel: .13 * rounded, expr_lip_pucker: .13 * rounded + .16 * pressed,
+    expr_lip_seal: seal, expr_lip_press: .08 * rounded + .10 * swallow + .24 * pressed };
 }
 
 // Pivot about the low edge throughout the sip, even while the head moves.

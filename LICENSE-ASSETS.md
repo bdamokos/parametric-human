@@ -11,6 +11,7 @@ Textured GLBs list the local MakeHuman inputs in `appearance.assetIds`.
 | MakeHuman core data in MPFB | CC0 base mesh and UV layout, macro and expression targets, `rig.game_engine.json` and `weights.game_engine.json`. See the [shape recipes](blender/human/shapes.py) |
 | [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html), `makehuman_system`, CC0 | Adult skin samples from `middleage_caucasian_female` and `middleage_caucasian_male`. The baker masks the pigment to the face, upper neck and hands and generates pores, normals and roughness |
 | Same CC0 pack | `eyebrow008`, `eyebrow012`, `eyelashes01` and `bluegreen` (`eyes/materials/bluegreen_eye.png`) |
+| [Warp](https://github.com/NVIDIA/warp) 1.20.1, Apache-2.0, with NumPy, SciPy and Matplotlib | Build-time simulation of the [sewn shirt](docs/building.md#clothes). Its patterns are drafted in [`blender/clothes/`](blender/clothes/shirt.py) from measures of the bases |
 | [Three.js](https://github.com/mrdoob/three.js/blob/r187/LICENSE) r187 and [pngjs](https://www.npmjs.com/package/pngjs) 7 | Runtime, glTF loader and Node PNG decoding, MIT |
 | [ImageMagick](https://imagemagick.org/) 7 and [DejaVu](https://dejavu-fonts.github.io/) Sans and Sans Mono | Gallery labels, layout and WebP encoding |
 | [de Leva, 1996](https://pubmed.ncbi.nlm.nih.gov/8872282/) and [ANSUR II](https://www.openlab.psu.edu/datasets/ansur2/) | [Arm lengths, shoulder geometry and eight survey comparisons](docs/anthropometry.md) |

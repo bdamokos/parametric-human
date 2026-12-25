@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { personClips } from 'parametric-human/crowd';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
+import { append, createTrack, planOnward } from '../src/solvers/track.mjs';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const HZ = 30, human = assembleHuman(syntheticHuman());
@@ -166,13 +167,13 @@ test('a bag stands before its owner, goes on with the foot, and leaves in the ha
 });
 
 // The legs of a walk, of standing and of the change between them have to put the feet in the same place, one behind the other.
-test('feet stay where they stopped, one behind the other', () => {
-  const line = [1, 2, 6].map(seed => walker({ seed })), { people } = planQueue({ people: line, path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], exit: [{ x: 4, z: 0 }], service: 3, duration: 20 }), track = people[2];
+for (const uses of [undefined, 'stick']) test('feet stay where they stopped, ' + (uses ? 'and turned out beside a stick' : 'one behind the other'), () => {
+  const line = [1, 2, 6].map(seed => walker({ seed, uses: seed === 6 ? uses : undefined })), { people } = planQueue({ people: line, path: [{ x: 0, z: 0 }, { x: 0, z: -3 }], exit: [{ x: 4, z: 0 }], service: 3, duration: 20 }), track = people[2];
   const act = createMeetingActor(human, track), stands = track.walks.slice(1, 3).map(({ start, plan }, i) => [start + plan.duration, track.walks[i + 2].start]);
-  assert.ok(track.walks.some(({ plan }) => Math.abs(plan.apart) > .03), 'the feet are level at every stop');
+  assert.ok(uses || track.walks.some(({ plan }) => Math.abs(plan.apart) > .03), 'the feet are level at every stop');
   for (const [from, until] of stands) {
-    const feet = t => (act(t), ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(name => human.bones[name].getWorldPosition(new Vector3()))), first = feet(from);
-    for (const share of [.02, .1, .3, .5, .7, .9, 1]) feet(from + share * (until - from)).forEach((p, i) => {
+    const feet = t => (act(t), ['foot_l', 'foot_r', 'ball_l', 'ball_r'].map(name => human.bones[name].getWorldPosition(new Vector3()))), first = feet(from - 1e-6);
+    for (const share of [1e-6, .02, .1, .3, .5, .7, .9, 1]) feet(from + share * (until - from)).forEach((p, i) => {
       const off = 1000 * p.distanceTo(first[i]);
       assert.ok(off < 1, `foot ${i} moved ${off.toFixed(1)} mm at ${share} of a stand`);
     });
@@ -189,5 +190,26 @@ test('the clip of someone with a pram or in a chair closes, thing and all', () =
     };
     const first = look(0), last = look(clip.duration);
     first.forEach((p, i) => assert.ok(p.distanceTo(last[i]) < .03, `${i} is ${p.distanceTo(last[i]).toFixed(3)} m off after one round`));
+  }
+});
+
+test('the hips stay level for somebody who steps into a turn', () => {
+  const act = (turn, far) => {
+    const track = createTrack(describeWalker(human, measureOutline(human), { seed: 3 }), { x: 0, z: 0 }), targetPos = { x: -far * Math.sin(turn), z: far * Math.cos(turn) };
+    append(track, planOnward(track, 0, { targetPos, targetYaw: turn, speed: 1.1 }));
+    return { draw: createMeetingActor(human, track), until: track.walks[1].plan.duration };
+  };
+  for (const [turn, far] of [[1.2, 1.6], [2.6, 3]]) {
+    human.setPose({});
+    const { draw, until } = act(turn, far);
+    let last, speed;
+    for (let t = 0; t < until; t += .01) {
+      draw(t);
+      human.root.updateMatrixWorld(true);
+      const { y } = human.bones.pelvis.getWorldPosition(new Vector3()), now = (y - (last ?? y)) / .01;
+      // A leg that is too short for a foot far behind or far to the side pulls them down.
+      assert.ok(Math.abs(now - (speed ?? now)) < .15, `the hips drop or rise by ${(now - speed).toFixed(2)} m/s at once, ${t.toFixed(2)} s into a turn by ${turn}`);
+      [last, speed] = [y, now];
+    }
   }
 });
