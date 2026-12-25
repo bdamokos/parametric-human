@@ -7,7 +7,7 @@
 import { MathUtils, Matrix4 } from 'three';
 import { contract } from '../../contract.mjs';
 
-const ball = 1 / (2 * .03), blur = .0025, slots = 4;
+const ball = 1 / (2 * .03), blur = .0025, slots = 4, folded = .003;
 
 // Bone matrices from the bind pose to the pose, in the frame of the root.
 export function palette({ skeleton, root }, out) {
@@ -51,9 +51,10 @@ export function comeToRest(figure, garment, belt) {
   };
   // Hanging sleeves reach as low as the hem.
   const sleeve = i => arm({ skinIndex, skinWeight }, i, '') >= .2;
-  const high = belt + .10, own = trousers.geometry.attributes.position;
+  // A bent trunk lets cloth from above the belt slide down over the trousers.
+  const high = belt + .10, over = belt + .18, own = trousers.geometry.attributes.position;
   const joint = name => names.indexOf(name), left = Math.sign(new Matrix4().copy(figure.skeleton.boneInverses[joint('thigh_l')]).invert().elements[12]);
-  const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15), middle = place(joint('pelvis'))[2];
+  const place = j => new Matrix4().copy(figure.skeleton.boneInverses[j]).invert().elements.slice(12, 15), middle = place(joint('pelvis'))[2], knee = place(joint('calf_l'))[1];
   // Straight away from the bone between two joints.
   function outwards(chain) {
     const joints = chain.map(place), ends = new Float64Array(6);
@@ -91,8 +92,8 @@ export function comeToRest(figure, garment, belt) {
       for (let a = 0; a < 3; a++) way[o + a] += much * (share * bones[l + a] + (1 - share) * bones[r + a]);
       return bent * Math.max(front, Math.min(1, much));
     },
-    beneath: i => own.getY(i) > belt - .42 && own.getY(i) < high + .03,
-    hold: i => rest[3 * i + 1] < high && !sleeve(i) ? 1 - MathUtils.smoothstep(rest[3 * i + 1], belt + .02, high) : 0,
+    beneath: i => own.getY(i) > knee && own.getY(i) < high + .03,
+    hold: i => rest[3 * i + 1] < over && !sleeve(i) ? 1 - MathUtils.smoothstep(rest[3 * i + 1], high, over) : 0,
   })];
   // A cuff closes round the wrist and needs none of this.
   if (!garment.long) for (const side of ['_l', '_r']) layers.push(layer(garment, bones, skin, {
@@ -116,7 +117,11 @@ export function comeToRest(figure, garment, belt) {
     bent = MathUtils.smoothstep(Math.max(...['thigh_l', 'thigh_r'].map(name => bend(bones, 12 * joint('pelvis'), 12 * joint(name)))), .15, .7);
     hang();
     spread();
-    for (const lay of layers) lay();
+    // The folds of a bent trunk are finer than the net of nodes. They keep further
+    // off the trousers and are laid twice.
+    const leans = MathUtils.smoothstep(turn(bones, 12 * joint('pelvis'), 12 * joint('spine_03')), .05, .3);
+    for (const lay of layers) lay(1, leans * folded);
+    if (leans) layers[0](leans, leans * folded);
     tuck();
   };
 }
@@ -134,6 +139,13 @@ function shift(p, q, m, u, v, w) {
   p[q] += (A * u + (m[6] * m[5] - m[3] * m[8]) * v + (m[3] * m[7] - m[6] * m[4]) * w) / D;
   p[q + 1] += (B * u + (m[0] * m[8] - m[6] * m[2]) * v + (m[6] * m[1] - m[0] * m[7]) * w) / D;
   p[q + 2] += (C * u + (m[3] * m[2] - m[0] * m[5]) * v + (m[0] * m[4] - m[3] * m[1]) * w) / D;
+}
+
+// The angle between two joints, in radians.
+function turn(bones, a, b) {
+  let sum = 0;
+  for (let k = 0; k < 9; k++) sum += bones[a + k] * bones[b + k];
+  return Math.acos(MathUtils.clamp((sum - 1) / 2, -1, 1));
 }
 
 // How far a thigh points forward, seen from the pelvis.
@@ -369,7 +381,7 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
     wide[4 * k + 2] = slope[o + 1] + much * (steep * b - slope[o + 1]);
     wide[4 * k + 3] = slope[o + 2] + much * (steep * c - slope[o + 2]);
   }
-  return function lay() {
+  return function lay(much = 1, more = 0) {
     const { position: { array: p }, normal: { array: n }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
     gather();
     for (let k = 0; k < size; k++) {
@@ -405,12 +417,13 @@ function layer({ mesh, cloth, rest, lift }, bones, under, { gap, depth, cell, sp
       for (let j = slots * k; j < slots * (k + 1); j++) {
         const l = around[j], o = 3 * l, dx = X - spots[o], dy = Y - spots[o + 1], dz = Z - spots[o + 2], out = dx * way[o] + dy * way[o + 1] + dz * way[o + 2];
         // The slope lies across the way out, so the height of the stitch above the node drops out of it.
-        const push = gap + lift[i] + support[l] + slope[o] * dx + slope[o + 1] * dy + slope[o + 2] * dz - out;
+        const push = gap + more + lift[i] + support[l] + slope[o] * dx + slope[o + 1] * dy + slope[o + 2] * dz - out;
         if (push <= 0) continue;
         const s = share[j] * Math.min(deepest, push);
         u += s * way[o]; v += s * way[o + 1]; w += s * way[o + 2];
       }
-      u *= eased[k]; v *= eased[k]; w *= eased[k];
+      const part = much * eased[k];
+      u *= part; v *= part; w *= part;
       if (u || v || w) shift(p, q, m, u, v, w);
     }
   };
