@@ -386,10 +386,11 @@ for (const [i, file] of files.entries()) {
       if (Math.abs(d) < 5) (edges[v > 0 ? 'up' : 'low'][Math.round((u / r + 1) * columns / 2)] ??= []).push(i);
     }
     const height = i => 1000 * body(human).getVertexPosition(i, p).applyMatrix4(body(human).matrixWorld).y;
+    const mean = list => list.reduce((sum, x) => sum + x, 0) / list.length;
     const measure = pose => {
       human.setPose(pose);
       const tops = edges.up.map(list => Math.min(...list.map(height))), open = tops.map((y, j) => edges.low[j] ? y - Math.max(...edges.low[j].map(height)) : 0);
-      return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: tops[columns / 2], arch: tops[columns / 2] - (tops[columns / 4] + tops[3 * columns / 4]) / 2 };
+      return { share: open.filter(x => x > .6).length / open.length, middle: open[columns / 2], lip: mean(tops.slice(columns / 4, 3 * columns / 4 + 1)), arch: tops[columns / 2] - (tops[columns / 4] + tops[3 * columns / 4]) / 2 };
     };
     const rest = measure({}), a = measure(poseSound('a'));
     for (const [symbol, most] of [['u', .7], ['w', .7], ['ʃ', .75], ['ɔ', .85]]) {
