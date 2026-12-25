@@ -810,6 +810,7 @@ export default {
     "build",
     "age",
     "ageing",
+    "swelling",
     "stature",
     "nails",
     "skin",
