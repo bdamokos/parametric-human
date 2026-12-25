@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 export const faults = [
   [/^female.* shoulder_layers moves over the crossbody/, /^locks torn by 26 mm, 0\.4[0-4] % at -35,20,15$/, 'shoulder-long layers spread by 0.44 % over the strap of a bag as the head tilts, where 0.4 % is the limit'],
   [/^female.* headphones seal/, /^headphones_aluminum on bob floats 7\.1 mm over the crown$/, 'the band of headphones stands 7.1 mm above the crown of a bob, where 7 mm is the limit'],
-  [/^hair has the same outline and the same colours in a double/, /^bob from the front: \{"stray":0\.0\d+,"tone":8\.\d+,"patch":32\.[0-7]\d*,/, 'one patch at the front of a bob is 32.7 of 255 off in its double, where 30 is the limit'],
 ];
 
 // Apart from `fail`, nothing reads the list: a new line reruns the tests that show a fault, not all that could.
