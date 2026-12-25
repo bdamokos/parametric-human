@@ -2,22 +2,24 @@
 // millimetres from the landmark at the front of the lobe's lower edge, with X out
 // from the head, Y up and Z forwards, drawn for the left ear. Displacements are
 // smooth in space, so the front and the back of the ear go along with each other.
-import { MathUtils } from 'three';
+import { CatmullRomCurve3, MathUtils, Vector3 } from 'three';
 
-const { smoothstep, lerp } = MathUtils, { cos, exp, hypot, max, min, sin, sqrt } = Math;
+const { smoothstep, lerp } = MathUtils, { abs, cos, exp, hypot, max, min, sin, sqrt } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
 // Between two heights, or two depths, with soft ends.
 const span = (v, from, to, soft) => smoothstep(v, from - soft, from) * (1 - smoothstep(v, to, to + soft));
 
+const curve = points => new CatmullRomCurve3(points.map(p => new Vector3(...p)), false, 'centripetal').getPoints(36).map(p => p.toArray());
+
 // The middle of the rolled rim, from the crus in front over the top down to the
 // lobe, as [x, y, z].
-const RIM = [[1, 35, 5], [3, 41, 3.2], [6, 46.5, -.8], [8.6, 49.8, -8], [9, 48.4, -14], [8.5, 44, -18.6], [7.6, 38, -20.9], [7, 32, -21.6], [6.7, 26, -20.8], [6.3, 20, -18.4], [5.4, 14, -14.6], [4.4, 9, -10.4]];
+const RIM = curve([[1, 35, 5], [3, 41, 3.2], [6, 46.5, -.8], [8.6, 49.8, -8], [9, 48.4, -14], [8.5, 44, -18.6], [7.6, 38, -20.9], [7, 32, -21.6], [6.7, 26, -20.8], [6.3, 20, -18.4], [5.4, 14, -14.6], [4.4, 9, -10.4]]);
 // The fold inside the rim, and the two crura that it divides into at the top.
-const FOLD = [[6, 15.5, -5.5], [8, 19, -10.5], [9, 24, -14], [9, 30, -14.6], [8, 35, -13.4], [6.7, 40, -11.8], [5.6, 43.6, -9.2]];
-const CRUS = [[8.4, 33.4, -13.4], [6.4, 35.2, -9.5], [4.4, 35, -5], [2, 33.8, -.6]];
+const FOLD = curve([[6, 15.5, -5.5], [8, 19, -10.5], [9, 24, -14], [9, 30, -14.6], [8, 35, -13.4], [6.7, 40, -11.8], [5.6, 43.6, -9.2]]);
+const CRUS = curve([[8.4, 33.4, -13.4], [6.4, 35.2, -9.5], [4.4, 35, -5], [2, 33.8, -.6]]);
 // The furrow between the two, and the hollow between the crura.
-const FURROW = [[7, 17, -14.6], [7.6, 24, -17.6], [7.6, 31, -18.2], [7.2, 37, -17.4], [6.6, 42.4, -14.2]];
-const HOLLOW = [[4.6, 39.4, -7.2], [3, 38, -2.4]];
+const FURROW = curve([[7, 17, -14.6], [7.6, 24, -17.6], [7.6, 31, -18.2], [7.2, 37, -17.4], [6.6, 42.4, -14.2]]);
+const HOLLOW = curve([[4.6, 39.4, -7.2], [3, 38, -2.4]]);
 // Radians that ears turn out at most, about a line in front of the canal.
 const TURN = .56, HINGE = [-4, 3], PULL = .55;
 
@@ -37,16 +39,29 @@ function near(curve, x, y, z, across, out) {
   return best;
 }
 
-// How much narrower or flatter than the drawing this ear is: `points` are those of
-// one ear, in millimetres from its landmark.
+// The front of the lobe as a plane: a point on it, and the way out of it as an angle
+// from the side of the head.
+export const LEVEL = { at: [2.6, 9, -2], slope: .5 };
+
+// How much narrower or flatter than the drawing this ear is, and how far the front
+// of its lobe is from the plane. `points` are those of one ear as `{ p, n }`, the
+// place in millimetres from its landmark and the normal.
 export function measureEar(points) {
-  let back = 0, out = 0;
-  for (const [x, y, z] of points) {
+  let back = 0, out = 0, level = 0, count = 0, head = 0, behind = 0;
+  const { at, slope } = LEVEL;
+  for (const { p: [x, y, z], n } of points) {
+    if (z < -28 && y > 14 && y < 40) {
+      head += x - skull(y, z);
+      behind++;
+    }
     if (x > -1 && z < 5 && y > 28 && y < 36) back = min(back, z);
     if (x > -1 && z < 5 && y > 34 && y < 46) out = max(out, x);
+    if (y < 7 || y > 12 || abs(z - at[2]) > 5 || n[0] * cos(slope) + n[2] * sin(slope) < .75) continue;
+    level += (x - at[0]) * cos(slope) + (z - at[2]) * sin(slope);
+    count++;
   }
-  if (back > -14 || out < 4) throw new Error('This base has no ears to shape');
-  return { back: back + 24, out: out - 13.2 };
+  if (back > -14 || out < 4 || !count) throw new Error('This base has no ears to shape');
+  return { back: back + 24, out: out - 13.2, level: level / count, head: behind ? head / behind : 0 };
 }
 
 // The side of the head under an ear.
@@ -63,27 +78,30 @@ function rear(y) {
 const belongs = (x, y, z, from, to) => smoothstep(x - skull(y, z), from, to) * smoothstep(y, -12, -3) * (1 - smoothstep(y, 55, 61)) * (1 - smoothstep(z, 4, 10)) * (1 - smoothstep(rear(y) - z, 1, 6));
 
 // The displacement of a point of the resting ear by the traits `v`.
-export function earField(v, { back, out }) {
+export function earField(v, { back, out, head }) {
   const q = [0, 0, 0, 0];
   return (x0, y0, z0, to) => {
     // Lay the drawing over this ear.
-    const x = x0 - out * smoothstep(y0, -8, 20), y = y0, z = z0 - back * smoothstep(y0, 0, 24);
+    const flatter = out * smoothstep(y0, -8, 20), x = x0 - flatter, y = y0, z = z0 - back * smoothstep(y0, 0, 24);
+    // The same by the side of the head, which has a slope of its own.
+    const over = x0 - lerp(flatter, head, smoothstep(-z0, 12, 28));
     let dx = 0, dy = 0, dz = 0;
     to[0] = to[1] = to[2] = 0;
     if (y < -24 || y > 66 || z > 24 || z < -42 || x < -20) return to;
-    const own = belongs(x, y, z, .4, 5);
+    const own = belongs(over, y, z, .4, 5);
 
     if (v.helix) {
-      const far = near(RIM, x, y, z, 1, q), ends = smoothstep(q[3], 0, .14) * (1 - smoothstep(q[3], .82, 1)), h = v.helix;
+      const far = near(RIM, x, y, z, 1, q), ends = smoothstep(q[3], 0, .2) * (1 - smoothstep(q[3], .72, 1)), h = v.helix;
       // A thick rim grows round its middle and rolls inwards. A thin one lies flat.
-      const swell = (h > 0 ? .85 : .75) * h * ends * bell(max(0, far - 1.2), 2.4) / sqrt(far * far + .8);
+      // Each part fades over several millimetres, so that the skin does not fold.
+      const swell = (h > 0 ? .95 : .8) * h * ends * bell(max(0, far - 1), 3) / sqrt(far * far + 1.5);
       dx += swell * (x - q[0]); dy += swell * (y - q[1]); dz += swell * (z - q[2]);
       const inside = [27 - q[1], -6 - q[2]], long = hypot(...inside), over = ((y - q[1]) * inside[0] + (z - q[2]) * inside[1]) / long;
-      const lip = h * ends * bell(over - 1.6, 2.3) * smoothstep(x - q[0], -2, 2.5);
-      dy += .85 * lip * inside[0] / long; dz += .85 * lip * inside[1] / long; dx += (h > 0 ? .6 : 1.1) * lip;
-      // The furrow under the rolled edge.
+      const lip = h * ends * bell(over - 1, 3) * smoothstep(x - q[0], -4, 4), roll = h > 0 ? .6 : .3;
+      dy += roll * lip * inside[0] / long; dz += roll * lip * inside[1] / long; dx += (h > 0 ? .7 : 1.5) * lip;
+      // The furrow beside the raised edge.
       const deep = near(FURROW, x, y, z, 0, q);
-      dx -= 1.9 * h * bell(deep, 1.5) * span(q[3], .06, .94, .06) * smoothstep(x - q[0], -3, -.6);
+      dx -= 1.1 * h * (1 - .4 * v.antihelix) * bell(deep, 2) * span(q[3], .4, .6, .4) * smoothstep(x - q[0], -5, 0);
     }
     if (v.antihelix) {
       const front = () => smoothstep(x - q[0], -4, -1.2);
@@ -92,7 +110,7 @@ export function earField(v, { back, out }) {
       d = near(CRUS, x, y, z, 0, q);
       const lower = 1.9 * bell(d, 1.5) * front() * (1 - smoothstep(q[3], .75, 1));
       d = near(FURROW, x, y, z, 0, q);
-      const furrow = 1.5 * bell(d, 1.5) * front();
+      const furrow = 1.5 * (1 - .5 * max(0, v.helix)) * bell(d, 1.5) * front();
       d = near(HOLLOW, x, y, z, 0, q);
       dx += v.antihelix * (max(ridge, lower) - furrow - 1.9 * bell(d, 2) * front());
     }
@@ -112,25 +130,34 @@ export function earField(v, { back, out }) {
       const under = a * bell(y + 3, 4.5) * bell(z - 7, 5);
       dx += 2.4 * under * (1 - smoothstep(x, -9, -2));
       dy -= 1.2 * under * smoothstep(x, -14, -6);
-    } else if (v.lobe > 0) {
-      // A round lobe that hangs clear of the cheek, which leaves a notch before it.
-      const hang = v.lobe * lobe * (1 - smoothstep(y, -1, 13));
-      dy -= 5.2 * hang * bell(z + 1, 6.5);
-      dx += 1.1 * hang * bell(z + 1.5, 6);
-      const notch = v.lobe * bell(y - 1, 5) * bell(z - 8, 3.6) * smoothstep(x, -11, -5);
-      dy += 3 * notch; dz -= 1.6 * notch; dx -= 1.8 * notch;
     }
-    // What is left of a lobe that is drawn out into a ring below.
-    if (v.tuck) dy += v.tuck * lobe * 6.2 * (1 - smoothstep(y, -1, 9.5));
+    const made = v.hole ? 1 : max(0, v.lobe);
+    if (made) {
+      // A free lobe, or one round a hole, is a part of its own, in lobe.mjs. What was
+      // in its place goes up and flattens, to lie inside the new one.
+      const ahead = v.hole ? .88 * v.hole / 2 - 3 : 0, near = lerp(-8, -1, max(smoothstep(-z, 4, 11), smoothstep(z, 3, 9)));
+      const room = made * belongs(over, y, z, near, near + 7) * (1 - smoothstep(z, ahead + 2, ahead + 8));
+      const flat = .8 * room * (1 - smoothstep(y, 6, 13)) * (-2.4 - (x - LEVEL.at[0]) * cos(LEVEL.slope) - (z - LEVEL.at[2]) * sin(LEVEL.slope));
+      dx += cos(LEVEL.slope) * flat; dz += sin(LEVEL.slope) * flat;
+      dy += (v.hole ? 8.8 : 5) * room * (1 - smoothstep(y, -2.5, 15.5)) * smoothstep(z, -15, -7);
+    }
+    if (v.lobe > 0) {
+      // The front corner of the old lobe goes back into the cheek, for a notch.
+      const corner = v.lobe * smoothstep(x - skull(y, z), -1, 2) * smoothstep(y, -12, -3) * (1 - smoothstep(y, 0, 14)) * smoothstep(z, -2, 7) * (1 - smoothstep(z, 8, 15));
+      dx -= .55 * corner * max(0, x + dx - skull(y, z));
+    }
     if (v.size) {
       const k = .2 * v.size * own * smoothstep(y, -10, 2);
       dx += .6 * k * max(0, x - skull(y, z)); dy += k * (y - 14); dz += k * (z - 5);
     }
     if (v.prominence) {
-      // The upper part turns out further than the lobe.
-      const turn = v.prominence * TURN * belongs(x, y, z, -1, 9) * lerp(.5, 1, smoothstep(y, 2, 26)) * smoothstep(-z, -6, 9), a = x + dx - HINGE[0], b = z + dz - HINGE[1];
+      // The upper part turns out further than the lobe, and a lobe that hangs stays nearly as it is.
+      const turn = v.prominence * TURN * belongs(over, y, z, -1, 9) * lerp(.5, 1, smoothstep(y, 2, 26)) * smoothstep(-z, -6, 9) * (1 - .75 * made * (1 - smoothstep(y, 6, 22))), a = x + dx - HINGE[0], b = z + dz - HINGE[1];
       dx += a * (cos(turn) - 1) - b * sin(turn);
       dz += b * (cos(turn) - 1) + PULL * a * sin(turn);
+      // Its back is round over the bowl, with a hollow between that and the rim.
+      const round = 6 * v.prominence * belongs(over, y, z, .5, 4) * bell(y - 23, 8.5) * smoothstep(rear(y) + 8 - z, 0, 3.5) * bell(x + .5 - .12 * (y - 22), 3.3);
+      dx += .32 * round; dz -= .95 * round;
     }
     to[0] = dx; to[1] = dy; to[2] = dz;
     return to;
@@ -138,4 +165,4 @@ export function earField(v, { back, out }) {
 }
 
 // How far an ear with these traits turns out at its lobe, in radians.
-export const lobeTurn = v => .5 * TURN * v.prominence;
+export const lobeTurn = v => .12 * TURN * v.prominence;

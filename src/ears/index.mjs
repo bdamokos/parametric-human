@@ -7,7 +7,7 @@ import { addIdentity, plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
-import { MATERIALS, stretchLobe } from './stretched.mjs';
+import { MATERIALS, hangLobe } from './lobe.mjs';
 import { earField, measureEar } from './shape.mjs';
 
 const TARGET = 'ear_shape', SIDES = ['l', 'r'], mm = .001;
@@ -43,7 +43,7 @@ export function readEars(options = {}) {
     const hole = stretched[side] ?? 0;
     if (finite(hole, 'earShape.stretched.' + side) && (hole < 4 || hole > 25)) throw new RangeError('Expected earShape.stretched.' + side + ' as 0 or from 4 to 25 mm');
     // The ring takes the place of a hanging lobe.
-    Object.assign(ears[side], { hole, tuck: hole ? 1 : 0, plug, material, color });
+    Object.assign(ears[side], { hole, plug, material, color });
     if (hole) ears[side].lobe = 0;
   }
   const changes = SIDES.filter(side => ears[side].hole || Object.keys(RANGES).some(name => ears[side][name]));
@@ -110,7 +110,7 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
   adultsOnly(figure, 'earShape');
   const bodies = [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === contract.asset.materials.skin);
   const weights = Object.entries(bodies[0].morphTargetDictionary ?? {}).map(([name, k]) => [name, bodies[0].morphTargetInfluences[k]]).filter(([, w]) => w);
-  const { position } = bodies[0].geometry.attributes;
+  const { position, normal } = bodies[0].geometry.attributes;
   const sides = changes.map(side => {
     const landmark = meta.landmarks?.['ear_' + side];
     if (!landmark) throw new Error('This base has no ears to shape');
@@ -118,13 +118,14 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     origin.x *= mirror;
     for (let i = 0; i < position.count; i++) {
       const p = [(mirror * position.getX(i) - origin.x) / mm, (position.getY(i) - origin.y) / mm, (position.getZ(i) - origin.z) / mm];
-      if (p[0] > -1 && p[2] < 5 && p[1] > 28 && p[1] < 46) points.push(p);
+      if (p[0] > -20 && p[0] < 20 && p[2] < 10 && p[2] > -38 && p[1] > 5 && p[1] < 46) points.push({ p, n: [mirror * normal.getX(i), normal.getY(i), normal.getZ(i)] });
     }
     // Where the landmark is on this person.
     const shift = new Vector3();
     for (const [name, w] of weights) if (landmark.offsets[name]) shift.addScaledVector(new Vector3(...landmark.offsets[name]), w);
     shift.x *= mirror;
-    return { side, mirror, origin, shift, ear: ears[side], field: earField(ears[side], measureEar(points)) };
+    const measures = measureEar(points);
+    return { side, mirror, origin, shift, measures, ear: ears[side], field: earField(ears[side], measures) };
   });
   for (const mesh of bodies) {
     const make = () => new Float32BufferAttribute(new Float32Array(3 * mesh.geometry.attributes.position.count), 3), target = { position: make(), normal: make() };
@@ -145,7 +146,7 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     return { position: position[k], normal: normal[k] };
   };
   const stretch = mesh => {
-    for (const side of sides) if (side.ear.hole) stretchLobe({ figure, mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), addMesh, own });
+    for (const side of sides) if (side.ear.hole || side.ear.lobe > 0) hangLobe({ figure, mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), addMesh, own });
   };
   const round = figure.atLeast('body', 'round');
   for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) stretch(mesh);

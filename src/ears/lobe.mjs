@@ -1,14 +1,15 @@
-// A lobe stretched round a hole, and what may sit in it. The band of skin is a flat
-// ring below what is left of the lobe. Both surfaces move to the level of their
-// smooth union, where they have the same place and the same normal, so nothing
-// shows where one goes over into the other. Lengths are in millimetres in the
-// frame of the ear, as in shape.mjs.
+// A lobe that hangs free of the cheek, and one stretched round a hole, with what
+// may sit in it. The new lobe is a pad or a ring of skin that grows out of what is
+// left of the old one. Both surfaces move to the level of their smooth union,
+// where they have the same place and the same normal, so nothing shows where one
+// goes over into the other. Lengths are in millimetres in the frame of the ear, as
+// in shape.mjs.
 import { BufferGeometry, Float32BufferAttribute, LatheGeometry, MathUtils, Matrix4, Mesh, MeshPhysicalMaterial, Vector2, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
-import { lobeTurn } from './shape.mjs';
+import { LEVEL, earField, lobeTurn } from './shape.mjs';
 
-const { smoothstep, lerp, clamp } = MathUtils, { cos, sin, hypot, max, min, sqrt, PI } = Math, mm = .001;
+const { smoothstep, lerp, clamp } = MathUtils, { cos, sin, hypot, max, min, PI } = Math, mm = .001;
 // How far the two surfaces reach for each other.
 const JOIN = 4;
 
@@ -18,28 +19,50 @@ export const MATERIALS = Object.freeze({
   silicone: { color: '#1b1b1d', look: { metalness: 0, roughness: .48, sheen: .3, sheenRoughness: .6 } },
 });
 
-// The ring of a hole this wide: its middle, its axis, and half the width and the
-// thickness of its band, which gets thinner the further it is drawn out.
-function ringOf({ ear, field }) {
-  const hole = ear.hole / 2, far = smoothstep(ear.hole, 4, 25), turn = lobeTurn(ear), [x, y, z] = field(1, 6, -2, [0, 0, 0]);
-  const slope = .42 - turn, axis = new Vector3(cos(slope), 0, sin(slope)), along = new Vector3(-sin(slope), 0, cos(slope));
-  return {
-    hole, axis, along, up: new Vector3(0, 1, 0), wide: lerp(2.7, 1.75, far), thick: lerp(2.1, 1.5, far),
-    centre: new Vector3(.6 + .1 * hole + x, 4.4 - hole + (y - 6.2 * ear.tuck * .3) * .25, -2 + z),
-  };
+// The new lobe: its middle, its axis, which is the way through the hole, and half
+// its thickness. The front lies level with the front of the ear above.
+function lobeOf({ ear, measures }) {
+  const hole = ear.hole / 2, far = smoothstep(ear.hole, 5, 25), slope = LEVEL.slope - lobeTurn(ear), axis = new Vector3(cos(slope), 0, sin(slope)), along = new Vector3(-sin(slope), 0, cos(slope));
+  // The front of the ear above, before anything makes room for the new lobe.
+  const front = [LEVEL.at[0] + measures.level * cos(LEVEL.slope), LEVEL.at[1], LEVEL.at[2] + measures.level * sin(LEVEL.slope)], [x, , z] = earField({ ...ear, hole: 0, lobe: 0 }, measures)(...front, [0, 0, 0]);
+  const form = { hole, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, hole ? -.6 : -1.4) };
+  if (!hole) {
+    // A free lobe.
+    form.long = 4 + 5.5 * ear.lobe;
+    form.centre.y = 5 - 2.6 * ear.lobe;
+    return Object.assign(form, { broad: 5 + 3 * ear.lobe, thick: 2.7, join: JOIN * min(1, 2 * ear.lobe), reach: 10 });
+  }
+  form.centre.y = lerp(7, 6, far) - hole;
+  // Half the width of the band above, beside and below the hole. It gets thinner
+  // the further it is drawn out, and is thinnest below.
+  return Object.assign(form, { bands: [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far)], thick: lerp(2.3, 1.55, far), join: JOIN, reach: max(9.6, hole + 5.4) });
+}
+// Behind and above it goes over into the rim of the ear.
+const bandAt = ({ bands: [above, beside, below] }, rise, ahead) => lerp(beside, rise > 0 ? above : below, rise * rise) + 7 * (max(0, rise) * min(0, ahead)) ** 2;
+
+// How far a point is from the new lobe and which way is out of it.
+function distanceTo(form, p, out) {
+  const { centre, axis, along, up, hole } = form, x = p.x - centre.x, y = p.y - centre.y, z = p.z - centre.z;
+  const n = x * axis.x + z * axis.z, u = x * along.x + z * along.z, r = hypot(u, y) || 1e-6;
+  if (!hole) {
+    const { broad, long, thick } = form, k0 = hypot(u / broad, y / long, n / thick), k1 = hypot(u / broad ** 2, y / long ** 2, n / thick ** 2) || 1e-6;
+    out.set(0, 0, 0).addScaledVector(along, u / broad ** 2).addScaledVector(up, y / long ** 2).addScaledVector(axis, n / thick ** 2).normalize();
+    return { d: k0 < 1e-3 ? -thick : k0 * (k0 - 1) / k1, r, y };
+  }
+  const wide = bandAt(form, y / r, u / r), a = r - hole - wide, k0 = hypot(a / wide, n / form.thick), k1 = hypot(a / wide ** 2, n / form.thick ** 2) || 1e-6;
+  const gr = a / wide ** 2, gn = n / form.thick ** 2;
+  out.set(0, 0, 0).addScaledVector(along, gr * u / r).addScaledVector(up, gr * y / r).addScaledVector(axis, gn).normalize();
+  return { d: k0 < 1e-3 ? -min(wide, form.thick) : k0 * (k0 - 1) / k1, r, y };
 }
 
-// Where a point lies on the ring, how far it is from the band and which way is out.
-function distanceTo(ring, p, out) {
-  const { centre, axis, along, up } = ring, x = p.x - centre.x, y = p.y - centre.y, z = p.z - centre.z;
-  const n = x * axis.x + z * axis.z, u = x * along.x + z * along.z, r = hypot(u, y) || 1e-6;
-  // The band is fuller above, where it leaves the ear.
-  const wide = ring.wide * bandAt(y / r), a = r - ring.hole - wide, k0 = hypot(a / wide, n / ring.thick), k1 = hypot(a / wide ** 2, n / ring.thick ** 2) || 1e-6;
-  const gr = a / wide ** 2 / k1, gn = n / ring.thick ** 2 / k1;
-  out.set(0, 0, 0).addScaledVector(along, gr * u / r).addScaledVector(up, gr * y / r).addScaledVector(axis, gn).normalize();
-  return { d: k0 < 1e-3 ? -min(wide, ring.thick) : k0 * (k0 - 1) / k1, r, y };
+// The place on the plain new lobe at two angles: round its middle, and round its band.
+function placeOn(form, a, b, out) {
+  const { centre, axis, along, up, hole, thick } = form;
+  out.copy(centre).addScaledVector(axis, thick * (hole ? sin(b) : cos(b)));
+  if (!hole) return out.addScaledVector(along, form.broad * sin(b) * cos(a)).addScaledVector(up, form.long * sin(b) * sin(a));
+  const wide = bandAt(form, sin(a), cos(a)), r = hole + wide - wide * cos(b);
+  return out.addScaledVector(along, r * cos(a)).addScaledVector(up, r * sin(a));
 }
-const bandAt = rise => 1 + .3 * max(0, rise) ** 2;
 
 // The skin near the ring, to be asked for its nearest point.
 function skinNear(mesh, { mirror, origin, shift }, ring) {
@@ -53,7 +76,7 @@ function skinNear(mesh, { mirror, origin, shift }, ring) {
     });
     return new Vector3(mirror * n.x, n.y, n.z).normalize();
   };
-  const near = new Map(), reach = ring.hole + 2 * ring.wide + 12;
+  const near = new Map(), reach = ring.reach + 11;
   for (let i = 0; i < count; i++) {
     const p = place(i);
     if (p.distanceTo(ring.centre) < reach && p.x > -14) near.set(i, { p, n: facing(i) });
@@ -98,17 +121,18 @@ function union(ds, ns, dr, nr, k, out) {
   out.copy(nr).lerp(ns, h);
   return lerp(dr, ds, h) - k * h * (1 - h);
 }
-// The join is soft on the outside of the ring alone, so that the hole stays round,
-// and above its middle, where the cheek is not in the way.
-const joining = (ring, { r, y }) => max(.05, JOIN * smoothstep(r, ring.hole + .2 * ring.wide, ring.hole + 1.6 * ring.wide) * smoothstep(y / (ring.hole + ring.wide), -.1, .5));
+// The join is soft on the outside of a ring alone, so that the hole stays round,
+// and not below its middle, where the cheek is not in the way.
+const joining = ({ hole, join, reach, bands }, { r, y }) => max(.05, join * (hole ? smoothstep(r, hole + .05 * bands[1], hole + .8 * bands[1]) : 1) * smoothstep(y / reach, -.45, .1));
 
 function bandOf(ring, skin, [around, across]) {
+  const { hole } = ring;
   const points = [], normals = [], from = [], deep = [], p = new Vector3(), nr = new Vector3(), g = new Vector3();
   // Skin further down the band is that of the lobe's edge.
-  const floor = ring.centre.y + ring.hole - .5, lookup = new Vector3();
+  const floor = hole ? ring.centre.y + hole + .8 : 4, bottom = ring.centre.y - (hole ? hole + 2 * ring.bands[2] : ring.long), lookup = new Vector3();
   for (let i = 0; i < around; i++) for (let j = 0; j < across; j++) {
-    const a = 2 * PI * i / around, b = 2 * PI * j / across, wide = ring.wide * bandAt(sin(a)), r = ring.hole + wide - wide * cos(b);
-    p.copy(ring.centre).addScaledVector(ring.along, r * cos(a)).addScaledVector(ring.up, r * sin(a)).addScaledVector(ring.axis, ring.thick * sin(b));
+    const a = 2 * PI * i / around, b = hole ? 2 * PI * j / across : PI * j / (across - 1), front = hole ? sin(b) : cos(b);
+    placeOn(ring, a, b, p);
     let { d, n } = skin.nearest(p);
     deep.push(d);
     const share = smoothstep(d, -2.2, -.7);
@@ -125,13 +149,13 @@ function bandOf(ring, skin, [around, across]) {
     normals.push(g.clone().normalize());
     lookup.copy(p);
     if (lookup.y < floor) {
-      const s = (floor - lookup.y) / (floor - ring.centre.y + ring.hole + 2 * ring.wide);
-      lookup.set(lerp(lookup.x, ring.centre.x + (sin(b) > 0 ? 2 : -2), .6 * s), floor + 4 * s, ring.centre.z + (lookup.z - ring.centre.z) * lerp(1, .35, s));
+      const s = (floor - lookup.y) / (floor - bottom);
+      lookup.set(lerp(lookup.x, ring.centre.x + 2 * front, .6 * s), floor + 4 * s, ring.centre.z + (lookup.z - ring.centre.z) * lerp(1, .35, s));
     }
     from.push(skin.nearest(lookup));
   }
   const index = [];
-  for (let i = 0; i < around; i++) for (let j = 0; j < across; j++) {
+  for (let i = 0; i < around; i++) for (let j = 0; j < across - (hole ? 0 : 1); j++) {
     const a = i * across + j, b = i * across + (j + 1) % across, c = (i + 1) % around * across + j, d = (i + 1) % around * across + (j + 1) % across;
     for (const face of [[a, c, b], [b, c, d]]) if (!face.every(k => deep[k] < -.8)) index.push(...face);
   }
@@ -176,7 +200,7 @@ function dress(geometry, band, source, { mirror, origin, shift }) {
 }
 
 // A tube with a flared lip on both sides, or a disc that is held the same way.
-function filling({ hole, thick, wide }, { plug, material, color }, fine) {
+function filling({ hole, thick, bands: [, wide] }, { plug, material, color }, fine) {
   const half = thick + .7, lip = min(1.5, .45 * wide + .35), wall = min(1.3, .28 * hole + .2), solid = plug === 'plug', outer = hole - .02;
   const right = [[outer, 0], [outer, half - 1.1], [outer + .35 * lip, half - .45], [outer + .85 * lip, half - .1], [outer + lip, half + .12], [outer + .9 * lip, half + .36], [outer + .5 * lip, half + .42]];
   const inside = solid ? [[outer - .5, half + .34], [outer - 1.1, half + .1], [.6 * outer, half + .02], [0, half]] : [[outer - .4 * wall, half + .2], [outer - .85 * wall, half - .5], [outer - wall, half - 1.4], [outer - wall, 0]];
@@ -187,10 +211,11 @@ function filling({ hole, thick, wide }, { plug, material, color }, fine) {
   return new Mesh(geometry, look);
 }
 
-/** Draw one lobe out into a ring. It changes `target`, the shape of the skin, and adds the band. */
-export function stretchLobe({ figure, mesh, side, target, fine, addMesh, own }) {
-  const ring = ringOf(side), skin = skinNear(mesh, side, ring), { mirror, ear } = side, lod = fine ? 0 : 1;
-  const band = bandOf(ring, skin, fine ? [112, 28] : [32, 10]);
+/** Give one ear its new lobe. It changes `target`, the shape of the skin, and adds the rest of the lobe. */
+export function hangLobe({ figure, mesh, side, target, fine, addMesh, own }) {
+  const ring = lobeOf(side), skin = skinNear(mesh, side, ring), { mirror, ear } = side, lod = fine ? 0 : 1;
+  ring.centre.addScaledVector(ring.axis, .2 - ring.thick);
+  const band = bandOf(ring, skin, fine ? [112, ear.hole ? 32 : 40] : [32, 10]);
   // The skin of the lobe comes to meet the band.
   const { normal } = mesh.geometry.attributes, nr = new Vector3(), g = new Vector3(), n = new Vector3();
   for (const [i, { p, n: ns }] of skin.near) {
@@ -212,13 +237,13 @@ export function stretchLobe({ figure, mesh, side, target, fine, addMesh, own }) 
   const geometry = own(new BufferGeometry()), base = mesh.material, material = own(base.clone());
   dress(geometry, band, mesh.geometry, side);
   // The same skin, with all its layers. Whoever looks for the body goes by the name.
-  material.name = 'Ear_band';
+  material.name = 'Ear_lobe';
   material.onBeforeCompile = base.onBeforeCompile;
   material.customProgramCacheKey = base.customProgramCacheKey;
   const loop = new Mesh(geometry, material);
-  loop.name = 'LOD' + lod + '_ear_band_' + side.side;
+  loop.name = 'LOD' + lod + '_ear_lobe_' + side.side;
   const parts = [loop];
-  if (ear.plug !== 'open') {
+  if (ear.hole && ear.plug !== 'open') {
     const { origin, shift } = side, jewel = filling(ring, ear, fine), { centre, axis } = ring, at = new Vector3(mirror * axis.x, 0, axis.z);
     own(jewel.geometry);
     own(jewel.material);
@@ -233,5 +258,5 @@ export function stretchLobe({ figure, mesh, side, target, fine, addMesh, own }) 
   }
   // Where the hole is, for whatever else should sit in it: in the frame of the band.
   const { origin, shift } = side, { centre, axis } = ring;
-  loop.userData.hole = { centre: [mirror * (centre.x * mm + origin.x + shift.x), centre.y * mm + origin.y + shift.y, centre.z * mm + origin.z + shift.z], axis: [mirror * axis.x, 0, axis.z], up: [0, 1, 0], width: ear.hole * mm };
+  if (ear.hole) loop.userData.hole = { centre: [mirror * (centre.x * mm + origin.x + shift.x), centre.y * mm + origin.y + shift.y, centre.z * mm + origin.z + shift.z], axis: [mirror * axis.x, 0, axis.z], up: [0, 1, 0], width: ear.hole * mm };
 }
