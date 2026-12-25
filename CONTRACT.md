@@ -44,8 +44,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
-| `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
-| `parametric-human/children/sample` | `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
+| `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
+| `parametric-human/children/sample` | `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
@@ -276,7 +276,7 @@ Read asset metadata from `scene.userData.parametricHuman`.
 
 See [build verification](docs/building.md#verification) for skin, material and pigment checks.
 
-Child bases (`child_02.glb` to `child_13.glb`) carry `kind: 'child'`, `age`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
+Child bases (`child_02.glb` to `child_13.glb`, and `child_15_female.glb` to `child_17_male.glb`) carry `kind: 'child'`, `age`, on the teenage ones `sex`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
 
 ## Families
 

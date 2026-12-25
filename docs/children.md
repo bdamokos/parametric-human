@@ -1,10 +1,10 @@
 # Children
 
-Dressed child figures of about 2, 4, 7, 10 and 13 years for street scenes, crowds, and studies of reach and sightlines: can a seven-year-old press this button, see over this counter, keep up at this crossing?
+Dressed child and teenage figures of about 2, 4, 7, 10, 13, 15 and 17 years for street scenes, crowds, and studies of reach and sightlines: can a seven-year-old press this button, see over this counter, keep up at this crossing?
 
 ![Children on a pavement: a toddler in a pushchair, a boy of seven and a girl of four each holding an adult’s hand, a boy of thirteen waiting and a girl of ten pressing the button of a crossing](media/children.webp)
 
-They are off by default. Nothing in the package makes a child unless you load a child base and call `assembleChild`.
+They are off by default. Nothing in the package makes a child or a teenager unless you load a child base and call `assembleChild`.
 
 ```js
 import { assembleChild } from 'parametric-human/children';
@@ -39,9 +39,24 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 
 The teeth are those of the age: 16 milk teeth at 2, 20 at 4, new incisors and first molars among the milk teeth at 7, the first premolars and lower canines at 10, and an adult’s 28 at 13.
 
+## Teenagers
+
+From 13.5 to under 18, girls and boys have bases of their own: `child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb` and `child_17_male.glb`, listed in `teenBases`. They wear the same four outfits, always, and take the same options as a child. `childBase(age, sex)` names the base, with `sex` as `'female'` or `'male'`, and `figure.sex` tells it.
+
+```js
+import { childBase, drawChild } from 'parametric-human/children';
+
+const person = drawChild(Math.random, { ages: [14, 17.9] });
+person.child.base; // childBase(person.age, person.sex), such as '17_female'
+```
+
+`loadChild` reads the file of that base, and `assembleChild(teen, childRecipe(person))` dresses the figure, as for a child.
+
+Teenagers are drawn when `ages` reaches them: `ages` in `drawChild`, or `children: { share, ages: [14, 17] }` in `samplePeople`. Their eyes, skin and brows turn into those of adults as they grow up, and they have an adult's hairline.
+
 `childOutfits` lists the outfits with their labels and default colours. The result has the same `root`, `skeleton`, `bones`, `lod`, `setPose`, `setLOD` and `dispose` as an adult figure and the same [joint names](../CONTRACT.md#rig), so the solvers work on both.
 
-`childStature(age, { sex, region })` gives the mean stature for ages 2.5 to 13.5. `region` is one of `statureRegions` and defaults to `'western'`, the high-income western countries:
+`childStature(age, { sex, region })` gives the mean stature for ages 2.5 to under 18. `region` is one of `statureRegions` and defaults to `'western'`, the high-income western countries:
 
 | Age | `western` | `east_asia` | `south_asia` | `world` |
 | --- | --- | --- | --- | --- |
@@ -50,6 +65,10 @@ The teeth are those of the age: 16 milk teeth at 2, 20 at 4, new incisors and fi
 | 7 | 1.26 | 1.23 | 1.18 | 1.21 |
 | 10 | 1.44 | 1.39 | 1.33 | 1.37 |
 | 13 | 1.61 | 1.56 | 1.48 | 1.53 |
+| 15, girls | 1.63 | 1.59 | 1.52 | 1.57 |
+| 15, boys | 1.73 | 1.67 | 1.60 | 1.64 |
+| 17, girls | 1.64 | 1.60 | 1.54 | 1.58 |
+| 17, boys | 1.77 | 1.71 | 1.65 | 1.69 |
 
 ## A mixed crowd
 
@@ -115,7 +134,7 @@ The eyes are at `child.bones.eye_l` and `eye_r`, for a camera or a ray.
 | Sitting height | 0.57 | 0.62 | 0.69 | 0.76 | 0.84 | +5 to +10 mm |
 | Eye level above the seat | 0.46 | 0.50 | 0.58 | 0.64 | 0.72 | +9 to +13 mm |
 
-The survey is [Snyder et al. (1977)](https://math.nist.gov/~SRessler/anthrokids/), 3,900 children in the United States, with girls and boys together. The figures are built to its mean widths, lengths and girths, and its values are scaled to the stature of the figure for the comparison. Reach is to the far side of a handle 25 mm across. For the frontal reach the shoulders touch a wall behind. For the lateral reach the other shoulder touched a wall beside the child. The figure stands free and reaches 1 to 2 cm further.
+The survey is [Snyder et al. (1977)](https://math.nist.gov/~SRessler/anthrokids/), 3,900 children in the United States, with girls and boys together up to 13. The teenage bases follow its tables of 15 and 17 years for girls and for boys. The figures are built to its mean widths, lengths and girths, and its values are scaled to the stature of the figure for the comparison. Reach is to the far side of a handle 25 mm across. For the frontal reach the shoulders touch a wall behind. For the lateral reach the other shoulder touched a wall beside the child. The figure stands free and reaches 1 to 2 cm further.
 
 ## Movement
 
@@ -133,7 +152,7 @@ import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers'
 const walk = planFootsteps({ skeleton: child.skeleton, targetPos: { x: 0, z: 6 }, ...childGait(child.age), seed: 3 });
 ```
 
-`childGait` selects the `'child'` walking profile, with longer steps for the legs and a quicker pace than an adult, and a stride that varies more from one to the next. Speeds, steps and variability follow [Voss et al. (2020)](https://doi.org/10.1016/j.gaitpost.2020.05.010) for ages 5 to 13. Younger children continue their trend.
+Up to 13.5, `childGait` selects the `'child'` walking profile, with longer steps for the legs and a quicker pace than an adult, and a stride that varies more from one to the next. Speeds, steps and variability follow [Voss et al. (2020)](https://doi.org/10.1016/j.gaitpost.2020.05.010) for ages 5 to 13. Younger children continue their trend. From there pace, steps and unevenness turn into those of an adult, year by year until 18: `profile` is then a number between 0 for a child and 1 for an adult.
 
 ### Hand in hand
 
@@ -152,7 +171,7 @@ function draw(seconds) {
 }
 ```
 
-`left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. Making the plan takes up to a second, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
+`left` and `right` are named as the pair sees itself. The longer legs shorten their step and the shorter ones hurry a little, so both keep the same pace. The held hands swing between the two natural arm swings. The taller one keeps a nearly straight arm and the smaller one bends or lifts theirs. The smaller hand lies below the thumb of the larger one, and the fingers of both close around the other hand until they touch it. The elbows stay outside the clothes and point back. Making the plan takes one to three seconds, so do it before the walk starts. `apart` sets the distance between the two and `speed` the pace. `variability: { left: 1, right: 2.5 }` gives each their own unevenness. A pose for both takes about 7 ms.
 
 ### In a pushchair
 
@@ -178,7 +197,7 @@ strapIn(pushchair, toddler);
 
 ### Sitting
 
-A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. For motion that sits down by itself, set `child.seated` from 0 to 1.
+A pose with `seat: true` sits the child down and flattens the clothes on the seat at the surveyed sitting height. With thighs level and feet on the floor, set the seat as high as the lower leg with its shoe, 0.39 m for a girl and 0.43 m for a boy of 15 to 17. For motion that sits down by itself, set `child.seated` from 0 to 1.
 
 ## Detail
 
@@ -192,7 +211,7 @@ A pose with `seat: true` sits the child down and flattens the clothes on the sea
 ## Build the bases
 
 ```bash
-for age in 2 4 7 10 13; do
+for age in 2 4 7 10 13 15_female 15_male 17_female 17_male; do
   blender --background --python-exit-code 1 --python blender/build_child.py -- --out build --age $age
 done
 npm run test:changed -- --bases build children
