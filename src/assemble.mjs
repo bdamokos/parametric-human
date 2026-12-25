@@ -304,6 +304,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       installed.push(surface);
     }
     const optics = yield* installOptics(figure, r);
+    // Clothes and finer skin copy the body from here on, and must not take lids along that have moved.
+    optics.restore();
     yield;
     const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
@@ -336,7 +338,6 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       refined = true;
       installed.push(yield* installHandRelief(figure));
       yield;
-      optics.restore();
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
