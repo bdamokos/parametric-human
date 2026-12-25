@@ -287,9 +287,34 @@ function* settle(x, spots, n, m, { arm, trunk, pulls, down, rounds, seed, crisp 
       push(arm, k, off.arm, 1);
     }
   }
-  // Two layers and a seam allowance make the seam too stiff to crumple.
-  for (let turn = 0; turn < 3 * m; turn++) for (let j = 1 + turn % 2; j < m; j += 2) for (let c = 0; c < 3; c++) x[3 * j + c] = mix(x[3 * j + c], (x[3 * j - 3 + c] + x[3 * j + 3 + c]) / 2, .6);
-  for (let j = 0; j <= m; j++) push(arm, 3 * j, off.arm, 1);
+  // Two layers and a seam allowance make the seam too stiff to crumple. It bridges
+  // hollows and goes round the elbow in one curve, and takes the cloth beside it along.
+  const was = x.slice(0, 3 * (m + 1));
+  const ease = turns => { for (let turn = 0; turn < turns; turn++) for (let j = 1 + turn % 2; j < m; j += 2) for (let c = 0; c < 3; c++) x[3 * j + c] = mix(x[3 * j + c], (x[3 * j - 3 + c] + x[3 * j + 3 + c]) / 2, .6); };
+  ease(3 * m);
+  const span = m / 3;
+  for (let round = 0; round < 4; round++) {
+    // The point of the elbow lifts the seam on both sides of it too.
+    const eased = x.slice(0, 3 * (m + 1));
+    for (let j = 0; j <= m; j++) push(arm, 3 * j, off.arm, 1);
+    const moved = eased.map((v, k) => x[k] - v);
+    for (let j = 1; j < m; j++) {
+      let best = 0;
+      for (let k = 1; k < m; k++) {
+        const share = max(0, 1 - ((j - k) / span) ** 2) ** 2, far = share * hypot(moved[3 * k], moved[3 * k + 1], moved[3 * k + 2]);
+        if (far > best) { best = far; for (let c = 0; c < 3; c++) x[3 * j + c] = eased[3 * j + c] + share * moved[3 * k + c]; }
+      }
+    }
+    ease(6);
+  }
+  for (let j = 0; j <= m; j++) push(arm, 3 * j, off.arm / 2, 1);
+  const reach = n >> 3;
+  for (let i = 1; i < reach; i++) for (let j = 0; j < w; j++) {
+    const k = 3 * (i * w + j), edge = 3 * min(j, 2 * m - j), share = (1 - i / reach) ** 2;
+    for (let c = 0; c < 3; c++) x[k + c] += share * (x[edge + c] - was[edge + c]);
+    push(trunk, k, off.trunk, 1);
+    push(arm, k, off.arm, 1);
+  }
   for (let j = m + 1; j < w; j++) for (let c = 0; c < 3; c++) x[3 * j + c] = x[3 * (2 * m - j) + c];
 }
 
