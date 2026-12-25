@@ -3,7 +3,7 @@
 import { Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
-import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, relaxFingers, restHand, roundThigh } from '../shared/lap-hands.mjs';
+import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
 import { incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
@@ -154,9 +154,46 @@ function lowerBody(skeleton, rig, plan, motion) {
   return { center, feet, forward, facing };
 }
 
+// What the hands found at some moments of a movement, as plain numbers: the hold
+// on the thigh and on the armrest, how far it is off, and the way of the arm
+// round the clothes. A list has four moments, two before and two after.
+const blendRow = ([a, b, c, d], u) => b.map((_, i) => b[i] + u / 2 * (c[i] - a[i] + u * (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i] + u * (3 * (b[i] - c[i]) + d[i] - a[i]))));
+// Both signs of a quaternion are the same turn.
+function blendHold(rows, u) {
+  const near = rows[1], held = blendRow(rows.map(row => row.map((value, i) => {
+    if (i < 3 || i === 7) return value;
+    const k = i < 7 ? 3 : i - i % 4;
+    return near[k] * row[k] + near[k + 1] * row[k + 1] + near[k + 2] * row[k + 2] + near[k + 3] * row[k + 3] < 0 ? -value : value;
+  })), u);
+  for (let k = 3; k < held.length; k += k === 3 ? 5 : 4) {
+    const length = Math.hypot(held[k], held[k + 1], held[k + 2], held[k + 3]);
+    for (let i = k; i < k + 4; i++) held[i] /= length;
+  }
+  return held;
+}
+// A moment without the hold takes that of the next one which has it.
+function between(moments, side, u) {
+  const found = {};
+  for (const name of ['thigh', 'armrest', 'way']) {
+    const row = moments.map(moment => moment[side][name]);
+    row[1] ??= row[2];
+    row[2] ??= row[1];
+    if (!row[1]) continue;
+    row[0] ??= row[1];
+    row[3] ??= row[2];
+    if (name === 'way') {
+      const [height, turn] = blendRow(row, u);
+      found.way = { known: true, height: Math.max(0, height), turn };
+    } else found[name] = { held: blendHold(row.map(({ held }) => held), u), gap: mix(row[1].gap, row[2].gap, u), contact: row[u < .5 ? 1 : 2].contact };
+  }
+  return found;
+}
+
 // Solve the two support poses before blending them. Rays cast from a
 // travelling wrist can miss the edge of a thigh and snap to the other leg.
-function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
+// `felt` is what was found for this moment. Else the hand feels for the
+// clothes itself and leaves in `note` what it finds.
+function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = {}, note = {} }) {
   const { rest, release, settled, sweep, excursion } = motion.hands[side];
   const { assistance, legLength: L } = plan;
   const arm = rig[side], dir = sign(side);
@@ -169,6 +206,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   const near = nearThigh(chain, body.feet[side], L);
   carryShoulder(chain, rest ? near.lerp(nearRail(chain, plan.armrests[side], L), rest) : near, release);
   if (release === 1) {
+    note.way = [0, 0];
     setWorld(arm.forearm, forearm);
     setWorld(arm.hand, freeHand(chain));
     relaxFingers(skeleton, side);
@@ -178,13 +216,18 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   // Over hands on the thighs the elbows go out as the trunk comes down.
   const out = .42 * ramp(motion.lean, 8 * degree, 32 * degree);
   const support = rail => {
-    const hand = restHand(skeleton, side, chain, clothes, { feet: body.feet, length: L, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, out: rail ? 0 : out, settled });
+    const name = rail ? 'armrest' : 'thigh', known = felt[name], thigh = rail ? null : rig[side].hip.b;
+    const hand = known ? { ...known, ...readHold(skeleton, side, chain, known.held, thigh), normal: offThigh(skeleton, side) }
+      : restHand(skeleton, side, chain, clothes(), { feet: body.feet, length: L, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, out: rail ? 0 : out, settled });
+    if (!known) note[name] = { held: writeHold(skeleton, side, hand, thigh), gap: hand.gap, contact: hand.contact };
     if (rail && release) hand.position = hand.target;
     return hand;
   };
   const start = support(rest === 1);
-  if (!release && (rest === 0 || rest === 1))
+  if (!release && (rest === 0 || rest === 1)) {
+    note.way = [0, 0];
     return { position: start.position, contact: start.contact, gap: start.gap };
+  }
 
   if (rest > 0 && rest < 1) {
     const blend = heldFingers(skeleton, side), end = support(true);
@@ -207,18 +250,15 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   const away = thigh ? roundThigh(start, chain) : Y.clone().addScaledVector(across, mix(.4, 2.5, rest)).normalize();
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.
-  const position = letGo(skeleton, side, chain, clothes, start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift,
+  const way = felt.way ?? {}, position = letGo(skeleton, side, chain, way.known ? null : clothes(), start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift, way,
     turned: settling ? release ** 3 : release, palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
+  note.way = [way.height, way.turn];
   return { position, contact: null, gap: null, release };
 }
 
-export function evaluateSitToStandPose(skeleton, plan, seconds) {
-  if (!Number.isFinite(seconds)) throw TypeError('Expected time in seconds');
-  const rig = rigFor(skeleton);
-  if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
-  const time = clamp(seconds, 0, plan.duration);
-  const motion = timing(plan, time / plan.duration);
-  const body = lowerBody(skeleton, rig, plan, motion);
+// The figure at one moment, up to its hands on the clothes as they lie then.
+function moment(skeleton, rig, plan, t, { felt, note } = {}) {
+  const motion = timing(plan, t), body = lowerBody(skeleton, rig, plan, motion);
   // The hands meet the clothes as they lie at this moment, round hanging arms.
   // Where the arms were before has no say in it.
   for (const side of sides) {
@@ -227,20 +267,60 @@ export function evaluateSitToStandPose(skeleton, plan, seconds) {
     setWorld(rig[side].forearm, forearm);
     rig[side].arm.b.updateWorldMatrix(true, true);
   }
-  const worn = drapes.get(skeleton), level = worn?.lay(), hands = {};
+  const level = drapes.get(skeleton)?.lay(), hands = {};
   // Whoever looks for missing folds comes again once the lap has them.
-  const clothes = incomplete() ? null : clothedBody(skeleton, level);
-  for (const side of sides) hands[side] = clothes ? supportHand(skeleton, rig, side, plan, motion, body, clothes) : { position: at(rig[side].hand.b), contact: null, gap: null };
+  const laid = !incomplete();
+  let surface;
+  const clothes = () => surface ??= clothedBody(skeleton, level);
+  for (const side of sides) hands[side] = laid ? supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt: felt?.[side], note: note?.[side] })
+    : { position: at(rig[side].hand.b), contact: null, gap: null };
+  return { motion, body, hands, laid };
+}
+
+// A hand that feels for the clothes anew in every picture takes most of the time
+// and trembles with each fold. So the hands do it at even steps of the movement,
+// at least fifteen in a second, and go on evenly from one to the next. A step
+// depends on the movement alone, not on what was shown before.
+const steps = 15, stepped = new WeakMap();
+function stepsOf(skeleton, plan) {
+  if (!stepped.has(plan)) stepped.set(plan, new WeakMap());
+  const bySkeleton = stepped.get(plan), worn = drapes.get(skeleton), level = worn?.level();
+  let known = bySkeleton.get(skeleton);
+  if (known?.worn !== worn || known.level !== level) bySkeleton.set(skeleton, known = { worn, level, notes: [] });
+  return known.notes;
+}
+
+export function evaluateSitToStandPose(skeleton, plan, seconds) {
+  if (!Number.isFinite(seconds)) throw TypeError('Expected time in seconds');
+  const rig = rigFor(skeleton);
+  if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');
+  const time = clamp(seconds, 0, plan.duration), count = Math.max(24, Math.ceil(steps * plan.duration));
+  const notes = stepsOf(skeleton, plan), now = time / plan.duration * count, near = Math.round(now), on = Math.abs(now - near) < 1e-6;
+  const feel = k => {
+    const note = { left: {}, right: {} }, seen = moment(skeleton, rig, plan, k / count, { note });
+    if (seen.laid) notes[k] = note;
+    return seen;
+  };
+  let seen;
+  if (on) seen = feel(near);
+  else {
+    const before = Math.floor(now), four = [before - 1, before, before + 1, before + 2].map(k => Math.min(Math.max(k, 0), count));
+    for (const k of four) if (!notes[k] && !incomplete()) feel(k);
+    const moments = four.map(k => notes[k]);
+    seen = moment(skeleton, rig, plan, time / plan.duration, moments.every(Boolean)
+      ? { felt: Object.fromEntries(sides.map(side => [side, between(moments, side, now - before)])) } : {});
+  }
+  const { motion, body, hands, laid } = seen;
   // A released arm clears the clothes and ends at its rest pose. The hands
   // leave the lap upwards, so contact at the sides eases in once they are past.
   const free = side => ramp(hands[side].release ?? 0, .55, 1);
-  if (clothes) solveArmClearance(skeleton, { left: free('left'), right: free('right') });
+  if (laid) solveArmClearance(skeleton, { left: free('left'), right: free('right') });
   for (const side of sides) {
     if (hands[side].release) hands[side].position = at(rig[side].hand.b);
     delete hands[side].release;
   }
   rig.pelvis.b.updateWorldMatrix(true, true);
-  worn?.sleeves();
+  drapes.get(skeleton)?.sleeves();
   return { time, phase: motion.phase, seated: motion.seated, pelvis: body.center,
     feet: body.feet, hands, trunkLean: motion.lean, ankleDorsiflexion: motion.shin };
 }
