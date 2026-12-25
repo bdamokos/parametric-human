@@ -1,7 +1,7 @@
 // A roll that can lose one mouthful. Until then it is drawn in one piece. The
 // two parts are cut from that loaf along the same uneven line.
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial } from 'three';
-import { draw, keyOf } from '../solvers/seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 
 const key = keyOf('crumb', 3);
 // Smooth noise from a few waves with fixed random phases.

@@ -156,6 +156,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `surfaceY`, `seat` | Align the lowest measured LOD0 surface with `surfaceY`. With `seat: true`, measure the pelvis and thighs within the support footprint. `seatBox` sets a custom footprint. Free arms rest their hands on the thighs. |
 | `base` | With `fitSupports` enabled, `'kneel'` adjusts knee contact and `'floor_sit'` adjusts heel contact. |
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
+| `mouth: { side, swallow }` | [Chewing and swallowing](docs/mouth.md#shapes-of-the-lips-and-cheeks): the lower jaw sideways in millimetres, the larynx from 0 to 1 |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
 | `blood` | [`blush`, `heat` and `pallor`](docs/skin.md#blood), each from 0 to 1 |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |

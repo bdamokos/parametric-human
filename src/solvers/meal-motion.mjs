@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { chewing } from './chewing.mjs';
 import { meetHand } from './hand-bite.mjs';
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 import { shifting, wandering } from './table-gaze.mjs';
 import { clamp, positive } from './vectors.mjs';
 

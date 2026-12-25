@@ -1,7 +1,7 @@
 // A mouthful from the moment the lips have closed on it until it is swallowed.
 // The jaw opens near the midline, comes up on the side that holds the food
 // and rests on it for a moment before the next stroke.
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 import { clamp } from './vectors.mjs';
 
 const OPEN = .40, SHUT = .76;   // Shares of one stroke: lowest point, teeth on the food.

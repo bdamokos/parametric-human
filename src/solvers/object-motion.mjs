@@ -6,7 +6,7 @@ import { partVertices } from './rigid-motion.mjs';
 import { sipPath } from './rim.mjs';
 import { handBite } from './hand-bite.mjs';
 import { mealPath } from './meal-motion.mjs';
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 import { clamp, DEG, finite, positive, triple, unit } from './vectors.mjs';
 
 export const vec = a => new Vector3().fromArray(a);

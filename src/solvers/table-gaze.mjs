@@ -1,6 +1,6 @@
 // Where a diner looks between mouthfuls: up across the table, to one side,
 // back to the plate. The eyes jump first, the head follows part of the way.
-import { draw, keyOf } from './seeded.mjs';
+import { draw, keyOf } from '../shared/seeded.mjs';
 
 const HEAD = { yaw: .5, pitch: .6 };
 
