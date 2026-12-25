@@ -410,6 +410,11 @@ export function buildPlan({
   // trunk over it.
   const spared = walker.weaker && 1 - walker.weaker.strength;
   let side = opening ? open(opening) : weightBias < 0 ? 'left' : 'right';
+  // On the way ahead the foot behind goes first, or the first step gets too long.
+  if (onward && distance && Math.abs(heading - startYaw) <= (micro ? 30 : 65) * degree) {
+    const ahead = feet.left.position.clone().sub(feet.right.position).dot(new Vector3(-Math.sin(heading), 0, Math.cos(heading)));
+    if (Math.abs(ahead) > .06 * legLength) side = ahead > 0 ? 'right' : 'left';
+  }
   let yaw = startYaw;
   const steps = [];
   // Geometry first. Timing needs the whole route.

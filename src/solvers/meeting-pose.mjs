@@ -213,7 +213,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     let aided;
     if (peek) leanOut(human.bones, peek, root.yaw);
     if (bag && !walking) stoop(human, track, t, plan.targetYaw);
-    if (!held && !walking) standOn(human.skeleton, plan, ankles, stepAt(track, t));
+    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t));
     if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
     if (walking) {
       if (held) aided = evaluateAided(human, held[track.walks.indexOf(walk)], time);

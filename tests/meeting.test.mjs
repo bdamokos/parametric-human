@@ -222,11 +222,14 @@ test('people stand on feet of their own and step from one place to another', () 
   assert.equal(new Set(stands).size, stands.length, `they stand alike: ${stands}`);
 });
 
-test('the steps of people who move up get shorter before they stop', () => {
+test('the steps of people who move up start with the foot behind and get shorter before they stop', () => {
   const plan = planQueue({ people: cast(['man', 'woman', 'man', 'woman', 'man'], i => ({ room: .1 * i })), path: hall(-9), exit: [{ x: -1.2, z: .2 }, { x: -5, z: -2 }], service: 6, duration: 40 });
   const walks = plan.people.flatMap(track => track.moves.map((move, k) => ({ ...move, plan: track.walks[k].plan })).filter(({ start, to }) => start > 0 && to !== null));
   assert.ok(walks.length > 6);
   for (const { plan: { steps, distance, legLength } } of walks) {
+    // Who opens with the foot in front takes a first step that is too long.
+    const [{ from, support }] = steps, ahead = from.position.z - support.position.z;
+    assert.ok(ahead < .07 * legLength, `the foot that starts is ${ahead.toFixed(2)} m in front of the other one`);
     const lengths = steps.filter(({ kind }) => kind !== 'close').map(({ advance }) => advance);
     assert.ok(lengths.at(-1) < .55 * legLength, `a last step of ${lengths.at(-1).toFixed(2)} m on a way of ${distance.toFixed(2)} m`);
   }
