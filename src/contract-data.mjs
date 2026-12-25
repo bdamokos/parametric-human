@@ -878,6 +878,7 @@ export default {
       "createLibrary",
       "library",
       "setWatchTime",
+      "castHold",
       "cutGarment",
       "createStudioLights",
       "definePart",

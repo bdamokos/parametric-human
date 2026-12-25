@@ -76,7 +76,9 @@ function mapSkin(skin, { s, shoulder, along, way, t }) {
   };
   const find = flatMap(skin, project), at = new Vector3(), up = new Vector3();
   const spot = (u, v) => {
-    const parts = find(u, v);
+    let parts = find(u, v);
+    // Past the flank of a thin arm the last skin there will do.
+    for (let share = .97; !parts && share > .3; share -= .03) parts = find(share * u, share * v);
     if (!parts) throw new RangeError('Expected skin around the glucose sensor');
     return { parts, p: mixed(points, parts, at), n: mixed(normals, parts, up).normalize() };
   };
@@ -117,7 +119,7 @@ function sheet(skin, at, { along }, { from, to, rings, columns, lift, shade, sca
     // It is lit by its slope along the radius and round the sheet.
     const h = lift(share, turn), e = .4, ku = (lift(share - e / (to(turn) - from(turn)), turn) - h) / e, kt = (lift(share, turn + e / r) - h) / e;
     N.copy(n).addScaledVector(U, ku * cos(turn) + kt * sin(turn)).addScaledVector(V, ku * sin(turn) - kt * cos(turn)).normalize();
-    places.push({ parts, high: h / 1000 });
+    places.push({ parts, high: h / 1000, to: [u, v] });
     out.add(P.copy(p).addScaledVector(n, h / 1000), N, skin.blend(parts), [.5 + u / scale, .5 + v / scale], shade?.(share, turn));
   }
   out.grid(0, rings, columns, { closed: true, flip: true });
@@ -155,21 +157,32 @@ const cloth = (x, y) => {
   return over ? sqrt(a) * (.55 + .45 * b) : sqrt(b) * (.55 + .45 * a);
 };
 
+// Places in a circle below the plate, which show how it lies on the skin.
+const plate = (at, model) => ({ middle: at(0, 0).parts, ring: Array.from({ length: 12 }, (_, k) => {
+  const turn = tau * k / 12;
+  return { turn, parts: at.below(.8 * model.a * cos(turn), .8 * model.b * sin(turn)).parts };
+}) });
+function stand({ middle, ring }, spot) {
+  const centre = spot(middle), U = new Vector3(), V = new Vector3(), p = new Vector3();
+  for (const { parts, turn } of ring) {
+    p.copy(spot(parts)).sub(centre);
+    U.addScaledVector(p, cos(turn));
+    V.addScaledVector(p, sin(turn));
+  }
+  const up = U.cross(V).normalize().clone();
+  V.normalize();
+  return { centre, up, V, U: U.crossVectors(V, up) };
+}
+
 // Flesh gives way below the middle of a flat back and the rest shows as the
 // side of the housing.
 const sunk = feet => max(-2.2, .5 * min(0, ...feet));
 
 // The housing, in one piece with the joints of its middle, so that no pose bends it.
-function housing(skin, at, frame, model, flatten) {
-  const out = surface(), { along } = frame, middle = at(0, 0), centre = middle.p.clone(), carrier = skin.blend(middle.parts), up = new Vector3(), ring = [];
+function housing(skin, at, model, flatten) {
+  const out = surface(), below = plate(at, model), carrier = skin.blend(below.middle), columns = 96, p = new Vector3();
   // It stands square to the skin that carries all of it.
-  for (let k = 0; k < 12; k++) {
-    const place = at.below(.8 * model.a * cos(tau * k / 12), .8 * model.b * sin(tau * k / 12));
-    ring.push({ parts: place.parts, turn: tau * k / 12 });
-    up.add(place.n);
-  }
-  up.normalize();
-  const U = along.clone().cross(up).normalize(), V = up.clone().cross(U), columns = 96, p = new Vector3();
+  const { centre, up, U, V } = stand(below, parts => mixed(skin.points, parts, new Vector3()));
   const turns = Array.from({ length: columns }, (_, j) => tau * j / columns);
   const soles = [], feet = turns.map(turn => { const r = 1.012 * reach(model, turn); const place = at.below(r * cos(turn), r * sin(turn)); soles.push(place.parts); return 1000 * p.copy(place.p).sub(centre).dot(up); });
   const base = sunk(feet), { height, shoulder, hole } = model, flatHeight = height - shoulder;
@@ -218,15 +231,19 @@ function housing(skin, at, frame, model, flatten) {
     out.add(q, normal, carrier, [.5 + u / 40, .5 + v / 40], [row.light, row.light, row.light]);
   });
   out.grid(0, rows.length, columns, { closed: true });
-  return Object.assign(out, { points, ring, soles, middle: middle.parts, flatten });
+  return Object.assign(out, { points, soles, below, flatten });
 }
 
 // Between the corners of a wide triangle of skin the joints would carry a fine
 // sheet a little off it. Once a pose is final, lay every point back on the skin.
-function follower(skin, laid, rigid) {
+// What sticks to a stiff plate keeps its outline there, however the skin stretches.
+function follower(skin, laid, rigid, stiff) {
   const { mesh: body } = skin, corners = new Map();
   for (const { places } of laid) for (const { parts } of places) for (const [i] of parts) corners.set(i, null);
-  if (rigid) for (const parts of [rigid.middle, ...rigid.soles, ...rigid.ring.map(place => place.parts)]) for (const [i] of parts) corners.set(i, null);
+  const more = rigid ? [rigid.below.middle, ...rigid.soles, ...rigid.below.ring.map(place => place.parts)] : [];
+  if (stiff) for (const { parts } of stiff.below.ring) more.push(parts);
+  if (stiff) for (let u = -32; u <= 32; u += 4) for (let v = -32; v <= 32; v += 4) more.push(stiff.at.below(u, v).parts);
+  for (const parts of more) for (const [i] of parts) corners.set(i, null);
   const own = laid.map(({ mesh }) => mesh.geometry.attributes.position.array.slice()), normals = new Map([...corners.keys()].map(i => [i, new Vector3()]));
   const a = new Vector3(), b = new Vector3(), p = new Vector3(), n = new Vector3(), { index } = skin, faces = [], blend = new Matrix4();
   for (let k = 0; k < index.length; k += 3) if (corners.has(index[k]) && corners.has(index[k + 1]) && corners.has(index[k + 2])) faces.push([index[k], index[k + 1], index[k + 2]]);
@@ -249,6 +266,34 @@ function follower(skin, laid, rigid) {
       for (const i of face) normals.get(i).add(a);
     }
     for (const normal of normals.values()) normal.normalize();
+    const spot = parts => {
+      const at = new Vector3();
+      for (const [i, share] of parts) at.addScaledVector(corners.get(i).now, share);
+      return at;
+    };
+    const facing = parts => {
+      const at = new Vector3();
+      for (const [i, share] of parts) at.addScaledVector(normals.get(i), share);
+      return at;
+    };
+    if (stiff) {
+      const { centre, U, V } = stand(stiff.below, spot);
+      for (const { places } of laid) for (const place of places) {
+        const [x, y] = place.to;
+        let [u, v] = place.last ?? place.to;
+        for (let pass = 0; pass < 4; pass++) {
+          const { parts } = stiff.at.below(u, v);
+          if (!parts.every(([i]) => corners.has(i))) break;
+          place.parts = parts;
+          place.last = [u, v];
+          p.copy(spot(parts)).sub(centre).multiplyScalar(1000);
+          const [du, dv] = [x - p.dot(U), y - p.dot(V)];
+          if (hypot(du, dv) < .05) break;
+          u += clamp(du, -4, 4);
+          v += clamp(dv, -4, 4);
+        }
+      }
+    }
     laid.forEach(({ mesh, places }, s) => {
       const { position, skinIndex: at, skinWeight: by } = mesh.geometry.attributes;
       places.forEach(({ parts, high }, v) => {
@@ -270,28 +315,14 @@ function follower(skin, laid, rigid) {
       });
       position.needsUpdate = true;
     });
-    if (rigid) seat(rigid, joint, parts => {
-      const at = new Vector3();
-      for (const [i, share] of parts) at.addScaledVector(corners.get(i).now, share);
-      return at;
-    }, parts => {
-      const at = new Vector3();
-      for (const [i, share] of parts) at.addScaledVector(normals.get(i), share);
-      return at;
-    });
+    if (rigid) seat(rigid, joint, spot, facing);
   };
 }
 
 // Set the housing down on the posed skin, as stiff as it is. Only the edge of
 // its foot goes on into the skin on every side, wherever that has gone.
-function seat({ mesh, points, ring, soles, middle, flatten }, joint, spot, facing) {
-  const centre = spot(middle), up = new Vector3(), V = new Vector3(), U = new Vector3(), p = new Vector3(), blend = new Matrix4();
-  for (const { parts, turn } of ring) {
-    up.add(facing(parts));
-    V.addScaledVector(p.copy(spot(parts)).sub(centre), sin(turn));
-  }
-  V.addScaledVector(up.normalize(), -V.dot(up)).normalize();
-  U.crossVectors(V, up);
+function seat({ mesh, points, soles, below, flatten }, joint, spot, facing) {
+  const { centre, up, U, V } = stand(below, spot), p = new Vector3(), blend = new Matrix4();
   const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, feet = soles.map(parts => 1000 * p.copy(spot(parts)).sub(centre).dot(up)), base = flatten ? 0 : sunk(feet);
   blend.elements.fill(0);
   for (let k = 0; k < 4; k++) if (skinWeight.getComponent(0, k)) joint(skinIndex.getComponent(0, k)).elements.forEach((e, m) => { blend.elements[m] += skinWeight.getComponent(0, k) * e; });
@@ -314,7 +345,7 @@ function glucoseSensor(context) {
   if (!Object.hasOwn(models, name)) throw new RangeError('Expected the model of glucose_sensor as disc or capsule');
   if (typeof patch !== 'boolean') throw new TypeError('Expected a boolean for glucose_sensor.patch');
   const model = models[name], frame = site({ figure, side }, model), dye = new Color(color), seed = side > 0 ? 11 : 23;
-  const adhesive = new Color('#efe9df'), under = turn => reach(model, turn) - 4, lay = wornTape(seed);
+  const adhesive = new Color('#efe9df'), under = turn => reach(model, turn) - (patch ? 7 : 4), lay = wornTape(seed);
   const rim = turn => patch ? reach(tape, turn) : reach(model, turn) + model.rim;
   const look = patch
     ? { color: dye, roughness: .88, metalness: 0, kind: 'fabric', map: weave(seed), normalMap: reliefTile('Accessory_glucose_sensor_weave', 64, cloth, .045, [23, 23]) }
@@ -336,18 +367,18 @@ function glucoseSensor(context) {
     const lower = wear(context, id, patch ? 'patch' : 'adhesive', body.build(), first.lower ? { like: first.lower.material } : { ...look, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }, level);
     // The soft shade that a thin edge casts on the skin beside it.
     const shade = sheet(skin, at, frame, {
-      from: turn => rim(turn) - .8, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, below: !patch, lift: () => .09,
+      from: turn => rim(turn) - .8, to: turn => rim(turn) + 2.6, rings: 5, columns: level ? 48 : 96, scale: 80, below: !patch, lift: () => .2,
       shade: share => [1, 1, 1, .27 * (1 - step(share, .12, 1)) ** 1.6],
     });
-    const soft = wear(context, id, 'shade', shade.build(), first.soft ? { like: first.soft.material } : { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }, level);
+    const soft = wear(context, id, 'shade', shade.build(), first.soft ? { like: first.soft.material } : { color: '#3a1c12', roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, level);
     soft.castShadow = false;
     if (!level) Object.assign(first, { lower, soft });
     let rigid;
     if (!level) {
-      rigid = housing(skin, at, frame, model, frame.covered);
-      rigid.mesh = wear(context, id, 'housing', rigid.build(), { color: '#f0ede6', roughness: .45, metalness: 0 });
+      rigid = housing(skin, at, model, frame.covered);
+      rigid.mesh = wear(context, id, 'housing', rigid.build(), { color: '#f0ede6', roughness: .45, metalness: 0 }, frame.covered ? 0 : undefined);
     }
-    follow.push(follower(skin, [{ mesh: lower, places: body.places }, { mesh: soft, places: shade.places }], rigid));
+    follow.push(follower(skin, [{ mesh: lower, places: body.places }, { mesh: soft, places: shade.places }], rigid, patch ? null : { at, below: plate(at, model) }));
   }
   return { afterPose() { for (const lay of follow) lay(); } };
 }

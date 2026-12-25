@@ -142,7 +142,11 @@ function form(context, frame) {
   for (let i = 0; i < rows; i++) for (let j = 0; j < around; j++) if (open[i * around + j] && radius[i * around + j] < Infinity && low + i * spacing > 5) {
     spots.push([low + i * spacing, girth * ((tau * j / around + PI / 4) % tau - PI / 4)]);
   }
-  if (!spots.length) throw new RangeError('Expected a thumb beside the hand in a cast');
+  // Without a measured thumb the opening goes over its joints.
+  if (!spots.length) {
+    const [t, w, d] = root.map((v, k) => lerp(v, knuckle[k], .6)), [cw, cd] = middle(t);
+    spots.push([t, girth * ((mod(atan2(w - cw, d - cd), tau) + PI / 4) % tau - PI / 4)]);
+  }
   const hub = [0, 1].map(c => spots.reduce((sum, q) => sum + q[c], 0) / spots.length), petals = 72;
   // The rims below the elbow and before the knuckles, as places along the arm.
   const bend = local(worldPoint(bones['upperarm' + frame.s])), crook = atan2(bend[1] - arm.elbow[1], bend[2] - arm.elbow[2]);
