@@ -28,7 +28,7 @@ Measure the legs at playback scale, once. The weight then moves from leg to leg 
 - `fastest: 0.4` leaves out sway and noise above that many hertz for figures in a crowd.
 - Raising an arm moves the hips the other way, turns and tips the chest and lifts that shoulder, starting just before the arm, as real bodies do. With a [mixer](#share-the-figure-between-layers), idle motion reads its layers up to 0.14 s ahead for this. For a wrist target on a joint, such as a touch, it needs `legs` from `measureLegs` or a `standing` plan.
 - An arm with shoulder, elbow or wrist controls holds its pose. When it is raised, the hand wanders by just under a centimetre, as nobody holds an arm quite still. `unsteadiness` scales this (default 1). Set it to 0 for a hand posed on a table or a rail. Seated and kneeling arms stay where they rest.
-- Use `stance: false` when something else places the feet, or let a mixer [hand over from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
+- Use `stance: false` when something else places the feet, or let the figure [arrive from a walk](#arrive-and-stand). Hip, knee, ankle or pelvis controls, root pitch or roll, `seat`, `kneel` and `floor_sit` disable the shift automatically.
 
 `idle.noteInteraction(seconds)` fades out glances within half a second and posture changes within two during manipulation. Breathing and spontaneous blinks continue. Send a new viewer event to prompt another look.
 
@@ -231,34 +231,29 @@ In a live session, pass `live: true` to the mixer. A claim or release that arriv
 
 ### Arrive and stand
 
-A walk writes the skeleton after the pose bridge. Let it own everything from the feet to the head until its last step. Idle motion then takes over by itself: breath, sway and weight fade in over 1.2 s from the pose the walk ends in, upright on soft knees.
+Give the walk the stance it ends in. Its last two steps then land where that stance has its feet, one a little ahead of the other and both turned out, and the leg that likes to carry closes the walk.
 
 ```js
-import { createHelperDriver } from 'parametric-human';
-import { createChannelMixer, evaluateLocomotionPose, measureLegs, planFootsteps } from 'parametric-human/solvers';
+import { createArrival, planFootsteps, planStanding } from 'parametric-human/solvers';
 
-const driveHelpers = createHelperDriver(human);
-const { hips } = measureLegs(human.skeleton);
-const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 },
-  stanceWidth: hips.l[0] - hips.r[0], stepWidth: .12 }); // arrive with the feet where idle motion wants them
-const mark = { root: { x: 0, z: 4 }, surfaceY: 0 };
-const knees = {
-  hip_l: { raise: 6.1 }, hip_r: { raise: 6.1 },
-  knee_l: { flex: 11.9 }, knee_r: { flex: 11.9 },
-  ankle_l: { flex: -5.9 }, ankle_r: { flex: -5.9 },
-};
-const mixer = createChannelMixer({ layers: { walk: { priority: 1 } } });
-mixer.claim('walk', { channels: ['root', 'torso', 'head'], at: 0, fadeIn: 0, until: route.duration });
-mixer.claim('walk', { channels: ['legs'], at: 0, fadeIn: 0, until: route.duration, fadeOut: .4 });
+const seed = 12, targetPos = { x: 0, z: 4 }, targetYaw = 0;
+const standing = planStanding(human, { seed });
+const route = planFootsteps({ skeleton: human.skeleton, targetPos, targetYaw, seed, standing });
+const arrival = createArrival(human, { route, seed });
 
 function draw(seconds) {
-  human.setPose(idle.sample(seconds, { pose: mark, mixer, layers: { walk: { root: mark.root, joints: knees } } }).pose);
-  if (seconds < route.duration) evaluateLocomotionPose(human.skeleton, route, seconds);
-  driveHelpers(); // createHelperDriver(human)
+  arrival.pose(seconds); // from the first step for as long as you like
 }
 ```
 
-The hips are still when `route.duration` ends. Where a walk ends [higher or lower](walking.md#ground), on a tread or a kerb, set `mark.root` to `route.targetPos` and `mark.surfaceY` to `route.steps.at(-1).to.rest.height`. Idle motion stands on level ground. Where the walk ends on a slope, on stones or with a shoe over the edge of a tread, hold its last pose instead: keep calling `evaluateLocomotionPose(human.skeleton, route, route.duration)`. For a route with a `targetYaw`, set `mark.root.yaw = -targetYaw`: a walk counts right turns as positive, a pose left ones. Claim the same channels again for the next walk, so the weight is back on both feet when it starts.
+Hips, trunk and arms go over into the stance from the moment the braking foot is down (`arrival.start`) until about a second and a half after the last footfall (`arrival.end`). The weight comes to rest on the favourite leg and the hands set out for what they do while the last foot still lands, so nothing starts a second time.
+
+- `pose(seconds, state)` writes the whole figure, helper joints included. `state` is what `createIdleLife`’s `sample` takes, such as a face, and it returns the same result.
+- `createArrival` takes the options of `createIdleLife` as well. The idle motion it runs on is `arrival.idle`, for `setViewer` and `noteInteraction`.
+- On a slope, a kerb or a stair, give `planStanding` and `planFootsteps` the same `ground`, and `planStanding` the place where the walk ends: `mark: { root: { ...targetPos, yaw: -targetYaw }, surfaceY }`, with the height of the ground there. A walk counts right turns as positive, a pose left ones. The hips come down for the lower foot all through its step.
+- It works for a few steps, a step aside and a turn on the spot as well.
+
+A walk without a stance ends with both feet side by side. Hold its last pose with `evaluateLocomotionPose(human.skeleton, route, route.duration)`.
 
 ## Natural variability
 

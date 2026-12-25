@@ -991,6 +991,7 @@ export default {
       "sampleStance",
       "sampleHandTremor",
       "sampleGait",
+      "createArrival",
       "conversationLookahead",
       "handSpans",
       "planConversation",
