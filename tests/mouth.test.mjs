@@ -58,6 +58,17 @@ for (const file of files) {
     }
   });
 
+  test(file + ' the line between resting lips waves, and its corners lie no higher than the rest', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)));
+    human.setPose({});
+    const seam = band(human, -.6, .6).map(p => [Math.abs(p.x), p.y * 1000]), half = Math.max(...seam.map(([x]) => x));
+    const height = (from, to) => { const part = seam.filter(([x]) => x >= from * half && x <= to * half); return part.reduce((sum, [, y]) => sum + y, 0) / part.length; };
+    const rise = height(.9, 1) - height(0, .6), dip = height(.25, .55) - height(0, .1);
+    assert.ok(rise < .3 && rise > -2.5, rise + ' mm');
+    assert.ok(dip > .3 && dip < 2, 'the middle dips by ' + dip + ' mm');
+    human.dispose();
+  });
+
   test(file + ' the lower lip meets the upper teeth for F and V', async () => {
     const base = await loadHuman(join(folder, file));
     for (const recipe of faces.slice(-2)) {
@@ -170,7 +181,8 @@ for (const file of files) {
         teeth.getVertexPosition(i, p).applyMatrix4(teeth.matrixWorld).applyMatrix4(bind).applyMatrix4(toMouth.value).toArray());
       for (const v of crowns) {
         const here = at(...v);
-        if (v[1] < 8 && Math.abs(v[0]) < 16) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
+        // The necks, 10 mm up, lie behind the lip.
+        if (v[1] < 8 && Math.abs(v[0]) < 16 && v[2] < 10) assert.ok(here > .6, 'a dark front tooth ' + [v, here]);
         for (const [x, y, z] of [[.5, 0, 0], [0, .5, 0], [0, 0, .5]]) assert.ok(Math.abs(at(v[0] + x, v[1] + y, v[2] + z) - here) < .06, 'a step at ' + v);
       }
       assert.ok(at(0, 55, 0) < .15, 'a bright throat');
