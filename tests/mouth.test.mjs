@@ -30,6 +30,8 @@ const faces = [
   {}, { build: 'soft' }, { age: 50 }, { morphs: { face_narrow: 1 } },
   { age: 65, morphs: { face_narrow: .5, height_delta: -1 }, proportions: { thigh: 1.1 } },
 ];
+// Little skin lies between the edge of the gums and this chin.
+const thinChin = { face: { jaw_width: -.74, chin_width: -.54, chin_height: -.65, chin_projection: -.28, chin_side: -.27, mouth_width: .97, mouth_projection: .61, mouth_tilt: .5, lips: -.23, lip_balance: .54, lip_seam: .93, cheekbones: -.29, jowls: -.3 } };
 
 for (const file of files) {
   test(file + ' closed lips hide the teeth on every face', async () => {
@@ -131,9 +133,9 @@ for (const file of files) {
 
   test(file + ' a wide mouth keeps its lining and gums behind the skin', async () => {
     const base = await loadHuman(join(folder, file)), { expressions } = sampleFacialExpression(planFacialExpression('belly_laugh', 1), 1.6);
-    for (const recipe of [{}, { morphs: { face_narrow: 1 } }]) {
+    for (const recipe of [{}, { morphs: { face_narrow: 1 } }, thinChin]) {
       const human = assembleHuman(base, recipe);
-      for (const pose of [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }]) {
+      for (const pose of recipe === thinChin ? [{ morphs: { jaw_open: .8 } }] : [articulate({ I: 1 }), { morphs: { smile: 1 } }, { morphs: { expr_lip_stretch: 1 } }, { morphs: expressions }]) {
         human.setPose(pose);
         assert.equal(through(human), 0, JSON.stringify(pose));
       }

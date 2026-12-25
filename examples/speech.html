@@ -10,6 +10,8 @@
   label { display: grid; gap: .25rem; }
   label:has(textarea) { flex: 1 1 20rem; }
   input, select, textarea, button { font: inherit; }
+  details { flex-basis: 100%; }
+  details div { display: flex; flex-wrap: wrap; gap: .75rem; padding-top: .5rem; }
   output { flex-basis: 100%; min-height: 1.4em; }
 </style>
 <form>
@@ -17,6 +19,7 @@
   <label>What it says, as text or IPA <textarea name="text" rows="2" required></textarea></label>
   <label>Language <select name="language"><option value="en">English</option><option value="fr">French</option><option value="hu">Hungarian</option><option value="vi">Vietnamese</option><option value="ipa">IPA</option></select></label>
   <label>Effort <select name="effort"><option>normal</option><option>clear</option><option>mumbled</option><option>loud</option><option>whispered</option></select></label>
+  <details><summary>Manner of the speaker</summary><div></div></details>
   <button>Speak</button>
   <output></output>
 </form>
@@ -31,10 +34,17 @@ import { AgXToneMapping, Color, PerspectiveCamera, Scene, Vector3, WebGLRenderer
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assembleHuman, createStudioLights } from 'parametric-human';
 import {
-  claimSpeech, createChannelMixer, createEmotionTimeline, createIdleLife, hearSpeech, planSpeech, sampleEmphasis, spell,
+  claimSpeech, createChannelMixer, createEmotionTimeline, createIdleLife, hearSpeech, planSpeech, sampleEmphasis, SPEAKING, spell,
 } from 'parametric-human/solvers';
 
 const form = document.querySelector('form'), status = document.querySelector('output');
+// One slider for each habit. The tempo comes from the recording.
+const habits = Object.entries(SPEAKING).filter(([name]) => name !== 'tempo').map(([name, [min, max]]) => {
+  const slider = Object.assign(document.createElement('input'), { type: 'range', min, max, step: .05, value: name === 'side' ? 0 : 1 }), label = document.createElement('label');
+  label.append(name, slider);
+  form.querySelector('details div').append(label);
+  return [name, slider];
+});
 const renderer = new WebGLRenderer({ antialias: true }), scene = new Scene(), camera = new PerspectiveCamera(16, 1, .1, 20);
 renderer.toneMapping = AgXToneMapping;
 scene.background = new Color('#5c6468');
@@ -59,7 +69,7 @@ form.addEventListener('submit', async event => {
   try {
     const recording = await audio.decodeAudioData(await file.arrayBuffer());
     const sounds = hearSpeech(recording.getChannelData(0), { sampleRate: recording.sampleRate, ipa: language === 'ipa' ? text : spell(text, language) });
-    const plan = planSpeech(sounds, { effort });
+    const plan = planSpeech(sounds, { effort, speaking: Object.fromEntries(habits.map(([name, slider]) => [name, slider.valueAsNumber])) });
     await audio.resume();
     voice?.stop();
     voice = new AudioBufferSourceNode(audio, { buffer: recording });
