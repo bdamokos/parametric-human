@@ -59,8 +59,8 @@ const curve = /* glsl */`
   varying vec3 vStrand;
   varying vec3 vHair;
   vec3 hairAt( const in float s, const in float size ) {
-    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, turns = curl * min( 2.2, 90.0 * size );
-    float wide = size * curl * .16 / ( 1.0 + turns ), start = 6.28318 * hairForm.y, turn = start + 6.28318 * turns * s, grown = min( 1.0, 4.0 * s );
+    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, turns = curl * min( 2.6, 130.0 * size );
+    float wide = size * curl * .22 / ( 1.0 + turns ), start = 6.28318 * hairForm.y, turn = start + 6.28318 * turns * s, grown = min( 1.0, 4.0 * s );
     vec3 n = normalize( hairRise.xyz ), f = normalize( hairWay.xyz );
     return hairRoot
       + f * ( size * s * ( 1.0 - .3 * lift ) * ( 1.0 - .3 * curl ) + wide * ( sin( turn ) - sin( start ) ) * .5 * grown )
@@ -92,7 +92,9 @@ function compile(shader) {
       float hairKey = hairForm.w * 4.0, hairShare = hairKey < 1.0 ? min( 1.0, hairKept ) : clamp( ( hairKept - 1.0 ) / 3.0, .01, 1.0 );
       float hairHalf = .5 * hairLook.y * ${WIDEST} * hairScale * ( 1.0 - .88 * hairForm.z * position.y * position.y );
       float hairWide = max( hairHalf, 1.15 * hairPixel );
-      vHair = vec3( min( 1.0, hairHalf / hairWide * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .86 + .3 * position.y ), hairLook.w );
+      // At the outline many hairs fall on one pixel. From further off they would draw a dark rim.
+      float hairEdge = 1.0 - .6 * smoothstep( .55, 1.0, 1.0 - abs( dot( normalize( transformedNormal ), hairEye ) ) ) * smoothstep( .0002, .0008, hairPixel );
+      vHair = vec3( min( 1.0, hairEdge * hairHalf / hairWide * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .86 + .3 * position.y ), hairLook.w );
       mvPosition.xyz += hairSide * position.x * hairWide;
       gl_Position = projectionMatrix * mvPosition;`);
   shader.fragmentShader = shader.fragmentShader

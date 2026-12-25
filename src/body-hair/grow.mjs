@@ -16,7 +16,7 @@ export const razorFor = (shaving, area) => shaving?.[area === 'shoulders' ? 'bac
 /** The length in millimetres of a hair after a razor, or as it was where the razor missed it. */
 export function afterRazor({ days, missed }, area, full, hard, next, patch, rate = growthRate[area], share = growingShare[area]) {
   // A razor skips small patches rather than single hairs, and those are there since the last time or the one before.
-  if (missed && next() < .75 * smooth(.02, -.16, patch - missed * (.08 + .92 * hard))) return { length: min(full, 1 + rate * (days + 4) * (.6 + .8 * next())), cut: 0 };
+  if (missed && next() < .8 * smooth(0, -.12, patch - missed * (.05 + .95 * hard))) return { length: min(full, .7 + rate * (days + 3.5) * (.5 + .9 * next())), cut: 0 };
   const grown = next() < share ? days * rate * (.75 + .5 * next()) : .25 * days * rate * next();
   return { length: min(full, LEFT + grown), cut: 1 };
 }
@@ -101,7 +101,7 @@ export function bodyGrowth({ hair, shaving, family, grey = () => 0 }) {
  * `density` and `patchy` say how full the beard would be.
  */
 export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 }) {
-  const next = random((seed ^ 0x3be4) >>> 0), spots = noise(next, .007), point = new Vector3(), out = {}, { density = 1, patchy = 0 } = razor;
+  const next = random((seed ^ 0x3be4) >>> 0), spots = noise(next, .009), point = new Vector3(), out = {}, { density = 1, patchy = 0 } = razor;
   return spot => {
     if (spot.share.head < .05 && spot.share.trunk > .6 && spot.trunk.h > 1.4) return null;
     if (spot.trunk.h < .95) return null;
@@ -109,7 +109,7 @@ export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 
     if (!hair) return null;
     const { x, y } = point, full = 300, lip = y > -72 && Math.abs(x) < 30;
     // Under the jaw, along its edge, round the chin and beside the nose a blade does not lie flat.
-    const hard = max(smooth(-92, -108, y), .8 * smooth(38, 52, Math.abs(x)) * smooth(-60, -80, y), lip ? .5 : .1);
+    const hard = max(smooth(-92, -108, y), .8 * smooth(38, 52, Math.abs(x)) * smooth(-60, -80, y), lip ? .4 : 0);
     const { length, cut } = afterRazor(razor, 'face', full, hard, next, .5 + .5 * spots(spot.point), growthRate.face, .85);
     out.density = terminalDensity.face * hair.growth * hair.cover * (lip || y < -80 && Math.abs(x) < 28 ? 1.35 : 1);
     out.length = length;
