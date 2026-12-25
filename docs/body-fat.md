@@ -24,7 +24,7 @@ All traits are optional, and 0 is the body of the base. They work together with 
 | -1 | Gynoid: a narrow waist, with fuller hips, buttocks and thighs. The outer thighs are widest just below the hip joint |
 | 1 | Android: a firm round belly that starts under the ribs, fuller flanks and upper back, with leaner hips, buttocks and thighs |
 
-On the plain bases the ends change the ratio of waist to hips by about 0.1. Heavier bodies change more and thin ones less, since only fat can move. Among 738 women of 18 to 65 years the ratio was 0.75 with a standard deviation of 0.06, and 0.86 with 0.07 among 677 men ([Staynor et al. 2020](https://doi.org/10.1038/s41598-020-73631-x)). It rises with age in both, and so does the share of fat that lies round the belly ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110), 3,327 adults).
+On the plain bases the ends change the ratio of waist to hips by about 0.1 in women and 0.13 in men. Heavier bodies change more and thin ones less, since only fat can move. Among 738 women of 18 to 65 years the ratio was 0.75 with a standard deviation of 0.06, and 0.86 with 0.07 among 677 men ([Staynor et al. 2020](https://doi.org/10.1038/s41598-020-73631-x)). It rises with age in both, and so does the share of fat that lies round the belly ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110), 3,327 adults).
 
 ## Loose skin
 

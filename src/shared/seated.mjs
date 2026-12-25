@@ -34,7 +34,7 @@ export const apart = 5;
 
 // Joints in the pattern, before any pose, and the blend of every joint for a
 // pair of legs in the frame of the pelvis. It moves no bone of the figure.
-function legsOf({ skeleton, bones }) {
+export function legsOf({ skeleton, bones }) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert());
   const rest = Object.fromEntries(['pelvis', 'spine_01', ...sides.flatMap(s => ['thigh_', 'calf_', 'foot_', 'ball_'].map(n => n + s))].map(name => [name, at(name)]));
   const about = (q, from, to = from) => new Matrix4().compose(to, q, ONE).multiply(new Matrix4().makeTranslation(-from.x, -from.y, -from.z));

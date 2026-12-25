@@ -1,10 +1,12 @@
 // The seat of plain trousers and shorts. Cloth spans the valley between the
 // buttocks, and falls from their fullest line down the thigh instead of going into
-// the crease below them. As a hip bends, the cloth is drawn over the skin again.
+// the crease below them. As a hip bends, the cloth below is drawn over the skin again,
+// the valley stays spanned, and what lies on a seat is pressed flat.
 // The front does the same over a belly that hangs, and lies flat on a sitter's lap.
 import { MathUtils } from 'three';
 import { worldPoint } from '../math.mjs';
 import { lapEase } from '../body-fat/apron.mjs';
+import { RAMP, sitterOf } from '../body-fat/sitting.mjs';
 import { before } from '../body-fat/steps.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
@@ -28,7 +30,7 @@ function hull(line) {
 }
 
 // How far each vertex of the back, or of the front with `way` one, moves so that the
-// cloth hangs (`moves`), and how far it goes back on a lap (`eased`).
+// cloth hangs (`moves`), and how far with the hip bent (`bent`).
 function fallOf(figure, geometry, inset, way) {
   const { position } = geometry.attributes, index = geometry.index.array, hip = worldPoint(figure.bones.thigh_l), size = figure.nativeHeight / 1.68;
   const du = 2 * WIDE / (COLUMNS - 1), dv = (HIGH - LOW) / (ROWS - 1), count = position.count;
@@ -49,7 +51,7 @@ function fallOf(figure, geometry, inset, way) {
   // The legs part where the middle has no cloth at the back any more.
   let fork = Math.round(level(-.02));
   while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > way * hip.z + (way < 0 ? -.02 : .03)) fork--;
-  const over = Float64Array.from(seen);
+  const over = Float64Array.from(seen), wide = Float64Array.from(seen);
   // Down first, from the fullest line to where the leg goes on by itself.
   const foot = max(0, fork - Math.round(.125 / dv)), top = Math.round(level(way < 0 ? .06 : .1));
   for (let i = 0; i < COLUMNS; i++) {
@@ -58,16 +60,20 @@ function fallOf(figure, geometry, inset, way) {
     for (let k = 0; k < line.length; k++) if (!Number.isNaN(line[k])) over[(foot + k) * COLUMNS + i] = lerp(line[k], high[k], .93);
   }
   // Then across, from one side to the other. Where the legs part, each has its own.
-  for (let j = 0; j < ROWS; j++) {
-    const line = over.subarray(j * COLUMNS, (j + 1) * COLUMNS), across = hull(line), share = smoothstep(j, fork + (way < 0 ? -.01 : .05) / dv, fork + (way < 0 ? .025 : .12) / dv) * (1 - smoothstep(j, level(.085), level(.13)));
+  for (const grid of [over, wide]) for (let j = 0; j < ROWS; j++) {
+    const line = grid.subarray(j * COLUMNS, (j + 1) * COLUMNS), across = hull(line), share = smoothstep(j, fork + (way < 0 ? -.01 : .05) / dv, fork + (way < 0 ? .025 : .12) / dv) * (1 - smoothstep(j, level(.085), level(.13)));
     for (let i = 0; i < COLUMNS; i++) if (!Number.isNaN(line[i])) line[i] = lerp(line[i], across[i], share);
   }
-  let fill = over.map((d, at) => d - seen[at]);
-  for (let pass = 0; pass < 5; pass++) fill = fill.map((d, at) => {
-    if (Number.isNaN(d)) return d;
-    const i = at % COLUMNS, near = [i ? at - 1 : at, i < COLUMNS - 1 ? at + 1 : at, at - COLUMNS, at + COLUMNS].map(k => Number.isNaN(fill[k] ?? NaN) ? d : fill[k]);
-    return .4 * d + .15 * (near[0] + near[1] + near[2] + near[3]);
-  });
+  const soften = grid => {
+    let fill = grid.map((d, at) => d - seen[at]);
+    for (let pass = 0; pass < 5; pass++) fill = fill.map((d, at) => {
+      if (Number.isNaN(d)) return d;
+      const i = at % COLUMNS, near = [i ? at - 1 : at, i < COLUMNS - 1 ? at + 1 : at, at - COLUMNS, at + COLUMNS].map(k => Number.isNaN(fill[k] ?? NaN) ? d : fill[k]);
+      return .4 * d + .15 * (near[0] + near[1] + near[2] + near[3]);
+    });
+    return fill;
+  };
+  const fill = soften(over), span = way < 0 ? soften(wide) : null;
   const read = (grid, a, b) => {
     const i = min(a | 0, COLUMNS - 2), j = min(b | 0, ROWS - 2);
     let sum = 0, all = 0;
@@ -77,16 +83,18 @@ function fallOf(figure, geometry, inset, way) {
     }
     return all > .05 ? sum / all : NaN;
   };
-  const ids = [], moves = [], eased = [], sides = [], ease = way < 0 ? () => 0 : lapEase(figure.root);
+  const ids = [], moves = [], bent = [], sides = [], ease = way < 0 ? () => 0 : lapEase(figure.root);
   for (let i = 0; i < count; i++) {
     const a = u(i), b = v(i);
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
     const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
     if (!(by > 1e-4 || spare > 1e-4)) continue;
-    const share = max(0, by || 0) * (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * smoothstep(inset[i], .002, .03);
-    if (share > 1e-4 || spare > 1e-4) ids.push(i), moves.push(share), eased.push(spare), sides.push(smoothstep(position.getX(i), -.03, .03));
+    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * smoothstep(inset[i], .002, .03), share = max(0, by || 0) * near;
+    // What is left on a bent hip: less than nothing where a lap takes some back.
+    const kept = span ? max(0, read(span, a, b) || 0) * near : -spare;
+    if (share > 1e-4 || abs(kept) > 1e-4) ids.push(i), moves.push(share), bent.push(kept), sides.push(smoothstep(position.getX(i), -.03, .03));
   }
-  return { way, ids, moves, eased, sides };
+  return { way, ids, moves, bent, sides };
 }
 
 /**
@@ -98,9 +106,9 @@ export function hangSeat(figure, geometry, inset, belly) {
   // The two meet at the sides, so every place is the sum of both.
   const settle = taut => {
     const z = rest.slice();
-    for (const { way, ids, moves, eased, sides } of falls) ids.forEach((i, k) => {
+    for (const { way, ids, moves, bent, sides } of falls) ids.forEach((i, k) => {
       const by = taut(sides[k]);
-      z[i] += way * (moves[k] * (1 - by) - eased[k] * by);
+      z[i] += way * lerp(moves[k], bent[k], by);
     });
     for (let i = 0; i < count; i++) if (own[i]) position.setZ(i, z[i]);
     position.needsUpdate = true;
@@ -110,11 +118,27 @@ export function hangSeat(figure, geometry, inset, belly) {
     for (const i of falls.at(-1).ids) own[i] = 1;
     settle(() => 0);
   }
+  const sitter = sitterOf(figure);
+  let pressed;
+  if (sitter) {
+    settle(() => 1);
+    const from = position.array.slice();
+    pressed = sitter.press(geometry.attributes, from, sitter.under(geometry, from), .004);
+    pressed.forEach((d, k) => { if (d) own[k / 3 | 0] = 1; });
+    settle(() => 0);
+  }
+  const at = pressed && position.array.slice();
   geometry.computeVertexNormals();
   const bends = hipBends(figure.skeleton);
   let drawn = false;
-  const lay = taut => {
+  const lay = (taut, press) => {
     settle(taut);
+    if (pressed) for (let i = 0; i < count; i++) if (own[i]) {
+      const by = press(smoothstep(at[3 * i], -.018, .018));
+      position.setX(i, at[3 * i] + by * pressed[3 * i]);
+      position.setY(i, at[3 * i + 1] + by * pressed[3 * i + 1]);
+      position.setZ(i, position.getZ(i) + by * pressed[3 * i + 2]);
+    }
     const { normal } = geometry.attributes, before = normal.array.slice();
     geometry.computeVertexNormals();
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
@@ -122,14 +146,15 @@ export function hangSeat(figure, geometry, inset, belly) {
   };
   return {
     update() {
-      if (drawn) lay(() => 0);
+      if (drawn) lay(() => 0, () => 0);
       drawn = false;
     },
+    sit() { if (pressed) this.afterPose(); },
     afterPose() {
-      const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75));
+      const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75)), [heavy, light] = [l, r].map(bend => smoothstep(bend, ...RAMP));
       if (!left && !right) return this.update();
       drawn = true;
-      lay(side => lerp(right, left, side));
+      lay(side => lerp(right, left, side), side => lerp(light, heavy, side));
     },
   };
 }

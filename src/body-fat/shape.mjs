@@ -74,7 +74,7 @@ function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male 
  * of the upper arms. With `clothed` it is the outline that cloth is cut on, which
  * spans the crease under the apron and holds the skin of the arm in a wider sleeve.
  */
-function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, throat, arm }, clothed) {
+function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotch, male, throat, arm }, clothed) {
   const steps = [];
   if (apron) {
     const over = drape(apron, crotch), skin = u => front - 2.4 * max(0, u - .06) ** 2;
@@ -89,12 +89,14 @@ function looseSkin({ belly_fold: apron, neck, loose_arms: arms }, { front, crotc
   }
   if (neck) {
     // A slack line from behind the point of the chin to the hollow above the breastbone.
-    const { v: angle, w: skin, middle, base } = throat, high = v => bell(v, angle - .004, angle - base + .06, .032);
+    const { v: angle, w: skin, middle, base } = throat;
+    // A neck that bends forward with age has less room between chin and collar: less slack, which ends higher.
+    const room = 1 - smoothstep((male ? .016 : .045) - (angle - base), .005, .035), much = neck * lerp(.5, 1, room), high = v => bell(v, angle - .004, angle - base + lerp(.028, .06, room), .032);
     const front = (w, held) => smoothstep(w, middle + .01, skin) * (1 - smoothstep(held.head, .6, .97));
     steps.push(
-      [[0, -.6, .8], (u, v, w, held) => .024 * neck * high(v) * bell(u, 0, .066) * front(w, held)],
+      [[0, -.6, .8], (u, v, w, held) => .024 * much * high(v) * bell(u, 0, .066) * front(w, held)],
       // Two faint bands of the flat muscle under the skin.
-      [Z, (u, v, w, held) => .003 * neck * high(v) * bell(u, .017, .013) * front(w, held)],
+      [Z, (u, v, w, held) => .003 * much * high(v) * bell(u, .017, .013) * front(w, held)],
     );
   }
   if (arms) {
