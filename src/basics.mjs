@@ -42,7 +42,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88);
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
-        const hung = slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [-1, ...recipe.bodyFat?.belly_fold ? [1] : []].map(way => hangSeat(figure, geometry, interior, way));
+        const hung = slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior, recipe.bodyFat?.belly_fold > 0)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         fits[level].push(...hung);

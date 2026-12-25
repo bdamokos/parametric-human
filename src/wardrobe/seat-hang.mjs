@@ -5,6 +5,7 @@
 import { MathUtils } from 'three';
 import { worldPoint } from '../math.mjs';
 import { lapEase } from '../body-fat/apron.mjs';
+import { before } from '../body-fat/steps.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
 const { abs, max, min } = Math, { lerp, smoothstep } = MathUtils;
@@ -26,11 +27,9 @@ function hull(line) {
   return out;
 }
 
-/**
- * Let the back of `geometry` hang, or its front with `way` one. `inset` is the way to the nearest hem. Returns a
- * part that draws it up for bent hips, with `update` and `afterPose(state)`.
- */
-export function hangSeat(figure, geometry, inset, way = -1) {
+// How far each vertex of the back, or of the front with `way` one, moves so that the
+// cloth hangs (`moves`), and how far it goes back on a lap (`eased`).
+function fallOf(figure, geometry, inset, way) {
   const { position } = geometry.attributes, index = geometry.index.array, hip = worldPoint(figure.bones.thigh_l), size = figure.nativeHeight / 1.68;
   const du = 2 * WIDE / (COLUMNS - 1), dv = (HIGH - LOW) / (ROWS - 1), count = position.count;
   const u = i => (position.getX(i) / size + WIDE) / du, v = i => ((position.getY(i) - hip.y) / size - LOW) / dv, back = i => way * position.getZ(i);
@@ -82,24 +81,41 @@ export function hangSeat(figure, geometry, inset, way = -1) {
   for (let i = 0; i < count; i++) {
     const a = u(i), b = v(i);
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
-    const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y);
+    const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
     if (!(by > 1e-4 || spare > 1e-4)) continue;
-    const outer = 1 - smoothstep(deep, .012 * size, .055 * size), share = max(0, by || 0) * outer * smoothstep(inset[i], .002, .03);
-    if (share > 1e-4 || spare * outer > 1e-4) ids.push(i), moves.push(share), eased.push(spare * outer), sides.push(smoothstep(position.getX(i), -.03, .03));
+    const share = max(0, by || 0) * (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * smoothstep(inset[i], .002, .03);
+    if (share > 1e-4 || spare > 1e-4) ids.push(i), moves.push(share), eased.push(spare), sides.push(smoothstep(position.getX(i), -.03, .03));
   }
-  const rest = Float64Array.from(ids, i => position.getZ(i));
+  return { way, ids, moves, eased, sides };
+}
+
+/**
+ * Let the back of `geometry` hang, and its front too over a `belly`. `inset` is the way to the nearest hem. Returns a
+ * part that draws it up for bent hips, with `update` and `afterPose(state)`.
+ */
+export function hangSeat(figure, geometry, inset, belly) {
+  const { position } = geometry.attributes, count = position.count, rest = Float64Array.from({ length: count }, (_, i) => position.getZ(i)), falls = [], own = new Uint8Array(count);
+  // The two meet at the sides, so every place is the sum of both.
   const settle = taut => {
-    ids.forEach((i, k) => position.setZ(i, rest[k] + way * (moves[k] * (1 - taut(k)) - eased[k] * taut(k))));
+    const z = rest.slice();
+    for (const { way, ids, moves, eased, sides } of falls) ids.forEach((i, k) => {
+      const by = taut(sides[k]);
+      z[i] += way * (moves[k] * (1 - by) - eased[k] * by);
+    });
+    for (let i = 0; i < count; i++) if (own[i]) position.setZ(i, z[i]);
     position.needsUpdate = true;
   };
-  settle(() => 0);
+  for (const way of belly ? [-1, 1] : [-1]) {
+    falls.push(fallOf(figure, geometry, inset, way));
+    for (const i of falls.at(-1).ids) own[i] = 1;
+    settle(() => 0);
+  }
   geometry.computeVertexNormals();
   const bends = hipBends(figure.skeleton);
   let drawn = false;
   const lay = taut => {
     settle(taut);
-    const { normal } = geometry.attributes, before = normal.array.slice(), own = new Uint8Array(count);
-    for (const i of ids) own[i] = 1;
+    const { normal } = geometry.attributes, before = normal.array.slice();
     geometry.computeVertexNormals();
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
     normal.needsUpdate = true;
@@ -113,7 +129,7 @@ export function hangSeat(figure, geometry, inset, way = -1) {
       const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75));
       if (!left && !right) return this.update();
       drawn = true;
-      lay(k => lerp(right, left, sides[k]));
+      lay(side => lerp(right, left, side));
     },
   };
 }
