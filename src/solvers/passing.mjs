@@ -97,6 +97,8 @@ const EAGER = .2, BEAM = 20, LATER = 12;
 // middle at a stand on foot, more with a pram or behind a case, and seconds of
 // their pace on top.
 const BEHIND = [.5, .85];
+// Nobody overtakes for less than that, in metres per second.
+const SOONER = .25;
 // Two who belong together come in so soon after each other, in seconds.
 const TOGETHER = 1.5;
 // People make room for others who pass closer than this, sleeve to sleeve.
@@ -536,6 +538,7 @@ export function planPassing(plan) {
     // How much two walk side by side, and where that puts the one inside.
     const abreast = u => Math.min(1 - meets.reduce((most, m) => m.file ? Math.max(most, near(u, m, .8, 1.8)) : most, 0), smooth((wall(u) + Math.max(0, mate.free(u) - roomOf(mate.person.outline).a) - w.apart) / .1 + 1));
     return {
+      meets,
       way: w.open ? hand : -hand,
       mate: mate?.times && { times: mate.times, from: mate.track.from },
       aside(u) {
@@ -776,7 +779,7 @@ export function planPassing(plan) {
       const c = clamp(Math.floor((u + LEAD) / COLUMN), 0, w.clock.length - 2);
       return COLUMN / (w.clock[c + 1] - w.clock[c]);
     };
-    let u = -LEAD, v = usual(u), held = false;
+    let u = -LEAD, v = usual(u), held = null;
     for (let k = Math.round(start / dt); clock.length < w.clock.length; k++) {
       if ((k * dt - start) > w.clock.at(-1) * 3) return null;
       const p = w.place(u, aside(u)), s = -sin(p.yaw), n = cos(p.yaw), wish = usual(u);
@@ -788,20 +791,51 @@ export function planPassing(plan) {
         if (ahead < .2 || ahead > 4 || speed < .2 || abs((now.x - p.x) * n - (now.z - p.z) * s) > .45) continue;
         const room = BEHIND[0] + Math.max(0, front + depth(other.person.outline).behind - .35) + Math.max(0, BEHIND[1] * v + v * (v - speed) / 1.6);
         push = Math.min(push, 1 - (v / wish) ** 4 - (room / ahead) ** 2);
-        if (room > .7 * ahead) held = true;
+        if (room > .7 * ahead) held ??= other;
       }
       v = clamp(v + .8 * clamp(push, -1.5, 1) * dt, .3 * wish, wish);
       const next = u + v * dt;
       while (clock.length < w.clock.length && next >= -LEAD + clock.length * COLUMN) clock.push(k * dt - start + (-LEAD + clock.length * COLUMN - u) / v);
       u = next;
     }
-    return held ? clock : null;
+    return held && { clock, who: held };
+  }
+
+  // A course past somebody slower ahead, on the side with more room, or null
+  // where it is too narrow, where somebody comes along just then, or where it
+  // would hardly gain anything.
+  function around(w, who, start) {
+    const v = walkers.find(({ track }) => track === who), wall = u => w.free(u) - roomOf(w.person.outline).a;
+    if (!v || v.mate || v.inner || w.mate || w.inner || w.person.outline.things?.length || w.speed - v.speed < SOONER) return null;
+    const apart = roomOf(w.person.outline).a + halfWidth(v.person.outline) + .08, side = [], course = [];
+    for (let c = 0; c < w.clock.length; c++) {
+      const u = -LEAD + c * COLUMN, there = outlineAt(who, Math.round((start + w.clock[c]) / TICK));
+      if (!there) continue;
+      const at = along(w, u, there.x, there.z), p = w.place(at, 0), aside = (there.x - p.x) * cos(p.yaw) + (there.z - p.z) * sin(p.yaw), k = smooth((2.6 - (at - u)) / 1.5) * smooth((at - u + 2.2) / 1.3);
+      if (!k) continue;
+      side.push(aside);
+      course[c] = { k, aside, wall: wall(u) };
+    }
+    if (!side.length) return null;
+    const first = course.findIndex(Boolean), last = course.length - 1, way = side.reduce((a, b) => a + b, 0) > 0 ? -1 : 1, beside = course.filter(at => at?.k === 1);
+    if (!beside.length || beside.some(({ aside, wall }) => (aside + way * apart) * way > wall) || last > w.clock.length - 6) return null;
+    // Without anybody to hold them up they meet the others elsewhere.
+    const { track } = w;
+    w.track = null;
+    const want = wishLater(w, start);
+    w.track = track;
+    if (want.meets.some(({ u }) => u > -LEAD + first * COLUMN - 1.5 && u < -LEAD + last * COLUMN + 1.5)) return null;
+    const read = (u, key) => {
+      const x = clamp((u + LEAD) / COLUMN, 0, course.length - 1.001), i = Math.floor(x), a = course[i] ?? course[i + 1], b = course[i + 1] ?? a;
+      return a ? (key === 'k' ? (course[i]?.k ?? 0) * (1 - x + i) + (course[i + 1]?.k ?? 0) * (x - i) : a[key] + (b[key] - a[key]) * (x - i)) : 0;
+    };
+    return { ...want, aside: u => { const own = want.aside(u), k = read(u, 'k'); return k ? own + k * (read(u, 'aside') + way * apart - own) : own; } };
   }
 
   function settle(w, others, anew = false) {
     let want = wish(w);
     const before = anew ? null : w.track;
-    let kept = null, lessons = [], narrow = { tight: [], towed: [] };
+    let kept = null, follows = null, lessons = [], narrow = { tight: [], towed: [] };
     const tries = w.later || w.outer?.later ? [0, 2, 10, 11, 12] : Array.from({ length: w.mate ? 13 : anew ? 20 : 40 }, (_, i) => i);
     for (let k = 0, again = 0; k < tries.length; k++) {
       const attempt = tries[k];
@@ -813,6 +847,10 @@ export function planPassing(plan) {
       const wanted = flip ? { aside: want.aside, turn: u => -want.turn(u), way: -want.way } : want;
       const { way, block } = search(w, others, start, wanted, lessons, narrow);
       if (!attempt && !again) w.block = block;
+      if (!way && follows) {
+        kept = follows;
+        break;
+      }
       if (!way) {
         [lessons, narrow, again] = [[], { tight: [], towed: [] }, 0];
         continue;
@@ -845,7 +883,11 @@ export function planPassing(plan) {
       if (!kept || gap > kept.gap) kept = { track, times: track.times, gap, aside, turned };
       // Behind somebody slower they come up gently and take over the pace.
       if (gap >= CLOSE && !w.mate && !stops.length) {
-        const clock = behind(w, others, start, aside);
+        const { clock, who } = behind(w, others, start, aside) ?? {};
+        if (clock && follows) {
+          kept = follows;
+          break;
+        }
         if (clock) {
           let own = clock.map((_, c) => (w.clock[Math.max(1, c)] - w.clock[Math.max(1, c) - 1]) / (clock[Math.max(1, c)] - clock[Math.max(1, c) - 1]));
           for (let k = 0; k < 4; k++) {
@@ -860,6 +902,13 @@ export function planPassing(plan) {
               return clamp(v * ((times[b] - times[a]) / (clock[b] - clock[a])) ** .9, .3, 1.25);
             });
           }
+          // Or they walk past, where there is room for it.
+          const past = around(w, who, start);
+          if (past) {
+            [follows, kept, want, lessons, narrow, again] = [kept, null, past, [], { tight: [], towed: [] }, 0];
+            k--;
+            continue;
+          }
         }
       }
       if (gap >= (again ? .002 : CLOSE) || attempt + 1 >= TRIES.length && kept.gap >= 0) break;
@@ -869,6 +918,9 @@ export function planPassing(plan) {
         for (const key of ['tight', 'towed']) over[key].forEach((v, c) => { narrow[key][c] = (narrow[key][c] ?? 0) + v + .005; });
         again++;
         k--;
+      } else if (follows) {
+        kept = follows;
+        break;
       } else [lessons, narrow, again] = [[], { tight: [], towed: [] }, 0];
     }
     if (kept && before && kept.gap < CLOSE) {

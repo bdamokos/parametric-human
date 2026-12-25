@@ -506,7 +506,7 @@ export function buildPlan({
       const u = last ? 1 : s / distance;
       const tangent = path.heading(u);
       let angle = last && (micro || Math.abs(delta(finish - tangent)) <= 40 * degree) ? finish : tangent + (load?.(s).face ?? 0);
-      if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0)) angle = startYaw;
+      if (micro && (Math.abs(turn) > 65 * degree || turn * steer < 0 && Math.abs(turn) > (onward ? 12 * degree : 0))) angle = startYaw;
       angle = yaw + delta(angle - yaw);
       // No leg turns further in than that against the foot on the floor.
       if (begun) angle = feet[other(side)].yaw + clamp(angle - feet[other(side)].yaw, -72 * degree, 72 * degree);
