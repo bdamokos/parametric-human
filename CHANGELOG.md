@@ -65,6 +65,7 @@
 - [Getting up and sitting down](docs/solvers.md#chair-transfers) are movements of their own. The feet come back under the knees and the trunk swings forward before the hips leave the seat; on the way down the hips land with some speed and the trunk gives. `armrestFront` closes the hands round the ends of the armrests, and `lean` sets how far the trunk comes forward
 - Dressed, posed figures and their motion clips export as GLB, VRM 1.0, VRM animation, USDZ and BVH
 - Exported clips carry the lids along with the gaze and through a blink
+- `createSigner` [spells words](docs/signing.md) with the British, German and French manual alphabets, and signs that you describe. `prepareSpelling` and `prepareSigning` plan between frames
 - `createTouch` [lays a hand](docs/touch.md) on a face, a coat or the other hand, and strokes along it. A palm laid on the cheek rests along the jaw, with the fingers beside glasses and the eyes free
 - Hairstyles take `mirror: true`, and `createIdleLife` takes `habit` for a favourite leg
 - Knit scarves and neckerchiefs lie over a full chest and climb a short neck
