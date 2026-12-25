@@ -8,17 +8,17 @@ import { Parts, round, skin, tube, v } from './parts.mjs';
 // Per kind of tooth: from the edge to the slot in the usual heights of the
 // brackets, the way across the twins and what the base adds to bring the slots into one line.
 const PLACE = {
-  1: { central: [4.6, 3.5, 0], lateral: [4.2, 2.8, .35], canine: [4.7, 3.1, 0], premolar1: [4.3, 2.9, 0], premolar2: [4.1, 2.9, 0], molar1: [3.4, 3.8, 0] },
+  1: { central: [4.6, 3.5, 0], lateral: [4.4, 2.8, .2], canine: [4.9, 3.1, 0], premolar1: [4.9, 2.9, 0], premolar2: [4.8, 2.9, 0], molar1: [3.4, 3.8, 0] },
   [-1]: { central: [4, 2.4, .15], lateral: [4, 2.5, .1], canine: [4.4, 3, 0], premolar1: [4.1, 2.9, 0], premolar2: [3.9, 2.9, 0], molar1: [3.3, 3.8, 0] },
 };
-const TALL = 3.3;  // height of a base
+const TALL = 3.1;  // height of a base
 // Outlines of the wires as [away from the teeth, up]: 0.016 inch round, and 0.019 x 0.025 inch with round edges.
-const WIRES = { niti: round(.205, 8), tooth: round(.21, 8), steel: [[.24, -.32], [.32, -.24], [.32, .24], [.24, .32], [-.24, .32], [-.32, .24], [-.32, -.24], [-.24, -.32]].map(([a, b]) => [a, .75 * b]) };
-const COLORS = { steel: '#b9b6b1', niti: '#8b8883', tooth: '#d9d2c0', cement: '#cfc8b8', ceramic: '#efe9dc', clear: '#f2efe8', shadow: '#ffffff', elastics: '#cdb98f' };
+const WIRES = { niti: round(.205, 8), tooth: round(.18, 8), steel: [[.24, -.32], [.32, -.24], [.32, .24], [.24, .32], [-.24, .32], [-.32, .24], [-.32, -.24], [-.24, -.32]].map(([a, b]) => [a, .75 * b]) };
+const COLORS = { steel: '#b9b6b1', niti: '#8b8883', tooth: '#c9c6bf', cement: '#cfc8b8', ceramic: '#fff4dc', clear: '#fffaee', shadow: '#ffffff', elastics: '#cdb98f' };
 const color = hex => new Color(hex);
 const GAP = 6;     // steps of the wire between two teeth
 
-const TURN = .3;   // radians that a base may stand off square to its crown
+const TURN = .16;   // radians that a base may stand off square to its crown
 
 // The frame of a bracket on a crown, and `lay`, which puts a point of the base on the
 // enamel. `line` is the way of the wire. The slot turns to it as far as the cement lets it.
@@ -89,7 +89,8 @@ function wirePath(stops) {
 }
 
 /**
- * The parts of a pair of braces on `crowns`, whose points are in millimetres.
+ * The parts of a pair of braces on `crowns`, whose points are in millimetres and
+ * whose `tone` is the colour of the enamel.
  * `joints` gives the joint of each jaw, `seed` the irregular edge of the cement.
  * Returns `metal`, `plain` (coloured rings and cement), `glass` (ceramic and clear rings),
  * `shadow` (what they keep from the enamel) and `elastics`, each as Parts.
@@ -104,7 +105,7 @@ export function fitBraces(crowns, options, joints, seed) {
     // From one last molar round to the other. A crown that is missing or just coming through gets nothing.
     const row = crowns.filter(crown => crown.jaw === jaw && PLACE[jaw][crown.kind] && crown.height > 5 && crown.width > 2).sort((a, b) => order(a) - order(b));
     const seats = row.map(crown => {
-      const [height, , raise] = PLACE[jaw][crown.kind], high = Math.min(height, .52 * crown.height);
+      const [height, , raise] = PLACE[jaw][crown.kind], high = Math.min(height, .58 * crown.height);
       return { high, slot: v(0, 0, SLOT + raise).applyMatrix4(seat(crown, high).frame) };
     });
     row.forEach((crown, k) => {
@@ -124,18 +125,20 @@ export function fitBraces(crowns, options, joints, seed) {
         if (options.elastics) put(metal, placed(hook(-far * 1.1, SLOT + raise, .7), place), color(COLORS.steel));
       } else {
         const wide = Math.min(width + .25, .86 * crown.width);
+        // It takes the colour of the tooth it stands on.
+        const own = body === glass ? look.clone().multiply(crown.tone) : look, ring = color(COLORS.clear).multiply(crown.tone);
         // Light passes through ceramic, so its hollows are not dark.
         const clear = ([points, faces, shade]) => [points, faces, shade.map(value => .72 + .28 * value)];
-        for (const part of [...bracket(width, raise).map(part => placed(part, place)), base(wide, TALL, lay)]) put(body, body === glass ? clear(part) : part, look);
+        for (const part of [...bracket(width, raise).map(part => placed(part, place)), base(wide, TALL, lay)]) put(body, body === glass ? clear(part) : part, own);
         put(plain, flash(wide, TALL, lay, i => .03 + .12 * rough[i]), color(COLORS.cement));
         const { ties } = options, wound = ties === 'steel', clearRing = ties === 'clear';
         for (const part of wound ? steelTie(width, raise, half) : elastic(width, raise, half)) {
           const tie = placed(part, place);
-          put(wound ? metal : clearRing ? glass : plain, clearRing ? clear(tie) : tie, color(wound ? COLORS.steel : clearRing ? COLORS.clear : ties[k % ties.length]));
+          put(wound ? metal : clearRing ? glass : plain, clearRing ? clear(tie) : tie, clearRing ? ring : color(wound ? COLORS.steel : ties[k % ties.length]));
         }
-        put(shadow, contact(wide, TALL, crown.width / 2, jaw > 0 ? -1 : 1, body === glass ? .35 : .8, lay), color(COLORS.shadow));
+        put(shadow, contact(wide, TALL, body === glass ? .18 : .42, lay), color(COLORS.shadow));
         // Hooks are for elastics, and would only stand out from the row without them.
-        if (options.elastics && crown.kind === 'canine') put(body, placed(hook(far * (width / 2 - .5), SLOT + raise + .1), place), look);
+        if (options.elastics && crown.kind === 'canine') put(body, placed(hook(far * (width / 2 - .5), SLOT + raise + .1), place), own);
       }
       hooks[crown.number] = v(molar ? -far * 1.3 : far * (width / 2 - .3), molar ? 1.5 : 1.95, SLOT + raise).applyMatrix4(frame);
     });

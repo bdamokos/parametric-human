@@ -3,15 +3,15 @@
 // inch (0.56 mm) high and lies at y = 0. Each part is [points, faces, shades].
 import { block, round, skin, tube, v } from './parts.mjs';
 
-export const SLOT = 1.3;        // from the enamel to the middle of the wire
-const HALF = .28, FLOOR = .98;  // of the slot
-const PAD = .22;                // thickness of the base with its cement
+export const SLOT = .86;        // from the enamel to the middle of the wire
+const HALF = .28, FLOOR = .6;  // of the slot
+const PAD = .16;                // thickness of the base with its cement
 const BEVEL = [.2, .09];  // of the wings: along x, and off their outline
 const { abs, cos, hypot, max, min, PI, sin } = Math;
 
 // Half the outline of the wings, from the base round the tip to the floor of
 // the slot. A tie holds in the hollow under the tip.
-const WING = [[1, PAD - .1], [.98, .88], [1.42, .84], [1.62, 1.12], [1.5, 1.52], [1.08, 1.84], [.4, 2.02], [HALF, 1.9], [HALF, FLOOR]];
+const WING = [[.96, PAD - .08], [.94, .56], [1.3, .54], [1.5, .78], [1.4, 1.12], [1.02, 1.36], [.4, 1.5], [HALF, 1.4], [HALF, FLOOR]];
 const DARK = [.4, .25, .22, .8, 1, 1, 1, .8, .06];
 
 /** One bracket. `width` is the way across both twins, `raise` how much thicker its base is. */
@@ -59,20 +59,20 @@ export function flash(width, height, lay, spread) {
 }
 
 // The way of a tie: behind the tips of the wings, and over the wire on both sides of the bracket.
-function tiePath(width, raise, thick, wire, count = 24) {
-  const over = SLOT + raise + wire + .8 * thick, under = .82 + .6 * raise, wide = width / 2 + .55 * thick, tall = 1.41 + .85 * thick;
+function tiePath(width, raise, thick, wire, count = 32) {
+  const over = SLOT + raise + wire + .8 * thick, under = .5 + raise, wide = width / 2 + .6 * thick, tall = 1.3 + 1.1 * thick;
   return Array.from({ length: count }, (_, i) => {
-    const a = 2 * PI * i / count, c = cos(a), s = sin(a), r = (abs(c) ** 3.2 + abs(s) ** 3.2) ** (-1 / 3.2);
-    const t = min(1, max(0, (abs(tall * s * r) - .5) / .9)), low = t * t * (3 - 2 * t);
-    return v(wide * c * r, tall * s * r, over + (under - over) * low);
+    const a = 2 * PI * i / count, c = cos(a), s = sin(a), r = (abs(c) ** 5 + abs(s) ** 5) ** -.2;
+    const t = min(1, max(0, (abs(tall * s * r) - .4) / .9)), low = t * t * (3 - 2 * t);
+    return v(wide * c * r, tall * s * r, over + (under + .5 * thick - over) * low);
   });
 }
 
 /** An elastic ring as it lies on a bracket. `wire` is half the thickness of the wire. */
 export function elastic(width, raise, wire) {
-  const thick = .18, sides = 8, path = tiePath(width, raise, thick, wire), [points, faces] = tube(path, round(thick, sides), [v(0, 0, 1)], { closed: true });
+  const thick = .31, sides = 8, path = tiePath(width, raise, thick, wire), [points, faces] = tube(path, round(thick, sides), [v(0, 0, 1)], { closed: true });
   // Darker where it dives under the wings.
-  const shade = (p, { z }) => (p.z < z - .1 ? .6 : 1) * (.7 + .3 * min(1, max(0, (z - raise - .7) / .6)));
+  const shade = (p, { z }) => (p.z < z - .15 ? .7 : 1) * (.88 + .12 * min(1, max(0, (z - raise - .6) / .6)));
   return [[points, faces, points.map((p, i) => shade(p, path[Math.floor(i / sides)]))]];
 }
 
@@ -82,7 +82,7 @@ export function steelTie(width, raise, wire) {
   for (const turn of [0, PI]) {
     const path = Array.from({ length: 15 }, (_, i) => {
       const t = i / 14, a = turn + 5 * PI * t;
-      return v(width / 2 + .1 + .95 * t ** .8 + .03 * cos(a), .85 - .8 * t ** 1.6 + .09 * cos(a), 1.05 + raise - .75 * t + .09 * sin(a));
+      return v(width / 2 + .1 + .95 * t ** .8 + .03 * cos(a), .85 - .8 * t ** 1.6 + .09 * cos(a), SLOT + raise - .55 * t + .09 * sin(a));
     });
     parts.push(tube(path, round(.09, 5), [v(0, 0, 1)]));
   }
@@ -103,21 +103,14 @@ export function molarTube(length, raise) {
 }
 
 /**
- * What the enamel under a bracket loses of the light: a sheet on the crown
- * whose shades are the share of the light that is left.
- * `half` is half the width of the crown, `low` the way down (1 or -1) and `deep` the strength.
+ * The line of shade where a base meets the enamel: a narrow sheet round it, whose
+ * shades are the share of the light that is left. `deep` is how much the darkest part loses.
  */
-export function contact(width, height, half, low, deep, lay) {
-  const across = 13, up = 13, points = [], faces = [], shade = [], bell = (d, wide) => Math.exp(-((d / wide) ** 2));
-  for (let j = 0; j < up; j++) for (let i = 0; i < across; i++) {
-    const x = half * .94 * (2 * i / (across - 1) - 1), y = 2.9 * (2 * j / (up - 1) - 1);
-    const off = hypot(max(0, abs(x) - width / 2), max(0, abs(y - .3 * low) - height / 2 + .1)), edge = min(1, (1 - abs(x) / half) * 5) * min(1, (2.9 - abs(y)) * 2);
-    points.push(lay(x, y, .04));
-    shade.push(1 - deep * max(0, edge) * max(.72 * bell(off, .5), .42 * bell(y - .4 * low, .42)));
-    if (i && j) {
-      const d = j * across + i, c = d - 1, b = d - across, a = b - 1;
-      faces.push([a, b, d], [a, d, c]);
-    }
-  }
-  return [points, faces, shade];
+export function contact(width, height, deep, lay) {
+  const count = 24, edge = outline(width, height, count), rings = [[.32, 0], [.14, .6], [-.08, 1]];
+  const points = rings.flatMap(([far]) => edge.map(([x, y]) => {
+    const s = 1 + far / hypot(x, y);
+    return lay(s * x, s * y, .05);
+  }));
+  return [points, skin(3, count), points.map((_, i) => 1 - deep * rings[Math.floor(i / count)][1])];
 }

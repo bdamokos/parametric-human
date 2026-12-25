@@ -223,8 +223,8 @@ figure.setPose({ morphs: { expr_smile_duchenne: 1, jaw_open: .1 } });
 | `jaws` | `both`, `upper`, `lower` | `both` |
 | `brackets` | `metal`, `ceramic` | `metal` |
 | `ties` | `#rrggbb` for elastic rings, a list of colours that repeats along each row, `clear` or `steel` for twisted wire | Grey rings, or clear ones on ceramic |
-| `wire` | `niti` (round, 0.41 mm), `steel` (rectangular, 0.48 × 0.64 mm), `tooth` (round, tooth-coloured) | `niti` |
+| `wire` | `niti` (round, 0.41 mm), `steel` (rectangular, 0.48 × 0.64 mm), `tooth` (round, 0.36 mm, pale coating) | `niti`, or `tooth` on ceramic |
 | `bands` | `true` for steel rings round the first molars, `false` for bonded tubes | `true` |
 | `elastics` | `class2` runs from the upper canines to the lower first molars, `class3` from the lower canines to the upper ones | None |
 
-Brackets sit 4 to 5 mm from the biting edge and stand about 2 mm off the enamel. They follow the crowns of the fitted face, and the wire bends where a tooth stands out of line. The lower part moves with the jaw, and the lips close over the braces. They show on LOD0 only.
+Brackets sit 4 to 5 mm from the biting edge and stand about 1.5 mm off the enamel. They follow the crowns of the fitted face, and the wire bends where a tooth stands out of line. The lower part moves with the jaw, and the lips close over the braces. They show on LOD0 only.
