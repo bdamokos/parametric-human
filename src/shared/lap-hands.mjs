@@ -317,7 +317,7 @@ export const nearRail = (chain, rail, L) => onRail(chain, rail, L).addScaledVect
 // hand at rest: this one lies on its back. `out` turns the elbow outwards, in
 // radians, before it looks for the clothes. `front` is how far ahead of the point
 // the rail ends, for a hand that holds on to it.
-export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, out = 0, on, settled = 1 }) {
+export function restHand(skeleton, side, chain, clothes, { feet, length: L, along = lapReach, rail, front, inward = 0, turn = lapTurn, out = 0, on, settled = 1, lift = .05 }) {
   const { arm, across, dir, forward } = chain, { hip, knee } = feet[side];
   chain.swing = out;
   const tangent = rail ? forward : knee.clone().sub(hip).normalize();
@@ -389,8 +389,8 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
     }
     return gap;
   };
-  // The palm lands first. A thick cuff then holds the wrist off the lap, and
-  // the hand tips forward on to its knuckles there.
+  // The palm lands first. A thick cuff then holds the wrist off the lap by up to
+  // `lift` leg lengths, and the hand tips forward on to its knuckles there.
   relaxFingers(skeleton, side);
   correct();
   const landed = target.clone(), flat = palm.clone();
@@ -399,7 +399,7 @@ export function restHand(skeleton, side, chain, clothes, { feet, length: L, alon
   position = clearArm(skeleton, chain, clothes, side, rail ? across : normal, raise => {
     if (!rail) palm.copy(flat).premultiply(rotation(across, dir * raise / span));
     return reach(chain, target.copy(landed).addScaledVector(rail ? across : normal, raise), palm, 0);
-  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : .05) * L, settled });
+  }, rail ? 1 : 0, 1, { most: (on ? 0 : rail ? .03 : lift) * L, settled });
   lifted = !target.equals(landed);
   // Its fingers bend back as far as that tips them.
   if (!rail) tip = target.distanceTo(landed) / span;
@@ -484,8 +484,9 @@ export function findLap(skeleton, wanted = sides, rest = {}) {
       return Math.sqrt(Math.max(0, b * b - (from.lengthSq() - length ** 2) / a)) - b;
     };
     // A breath or a nod leaves the hand where it is. Only a trunk that takes the
-    // shoulder out of reach draws it back.
-    const place = Math.min(lapReach + .6 * Math.max(0, slope), within(upright(arm.b), .96 * length), within(at(arm.b), .99 * length));
+    // shoulder out of reach draws it back. A place that was chosen for this way
+    // of sitting counts from the shoulder as it is, with the elbow a little bent.
+    const place = Math.min(Math.max(lapReach, wished) + .6 * Math.max(0, slope), rest[side] ? Infinity : within(upright(arm.b), .96 * length), within(at(arm.b), (rest[side] && !rest[side].held ? .95 : .99) * length));
     along[side] = Math.min(place, wished + .6 * Math.max(0, slope));
     // Hands that were given a place in the lap also lie near the hips.
     share[side] = smooth((place - .16) / (rest[side] ? .16 : .26)) * (1 - smooth((Math.abs(slope) - .5) / .47));
@@ -510,7 +511,7 @@ export function restHands(skeleton, { share, along, feet, rest }, level = 0, aft
     hand.b.traverse(b => { if (b.isBone) bones.push(b); });
     const hanging = bones.map(b => b.quaternion.clone()), chain = armChain(skeleton, side, body);
     carryShoulder(chain, rail ? nearRail(chain, rail, L) : nearThigh(chain, feet[side], L, along[side]), release);
-    const start = starts[side] = how.held ? keepHand(skeleton, side, chain, how) : restHand(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), { ...how, feet, length: L, along: along[side], rail });
+    const start = starts[side] = how.held ? keepHand(skeleton, side, chain, how) : restHand(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), { ...how, feet, length: L, along: along[side], rail, ...rest[side] && { lift: .015 } });
     if (release) {
       const away = roundThigh(start, chain);
       letGo(skeleton, side, chain, clothes ??= clothedBody(skeleton, level), start, { release, away, lift: away.clone().multiplyScalar(.1 * L * Math.sin(Math.PI * release)) });

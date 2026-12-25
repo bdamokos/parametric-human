@@ -248,7 +248,9 @@ test('every place finds skin on a real body', { skip: !folder && 'set HUMAN_BASE
   t.diagnostic(`${shown.map(({ depth }) => depth.filter(d => d > 2e-4).length).join(' and ')} points give way, by up to ${shown.map(({ deepest }) => (deepest * 1e3).toFixed(1)).join(' and ')} mm`);
   assert.ok(live.hand.distanceTo(still.hand) < 1e-4, 'the hand goes elsewhere on finer skin');
   assert.ok(live.deepest > 5e-4, 'the cheek does not give way');
-  assert.ok(still.depth.slice(0, source).every((d, i) => Math.abs(d - live.depth[i]) < 1e-4), 'the skin gives way elsewhere on finer skin');
+  // The flesh of the hands is left out: only a still figure works it out in every pose.
+  const hands = ['left', 'right'].map(side => handSkin(human.skeleton, side).ids);
+  assert.ok(still.depth.slice(0, source).every((d, i) => hands.some(ids => ids[i] >= 0) || Math.abs(d - live.depth[i]) < 1e-4), 'the skin gives way elsewhere on finer skin');
   assert.ok(still.depth.slice(source).some(d => d > still.deepest / 2), 'the points between stay behind on finer skin');
   assert.ok(seen.get('nose').z > seen.get('cheek').z && seen.get('crown').y > seen.get('forehead').y && seen.get('chin').y < seen.get('lips').y);
 });

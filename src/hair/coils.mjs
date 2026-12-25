@@ -325,6 +325,9 @@ function* dropLoose(cards, figure, fit) {
   };
   for (let k = 0; k < triangles.length; k++) corner[find(corner, triangles[k])] = find(corner, triangles[k - k % 3]);
   yield;
+  // The short hairs of the nape are rooted in skin that moves with the head,
+  // wherever the line runs there.
+  const { start = 0, strays = 0 } = cards.fine ?? {}, rooted = i => i >= start && i < strays && abs(Math.atan2(d.x, d.z)) > fringeBands.nape[0];
   // Pieces closer than two cells hold each other.
   const pieces = new Map(), p = v(0, 0, 0), q = v(0, 0, 0), d = v(0, 0, 0);
   for (let k = 0; k < triangles.length; k += 3) {
@@ -343,7 +346,7 @@ function* dropLoose(cards, figure, fit) {
       if (!piece.past || j > 2) continue;
       const far = p.sub(fit.centre).length();
       d.copy(p).divide(fit.radii).normalize();
-      piece.past = inside(d) < -.02 && far - at(d, 0).distanceTo(fit.centre) > 1;
+      piece.past = !rooted(own) && inside(d) < -.02 && far - at(d, 0).distanceTo(fit.centre) > 1;
     }
   }
   function group(own) {
@@ -362,9 +365,14 @@ function* dropLoose(cards, figure, fit) {
     const own = pieces.get(find(corner, i));
     return !own || own.past || sizes.get(group(find(corner, i))) < .1 * most;
   };
-  const gone = corner.map((_, i) => loose(i)), place = [];
+  const gone = corner.map((_, i) => loose(i)), place = [], kept = [0];
   let count = 0, n = 0;
-  for (let i = 0; i < gone.length; i++) place.push(gone[i] ? -1 : count++);
+  for (let i = 0; i < gone.length; i++) {
+    place.push(gone[i] ? -1 : count++);
+    kept.push(count);
+  }
+  // The ranges of the fine hairs move along.
+  if (cards.fine) for (const [name, i] of Object.entries(cards.fine)) cards.fine[name] = Array.isArray(i) ? i.map(k => kept[k]) : kept[i];
   for (const [name, size] of Object.entries({ positions: 3, colors: 3, uv: 2, strand: 4, bind: 2 })) {
     const list = cards[name];
     if (!list?.length) continue;
@@ -606,7 +614,7 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   behindEars(hair, fit, body, low, random);
   yield;
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
-  lift(body, hair, room, body.chin + 40);
+  lift(body, hair, room, body.chin + 40, 4);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
@@ -627,9 +635,10 @@ function* springs(crown, figure, fit, low, random, radius) {
 // A loc: matted hair wound into a cylinder, uneven along its length, with a
 // slow twist and a fuzz of loose loops. It gathers from the section of scalp
 // it grows on, `section(angle, f, lift)`, into the cylinder within a
-// centimetre. A mat of fibres is wrapped round a dark core.
-function rope(hair, low, random, section, path, length, radius, key, middle) {
-  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : 20)));
+// centimetre. A mat of fibres is wrapped round a dark core. `seams` collects
+// where the mat meets itself.
+function rope(hair, low, random, section, path, length, radius, key, middle, seams) {
+  const fine = !low && !!hair.cards?.studio, guide = hair.guide(key, path), even = max(6, Math.round(length / (low ? 30 : fine ? 9 : hair.cards ? 18 : 20)));
   // It closes over its blunt end in a few short rows.
   // The scalp lets go of it over a few more.
   const sprout = low ? [] : fine ? [4, 8, 13] : [6, 13], cap = low ? [.45] : fine ? [.75, .35, .1] : [.6, .15];
@@ -672,14 +681,15 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
   rows.forEach((i, k) => {
     const first = positions.length / 3, t = stops[max(0, i)], run = (i < 0 ? (i + 2) * 5 : 10 + t * length) / span + slide, fold = abs(run % 2 - 1);
     for (let j = 0; j <= sides; j++) {
-      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .72 : .5, low ? 4 : 2.6) : i === -1 ? base(angle, low ? .5 : .36, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
+      const angle = tau * j / sides, p = i === -2 ? base(angle, low ? .42 : .3, low ? 4 : 2.6) : i === -1 ? base(angle, low ? .32 : .22, low ? 6 : 5) : around(i, angle, 1), at = j / sides;
       positions.push(p.x, p.y, p.z);
       bind.push(guide, t);
       uv.push((.1 + .8 * (flip ? 1 - at : at)) / 4, .16 + .56 * fold);
-      const value = tone * (i < 0 ? 1.3 - .2 * (i + 2) : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
+      const value = tone * (i < 0 ? .84 + .05 * (i + 2) : .92 + .08 * smoothstep(t, 0, .08)) * (1 + .07 * sin(kink + length * t / 11));
       colors.push(value * 1.01, value, value * .985);
       if (k && j) triangles.push(first + j - 1 - sides - 1, first + j - sides - 1, first + j - 1, first + j - sides - 1, first + j, first + j - 1);
     }
+    seams.push([first, first + sides]);
   });
   if (low) return;
   // Loose loops stand off it and roughen the outline.
@@ -699,19 +709,12 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
     return { p: centres[i].clone().lerp(centres[i + 1], s), course: centres[i + 1].clone().sub(centres[i]).normalize(), normal, binormal };
   };
   // Short hairs that never matted stand off all along it.
-  for (let k = 0, count = Math.round(length / (fine ? 9 : 17)); k < count; k++) {
+  for (let k = 0, count = Math.round(length / (fine ? 9 : 26)); k < count; k++) {
     const t = (k + random()) / count * .97, a = tau * random(), { p, course, normal, binormal } = at(t), out = 2 + 3.5 * random(), along = (4 + 6 * random()) * (random() < .3 ? -1 : 1);
     const radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)), across = course.clone().cross(radial).normalize().multiplyScalar(1.6 + 1.4 * random());
     strip(hair.cards, random, 3, (fine ? [0, .5, 1] : [0, 1]).map(s => ({
       t, centre: p.clone().addScaledVector(radial, .8 * girth(t) + out * sin(.5 * PI * s)).addScaledVector(course, along * s), across,
     })), guide, .85);
-  }
-  // The end is a loose brush of a few wisps of their own lengths.
-  for (let k = 0; k < 3; k++) {
-    const { p, course, normal, binormal } = at(1 - 1.8 * radius / length), a = phase + PI * (k + .5 * random()) / 3, long = 1.8 * radius + 3 + 12 * random();
-    const away = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a)), off = (k % 2 ? .4 : -.4) * radius;
-    const across = away.clone().multiplyScalar((.5 + .2 * random()) * radius), aside = away.clone().multiplyScalar(off);
-    strip(hair.cards, random, 2 + k % 2, [0, .5, 1].map(s => ({ t: 1, centre: p.clone().addScaledVector(course, long * s).addScaledVector(aside, 1 - .3 * s), across: across.clone().multiplyScalar(1 - .5 * s) })), guide, .95);
   }
   // The hair of its section lies flat on the scalp, turns in towards the middle
   // and winds up into the loc.
@@ -722,9 +725,9 @@ function rope(hair, low, random, section, path, length, radius, key, middle) {
     const rim = f => base(from - offset + wind * (1 - f), f, 2.3 + 3.2 * (1 - f)), half = 1.5 + 1.1 * random(), out = .82 + .22 * random();
     const top = p.addScaledVector(normal, .85 * girth(up) * cos(end)).addScaledVector(binormal, .85 * girth(up) * sin(end));
     const line = [rim(out), rim(.62), rim(.36), top];
-    strip(hair.cards, random, [1, 2, 1, 1, 3][k % 5], line.map((centre, i) => {
+    strip(hair.cards, random, [2, 3, 1, 2, 3][k % 5], line.map((centre, i) => {
       const course = line[min(i + 1, 3)].clone().sub(line[max(i - 1, 0)]), away = centre.clone().sub(middle).normalize();
-      return { t: i === 3 ? up : 0, centre, across: course.cross(away).normalize().multiplyScalar(half * [1, .9, .7, .5][i]) };
+      return { t: i === 3 ? up : 0, centre, across: course.cross(away).normalize().multiplyScalar(half * [.45, .9, .7, .5][i]) };
     }), guide);
   }
 }
@@ -770,7 +773,7 @@ function* sections(figure, fit) {
   return all;
 }
 function* locs(lengths, fit, low, random, body, figure) {
-  const { roots, reach } = yield* sections(figure, fit), scalp = scalpOf(figure, fit);
+  const { roots, reach } = yield* sections(figure, fit), scalp = scalpOf(figure, fit), seams = [];
   for (const [i, { turn, t, d }] of roots.entries()) {
     if (!(i % 4)) yield;
     const east = v(cos(turn), 0, -sin(turn)), north = d.clone().cross(east).normalize(), edges = new Map();
@@ -789,10 +792,19 @@ function* locs(lengths, fit, low, random, body, figure) {
       crest: back ? .3 * smoothstep(across - abs(turn), .6, 1.4) : 0,
       volume: 11 + 13 * (1 - t) + 5 * random(), clear: low ? 14 : 12, rest: (low ? 10 : 8.5) + 6 * random(), root: scalp.at(d, low ? 11 : 4.5), sprout: !low,
     });
-    rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre);
+    rope(lengths, low, random, section, path, length, radius, Math.floor((aside + PI) / tau * 13.999), fit.centre, seams);
   }
+  const { positions } = lengths.cards ?? {}, ends = seams.map(([i]) => v(0, 0, 0).fromArray(positions, 3 * i)), p = v(0, 0, 0), q = v(0, 0, 0);
   yield* clearScalp(lengths, figure, fit, low ? 2.6 : 1.8);
-  lift(body, lengths, 6, body.chin + 40);
+  lift(body, lengths, 6, body.chin + 40, 4);
+  // Both ends of the mat go as far as the one that had to give way more, or a
+  // slit would open.
+  seams.forEach(([a, b], k) => {
+    p.fromArray(positions, 3 * a);
+    q.fromArray(positions, 3 * b);
+    const to = p.distanceTo(ends[k]) > q.distanceTo(ends[k]) ? p : q;
+    for (const i of [a, b]) to.toArray(positions, 3 * i);
+  });
 }
 
 // Hair beside the face turns with the head as far as the chin. Behind the
@@ -857,7 +869,7 @@ function waves(studio, low) {
 const curly = { cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95 };
 // A coily hairline is dense to its edge. The hair is cut close where it meets
 // the ears and the neck.
-const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1,
+const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, haze: true,
   * follicles({ figure, fit }) { return hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 }); } };
 
 const frameMaterials = new Set(eyewear.flatMap(({ id }) =>
