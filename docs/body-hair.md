@@ -28,7 +28,7 @@ Pass one amount from 0 to 1, or an object:
 | `color` | `#rrggbb`. Without it, the colour of the beard or the head, or else dark brown |
 | `seed` | Another person with the same amounts |
 
-More hair does not only mean denser hair. It starts where people have it first, such as the lower legs and the breastbone, and spreads from there, and at the edge it is finer and shorter. The [density, width, length and growth](../src/body-hair/growth.mjs) of each area are in millimetres and days and come from surveys where there are any. With [`age`](ageing.md) single hairs turn white, later than on the head and last under the arms.
+More hair does not only mean denser hair. In every place a few strong dark hairs stand among many that are shorter, finer and paler. It starts where people have it first, such as the lower legs and the breastbone, and spreads from there, and at the edge it is finer and shorter. The [density, width, length and growth](../src/body-hair/growth.mjs) of each area are in millimetres and days and come from surveys where there are any. With [`age`](ageing.md) single hairs turn white, later than on the head and last under the arms.
 
 [`appearanceOf`](anthropometry.md#body-hair-and-shaving) gives sampled adults amounts and shaving habits as surveys find them, with much overlap between any two groups.
 
@@ -82,7 +82,7 @@ Pass `kinds: [{ grow, coarse }]` for several sorts at once. Those that are not `
 
 Every hair is one instance of a narrow strip that bends, curls and faces the camera in the vertex shader. All of them are one draw call without a texture, with about 40 bytes to a hair: up to 110,000 hairs and 4 MB on the `dense` and `strands` steps of the hair, up to 45,000 on `cards`. A shaved face adds a second draw. A figure without body hair has neither.
 
-Each root stands on a triangle of the skin and takes its joints, so the hair follows any pose without work on the CPU. Under clothes no hair is made, and at a cuff or a hem it lies flat. A hair thinner than a pixel is drawn a pixel wide and lets the skin through in proportion. From further off fewer hairs are drawn, the fine ones first, and the body at LOD1 has the tint of the hair in its vertex colours.
+Each root stands on a triangle of the skin and takes its joints, so the hair follows any pose without work on the CPU. Under clothes no hair is made, and at a cuff or a hem it lies flat. A hair thinner than a pixel is drawn a pixel wide and lets the skin through in proportion. Close up the same strip also draws the soft shadow of the hair on the skin, further down the higher the hair stands. From further off fewer hairs are drawn, the fine ones first, and the body at LOD1 has the tint of the hair in its vertex colours.
 
 The light on a strand is that of the [hair on the head](hair.md). Exporters get the same hairs as curves through `mesh.userData.film.strands`, see [offline rendering](offline.md).
 

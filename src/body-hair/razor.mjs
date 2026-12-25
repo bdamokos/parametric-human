@@ -23,7 +23,7 @@ const BURN = {
   legs: [...both('ankle', [0, 45], 16, 27, 1), ...both('shin', [0, 0], 20, 30, .85), ...both('knee', [0, -12], 24, 25, .9)],
 };
 const BUMPS = {
-  face: [...both('neck', [-3, 8], 22, 25, .8), ['throat', [0, 6], 20, 15, .45], ['chin', [0, -8], 13, 7, .3]],
+  face: [...both('neck', [-3, 14], 22, 17, 1), ['throat', [0, 6], 20, 15, .45], ['chin', [0, -8], 13, 7, .3]],
   chest: [['breastbone', [0, 0], 26, 34, .5]],
   belly: [['belly', [0, 45], 26, 28, .5]],
   back: both('shoulder_blade', [0, 0], 30, 32, .5),
@@ -97,11 +97,11 @@ function burn({ wide, tall, amount, step, seed, skin }) {
 
 /** Ingrown hairs: firm bumps of 1 to 4 mm in loose groups, and the flat spots of those that have healed. */
 function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
-  const next = random(seed), dark = dusk(skin), count = round((5 + 44 * amount) * dense * (coiled ? 1.5 : 1) * (1 + .3 * dark)), list = [], groups = Array.from({ length: 4 }, () => [wide * (1.3 * next() - .65), tall * (1.3 * next() - .65)]);
+  const next = random(seed), dark = dusk(skin), count = round((6 + 60 * amount) * dense * (coiled ? 1.5 : 1) * (1 + .3 * dark)), list = [], groups = Array.from({ length: 4 }, () => [wide * (1.3 * next() - .65), tall * (1.3 * next() - .65)]);
   for (let i = 0, tries = 0; i < count && tries < 9 * count; tries++) {
     // Two in five stand by themselves, so that the groups have no edge.
     const alone = next() < .4, [a, b] = alone ? [0, 0] : groups[floor(4 * next())], turn = 2 * PI * next(), far = alone ? 1.45 * sqrt(next()) : .4 * sqrt(-2 * Math.log(1 - .95 * next())), x = a + wide * far * cos(turn), y = b + tall * far * sin(turn);
-    const flat = next() < .3 + .25 * dark, size = flat ? .5 + (.6 + .45 * dark) * next() ** 1.4 : .5 + 1.25 * next() ** 2.1;
+    const flat = next() < .2 + .2 * dark, size = flat ? .5 + (.6 + .45 * dark) * next() ** 1.4 : .5 + 1.25 * next() ** 2.1;
     if (hypot(x / wide, y / tall) > 1.45 || list.some(p => hypot(x - p.x, y - p.y) < .85 * (size + p.size))) continue;
     const kind = next(), lean = 2 * PI * next();
     list.push({ x, y, size, flat, tall: .75 + .5 * next(), age: .55 + .45 * next(), white: !flat && size > .95 && kind < .2, loop: !flat && size > 1.05 && kind > .55, c: cos(lean), s: sin(lean), own: floor(1e6 * next()) });
@@ -116,7 +116,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
     for (const p of list) {
       const u = x - p.x, v = y - p.y, d = hypot(u, v) / p.size;
       if (d > 3.2) continue;
-      const q = d * (1 + .4 * noise(u / p.size + .5, v / p.size + .5, p.own) + .3 * noise(2.3 * u / p.size, 2.3 * v / p.size, p.own + 2));
+      const q = d * (1 + .22 * noise(.7 * u / p.size + .5, .7 * v / p.size + .5, p.own));
       if (p.flat) {
         add(out, strong * p.age * smooth(1.6, .35, q), { blood: .3 * (1 - .8 * dark), melanin: .1 + 1.7 * dark * dark });
         continue;
@@ -125,7 +125,9 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
       add(out, strong * p.age * smooth(3.1, .6, d + .3 * noise(x / 1.7, y / 1.7, p.own + 1)), sore(.28, skin));
       if (dark > .4) add(out, strong * smooth(1.35, .4, q), { vein: .3 * dark });
       const dome = max(0, 1 - (d / 1.35) ** 2);
-      add(out, dome * dome * p.tall, { height: .3 * p.size ** .8 });
+      add(out, dome * dome * p.tall, { height: .42 * p.size ** .8 });
+      // The hair that is caught shows as a dark point.
+      if (!p.white && !p.loop) add(out, smooth(.42, .1, d * p.size / .6), { melanin: .55 });
       add(out, smooth(1.1, .3, d), { gloss: .22 + .2 * dark });
       if (p.white) add(out, smooth(.62, .3, d), { blood: -.5, melanin: -.06 - .3 * skin.melanin, height: .03 });
       if (p.loop) {
@@ -143,7 +145,7 @@ const HEALED = 12;
 function nick({ days, small, seed, skin }) {
   const next = random(seed), t = days / (.85 + .4 * next()), dark = dusk(skin);
   const wet = smooth(1.5, .5, t), scab = smooth(.5, 1.5, t) * smooth(6.6, 4.6, t), pink = smooth(HEALED, 6, t);
-  const long = next() < .3 || small ? .6 + (small ? 1.4 : .4) * next() : 2 + 4 * next(), wide = .34 + .2 * next(), lean = (next() < .65 ? 90 : 0) + 34 * (next() - .5), c = cos(lean * PI / 180), s = sin(lean * PI / 180);
+  const long = next() < .12 || small ? (small ? .6 : 1.8) + 1.2 * next() : 3 + 4 * next(), wide = .34 + .2 * next(), lean = (next() < .65 ? 90 : 0) + 34 * (next() - .5), c = cos(lean * PI / 180), s = sin(lean * PI / 180);
   // It bleeds from one spot: a bead stands there, or the blood has run down or been wiped.
   const from = .7 * long * (next() - .5), bead = small ? .5 + .2 * next() : .75 + .6 * next(), run = !small && next() < .35 ? 3 + 5 * next() : 0, wiped = !small && !run && next() < .65, side = next() < .5 ? -1 : 1, x0 = -s * from, y0 = c * from;
   return { reach: max(.5 * long, abs(from) + (wiped ? 5 : run)) + 3, paint(x, y) {

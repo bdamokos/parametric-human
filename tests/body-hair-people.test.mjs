@@ -18,10 +18,11 @@ const above = (low, high) => share(low, (v, i) => high[(i * 31 + 7) % high.lengt
 test('recipes take whatever is drawn, at any age and with any look', () => {
   for (const sex of ['female', 'male']) for (const age of [18, 33.3, 60, 95]) for (const look of [undefined, european, folded, { tone: 1, fair: true }, { tone: 5, coiled: true }]) {
     for (let hash = 0; hash < 150; hash++) {
-      const { bodyHair, shaving, facialHair, ...rest } = bodyHairOf({ sex, age, look }, hash);
+      const { bodyHair, shaving, facialHair, beard, ...rest } = bodyHairOf({ sex, age, look }, hash);
       readBodyHair(bodyHair, sex);
       readShaving(shaving);
       assert.deepEqual(rest, {});
+      if (beard) assert.ok(sex === 'male' && beard.density > 0 && beard.density <= 1 && !(beard.patchy < 0 || beard.patchy > 1));
       if (facialHair) assert.ok(sex === 'female' && facialHair.density > 0 && facialHair.density <= 1);
       for (const area of ['chest', 'belly', 'back', 'arms']) if (shaving?.[area] !== undefined) assert.ok(bodyHair[area] || bodyHair.shoulders, area + ' shaved without hair');
     }
@@ -70,7 +71,7 @@ test('people shave as often as surveys find, and most skin stays clear', () => {
   for (const [sex, age] of [['female', 30], ['female', 75], ['male', 30], ['male', 75]]) {
     const group = draw({ sex, age, look: european }), { shaves } = bodyHairRates({ sex, age, look: european });
     for (const area of ['underarms', 'legs']) assert.ok(Math.abs(share(group, ({ shaving }) => shaving?.[area] !== undefined) - shaves[area]) < .04, sex + ' ' + area);
-    const marked = share(group.flatMap(({ shaving }) => Object.values(shaving ?? {})), entry => typeof entry === 'object');
+    const marked = share(group.flatMap(({ shaving }) => Object.values(shaving ?? {})), entry => ['missed', 'burn', 'bumps', 'nicks'].some(name => entry[name]));
     assert.ok(marked > .03 && marked < .25, marked + ' of the shaved areas carry a trace');
   }
   const bumps = look => share(draw({ sex: 'male', age: 30, look }), ({ shaving }) => shaving.face.bumps);
@@ -111,7 +112,9 @@ test('body hair leaves every other trait of a person alone', () => {
     const sex = id % 2 ? 'male' : 'female', { bodyHair, shaving, facialHair, ...rest } = appearanceOf({ id, sex, age: 18 + id, look: { tone: 1 + id % 5 } });
     readBodyHair(bodyHair, sex);
     readShaving(shaving);
-    all.update(JSON.stringify([rest, sex === 'male' && facialHair]));
+    // Whether a man's beard closes belongs to the hair of his body, its style does not.
+    const { density, patchy, ...style } = facialHair ?? {};
+    all.update(JSON.stringify([rest, sex === 'male' && (facialHair && style)]));
   }
   assert.equal(all.digest('hex').slice(0, 16), '26b7c0963014eaec');
 });

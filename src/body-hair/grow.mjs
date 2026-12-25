@@ -29,29 +29,39 @@ export function afterRazor({ days, missed }, area, full, hard, next, patch, rate
  * `lost` the share of hair that an illness has taken.
  */
 export function bodyGrowth({ hair, shaving, family, grey = () => 0, pale = 1, lost = 0 }) {
-  const next = random((hair.seed ^ 0x7a11) >>> 0), flow = new Vector3(), thick = noise(next, .045), spots = noise(next, .02), skips = noise(next, .012), outline = noise(next, .09), out = {};
+  const next = random((hair.seed ^ 0x7a11) >>> 0), flow = new Vector3(), way = new Vector3(), thick = noise(next, .045), spots = noise(next, .02), skips = noise(next, .012), outline = noise(next, .09), out = {};
   const areas = hairAreas.filter(area => hair[area] > .005), patchOf = point => .5 + .5 * skips(point);
   const curlOf = area => min(1, hair.curl === null ? habit[area][1] : .45 * habit[area][1] + .8 * hair.curl);
   function coarse(spot) {
     if (spot.share.head > .35) return null;
-    let area, razed, cover = 0, dense = 0, near = .1;
+    let area, razed, cover = 0, dense = 0, near = .1, all = 0, long = 0, wide = 0, lift = 0;
+    flow.set(0, 0, 0);
     const own = max(-1, min(1, outline(spot.point) + .3 * spots(spot.point)));
     for (const name of areas) {
       const here = coverAt(readiness(name, spot), hair[name], own);
       dense = max(dense, here * terminalDensity[name]);
       if (here > cover) [area, cover] = [name, here];
+      // Where areas meet, their hair passes from one kind and direction to the other.
+      const part = here * here;
+      if (part) flow.addScaledVector(flowOf(name, spot, way).normalize(), part);
+      all += part;
+      long += part * fullLength[family][name];
+      wide += part * terminalWidth[name];
+      lift += part * habit[name][0];
       // Whoever shaves the chest goes on to where its hair ends.
       if (here > near && razorFor(shaving, name)) [razed, near] = [name, here];
     }
     if (cover < .012) return null;
     const strength = cover * (.8 + .2 * thick(spot.point)), razor = razorFor(shaving, razed ?? area);
-    out.density = dense * (.82 + .3 * thick(spot.point)) * (1 - lost);
-    // Hair of all lengths grows side by side, since each falls out in its own time.
-    out.length = fullLength[family][area] * (.42 + .5 * strength) * (.5 + .75 * next() ** .7);
-    out.width = terminalWidth[area] * (.55 + .5 * strength) * (.72 + .5 * next());
-    [out.lift] = habit[area];
-    out.curl = curlOf(area) * (.7 + .6 * next());
-    out.tone = 1.25 - .3 * strength;
+    out.density = dense * (.85 + .2 * thick(spot.point)) * (1 - lost);
+    // Hair of all lengths grows side by side, since each falls out in its own time,
+    // and a few strong dark hairs stand among many that are finer and paler.
+    const strong = next() ** (2.2 - strength);
+    out.length = long / all * (.5 + .55 * strength) * (.28 + .5 * next() + .65 * strong);
+    out.width = wide / all * (.6 + .5 * strength) * (.45 + 1.05 * strong);
+    out.lift = lift / all;
+    out.curl = curlOf(area) * (.6 + .8 * next());
+    out.tone = 1.5 - .3 * strength - .6 * strong;
     out.taper = 1;
     out.stray = area === 'underarms' ? 2.3 : 1;
     if (razor) {
@@ -63,7 +73,7 @@ export function bodyGrowth({ hair, shaving, family, grey = () => 0, pale = 1, lo
       out.curl *= smooth(1.5, 9, length);
     }
     out.white = next() < grey(area) ? 1 : 0;
-    out.flow = flowOf(area, spot, flow);
+    out.flow = flow;
     return out;
   }
   // Down has no hair on palms and soles, and none below the waist of the trunk.
@@ -84,18 +94,18 @@ export function bodyGrowth({ hair, shaving, family, grey = () => 0, pale = 1, lo
     if (room < .02) return null;
     const razor = razorFor(shaving, area), length = vellusLength[area] * (area === 'arms' ? 1.7 : 1.2) * (.45 + .85 * next());
     // The arms and hands are seen from close by, the trunk hardly ever.
-    out.density = 1.1 * hair.down * room * (.8 + .2 * thick(spot.point)) * { arms: .3, hands: .55, legs: .22, feet: .3 }[area] * vellusDensity[area] || .1 * hair.down * room * vellusDensity[area];
+    out.density = 1.1 * hair.down * room * (.8 + .2 * thick(spot.point)) * { arms: .5, hands: .6, legs: .35, feet: .3 }[area] * vellusDensity[area] || .1 * hair.down * room * vellusDensity[area];
     out.density *= 1 - lost;
     out.length = razor ? min(length, .1 + razor.days * vellusGrowth[area]) : length;
     if (razor && out.length < .6) return null;
-    out.width = vellusWidth[area] * (.7 + .5 * next());
+    out.width = vellusWidth[area] * (.7 + (area === 'arms' || area === 'legs' ? .9 : .5) * next() ** 2);
     out.lift = .3;
     out.curl = .12;
     out.tone = 1;
     out.taper = 1;
     out.stray = 1.2;
     // Down has little pigment, and more of it on dark skin.
-    out.white = .15 + .4 * pale;
+    out.white = .1 + .45 * pale * next() ** .5;
     out.flow = flowOf(area, spot, flow);
     return out;
   }
@@ -140,13 +150,13 @@ export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 
     // Under the jaw, along its edge, round the chin and beside the nose a blade does not lie flat.
     const hard = max(smooth(-92, -108, y), .8 * smooth(38, 52, Math.abs(x)) * smooth(-60, -80, y), lip ? .4 : 0);
     const { length, cut } = afterRazor(razor, 'face', full, hard, next, .5 + .5 * spots(spot.point), growthRate.face, .85);
-    out.density = terminalDensity.face * hair.growth * hair.cover * (.8 + .75 * max(lip ? 1 : 0, smooth(-76, -88, y) * smooth(36, 20, Math.abs(x))));
+    out.density = terminalDensity.face * hair.growth * hair.cover * (1.3 + 1.2 * max(lip ? 1 : 0, smooth(-76, -88, y) * smooth(36, 20, Math.abs(x))));
     out.length = length;
-    out.width = terminalWidth.face * (.5 + .8 * next()) * (.6 + .4 * hair.growth);
+    out.width = terminalWidth.face * (.35 + 1.15 * next() ** 1.8) * (.6 + .4 * hair.growth);
     // Beard hair leaves the skin steeply.
     out.lift = .62 - .3 * smooth(1, 7, length);
     out.curl = curl * smooth(1.5, 9, length);
-    out.tone = 1;
+    out.tone = .8 + .5 * next();
     out.taper = cut ? .05 : .5;
     out.stray = .8;
     out.white = next() < grey ? 1 : 0;
@@ -157,21 +167,31 @@ export function beardAfter({ razor, eyes, female, seed = 0, curl = .2, grey = 0 
 
 /** A beard so thin that its hairs show one by one. `style` is the `facialHair` of a recipe. */
 export function thinBeard({ style, eyes, female, curl = .2, grey = 0, lost = 0 }) {
-  const next = random(0x6be1), point = new Vector3(), out = {};
+  const next = random(0x6be1), point = new Vector3(), out = {}, whole = style.id === 'trim' || style.id === 'full_beard', down = style.id === 'wisps';
   return spot => {
     if (spot.trunk.h < .95) return null;
-    const hair = beardHair(point.subVectors(spot.base, eyes).multiplyScalar(1000), spot.normal, female, style);
-    if (!hair) return null;
-    const { growth, cover, sparse, filled } = hair, middle = point.y > -72 && Math.abs(point.x) < 30 || point.y < -80 && Math.abs(point.x) < 28;
-    out.density = terminalDensity.face * growth * cover * (sparse ? .28 : (middle ? 1.7 : 1.15) * (1 + 1.3 * smooth(.75, 1, filled))) * (1 - lost);
-    out.length = hair.length * (.45 + .75 * next() ** .8) * (.4 + .6 * growth);
-    out.width = terminalWidth.face * (sparse ? .62 : .82) * (.6 + .6 * next()) * (.55 + .45 * growth);
-    out.lift = hair.lift;
-    out.curl = curl * smooth(2, 12, out.length);
-    out.tone = hair.shade;
-    out.taper = .8;
-    out.stray = .9 * hair.stray;
+    const hair = beardHair(point.subVectors(spot.base, eyes).multiplyScalar(1000), spot.normal, female, style), short = whole && beardGrowth(point, spot.normal, female, style);
+    // Between the hairs of a beard, and on the neck below it, others have just come through.
+    const most = terminalDensity.face * (1 - lost), young = short ? .8 * most * short.growth * short.cover * (1 - (hair ? hair.growth * hair.cover : 0)) : down ? 1.6 * most * (hair?.growth ?? 0) : 0;
+    let grown = 0;
+    if (hair) {
+      const { growth, cover, sparse, filled } = hair, middle = point.y > -72 && Math.abs(point.x) < 30 || point.y < -80 && Math.abs(point.x) < 28;
+      grown = most * growth * cover * (sparse ? .34 : (middle ? 1.7 : 1.15) * (1 + 1.3 * smooth(.75, 1, filled)));
+    }
+    out.density = young + grown;
+    if (!(out.density > .05)) return null;
     out.white = next() < grey ? 1 : 0;
+    // Wisps stand in a fine short down.
+    if (down && next() * out.density < young) return Object.assign(out, { length: 1.5 + 2.5 * next(), width: .02 + .025 * next() ** 2, lift: .3, curl: .1, tone: 1.3, taper: 1, stray: 1.1, flow: hair.flow });
+    if (!down && next() * out.density < young) return Object.assign(out, { length: .5 + 2.2 * next() ** 1.5, width: terminalWidth.face * (.35 + .6 * next()), lift: .5, curl: 0, tone: .85 + .4 * next(), taper: .3, stray: 1, flow: short.flow });
+    const { growth, sparse } = hair, strong = next() ** (sparse ? 2.4 : 1.2);
+    out.length = hair.length * (sparse ? .22 + .3 * next() + .55 * strong : .35 + .5 * next() + .35 * strong) * (.4 + .6 * growth);
+    out.width = terminalWidth.face * (sparse ? .3 + .75 * strong : .45 + .75 * strong) * (.55 + .45 * growth);
+    out.lift = hair.lift;
+    out.curl = min(1, curl + (sparse ? .2 : 0)) * smooth(2, 12, out.length) * (.6 + .8 * next());
+    out.tone = hair.shade * (1.25 - .45 * strong);
+    out.taper = .8;
+    out.stray = (sparse ? 1.3 : .9) * hair.stray;
     out.flow = hair.flow;
     return out;
   };

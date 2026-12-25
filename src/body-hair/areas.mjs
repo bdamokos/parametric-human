@@ -15,8 +15,8 @@ const band = (a, b, c, d, x) => smooth(a, b, x) * smooth(d, c, x);
 
 const FIELDS = {
   chest({ trunk: { h, x }, normal, share }) {
-    const front = smooth(.12, .62, normal.z) * smooth(.25, .75, share.trunk), pec = 1 - ((x - .42) / .52) ** 2 - ((h - .74) / .24) ** 2;
-    return front * max(bell(x, .22) * band(.44, .66, .84, 1.02, h), .92 * smooth(-.35, .8, pec));
+    const front = smooth(-.02, .42, normal.z) * smooth(.25, .75, share.trunk), pec = 1 - ((x - .42) / .52) ** 2 - ((h - .74) / .24) ** 2;
+    return front * max(1.12 * bell(x, .24) * band(.44, .66, .84, 1.12, h), .92 * smooth(-.35, .8, pec));
   },
   belly({ trunk: { h, x }, normal, share }) {
     const front = smooth(.05, .4, normal.z) * smooth(.25, .75, share.trunk), up = smooth(.2, .32, h);
@@ -24,11 +24,11 @@ const FIELDS = {
     return front * max(1.2 * bell(x, .14) * smooth(.2, .23, h) * smooth(.8, .6, h), up * .64 * bell(x, .5) * smooth(.95, .55, h));
   },
   back({ trunk: { h, x }, normal, share }) {
-    const behind = smooth(.05, .4, -normal.z) * smooth(.25, .75, share.trunk) * smooth(.2, .44, h) * smooth(1.16, 1, h);
-    return behind * max(.86 * bell(h - .38, .13) * bell(x, .42), .8 * bell(h - .9, .16) * bell(x - .5, .4), .5);
+    const behind = smooth(.05, .4, -normal.z) * smooth(.25, .75, share.trunk) * smooth(.2, .235, h) * smooth(1.16, 1, h);
+    return behind * max(.86 * bell(max(0, h - .36), .15) * bell(x, .5), .8 * bell(h - .9, .18) * bell(x - .5, .45), .56);
   },
   shoulders({ trunk: { h, x }, limb: { kind, t, angle }, normal, share }) {
-    const top = share.trunk * smooth(.86, 1, h) * smooth(.45, .75, x) * smooth(1.22, 1.08, h) * smooth(-.45, .1, -normal.z + .5 * normal.y);
+    const top = share.trunk * smooth(.8, 1, h) * smooth(.28, .8, x) * smooth(1.22, 1.08, h) * smooth(-.45, .1, -normal.z + .5 * normal.y);
     const arm = kind === 'arm' ? share.arm * smooth(.5, .1, t) * smooth(-.35, .4, cos(angle - .7)) : 0;
     return .9 * max(top, arm);
   },
@@ -36,7 +36,7 @@ const FIELDS = {
     if (kind !== 'arm') return 0;
     const c = cos(angle), fore = smooth(.86, 1.12, t) * smooth(2.12, 1.96, t), upper = smooth(.12, .5, t) * (1 - fore);
     // The inner side of the arm stays bare longest, near the elbow and near the wrist.
-    const outside = smooth(-.75, .35, c + .25 * sin(angle)), elbow = 1 - .55 * bell(t - 1, .05) * smooth(.2, .8, c);
+    const outside = smooth(-.75, .35, c + .25 * sin(angle)), elbow = 1 - .3 * bell(t - 1, .07) * smooth(.2, .8, c);
     return (share.arm + share.hand) * elbow * (fore * (.22 + .76 * outside) * (1 - .5 * smooth(1.75, 1.98, t) * (1 - outside)) + upper * (.62 * smooth(-.55, .5, c) + .1));
   },
   hands({ limb: { kind, t, angle }, share, dorsal, finger }) {
@@ -45,7 +45,7 @@ const FIELDS = {
     const s = finger.t, tuft = s < 0 ? 0 : max(1.1 * bell(s - (finger.thumb ? .5 : .48), .2), finger.thumb ? 0 : .6 * bell(s - 1.42, .16));
     return smooth(.2, .65, dorsal) * max(hand, smooth(.4, .9, share.finger) * tuft * smooth(.4, .8, dorsal));
   },
-  underarms: ({ pit: [along, across] }) => smooth(1.12, .62, Math.hypot(along / .034, across / .046)),
+  underarms: ({ pit: [along, , ahead] }) => smooth(1.15, .4, Math.hypot(along / .046, (ahead + .012) / .06)),
   legs({ limb: { kind, t, angle }, share }) {
     if (kind !== 'leg') return 0;
     const c = cos(angle), inner = smooth(.1, .8, sin(angle)), calf = smooth(.95, 1.16, t) * smooth(2.02, 1.88, t), thigh = 1 - smooth(.95, 1.16, t);
@@ -84,11 +84,11 @@ export const flowOf = (area, spot, out) => FLOWS[area](spot, out);
  * The share of an area that hair covers at a spot, for an `amount` from 0 to 1.
  * `own` about 0 is how the outline of one person wanders there.
  */
-export const coverAt = (ready, amount, own = 0) => amount > .005 && ready > .02 ? smooth(0, .68, ready * (1 + .18 * own) - .86 * (1 - amount)) * (.3 + .7 * amount) : 0;
+export const coverAt = (ready, amount, own = 0) => amount > .005 && ready > .02 ? smooth(0, .72, ready * (1 + .13 * own) + .09 * own * smooth(1, .4, ready) * smooth(.02, .3, ready) - .86 * (1 - amount)) * (.3 + .7 * amount) : 0;
 
 // How far each area rises from the skin, from lying flat to upright, and how it curls by itself.
 export const habit = Object.freeze({
-  chest: [.34, .42], belly: [.28, .35], back: [.24, .25], shoulders: [.26, .2], arms: [.24, .16], hands: [.22, .14], underarms: [.62, .62], legs: [.24, .22], feet: [.3, .15],
+  chest: [.34, .42], belly: [.28, .35], back: [.24, .25], shoulders: [.26, .2], arms: [.28, .24], hands: [.24, .2], underarms: [.62, .62], legs: [.28, .28], feet: [.3, .15],
 });
 
 /** Where a razor skips: over bone and in hollows, from 0 to 1. */

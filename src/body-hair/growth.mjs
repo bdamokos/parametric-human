@@ -12,7 +12,7 @@ const freeze = table => Object.freeze(Object.fromEntries(Object.entries(table).m
  * equally many follicles on thigh and upper arm (Seago and Ebling 1985, doi
  * 10.1111/j.1365-2133.1985.tb02038.x), so that sex changes the kind of hair only.
  */
-export const terminalDensity = freeze({ face: 48, chest: 40, belly: 32, back: 26, shoulders: 24, arms: 24, hands: 12, underarms: 40, legs: 22, feet: 8 });
+export const terminalDensity = freeze({ face: 48, chest: 40, belly: 32, back: 26, shoulders: 24, arms: 24, hands: 12, underarms: 55, legs: 22, feet: 8 });
 
 /**
  * Fine hairs per cm². 85 on the back and 439 on the forehead at 15 to 30 years

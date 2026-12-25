@@ -154,7 +154,7 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
         while (four.length < 4) four.push([0, 0]);
         const lift = (hair.lift ?? .3) * (.55 + .9 * next()), length = .001 * hair.length;
         rows.push({
-          root: p.toArray(), normal: n.toArray(), flow: flow.toArray(), lift: min(1, lift * (1 - .92 * cloth)), bend: .5 * (next() + next() - 1), length: length * (1 - .35 * cloth), width: .001 * hair.width * wider,
+          root: p.toArray(), normal: n.toArray(), flow: flow.toArray(), lift: min(1, lift * (1 - .92 * cloth)), bend: .7 * (next() + next() - 1) * min(1, 200 * length), length: length * (1 - .35 * cloth), width: .001 * hair.width * wider,
           tone: (hair.tone ?? 1) * (.78 + .44 * next()), white: hair.white ?? 0, curl: hair.curl ?? 0, phase: next(), taper: hair.taper ?? 1,
           key: first ? next() : 1 + 3 * next(), joints: four.map(([bone]) => bone), weights: four.map(([, weight]) => weight / sum), corners: t, share,
         });
@@ -177,10 +177,10 @@ export function* scatter(mesh, skeleton, kinds, { seed = 0, most = 120000, garme
 
 /** How far a hair rises, bows and curls: metres along the skin, off it and to the side, `s` from root to tip. The shader has the same curve. */
 export function curve(s, length, lift, bend, curl, phase, out) {
-  const tight = max(0, 2 * curl - 1), turns = curl * min(2.6, 130 * length), size = length * curl * (.2 + .12 * tight) / (1 + turns), turn = 2 * PI * (phase + turns * s), start = 2 * PI * phase, grown = min(1, 4 * s);
+  const tight = max(0, 2 * curl - 1), turns = curl * (.72 + .28 * tight) * min(2.6, 130 * length), size = length * curl * (.2 + .12 * tight) / (1 + turns), turn = 2 * PI * (phase + turns * s), start = 2 * PI * phase, grown = min(1, 4 * s);
   out[0] = length * s * (1 - .3 * lift) * (1 - .3 * curl - .3 * tight) + size * (sin(turn) - sin(start)) * (.5 + .5 * tight) * grown;
   out[1] = length * lift * s * (1 - .55 * s) + size * (1 - Math.cos(turn - start)) * .5 * grown;
-  out[2] = length * bend * s * s * .55 + size * (Math.cos(turn) - Math.cos(start)) * grown;
+  out[2] = length * bend * s * s + (bend < 0 ? -size : size) * (Math.cos(turn) - Math.cos(start)) * grown;
   return out;
 }
 

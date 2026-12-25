@@ -8,11 +8,14 @@ const { max, min, round, sqrt } = Math;
 // The longest and the widest hair that the packed numbers hold, in metres.
 const LONGEST = .08, WIDEST = .00016;
 
-/** A flat strip of `steps` pieces that the instances share. */
+/** A flat strip of `steps` pieces that the instances share, and under it a coarser one, with `z` at 1, for the shadow. */
 function strip(steps) {
   const position = [], index = [];
-  for (let k = 0; k <= steps; k++) for (const side of [-1, 1]) position.push(side, k / steps, 0);
-  for (let k = 0; k < steps; k++) index.push(2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 1, 2 * k + 3, 2 * k + 2);
+  for (const [z, pieces] of [[1, Math.ceil(steps / 2)], [0, steps]]) {
+    const first = position.length / 3;
+    for (let k = 0; k <= pieces; k++) for (const side of [-1, 1]) position.push(side, k / pieces, z);
+    for (let k = first; k < first + 2 * pieces; k += 2) index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+  }
   const geometry = new InstancedBufferGeometry();
   geometry.setIndex(index);
   geometry.setAttribute('position', new Float32BufferAttribute(position, 3));
@@ -58,14 +61,15 @@ const curve = /* glsl */`
   uniform float hairView, hairKept, hairRaise;
   varying vec3 vStrand;
   varying vec3 vHair;
+  varying float vAcross;
   vec3 hairAt( const in float s, const in float size ) {
-    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, tight = max( 0.0, 2.0 * curl - 1.0 ), turns = curl * min( 2.6, 130.0 * size );
+    float lift = mix( hairRise.w, 1.0, hairRaise ), curl = hairForm.x, tight = max( 0.0, 2.0 * curl - 1.0 ), turns = curl * ( .72 + .28 * tight ) * min( 2.6, 130.0 * size );
     float wide = size * curl * ( .2 + .12 * tight ) / ( 1.0 + turns ), start = 6.28318 * hairForm.y, turn = start + 6.28318 * turns * s, grown = min( 1.0, 4.0 * s );
     vec3 n = normalize( hairRise.xyz ), f = normalize( hairWay.xyz );
     return hairRoot
       + f * ( size * s * ( 1.0 - .3 * lift ) * ( 1.0 - .3 * curl - .3 * tight ) + wide * ( sin( turn ) - sin( start ) ) * ( .5 + .5 * tight ) * grown )
       + n * ( size * lift * s * ( 1.0 - .55 * s ) + wide * ( 1.0 - cos( turn - start ) ) * .5 * grown - .0002 * ( 1.0 - grown ) )
-      + cross( n, f ) * ( size * hairWay.w * s * s * .55 + wide * ( cos( turn ) - cos( start ) ) * grown );
+      + cross( n, f ) * ( size * hairWay.w * s * s + ( hairWay.w < 0.0 ? - wide : wide ) * ( cos( turn ) - cos( start ) ) * grown );
   }
 `;
 
@@ -76,7 +80,14 @@ function compile(shader) {
       vec3 objectNormal = normalize( hairRise.xyz );
       float hairLong = hairLook.x * hairLook.x * ${LONGEST};`)
     .replace('#include <begin_vertex>', `
-      vec3 transformed = hairAt( position.y, hairLong ), hairAhead = hairAt( position.y + .04, hairLong ) - transformed;`)
+      vec3 transformed = hairAt( position.y, hairLong ), hairAhead = hairAt( position.y + .04, hairLong ) - transformed;
+      // The shadow lies on the skin, further down the higher the hair stands.
+      float hairHigh = position.z * max( 0.0, dot( transformed - hairRoot, objectNormal ) );
+      if ( position.z > .5 ) {
+        vec3 hairFall = vec3( 0.0, - 1.0, 0.0 );
+        hairFall -= objectNormal * dot( hairFall, objectNormal );
+        transformed += hairFall * min( .006, .8 * hairHigh ) - objectNormal * ( dot( transformed - hairRoot, objectNormal ) - .0003 );
+      }`)
     .replace('#include <skinning_vertex>', `#include <skinning_vertex>
       #ifdef USE_SKINNING
         hairAhead = ( skinMatrix * vec4( hairAhead, 0.0 ) ).xyz;
@@ -92,23 +103,33 @@ function compile(shader) {
       float hairKey = hairForm.w * 4.0, hairShare = hairKey < 1.0 ? min( 1.0, hairKept ) : clamp( ( hairKept - 1.0 ) / 3.0, .01, 1.0 );
       float hairHalf = .5 * hairLook.y * ${WIDEST} * hairScale * ( 1.0 - .88 * hairForm.z * position.y * position.y );
       float hairWide = max( hairHalf, 1.15 * hairPixel );
-      // At the outline many hairs fall on one pixel. From further off they would draw a dark rim.
-      float hairAway = dot( normalize( transformedNormal ), hairEye );
-      float hairEdge = ( 1.0 - .8 * smoothstep( .5, .95, 1.0 - abs( hairAway ) ) * smoothstep( .0001, .0005, hairPixel ) ) * ( 1.0 - .7 * smoothstep( .0, .3, hairAway ) );
-      vHair = vec3( min( 1.0, hairEdge * hairHalf / hairWide * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .86 + .3 * position.y ), hairLook.w );
+      // At the outline many hairs fall on one pixel, and from further off they would draw a dark rim. One in five stays.
+      float hairAway = dot( normalize( transformedNormal ), hairEye ), hairRim = smoothstep( .35, .85, 1.0 - abs( hairAway ) ) * smoothstep( .0001, .0005, hairPixel );
+      float hairEdge = ( 1.0 - .94 * hairRim * smoothstep( .16, .24, hairForm.y ) ) * ( 1.0 - .9 * smoothstep( .0, .25, hairAway ) );
+      // A hair that lies down darkens the skin beside it by its shadow, so that it shows more than its width.
+      float hairCover = 1.0 - pow( 1.0 - min( 1.0, hairHalf / hairWide ), 1.1 + .3 * hairForm.z );
+      vHair = vec3( min( 1.0, hairEdge * hairCover * min( 4.0, 1.0 / hairShare ) ), hairLook.z * 2.0 * ( .86 + .3 * position.y ), hairLook.w );
+      if ( position.z > .5 ) {
+        // Soft, fainter the wider it gets, and darkest where the hair leaves the skin. Fine and cut hair hardly has one.
+        float hairSoft = 1.6 * hairHalf + ( .00006 + .3 * hairHigh ) * hairScale, hairRoots = max( 0.0, 1.0 - 5.0 * position.y );
+        hairWide = max( hairSoft, 1.3 * hairPixel );
+        vHair = vec3( min( 1.0, .8 * hairHalf / hairSoft + .35 * hairRoots ) * hairSoft / hairWide * smoothstep( .15, .55, - hairAway ) * smoothstep( .0008, .0004, hairPixel ) * ( 1.0 - .8 * hairLook.w ) * smoothstep( .15, .4, hairLook.y ) * mix( .25, 1.0, hairForm.z ), - 1.0, 0.0 );
+      }
+      vAcross = position.x;
       mvPosition.xyz += hairSide * position.x * hairWide;
       gl_Position = projectionMatrix * mvPosition;`);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       varying vec3 vStrand;
       varying vec3 vHair;
+      varying float vAcross;
       uniform vec3 hairWhite;
       vec3 hairStrand;
       float hairOpen, hairTone, hairWidth;
       ${strandLight}`)
     .replace('#include <color_fragment>', `
       diffuseColor.rgb = mix( diffuseColor.rgb * vHair.y, hairWhite * ( .7 + .3 * vHair.y ), vHair.z );
-      diffuseColor.a *= vHair.x;`)
+      diffuseColor.a *= vHair.y < 0.0 ? 1.4 * vHair.x * ( 1.0 - vAcross * vAcross ) : vHair.x;`)
     .replace('#include <normal_fragment_begin>', `
       vec3 normal = normalize( vNormal );
       vec3 nonPerturbedNormal = normal;
@@ -118,7 +139,10 @@ function compile(shader) {
       hairWidth = .42;`)
     .replace('#include <lights_fragment_end>', `
       #include <lights_fragment_end>
-      reflectedLight.indirectSpecular *= .35;`);
+      reflectedLight.indirectSpecular *= .35;`)
+    .replace('#include <opaque_fragment>', `
+      if ( vHair.y < 0.0 ) outgoingLight = vec3( .06, .016, .008 );
+      #include <opaque_fragment>`);
 }
 
 /** One material for the hairs of a figure. `raise` from 0 to 1 stands them up. */
