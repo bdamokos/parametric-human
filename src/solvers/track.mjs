@@ -6,15 +6,16 @@ import { bagAt, bent, HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { farthest, outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
+import { DEG } from './vectors.mjs';
 import { handsOf, peekAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
-export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth });
+export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth, ...toes && { toes } });
 
 // `walks` are { start, plan }, in order of time. Before the first one the
 // person stands where it begins.
 export function createTrack(person, { x, z, yaw = 0 }) {
-  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false });
+  const rest = person.outline.rides ? planRide({ startPos: { x, z }, startYaw: yaw }) : buildPlan({ ...legsOf(person), startPos: { x, z }, startYaw: yaw, targetPos: { x, z }, enableApa: false, ...person.toes && { short: (person.toes.left < person.toes.right ? -1 : 1) * shortOf(person.seed ?? 0) } });
   return { person, walks: [{ start: -Infinity, plan: rest, ...person.bag && { bag: 'floor' } }], from: -Infinity, until: Infinity, placed: new Map() };
 }
 
@@ -43,11 +44,19 @@ export function walkAt({ walks }, t) {
 // slower than planned: planted feet stay planted, only the steps change pace.
 export const timeInto = ({ start, late }, t) => (start === -Infinity ? 0 : t - start - (late?.(t) ?? 0));
 
+// Where the person is at `t`, whatever they look at.
+export const placeAt = (track, t) => {
+  const walk = walkAt(track, t);
+  return sampleAt(walk.plan, timeInto(walk, t));
+};
+
 // How far the trunk leans over for a bag on the floor, in radians.
 const STOOP = .5;
 
 // Position, turn and feet of the person at `t`, as from `sampleWalk`, or null
-// when they aren't there.
+// when they aren't there. `track.turned` says how far head and trunk turn to
+// somebody meanwhile, in degrees to the left of the feet, and how much of the
+// head is `free` for it.
 export function trackAt(track, t) {
   if (t < track.from || t > track.until) return null;
   const walk = walkAt(track, t), { plan, twist, look } = walk, time = timeInto(walk, t), state = sampleAt(plan, time);
@@ -55,6 +64,11 @@ export function trackAt(track, t) {
   if (twist) {
     state.head = state.chest - (look?.(time) ?? 0);
     state.chest += twist(time);
+  }
+  if (track.turned) {
+    const { head, trunk, free } = state.turned = track.turned(t, state), { yaw, chest = yaw } = state, face = state.head ?? chest;
+    state.head = face - free * (face - yaw) - head[0] * DEG;
+    state.chest = chest - trunk * DEG;
   }
   const { things } = track.person.outline, wait = waitAt(track, t), peek = peekAt(track, t);
   if (wait) state.hold = { ...handsOf(wait.kind, wait.side, track.person.outline, wait.alone), weight: wait.weight };

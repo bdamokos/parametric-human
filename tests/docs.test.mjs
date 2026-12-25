@@ -82,21 +82,22 @@ test('every link leads to a file and a heading in it, and the README links every
   assert.deepEqual(wrong, []);
 });
 
-// Detail, fine steps in time, fitting a body and baking a dressed person take
-// long and have tests of their own, so the examples do without.
+// Detail, fine steps in time, ways to use the hands, fitting a body and baking a
+// dressed person take long and have tests of their own, so the examples do without.
 const assembleHuman = (base, recipe, options) => main.assembleHuman(base, { ...recipe, level: 'crowd' }, options);
 const assembleChild = (base, options) => children.assembleChild(base, { ...options, level: 'crowd' });
 const fitPerson = () => ({ recipe: {}, measured: {}, residuals: {}, beyond: [] });
 const bakePerson = (human, options) => crowd.bakePerson(assembleHuman(syntheticHuman()), { ...options, levels: [{ triangles: 300, texels: 64, reach: .06, samples: 1 }], size: .06 });
 const bakeClip = (human, rig, motion, options) => formats.bakeClip(human, rig, motion, { ...options, fps: 5 });
 const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 });
+const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(human, { ...options, uses: Array.isArray(uses) ? uses : 0 });
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones };
-const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion } : {});
+const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
 // An example's functions are called once, with something for each parameter.

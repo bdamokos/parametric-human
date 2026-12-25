@@ -324,6 +324,11 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   delete out.armShare;
   delete out.armOffset;
   delete out.hands;
+  // An arm that has let go altogether hangs like one that nobody holds.
+  for (const [side, name] of sides) if (!cover[side] && pose.armShare?.[name] !== undefined) {
+    for (const joint of armJoints) delete joints[joint + side];
+    if (out.fingers) delete (out.fingers = { ...out.fingers })[name];
+  }
   const shares = sides.filter(([side]) => cover[side] > 0 && cover[side] < 1);
   if (shares.length) out.armShare = Object.fromEntries(shares.map(([side, name]) => [name, cover[side]]));
   const lifted = sides.filter(([side]) => cover[side] < 1 && Object.keys(offset[side]).length);

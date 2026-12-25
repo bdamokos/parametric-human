@@ -407,6 +407,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
     const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
+    // Aim the eyes of a posed figure and leave the rest as it is.
+    figure.look = pose.look;
     posing = function* (entry) {
       const start = performance.now();
       // Contact is always measured on LOD0, whichever level is on display.

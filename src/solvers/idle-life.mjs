@@ -4,7 +4,7 @@ import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
 import { createPortraitAttention, sampleEyeLife } from './portrait-attention.mjs';
 import { throughHead } from './sightline.mjs';
-import { joinBody, sampleAbout, sampleKept, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
+import { joinBody, restlessnessOf, sampleAbout, sampleKept, sampleWays, settled, solveStanding, strideOf } from './standing.mjs';
 
 const degrees = 180 / Math.PI;
 function finite(x) {
@@ -22,7 +22,7 @@ const upright = ({ root = {}, joints = {}, seat, base }) => !(seat || base === '
   || root.pitch || root.roll || swayed.some(name => joints[name]));
 
 // What hands may be about only while nobody else needs an arm or the feet.
-const taken = ['root', ...swayed, 'arm_l', 'arm_r', 'hand_l', 'hand_r'];
+const limbs = ['arm_l', 'arm_r', 'hand_l', 'hand_r'], taken = ['root', ...swayed, ...limbs];
 // Seconds that hands take to let go. They begin that much before a claim that
 // is known in time, and are looked up every `beat` seconds.
 const letGo = .9, beat = .05;
@@ -35,10 +35,10 @@ const askedOf = ({ joints = {}, hands, armShare }, side) => {
 
 // How far hands have let go for what a mixer has claimed, from 0 to 1. A live
 // mixer does not know its claims ahead. They stay away until a claim is over.
-function released(t, mixer) {
+function released(t, mixer, channels) {
   if (!mixer) return 0;
   const early = mixer.live ? 0 : letGo, to = (t + early) / beat, from = to - letGo / beat, first = Math.floor(from), last = Math.floor(to), stay = Math.round(early / beat);
-  const claimed = at => Math.max(...taken.map(name => mixer.owned(name, at * beat))), claims = [];
+  const claimed = at => Math.max(...channels.map(name => mixer.owned(name, at * beat))), claims = [];
   for (let i = first - stay; i <= last; i++) claims.push(claimed(i));
   claims.push(claimed(mixer.live ? to : last + 1));
   if (!claims.some(Boolean)) return 0;
@@ -52,6 +52,9 @@ function released(t, mixer) {
   }
   return Math.min(1, sum * beat / letGo);
 }
+
+// How far a pocket has each hand: all of it once the hand is over the mouth.
+const inPockets = pockets => Object.fromEntries(Object.entries(pockets).map(([side, { depth }]) => [side, Math.min(1, 5 * depth)]));
 
 // A pose with what the hands are about, below what the pose itself wants of an arm.
 function held(given, { joints, fingers, body, bent, armShare, leaves, pockets }, asked) {
@@ -170,7 +173,7 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = standing ? 1.2 : 1.8, habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
@@ -193,7 +196,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       for (const { shift, since } of sampleAbout(standing, t, way)?.shifts ?? []) stance.load -= .3 * shift * (stance.load + .85 * Math.sign(loadAt(since)));
     }
     if (!asked) return { ...stance, ahead: 0 };
-    const { x = 0, z = 0 } = asked(t) ?? {}, load = stance.load + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
+    const { x = 0, z = 0, load: more = 0 } = asked(t) ?? {}, load = stance.load + finite(more) + finite(x) / stride, over = Math.max(0, Math.abs(load) - 1);
     return { ...stance, load: load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)), ahead: .05 * Math.tanh(finite(z) / .05) };
   }
   const attention = createPortraitAttention({ seed, seekable });
@@ -231,9 +234,11 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const owned = (name, at = t) => Math.max(mask?.(name) ?? 0, mixer?.owned(name, at) ?? 0);
     const gain = motion(finite(t), 'glance'), still = motion(t, 'stance'), view = attention.sample(t);
     const able = standing?.ways && stance && upright(given), asked = able && { l: askedOf(given, 'l'), r: askedOf(given, 'r') };
-    const free = able ? 1 - Math.max(released(t, mixer), ...taken.map(name => mask?.(name) ?? 0), ...Object.values(asked).flatMap(Object.values)) : 1;
+    // Whoever carries the hands along moves the feet under them and has the look.
+    const channels = state.carry ? limbs : taken;
+    const free = able ? 1 - Math.max(released(t, mixer, channels), ...channels.map(name => mask?.(name) ?? 0), ...Object.values(asked).flatMap(Object.values)) : 1;
     const busy = able && free > 0 ? sampleWays(standing, t, { way, free, load: free * still * stanceAt(t).load, stir: still * ease(.5 + .5 * sampleMotorNoise(t, { seed, channel: 98, slowest: .04, fastest: Math.max(.04, Math.min(.5, fastest)) }).value) }) : null;
-    const mood = able && sampleAbout(standing, t, way), minds = mood ? free * still : 0;
+    const mood = able && sampleAbout(standing, t, way), minds = mood ? free * still : 0, strays = state.carry ? 0 : minds;
     // Folded arms ride on the chest, which lifts them with each breath.
     const rides = 1 + (busy?.body ? 1.8 * busy.bent * Math.min(...Object.values(busy.armShare)) : 0);
     const base = busy ? held(given, busy, asked) : given;
@@ -312,15 +317,15 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale, roam });
     if (base.gaze == null) {
       const head = joints.head ?? {};
-      joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * (view.head.yaw + (mood ? minds * mood.yaw : 0)),
-        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * (view.head.pitch + (mood ? minds * mood.pitch : 0)),
+      joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * (view.head.yaw + (mood ? strays * mood.yaw : 0)),
+        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * (view.head.pitch + (mood ? strays * mood.pitch : 0)),
         tilt: (head.tilt ?? 0) + usual * (standing?.head.tilt ?? 0) + (face.headTiltDeg ?? 0) - .55 * (sway + trunk.side + away) + attending * view.head.tilt };
     }
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + (2.8 - 4.5 * roam) * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? minds * mood.eyes.yaw : 0)),
-        pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? minds * mood.eyes.pitch : 0)),
+        yaw: (face.gazeYawDeg ?? 0) + (2.8 - 4.5 * roam) * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
+        pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? strays * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
     }
@@ -345,7 +350,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         for (const key in turn) sum[key] = (below[key] ?? 0) + turn[key];
       }
     }
-    return { pose: out, breath, shift, sway, attention: view };
+    return { pose: out, breath, shift, sway, attention: view, ...busy && { handUse: { use: busy.use, share: busy.pockets ? inPockets(busy.pockets) : busy.armShare } } };
   }
   return { sample, setViewer: attention.setViewer, noteInteraction, reset };
 }
