@@ -24,7 +24,7 @@ const key = contract.asset.userDataKey;
 export const babyOutfits = Object.freeze({
   sleepsuit: { label: 'Footed sleepsuit', cap: false, cloth: { main: ['knit', '#dfe6e2'], trim: ['rib', '#9fb4a8'], cap: ['knit', '#9fb4a8'] } },
   snowsuit: { label: 'Padded snowsuit and cap', cap: true, cloth: { main: ['nylon', '#3f6d86'], trim: ['fleece', '#28495c'], cap: ['fleece', '#28495c'] } },
-  swaddle: { label: 'Swaddling blanket and knitted cap', cap: true, cloth: { main: ['fleece', '#ece4d4'], trim: ['rib', '#cdbfa6'], cap: ['knit', '#cdbfa6'] } },
+  swaddle: { label: 'Swaddling blanket and knitted cap', cap: true, cloth: { main: ['fleece', '#d9ccb4'], trim: ['rib', '#bfae92'], cap: ['knit', '#b9a68a'] } },
 });
 
 // Weights of the expression targets. A base without one of them does without.

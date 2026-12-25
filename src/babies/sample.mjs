@@ -42,7 +42,7 @@ const IRIS = [['#6f8796', '#5f7480', '#6b5138'], ['#5a4330', '#4c3826'], ['#4c38
 const COLORS = {
   sleepsuit: [['#dfe6e2', '#9fb4a8'], ['#e9dcc6', '#c8a878'], ['#a9c1cf', '#7f9fb2'], ['#d9b3a4', '#b98876'], ['#c9ceb2', '#97a077'], ['#e7e2d8', '#b5a893']],
   snowsuit: [['#c86b45', '#7d3f2a'], ['#3f6d86', '#28495c'], ['#d3a545', '#8d6a24'], ['#6b8461', '#44583d'], ['#9a5468', '#653443'], ['#cfc6b6', '#8f8574']],
-  swaddle: [['#ece4d4', '#cdbfa6'], ['#cfdad6', '#a5b7b0'], ['#e3cbbd', '#c4a18f'], ['#d5d9c4', '#aab190']],
+  swaddle: [['#d9ccb4', '#bfae92'], ['#cfdad6', '#a5b7b0'], ['#e3cbbd', '#c4a18f'], ['#d5d9c4', '#aab190']],
 };
 const fields = ['months', 'sex', 'look', 'modes'];
 
