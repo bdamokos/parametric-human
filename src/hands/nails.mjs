@@ -69,9 +69,9 @@ export function* nailEdges(body, seats) {
     return !!nails?.some(({ bed, unit, toHand, outside }) => {
       ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
       const long = p[0].distanceTo(p[1]);
-      if (long < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - 6)) return false;
+      if (long < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - (bed.even ? 20 : 6))) return false;
       const [a, b] = p.map(q => outside(q.dot(bed.x), q.dot(bed.y)));
-      return (min(a, b) < 1.6 && max(a, b) > -.8 || bed.even && long > 1 && min(a, b) < 4) && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + 1;
+      return (min(a, b) < 1.6 && max(a, b) > -.8 || bed.even && long > (min(a, b) < 4 ? 1 : 1.7) && min(a, b) < 12) && min(p[0].dot(bed.y), p[1].dot(bed.y)) < bed.edge + (bed.even ? 12 : 1);
     });
   };
 }
@@ -89,6 +89,18 @@ export function* seatNails(mesh, nails) {
   const ways = mesh.geometry.userData.reshaped = new Map();
   const moved = new Set(), p = new Vector3(), q = new Vector3(), base = mesh.geometry.userData.sourceVertexCount ?? position.count;
   const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join();
+  // Send a vertex `far` along `p`, a way in the frame of its digit.
+  const go = (i, far, back) => {
+    if (far < 1e-9) return;
+    p.transformDirection(back).multiplyScalar(far);
+    for (const attribute of full ? [position, full] : [position]) {
+      q.fromBufferAttribute(attribute, i).add(p);
+      attribute.setXYZ(i, q.x, q.y, q.z);
+    }
+    moved.add(i);
+    ways.set(i, p.toArray().map((v, k) => v + (ways.get(i)?.[k] ?? 0)));
+    for (let k = 0; k < 3; k++) points[3 * i + k] += p.getComponent(k);
+  };
   // The skin of each fingertip and its edges, found in one pass over the body.
   const keyOf = ({ own, bed }) => own ?? bed.joint.hinge.index, tips = new Map(nails.map(nail => [keyOf(nail), { skin: [], edges: [] }])), tipOf = new Array(position.count).fill(null);
   for (let i = 0; i < position.count; i++) for (let k = step * i; k < step * i + 4; k++) {
@@ -108,6 +120,18 @@ export function* seatNails(mesh, nails) {
     const a = corners[k], b = corners[k % 3 < 2 ? k + 1 : k - 2];
     if (tipOf[a] && tipOf[a] === tipOf[b]) tipOf[a].edges.push(a, b);
   }
+  // A bed that brings a round surface for the whole end of its digit gets it first.
+  for (const { own, bed, unit, toHand, back } of nails) if (bed.onto) {
+    yield;
+    for (const i of own(mesh.geometry)) {
+      p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
+      const from = [p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)], to = bed.onto(from);
+      p.set(0, 0, 0);
+      ['x', 'y', 'z'].forEach((axis, k) => p.addScaledVector(bed[axis], to[k] - from[k]));
+      go(i, p.length() * unit, back);
+    }
+  }
+  if (moved.size) yield* smoothNormals(mesh.geometry, moved);
   for (const nail of nails) {
     const { bed, unit, toHand, back } = nail;
     yield;
@@ -116,18 +140,6 @@ export function* seatNails(mesh, nails) {
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), out = outside(x, y);
       if (out < (bed.even ?? 5) && z > over(max(-1, min(1, (x - centre) / wide(y))), y) - 8) near.set(i, { x, y, z, out, from: [x, y, z], up: q.fromBufferAttribute(normal, i).transformDirection(toHand).dot(bed.z), dx: 0, dy: 0 });
-    }
-    if (bed.even) {
-      yield* smoothBed(near, bed, wide, rim);
-      for (const at of near.values()) {
-        at.to = [at.x, at.y, at.z];
-        at.soft = (1 - smooth(.55 * bed.even, bed.even, at.out)) * (1 - smooth(rim(1) - 3, rim(1), at.y)) * smooth(-6, -2.5, at.z - over(0, bed.base));
-      }
-      yield* soften(near, plain(index), place, 10, .5);
-      for (const at of near.values()) {
-        [at.x, at.y, at.z] = at.to;
-        at.out = outside(at.x, at.y);
-      }
     }
     // Lay the vertices nearest to the outline on it, so that the lip ends in
     // one clean line. Vertices along a seam of the texture move together. Those
@@ -196,43 +208,11 @@ export function* seatNails(mesh, nails) {
       const dx = to[0] - x, dy = to[1] - y, move = to[2] - z;
       if (abs(move) + abs(dx) + abs(dy) < 1e-3) continue;
       p.set(0, 0, 0).addScaledVector(bed.x, dx).addScaledVector(bed.y, dy).addScaledVector(bed.z, move);
-      const far = p.length() * unit;
-      p.transformDirection(back).multiplyScalar(far);
-      for (const attribute of full ? [position, full] : [position]) {
-        q.fromBufferAttribute(attribute, i).add(p);
-        attribute.setXYZ(i, q.x, q.y, q.z);
-      }
-      moved.add(i);
-      ways.set(i, p.toArray());
+      go(i, p.length() * unit, back);
     }
   }
   yield;
   if (moved.size) yield* smoothNormals(mesh.geometry, moved);
-}
-
-// Some bodies have a nail modelled in the skin of their toes. Lay the skin there on
-// one round surface through all of it, which leaves neither the pit nor its rim.
-function* smoothBed(near, { centre, half, base, edge }, wide, rim) {
-  const terms = ({ x, y }) => { const u = (x - centre) / half, v = (y - base) / (edge - base); return [1, u, v, u * u, u * v, v * v, u * u * v, u ** 3, u ** 4]; };
-  const n = 9, A = Array.from({ length: n }, (_, i) => new Float64Array(n + 1).fill(0).map((_, j) => i === j ? 1e-2 : 0));
-  for (const at of near.values()) {
-    if (at.up < .3 || at.y > rim(1) + 1) continue;
-    const f = terms(at);
-    for (let i = 0; i < n; i++) {
-      for (let j = 0; j < n; j++) A[i][j] += f[i] * f[j];
-      A[i][n] += f[i] * at.z;
-    }
-  }
-  yield;
-  for (let i = 0; i < n; i++) for (let r = 0; r < n; r++) if (r !== i) {
-    const k = A[r][i] / A[i][i];
-    for (let j = i; j <= n; j++) A[r][j] -= k * A[i][j];
-  }
-  const w = A.map((row, i) => row[n] / row[i]);
-  for (const at of near.values()) {
-    const share = (1 - smooth(2, 7, at.out)) * (1 - smooth(1.3, 1.75, abs(at.x - centre) / half)) * (1 - smooth(rim(1) - 1, rim(1) + 1.5, at.y));
-    if (share > 0) at.z += share * max(-2.5, min(2.5, terms(at).reduce((sum, f, i) => sum + f * w[i], 0) - at.z));
-  }
 }
 
 // Even out the skin round the corners of a nail, where it turns over into the
