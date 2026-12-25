@@ -223,10 +223,12 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
         const [p, q, r] = [a, b, c].map(at), mid = [0, 1].map(k => (p[k] + q[k]) / 2), long = [q[1] - p[1], p[0] - q[0]], turn = Math.sign(long[0] * (mid[0] - r[0]) + long[1] * (mid[1] - r[1]));
         // Two millimetres out, along the shortest way in millimetres.
         const mm = [window.size * window.mm[0] / width, window.high * window.mm[1] / width], n = [long[0] / mm[0] * mm[1], long[1] / mm[1] * mm[0]], l = Math.hypot(n[0] * mm[0], n[1] * mm[1]);
-        const [x, y] = mid.map((v, k) => Math.floor(v + 2 * turn * n[k] / l));
-        if (Math.min(x, y) < 0 || Math.max(x, y) >= width) continue;
-        seams++;
-        assert.ok(cover[y * width + x] > .8, `bare at ${x}, ${y}: ${cover[y * width + x]}`);
+        for (const s of [.2, .5, .8]) {
+          const [x, y] = [0, 1].map(k => Math.floor(p[k] + s * (q[k] - p[k]) + 2 * turn * n[k] / l));
+          if (Math.min(x, y) < 0 || Math.max(x, y) >= width) continue;
+          seams++;
+          assert.ok(cover[y * width + x] > .8, `bare at ${x}, ${y}: ${cover[y * width + x]}`);
+        }
       }
     }
     assert.ok(seams > 3, seams + ' places on seams');
