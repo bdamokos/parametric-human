@@ -193,10 +193,22 @@ for (const file of folder ? await readdir(folder) : []) {
     for (const level of [0, 1]) assert.ok(!('clothed' in skinOf(figure, level).geometry.attributes));
   });
 
+  test(file + ' takes every field at once, at every level', () => {
+    for (const level of Object.keys(contract.levels)) {
+      const figure = make({ age: 70, bodyFat: { distribution: 1, loose_arms: 1, belly_fold: 1, neck: 1 }, glutes: { fullness: 1, lift: -1, width: 1, fold: 1, cleft: 1 },
+        feet: { arch: -1, bunion: 1, swelling: 1, toes: 'greek' }, toenails: {}, skin: { cellulite: 1 }, wardrobe: ['basic_top', 'basic_shorts'] }, level);
+      for (const lod of [0, 1]) assert.ok(fittedPositions(skinOf(figure, lod)).every(Number.isFinite), level);
+      figure.dispose();
+    }
+  });
+
   test(file + ' without the new fields is the figure it was', () => {
     const [own, empty] = [{}, { bodyFat: { distribution: 0 }, glutes: { lift: 0 } }].map(recipe => skinOf(make(recipe)));
     assert.deepEqual(Object.keys(own.morphTargetDictionary), Object.keys(empty.morphTargetDictionary));
-    for (const name of ['body_fat', 'seat_l', 'seat_r']) assert.ok(!(name in own.morphTargetDictionary));
+    // The targets and attributes of the base, and nothing else.
+    const template = base.scene.getObjectsByProperty('isSkinnedMesh', true).find(mesh => mesh.name === own.name);
+    assert.deepEqual(own.morphTargetDictionary, template.morphTargetDictionary);
+    assert.deepEqual(Object.keys(own.geometry.attributes).sort(), Object.keys(template.geometry.attributes).sort());
     assert.deepEqual(fittedPositions(own), fittedPositions(empty));
   });
 

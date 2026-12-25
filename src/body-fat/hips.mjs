@@ -42,7 +42,7 @@ export function* followHips(figure, { fullness, lift, width, fold, cleft }, age,
     /** Once the joints have their place, before anything is laid over the skin. */
     posed() {
       const { l, r } = bends();
-      set({ l: smoothstep(l, 20, 90), r: smoothstep(r, 20, 90) });
+      set({ l: smoothstep(l, 20, 94), r: smoothstep(r, 20, 94) });
     },
   };
 }
