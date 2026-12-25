@@ -247,17 +247,17 @@ for (const file of folder ? (await readdir(folder)).filter(name => name === 'fem
         const p = world(mesh, i).lerp(world(mesh, i + 1), .5);
         rows.set(row(p.y), [...rows.get(row(p.y)) ?? [], p]);
       }
-      const found = { lips: 0, nose: 0, ears: 0 }, seen = { ...found }, triangle = new Triangle(), hit = new Vector3();
+      const found = [], seen = { lips: 0, nose: 0, ears: 0 }, triangle = new Triangle(), hit = new Vector3();
       eachFace(body, (points, box, ids) => {
         const map = ids.map(i => onHead(uv.getX(i), uv.getY(i)) && chartAt(uv.getX(i), uv.getY(i)));
         const place = map.every(Boolean) && Object.keys(bare).find(name => map.every(([s, y]) => bare[name](Math.abs(s), y)));
         if (!place) return;
         seen[place]++;
         triangle.set(...points);
-        for (let y = row(box.min.y); y <= row(box.max.y); y++) for (const p of rows.get(y) ?? []) if (box.distanceToPoint(p) < 1e-6 && triangle.closestPointToPoint(p, hit).distanceTo(p) < 1e-6) found[place]++;
+        for (let y = row(box.min.y); y <= row(box.max.y); y++) for (const p of rows.get(y) ?? []) if (box.distanceToPoint(p) < 1e-6 && triangle.closestPointToPoint(p, hit).distanceTo(p) < 1e-6) found.push([place, ...map.flat().map(v => +v.toFixed(3))]);
       });
       assert.ok(Object.values(seen).every(n => n > 20), JSON.stringify(seen));
-      assert.deepEqual(found, { lips: 0, nose: 0, ears: 0 }, id);
+      assert.deepEqual(found, [], id);
       human.dispose();
     }
   });
