@@ -14,7 +14,7 @@ export function restingPositions(figure, mesh) {
     swings.set(figure.skeleton, new Map(['l', 'r'].flatMap(side => {
       const joint = at('upperarm_' + side), arm = at('lowerarm_' + side).sub(joint).normalize();
       const turn = new Quaternion().setFromUnitVectors(arm, new Vector3(.14 * Math.sign(arm.x), -1, 0).normalize());
-      return ['upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_'].map(name => name + side).map(name =>
+      return ['upperarm_', 'upperarm_half_', 'upperarm_twist_01_', 'upperarm_twist_02_', 'upperarm_fold_', 'lowerarm_half_'].map(name => name + side).map(name =>
         [bones.indexOf(figure.bones[name]), { joint, turn: new Quaternion().slerp(turn, contract.skeleton.helpers[name]?.share ?? 1) }]);
     })));
   }

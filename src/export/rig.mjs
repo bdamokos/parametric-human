@@ -90,7 +90,7 @@ function skeletonOf(human, scale) {
       index.set(bone, joints.length);
       const joint = { name: bone.name, parent: index.get(bone.parent) ?? -1, bind: rigid(boneInverses[k].clone().invert(), scale).elements.slice() };
       const helper = helpers[bone.name];
-      if (helper && helper.parent !== helper.follows) joint.follows = { joint: helper.follows, share: helper.includeTwist ? .5 : helper.share, twist: Boolean(helper.includeTwist) };
+      if (helper && !helper.fold && helper.parent !== helper.follows) joint.follows = { joint: helper.follows, share: helper.includeTwist ? .5 : helper.share, twist: Boolean(helper.includeTwist) };
       joints.push(joint);
     }
     for (const child of bone.children) if (child.isBone) add(child);
