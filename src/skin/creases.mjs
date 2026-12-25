@@ -150,12 +150,12 @@ function anatomy(firm) {
     line(down, .27 + .13 * next(), .6, [[s, .55], [s + lean, .526], [s + 1.8 * lean, .508 + .008 * next()]], { both: false, ends: [.05, .6] });
     line(down, .17 + .1 * next(), .55, [[.85 * s, .612], [.85 * s + .8 * lean, .633], [.85 * s + 1.4 * lean, .643]], { both: false, ends: [.05, .6] });
   }
-  // The red of the lips is pleated from the moist inner edge to the border.
+  // The red of the lips is pleated from the moist inner edge to the border, least at the corners.
   for (const [top, bottom, reach] of [[.5445, .582, .058], [.584, .6175, .052]]) {
     for (let s = -reach; s < reach; s += .0042 + .0026 * next()) {
       const edge = 1 - (abs(s) / reach) ** 2, middle = .583, lean = .1 * s;
       const a = middle + (top - middle) * (.3 + .7 * edge), b = middle + (bottom - middle) * (.3 + .7 * edge);
-      line(down, .11 + .11 * next(), .3 + .16 * next(), [[s + (top < middle ? lean : 0), a], [s, (a + b) / 2], [s + (top < middle ? 0 : lean), b]],
+      line(down, (.11 + .11 * next()) * smooth(0, .6, edge), .3 + .16 * next(), [[s + (top < middle ? lean : 0), a], [s, (a + b) / 2], [s + (top < middle ? 0 : lean), b]],
         { both: false, ends: [.2, .2], wander: .8 });
     }
   }
