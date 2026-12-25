@@ -115,9 +115,9 @@ function mixTurns(a, b, w) {
 // point. An explicit head pose switches head aim off, as in the pose bridge.
 function readAims({ gaze, eyes, joints = {} }) {
   if (gaze == null) return { eye: { weight: 0 }, head: { weight: 0 } };
-  const { target, headShare = 1, weight = eyes ? 0 : 1, headWeight = joints.head || joints.neck ? 0 : 1, headTarget = target, headOffset }
+  const { target, headShare = 1, weight = eyes ? 0 : 1, headWeight = joints.head || joints.neck ? 0 : 1, headTarget = target, headOffset, eyeOffset }
     = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
-  return { eye: { target: list(target), weight }, head: { target: list(headTarget), share: headShare, weight: headWeight, offset: headOffset } };
+  return { eye: { target: list(target), weight, offset: eyeOffset }, head: { target: list(headTarget), share: headShare, weight: headWeight, offset: headOffset } };
 }
 // Returns the new aim and how far the controls beside it have to move.
 function mixAim(below, above, w) {
@@ -134,6 +134,7 @@ function writeAims(pose, { eye, head }, eyes, steady, line) {
   if (eye.weight > 0 || head.weight > 0) {
     const target = eye.weight > 0 ? eye.target : head.target;
     pose.gaze = { target, weight: eye.weight, headWeight: head.weight, headShare: head.share ?? 1 };
+    if (eye.weight > 0 && eye.offset) pose.gaze.eyeOffset = eye.offset;
     if (head.weight > 0) {
       pose.gaze.headTarget = head.target;
       if (head.offset) pose.gaze.headOffset = head.offset;
@@ -188,9 +189,11 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   for (const [side, name] of sides) {
     cover[side] = armJoints.some(joint => joints[joint + side]) ? pose.armShare?.[name] ?? 1 : 0;
     offset[side] = { ...pose.armOffset?.[name] };
+    // An arm without a share hangs, whatever its controls say.
+    if (pose.armShare?.[name] === 0) for (const joint of armJoints) delete joints[joint + side];
     if (hands['hand_' + side]) hands['hand_' + side] = { weight: 1, ...hands['hand_' + side] };
   }
-  let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, looks = 0, aimed = 0, moved = false;
+  let aims = readAims(pose), eyes = pose.eyes, tongue = pose.tongue, mouth = pose.mouth, looks = 0, aimed = 0, moved = false;
   // How far the head turns to a target is up to the pose bridge.
   const headKnown = !aims.head.weight, mood = { ...morphs };
   const names = kind => new Set([pose, ...steps.map(step => step.frame)].flatMap(entry => Object.keys(entry[kind] ?? {})));
@@ -206,11 +209,13 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       // The smile comes from the mood, so sentences in a row do not wear it down.
       const through = undertone && undertones.test(name) ? undertone * (mood[name] ?? 0) * (1 - clamp(value, 0, 1)) * (name === 'expr_smile_duchenne' ? 1 : 1 - round) : 0;
       if (!w) continue;
-      morphs[name] = adds ? below + w * value : mix(below, value + through, w);
-      if (!undertone) mood[name] = adds ? (mood[name] ?? 0) + w * value : mix(mood[name] ?? 0, value, w);
+      // Two blinks at once close the lids once.
+      morphs[name] = adds ? Math.min(1, below + w * value) : mix(below, value + through, w);
+      if (!undertone) mood[name] = adds ? Math.min(1, (mood[name] ?? 0) + w * value) : mix(mood[name] ?? 0, value, w);
     }
     const spoken = weight('tongue', 'mouth');
     if (spoken && (tongue || frame.tongue)) tongue = (adds ? addControls : mixControls)(tongue, frame.tongue, spoken);
+    if (spoken && (mouth || frame.mouth)) mouth = (adds ? addControls : mixControls)(mouth, frame.mouth, spoken);
 
     // An arm nobody controls hangs freely, and the pose bridge fades it out by
     // its share. So the first controls it gets arrive whole, not faded twice.
@@ -260,7 +265,10 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       if (joints[name] || above[name]) joints[name] = (adds ? addControls : mixControls)(joints[name], above[name], w);
     }
 
-    if (g && adds) eyes = addControls(eyes, frame.eyes, g);
+    if (g && adds) {
+      eyes = addControls(eyes, frame.eyes, g);
+      if (aims.eye.weight && frame.eyes) aims.eye = { ...aims.eye, offset: addControls(aims.eye.offset, frame.eyes, g) };
+    }
     else if (g) {
       const { aim, controls } = mixAim(aims.eye, given.eye, g);
       aims.eye = aim;
@@ -293,9 +301,14 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       const name = 'hand_' + side, w = weight(name, name);
       if (w) hands[name] = mixHand(hands[name], frame.hands?.[name], w);
     }
+    // There is no way between two places on the lap, so a hand changes over halfway.
+    if (!adds && frame.handRest) for (const [side, name] of sides) {
+      if (weight('hand_' + side, 'hand_' + side) >= .5) out.handRest = { ...out.handRest, [name]: frame.handRest[name] };
+    }
   }
 
   for (const name in morphs) morphs[name] = clamp(morphs[name], 0, 1);
+  if (mouth) out.mouth = { side: clamp(mouth.side ?? 0, -6, 6), swallow: clamp(mouth.swallow ?? 0, 0, 1) };
   if (tongue) out.tongue = Object.fromEntries(Object.entries(tongue).map(([name, value]) => [name, clamp(value, 0, 1)]));
   if (out.blood) out.blood = Object.fromEntries(Object.entries(out.blood).map(([name, value]) => [name, clamp(value, 0, 1)]));
   // The head can move under the eyes without taking the gaze along. Beyond a
@@ -311,6 +324,11 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
   delete out.armShare;
   delete out.armOffset;
   delete out.hands;
+  // An arm that has let go altogether hangs like one that nobody holds.
+  for (const [side, name] of sides) if (!cover[side] && pose.armShare?.[name] !== undefined) {
+    for (const joint of armJoints) delete joints[joint + side];
+    if (out.fingers) delete (out.fingers = { ...out.fingers })[name];
+  }
   const shares = sides.filter(([side]) => cover[side] > 0 && cover[side] < 1);
   if (shares.length) out.armShare = Object.fromEntries(shares.map(([side, name]) => [name, cover[side]]));
   const lifted = sides.filter(([side]) => cover[side] < 1 && Object.keys(offset[side]).length);
@@ -329,7 +347,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'blood', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'mouth', 'blood', 'controls']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.
@@ -500,8 +518,9 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
 
   // `frames` holds a pose entry per layer or named frame, or a function of
   // time that is only called while something holds it. `ahead` looks that many
-  // seconds past `t` without counting it as drawn.
-  function mix(t, pose = {}, frames = {}, { ahead = 0 } = {}) {
+  // seconds past `t` without counting it as drawn. `wait` holds the shares from
+  // 0 to 1 that some regions let through, such as { arm_l: .5 }.
+  function mix(t, pose = {}, frames = {}, { ahead = 0, wait } = {}) {
     if (!ahead) drawn = finite(t, 'time');
     t = finite(t + ahead, 'time');
     for (const name in frames) if (!sources.has(name)) throw new RangeError('Undeclared layer ' + name);
@@ -517,7 +536,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
         }
         read.set(source, entry);
       }
-      let weight = (name, region) => c.covers(name, region) ? strength(c, t, region) : 0;
+      let weight = (name, region) => c.covers(name, region) ? strength(c, t, region) * (c.mode === 'replace' ? wait?.[region] ?? 1 : 1) : 0;
       if (c.mode === 'add') {
         // Overlapping claims of one additive frame must not add it twice.
         const before = added.get(source) ?? (() => 0), own = weight;
@@ -529,7 +548,7 @@ export function createChannelMixer({ layers = {}, regions = {}, log = [], live =
     return composeChannels(pose, steps, { regions });
   }
 
-  return { layer, claim, owned, owners, wander, mix,
+  return { layer, claim, owned, owners, wander, mix, live,
     // Handles of the claims nobody has released yet, also after a restore.
     open: () => claims.filter(c => c.until === Infinity).map(handle),
     // Plain data in the order the claims were made.

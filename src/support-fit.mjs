@@ -18,7 +18,8 @@ function lowestPoint({ lod, bones }, { seated, patches, scale, seatBox }) {
   const p = new Vector3(), pelvis = worldPoint(bones.pelvis);
   let bottom = Infinity;
   for (const mesh of lod[0]) {
-    if (!mesh.visible || mesh.userData.contact === false) continue;
+    // The sitter comes down on the tail of a sewn garment, not the other way round.
+    if (!mesh.visible || mesh.userData.contact === false || (seated && mesh.userData.sewn)) continue;
     const { geometry, skeleton } = mesh, { skinIndex, skinWeight } = geometry.attributes;
     const seat = seated && skeleton?.bones.map(bone => seatBone.test(bone.name));
     const seatShare = i => {

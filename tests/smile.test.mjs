@@ -26,15 +26,15 @@ const laugh = { expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .
 
 for (const file of files) {
   const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
-  const mouth = (morphs, level) => {
+  const corners = (morphs, level) => {
     human.setPose({ morphs });
-    const seam = band(human, -1.5, 1.5, undefined, level), sides = [1, -1].map(side => seam.reduce((a, b) => side * b.x > side * a.x ? b : a));
-    return { sides, middle: seam.filter(p => Math.abs(p.x) < .004) };
+    const seam = band(human, -1.5, 1.5, undefined, level);
+    return [1, -1].map(side => seam.reduce((a, b) => side * b.x > side * a.x ? b : a));
   };
 
   test(file + ' the corners of the mouth stay up in a laugh', () => {
     for (const level of [0, 1]) {
-      const smile = mouth({ expr_smile_duchenne: 1 }, level).sides, open = mouth(laugh, level).sides, shout = mouth({ jaw_open: .35 }, level).sides, rest = mouth({}, level).sides;
+      const smile = corners({ expr_smile_duchenne: 1 }, level), open = corners(laugh, level), shout = corners({ jaw_open: .35 }, level), rest = corners({}, level);
       for (const i of [0, 1]) {
         const drop = 1000 * (smile[i].y - open[i].y), loose = 1000 * (rest[i].y - shout[i].y);
         assert.ok(loose > 3.5 && drop < .4 * loose, 'corner ' + i + ' at level ' + level + ' drops ' + drop + ' mm, without a smile ' + loose);
@@ -44,8 +44,8 @@ for (const file of files) {
 
   test(file + ' a felt smile bares the teeth evenly, a posed or sealed one keeps them covered', () => {
     const gap = w => {
-      const { middle } = mouth({ expr_smile_duchenne: w }, 0);
-      return 1000 * (Math.max(...middle.map(p => p.y)) - Math.min(...middle.map(p => p.y)));
+      human.setPose({ morphs: { expr_smile_duchenne: w } });
+      return human.mouth.opening;
     };
     const gaps = [0, .2, .4, .6, .8, 1].map(gap);
     // No sudden parting between two strengths.
@@ -69,6 +69,34 @@ for (const file of files) {
       const back = rest - forward(morphs);
       assert.ok(back > 1, back + ' mm back in ' + JSON.stringify(morphs));
     }
+  });
+
+  test(file + ' cheek normal smoothing leaves resting normals exact and smooths beside the mouth in a laugh', () => {
+    const body = human.lod[0].find(m => m.material.name === 'Human_skin');
+    human.setPose({});
+    const restNormals = body.geometry.attributes.normal.array.slice();
+    const lipD = body.geometry.attributes.lipDistance;
+
+    human.setPose({ morphs: laugh });
+    const laughNormals = body.geometry.attributes.normal.array.slice();
+    let cheekChanged = 0, lipMaxDiff = 0;
+    for (let i = 0; i < lipD.count; i++) {
+      const diff = Math.hypot(
+        laughNormals[3 * i] - restNormals[3 * i],
+        laughNormals[3 * i + 1] - restNormals[3 * i + 1],
+        laughNormals[3 * i + 2] - restNormals[3 * i + 2],
+      );
+      if (lipD.getX(i) <= 8) lipMaxDiff = Math.max(lipMaxDiff, diff);
+      else if (diff > 1e-4) cheekChanged++;
+    }
+    assert.ok(cheekChanged > 100, 'expected beside-mouth cheek normals to blend during laugh: ' + cheekChanged);
+    assert.equal(lipMaxDiff, 0, 'lip-edge normals must stay untouched: ' + lipMaxDiff);
+
+    human.setPose({});
+    const afterRest = body.geometry.attributes.normal.array;
+    let restMaxDiff = 0;
+    for (let i = 0; i < restNormals.length; i++) restMaxDiff = Math.max(restMaxDiff, Math.abs(afterRest[i] - restNormals[i]));
+    assert.equal(restMaxDiff, 0, 'returning to rest must restore exact resting normals: ' + restMaxDiff);
   });
 }
 

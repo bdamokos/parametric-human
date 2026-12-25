@@ -10,7 +10,7 @@ import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
-import { PIGMENT, SLOPE } from './layers.mjs';
+import { PIGMENT } from './layers.mjs';
 import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 
 const f = x => Number(x).toFixed(6), v3 = list => 'vec3(' + list.map(f).join() + ')';
@@ -103,15 +103,16 @@ vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
 // Veins and marks of this person alone. 'SKIN_OWN' counts the parts of the map that have a picture.
 const own = `
 #ifdef SKIN_OWN
-uniform sampler2DArray skinOwn; uniform vec3 skinParts[SKIN_OWN]; uniform vec3 skinVein, skinFilter;
+uniform sampler2DArray skinOwn; uniform vec4 skinParts[SKIN_OWN]; uniform vec3 skinVein, skinFilter;
 vec4 ownColour = vec4(0.0), ownShape = vec4(0.0);
 void readOwn(vec2 at, vec2 gx, vec2 gy) {
   for (int i = 0; i < SKIN_OWN; i++) {
-    vec3 part = skinParts[i];
+    vec4 part = skinParts[i];
     vec2 q = (at - part.xy) * part.z;
     if (min(q.x, q.y) > 0.0 && max(q.x, q.y) < 1.0) {
       ownColour = textureGrad(skinOwn, vec3(q, float(2 * i)), gx * part.z, gy * part.z) * vec4(${f(2 * PIGMENT)}, 2.0, 2.0, 2.0) - vec4(${f(1.00392 * PIGMENT)}, 1.00392, 0.0, 1.00392);
       ownShape = textureGrad(skinOwn, vec3(q, float(2 * i + 1)), gx * part.z, gy * part.z) * vec4(2.0, 2.0, 1.0, 1.0) - vec4(1.00392, 1.00392, 0.0, 0.0);
+      ownShape.xy *= part.w;
       return;
     }
   }
@@ -204,7 +205,7 @@ const relief = `
     skinCavity = min(1.0, 0.55 * deep + 0.4 * deep * deep);
   }
   #ifdef SKIN_OWN
-    vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy)) * ${f(SLOPE)};
+    vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy));
     normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
   #endif
   if (skinAge.y * vSkinBack.z > 0.01) {
@@ -252,11 +253,14 @@ const relief = `
 const gloss = `
 {
   float oil = clamp(vSkinZone.z * skinOil.y + skinOil.y * 0.25 - 0.25 + 0.2 * skinPatch, -1.0, 1.6);
+  skinCalm = skinWet.w;
   #ifdef SKIN_OWN
     oil += 2.0 * ownColour.w;
+    // A scar that is stretched smooth keeps its shine on any skin.
+    skinCalm *= 1.0 - smoothstep(0.15, 0.45, ownColour.w);
   #endif
   // Under much melanin nothing is as smooth as glass, the lips included.
-  roughnessFactor = clamp(max(roughnessFactor, 4.9 * skinWet.w) - 0.17 * oil + 0.1 * skinCavityNow + skinWet.w, 0.2, 1.0);
+  roughnessFactor = clamp(max(roughnessFactor, 4.9 * skinCalm) - 0.17 * oil + 0.1 * skinCavityNow + skinCalm, 0.2, 1.0);
 }
 `;
 
@@ -272,7 +276,7 @@ const lit = `
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
     film.roughness = max(0.2, material.roughness * 0.62);
-    reflectedLight.directSpecular += irradiance * (0.13 - skinWet.w) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    reflectedLight.directSpecular += irradiance * (0.13 - skinCalm) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
     // Down stands off the skin and lights up where the eye looks along it.
     float graze = 1.0 - clamp(dot(skinSmooth, geometryViewDir), 0.0, 1.0);
     reflectedLight.directSpecular += directLight.color * vSkinZone.w * (1.0 - vSkinMark.z) * skinDown.x * graze * graze * graze * graze
@@ -303,17 +307,20 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
   fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
-  // Little light finds its way into a fold, and what does comes back a little redder.
-  vec3 hidden = pow(vec3(1.0 - 0.62 * skinCavity), vec3(0.82, 1.0, 1.05));
-  hidden *= pow(vec3(1.0 - 0.35 * vSkinMark.z), vec3(0.9, 1.0, 1.04)) * (1.0 - 0.15 * skinPit);
-  float gleam = (1.0 - 0.7 * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinWet.w);
+  // Light skin loses normal relief to subsurface scatter, so keep firmer cavity shade there while easing smoothly on dark skin.
+  float dark = smoothstep(0.18, 0.92, clamp(skinWet.w / 0.028, 0.0, 1.0));
+  float cav = mix(0.47, 0.105, dark);
+  float mark = mix(0.25, 0.070, dark);
+  vec3 hidden = pow(vec3(1.0 - cav * skinCavity), vec3(0.92, 1.0, 1.02));
+  hidden *= pow(vec3(1.0 - mark * vSkinMark.z), vec3(0.95, 1.0, 1.02)) * (1.0 - 0.15 * skinPit);
+  float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinCalm);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
 }`);

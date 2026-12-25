@@ -1,10 +1,11 @@
 // Members of a crowd who walk the plans of queues and corridors, at the same
 // places and in the same step as full figures would.
-import { createHelperDriver } from '../helpers.mjs';
+import { createHelperDriver } from '../shared/helpers.mjs';
 import { createRiderActor } from '../solvers/meeting-aids.mjs';
 import { createMeetingActor } from '../solvers/meeting-pose.mjs';
+import { append, createTrack, planOnward, sampleAt, timeInto, trackAt, walkAt } from '../solvers/track.mjs';
+import { DEG } from '../solvers/vectors.mjs';
 import { peekAt } from '../solvers/waiting.mjs';
-import { append, createTrack, planOnward, sampleAt, timeInto, walkAt } from '../solvers/track.mjs';
 
 const { cos, floor, hypot, max, min, sin } = Math;
 const TICK = .05, HIPS = .09;
@@ -46,6 +47,9 @@ function courseOf(plan, lead, stride) {
 // How far each joint goes along when the shoulders turn: the feet and the face
 // stay on the way. Loose hair and skirts go by their height.
 const SHARES = [[/^(root|head|eye|jaw|tongue|calf|foot|ball|thing)/i, 0], [/^thigh/, .15], [/^pelvis/, .3], [/^spine_01/, .5], [/^spine_02/, .75], [/^neck/, .4]];
+// The same when somebody looks to the side: how far it follows the shoulders,
+// and how far the head.
+const LOOKS = [[/^(root|calf|foot|ball|thing|pelvis|thigh)/i, 0, 0], [/^(head|eye|jaw|tongue)/i, 0, 1], [/^neck/, .55, .45], [/^spine_01/, .33, 0], [/^spine_02/, .67, 0]];
 const parts = new WeakMap();
 function partsOf(person) {
   if (parts.has(person)) return parts.get(person);
@@ -57,8 +61,9 @@ function partsOf(person) {
   }
   const out = person.joints.map((name, j) => {
     const height = at[j][0] ? at[j][1] / at[j][0] : 0;
-    if (name.startsWith('free')) return height > .82 ? 0 : height > .62 ? 1 : .3;
-    return SHARES.find(([names]) => names.test(name))?.[1] ?? 1;
+    const look = LOOKS.find(([names]) => names.test(name));
+    if (name.startsWith('free')) return height > .82 ? [0, 0, 1] : height > .62 ? [1, 1, 0] : [.3, 0, 0];
+    return [SHARES.find(([names]) => names.test(name))?.[1] ?? 1, look ? look[1] : 1, look ? look[2] : 0];
   });
   parts.set(person, out);
   return out;
@@ -110,7 +115,7 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     member.visible = seconds >= track.from && seconds <= track.until;
     if (!member.visible) return;
     const walk = walkAt(track, seconds), { start, plan, twist, look } = walk, time = max(0, min(plan.duration, timeInto(walk, seconds)));
-    const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = min(count - 1.001, time / TICK), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
+    const { table, count } = courseOf(plan, lead, go.speed * go.duration || 1), at = max(0, min(count - 1.001, time / TICK)), i = 6 * floor(at), k = at - floor(at), of = c => table[i + c] + k * ((table[i + 6 + c] ?? table[i + c]) - table[i + c]);
     member.position.x = of(0) - on * sin(of(2));
     member.position.z = of(1) + on * cos(of(2));
     // Short steps are a share of the long ones, down to standing.
@@ -121,7 +126,12 @@ export function followTrack(member, track, { walk = 'walk', stand = 'stand', lea
     // The hips already face a part of the turn, which the feet don't take.
     const hips = start > -Infinity && look ? look(time) : 0, whole = hips + (start > -Infinity && twist ? twist(time) : 0) + (peekAt(track, seconds)?.turn ?? 0);
     member.heading = hips - of(2);
-    if (whole) turned.forEach((share, j) => { if (share) turn(j, -share * whole); });
+    // In a group, shoulders and head turn to whoever is looked at.
+    const { trunk = 0, head = [0] } = track.turned ? trackAt(track, seconds).turned : {}, round = sits || outline.rides ? 0 : trunk * DEG, face = head[0] * DEG;
+    if (whole || round || face) turned.forEach(([share, chest, neck], j) => {
+      const angle = chest * round + neck * face - share * whole;
+      if (angle) turn(j, angle);
+    });
     member.pose = pose;
   };
 }

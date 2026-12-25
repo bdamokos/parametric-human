@@ -14,15 +14,16 @@ import { assembleBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, 
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
+import bsl from 'parametric-human/signs/bsl';
 import {
-  FACIAL_EMOTIONS, appendInspection, appendReading, createEmotionTimeline, createIdleLife, createMeetingActor, createPhoneInteraction, createPocketHands,
-  createPortraitAttention, createRiderActor, createTouch, describeRider, describeWalker, evaluateAided, evaluateDrive, evaluateHandrail,
-  evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide, evaluateSitToStandPose, fitDriver, fitRider, groundCobbles,
-  groundStairs, measureOutline, planAided, planArmMotion, planConversation, planDrive, planFacialExpression, planFootsteps, planGazeShifts, planHandrail, planInspection,
-  planKerb, planPassenger, planPassing, planPropel, planPush, planQueue, planReading, planSitToStand, planSpeech, rideAlong, sampleBreathing, sampleConversation,
-  sampleDrive,
-  sampleEmphasis, sampleEyeLife, sampleFacialExpression, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleViseme, thingAt, trackAt, vehicleMotion,
+  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
+  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTouch, describeRider, describeWalker,
+  evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
+  evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
+  planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
+  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
+  sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
+  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -170,6 +171,14 @@ test('passengers of a bus move without jumps', () => {
   }
 });
 
+test('people in a group talk, make room and take leave without jumps', () => {
+  human.setPose({ surfaceY: 0 });
+  const person = describeWalker(human, measureOutline(human)), two = { seed: 2, duration: 16, turns: [{ speaker: 0, at: 1, until: 5 }, { speaker: 1, at: 5.2, until: 15 }], laughs: [{ by: 1, at: 8, until: 10 }] };
+  const plan = planGroup({ people: [{ ...person, seed: 1 }, { ...person, seed: 2 }, { ...person, seed: 3, arrive: 2, from: { x: 3, z: 1 } }], ...two });
+  smooth('group', posed(createGroupActor(human, plan, 0, { standing: planStanding(human, { seed: 1, uses: 0 }) })), { to: 16, step: 1 / 30, ...holding });
+  smooth('looks', t => { const { eyes, head, trunk, lean, tilt, bow } = sampleGroup(plan, 1, t), { x, z } = trackAt(plan.people[1], t); return { place: [x, z], eyes, head, trunk, lean, tilt, bow }; }, { to: 16, fastest: { place: 2, eyes: 900, head: 300, trunk: 120, lean: 30, tilt: 30, bow: 30 } });
+});
+
 const gestures = [{ mode: 'scroll' }, { mode: 'read' }, { mode: 'tap' }, { mode: 'open' },
   ...['one_hand_thumb', 'two_hand_thumb', 'one_finger_index'].map(method => ({ mode: 'type', method }))];
 
@@ -204,6 +213,16 @@ test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'se
   const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
   smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
     Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
+  figure.dispose();
+});
+
+test('spelling is continuous', { skip: !process.env.HUMAN_BASES }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'))), plan = createSigner(figure, bsl).spell('AC');
+  // The joints tell it all, so the skin may rest.
+  for (const { userData } of figure.lod[0]) userData.stillness = Infinity;
+  const mixer = createChannelMixer({ layers: { signs: {} } }), signs = claimSigning(mixer, plan);
+  smooth('two letters', t => (figure.setPose(mixer.mix(t, {}, { signs: signs.frame })), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(joints.filter(name => /hand|index|thumb|lowerarm/.test(name)).map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...daily });
   figure.dispose();
 });
 
@@ -285,6 +304,7 @@ test('speech is continuous at three times the tempo', () => {
   const plan = planSpeech(utter(twister, { tempo: 3, next: random(3) }));
   const none = { alveolar: 0, sibilant: 0, velar: 0, retroflex: 0, palatal: 0, low: 0, back: 0 };
   smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
+  smooth('brows and lids', t => sampleUpperFace(plan, t).morphs, { from: -.4, to: plan.end + .6, fastest: 30 });
   smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
 });
 
@@ -366,11 +386,11 @@ test('every export is checked for continuity or has a reason not to be', async (
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planRide prepareArmMotion rideMotion',
-    'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels createChannelMixer',
+    'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
     'a relation between two quantities, or a measurement': `armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeech readVehicle rigFigure spell unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

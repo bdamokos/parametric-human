@@ -27,8 +27,9 @@ function lookAtWatch({ bones, skeleton }, side, { trunk, head }) {
   return bones['hand_' + side[0]].getWorldPosition(v());
 }
 
-// Both hands together, `under` against the body and the other one on it.
-function together(human, kind, under, { trunk, hips, head }) {
+// Both hands together, `under` against the body and the other one on it, or
+// that one `alone`.
+function together(human, kind, under, alone, { trunk, hips, head }) {
   // Small arms and hands need smaller distances.
   const size = Math.min(1, head.high / 1.5), { bones, skeleton } = human, k = under === 'left' ? 1 : -1, hip = bones.pelvis.getWorldPosition(v()), { x, y, off, palm, fingers, pole } = stances[kind];
   const surface = kind === 'behind' ? hips.z - hips.r : kind === 'belly' ? trunk.z + trunk.r : hips.z + hips.r;
@@ -38,8 +39,8 @@ function together(human, kind, under, { trunk, hips, head }) {
     solveHandChain(skeleton, side, { position, palmNormal: flip(normal.clone(), k), fingerDir: flip(v(...fingers), k).normalize(), grasp: { type: 'relaxed' }, ...pole && { elbowPole: flip(v(...pole), k).add(shoulder) } }, { spine: false });
   };
   solve(under, k, 0);
-  solve(under === 'left' ? 'right' : 'left', -k, .034);
-  for (const side of ['left', 'right']) solveFingerGrasp(skeleton, side, 'relaxed');
+  if (!alone) solve(under === 'left' ? 'right' : 'left', -k, .034);
+  for (const side of alone ? [under] : ['left', 'right']) solveFingerGrasp(skeleton, side, 'relaxed');
 }
 
 /**
@@ -48,8 +49,11 @@ function together(human, kind, under, { trunk, hips, head }) {
  * reads it at some time has it in that hand all along.
  */
 export function createWaitingHands(human, outline, waits, { phone = null, seed = 0 } = {}) {
-  const arms = [];
-  for (const side of ['l', 'r']) human.bones['clavicle_' + side].traverse(bone => { if (bone.isBone) arms.push(bone); });
+  const both = Object.fromEntries(['left', 'right'].map(side => {
+    const arm = [];
+    human.bones['clavicle_' + side[0]].traverse(bone => { if (bone.isBone) arm.push(bone); });
+    return [side, arm];
+  })), arms = ({ kind, side, alone }) => (alone || kind === 'phone' || kind === 'watch' ? both[side] : [...both.left, ...both.right]);
   const kept = new Map(), key = ({ kind, side }) => kind + side, upright = { surfaceY: 0, root: { x: 0, z: 0, yaw: 0 } };
   for (const wait of waits) {
     if (kept.has(key(wait)) || wait.kind === 'phone' && !phone) continue;
@@ -59,9 +63,9 @@ export function createWaitingHands(human, outline, waits, { phone = null, seed =
     else {
       human.root.updateMatrixWorld(true);
       if (wait.kind === 'watch') centre = lookAtWatch(human, wait.side, outline);
-      else together(human, wait.kind, wait.side, outline);
+      else together(human, wait.kind, wait.side, wait.alone, outline);
     }
-    kept.set(key(wait), { turns: arms.map(bone => bone.quaternion.clone()), centre: centre?.clone() });
+    kept.set(key(wait), { turns: arms(wait).map(bone => bone.quaternion.clone()), centre: centre?.clone() });
   }
   const reads = phone && waits.find(({ kind }) => kind === 'phone'), grip = new Set();
   if (reads) for (const finger of human.bones['hand_' + reads.side[0]].children) finger.traverse(bone => { if (bone.isBone) grip.add(bone); });
@@ -72,8 +76,8 @@ export function createWaitingHands(human, outline, waits, { phone = null, seed =
     pose(wait) {
       const stance = wait && kept.get(key(wait));
       if (!stance && !reads) return;
-      if (stance) arms.forEach((bone, i) => bone.quaternion.slerp(stance.turns[i], wait.weight));
-      if (reads) arms.forEach((bone, i) => { if (grip.has(bone)) bone.quaternion.copy(kept.get(key(reads)).turns[i]); });
+      if (stance) arms(wait).forEach((bone, i) => bone.quaternion.slerp(stance.turns[i], wait.weight));
+      if (reads) arms(reads).forEach((bone, i) => { if (grip.has(bone)) bone.quaternion.copy(kept.get(key(reads)).turns[i]); });
       human.root.updateMatrixWorld(true);
     },
   };
