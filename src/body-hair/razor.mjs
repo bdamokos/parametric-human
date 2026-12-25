@@ -116,7 +116,7 @@ function bumps({ wide, tall, amount, dense, seed, skin, coiled }) {
       add(out, strong * p.age * smooth(3.1, .6, d + .3 * noise(x / 1.7, y / 1.7, p.own + 1)), sore(.28, skin));
       if (dark > .4) add(out, strong * smooth(1.35, .4, q), { vein: .3 * dark });
       const dome = max(0, 1 - (d / 1.35) ** 2);
-      add(out, dome * dome * p.tall, { height: .42 * p.size ** .8 });
+      add(out, dome * dome * p.tall, { height: .3 * p.size ** .8 });
       add(out, smooth(1.1, .3, d), { gloss: .22 + .2 * dark });
       if (p.white) add(out, smooth(.62, .3, d), { blood: -.5, melanin: -.06 - .3 * skin.melanin, height: .03 });
       if (p.loop) {
