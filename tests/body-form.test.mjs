@@ -117,7 +117,7 @@ if (folder) test('cellulite dimples the thighs and hips and nothing else', async
     for (const place of ['belly', 'lower_back', 'breastbone']) assert.equal(relief(strong, place), 0, place);
     // The windows stay small enough for the lines of veins and stretch marks, and the slopes keep their usual scale.
     const layers = skinLayers(surface, strong), { slopes, texture } = layerTexture(layers, 256);
-    assert.ok(layers.windows.every(({ size }) => size < .42), layers.windows.map(({ size }) => size).join());
+    assert.ok(layers.windows.every(({ size }) => size < .36), layers.windows.map(({ size }) => size).join());
     assert.ok(slopes.every(slope => slope < 1.2), slopes.join());
     texture.dispose();
     figure.dispose();
