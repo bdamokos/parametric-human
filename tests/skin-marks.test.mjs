@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Color, ShaderLib } from 'three';
+import { Color, ShaderLib, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
@@ -189,6 +189,36 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const mean = list => list.reduce((sum, x) => sum + x, 0) / list.length;
     assert.ok(mean(green.true) > 1.6 * mean(green.false), mean(green.true) + ' and ' + mean(green.false));
     figure.dispose();
+  });
+  await t.test('vaccination scars lie on the left upper arm: two are sunken in one place, one is many dots', () => {
+    const shape = id => {
+      const [{ point, n, paint }] = paintMarks(surface, skinTraits({ marks: [{ id, strength: 1 }] }).marks, { seed: 5, skin: { melanin: .6, blood: .25 } }), out = new Float64Array(7);
+      assert.ok(point.x > .1 && point.distanceTo(surface.joints.get('upperarm_l')) < .25 && point.distanceTo(surface.joints.get('lowerarm_l')) < .25);
+      const u = n.clone().cross(new Vector3(0, 1, 0)).normalize(), v = n.clone().cross(u), side = 81, dent = [], heights = [];
+      for (let i = 0; i < side * side; i++) {
+        const q = point.clone().addScaledVector(u, (i % side - 40) / 2000).addScaledVector(v, (Math.floor(i / side) - 40) / 2000);
+        out.fill(0);
+        paint(q.toArray(), n.toArray(), out);
+        heights.push(1000 * out[3]);
+        dent.push(heights.at(-1) < -.12);
+      }
+      // Count the dents by filling one after the other.
+      let dents = 0;
+      dent.forEach((on, i) => {
+        if (!on || !dent[i]) return;
+        dents++;
+        for (const open = [i]; open.length;) {
+          const k = open.pop();
+          if (dent[k]) open.push(k - 1, k + 1, k - side, k + side);
+          dent[k] = false;
+        }
+      });
+      return { dents, top: Math.max(...heights), low: Math.min(...heights) };
+    };
+    const [bcg, stamp, smallpox] = ['bcg_scar', 'bcg_multipuncture_scar', 'smallpox_scar'].map(shape);
+    assert.ok(bcg.dents <= 6 && bcg.low < -.12, JSON.stringify(bcg));
+    assert.ok(smallpox.dents === 1 && smallpox.low < 2 * bcg.low && smallpox.top < .4, JSON.stringify(smallpox));
+    assert.ok(stamp.dents >= 10 && stamp.dents <= 18, JSON.stringify(stamp));
   });
   await t.test('fat blurs the veins', () => {
     const colour = morphs => {

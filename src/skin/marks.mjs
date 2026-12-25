@@ -9,7 +9,7 @@ import { crinkle, hash, noise, rough } from './noise.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
 import { vitiligo } from './vitiligo.mjs';
 
-const { abs, cos, exp, floor, hypot, log, max, min, PI, round, sin, sqrt } = Math;
+const { abs, atan2, cos, exp, floor, hypot, log, max, min, PI, round, sin, sqrt } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // Round dots in a share of the cells of a grid, each at a place and of a size of its own.
@@ -52,7 +52,7 @@ const redness = months => exp(-months / 9), paleness = months => smooth(3, 24, m
 
 /**
  * Each kind: its usual size in millimetres, the places where it is common, one of
- * which it takes when the recipe names none, and
+ * which it takes when the recipe names none, `side` if one side is usual, and
  * `make`, which returns how far it reaches and how it paints. `skin` holds the
  * melanin and blood of the person.
  */
@@ -155,6 +155,73 @@ const KINDS = {
       // Fine vessels show on fair skin.
       put(out, core * (1 - dark) * smooth(.09, .02, abs(noise(x / 3.4, y / 3.4, seed + 12))) * smooth(0, .4, noise(x / 8, y / 8, seed + 13)), { blood: .3 });
       put(out, strength * max(0, rim), { blood: .14 * (1 - .6 * dark), melanin: .05 + .3 * dark });
+    } };
+  } },
+  // A small round scar: sunken lobes round a creased middle.
+  bcg_scar: { size: 9, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), light = 1 / (1 + 2.5 * skin.melanin), low = (.4 + .2 * next()) * (.13 + .87 * light), grain = .5 * (next() - .5);
+    // On fair skin two of three stay pinkish brown. The others, and those on dark skin, are paler than the skin.
+    const pink = next() < .65 ? light : .55 * light, count = 4 + floor(3.5 * next()), wide = next() < .3 ? .29 : .35, from = 2 * PI * next();
+    // They lie in a broken ring or close together.
+    const lobes = Array.from({ length: count }, (_, i) => {
+      const t = from + 2 * PI * (i + .8 * next()) / (count + .8), far = size * (wide + .1 * (next() - .5));
+      return [far * cos(t), .85 * far * sin(t), -sin(t), cos(t), size * (.075 + .085 * next() ** 1.5), 1 - .6 * next() ** 1.5];
+    });
+    return { reach: 1.05 * size, paint(x, y, out) {
+      const r = hypot(x, 1.15 * y) / ((wide + .2) * size) + .3 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.3, .5, r);
+      let lobe = 0;
+      for (const [u, v, c, d, thick, deep] of lobes) {
+        const along = (x - u) * c + (y - v) * d, across = (y - v) * c - (x - u) * d;
+        lobe = max(lobe, deep * smooth(1.9, .3, hypot(along / 1.6, across) / thick + .8 * noise(x / 1.7 + .5, y / 1.7 + .5, seed + 8) + .35 * noise(x / .8 + .5, y / .8 + .5, seed + 9)));
+      }
+      put(out, core, { melanin: -(.03 + .4 * skin.melanin) * (1 - lobe), blood: -.03 * (1 - lobe), gloss: .3 * light - .1 * (1 - light), plain: .6, height: .13 * crinkle(x, y + grain * x, seed + 3) * (.4 + .6 * light) + .12 * (1 - lobe) });
+      put(out, strength * lobe, { blood: .2 * light + .55 * pink, vein: .22 * pink, melanin: .1 + .3 * pink + .04 * skin.melanin * (1 - light), height: -low });
+    } };
+  } },
+  // A stamp of nine needles 4.5 mm apart, pressed twice, one above the other (Japan BCG Laboratory,
+  // package insert). Some needles leave little or nothing.
+  bcg_multipuncture_scar: { size: 34, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), step = 4.5 * size / 29, spots = [];
+    for (const way of [1, -1]) {
+      const turn = .3 * (next() - .5), slant = .5 + .5 * (next() - .5), a = 1.6 * (next() - .5), b = way * 10 * size / 29 + (next() - .5);
+      for (let i = -1; i < 2; i++) for (let k = -1; k < 2; k++) {
+        const u = step * i + .5 * (next() - .5), v = step * k + .5 * (next() - .5), clear = next() < .12 ? .25 * next() : 1 - .45 * next() ** 2, r = step * (.34 + .1 * next()), lean = slant + .3 * (next() - .5);
+        spots.push([a + u * cos(turn) - v * sin(turn), b + u * sin(turn) + v * cos(turn), r, clear, cos(lean), sin(lean)]);
+      }
+    }
+    return { reach: .65 * size, paint(x, y, out) {
+      // Ovals that lean the same way, each a small bowl with a low lip: one side of it catches the light.
+      for (const [a, b, r, clear, c, s] of spots) {
+        const u = x - a, v = y - b, d = hypot(u * c + v * s, 1.35 * (v * c - u * s)) / r + .16 * noise(x / 2.3 + .5, y / 2.3 + .5, seed + 5);
+        if (d > 2.2) continue;
+        put(out, strength * clear * smooth(1.2, .75, d), { melanin: -(.02 + .17 * skin.melanin), blood: -.03, gloss: .34, plain: .8 });
+        put(out, strength * clear, { height: 1.25 * (.1 * bell(d, 1.3, .25) - .5 * smooth(1.2, .1, d)) + .05 * crinkle(x, y, seed + 7) * smooth(1, .7, d), melanin: (.05 + .02 * skin.melanin) * bell(d, 1.25, .3), blood: .09 * bell(d, 1.25, .3) });
+      }
+    } };
+  } },
+  // A sunken scar with an uneven, pitted floor. Folds run in from the skin around it.
+  smallpox_scar: { size: 12, at: ['upper_arm'], side: 'left', make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), dark = skin.melanin / (1 + skin.melanin), calm = 1 - .45 * dark, deep = (.95 + .35 * next()) * calm, long = 1.05 + .3 * next(), many = 8 + floor(7 * next());
+    const pits = Array.from({ length: 4 + floor(4 * next()) }, () => {
+      const t = 2 * PI * next(), far = .3 * size * sqrt(next());
+      return [far * cos(t), far * sin(t) / long, size * (.06 + .07 * next()), .4 + .6 * next()];
+    });
+    // Where round the edge a fold runs in, how wide it is, and where it begins and ends.
+    const folds = Array.from({ length: many }, (_, i) => [2 * PI * (i + .8 * next()) / many, .6 + .7 * next(), .95 + .25 * next(), .5 + .3 * next(), .25 + .75 * next()]);
+    return { reach: 1.1 * size, paint(x, y, out) {
+      const far = hypot(x, long * y), a = far ? x / far : 0, b = far ? y / far : 0, turn = atan2(b, a);
+      const off = smooth(.05 * size, .42 * size, far), r = far / (.5 * size) + .16 * off * noise(1.3 * a + 3, 1.3 * b, seed) + .1 * rough(x / 3.2, y / 3.2, seed + 1), core = strength * smooth(1.25, .6, r);
+      // More pigment along the edge, in some parts than in others.
+      const edge = bell(r, 1.05, .16) * (.45 + .55 * smooth(-.35, .35, noise(a + 4, b + 4, seed + 6)));
+      let pit = 0, fold = 0;
+      const crease = -crinkle(x / 1.7, (y + .3 * x) / 1.7, seed + 4) * smooth(1.05, .8, r);
+      for (const [u, v, wide, low] of pits) pit = max(pit, low * smooth(1.6, 0, hypot(x - u, y - v) / wide + .3 * noise(x / 1.5, y / 1.5, seed + 7)));
+      for (const [at, wide, to, from, high] of folds) {
+        const aside = atan2(sin(turn - at), cos(turn - at)) * far + .5 * noise(far / 1.8, at, seed + 2);
+        fold = max(fold, high * smooth(1.6, 0, abs(aside) / wide) * smooth(from - .15, from + .3, r) * smooth(to + .3, to - .2, r));
+      }
+      put(out, core, { melanin: -(.04 + .28 * skin.melanin) * (1 + .35 * rough(x / 2.6, y / 2.6, seed + 5) - .7 * pit), blood: .02 + .06 * pit, gloss: .36 - .3 * dark, plain: .8 });
+      put(out, strength, { height: -deep * (smooth(1.18, .6 + .2 * off * noise(1.7 * a + 1, 1.7 * b, seed + 9), r) * (1 + .4 * off * noise(1.2 * a + 6, 1.2 * b, seed + 3)) + .5 * pit) + (.8 * fold - .24 * crease) * calm * smooth(1.15, .85, r) + .14 * bell(r, 1.24, .14), blood: .16 * edge + .08 * crease, melanin: (.14 + .05 * skin.melanin) * edge + (.03 + .05 * skin.melanin) * crease - (.05 + .1 * skin.melanin) * fold });
     } };
   } },
   // Colours of a bruise by day: red, then blue and purple, then green and yellow (Langlois and Gresham 1991, Forensic Sci Int 50:227).
@@ -274,7 +341,7 @@ export const bareSpots = (surface, spots) => spots.map(([at, size, shift]) => Ob
 // The seed of a mark and the frame that it lies in.
 function settle(surface, mark, i, seed) {
   const own = (mark.seed ?? seed + 7919 * (i + 1)) >>> 0, next = random(own), common = KINDS[mark.id].at.filter(name => !mark.side || pairedPlaces.includes(name));
-  const at = mark.at ?? common[floor(next() * common.length)], side = mark.side ?? (next() < .5 ? 'left' : 'right');
+  const at = mark.at ?? common[floor(next() * common.length)], side = mark.side ?? KINDS[mark.id].side ?? (next() < .5 ? 'left' : 'right');
   return { own, frame: frameAt(surface, pairedPlaces.includes(at) ? at + '_' + side[0] : at, mark) };
 }
 
