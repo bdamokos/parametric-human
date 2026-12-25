@@ -29,7 +29,7 @@ export const tearUniforms = () => ({
 
 const fragmentHead = /* glsl */`
 uniform vec4 tearPath[${TRACKS * POINTS}], tearRun[${TRACKS}], tearDrop[${TRACKS}], tearEye; uniform vec3 tearNose, tearBlood;
-float tearWet = 0.0, tearDamp = 0.0, tearDeep = 0.0, tearEdge = 0.0; vec2 tearRise = vec2(0.0);
+float tearWet = 0.0, tearDamp = 0.0, tearDeep = 0.0, tearEdge = 0.0, tearGlow = 0.0; vec2 tearRise = vec2(0.0);
 float tearHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1370)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float tearNoise(vec3 p) {
   vec3 c = floor(p), f = p - c;
@@ -96,8 +96,10 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
     vec2 q = vec2(d / r, ahead / tall);
     float x = length(q) * (1.0 + 0.1 * fray);
     if (x > 1.6) continue;
-    tearLay(x, min(0.9, pixel / r + 0.08), 0.85, 1.25, normalize(away * q.x + along * q.y * r / tall + 1e-6), px, py);
+    tearLay(x, min(0.9, pixel / r + 0.08), 1.1, 1.25, normalize(away * q.x + along * q.y * r / tall + 1e-6), px, py);
     tearDeep = max(tearDeep, 1.0 - smoothstep(0.75, 1.0, x));
+    // The light from above comes together low in the drop.
+    tearGlow = max(tearGlow, (1.0 - smoothstep(0.0, 0.6, length(q - vec2(0.0, 0.4)))) * smoothstep(0.0008, 0.0014, r));
   }
 }
 `;
@@ -116,7 +118,8 @@ const colour = /* glsl */`
     }
     float under = max(tearWet, 0.4 * tearDamp);
     // The edge of a drop sends the light aside and looks dark.
-    diffuseColor.rgb *= 1.0 - vec3(0.08, 0.09, 0.10) * under - tearWet * mix(0.10, 0.34, tearDeep) * smoothstep(0.55, 0.95, tearEdge);
+    diffuseColor.rgb *= 1.0 - vec3(0.08, 0.09, 0.10) * under - tearWet * mix(0.10, 0.28, tearDeep) * smoothstep(0.55, 0.95, tearEdge);
+    diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.5 * tearGlow), vec3(0.92));
   }
 }
 `;

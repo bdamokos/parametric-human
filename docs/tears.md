@@ -32,7 +32,7 @@ The entry alone decides what shows, so a timeline can jump to any second. Raise 
 
 ## How it works
 
-The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. The skin shader draws them as a clear film with rounded edges, so they show by what they mirror. Give the scene an environment map or a lamp, or there is nothing to mirror.
+The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. A drop gathers at the lid, hangs there and runs, and leaves a thin trail that dries, breaks and holds small beads. Water is clear, so a drop shows by its dark edge and by the bright things it mirrors. A lamp or a window in the environment map gives it a highlight; in even light it stays quiet.
 
 Under more melanin the redness turns to a slightly deeper brown, and shows mostly in the eyes and along the rims of the lids.
 

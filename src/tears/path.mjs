@@ -90,7 +90,7 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
   const plain = face(mesh, influences, eyes), creased = face(mesh, folded, eyes), random = createRandom(seed), down = new Vector3(0, -1, 0);
   // From the wing of the nose a face that cries has a deep fold, which leads out to the corner of the mouth and past it.
   const wing = noseTip(mesh, eyes).y - .004, led = y => .75 * max(0, min(1, (wing - y) / .008)) * max(0, min(1, (y - wing + .036) / .008));
-  return [.1, .1, .74, .5].map((share, k) => {
+  return [.1, .1, .64, .5].map((share, k) => {
     const skin = k < 2 ? creased : plain, { lower } = rims[k % 2], start = skin.place(lower[Math.round(share * (lower.length - 1))]), phase = 6.283 * random();
     let at = skin.near(start), way = down.clone();
     const line = [at.rest], widths = [1], lowest = start.y - .125;
