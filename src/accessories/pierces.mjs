@@ -7,7 +7,7 @@ import { holdOn } from '../shared/held.mjs';
 import { isClear, readHardware, ringBalls, shapesOf } from './piercing-hardware.mjs';
 import { markOf } from './piercing-marks.mjs';
 import { ringFrom, ringPath, ringThrough, skinField, wireAlong } from './ring-path.mjs';
-import { createHug, hangRing, sectionOf, snug } from './ring-rest.mjs';
+import { createHug, drape, hangRing, sectionOf, snug } from './ring-rest.mjs';
 import { cast, createAnchor, skinOf, slope } from './skin-anchor.mjs';
 
 const mm = .001, { skin } = contract.asset.materials;
@@ -20,7 +20,7 @@ export function adultsOnly({ meta, recipe }) {
   if (recipe?.age < 18) throw new RangeError('Piercings are for adults only: age ' + recipe.age + ' is below 18');
 }
 
-const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'lead', 'dark'];
+const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'sink', 'dark'];
 function readSite(figure, given) {
   if (!given || typeof given !== 'object') throw new TypeError('Expected a site as { position, normal, tangent, biteMm, bone }');
   for (const name of Object.keys(given)) if (!FIELDS.includes(name)) throw new RangeError('Unknown site field ' + name);
@@ -34,12 +34,13 @@ function readSite(figure, given) {
     if (Math.abs(v.length() - 1) > .01) throw new RangeError('Expected site.' + name + ' as a unit vector, and its length is ' + v.length().toFixed(3));
     return v.normalize();
   };
-  const { biteMm, bone, edge = false, dark = false, hollow, way, lead } = given, position = vector('position'), normal = unit('normal'), tangent = unit('tangent');
+  const { biteMm, bone, edge = false, dark = false, hollow, way, sink } = given, position = vector('position'), normal = unit('normal'), tangent = unit('tangent');
   if (Math.abs(normal.dot(tangent)) > .9) throw new RangeError('Expected site.tangent across site.normal, and they lie along each other');
   if (!(biteMm >= 1 && biteMm <= 20)) throw new RangeError('Expected site.biteMm from 1 to 20 millimetres');
   if (typeof bone !== 'string' || !Object.hasOwn(figure.bones, bone)) throw new RangeError('Unknown joint ' + bone + ' in site.bone');
-  // Built-in places may say where a ring has its middle and how it leaves its hole.
-  const ring = { way: way ? unit('way') : normal.clone(), lead: lead ? unit('lead') : null, dark };
+  // Built-in places may say where a ring has its middle. With a way to `sink` it goes round
+  // the edge of a fold, in at the front and out at the back.
+  const ring = { way: way ? unit('way') : normal.clone(), sink: sink ? unit('sink') : null, dark };
   // Square to the way from hole to hole.
   normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
   return { position, normal, tangent, bite: biteMm * mm, bone, edge, hollow, ring };
@@ -228,12 +229,12 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
           };
         } else {
           // From one hole a ring hangs on the side of the edge. Two in the open share it.
-          const way = turned(ring.way), lead = ring.lead ? turned(ring.lead) : first.normal;
-          loop = snug({ field, thick: gauge, sizes: across && !at.edge ? sizes : round.length ? round : sizes.slice(-1), make: d => {
+          const way = turned(ring.way), lead = first.normal;
+          loop = ring.sink ? drape({ field, thick: gauge, sizes: round.length ? round : sizes.slice(-1), way, sink: turned(ring.sink), make: (d, way) => Object.assign(ringThrough(first.at, second.at, way, d / 2), { balls: [] }) }) : snug({ field, thick: gauge, sizes: across && !at.edge ? sizes : round.length ? round : sizes.slice(-1), make: d => {
             const loop = across && !at.edge ? ringFrom(first.at, way, lead, d / 2) : ringThrough(first.at, second.at, towards, d / 2);
             return Object.assign(loop, { balls: ringBalls(wanted, loop) });
           } });
-          path = ringPath({ field, ring: loop, thick: gauge, first, second: across ? null : { ...second, open: true }, hidden: at.edge, dark: ring.dark });
+          path = ringPath({ field, ring: loop, thick: gauge, first, second: across && !ring.sink ? null : { ...second, open: true, thin: !!ring.sink }, hidden: at.edge, dark: ring.dark });
         }
         handle.rings.push({ path: path.points.map(p => p.toArray()), pivot: loop.pivot.toArray(), centre: loop.centre.toArray(), across: loop.across.toArray(), length: loop.pivot.distanceTo(loop.centre), radius: loop.radius, wire: gauge });
       }
@@ -254,8 +255,8 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
         // map is the same in both, so it tells where the holes are on that skin.
         const { place, spots } = handle.mark, outside = p => p.clone().multiplyScalar(mm).applyMatrix4(frame);
         // A wire leaves its mark where it goes through the skin that is drawn.
-        const all = path && !hug ? path.holes.map(({ at, out, face, dark }) => ({ point: outside(at), normal: out.clone().transformDirection(frame), face, dark })) : shown;
-        const mine = all.map(({ point, normal, face, dark = false }, i) => ({ point, normal, ...face && place(surfaces[0].flat(face, point)), foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0, dark }));
+        const wide = !!at.ring.sink, all = path && !hug ? path.holes.map(({ at, out, face, dark }) => ({ point: outside(at), normal: out.clone().transformDirection(frame), face, dark, wide })) : shown;
+        const mine = all.map(({ point, normal, face, dark = false, wide = false }, i) => ({ point, normal, ...face && place(surfaces[0].flat(face, point)), foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0, dark, wide }));
         const painted = mine.filter(({ point, foot }) => spots.some(([x, y, z, reach]) => Math.hypot(point.x - x, point.y - y, point.z - z) < reach - .001 * (foot + 2.4)));
         handle.mark.holes = painted.length ? painted : mine.slice(0, 1);
         handle.mark.place = null;

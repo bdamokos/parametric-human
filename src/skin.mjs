@@ -223,7 +223,7 @@ export function* installSkin(figure, { traits: given, identity, years, paint = (
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
       let plain = null;
-      const fewer = layers.windows.every(({ size }) => size < .04) && items.length === holes.length && !vessels.length, size = fewer ? 160 : fine ? 512 : 256;
+      const fewer = layers.windows.every(({ size }) => size < .03) && items.length === holes.length && !vessels.length, size = fewer ? 160 : fine ? 512 : 256;
       // Painted when the figure is first drawn. Marks and ink of one person share a picture.
       const picture = () => ink ? ink.picture() : plain ??= painted(size);
       Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return picture() && parts; } }, skinOwn: { get value() { return picture(); } } });

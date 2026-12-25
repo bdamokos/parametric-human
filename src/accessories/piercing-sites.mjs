@@ -194,25 +194,24 @@ export function createSites(figure, surface) {
   };
   Object.assign(sites, {
     lobe(side, { hole: number = 2 }, middle) {
-      const e = ear(side, middle), first = e.measured.pierce(5.4, 5.8), y = first.y + 6.5 * (number - 1);
-      return onEar('the lobe', e, side, y, number === 1 ? first.z : e.measured.edge(y).z + 4, V(0, -1, 0));
+      const e = ear(side, middle), first = e.measured.pierce(5.4, 5.8), y = first.y + 5.5 * (number - 1);
+      return onEar('the lobe', e, side, y, number === 1 ? first.z : e.measured.edge(y).z + 5.5, V(0, -1, 0));
     },
     helix(side, { ring }, middle) {
       const e = ear(side, middle), y = .78 * e.top, rim = e.measured.edge(y);
       const tangent = e.measured.edge(y + 2.5).sub(e.measured.edge(y - 2.5)).normalize();
-      const site = onEar('the helix', e, side, y, rim.z + (ring ? 2.6 : 4), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
+      const site = onEar('the helix', e, side, y, rim.z + (ring ? 3.4 : 4), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
       if (!ring) return site;
-      // A loose ring sinks down along the rim and turns a little, so that it shows its round.
-      const out = site.tangent, way = along(site.normal, V(0, -1, 0), .8).normalize();
-      way.addScaledVector(out, -way.dot(out)).normalize();
-      const up = way.clone().cross(out);
-      return { ...site, way, lead: along(out, up.multiplyScalar(Math.sign(up.y) || 1), .6).normalize() };
+      // The ring sinks along the rim.
+      const down = V(side * tangent.x, tangent.y, tangent.z), { tangent: out } = site;
+      if (down.y > 0) down.negate();
+      return { ...site, way: site.normal, sink: down.addScaledVector(out, -down.dot(out)).normalize() };
     },
     tragus(side, options, middle) {
       const e = ear(side, middle), [x, y, z] = bowl(e);
       let front = z;
       while (front < 14 && e.measured.outer(y, front) < x + 4) front += .25;
-      return onEar('the tragus', e, side, y, front + 1.6, V(0, 1, 0));
+      return onEar('the tragus', e, side, y, front + 3.6, V(0, 1, 0));
     },
     conch(side, options, middle) {
       const e = ear(side, middle), [, y] = bowl(e);

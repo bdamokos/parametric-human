@@ -10,9 +10,10 @@ const REACH = .009;
 
 /**
  * An item of paint for the holes near `points`. Set `holes` on it, as
- * { point, normal, foot, wire, dark }: the place on the skin in metres, the radius of what
+ * { point, normal, foot, wire, dark, wide }: the place on the skin in metres, the radius of what
  * lies on it in millimetres, or 0 for a hole with a `wire` of that thickness in it. A `dark`
- * one is inside a nostril, where the end of the wire is lost in the shade.
+ * one is inside a nostril, where the end of the wire is lost in the shade. A `wide` one is in
+ * gristle, which stands open a little round the wire.
  */
 export function markOf(points, { melanin }, reach = REACH) {
   // The same shade needs more pigment on dark skin.
@@ -20,11 +21,12 @@ export function markOf(points, { melanin }, reach = REACH) {
   const item = {
     small: true, holes: [], spots: points.map(p => [p.x, p.y, p.z, reach]),
     paint(p, n, out) {
-      for (const { point, normal, foot, wire = 1, dark = false } of item.holes) {
+      for (const { point, normal, foot, wire = 1, dark = false, wide = false } of item.holes) {
         const x = p[0] - point.x, y = p[1] - point.y, z = p[2] - point.z, high = x * n[0] + y * n[1] + z * n[2];
         const faces = normal.x * n[0] + normal.y * n[1] + normal.z * n[2];
         if (faces < .1) continue;
-        const r = 1000 * hypot(x - high * n[0], y - high * n[1], z - high * n[2]);
+        // Where a thin fold bends sharply, the way straight to the hole counts.
+        const r = 1000 * (wide ? hypot(x, y, z) : hypot(x - high * n[0], y - high * n[1], z - high * n[2]));
         if (r > foot + 2.4) continue;
         if (foot) {
           const under = smooth(foot + .2, foot * .4, r);
@@ -33,7 +35,7 @@ export function markOf(points, { melanin }, reach = REACH) {
           out[3] -= .00006 * under;
           continue;
         }
-        const hole = smooth(.65 * wire + .05, .4 * wire, r);
+        const open = wide ? .25 : 0, hole = smooth(.65 * wire + .05 + 1.6 * open, .4 * wire + open, r);
         out[0] += 2.3 * shade * hole;
         out[1] += .5 * hole + .06 * smooth(.65 * wire + .25, .5 * wire, r);
         out[3] -= .0001 * hole;
