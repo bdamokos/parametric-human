@@ -1,0 +1,39 @@
+# Crying
+
+The `crying` plugin fills the eyes with tears, lets them run down the cheeks and reddens the lids, the nose and the eyes. It works on adult figures of both families.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { crying } from 'parametric-human/tears';
+import { planFacialExpression, sampleFacialExpression } from 'parametric-human/solvers/facial-expression';
+
+const human = assembleHuman(base, { hair: { id: 'short' } }, { plugins: [crying()] });
+const { expressions: morphs } = sampleFacialExpression(planFacialExpression('holding_back_tears'), 2);
+
+human.setPose({ morphs, tears: { level: .3 } });          // wet, red eyes
+human.setPose({ morphs, tears: { level: 1, time: 2.4 } }); // tears run down both cheeks
+```
+
+## The `tears` entry of a pose
+
+| Field | Meaning | Left out |
+| --- | --- | --- |
+| `level` | How hard the person cries, from 0 to 1 | 0 |
+| `pool` | Tears standing on the lower lid | rises first with `level`, full at .6 |
+| `redness` | Blood in the lids, the nose, the cheeks and the white of the eyes | rises with `level`, full at .75 |
+| `tracks` | Tears on the cheeks | starts at a level of about .4 |
+| `time` | Seconds, which move the drops | 0 |
+
+Set a part by itself for another moment of the story: `{ level: 0, redness: .7 }` is a face that has just stopped crying, and `{ level: .6, tracks: 0 }` one that holds the tears back.
+
+The entry alone decides what shows, so a timeline can jump to any second. Raise `time` with each frame to let the drops slide, stick and slide on. `crying({ seed })` changes the way they take over the skin.
+
+`holding_back_tears`, `quiet_melancholy` and `bittersweet` in [facial expressions](facial-expression.md) suit a crying face.
+
+## How it works
+
+The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. The skin shader draws them as a clear film with rounded edges, so they show by what they mirror. Give the scene an environment map or a lamp, or there is nothing to mirror.
+
+Under more melanin the redness turns to a slightly deeper brown, and shows mostly in the eyes and along the rims of the lids.
+
+Tracks are drawn on the detailed skin (`setLOD(0)`, levels from `live`). Files written by the exporters hold the full eyes, not the tracks.

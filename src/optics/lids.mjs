@@ -36,8 +36,8 @@ function follow(mesh, pitch) {
 
 // The lashes stand on the solved rim. `at` runs from the inner to the outer
 // corner and the frame leans with the lid, so they point down once it closes.
-function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, lost = 0, white) {
-  const random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
+function fitLashes(lids, material, dense, { add }, grey = 0, lost = 0, white) {
+  const { eyes, contact, rims } = lids, random = randomSource(8149), fallen = randomSource(4517), strands = [], rows = rims.flatMap((rim, e) => [[e, rim.upper], [e, rim.lower]]);
   for (const [row, [e]] of rows.entries()) for (const lash of lashes(row % 2 === 0, random, dense ? 1 : .8)) {
     if (!lost || fallen() >= lost) strands.push({ ...lash, row, e, sign: e ? -1 : 1 });
   }
@@ -85,7 +85,7 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
       for (let i = 3; i < line.length; i += 3) length += sqrt((line[i] - line[i - 3]) ** 2 + (line[i + 1] - line[i - 2]) ** 2 + (line[i + 2] - line[i - 1]) ** 2);
       lengths[row] = length;
     }
-    trace(contact.moved);
+    trace(contact.moved, .85 * lids.welling);
   } };
 }
 
@@ -232,6 +232,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
   const posed = lod.flat().filter(mesh => /^LOD[01]_(body|lashes|brows)$/.test(mesh.name));
   const lids = { contact, trace, rims, eyes, forward }, parts = [];
   let arch, shown = 0, card = () => {};
+  // `figure.welling`, from 0 to 1, fills the eyes with tears.
+  lids.welling = 0;
   const given = readBrows(figure.recipe.brows);
   if (figure.atLeast('eyes', 'layered')) {
     const tone = body.material.color.clone().multiplyScalar(meta.appearance?.albedoReference ?? 1), { recipe } = figure;
@@ -295,7 +297,12 @@ export function* fitLids(figure, shape, uniforms, tools) {
   }
   // Bring everything that only the finest level shows up to its lids.
   function dress() {
-    const { moved } = contact, any = moved[0] || moved[1];
+    const { moved } = contact, { welling = 0 } = figure;
+    if (welling !== lids.welling) {
+      lids.welling = welling;
+      moved.fill(true);
+    }
+    const any = moved[0] || moved[1];
     if (any) {
       if (uniforms) sides.forEach((side, e) => {
         const { left, width, upper, lower } = contact.line(e);

@@ -166,13 +166,14 @@ export function lashes(upper, random, density) {
         // The roots scatter over the edge, but none stands clear of the skin.
         at, spread, depth: (random() - .5) * .00016,
         tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
-        path(t, p) {
+        // Wet lashes stick together, so the whole tuft ends in one point.
+        path(t, p, wet = 0) {
           // Closed form of a curve whose rise turns steadily from root to tip.
           // It sets out sideways first and turns up later, which bends it as
           // seen from the front too.
           const start = (upper ? -.34 : .10) + tilt, a = start + bend * t;
           const forwards = (sin(a) - sin(start)) / bend, rise = (cos(start) - cos(a)) / bend;
-          const side = lean * t * (1.25 - .25 * t) - pull * t * (1.7 - .7 * t);
+          const side = lean * t * (1.25 - .25 * t) - lerp(pull, .94 * spread / length + lean - fan, wet) * t * (1.7 - .7 * t);
           return p.set(length * side, length * rise, length * forwards * (1 - .18 * lean * lean));
         },
       });
@@ -189,9 +190,12 @@ export function plant(add, material, strands, steps, sides, frame) {
   const position = make(3), normal = make(3), color = make(3), strand = make(1);
   const restPosition = new Float32Array(3 * count), restNormal = new Float32Array(3 * count);
   const points = Array.from({ length: steps + 1 }, () => new Vector3()), tangent = new Vector3(), x = new Vector3(), y = new Vector3();
-  strands.forEach((lash, i) => {
+  // `wet` is how far tears draw the lashes together.
+  const grow = (wet, first) => strands.forEach((lash, i) => plantOne(lash, i, wet, first));
+  let soaked = 0;
+  function plantOne(lash, i, wet, begin) {
     const { sign, shade: [red, green, blue] = plain } = lash, first = i * stride;
-    for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k]);
+    for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k], wet);
     for (let k = 0; k <= steps; k++) {
       tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
       x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
@@ -204,6 +208,7 @@ export function plant(add, material, strands, steps, sides, frame) {
           restNormal[3 * id + m] = n;
           restPosition[3 * id + m] = points[k][axis] + r * n;
         }
+        if (!begin) continue;
         color.setXYZ(id, tone * red, tone * green, tone * blue);
         strand.setX(id, r);
         if (!k) continue;
@@ -211,14 +216,16 @@ export function plant(add, material, strands, steps, sides, frame) {
         else index.push(id - sides, id, next - sides, next - sides, id, next);
       }
     }
-  });
+  }
+  grow(0, true);
   geometry.setIndex(index);
   for (const [name, attribute] of Object.entries({ position, normal, color, strand })) geometry.setAttribute(name, attribute);
   const mesh = add(geometry, material, 'head');
   matchViewport(mesh);
   const axes = new Float64Array(12), p = position.array, q = normal.array;
   // `moved` tells which eyes have new lids.
-  return { mesh, trace(moved) {
+  return { mesh, trace(moved, wet = 0) {
+    if (wet !== soaked) grow(soaked = wet);
     for (let i = 0; i < strands.length; i++) {
       if (!moved[strands[i].e]) continue;
       frame(strands[i], axes);
