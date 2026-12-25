@@ -9,6 +9,7 @@ import {
 } from 'three';
 import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
+import { hangs } from './hang.mjs';
 import { dressedSurfaces, ink, part, point, section, silver, tau } from './kit.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -218,6 +219,7 @@ function follow(field, nodes, radius, settle = () => {}) {
     for (const [bone, v] of weights) weights.set(bone, v / total);
     return { weights, out: out.normalize() };
   });
+  const path = { length };
   const at = s => {
     const k = MathUtils.clamp(s / length * count, 0, count), i = Math.min(count - 1, Math.floor(k)), t = k - i;
     const p = samples[i].p.clone().lerp(samples[i + 1].p, t);
@@ -231,13 +233,17 @@ function follow(field, nodes, radius, settle = () => {}) {
     const half = 1 - Math.abs(2 * s / length - 1), side = p.x > 0 ? 0 : 1;
     const lift = out.clone().setX(out.x + (side ? -2 : 2)).normalize();
     const raise = [0, 1].map(k => lift.clone().multiplyScalar(k === side ? smoothstep(half, .06, .2) * (1 - smoothstep(half, .9, 1)) : 0));
-    return { p, along, out, weights, raise };
+    return { p, along, out, weights, raise, s, path };
   };
-  return { length, at };
+  return Object.assign(path, { at });
 }
 
 // X runs along the chain, Y across it and Z away from the body.
 const frameOf = ({ p, along, out }) => new Matrix4().makeBasis(along, out.clone().cross(along), out).setPosition(p);
+
+// What each vertex of a mesh rides on: its path, how far along, and whether it
+// hangs from there.
+const rides = new WeakMap();
 
 // Collects shapes in socket millimetres with the weights each one follows, and
 // adds one skinned draw per finish. The figure is still in its bind pose. A
@@ -253,14 +259,15 @@ function bench({ id, frame, socket, addMesh, own }, rigid = false) {
     return skins.get(weights);
   };
   return function finish(name, color, metalness, roughness, look = {}) {
-    const positions = [], normals = [], indices = [], joints = [], weights = [], tints = [], raised = [[], []];
+    const positions = [], normals = [], indices = [], joints = [], weights = [], tints = [], raised = [[], []], ride = [];
     const p = new Vector3(), n = new Vector3(), matrix = new Matrix4();
     const { kind, ...settings } = look;
     return {
       // `at` is the place on the path that the shape follows.
-      add(shape, place, { weights: skin, raise }, tint) {
+      add(shape, place, { weights: skin, raise, path, s, hung }, tint) {
         const { position, normal } = shape.attributes, base = positions.length / 3;
         matrix.multiplyMatrices(toMetres, place);
+        ride.push({ path, s, hung, count: position.count });
         for (let i = 0; i < position.count; i++) {
           positions.push(...p.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray());
           normals.push(...n.fromBufferAttribute(normal, i).transformDirection(matrix).toArray());
@@ -293,7 +300,9 @@ function bench({ id, frame, socket, addMesh, own }, rigid = false) {
         mesh.castShadow = mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
+        if (!rigid) rides.set(mesh, ride);
         addMesh(mesh);
+        return mesh;
       },
     };
   };
@@ -474,7 +483,7 @@ function hang(field, path, { width, from, to, back }) {
   // follow the chest below as well as its chain.
   const below = field.support(point(0, -(from + to) / 2, 0).applyMatrix4(place)), weights = new Map();
   for (const part of [at.weights, below?.weights ?? at.weights]) for (const [bone, v] of part) weights.set(bone, (weights.get(bone) ?? 0) + v / 2);
-  return { place, at: { ...at, weights } };
+  return { place, at: { ...at, weights, hung: place } };
 }
 
 // A tapered strap of sheet metal over the chain, with a ring below it.
@@ -590,6 +599,7 @@ function simple(id, { length, chain, hue = gold, load, bar = 0, deep, extra }) {
     const { color = hue, local, surfaces } = context, field = contactField(context, span), finish = bench({ id, ...context });
     const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
     const path = follow(field, drape(field, neckRoot(local), { length, load, bar, radius }), radius);
+    Object.assign(path, { load, bar, rise: kind.rise });
     const metal = finish('metal', color, .92, .24);
     lay(metal, path, kind, bar);
     extra?.({ ...context, field, path, metal, finish, color });
@@ -608,7 +618,7 @@ function layered(context) {
     const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
     const nodes = drape(field, neckRoot(local), { ...settings, radius, others });
     others.push({ nodes, radius: kind.rise });
-    const path = follow(field, nodes, radius);
+    const path = Object.assign(follow(field, nodes, radius), { load: settings.load, rise: kind.rise });
     lay(metal, path, kind);
     return path;
   };
@@ -652,6 +662,7 @@ function pearls(context) {
   const { color = gold, local, surfaces } = context, field = contactField(context, span), finish = bench({ id: 'pearl_strand', ...context });
   const size = t => lerp(2.6, 3.7, smoothstep(t, .15, 1)), radius = easing(surfaces, size);
   const path = follow(field, drape(field, neckRoot(local), { length: 450, radius }), radius), half = path.length / 2;
+  path.rise = size(1);
   const nacre = finish('pearls', '#e8d7c0', 0, .2, { kind: 'pearl' }), silk = finish('silk', '#e9dfcf', 0, .8, { kind: 'fabric' });
   const metal = finish('clasp', color, .92, .24), random = generator(433);
   const ball = pearl(3), fine = pearl(4), knot = new SphereGeometry(.62, 5, 4), matrix = new Matrix4();
@@ -743,10 +754,10 @@ function cord(length, width, depth) {
 }
 
 // A grosgrain ribbon close to the throat. Its ends are held in clamps at the
-// nape, and a slider at the front carries an oval stone in a bezel. It hangs
-// rigidly from the neck, so leave room for the shoulders and shirt to move.
+// nape, and a slider at the front carries an oval stone in a bezel. The ribbon
+// goes rigidly with the neck, so leave room for the shoulders and shirt to move.
 function collar(context) {
-  const { color = ink, surfaces } = context, field = contactField(context, [-120, 70]), finish = bench({ id: 'collar', ...context }, true);
+  const { color = ink, surfaces, figure, socket } = context, field = contactField(context, [-120, 70]), finish = bench({ id: 'collar', ...context }, true);
   const { level, slope, gap, limit } = throatline(surfaces), rise = gap + 4, wide = 6.4, thick = .8;
   const outline = section(surfaces, level, wide, rise + .1, slope, limit)(), nodes = [...outline.slice(48), ...outline.slice(0, 49)];
   const path = follow(field, nodes, () => rise, p => p.setY(level - slope * p.z));
@@ -776,15 +787,65 @@ function collar(context) {
   const hinge = { ...at, p: point(0, -high - .75, 0).applyMatrix4(place) };
   const drop = hang(field, { length: 0, at: () => hinge }, { width: 7.2, from: 2.4, to: 12.8, back: s => lerp(.6, 5.2, smoothstep(s, 2.5, 6)) });
   const low = (into, y = 0) => shape => into.add(shape.translate(0, y, 0), drop.place, drop.at);
-  low(metal)(wire(t => point(.95 * Math.cos(t), .95 * Math.sin(t), 0), .4, 18, 6).rotateY(tau / 4).translate(0, -1.4, 0));
-  low(metal)(wire(t => point(.75 * Math.cos(t), .75 * Math.sin(t), 0), .5, 16, 6).translate(0, -2.9, 0));
-  setting(low(metal, -8.05), low(stone, -8.05), 1.28);
-  for (const part of [ribbon, metal, stone]) part.done();
+  const bezel = finish('bezel', gold, .92, .24);
+  low(bezel)(wire(t => point(.95 * Math.cos(t), .95 * Math.sin(t), 0), .4, 18, 6).rotateY(tau / 4).translate(0, -1.4, 0));
+  low(bezel)(wire(t => point(.75 * Math.cos(t), .75 * Math.sin(t), 0), .5, 16, 6).translate(0, -2.9, 0));
+  setting(low(bezel, -8.05), low(stone, -8.05), 1.28);
+  for (const part of [ribbon, metal]) part.done();
+  // The stone swings in the eye and rests with its back on the throat or shirt.
+  const meshes = [bezel, stone].map(part => part.done()), down = point(0, -1, 0).transformDirection(drop.place), across = at.along.clone();
+  if (figure.meta.stage !== 'adult') return;
+  const back = (x, y) => ({ at: point(x, y, -2.1).applyMatrix4(drop.place).multiplyScalar(.001).toArray(), radius: .0008 });
+  hangs(figure, { socket, meshes, pivot: hinge.p.clone().multiplyScalar(.001), down, axis: across, length: .0075, radius: .004, damping: .3,
+    points: [back(0, -5), back(-3, -8), back(3, -8), back(0, -12)], contact: { reach: .04 } });
 }
 
 // A raised arm bunches skin and cloth over the collarbone, and a turned head
 // twists them. Lift that side of the necklace out of the fold.
-function necklace(id, make, { socket = 'chest', options } = {}) {
+// The chains among these meshes, for the solver. A piece that hangs from one
+// meets the chest with its back and its rim.
+function loosen(figure, socket, meshes) {
+  const all = meshes.flatMap(mesh => rides.get(mesh) ?? []), p = new Vector3(), into = figure.socket(socket).matrixWorld.clone().invert();
+  const paths = [...new Set(all.map(({ path }) => path))], hung = paths.map(() => []), frames = [];
+  const pieces = meshes.filter(mesh => rides.has(mesh)).map(mesh => {
+    const { position } = mesh.geometry.attributes, places = new Float32Array(position.count), strand = new Uint8Array(position.count);
+    let v = 0;
+    for (const ride of rides.get(mesh)) {
+      const which = paths.indexOf(ride.path);
+      if (ride.hung) frames[which] = ride.hung;
+      for (let k = 0; k < ride.count; k++, v++) {
+        strand[v] = which;
+        places[v] = ride.hung ? NaN : ride.s;
+        if (ride.hung) hung[which].push(p.fromBufferAttribute(position, v).applyMatrix4(into).clone());
+      }
+    }
+    return { mesh, places, strand };
+  });
+  const strands = paths.map((path, which) => {
+    const half = path.length / 2, bar = path.bar ?? 0, steps = Math.round((half - bar) / 7), nodes = [];
+    const put = s => {
+      const { p, out, weights, raise } = path.at(s);
+      nodes.push({ s, at: p.multiplyScalar(.001), out, weights, raise });
+    };
+    // No node behind a bar, which is one long link.
+    for (let i = 0; i <= steps; i++) put((half - bar) * i / steps);
+    for (let i = steps - (bar ? 0 : 1); i > 0; i--) put(path.length - (half - bar) * i / steps);
+    let pendant;
+    if (hung[which].length) {
+      const all = hung[which], pivot = nodes[steps].at, turn = new Matrix4().extractRotation(frames[which]);
+      const middle = all.reduce((sum, q) => sum.add(q), new Vector3()).divideScalar(all.length).sub(pivot);
+      const points = Array.from({ length: 11 }, (_, i) => {
+        const way = (i < 10 ? point(Math.cos(tau * i / 10), Math.sin(tau * i / 10), -.7) : point(0, 0, -1)).applyMatrix4(turn);
+        return { at: all.reduce((a, b) => b.dot(way) > a.dot(way) ? b : a), radius: .0004 };
+      });
+      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .3 };
+    }
+    return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load }] : [], pendant, room: .001 * (path.rise + .3) };
+  });
+  return { pieces, strands };
+}
+
+function necklace(id, make, { socket = 'chest', options, loose: free = true } = {}) {
   const { install, ...rest } = part(id, [socket], make, { measure: dressedSurfaces, options });
   return {
     ...rest,
@@ -794,6 +855,7 @@ function necklace(id, make, { socket = 'chest', options } = {}) {
         meshes.push(mesh);
         return context.addMesh(mesh, settings);
       } });
+      const { figure } = context, loose = free && figure.meta.stage === 'adult' ? hangs(figure, { socket, contact: 'trunk', ...loosen(figure, socket, meshes) }) : null;
       const facing = bone => new Vector3(0, 0, 1).transformDirection(bone.matrixWorld);
       const rest = facing(bones.head).angleTo(facing(bones.spine_03));
       return {
@@ -804,8 +866,10 @@ function necklace(id, make, { socket = 'chest', options } = {}) {
             const arm = worldPoint(bones['lowerarm_' + side]).sub(worldPoint(bones['upperarm_' + side])).normalize();
             return Math.max(4 * smoothstep(up.dot(arm), -.2, .6), 2.8 * turn);
           });
-          for (const mesh of meshes) mesh.morphTargetInfluences.splice(0, 2, ...raise);
+          if (loose) loose.lift(raise);
+          else for (const mesh of meshes) mesh.morphTargetInfluences.splice(0, 2, ...raise);
         },
+        dispose: () => loose?.remove(),
       };
     },
   };
@@ -815,7 +879,7 @@ export const parts = {
   pendant: necklace('pendant', simple('pendant', { length: 450, chain: 'cable', load: 6, deep: 1.5, extra: bezelPendant }), { options: ['stone'] }),
   locket: necklace('locket', simple('locket', { length: 500, chain: 'belcher', load: 10, deep: 1.5, extra: locketPendant })),
   pearl_strand: necklace('pearl_strand', pearls),
-  choker: necklace('choker', choker, { socket: 'neck' }),
+  choker: necklace('choker', choker, { socket: 'neck', loose: false }),
   layered_chains: necklace('layered_chains', layered),
   bar_necklace: necklace('bar_necklace', simple('bar_necklace', { length: 440, chain: 'cable', hue: silver, bar: barHalf + 2.3, deep: 2, extra: barPiece })),
 };

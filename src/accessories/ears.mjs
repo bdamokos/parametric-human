@@ -204,13 +204,14 @@ function smooth(corners, steps = 8) {
 const earring = (id, make) => part(id, ['ear_l', 'ear_r'], ({ surfaces, side, finish, figure, socket, ...rest }) => make({
   ...rest, ear: measureEar(surfaces, side),
   // Let meshes hang from `pivot`. Places and lengths are in millimetres of the
-  // left ear. The lobe round the hole gives way, so it is no obstacle.
+  // left ear. The solver knows what goes through the lobe at rest. Right at
+  // the hole the flesh gives way.
   hang(meshes, { pivot, axis, length, radius = 0, thickness = 0, reach = 0, ...spec }) {
     if (figure.meta.stage !== 'adult') return null;
     const there = p => point(side * p.x, p.y, p.z), hole = there(pivot).multiplyScalar(.001);
-    const lobe = p => p.distanceTo(hole) < .013;
+    const lobe = p => p.distanceTo(hole) < .004;
     return hangs(figure, { socket, meshes, pivot: hole, axis: axis && there(axis), length: length * .001, radius: radius * .001, thickness: thickness * .001,
-      contact: reach ? { reach: reach * .001, skip: lobe } : undefined, near: .009, ...spec });
+      contact: reach ? { reach: reach * .001, skip: lobe } : undefined, near: .0065, ...spec });
   },
   finish(name, color, shapes, ...look) {
     if (side < 0) for (const { index, attributes: { position, normal } } of shapes) {

@@ -1,11 +1,13 @@
 // What hangs loose on a figure: earrings, charms, tags. A part registers its
 // moving meshes here while it is installed. After every pose they come to rest
 // under gravity, against the skin and clothes near them.
-import { Triangle, Vector3 } from 'three';
+import { Matrix4, Triangle, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { hangingFor } from '../shared/hung.mjs';
 import { skinner } from '../shared/posed-points.mjs';
+import { wearsChain } from './chains.mjs';
+import { trunkContact } from './trunk.mjs';
 
 const { skin } = contract.asset.materials;
 
@@ -42,11 +44,57 @@ export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0,
     if (corners.length) patches.push({ mesh, ids, corners, open, planes: new Float64Array(7 * corners.length / 3), points: null });
   }
   const triangle = new Triangle(), close = new Vector3(), normal = new Vector3(), shares = new Vector3();
-  let skinned = false;
+  let stale = true;
+  // The bones that carry these points, against the socket. A skinned point goes
+  // no further than the most moved of them takes it, so a part that is well clear
+  // needs no skin at all.
+  const now = new Matrix4(), carriers = patches.flatMap(({ mesh, ids }) => {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, used = new Set();
+    for (const i of ids) for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k)) used.add(skinIndex.getComponent(i, k));
+    return [...used].map(i => mesh.skeleton.bones[i]);
+  });
+  const bones = [...new Set(carriers)].map(bone => ({ bone, last: null, centre: new Vector3() })), seen = new Vector3(), back = new Matrix4();
+  function moved() {
+    into.copy(frame.matrixWorld).invert();
+    let most = 0;
+    for (const one of bones) {
+      now.multiplyMatrices(into, one.bone.matrixWorld);
+      if (!one.last) { one.last = now.clone(); most = Infinity; continue; }
+      const e = now.elements, l = one.last.elements;
+      // The middle of the patch in the space of the bone.
+      one.centre.copy(centre).applyMatrix4(back.copy(now).invert());
+      seen.copy(one.centre).applyMatrix4(one.last).sub(centre);
+      let turn = 0;
+      for (let k = 0; k < 11; k++) if (k % 4 < 3) turn += (e[k] - l[k]) ** 2;
+      most = Math.max(most, seen.length() + Math.sqrt(turn) * reach);
+      one.last.copy(now);
+    }
+    return most;
+  }
+  // Whether faces, muscles or cloth have changed the points themselves.
+  function reshaped() {
+    let changed = false;
+    for (const patch of patches) {
+      const { mesh, ids } = patch, { attributes: { position }, morphAttributes } = mesh.geometry;
+      patch.morphs ??= (morphAttributes.position ?? []).flatMap((target, k) =>
+        ids.some(i => target.getX(i) || target.getY(i) || target.getZ(i)) ? [k] : []);
+      if (patch.version !== position.version || patch.position !== position) { patch.position = position; patch.version = position.version; changed = true; }
+      patch.morphs.forEach((k, n) => {
+        const value = mesh.morphTargetInfluences[k];
+        if ((patch.values ??= [])[n] !== value) { patch.values[n] = value; changed = true; }
+      });
+    }
+    return changed;
+  }
   return {
-    gap: 0,
+    gap: 0, travel: 0, follows: true,
     get points() { return patches.reduce((sum, { ids }) => sum + ids.length, 0); },
     update() {
+      const most = moved(), changed = reshaped();
+      this.travel += changed || most === Infinity ? 1 : most * frame.matrixWorld.getMaxScaleOnAxis();
+      stale = true;
+    },
+    take() {
       for (const patch of patches) {
         // Take the vertices up late: the skin is still being finished while parts install.
         const points = patch.points = (patch.reader ??= skinner(patch.mesh, patch.ids)).pose(), { corners, planes } = patch;
@@ -62,11 +110,11 @@ export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0,
           planes[o + 6] = Math.sqrt(r);
         }
       }
-      skinned = true;
+      stale = false;
     },
     // The way out for a ball of `radius` at `point`, if it is under the surface.
     push(point, radius, out) {
-      if (!skinned) this.update();
+      if (stale) this.take();
       // Deeper than this is the other side of the body.
       const deep = .015;
       let best = deep + radius, sign = 0, beyond = false;
@@ -98,12 +146,19 @@ export function figureContact(figure, { socket, at = [0, 0, 0], reach, near = 0,
   };
 }
 
-// Let `meshes` of a part hang from a point of a socket. The rest is the
-// description of a pendulum in shared/hanging.mjs, in metres of the socket.
-// `contact` is { reach, near, skip } for `figureContact`.
+// The one way for a part to hang loose. In metres of the socket or the `anchor`:
+//   { meshes, pivot, length, ... }   a pendulum of shared/hanging.mjs
+//   { kind: 'chain', meshes, rest, ... }   a chain of rigid links, one mesh for
+//                                    each node (shared/hanging-chain.mjs)
+//   { strands, pieces, ... }         skinned chains that a figure wears (chains.mjs)
+// `contact` is { reach, near, skip } for `figureContact`, or 'trunk' for the neck,
+// shoulders and chest. `contacts` are more surfaces of any kind. The result is the
+// `parent` for a next piece and has remove().
 export function hangs(figure, { socket, anchor = figure.socket(socket), meshes, contact, contacts = [], ...spec }) {
   if (figure.meta.stage !== 'adult') throw new RangeError('Hanging accessories are for adult figures');
-  const { solver } = hangingFor(figure);
-  const own = contact ? [figureContact(figure, { socket, at: [...spec.pivot ?? [0, 0, 0]], ...contact }), ...contacts] : contacts;
-  return solver.add({ anchor, target: meshes, contacts: own, ...spec });
+  const { solver } = hangingFor(figure), near = contact === 'trunk' ? trunkContact(figure) :
+    contact ? [figureContact(figure, { socket, at: [...spec.pivot ?? [0, 0, 0]], ...contact })] : [];
+  const all = [...near, ...contacts];
+  if (spec.strands) return wearsChain(figure, { anchor, contacts: all, ...spec });
+  return solver.add({ anchor, target: meshes, contacts: all, ...spec });
 }
