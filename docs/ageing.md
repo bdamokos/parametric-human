@@ -25,11 +25,32 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 | `lines` | Lines in the face, neck and hands, as if up to 14 years older. The cheeks get theirs last |
 | `sun` | More sun spots, most on fair skin, and more uneven colour, with redness round the nose |
 | `grey` | Hair that turned white up to 12 years earlier |
-| `thinning` | Less hair: from the temples and crown in men, along the parting in women. At 1 a man of 30 has lost as much as others at 80, and one of 75 keeps a ring round the sides and back |
+| `thinning` | Less hair: from the temples and crown in men, along the parting in women, by [hormone](#hormones). At 1 a man of 30 has lost as much as others at 80, and one of 75 keeps a ring round the sides and back |
 | `stoop` | A rounder upper back, a head further forward, less height |
 | `hands` | Plainer tendons, veins and knuckles |
 
 The place of lines and spots follows from the person, as [moles and freckles](skin.md#traits-of-a-person) do. [`appearanceOf`](anthropometry.md#hair-skin-and-faces) draws all traits, so sampled people age one by one.
+
+## Hormones
+
+`ageing.hormone` is `'estrogen'` or `'testosterone'` and sets which course the years take, on either base. Without it the female body follows estrogen and the male body testosterone.
+
+```js
+assembleHuman(base, { age: 58, ageing: { hormone: 'testosterone', lines: .2 }, hair: 'side_part' });
+```
+
+| Follows the hormone | Follows the body | The same for everybody |
+| --- | --- | --- |
+| Pace of the face: temples, cheeks, folds and jowls | Length of the nose | Ears and pupils |
+| Fullness of the lips and the skin above them | Loss of height | Upper lids and bags |
+| Where lines come first, and lines round the lips | Lower lids | Spots, redness and dry skin |
+| How much hair thins, and where: from the temples and crown, or along the parting | When hair turns grey | Upper back, head and hands |
+
+The studies [below](#what-the-years-do) counted women and men. Their curves for women stand for estrogen and those for men for testosterone.
+
+A figure has one hormone for all its years. For somebody whose hormones changed during life, choose the one that shaped most of them.
+
+`hairLoss` from an [illness, a treatment or a tight style](hair.md#hair-loss) looks the same with either. For sampled people set [`person.hormone`](anthropometry.md#sex-and-gender), which also decides on facial hair.
 
 ## What the years do
 
@@ -61,7 +82,7 @@ A typical person of 80 stands almost upright. A strong stoop is a trait of some 
 
 Temples, cheeks, jowls, folds, spots, redness and the places that turn grey first are shaped by eye within the timing of these studies.
 
-`ageAmounts({ age, sex, ageing })` returns all amounts as numbers. `figure.years` holds those of an assembled figure:
+`ageAmounts({ age, sex, ageing })` returns all amounts as numbers. `sex` is that of the body. `figure.years` holds those of an assembled figure:
 
 ```js
 import { ageAmounts } from 'parametric-human';
