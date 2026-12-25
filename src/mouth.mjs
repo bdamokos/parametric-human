@@ -8,6 +8,7 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { prepareCheekNormals } from './mouth/cheek-normals.mjs';
 import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
 import { filmMouth } from './mouth/film.mjs';
+import { fitted } from './mouth/fitted.mjs';
 import { heightMap } from './mouth/maps.mjs';
 import { lightMouth } from './mouth/light.mjs';
 import { createThroat } from './mouth/throat.mjs';
@@ -16,18 +17,6 @@ import { createTongue } from './mouth/tongue.mjs';
 const { asset, targets } = contract;
 const JAW = 'jaw', SIDEWAYS = 6;
 const ONE = new Vector3(1, 1, 1);
-
-// Bind-space positions with the fixed identity weights applied.
-function fitted(mesh, names) {
-  const { position } = mesh.geometry.attributes, out = Float64Array.from(position.array);
-  for (const name of names) {
-    const index = mesh.morphTargetDictionary?.[name], w = mesh.morphTargetInfluences?.[index];
-    if (!w) continue;
-    const delta = mesh.geometry.morphAttributes.position[index].array;
-    for (let i = 0; i < out.length; i++) out[i] += w * delta[i];
-  }
-  return out;
-}
 
 export function* createMouth(figure) {
   const { bones, skeleton, meta, lod } = figure, info = meta.mouth;
