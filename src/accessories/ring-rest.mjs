@@ -35,7 +35,8 @@ export function hangRing(figure, { joint, bind, frame, anchor, surface, meshes, 
   // It turns where it can be seen to go in.
   const { centre, radius, pivot } = ring, length = pivot.distanceTo(centre), m = p => p.clone().multiplyScalar(.001);
   // Places of the wire that the flesh round the holes doesn't hold.
-  const free = line.filter((p, i) => i % 2 && holes.every(({ at }) => at.distanceTo(p) > 1 + thick / 2) && p.distanceTo(centre) > .8 * radius);
+  const [from, to = line.length] = holes.map(({ at }) => line.reduce((best, p, i) => p.distanceTo(at) < line[best].distanceTo(at) ? i : best, 0));
+  const free = line.filter((p, i) => i % 2 && i > from && i < to && holes.every(({ at }) => at.distanceTo(p) > 1 + thick / 2) && p.distanceTo(centre) > .8 * radius);
   const points = [...free.map(at => ({ at, radius: thick / 2 })), ...balls].map(({ at, radius }) => ({ at: m(at), radius: .001 * radius }));
   return hangs(figure, {
     anchor, meshes, pivot: m(pivot), down: centre.clone().sub(pivot).normalize(), axis: ring.across, shape: 'ring', length: .001 * length, radius: .001 * radius, points,
