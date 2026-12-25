@@ -213,6 +213,12 @@ export function sampleReflex(plan, seconds) {
     joints.spine.side = 3 * shift;
     out.pelvicFloor = 1 - .8 * out.flow;
   }
+  // The last traces fade, so that the pose ends as it began.
+  const fade = 1 - ramp(duration - .3, duration, t);
+  if (fade < 1) {
+    for (const name in morphs) if ((morphs[name] *= fade) < .001) delete morphs[name];
+    for (const joint of Object.values(joints)) for (const field in joint) joint[field] *= fade;
+  }
   return out;
 }
 

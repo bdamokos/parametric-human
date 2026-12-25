@@ -59,7 +59,7 @@ function lookOf(fluid) {
  * as the streaks a camera sees, 0 freezes them, and `least` is the smallest width in metres that a drop is drawn with. `most` limits the triangles of the film.
  */
 export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, most = 160000, relief = 1 } = {}) {
-  const object = new Group(), look = lookOf(plan.fluid), films = [], cleanup = [];
+  const object = new Group(), look = lookOf(plan.fluid), clear = !plan.fluid.look && plan.fluid.cloud < .2, films = [], cleanup = [];
   object.name = 'Fluid';
   const add = (mesh, name) => {
     mesh.name = name;
@@ -155,11 +155,11 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const u = 1000 * (base[3 * i] + .73 * base[3 * i + 2]), v = 1000 * (base[3 * i + 1] + .61 * base[3 * i + 2]);
       return .1 * noise(u / 2.6, v / 2.6, 5) + .06 * noise(u / .9, v / .9, 9);
     });
-    return { surface, geometry, base, normal, faces, weights, index, uneven, height: new Float32Array(count), age: new Float32Array(count), mesh: add(new Mesh(geometry, material(true)), 'Fluid_film') };
+    return { surface, geometry, base, normal, faces, weights, index, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), mesh: add(new Mesh(geometry, material(true)), 'Fluid_film') };
   }
 
   function wet(own, pieces) {
-    const { base, normal, height, age, uneven, geometry, index } = own, count = height.length, cell = .006, grid = new Map(), id = (i, j, k) => (i * 73856093 ^ j * 19349663 ^ k * 83492791) >>> 0;
+    const { base, height, age, out, uneven } = own, count = height.length, cell = .006, grid = new Map(), id = (i, j, k) => (i * 73856093 ^ j * 19349663 ^ k * 83492791) >>> 0;
     for (const piece of pieces) {
       const r = 1.2 * piece.radius, at = [0, 1, 2].map(k => [floor((min(piece.from[k], piece.to[k]) - r) / cell), floor((max(piece.from[k], piece.to[k]) + r) / cell)]);
       for (let i = at[0][0]; i <= at[0][1]; i++) for (let j = at[1][0]; j <= at[1][1]; j++) for (let k = at[2][0]; k <= at[2][1]; k++) {
@@ -180,13 +180,14 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         if (h > height[i]) {
           height[i] = h;
           age[i] = old;
+          out[i] = d;
         }
       }
     }
   }
 
   function draw(own, now) {
-    const { base, normal, height, age, faces, weights, index, geometry, surface } = own, { position, normal: normals, color, rough } = geometry.attributes, count = height.length;
+    const { base, normal, height, age, out, faces, weights, index, geometry, surface } = own, { position, normal: normals, color, rough } = geometry.attributes, count = height.length;
     let ground = base, up = normal;
     if (now && !surface.plane) {
       ground = own.moved ??= new Float32Array(base.length);
@@ -201,9 +202,11 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         color.array[4 * i + 3] = 0;
         continue;
       }
-      const { rgb, cover, roughness } = look(height[i], age[i]);
-      color.array.set(rgb, 4 * i);
-      color.array[4 * i + 3] = cover * smooth(0, 6e-6, height[i]);
+      const { rgb, cover, roughness, dry = 0 } = look(height[i], age[i]);
+      // What dries leaves most at its edge and flakes in between (Deegan et al. 1997, Nature 389:827).
+      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.55 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i]) - .2 * out[i] ** 4);
+      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 + .5 * worn);
+      color.array[4 * i + 3] = min(1, cover * (1 - max(0, worn))) * smooth(0, 6e-6, height[i]);
       rough.array[i] = roughness;
     }
     // The slope of the film on top of the round skin, without the facets of its triangles.
@@ -213,6 +216,11 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     for (let i = 0; i < count; i++) {
       const a = 3 * i, n = [0, 1, 2].map(k => up[a + k] + normals.array[a + k] - flat[a + k]), long = hypot(...n) || 1;
       for (let k = 0; k < 3; k++) normals.array[a + k] = n[k] / long;
+      // A clear drop is a lens: it gathers the light from above at its lower edge and leaves the upper one dark.
+      if (!clear || !height[i]) continue;
+      const lens = normals.array[a + 1] - up[a + 1], lit = lens < 0;
+      color.array.fill(lit ? 1 : .03, 4 * i, 4 * i + 3);
+      color.array[4 * i + 3] = min(.6, .03 + (lit ? .5 : .75) * abs(lens)) * smooth(0, 4e-5, height[i]);
     }
     for (const attribute of [position, normals, color, rough]) attribute.needsUpdate = true;
     own.mesh.visible = height.some(h => h > 0);

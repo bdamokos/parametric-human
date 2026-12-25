@@ -36,7 +36,7 @@ export const FLUIDS = Object.freeze({
   tears: { density: 1005, colour: [1, 1, 1], cloud: .02, tension: .044, relax: 0, angle: [50, 8], flow: { consistency: .0047, index: .75, yield: 0, least: .0011 } },
   saliva: { density: 1004, colour: [.95, .96, .97], cloud: .09, tension: .053, relax: .03, angle: [55, 10], flow: { consistency: .011, index: .65, yield: 0, least: .0012 } },
   mucus: { density: 1008, colour: [.78, .8, .66], cloud: .4, tension: .05, relax: .12, angle: [60, 5], flow: { consistency: .32, index: .35, yield: .12, least: .002 } },
-  blood: { density: 1060, colour: [.3, .012, .012], cloud: 25, tension: .056, relax: .007, angle: [70, 12], flow: { casson: .0037, yield: .004 } },
+  blood: { density: 1060, colour: [.3, .012, .012], cloud: 25, tension: .056, relax: .007, angle: [85, 6], flow: { casson: .0037, yield: .004 } },
   stomach: { density: 1040, colour: [.5, .38, .19], cloud: 1.6, tension: .045, relax: .01, angle: [60, 8], flow: { consistency: .45, index: .48, yield: .6, least: .004 } },
 });
 
@@ -277,7 +277,8 @@ export function planFluid(options) {
       found.points.push(point);
       found.normals.push(normal);
       found.times.push(t);
-      found.widths.push(w);
+      // Pores and fine folds hold it wider here and narrower there.
+      found.widths.push(w * (1 + 1.3 * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
@@ -294,9 +295,11 @@ export function planFluid(options) {
           break;
         }
         const q = feed(t - start);
-        if (!i || !found.points.length) note(w, h);
-        t += .01;
-        volume += q * .01;
+        if (!found.points.length) note(w, h);
+        const pause = q > 0 ? min(.5, max(.01, (1.02 * limit - volume) / q)) : .05;
+        t += pause;
+        volume += q * pause;
+        i--;
         continue;
       }
       if (dot(normal, down) > .5 && volume > hanging * w) {
@@ -329,7 +332,7 @@ export function planFluid(options) {
         note(w, h);
         break;
       }
-      const film = min(.35 * h, 1.34 * h * (stiff * viscosityAt(fluid, 3 * pace / h) * pace / fluid.tension) ** (2 / 3) + 1.2e-5), step = 8e-4;
+      const film = min(.35 * h, 1.34 * h * (stiff * viscosityAt(fluid, 3 * pace / h) * pace / fluid.tension) ** (2 / 3) + (contact.surface.rough ?? 1.2e-5)), step = 8e-4;
       note(w, max(film, 1.5e-5));
       // Skin is no glass: small pores and hairs turn it aside, every run at the same place in the same way.
       const lane = grain(point), straight = unit(slope), side = [normal[1] * straight[2] - normal[2] * straight[1], normal[2] * straight[0] - normal[0] * straight[2], normal[0] * straight[1] - normal[1] * straight[0]];

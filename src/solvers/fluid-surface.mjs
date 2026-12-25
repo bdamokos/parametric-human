@@ -15,8 +15,9 @@ const key = (i, j, k) => (i * 73856093 ^ j * 19349663 ^ k * 83492791) >>> 0;
  * triangles close to a place, which makes a large body cheap. `name` comes back
  * with every contact. A contact holds `face`, the first of three corners in
  * `index`, and their `weights`, so that whatever lies there can follow the skin.
+ * `rough` is the depth of the fine folds and pores that a passing drop fills: skin holds about 0.04 mm.
  */
-export function meshSurface({ positions, index, name = 'mesh', near, cell = .008 }) {
+export function meshSurface({ positions, index, name = 'mesh', near, cell = .008, rough = 4e-5 }) {
   if (!positions?.length || !index?.length) throw new TypeError('Expected positions and an index of triangles');
   const grid = new Map(), normals = new Float32Array(positions.length), kept = [], welded = new Map(), same = new Uint32Array(positions.length / 3);
   // Corners in one place share a normal, also across a seam of the map.
@@ -46,7 +47,7 @@ export function meshSurface({ positions, index, name = 'mesh', near, cell = .008
     return { point, normal: unit(n), flat, face: f, weights, surface };
   };
   const surface = {
-    name, positions, index, faces: kept,
+    name, rough, positions, index, faces: kept,
     normalAt: i => unit([0, 1, 2].map(k => normals[3 * same[i] + k])),
     /** The first contact on the way from `a` to `b`, seen from outside, or null. `t` runs from 0 to 1. */
     cast(a, b) {
@@ -110,11 +111,11 @@ function nearest(p, a, b, c) {
   return at(vb * all, vc * all);
 }
 
-/** A flat surface without an edge, such as a floor or a table top. Fluid pools on a level one. */
-export function planeSurface({ at = [0, 0, 0], normal = [0, 1, 0], name = 'floor' } = {}) {
+/** A flat surface without an edge, such as a floor or a table top. Fluid pools on a level one. `rough` is as above, for a smooth coat of paint. */
+export function planeSurface({ at = [0, 0, 0], normal = [0, 1, 0], name = 'floor', rough = 1.2e-5 } = {}) {
   const n = unit(normal), side = p => dot(n, [p[0] - at[0], p[1] - at[1], p[2] - at[2]]);
   const surface = {
-    name, plane: true,
+    name, rough, plane: true,
     cast(a, b) {
       const from = side(a), to = side(b);
       if (from < 0 || to >= 0 || from === to) return null;

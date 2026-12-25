@@ -53,7 +53,7 @@ const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 11], MET = [7.5, 13, 24], BACK = .95
 
 /**
  * Colour of a film of blood in linear sRGB, how much it `cover`s the skin under it, and its
- * `roughness`. A thin film is clear red, a deep one nearly black. `oxygen` is about
+ * `roughness`, with `dry` passed on. A thin film is clear red, a deep one nearly black. `oxygen` is about
  * .97 from an artery and .6 to .75 from a vein.
  */
 export function bloodLook(height, { gel = 0, dry = 0, brown = 0 } = {}, { oxygen = .8, haematocrit = .43 } = {}) {
@@ -65,7 +65,7 @@ export function bloodLook(height, { gel = 0, dry = 0, brown = 0 } = {}, { oxygen
   const deep = 1000 * height * cells * 23, cover = 1 - exp(-1.1 * deep);
   // Light that crosses a thin film twice keeps more of its red.
   const thin = exp(-.07 * deep);
-  return { rgb: rgb.map((x, k) => x * (k ? 1 : 1 + .5 * thin)), cover, roughness: .09 + .16 * gel * (1 - dry) + .55 * dry };
+  return { rgb: rgb.map((x, k) => x * (k ? 1 : 1 + .5 * thin)), cover, roughness: .09 + .16 * gel * (1 - dry) + .55 * dry, dry };
 }
 
 /** Pressure in an artery in mmHg over a beat, `phase` from 0 to 1, with the notch of the closing valve. */
@@ -81,7 +81,7 @@ export function arterialPressure(phase, { low = 78, high = 122 } = {}) {
 export const BLEEDS = Object.freeze({
   arterial: Object.freeze({ oxygen: .97, opening: .0011, loss: .13, slows: 240 }),
   venous: Object.freeze({ oxygen: .66, opening: .0022, press: 9, loss: .06, slows: 150 }),
-  capillary: Object.freeze({ oxygen: .86, seeps: 2.2e-9, slows: 110 }),
+  capillary: Object.freeze({ oxygen: .86, seeps: 1.3e-10, slows: 110 }),
   nosebleed: Object.freeze({ oxygen: .92, seeps: 1.5e-8, slows: 420 }),
 });
 
