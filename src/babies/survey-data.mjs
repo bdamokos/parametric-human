@@ -67,13 +67,13 @@ export default {
       ankleCircumference: [0.118, 0.008],
     },
   },
-  // Craniofacial measurements at 6 months (metres). Infant irises are already
-  // ~95% of adult diameter (11.0 mm vs 11.8 mm), giving characteristic large eyes.
+  // Craniofacial measurements at 6 months (metres). An infant's iris is close to
+  // an adult's in size, so it fills most of the much shorter lid opening.
   face: {
     interpupillary: 0.0435,
-    innerCanthus: 0.0255,
-    outerCanthus: 0.0685,
-    lidOpening: 0.0086,
-    irisDiameter: 0.0110,
+    innerCanthus: 0.0250,
+    outerCanthus: 0.0700,
+    lidOpening: 0.0106,
+    irisDiameter: 0.0118,
   },
 };

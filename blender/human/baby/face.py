@@ -12,14 +12,15 @@ from ..source import smooth
 from . import hair
 
 # How far to raise the drawn brow: a low, even arch, further above the large eye.
-BROW = ((8, 6.4), (20, 5.4), (30, 3.6), (43, 1.4), (52, 1.2), (58, 1.6))
+BROW = ((8, 4.2), (20, 4.0), (30, 3.2), (43, 2.0), (52, 1.8), (58, 2.0))
 RIDGE = 3.2         # height of the bare gum ridge over the bite plane, in millimetres
-GLOBE = .0099       # radius of the eyeball, in metres
+GLOBE = .0110       # radius of the eyeball, in metres
 CORNERS = -.0016, -.0008    # height of the inner and the outer corner of the eye over the pupil
+DEPTHS = .0094, .0044       # how far the inner and the outer corner lie before the middle of the globe
 OPEN = .98         # reach of the lids past the middle of the eye, in radii: the globe fills the opening up to here
 EVEN = .62          # share of the adult blotches and shadows that is taken off the skin
 ROSY = np.array([.03, -.09, -.06])
-WARM = np.array([.015, -.050, -.036])
+WARM = np.array([.018, -.080, -.056])
 LINING = np.array([.97, .74, .70])  # the wet edge of the lips against the skin
 CREASED = .35       # depth of the furrows across the lips against an adult's
 DOWN = np.array([.60, .53, .46])   # what the down on the scalp leaves of the light, under dense hair
@@ -35,7 +36,7 @@ EXPRESSION = ('calm', 'blink', 'blink_l', 'blink_r', 'smile', 'jaw_open', 'expr_
 def register(name, face, shrink):
     """Add this figure to the tables that the shared code reads by family."""
     lids.RADIUS = GLOBE/shrink
-    lids.FACE[name] = dict(corners=CORNERS, inner=face['innerCanthus']/2/shrink, outer=min(face['outerCanthus']/2, face['interpupillary']/2+OPEN*GLOBE)/shrink,
+    lids.FACE[name] = dict(corners=CORNERS, depths=[d/shrink for d in DEPTHS], inner=face['innerCanthus']/2/shrink, outer=min(face['outerCanthus']/2, face['interpupillary']/2+OPEN*GLOBE)/shrink,
                            pupil=face['interpupillary']/2/shrink, height=face['lidOpening']/shrink)
     lids.IRIS = eyes.IRIS = float(np.arcsin(.5*face['irisDiameter']/shrink/lids.RADIUS))
     brows.LEVEL[name] = BROW

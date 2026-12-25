@@ -40,6 +40,8 @@ const youngSkin = { oil: .12, pores: .25, creases: .03, moles: 0 };
 
 // Fine hair takes its colour from the skin, a few shades darker.
 const downy = new Color().setRGB(.52, .43, .35), hairName = 'Hair_baby';
+// So does the brow, which is hardly more than a shadow yet.
+const faint = new Color().setRGB(.50, .40, .32), brow = skin => ({ color: '#' + new Color(skin).multiply(faint).getHexString(), density: .42 });
 
 const fields = ['outfit', 'ageMonths', 'length', 'colors', 'cap', 'expression', 'skinHex', 'irisHex', 'level', 'name'];
 const own = (table, name) => Object.hasOwn(table, name);
@@ -91,7 +93,7 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   dressed.userData = { ...dressed.userData, [key]: { ...meta, kind: 'child' } };
 
   const registry = { variant: () => meta.variant, get: () => ({ stage: meta.stage }) }, library = { wardrobe: [], resolve: () => [] };
-  const recipe = { skinHex, irisHex, level, name, skin: youngSkin, heightScale: length / meta.nativeHeight };
+  const recipe = { skinHex, irisHex, level, name, skin: youngSkin, brows: brow(skinHex ?? '#d9a98c'), heightScale: length / meta.nativeHeight };
   const figure = yield* assembling('child', dressed, Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)), { ...options, registry, library });
   figure.meta = { ...figure.meta, kind: 'baby' };
   // Some outfits move the body with them: a swaddling blanket takes the hands

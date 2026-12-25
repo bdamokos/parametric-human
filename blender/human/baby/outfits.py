@@ -435,7 +435,7 @@ def cap(skin, ears, eye, columns=128, crown=30):
     top, lobe = skin[:, 2].max(), ears[:, 2].min()
     # The edge crosses the forehead over the brows and goes down behind the ears.
     behind = .5-.5*np.cos(turn)
-    edge = lerp(eye[1]+.0325, lobe-.004, smooth(.03, .50, behind))
+    edge = lerp(eye[1]+.0275, lobe-.004, smooth(.10, .47, behind))
     centre = np.array([0, .5*(skin[:, 1].min()+skin[:, 1].max())+.004, lerp(edge.min(), top, .42)])
     way = np.column_stack((np.sin(turn), -np.cos(turn)))
     near = np.arctan2(skin[:, 0], -(skin[:, 1]-centre[1]))
@@ -489,10 +489,10 @@ def cap(skin, ears, eye, columns=128, crown=30):
     wall = np.array([np.interp(height*v, np.append(0, np.cumsum(np.linalg.norm(np.diff(shell[:14, j], axis=0), axis=1))), np.arange(14))
                      for v in np.linspace(0, 1, 8) for j in range(columns)]).reshape(8, columns)
     lay = lambda v: np.array([lerp(shell[int(w), j], shell[min(int(w)+1, 13), j], w-int(w)) for j, w in enumerate(wall[v])])
-    cuff = [base-outer*.0012-[0, 0, .0008], base-[0, 0, .0017]+outer*.0005]
+    cuff = [base-outer*.0012-[0, 0, .0010], base-[0, 0, .0024]+outer*.0006]
     for v in range(8):
-        full = .0024+.0012*np.sin(np.pi*v/7)
-        cuff.append(lay(v)+outer*(full+.0005*rib)[:, None])
+        full = (.0022+.0024*np.sin(np.pi*(v+.5)/8)**.7)*(1+.16*np.sin(3*turn+.7)+.10*np.sin(7*turn))
+        cuff.append(lay(v)+outer*(full+.0004*rib)[:, None])
     cuff += [lay(7)+outer*.0014+[0, 0, .0012], lay(7)+outer*.0002+[0, 0, .0010]]
     for a, b in zip(rows, rows[1:]):
         s.strip(a, b, 'cap', panel='crown', middle=0)

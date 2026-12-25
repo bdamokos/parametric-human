@@ -17,7 +17,7 @@ MIDDLE = .053                   # depth of the middle of the head behind the eye
 WHORL = unit([.12, .50, .86])   # the hair grows away from here
 FRONT = unit([0, -.25, 1.])     # the longest wisps stand here
 # Directions tried over the head, points along a wisp and half its width.
-LEVELS = {'LOD0_hair': (4800, 4, .00013), 'LOD1_hair': (900, 2, .00034)}
+LEVELS = {'LOD0_hair': (6000, 4, .00010), 'LOD1_hair': (900, 2, .00034)}
 
 
 def cover(source, points):
@@ -72,8 +72,8 @@ def strands(source, tree, centre, tries, steps, k):
         if root is None or cover(source, np.array([root]))[0] < .08+.9*chance:
             continue
         top = smooth(.55, .95, way @ FRONT)
-        length = lerp(.010, .021, top)*lerp(.75, 1.4, long)*k
-        rise = lerp(.0007, .0026, top*tall)*k
+        length = lerp(.011, .026, top)*lerp(.7, 1.4, long)*k
+        rise = lerp(.0006, .0018, top*tall)*k
         # Away from the whorl with a slight swirl, and never quite side by side.
         flow = way*(way @ WHORL)-WHORL
         flow = unit(flow+1e-6)
