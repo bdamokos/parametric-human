@@ -72,7 +72,7 @@ function holesOf({ near }, { position, normal, tangent, bite, edge }, single = f
         if (face.normal.dot(way) > 0 && far < (best?.far ?? NEAR)) best = { point, face, far };
       }
     }
-    return best ? { point: best.point, normal: best.face.normal, found: true } : { point: q, normal, found: false };
+    return best ? { point: best.point, normal: best.face.normal, face: best.face, found: true } : { point: q, normal, found: false };
   };
   const upright = (z, y, at) => {
     const up = y.clone().addScaledVector(z, -y.dot(z)).normalize();
@@ -132,7 +132,7 @@ const marks = new WeakMap();
 // The paint that was asked for nearest to these holes, for one piece only.
 function claim(figure, holes) {
   const list = marks.get(figure) ?? [];
-  let best = -1, least = .006;
+  let best = -1, least = .012;
   list.forEach(({ spots: [[x, y, z]] }, i) => {
     const far = Math.hypot(holes[0].point.x - x, holes[0].point.y - y, holes[0].point.z - z);
     if (far < least) [best, least] = [i, far];
@@ -219,7 +219,13 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       const shown = wanted.kind === 'stud' || hollow ? holes.slice(0, 1) : holes.filter(hole => hole.found);
       handle.holes = shown.map(({ point, normal }) => ({ point: point.toArray(), normal: normal.toArray() }));
       handle.mark = claim(figure, holes);
-      if (handle.mark) handle.mark.holes = shown.map(({ point, normal }, i) => ({ point, normal, foot: shapes.feet[i] ?? 0 }));
+      if (handle.mark) {
+        // The paint went on before the lips and the navel got their last shape. The flat
+        // map is the same in both, so it tells where the holes are on that skin.
+        const { place } = handle.mark;
+        handle.mark.holes = shown.map(({ point, normal, face }, i) => ({ point, normal, ...face && place(surfaces[0].flat(face, point)), foot: shapes.feet[i] ?? 0 }));
+        handle.mark.place = null;
+      }
     },
     follow(level) {
       if (!handle.anchor) return;
@@ -245,11 +251,14 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
 
 /**
  * What a piercing leaves on the skin, for the `paint` of a plugin. The skin is painted
- * once, while the figure is made. `pierces` with the same site then finds it.
+ * once, while the figure is made. `pierces` with the same site then finds it. `reach` is how
+ * far from the holes there may be paint, in metres, if the skin still gets another shape.
  */
-pierces.paint = ({ figure, tone }, { site }) => {
+pierces.paint = ({ figure, tone }, { site, reach }) => {
   adultsOnly(figure);
-  const [surface] = restingSkin(figure, true), { holes } = holesOf(surface, readSite(figure, typeof site === 'function' ? site({ skin: surface }) : site)), item = markOf(holes.map(({ point }) => point), tone);
+  const [surface] = restingSkin(figure, true), { holes } = holesOf(surface, readSite(figure, typeof site === 'function' ? site({ skin: surface }) : site)), item = markOf(holes.map(({ point }) => point), tone, reach);
+  const faces = holes.flatMap(({ point }) => surface.near(point, .012));
+  item.place = flat => surface.unfold(faces, flat);
   if (!marks.has(figure)) marks.set(figure, []);
   marks.get(figure).push(item);
   return [item];

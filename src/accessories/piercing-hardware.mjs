@@ -79,8 +79,8 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, 
   if (loop) {
     if (kind === 'horseshoe') metal.push(tube(range(33, i => onCircle(loop, GAP + (tau - 2 * GAP) * i / 32)), gauge / 2), ...ringBalls({ kind, balls: [top] }, loop).map(({ at, radius }) => ball(at, radius, 36)));
     else metal.push(new TorusGeometry(loop.radius, gauge / 2, 14, 72).applyMatrix4(new Matrix4().makeBasis(loop.across.clone().cross(loop.way), loop.way, loop.across).setPosition(loop.centre)));
-    // The hinge of a clicker lies beside its lowest point.
-    if (kind === 'clicker') metal.push(place(new CylinderGeometry(gauge * .62, gauge * .62, gauge * 1.15, 20), onCircle(loop, .9), loop.way, loop.across));
+    // The hinge of a clicker shows as a fine step in the wire beside its lowest point.
+    if (kind === 'clicker') metal.push(place(new CylinderGeometry(gauge * .52, gauge * .52, gauge * 1.06, 24), onCircle(loop, .9), loop.way, loop.across));
     return parts;
   }
   const from = first.at, normal = first.normal;

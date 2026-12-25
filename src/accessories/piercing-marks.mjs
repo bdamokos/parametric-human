@@ -10,14 +10,14 @@ const REACH = .0075;
 
 /**
  * An item of paint for the holes near `points`. Set `holes` on it, as
- * { point, foot }: the place on the skin in metres, and the radius of what lies
+ * { point, normal, foot }: the place on the skin in metres, and the radius of what lies
  * on it in millimetres, or 0 for a bare hole.
  */
-export function markOf(points, { melanin }) {
+export function markOf(points, { melanin }, reach = REACH) {
   // The same shade needs more pigment on dark skin.
   const shade = 1 + .5 * melanin;
   const item = {
-    small: true, holes: [], spots: points.map(p => [p.x, p.y, p.z, REACH]),
+    small: true, holes: [], spots: points.map(p => [p.x, p.y, p.z, reach]),
     paint(p, n, out) {
       for (const { point, normal, foot } of item.holes) {
         const x = p[0] - point.x, y = p[1] - point.y, z = p[2] - point.z, high = x * n[0] + y * n[1] + z * n[2];

@@ -28,7 +28,22 @@ export function skinOf(figure, level, weight = (name, now) => now) {
     }
     return faces;
   }
-  return { mesh, points, index, at, near };
+  /** Where a point of a face lies on the flat map of the skin. */
+  const flat = ({ ids, corners }, point) => {
+    const { uv } = geometry.attributes, share = weights(corners, point);
+    return [0, 1].map(k => ids.reduce((sum, id, i) => sum + share[i] * uv.getComponent(id, k), 0));
+  };
+  /** The place of these faces at a point of the flat map, as { point, normal }, or null. */
+  function unfold(faces, [u, v]) {
+    const { uv } = geometry.attributes;
+    for (const { ids, corners, normal } of faces) {
+      const [a, b, c] = ids.map(id => [uv.getX(id) - u, uv.getY(id) - v]), area = (p, q) => p[0] * q[1] - p[1] * q[0], parts = [area(b, c), area(c, a), area(a, b)], all = parts[0] + parts[1] + parts[2];
+      if (!all || parts.some(part => part / all < -1e-4)) continue;
+      return { point: corners.reduce((sum, corner, i) => sum.addScaledVector(corner, parts[i] / all), new Vector3()), normal };
+    }
+    return null;
+  }
+  return { mesh, points, index, at, near, flat, unfold };
 }
 
 const ray = new Ray();
@@ -55,7 +70,8 @@ export function slope(faces, point, normal, reach = .003) {
   return sum.lengthSq() ? sum.normalize() : normal.clone();
 }
 
-function weights([a, b, c], p) {
+/** The shares of the corners of a triangle in a point on it. */
+export function weights([a, b, c], p) {
   const u = b.clone().sub(a), v = c.clone().sub(a), w = p.clone().sub(a);
   const uu = u.dot(u), uv = u.dot(v), vv = v.dot(v), wu = w.dot(u), wv = w.dot(v), d = uu * vv - uv * uv;
   const s = (vv * wu - uv * wv) / d, t = (uu * wv - uv * wu) / d;

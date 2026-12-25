@@ -45,7 +45,8 @@ function piercing(id, [place, usual, more]) {
     sockets: SOCKETS[place] ?? both(place), options: ['color', 'metal', 'gem', 'size', ...lobe ? ['hole'] : []],
     paint({ figure, socket, options, tone }) {
       adultsOnly(figure);
-      return pierces.paint({ figure, tone }, specOf(figure, socket, options));
+      // The hollow of a navel comes later and draws the skin above it down.
+      return pierces.paint({ figure, tone }, { ...specOf(figure, socket, options), ...place === 'navel' && { reach: .012 } });
     },
     install({ figure, socket, options }) {
       adultsOnly(figure);

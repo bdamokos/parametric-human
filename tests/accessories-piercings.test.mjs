@@ -147,7 +147,7 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
       if (!/septum|navel|eyebrow/.test(id)) {
         const { ends } = anchor.levels[0];
         ends[0].ids.forEach((v, i) => at.addScaledVector(new Vector3().fromArray(points, 3 * v), ends[0].share[i]));
-        assert.ok(mark.holes[0].point.distanceTo(at) < .0003, id + ' ' + JSON.stringify(person));
+        assert.ok(mark.holes[0].point.distanceTo(at) < .0006, id + ' ' + JSON.stringify(person));
         at.set(0, 0, 0);
       }
       for (const { point, normal, foot } of mark.holes) {
