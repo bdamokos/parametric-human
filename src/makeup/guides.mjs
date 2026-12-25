@@ -94,7 +94,7 @@ export function lipDepth({ loop, wide, low, high }, x, y) {
 function soften(line) {
   for (let round = 0; round < 16; round++) {
     const was = line.map(p => [...p]);
-    for (let k = 1; k < line.length - 1; k++) for (let c = 0; c < 3; c++) line[k][c] = .5 * was[k][c] + .25 * (was[k - 1][c] + was[k + 1][c]);
+    for (let k = 1; k < line.length - 1; k++) for (let c = 0; c < line[k].length; c++) line[k][c] = .5 * was[k][c] + .25 * (was[k - 1][c] + was[k + 1][c]);
   }
   return line;
 }
@@ -102,13 +102,18 @@ function soften(line) {
 // The edges of both lids of each eye, from the inner to the outer corner.
 function lidRims(mesh, meta) {
   if (!meta.eyes) return null;
-  const rest = restOf(mesh), { geometry } = mesh, { radius } = eyeShape(meta.eyes), points = lidded(mesh);
+  const rest = restOf(mesh), { geometry } = mesh, { radius } = eyeShape(meta.eyes), points = lidded(mesh), { uv } = geometry.attributes;
   const still = { geometry: { index: geometry.index, userData: geometry.userData, attributes: { position: rest, normal: geometry.attributes.normal } } };
   const eyes = ['l', 'r'].map((side, e) => {
     const centre = new Vector3(...meta.eyes[side]), sign = e ? -1 : 1, rims = lidLine(still, centre, radius, sign, 33);
     if (!rims) return null;
     const line = samples => samples.map(row => row.reduce((sum, [i, w]) => sum.addScaledVector(new Vector3().fromArray(points, 3 * i), w), new Vector3()).toArray());
-    return { sign, centre: centre.toArray(), upper: soften(line(rims.upper)), lower: soften(line(rims.lower)) };
+    // How far down the flat map each edge runs. The margin of the lid starts there.
+    const down = samples => soften(samples.map(row => {
+      const seen = row.filter(([i]) => onHead(uv.getX(i), uv.getY(i))), sum = seen.reduce((sum, [, w]) => sum + w, 0);
+      return [seen.reduce((y, [i, w]) => y + w * chartAt(uv.getX(i), uv.getY(i))[1], 0) / sum];
+    })).flat();
+    return { sign, upper: soften(line(rims.upper)), lower: soften(line(rims.lower)), upperAt: down(rims.upper), lowerAt: down(rims.lower) };
   });
   return eyes.every(Boolean) ? eyes : null;
 }

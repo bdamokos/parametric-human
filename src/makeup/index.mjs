@@ -80,7 +80,7 @@ export function makeup(look = {}) {
         }
         if (guides.eyes && (has(onEyes) || (on.has('mascara') && look.smudge))) for (const [e, name] of ['eye_l', 'eye_r'].entries()) {
           const paint = eyePainter(look, { ...given, get brows() { return guides.brows; } }, guides.eyes[e], thin);
-          if (paint) list.push({ window: WINDOWS[name], eyes: true, paint: (s, y, p, out) => paint(p, out) });
+          if (paint) list.push({ window: WINDOWS[name], eyes: true, paint: (s, y, p, out) => paint(p, out, y) });
         }
         if (guides.lips && has(onLips)) {
           const paint = lipPainter(look, given);

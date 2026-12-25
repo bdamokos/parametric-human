@@ -75,7 +75,7 @@ const light = `
   } else if (material.clearcoat < 0.002) material.clearcoat = 0.0;
 #endif
 // Flakes of mica mirror the light in the colour of the powder.
-material.specularColor += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.9); material.specularColorBlended += 0.11 * makePearl * mix(vec3(1.0), makeTint, 0.9);
+material.specularColor += 0.24 * makePearl * mix(vec3(1.0), makeTint, 0.9); material.specularColorBlended += 0.24 * makePearl * mix(vec3(1.0), makeTint, 0.9);
 `;
 
 /** Add a look to a skin shader that is ready otherwise. */

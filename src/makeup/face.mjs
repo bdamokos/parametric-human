@@ -22,7 +22,7 @@ const turned = (d, y, x0, y0, wide, tall, tilt) => {
 };
 const cheek = (d, y) => turned(d, y, .158, .44, .072, .036, .42);
 const hollow = (d, y) => turned(d, y, .215, .492, .085, .026, .5);
-const bone = (d, y) => turned(d, y, .172, .398, .05, .0135, .38);
+const bone = (d, y) => turned(d, y, .172, .4, .056, .018, .38);
 
 /** The painter of the broad products. It takes a place `s`, `y` of the flat map and a point in metres. */
 export function facePainter(look, { lips, skin, melanin, seed = 1 }) {
@@ -55,12 +55,12 @@ export function facePainter(look, { lips, skin, melanin, seed = 1 }) {
     if (rouge) {
       const on = blush.amount * cheek(d, y) * lip * (1 + .14 * uneven) * (1 - .55 * wear);
       lay(out, rouge, .56 * on);
-      finishWith(out, blush.finish, .25 * on);
+      finishWith(out, blush.finish, .12 * on);
     }
     if (glow) {
       const on = highlighter.amount * (1 - .5 * wear) * min(1, bone(d, y) + .75 * bell(d, 0, .0075) * smooth(.33, .36, y) * smooth(.45, .425, y) + .5 * bell(d, 0, .009) * bell(y, .44, .007) + .55 * bell(d, .014, .009) * bell(y, .531, .005) + .35 * turned(d, y, .155, .313, .03, .007, .1));
-      lay(out, glow, .2 * on);
-      polish(out, .4, .6 * on, .8 * (1 + .2 * fine));
+      lay(out, glow, (.2 - .05 * min(2, melanin)) * on);
+      polish(out, .4, .6 * on, .36 * (1 + .2 * fine));
     }
   };
 }
@@ -86,12 +86,12 @@ function nearest(line, x, y, z, found) {
 export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = true) {
   const { eyeshadow, eyeliner, mascara, browFill, wear, smudge } = look;
   if (!eye || !(eyeshadow || eyeliner || browFill || (mascara && smudge))) return null;
-  const { sign, upper, lower } = eye, corner = upper.at(-1), inner = upper[0], above = {}, below = {};
+  const { sign, upper, lower, upperAt, lowerAt } = eye, corner = upper.at(-1), first = upper[0], above = {}, below = {};
   const lid = eyeshadow && onGround(linear(eyeshadow.color), skin), crease = eyeshadow && (eyeshadow.crease ? onGround(linear(eyeshadow.crease), skin) : lid.map((c, i) => c * [.5, .42, .4][i]));
   const line = eyeliner && linear(eyeliner.color), dark = line ?? (mascara && linear(mascara.color)), powder = browFill && (browFill.color ? linear(browFill.color) : hair ?? skin.map(c => .2 * c));
   // The wing goes on in the line of the lower lid and rises towards the tail of the brow.
   const rise = .5, way = [Math.cos(rise), Math.sin(rise)], long = eyeliner ? 9.5 * eyeliner.wing : 0;
-  return (p, out) => {
+  return (p, out, down) => {
     const [x, y, z] = p, mm = 1000 * x, h = 1000 * y;
     if (browFill) {
       const on = browAt(brows, x, y);
@@ -100,12 +100,14 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
         polish(out, .62, .4 * browFill.amount * on);
       }
     }
-    if (hypot(x - .5 * (corner[0] + inner[0]), y - .5 * (corner[1] + inner[1])) > .034) return;
+    if (hypot(x - .5 * (corner[0] + first[0]), y - .5 * (corner[1] + first[1])) > .034) return;
     nearest(upper, x, y, z, above);
     nearest(lower, x, y, z, below);
     // Millimetres out from the outer corner, on a plane that faces half to the side.
-    const ox = 1000 * (.9 * sign * (x - corner[0]) - .43 * (z - corner[2])), oy = 1000 * (y - corner[1]), ix = -1000 * sign * (x - inner[0]);
-    const over = above.d * (y > above.y ? 1 : -1), under = below.d * (y < below.y ? 1 : -1), uneven = rough(mm / 3, h / 3, seed + 50), fine = hash(Math.floor(mm / .09), Math.floor(h / .09), seed + 51);
+    const ox = 1000 * (.9 * sign * (x - corner[0]) - .43 * (z - corner[2])), oy = 1000 * (y - corner[1]), ix = -1000 * sign * (x - first[0]);
+    const at = 32 * above.u, k = min(31, Math.floor(at)), rim = 333 * (mix(upperAt[k], upperAt[k + 1], at - k) - down);
+    // Below its edge the skin of the lid turns in to the eye, and the map tells how far.
+    const inner = ox < .3 && rim < 0 && down < .5 * (upperAt[k] + lowerAt[k]), over = inner ? rim : above.d * (y > above.y ? 1 : -1), under = below.d * (y < below.y ? 1 : -1), uneven = rough(mm / 3, h / 3, seed + 50), fine = hash(Math.floor(mm / .09), Math.floor(h / .09), seed + 51);
     const upperSide = ox > 0 ? oy > .35 * ox - .4 : over > -.4 && y > .5 * (above.y + below.y);
     if (eyeshadow && upperSide) {
       const out1 = smooth(10.5, -1.5, ox - .35 * oy + 1.2 * uneven) * (ox > 0 ? smooth(-.4, 1.6, oy - .35 * ox) : 1), in1 = smooth(2, -6, ix), at = max(0, over);
@@ -120,18 +122,20 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
       out[HEIGHT] += .05 * onLid * eyeshadow.amount * noise(mm / .55, h / .2, seed + 52);
       lay(out, crease, .35 * eyeshadow.amount * fold * onLid);
       const sparkle = eyeshadow.shimmer * onLid;
-      polish(out, mix(.62, .4, sparkle), .7 * eyeshadow.amount * max(onLid, .6 * soft), sparkle * (.35 + 1.1 * max(0, fine) ** 2) * (1 - .6 * deep));
+      polish(out, mix(.62, .33, sparkle), .7 * eyeshadow.amount * max(onLid, .6 * soft), sparkle * (.35 + 1.1 * max(0, fine) ** 2) * (1 - .6 * deep));
     }
     if (thin && line) {
-      const w = mix(.5, 2.6, eyeliner.width), u = above.u, spread = .27 + .5 * smudge + .1 * wear;
+      // An open lid folds away most of the line, so it is drawn wider than it looks.
+      const w = mix(1, 4.6, eyeliner.width), u = above.u, spread = .27 + .5 * smudge + .1 * wear;
       let on = 0;
       // Thin at the inner corner, full over the outer third, and down on the edge between the lashes.
-      const wide = w * mix(.5, 1, smooth(.05, .8, u)) * (1 + .08 * uneven);
-      if (ox <= .3) on = over >= 0 ? smooth(wide + spread, wide - spread, over) : smooth(-2.2, -1.5, over) * smooth(-.2, .5, below.d - above.d);
+      const wide = w * mix(.35, 1, smooth(.05, .7, u)) * (1 + .08 * uneven);
+      // Its edge follows the rows of the map, which stay even where the lid bends.
+      if (ox <= .3) on = over >= 0 ? smooth(wide + spread, wide - spread, mix(max(0, 1.9 * rim), over, smooth(-3, .3, ox))) : inner ? smooth(-2.2, -1.6, over) : smooth(-1.3, -.7, over);
       if (ox <= .3) on *= smooth(.01, .1, u);
       if (long > .3) {
         const from = -3, a = (ox - from) * way[0] + (oy - from * .12) * way[1], b = -(ox - from) * way[1] + (oy - from * .12) * way[0], full = long - from, t = a / full;
-        if (t > 0 && t < 1 && ox > -3) on = max(on, smooth(spread, -spread, abs(b - .12 * w) - .62 * w * (1 - t) ** .8) * smooth(1, .93, t) * (ox > 0 || over > -.2 ? 1 : 0));
+        if (t > 0 && t < 1 && ox > -3) on = max(on, smooth(spread, -spread, abs(b - .1 * w) - .46 * w * (1 - t) ** .8) * smooth(1, .93, t) * (ox > 0 || over > -.2 ? 1 : 0));
       }
       if (eyeliner.lower && ox < .5) on = max(on, eyeliner.lower * .85 * (under >= 0 ? smooth(.35 + .9 * eyeliner.lower + spread, .1, under) : smooth(-.8, -.2, under)) * smooth(.12, .45, below.u));
       lay(out, line, min(.96, eyeliner.amount * on * (1 - .35 * wear * smooth(-.3, .5, uneven + .4 * fine))));
@@ -139,8 +143,8 @@ export function eyePainter(look, { brows, skin, hair, seed = 1 }, eye, thin = tr
     }
     // Liner and mascara come down with tears and warmth: a grey shade below the lashes, strongest outside.
     if (smudge && dark && under > -.4 && !(ox > 6)) {
-      const low = max(0, under), run = smooth(8.5, .3, low - 2.2 * uneven) * smooth(.05, .5, below.u) * smooth(6, 0, ox), streak = .5 * exp(-(((mm - 1000 * lower[20][0] - .5 * noise(h / 3, 1, seed)) / .55) ** 2)) * smooth(17, 9, low) * smooth(.55, 1, smudge);
-      lay(out, dark, smudge * (1.1 * run * (.7 + .6 * uneven) + .3 * exp(-((low / .9) ** 2)) + streak));
+      const low = max(0, under), run = smooth(11, .5, low - 2.6 * uneven) * smooth(.05, .5, below.u) * smooth(6, 0, ox), streak = .5 * exp(-(((mm - 1000 * lower[20][0] - .5 * noise(h / 3, 1, seed)) / .55) ** 2)) * smooth(17, 9, low) * smooth(.55, 1, smudge);
+      lay(out, dark, smudge * (1.6 * run * (.75 + .5 * uneven) + .3 * exp(-((low / .9) ** 2)) + streak));
       // Crumbs of mascara.
       if (hash(Math.floor(mm / .3), Math.floor(h / .3), seed + 53) > .93 && low > .6) lay(out, dark, .75 * smudge * smooth(9, 2, low) * smooth(5, -2, ox) * smooth(.1, .5, below.u));
       if (upperSide) lay(out, dark, .3 * smudge * smooth(4, 0, over + 1.5 * uneven) * smooth(.2, .7, above.u) * smooth(3, 0, ox));
