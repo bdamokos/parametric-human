@@ -1,1 +1,195 @@
-export function* shapeFeet() { return null; }
+// The shape of the feet as one identity target: a foot that stands on heel, ball,
+// outer edge and toe pads, and the traits on top of it. Every rule is a smooth
+// field in the millimetres of ./anatomy.mjs, so all levels of the mesh agree.
+import { addShape, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
+import { legSkin, readFoot, smooth, soleAt, toeSides } from './anatomy.mjs';
+
+const { abs, max, min, exp, sin, cos, hypot, atan2, PI } = Math;
+const bell = x => exp(-.5 * x * x), lerp = (a, b, t) => a + t * (b - a);
+
+// Height of the back of the foot over the floor at half its length, standing
+// (McPoil et al. 2009), and what one step of the arch adds: two standard deviations.
+const INSTEP = { female: 62, male: 69 }, STEP = 9;
+// The free height under the inner edge: flat, normal and high.
+const ARCH = [-1.2, 13.5, 25];
+// How far each toe ends behind the longest one, for the three patterns.
+const ENDS = { egyptian: [0, 8, 17, 27, 39], greek: [5, 0, 5, 15, 32], roman: [0, 0, 0, 7, 24] };
+// Skin pressed this far into the floor spreads out flat on it.
+const PRESS = 1.1, SOFT = 1.5;
+const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180;
+
+// Smallest gap between two toes, from their slices as ellipses across their axes.
+function gapBetween(a, b) {
+  let least = Infinity;
+  for (const p of a) for (const q of b) {
+    if (abs(p.z - q.z) > 3) continue;
+    const x = q.x - p.x, y = q.y - p.y, d = hypot(x, y), r = ({ wide, high }) => d ? 1 / hypot(x / d / wide, y / d / high) : 0;
+    least = min(least, d - r(p) - r(q));
+  }
+  return least;
+}
+
+// The rings of the ankle and lower shin as convex outlines, for the hollows that swelling fills.
+function outlines({ places }, top) {
+  const rings = [], dirs = Array.from({ length: 36 }, (_, k) => [cos(k * PI / 18), sin(k * PI / 18)]);
+  for (let y = 24; y <= top + 12; y += 6) {
+    const ring = places.filter(p => abs(p[1] - y) < 9), xs = ring.map(p => p[0]), zs = ring.map(p => p[2]);
+    rings.push({ y, x: (min(...xs) + max(...xs)) / 2, z: min(...zs) + min(45, (max(...zs) - min(...zs)) / 2), out: dirs.map(([c, s]) => max(...ring.map(p => c * p[0] + s * p[2]))) });
+  }
+  return (x, y, z) => {
+    const at = max(0, min(rings.length - 1.001, (y - 24) / 6)), k = Math.floor(at), t = at - k, a = rings[k], b = rings[k + 1];
+    let gap = Infinity;
+    dirs.forEach(([c, s], d) => { gap = min(gap, lerp(a.out[d], b.out[d], t) - c * x - s * z); });
+    return { gap: max(0, gap), x: lerp(a.x, b.x, t), z: lerp(a.z, b.z, t) };
+  };
+}
+
+// The whole rule of one foot: `(place, sides) => [dx, dy, dz]`.
+function ruleOf(skin, ankle, traits, family) {
+  const foot = readFoot(skin), { toes, webs, heel, length, edge, top } = foot, { arch, bunion, swelling, pattern } = traits, { places } = skin;
+  const at = t => heel + t * length, high = max(0, arch), flat = max(0, -arch), shin = 1.85 * ankle[1];
+
+  // How far the sole moves at points that carry the weight or span the arch.
+  // Between them the way is a mean weighted by distance.
+  const holds = [], lowest = pick => places.filter(pick).reduce((a, b) => b[1] < a[1] ? b : a);
+  const hold = (p, to) => holds.push({ x: p[0], z: p[2], way: to - p[1] });
+  hold(lowest(p => p[2] < at(.18)), -PRESS);
+  const inner = z => edge(false, (z - heel) / length), outer = z => edge(true, (z - heel) / length);
+  const ball = lowest(p => abs(p[2] - toes[0].joint[2]) < 14 && p[0] < inner(p[2]) + 26);
+  hold(ball, -PRESS);
+  hold(lowest(p => abs(p[2] - toes[2].joint[2]) < 10 && abs(p[0] - toes[2].joint[0]) < 9), -.6);
+  hold(lowest(p => abs(p[2] - toes[4].joint[2]) < 12 && p[0] > toes[4].joint[0] - 9), -PRESS);
+  for (const t of [.27, .38, .49]) hold(lowest(p => abs(p[2] - at(t)) < .05 * length && p[0] > lerp(inner(at(t)), outer(at(t)), .6)), lerp(-PRESS, 3 * (t > .3 ? 1 : .4), high));
+  for (const [t, share] of [[.27, .62], [.4, 1], [.54, .8]]) {
+    const x = inner(at(t)) + 12, free = arch < 0 ? lerp(ARCH[1], ARCH[0], flat) : lerp(ARCH[1], ARCH[2], high);
+    hold([x, soleAt(skin, x, at(t)) ?? 0, at(t)], free > 0 ? free * share : free);
+  }
+  const sole = (x, z) => {
+    let sum = 0, all = 0;
+    for (const h of holds) {
+      const w = 1 / (((x - h.x) / 14) ** 2 + ((z - h.z) / 20) ** 2 + .02) ** 2;
+      sum += w * h.way;
+      all += w;
+    }
+    return sum / all;
+  };
+  // The back of the foot sinks or rises with the arch, most at half its length.
+  const instep = STEP * arch - max(0, min(5, top(.5) - INSTEP[family])), hump = z => smooth(at(.78), at(.52), z) * smooth(at(.12), at(.4), z);
+  const crest = z => { const t = max(.05, min(.95, (z - heel) / length)); return min(80, crests[Math.floor(t * 20)] + (t * 20 % 1) * (crests[min(20, Math.floor(t * 20) + 1)] - crests[Math.floor(t * 20)])); };
+  const crests = Array.from({ length: 21 }, (_, k) => top(min(.98, max(.02, k / 20))));
+
+  // Toes: how much longer, which way they lean, how far they come down.
+  const ends = toes.map(toe => toe.tip[2]), longest = ends[0] + (pattern ? ENDS[pattern][0] : 0);
+  const bent = toes.map((toe, k) => ({ ...toe, grow: (pattern ? longest - ENDS[pattern][k] - ends[k] : 0) - (k ? 2.5 : 1) * high, lean: k ? 0 : LEAN * bunion, lift: k === 1 ? 3.5 * bunion : 0, down: 0, shift: 0, slope: toe.along[0] / toe.along[1] }));
+  // The head of the first metatarsal stands out, its foot stays.
+  const splay = z => smooth(at(.42), toes[0].joint[2], z) * -5.5 * bunion;
+  const nail = k => k ? 13 : 21;
+  const turn = (toe, k, x, y, z) => {
+    const { joint: [jx, jy, jz], along: [ax, az], reach } = toe;
+    let s = (x - jx) * ax + (z - jz) * az, side = (x - jx) * az - (z - jz) * ax, up = y;
+    const free = smooth(-14, 14, s), front = smooth(4, reach - nail(k), s);
+    s += toe.grow * front;
+    const thick = swelling * smooth(8, 26, s);
+    side *= 1 + .05 * thick;
+    up += .1 * thick * max(0, y - 6);
+    // A high arch pulls the toes up at their middle joint.
+    up += (k ? 5 : 1.5) * high * bell((s - .58 * reach) / 9);
+    if (!k && bunion) {
+      const roll = ROLL * bunion * smooth(-4, 26, s), c = cos(roll), d = sin(roll), h = up - jy;
+      [side, up] = [side * c - h * d, jy + h * c + side * d];
+    }
+    const turned = toe.lean * smooth(-15, 17, s), c = cos(turned), d = sin(turned), shift = k ? toe.shift : splay(z);
+    [s, side] = [s * c - side * d, side * c + s * d];
+    return [jx + s * ax + side * az + shift * (k ? free : 1), up + toe.down * smooth(2, 26, s) + toe.lift * smooth(6, 30, s), jz + s * az - side * ax];
+  };
+
+  // Which toe skin belongs to: hard in front of the webs, shared behind them.
+  const shares = ([x, , z], sides) => {
+    const over = webs.map((web, k) => {
+      const a = toes[k], b = toes[k + 1], mid = z > web[2] ? web[0] : (a.joint[0] + a.slope0 * (z - a.joint[2]) + b.joint[0] + b.slope0 * (z - b.joint[2])) / 2;
+      const soft = smooth(-9, 9, x - lerp(mid, web[0], smooth(web[2] - 14, web[2], z)));
+      return sides[k] < 0 ? soft : lerp(soft, sides[k], smooth(web[2], web[2] + 9, z));
+    });
+    let left = 1;
+    return [...over.map(t => { const w = left * (1 - t); left *= t; return w; }), left];
+  };
+  for (const toe of toes) toe.slope0 = toe.along[0] / toe.along[1];
+
+  const swell = swelling ? outlines(skin, ankle[1] + 170) : null;
+  const move = (p, sides) => {
+    let [x, y, z] = p;
+    if (y > shin + 110) return [0, 0, 0];
+    if (swell) {
+      const ring = swell(x, y, z), dx = x - ring.x, dz = z - ring.z, d = hypot(dx, dz) || 1, fade = swelling * smooth(14, 52, y) * (1 - smooth(ankle[1] + 45, ankle[1] + 135, y));
+      const fold = 3.4 * bell((y - ankle[1] - 24) / 6) * smooth(.2, .8, dz / d), more = fade * (4.7 + .8 * min(11, ring.gap) - fold);
+      x += more * dx / d;
+      z += more * dz / d;
+      // The back of the foot puffs up between the toes and the ankle.
+      const mid = (inner(p[2] > at(.75) ? at(.75) : max(at(.2), p[2])) + outer(p[2] > at(.75) ? at(.75) : max(at(.2), p[2]))) / 2, r = hypot(p[0] - mid, p[1] - 8) || 1;
+      const puff = 6 * swelling * smooth(.15, .75, (p[1] - 8) / r) * smooth(at(.3), at(.45), p[2]) * (1 - smooth(at(.68), at(.86), p[2])) * (1 - smooth(60, 88, p[1]));
+      x += puff * .5 * (p[0] - mid) / r;
+      y += puff * (p[1] - 8) / r;
+    }
+    const w = shares(p, sides), to = [0, 0, 0];
+    let toe = 0;
+    toes.forEach((_, k) => {
+      if (w[k] < 1e-4) return;
+      const q = turn(bent[k], k, x, y, z);
+      for (let j = 0; j < 3; j++) to[j] += w[k] * q[j];
+      toe += w[k] * smooth(2, 26, (z - toes[k].joint[2]) / toes[k].along[1]);
+    });
+    // The bump of a bunion is round bone under the inner side of the ball.
+    if (bunion) to[0] -= 5 * bunion * exp(-(((z - toes[0].joint[2] + 3) / 17) ** 4)) * bell((p[1] - 17) / 14) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
+    const under = sole(p[0], p[2]) * (1 - toe), over = lerp(under, instep * hump(p[2]) * (1 - smooth(72, 108, p[1])), smooth(at(.8), at(.62), p[2])), h = p[1] / crest(p[2]);
+    to[1] += lerp(under, over, smooth(.12, .9, h)) * (p[2] < at(.3) ? 1 - smooth(30, 70, p[1]) * smooth(at(.3), at(.2), p[2]) : 1);
+    if (flat) {
+      const middle = bell((p[2] - at(.42)) / (.13 * length));
+      to[0] -= 6.5 * flat * middle * bell((p[1] - 17) / 14) * smooth(inner(at(.42)) + 22, inner(at(.42)) + 3, p[0]);
+      // The heel bone leans, its lower end to the outside.
+      to[0] += 3 * flat * smooth(at(.36), at(.2), p[2]) * (1 - smooth(8, 62, p[1]));
+    }
+    if (to[1] < SOFT) to[1] = to[1] < -SOFT ? 0 : (to[1] + SOFT) ** 2 / (4 * SOFT);
+    return [to[0] - p[0], to[1] - p[1], to[2] - p[2]];
+  };
+
+  // Toes make room for each other from the inner side to the outer, as far as they
+  // did before, and then every pad comes down to the floor.
+  const slices = k => toes[k].pieces.map(({ x, y, z, wide, high }) => { const q = turn(bent[k], k, x, y, z); return { x: q[0], y: q[1], z: q[2], wide: wide * (1 + .05 * swelling) / cos(bent[k].lean), high }; });
+  const gaps = webs.map((_, k) => min(.6, gapBetween(toes[k].pieces, toes[k + 1].pieces) + .5));
+  for (let k = 1; k < 5; k++) {
+    const before = slices(k - 1);
+    for (let turns = 0; turns < 60 && gapBetween(before, slices(k)) < gaps[k - 1] - .02; turns++) bent[k].lean += PI / 360;
+  }
+  toes.forEach((toe, k) => {
+    const pad = toe.own.filter(p => (p[0] - toe.joint[0]) * toe.along[0] + (p[2] - toe.joint[2]) * toe.along[1] > toe.reach - (k ? 14 : 24));
+    bent[k].down = -PRESS - min(...pad.map(p => turn({ ...bent[k], lift: 0 }, k, ...p)[1]));
+  });
+  return { foot, bent, move };
+}
+
+export function* shapeFeet({ bones, meshes }, meta, identity, name, value, own) {
+  const { finest } = skinMeshes(meshes), points = pointsNow(finest, identity), rules = {};
+  let floor = Infinity;
+  for (let i = 1; i < points.length; i += 3) floor = min(floor, points[i]);
+  for (const side of ['l', 'r']) {
+    const e = bones['foot_' + side].matrixWorld.elements, sign = Math.sign(e[12]), offsets = Object.entries(meta.jointOffsets).reduce((s, [target, by]) => s.map((v, k) => v + (identity[target] ?? 0) * (by['foot_' + side]?.[k] ?? 0)), [e[12], e[13], e[14]]);
+    const skin = legSkin(points, finest.geometry.index, sign, floor);
+    yield;
+    rules[side] = { sign, ...ruleOf(skin, [1e3 * sign * offsets[0], 1e3 * (offsets[1] - floor), 1e3 * offsets[2]], { arch: value.arch[side], bunion: value.bunion[side], swelling: value.swelling, pattern: value.toes }, /^male/.test(meta.family) ? 'male' : 'female') };
+    yield;
+  }
+  return yield* addShape(meshes, meta, identity, name, (mesh, points) => {
+    const feet = Object.values(rules).map(({ sign, foot, move }) => {
+      const skin = legSkin(points, mesh.geometry.index, sign, floor), sides = toeSides(skin, foot);
+      return { sign, of: skin.of, ways: skin.places.map((p, i) => move(p, sides.map(side => side[i]))) };
+    });
+    return (i, x, y, z, out) => {
+      for (const { sign, of, ways } of feet) if (of[i] >= 0) {
+        const way = ways[of[i]];
+        out[0] = sign * way[0] / 1e3;
+        out[1] = way[1] / 1e3;
+        out[2] = way[2] / 1e3;
+      }
+    };
+  }, own);
+}
