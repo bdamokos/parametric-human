@@ -140,7 +140,7 @@ export function* seatNails(mesh, nails) {
       const from = [p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)];
       all.set(i, { from, to: bed.onto(from), soft: bed.uneven(from) });
     }
-    yield* soften(all, plain(index), place, 24);
+    yield* soften(all, plain(index), place, 30, .5);
     lay(all, bed, unit, back);
   }
   if (moved.size) yield* smoothNormals(mesh.geometry, moved);
