@@ -143,6 +143,17 @@ test('someone seated sits on the tail of the shirt', options, async () => {
   }
 });
 
+test('the front of the shirt lies on a lap without a crease that folds under', options, async () => {
+  for (const family of families) {
+    const human = await dress(family), standing = Float32Array.from(placed(shirt(human))), hip = human.bones.pelvis.getWorldPosition(new Vector3());
+    human.setPose(seated);
+    const points = placed(shirt(human)), rows = [];
+    for (let i = 0; i < points.length; i += 3) if (Math.abs(standing[i]) < .1 && standing[i + 2] > hip.z + .06 && standing[i + 1] < hip.y + .02) (rows[Math.floor((hip.y + .02 - standing[i + 1]) / .015)] ??= []).push(points[i + 2]);
+    const far = rows.filter(row => row?.length > 40).map(row => row.reduce((a, b) => a + b) / row.length);
+    assert.ok(far.length > 5 && far.every((z, i) => !i || z > far[i - 1] + .001), `${family}: ${far.map(z => z.toFixed(3))}`);
+  }
+});
+
 test('the bases carry little more than the cloth, apart from the figure', options, async () => {
   for (const family of families) {
     const raw = await readFile(file(family)), document = JSON.parse(raw.subarray(20, 20 + raw.readUInt32LE(12))), scene = document.scenes.find(({ name }) => name === 'clothes');

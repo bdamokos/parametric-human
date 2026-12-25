@@ -175,30 +175,38 @@ function carried({ mesh }, bones, names) {
   };
 }
 
-// The joints take the front of the hem no further than the crease of the hip.
-// On someone seated the cloth keeps its length and slides out over the lap.
-const slide = .085;
+// The joints take the front of the hem no further than the crease of the hip,
+// and push the cloth above it together there. On someone seated the cloth
+// slides out over the lap instead, evenly from the belt to the hem: this far
+// for its length.
+const slide = .52;
 function lap({ mesh, rest }, bones, belt, middle, sides) {
-  const ids = [], far = [], share = [];
+  const ids = [], out = [], part = [], share = [], top = belt + .05, front = z => MathUtils.smoothstep(z - middle, 0, .08);
   let low = belt;
-  for (let i = 1; i < rest.length; i += 3) low = Math.min(low, rest[i]);
+  for (let i = 0; i < rest.length; i += 3) if (front(rest[i + 2]) > .8) low = Math.min(low, rest[i + 1]);
   for (let i = 0; i < rest.length / 3; i++) {
-    const part = MathUtils.smoothstep(rest[3 * i + 2] - middle, 0, .08) * MathUtils.smoothstep(belt + .03 - rest[3 * i + 1], 0, belt + .03 - low);
-    if (part < .002) continue;
+    const [x, y, z] = rest.subarray(3 * i, 3 * i + 3), much = front(z) * MathUtils.smoothstep(top - y, 0, .2 * (top - low));
+    if (much < .002) continue;
     ids.push(i);
-    far.push(slide * part);
-    share.push(MathUtils.smoothstep(sides[0].sign * rest[3 * i], -.06, .06));
+    out.push(slide * (top - y));
+    part.push(much);
+    share.push(MathUtils.smoothstep(sides[0].sign * x, -.06, .06));
   }
   return function spread() {
-    const { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes, ways = sides.map(({ thigh, pelvis, down: [x, y, z] }) => {
-      const way = [0, 1, 2].map(a => bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z), much = MathUtils.smoothstep(bend(bones, pelvis, thigh), .5, 1.4) / Math.hypot(...way);
-      return way.map(v => much * v);
+    const { position: { array: p }, skinIndex: { array: joints }, skinWeight: { array: weights } } = mesh.geometry.attributes;
+    const [l, r] = sides.map(({ thigh, pelvis, down: [x, y, z] }) => {
+      const way = [0, 1, 2].map(a => bones[thigh + a] * x + bones[thigh + 3 + a] * y + bones[thigh + 6 + a] * z);
+      unit(way, 0);
+      return { way, much: MathUtils.smoothstep(bend(bones, pelvis, thigh), .5, 1.4) };
     });
-    const [[a, b, c], [d, e, f]] = ways;
-    if (!(a || b || c || d || e || f)) return;
+    if (!l.much && !r.much) return;
+    const { pelvis } = sides[0], d = [0, 0, 0];
     for (let k = 0; k < ids.length; k++) {
-      const i = ids[k], s = far[k] * share[k], t = far[k] - s;
-      shift(p, 3 * i, blended(bones, joints, weights, i), s * a + t * d, s * b + t * e, s * c + t * f);
+      const i = ids[k], q = 3 * i, m = blended(bones, joints, weights, i), x = p[q], y = p[q + 1], z = p[q + 2];
+      // From where the joints take the cloth to where it hangs from the belt.
+      for (let a = 0; a < 3; a++) d[a] = (bones[pelvis + a] - m[a]) * x + (bones[pelvis + 3 + a] - m[3 + a]) * y + (bones[pelvis + 6 + a] - m[6 + a]) * z + bones[pelvis + 9 + a] - m[9 + a];
+      const far = ({ way, much }, share) => share * part[k] * much * (d[0] * way[0] + d[1] * way[1] + d[2] * way[2] + out[k]), s = far(l, share[k]), t = far(r, 1 - share[k]);
+      shift(p, q, m, s * l.way[0] + t * r.way[0], s * l.way[1] + t * r.way[1], s * l.way[2] + t * r.way[2]);
     }
   };
 }
