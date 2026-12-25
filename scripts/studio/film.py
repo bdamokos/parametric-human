@@ -41,6 +41,8 @@ import time
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
 from mathutils.kdtree import KDTree
 
 here = Path(__file__).resolve().parent
@@ -855,6 +857,28 @@ def grown(folder, name, strands, limit, loose=False):
     return grow(name, counts, points, radius, tint, hair_material(name, strands))
 
 
+def carried(tubes, rows, skins, sides=4):
+    """Hairs move as a whole with the skin at their roots. Each skin has its
+    vertices and faces before, and the same vertices after."""
+    rings = np.array(tubes, np.float64).reshape(-1, rows, sides, 3)
+    roots = rings[:, 0].mean(axis=1)
+    low, high = roots.min(0)-.01, roots.max(0)+.01
+    best = np.full(len(roots), np.inf)
+    move = np.zeros_like(roots)
+    for before, faces, after in skins:
+        near = faces[((before[faces] > low) & (before[faces] < high)).all(2).any(1)]
+        if not len(near):
+            continue
+        tree = BVHTree.FromPolygons(before.tolist(), near.tolist(), all_triangles=True)
+        for i, root in enumerate(roots):
+            at, _, face, far = tree.find_nearest(Vector(root))
+            if far < best[i]:
+                a, b, c = near[face]
+                best[i] = far
+                move[i] = barycentric_transform(at, *(Vector(before[k]) for k in (a, b, c)), *(Vector(after[k]) for k in (a, b, c)))-at
+    return (rings+move[:, None, None]).reshape(-1, 3)
+
+
 def threads(part, rows, sides=4):
     """Hairs from the tubes that a figure sweeps for them, with a finer one between neighbours."""
     rings = np.asarray(part['positions']).reshape(-1, rows, sides, 3)
@@ -1019,6 +1043,19 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
 
     skin = np.concatenate([np.zeros((0, 3))]+[shape['position'] for _, spec, shape, _ in parts if spec.get('role') == 'skin'])
 
+    # The skin is rounded first, so that brows and lashes stand on what the picture shows.
+    coarse = []
+    for _, spec, shape, _ in parts:
+        if spec.get('role') != 'skin' or not len(shape['faces']):
+            continue
+        before = shape['position'], shape['faces']
+        if spec['alpha']['mode'] == 'opaque' and not spec.get('flat') and bent(shape):
+            true_normals(shape, 0)
+        # A body exported smooth needs less.
+        rounded(shape, 2 if level['relief'] != 'map' and len(shape['faces']) < 40000 else 1)
+        true_normals(shape)
+        coarse.append((*before, shape['position'][:len(before[0])]))
+
     # Hair first, because the cards and the solid layer under them give way.
     tools, replaced, under = None, set(), set()
     if level['hairs']:
@@ -1041,6 +1078,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                     show(obj)
                     replaced.add(i)
                     under.add(name[:-6])
+        for part in flat:
+            rows = {'Human_brow_fibres': 6, 'Human_lash_fibres': 8}.get(part['material'])
+            if rows and len(part['positions']):
+                part['positions'] = carried(part['positions'], rows, coarse)
         groomed = {spec['name'] for i, (_, spec, _, _) in enumerate(parts) if i in replaced}
         if not groomed & {'Human_brow_fibres', 'Human_lash_fibres'}:
             face = tools['face_groom']({'meshes': flat}, ['Human_lash_fibres'])
@@ -1069,13 +1110,12 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         if spec.get('overlay'):
             shape['position'] = shape['position']+.00012*shape['normal']
         solid = not spec.get('flat') and spec['alpha']['mode'] == 'opaque'
-        folded = solid and bent(shape)
+        folded = role != 'skin' and solid and bent(shape)
         if folded:
-            true_normals(shape, 0 if role == 'skin' else 2)
-        fine = role == 'skin' or level['relief'] != 'map' and folded and spec['name'] not in under
+            true_normals(shape, 2)
+        fine = level['relief'] != 'map' and folded and spec['name'] not in under
         if fine:
-            # A body exported smooth needs less, and so does cloth.
-            rounded(shape, 2 if role == 'skin' and level['relief'] != 'map' and len(shape['faces']) < 40000 else 1)
+            rounded(shape, 1)
             true_normals(shape)
         if role == 'skin':
             shape['layers']['flesh'] = flesh(shape['position'], eyes)
