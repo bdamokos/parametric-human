@@ -264,7 +264,7 @@ test('people turn a shoulder and keep an arm in for those who pass close, each i
 });
 
 test('someone faster walks past a slower one where there is room, and makes way for whoever comes along', () => {
-  const plan = planPassing({ people: cast(['woman', 'man', 'man'], i => [{ speed: .75 }, { speed: 1.4, enter: 2.5 }, { from: 'end', enter: 5, speed: 1.3 }][i]), path: hall(14), width: 2.5, duration: 20 }), [slow, fast] = plan.people;
+  const plan = planPassing({ people: cast(['woman', 'woman', 'man'], i => [{ speed: .75 }, { speed: 1.4, enter: 2.5 }, { from: 'end', enter: 5, speed: 1.3 }][i]), path: hall(14), width: 2.3, duration: 20 }), [slow, fast] = plan.people;
   check(plan);
   assert.ok(trackAt(fast, 11).z > trackAt(slow, 11).z + 1, 'still behind');
   assert.ok(closestPair(plan).gap > 0);
