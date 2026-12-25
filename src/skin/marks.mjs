@@ -225,23 +225,24 @@ const KINDS = {
   // cushion of dead skin without an edge, yellowish and worn smooth, so that it
   // shines a little. Its lines have faded. On a dark palm it is yellow-brown.
   callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
-    const dark = skin.melanin / (1 + skin.melanin), tall = min(.85, .07 * size) * (.8 + .4 * random(seed)());
+    const dark = skin.melanin / (1 + skin.melanin), tall = min(1.05, .092 * size) * (.8 + .4 * random(seed)());
     return { reach: 1.05 * size, paint(x, y, out) {
       const r = hypot(x, 1.25 * y) / (.5 * size) + .13 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.45, .15, r), top = strength * smooth(1, .1, r);
-      put(out, core, { blood: -.19 * (1 - .4 * dark), melanin: (.23 + .08 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .95, gloss: .12, height: 0 });
-      put(out, top, { gloss: .34 + .1 * noise(x / 2.2, y / 2.2, seed + 5) });
+      put(out, core, { blood: -.26 * (1 - .4 * dark), melanin: (.31 + .04 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .95, gloss: .12, height: 0 });
+      put(out, top, { gloss: .5 + .1 * noise(x / 2.2, y / 2.2, seed + 5) });
       put(out, strength * exp(-1.1 * r ** 3), { height: tall });
       // Dry skin round it.
       put(out, strength * bell(r, 1.15, .25) * smooth(.1, .5, noise(x / .9, y / .9, seed + 7)), { gloss: -.25, height: -.02 });
     } };
   } },
-  // A joint with worn cartilage: the skin over the swelling is tight, smooth and warm.
+  // A joint with worn cartilage: the skin over the swelling is tight, smooth and
+  // warm, most over the two bumps beside the middle.
   swollen_joint: { size: 17, at: ['index_finger_end_joint', 'middle_finger_end_joint', 'index_finger_middle_joint'], make: ({ size, strength, seed, skin }) => ({
     reach: .8 * size, stretch: 1.6,
     paint(x, y, out) {
-      const r = hypot(x, y) / (.5 * size) + .45 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), all = strength * smooth(1.6, .1, r);
-      put(out, all, { ...flush(.34 + .14 * noise(x / 3, y / 3, seed + 3), skin), vein: .08, gloss: .3 });
-      put(out, strength * smooth(1.15, .4, r), { plain: .75 });
+      const r = hypot(x, y) / (.5 * size) + .45 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), bump = strength * exp(-(((abs(x) - .33 * size) / (.2 * size)) ** 2) - (y / (.27 * size)) ** 2), all = strength * smooth(1.6, .1, r);
+      put(out, all, { ...flush(.16 + .1 * noise(x / 3, y / 3, seed + 3), skin), gloss: .1, plain: .4 });
+      put(out, bump, { ...flush(.36, skin), vein: .08, gloss: .38, plain: .95 });
     },
   }) },
   // Cloth on the skin, made by plaster.mjs.

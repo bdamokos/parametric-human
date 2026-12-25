@@ -58,10 +58,12 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
     let z = own.over(across, y) - .5 * (1 - smooth(0, ROOT, y - start(u))) - .7 * hidden;
     // A built-up nail is thickest over the end of the bed.
     // Its arch closes a little towards the end.
+    // A bitten edge is worn thin and dives into the swollen skin before it.
+    if (bitten) z -= .5 * bitten * smooth(1.1, -.1, rim(u) - y);
     if (built) z += (1 - across * across) * .7 * smooth(base + grown, max(edge, base + grown + 8), y) * (1 - .6 * smooth(edge - 2, max(edge + 2, end), y)) - .7 * across * across * smooth(edge - 2, edge + 8, y);
     return [w * u + hidden * u, z];
   };
-  const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : .35;
+  const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : broken ? .35 - .2 * broken : .35;
   // Skin holds the plate up to here.
   const free = u => min(plain.rim(u), rim(u)) - 1;
   return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * covered(y), seams, cracks };
@@ -76,13 +78,13 @@ export function formOn({ bed, unit }, look, seed) {
 // A natural nail that caught on something: a corner torn off, a split that runs
 // up from the edge, chips. Every nail has one of them, and may have more.
 function breakEdge(rim, { half, broken, random, seams, cracks }) {
-  const first = floor(3 * random()), has = kind => kind === first || random() < .45 * broken, cuts = [];
+  const first = floor(3 * random()), has = kind => kind === 0 || kind === first || random() < .3 * broken, cuts = [];
   if (has(0)) {
     // The tear starts across the edge and turns down along the side.
     const way = random() < .5 ? -1 : 1, from = .05 + .45 * random(), deep = (1.1 + 2.6 * random()) * (.35 + .65 * broken), bend = .55 + .35 * random(), p = 6 * random();
     cuts.push(u => {
       const t = (way * u - from) / (1 - from);
-      return t > 0 ? deep * min(1, t) ** bend + .16 * sin(11 * t + p) * smooth(0, .2, t) : 0;
+      return t > 0 ? deep * min(1, t) ** bend + .1 * sin(7 * t + p) * smooth(0, .3, t) : 0;
     });
     seams.push(way * from, way * (from + .03), way * (from + .08));
   }
@@ -92,7 +94,7 @@ function breakEdge(rim, { half, broken, random, seams, cracks }) {
     seams.push(at - wide, at - .5 * wide, at, at + .5 * wide, at + wide);
     cracks.push({ u: at, lean, deep, long: deep + (1 + 2.5 * random()) * broken });
   }
-  const chips = has(2) ? 1 + round(3 * random() * broken) : 0;
+  const chips = has(2) ? 1 + round(random() * broken) : 0;
   for (let i = 0; i < chips; i++) {
     const at = 1.7 * random() - .85, wide = .07 + .16 * random(), deep = (.35 + .8 * random()) * (.4 + .6 * broken), skew = .7 * (random() - .5);
     cuts.push(u => {
@@ -103,17 +105,17 @@ function breakEdge(rim, { half, broken, random, seams, cracks }) {
   }
   const p = 6 * random();
   // The rest of the edge is rough.
-  return u => rim(u) - max(...cuts.map(cut => cut(u))) - .1 * broken * (1 + sin(17 * u + p) * sin(7 * u + 2 * p));
+  return u => rim(u) - max(...cuts.map(cut => cut(u))) - .05 * broken * (1 + sin(9 * u + p) * sin(4 * u + 2 * p));
 }
 
-// Bitten back past the end of the bed, flatter than it grew, with the scallops
-// that teeth leave and corners that they could not reach.
+// Bitten back past the end of the bed to a short, wide plate: nearly straight
+// across, with the shallow scallops that teeth leave. No two are as short.
 function biteEdge(rim, plain, { bed, bitten, random }) {
-  const lost = min(.48 * (bed.edge - bed.base), .7 + bitten * (2.9 + 1.7 * random())), slant = .8 * (random() - .5) * bitten, p = 6 * random();
-  const bites = Array.from({ length: 2 + floor(3 * random()) }, () => [1.8 * random() - .9, .22 + .25 * random(), (.35 + .55 * random()) * (.4 + .6 * bitten)]);
+  const lost = min(.48 * (bed.edge - bed.base), .7 + bitten * (2 + 3.6 * random())), slant = 1.3 * (random() - .5) * bitten, p = 6 * random();
+  const bites = Array.from({ length: 2 + floor(3 * random()) }, () => [1.8 * random() - .9, .35 + .35 * random(), (.3 + .55 * random()) * (.4 + .6 * bitten)]);
   return u => {
-    const flat = plain.rim(u) + .16 * bed.half * u * u - lost + slant * u, bite = bites.reduce((most, [at, wide, deep]) => max(most, deep * (1 - ((u - at) / wide) ** 2)), 0);
-    return min(rim(u), flat - bite - .09 * sin(19 * u + p) - .06 * sin(31 * u + 2 * p));
+    const flat = plain.rim(u) + (.24 * u * u + .2 * u ** 6) * bed.half - lost + slant * u, bite = bites.reduce((most, [at, wide, deep]) => max(most, deep * max(0, 1 - ((u - at) / wide) ** 2) ** 2), 0);
+    return min(rim(u), flat - bite - .07 * sin(8 * u + p) * sin(3 * u + 2 * p));
   };
 }
 

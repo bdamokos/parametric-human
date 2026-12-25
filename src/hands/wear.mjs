@@ -117,10 +117,10 @@ function nodes(digit, joint, much, random) {
     list.push((turn, r, s) => tall * exp(-(((s - up) / 8.5) ** 2)) * (.6 - .4 * cos(2 * turn)) * smooth(-.8, .35, cos(turn)));
     for (const way of [1, -1]) list.push(knob(way * (.95 + .3 * random()), 3 * (random() - .5), 2.1 * much * (.5 + .6 * random()), 5.2, 6.4));
   } else {
-    // Two round bumps beside the middle line, seldom of one size or at one height.
-    const thumb = digit === 'thumb' ? 1.2 : 1, tall = 3.7 * much * thumb, one = random() < .5 ? 1 : -1;
-    list.push((turn, r, s) => .12 * tall * exp(-(((s - .4) / 7) ** 2)) * smooth(-.3, .7, cos(turn)));
-    for (const way of [1, -1]) list.push(knob(way * (.72 + .28 * random()), .4 + 2.6 * (random() - .5), tall * (way === one ? .9 + .3 * random() : .4 + .4 * random()), 3.3 * thumb, 3.9 * thumb));
+    // Two hard bumps beside the middle line with a dip between them, seldom of one
+    // size or at one height.
+    const thumb = digit === 'thumb' ? 1.2 : 1, tall = 4.3 * much ** .8 * thumb, one = random() < .5 ? 1 : -1;
+    for (const way of [1, -1]) list.push(knob(way * (.8 + .16 * random()), .2 + 1.8 * (random() - .5), tall * (way === one ? .85 + .25 * random() : .5 + .25 * random()), 3.1 * thumb, 3.8 * thumb));
   }
   return (turn, r, s) => list.reduce((sum, bump) => sum + bump(turn, r, s), 0);
 }
@@ -159,7 +159,7 @@ function* shapeHand(mesh, hand, points, ways) {
     if (palm + held[0] + held[1] + held[2] + held[3] + held[4] < .02) continue;
     p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit);
     move.set(0, 0, 0);
-    let calm = 0;
+    let calm = 0, deep = 0;
     for (let d = 0; d < 5; d++) for (const { joint, much, at, out, tall, toThumb, lean, bump } of digits[d]) {
       const own = joint === 'base' ? smooth(.1, .6, held[0] + palm) : smooth(.2, .8, held[d]);
       if (!own) continue;
@@ -175,18 +175,21 @@ function* shapeHand(mesh, hand, points, ways) {
         radius.copy(q).addScaledVector(at.along, -y);
         const r = max(1, radius.length()), turn = atan2(radius.dot(at.across) * toThumb, -radius.dot(at.pad));
         move.addScaledVector(radius, own * bump(turn, r, y) / r);
-        calm = max(calm, own * much * exp(-((y / 7) ** 2)) * smooth(-.2, .5, cos(turn)));
+        const back = own * much * exp(-((y / 7) ** 2)) * smooth(-.2, .5, cos(turn));
+        if (joint === 'pip') deep = max(deep, back);
+        else calm = max(calm, back);
       }
       // The end of the finger leans to one side, from the joint on.
       if (lean) {
-        q.add(move).applyAxisAngle(at.pad, -toThumb * lean * own * smooth(-3.5, 4.5, y));
+        q.add(move).applyAxisAngle(at.pad, -toThumb * lean * own * smooth(-6, 6, y));
         move.copy(q).add(at.p).sub(p);
       }
     }
-    // Folds have no room on skin that is stretched over a node.
-    if (calm > .01 && handSkin) {
+    // Folds have no room on skin that is stretched over a hard bump. Over the
+    // middle joint they lie deeper, in ovals of loose skin.
+    if (max(calm, deep) > .01 && handSkin) {
       const part = handSkin.getW(i), half = floor(.5 * part);
-      handSkin.setW(i, part - 2 * half + 2 * Math.round(half * (1 - .6 * calm)));
+      handSkin.setW(i, part - 2 * half + 2 * Math.round(half * (1 - .75 * calm + .7 * deep)));
     }
     const far = move.length() * unit;
     if (far > 1e-6) ways.set(i, move.clone().transformDirection(back).multiplyScalar(far));
