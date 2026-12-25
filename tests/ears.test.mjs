@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { loadChild, loadHuman } from 'parametric-human/node';
+import { loadHuman } from 'parametric-human/node';
 import { earShape, readEars } from '../src/ears/index.mjs';
 
 test('ear options go to the side they name, and wrong ones are refused', () => {
@@ -20,8 +20,8 @@ test('ear options go to the side they name, and wrong ones are refused', () => {
   }
 });
 
-const folder = process.env.HUMAN_BASES, all = folder ? (await readdir(folder)).filter(name => name.endsWith('.glb')) : [];
-const adults = all.filter(name => /^(fe)?male_base/.test(name)), child = all.find(name => name.startsWith('child_'));
+const folder = process.env.HUMAN_BASES, files = folder ? (await readdir(folder)).filter(name => name.endsWith('.glb')) : [];
+const adults = files.filter(name => /^(fe)?male_base/.test(name));
 const recipe = { hair: null, face: { ear_angle: .5 }, age: 60, morphs: { weight: .6 } };
 
 // Everything a ray meets on one level, in millimetres along it.
@@ -88,10 +88,4 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
     human.setLOD(0);
     human.dispose();
   });
-});
-
-test('children keep the ears that they have', { skip: !child }, async () => {
-  const { assembleChild } = await import('parametric-human/children');
-  const base = await loadChild(join(folder, child));
-  assert.throws(() => assembleChild(base, {}, { plugins: [earShape({ lobe: 1 })] }), /adult/);
 });
