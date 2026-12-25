@@ -29,6 +29,9 @@ export async function prepare(folder, only = []) {
       if ((shape.contacts || shape.settle) && (!stored || only.includes(name))) angles[name] = round(planHandshape(human.skeleton, 'left', { ...shape }, { tries: 12 }).values, 4);
     }
     const model = handModel(human.skeleton, 'left'), size = model.bind.middle_01.p.length();
+    // An A is the fist with the thumb beside it, so its last three fingers
+    // press each other just as they do there.
+    model.angles.forEach(({ digit }, i) => { if (['middle', 'ring', 'pinky'].includes(digit)) angles.A[i] = angles.fist[i]; });
     // Grow the bar in small steps.
     const wraps = [];
     let values;

@@ -36,7 +36,7 @@ function guard(b, material, x, [y, z], r, w, from, to) {
   b.loft(material, rows, { close: false, both: true });
 }
 
-const lean = ([, seat], [, y, z], height) => ({ tilt: .1, at: up => [0, seat + up, z - .1 * (seat + up - y)], height });
+const lean = ([, seat], [, y, z], height) => ({ tilt: -.1, at: up => [0, seat + up, z - .1 * (seat + up - y)], height });
 
 // What holds the armrest, the guard and the leg support, and the parking brake.
 function joints(b, k, { contacts: { seat, feet: { left: foot } }, seat: { arms }, wheels: { fixed } }, { rail, rear, front, x }) {

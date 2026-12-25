@@ -813,6 +813,7 @@
     "face",
     "asymmetry",
     "speaking",
+    "restingHands",
     "level",
     "pupilSize"
   ],
@@ -875,6 +876,7 @@
       "createStudioLights",
       "definePart",
       "measureDevice",
+      "nailTemplate",
       "planLevel"
     ],
     "./solvers": [
