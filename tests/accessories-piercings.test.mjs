@@ -194,16 +194,15 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
       human.root.updateMatrixWorld(true);
       const points = Array.from({ length: skin.geometry.attributes.position.count }, (_, i) => skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld));
       for (const [id, hook] of human.plugins) if (hook.rings?.length) {
-        const mesh = hook.anchor.object.children[0], [{ pivot, centre, across, radius }] = hook.rings, middle = mesh.localToWorld(new Vector3(...pivot).multiplyScalar(.001)), faces = [];
+        const mesh = hook.anchor.object.children[0], [{ pivot, path, radius, wire: gauge }] = hook.rings, middle = mesh.localToWorld(new Vector3(...pivot).multiplyScalar(.001)), faces = [];
         for (let k = 0; k < index.length; k += 3) {
           const corners = [0, 1, 2].map(i => points[index[k + i]]);
           if (corners[0].distanceTo(middle) > .025) continue;
           const triangle = new Triangle(...corners);
           if (triangle.getArea() > 1e-13) faces.push({ triangle, normal: triangle.getNormal(new Vector3()) });
         }
-        // The middle of the wire, 72 places round the ring from the hole.
-        const arm = new Vector3(...pivot).sub(new Vector3(...centre)).setLength(radius), axis = new Vector3(...across), wire = Array.from({ length: 72 }, (_, j) => {
-          const p = mesh.localToWorld(arm.clone().applyAxisAngle(axis, j * Math.PI / 36).add(new Vector3(...centre)).multiplyScalar(.001));
+        // The middle of the wire, from inside the flesh round to inside it again.
+        const line = path.map(p => mesh.localToWorld(new Vector3(...p).multiplyScalar(.001))), wire = line.map(p => {
           let least = Infinity, side = 0;
           for (const { triangle, normal } of faces) {
             triangle.closestPointToPoint(p, closest);
@@ -213,19 +212,17 @@ for (const file of grown) test(file + ' rings pass through the flesh at their ho
           }
           return Math.sign(side) * least * 1000;
         });
-        const parts = [], from = wire.findIndex(d => d > 0);
-        for (let i = 0, inside = false; i < 72; i++) {
-          const d = wire[(from + i) % 72];
-          if (d < 0 && !inside) parts.push([0, 0]);
-          if (d < 0) parts.at(-1)[0] = Math.min(parts.at(-1)[0], d), parts.at(-1)[1]++;
-          inside = d < 0;
-        }
-        parts.sort(([a], [b]) => a - b);
-        const label = [id.slice(12), JSON.stringify(person.face ?? {}), Object.keys(morphs)[0] ?? 'rest', (2 * radius) + ' mm'].join(' ');
-        t.diagnostic(label + ': ' + parts.map(([d, n]) => d.toFixed(2) + ' over ' + 5 * n + ' degrees').join(', '));
+        const out = wire.findIndex(d => d > 0), back = wire.findLastIndex(d => d > 0), label = [id.slice(12), JSON.stringify(person.face ?? {}), Object.keys(morphs)[0] ?? 'rest', (2 * radius) + ' mm'].join(' ');
+        const deepest = Math.min(...wire.slice(out, back + 1)), way = [0];
+        for (let i = 1; i < line.length; i++) way.push(way[i - 1] + 1000 * line[i].distanceTo(line[i - 1]));
+        // From a gauge beyond the hole the wire is off the skin, up to where it goes back.
+        const free = wire.filter((d, i) => way[i] > way[out] + 1.3 * gauge && way[i] < way[back] - 1.6 * gauge - (id.includes('lip') ? 1.5 : 0));
+        t.diagnostic(label + ': ends ' + wire[0].toFixed(2) + ' ' + wire.at(-1).toFixed(2) + ', deepest between ' + deepest.toFixed(2) + ', free from ' + Math.min(...free).toFixed(2));
+        // Neither end shows.
+        if (!(wire[0] < -.3 && wire.at(-1) < -.3)) failed.push(label + ' ends ' + wire[0].toFixed(2) + ' ' + wire.at(-1).toFixed(2));
         // Between closed lips the wire presses into the upper one, out of sight.
         const most = id.includes('lip_ring') && !(morphs.jaw_open || morphs.expr_smile_duchenne) ? 1.1 : .5;
-        if (parts[1]?.[0] < -most) failed.push(label + ' ' + parts[1][0].toFixed(2));
+        if (deepest < -most) failed.push(label + ' ' + deepest.toFixed(2));
       }
     }
     human.dispose();
