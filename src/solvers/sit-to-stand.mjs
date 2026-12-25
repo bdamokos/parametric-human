@@ -162,7 +162,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes) {
   const away = thigh ? roundThigh(start, chain) : Y.clone().addScaledVector(across, .4).normalize();
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.
-  const position = letGo(skeleton, side, chain, clothes, start, { release, target, away, lift,
+  const position = letGo(skeleton, side, chain, clothes, start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift,
     turned: settling ? release ** 3 : release, palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
   return { position, contact: null, gap: null, release };
 }

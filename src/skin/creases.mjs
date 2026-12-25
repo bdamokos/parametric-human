@@ -22,9 +22,6 @@ const across = 0, down = 1;
 // The smile fold and the fold below the corner of the mouth, on the flat map.
 export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
 export const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
-// Firm skin has no line to fold along yet. The cheek rounds over in a soft valley
-// that bends in below the corner of the mouth.
-const FIRM = [[.05, .436], [.0622, .452], [.081, .498], [.1035, .538], [.117, .572], [.116, .606], [.107, .64]];
 /** Whether the skin of a face is still firm, from the shares of its lines of age. */
 export const isFirm = lines => !(lines?.smile >= .25);
 // The hollow a few millimetres beside the corner of the mouth, where the cheek holds it.
@@ -125,7 +122,7 @@ function anatomy(firm) {
       const r = from + (to - from) * i / 4, a = angle * PI / 180 + bend * (i / 4) ** 2;
       points.push([.147 + r * cos(a), .347 + .9 * r * sin(a)]);
     }
-    line(across, depth, .6, points, { ends: [.3, .6], wander: 1.1, soft: .5, swell: 0 });
+    line(across, depth, .85, points, { ends: [.3, .6], wander: 1.1, soft: .55, swell: .28 });
   }
   // Under the eye: folds along the lid that part from each other outwards, and
   // the long one that ends the socket.
@@ -133,15 +130,14 @@ function anatomy(firm) {
   line(across, .32, .7, [[.071, .374], [.09, .392], [.115, .401], [.152, .4]], { ends: [.3, .5], broken: .4, wander: 1.3 });
   line(across, .16, .7, [[.079, .399], [.092, .412], [.108, .418]], { ends: [.3, .5], broken: .5, wander: 1.5 });
   line(across, .12, .45, [[.121, .389], [.139, .388], [.158, .379]], { ends: [.4, .5], wander: 1.6 });
-  // Smile: the fold from the wing of the nose past the corner of the mouth, one
-  // narrow crease under the round edge of the cheek. It is deepest beside the
-  // nose and again beside the mouth. Firm skin folds in a soft valley instead.
+  // Smile and corner folds: firm skin relies on geometry rather than a drawn
+  // normal-map slope (which reads as a scar); older skin carries the fold on
+  // the same path as `ageing/face.mjs` so it deepens with a smile or laugh.
   if (firm) {
-    line(down, .34, 1.4, FIRM, { wander: .35, roll: 1.25, turn: 6.5, course: [.5, .95, 1, .92, .85, .82, .85, .85, .65, .35, 0] });
     line(down, .6, 2.8, [[.078, .598], [.084, .626], [.087, .66], [.09, .7]], { ends: [.15, .5], swell: .16, wander: .3, soft: .78 });
   } else {
-    line(down, .62, 1.5, SMILE, { wander: .9, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
-    line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .6, step: 2.4 });
+    line(down, .62, 1.5, SMILE, { wander: .55, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
+    line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .5, step: 2.4 });
   }
   // Fine lines standing round the lips.
   const next = random(47);

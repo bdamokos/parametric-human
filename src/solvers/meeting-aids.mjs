@@ -10,7 +10,7 @@ import { clamp, degree } from './footstep-plan.mjs';
 import { solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { outlineGap, placeBars, pushedThing, riderOutline, withThings } from './outline.mjs';
-import { leanOver, reachOf, READY, rimReach, rimTargets } from './propel.mjs';
+import { leanOver, reachOf, rimReach, rimTargets } from './propel.mjs';
 import { handleTargets, restShoulders } from './push.mjs';
 import { measureArms, takeHold } from './push-plan.mjs';
 import { carryRider, evaluateRide, fitRider, planRide } from './ride.mjs';
@@ -166,13 +166,13 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
     };
   }
   const arms = measureArms(human.skeleton, rigFor(human.skeleton)), reach = rimReach(human, fit, aid, arms);
-  const strokes = planStrokes({ chair: aid, reach: { ...reach.limits(READY, READY), drop: reach.drop }, from: way.from, until: way.until, glides: glidesOf(track, people, way), spin: t => {
+  const strokes = planStrokes({ chair: aid, reach: { ...reach.limits(reach.ready, reach.ready), drop: reach.drop }, from: way.from, until: way.until, glides: glidesOf(track, people, way), spin: t => {
     const { wheels } = thingAt(track, whileThere(track, t));
     return { left: wheels.fixed_left.spin, right: wheels.fixed_right.spin };
   } });
   return Object.assign(at => {
     const t = whileThere(track, at), thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
-    const lean = busy * (READY - reach.rest) / degree + 5 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), state = strokes.sample(t), away = strokes.lap(t), pose = leanOver(fit, lean, yaw, reachOf(state) * (1 - away));
+    const steady = busy * (reach.ready - reach.rest) / degree, lean = steady + 9 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), state = strokes.sample(t), away = strokes.lap(t), pose = leanOver(fit, lean, yaw, reachOf(state) * (1 - away), steady);
     let rims;
     carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, posed => {
       rims = rimTargets(aid, arms, state)(posed);
