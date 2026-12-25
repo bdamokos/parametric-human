@@ -23,8 +23,8 @@ human.setPose(scratch.pose(.9)); // any second, in any order
 | `hand` | `'right'` (default) or `'left'` |
 | `place` | [A name](#places), a point `[x, y, z]` in metres on the skin of the figure in its bind pose, or a spot in the air, `{ before, distance, at, facing }` |
 | `using` | [What touches](#ways-to-touch), default `'fingers'` |
-| `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. |
-| `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. |
+| `offset` | `[across, up]` in metres along the surface, towards the hand’s own side and up. On a level surface up means forward. On an arm up means towards the shoulder, and across towards the front of the arm. |
+| `path` | A list of such offsets to stroke along. The stroke is shorter where the wrist cannot follow. Glasses, and cloth in a `pinch`, go with the hand. |
 | `cycles`, `period`, `loop` | How often the stroke runs (2), seconds for one (0.5), and `loop: true` to go round instead of back and forth |
 | `start`, `reach`, `hold`, `leave` | Seconds before setting out, to get there (0.8), at rest there (0.4, or 0 after a stroke) and to leave (0.9) |
 | `along` | Direction of the fingers, `[to the hand’s own side, up, forward]` as the touched part of the body faces. For arms and hands that is the way the chest faces. |
@@ -43,7 +43,7 @@ The second argument takes `{ pose }`, the pose underneath, by default the one on
 
 `TOUCH_PLACES` lists the names.
 
-- **Head:** `forehead`, `brow`, `eye`, `nose_bridge`, `nose`, `cheek`, `lips`, `chin`, `under_chin`, `jaw`, `temple`, `ear`, `crown`
+- **Head:** `forehead`, `brow`, `eye`, `nose_bridge`, `nose`, `cheek`, `lips`, `chin`, `under_chin`, `jaw`, `temple`, `ear`, `crown`, and `glasses`, the bridge of those the figure wears
 - **Trunk:** `throat`, `nape`, `collar`, `collarbone`, `sternum`, `heart`, `chest`, `ribs`, `belly`, `hip`
 - **Limbs:** `shoulder`, `upperarm`, `biceps`, `elbow`, `forearm`, `wrist`, `thigh`, `knee`
 - **The other hand:** `palm`, or a part of a digit such as `index.tip`, `thumb.distal.pad` or `ring.middle.back`
@@ -67,7 +67,7 @@ Each place is a ray through the figure’s own joints and eyes, so it lands on t
 | `palm` | The whole hand laid flat |
 | `pads` | Only the fingers laid flat, for a place where the palm has no room, such as the nape |
 | `flat` | A straight, closed hand for another hand to meet |
-| `pinch` | Thumb and index finger on an edge |
+| `pinch` | Thumb and index finger on an edge, which goes with them |
 | `clasp` | Bent fingers over an arm |
 | `knuckles` | A loose fist, its first finger links on top |
 
@@ -90,6 +90,14 @@ touch.plan([
 ```
 
 When both hands go to the far side, the arms fold: the first in the list lies below, the second sets out later, and both open together.
+
+```js
+// Push the glasses up: half a stroke, from which the hand leaves
+touch.plan({ place: 'glasses', using: 'index', path: [[0, 0], [0, .005]], cycles: .5, period: .7, hold: .15 });
+
+// Tug at a collar twice, down and a little in
+touch.plan({ place: 'collar', using: 'pinch', path: [[0, 0], [-.004, -.012]] });
+```
 
 ## The course of a touch
 
@@ -135,7 +143,7 @@ A plan follows what happens under it later. A smile, a frown, a blink or a deep 
 | `preview`, `live` | Everything, in every frame. |
 | `crowd`, or `setLOD(1)` | The same arm and fingers, without the dents. [Bake a clip](crowd.md) with `pose: (human, t) => human.setPose(plan.pose(t))`. |
 
-Drawing a touch adds less than a millisecond to a frame. Planning takes 10 to 20 seconds for one hand and up to about a minute for two, so plan ahead of time. A plan is worth keeping: its entries fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Plans can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
+Drawing a touch adds less than a millisecond to a frame. Planning takes 10 to 20 seconds for one hand and up to about a minute for two, so plan ahead of time. Keep the entries, not the plan, which is a set of functions: call `plan.pose(t)` for the seconds you need. They fit every figure with the same recipe at any level, survive `JSON.stringify` and need only `createTouch(human)` on the figure that plays them. Hair is other hair at each level: it lies flat under a hand only at the level the plan was made at. Entries can be made in Node with [`loadHuman`](../CONTRACT.md) and shipped with a scene.
 
 ## How it works
 
@@ -149,7 +157,7 @@ Dents push the skin or cloth, and the layers under it, just out of the hand. The
 
 ## Limits
 
-- Cloth gives way but does not wrinkle, stick or slide with the hand.
+- Cloth gives way, and goes with fingers that pinch it, but does not wrinkle.
 - Hair gives way to the hand but not to the arm, and hair tied up in a bun does not press flat.
 - The trunk does not lean to extend the reach. Add a lean to the pose for a knee or a foot.
 - Two hands cannot lie on each other’s arms at once. Put the first on the ribs.
