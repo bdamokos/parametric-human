@@ -29,7 +29,7 @@ const BUMPS = {
   back: both('shoulder_blade', [0, 0], 30, 32, .5),
   arms: both('forearm', [0, 0], 16, 34, .4),
   underarms: both('underarm', [0, 9], 25, 26, .7),
-  legs: [...both('thigh', [0, -70], 32, 40, .4), ...both('shin', [0, 0], 24, 44, .4)],
+  legs: [...both('thigh', [0, -70], 32, 40, .4), ...both('shin', [0, 0], 22, 35, .5)],
 };
 // Cuts lie where the blade meets a bone or a bend: `[place, shift, scatter, small]`.
 // Small ones do not run, so none crosses the red of the lips.
