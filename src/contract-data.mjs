@@ -1097,7 +1097,9 @@ export default {
       "PHYSIO_GESTURES",
       "planGesture",
       "planDoor",
-      "evaluateDoor"
+      "evaluateDoor",
+      "LYING_WAYS",
+      "planLying"
     ],
     "./node": [
       "parseGLB",
@@ -1314,6 +1316,10 @@ export default {
       "handleIn",
       "doorAt",
       "createDoor"
+    ],
+    "./solvers/lying": [
+      "LYING_WAYS",
+      "planLying"
     ],
     "./examples/jewellery": [
       "jewellery"

@@ -87,3 +87,4 @@ export { bodyCapsules } from './body-capsules.mjs';
 export { FIXTURES, planFixture } from './fixtures.mjs';
 export { PHYSIO_GESTURES, planGesture } from './gestures-physio.mjs';
 export { planDoor, evaluateDoor } from './doors.mjs';
+export { LYING_WAYS, planLying } from './lying.mjs';

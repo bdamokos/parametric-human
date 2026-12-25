@@ -8,6 +8,7 @@ import { createIdleLife } from 'parametric-human/solvers';
 import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
 import { planFixture } from 'parametric-human/solvers/fixtures';
 import { PHYSIO_GESTURES, planGesture } from 'parametric-human/solvers/gestures-physio';
+import { LYING_WAYS, planLying } from 'parametric-human/solvers/lying';
 import { daily, posing, smooth, touching } from './support/continuity.mjs';
 
 const folder = process.env.HUMAN_BASES, options = { skip: !folder && 'set HUMAN_BASES to the folder with the GLB files' };
@@ -39,5 +40,12 @@ test('a way through a door is continuous for the person and the leaf', options, 
     let door;
     const read = posed(t => { door = evaluateDoor(human, plan, t); });
     smooth(opens, t => ({ ...read(t), leaf: door.angle, handle: door.handle }), { to: plan.duration, step: 1 / 20, ...touching, fastest: 200 });
+  }
+}));
+
+test('the breath of somebody who lies down is continuous', options, () => dressed((human, posed) => {
+  for (const way of LYING_WAYS) {
+    const plan = planLying(human, { way, seed: 1 });
+    smooth(way, posed(t => human.setPose(plan.evaluate(t).pose)), { to: 4, step: 1 / 10, ...touching });
   }
 }));

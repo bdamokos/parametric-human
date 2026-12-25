@@ -65,6 +65,7 @@
     "./solvers/gestures-physio": "./src/solvers/gestures-physio.mjs",
     "./solvers/doors": "./src/solvers/doors.mjs",
     "./props/doors": "./src/props/doors.mjs",
+    "./solvers/lying": "./src/solvers/lying.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
     "./population": "./src/population/index.mjs",
     "./population/countries": "./src/population/countries.mjs",
