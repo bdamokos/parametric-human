@@ -21,7 +21,7 @@ const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
 // The skin of each web reaches this much further along its toes, about half of the
 // lesser ones, and the shafts beside it fill up until this much room is left.
 const WEB = [6, 7.5, 9.5, 10.5], SLIT = 1, FILL = 4;
-const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180, BONE = 9.5;
+const LEAN = 25 * PI / 180, ROLL = 14 * PI / 180, TUCK = -10 * PI / 180, BONE = 9;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
 function gapBetween(a, b) {
@@ -255,7 +255,7 @@ function ruleOf(skin, ankle, traits, family) {
   });
   if (bunion) {
     const ball = places.map((p, i) => i).filter(i => places[i][1] < 40 && abs(places[i][2] - at(.7)) < .1 * length);
-    const before = min(...ball.map(i => places[i][0])), reached = () => before - min(...ball.map(i => places[i][0] + move(places[i], across.map(side => side[i]))[0]));
+    const edgeOf = way => min(...ball.map(i => places[i][0] + way(places[i], across.map(side => side[i]))[0])), before = edgeOf(ruleOf(skin, ankle, { ...traits, bunion: 0 }, family).move), reached = () => before - edgeOf(move);
     for (let pass = 0; pass < 3; pass++) bump = max(0, bump + BONE * bunion - reached());
   }
   return { foot, bent, move };
