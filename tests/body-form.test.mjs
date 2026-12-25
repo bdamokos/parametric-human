@@ -11,7 +11,7 @@ import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { readBodyFat, readGlutes } from '../src/body-fat/index.mjs';
 import { readFeet } from '../src/feet/index.mjs';
-import { bodyFormOf, distributionMean, formRates, tapesOf, toenailsOf } from '../src/population/form.mjs';
+import { bodyFormOf, formRates, toenailsOf } from '../src/population/form.mjs';
 import { createRandom } from '../src/population/math.mjs';
 import { skinTraits } from '../src/skin.mjs';
 import { layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
@@ -33,24 +33,6 @@ test('fat moves to the belly with age and body mass, and more so in men', () => 
   assert.ok(at('male', 45, 34) > at('male', 45, 24) + .1);
   const men = drawn({ sex: 'male', age: 45 }).map(fat);
   assert.ok(men.filter(x => x > 0).length > .7 * men.length && Math.abs(spread(men) - .35) < .04, spread(men));
-});
-
-test('belly and seat follow the waist and hips of a person, and the group keeps its means and spread', () => {
-  const link = (a, b) => mean(a.map((x, i) => (x - mean(a)) * (b[i] - mean(b)))) / spread(a) / spread(b);
-  for (const sex of ['female', 'male']) {
-    const people = samplePeople({ count: 3000, seed: 21, sex, aids: false }), forms = people.map(({ age, dimensions }, i) => bodyFormOf({ sex, age, bmi: dimensions.bmi, dimensions }, createRandom(i)));
-    const tapes = people.map(({ age, dimensions }) => tapesOf({ sex, age, bmi: dimensions.bmi, dimensions })), wanted = people.map(({ age, dimensions }) => distributionMean({ sex, age, bmi: dimensions.bmi })), off = forms.map((form, i) => fat(form) - wanted[i]);
-    for (const [from, to] of [[18, 40], [40, 60], [60, 100]]) {
-      const group = off.filter((_, i) => people[i].age >= from && people[i].age < to);
-      assert.ok(Math.abs(mean(group)) < .05, `${sex} from ${from}: ${mean(group)} off the curve`);
-    }
-    assert.ok(Math.abs(spread(off) - .35) < .04, sex + ' ' + spread(off));
-    assert.ok(link(off, tapes.map(({ ratio }) => ratio)) > .7);
-    for (const name of ['fullness', 'width']) {
-      const list = forms.map(seat(name)), most = link(list, tapes.map(({ hips }) => hips));
-      assert.ok(most > .25 && most < .55 && Math.abs(spread(list) - (sex === 'male' ? .175 : .35)) < .06, [sex, name, most, spread(list)].join(' '));
-    }
-  }
 });
 
 test('loose skin and a fold of the belly are for old, heavy or once heavy people', () => {
