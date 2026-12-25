@@ -203,6 +203,7 @@ void RE_Direct_Eye( const in IncidentLight lamp, const in vec3 position, const i
   vec3 soft = max( vec3( 0.0 ), ( facing + wrap ) / ( ( 1.0 + wrap ) * ( 1.0 + wrap ) ) );
   vec3 white = eyeWhiteColor * soft * mix( vec3( pass ), vec3( 1.0 ), vec3( 0.05, 0.02, 0.015 ) );
   vec3 iris = eyeIrisColor * irisLight( local ) * pass;
+  //@lamp
   light.directDiffuse += lamp.color * RECIPROCAL_PI * mix( white, iris, eyeInside );
   vec3 halfway = normalize( lamp.direction + viewDir );
   float gloss = mix( lampDisc( lamp.direction, viewDir, eyeWhiteNormal ), lampDisc( lamp.direction, viewDir, n ), eyeInside );
@@ -243,7 +244,7 @@ void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, 
 
 // Each of `layers` adds to the eye: `uniforms`, and text as `head` for functions and
 // uniforms, `iris` once the colour of the iris is known, `white` for that of the white,
-// `late` when both are done, and `gloss` for the reflection of a lamp. Without any, the program is the plain one.
+// `late` when both are done, `lamp` for what one lamp lights in the iris and `gloss` for its reflection. Without any, the program is the plain one.
 function patch(shader) {
   for (const [name, value] of Object.entries(this.userData.eye)) shader.uniforms[name] = { value };
   const { layers } = this.userData, text = name => layers.map(layer => layer[name] ?? '').join('');
@@ -276,7 +277,7 @@ function patch(shader) {
     .replace('void main() {', () => head + 'void main() {')
     .replace('#include <shadowmap_pars_fragment>', softShadow)
     .replace('#include <lights_physical_pars_fragment>', '/* eye lighting */')
-    .replace('void main() {', () => (layers.length ? lighting.replace(/ *\/\/@gloss\n/, () => text('gloss')) : lighting) + 'void main() {')
+    .replace('void main() {', () => (layers.length ? lighting.replace(/ *\/\/@(\w+)\n/g, (_, name) => text(name)) : lighting) + 'void main() {')
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       eyeSurface( normal, isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition ) );`);
 }

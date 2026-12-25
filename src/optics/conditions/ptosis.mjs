@@ -25,7 +25,7 @@ export function liftBrow(figure, { eye, amount }, own) {
   const sign = eye === 'l' ? 1 : -1, level = figure.meta.eyes[eye][1];
   for (const mesh of new Set(figure.lod.flat())) {
     const { morphTargetDictionary: names, geometry: { morphAttributes: { position: moves, normal: tilts }, attributes: { position } } } = mesh;
-    const parts = [['expr_brow_raise', .30], ['expr_inner_brow_raise', .14]].filter(([name]) => moves?.[names?.[name]]);
+    const parts = [['expr_brow_raise', .62], ['expr_inner_brow_raise', .30]].filter(([name]) => moves?.[names?.[name]]);
     if (!parts.length || !/^LOD[01]_(body|brows)$/.test(mesh.name)) continue;
     const half = targets => {
       const out = new Float32Array(3 * position.count);
@@ -62,10 +62,11 @@ vec2 heavyFolds() {
   float along = smoothstep( - 15.0, - 9.0, p.x ) * ( 1.0 - smoothstep( 11.0, 17.0, p.x ) ) * smoothstep( 2.0, 6.0, p.z );
   float d = p.y - heavyArc( p.x, 8.4, 5.6 ), second = p.y - heavyArc( p.x, 10.3, 5.0 ) - 0.03 * p.x, third = p.y - heavyArc( p.x, 6.7, 4.6 ) + 0.02 * p.x, fourth = p.y - heavyArc( p.x + 1.0, 5.2, 3.9 );
   float some = smoothstep( - 9.0, - 2.0, p.x ) * ( 1.0 - smoothstep( 6.0, 12.0, p.x ) ), outer = smoothstep( - 4.0, 5.0, p.x );
-  float crease = heavyLine( d, d > 0.0 ? 0.34 : 0.62 ), fold = 0.42 * outer * heavyLine( second, 0.45 );
+  float crease = heavyLine( d, d > 0.0 ? 0.60 : 1.05 ), fold = 0.42 * outer * heavyLine( second, 0.45 );
   float fine = 0.20 * some * heavyLine( third, 0.30 ) + 0.13 * some * heavyLine( fourth, 0.26 );
-  float height = - 0.24 * crease * ( 0.8 + 0.2 * sin( 0.7 * p.x ) ) + 0.20 * heavyLine( d - 1.2, 1.0 ) - 0.22 * fold - 0.34 * fine;
-  return heavyLid.y * along * vec2( crease + 0.8 * fold + 1.1 * fine, height );
+  // The lid hangs flat below the crease, not round.
+  float height = - 0.17 * crease * ( 0.8 + 0.2 * sin( 0.7 * p.x ) ) - 0.45 * heavyLine( d + 3.6, 2.5 ) - 0.22 * fold - 0.34 * fine;
+  return heavyLid.y * along * vec2( 0.5 * crease + 0.35 * heavyLine( d + 0.6, 2.6 ) + 0.8 * fold + 1.1 * fine, height );
 }
 `;
 const colour = /* glsl */`
