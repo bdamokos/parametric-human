@@ -42,7 +42,7 @@ export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', '
 const youngSkin = age => ({ oil: .15, pores: .4, creases: .05 + .1 * MathUtils.smoothstep(age, 3, 14), moles: .1 });
 
 const own = (table, name) => Object.hasOwn(table, name);
-const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale'];
+const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale', 'bodyHair', 'shaving'];
 const fields = ['outfit', 'colors', 'lostTooth', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary

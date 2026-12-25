@@ -31,6 +31,7 @@ import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
+import { askPatches } from './skin/extra.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { setRestingHands } from './shared/hand-library.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
@@ -96,6 +97,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  const adult = native.stage === 'adult';
+  if (!adult && (r.bodyHair !== undefined || r.shaving !== undefined)) throw new RangeError('Body hair and shaving are for adult figures');
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
@@ -105,6 +108,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
   if (meta.mouth) for (const name of HALVES) allowed.expression.add(name);
   selectPatterns(r, library.wardrobe);
+  if (!adult && all.some(plugin => plugin.skin)) throw new RangeError('Plugins that paint the skin are for adult figures');
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
   if (r.family !== meta.family || r.variant !== meta.variant) {
@@ -294,7 +298,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   let done = false;
   try {
-    const surface = yield* installSkin(figure, { traits, identity, years });
+    const patches = askPatches(all.filter(plugin => plugin.skin), { figure, recipe: r, meta });
+    const surface = yield* installSkin(figure, { traits, identity, years, patches });
     yield;
     if (surface) {
       figure.skin = surface;

@@ -799,6 +799,8 @@ export default {
     "hair",
     "hairLoss",
     "facialHair",
+    "bodyHair",
+    "shaving",
     "brows",
     "accessories",
     "build",
