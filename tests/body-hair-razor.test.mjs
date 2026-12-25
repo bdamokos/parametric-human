@@ -55,6 +55,12 @@ test('marks lie in shaved areas alone, and only where they have a strength', () 
   assert.equal(patches(marks({ nicks: 3 }, ['legs'])).length, 3);
 });
 
+test('many shaved areas share what a figure can hold, and each keeps every kind of mark', () => {
+  const all = marks({ burn: 1, bumps: 1 }), list = patches(all), few = new Set(list.map(({ at }) => at));
+  assert.ok(few.size <= 10, [...few].join());
+  for (const area of shavingAreas) assert.ok(patches({ [area]: all[area] }).some(({ at }) => few.has(at)), area);
+});
+
 test('sore skin is red where it is fair and dark where it is dark', () => {
   for (const kind of ['burn', 'bumps']) {
     const [light, dark] = [fair, deep].map(figure => patches(marks({ [kind]: .8 }, ['legs']), figure)), positive = v => Math.max(0, v);
@@ -106,6 +112,12 @@ for (const sex of folder ? ['female', 'male'] : []) test('razor marks on the rea
     const items = paintPatches(surface, patches(marks({ burn: 1, bumps: 1, nicks: 12 }))), hip = joint('thigh_l').y;
     for (const { spots: [[x, y, , reach]] } of items) assert.ok(y - reach > joint('pelvis').y || y + reach < hip - .08, [x, y, reach].join());
     assert.ok(skinLayers(surface, items, 1).windows.length <= 12);
+  });
+  await t.test('a shave of the face, the legs and the armpits keeps its pictures fine', () => {
+    const list = patches(marks({ burn: .8, bumps: .8, nicks: 2 }, ['face', 'legs', 'underarms'])), { windows } = skinLayers(surface, paintPatches(surface, list), 1);
+    const shin = paintPatches(surface, list.filter(({ at }) => at === 'shin_l')), [alone] = skinLayers(surface, shin, 1).windows, u = alone.u + alone.size / 2, v = alone.v + alone.size / 2;
+    const own = windows.filter(w => u > w.u && u < w.u + w.size && v > w.v && v < w.v + w.size);
+    assert.ok(own.length && own.some(({ size }) => size < 1.5 * alone.size), own.map(({ size }) => size).join() + ' for ' + alone.size);
   });
   human.dispose();
 });

@@ -165,6 +165,21 @@ function nick({ days, small, seed, skin }) {
 const FOLD = 2.5;
 const folded = (at, { reach, paint }) => at.startsWith('underarm') ? { reach, paint: (x, y) => paint(x, FOLD * y) } : { reach, paint };
 
+// Pictures left for these marks beside the veins, and the places that go first
+// when a figure shaves more than they hold: joined ones would all turn coarse.
+// The seam of the sleeve runs through the armpit, which therefore takes two.
+const ROOM = 10, SPARE = ['thigh_r', 'chin', 'thigh_l', 'knee_r', 'shoulder_blade_r', 'forearm_l', 'ankle_r', 'knee_l', 'ankle_l', 'underarm_r', 'shin_r'];
+function fitting(sores, cuts) {
+  let kept = sores;
+  const cost = () => [...new Set([...kept, ...cuts].map(({ at }) => at))].reduce((sum, at) => sum + (at.startsWith('underarm') ? 2 : 1), 0);
+  for (const at of SPARE) {
+    if (cost() <= ROOM) break;
+    // Every shaved area keeps a mark of each kind that it asks for.
+    kept = kept.filter(sore => sore.at !== at || !kept.some(other => other.at !== at && other.area === sore.area && other.kind === sore.kind));
+  }
+  return [...kept, ...cuts].map(({ area, kind, ...patch }) => patch);
+}
+
 const mixed = (seed, text) => [...text].reduce((h, letter) => Math.imul(h ^ letter.charCodeAt(0), 16777619), seed ^ 0x811c9dc5) >>> 0;
 
 /**
@@ -173,18 +188,18 @@ const mixed = (seed, text) => [...text].reduce((h, letter) => Math.imul(h ^ lett
  * nothing lies below the waist of the shorts on the trunk.
  */
 export function razorPatches({ shaving, figure, seed = 0, coiled = false }) {
-  const out = [], skin = pigments(new Color(figure.skinHex).toArray());
+  const sores = [], cuts = [], skin = pigments(new Color(figure.skinHex).toArray());
   for (const [area, { days, burn: burnt, bumps: grown, nicks }] of Object.entries(shaving ?? {})) {
     // Sore skin calms within three days, ingrown hairs within weeks.
     const step = FOLLICLES[area] ?? LEG, red = burnt * smooth(3.6, .2, days), lumps = grown * smooth(45, 14, days), own = (at, kind) => mixed(seed, area + kind + at);
-    if (red > .01) for (const [at, shift, wide, tall, share, turn = 0] of BURN[area]) out.push({ at, shift, turn, ...folded(at, burn({ wide, tall, amount: red * share, step, seed: own(at, 'burn'), skin })) });
-    if (lumps > .01) for (const [at, shift, wide, tall, dense] of BUMPS[area]) out.push({ at, shift, ...folded(at, bumps({ wide, tall, amount: lumps, dense, seed: own(at, 'bumps'), skin, coiled })) });
+    if (red > .01) for (const [at, shift, wide, tall, share, turn = 0] of BURN[area]) sores.push({ area, kind: 'burn', at, shift, turn, ...folded(at, burn({ wide, tall, amount: red * share, step, seed: own(at, 'burn'), skin })) });
+    if (lumps > .01) for (const [at, shift, wide, tall, dense] of BUMPS[area]) sores.push({ area, kind: 'bumps', at, shift, ...folded(at, bumps({ wide, tall, amount: lumps, dense, seed: own(at, 'bumps'), skin, coiled })) });
     if (days >= HEALED * 1.25) continue;
     const next = random(own('', 'nicks')), places = NICKS[area].map(place => [next(), place]).sort((a, b) => a[0] - b[0]);
     for (let i = 0; i < round(nicks); i++) {
       const [, [at, [x, y], [a, b], small]] = places[i % places.length];
-      out.push({ at, shift: [x + a * (2 * next() - 1), y + b * (2 * next() - 1)], ...folded(at, nick({ days, small, seed: own(at, 'nick' + i), skin })) });
+      cuts.push({ at, shift: [x + a * (2 * next() - 1), y + b * (2 * next() - 1)], ...folded(at, nick({ days, small, seed: own(at, 'nick' + i), skin })) });
     }
   }
-  return out;
+  return fitting(sores, cuts);
 }
