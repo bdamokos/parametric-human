@@ -279,8 +279,8 @@ def seat(source, rest, targets, family):
             change[shut] = closed[shut]
         change += along
         if name == 'face_narrow':
-            # The globe keeps its size, and so does the opening on it.
-            change[:, [0]] += beside*(change[helper, 0].mean()-change[:, [0]])
+            # The globe keeps its size, and so does the opening on it horizontally and vertically.
+            change[:, [0, 2]] += beside*(change[helper][:, [0, 2]].mean(axis=0)-change[:, [0, 2]])
         change[abs(change).max(axis=1) < 1e-9] = 0
         moved[name] = change*side
     eyes = {'l': (centre, RADIUS), 'r': (centre*mirror, RADIUS)}

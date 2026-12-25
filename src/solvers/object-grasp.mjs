@@ -6,6 +6,7 @@ import { handSkin, onObject, patch, patchNormal, patchPoint, poseSkin, relax, re
 import { solveGrip } from './grip.mjs';
 import { planHandshape, readHandshape } from './handshapes.mjs';
 import { gripTarget, solveFingerGrasp } from './hand-ik.mjs';
+import { closePads } from './pad-grip.mjs';
 import { partDistance } from './part-distance.mjs';
 import { clamp, DEG, finite, triple } from './vectors.mjs';
 import { vec } from './object-motion.mjs';
@@ -54,61 +55,46 @@ export function obstruction({ model, values }, parts, wrist, turn) {
   }
 }
 
-// Lay the palm across the lid and flex around its edge. Measure the palm
-// clearance again after curling because the knuckle pads move with it.
-function cap({ skin, scale, size, spec }, wider) {
-  const { model } = skin, { part, yaw } = spec;
+// Thumb, index and middle finger pinch a small cap. A lid takes all five
+// pads on its wall under an arched palm.
+function cap({ skin, scale, size, spec }) {
+  const { model } = skin, { part, yaw } = spec, centre = vec(part.center ?? [0, 0, 0]);
   if (part.type !== 'cylinder' || part.horizontal || part.radius > .7 * size)
     throw RangeError('Cap requires a round lid within hand span');
   if (part.radius < .28 * size) {
-    // Keep the same hold from the first loaded turn to the lift.
-    // The thumb opposes two pads, with the ring finger on the rim.
-    const values = anglesOf(model, {
-      thumb: { abduct: 42, flex: -12, roll: wider ? 18 : 46, mcp: 54, ip: 60 },
-      index: { mcp: 44, spread: 14, pip: 96, dip: 32 },
-      middle: { mcp: 36, spread: 12, pip: 94, dip: 45 },
-      ring: { mcp: 45, spread: 10, pip: 99, dip: 48, cup: 6 },
-      pinky: { mcp: 44, spread: 4, pip: 85, dip: 46, cup: 10 },
-    });
-    poseSkin(skin, values);
-    const point = name => patchPoint(skin, patch(skin, name));
-    // The four pads form a rough quadrilateral. Its diagonals give
-    // the cap plane even when the fingers differ in length.
-    const thumb = point('thumb.pad'), index = point('index.pad');
-    const middle = point('middle.pad'), ring = point('ring.pad');
-    const up = thumb.clone().sub(middle).cross(index.clone().sub(ring)).normalize();
+    // The two fingers bend over the cap and bring the palm close to it. The
+    // others fold away under the palm.
+    const values = anglesOf(model, { thumb: { abduct: 42, flex: 20, roll: 52, mcp: 4, ip: 10 },
+      index: { mcp: 22, pip: 64, dip: 16, spread: 2 }, middle: { mcp: 26, pip: 66, dip: 16, spread: 0 },
+      ring: { mcp: 60, pip: 90, dip: 45, spread: -2, cup: 4 }, pinky: { mcp: 62, pip: 92, dip: 45, spread: -6, cup: 10 } });
+    const gap = 2 * part.radius / scale;
+    relax(skin, values, values.slice(), ['index', 'middle'].map(d => ({ a: 'thumb.pulp.pad', b: d + '.pulp.pad', slide: .2, face: .5, gap })),
+      { steps: 24, loose: 2, stride: .055 });
+    const [thumb, index, middle] = ['thumb', 'index', 'middle'].map(d => patchPoint(skin, patch(skin, d + '.pulp.pad')));
+    // The three pads lie in the plane of the cap, below the knuckles.
+    const up = index.clone().sub(thumb).cross(middle.clone().sub(thumb)).normalize();
     if (up.dot(model.palm.normal) > 0) up.negate();
-    const forward = model.palm.along.clone().addScaledVector(up, -model.palm.along.dot(up)).normalize();
+    const across = index.lerp(middle, .5), forward = across.clone().sub(thumb);
+    forward.addScaledVector(up, -forward.dot(up)).normalize();
     const turn = basis(up.clone().cross(forward), up).invert();
-    // On the wider hold the thumb can reach farther round the rim.
-    // Bring the cap towards the two long fingers so they can close.
-    const centre = thumb.lerp(ring, .5).lerp(index.lerp(middle, .5), wider ? .65 : .5);
-    const normal = new Vector3(0, -1, 0);
-    const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(centre.applyQuaternion(turn), -scale);
-    // Keep the pad targets on the cap as the palm moves down. A target
-    // measured in hand coordinates before seating follows the wrist.
-    const held = [0, 1, 2, 3];
-    const spots = held.map(i => {
-      const place = DIGITS[i] + '.pad';
-      const bearing = [145, 65, 0, -70][i] * DEG;
-      const radial = new Vector3(-model.sign * Math.sin(bearing), 0, Math.cos(bearing));
-      const target = vec(part.center ?? [0, 0, 0]).addScaledVector(radial, part.radius);
-      return { place, normal, point: target, slide: .7 };
-    });
-    return { wrist, turn, values, normal, narrow: true, wider, held, spots,
+    const wrist = centre.clone().addScaledVector(across.lerp(thumb, .5).applyQuaternion(turn), -scale);
+    return { wrist, turn, values, held: [0, 1, 2], narrow: true, height: .28 * part.height,
       open: mix(values, restingHand(model), .32), retreat: new Vector3(0, .057, -.012) };
   }
   const normal = new Vector3(0, -1, 0);
   const along = new Vector3(0, 0, 1).applyAxisAngle(normal, model.sign * yaw);
   const turn = handFrame(model, along, normal);
-  const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(along, -1.02 * size)
-    .addScaledVector(normal, -part.height / 2 - .23 * size);
+  // The palm arches close over a wide lid. The fingers reach across it and
+  // curve down on the rim.
   const values = anglesOf(model, {
-    thumb: { abduct: 42, flex: wider ? 13 : 21, roll: 35, mcp: 25, ip: 19 },
-    index: { mcp: 17, pip: 52, dip: 27, spread: 5 }, middle: { mcp: 17, pip: 45, dip: 24 },
-    ring: { mcp: 19, pip: 52, dip: 27, spread: -5 }, pinky: { mcp: 27, pip: 58, dip: 29, spread: -9 },
+    thumb: { abduct: 42, flex: 20, roll: 52, mcp: 0, ip: 10 },
+    index: { mcp: 0, pip: 55, dip: 30, spread: 13 }, middle: { mcp: 0, pip: 55, dip: 30, spread: 3 },
+    ring: { mcp: 2, pip: 57, dip: 30, spread: -9, cup: 5 }, pinky: { mcp: 4, pip: 53, dip: 30, spread: -22, cup: 12 },
   });
-  return { wrist, turn, values, normal, held: [0, 1, 2, 3, 4], retreat: new Vector3(0, .09, -.037) };
+  poseSkin(skin, values);
+  const across = patchPoint(skin, patch(skin, 'middle.pad')).lerp(patchPoint(skin, patch(skin, 'thumb.pad')), .5);
+  const wrist = centre.clone().addScaledVector(across.applyQuaternion(turn), -scale);
+  return { wrist, turn, values, held: [0, 1, 2, 3, 4], height: .24 * part.height, level: 15, retreat: new Vector3(0, .09, -.037) };
 }
 
 // A drawer pull may leave room for only the fingertips behind the rail.
@@ -145,20 +131,32 @@ function wrap({ skin, scale, size, side, spec }) {
   const turn = handFrame(model, along, normal);
   const centre = vec(center).addScaledVector(radial, offset * (horizontal ? -model.sign : 1));
   if (spec.shallow) return pull(skin, scale, centre, radius);
-  const wrist = centre.clone().addScaledVector(along, -.9 * size).addScaledVector(normal, -radius - .23 * size);
+  // A wide vessel sits further out in a small hand, so that the thumb clears
+  // it and the end of its pad comes down flat.
+  const wrist = centre.clone().addScaledVector(along, -(spec.opposed ? .83 * size + .6 * radius : .9 * size)).addScaledVector(normal, -radius - .23 * size);
   solveFingerGrasp(model.skeleton, side, { type: 'cylinder', radius });
-  const values = model.measure();
+  // The vessel lies at the roots of the fingers, so that the thumb has room
+  // to come round the near side. Start it nearly straight and turned to face
+  // the wall. A thumb that starts bent wedges its base against the vessel
+  // and slides up beside it.
+  const values = spec.opposed
+    ? anglesOf(model, { thumb: { abduct: 42, flex: 15, roll: 52, mcp: 0, ip: 10 } }, model.measure())
+    : model.measure();
   const held = [0, 1, 2, 3, 4];
   const retreat = normal.clone().multiplyScalar(-.042).addScaledVector(along, -.077);
   // Oppose the fingers across the wall. The thumb pad should come
   // round onto the glass even if the base of the thumb touches first.
   let spots;
-  if (spec.steady || spec.glass) {
+  if (spec.opposed || spec.glass) {
     const out = along.clone().negate().addScaledVector(normal, .34);
-    if (spec.glass) out.addScaledVector(radial, -out.dot(radial));
+    out.addScaledVector(radial, -out.dot(radial));
     out.normalize();
-    const point = centre.addScaledVector(radial, .32 * size).addScaledVector(out, radius);
-    spots = [{ place: 'thumb.pad', point, normal: out, slide: .7 }];
+    // The opposed thumb lies flat on the wall, level with the index finger
+    // and with its whole pad below the edge of a short lid.
+    const up = spec.opposed ? Math.min(.3 * size, height / 2 - offset - .08 * size) : .3 * size;
+    const point = centre.addScaledVector(radial, up).addScaledVector(out, radius);
+    spots = [spec.opposed ? { place: 'thumb.pulp.pad', point, normal: out, slide: .7, face: 1 }
+      : { place: 'thumb.pad', point, normal: out, slide: .7 }];
   }
   // A diagonal drinking grip points uphill. Back the hand out beside
   // the glass without following that slope down through the table.
@@ -199,11 +197,14 @@ function pen({ skin, scale, spec }) {
   if (part.type !== 'cylinder' || part.radius > .012 || Math.abs(offset) > part.height / 2)
     throw RangeError('Writing requires a slender shaft');
   const four = spec.style === 'quadrupod';
+  // Four fingers start close to where they end. Then the first fit settles
+  // with all of them on the barrel. From farther off it stops with the ring
+  // finger just short, and rounding decides which way the search closes it.
   const values = anglesOf(model, {
-    thumb: { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
+    thumb: four ? { abduct: 16, flex: 17, roll: 21, mcp: 18, ip: 10 } : { abduct: 14, flex: 7, roll: 23, mcp: 13, ip: 7 },
     index: four ? { mcp: 47, pip: 46, dip: 6, spread: -2 } : { mcp: 49, pip: 44, dip: 5, spread: 2 },
     middle: four ? { mcp: 52, pip: 50, dip: 10, spread: 1 } : { mcp: 52, pip: 67, dip: 25, spread: 3 },
-    ring: four ? { mcp: 62, pip: 84, dip: 36, spread: 2, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
+    ring: four ? { mcp: 58, pip: 62, dip: 50, spread: 2, cup: 5 } : { mcp: 54, pip: 85, dip: 50, spread: -1, cup: 4 },
     pinky: { mcp: 58, pip: 96, dip: 55, spread: 0, cup: 14 },
   });
   poseSkin(skin, values);
@@ -227,9 +228,15 @@ function pen({ skin, scale, spec }) {
   const turn = basis(y.clone().cross(along).normalize(), y).invert();
   const wrist = vec(part.center ?? [0, 0, 0]).addScaledVector(mid.applyQuaternion(turn), -scale);
   wrist.y += offset;
-  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - (four ? .002 : .005), 0);
+  const retreat = new Vector3();
+  if (four) {
+    // The thumb closes opposite the index and middle finger by itself.
+    // Pulled lower down the barrel it bends back at both joints.
+    return { wrist, turn, values, held: [0, 1, 2, 3], retreat };
+  }
+  const point = new Vector3(0, (part.center?.[1] ?? 0) + offset - .005, 0);
   const spots = [{ place: 'thumb.pad', point, normal: new Vector3(0, 1, 0), slide: .29 }];
-  return { wrist, turn, values, spots, held: four ? [0, 1, 2, 3] : [0, 1, 2], retreat: new Vector3() };
+  return { wrist, turn, values, spots, held: [0, 1, 2], retreat };
 }
 
 function tripod({ skin, scale, side, spec }, fitted = false) {
@@ -243,7 +250,7 @@ function tripod({ skin, scale, side, spec }, fitted = false) {
   if (!flat && (part.type !== 'cylinder' || radius > .012 || Math.abs(offset) > part.height / 2))
     throw RangeError('Tripod requires a slender shaft');
   const gap = 2 * radius / scale;
-  const goals = ['index.pad', 'middle.pad'].map(b => ({ a: 'thumb.pad', b, slide: .2, face: .4, gap }));
+  const goals = ['index', 'middle'].map(d => ({ a: 'thumb.pulp.pad', b: d + '.pulp.pad', slide: .2, face: .4, gap }));
   const shape = fitted ? { ...readHandshape('tripod'), contacts: goals } : 'tripod';
   const { values } = planHandshape(model.skeleton, side, shape, { tries: fitted ? 2 : 1 });
   relax(skin, values, values.slice(), goals, { steps: 24, loose: 2, stride: .055 });
@@ -472,11 +479,11 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
     index: { mcp: 5, pip: 14, dip: 6, spread: 5 }, middle: { mcp: 7, pip: 12, dip: 8, spread: 1 },
     ring: { mcp: 9, pip: 17, dip: 8, spread: -4 }, pinky: { mcp: 11, pip: 23, dip: 12, spread: -12 } });
   const from = wrist.clone(), outside = surface(parts, from, turn, scale);
-  // The supporting thumb passes the protruding lid as it curls around
-  // the jar. Leave room for its arc between samples, tapering to zero
-  // as the hand takes the load.
-  const overhang = spec.style === 'wrap' && spec.part.fixed &&
-    parts.some(p => !p.fixed && p.radius > spec.part.radius);
+  // The supporting thumb passes the lid on a jar. With a tilted grip
+  // the little finger swings in beside the bottle. Leave room for
+  // these arcs between samples until the hand takes the load.
+  const support = spec.style === 'wrap' && spec.part.fixed &&
+    (spec.steady || parts.some(p => !p.fixed && p.radius > spec.part.radius));
   let clearance = 0;
   const distance = (points, i) => {
     const near = outside(points, i);
@@ -487,7 +494,7 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   const steps = narrow || spec.thumbRest || spec.style === 'lateral' || spec.style === 'wrap' ? 16 : 8;
   for (let i = 1; i <= steps; i++) {
     const u = i / steps;
-    if (overhang) clearance = .0015 * Math.min(1, 2 * u) / scale;
+    if (support) clearance = .0015 * Math.min(1, 2 * u) / scale;
     if (spec.style === 'lateral') clearance = .0008 * Math.min(1, 3 * u) / scale;
     // At halfway the fingers have just let go of a small cap. The
     // wrist rises with them so the bent index can clear the skirt.
@@ -515,6 +522,15 @@ function opening({ skin, scale, spec }, { values, retreat, wrist, turn, open: cu
   return Object.assign(fingers, { clock });
 }
 
+// The places on the object where named patches rest, seen from the hand.
+function spotsInHand({ spots, wrist, turn }, scale) {
+  const toHand = turn.clone().invert();
+  return spots.map(({ point, normal, ...spot }) => ({ ...spot,
+    point: point.clone().sub(wrist).applyQuaternion(toHand).divideScalar(scale),
+    normal: normal.clone().applyQuaternion(toHand),
+  }));
+}
+
 // A small change in wrist position can seat a pad left clear by the
 // joint limits. On a wrap only slide along the hand, preserving palm depth.
 function centreGrip(ctx, fit, distance, wish, contact) {
@@ -523,27 +539,13 @@ function centreGrip(ctx, fit, distance, wish, contact) {
   const flat = ['cutting', 'scoop'].includes(spec.style);
   const along = flat ? new Vector3(1, 0, 0) : skin.model.palm.along.clone().applyQuaternion(turn);
   const across = flat ? new Vector3(0, 0, 1) : skin.model.palm.normal.clone().applyQuaternion(turn);
-  if (spec.style === 'cap') across.cross(along);
-  if (fit.wider) {
-    // Keep the fitted curl and slide parallel to the cap, towards the
-    // pads that missed. A sideways correction alone misses the far rim.
-    wish = values.slice();
-    across.set(0, 0, 0);
-    for (const i of held) {
-      const pad = patchPoint(skin, patch(skin, DIGITS[i] + '.pad')).applyQuaternion(turn)
-        .multiplyScalar(scale).add(wrist).sub(vec(spec.part.center ?? [0, 0, 0]));
-      across.addScaledVector(pad.setY(0).normalize(), -contact[i]);
-    }
-    across.normalize();
-  }
   const score = gaps => Math.max(-Math.min(...gaps), ...held.map(i => gaps[i]));
   const original = wrist.clone(), start = fit.wish ? values.slice() : wish;
   let best = { contact, wrist: original, values: values.slice() };
   // A low-resolution thumb can lose its single closest vertex. Check
   // the pad on a large wrap as well as the tip.
   const broad = spec.style === 'wrap' && spec.part.radius > .035 && contact[0] > -.0001;
-  const offsets = spec.style === 'cap' ? [[0, .003], [0, -.003], [0, .006], [0, -.006]]
-    : spec.writing || ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
+  const offsets = spec.writing || ['tripod', 'cutting', 'scoop'].includes(spec.style) ? [[0, .003], [0, -.003], [.004, 0], [-.004, 0]]
     : [[.003, 0], [-.003, 0]];
   // With four points of contact a large correction can lift the thumb
   // or ring finger off the other side of a slender handle.
@@ -556,7 +558,8 @@ function centreGrip(ctx, fit, distance, wish, contact) {
     if (score(best.contact) <= .0006 && (!broad || best.contact[0] < -.0001)) break;
     wrist.copy(original).addScaledVector(along, a).addScaledVector(across, b);
     values.set(start);
-    relax(skin, values, wish, [], { steps: 24, loose: 2, stride: .08, object: { distance, held } });
+    relax(skin, values, wish, [], { steps: 24, loose: 2, stride: .08,
+      object: { distance, held, spots: spec.opposed ? spotsInHand(fit, scale) : undefined } });
     const next = gaps(skin, surface([spec.part], wrist, turn, scale), scale);
     if (score(next) < score(best.contact) || broad && score(next) <= .0006 && next[0] < best.contact[0]) best = { contact: next, wrist: wrist.clone(), values: values.slice() };
   }
@@ -570,14 +573,9 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   if (!skin) throw TypeError('Manipulation requires fitted hand skin');
   const { model } = skin;
   const scale = model.hand.getWorldScale(new Vector3()).x;
-  // A low lid has no free underside while it is seated. Let the fingers
-  // slide on its side without hooking under it and into the vessel.
-  const parts = solids.filter(p => !!p.fixed === !!spec.part.fixed);
-  if (spec.style === 'cap') {
-    const { part } = spec, center = vec(part.center ?? [0, 0, 0]);
-    center.y -= .05;
-    parts[parts.indexOf(part)] = { ...part, center: center.toArray(), height: part.height + .10 };
-  }
+  // Fingertips on a lid come down beside the neck and the shoulder of the
+  // vessel. Everywhere else the hand and what it holds move together.
+  const parts = solids.filter(p => spec.style === 'cap' || !!p.fixed === !!spec.part.fixed);
   const ctx = { skin, scale, size: skin.size * scale, spec, side, parts };
   const make = spec.writing ? pen : { __proto__: null, cap, wrap, loop, lateral, tripod, press, cutting: flatware, scoop: flatware, grip: opposed, pinch: opposed }[spec.style];
   if (!make) throw RangeError('Unknown handle style ' + spec.style);
@@ -587,29 +585,25 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   // The pulling fingertips must bear on the rail even when the drawer
   // front is closer. Check the surrounding trim separately at the wrist.
   const distance = spec.shallow ? handle : surface(parts, wrist, turn, scale);
-  const toHand = turn.clone().invert();
   const wish = fit.wish ?? values.slice();
   const object = { distance, held: fit.pads ?? held };
-  if (spec.style === 'cap' && !fit.narrow) object.spots = held.map(i => ({ place: DIGITS[i] + '.pad',
-    point: vec(spec.part.center ?? [0, 0, 0]).sub(wrist).applyQuaternion(toHand).divideScalar(scale),
-    normal: model.palm.normal, slide: 1e4,
-  }));
   poseSkin(skin, values);
-  const passes = normal ? 2 : 1;
+  const passes = spec.style === 'cap' ? 0 : normal ? 2 : 1;
   for (let i = 0; i < passes; i++) {
-    if (normal) seatPalm(skin, distance, scale, wrist, normal, fit.narrow ? .006 : undefined);
+    if (normal) seatPalm(skin, distance, scale, wrist, normal);
     // Keep named contact patches on their targets as the wrist settles.
-    if (fit.spots) object.spots = fit.spots.map(({ place, point, normal, slide }) => ({
-      place, point: point.clone().sub(wrist).applyQuaternion(toHand).divideScalar(scale),
-      normal: normal.clone().applyQuaternion(toHand), slide,
-    }));
+    if (fit.spots) object.spots = spotsInHand(fit, scale);
     relax(skin, values, wish, [], { steps: 24, loose: 1.6, stride: .08, object });
   }
-  if (fit.narrow) {
-    // The four patches guide the fingers to opposite sides of the rim.
-    // Let the pads settle against the surface without pulling them back
-    // towards an exact bearing on the circle.
-    relax(skin, values, values.slice(), [], { steps: 10, stride: .06, object: { distance, held } });
+  if (spec.style === 'cap') {
+    closePads(ctx, fit, { ...fit, part: spec.part, wish, distance: () => surface(parts, wrist, turn, scale) });
+    // At set-down the fingertips can hang below the cap. Stop the
+    // wrist above the table and let the cap fall the last few mm.
+    const point = new Vector3();
+    let low = 0;
+    for (let i = 0; i < skin.posed.length; i += 3)
+      low = Math.min(low, point.fromArray(skin.posed, i).applyQuaternion(turn).y * scale + wrist.y);
+    fit.overhang = Math.max(0, (spec.part.center?.[1] ?? 0) - spec.part.height / 2 - low);
   }
   if (fit.rail) {
     // Once through the opening, draw the fingers against the post.
@@ -621,42 +615,10 @@ export function fitHandle(human, side, spec, solids, fitted = false) {
   let contact = gaps(skin, handle, scale);
   if (spec.style === 'tripod' && !spec.writing && !fitted && held.some(d => Math.abs(contact[d]) > .001))
     return fitHandle(human, side, spec, solids, true);
-  if (spec.writing || ['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style) ||
-      spec.style === 'cap' && held.length > 2 && held.some(d => Math.abs(contact[d]) > .001))
+  if (spec.writing || ['tripod', 'wrap', 'cutting', 'scoop'].includes(spec.style))
     contact = centreGrip(ctx, fit, distance, wish, contact);
-  if (fit.narrow) {
-    // The tight curl brings the sides of the pads below their centres.
-    // Seat those edges higher on the ribs, keeping the palm close.
-    wrist.y += clamp(.009 - contact[5], 0, spec.part.height / 4);
-    relax(skin, values, values.slice(), [], { steps: 16, loose: 2, stride: .06, object: { distance, held } });
-    contact = gaps(skin, handle, scale);
-    // At set-down the fingertips can hang below the cap. Stop the
-    // wrist above the table and let the cap fall the last few mm.
-    const point = new Vector3();
-    let low = 0;
-    for (let i = 0; i < skin.posed.length; i += 3)
-      low = Math.min(low, point.fromArray(skin.posed, i).applyQuaternion(turn).y * scale + wrist.y);
-    fit.overhang = Math.max(0, (spec.part.center?.[1] ?? 0) - spec.part.height / 2 - low);
-  }
-  if (spec.steady && spec.style === 'wrap' && !spec.part.horizontal) {
-    // The base of the thumb may already touch. Bring the distal pad
-    // down onto the wall at its own bearing without rolling the wrist.
-    poseSkin(skin, values);
-    const place = 'thumb.pad';
-    const centre = vec(spec.part.center ?? [0, 0, 0]);
-    const pad = patchPoint(skin, patch(skin, place)).applyQuaternion(turn).multiplyScalar(scale).add(wrist);
-    const out = pad.clone().sub(centre).setY(0).normalize();
-    const point = centre.setY(pad.y).addScaledVector(out, spec.part.radius).sub(wrist).applyQuaternion(toHand).divideScalar(scale);
-    const spots = [{ place, point, normal: out.applyQuaternion(toHand) }];
-    relax(skin, values, values.slice(), [], { steps: 12, loose: 2, stride: .06, object: { distance, held, spots } });
-    contact = gaps(skin, handle, scale);
-  }
   const load = spec.style === 'lateral' ? [0, 1] : spec.style === 'wrap' && !spec.shallow ? [0, 1, 2] : held;
   if (load.some(d => contact[d] > .001) || Math.min(...contact) < -.001) {
-    // On a thin lid a long thumb can hook under the rim. Start wider
-    // and close from the side so the pad catches the skirt.
-    if (!fitted && spec.style === 'cap' && (fit.narrow || contact[0] > .001))
-      return fitHandle(human, side, spec, solids, true);
     // On a narrow palm the heel can run into the ring finger. Curl
     // the index a little and seat the handle closer to the thumb.
     if (!fitted && (spec.style === 'scoop' || spec.style === 'cutting'))

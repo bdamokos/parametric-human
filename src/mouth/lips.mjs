@@ -276,9 +276,9 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     for (let k = SEAM - 2; k < SEAM + 6; k++) if (profile[slot(1, j, k) + 2] > profile[crest + 2]) crest = slot(1, j, k);
     const [a, h] = maps.upper.rim.at(profile[crest]);
     if (!(h < 9)) continue;
-    held[j] = min(1, tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
+    held[j] = min(1, 1.1 * tuck) * smooth(1, .72, abs(cos(PI * (j + .5) / COLUMNS)));
     // Only the front teeth bite. Towards the corners the lip stays outside.
-    back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(5, max(-2, a + .3 - profile[crest + 1]));
+    back[j] = held[j] * smooth(15, 5, abs(profile[crest])) * min(7, max(-2, a + .3 - profile[crest + 1]));
     up[1][j] = held[j] * min(12, h + .15 - profile[crest + 2]);
   }
   for (let j = 0; j < COLUMNS; j++) for (const side of [0, 1]) {
@@ -319,29 +319,30 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       if (t >= 0 && t <= 1) bite = min(bite, abs(h - profile[q + 2] - t * (profile[q + 5] - profile[q + 2])));
     }
   }
-  // Rounded lips leave a small opening in the middle and stay together beside it,
-  // and a lip that bites draws close to the upper one on both sides of the front teeth.
+  // Rounded lips leave a small opening in the middle and stay together beside it. The
+  // higher it is, the wider: 12 mm at 3 mm and 15 mm at 5 mm (Bonneau et al. 2009).
+  // A lip that bites draws close to the upper one on both sides of the front teeth.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
-  const beside = j => abs(cos(PI * (j + .5) / COLUMNS));
+  const beside = j => abs(cos(PI * (j + .5) / COLUMNS)), middle = (COLUMNS - 1) / 2;
+  const reach = .18 + .03 * max(0, gapAt(level, middle) + level.fit[middle]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    const together = max(pursed * smooth(.5, .95, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
+    const together = max(pursed * smooth(reach - .22, reach + .12, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     // Beside the corners a child's lips are too short to hide the line between them.
     if (maps.spaced) close[j] += 1.2 * loose * smooth(.75, .85, beside(j)) * smooth(CLING, .25 * CLING, gap);
     open[j] = left;
   }
-  // The upper lip arches over a round opening, or its edge would stay a straight line:
-  // both lips sink beside the middle, the upper one more.
+  // The upper lip arches over a round opening, or its edge would stay a straight line.
   const arch = pursed * (1 - tuck) * min(1.6, .35 * max(...open));
   if (arch) for (let j = 0; j < COLUMNS; j++) {
-    const b = beside(j), bend = arch * (.35 - 1.5 * smooth(.1, .75, b)) * smooth(1, .65, b);
+    const b = beside(j), bend = arch * (.35 - .4 * smooth(.1, .75, b)) * smooth(1, .65, b);
     const less = min(.5 * open[j], .4 * max(0, -bend));
     up[0][j] += bend;
     up[1][j] += bend + less;
@@ -352,7 +353,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     const v = calm[j] - level.fit[j];
     // A lip that is held under the teeth stays there, so the upper one moves. Round
     // the opening of rounded lips it comes down at the sides and arches in the middle.
-    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + pursed * (1 - tuck) * (.35 * smooth(.1, .7, beside(j)) - .1);
+    const share = UPPER_SHARE + (.9 - UPPER_SHARE) * tuck + pursed * (1 - tuck) * (.15 * smooth(.1, .7, beside(j)) - .1);
     up[0][j] -= share * v;
     up[1][j] += (1 - share) * v;
   }

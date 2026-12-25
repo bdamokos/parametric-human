@@ -7,8 +7,10 @@ import { loadHuman } from 'parametric-human/node';
 import { Quaternion, Vector3 } from 'three';
 import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
+import { fitHandle } from '../src/solvers/object-grasp.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { handSkin, patch, patchPoint, poseSkin } from '../src/shared/hand-contact.mjs';
+import { armFaults, gripFaults } from './support/grip-pads.mjs';
 import { objectContact } from './support/object-contact.mjs';
 import { cover } from './support/cover.mjs';
 
@@ -303,6 +305,7 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
         if (open === 0) {
           assert.ok(Math.abs(gaps[part].thumb) < .001, `${side} thumb off ${part}`);
           assert.ok(Math.min(gaps[part].index, gaps[part].middle) < .001, `${side} fingers off ${part}`);
+          assert.deepEqual(gripFaults(human, side, plan, frame), [], `${side} hand on ${part} at ${time}`);
         }
       }
       return human.bones['hand_' + hand[0]].matrixWorld.clone();
@@ -361,6 +364,27 @@ function checkWritingGrip(human, hand, frame, nib, shaft) {
   }
 }
 
+// Neither the sleeve nor the arm's pose before the reach touches the pen. When
+// two holds score alike, though, the last digits of a sum pick between them.
+if (folder) test('the pen is held the same way in every sleeve and from every pose', async t => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  const object = structuredClone(OBJECTS.pen);
+  object.handles[0].style = 'quadrupod';
+  const { grips, parts } = readObject(object, 'right');
+  let first;
+  for (const sleeve of ['long_sleeve', 'basic_top', 'hoodie']) {
+    const human = assembleHuman(base, { build: 'athletic', level: 'live', wardrobe: [sleeve, 'trousers'] });
+    t.after(() => human.dispose());
+    for (const joints of [{}, { shoulder_r: { abduct: 20 } }, { shoulder_r: { raise: 30 }, elbow_r: { flex: 40 } }]) {
+      human.setPose({ joints });
+      const { wrist, values } = fitHandle(human, 'right', { ...grips[0], writing: true }, parts);
+      const hold = [...wrist.toArray().map(x => 1000 * x), ...Array.from(values, x => x * 180 / Math.PI)];
+      first ??= hold;
+      hold.forEach((x, i) => assert.ok(Math.abs(x - first[i]) < .1, `${sleeve}: ${x} at ${i}, first ${first[i]}`));
+    }
+  }
+});
+
 // On a tall loop, carrying a rigid hand up the page would drag the
 // little finger the full height of the letter.
 function checkUpstroke(human, hand, object, plan, upPage) {
@@ -379,6 +403,33 @@ function checkUpstroke(human, hand, object, plan, upPage) {
   assert.ok(index.some(({ index: i }) => Math.abs(high.values[i] - low.values[i]) > Math.PI / 180),
     'index does not steer the pen');
 }
+
+// A small cap between large hands, on the finest skin. The pads are longer
+// than the cap is high, so only contact counts and not where they sit on it.
+if (folder) for (const { family, build, hand, size, seated } of [
+  { family: 'female', build: 'athletic', hand: 'left', size: 1.1 },
+  { family: 'male', build: 'soft', hand: 'right', size: 1.1, seated: true },
+  { family: 'female', build: 'athletic', hand: 'right', size: 1.2, seated: true },
+  { family: 'male', build: 'soft', hand: 'left', size: 1.2 },
+]) test(`large hands open the bottle ${seated ? 'seated' : 'standing'} (${hand}, ${family}, ${size})`, async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+    level: 'live', build, stature: 'tall', proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
+  });
+  t.after(() => human.dispose());
+  const bottle = OBJECTS.waterBottle, hip = { raise: 91, abduct: 6 }, knee = { flex: 95 };
+  const plan = planManipulation(human, bottle, seated ? { hand, position: [0, .74 - readObject(bottle, hand).baseY, .39],
+    pose: { seat: true, surfaceY: .45, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } } } : { hand });
+  for (const u of [.02, .1, .5, .9]) {
+    const frame = plan.sample(plan.contact + u * (plan.release - plan.contact));
+    for (const [side, { part, open }] of Object.entries(frame.hands)) {
+      const gaps = objectContact(human, side, bottle.parts, frame);
+      for (const [id, digits] of Object.entries(gaps)) for (const [digit, gap] of Object.entries(digits))
+        assert.ok(gap > -.001, `${side} ${digit} in ${id} by ${-gap} at ${u}`);
+      if (!open) for (const digit of ['thumb', 'index'])
+        assert.ok(gaps[part][digit] < .001, `${side} ${digit} off ${part} by ${gaps[part][digit]} at ${u}`);
+    }
+  }
+});
 
 const actions = cover({
   name: ['key', 'lever', 'switch', 'jam', 'waterBottle', 'pen', 'glass', 'tumbler'],
@@ -435,12 +486,9 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
         if (part === 'cap' && open === 1 && time >= plan.contact && time <= plan.release)
           assert.ok(Math.min(gaps.cap.thumb, gaps.cap.index) > .005, 'fingers slide around the unloaded cap');
         if (!open) {
-          if (part === 'cap' && name === 'waterBottle') {
-            if (frame.angleDeg < object.motion.strokeDeg)
-              assert.ok(gaps.cap.palm < .01, 'palm too far above the tight cap');
-            assert.ok(gaps.cap.middle < .001, 'middle finger off the cap');
-            assert.ok(gaps.cap.ring < .001, 'ring finger off the rim');
-          }
+          if (object.motion.rise) assert.deepEqual(gripFaults(human, side, plan, frame), [], `${side} hand on ${part} at ${time}`);
+          if (object.motion.rise && ['cap', 'lid'].includes(part) && object.handles[0].style === 'cap')
+            assert.deepEqual(armFaults(human, side, frame), [], `${side} arm over ${part} at ${time}`);
           const loaded = name === 'switch' ? ['index'] : name === 'key' || part === 'cap'
             ? ['thumb', 'index'] : ['thumb', 'index', 'middle'];
           if (grip === 'quadrupod') loaded.push('ring');
@@ -452,8 +500,22 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
     const middle = (plan.contact + plan.release) / 2;
     const frame = check(middle);
     const released = check(plan.release);
+    if (object.motion.rise) {
+      // It is tilted on the way up and down.
+      const base = object.parts.filter(p => p.fixed).reduce((a, b) => b.center[1] - b.height / 2 < a.center[1] - a.height / 2 ? b : a);
+      const foot = base.center[1] - base.height / 2, table = plan.sample(0).fixed.position[1] + foot;
+      for (let t = 0; t < plan.duration; t += .05) {
+        const { position, rotation } = plan.sample(t).fixed, up = new Vector3(0, 1, 0).applyQuaternion(new Quaternion().fromArray(rotation));
+        assert.ok(position[1] + foot * up.y - base.radius * Math.hypot(up.x, up.z) > table - .001, `${name} through the table at ${t}`);
+      }
+    }
     if (stature) check(plan.contact + .25 * (plan.release - plan.contact));
     if (object.motion.rise) {
+      // The arm must not pull the thumb through the vessel as it lets go.
+      for (let t = .2; t < .5; t += .05) {
+        const side = hand === 'left' ? 'right' : 'left', gaps = objectContact(human, side, object.parts, plan.sample(plan.release + t));
+        assert.ok(Math.min(...Object.values(gaps).flatMap(Object.values)) > -.001, `${side} hand drags at ${plan.release + t}`);
+      }
       const last = check(plan.duration);
       const [x, y] = last.moving.position;
       const lid = object.parts.find(p => p.id === object.handles[0].part);
@@ -473,14 +535,6 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       const work = (plan.release + plan.contact - path.duration) / 2;
       const turn = check(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
       assert.ok(turn.angleDeg > 0 && turn.angleDeg < object.motion.strokeDeg);
-      // The thumb base can touch the wall while the pad hooks away.
-      const side = hand === 'left' ? 'right' : 'left';
-      const skin = handSkin(human.skeleton, side);
-      poseSkin(skin, turn.hands[side].values);
-      const pad = patchPoint(skin, patch(skin, 'thumb.pad')).applyMatrix4(skin.model.hand.matrixWorld);
-      const body = object.parts.find(p => p.id === 'body');
-      pad.sub(new Vector3().fromArray(turn.fixed.position));
-      assert.ok(Math.hypot(pad.x, pad.z) < body.radius + .002, 'holding thumb hooks away from bottle');
       assert.ok(Math.abs(released.angleDeg - object.motion.angleDeg) < 1e-8, 'turn must report the full travel in degrees');
       // Check the first release as densely as the earlier transfer.
       for (let t = path.checkpoints[2]; t < path.duration; t += .005) {

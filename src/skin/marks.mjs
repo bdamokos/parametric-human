@@ -294,13 +294,13 @@ const SPREAD = {
         const r = hypot(x, z) / size;
         if (kind === 0) {
           const q = r * (1 + .35 * noise(x / size, z / size, own));
-          put(out, smooth(1.4, .2, q), { ...flush(.55, skin), plain: .4 });
-          put(out, smooth(1.7, 0, q), { height: .27 * size * tall });
-          put(out, smooth(3.4, .6, r), { ...flush(.36, skin), height: .05 * size * tall });
-          if (white) put(out, smooth(.5, .3, r), { blood: -.75, melanin: -.12 - .6 * melanin, gloss: .2, height: .08 });
-        } else if (kind === 1) put(out, smooth(1.5, .5, r), { blood: .38 * (1 - .7 * dark), melanin: .5 * dark });
-        else if (kind === 2) put(out, smooth(1.1, .6, r), { melanin: .9, height: -.06 });
-        else put(out, smooth(1.5, .1, r), { ...flush(.08, skin), height: .16 });
+          put(out, smooth(1.4, .2, q), { ...flush(.62, skin), plain: .2 });
+          put(out, smooth(1.7, 0, q), { height: .09 * size * tall });
+          put(out, smooth(3.4, .6, r), { ...flush(.42, skin), height: .017 * size * tall });
+          if (white) put(out, smooth(.5, .3, r), { blood: -.55, melanin: -.08 - .28 * melanin, height: .025 });
+        } else if (kind === 1) put(out, smooth(1.5, .5, r), { blood: .42 * (1 - .7 * dark), melanin: .55 * dark });
+        else if (kind === 2) put(out, smooth(1.1, .6, r), { melanin: .9, height: -.04 });
+        else put(out, smooth(1.5, .1, r), { ...flush(.12, skin), height: .05 });
       }]);
     };
     for (let i = 0, n = 4 + 44 * strength ** 1.4; i < n; i++) spot(0);

@@ -8,7 +8,7 @@ import { clamp, positive } from './vectors.mjs';
 const down = new Vector3(0, -1, 0);
 const shaftAxis = new Vector3(0, 1, 0);
 // Seconds from the arrival of a mouthful until the lips have shut behind it.
-const SHUT = .32;
+const SHUT = .30;
 // Seconds from the plate to the lips, at the lips, and after the last swallow.
 const LIFT = 1.17, BITE = .50, REST = 1.5;
 // Seconds to take the utensil up from its place beside the dish and load it.
@@ -165,7 +165,7 @@ export function mealPath(motion, hand, ease) {
       const since = mouthful ? elapsed - mouthful.arrival - BITE : 0;
       const { jaw, sway, clench, cheek, full, swallow } = (mouthful ?? round).chew.at(since);
       const shut = piece => 1 - ease((elapsed - piece.swallowed) / .3);
-      const seal = Math.max(ease((close - .04) / .32) * shut(round), index ? shut(rounds[index - 1]) : 0);
+      const seal = Math.max(ease((close - .03) / .29) * shut(round), index ? shut(rounds[index - 1]) : 0);
       const [away, back] = spans[index];
       const glance = ease((elapsed - away) / .6) * (last ? 1 : 1 - ease((elapsed - back) / .6));
       const rotation = cut ? pinningFork(serving, travel) : start.clone().slerp(end, travel);
@@ -207,7 +207,7 @@ export function mealPath(motion, hand, ease) {
         // Bring the bite in front of the lips before moving it in along
         // the handle. Draw the fork out the same way once they have shut.
         const entering = ease((time - .35) / .48) * ease((lift - time) / .31);
-        meal.withdrawal = .046 * ease((close - .27) / .42) * ease((lift + BITE + .78 - time) / .54);
+        meal.withdrawal = .046 * ease((close - .23) / .43) * ease((lift + BITE + .78 - time) / .54);
         offset.addScaledVector(shaftAxis.clone().applyQuaternion(rotation), .046 * entering + meal.withdrawal);
       }
       const gripped = meal ? ease((close + .02) / .24) : 0;

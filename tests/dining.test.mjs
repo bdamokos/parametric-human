@@ -262,10 +262,13 @@ if (folder) for (const { name, family, hand, mode } of cases) {
         const gaps = objectContact(human, side, object.parts, frame);
         for (const [id, digits] of Object.entries(gaps)) {
           for (const [d, gap] of Object.entries(digits)) {
-            // Allow 0.5 mm more thumb pad compression as the knife pivots against the plate.
-            const depth = name === 'cut' && side === hand && id === 'shaft' && d === 'thumb' ? .0015 : .001;
-            assert.ok(gap > -depth, `${side} ${d} in ${id} by ${-gap} at ${time}`);
+            assert.ok(gap > -.001, `${side} ${d} in ${id} by ${-gap} at ${time}`);
           }
+        }
+        // Leaning in for the bite must not push the hand off a resting knife.
+        if (name === 'cut') {
+          const miss = frame.arms[side].positionError;
+          assert.ok(miss < .001, `${side} hand ${miss} from its place at ${time}`);
         }
         if (!open && name === 'mug') {
           assert.ok(gaps.handle.thumb < .001, 'thumb misses the upper rail');
