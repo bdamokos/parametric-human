@@ -42,6 +42,7 @@
 - **Offline rendering.** `parametric-human/export` and `scripts/studio/film.py` render any figure in Cycles, with strands, pores, woven yarns and refracting eyes.
 - Film pictures keep the colour of lit skin and cloth: `film.py` uses the Khronos PBR Neutral view and white lamps
 - `film.py --place` stands a figure in a panorama of measured light, with six places that come with Blender. A light meter sets exposure and white balance, clothes hang and crease as cloth, and the picture gets the softness, halation and grain of a lens and film
+- Close-ups in `film.py`: canvas and twill thread by thread with loose fibres, stubble as single hairs whose roots show through the skin, and `--view detail` with the focus on any point
 - Heads have a smooth outline at the default level.
 - Groups of people with measured, correlated body dimensions, for 199 countries, by age and percentile, and bodies that have them
 - `proportions` sizes each body segment, with clothes, shoes, hair and solvers following

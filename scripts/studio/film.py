@@ -48,6 +48,7 @@ from mathutils.kdtree import KDTree
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
 import cloth
+import fabric
 import photo
 
 # What each level builds. `sag` is how far, in pixels, a drawn edge may stray
@@ -508,14 +509,15 @@ knitted = {'cashmere', 'fleece', 'pique', 'knit', 'rib'}
 class Surface(Graph):
     """An OpenPBR surface from the folder as a Principled BSDF."""
 
-    def __init__(self, folder, spec, level, pixel, tint=None, displacement=None, zones=False):
+    def __init__(self, folder, spec, level, pixel, tint=None, displacement=None, layers=()):
         super().__init__(spec['name'])
         self.folder, self.spec, self.level, self.pixel = folder, spec, level, pixel
-        self.surface, self.heights, self.oil, self.zones = spec['surface'], [], None, zones
+        self.surface, self.heights, self.oil, self.layers = spec['surface'], [], None, layers
         self.textile = spec.get('extras', {}).get('textile')
         self.shader = self.tree.nodes.get('Principled BSDF')
+        self.weave, self.mean = self.woven_as(pixel), None
         self.wire(tint)
-        bump = spec.get('bump')
+        bump = None if self.weave else spec.get('bump')
         # Move the yarns themselves only where a pixel is finer than they are.
         if bump and level['relief'] == 'move' and pixel < bump['value']/3:
             self.heights.append(self.relief(bump))
@@ -608,7 +610,9 @@ class Surface(Graph):
             rough, self.oil = self.math('MAXIMUM', rough, .42), .5
             if level['relief'] != 'map':
                 base, rough = self.skin(base, rough)
-        if self.textile == 'denim' and level['relief'] != 'map':
+        if self.weave:
+            base, rough, normal = self.woven(tint)
+        elif self.textile == 'denim' and level['relief'] != 'map':
             base = self.washed(base)
         put(pins['Base Color'], base)
         put(pins['Roughness'], rough)
@@ -682,7 +686,7 @@ class Surface(Graph):
         A `skinZone` attribute says where: the depth of its pores, a share for
         its furrows and how much oilier than average it is."""
         at, zone = self.attribute('rest', 'Vector'), None
-        if self.zones:
+        if 'skinZone' in self.layers:
             zone = self.node('SeparateXYZ', {0: self.attribute('skinZone', 'Vector')}).outputs
         patch, spot = self.noise(at, 34, 3), self.noise(at, 260, 3, .6)
         red = self.ramp(patch, .3, .7, -1, 1, smooth=False)
@@ -727,6 +731,10 @@ class Surface(Graph):
         self.heights.append(height)
         # Little light finds its way out of a pore.
         base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))
+        if 'beard' in self.layers:
+            # Roots of dark hair show through the skin, bluish as all that lies under it.
+            much = self.math('MULTIPLY', self.attribute('beard'), self.ramp(self.noise(at, 330, 3, .65), .3, .7, .35, 1.65), clamp=True)
+            base = self.vector('MULTIPLY', base, self.node('CombineXYZ', {axis: self.math('MULTIPLY_ADD', much, share, 1) for axis, share in zip('XYZ', (-.36, -.29, -.23))}).outputs[0])
         return base, rough
 
     def crumpled(self, strength):
@@ -742,6 +750,39 @@ class Surface(Graph):
                 slow = self.math('POWER', self.math('MULTIPLY_ADD', slow, slow, .0006), .5)
             height = self.math('MULTIPLY_ADD', slow, size*strength, height)
         return height
+
+    def plain(self):
+        """The mean colour of the cloth, or None where its picture is a print."""
+        use = self.surface['base_color']
+        if not isinstance(use, dict):
+            return np.asarray(use)
+        if 'texture' not in use:
+            return np.asarray(use['value'])
+        image = picture(self.folder, self.folder.data['textures'][use['texture']])
+        pixels = np.empty(len(image.pixels), np.float32)
+        image.pixels.foreach_get(pixels)
+        pixels = pixels.reshape(-1, image.channels)[:, :3]
+        return None if np.ptp(pixels, axis=1).std() > .02 else np.asarray(use['value'])*pixels.mean(0)
+
+    def woven_as(self, pixel):
+        """The weave to draw thread by thread, if the picture can show it."""
+        weave = fabric.weaves.get(self.textile) if self.level['relief'] != 'map' else None
+        # From further off the picture of the cloth does.
+        return weave if weave and pixel < .5*fabric.repeat*weave['repeat']/weave['ends'] and self.plain() is not None else None
+
+    def woven(self, tint):
+        """Threads in place of the picture of a cloth, each with its own colour."""
+        height, shade, top = fabric.threads(self, self.weave)
+        self.mean = self.plain()*(tint or (1, 1, 1))
+        base = tuple(self.mean)
+        if self.spec['vertex_color']:
+            base = self.vector('MULTIPLY', self.attribute('paint', 'Color'), base)
+        # A thread shines across its fibres.
+        pins = self.shader.inputs
+        self.set(pins['Anisotropic'], .6)
+        self.set(pins['Anisotropic Rotation'], self.math('MULTIPLY', top, .25))
+        self.set(pins['Tangent'], self.node('Tangent', direction_type='UV_MAP', uv_map='uv0').outputs[0])
+        return self.vector('SCALE', base, shade), .72-.3*self.weave['shine'], self.node('Bump', {'Height': height, 'Distance': 1, 'Strength': 1}).outputs[0]
 
     def washed(self, base):
         """Denim as wear and washing leave it. The threads across were never
@@ -792,6 +833,15 @@ def hair_material(name, strands):
         shade = graph.math('MULTIPLY', shade, graph.ramp(info['Intercept'], .1, 1, .92, 1.16, smooth=False))
         graph.set(pins['Color'], graph.vector('SCALE', graph.attribute('tint', 'Color'), shade))
     graph.tree.links.new(hair.outputs[0], graph.output.inputs['Surface'])
+    return graph.material
+
+
+def fibre():
+    """Loose fibres of a cloth."""
+    graph = Graph('Fibre')
+    pins = graph.tree.nodes['Principled BSDF'].inputs
+    graph.set(pins['Base Color'], graph.vector('SCALE', graph.attribute('tint', 'Color'), graph.ramp(graph.node('HairInfo').outputs['Random'], 0, 1, .8, 1.2, smooth=False)))
+    graph.set(pins['Roughness'], .6)
     return graph.material
 
 
@@ -892,6 +942,46 @@ def threads(part, rows, sides=4):
     share = random.uniform(.3, .7, len(points))[:, None, None]
     points = np.concatenate([points, (points*share+points[other]*(1-share))[near]])
     return rows, points, np.concatenate([radius, .8*radius[near]]), np.concatenate([tone, tone[near]])/tone.mean(axis=0).clip(1e-6)
+
+
+def shaved(shape, spec, skin):
+    """Single hairs in place of the bristles of stubble. Each leaves its pore
+    at an angle and lies down on the skin. Fewer than the bristles, because a
+    bristle is thinner than the hair it stands for.
+
+    Adds a layer `beard` to the skin, the hairs per square millimetre: the part
+    of each that is still in the skin shines through it."""
+    random = np.random.default_rng(17)
+    corner = shape['position'][shape['faces']]
+    area = np.linalg.norm(np.cross(corner[:, 1]-corner[:, 0], corner[:, 2]-corner[:, 0]), axis=1)/2
+    keep = (area > 1e-10) & (random.random(len(area)) < .62)
+    corner, first = corner[keep], shape['faces'][keep, 0]
+    root, up = (corner[:, 0]+corner[:, 1])/2, shape['normal'][first].astype(np.float64)
+    way = corner[:, 2]-root
+    up -= (up*way).sum(1, keepdims=True)*way/(way**2).sum(1, keepdims=True)
+    up /= np.linalg.norm(up, axis=1, keepdims=True).clip(1e-9)
+    long = np.linalg.norm(way, axis=1)
+    way /= long[:, None]
+    long = long*random.uniform(.55, 1.15, len(long))
+    side, t = np.cross(up, way), np.linspace(0, 1, 5)
+    bend, rise = random.normal(0, .22, len(long))[:, None]*t**2, (random.uniform(.16, .42, len(long))[:, None]*t*(1.25-.75*t))
+    points = root[:, None]+long[:, None, None]*(t[None, :, None]*way[:, None]+bend[..., None]*side[:, None]+rise[..., None]*up[:, None])
+    radius = random.normal(5e-5, .9e-5, len(long)).clip(3e-5, 7.5e-5)[:, None]*np.array([1, 1, 1, .95, .8])
+    dye = spec['surface']['base_color']
+    dye = np.asarray(dye['value'] if isinstance(dye, dict) else dye)
+    tint = np.minimum(.9, .3*dye)*random.uniform(.4, 1.9, (len(long), 1))
+    if skin:
+        # Count the roots round each vertex of the skin.
+        xyz, tree = skin['position'], KDTree(len(root))
+        for i, p in enumerate(root.tolist()):
+            tree.insert(p, i)
+        tree.balance()
+        near = np.flatnonzero(((xyz > root.min(0)-.01) & (xyz < root.max(0)+.01)).all(1))
+        cover = np.zeros((len(xyz), 1), np.float32)
+        for i in near.tolist():
+            cover[i] = sum(math.exp(-(d/.0028)**2) for _, _, d in tree.find_range(xyz[i].tolist(), .006))/(math.pi*2.8**2)
+        skin['layers']['beard'] = cover
+    return points, radius, tint
 
 
 def combed(name, part, spec, tools, limit, width, sight):
@@ -1078,6 +1168,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
                     show(obj)
                     replaced.add(i)
                     under.add(name[:-6])
+            elif name == 'Facial_hair':
+                points, radius, tint = shaved(shape, spec, next((other for _, own, other, _ in parts if own.get('role') == 'skin'), None))
+                show(grow(mesh['name']+' hairs', [points.shape[1]]*len(points), points, radius, tint, hair_material(name, {'color': True, 'roughness': .36})))
+                replaced.add(i)
         for part in flat:
             rows = {'Human_brow_fibres': 6, 'Human_lash_fibres': 8}.get(part['material'])
             if rows and len(part['positions']):
@@ -1102,9 +1196,10 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
             continue
         surfaces, role = [], spec.get('role')
         for piece, own in shape['pieces']:
-            key = piece['material'], str(piece.get('tint')), str(piece.get('displacement')), 'skinZone' in shape['layers']
+            known = tuple(name for name in ('skinZone', 'beard') if name in shape['layers'])
+            key = piece['material'], str(piece.get('tint')), str(piece.get('displacement')), known
             if key not in materials:
-                materials[key] = Surface(folder, own, level, pixel, piece.get('tint'), piece.get('displacement'), 'skinZone' in shape['layers'])
+                materials[key] = Surface(folder, own, level, pixel, piece.get('tint'), piece.get('displacement'), known)
             surfaces.append(materials[key])
         surface, moves = surfaces[0], any(one.moves for one in surfaces)
         if spec.get('overlay'):
@@ -1130,6 +1225,16 @@ def load_figure(folder, frame=0, level='still', camera=None, pixel=.0003, collec
         if 'soft' in shape['layers']:
             soft = shape['layers'].pop('soft')
             shape['normal'] = soft/np.linalg.norm(soft, axis=1, keepdims=True).clip(1e-9)
+        weave = next((one.weave for one in surfaces if one.weave), None)
+        if weave:
+            piece = shape['layers']['piece'][:, 0].astype(int) if 'piece' in shape['layers'] else np.zeros(len(shape['position']), int)
+            points, radius, near = fabric.fibres(shape, weave, sight, np.array([bool(one.weave) for one in surfaces])[piece])
+            # A single fibre lets light through and looks paler than the cloth.
+            tint = np.stack([one.mean if one.weave else np.zeros(3) for one in surfaces])[piece[near]]
+            if 'paint' in shape['layers']:
+                tint = tint*shape['layers']['paint'][near, :3]
+            if len(points):
+                show(grow(mesh['name']+' fibres', [points.shape[1]]*len(points), points, radius, np.minimum(.9, 1.6*tint), fibre()))
         if spec['name'] in under:
             shape['position'] = sunk(shape, skin)
         data = build(mesh['name'] or spec['name'], shape, weld=moves)
@@ -1159,12 +1264,14 @@ views = {
     'bust': (.8, (0, -.22, -.04), 100),
     'waist': (1, (0, -.33, -.04), 90),
     'full': (None, None, 85),
+    # Cloth or skin up close: a piece of the chest, unless `--target` says otherwise.
+    'detail': (.24, (0, -.4, .06), 100),
 }
 
 
 # How far the lens may open in a real place: sharp from the nose to the ears
 # up close, and the whole figure from further away.
-lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2}
+lenses = {'portrait': 4, 'bust': 2.8, 'waist': 2.4, 'full': 2, 'detail': 10}
 
 
 def camera(scene, folder, frame, view='portrait', az=20, el=2, size=(1200, 1500), height=None, target=None):
@@ -1378,7 +1485,7 @@ def main(argv):
         eyes = [upright(np.float64([info['joints'][name]]))[0] for name in ('eye_l', 'eye_r') if name in info['joints']]
         near = min(eyes, key=lambda eye: (Vector(eye)-scene.camera.location).length, default=target)
         scene.camera.data.dof.aperture_fstop = lenses[options.view]
-        photo.surround(scene, place, Vector(near), info['bounds'][0][1])
+        photo.surround(scene, place, target if options.view == 'detail' else Vector(near), info['bounds'][0][1])
     else:
         studio(scene, target, axes, pixel*options.size[1])
     objects = load_figure(folder, options.frame, level, scene.camera)
