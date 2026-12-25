@@ -4,7 +4,7 @@
 // depth: less light reaches the strands below its surface.
 import { motionShader } from '../shared/hair-motion.mjs';
 import {
-  CustomBlending, DoubleSide, MathUtils, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, Vector3, ZeroFactor,
+  CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
 } from 'three';
 import { atlas, WARMTH } from './fibres.mjs';
 
@@ -89,6 +89,10 @@ const parting = `
     gl_FragDepth = gl_FragCoord.z + range * ( isPerspectiveMatrix( projectionMatrix ) ? projectionMatrix[ 3 ].z * ( 1.0 / depth - 1.0 / near ) : projectionMatrix[ 2 ].z * apart );
   }`;
 
+// With this share of its cover the blended layer makes up for the samples: the
+// edge is then as dense as with sixteen times as many pixels.
+const EDGE = '.33';
+
 function compile(shader) {
   const { flow, width, under, motion, white, parted, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
@@ -170,7 +174,10 @@ function compile(shader) {
     // the plain cut-out applies.
     .replace('#include <alphatest_fragment>', `
       #ifdef USE_ALPHATEST
-        #ifdef ALPHA_TO_COVERAGE
+        #ifdef HAIR_EDGE
+          diffuseColor.a *= ${EDGE};
+          if ( diffuseColor.a < .02 ) discard;
+        #elif defined( ALPHA_TO_COVERAGE )
           diffuseColor.a = saturate( diffuseColor.a * 1.45 - .02 );
           if ( diffuseColor.a < .03 ) discard;
         #else
@@ -233,6 +240,38 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
     // alpha of the canvas, or the page shines through every edge.
     blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
   }), { flow, width, kind, parted: studio }));
+}
+
+// A pixel has a few samples only, which show the thin hairs at an edge as a
+// screen of dots. So the strands are drawn once more, blended into the samples
+// that they left open. They leave no depth behind, and those of a head are of one
+// tone, so their order does not matter. `mesh` keeps the layer as a child.
+export function soften(mesh, fibres, own) {
+  const { userData } = fibres;
+  if (!userData.edge) {
+    const { name, color, map, roughness, side, vertexColors } = fibres;
+    userData.edge = own(shaded(new MeshStandardMaterial({
+      name: name + '_edge', map, roughness, side, vertexColors, transparent: true, depthWrite: false, forceSinglePass: true, alphaTest: .02,
+      depthFunc: LessDepth, polygonOffset: true, polygonOffsetUnits: 1,
+    }), Object.create(userData.hair, { parted: { value: false } })));
+    userData.edge.color = color;
+    userData.edge.defines.HAIR_EDGE = '';
+  }
+  const layer = mesh.isSkinnedMesh ? new SkinnedMesh(mesh.geometry, userData.edge) : new Mesh(mesh.geometry, userData.edge);
+  layer.name = mesh.name + '_edge';
+  layer.receiveShadow = true;
+  layer.frustumCulled = false;
+  layer.raycast = () => {};
+  layer.userData = { again: true, contact: false };
+  // It follows whatever is done to the strands.
+  Object.defineProperty(layer, 'geometry', { get: () => mesh.geometry, set() {} });
+  if (mesh.isSkinnedMesh) for (const name of ['skeleton', 'bindMatrix', 'bindMatrixInverse', 'bindMode']) Object.defineProperty(layer, name, { get: () => mesh[name], set() {} });
+  let version;
+  layer.onBeforeRender = () => {
+    if (version !== fibres.version) userData.edge.needsUpdate = true;
+    ({ version } = fibres);
+  };
+  mesh.add(layer);
 }
 
 // The body of the hair `under` the strands, which stays dull, and the whole of

@@ -41,6 +41,7 @@ uniform mat3 eyeTurn[ 2 ];
 uniform vec2 eyeSpan[ 2 ];
 uniform vec4 eyeLids[ ${COLUMNS} ]; // upper and lower elevation, left then right
 uniform vec2 eyeAge;                // the pale ring at the edge of the cornea, and the yellow of the white
+uniform float eyeYoung;             // 1 for a child: a whiter white, and less shade from a flat brow and short lashes
 uniform vec4 eyeRim;                // overhang of the upper and lower lid, limbus angle and blur
 ${eyeGLSL}
 
@@ -119,13 +120,14 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   vec2 wall = vec2( lidWall( s.x, eyeRim.x ), lidWall( s.y, eyeRim.y ) );
   vec2 open = 0.5 + 0.5 * s / sqrt( s * s + wall * wall );
   // The brow and the lashes take some of the sky everywhere.
-  eyeSky = max( 0.04, open.x + open.y - 1.0 ) * 0.78;
+  eyeSky = max( 0.04, open.x + open.y - 1.0 ) * mix( 0.78, 0.88, eyeYoung );
   // The upper lid and its lashes cast a soft shadow across the top of the eye,
   // and both corners sit deeper between the lids.
   float inward = head.x * eyeA.x - eyeSpan[ eyeSide ].x;
   vec2 depth = max( vec2( 0.0 ), vec2( inward, eyeSpan[ eyeSide ].y - inward ) );
-  float corner = exp( - min( depth.x, depth.y ) / 0.0040 );
-  eyeShade = ( 1.0 - 0.80 * exp( - s.x / 0.0042 ) ) * ( 1.0 - 0.28 * exp( - s.y / 0.0014 ) ) * ( 1.0 - 0.50 * corner );
+  vec3 reach = mix( vec3( 0.0042, 0.0014, 0.0040 ), vec3( 0.0026, 0.0008, 0.0034 ), eyeYoung );
+  vec3 shade = mix( vec3( 0.80, 0.28, 0.50 ), vec3( 0.64, 0.22, 0.34 ), eyeYoung ) * exp( - vec3( s, min( depth.x, depth.y ) ) / reach );
+  eyeShade = ( 1.0 - shade.x ) * ( 1.0 - shade.y ) * ( 1.0 - shade.z );
   eyeSky *= eyeShade;
 
   // Bend the view ray at the cornea and walk it to the iris.
@@ -166,7 +168,7 @@ void eyeSurface( inout vec3 normal, vec3 viewDir ) {
   // The lining over the white is fuller of blood towards the corners.
   float lining = exp( - min( depth.x, depth.y ) / 0.0052 );
   blood *= mix( vec3( 1.0 ), vec3( 0.97, 0.72, 0.65 ), lining ) * mix( vec3( 1.0 ), vec3( 0.95, 0.88, 0.73 ), eyeAge.y );
-  eyeWhiteColor = mix( vec3( 0.48, 0.415, 0.355 ), vec3( 0.39, 0.365, 0.335 ), 0.55 * limbus ) * blood;
+  eyeWhiteColor = mix( vec3( 0.48, 0.415, 0.355 ), vec3( 0.39, 0.365, 0.335 ), 0.55 * limbus ) * blood * mix( vec3( 1.0 ), vec3( 1.12, 1.14, 1.17 ), eyeYoung );
   eyeWhiteColor *= mix( vec3( ${COOL} ), vec3( 1.0 ), smoothstep( eyeRim.z, eyeRim.z + ${HAZE.toFixed(3)}, angle ) );
   eyeIrisColor *= 1.0 - ${RIM[1].toFixed(3)} * smoothstep( ${RIM[0].toFixed(3)}, 1.0, angle / eyeRim.z );
   vec2 swell = ( white.ba * 2.0 - 1.0 ) * 0.07 * ( 1.0 - limbus );
@@ -216,6 +218,7 @@ void RE_IndirectDiffuse_Eye( const in vec3 irradiance, const in vec3 position, c
     // No environment to mirror: the sky and ground light still show faintly.
     vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
     float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
+    mirrorShade = mix( mirrorShade, 1.0, eyeYoung );
     light.indirectSpecular += irradiance * RECIPROCAL_PI * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
   #endif
 }
@@ -223,6 +226,7 @@ void RE_IndirectSpecular_Eye( const in vec3 radiance, const in vec3 irradiance, 
   light.indirectDiffuse += eyeAmbient( irradiance );
   vec3 mirrored = normalize( reflect( - viewDir, n ) * vEyeFrame );
   float mirrorShade = mix( 0.65 + 0.35 * eyeShade, 0.32 + 0.68 * eyeShade, eyeInside ) * mix( 1.0, 0.55 + 0.45 * eyeSky, eyeInside );
+  mirrorShade = mix( mirrorShade, 1.0, eyeYoung );
   light.indirectSpecular += radiance * eyeFresnel( dot( n, viewDir ) ) * lidPass( eyeTurn[ eyeSide ] * mirrored, 0.6 ) * mirrorShade;
 }
 #undef RE_Direct
@@ -267,7 +271,7 @@ function patch(shader) {
       eyeSurface( normal, isOrthographic ? vec3( 0.0, 0.0, 1.0 ) : normalize( vViewPosition ) );`);
 }
 
-export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0 } = {}) {
+export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0, young = false } = {}) {
   const material = new MeshPhysicalMaterial({ name: 'Human_eyes', roughness: .06, ior: 1.336 });
   const { eyeA, eyeB } = eyeUniforms(shape);
   material.userData.eye = {
@@ -276,7 +280,7 @@ export function eyeMaterial(shape, tone, maps, { arcus = 0, yellow = 0 } = {}) {
     eyeTone: tone, eyePigment: pigmentTone(tone),
     eyeTurn: [new Matrix3(), new Matrix3()], eyeSpan: [new Vector2(-1, 2), new Vector2(-1, 2)],
     eyeLids: Array.from({ length: COLUMNS }, () => new Vector4(1, -1, 1, -1)),
-    eyeAge: new Vector2(arcus, yellow),
+    eyeAge: new Vector2(arcus, yellow), eyeYoung: Number(young),
     eyeRim: new Vector4(.0028, .0010, shape.irisAngle, .034),
   };
   material.userData.pupil = { value: .36 };
