@@ -115,7 +115,7 @@ function jointBends({ bones, boneInverses }, legs) {
 // Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, waist, rim, stitches) {
-  const { legs, cap, rise, fork, shorts, under } = fit, hip = legs[0].hip;
+  const { legs, cap, rise, fork, hem, shorts, under } = fit, hip = legs[0].hip;
   const regions = [];
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
@@ -124,8 +124,10 @@ function bendRegions(fit, waist, rim, stitches) {
     const hike = fit.hike * smoothstep(-z, -.004, .064) * smoothstep(d - rise, .135, .245);
     const separate = shorts ? 0 : smoothstep(d, .244, .367) * (1 - smoothstep(s, 0, .130))
       * (1 - smoothstep(abs(x), .022, .095)) * clamp(x / .004, -1, 1) * .013;
-    // Loose cloth under the thigh, down to where the seat ends.
-    const slack = smoothstep(d, fork - .03, fork + .05) * (1 - smoothstep(s, -.17, -.05));
+    // Loose cloth under the thigh, down to where the seat ends. A short leg
+    // hangs free round its opening.
+    const slack = smoothstep(d, fork - .03, fork + .05) * (1 - smoothstep(s, -.17, -.05))
+      * (shorts ? 1 - smoothstep(d, hem - .14, hem - .06) : 1);
     const press = slack && .88 * slack * max(0, under(side, d) - .006 - z);
     if (!(lap || inner || separate || hike || press)) continue;
     const drop = d - waist, turn = smoothstep(drop, 0, shorts ? .169 : .238);

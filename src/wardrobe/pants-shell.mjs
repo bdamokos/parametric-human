@@ -140,7 +140,9 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
         * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * .028
         : MathUtils.smoothstep(-p.z, -.016, .074) * .035;
       const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
-      return p.dot(axes[j]) < length - .010 - raised - pull;
+      // The wide opening of a sitter shows the top and the outside of the thigh further up.
+      const seen = (spec.elastic ? .035 : .065) * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), .05, .09);
+      return p.dot(axes[j]) < length - .010 - raised - pull - seen;
     }
     return p.fromArray(points, 3 * i).sub(knee).dot(axes[j]) < length - (fit.boots || spec.elastic ? .048 : .087);
   }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014) });
