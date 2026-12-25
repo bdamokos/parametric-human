@@ -60,7 +60,8 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
   const middle = (high + low) / 2, depth = (high - low) / 2;
   const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031),
     front: max(high + .022 + ease, lerp(chest, front, .32)), back: low - .025 - ease };
-  if (cut > 0) {
+  // Pockets with bellows need the room of the usual block over a lap.
+  if (cut > 0 && !bellows) {
     waist.width -= .008;
     waist.front -= .006;
     waist.back += .008;
