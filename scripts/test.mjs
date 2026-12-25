@@ -8,8 +8,9 @@
 //     --shards <n> --via <command>   all: split over up to n runs of `<command> <folder>`, one for
 //                        every 20 minutes of work, which must call `node scripts/test.mjs run <folder>`
 //                        on the same commit. Exit code 75 says that it could not start.
-//     --split <folder>   all: only write the plans of --shards runs, <folder>/shard-0 and on
-//     --from <folder>    all: take the results of those runs, and run here what brought none back
+//     --split <folder>   all: only write the plans of up to --shards runs, <folder>/shard-0 and on
+//     --from <folder>    all: take the results of those runs, keep their passes, and run here
+//                        whatever has no result
 //     --jobs <n>         processes at a time; memory may allow fewer
 //     --record           all: update tests/timings.json; fast: choose its tests again
 //     speed              the budgets in milliseconds of tests/speed, one by one and always anew
@@ -161,7 +162,7 @@ function traced(unit, trace, { tests, seconds }) {
   for (const path of trace.reads.map(short)) if (!path.includes('node_modules/')) reads[path] = content(path);
   // Code that changed under our feet, or that asks for modules by a computed name, says nothing for later.
   const steady = Object.keys(used).every(path => new Code(root).module(path).whole === code.module(path).whole);
-  const pass = { file: unit.file, setting, used, reads, seconds, memory: Math.round(trace.memory), tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
+  const pass = { file: unit.file, setting, commit: commit(), used, reads, seconds, memory: Math.round(trace.memory), tests: tests.map(({ name, seconds, skipped, known }) => ({ name, seconds, skipped, known })) };
   return { pass, each: trace.each, lasting: steady && !trace.opaque && !code.blind(used) };
 }
 
@@ -213,6 +214,9 @@ function byRisk(units, found) {
 }
 
 const git = (...args) => { try { return execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 2 ** 28 }); } catch { return ''; } };
+// What a pass is remembered by.
+let stand;
+const commit = () => stand ??= (git('rev-parse', '--short=8', 'HEAD').trim() || 'no commit') + (git('status', '--porcelain', '--untracked-files=no') && ' with edits');
 let since;
 const base = () => since ??= git('merge-base', 'HEAD', flags.since).trim() || 'HEAD';
 const isNew = file => (isNew.list ??= new Set((git('diff', '--name-only', '--diff-filter=A', base()) + git('ls-files', '--others', '--exclude-standard')).split('\n'))).has(file);
@@ -258,6 +262,14 @@ function tellLooks(list) {
   for (const [item, what] of list) alike.set(what, [...alike.get(what) ?? [], item]);
   const lines = [...alike].sort((a, b) => b[1].length - a[1].length).map(([what, all]) => `${all.slice(0, 8).join(', ')}${all.length > 8 ? ` and ${all.length - 8} more` : ''}: ${what}`);
   console.log(`\n${plural(list.length, 'item')} of the library ${list.length === 1 ? 'differs' : 'differ'} from ${flags.since}. Is that what you meant?\n  ${lines.slice(0, 25).join('\n  ')}${lines.length > 25 ? `\n  and ${lines.length - 25} more kinds of change` : ''}`);
+}
+
+// Checks that only run when asked for: [the setting, what it adds, how].
+const EXTRAS = [['HUMAN_SWEEP', 'the wide sweeps over bodies and poses', 'HUMAN_SWEEP=1'], ['VRM_SCHEMAS', 'VRM files against the schemas of the specification', 'VRM_SCHEMAS=<their folder>']];
+function tellExtras() {
+  const texts = ['tests/', 'tests/support/'].filter(folder => existsSync(here(folder))).flatMap(folder => readdirSync(here(folder)).filter(name => name.endsWith('.mjs')).map(name => readFileSync(here(folder + name), 'utf8')));
+  const out = EXTRAS.filter(([name]) => !process.env[name] && texts.some(text => text.includes('process.env.' + name)));
+  if (out.length) console.log(`\nLeft out unless asked for:\n  ${out.map(([, what, how]) => `${what} (${how})`).join('\n  ')}`);
 }
 
 // Names what was left out and why. True if a full run lacks figures that a build makes.
@@ -375,6 +387,7 @@ else if (mode === 'run') {
   // Before the tests, so that it counts towards the minutes.
   const looks = mode === 'changed' && !words.length ? await compareLooks() : null;
   let results, left = [];
+  const needed = Math.ceil(todo.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD);
   const split = most => {
     const shards = Array.from({ length: Math.min(Number(flags.shards), most) }, () => ({ units: [], sum: 0 }));
     for (const unit of todo) { const s = shards.reduce((a, b) => b.sum < a.sum ? b : a); s.units.push(unit); s.sum += expected(unit) + 2; }
@@ -386,17 +399,18 @@ else if (mode === 'run') {
   };
   const brought = folder => { const file = join(folder, 'results.gz'); return existsSync(file) ? JSON.parse(gunzipSync(readFileSync(file))) : {}; };
   if (mode === 'all' && flags.split) {
-    split(Infinity).forEach((units, i) => plan(join(flags.split, 'shard-' + i), units));
+    split(needed).forEach((units, i) => plan(join(flags.split, 'shard-' + i), units));
     process.exit();
   } else if (mode === 'all' && flags.from) {
-    // A shard without results lost its machine. One that ran and failed has them, and is not run again.
-    const parts = split(Infinity).map((units, i) => ({ units, ...brought(join(flags.from, 'shard-' + i)) })), lost = parts.filter(({ results }) => !results);
-    results = parts.flatMap(({ results = [] }) => results);
-    for (const item of results) print(item, 0);
-    if (lost.length) console.log(`\n${plural(lost.length, 'shard')} of ${parts.length} brought nothing back${lost[0].error ? ` (${lost[0].error})` : ''}. Run here instead:`);
-    results.push(...(await runAll(lost.flatMap(({ units }) => units), { tell: print })).results);
+    // Whatever has no result, because its machine was lost or never asked, runs here. What failed has one.
+    const back = new Map((existsSync(flags.from) ? readdirSync(flags.from) : []).flatMap(name => brought(join(flags.from, name)).results ?? []).map(item => [idOf(item.unit), item]));
+    results = todo.flatMap(unit => back.get(idOf(unit)) ?? []);
+    for (const item of results) { if (item.lasting && !item.failed.length) keep(item.unit, item.pass); print(item, 0); }
+    const rest = todo.filter(unit => !back.has(idOf(unit)));
+    if (rest.length) console.log(`\n${plural(rest.length, 'part')} without a result from another machine, run here:`);
+    results.push(...(await runAll(rest, { tell: print })).results);
   } else if (mode === 'all' && flags.via) {
-    const refused = [], shards = split(Math.ceil(todo.reduce((sum, unit) => sum + expected(unit) + 2, 0) / SHARD));
+    const refused = [], shards = split(needed);
     const parts = await Promise.all(shards.map((units, i) => new Promise(done => {
       const folder = join(work, 'shard-' + i);
       plan(folder, units);
@@ -424,6 +438,7 @@ else if (mode === 'run') {
     tellLooks(looks);
     if (left.length) console.log(`\nAffected but not run within ${flags.minutes} minutes (${minutes(left.reduce((sum, unit) => sum + expected(unit), 0))} of work):\n  ${left.slice(0, 12).map(idOf).join('\n  ')}${left.length > 12 ? `\n  and ${left.length - 12} more` : ''}`);
   }
+  if (mode === 'all' && bases && !words.length) tellExtras();
   const incomplete = mode !== 'fast' && tellSkipped([...results, ...same.map(unit => found.get(unit))], missing);
   // Growth is watched here: what costs clearly more than tests/timings.json says, and what slows `npm test`.
   const took = results.flatMap(({ unit, tests }) => tests.map(({ name, seconds }) => ({ unit, name, seconds })));
@@ -439,6 +454,9 @@ else if (mode === 'run') {
     const usual = file => (timings[file]?.seconds ?? 0) * Math.max(1, pace), grown = [...whole].map(file => [file, (now[file] ?? 0) - usual(file)]).filter(([file, more]) => more > 30 && more > usual(file) / 2).sort((a, b) => b[1] - a[1]);
     console.log(`\n${minutes(took.reduce((sum, { seconds }) => sum + seconds, 0))} of tests${grown.length ? '. Grown since tests/timings.json:\n  ' + grown.map(([file, more]) => `+${minutes(more)}  ${file}`).join('\n  ') : '.'}`);
   }
+  const taken = new Map();
+  for (const unit of same) { const { commit = 'an earlier commit', tests } = found.get(unit); taken.set(commit, (taken.get(commit) ?? 0) + tests.length); }
+  if (taken.size) console.log(`\nTaken over from the runs at ${[...taken].sort((a, b) => b[1] - a[1]).map(([commit, n]) => `${commit} (${n})`).join(', ')}.`);
   if (flags.record && mode === 'fast') chooseQuick(results);
   // Half a run knows half the times.
   else if (flags.record && !failures.some(({ lost }) => lost)) record([...results, ...same.map(unit => ({ unit, pass: found.get(unit) }))]);

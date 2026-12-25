@@ -1,0 +1,121 @@
+# The tests, on figures that this workflow builds from public sources. See docs/testing.md.
+#   main            what the change can break: all other tests passed before on the same code
+#   pull request    every test; if it changes documents alone, as on main
+#   tag v*          every test, with the wide sweeps
+#   by hand         as on main, or as for a tag
+name: Tests
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full: { description: Run every test with the wide sweeps, type: boolean, default: false }
+permissions:
+  contents: read
+# Of the runs that wait, only the newest stays. One that has begun is finished, except for an older state of a pull request.
+concurrency:
+  group: tests-${{ github.ref }}-${{ inputs.full }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      figures: ${{ steps.key.outputs.figures }}
+      store: ${{ steps.key.outputs.passes }}
+      passes: ${{ steps.passes.outputs.cache-matched-key }}
+      words: ${{ steps.key.outputs.words }}
+      sweep: ${{ steps.key.outputs.sweep }}
+      lists: ${{ steps.lists.outputs.lists }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 2 }
+      - id: key
+        name: What the figures are built from, and how much to run
+        env: { EVENT: "${{ github.event_name }}", FULL: "${{ inputs.full }}", REF: "${{ github.ref }}" }
+        run: |
+          sum="$({ git ls-files -s blender .github/actions/figures .github/blender.sh .github/figures.sh src/children/survey-data.mjs; jq -c '.schema, .asset, .families, .targets, .skeleton' contract.json; } | sha256sum | cut -c1-16)"
+          echo "figures=figures-$sum" >> "$GITHUB_OUTPUT"
+          # Passes count only with the same figures, runner, packages and Node.
+          runner="$(git ls-files -s scripts/test.mjs scripts/test package-lock.json .github/actions/ready .github/libraries.sh | sha256sum | cut -c1-16)"
+          echo "passes=passes-$sum-$runner-" >> "$GITHUB_OUTPUT"
+          words= sweep=false
+          if [ "$FULL" = true ] || [[ "$REF" = refs/tags/* ]]; then words=--fresh sweep=true; fi
+          if [ "$EVENT" = pull_request ] && git diff --name-only HEAD^1 HEAD | grep -qvE '^docs/|\.md$'; then words=--fresh; fi
+          printf 'words=%s\nsweep=%s\n' "$words" "$sweep" >> "$GITHUB_OUTPUT"
+      - id: figures
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: build, key: "${{ steps.key.outputs.figures }}" }
+      - uses: ./.github/actions/figures
+        if: steps.figures.outputs.cache-hit != 'true'
+        with: { figures: all }
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.figures.outputs.cache-hit != 'true'
+        with: { path: build, key: "${{ steps.key.outputs.figures }}" }
+      # Without earlier passes every test runs.
+      - id: passes
+        if: steps.key.outputs.words == ''
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: { path: ~/.cache/parametric-human-tests/passes, key: "${{ steps.key.outputs.passes }}", restore-keys: "${{ steps.key.outputs.passes }}" }
+      - uses: ./.github/actions/ready
+        with: { figures: "${{ steps.key.outputs.figures }}", sweep: "${{ steps.key.outputs.sweep }}" }
+      - id: lists
+        name: Lists of tests
+        run: |
+          node scripts/test.mjs all ${{ steps.key.outputs.words }} --shards 16 --split lists --bases build
+          # The last job runs a single list itself.
+          n="$(find lists -name plan.json 2>/dev/null | wc -l)"
+          echo "lists=$(jq -nc --argjson n "$n" 'if $n > 1 then [range($n)] else [] end')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.lists.outputs.lists != '[]'
+        with: { name: lists, path: lists, retention-days: 1 }
+
+  lists:
+    needs: plan
+    if: needs.plan.outputs.lists != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # The last job decides: it reads what each list found and runs those whose machine was lost.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        list: ${{ fromJSON(needs.plan.outputs.lists) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/ready
+        with: { figures: "${{ needs.plan.outputs.figures }}", sweep: "${{ needs.plan.outputs.sweep }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: lists, path: lists }
+      - name: Tests
+        run: node scripts/test.mjs run lists/shard-${{ matrix.list }} --bases build --jobs 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: "shard-${{ matrix.list }}", path: "lists/shard-${{ matrix.list }}", retention-days: 7 }
+
+  verdict:
+    needs: [plan, lists]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/ready
+        with: { figures: "${{ needs.plan.outputs.figures }}", sweep: "${{ needs.plan.outputs.sweep }}" }
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: needs.plan.outputs.passes != ''
+        with: { path: ~/.cache/parametric-human-tests/passes, key: "${{ needs.plan.outputs.passes }}" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.plan.outputs.lists != '[]'
+        with: { pattern: shard-*, path: results }
+      - name: What the tests found
+        shell: bash
+        run: node scripts/test.mjs all ${{ needs.plan.outputs.words }} --from results --bases build --jobs 4 | tee found.txt
+      - if: ${{ !cancelled() }}
+        run: sed '1s/^/```\n/; $s/$/\n```/' found.txt >> "$GITHUB_STEP_SUMMARY"
+      # For the next run on this branch.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && needs.plan.outputs.words == '' && github.event_name != 'pull_request' }}
+        with: { path: ~/.cache/parametric-human-tests/passes, key: "${{ needs.plan.outputs.store }}${{ github.run_id }}-${{ github.run_attempt }}" }

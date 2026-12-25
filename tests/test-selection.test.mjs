@@ -116,7 +116,7 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
       'tests/releases.test.mjs': test + `import { setFlagsFromString } from 'node:v8'; import { runInNewContext } from 'node:vm';
         let figure; test('disposes', t => { const h = { dispose() {} }; figure = new WeakRef(h); t.after(() => h.dispose()); });
         test('is let go', async () => { await new Promise(setImmediate); setFlagsFromString('--expose-gc'); runInNewContext('gc')(); if (figure.deref()) throw new Error('still there'); });`,
-      'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 } } }',
+      'tests/timings.json': '{ "tests/skips.test.mjs": { "seconds": 1, "memory": 100, "slow": { "lost": 0.6 } }, "tests/releases.test.mjs": { "seconds": 1200, "memory": 100, "slow": {} } }',
     })) writeFileSync(at(name), text);
     const run = (more, ...words) => {
       const { HUMAN_KNOWN, HUMAN_TRACE, ...env } = process.env, { status, stdout } = spawnSync(process.execPath, [at('scripts/test.mjs'), 'all', '--bases', at('bases'), ...words], { env: { ...env, HUMAN_TEST_CACHE: at('cache'), ...more }, encoding: 'utf8', timeout: 150e3 });
@@ -130,7 +130,7 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     assert.match(gone.stdout, /no result came back/);
     assert.equal(readFileSync(at('tests/timings.json'), 'utf8'), before);
     writeFileSync(at('bases/child_07.glb'), 'figure');
-    // Shards that run elsewhere come together again. One without results runs here, one that failed does not.
+    // Shards that run elsewhere come together again. What brought no result runs here, what failed does not.
     writeFileSync(at('tests/fails.test.mjs'), test + `import { appendFileSync } from 'node:fs'; test('fails', () => { appendFileSync(${JSON.stringify(at('tries'))}, 'x'); throw new Error('torn'); });`);
     const shards = ['--fresh', '--shards', '2'];
     assert.equal(run({}, ...shards, '--split', at('shards')).status, 0);
@@ -141,8 +141,13 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     assert.match(part.stdout, /fails: torn/);
     const joined = run({}, ...shards, '--from', at('shards'));
     assert.equal(joined.status, 1);
-    for (const words of [/1 shard of 2 brought nothing back/, /1 failure: 3 tests passed/]) assert.match(joined.stdout, words);
+    for (const words of [/1 part without a result/, /1 failure: 3 tests passed/]) assert.match(joined.stdout, words);
     assert.equal(readFileSync(at('tries'), 'utf8'), 'x');
+    // Their passes count from then on, a failure never does.
+    const later = run({}, '--from', at('nowhere'));
+    assert.equal(later.status, 1);
+    for (const words of [/2 passed before on the same code, 1 to run/, /Taken over from the runs at no commit \(4\)/, /1 failure/]) assert.match(later.stdout, words);
+    assert.equal(readFileSync(at('tries'), 'utf8'), 'xx');
     rmSync(at('tests/fails.test.mjs'));
     // Known faults are listed at any depth, and so is one that has gone.
     mkdirSync(at('tests/support'));

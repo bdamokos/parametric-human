@@ -43,13 +43,23 @@ A test process that hangs is stopped together with the programs it started, name
 
 `npm run test:all -- --shards 12 --via ./run-shard` starts `./run-shard <folder>` once for every 20 minutes of work, at most twelve times. The script runs `node scripts/test.mjs run <folder>` on the same commit wherever it likes and brings `results.gz` back into the folder, or ends with code 75 if it cannot start. It needs all figures of the bases folder; a machine with other ones refuses to run.
 
-`--split <folder>` writes the plans and stops, for machines that this one can't start. Each of them runs `node scripts/test.mjs run <folder>/shard-3`. Once their folders are back, `--from <folder>` with the same `--shards` joins the results. It runs a shard without results here, and never repeats one that failed.
-
-[The workflow](../.github/workflows/full-tests.yml) does this on GitHub for every push to `main`, on sixteen machines. It downloads Blender, MPFB and the MakeHuman assets, builds all figures and the aids, and keeps them until something changes that they are built from. The job `verdict` ends with the summary of the whole run. The command beside a failure repeats it on your own build.
+`--split <folder>` writes the plans and stops, for machines that this one can't start. Each of them runs `node scripts/test.mjs run <folder>/shard-3`. Once their folders are back, `--from <folder>` joins the results and keeps the passes. It runs whatever has no result here, and never repeats a test that failed.
 
 `npm run test:all -- --record` updates `tests/timings.json`, which holds the seconds and memory of each file and its slow tests. It decides the split. The full run also lists files that have grown by more than 30 seconds and by half.
 
 `npm test` has the tests under half a second and, of the others, those that enter the most new functions for their time. It always has those that match `RULES` in `scripts/test.mjs`: tests that hold one rule for everything of a kind, such as `continuity` or the attach test of each catalogue. `npm test -- --fresh --record` chooses them again. A new test belongs to `npm test` until timings say it is slow.
+
+## On GitHub
+
+[The workflow](../.github/workflows/tests.yml) builds all figures and the aids from public downloads and keeps them until something changes that they are built from.
+
+| When | What runs |
+| --- | --- |
+| push to `main` | what the change can break; all other tests passed before on the same code |
+| pull request | every test, on its newest state; if it changes documents alone, as on `main` |
+| tag `v*`, or by hand with **Run every test** | every test, with the wide sweeps of `HUMAN_SWEEP=1` |
+
+The passes of `main` go from one run to the next. Without them every test runs, and so it does after a change to the builder, the runner, the packages or the Node version. Up to sixteen machines share the work, one for every 20 minutes of it. The page of a run ends with the summary: what ran, which commits the other passes come from, and what was skipped and why. The command beside a failure repeats it on your own build.
 
 ## Writing a test
 
