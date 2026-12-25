@@ -8,7 +8,7 @@ import { Vector3 } from 'three';
 import { random, smooth } from './chart.mjs';
 import { cloud, hash } from './noise.mjs';
 
-const { floor, hypot, max } = Math;
+const { floor, hypot, max, min } = Math;
 
 /** Items of paint for `skinLayers`, one for each leg. They only have height. */
 export function cellulite(surface, strength, { seed }) {
@@ -29,7 +29,7 @@ export function cellulite(surface, strength, { seed }) {
       const uneven = mm(x, y, z, 45, 45, 0), t = along / long + .12 * uneven, middle = way * (x + hip.x);
       // Nothing in the middle between the buttocks, or on a hand that hangs beside the hip.
       if (t < -.42 || t > 1 || middle < .02 || far > .24) return 0;
-      return smooth(-.12, .55, (rx * to.x + ry * to.y + rz * to.z) / far + .3 * uneven) * smooth(-.42, -.1, t) * smooth(1, .72, t) * smooth(.02, .055, middle);
+      return smooth(-.12, .55, (rx * to.x + ry * to.y + rz * to.z) / far + .3 * uneven) * smooth(-.42, -.1, t) * smooth(1, .6, t) * smooth(.02, .055, middle);
     };
     const spots = new Map();
     for (let i = 0; i < points.length; i += 3) {
@@ -41,7 +41,8 @@ export function cellulite(surface, strength, { seed }) {
       if (!here) return;
       // Soft dents and low bumps strewn through space, which melt into each other: noise
       // on a grid has flat tops with steep edges, and skin has neither.
-      const row = mm(x, y, z, 70, 24, 200), much = here * (.15 + .95 * strength ** 1.3), gather = .8 + .6 * row + .35 * strength;
+      const row = mm(x, y, z, 70, 24, 200), much = here * (.15 + .95 * strength ** 1.3), gather = min(1.15, .8 + .6 * row + .35 * strength) * (.35 + .65 * smooth(.35, .95, here));
+      // Towards the end of the site the hollows get shallow, or a lone one would look like a scar.
       const strewn = (cell, least, bumps, more) => {
         const a = 1000 * x / cell, b = 1000 * y / cell, c = 1000 * z / cell;
         let low = 0;
@@ -49,7 +50,7 @@ export function cellulite(surface, strength, { seed }) {
           const some = n => .5 + .5 * hash(i + 157 * k, j, own + more + n), size = least + (1 - least) * some(0), u = a - i - some(1), w = c - k - some(3);
           // A little longer round the limb than along it, each with a slight tilt of its own.
           const v = (1.15 + .4 * some(6)) * (b - j - some(2) + .5 * (some(7) - .5) * (u + w)), far = (u * u + v * v + w * w) / (size * size);
-          if (far < 1) low += (1 - far) ** 3 * (some(4) < bumps ? -.7 * some(5) : max(0, gather) * (.5 + .9 * some(5)));
+          if (far < 1) low += (1 - far) ** 3 * (some(4) < bumps ? -.7 * some(5) : max(0, gather) * (.6 + 1.1 * some(5)) * size * size);
         }
         return low;
       };

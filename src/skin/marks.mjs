@@ -283,10 +283,10 @@ export function flatten({ point, n, x, y }, p, normal, facing, reach, stretch = 
 const item = (frame, { reach, paint, stretch }) => ({
   point: frame.point, n: frame.n,
   spots: [[frame.point.x, frame.point.y, frame.point.z, .001 * reach]],
-  paint(p, normal, out) {
+  paint(p, normal, out, near, texel = .5) {
     // The other side of a finger or an arm is another place.
     const flat = flatten(frame, p, normal, reach < 30 ? .15 : -.3, 1.05 * reach, stretch);
-    if (flat) paint(flat[0], flat[1], out);
+    if (flat) paint(flat[0], flat[1], out, texel);
   },
 });
 
@@ -422,32 +422,58 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
     });
   },
   vitiligo, // these two are fields on the skin, in files of their own
-  // Tears in the deep skin that lie across its pull, in groups side by side. Fresh ones
-  // are red to purple and slightly raised, old ones pale, thin and slightly sunk.
+  // Tears in the deep skin that lie across its pull: soft bands side by side. Fresh ones
+  // are a dusky violet and slightly raised, old ones pale, thin and slightly sunk.
   stretch_marks(strength, next, skin) {
     const list = [], { melanin } = skin, dusk = melanin / (1 + melanin);
     let fresh = false;
     const add = (on, turn) => {
       for (const side of ['l', 'r']) {
-        const seed = floor(1e6 * next());
-        list.push([{ on: typeof on === 'string' ? on + '_' + side : on(side), turn: side === 'l' ? turn : -turn }, 58, (x, y, out) => {
-          const lane = x / 9 + .35 * noise(x / 20, y / 30, seed), k = floor(lane), here = hash(k, 0, seed), length = 16 + 26 * abs(hash(k, 1, seed)), from = 14 * hash(k, 2, seed);
-          if (here > 1.35 * strength - .9) return;
-          const end = smooth(1, .3, abs(y - from) / length) * smooth(58, 40, hypot(x, y)), wide = .4 + 1.7 * end * (.75 + .35 * noise(y / 6, k, seed + 3)), d = abs(lane - k - .5 - .13 * noise(y / 9, k, seed + 1) - .05 * noise(y / 3.5, k, seed + 4)) * 9 / wide, all = end * (.35 + .65 * strength);
-          if (fresh) put(out, all * smooth(1.6, .4, d), { blood: .8 * (1 - .5 * dusk), vein: .6 + .2 * dusk, melanin: .34 * dusk, gloss: .16, plain: .5, height: .14 });
-          else put(out, all * smooth(1.2, .5, d), { melanin: -(.16 + .42 * melanin), blood: -.08, gloss: .45, plain: .8, height: -.14 + .06 * noise(x, y / 1.4, seed + 2) });
+        const seed = floor(1e6 * next()), bands = stretchBands(seed, strength);
+        list.push([{ on: typeof on === 'string' ? on + '_' + side : on(side), turn: side === 'l' ? turn : -turn }, bands.reach, (x, y, out, texel) => {
+          const [all, u] = bands.at(x, y, fresh ? 1 : .82, max(.35, .6 * texel));
+          if (!all) return;
+          if (fresh) put(out, .66 * all * (.75 + .5 * noise(x / 5, y / 7, seed + 2)), { blood: .75 * (1 - .5 * dusk), vein: .6 + .2 * dusk, melanin: .34 * dusk, gloss: .2, plain: .5, height: .15 });
+          // Old ones wrinkle finely across.
+          else put(out, all, { melanin: -(.16 + .42 * melanin), blood: -.08, gloss: .45, plain: .8, height: -.13 + .05 * noise(u / 4, y / 1.3, seed + 2) });
         }]);
       }
     };
     const some = chance => next() <= chance * (.35 + strength);
     for (const [name, turn, chance] of [['hip', 25, 1], ['thigh', 90, .7], ['flank', 60, .6], ['upper_arm', 20, .35], ['chest', 30, .35], ['calf', 90, .3]]) if (some(chance)) add(name, turn);
-    if (skin.adult) for (const [on, turn, chance] of [[side => limbPlace('trunk', '', [.55, side === 'l' ? 38 : -38]), 14, .5], ['buttock', 65, .55], [side => limbPlace('leg', side, [.42, 80]), 35, .45], [side => limbPlace('leg', side, [.42, -95]), 60, .4]]) if (some(chance)) add(on, turn);
+    // On the belly they fan out upwards, on the buttocks they slant outwards.
+    if (skin.adult) for (const [on, turn, chance] of [[side => limbPlace('trunk', '', [.55, side === 'l' ? 38 : -38]), -16, .5], ['buttock', 55, .55], [side => limbPlace('leg', side, [.42, 80]), 35, .45], [side => limbPlace('leg', side, [.42, -95]), 60, .4]]) if (some(chance)) add(on, turn);
     // Most are years old.
     fresh = next() < .2;
     return list;
   },
   cellulite,
 };
+/** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. */
+function stretchBands(seed, strength) {
+  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = 13 + 13 * next(), bell2 = () => next() + next() + next() - 1.5;
+  for (let tries = 0; tries < 400 && bands.length < wanted; tries++) {
+    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = 8 + 27 * next() ** 1.15;
+    // They keep apart, but now and then one joins another.
+    if (hypot(x, y) > size || bands.some(b => abs(x - b.x) < (next() < .06 ? 1.5 : 6.5) && abs(y - b.y) < .85 * (half + b.half))) continue;
+    bands.push({ x, y, half, wide: 1 + 1.5 * next() ** 1.6, lean: .065 * bell2(), clear: .45 + .55 * next() ** 2.2 });
+  }
+  // A stronger case adds bands to those of a milder one.
+  bands.length = min(bands.length, max(3, round(bands.length * strength)));
+  const at = (x, y, wide, soft) => {
+    let most = 0, off = 0;
+    const wave = 3.2 * noise(y / 34, x / 60, seed + 1), all = (.4 + .6 * strength) * smooth(1.35 * size, .6 * size, hypot(x, y));
+    if (all) bands.forEach((b, i) => {
+      const v = y - b.y, t = abs(v) / b.half;
+      if (t >= 1.05 || abs(x - b.x) > 12) return;
+      const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = 1 - .45 * smooth(.75, 1.05, t), half = wide * b.wide * end * (1 + .2 * noise(y / 10, i, seed + 4));
+      const share = b.clear * smooth(1.05, .82, t) * smooth(half + soft, half - soft, abs(u)) * (.8 + .3 * noise(y / 9, i, seed + 5));
+      if (share > most) [most, off] = [share, u];
+    });
+    return [all * most, off];
+  };
+  return { reach: 1.35 * size, at };
+}
 const limbPlace = (...at) => surface => limb(surface, at[0], at[1])?.(at[2]);
 export const skinConditions = Object.freeze(Object.keys(SPREAD));
 
