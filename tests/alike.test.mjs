@@ -11,11 +11,12 @@ import { check } from './support/known.mjs';
 
 // The largest differences of 255 that each may show: in the mean colour of all
 // its hair, and in patches of 15 mm.
-const styles = { bun: [5, 12], side_part: [5, 12], bob: [12, 30], ponytail: [18, 36] };
+const styles = { bun: [5, 12], side_part: [5, 12], bob: [9, 30], ponytail: [18, 36] };
 const folder = process.env.HUMAN_BASES, frame = { pixel: .0025, wide: 160, tall: 200 };
 
-// Fails when the bake loses a bun, a tail or a parting, or gives hair another
-// colour or sheen, so that hair would change while the figure takes over.
+// Fails when the bake loses a bun, a tail or a parting, cuts the ends of hair
+// short, or gives hair another colour or sheen, such as that of the ear beside
+// it, so that hair would change while the figure takes over.
 test('hair has the same outline and the same colours in a double as in its full figure', { skip: !folder }, async t => {
   const source = await loadHuman(join(folder, 'female_base.glb')), seen = Object.entries(styles).map(([id, [tone, patch]]) => {
     const human = assembleHuman(source, { hair: { id, color: '#3a2418' }, wardrobe: ['cable_sweater'], level: 'live' }), meshes = headOf(human), middle = human.bones.head.getWorldPosition(new Vector3());

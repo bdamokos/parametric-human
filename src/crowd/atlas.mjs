@@ -52,6 +52,11 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
     }
     return best;
   }
+  // Does a surface with one side only show it to somebody who looks along `d`?
+  const faces = (t, dx, dy, dz) => {
+    const n = 3 * soup.index[3 * t], { normal } = soup;
+    return !soup.parts[soup.part[t]].double && normal[n] * dx + normal[n + 1] * dy + normal[n + 2] * dz < 0;
+  };
   for (let k = 0; k < index.length; k += 3) {
     const [a, b, c] = [index[k], index[k + 1], index[k + 2]];
     accept.layer = layerOf(a, b, c);
@@ -73,8 +78,10 @@ export function bakeAtlas(mesh, normals, soup, rays, accept, texels, { reach = .
         const [w, u, v] = bary(x + jitter[i][0], y + jitter[i][1]), N = [0, 1, 2].map(j => w * normals[3 * a + j] + u * normals[3 * b + j] + v * normals[3 * c + j]), l = Math.hypot(...N) || 1;
         const [dx, dy, dz] = N.map(q => q / l), [ox, oy, oz] = [0, 1, 2].map(j => w * pa[j] + u * pb[j] + v * pc[j]);
         accept.met = false;
-        // Look in from a little outside, but not from beyond another surface.
-        const free = rays.cast(ox + .002 * dx, oy + .002 * dy, oz + .002 * dz, dx, dy, dz, reach, accept), out = free ? Math.min(reach, free.t + .0025) : reach;
+        // Look in from a little outside, but not from beyond another surface. One
+        // that turns its front this way, as the ear does to the hair before it,
+        // is not what lies here, so the look starts short of it.
+        const free = rays.cast(ox + .002 * dx, oy + .002 * dy, oz + .002 * dz, dx, dy, dz, reach, accept), out = free ? Math.min(reach, free.t + (faces(free.triangle, dx, dy, dz) ? .0015 : .0025)) : reach;
         const found = rays.cast(ox + out * dx, oy + out * dy, oz + out * dz, -dx, -dy, -dz, out + reach, accept) ?? inside(ox, oy, oz);
         if (accept.met) wanted = Math.max(wanted, fine);
         if (!found) continue;
