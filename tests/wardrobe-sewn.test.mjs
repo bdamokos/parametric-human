@@ -137,7 +137,8 @@ test('someone seated sits on the tail of the shirt', options, async () => {
       for (let i = 0; i < points.length; i += 3) if (points[i + 2] < z + .1) lowest = Math.min(lowest, points[i + 1]);
       return lowest;
     };
-    const past = low(placed(trousers)) - low(placed(shirt(human)));
+    const seat = low(placed(trousers)), past = seat - low(placed(shirt(human)));
+    assert.ok(Math.abs(seat - seated.surfaceY) < .002, `${family}: sits at ${seat.toFixed(3)} m`);
     assert.ok(past < .004, `${family}: the tail reaches ${(1000 * past).toFixed(0)} mm into the seat`);
   }
 });

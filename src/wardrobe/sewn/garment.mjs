@@ -111,7 +111,8 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
   }
   yield;
   const mesh = garment.mesh = bindGarment(figure, geometry, yield* textileInSteps(slot, own, false, weave), { lod: [0, 1] }), restore = [];
-  // The contact of the tailored layers leaves it alone: it has its own.
+  // The contact of the tailored layers leaves it alone: it has its own. And
+  // nobody is lifted off a seat by its tail.
   mesh.userData.sewn = true;
   yield;
   for (const level of [0, 1]) {
