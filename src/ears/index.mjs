@@ -7,7 +7,7 @@ import { addIdentity, plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
-import { MATERIALS, hangLobe, lowerEdge } from './lobe.mjs';
+import { MATERIALS, hangLobe } from './lobe.mjs';
 import { earField, measureEar } from './shape.mjs';
 
 const TARGET = 'ear_shape', SIDES = ['l', 'r'], mm = .001;
@@ -135,7 +135,7 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
   }
   // What hangs from the ear goes where its lobe went.
   for (const shaped of sides) {
-    const { side, mirror, ear, field } = shaped, [x, y, z] = ear.lobe > 0 ? lowerEdge(shaped) : field(0, .5, 0, [0, 0, 0]);
+    const { side, mirror, ear, field } = shaped, [x, y, z] = field(0, .5, ear.lobe > 0 ? -3 * ear.lobe : 0, [0, 0, 0]);
     if (Math.hypot(x, y, z) < .05) continue;
     const socket = figure.socket('ear_' + side), at = new Vector3(mirror * x * mm, y * mm, z * mm).add(socket.getWorldPosition(new Vector3()));
     socket.position.copy(socket.parent.worldToLocal(at));
@@ -145,10 +145,10 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     const k = mesh.morphTargetDictionary[TARGET], { position, normal } = mesh.geometry.morphAttributes;
     return { position: position[k], normal: normal[k] };
   };
-  const stretch = mesh => {
-    for (const side of sides) if (side.ear.hole || side.ear.lobe > 0) hangLobe({ figure, mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), addMesh, own });
-  };
   const round = figure.atLeast('body', 'round');
+  const stretch = mesh => {
+    for (const side of sides) if (side.ear.hole) hangLobe({ mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), dense: round && figure.lod[0].includes(mesh), addMesh, own });
+  };
   for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) stretch(mesh);
   // The finest skin gets its shape again at the points that lie between.
   if (round) figure.finer.push({ edges: earEdges(sides), shape(mesh) {
