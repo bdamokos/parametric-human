@@ -34,8 +34,8 @@ export function lightMouth(figure, toMouth, levels) {
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
     const teeth = material.name === 'Human_teeth' || material.userData.mouthPart === 'teeth', throat = material.name === 'Human_throat';
-    // `material.userData.mouthDeep` lets the teeth fall off sooner where little light gets in.
-    const deep = teeth && material.userData.mouthDeep;
+    // `material.userData.mouthDeep` lets the light fall off sooner, down to dark, the less the lips are open.
+    const deep = !lining && material.userData.mouthDeep;
     const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
@@ -60,7 +60,7 @@ export function lightMouth(figure, toMouth, levels) {
           #include <roughnessmap_fragment>` : '#include <roughnessmap_fragment>')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           {
-            float seen = ${deep ? '0.76 * pow(mouthLight(), 1.5)' : 'mouthLight()'};
+            float seen = ${deep && teeth ? '0.76 * pow(mouthLight(), 1.5)' : 'mouthLight()'};
             ${lining ? 'seen = mix(1.0, pow(seen, mix(0.5, 1.2, smoothstep(-4.0, -12.0, vMouth.w))), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             // What the walls throw back is red, and fades towards the throat. Teeth
             // also light each other, or the last ones would pass for gums.
@@ -92,7 +92,18 @@ export function lightMouth(figure, toMouth, levels) {
             #ifdef USE_CLEARCOAT
               clearcoatSpecularDirect *= glint;
               clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
-            #endif
+            #endif${deep ? `
+            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '12.0 + 2.0' : '4.0 + 1.0'} * mouthOpening.w));${teeth ? `
+            // Behind lips that are hardly open the lower row is in the dark.
+            fall *= mix(1.0, min(1.0, 0.25 + 0.05 * mouthOpening.w), smoothstep(-2.0, -7.0, vMouth.z));` : ''}
+            reflectedLight.directDiffuse *= fall;
+            reflectedLight.indirectDiffuse *= fall;
+            reflectedLight.directSpecular *= fall;
+            reflectedLight.indirectSpecular *= fall;
+            #ifdef USE_CLEARCOAT
+              clearcoatSpecularDirect *= fall;
+              clearcoatSpecularIndirect *= fall;
+            #endif` : ''}
           }`);
     };
     material.customProgramCacheKey = () => key;

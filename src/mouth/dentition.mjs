@@ -39,6 +39,8 @@ export function dentition(options) {
       const names = meta.targets.identity, tilt = meta.mouth?.tilt ?? 0, gone = new Set(missing), next = createRandom(mixSeed(given.seed, 3));
       const age = given.age ?? recipe.age ?? null, years = toned && age !== null ? yearsOf(age) : 0;
       const tones = new Map(), matrices = new Map();
+      // How dark the skin is. Dark lips and cheeks throw less light on the teeth.
+      const skin = figure.skinHex ? new Color(figure.skinHex) : null, dark = skin ? 1 - smooth(.03, .22, .2126 * skin.r + .7152 * skin.g + .0722 * skin.b) : 0;
       let crowns = [];
 
       const makeOwn = mesh => {
@@ -65,8 +67,10 @@ export function dentition(options) {
         const before = fitted(teeth, names), points = before.slice();
         crowns = readCrowns(teeth, before);
         crowns.forEach((crown, k) => matrices.set(crown, placed.get(plain[k]) ?? new Matrix4()));
-        teeth.material.userData.mouthDeep = true;
-        back(() => { delete teeth.material.userData.mouthDeep; });
+        for (const { material } of figure.lod.flat()) if (['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat'].includes(material.name)) {
+          material.userData.mouthDeep = true;
+          back(() => { delete material.userData.mouthDeep; });
+        }
         const { geometry } = teeth, { position, normal, uv } = geometry.attributes, p = new Vector3(), n = new Vector3(), turn = new Matrix3();
         const seeds = crowns.map(() => next()), color = ownColour(teeth), resin = new Float32Array(3 * position.count);
         if (toned || fillings.length) Object.assign(geometry.attributes, crownAttributes(crowns, before, position.count, seeds, fillings));
@@ -95,7 +99,7 @@ export function dentition(options) {
           }
         });
         write(teeth, points, before);
-        const shade = shadeOf(crowns, before, points, gone);
+        const shade = shadeOf(crowns, before, points, gone).map(value => value * (1 - .32 * dark));
         for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * shade[i], color.getY(i) * shade[i] ** 1.15, color.getZ(i) * shade[i] ** 1.3);
         evenRow.set(teeth, before);
         if (gone.size) {
@@ -121,17 +125,14 @@ export function dentition(options) {
         // Turn the normals of the base by as much as the surface has turned.
         const [was, is] = [before, points].map(list => normalsOf(list, geometry.index, same));
         for (let i = 0; i < normal.count; i++) {
-          const n = [0, 1, 2].map(k => normal.getComponent(i, k) + is[3 * i + k] - was[3 * i + k]), length = Math.hypot(...n) || 1;
+          const n = [0, 1, 2].map(k => (normal.getComponent(i, k) - was[3 * i + k]) * (1 - ridge[i]) + is[3 * i + k]), length = Math.hypot(...n) || 1;
           normal.setXYZ(i, ...n.map(value => value / length));
         }
         // Gums hold the pigment of the skin around them, though less of it.
-        const color = ownColour(gums), skin = figure.skinHex ? new Color(figure.skinHex) : null;
-        const dark = skin ? .75 * (1 - smooth(.03, .22, .2126 * skin.r + .7152 * skin.g + .0722 * skin.b)) : 0;
-        if (gone.size) {
-          // The dark of the pocket round a neck goes with the tooth.
-          for (let i = 0; i < color.count; i++) for (let k = 0; k < 3; k++) color.setComponent(i, k, color.getComponent(i, k) * (1 - ridge[i]) + ridge[i] * (.98 - .1 * (Math.abs(zoneAt(uv, i) - .5) < .03)));
-        }
-        if (dark) for (let i = 0; i < color.count; i++) [.62, .70, .72].forEach((share, k) => color.setComponent(i, k, color.getComponent(i, k) * (1 - dark * share)));
+        const color = ownColour(gums), pigment = .75 * dark;
+        // The dark of the pocket round a neck would draw a line on the enamel, and goes with a lost tooth.
+        for (let i = 0; i < color.count; i++) if (Math.abs(zoneAt(uv, i) - .5) < .1) for (let k = 0; k < 3; k++) color.setComponent(i, k, Math.max(color.getComponent(i, k), .9 + .08 * ridge[i]));
+        if (pigment) for (let i = 0; i < color.count; i++) [.62, .70, .72].forEach((share, k) => color.setComponent(i, k, color.getComponent(i, k) * (1 - pigment * share)));
       }
 
       if (retainer && teeth) {
