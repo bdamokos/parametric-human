@@ -24,8 +24,12 @@ function noise(seed) {
   };
 }
 
-export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
+// Who sits for a portrait keeps looking at one point, with small corrections.
+// Who waits with nobody to look at has a look round as well, by `roam` from 0
+// to 1: a new place every second or two, a few degrees from the last one.
+export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1, roam = 0 } = {}) {
   finite(t);
+  finite(roam);
   const draw = noise(seed), rate = clamp(finite(blinkRateScale), 0, 2);
   // Thin a fixed set of candidate blinks. Changing the rate during a scene
   // must not move every past event and make the lids flutter.
@@ -38,6 +42,12 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
   // One fixation per window. Jump in 35–60 ms, drift a little between jumps.
   const i = Math.floor(t / .94);
   const jump = ease((t - i * .94 - .12 - .55 * draw(i, 4)) / (.035 + .025 * draw(i, 5)));
+  // Half the time the look stays where it is.
+  function place(channel, extent) {
+    const at = i => { while (i % 4 && draw(i, 8) < .5) i--; return 2 * (draw(i, channel) + draw(i, channel + 1)) - 2; };
+    const from = at(i - 1);
+    return extent * (from + jump * (at(i) - from));
+  }
   function gaze(channel, extent) {
     const from = draw(i - 1, channel), to = draw(i, channel);
     return extent * (2 * (from + jump * (to - from)) - 1);
@@ -45,7 +55,7 @@ export function sampleEyeLife(t, { seed = 0, blinkRateScale = 1 } = {}) {
   const drift = channel => sampleMotorNoise(t, { seed, channel, slowest: .4, fastest: 3.2 }).value;
   return {
     blink: strength * Math.max(blink(age), second),
-    eyes: { yaw: gaze(6, .82) + .065 * drift(80), pitch: gaze(7, .45) + .045 * drift(81) },
+    eyes: { yaw: gaze(6, .82) + .065 * drift(80) + (roam && roam * place(10, 4)), pitch: gaze(7, .45) + .045 * drift(81) + (roam && roam * place(12, 2.4)) },
   };
 }
 

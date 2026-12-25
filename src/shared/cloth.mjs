@@ -2,6 +2,7 @@
 // either a skinned panel in figure space or a whole mesh in world space.
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from '../helpers.mjs';
+import { heldSleeves } from './held-sleeve.mjs';
 import { layerContact } from './layers.mjs';
 import { asking, finish, incomplete, together, unsolved } from './pose-grid.mjs';
 
@@ -148,7 +149,8 @@ export const wornLevels = new WeakMap();
 export const asCut = mesh => wornLevels.get(mesh.skeleton)?.cut.get(mesh);
 // A solver that moves the bones can lay the clothes over them as they stand, by
 // skeleton: sit() before it measures the seat, lay() before it places the arms
-// and sleeves() when they are in place.
+// and sleeves() when they are in place. outline() tells how far out the sleeve of
+// an arm goes round it as it hangs then.
 export const drapes = new WeakMap();
 
 // The level of detail on display.
@@ -173,7 +175,8 @@ export function registerMotion(figure, clothes) {
   // stays as it was cut until it is shown. What hangs from the trunk and the
   // legs comes first, with the contact between the layers. The sleeves follow
   // once the arms have come to rest on it.
-  const draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
+  // Last, a sleeve gives way under the other hand.
+  const held = heldSleeves(figure), draped = new Set(), sleeved = new Set(), driveHelpers = createHelperDriver(figure);
   const drape = level => finish(draping(level));
   function* draping(level) {
     if (!draped.has(level)) {
@@ -196,12 +199,16 @@ export function registerMotion(figure, clothes) {
     if (sleeved.has(level) || incomplete()) return;
     sleeved.add(level);
     for (const hook of clothes) hook.sleeves?.hang(level);
+    held.hang(level);
     trunk.note();
     arms.note();
   }
   function release() {
     if (own) own.still = false;
-    for (const level of sleeved) for (const hook of clothes) hook.sleeves?.release(level);
+    for (const level of sleeved) {
+      held.release(level);
+      for (const hook of clothes) hook.sleeves?.release(level);
+    }
     sleeved.clear();
   }
   function restore() {
@@ -384,6 +391,13 @@ export function registerMotion(figure, clothes) {
   drapes.set(skeleton, { lay: quiet(lay), sleeves: quiet(() => {
     driveHelpers();
     sleeves(shownLevel(figure));
+  }), outline: quiet((side, towards) => {
+    const level = lay();
+    sleeves(level);
+    held.release(level);
+    const outline = held.outline(level, side, towards);
+    held.hang(level);
+    return outline;
   }), sit: quiet(() => {
     state.owner?.restore();
     driveHelpers();

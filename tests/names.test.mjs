@@ -9,7 +9,7 @@ test('a misspelt field of a recipe or option is refused with the right names', (
   const base = syntheticHuman(), light = { level: 'crowd' };
   for (const [recipe, options, message] of [
     [{ lvel: 'live' }, {}, 'Unknown lvel in the recipe. Use ' + contract.recipe.join(', ')],
-    [{ nails: { colour: '#aa2233' } }, {}, 'Unknown colour in nails. Use length, gloss, color'],
+    [{ nails: { colour: '#aa2233' } }, {}, 'Unknown option nails.colour. Expected length, shape, built, color, tip, gloss, metal, pictures, chips, grown, worn or seed'],
     [light, { fitSupport: true }, 'Unknown fitSupport in the options. Use ' + contract.options.join(', ')],
   ]) assert.throws(() => assembleHuman(base, recipe, options), { name: 'RangeError', message });
 

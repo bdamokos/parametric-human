@@ -297,6 +297,15 @@ if (folder) test('living skin on a real base', async t => {
     assert.ok(!('displacement' in film));
   });
 
+  await t.test('old skin stays drier than young skin in every pose', () => {
+    const [young, old] = [25, 80].map(age => make({ level: 'live', age })), shine = h => h.skin.uniforms.skinWet.value.y;
+    for (const pose of [{}, { blood: { heat: 1 } }]) {
+      for (const h of [young, old]) h.setPose(pose);
+      assert.ok(shine(old) < shine(young) - .1, JSON.stringify(pose));
+    }
+    for (const h of [young, old]) h.dispose();
+  });
+
   await t.test('studio keeps the folds on the refined body and gives everything back', () => {
     const original = base.scene.getObjectByName('LOD0_body').geometry, names = Object.keys(original.attributes);
     const h = make({ level: 'preview' }), { skinFold, position } = bodyOf(h).geometry.attributes;

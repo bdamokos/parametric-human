@@ -3,8 +3,11 @@
 // and the inside of a skirt disappear without any rule about garments.
 import { sample } from './soup.mjs';
 
-// Stands for all layers where a vertex may show any of them.
+// Stands for the body and the hair on it where a vertex may show either. Clothes
+// that come away show on their own mesh alone, or the dress would keep a print of
+// the strap that slides over it.
 export const anyLayer = 255;
+export const onLayer = (layer, shows) => (shows === anyLayer ? layer < 2 : layer === shows);
 
 function directions(count) {
   const out = [];
@@ -391,9 +394,9 @@ function stepsTo(solid, [nx, ny], most, free) {
 // under their hems.
 // They come as one list of triangles. Every vertex has its `layer`, `veiled`
 // where another layer covers it, and `shows`: the layer it lies on, or `anyLayer`
-// where it stands for all of them.
+// where it stands for body and hair.
 export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, reach = .05, below = .08, rim = .05, gap = .05 } = {}) {
-  const layerOf = t => soup.parts[soup.part[t]].layer ?? 0, layers = [...new Set([0, ...soup.parts.map(({ layer }) => layer ?? 0)])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
+  const layerOf = t => soup.layer?.[t] ?? 0, layers = [...new Set([0, ...soup.layer ?? []])].sort((a, b) => a - b), grids = layers.map(layer => ({ ...voxelise(soup, size, t => layerOf(t) === layer), layer })), { dims } = grids[0], hair = grids[layers.indexOf(1)], clothes = grids.filter((_, l) => layers[l] > 1);
   const united = list => { const solid = list[0].solid.slice(); for (const grid of list.slice(1)) for (let i = 0; i < solid.length; i++) solid[i] |= grid.solid[i]; return solid; }, look = solid => even(expose({ solid, dims }, lines), solid, dims);
   let zone = null;
   if (hair) hair.solid = close(hair.solid, dims, Math.round(.016 / size));
@@ -465,7 +468,7 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     // The grid stands about half a cell proud. Pull it back onto the surface.
     for (let i = 0; i < position.length; i += 3) {
       const [x, y, z] = [normal[i], normal[i + 1], normal[i + 2]], out = 1.2 * size;
-      accept.layer = mesh.shows[i / 3] === anyLayer ? null : mesh.shows[i / 3];
+      accept.layer = mesh.shows[i / 3];
       const hit = rays.cast(position[i] + out * x, position[i + 1] + out * y, position[i + 2] + out * z, -x, -y, -z, 3 * size, accept);
       const move = hit ? out - hit.t : -.3 * size;
       position[i] += move * x; position[i + 1] += move * y; position[i + 2] += move * z;
@@ -473,10 +476,12 @@ export function shell(soup, rays, accept, { size = .008, lines = 24, seen = 3, r
     accept.layer = null;
     smooth(mesh, 1, .35);
     const open = openUp(mesh, size);
-    if (layer !== 1) {
+    // Only what lies farther out covers clothes that come away. The dress behind
+    // a strap doesn't, or both would step back alike.
+    if (!layer) {
       cover(open, soup, rays, accept);
       open.veiled.forEach((yes, v) => { if (yes) open.under[v] = 1; });
-    }
+    } else if (layer > 1) cover(open, soup, rays, (t, ...at) => layerOf(t) > 0 && layerOf(t) < layer && accept(t, ...at));
     return open;
   });
   return join(meshes, layers);
