@@ -898,6 +898,7 @@ export default {
       "solveGrip",
       "solveHandshape",
       "planDining",
+      "createTongueMotion",
       "planManipulation",
       "createPhoneInteraction",
       "createPocketHands",
@@ -1148,6 +1149,13 @@ export default {
     ],
     "./solvers/dining": [
       "planDining"
+    ],
+    "./props/treats": [
+      "createLollipop",
+      "createIceCream"
+    ],
+    "./solvers/tongue": [
+      "createTongueMotion"
     ],
     "./props/objects": [
       "OBJECTS",

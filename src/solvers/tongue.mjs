@@ -1,0 +1,217 @@
+// The mouth driver supplies the opening, the root and a clear path through the
+// dental arch. Bend the free blade in that frame. Coordinates in the mouth are
+// millimetres left, back and up. Public points are in world metres.
+import { CubicBezierCurve3, Matrix4, Quaternion, Vector3 } from 'three';
+import { clamp, finite, handSide, known, smoothstep, triple } from './vectors.mjs';
+import { prepareLick } from './lick.mjs';
+
+const vec = (x, y, z) => new Vector3(x, y, z);
+const names = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
+const ease = (a, b, x) => smoothstep((x - a) / (b - a));
+const range = (x, name, min = 0) => {
+  if (finite(x, name) < min || x > 1) throw RangeError(`Expected ${name} between ${min} and 1`);
+  return x;
+};
+const point = (p, label) => vec(...triple(p?.isVector3 ? p.toArray() : p, label));
+
+function blades({ lod, skeleton }) {
+  const slots = names.map(name => skeleton.bones.findIndex(b => b.name === name));
+  return [...new Set(lod.flat())].filter(m => ['Human_tongue', 'Human_mouth'].includes(m.material.name)).map(mesh => {
+    const { skinIndex, skinWeight, position } = mesh.geometry.attributes, vertices = [];
+    for (let i = 0; i < position.count; i++) {
+      const weights = [];
+      let share = 0;
+      for (let j = 0; j < 4; j++) {
+        const bone = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
+        if (!w) continue;
+        weights.push([bone, w]);
+        if (slots.includes(bone)) share += w;
+      }
+      // Only positions rewritten on every ordinary mouth pose belong to us.
+      if (share > .02) vertices.push({ i, weights, p: vec() });
+    }
+    return { mesh, position, vertices };
+  });
+}
+
+// A supporting line on each lip, sampled along the fitted opening. Tilting
+// the line lets the tip roll over the edge while the blade stays between lips.
+function opening(body) {
+  const { uv1, lipDistance } = body.geometry.attributes, ids = [];
+  for (let i = 0; i < uv1.count; i++) if (Math.abs(lipDistance.getX(i)) < 10) ids.push(i);
+  return toLocal => {
+    const lips = [[], []];
+    for (const i of ids) {
+      const p = body.getVertexPosition(i, vec()).applyMatrix4(body.matrixWorld).applyMatrix4(toLocal);
+      if (Math.abs(p.x) < 24) lips[+(uv1.getY(i) > .5)].push(p);
+    }
+    return lips.map((lip, j) => {
+      const sign = j ? -1 : 1;
+      const profile = Array.from({ length: 41 }, (_, i) => {
+        let low = Infinity, corner = Infinity, front = Infinity, at;
+        for (const p of lip) {
+          const dx = Math.abs(p.x - (i - 20));
+          if (dx > 3) continue;
+          low = Math.min(low, sign * p.z);
+          front = Math.min(front, p.y);
+          const edge = sign * p.z + .8 * p.y + .15 * dx ** 2;
+          if (edge < corner) { corner = edge; at = p; }
+        }
+        return { low, corner, front, at };
+      });
+      return (x, key) => {
+        const u = clamp(x + 20, 0, 39.999), i = Math.floor(u);
+        const a = profile[i], b = profile[i + 1];
+        if (key === 'at') return a.at.clone().lerp(b.at, u - i);
+        return (1 - u + i) * a[key] + (u - i) * b[key];
+      };
+    });
+  };
+}
+
+function freePath(line, end, curl, amount, lips, contact) {
+  const start = line[2], tip = line[4], along = tip.clone().sub(start), length = along.length();
+  along.normalize();
+  const up = vec(0, along.z, -along.y);
+  const a = start.clone().add(vec(0, -13, -2.6));
+  const b = end.clone().add(vec(-.22 * end.x, 11 - 6 * Math.abs(curl), clamp(-9 - end.z, -7, 7) - 5 * curl));
+  const curve = new CubicBezierCurve3(start, a, b, end);
+  // Height of the original fourth joint above the chord. Remove the old bend
+  // before laying the transverse sections perpendicular to the new one.
+  const fourth = line[3].clone().sub(start), h = fourth.dot(up), bend = fourth.dot(along) / length;
+  const offset = vec(), centre = vec(), tangent = vec();
+  return p => {
+    offset.subVectors(p, start);
+    const t = clamp(offset.dot(along) / length, 0, 1);
+    if (!t) return p;
+    const rise = offset.dot(up) - h * Math.min(t / bend, (1 - t) / (1 - bend));
+    curve.getPoint(t, centre);
+    curve.getTangent(t, tangent);
+    const norm = Math.hypot(tangent.y, tangent.z);
+    const width = 1 - .18 * ease(0, 13, Math.abs(end.x));
+    centre.x += p.x * width;
+    centre.y += tangent.z * rise / norm;
+    centre.z -= tangent.y * rise / norm;
+    p.lerp(centre, amount * ease(0, .35, t));
+    // Keep a small margin around hard edges, relaxing it outside the arch.
+    const limit = ease(-5, 0, p.y) * ease(16, 8, p.y);
+    p.z = Math.min(p.z, 12 - 13 * limit);
+    for (let k = 0; k < 2; k++) {
+      const lip = lips[k], sign = k ? -1 : 1;
+      if (p.y < lip(p.x, 'front') - .4) continue;
+      const edge = Math.max(lip(p.x, 'low'), lip(p.x, 'corner') - .8 * p.y);
+      p.z = sign * Math.min(sign * p.z, edge - .36);
+    }
+    // A tangent plane supports convex surfaces, even between triangle samples.
+    if (contact) {
+      const gap = offset.subVectors(p, contact.point).dot(contact.normal);
+      if (gap < 0) p.addScaledVector(contact.normal, -gap);
+    }
+    return p;
+  };
+}
+
+// Rotate each joint with its segment. Pull the remaining soft-tissue correction
+// back through the weighted skin matrix, including the share carried by the jaw.
+function bendTongue(figure, meshes, world, local, deform, line) {
+  const { bones, skeleton } = figure;
+  for (const { mesh, vertices } of meshes) for (const { i, p } of vertices) {
+    mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).applyMatrix4(local);
+    deform(p);
+  }
+  const posed = line.map(p => deform(p.clone()));
+  const frames = names.map((name, i) => {
+    const dir = path => path[i + 1].clone().sub(path[i]).normalize();
+    const turn = new Quaternion().setFromUnitVectors(dir(line), dir(posed));
+    const delta = new Matrix4().makeRotationFromQuaternion(turn).setPosition(posed[i].clone().sub(line[i].clone().applyQuaternion(turn)));
+    return world.clone().multiply(delta).multiply(local).multiply(bones[name].matrixWorld);
+  });
+  names.forEach((name, i) => {
+    const bone = bones[name];
+    bone.parent.matrixWorld.clone().invert().multiply(frames[i]).decompose(bone.position, bone.quaternion, bone.scale);
+    bone.updateWorldMatrix(false, false);
+  });
+  const matrix = new Matrix4(), diff = vec();
+  for (const { mesh, vertices, position } of meshes) {
+    const transforms = [];
+    for (const { i, p, weights } of vertices) {
+      matrix.elements.fill(0);
+      for (const [id, w] of weights) {
+        const m = transforms[id] ??= skeleton.bones[id].matrixWorld.clone().multiply(skeleton.boneInverses[id]).multiply(mesh.bindMatrix);
+        for (let j = 0; j < 16; j++) matrix.elements[j] += w * m.elements[j];
+      }
+      // Leave all identity morph offsets in place.
+      mesh.getVertexPosition(i, diff).applyMatrix4(mesh.matrixWorld);
+      p.applyMatrix4(world);
+      matrix.invert();
+      p.applyMatrix4(matrix).sub(diff.applyMatrix4(matrix));
+      position.setXYZ(i, position.getX(i) + p.x, position.getY(i) + p.y, position.getZ(i) + p.z);
+    }
+    position.needsUpdate = true;
+  }
+  figure.mouth.points = posed.map(p => [p.y, p.z]);
+  return posed.map(p => p.applyMatrix4(world));
+}
+
+export function createTongueMotion(figure) {
+  if (!figure?.mouth || figure.meta.stage !== 'adult') throw TypeError('Expected an assembled adult with a mouth');
+  const body = figure.lod[0].find(m => m.material.name === 'Human_skin');
+  const { skeleton, bones } = figure, inverse = skeleton.boneInverses[skeleton.bones.indexOf(bones.head)];
+  const toHead = inverse.clone().multiply(body.material.userData.mouth.toMouth.clone().invert());
+  const meshes = blades(figure), read = opening(body);
+
+  function pose(controls = {}, entry = {}) {
+    known(controls, ['protrusion', 'sweep', 'elevation', 'curl', 'lip', 'target'], 'Tongue');
+    const { lip, target, protrusion = target || lip ? 1 : 0, sweep = 0, elevation = 0, curl = 0 } = controls;
+    range(protrusion, 'protrusion');
+    for (const [name, value] of Object.entries({ sweep, elevation, curl })) range(value, name, -1);
+    if (lip !== undefined && (!['upper', 'lower'].includes(lip) || target)) throw RangeError('Choose an upper or lower lip or one target');
+    if (!protrusion) { figure.setPose(entry); return { active: false }; }
+    const open = ease(0, .35, protrusion), amount = ease(.18, .64, protrusion);
+    const morphs = { ...entry.morphs, jaw_open: (.41 + .13 * protrusion) * open, expr_lip_part: .42 * open, expr_lip_stretch: .23 * open };
+    for (const name of ['expr_lip_seal', 'expr_lip_tuck', 'expr_lip_press', 'expr_lip_pucker', 'expr_lip_roll', 'expr_lip_funnel']) {
+      if (morphs[name]) morphs[name] *= 1 - open;
+    }
+    figure.setPose({ ...entry, morphs, tongue: { out: ease(.1, .63, protrusion) }, mouth: { ...entry.mouth, side: 0 } });
+    const surface = typeof target === 'function' ? target() : target;
+    const aim = surface && point(surface.point ?? surface, 'target'), normal = surface?.normal && point(surface.normal, 'normal');
+    if (normal?.lengthSq() === 0) throw RangeError('Expected a nonzero normal');
+    const world = bones.head.matrixWorld.clone().multiply(toHead), local = world.clone().invert();
+    const line = figure.mouth.points.map(([y, z]) => vec(0, y, z));
+    let path = line.map(p => p.clone().applyMatrix4(world)), goal = aim;
+    if (amount) {
+      const lips = read(local);
+      const end = vec(13 * sweep, -7 - 20 * protrusion + 4 * Math.abs(curl), -10 + 11 * elevation + 6 * curl);
+      let contact;
+      if (lip) {
+        const sign = lip === 'upper' ? 1 : -1;
+        const edge = lips[+(sign < 0)](12 * sweep, 'at');
+        goal = edge.clone().applyMatrix4(world);
+        end.copy(edge).add(vec(0, -3.4, sign * 2.4));
+      } else if (aim) {
+        const p = aim.clone().applyMatrix4(local);
+        end.set(clamp(p.x, -15, 15), clamp(p.y, -34, -9), clamp(p.z, -23, 3));
+        if (normal && p.distanceTo(end) < .001) contact = { point: p, normal: normal.transformDirection(local) };
+      }
+      const deform = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact);
+      path = bendTongue(figure, meshes, world, local, deform, line);
+    }
+    return { active: true, path, tip: path[4], target: goal, error: goal ? goal.distanceTo(path[4]) : undefined };
+  }
+
+  function gesture(name, phase, entry = {}) {
+    range(phase, 'phase');
+    const u = ease(.27, .73, phase), peak = ease(0, .28, phase) * ease(1, .72, phase);
+    if (name === 'playful') return pose({ protrusion: peak, curl: -.67 + .3 * u, sweep: .25 * (2 * u - 1) },
+      { ...entry, morphs: { ...entry.morphs, expr_smile_duchenne: .48 * peak, expr_brow_raise: .28 * peak } });
+    if (name === 'concentration') return pose({ protrusion: .68 * peak, sweep: .92, curl: -.24 },
+      { ...entry, morphs: { ...entry.morphs, expr_brow_furrow: .42 * peak, expr_lid_tighten: .24 * peak } });
+    if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: 2 * u - 1 }, entry);
+    throw RangeError('Expected playful, concentration, upper or lower');
+  }
+  function lick(item, { hand = 'right' } = {}) {
+    const sample = prepareLick(figure, item, handSide(hand), toHead);
+    return (phase, entry = {}) => sample(range(phase, 'phase'), pose, entry);
+  }
+  return { pose, gesture, lick };
+}

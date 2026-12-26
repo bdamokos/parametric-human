@@ -19,6 +19,8 @@
     "./props/phones": "./src/props/phones.mjs",
     "./props/dining": "./src/props/dining.mjs",
     "./solvers/dining": "./src/solvers/dining.mjs",
+    "./props/treats": "./src/props/treats.mjs",
+    "./solvers/tongue": "./src/solvers/tongue.mjs",
     "./props/objects": "./src/props/objects.mjs",
     "./solvers/manipulation": "./src/solvers/manipulation.mjs",
     "./props/aids": "./src/props/aids.mjs",

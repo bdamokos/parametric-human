@@ -61,6 +61,7 @@ export { claimSigning, createSigner } from './signing.mjs';
 export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
 export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
 export { planDining } from './dining.mjs';
+export { createTongueMotion } from './tongue.mjs';
 export { planManipulation } from './manipulation.mjs';
 export { createPhoneInteraction, samplePhoneGesture } from './phone-interaction.mjs';
 export { gripTarget } from './hand-ik.mjs';
