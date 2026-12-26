@@ -219,8 +219,9 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // At a neckline the ends disappear into a shallow, off-centre scoop.
     const side = smoothstep(front, .06, .52) * (1 - smoothstep(front, .63, .99));
     const scoop = 18 * smoothstep(front, .04, .91) + 6 * side + 5 * sin(4 * a) * max(0, front);
-    const fall = tucked ? 52 - scoop : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
-    const radius = tucked ? 87 + 9 * side : 148 + 12 * sin(a + .5);
+    const shoulder = bell((front + .42) / .35);
+    const fall = tucked ? 52 - scoop + 20 * shoulder : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
+    const radius = tucked ? 87 + 9 * side + 31 * shoulder : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
     const x = (a > PI ? a - tau : a) * 120, half = 60 * tau / around;
@@ -273,7 +274,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const curl = tucked ? tuck * end : 1.6 * bell((t - .966) / .031);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
-    const rest = max(height + 4.5 - 1.4 * chest, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
+    const rest = max(height + 4.5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
     const press = tucked ? 1 : max(chest, smoothstep(-front, .61, .94));
     const roll = tucked ? 0 : 1.8 * (1 - smoothstep(abs(front), .48, .74)) * smoothstep(t, .79, 1);
     const h = lerp(loose, rest, smoothstep(t, .72 - .15 * chest, 1) * press) + curl + roll;
