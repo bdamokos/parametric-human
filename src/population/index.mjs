@@ -1,6 +1,7 @@
 // Adults with correlated body dimensions, drawn from survey statistics.
 // Pure data in, pure data out: metres, kilograms, years. fitPerson turns a
 // person into a body. Sources and limits: docs/anthropometry.md.
+import { drawBaby } from '../babies/sample.mjs';
 import { drawChild } from '../children/sample.mjs';
 import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
@@ -324,6 +325,9 @@ function likelihood({ mean, covariance }, pinned) {
 //   children     share of children among them, for street scenes, or
 //                { share, ages: [4, 12] }. Off by default. The rest of the
 //                options is for adults
+//   babies       share of the adults who have a baby with them, as `baby`, or
+//                { share, months: [3, 12], modes: ['pram', 'held', 'sling'] }.
+//                Off by default. Nobody with a walking aid gets one
 //   look         { tones, fair, coiled }, in place of the population's own
 //   presentation 'feminine', 'masculine' or 'neutral' for everybody, or shares:
 //                { feminine: .5, neutral: .2, masculine: .3 }
@@ -333,12 +337,16 @@ function likelihood({ mean, covariance }, pinned) {
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, look, presentation, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, look, presentation, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const { share: young, ...childhood } = typeof children === 'object' ? children : { share: children };
   if (!(young >= 0 && young <= 1)) throw new RangeError('Expected children as a share from 0 to 1, or { share, ages }');
+  const { share: parents, ...infancy } = typeof babies === 'object' ? babies : { share: babies };
+  if (!(parents >= 0 && parents <= 1)) throw new RangeError('Expected babies as a share from 0 to 1, or { share, months, modes }');
+  // A wrong option shows even when no baby happens to be drawn.
+  if (parents) drawBaby(() => .5, infancy);
   const table = resolve(population), band = checkAges(age), presentations = presentation !== undefined && checkPresentations(presentation);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
@@ -436,6 +444,11 @@ export function samplePeople({
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
       if (presentations) drawn.presentation = drawPresentation(presentations, style());
+      // Babies draw their own numbers too, and take the colouring of their adult.
+      if (parents && !drawn.aid) {
+        const infant = createRandom(mixSeed(mixSeed(seed, 8), id));
+        if (infant() < parents) drawn.baby = drawBaby(infant, { ...infancy, look: drawn.look });
+      }
       if (!accept || accept(drawn)) {
         dealt[s]++;
         return drawn;

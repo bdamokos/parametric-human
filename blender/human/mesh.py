@@ -43,9 +43,9 @@ def lengthen(obj, rows, fill=(0., 0., 0.)):
     return np.vstack((rows, np.tile(fill, (extra, 1))))
 
 
-def reduce(source, name, offsets, target):
+def reduce(source, name, offsets, target, keep=None):
     """Decimate a copy. The offsets ride along as point attributes, so all
-    shapes share one collapse history."""
+    shapes share one collapse history. Vertices where `keep` is 1 go last."""
     obj = source.copy()
     obj.data = source.data.copy()
     obj.name = obj.data.name = name
@@ -56,8 +56,15 @@ def reduce(source, name, offsets, target):
     modifier = obj.modifiers.new('Reduce', 'DECIMATE')
     modifier.ratio = target/triangles(source)
     modifier.use_collapse_triangulate = True
+    if keep is not None:
+        group = obj.vertex_groups.new(name='keep')
+        for i in np.flatnonzero(keep):
+            group.add([int(i)], float(keep[i]), 'REPLACE')
+        modifier.vertex_group, modifier.invert_vertex_group, modifier.vertex_group_factor = group.name, True, 4
     bpy.context.view_layer.objects.active = obj
     bpy.ops.object.modifier_apply(modifier=modifier.name)
+    if keep is not None:
+        obj.vertex_groups.remove(obj.vertex_groups['keep'])
     result = {}
     for i, key in enumerate(keys):
         attribute = obj.data.attributes[f'offset_{i}']
