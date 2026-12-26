@@ -389,7 +389,7 @@ export function openingAt(u, v, out = [0, 1, 1, 0]) {
 // `own` makes some lines of a person deeper than others.
 const groups = ['front', 'outer', 'under', 'frown', 'smile', 'mouth', 'lips', 'neck'];
 export function lasting(s, y, age, own = () => 1) {
-  const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
+  const d = abs(s), side = s < 0 ? -1 : 1, here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
   const lips = bell(y, .582, .03) * smooth(.062, .05, d); // they end at the corner
   const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.73, .65, y) * (1 - .15 * smooth(.49, .61, y));
@@ -399,12 +399,14 @@ export function lasting(s, y, age, own = () => 1) {
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
   const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.73, .68, y);
+  // One fold is as deep in a person at its end as at its beginning.
+  const beside = smile && own(.108 * side, .53), below = bracket && own(.088 * side, .64);
   // The deeper lines have places of their own.
   const fine = L.mouth * lined(d, y) * (.5 + .5 * here) * (1 - max(front, outer, socket, frown, chin));
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
   return [
     min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .78 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.51, .04 + here * (.31 * L.smile + .19 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.1 * L.lips * around + .72 * L.mouth * bracket + .9 * L.neck * throat + .15 * all)),
+    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + below * .72 * L.mouth * bracket + min(.51, .04 + beside * (.31 * L.smile + .19 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.1 * L.lips * around + .9 * L.neck * throat + .15 * all)),
   ];
 }
 
