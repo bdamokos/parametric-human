@@ -1,7 +1,7 @@
 // Wrapped cloth, measured in millimetres in the head socket.
 import { Color, DoubleSide, Float32BufferAttribute, MathUtils } from 'three';
 import { registerCover } from '../hair/cover.mjs';
-import { measureScalp } from '../hair/kit.mjs';
+import { generatedHair, measureScalp } from '../hair/kit.mjs';
 import { generator } from '../strands.mjs';
 import { catalog as eyewear } from './eyewear.mjs';
 import { dressedSurfaces, part, point, tau } from './kit.mjs';
@@ -33,15 +33,38 @@ function shade(shape, at) {
 const rim = a => {
   const c = cos(a);
   const temple = smoothstep(c, -.15, .42) * (1 - smoothstep(c, .5, .89));
-  const behindEar = bell((c + .61) / .31);
-  return -.172 + .318 * c - .08 * temple - .182 * behindEar;
+  return -.172 + .318 * c - .08 * temple;
 };
 const room = 4;
 registerCover('turban', { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' });
 
+// Keep a short taper below the rim. The fine ends farther down the nape
+// would stand away from the neck as it turns under the head.
+function trimNape(figure, { centre, radii }) {
+  const d = point();
+  for (const mesh of generatedHair(figure)) {
+    const { geometry } = mesh, { position, uv } = geometry.attributes;
+    if (mesh.isSkinnedMesh || !uv) continue;
+    const cut = new Uint8Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      if (position.getZ(i) > -.024 || position.getY(i) * 1000 > centre.y - 20) continue;
+      d.fromBufferAttribute(position, i).multiplyScalar(1000).sub(centre).divide(radii).normalize();
+      const a = Math.atan2(d.x, d.z);
+      if (d.y < rim(a) - .105 - .018 * sin(21 * a)) cut[i] = 1;
+    }
+    const faces = geometry.index.array, kept = [];
+    for (let k = 0; k < faces.length; k += 3) {
+      const a = faces[k], b = faces[k + 1], c = faces[k + 2];
+      if (!cut[a] && !cut[b] && !cut[c]) kept.push(a, b, c);
+    }
+    if (kept.length < faces.length) geometry.setIndex(kept);
+  }
+}
+
 function* turban({ figure, options: { color = '#365675', volume = .55 }, finish }) {
   if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Expected turban volume from 0 to 1');
   const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted');
+  trimNape(figure, fit);
   const around = fine ? 96 : 56, rows = fine ? 29 : 19, edge = a => Math.asin(rim(a));
   const place = (a, h, out) => {
     const d = direction(a, h), side = abs(d.x), lift = smoothstep(d.y, -.2, .95);
