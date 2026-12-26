@@ -58,7 +58,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 
 ## Fit the chair to the rider
 
-The female base in this example bends its elbow about 76° on top of the rim. The rider catches about 20° behind the top on level ground and travels at about 1 m/s between the start and stop. The seat is 4 cm lower and 4 cm narrower, and the rear axle sits 4 cm farther forward than on the default model. Continue from the example above to try this fit.
+The female base in this example bends its elbow about 76° on top of the rim. The rider catches about 20° behind the top on level ground and travels at about 1 m/s during steady strokes. The seat is 4 cm lower and 4 cm narrower, and the rear axle sits 4 cm farther forward than on the default model. Continue from the example above to try this fit.
 
 ```js
 import { readAid } from 'parametric-human/props/aids';
@@ -115,11 +115,11 @@ The two base bodies, against people who use a wheelchair every day:
 |---|---|---|
 | Strokes per second, level | 1.06 and 0.88 | about 1 (Boninger 2002) |
 | Contact ends ahead of the top, level | 30° and 46° | 46 ± 9° (Gagnon 2014) |
-| Contact ends ahead of the top, 4.8° ramp | 46° and 45° | 58 ± 12° (Gagnon 2014) |
-| Hands off the rim, 4.8° ramp | 0.29 s | 0.22 ± 0.08 s (Gagnon 2014) |
-| Peak force in each hand, 4.8° ramp | 103 N and 98 N | 138 N on 5° (Nagy 2012) |
-| Trunk lean from upright, level | 11–19° and 11–20° | 13–19° (Gagnon 2015) |
-| Trunk lean, 4.8° ramp | 30–45° and 30–44° | 28–46° (Gagnon 2015) |
+| Contact ends ahead of the top, 4.8° ramp | 46° and 44° | 58 ± 12° (Gagnon 2014) |
+| Hands off the rim, 4.8° ramp | 0.29 s and 0.28 s | 0.22 ± 0.08 s (Gagnon 2014) |
+| Peak force in each hand, 4.8° ramp | 103 N and 96 N | 138 N on 5° (Nagy 2012) |
+| Trunk lean from upright, level | 11–19° for both | 13–19° (Gagnon 2015) |
+| Trunk lean, 4.8° ramp | 30–45° and 30–43° | 28–46° (Gagnon 2015) |
 | Trunk lean, 7.1° ramp | 38–59° and 38–57° | 39–61° (Gagnon 2015) |
 
 Model cadence is averaged across the run. The other model values are means over steady strokes. The first of two belongs to the female base and the second to the male one. A range of the lean runs from its least to its most within a stroke, from table 4 of [Gagnon et al. 2015](https://doi.org/10.1155/2015/636319). Gagnon 2014 and Nagy 2012 are quoted from the [SCIRE review](https://scireproject.com/wp-content/uploads/2024/01/Table-3.-Kinetics-and-Kinematics-of-Wheelchair-Propulsion-on-Non-Level-Surfaces.pdf).
