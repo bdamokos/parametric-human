@@ -11,7 +11,7 @@ import { before } from '../body-fat/steps.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
 const { abs, max, min } = Math, { lerp, smoothstep } = MathUtils;
-const COLUMNS = 61, ROWS = 78, WIDE = .27, HIGH = .13, LOW = -.39;
+const COLUMNS = 61, ROWS = 79, WIDE = .27, HIGH = .13, LOW = -.39;
 
 // The upper hull of a row of heights, as a height for each place. Places without one stay so.
 function hull(line) {
@@ -48,7 +48,7 @@ function fallOf(figure, geometry, inset, way) {
     }
   }
   // Below a hem the inside of the other half shows. That is not this cloth.
-  for (let at = Math.floor(seen.length / 3); at--;) if (!(seen[at] >= seen[at + COLUMNS] - .045 * size)) seen[at] = NaN;
+  for (let at = COLUMNS * Math.round((-.135 - LOW) / dv); at--;) if (!(seen[at] >= seen[at + COLUMNS] - .045 * size)) seen[at] = NaN;
   const middle = COLUMNS >> 1, level = v => (v - LOW) / dv;
   // The legs part where the middle has no cloth at the back any more.
   let fork = Math.round(level(-.02));
@@ -187,7 +187,8 @@ export function hangSeat(figure, geometry, inset) {
       if (drawn) lay(() => 0, () => 0);
       drawn = false;
     },
-    sit() { if (pressed) this.afterPose(); },
+    // The seat is found with the cloth as it lies now, not as the last pose left it.
+    sit() { this.afterPose(); },
     afterPose() {
       const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75)), [heavy, light] = [l, r].map(bend => smoothstep(bend, ...RAMP));
       if (!left && !right) return this.update();
