@@ -100,6 +100,14 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
           // Of two teeth in one place the point lies on the one in front.
           if (reach.length > 1) a.addScaledVector(near.crown.out, Math.min(other, 1 - other) * Math.abs(reach[0] - reach[1]));
           p.addScaledVector(a, face);
+          // Where two teeth overlap, neither may come through.
+          for (const { crown, matrix } of [before, after]) {
+            if (gone.has(crown.number)) continue;
+            const q = p.clone().applyMatrix4(inverse.copy(matrix).invert()).sub(crown.centre), across = q.dot(crown.along) / (.5 * crown.width);
+            if (Math.abs(across) > .92) continue;
+            const under = faceOf(crown, across, .5 + q.dot(crown.up) / crown.height).point.sub(crown.centre).sub(q).dot(crown.out) + .15 * MM;
+            if (under > 0) p.addScaledVector(crown.out, under * (1 - smooth(.75, .92, Math.abs(across))) * smooth(.3, .33, zone) * (1 - smooth(.461, .475, zone)) * (1 - ridge[i]));
+          }
           // The rim is lit like the enamel it lies on.
           a.copy(before.crown.out).multiplyScalar(1 - other).addScaledVector(after.crown.out, other).multiplyScalar((1 - ridge[i]) * smooth(.4, .45, zone) * (1 - smooth(.5, .56, zone))).toArray(rim, 3 * i);
         }

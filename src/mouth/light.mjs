@@ -33,10 +33,10 @@ export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const teeth = material.name === 'Human_teeth' || material.userData.mouthPart === 'teeth', throat = material.name === 'Human_throat';
+    const teeth = material.name === 'Human_teeth' || material.userData.mouthPart === 'teeth', throat = material.name === 'Human_throat', gums = material.name === 'Human_gums';
     // `material.userData.mouthDeep` lets the light fall off sooner, down to dark, the less the lips are open.
     const deep = !lining && material.userData.mouthDeep;
-    const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : 'mouth:') + material.customProgramCacheKey();
+    const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : gums ? 'gums:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
@@ -52,7 +52,7 @@ export function lightMouth(figure, toMouth, levels) {
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
-      shader.fragmentShader = share(teeth) + '\n' + shader.fragmentShader
+      shader.fragmentShader = share(teeth || deep && gums) + '\n' + shader.fragmentShader
         .replace('#include <shadowmap_pars_fragment>', softShadow)
         .replace('#include <roughnessmap_fragment>', lining ? `
           float lining = smoothstep(-3.0, -7.0, vMouth.w);
@@ -95,7 +95,8 @@ export function lightMouth(figure, toMouth, levels) {
               clearcoatSpecularDirect *= glint;
               clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
             #endif${deep ? `
-            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
+            // Gums darken in step with the teeth they hold, the tongue and the throat sooner.
+            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
             // A mouth wide open lets light in as far as the palate and the throat.
             fall = mix(fall, 1.0, 0.4 * smoothstep(3.0, 16.0, below));${teeth ? `
             // Behind lips that are hardly open the lower row is in the dark.
