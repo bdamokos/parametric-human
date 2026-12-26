@@ -273,7 +273,7 @@ export function reflexFluids(plan, { mouth, nose, surfaces = [], most = 260, set
       // A lump in a few pieces, small drops around it, and a thread that trails behind.
       const speed = t => own.speed * burst.power * (1 - .45 * t / burst.long);
       list.push({ ...common, ...from, fluid: 'saliva', diameter: own.opening, speed: t => 1.05 * speed(t), flow: 7e-6 * burst.power, duration: .3 * burst.long, cone: 3, jitter: .03, drops: { median: 3.2e-3, spread: 1.6 }, most: 6 });
-      list.push({ ...common, ...from, seed: common.seed + 3, fluid: 'saliva', diameter: own.opening, speed: t => 1.2 * speed(t), flow: 1e-6 * burst.power, duration: .7 * burst.long, cone: 7, drops: { median: 8e-4, spread: 1.7 }, most: Math.round(most / 3) });
+      list.push({ ...common, ...from, seed: common.seed + 3, fluid: 'saliva', diameter: own.opening, speed: t => 1.2 * speed(t), flow: 1e-6 * burst.power, duration: .7 * burst.long, cone: 7, drops: { median: 8e-4, spread: 2.2 }, most: Math.round(most / 3) });
       for (const [k, wide, after, long] of [[0, .5, 0, .08], [1, .34, .12, .1], [2, .24, .35, .16], [3, .3, .06, .06]]) list.push({ ...common, ...from, start: burst.t + after * burst.long, seed: common.seed + 5 + k, fluid: 'saliva', diameter: wide * own.opening, speed: t => (1.02 - .08 * k) * speed(t + after * burst.long), duration: long * burst.long, cone: 13, jitter: .12, calm: 3, most });
     }
     else if (kind === 'spit') list.push({ ...common, ...from, fluid: 'saliva', diameter: own.opening, speed: own.speed * burst.power, flow: 4e-6, duration: burst.long, cone: 11, drops: { median: 7e-4, spread: 1.7 }, most });

@@ -93,7 +93,7 @@ const CLEAR = `vec3 lit = totalDiffuse;
 ${ShaderChunk.transmission_fragment.replace('material.thickness = thickness;', 'material.thickness = vDeep;')}
 `;
 function material(wet, clear = false, haze = false, dark = false) {
-  const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), through = clear && !haze;
+  const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: wet && !clear, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), through = clear && !haze;
   if (through) Object.assign(own, { transmission: 1, thickness: .001, ior: 1.33 });
   own.name = wet ? 'Fluid_film' : 'Fluid_drops';
   const drift = own.userData.drift = { value: new Vector3() };
@@ -108,7 +108,7 @@ function material(wet, clear = false, haze = false, dark = false) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (wet ? BEND : '') + 'vec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .3 - dot(normal, eye)));')
       .replace('#include <transmission_fragment>', through ? CLEAR : '')
       .replace('#include <opaque_fragment>', through ? `float rim = pow(1. - saturate(dot(normal, eye)), 3.), milk = diffuseColor.a;
-        ${wet ? '' : 'milk = max(milk, .75 * (1. - smoothstep(.0012, .0045, vDeep)));'}
+        ${wet ? '' : 'milk = max(milk, .75 * (1. - smoothstep(.0012, .0045, vDeep))); lit *= 1. + (1. - smoothstep(.0012, .0045, vDeep));'}
         vec3 light = totalSpecular + ${wet ? '10. * max(totalSpecular - .035, 0.)' : '4. * max(totalSpecular - .06, 0.)'};
         ${wet ? '' : `// Through its two faces a drop shows the room upside down, most of all near its rim.
         vec3 into = refract(-eye, normal, 1. / 1.33), far = normal - 2. * dot(normal, into) * into, out2 = refract(into, -far, 1.33);
@@ -119,7 +119,7 @@ function material(wet, clear = false, haze = false, dark = false) {
         float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + .35 * edge * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
         // A dry crust is too rough and cracked to shine.
         vec3 light = present * totalSpecular * (1. - .97 * smoothstep(.1, .3, vRough));
-        ${(wet ? '' : '// Light goes through a small body of a cloudy liquid and comes out all round.\n        totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.45') + ';\n        ') + 'light = ' + (wet ? '1.1' : '2.') + ' * max(light - .05, 0.);'}
+        ${(wet ? '' : '// Light goes through a small body of a cloudy liquid and comes out all round.\n        totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.45') + ';\n        ') + 'light = ' + (wet ? '1.1 * max(light - .05, 0.);' : dark ? '2. * max(light - .05, 0.);' : '5. * max(light - .02, 0.);')}
         ${haze ? 'light *= 0.; body = diffuseColor.a * pow(saturate(dot(normal, eye)), 2.5) * torn();' : ''}
         body *= 1. - vFaint;
         light *= 1. - vFaint;
@@ -325,7 +325,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         shore[i] = max(shore[i], within) + (shore[i] > -beyond ? melts : 0);
         if (within <= -beyond) continue;
         // A cap, which goes on below the ground past its edge, so that the slope does not jump there.
-        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (clear ? 1 : 2 - deep) * (1 - sags) + 1.25 * sags * (cos(HANG * d) - cos(HANG)) / (1 - cos(HANG)) : 2 * deep) + (waves && deep > 0 ? 3.5e-4 * waves * deep * cos(1100 * d * radius) * exp(-140 * d * radius) : 0);
+        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (clear ? 1 : 2 - deep) * (1 - sags) + 1.25 * sags * (cos(HANG * d) - cos(HANG)) / (1 - cos(HANG)) : 2 * deep) + (waves && deep > 0 ? 1.8e-4 * waves * deep * cos(1100 * d * radius) * exp(-140 * d * radius) : 0);
         const blend = pool && rim[i] ? max(0, 5e-4 - abs(h - height[i])) ** 2 / 2e-3 : 0;
         if (!rim[i] || h > height[i]) {
           height[i] = h;

@@ -32,7 +32,7 @@ export function bruisePigments(days, pace = 1) {
 
 // Absorption per channel at 610, 550 and 465 nm, as in skin/tone.mjs. Blood deep in the skin
 // loses red and gives back blue. Biliverdin takes red and violet, bilirubin blue alone.
-const FRESH = [.1, 1, .72], DEEP = [.62, 1.05, .46], GREEN = [1.3, .3, 1.35], YELLOW = [0, .42, 2.1], BROWN = [.3, .6, .95];
+const FRESH = [.1, 1, .72], DEEP = [.62, 1.05, .46], GREEN = [1.3, .3, 1.35], YELLOW = [0, .32, 2.3], BROWN = [.3, .6, .95];
 
 /** What a bruise absorbs per channel. `amount` is how much blood leaked, `deep` from 0 to 1 how far down. */
 export function bruiseAbsorption(days, { amount = 1, deep = .6, pace = 1 } = {}) {

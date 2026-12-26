@@ -290,7 +290,7 @@ export function planFluid(options) {
         // It keeps to the bottom of the fold.
         const near = [0, -4e-4, 4e-4, -8e-4, 8e-4, -1.2e-3, 1.2e-3].map(k => add(add(p, side, turn * 8e-4), way, k)).map(q => surface.cast(add(q, out, .004), add(q, out, -.004))).filter(Boolean), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
         if (!here || dot(here.point, out) > dot(on.point, out) + 2.5e-3) break;
-        const w = min(wide, .0032) * (1 - .7 * s / long);
+        const w = min(wide, .0042) * (1 - .85 * s / long);
         p = here.point;
         found.points.push(p);
         found.normals.push(here.normal);
@@ -460,7 +460,7 @@ export function sampleFluid(plan, t) {
       if (i && i < thread.length - 1) bead.point = bead.point.map((x, k) => .5 * x + .25 * (thread[i - 1].point[k] + thread[i + 1].point[k]));
     });
     // A torn end draws back into a drop.
-    if (thread?.length > 2 && plan.fluid.relax > .002) for (const end of [thread[0], thread.at(-1)]) if (end.age > .004) end.radius = max(end.radius, .8 * max(...thread.map(p => p.radius)));
+    if (thread?.length > 2 && plan.fluid.relax > .002) for (const end of [thread[0], thread.at(-1)]) if (end.age > .004) end.radius = max(end.radius, .55 * max(...thread.map(p => p.radius)));
     if (thread?.length > 1) threads.push(thread);
     thread = before = null;
   };
@@ -475,7 +475,7 @@ export function sampleFluid(plan, t) {
         before = { point: parcel.rest };
         // It widens where it runs out into what lies there.
         const thin = .5 * jet.thick * sqrt(jet.speed / max(jet.speed, parcel.lands)), back = unit(add(parcel.path, parcel.rest, -1));
-        thread = [{ point: parcel.rest, radius: 3.4 * thin, age: 0 }, { point: add(parcel.rest, back, 1.2 * thin), radius: 1.7 * thin, age: 0 }, { point: add(parcel.rest, back, 3.6 * thin), radius: 1.1 * thin, age: 0 }];
+        thread = [{ point: parcel.rest, radius: 2.6 * thin, age: 0 }, { point: add(parcel.rest, back, 1.8 * thin), radius: 1.5 * thin, age: 0 }, { point: add(parcel.rest, back, 4.5 * thin), radius: 1.08 * thin, age: 0 }];
         before = { point: thread[2].point };
       }
       continue;
@@ -544,7 +544,7 @@ export function sampleFilm(plan, t) {
     }
     // What still falls into it stirs it.
     const stirred = pool.grows.length > 2 && volume < pool.volume ? 1 : 0;
-    pieces.push({ surface: pool.surface, from: half ? add(middle, pool.along, -.4 * half) : middle, to: half ? add(middle, pool.along, 1.6 * half) : middle, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 1e-5, pool: true, rays: min(.14, pool.weber / 9000) / (pool.grows.length > 2 ? 2.5 : 1), waves: stirred });
+    pieces.push({ surface: pool.surface, from: half ? add(middle, pool.along, -.4 * half) : middle, to: half ? add(middle, pool.along, 1.6 * half) : middle, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, .25 * radius, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 1e-5, pool: true, rays: min(.14, pool.weber / 9000) / (pool.grows.length > 2 ? 2.5 : 1), waves: stirred });
   }
   // Blood hardly draws back and leaves a thin stain beside its way where it once stood wider.
   const beads = keyOf(3, 77), stains = fluid.angle[1] < 7;
@@ -567,7 +567,8 @@ export function sampleFilm(plan, t) {
       // The front is a full drop; behind it stays the film and what still flows.
       const back = min(1, (head - i) * 8e-4 / max(3.2 * front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
       const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7) * roll(i), lies = heights[i], full = (i === head ? front : widths[i]) * shape.slope, k = max(0, 1 - back * back) ** 1.5, neck = .9 * under * max(0, 1 - (head - i) * 8e-4 / max(6 * front, 1e-4));
-      const trail = max(.42 * widths[i], min((stains ? 1 : .72 * roll(i)) * widths[i], flows / shape.slope)) * (stains ? 1 : 1 + .8 * exp(-i / 4));
+      // Blood dries where it stood, other liquids draw back.
+      const trail = max((stains ? .8 : .42) * widths[i], min((stains ? 1 : .72 * roll(i)) * widths[i], flows / shape.slope)) * (stains ? 1 : 1 + .8 * exp(-i / 4));
       const to = points[min(head, i + 1)];
       // What still flows is a cord on top of the wet track.
       if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min((stains ? 1 : .8 * roll(i)) * widths[i], max((stains ? .62 : .4 * roll(i)) * widths[i], flows / shape.slope)), height: flows, age: min(t - times[i], times[i] - begins), run: true });
