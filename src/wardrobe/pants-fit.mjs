@@ -148,7 +148,7 @@ function bendRegions(fit, waist, rim, stitches) {
 export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const { legs, rise } = fit, hip = legs[0].hip;
   const regions = bendRegions(fit, waist, rim, stitches);
-  const support = regions.flatMap((r, i) => r.fold?.support ? [i] : []);
+  const support = fit.band ? regions.flatMap((r, i) => r.fold?.support ? [i] : []) : [];
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   const rest = position.array.slice(), normals = normal.array.slice();
   const cuffs = fit.stack && fitCuffs(position, fit, hem);
@@ -207,7 +207,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     let plane = Infinity;
     if (seated) for (const i of support) {
       skin.read(i, p);
-      plane = min(plane, p.y);
+      plane = min(plane, p.y + seated * regions[i].press * Math.sin(angles[regions[i].side]));
     }
     for (let i = 0; i < regions.length; i++) {
       const point = regions[i], { side, across } = point, raise = lerp(lift[1], lift[0], across);
@@ -246,7 +246,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
       }
       if (point.fold) {
         const { seat, hipFold, kneeFold, out, front } = point.fold;
-        if (seat && seated) p.y -= seated * seat * clamp(p.y - plane - .002, 0, .068);
+        if (seat && seated) p.y -= seated * seat * clamp(p.y - plane - .003, 0, .080);
         const knee = kneeFold * bend[side], thigh = hipFold * raise;
         p.x += out * (knee + thigh);
         p.y += front * (knee * Math.sin(bisect[side]) + thigh * Math.sin(angles[side]));

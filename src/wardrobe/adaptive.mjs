@@ -1,4 +1,5 @@
-import { Color, MathUtils, Triangle, Vector3 } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
+import { triangleCells } from '../shared/closest.mjs';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
@@ -36,15 +37,15 @@ function seatedFold({ fork, cap }, { sign }, t, d) {
   if (h < -.13 || s > .15) return;
   const u = sin(t * PI / 2), front = cos(t * PI / 2), out = sign * u;
   const support = h > -.1 && h < .015 && front < -.55;
-  const seat = smoothstep(-front, .22, .89) * smoothstep(h, -.02, .07) * (1 - smoothstep(s, -.17, -.075));
+  const seat = smoothstep(-front, .07, .94) * smoothstep(h, -.074, .008) * (1 - smoothstep(s, -.196, -.068));
   // Fan two shallow folds out from the hip, clear of the pocket mouth.
-  const hipFold = smoothstep(front, -.14, .77) * smoothstep(t, -.45, -.04)
-    * (.005 * ridge((h + .068 - .031 * u) / .016) + .004 * ridge((h + .019 + .014 * u) / .014));
+  const hipFold = smoothstep(front, -.36, .51) * smoothstep(t, -.47, -.11)
+    * (.006 * ridge((h + .061 - .029 * u) / .017) + .0055 * ridge((h + .006 + .023 * u) / .017));
   // Short hollows behind the knee, a longer one above the cap.
   const back = smoothstep(-front, -.48, .55), skew = .014 * u + .004 * sign;
-  const kneeFold = back * (.007 * ridge((s + .041 - skew) / .016) + .005 * ridge((s - .002 + skew) / .013)
-    + .006 * ridge((s - .047 - skew) / .015)) + (1 - back) *
-    (.0038 * ridge((s + .079 + skew) / .018) + .003 * ridge((s - .062 + skew) / .015));
+  const kneeFold = back * (.0058 * ridge((s + .041 - skew) / .017) + .004 * ridge((s - .002 + skew) / .015)
+    + .005 * ridge((s - .047 - skew) / .017)) + (1 - back) *
+    (.0048 * ridge((s + .074 + skew) / .018) + .004 * ridge((s - .062 + skew) / .016));
   return { support, seat, hipFold, kneeFold, out, front };
 }
 
@@ -64,7 +65,7 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
   // puckers a little along the stitches, dying away at the tip.
   panel(12, coarse ? 18 : 32, (u, v) => {
     const tuck = smoothstep(v, 0, .13) * (1 - smoothstep(v, .54, 1));
-    const wave = .00055 * sin(38 * v) * tuck;
+    const wave = .00036 * sin(32 * v) * tuck;
     const crest = (.0026 + wave) * sin(PI * u) ** 2;
     const seam = .0013 * Math.exp(-(((u - .59) / .11) ** 2));
     return at(.975 - .59 * v, fit.cap - .058 + .028 * v + .019 * (u - .5) * (1 - .68 * v) + wave,
@@ -133,35 +134,49 @@ function band(ctx, top, bottom, count) {
 
 // Turn the two faces around a rounded edge. Follow the cross grain
 // out of the leaf and the lengthwise grain at each leading edge.
-function rollCollar(ctx) {
+function rollCollar(ctx, at) {
   // The straight path from a point to the shoulder cuts into the
   // clavicle. Find the outside of the finished shirt under each
   // stitch and lay the return three millimetres above that surface.
   const { index, attributes: { position, color } } = ctx.geometry;
-  const patches = [], stations = new Map(), rim = [];
-  const point = i => new Vector3().fromBufferAttribute(position, index.getX(i));
+  const corners = [], stations = new Map(), rim = [];
   for (let i = 0; i < index.count; i += 3) {
     const j = index.getX(i);
-    if (position.getY(j) > ctx.neck.y - .13 && Math.abs(position.getX(j)) < .15)
-      patches.push(new Triangle(point(i), point(i + 1), point(i + 2)));
-  }
-  function edge(hem, angle) {
-    const key = angle || Math.sign(hem.x) * .001;
-    if (!stations.has(key)) {
-      const probe = hem.clone(), near = new Vector3(), q = new Vector3();
-      probe.y += .021 * sin(Math.abs(angle) * .85 + .25);
-      probe.z += .021 * cos(angle);
-      let best = Infinity;
-      for (const patch of patches) {
-        if (Math.abs(patch.a.x - probe.x) > .06) continue;
-        const gap = patch.closestPointToPoint(probe, q).distanceToSquared(probe);
-        if (gap < best) { best = gap; near.copy(q); }
-      }
-      const normal = probe.sub(near).normalize();
-      stations.set(key, { p: near.addScaledVector(normal, .0052), normal });
+    if (position.getY(j) < ctx.neck.y - .13 || Math.abs(position.getX(j)) > .15) continue;
+    for (let k = i; k < i + 3; k++) {
+      const v = index.getX(k);
+      corners.push(position.getX(v), position.getY(v), position.getZ(v));
     }
-    const { p, normal } = stations.get(key);
-    hem.copy(p);
+  }
+  const cells = triangleCells(corners, .04);
+  function edge(hem, angle) {
+    const a = Math.abs(angle);
+    if (a < .3) return;
+    if (!stations.has(angle)) {
+      // Across the back follow the smooth neckline instead of every
+      // fold of the shoulder underneath.
+      const back = at(angle, .026, .0048);
+      const normal = back.clone().sub(at(angle, .026, 0)).normalize();
+      if (a < 1.68) {
+        const probe = hem.clone(), near = new Vector3(), q = new Vector3();
+        probe.y += .021 * sin(a * .85 + .25);
+        probe.z += .021 * cos(a);
+        const limit = { least: .04 };
+        cells.begin();
+        for (const ring of [0, 1]) cells.ring(probe.x, probe.y, probe.z, ring, limit, (_, spot) => {
+          const gap = q.fromArray(spot).distanceTo(probe);
+          if (gap < limit.least) { limit.least = gap; near.copy(q); }
+        });
+        if (limit.least < .04) {
+          const n = probe.sub(near).normalize(), shoulder = 1 - smoothstep(a, 1.29, 1.68);
+          back.lerp(near.addScaledVector(n, .0052), shoulder);
+          normal.lerp(n, shoulder).normalize();
+        }
+      }
+      stations.set(angle, { back, normal });
+    }
+    const { back, normal } = stations.get(angle);
+    hem.lerp(back, smoothstep(a, .3, .72));
     return normal;
   }
   function turn({ grid, leaf, cols, rows, depth, dye }) {
@@ -212,14 +227,14 @@ export const adaptive = {
       const top = opening(ctx) - .002;
       band(ctx, top, belt + .0005, 6);
       // A low point on the chest gives a soft fall to the closed collar.
-      const { edge, turn, shadow } = rollCollar(ctx);
+      const { edge, turn, shadow } = rollCollar(ctx, at);
       const cut = { at, sx, face, edge, turn, thickness: .0022, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
         tip: side => face(side * .075, .398, .006),
         settle(p, a, w, h) {
-          if (a >= .9 || w < .18 || w === 1) return;
+          if (a >= .9 || w < .18) return;
           const chest = ctx.front(p.x, p.y, .006 + h + .003 * (1 - w), true);
           if (chest && chest.z > ctx.neck.z) {
-            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .34, .9)) * (1 - smoothstep(w, .74, 1));
+            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .34, .9)) * (1 - smoothstep(w, .74, 1) * smoothstep(a, .29, .72));
             p.z = lerp(p.z, chest.z, fall);
           }
         },

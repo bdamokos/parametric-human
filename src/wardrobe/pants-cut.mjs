@@ -59,8 +59,8 @@ export function courses({ fork, cap, hem }, { waist, cuff, turnup, elastic, styl
   run(fork, .010);
   if (!shorts) {
     run(fork + .104, .011);
-    run(cap - .084, .023);
-    run(cap + .092, .009);
+    run(cap - .084, style === 'seated' ? .012 : .023);
+    run(cap + .092, style === 'seated' ? .006 : .009);
     run(hem - cuff - .118, .020);
   }
   run(hem - cuff - .004, .008);
