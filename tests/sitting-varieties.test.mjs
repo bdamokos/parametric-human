@@ -1,0 +1,162 @@
+// Crossed legs, work at a desk and slouching on a sofa: whether what should touch
+// does, on the skin and the clothes that are drawn.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { planSitting } from 'parametric-human/solvers';
+import { createDesk } from '../src/props/desk.mjs';
+import { planDeskWork } from '../src/solvers/desk-work.mjs';
+import { planLounging } from '../src/solvers/lounging.mjs';
+import { daily, posing, smooth } from './support/continuity.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
+const show = (human, pose) => (human.setPose(pose), human.root.updateMatrixWorld(true));
+const mm = x => Math.round(1000 * x) + ' mm';
+
+// Visits what is drawn: the point, and the bone that moves it most.
+function drawn(human, accept, visit) {
+  const p = new Vector3();
+  human.root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || !mesh.visible || !accept(mesh.material.name)) return;
+    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      let most = 0;
+      for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
+      visit(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld), human.skeleton.bones[skinIndex.getComponent(i, most)].name);
+    }
+  });
+}
+const skin = name => name === 'Human_skin', cloth = name => name === 'Garment_bottom';
+
+test('legs cross to the side that was asked for, over a foot that stays flat', () => {
+  const human = assembleHuman(syntheticHuman());
+  show(human, { surfaceY: 0 });
+  const up = new Vector3(0, 1, 0).applyQuaternion(human.bones.foot_l.getWorldQuaternion(new Quaternion()).invert()), ankle = at(human, 'foot_l').y;
+  for (const legs of ['knee_over_knee', 'ankle_over_knee']) for (const [cross, upper, lower, sign] of [['left', 'l', 'r', 1], ['right', 'r', 'l', -1]]) {
+    const plan = planSitting(human, { seed: 3, legs, cross }), foot = `foot_${lower}`;
+    assert.equal(plan.legs, legs);
+    show(human, plan.pose);
+    assert.ok(Math.abs(at(human, foot).y - ankle) < .008, `${legs}: the lower foot is ${mm(at(human, foot).y - ankle)} off the floor`);
+    if (lower === 'l') assert.ok(up.clone().applyQuaternion(human.bones.foot_l.getWorldQuaternion(new Quaternion())).y > .999, legs + ': the lower sole is tilted');
+    // The upper ankle ends up on the other side of the lower knee.
+    const past = sign * (at(human, 'calf_' + lower).x - at(human, 'foot_' + upper).x);
+    assert.ok(at(human, 'foot_' + upper).y > ankle + .1 && past > -.06, `${legs} ${cross}: the upper ankle is ${mm(past)} past the lower knee`);
+  }
+  human.dispose();
+});
+
+test('no seed crosses its legs unasked', () => {
+  const human = assembleHuman(syntheticHuman());
+  for (let seed = 0; seed < 12; seed++) assert.doesNotMatch(planSitting(human, { seed, hands: 'thighs' }).legs, /over/);
+  human.dispose();
+});
+
+test('what cannot be is refused with a reason', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['pencil_skirt'] }), { layout } = createDesk();
+  assert.throws(() => planSitting(human, { legs: 'ankle_over_knee' }), /skirt/);
+  assert.throws(() => planLounging(human, { legs: 'ankle_over_knee' }), /skirt/);
+  assert.throws(() => planSitting(human, { legs: 'even', cross: 'left' }), /cross/);
+  assert.throws(() => planSitting(human, { legs: 'knee_over_knee', cross: 'up' }), /cross/);
+  assert.throws(() => planDeskWork(human, { ...layout, task: 'dancing' }), /typing, mouse, reading/);
+  assert.throws(() => planDeskWork(human, { desk: layout.desk }), /keyboard/);
+  assert.throws(() => planDeskWork(human, { ...layout, desk: { height: .5, edge: .3 } }), /knees .*0\.\d\d m/);
+  assert.throws(() => planLounging(human, { sofa: { seat: 4 } }), /0\.25 to 0\.6/);
+  assert.throws(() => planLounging(human, { arms: 'armrest' }), /armrests/);
+  human.dispose();
+});
+
+const bases = process.env.HUMAN_BASES, real = (name, run) => bases ? test(name, run) : test(name, { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
+const figure = async (t, sex, recipe) => {
+  const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { wardrobe: ['henley', 'chinos', 'court_sneaker'], ...recipe });
+  t.after(() => human.dispose());
+  return human;
+};
+
+// The least height of the upper leg over the lower thigh, column by column. `part`
+// picks the points of the upper leg.
+function between(human, lower, part, worn) {
+  const top = new Map(), cell = p => Math.round(p.x / .014) + ',' + Math.round(p.z / .014), hip = at(human, 'thigh_' + lower), knee = at(human, 'calf_' + lower), ends = [];
+  const beside = p => { const u = (p.z - hip.z) / (knee.z - hip.z); return u > .3 && u < 1.1 && Math.abs(p.x - hip.x - u * (knee.x - hip.x)) < .035; };
+  drawn(human, worn, (p, bone) => { if (bone.startsWith('thigh') && bone.endsWith('_' + lower) && beside(p)) top.set(cell(p), Math.max(top.get(cell(p)) ?? -1, p.y)); });
+  drawn(human, name => skin(name) || name === 'Garment_feet', (p, bone) => { if (bone.endsWith(lower === 'l' ? '_r' : '_l') && part(p, bone) && top.has(cell(p))) ends.push(p.y - top.get(cell(p))); });
+  assert.ok(ends.length > 5, 'the upper leg is not over the lower one');
+  return Math.min(...ends);
+}
+
+for (const [label, sex, recipe] of [['a woman', 'female', {}], ['a man', 'male', {}], ['somebody broad', 'female', { build: 'soft', age: 60 }]]) {
+  real(`the upper leg of ${label} lies on the lower one`, async t => {
+    const human = await figure(t, sex, recipe);
+    show(human, planSitting(human, { seed: 1, legs: 'knee_over_knee', cross: 'right' }).pose);
+    const hip = at(human, 'thigh_r'), line = at(human, 'calf_r').sub(hip), knees = between(human, 'l', (p, bone) => /^thigh/.test(bone) && p.clone().sub(hip).dot(line) > .78 * line.lengthSq(), cloth);
+    assert.ok(knees > -.018 && knees < .012, `knee over knee: the thighs are ${mm(knees)} apart`);
+    show(human, planSitting(human, { seed: 1, legs: 'ankle_over_knee', cross: 'right' }).pose);
+    const ankle = between(human, 'l', (p, bone) => /^(calf|foot)/.test(bone), cloth);
+    assert.ok(ankle > -.018 && ankle < .012, `ankle over knee: the shin is ${mm(ankle)} above the thigh`);
+  });
+}
+
+real('fingertips go down on the keys that are struck, and the forearms stay clear of the desk', async t => {
+  const human = await figure(t, 'female', {}), desk = createDesk(), { layout } = desk, work = planDeskWork(human, { ...layout, seed: 2 });
+  const { desk: { height, edge }, keyboard: { keys, travel } } = layout, tried = new Set();
+  for (let s = 0; s < work.duration && tried.size < 9; s += .02) {
+    const [name] = Object.entries(work.props(s).keys).find(([name, down]) => down === 1 && !tried.has(name)) ?? [];
+    if (!name) continue;
+    tried.add(name);
+    show(human, work.pose(s));
+    const { at: [x, y, z], width } = keys[name];
+    let low = Infinity, sunk = 0;
+    drawn(human, () => true, (p, bone) => {
+      if (/_03_/.test(bone) && Math.abs(p.x - x) < width / 2 && Math.abs(p.z - z) < .009) low = Math.min(low, p.y - y);
+      if (/^(lowerarm|hand)/.test(bone) && p.z > edge) sunk = Math.min(sunk, p.y - height);
+    });
+    assert.ok(Math.abs(low + travel) < .003, `the finger is ${mm(low)} over the top of ${JSON.stringify(name)}, which is down by ${mm(travel)}`);
+    assert.ok(sunk > -.006, `an arm is ${mm(-sunk)} under the desk top`);
+  }
+  assert.ok(tried.size > 6, 'too few keys go down: ' + [...tried]);
+  smooth('typing', posing(human)(s => human.setPose(work.pose(s))), { ...daily, from: 1, to: 4 });
+  // The text begins again without a jump.
+  smooth('typing', posing(human)(s => human.setPose(work.pose(s))), { ...daily, from: work.duration - .2, to: work.duration + .2 });
+  desk.dispose();
+});
+
+real('the hand stays on the mouse as it moves', async t => {
+  const human = await figure(t, 'male', {});
+  for (const hand of ['right', 'left']) {
+    const desk = createDesk({ mouse: hand }), { layout } = desk, { size: [a, b, c], round } = layout.mouse, work = planDeskWork(human, { ...layout, task: 'mouse', seed: 4 }), far = new Set();
+    for (const s of [0, 2, 4, 6]) {
+      show(human, work.pose(s));
+      const { position: [x, y, z], yaw } = work.props(s).mouse;
+      far.add(x.toFixed(3));
+      let near = Infinity;
+      drawn(human, skin, (p, bone) => {
+        if (!bone.endsWith(hand === 'left' ? '_l' : '_r') || !/^(hand|index|middle|thumb|ring|pinky)/.test(bone)) return;
+        const u = p.x - x, w = p.z - z, across = Math.cos(yaw) * u - Math.sin(yaw) * w, along = Math.sin(yaw) * u + Math.cos(yaw) * w;
+        near = Math.min(near, (Math.hypot(...[across / a, (p.y - y) / b, along / c].map(q => Math.abs(q) ** (round / 2))) ** (2 / round) - 1) * b);
+      });
+      assert.ok(near > -.005 && near < .003, `${hand} at ${s} s: the hand is ${mm(near)} off the mouse`);
+    }
+    assert.ok(far.size > 1, 'the mouse stays where it is');
+    if (hand === 'right') smooth('mouse', posing(human)(s => human.setPose(work.pose(s))), { ...daily, to: 4 });
+    desk.dispose();
+  }
+});
+
+real('nobody floats over a sofa or goes through its backrest', async t => {
+  const human = await figure(t, 'male', {}), sofa = { seat: .43, depth: .56, lean: 14, give: .06, height: .42 }, slope = Math.tan(14 * Math.PI / 180);
+  for (const [legs, arms] of [['stretched', 'backrest'], ['ankles', 'belly'], ['ankle_over_knee', 'thighs']]) {
+    show(human, planLounging(human, { sofa, legs, arms, seed: 1 }).pose);
+    let low = Infinity, back = Infinity, floor = Infinity;
+    drawn(human, () => true, (p, bone) => {
+      if (/^(pelvis|thigh)/.test(bone) && p.z < .4) low = Math.min(low, p.y);
+      if (/^spine/.test(bone) && p.y < sofa.seat + sofa.height) back = Math.min(back, p.z + (p.y - sofa.seat) * slope);
+      if (/^(foot|ball)/.test(bone)) floor = Math.min(floor, p.y);
+    });
+    assert.ok(low > sofa.seat - 1.4 * sofa.give && low < sofa.seat - .5 * sofa.give, `${legs}: the seat is pressed down by ${mm(sofa.seat - low)}`);
+    assert.ok(back > -.045 && back < .005, `${legs}: the back is ${mm(back)} off the backrest`);
+    assert.ok(Math.abs(floor) < .008, `${legs}: the feet are ${mm(floor)} off the floor`);
+  }
+});

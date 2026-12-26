@@ -123,6 +123,7 @@ Name one of them as `hands` to choose it. `legs` takes one of these:
 | `split` | One foot ahead, the other tucked back |
 | `tucked` | Both feet back under the seat |
 | `ankles` | The ankles crossed, not picked with a skirt |
+| `knee_over_knee`, `ankle_over_knee` | One leg over the other, never picked by a seed. See [crossed legs, desks and sofas](sitting.md) |
 | `together` | The knees together, most often with a skirt |
 | `wide` | The knees apart, not picked with a skirt |
 
