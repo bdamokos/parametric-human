@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planBoxLift, evaluateBoxLift, planCycling, evaluateCycling, planDogWalk, evaluateDogWalk } from 'parametric-human/solvers';
@@ -12,7 +12,7 @@ const near = (a, b, d, label) => assert.ok(a.distanceTo(b) < d, label + ' misses
 const at = b => b.getWorldPosition(new Vector3());
 
 for (const family of ['female', 'male']) test(family + ' contacts on a bike, box and lead', { skip: !folder }, async t => {
-  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: ['basic_top', 'chinos'], level: 'crowd' });
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe: ['basic_top', 'chinos', 'court_sneaker'], level: 'crowd' });
   t.after(() => human.dispose());
   const { skeleton, bones } = human;
   await t.test('both soles track opposite pedals and both knees pass clear of the arms and frame', () => {
@@ -26,8 +26,10 @@ for (const family of ['female', 'male']) test(family + ' contacts on a bike, box
         const contact = plan.soles[side].clone().applyAxisAngle(X, -feet[side].pitch).applyQuaternion(orientation).add(ankle);
         near(contact, world(pedals[side]), .001, side + ' sole');
         near(hands[side].point, world(bike.grips[side]), .003, side + ' grip');
-        const elbow = at(bones['lowerarm_' + s]);
-        assert.ok(knee.distanceTo(elbow) > .15 * plan.rig.legLength, 'elbow at knee');
+        const arm = new Line3(at(bones['lowerarm_' + s]), at(bones['hand_' + s]));
+        assert.ok(knee.distanceTo(arm.closestPointToPoint(knee, true, new Vector3())) > .15 * plan.rig.legLength, 'forearm at knee');
+        const toe = at(bones['ball_' + s]).sub(ankle);
+        assert.ok(ankle.clone().sub(knee).angleTo(toe) < 100 * Math.PI / 180, 'ankle folds over the pedal');
         assert.ok(Math.abs(knee.sub(origin).dot(X.clone().applyQuaternion(orientation))) > .10 * (leg.a + leg.b), 'knee at frame');
       }
     }
@@ -43,6 +45,7 @@ for (const family of ['female', 'male']) test(family + ' contacts on a bike, box
         const palm = hands[side].contacts.find(c => c.patch === 'palm');
         const gap = palm.point.clone().sub(center).dot(left) * (side === 'left' ? 1 : -1) - size.x / 2;
         assert.ok(Math.abs(gap) < .004, side + ' palm gap ' + gap + ' at ' + time);
+        assert.ok(Math.abs(palm.point.y - center.y) < size.y / 2);
         assert.ok(Math.abs(palm.point.clone().sub(center).dot(Z.clone().applyQuaternion(orientation))) < size.z / 2);
       }
     }
