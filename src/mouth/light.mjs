@@ -48,7 +48,7 @@ export function lightMouth(figure, toMouth, levels) {
           #include <skinning_vertex>`)
         : shader.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
           #ifdef USE_SKINNING
-            vMouth = vec4((toMouth * inverse(bindMatrix) * inverse(getBoneMatrix(float(mouthHead))) * modelMatrix * vec4(transformed, 1.0)).xyz, 1.0);
+            vMouth = vec4((toMouth * inverse(bindMatrix) * inverse(getBoneMatrix(float(mouthHead))) * modelMatrix * vec4(transformed, 1.0)).xyz, ${deep && teeth ? 'int(skinIndex.x) == mouthHead ? 1.0 : 0.0' : '1.0'});
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
@@ -93,9 +93,11 @@ export function lightMouth(figure, toMouth, levels) {
               clearcoatSpecularDirect *= glint;
               clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
             #endif${deep ? `
-            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '12.0 + 2.0' : '3.0 + 0.8'} * mouthOpening.w));${teeth ? `
+            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '12.0 + 2.0' : '1.5 + 0.8'} * mouthOpening.w));
+            // A mouth wide open lets light in as far as the palate and the throat.
+            fall = mix(fall, 1.0, 0.8 * smoothstep(6.0, 15.0, mouthOpening.w));${teeth ? `
             // Behind lips that are hardly open the lower row is in the dark.
-            fall *= mix(1.0, min(1.0, 0.1 + 0.05 * mouthOpening.w), smoothstep(-0.5, -3.0, vMouth.z));` : ''}
+            fall *= mix(mix(0.06, 1.0, smoothstep(4.0, 8.0, mouthOpening.w)), 1.0, vMouth.w);` : ''}
             reflectedLight.directDiffuse *= fall;
             reflectedLight.indirectDiffuse *= fall;
             reflectedLight.directSpecular *= fall;
