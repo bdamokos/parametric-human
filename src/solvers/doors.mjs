@@ -9,7 +9,7 @@
 // tried from the quickest on, until the leaf keeps clear of the body. Metres,
 // seconds, and degrees for what a caller sees. Sources: docs/doors.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { KNOB, LEVER, PULL_BAR, PUSH_PLATE, handleIn, leafIn, readDoor, signsOf } from '../props/doors.mjs';
+import { KNOB, LEVER, PULL_BAR, PUSH_PLATE, handleIn, leafIn, readDoor, signsOf } from '../shared/door-geometry.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { bodyCapsules } from './body-capsules.mjs';

@@ -2,7 +2,6 @@
 // joints, posed by the same bridge as the figure, and a few thousand points of
 // its skin and clothes by part of the body. Metres, world axes.
 import { Bone, Matrix4, Mesh, Object3D, Skeleton, Vector3 } from 'three';
-import { createPoseBridge } from '../pose-bridge.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 
 const OWNERS = [
@@ -101,7 +100,7 @@ export function lyingDouble(human) {
     parent.clone().invert().multiply(bind[i]).decompose(bone.position, bone.quaternion, bone.scale);
   });
   top.updateMatrixWorld(true);
-  const bridge = createPoseBridge({ root: top, bones, skeleton: joints, lod: [[]], nativeHeight: human.nativeHeight }, { heightScale: root.scale.x, headTilt: human.recipe?.asymmetry?.head });
+  const bridge = human.createPoser({ root: top, bones, skeleton: joints });
   const clouds = {}, matrices = list.map(() => new Matrix4()), hands = Object.fromEntries(['l', 'r'].map(s => [s, handModel(joints, s).palm]));
   for (const [part, points] of samples(human)) {
     const n = points.length;

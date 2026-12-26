@@ -406,7 +406,10 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       + meta.jointOffsets[PROPORTIONS].thigh_l[1];
     if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics);
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head }, yield* restingHands(figure));
+    const fitted = { ...fit, heightScale: r.heightScale * scale, hipHeight, headTilt: asymmetry?.head };
+    const pose = createPoseBridge(figure, fitted, yield* restingHands(figure));
+    // Poses a copy of the joints as setPose does, without skin or clothes, for solvers that try many poses.
+    figure.createPoser = copy => createPoseBridge({ lod: [[]], nativeHeight: figure.nativeHeight, ...copy }, fitted);
     // Aim the eyes of a posed figure and leave the rest as it is.
     figure.look = pose.look;
     posing = function* (entry) {

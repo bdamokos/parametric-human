@@ -1310,15 +1310,8 @@ export default {
       "evaluateDoor"
     ],
     "./props/doors": [
-      "LEVER",
-      "KNOB",
-      "PULL_BAR",
-      "PUSH_PLATE",
-      "readDoor",
-      "signsOf",
-      "leafIn",
-      "handleIn",
       "doorAt",
+      "readDoor",
       "createDoor"
     ],
     "./solvers/lying": [

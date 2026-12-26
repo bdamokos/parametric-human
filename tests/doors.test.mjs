@@ -13,7 +13,7 @@ import { daily, posing, smooth } from './support/continuity.mjs';
 const matrix = ({ position, quaternion }) => new Matrix4().compose(new Vector3(...position), new Quaternion(...quaternion), new Vector3(1, 1, 1));
 
 test('a door description names what is wrong with it', () => {
-  assert.throws(() => readDoor({ widht: 1 }), /Unknown option widht/);
+  assert.throws(() => readDoor({ widht: 1 }), /Unknown door field widht/);
   assert.throws(() => readDoor({ width: 2 }), RangeError);
   assert.throws(() => readDoor({ opens: 'slide' }), /push/);
   assert.throws(() => readDoor({ hingeSide: 'top' }), /left/);
