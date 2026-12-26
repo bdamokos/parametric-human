@@ -70,11 +70,11 @@ function tension({ bias, softness, vents, pocket }, length) {
   };
 }
 
-function columns(count, vents = []) {
-  const cols = [];
+function columns(count, vents = [], more = []) {
+  const cols = more.map(a => ({ a }));
   for (let i = 0; i < count; i++) {
     const a = i * tau / count - PI;
-    if (vents.every(v => abs(v.a - a) > .041)) cols.push({ a });
+    if (vents.every(v => abs(v.a - a) > .041) && more.every(b => abs(b - a) > .015)) cols.push({ a });
   }
   for (const vent of vents) {
     for (const sign of [-1, 1]) {
@@ -153,7 +153,7 @@ function* panel(ctx, style, extras) {
   yield;
   waistSeam(ctx, fit, pull);
   yield;
-  const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
+  const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents, fit.half?.turns);
   const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
@@ -222,8 +222,8 @@ function* panel(ctx, style, extras) {
     let x = atX ?? side * (width + lift), y = belt - d, z = middle + face * (depth + lift);
     if (fit.half) {
       // Tucked in, it runs on down inside the waistband.
-      const over = fit.half.over(drop), [ax, az] = tuckedAt(a), k = .97 - .05 * row;
-      x = lerp(k * ax, x, over); y = lerp(belt - .002 - .020 * row, y, over); z = lerp(fit.waist.middle + k * (az - fit.waist.middle), z, over);
+      const climb = fit.half.climb(a), over = fit.half.over(a), [ax, az] = tuckedAt(a), k = lerp(.97 - .05 * row, .995, climb);
+      x = lerp(k * ax, x, over); y = lerp(lerp(belt - .002 - .020 * row, belt + .005 - .002 * row, climb), y + .004 * (1 - over), over); z = lerp(fit.waist.middle + k * (az - fit.waist.middle), z, over);
     }
     const i = vertex(x, y, z, color);
     const hip = fit.hip.x * 1.5;

@@ -12,22 +12,24 @@ const { clamp, lerp, smoothstep } = MathUtils;
 // In radians round the waist from the middle of the front, positive to the left:
 // where a half tuck is centred, how far it goes to either side, and how far on
 // the hem falls to its full length.
-const centre = .10, reach = .50, fall = 1.25;
+const centre = .10, reach = .55, fall = 1.2;
 const off = a => abs(atan2(sin(a - centre), cos(a - centre))) - reach;
 
 export const half = {
   // How far the hem hangs below the waist at this angle.
-  drop: (a, length) => length * sin(PI / 2 * clamp(off(a) / fall, 0, 1)) ** .85,
+  drop: (a, length) => length * sin(PI / 2 * clamp((off(a) - .03) / fall, 0, 1)) ** .85,
   // Where a stitch of the full tail lies when the hem hangs at `drop`: the cloth
   // near the hem keeps its rows, and the rest is drawn up.
   lay(d, length, drop) {
     const free = d - length + drop, least = .15 * d * drop / length, soft = .3 * drop * (1 - drop / length);
     return .5 * (free + least + hypot(free - least, soft));
   },
-  // Whether it hangs over the waistband or goes behind it.
-  over: drop => smoothstep(drop, 0, .012),
-  // The same for the piece above the waist, which starts to come out sooner.
-  loose: a => smoothstep(off(a), -.24, .02),
+  // Beside the tuck the cloth climbs out of the waistband, and then goes over
+  // its edge.
+  climb: a => smoothstep(off(a), -.09, 0),
+  over: a => smoothstep(off(a), 0, .07),
+  // The hem needs stitches of its own where it turns.
+  turns: [-1, 1].flatMap(side => [-.09, -.045, 0, .02, .04, .07, .11, .16].map(s => centre + side * (reach + s))),
 };
 
 // Slack cloth sags over the waistband in a soft roll with a few gathers.
@@ -47,7 +49,7 @@ function blouse({ figure, geometry, belt, inset }, depth, share = () => 1) {
     const much = share(a) * (1 - .45 * side);
     if (!much) continue;
     // Gathers rise from the waistband, each to a height of its own.
-    const gather = (.30 * sin(7 * a + .9 + 9 * h) + .20 * sin(13 * a + 2.1 * sin(2 * a))) * (1 - smoothstep(h, .03, .085 + .02 * sin(3 * a)));
+    const gather = (.34 * sin(8 * a + .9 + 9 * h) + .32 * sin(15 * a + 2.1 * sin(2 * a) - 6 * h)) * (1 - smoothstep(h, .03, .085 + .02 * sin(3 * a)));
     const lean = 1 + .18 * sin(2 * a + .6) + .10 * sin(3 * a - 1);
     const out = depth * much * smoothstep(h, 0, .022) * (1 - smoothstep(h, .030, high)) * (lean + gather);
     const sag = .6 * depth * much * lean * smoothstep(h, 0, .014) * (1 - smoothstep(h, .028, .10));

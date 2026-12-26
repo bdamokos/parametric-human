@@ -112,7 +112,8 @@ export function upper(cut) {
           tuck: i => Math.min(depth[i] * .5, atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
             : level && long && arm(i) ? .028 : .015),
         }));
-        if (long) slim(body, i => arm(i) ? depth[i] : 0);
+        // A sleeve worn up is close all round, and one looks into its end.
+        if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .03 : 0) : 0);
       }
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
@@ -157,7 +158,7 @@ export function upper(cut) {
           panel.data = elbowFit(panel, drapes, level);
           arms[level].push(...panel.data);
         }
-        for (const [level, { body, skin }] of long ? levels.entries() : []) {
+        for (const [level, { body, skin }] of long && !spec.up ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
           yield;
           if (layers.length) cuffs[level] = yield* cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });

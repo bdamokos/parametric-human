@@ -233,7 +233,7 @@ const halfTuck = { ways: ['front', 'out'], depth: .020 };
 
 export const knits = {
   cable_sweater: upper({
-    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, worn: { depth: .014 }, neck: -.018,
+    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, worn: { depth: .017 }, neck: -.018,
     waist: halfTuck, ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
@@ -245,7 +245,7 @@ export const knits = {
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, worn: { depth: .015 }, neck: -.022,
+    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, worn: { depth: .018 }, neck: -.022,
     ease: .013, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
