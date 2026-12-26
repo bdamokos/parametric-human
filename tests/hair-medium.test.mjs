@@ -87,6 +87,26 @@ test('medium styles hang every free vertex from a few guide chains', () => {
 // Lengths are cut to the chin and shoulders measured on each figure. A wrong
 // landmark would leave a bob on the shoulders or a lob at the jaw.
 const folder = process.env.HUMAN_BASES;
+// Individual locks that curl up against the back of the neck can leave a
+// ragged hem even if they all retain their width at the tip.
+for (const family of folder ? ['female', 'male'] : []) {
+  test(family + ' solid lob has a level hem across the nape', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    const human = assembleHuman(base, { hair: 'lob', level: 'crowd', age: 41, wardrobe: ['basic_top', 'jeans'] });
+    human.root.updateMatrixWorld(true);
+    for (const lod of human.lod) {
+      const locks = lod.filter(mesh => mesh.userData.hair);
+      const { centre } = lod.find(mesh => mesh.userData.groom).userData.groom;
+      const ends = locks.flatMap(pieces).map(faces => faces.flat().reduce((a, b) => a.y < b.y ? a : b));
+      const nape = ends.filter(p => centre.z - p.z > Math.abs(p.x - centre.x)).map(p => p.y);
+      assert.ok(nape.length > 3, 'missing locks at the nape');
+      const spread = Math.max(...nape) - Math.min(...nape);
+      assert.ok(spread < .006, 'hem varies by ' + (spread * 1000).toFixed(1) + ' mm');
+    }
+    human.dispose();
+  });
+}
+
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   test(file + ' medium styles end between the jaw and the shoulders they were cut for', async () => {
     const base = await loadHuman(join(folder, file));

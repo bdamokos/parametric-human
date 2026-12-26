@@ -370,7 +370,9 @@ function cut(spec, weigh) {
         yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + (blunt ? .8 : 2.5) * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? (blunt ? 4 : 0),
-          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .35 : 1) + (blunt && layer.falls ? 18 + 10 * sin(angle) ** 4 : 0), falls: layer.falls,
+          // A slightly longer point in front, with an even line around the
+          // back. Following the hollow below the nape turns the ends up.
+          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .3 : 1) + (blunt && layer.falls ? 31 - 11 * smoothstep(cos(angle), -.15, .65) : 0), falls: layer.falls,
           width: layer.width * (blunt ? 1.13 + .22 * jitter : 1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
           turn: typeof layer.turn === 'function' ? layer.turn(i, side) : layer.turn ?? 0,
           phase: 2.4 * sin(2.3 * angle + spec.seed) + 2.6 * shift + (layer.phase ?? 0), stretch: 1 + .3 * length, bend: (layer.bend ?? 1) * (1 + .5 * jitter), onset: .3 * jitter,

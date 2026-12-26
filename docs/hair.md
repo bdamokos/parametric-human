@@ -51,7 +51,7 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `bob` | Chin bob | `straight` | 34,400 | 236,800 | 25,500 | 40,300 | 24,100 |
 | `french_bob` | French bob with fringe | `straight` | 37,800 | 172,000 | 18,600 | 31,400 | 18,700 |
 | `wavy_bob` | Wavy bob, side part | `wavy` | 37,500 | 187,300 | 16,800 | 30,700 | 14,000 |
-| `lob` | Sleek long bob | `straight` | 41,300 | 186,000 | 18,500 | 32,500 | 17,000 |
+| `lob` | Sleek long bob | `straight` | 41,300 | 186,000 | 18,500 | 32,500 | 16,800 |
 | `shag` | Shag with curtain fringe | `wavy` | 49,500 | 175,800 | 21,300 | 29,600 | 19,900 |
 | `shoulder_layers` | Shoulder-length layers | `wavy` | 47,000 | 211,500 | 20,200 | 33,600 | 18,200 |
 | `curtain_bangs` | Mid-length with curtain bangs | `straight` | 46,900 | 229,000 | 24,900 | 36,800 | 22,700 |
