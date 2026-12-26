@@ -87,7 +87,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     ({ a: a + (u - .5) * .021, d: lerp(start, end, v), lift: .00035 + .0007 * sin(PI * u) }),
     u => u === .5 ? dye : u < .5 ? main : shade(main, 1.05));
   const end = length / sy;
-  const sideEnd = style === 'camp' ? .64 * length : style === 'oxford' ? length - .069
+  const sideEnd = style === 'camp' ? .64 * length : /^(oxford|western)$/.test(style) ? length - .069
     : length - .008;
   if (!/^(blazer|hoodie|sweater)$/.test(style)) {
     for (const sign of sides) seam(sign * PI / 2, .002, sideEnd, shade(main, .82));
@@ -186,13 +186,13 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
       ctx.on(over, () => stud(0, y, .0075, snap, .011));
       if (ctx.open === 1) ctx.on(-over, () => stud(0, y, .0062, snap, .0045));
     }
-  } else if (style === 'oxford' || style === 'camp') {
-    const camp = style === 'camp', width = camp ? .026 : .030;
-    const seam = shade(main, .61);
+  } else if (style === 'oxford' || style === 'camp' || style === 'western') {
+    const camp = style === 'camp', snaps = style === 'western', width = camp ? .026 : snaps ? .032 : .030;
+    const band = snaps ? trim : main, seam = shade(band, .61);
     grid(6, rows, (u, v) => front(over * (u - .5) * width, belt - (length - .003) * v, .002 + .002 * sin(PI * u)),
-      u => u === 0 ? seam : u === 1 ? shade(main, .83) : main);
+      u => u === 0 ? seam : u === 1 ? shade(band, .83) : band);
     for (const d of camp ? [.054] : [.041, .116]) {
-      button(front(0, belt - d, .0056), .0058, new Color(camp ? '#543b2d' : '#f4ebd6'));
+      button(front(0, belt - d, .0056), .0058, snaps ? shade(trim, 2.8) : new Color(camp ? '#543b2d' : '#f4ebd6'), snaps ? .76 : 0);
     }
   }
   yield;

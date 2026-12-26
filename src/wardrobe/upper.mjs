@@ -10,7 +10,9 @@ import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
+import { tucked } from './shirt-tuck.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
+import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
@@ -27,11 +29,12 @@ import { textileInSteps } from './textiles.mjs';
 
 // The shell keeps the same sewn waist as the foundation pieces. Each
 // pattern can reshape it before refinement and add trims after cutting.
-export function upper(spec) {
-  const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
+export function upper(cut) {
+  const { slot = 'top' } = cut;
   return {
-    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : [], ...spec.fastening ? ['open'] : []],
+    slots: [slot], options: ['color', 'trim', ...cut.weave === 'oxford' ? ['buttoned'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
     * install({ figure, recipe, options, own }) {
+      const spec = tucked(wornUp(cut, options), options), { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
@@ -106,7 +109,8 @@ export function upper(spec) {
         }
         levels.push({ mesh, tail, body, details, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
-        const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
+        // One worn up lies close, and the skin under it ends below the crook.
+        const reserve = i => spec.up ? spec.up.lined : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
         // What the gap of an open coat shows is left to the clothes beneath.
         const { position } = body.geometry.attributes;
@@ -121,7 +125,8 @@ export function upper(spec) {
           tuck: i => Math.min(depth[i] * .5, atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
             : level && long && arm(i) ? .028 : .015),
         }));
-        if (long) slim(body, i => arm(i) ? depth[i] : 0);
+        // A sleeve worn up is close all round, and one looks into its end.
+        if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .015 : 0) : 0);
       }
       if (open) restore.push(...wearOpen(figure, levels, { open, spec, belt, neck, shoulder, ...parted }));
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
@@ -158,6 +163,7 @@ export function upper(spec) {
         for (const arm of motion) {
           const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
           yield;
+          if (profile && spec.up) thicken(profile, arm, spec.up);
           if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
         }
         for (const panel of panels) {
@@ -166,7 +172,7 @@ export function upper(spec) {
           panel.data = elbowFit(panel, drapes, level);
           arms[level].push(...panel.data);
         }
-        for (const [level, { body, skin }] of long ? levels.entries() : []) {
+        for (const [level, { body, skin }] of long && !spec.up ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));
           yield;
           if (layers.length) cuffs[level] = yield* cuffRest(figure, layers, { points: skin, geometry: body.geometry, drawn });
@@ -178,7 +184,7 @@ export function upper(spec) {
         if (!spec.waistRise && (outer || !coversTop(recipe))) {
           const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
           trunk = yield* trunkFit(figure, own, {
-            belt, top: belt + .23, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
+            belt, top: belt + .23, half: spec.half, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
             stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
             beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
           });

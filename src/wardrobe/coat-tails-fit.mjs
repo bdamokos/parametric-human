@@ -52,7 +52,7 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
     rim.push({ i, x: position.getX(i), y: position.getY(i), z: position.getZ(i), skin: blend([[i, 1]]) });
   }
   const middle = (high + low) / 2, depth = (high - low) / 2;
-  const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031),
+  const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031), middle,
     front: max(high + .022 + ease, lerp(chest, front, .32)), back: low - .025 - ease };
   if (tailored) waist.front = max(waist.front, chest - .001);
   const angle = (x, z) => Math.atan2(x / span, (z - middle) / depth);
@@ -91,7 +91,8 @@ export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
     const y = position.getY(i), h = y - belt;
     if (h > (fit.tailored ? .185 : .10) || fit.sleeve(i)) continue;
     const x = position.getX(i), z = position.getZ(i);
-    const a = fit.angle(x, z), d = inset[i], t = 1 - smoothstep(d, .009, .098);
+    const a = fit.angle(x, z), d = inset[i];
+    const near = 1 - smoothstep(d, .009, .098), t = fit.half ? near * fit.half.loose(a, d) : near;
     const { width, middle, depth } = section(fit, -d);
     const relief = tension(a, -d);
     const X = lerp(x, (width + relief) * sin(a), t), Y = lerp(y, belt + d, t);
@@ -105,11 +106,12 @@ export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
     uv.setXY(i, (X + .68 * Z) / .064, (Y - .37 * Z) / .064);
     color.setXYZ(i, main.r, main.g, main.b);
     // The hem can no longer be pulled to the left or right by individual
-    // helper joints. Blend into the common pelvic frame at the join.
-    const joints = new Map([[fit.pelvis, t]]);
+    // helper joints. Blend into the common pelvic frame at the join, also where
+    // the waistband holds the cloth.
+    const joints = new Map([[fit.pelvis, near]]);
     for (let j = 0; j < 4; j++) {
       const bone = skinIndex.getComponent(i, j);
-      joints.set(bone, (joints.get(bone) ?? 0) + (1 - t) * skinWeight.getComponent(i, j));
+      joints.set(bone, (joints.get(bone) ?? 0) + (1 - near) * skinWeight.getComponent(i, j));
     }
     const skin = [...joints].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const total = skin.reduce((sum, [, w]) => sum + w, 0);
