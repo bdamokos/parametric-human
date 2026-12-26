@@ -1,8 +1,31 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, RingGeometry, TorusGeometry } from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BoxGeometry, CylinderGeometry, Group, MathUtils, Mesh, MeshStandardMaterial, RingGeometry, TorusGeometry, Vector3 } from 'three';
 
 import { createAid } from './aids.mjs';
 import { createPhone } from './phones.mjs';
+
+// Bend the outer rows of a unit box around a smaller box with flat faces.
+// The rounded part is a radius away from the core, including at the corners.
+function roundedBox(width, height, depth, requestedRadius) {
+  const box = new BoxGeometry(2, 2, 2, 8, 8, 8);
+  const radius = Math.min(requestedRadius, .499 * Math.min(width, height, depth));
+  const half = [width / 2, height / 2, depth / 2];
+  const point = new Vector3(), core = new Vector3(), normal = new Vector3();
+  const { position, normal: normals } = box.attributes;
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i);
+    for (let axis = 0; axis < 3; axis++) {
+      const t = point.getComponent(axis);
+      const inner = MathUtils.clamp(t, -.5, .5);
+      core.setComponent(axis, inner * 2 * (half[axis] - radius));
+      normal.setComponent(axis, t - inner);
+    }
+    normal.normalize();
+    core.addScaledVector(normal, radius);
+    position.setXYZ(i, core.x, core.y, core.z);
+    normals.setXYZ(i, normal.x, normal.y, normal.z);
+  }
+  return box;
+}
 
 function parts(name) {
   const root = new Group();
@@ -19,7 +42,7 @@ function parts(name) {
     return mesh;
   }
   function box(name, w, h, d, radius, color, x, y, z) {
-    return add(name, radius > 0 ? new RoundedBoxGeometry(w, h, d, 2, radius) : new BoxGeometry(w, h, d), color, x, y, z);
+    return add(name, radius > 0 ? roundedBox(w, h, d, radius) : new BoxGeometry(w, h, d), color, x, y, z);
   }
   function dispose() {
     root.removeFromParent();
