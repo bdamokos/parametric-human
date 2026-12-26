@@ -5,6 +5,7 @@ import { bindGarment, cutting, fittedPositions, hideCovered } from './garment.mj
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
 import { ahead, bump, clings, dip, dipBelow, hemDrop, maternity, panelCut, ruche } from './wardrobe/maternity.mjs';
+import { lapShapes } from './shared/seated.mjs';
 import { trimColor } from './shared/trim.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
@@ -69,6 +70,8 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
         const hung = slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
+        // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
+        for (const part of hung) lapShapes.set(mesh, part.lap);
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));

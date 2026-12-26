@@ -163,7 +163,8 @@ export function closeFork(figure, geometry) {
 
 /**
  * Let the back and the front of `geometry` hang. `inset` is the way to the nearest hem. Returns a
- * part that draws it up for bent hips, with `update` and `afterPose(state)`.
+ * part that draws it up for bent hips, with `update` and `afterPose(state)`. Its `lap(raise)` gives the
+ * positions for both hips bent by so many degrees, for whatever is laid on it, and leaves the cloth as it is.
  */
 export function hangSeat(figure, geometry, inset) {
   const { position } = geometry.attributes, count = position.count, rest = Float64Array.from({ length: count }, (_, i) => position.getZ(i)), falls = [], own = new Uint8Array(count);
@@ -204,7 +205,7 @@ export function hangSeat(figure, geometry, inset) {
   light();
   const bends = hipBends(figure.skeleton);
   let drawn = false;
-  const lay = (taut, press) => {
+  const draw = (taut, press) => {
     settle(taut);
     if (pressed) for (let i = 0; i < count; i++) if (own[i]) {
       const by = press(smoothstep(at[3 * i], -.018, .018));
@@ -212,6 +213,9 @@ export function hangSeat(figure, geometry, inset) {
       position.setY(i, at[3 * i + 1] + by * pressed[3 * i + 1]);
       position.setZ(i, position.getZ(i) + by * pressed[3 * i + 2]);
     }
+  };
+  const lay = (taut, press) => {
+    draw(taut, press);
     const { normal } = geometry.attributes, before = normal.array.slice();
     light(taut);
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
@@ -224,6 +228,13 @@ export function hangSeat(figure, geometry, inset) {
     },
     // The seat is found with the cloth as it lies now, not as the last pose left it.
     sit() { this.afterPose(); },
+    lap(raise) {
+      const live = position.array.slice(), taut = smoothstep(raise, 15, 75), heavy = smoothstep(raise, ...RAMP);
+      draw(() => taut, () => heavy);
+      const shape = position.array.slice();
+      position.array.set(live);
+      return shape;
+    },
     afterPose() {
       const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75)), [heavy, light] = [l, r].map(bend => smoothstep(bend, ...RAMP));
       if (!left && !right) return this.update();
