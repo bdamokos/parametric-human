@@ -35,7 +35,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `short` | Side-part crop | – | 44,900 | 234,000 | 5,000 | 5,100 | 2,100 |
-| `buzz` | Buzz cut | – | 28,100 | 131,800 | 6,200 | 5,100 | 2,100 |
+| `buzz` | Buzz cut | – | 28,300 | 131,800 | 6,200 | 5,100 | 2,100 |
 | `shaved` | Shaved head | – | 0 | 0 | 0 | 0 | 0 |
 | `textured_crop` | Textured crop | – | 37,000 | 175,000 | 4,600 | 5,100 | 2,100 |
 | `fade` | Taper fade | – | 24,500 | 138,300 | 5,200 | 5,100 | 2,100 |
@@ -71,11 +71,11 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 44,700 | 74,900 | 14,200 | 16,000 | 5,600 |
-| `short_curls` | Short tapered curls | – | 43,600 | 100,500 | 12,900 | 15,700 | 5,500 |
-| `twist_out` | Twist-out | – | 38,300 | 84,700 | 11,600 | 16,000 | 5,600 |
-| `curly_bob` | Curly bob | `curly` | 22,400 | 76,700 | 8,600 | 30,600 | 10,700 |
-| `long_curls` | Long ringlets | `curly` | 37,700 | 153,000 | 11,800 | 65,100 | 17,400 |
+| `afro` | Rounded afro | – | 44,700 | 74,900 | 14,500 | 16,000 | 5,600 |
+| `short_curls` | Short tapered curls | – | 43,600 | 100,500 | 13,300 | 15,700 | 5,500 |
+| `twist_out` | Twist-out | – | 38,300 | 84,700 | 11,900 | 16,000 | 5,600 |
+| `curly_bob` | Curly bob | `curly` | 22,400 | 76,700 | 9,000 | 30,600 | 11,400 |
+| `long_curls` | Long ringlets | `curly` | 37,700 | 153,000 | 12,500 | 65,100 | 18,800 |
 | `locs` | Shoulder-length locs | `coily` | 50,200 | 148,400 | 15,500 | 25,800 | 9,900 |
 
 ### Updos, tails and braids
