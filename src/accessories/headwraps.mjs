@@ -40,7 +40,7 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
   const around = fine ? 96 : 56, rows = fine ? 23 : 15, edge = a => Math.asin(rim(a));
   const place = (a, h, out) => {
     const d = direction(a, h), side = abs(d.x), lift = smoothstep(d.y, -.2, .95);
-    const depth = room + 1.5 + 10 * side ** 6 + (8 + volume * 14) * smoothstep(h - edge(a), -.04, .69);
+    const depth = room + 1.5 + (6 + 4 * smoothstep(h - edge(a), 0, .36)) * side ** 6 + (8 + volume * 14) * smoothstep(h - edge(a), -.04, .69);
     const p = fit.offset(d, depth + out);
     p.y += (4 + 16 * volume) * lift;
     return p;
@@ -60,31 +60,33 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
   }, (i, j) => [j * 40 / around, i * 12 / rows], { closeColumns: true });
   const shapes = [shade(cap, k => lerp(.95, .53, smoothstep(k / (around + 1) / rows, .43, .95)))];
   yield;
-  // Successive half turns lie alternately across the left and right sides
-  // of the brow. Each starts under the opposite turn, rises over the temple
-  // and trails off under the folds at the back.
-  const steps = fine ? 76 : 42;
-  const profile = fine ? [0, .003, .012, .031, .067, .12, .19, .26, .34, .43, .51, .59, .69, .81, .94, 1] : [0, .031, .1, .2, .35, .5, .68, .84, 1];
-  for (let k = 0; k < 8; k++) {
-    const side = k % 2 ? 1 : -1, pair = k >> 1;
-    const strip = sheet(profile.length, steps + 1, (i, j) => {
-      const t = lerp(-.52, PI + .54, j / steps), a = side * t, u = profile[i];
-      const rise = (.32 + .065 * pair) * sin(t) * bell(t / 1.42);
-      const base = edge(a) + .023 + [.0, .203, .364, .555][pair] * (1.12 - .18 * cos(a));
-      const drift = .015 * sin(3 * a + k * 1.8) + .032 * side * cos(2 * a + pair);
-      const width = (.392 + .042 * sin(2 * t + k)) * (1.16 - .2 * cos(a));
-      const h = max(edge(a), base + rise + drift + width * u);
-      const tuck = smoothstep(t, -.45, -.13 + side * .11) * (1 - smoothstep(t, PI - .08 * side, PI + .45));
-      const crease = .92 * cos(16 * u + 1.4 * sin(3 * t + k)) + .44 * cos(27 * u + 1.7 * sin(2 * a + k));
-      const lip = 4.7 * smoothstep(u, 0, .056) - 8.6 * smoothstep(u, .61, .97);
-      const out = lerp(-1.3, .7 + .48 * pair + .9 * side + lip + 1.4 * sin(PI * u) + crease, tuck);
+  // Turns rise from a V at the brow. The crossing moves sideways with
+  // each turn, so the two stacks of folds lie over one another in front.
+  const heights = [0, .156, .287, .43, .535, .696, .826, .98, 1.13];
+  const seam = (a, k) => {
+    const shift = .11 * sin(1.34 * k - .38), front = cos(a);
+    const across = sin(a + shift);
+    const rise = (sqrt(across * across + .0016) - .04) * (.31 + .036 * k) * smoothstep(front, .05, .96);
+    const tilt = sin(a) * (.04 * cos(k * 1.2) + .017 * sin(2 * a + k));
+    return edge(a) + heights[k] * (1.04 - .25 * front) + rise + tilt;
+  };
+  const steps = fine ? 108 : 64;
+  const profile = fine ? [0, .018, .055, .11, .23, .39, .53, .68, .84, .98, 1.1, 1.19] : [0, .07, .19, .45, .73, 1, 1.17];
+  for (let k = 0; k < heights.length - 1; k++) {
+    const strip = sheet(profile.length, steps, (i, j) => {
+      const a = tau * j / steps, u = profile[i], t = min(1, u);
+      const h = lerp(seam(a, k), seam(a, k + 1), u);
+      const crease = .64 * sin(9 * u + 1.2 * sin(3 * a + k)) + .33 * cos(15 * u + 2.4 * sin(2 * a + k));
+      const lip = smoothstep(u, 0, .125), below = smoothstep(u, .7, 1.19);
+      const slack = (1.7 + .73 * cos(a * 2 + k)) * sin(PI * (t ** .73));
+      const out = -1.1 + (5.8 + .5 * sin(a + k)) * lip - 6.4 * below + slack + crease * sin(PI * t);
       return place(a, h, out);
-    }, (i, j) => [j / steps * 27, profile[i] * 2.7], { flip: side > 0 });
+    }, (i, j) => [j / steps * 40, profile[i] * 1.26], { closeColumns: true, flip: true });
     shapes.push(shade(strip, k => {
       const u = profile[Math.floor(k / (steps + 1))];
-      return .42 + .65 * smoothstep(u, .005, .075) - .49 * smoothstep(u, .26, .64);
+      return .44 + .65 * smoothstep(u, .005, .125) - .53 * smoothstep(u, .64, 1);
     }));
-    if (k % 2) yield;
+    yield;
   }
   finish('cotton', color, shapes, 0, .9, { kind: 'fabric', uv: true, colors: true, side: DoubleSide, ...cotton(fine) });
 }
@@ -148,7 +150,7 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const fold = (1.3 + 2.8 * cheek) * (.5 + .5 * cos(23 * line + 1.5 * sin(6 * line))) ** 1.4;
     const jaw = 4.2 * bell((along - .08 - .12 * (1 - v)) / .048) * smoothstep(v, .34, .91);
     const puff = (10 + 13 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.59, .87);
-    const ear = 8 * sin(a) ** 6 * bell((y - eye + 31) / 47);
+    const ear = 3.2 * sin(a) ** 4 * bell((y - eye + 25) / 66);
     const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + 1.6 * gather * sin(PI * v);
     return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
   }));
