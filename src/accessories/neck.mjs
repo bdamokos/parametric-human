@@ -11,7 +11,7 @@ import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
 import { hangs } from './hang.mjs';
 import { closedSurface, fall, swell } from './neck-fall.mjs';
-import { trunkContact } from './trunk.mjs';
+import { napeContact, trunkContact } from './trunk.mjs';
 import { dressedSurfaces, ink, part, point, section, silver, tau } from './kit.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -537,6 +537,21 @@ function flat(field, at, spec) {
   return hinged(field, at, place, spec.from, spec.to);
 }
 
+// A short piece swings free in its eye, so it is plumb. Where the `backs` of it would
+// be under skin or cloth it tips forward until they are clear. A chest that stands
+// further out than this goes past the piece, as in figureContact.
+const deepest = 15;
+function dangle(field, at, backs, radius, from, to) {
+  const q = new Vector3(), place = new Matrix4();
+  for (let pitch = 0; pitch <= 80; pitch += .25) {
+    place.makeRotationX(-pitch * degree).setPosition(at.p);
+    if (backs.every(p => {
+      const under = field.front(q.copy(p).applyMatrix4(place).x, q.y) - q.z;
+      return under <= -radius || under > deepest;
+    })) break;
+  }
+  return hinged(field, at, place, from, to);
+}
 function hinged(field, at, place, from, to) {
   // The spine bends between the hinge and the foot of a long piece. Let it
   // follow the chest below as well as its chain.
@@ -852,7 +867,9 @@ function collar(context) {
   })));
   put(wire(t => point(.75 * Math.cos(t), .75 * Math.sin(t), 0), .42, 16, 6).translate(0, -high - .75, 0));
   const hinge = { ...at, p: point(0, -high - .75, 0).applyMatrix4(place) };
-  const drop = hang(field, { length: 0, at: () => hinge }, { width: 7.2, from: 2.4, to: 12.8, back: s => lerp(.6, 5.2, smoothstep(s, 2.5, 6)) });
+  // Points on its back that meet the throat or the shirt.
+  const backs = [[0, -5], [-3, -8], [3, -8], [0, -12]].map(([x, y]) => point(x, y, -2.1));
+  const drop = field.closed ? dangle(field, hinge, backs, .8, 2.4, 12.8) : hang(field, { length: 0, at: () => hinge }, { width: 7.2, from: 2.4, to: 12.8, back: s => lerp(.6, 5.2, smoothstep(s, 2.5, 6)) });
   const low = (into, y = 0) => shape => into.add(shape.translate(0, y, 0), drop.place, drop.at);
   const bezel = finish('bezel', gold, .92, .24);
   low(bezel)(wire(t => point(.95 * Math.cos(t), .95 * Math.sin(t), 0), .4, 18, 6).rotateY(tau / 4).translate(0, -1.4, 0));
@@ -862,9 +879,8 @@ function collar(context) {
   // The stone swings in the eye and rests with its back on the throat or shirt.
   const meshes = [bezel, stone].map(part => part.done()), down = point(0, -1, 0).transformDirection(drop.place), across = at.along.clone();
   if (figure.meta.stage !== 'adult') return;
-  const back = (x, y) => ({ at: point(x, y, -2.1).applyMatrix4(drop.place).multiplyScalar(.001).toArray(), radius: .0008 });
   hangs(figure, { socket, meshes, pivot: hinge.p.clone().multiplyScalar(.001), down, axis: across, length: .0075, radius: .004, damping: .3,
-    points: [back(0, -5), back(-3, -8), back(3, -8), back(0, -12)], contact: { reach: .04 } });
+    points: backs.map(p => ({ at: p.applyMatrix4(drop.place).multiplyScalar(.001).toArray(), radius: .0008 })), contact: { reach: .04 } });
 }
 
 // A raised arm bunches skin and cloth over the collarbone, and a turned head
@@ -905,7 +921,7 @@ function loosen(figure, socket, meshes) {
         const way = (i < 10 ? point(Math.cos(tau * i / 10), Math.sin(tau * i / 10), -.7) : point(0, 0, -1)).applyMatrix4(turn);
         return { at: all.reduce((a, b) => b.dot(way) > a.dot(way) ? b : a), radius: .0004 };
       });
-      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .5 };
+      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .8 };
     }
     return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load, slide: { from: 2, to: nodes.length - 2 } }] : [], pendant, room: .001 * (path.rise + .3) };
   });
@@ -922,7 +938,7 @@ function necklace(id, make, { socket = 'chest', options, loose: free = true } = 
         meshes.push(mesh);
         return context.addMesh(mesh, settings);
       } });
-      const { figure } = context, loose = free && figure.meta.stage === 'adult' ? hangs(figure, { socket, contact: 'trunk', ...loosen(figure, socket, meshes) }) : null;
+      const { figure } = context, loose = free && figure.meta.stage === 'adult' ? hangs(figure, { socket, contact: 'trunk', contacts: [napeContact(figure)], ...loosen(figure, socket, meshes) }) : null;
       const facing = bone => new Vector3(0, 0, 1).transformDirection(bone.matrixWorld);
       const rest = facing(bones.head).angleTo(facing(bones.spine_03));
       return {

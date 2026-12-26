@@ -28,10 +28,11 @@
 // `beside: [{ chain, gap }]` are chains of the same solver, added before, that it
 // keeps clear of: it gives way to them, along what they both lie on.
 //
-// `hold: { up, rate, drag }` keeps a fitted chain where it was built as long as `up`,
+// `hold: { up, rate, drag, loose, swing, calm }` keeps a fitted chain where it was built as long as `up`,
 // a way in the space of the anchor, points up. It gives with a jerk, as cloth and
 // skin let a chain move a little, and lets go when the anchor leans over or the
-// chain has gone far.
+// chain has gone far. `loose(i)`, from 0 to 1, lets a node go with `swing` and `calm`
+// in place of `rate` and `drag`, in radians and in shares a second, except up and down.
 import { Line3, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
 const reach = .012, clampTo = (i, last) => Math.min(last, Math.max(0, i));
@@ -310,9 +311,11 @@ export function createChain(spec, { gravity, step }) {
     if (beads.length) weigh();
   }
   // How near the neighbours of a node may come, never more than as it was built.
-  const folds = rest.map((_, i) => Math.min((.6 + .38 * stiffness) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
+  const foldsOf = share => rest.map((_, i) => Math.min((.6 + .38 * share) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
+  // A bead pulls it to a point.
+  const folds = foldsOf(stiffness), pointed = foldsOf(Math.min(stiffness, .3));
   // Where the nodes were built, now and a step ago, and how firmly they are held there.
-  const seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
+  const heavy = gravity.length() || 1, seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
   function sit(t) {
     const whole = base.frames[0], seat = (points, ago) => {
       basis(ago);
@@ -321,6 +324,16 @@ export function createChain(spec, { gravity, step }) {
     seat(seated, whole ? Math.min(whole, t + step) : 0);
     seat(seats, t);
     return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .9, .98);
+  }
+  // What swings goes along with its neighbours, so that a taut chain doesn't catch
+  // with one link on an edge that it crosses.
+  function even(firm) {
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < n; i++) {
+      const share = .5 * firm * hold.loose(i);
+      if (!share || !light[i]) continue;
+      const j = 3 * i, p = 3 * before(i), r = 3 * after(i);
+      for (let e = 0; e < 3; e++) x[j + e] += share * (.5 * (x[p + e] - seats[p + e] + x[r + e] - seats[r + e]) - x[j + e] + seats[j + e]);
+    }
   }
   function advance(t, keep, sweeps) {
     run(keep);
@@ -334,9 +347,18 @@ export function createChain(spec, { gravity, step }) {
       x[j] += keep * v[j] * step + gravity.x * h2; x[j + 1] += keep * v[j + 1] * step + gravity.y * h2; x[j + 2] += keep * v[j + 2] * step + gravity.z * h2;
       if (!firm) continue;
       const far = Math.hypot(seats[j] - x[j], seats[j + 1] - x[j + 1], seats[j + 2] - x[j + 2]), share = firm * (1 - MathUtils.smoothstep(far, .02, .06));
-      const { rate = 30, drag = 25 } = hold;
+      const { rate = 30, drag = 25, swing = 6, calm = 5 } = hold, loose = hold.loose?.(i) ?? 0, soft = 1 - loose;
+      // Along the weight a taut chain can't give, so there it is held as firmly.
+      let off = 0, slip = 0;
       for (let e = 0; e < 3; e++) {
-        const k = j + e, pull = rate * rate * (seats[k] - old[k]) + drag * ((seats[k] - seated[k]) / step - v[k]);
+        const k = j + e, g = gravity.getComponent(e) / heavy;
+        off += g * (seats[k] - old[k]);
+        slip += g * ((seats[k] - seated[k]) / step - v[k]);
+      }
+      const firmly = rate * rate, gently = firmly * soft + swing * swing * loose, stop = drag * soft + calm * loose;
+      for (let e = 0; e < 3; e++) {
+        const k = j + e, g = gravity.getComponent(e) / heavy;
+        const pull = gently * (seats[k] - old[k]) + stop * ((seats[k] - seated[k]) / step - v[k]) + g * ((firmly - gently) * off + (drag - stop) * slip);
         x[k] += share * h2 * (pull - gravity.getComponent(e));
       }
     }
@@ -346,10 +368,11 @@ export function createChain(spec, { gravity, step }) {
       // Links turn only so far against one another.
       for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
         const p = before(i);
-        apart(p, after(i), folds[i] * size);
+        apart(p, after(i), (beads.some(({ u }) => Math.abs(u - i) < 1.5) ? pointed : folds)[i] * size);
       }
       if (contacts.length) touch(t, true);
       if (beside.length) part();
+      if (firm && hold.loose) even(firm);
       pull();
     }
     if (contacts.length) touch(t, false);

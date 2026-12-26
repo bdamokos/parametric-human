@@ -25,11 +25,14 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
   const nodes = Math.round(length / 7), step = length / 2 / nodes, flat = Math.round(bar / step), p = new Vector3(), move = new Vector3();
   const rooms = Array.from({ length: nodes + 1 }, (_, i) => radius(i / nodes)), weight = rooms.map((_, i) => i === nodes ? 1 / (1 + load) : 1);
   // Both sides of the body count, so that the loop stays even.
-  function clear(q, room) {
+  // `over` lifts it over a wall, such as the edge of a V neck, that would push it aside.
+  function clear(q, room, over = 0) {
     for (const side of [1, -1]) {
       p.set(side * q.x, q.y, q.z);
       const { distance, way } = surface(p);
-      if (distance < room) q.add(way.setX(side * way.x).multiplyScalar(room - distance));
+      if (distance >= room) continue;
+      const aside = 1 - over * way.x * way.x;
+      q.add(way.setX(side * way.x * (1 - over)).multiplyScalar((room - distance) / Math.max(aside, .3)));
     }
     return q;
   }
@@ -45,7 +48,16 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
     const row = points.slice(nodes - flat), mean = axis => row.reduce((sum, q) => sum + q[axis], 0) / row.length, y = mean('y'), z = mean('z');
     row.forEach((q, k) => q.set(step * (flat - k), y, z));
   }
-  const steps = 900;
+  // The pull of a pendant keeps both sides straight. They don't sink together into
+  // the hollow of a chest or the point of a V neck.
+  function spreads() {
+    for (let i = nodes - spread + 1; i < nodes; i++) {
+      let widest = points[i].x;
+      for (let k = nodes - spread; k < i; k++) widest = Math.max(widest, points[k].x * (nodes - i) / (nodes - k));
+      points[i].x = widest;
+    }
+  }
+  const steps = 900, spread = Math.min(Math.round(105 / step), nodes);
   for (let pass = 0; pass < steps; pass++) {
     if (pass % 30 === 29) {
       if (points.every((q, i) => q.distanceToSquared(last[i]) < 1e-4)) break;
@@ -61,19 +73,22 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
     for (let i = 1; i < nodes; i++) points[i].lerp(move.addVectors(points[i - 1], points[i + 1]).multiplyScalar(.5), .1);
     // The neighbours of an end are a node and its mirror image.
     for (const [end, next] of load ? [[0, 1]] : [[0, 1], [nodes, nodes - 1]]) points[end].lerp(move.copy(points[next]).setX(0), .1);
-    for (let sweep = 0; sweep < 10; sweep++) for (let k = 0; k < nodes; k++) {
-      const i = sweep % 2 ? nodes - 1 - k : k, a = points[i], b = points[i + 1], size = move.subVectors(b, a).length();
-      const pull = (size - step) / size / (weight[i] + weight[i + 1]);
-      a.addScaledVector(move, pull * weight[i]);
-      b.addScaledVector(move, -pull * weight[i + 1]);
-      points[0].x = points[nodes].x = 0;
+    for (let sweep = 0; sweep < 10; sweep++) {
+      if (load) spreads();
+      for (let k = 0; k < nodes; k++) {
+        const i = sweep % 2 ? nodes - 1 - k : k, a = points[i], b = points[i + 1], size = move.subVectors(b, a).length();
+        const pull = (size - step) / size / (weight[i] + weight[i + 1]);
+        a.addScaledVector(move, pull * weight[i]);
+        b.addScaledVector(move, -pull * weight[i + 1]);
+        points[0].x = points[nodes].x = 0;
+      }
     }
     points.forEach((q, i) => {
       for (const other of others) for (const o of other.nodes) {
         const gap = rooms[i] + other.radius + 2.6 * (1 - smoothstep(i / nodes, .04, .12)), distance = o.distanceTo(q);
         if (distance < gap) q.addScaledVector(move.subVectors(q, o), .5 * (gap / Math.max(distance, 1e-6) - 1));
       }
-      clear(q, rooms[i]);
+      clear(q, rooms[i], load ? smoothstep(i, nodes - spread, nodes - spread + 8) : 0);
       // Each half stays on its own side.
       q.x = Math.max(0, q.x);
     });

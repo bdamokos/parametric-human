@@ -87,3 +87,50 @@ for (const file of adults) test(file + ' a chain on the glasses stays on the tem
   }
   human.dispose();
 });
+
+const nodesOf = human => {
+  const { x } = hangingOf(human).solver.save().bodies.find(body => body.x);
+  return Array.from({ length: x.length / 3 }, (_, i) => new Vector3().fromArray(x, 3 * i));
+};
+for (const file of adults) test(file + ' a pendant swings a little with the step, without a kink in its chain, and comes back', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), { wardrobe: ['contrast_v_neck', 'trousers'], accessories: ['pendant'] });
+  human.setPose({});
+  const motion = createHangingMotion(human), chest = human.socket('chest'), from = human.root.position.x;
+  const front = () => { human.root.updateMatrixWorld(true); const nodes = nodesOf(human); return chest.worldToLocal(nodes[nodes.length / 2].clone()); };
+  motion.update(1 / 60);
+  const rest = front();
+  let least = 0, most = 0, turn = 0;
+  for (let i = 1; i <= 240; i++) {
+    // Two steps a second for two seconds, then stand.
+    human.setPose({});
+    human.root.position.x = from + (i < 120 ? .025 * Math.sin(Math.PI * i / 30) : 0);
+    human.root.updateMatrixWorld(true);
+    motion.update(1 / 60);
+    const { x } = front();
+    least = Math.min(least, x - rest.x);
+    most = Math.max(most, x - rest.x);
+    const nodes = nodesOf(human), half = nodes.length / 2;
+    for (let k = 3; k < nodes.length - 3; k++) if (Math.abs(k - half) > 1) turn = Math.max(turn, nodes[k + 1].clone().sub(nodes[k]).angleTo(nodes[k].clone().sub(nodes[k - 1])) * 180 / Math.PI);
+  }
+  const span = 1e3 * (most - least), left = 1e3 * front().distanceTo(rest);
+  assert.ok(span > 4 && span < 20, 'it swings over ' + span.toFixed(1) + ' mm');
+  assert.ok(turn < 25, 'its chain turns ' + turn.toFixed(0) + ' degrees in 7 mm');
+  assert.ok(left < 1, 'it stops ' + left.toFixed(1) + ' mm from its place');
+  human.dispose();
+});
+
+for (const file of adults) test(file + ' a loose chain rests at the nape of somebody who lies on the back', async () => {
+  const human = assembleHuman(await loadHuman(join(folder, file)), { wardrobe: ['contrast_v_neck', 'trousers'], accessories: ['pendant'] });
+  human.setPose(attitudes.supine);
+  human.root.updateMatrixWorld(true);
+  // The skin of the nape, below the neck of a lying figure.
+  const neck = human.socket('neck').getWorldPosition(new Vector3()), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), p = new Vector3();
+  let nape = Infinity;
+  for (let i = 0; i < skin.geometry.attributes.position.count; i++) {
+    skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld);
+    if (Math.abs(p.x - neck.x) < .02 && Math.abs(p.z - neck.z) < .03) nape = Math.min(nape, p.y);
+  }
+  const low = 1e3 * (nape - Math.min(...nodesOf(human).map(({ y }) => y)));
+  assert.ok(low < 25, 'it hangs ' + low.toFixed(0) + ' mm below the nape');
+  human.dispose();
+});
