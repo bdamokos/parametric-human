@@ -78,7 +78,7 @@ blood.update(45);
 
 `amount` scales the flow. `beatsPerMinute` and `beatPhase` follow the heart; take them from [`sampleBreathing`](life.md). `pressed: [from, to]` are the seconds of a firm hand on the wound. It stops the flow at once, and after about four minutes the wound stays shut. `clotting` is 1 in health and about 0.2 on strong blood thinners. `haematocrit` and `temperature` change how thick the blood is.
 
-Blood is fresh and glossy at first. It sets within about ten minutes, dries from its thin edges inwards and turns from red to dark brown over hours. Ask for a later second, such as `blood.update(4 * 3600)`, to see it. `bloodStage` and `bloodLook` return the state and the colour for a height and an age.
+Blood is fresh and glossy at first. It sets within about ten minutes, dries from its thin edges inwards and turns from red to dark brown over hours. Within a day it begins to flake off. Ask for a later second, such as `blood.update(4 * 3600)`, to see it. `bloodStage` and `bloodLook` return the state and the colour for a height and an age.
 
 ### Bruises, grazes and cuts over days
 
