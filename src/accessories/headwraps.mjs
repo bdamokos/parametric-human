@@ -1,5 +1,5 @@
 // Wrapped cloth, measured in millimetres in the head socket.
-import { DoubleSide, Float32BufferAttribute, MathUtils } from 'three';
+import { Color, DoubleSide, Float32BufferAttribute, MathUtils } from 'three';
 import { registerCover } from '../hair/cover.mjs';
 import { hairCatalog } from '../hair/index.mjs';
 import { measureScalp } from '../hair/kit.mjs';
@@ -267,7 +267,7 @@ function pleats(grid, fit, chin, top, join, around) {
 }
 
 function* hijab(context) {
-  const { figure, local, surfaces, options: { color = '#527b80', style = 'draped', trim = '#31434a' } } = context;
+  const { figure, local, surfaces, options: { color = '#527b80', style = 'draped', trim = new Color(color).multiplyScalar(.72) } } = context;
   if (!['draped', 'tucked'].includes(style)) throw new RangeError('Expected a draped or tucked hijab');
   const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted'), tucked = style === 'tucked';
   const skin = surfaces.filter(s => s.material === 'Human_skin'), eye = local('eye_l'), neck = local('neck_01');
@@ -297,6 +297,15 @@ function* hijab(context) {
   for (const [i, row] of grid.entries()) {
     if (i <= top || i >= join) row[around] = row[0].lerp(row[around], .5);
   }
+  // Ease the two halves of the opening into one arc across the forehead.
+  const width = Math.round(face * .26);
+  let brow = run(2 * width + 1, j => grid[top + abs(j - width)][j < width ? around : 0]);
+  for (let pass = 0; pass < 3; pass++) brow = brow.map((p, j) => {
+    if (!j || j === 2 * width) return p;
+    return p.clone().multiplyScalar(.5).addScaledVector(brow[j - 1], .25).addScaledVector(brow[j + 1], .25);
+  });
+  brow.forEach((p, j) => { grid[top + abs(j - width)][j < width ? around : 0] = p; });
+  grid[top][around] = grid[top][0];
   grid[0].fill(grid[0][0]);
   const cloth = softParts(context, 'hijab');
   const anchors = cloth.anchors({ rows: 3, columns: 16, closeColumns: true, smooth: 0,
@@ -369,11 +378,14 @@ function* hijab(context) {
     }), anchors, k => places[k]);
   }
 
-  const width = Math.round(face * .27);
-  const band = sheet(6, width * 2 + 1, (i, j) => {
-    const col = j < width ? around : 0, row = top + abs(j - width);
-    const p = grid[row][col], down = 9 * (1 - ((j - width) / width) ** 2) * (i / 5 - .2);
-    return p.clone().add(point(0, -down, -3.1 + .21 * down));
+  // A soft roll about seven millimetres wide follows the same arc inside.
+  const roll = [[-3, 0], [1, .32], [5.8, .25], [7, 0], [7.6, -.42], [7.7, -.94], [7.3, -1.5], [6.4, -1.8]];
+  const band = sheet(roll.length, brow.length, (i, j) => {
+    const [down, out] = roll[i], u = (j - width) / width;
+    const d = down * (1 - smoothstep(abs(u), .56, 1));
+    const across = brow[min(j + 1, 2 * width)].clone().sub(brow[max(j - 1, 0)]);
+    const length = Math.hypot(across.x, across.y);
+    return brow[j].clone().add(point(d * across.y / length, -d * across.x / length, -3.5 + .31 * d + out));
   }, (i, j) => [j * .4, i * .12]);
   cloth.add('cap', band, anchors, () => [0, 0]);
   const look = { kind: 'fabric', roughness: .88, side: DoubleSide };
