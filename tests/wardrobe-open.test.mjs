@@ -93,4 +93,8 @@ test('an open front needs a garment that opens and a top beneath it', { skip: !f
   await assert.rejects(dress('female', [{ id: 'cardigan', open: 1 }, 'jeans']), /top/);
   await assert.rejects(dress('female', [{ id: 'bomber_jacket', open: 2 }, 'basic_top', 'jeans']), /open/);
   await assert.rejects(dress('male', [{ id: 'peacoat', open: .5 }, 'basic_top', 'jeans']), /double-breasted/);
+  const base = await loadHuman(join(folder, 'female_base.glb')), carrying = wardrobe => () => assembleHuman(base, { pregnancy: 28, wardrobe, level: 'preview' });
+  assert.throws(carrying([{ id: 'cardigan', open: 1 }, 'basic_top', 'jeans']), /belly/);
+  assert.throws(carrying([{ id: 'oxford_shirt', tuck: 'front' }, 'jeans']), /belly/);
+  carrying([{ id: 'field_jacket', open: false }, 'basic_top', 'jeans'])().dispose();
 });

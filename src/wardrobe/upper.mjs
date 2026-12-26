@@ -44,7 +44,7 @@ export function upper(cut) {
       }
       readCut(options);
       const asked = maternity(figure, slot, options.maternity, { usual: spec.waistRise ? 'empire' : jersey(spec) || !spec.extend ? 'ruched' : 'relaxed', opens: Boolean(spec.opens) });
-      // `open` says itself how far the fronts part, with the real top beneath.
+      // Closed with `open`, it keeps the room for the belly.
       const worn = asked === 'open' && options.open != null ? 'relaxed' : asked;
       if (spec.half && worn !== 'none') throw new RangeError("Expected tuck 'in' or 'out' over a pregnant belly");
       const parts = worn === 'open' && spec.opens;
@@ -58,6 +58,7 @@ export function upper(cut) {
       const open = Number(options.open ?? 0);
       if (!(open >= 0 && open <= 1)) throw new RangeError('Expected `open` as true, false or a share from 0 to 1');
       if (spec.fastening?.whole && open % 1) throw new RangeError('Expected `open` as true or false for a double-breasted coat');
+      if (open && worn !== 'none') throw new RangeError("Expected `open` as false or 0 over a pregnant belly. `maternity: 'open'` parts the fronts of a coat there");
       if (open && !figure.lod[0].some(m => m.material.name === 'Garment_top')) throw new RangeError('Expected a garment for the top slot to wear under an open coat');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);

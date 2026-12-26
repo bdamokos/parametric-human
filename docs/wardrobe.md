@@ -92,7 +92,7 @@ With [`pregnancy`](../CONTRACT.md) in the recipe, clothes get room for the belly
 | Tops and dresses | `'ruched'` gathers the side seams, `'relaxed'` falls looser, `'empire'` falls from above the belly | Depends on the cut |
 | Outerwear and `cardigan` | `'open'` parts the fronts over the belly and shows the top beneath, `'relaxed'` keeps them closed with more room | `'relaxed'`, from 24 weeks `'open'` |
 
-`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. A coat parted this way takes the colour of the top or dress in the recipe for what it shows. With [`open`](#open-fronts) the top itself shows instead. From 18 weeks the waist seam of `shift_dress` lies above the belly. The [sewn `oxford_shirt`](#the-shirt-sewn-for-the-body) is laid over the belly with more width and a longer front. With `'ruched'` or `'empire'` the figure wears the shirt drawn on the body instead.
+`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. A coat parted this way takes the colour of the top or dress in the recipe for what it shows. [`open`](#open-fronts) above zero throws a `RangeError` over a belly, and `open: false` keeps the fronts closed. From 18 weeks the waist seam of `shift_dress` lies above the belly. The [sewn `oxford_shirt`](#the-shirt-sewn-for-the-body) is laid over the belly with more width and a longer front. With `'ruched'` or `'empire'` the figure wears the shirt drawn on the body instead.
 
 ### Foundation pieces
 
