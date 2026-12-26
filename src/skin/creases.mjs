@@ -19,8 +19,9 @@ const SLOPE = 2;           // steepest slope the map can hold
 export const METRES = UNIT / 1000 / .3; // metres to one unit of UV
 
 const across = 0, down = 1;
-// The smile fold and the fold below the corner of the mouth, on the flat map.
-export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.12, .61]];
+// The smile fold and the fold below the corner of the mouth, on the flat map. The
+// smile fold bends round the corner of the mouth and runs out beside the other.
+export const SMILE = [[.05, .436], [.067, .455], [.0895, .492], [.1085, .53], [.1185, .57], [.1205, .61], [.1175, .645], [.111, .675]];
 export const CORNER = [[.078, .59], [.0865, .615], [.093, .645], [.095, .685]];
 /** Whether the skin of a face is still firm, from the shares of its lines of age. */
 export const isFirm = lines => !(lines?.smile >= .25);
@@ -31,7 +32,7 @@ export const isFirm = lines => !(lines?.smile >= .25);
 // whole fold at once. There the triangles beside it are pressed unevenly, which
 // would break the line into pieces, so `by` alone says how far it opens.
 const PULLS = [
-  { path: SMILE, from: .62, to: .56, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
+  { path: SMILE, from: .72, to: .64, by: { smile: .08, expr_smile_duchenne: .09, expr_smile_social: .08, expr_laugh: .025, expr_dimpler_smirk: .1, expr_upper_lip_raise: .08 }, led: ['smile', 'expr_smile_duchenne', 'expr_smile_social', 'expr_laugh'] },
   { path: [[.021, .345], [.022, .25]], from: .235, to: .27, by: { expr_brow_furrow: .14 } },
 ];
 
@@ -41,7 +42,7 @@ const PULLS = [
  * darkest in the crease and fades slowly up the cheek, quickly towards the lip.
  */
 export function foldShade(s, y) {
-  return [[SMILE, [.6, 1, .9, .8, .55, .1]], [CORNER, [.3, 1, .8, 0]]].map(([path, deep]) => {
+  return [[SMILE, [.6, 1, .9, .8, .68, .52, .26, 0]], [CORNER, [.3, 1, .8, 0]]].map(([path, deep]) => {
     let near = Infinity, shade = 0;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], x = abs(s) - a, z = y - b, t = max(0, min(1, (x * (c - a) + z * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
@@ -130,9 +131,9 @@ function anatomy(firm) {
   // Smile and corner folds: firm skin relies on geometry rather than drawn
   // normal-map slopes (which read as a scar or dark corner pinch); older skin
   // carries the fold on the same path as `ageing/face.mjs` so it deepens with a
-  // smile or laugh.
+  // smile or laugh. It stands open as far as its end and gets shallower on the way.
   if (!firm) {
-    line(down, .62, 1.5, SMILE, { wander: .55, step: 4, course: [.55, 1, .95, .85, .74, .7, .6, .4, .18, 0] });
+    line(down, .62, 1.5, SMILE, { wander: .55, step: 4, course: [.55, 1, .97, .93, .9, .87, .84, .8, .73, .62, .44, .2, 0] });
     line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .5, step: 2.4 });
   }
   // Fine lines standing round the lips.
@@ -391,7 +392,7 @@ export function lasting(s, y, age, own = () => 1) {
   const d = abs(s), here = own(s, y), L = typeof age === 'number' ? Object.fromEntries(groups.map(name => [name, name === 'neck' ? .5 * age : age])) : age;
   const all = groups.reduce((sum, name) => sum + L[name], 0) / groups.length;
   const lips = bell(y, .582, .03) * smooth(.062, .05, d); // they end at the corner
-  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.63, .58, y) * (1 - .5 * smooth(.49, .575, y));
+  const smile = smooth(.045, .06, d) * smooth(.145, .118, d) * smooth(.43, .47, y) * smooth(.73, .65, y) * (1 - .15 * smooth(.49, .61, y));
   const chin = bell(y, .646, .012) * smooth(.06, .04, d);
   const socket = smooth(.06, .08, d) * smooth(.155, .135, d) * smooth(.36, .372, y) * smooth(.42, .4, y);
   const outer = smooth(.146, .164, d) * smooth(.25, .22, d) * bell(y, .35, .06);

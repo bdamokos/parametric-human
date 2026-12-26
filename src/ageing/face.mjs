@@ -82,7 +82,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
   // The red of the lower lip ends 1.6 times as far down as its fullest point. Under
   // a full lip the skin is as thin as under any other, so the pull stops at 8.5 mm.
   const lowerRed = min(8.5, 1.6 * max(2, mouthY - lowerY));
-  // The smile fold ends beside the mouth, the one below its corner on the jaw.
+  // The cheek behind the smile fold flattens out round the corner of the mouth, the fold below the corner ends on the jaw.
   const size = (smile.find(p => p[1] < mouthY - 3) ?? smile.at(-1))[2], long = corner.at(-1)[2];
   const { hollow, sag, clock, hood, bags } = a;
   // The lining of the cheeks stays on the teeth.
@@ -108,7 +108,7 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     // The cheek slides down until the smile fold holds it. Under the nostrils the
     // lip is too thin to sink in.
     const beside = front > 0 && w < 80 && y < 0 && y > chinY - 25, [u, off] = beside ? besideLine(smile, w, y) : [0, 0];
-    const along = beside ? smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 6, size + 10)) * front : 0;
+    const along = beside ? smoothstep(u, -8, 8) * (1 - smoothstep(u, size - 4, size + 18)) * front : 0;
     k = along * max(0, 1 - exp(-(off + .5) / 5)) * bell(max(0, off - 7), 11) * sag;
     dz += 4.4 * k;
     k = near(ex + 12, -38, -14, 17, 15, 26) * sag;
