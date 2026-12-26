@@ -99,16 +99,20 @@ function jointBends({ bones, boneInverses }, legs) {
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
-    const angles = [], flex = [];
+    const angles = [], ahead = [], flex = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
       knee.sub(at(upper, hip)).normalize();
-      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
-      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
+      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2), angle = Math.atan2(knee.z, knee.y < 0 ? across : -across);
+      // A thigh that goes far to one side is as high as its own slope. Only its
+      // share ahead carries the lap forward.
+      const aside = smoothstep(abs(knee.x), .42, .58);
+      angles.push(aside ? lerp(angle, Math.acos(clamp(-knee.y, -1, 1)), aside) : angle);
+      ahead.push(aside ? lerp(1, max(0, knee.z), aside) : 1);
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
-    return { toPelvis, angles, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    return { toPelvis, angles, ahead, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -163,13 +167,13 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     active = false;
   }
   function bendAll() {
-    const { toPelvis, angles, flex, lean } = bendsOf();
+    const { toPelvis, angles, ahead, flex, lean } = bendsOf();
     const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map(a => smoothstep(a, 46, 103));
     if (!max(...lift, ...bend)) return false;
     active = position.needsUpdate = true;
     skin.pose(toPelvis);
-    fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
+    fold(angles, flex, lift, bend, smoothstep(lean, 10, 34), ahead);
     return true;
   }
   function afterPose() {
@@ -198,7 +202,7 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     position.array.set(live);
     return shape;
   });
-  function fold(angles, flex, lift, bend, lean) {
+  function fold(angles, flex, lift, bend, lean, ahead = [1, 1]) {
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
     const seated = lift[0] * lift[1];
     for (let i = 0; i < regions.length; i++) {
@@ -214,7 +218,8 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
         // shortened front rises in a shallow arc to the top of the thigh.
         const { d, z, overlap, forward, turn } = point;
         p.x -= lap * overlap;
-        p.z = lerp(p.z, forward, lap);
+        const share = lerp(ahead[1], ahead[0], across);
+        p.z = lerp(p.z, share < 1 ? lerp(rim.front, forward, share) : forward, lap);
         const angle = lerp(angles[1], angles[0], across);
         const height = z * Math.sin(angle) - (d - rise) * Math.cos(angle) - .019 * lean;
         p.y = lerp(p.y, hip.y + lerp(rise - waist - .009, height, turn), lap);

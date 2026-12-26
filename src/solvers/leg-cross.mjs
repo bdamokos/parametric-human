@@ -102,16 +102,6 @@ export function legsOf(human) {
       for (const { reader, parts } of upper) if (parts.has(name)) { readPoints(reader, still); for (const i of parts.get(name)) y = Math.min(y, reader.points[3 * i + 1]); }
       return y;
     },
-    // The highest point of what covers a part of a leg, `share` of the way down it.
-    top(name, next, share) {
-      const from = human.bones[name].getWorldPosition(v()), line = human.bones[next].getWorldPosition(v()).sub(from), spot = from.clone().addScaledVector(line, share), p = v();
-      let y = spot.y;
-      for (const { reader: { points }, parts } of all) for (const i of parts.get(name) ?? []) {
-        p.fromArray(points, 3 * i);
-        if (Math.abs(p.clone().sub(from).dot(line) / line.lengthSq() - share) < .08 && Math.hypot(p.x - spot.x, p.z - spot.z) < .04) y = Math.max(y, p.y);
-      }
-      return spot.setY(y);
-    },
   };
 }
 
@@ -121,12 +111,12 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
   const under = over === 'left' ? 'right' : 'left', o = over[0], u = under[0], su = under === 'left' ? 1 : -1, so = -su, knees = way === 'knee_over_knee';
   // With age and with weight the hip turns out less, and the knee stays higher.
   const { age = 30, build, morphs = {} } = human.recipe, limber = clamp(1 - Math.max(0, age - 40) / 55 - .35 * Math.max(0, morphs.weight ?? (['soft', 'broad'].includes(build) ? .6 : 0)), .2, 1);
-  const ahead = vary(41, .06, .05, -.03, .16), turn = su * vary(42, knees ? 2 : 7, 3, -4, 12) / degrees;
+  const ahead = vary(41, knees ? .06 : .12, .05, -.03, .2), turn = su * vary(42, knees ? 2 : 7, 3, -4, 12) / degrees;
   // What the contact settles: how far the upper joint is above the lower knee,
   // how far it is past it, and how far the upper shank hangs out to the side.
-  const state = { rise: (knees ? .15 : .12) * scale, out: 16, beyond: (knees ? .06 : .05) * scale };
-  const swing = vary(43, 15, 5, 5, 26), along = vary(44, .86, .02, .82, .9);
-  const point = vary(45, knees ? 24 : 10, 6, knees ? 12 : 2, 36), slope = 9 + 17 * (1 - limber) + vary(46, 0, 3, -5, 6);
+  const state = { rise: (knees ? .15 : .12) * scale, out: 16, beyond: (knees ? .06 : .04) * scale };
+  const swing = vary(43, 15, 5, 5, 26), along = vary(44, .88, .02, .84, .92);
+  const point = vary(45, knees ? 24 : 10, 6, knees ? 12 : 2, 36), slope = 5 + 17 * (1 - limber) + vary(46, 0, 2.5, -4, 5);
   return {
     under, over, state,
     // The angles of both legs for hips at { l, r }, which are as high over the ankles
@@ -159,8 +149,7 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
       return Object.assign(out, legControls(o, so, way(from, top), down, { flex: point, invert: knees ? 4 : -4 }));
     },
     // Lower the upper leg on to the other one. `show` poses the figure with
-    // the present state. Returns a function for the highest point of the upper
-    // leg, some share of the way along its thigh or its calf.
+    // the present state.
     settle(show) {
       show();
       const legs = legsOf(human);
@@ -174,7 +163,6 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
         }
         show();
       }
-      return (name, share) => legs.top((name === 'thigh' ? 'thigh_' : 'calf_') + o, (name === 'thigh' ? 'calf_' : 'foot_') + o, share);
     },
   };
 }
