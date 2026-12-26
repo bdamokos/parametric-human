@@ -293,7 +293,11 @@ function cut(spec, weigh) {
       // as it must to pass. Where it cannot pass, it ends on the shoulder.
       const way = abs(angle) < 1.72 ? 1 : -1, blocked = (p, shift) => p.y < m.top(p.x, p.z + way * shift) + 24 + (spec.rigid ? 30 * smoothstep(-p.z, 20, 70) : 0);
       // At the back even a short cut lies over the slope of the neck.
-      const most = falls ? blunt ? 6 : 84 : abs(angle) > 2.2 ? 24 : 0, need = fall.map(p => {
+      const most = falls ? 84 : abs(angle) > 2.2 ? 24 : 0, need = fall.map(p => {
+        // The solid lob is cut above the shoulders. Let the closest skin
+        // point ease its ends clear below, without snapping the hem to
+        // whole rows of the coarse shoulder map.
+        if (blunt && falls) return 0;
         for (let shift = 0; shift <= most; shift += 6) if (!blocked(p, shift)) return shift;
         return Infinity;
       });
@@ -328,11 +332,16 @@ function cut(spec, weigh) {
       // Give it enough to follow the curve of the head.
       const rows4 = low ? Math.max(steps, Math.ceil(curve3.getLength() / (tucked || spec.rigid ? 5 : 9))) : steps;
       if (facing && !tucked && cards && !low) width *= .72;
-      const guide = lock(lengths, low, path, rows4, lean, t => {
+      // The roots on either side overlap at the part. Give each its full
+      // width within a few millimetres, even at the coarsest level.
+      const rowsAlong = blunt ? rows4 + (low ? 2 : 1) : rows4;
+      const intervals = low ? Math.ceil(rowsAlong / 2) : rowsAlong;
+      const station = blunt ? s => s === 0 ? 0 : lerp(.008, 1, spots.at((s * intervals - 1) / (intervals - 1))) : spots.at;
+      const guide = lock(lengths, low, path, rowsAlong, lean, t => {
         const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards || blunt ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
-        const spread = blunt ? 1 + .12 * smoothstep(t, .3, .7) - .45 * taper * tipped : 1 - taper * tipped;
+        const spread = blunt ? 1 + .12 * smoothstep(t, .3, .7) - .2 * taper * tipped : 1 - taper * tipped;
         return [width * fan(t) * spread * body, deep(t) * (1 - .6 * taper * tipped) * body];
-      }, 14, feather * free(1), key, cards && from ? 6 : 0, spots.at, { blunt });
+      }, 14, feather * free(1), key, cards && from ? 6 : 0, station, { blunt });
       if (facing && !tucked) yield* temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, rows: spots, ...fine });
@@ -355,13 +364,13 @@ function cut(spec, weigh) {
         const angle = side * lerp(first, blunt ? PI - .01 : last, u + .3 * jitter / count);
         const heavy = side === fuller && spec.part;
         const root = from === 'part'
-          ? part(lerp(span[0], span[1], u)).add(v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
+          ? part(lerp(span[0], span[1], u)).add(blunt ? v(-.035 * side, 0, .008 * jitter) : v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
           : dir(angle, from + .05 * shift);
         yield;
         yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + (blunt ? .8 : 2.5) * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? (blunt ? 4 : 0),
-          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .45 : 1) + (blunt && layer.falls ? 17 : 0), falls: layer.falls,
+          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .35 : 1) + (blunt && layer.falls ? 18 + 10 * sin(angle) ** 4 : 0), falls: layer.falls,
           width: layer.width * (blunt ? 1.13 + .22 * jitter : 1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
           turn: typeof layer.turn === 'function' ? layer.turn(i, side) : layer.turn ?? 0,
           phase: 2.4 * sin(2.3 * angle + spec.seed) + 2.6 * shift + (layer.phase ?? 0), stretch: 1 + .3 * length, bend: (layer.bend ?? 1) * (1 + .5 * jitter), onset: .3 * jitter,
