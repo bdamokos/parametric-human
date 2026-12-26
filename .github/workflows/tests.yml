@@ -37,7 +37,7 @@ jobs:
         name: What the figures are built from, and how much to run
         env: { EVENT: "${{ github.event_name }}", FULL: "${{ inputs.full }}", SWEEP: "${{ inputs.sweep }}", REF: "${{ github.ref }}" }
         run: |
-          sum="$({ git ls-files -s blender .github/actions/figures .github/blender.sh .github/figures.sh src/children/survey-data.mjs; jq -c '.schema, .asset, .families, .targets, .skeleton' contract.json; } | sha256sum | cut -c1-16)"
+          sum="$({ git ls-files -s blender .github/actions/figures .github/blender.sh .github/figures.sh src/children/survey-data.mjs src/babies/survey-data.mjs; jq -c '.schema, .asset, .families, .targets, .skeleton' contract.json; } | sha256sum | cut -c1-16)"
           echo "figures=figures-$sum" >> "$GITHUB_OUTPUT"
           # Passes count only with the same figures, runner, packages and Node.
           runner="$(git ls-files -s scripts/test.mjs scripts/test package-lock.json .github/actions/ready .github/libraries.sh | sha256sum | cut -c1-16)"

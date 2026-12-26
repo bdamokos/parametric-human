@@ -681,7 +681,7 @@ class Surface(Graph):
 
         Everything is placed on the unposed skin in metres, so it stays put
         while the figure moves: blotches of blood and pigment, small bumps,
-        pores of many sizes and the net of furrows between them.
+        pores of many sizes and short fine lines between them.
 
         A `skinZone` attribute says where: the depth of its pores, a share for
         its furrows and how much oilier than average it is."""
@@ -712,22 +712,19 @@ class Surface(Graph):
             return self.math('MULTIPLY', self.ramp(self.math('DIVIDE', spot['Distance'], size), .2, 1, -1, 0),
                              self.math('MULTIPLY', there, self.ramp(lot[2], 0, 1, .3, 1)))
 
-        def net(scale, furrow, tilt):
-            # Skin is divided into small plates. Fine furrows run between them, and
-            # each lies a little askew, which breaks a highlight into grains.
-            grid = {'Vector': at, 'Scale': scale, 'Randomness': 1}
-            edge = self.node('TexVoronoi', grid, feature='DISTANCE_TO_EDGE').outputs['Distance']
-            plate = self.node('TexVoronoi', grid).outputs
-            lean = self.vector('DOT_PRODUCT', self.vector('SUBTRACT', at, plate['Position']), self.vector('SUBTRACT', plate['Color'], (.5, .5, .5)))
-            return self.math('ADD', self.math('MULTIPLY', self.ramp(edge, 0, .17, -1, 0), furrow),
-                             self.math('MULTIPLY', self.math('MULTIPLY', lean, self.ramp(edge, 0, .2)), 2*tilt))
+        def lines(scale, depth):
+            # Follow a narrow contour of smooth noise. A second, independent
+            # field tapers it to short strokes, leaving open spaces between.
+            across = self.math('ABSOLUTE', self.math('SUBTRACT', self.noise(at, scale, 0), .5))
+            along = self.ramp(self.noise(at, .72*scale, 1), .43, .64)
+            return self.math('MULTIPLY', self.ramp(across, 0, .085, -depth, 0), along)
 
         pit = self.math('ADD', pits(1000, .09, .25), self.math('MULTIPLY', pits(2000, .1, .26), .5))
         share = self.ramp(self.noise(at, 90, 2), .3, .7, .45, 1.15)
         if zone:
             share = self.math('MULTIPLY', share, zone[1])
-        fine = self.math('MULTIPLY', self.math('ADD', net(1050, .00003, .07), net(2500, .000012, .1)), share)
-        height = self.math('ADD', self.math('ADD', self.math('MULTIPLY', pit, .0001), fine), self.math('MULTIPLY', self.noise(at, 420, 3, .6), .00003))
+        fine = self.math('MULTIPLY', self.math('ADD', lines(1150, .000017), lines(2400, .000008)), share)
+        height = self.math('ADD', self.math('ADD', self.math('MULTIPLY', pit, .000065), fine), self.math('MULTIPLY', self.noise(at, 650, 3, .6), .00003))
         self.heights.append(height)
         # Little light finds its way out of a pore.
         base = self.vector('SCALE', base, self.math('MULTIPLY_ADD', pit, .22, 1))

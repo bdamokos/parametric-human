@@ -4,13 +4,14 @@
 // that no file named continuity uses and that has no reason to be left out.
 // continuity-tasks.test.mjs gives the planners tasks drawn at random.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { followTrack, glance, towards } from 'parametric-human/crowd';
-import { loadHuman } from 'parametric-human/node';
+import { assembleBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, fitBabyInPram, planBabyHold, planBabySling, wearCarrier } from 'parametric-human/babies';
+import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import bsl from 'parametric-human/signs/bsl';
@@ -254,6 +255,28 @@ test('idle life and attention are continuous on the figure', () => {
     { to: 8, fastest: { head: 300, eyes: 900 } });
 });
 
+const babyFile = [process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, 'baby.glb'), process.env.BABY_BASE].find(file => file && existsSync(file));
+test('a baby in a pram, in arms and in a carrier moves continuously', { skip: !(babyFile && process.env.HUMAN_BASES) && 'set HUMAN_BASES, and BABY_BASE unless baby.glb lies in that folder' }, async () => {
+  const adult = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { wardrobe: ['oxford_shirt', 'chinos'], level: 'crowd' });
+  const baby = assembleBaby(await loadBaby(babyFile), { ageMonths: 4, level: 'crowd' });
+  const names = ['pelvis', 'head', 'hand_l', 'hand_r', 'foot_l', 'foot_r'];
+  const read = () => Object.fromEntries(names.map(name => [name, baby.bones[name].getWorldPosition(new Vector3())]));
+  const push = planPush({ skeleton: adult.skeleton, thing: 'pram', route: [[0, 0], [0, 4]], seed: 2 }), lying = fitBabyInPram(baby, 'pram');
+  smooth('in a pram', t => (evaluateBabyInPram(baby, lying, evaluatePush(adult.skeleton, push, t).thing, t), read()), { to: 3, step: 1 / 30, fastest: 3 });
+  const walk = planFootsteps({ skeleton: adult.skeleton, targetPos: { x: 0, z: 3 } });
+  for (const style of ['cradle', 'shoulder']) {
+    adult.setPose({});
+    const plan = planBabyHold(adult, baby, { style });
+    smooth(style, t => (evaluateLocomotionPose(adult.skeleton, walk, t), evaluateBabyHold(adult, baby, plan, t), read()), { to: 2, step: 1 / 30, fastest: 4, jump: 2e-3 });
+  }
+  adult.setPose({});
+  const plan = planBabySling(adult, baby, { hands: 'support' }), carrier = wearCarrier(adult, baby, plan);
+  smooth('in a sling', t => (evaluateLocomotionPose(adult.skeleton, walk, t), evaluateBabySling(adult, baby, plan, t), read()), { to: 2, step: 1 / 30, fastest: 4, jump: 2e-3 });
+  carrier.userData.dispose();
+  baby.dispose();
+  adult.dispose();
+});
+
 test('faces and gaze are continuous', () => {
   // A lid closes in 70 ms, so no shape crosses its range in less than 25.
   const shapes = { fastest: 40 };
@@ -354,7 +377,7 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
 
 // For every entry of the package that can move something.
 test('every export is checked for continuity or has a reason not to be', async () => {
-  const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|props|crowd|export)\b/.test(entry));
+  const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|babies|props|crowd|export)\b/.test(entry));
   const exported = Object.assign({}, ...await Promise.all(entries.map(entry => import('parametric-human' + entry.slice(1)))));
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
@@ -362,11 +385,11 @@ test('every export is checked for continuity or has a reason not to be', async (
     'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
-    'makes the plan of a checked function another way': 'personClips phoneUse planRide prepareArmMotion rideMotion',
+    'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planRide prepareArmMotion rideMotion',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
-    'a relation between two quantities, or a measurement': `armPlane articulate assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
+    'a relation between two quantities, or a measurement': `armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
-    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `bakeClip bakeCloth bakePerson childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
+    'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
