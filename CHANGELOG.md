@@ -5,10 +5,16 @@
 - Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.
 - Dressed baby figure of 3 to 12 months (`baby.glb`, `parametric-human/babies`), opt-in, carried in an open-top pram, a sling or carrier, or an adult's arms. `samplePeople({ babies })` draws babies along with adults.
 - Chest of adults on either base from flat to full (`chest`: size, droop, fullness, projection, spacing, splay, muscle). Age lowers it, `asymmetry.chest` makes one side larger, `samplePeople` draws it, and `human.chest` tells the volume and tracks the apex. See [chest](docs/chest.md).
-- Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook.
+- Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook, at a named place, a landmark or a frame of their own, with a shine that can change.
 - Tops hang from the chest to the hem in one smooth fall, with fewer wrinkles over the stomach.
 - Skin up close has scattered pores and short, tapering lines, and highlights spread evenly as the camera moves away.
 - Exported skin is painted under the clothes too, so no unpainted edge shows at a bare waist.
+- Every garment but shoes comes `cut: 'fitted'` or `'straight'` on either base.
+- The collars of the camp shirt, polo, western shirt and shirt dress turn over in one even roll.
+- How adults dress and age no longer has to follow their body: `presentation` (`feminine`, `masculine`, `neutral`) for people and `samplePeople`, and `hormone` (`estrogen`, `testosterone`) for people and in `ageing`.
+- Plugins can ask for finer skin round any part of an adult (`refineEdges`).
+- Builder extensions can add bones (`rig`) and append skin to the body (`body_mesh`); `verifyAsset` with `extensions: true` accepts extra bones and checks the parent of every core bone.
+- Up to 16 separately marked parts of the skin per figure.
 
 ## 0.2.0 (25 December 2026)
 

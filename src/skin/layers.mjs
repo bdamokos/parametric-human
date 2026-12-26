@@ -9,7 +9,7 @@ import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
 const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
-export const PARTS = 12;    // most parts of the map that one figure can use
+export const PARTS = 16;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 // What thick dead skin takes from each channel. Keratin is yellow, which neither pigment can give.
 export const HORN = [-.04, .05, .42];
@@ -48,7 +48,7 @@ export function* readSurface(mesh, skeleton) {
     for (let f = 0; f < index.count; f += 3) if (inside[index.getX(f)] + inside[index.getX(f + 1)] + inside[index.getX(f + 2)] > 1) out.push(f);
     return out;
   };
-  return { points, normals, joints, held, uv, index };
+  return { points, normals, joints, held, uv, index, position };
 }
 
 /** Where a ray from inside the body leaves it through one of the triangles, or null. */
@@ -77,7 +77,8 @@ export function exit({ points, index }, faces, from, way) {
 /**
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
  * that cover it, and `paint(p, n, out, near, texel)`, which adds to `out`: melanin, blood,
- * vein, height in metres, gloss, lost pores, lost colour of the hairs and dead skin. `near` lists the spots close to `p`, and
+ * vein, height in metres, gloss, lost pores, lost colour of the hairs, dead skin and
+ * where a changing sheen lies. `near` lists the spots close to `p`, and
  * `texel` is the width of a texel there in millimetres: anything narrower turns into steps.
  * Together they take away no more than the `melanin` that the skin has.
  */
@@ -133,7 +134,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
     const size = max(c - a, d - b) * 1.03 + 2e-3;
     return { u: .5 * (a + c - size), v: .5 * (b + d - size), size };
   });
-  const p = new Float64Array(3), n = new Float64Array(3), ab = new Float64Array(3), ac = new Float64Array(3), out = new Float64Array(8);
+  const p = new Float64Array(3), n = new Float64Array(3), ab = new Float64Array(3), ac = new Float64Array(3), out = new Float64Array(9);
   /** Call `visit(texel, out, bare)` for each texel of a window. `bare` ones carry nothing. */
   // Millimetres of skin along one unit of the map, on this triangle.
   const spread = ([a, b, c]) => {
@@ -167,7 +168,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
 
 /** The colour factor of the paint at every vertex, for a body too coarse for pictures of its own. */
 export function vertexPaint({ points, normals }, items, colour, tint, filter) {
-  const out = new Float64Array(8);
+  const out = new Float64Array(9);
   for (const { spots, paint } of items) for (let i = 0; i < points.length; i += 3) {
     if (!spots.some(([x, y, z, reach]) => (points[i] - x) ** 2 + (points[i + 1] - y) ** 2 + (points[i + 2] - z) ** 2 <= reach * reach)) continue;
     out.fill(0);
@@ -179,8 +180,8 @@ export function vertexPaint({ points, normals }, items, colour, tint, filter) {
 const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
 
 /**
- * The picture for the shader: colour and gloss in the even layers, slopes and lost
- * pores in the odd ones. `raise` makes up for shadows that only a finer level casts.
+ * The picture for the shader: colour and gloss in the even layers, slopes, lost
+ * pores and the cover of a changing sheen or dead skin in the odd ones. `raise` makes up for shadows that only a finer level casts.
  * `slopes` tells the full scale of the slopes in each part.
  */
 export function layerTexture({ windows, scan }, width, raise = 1) {
@@ -201,7 +202,8 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       data[o + 2] = round(255 * max(0, min(1, .5 * out[2])));
       data[o + 3] = code(out[4], 1);
       data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
-      if (out[7]) data[second + 4 * i + 3] = round(255 * min(1, out[7]));
+      // The two share a channel. A patch with a sheen shows no dead skin.
+      data[second + 4 * i + 3] = round(255 * max(0, min(1, out[8] || out[7])));
       height[i] = raise * out[3];
     });
     let most = 0;

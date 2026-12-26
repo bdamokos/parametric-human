@@ -188,7 +188,7 @@ export const sewn = (name, spec, tailored) => ({
   ...tailored,
   install(context) {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
-    const worn = source && options.buttoned !== false && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
+    const worn = source && options.buttoned !== false && !options.cut && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
     return worn ? install(context, source, { slot: tailored.slots[0], ...spec }) : tailored.install(context);
   },
 });

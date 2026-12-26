@@ -1,11 +1,12 @@
 import { MathUtils } from 'three';
+import { isFitted } from './cut.mjs';
 import { patchPocket } from './pockets.mjs';
 
 const { lerp } = MathUtils;
 export const shade = (dye, light) => dye.clone().multiplyScalar(light);
 // Positive X is the wearer's left. The buttonhole is worked into
 // the forepart crossing over the centre, opposite the button bearer.
-export const overlapSide = ({ figure }) => figure.meta.family === 'female' ? -1 : 1;
+export const overlapSide = ctx => isFitted(ctx) ? -1 : 1;
 
 // Offset from the turned edge and height above the underlap, in metres.
 // The chest and the cutaway share this section at the waist seam.

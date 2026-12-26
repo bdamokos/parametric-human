@@ -1,6 +1,6 @@
 import { contract } from './contract.mjs';
 
-const hooks = ['recipe', 'install', 'skin'];
+const hooks = ['recipe', 'install', 'skin', 'refineEdges'];
 const core = new Set([...contract.targets.identity, ...contract.targets.expression]);
 
 export function definePlugin({ id, families = null, targets = {}, ...rest }) {
@@ -32,6 +32,7 @@ export function resolveTargets(meta, plugins) {
     if (plugin.families && !plugin.families.includes(meta.family)) {
       throw new RangeError('Plugin ' + plugin.id + ' does not support family ' + meta.family);
     }
+    if (plugin.refineEdges && (meta.kind !== 'body' || meta.stage !== 'adult')) throw new RangeError('Plugin ' + plugin.id + ' has refineEdges, which is for adult figures');
     for (const kind of ['identity', 'expression']) for (const name of plugin.targets[kind]) {
       if (owner.has(name)) throw new RangeError('Target ' + name + ' is claimed by ' + owner.get(name) + ' and ' + plugin.id);
       if (!asset[kind].has(name)) throw new RangeError('This base has no ' + kind + ' target ' + name + ' for plugin ' + plugin.id);
@@ -41,4 +42,18 @@ export function resolveTargets(meta, plugins) {
     for (const name of plugin.targets.signed) result.signed.add(name);
   }
   return result;
+}
+
+// The edges of the skin that plugins ask to divide, each as `attributes => (a, b) => boolean`.
+export function edgesAsked(plugins, base, figure) {
+  return plugins.flatMap(plugin => {
+    const expected = value => {
+      if (typeof value !== 'function') throw new TypeError('Plugin ' + plugin.id + ': expected refineEdges to give attributes => (a, b) => boolean, or nothing');
+      return value;
+    };
+    const ask = plugin.refineEdges?.(base, figure) ?? null;
+    if (ask === null) return [];
+    expected(ask);
+    return [attributes => expected(ask(attributes))];
+  });
 }

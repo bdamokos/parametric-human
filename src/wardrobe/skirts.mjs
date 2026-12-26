@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { contract } from '../contract.mjs';
 import { trimColor } from '../shared/trim.mjs';
+import { readCut, shaping } from './cut.mjs';
 import { hasTop } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
@@ -15,29 +16,40 @@ const ivory = new Color('#f1debb');
 
 function chambray(ctx) {
   const { belt, main, trim } = ctx;
-  const at = neckline(ctx), start = opening(ctx) - .006;
+  const at = neckline(ctx, true), start = opening(ctx) - .006;
   buttonBand(ctx, { dye: main, width: .026, top: start, bottom: belt + .001, count: 6 });
   collar(ctx, at, { dye: main, start: .16, spread: .42, length: .067, tipping: trim });
 }
 
 function shift(ctx) {
   const { grid, level, main, trim } = ctx;
-  const at = neckline(ctx);
+  const at = neckline(ctx, true);
   binding(ctx, at, .017, ivory);
   grid(level ? 36 : 64, 5, (u, v) => {
     const a = (2 * u - 1) * PI;
-    const drop = .017 + v * (.018 + .026 * (1 - Math.cos(2 * a)) / 2);
+    const drop = .017 + v * (.018 + .008 * (1 - Math.cos(2 * a)) / 2);
     return at(a, drop, .002 + .0015 * sin(PI * v));
   }, (_, v) => v === 1 ? main : trim);
 }
 
-function skirt(pattern) {
-  const bodice = pattern.bodice && upper({ ...pattern.bodice,
-    color: pattern.color, trim: pattern.trim, weave: pattern.weave });
+// Straight skirts keep the width of the hip down to the hem. Fitted ones lie
+// closer over the seat and close in, unless they flare.
+function shapedSkirt(pattern, options) {
+  const { cut, flare } = pattern, shape = shaping({ options }), wide = ['aline', 'maxi', 'pleats'].includes(cut);
+  if (!shape) return pattern;
+  return shape < 0 ? { ...pattern, shape, taper: 0, flare: wide ? .42 * flare : .5 * flare }
+    : { ...pattern, shape, taper: cut === 'pencil' ? .024 : 0, flare: wide ? flare : .5 * flare };
+}
+
+function skirt(drawn) {
+  const bodice = drawn.bodice && upper({ ...drawn.bodice, loose: drawn.loose,
+    color: drawn.color, trim: drawn.trim, weave: drawn.weave });
   return {
-    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim'],
+    slots: bodice ? ['top', 'bottom'] : ['bottom'], options: ['color', 'trim', 'cut'],
     * install(context) {
       const { figure, recipe, options, own } = context;
+      readCut(options);
+      const pattern = shapedSkirt(drawn, options);
       const top = bodice && (yield* bodice.install(context));
       const main = new Color(options.color ?? pattern.color), trim = trimColor(main, options, pattern);
       const material = yield* textileInSteps('bottom', own, !figure.atLeast('cloth', 'woven'), pattern.weave);
@@ -95,7 +107,7 @@ export const skirts = {
   }),
   shift_dress: skirt({
     cut: 'shift', color: '#c98d42', trim: '#273948', weave: 'pique',
-    length: .93, flare: .014, folds: 7, amplitude: .004, band: .018,
+    length: .93, flare: .014, folds: 7, amplitude: .004, band: .018, loose: true,
     bodice: { neck: -.025, sleeve: .63, ease: .017, decorate: shift },
   }),
 };

@@ -62,6 +62,36 @@ test('a wrong loss names the legal ones', () => {
 });
 
 const folder = process.env.HUMAN_BASES;
+if (folder) test('hair thins by the hormone and an illness takes the same with either, on both bases', async () => {
+  for (const family of ['female', 'male']) {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    // The share of each region of the scalp that its cards leave out.
+    const hairs = (hormone, recipe) => {
+      const human = assembleHuman(base, { level: 'preview', hair: 'short', ageing: { hormone }, ...recipe }), all = [], sums = { corner: [0, 0], crown: [0, 0] };
+      const centre = human.socket('head').getWorldPosition(new Vector3());
+      for (const mesh of human.lod[0].filter(({ name }) => /_hair_/.test(name))) {
+        const { position, aged } = mesh.geometry.attributes;
+        all.push(Array.from(position.array), Array.from(mesh.geometry.index.array));
+        if (aged && recipe.age > 40) for (let i = 0; i < position.count; i++) {
+          const p = mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(centre).normalize(), side = Math.abs(Math.atan2(p.x, p.z));
+          const region = p.y > .8 && p.z < 0 ? 'crown' : p.y > .3 && p.y < .8 && side > .5 && side < .95 ? 'corner' : null;
+          if (region) sums[region] = [sums[region][0] + aged.getY(i), sums[region][1] + 1];
+        }
+      }
+      human.dispose();
+      return { all, ...Object.fromEntries(Object.entries(sums).map(([name, [sum, n]]) => [name, sum / n])) };
+    };
+    const [parting, receding] = ['estrogen', 'testosterone'].map(hormone => hairs(hormone, { age: 65 }));
+    assert.ok(receding.corner > .8 && receding.crown > .35, `${family} with testosterone: ${receding.corner} at the corners, ${receding.crown} on the crown`);
+    assert.ok(parting.corner < .2 && parting.crown < .25, `${family} with estrogen: ${parting.corner} at the corners, ${parting.crown} on the crown`);
+    for (const hairLoss of ['alopecia_areata', { id: 'chemotherapy', strength: .4 }]) {
+      const [a, b] = ['estrogen', 'testosterone'].map(hormone => hairs(hormone, { age: 24, hairLoss }).all);
+      assert.ok(a.length && a[0].length);
+      assert.deepEqual(a, b, family + ' with ' + (hairLoss.id ?? hairLoss));
+    }
+  }
+});
+
 if (folder) test('all hair goes at every level, and a wig hides it', async () => {
   for (const [family, level] of [['female', 'crowd'], ['male', 'live'], ['female', 'preview']]) {
     const base = await loadHuman(join(folder, family + '_base.glb'));

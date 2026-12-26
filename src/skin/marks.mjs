@@ -32,7 +32,7 @@ const within = (lobes, x, y) => {
   return most;
 };
 
-// `out` holds melanin, blood, vein, height in metres, gloss, lost pores, lost colour of the hairs and dead skin.
+// `out` holds melanin, blood, vein, height in metres, gloss, lost pores, lost colour of the hairs, dead skin and the cover of a sheen.
 export const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
   out[0] += share * melanin;
   out[1] += share * blood;
@@ -270,7 +270,11 @@ const KINDS = {
 /** The layer that shows dead skin, for `extend` of an installed skin. */
 export const hornLayer = { key: 'horn', colour: `
 #ifdef SKIN_OWN
-  diffuseColor.rgb *= exp(-ownShape.w * vec3(${HORN.map(x => x.toFixed(4)).join(', ')}));
+  float horn = ownShape.w;
+  #ifdef SKIN_SHEENS
+    for (int i = 0; i < SKIN_SHEENS; i++) if (distance(vSkinPlace.xyz, skinSheenAt[i].xyz) * skinSheenAt[i].w < 1.0) horn = 0.0;
+  #endif
+  diffuseColor.rgb *= exp(-horn * vec3(${HORN.map(x => x.toFixed(4)).join(', ')}));
 #endif
 ` };
 

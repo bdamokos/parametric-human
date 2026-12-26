@@ -3,6 +3,7 @@ import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribut
 import { bindGarment, skinBlender } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { overlapSide, shade } from './coat-details.mjs';
+import { isFitted } from './cut.mjs';
 import { block, facing, followLegs, section, waistSeam } from './coat-tails-fit.mjs';
 import { coatPocket, finish } from './coat-tails-trim.mjs';
 import { hangOver } from '../shared/pocket-aside.mjs';
@@ -133,7 +134,7 @@ function join(rim, first, indices) {
 
 function* panel(ctx, style, extras) {
   const { own, figure, geometry: upper, mesh, level, simple, main, trim, belt } = ctx;
-  const fitted = style === 'blazer' && figure.meta.family === 'female';
+  const fitted = style === 'blazer' && isFitted(ctx);
   const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
   const pattern = fitted ? fittedJacket : patterns[style];
   const fit = block(ctx, pattern, tailored), { length, pelvis } = fit;
@@ -350,7 +351,7 @@ function* panel(ctx, style, extras) {
   const forepart = yield* finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
-    const { first, cols, rows } = forepart, hand = figure.meta.family === 'female' ? -1 : 1;
+    const { first, cols, rows } = forepart, hand = overlapSide(ctx);
     for (let j = 0; j <= rows; j++) {
       const row = first + j * (cols + 1), d = belt - points[3 * row + 1];
       for (let k = 0; k <= cols; k++) {
