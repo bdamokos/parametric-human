@@ -39,10 +39,10 @@ export function trouserBlock(figure, body, spec, share, cut) {
   }
   const shaft = has(figure.recipe, 'hiking_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
   const stack = long && (shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes', 'derby',
-    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim ? 'single' : 'half'));
+    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim || spec.riseAt ? 'single' : 'half'));
   // A pump pitches the instep forward and down, away from the hem.
   const raise = has(figure.recipe, 'evening_pump') ? .014 : 0;
-  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : .012;
+  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : spec.riseAt ? -.019 : .012;
   const tapered = spec.pressed || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);
@@ -105,10 +105,10 @@ export function trouserBlock(figure, body, spec, share, cut) {
 
 // Just the upper edge is cut on skin. Preserve each original corner and
 // joint mix so the edge still meets a shirt after the trunk bends.
-export function* waistEdge(figure, body, belt) {
+export function* waistEdge(figure, body, belt, riseAt) {
   const arm = armTest(figure, body);
   const { geometry, inset } = yield* cutting(body,
-    (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + .10), { thickness: .008 });
+    (p, i) => arm(i) ? -1 : min(belt + (riseAt ? riseAt(p.z) : 0) - p.y, p.y - belt + .10), { thickness: .008 });
   const { position } = geometry.attributes, mix = skinBlender(geometry.attributes);
   const edge = [];
   inset.forEach((v, i) => {

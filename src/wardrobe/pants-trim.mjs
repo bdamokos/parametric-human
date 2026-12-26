@@ -72,7 +72,7 @@ function scoopPocket({ at, panel, stitch, fit, spec, coarse, main, edge }) {
 
 // Cut one piece from the mouth, around the bottom and back up to
 // the top of the lining. Close the two sides at matching vertices.
-function patchBag({ panel, pocket, cols, rows, main, edge }) {
+export function patchBag({ panel, pocket, cols, rows, main, edge }) {
   const lining = shade(main, .30);
   panel(cols, 2 * rows, (u, v) => {
     const front = v < .5, down = 1 - abs(2 * v - 1);
@@ -143,7 +143,7 @@ export function frontPocket({ waist, style }) {
       return [.047 + .81 * (1 - cos(a)) + .046 * cos(a), waist + .003 + .068 * sin(a)];
     }),
   };
-  if (['track', 'linen', 'dinner'].includes(style)) return null;
+  if (['track', 'linen', 'dinner', 'seated'].includes(style)) return null;
   // Behind the welt of the slanted pocket, down to the side seam.
   return {
     name: 'front', heading: .38, sink: .021, cloth: { spread: .08, edge: 3, round: .011 },
@@ -176,13 +176,17 @@ export function* finishBlock({ fit, spec, coarse, main, trim, grid, family, wais
     }, flip);
   }
 
-  closure({ grid, fit, spec, family, waistWidth, stud, stitch, coarse, main, trim,
+  if (!spec.finish) closure({ grid, fit, spec, family, waistWidth, stud, stitch, coarse, main, trim,
     dark, edge, light, thread, copper, horn });
 
   for (const leg of legs) {
     yield;
     const at = (...args) => [leg, ...args];
     const panel = (n, m, path) => grid(n, m, path, leg.sign < 0);
+    if (spec.finish) {
+      spec.finish({ leg, at, panel, stitch, fit, waist, main, trim, edge, light, dark, coarse });
+      continue;
+    }
     if (style === 'dinner') {
       eveningPockets({ panel, at, waistWidth, waist, main, dark, edge, light, coarse });
       continue;

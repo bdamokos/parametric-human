@@ -12,6 +12,7 @@ import { footwear } from './footwear/index.mjs';
 import { skirts } from './wardrobe/skirts.mjs';
 import { coats } from './wardrobe/coats.mjs';
 import { evening } from './wardrobe/evening.mjs';
+import { adaptive } from './wardrobe/adaptive.mjs';
 import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
@@ -142,6 +143,6 @@ export const basics = {
     long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932' }),
     trousers: garment('bottom', '#24334c', bottom(true), { trim: '#172135' }),
     jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931' }),
-    ...shirts, ...knits, ...coats, ...pants, ...skirts, ...footwear, ...evening,
+    ...shirts, ...knits, ...coats, ...pants, ...skirts, ...footwear, ...evening, ...adaptive,
   }),
 };

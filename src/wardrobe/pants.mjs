@@ -8,7 +8,7 @@ import { pantsShell } from './pants-shell.mjs';
 import { ankleShare, hasTop } from './patterns.mjs';
 import { textileInSteps } from './textiles.mjs';
 
-function pantsPattern(spec) {
+export function pantsPattern(spec) {
   return {
     slots: ['bottom'], options: ['color', 'trim', 'break'],
     * install({ figure, recipe, options, own }) {

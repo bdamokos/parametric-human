@@ -22,7 +22,11 @@ function waistband(edge, band, indices) {
 }
 
 export function* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
-  const rim = yield* waistEdge(figure, body, fit.belt);
+  // A soft facing above the dipped front meets even a tucked top.
+  const rise = spec.riseAt && (z => spec.riseAt(z - fit.legs[0].hip.z));
+  const edgeRise = rise && paired ? z => Math.max(0, rise(z)) : rise;
+  const rim = yield* waistEdge(figure, body, fit.belt, edgeRise);
+  if (rise && paired) for (const { p } of rim.edge) p.y += Math.min(0, rise(p.z));
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
@@ -42,7 +46,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     return id;
   }
   const edge = rim.edge.map(v => ({
-    a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
+    a: v.a, id: vertex({ ...v, p: rise && paired ? v.p.clone().setY(v.p.y - Math.min(0, rise(v.p.z))) : v.p, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
   function quad(a, b, c, d, reverse) {
     if (reverse) indices.push(a, c, b, c, d, b);
@@ -130,7 +134,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const arm = armTest(figure, body), points = fittedPositions(body), p = new Vector3();
   const axes = fit.legs.map(({ hip, knee, ankle }) => spec.shorts
     ? knee.clone().sub(hip).normalize() : ankle.clone().sub(knee).normalize());
-  const depth = i => fit.belt - points[3 * i + 1];
+  const depth = i => fit.belt + (edgeRise ? edgeRise(points[3 * i + 2]) : 0) - points[3 * i + 1];
   const dispose = hideCovered(body, i => {
     if (arm(i) || depth(i) <= (paired ? -.08 : 0)) return false;
     const j = points[3 * i] < 0 ? 1 : 0, { hip, knee, length } = fit.legs[j];
