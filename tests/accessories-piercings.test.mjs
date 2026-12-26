@@ -11,7 +11,8 @@ import { samplePeople } from '../src/population/index.mjs';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { piercingRates, piercingsOf } from '../src/population/piercings.mjs';
 import { skinOf } from '../src/accessories/skin-anchor.mjs';
-import { PARTS, skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { paintTiles, planTiles } from '../src/skin/tiles.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const everything = Object.entries(parts).flatMap(([id, part]) => part.sockets.map(socket => ({ id, socket })));
@@ -138,10 +139,22 @@ for (const file of grown) test(file + ' marks lie at the holes', async () => {
   for (const person of people) {
     const human = assembleHuman(base, { level: 'live', ...person, accessories: worn }), skin = human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
     human.setPose({});
-    const own = skinLayers(skinSurface(skin, human.skeleton), [...human.plugins.values()].flatMap(hook => hook.mark ?? [])), at = new Vector3(), { points } = skinOf(human, 0);
-    assert.ok(own.windows.length <= PARTS);
+    const all = [...human.plugins.values()].flatMap(hook => hook.mark ?? []), own = skinLayers(skinSurface(skin, human.skeleton), all), at = new Vector3(), { points } = skinOf(human, 0);
+    if (person === people[0]) {
+      // Each hole is dark in the picture, where the finished skin has it.
+      const plan = planTiles(all), { texture: { image: { data, width } }, share } = paintTiles(own, plan, plan.width, 1);
+      assert.ok(data.length <= 2 ** 21, data.length + ' bytes');
+      for (const { close } of all) for (const { point } of close) {
+        const { flat, near } = skinOf(human, 0), place = near(point, .006).map(face => [face, new Triangle(...face.corners).closestPointToPoint(point, new Vector3()).distanceTo(point)]).sort((a, b) => a[1] - b[1])[0][0], [u, v] = flat(place, point);
+        const i = plan.parts.findIndex(({ x, y, z }) => Math.min(u - x, v - y) > 0 && Math.max(u - x, v - y) * z < 1);
+        assert.ok(i >= 0, 'a tile has the hole');
+        const { x, y, z } = plan.parts[i], cell = i % plan.side ** 2, on = (q, k) => Math.floor((q * z + k) * share * width), at = 2 * Math.floor(i / plan.side ** 2) * width * width + on(v - y, Math.floor(cell / plan.side)) * width + on(u - x, cell % plan.side);
+        assert.ok(data[4 * at] > 134, 'dark at the hole: ' + data[4 * at]);
+      }
+    }
     for (const [id, { anchor, mark, rings }] of human.plugins) if (mark) {
       assert.ok(mark.holes.length, id);
+      if (/helix_ring/.test(id)) assert.equal(mark.holes.length, 2, 'in at the front of the rim and out behind it');
       // One end is where the piece sits on the skin. The septum has its holes inside, and
       // the lips still close after they were painted.
       at.set(0, 0, 0);

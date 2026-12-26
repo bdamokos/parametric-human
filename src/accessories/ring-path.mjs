@@ -56,10 +56,10 @@ export function ringThrough(first, second, towards, radius) {
 }
 
 /** Where the free part of a ring is, away from its holes. */
-export function* freePart(ring, thick, step = PI / 14) {
+export function* freePart(ring, thick, step = PI / 14, last = -5 * PI / 12) {
   const near = 1.3 * thick / ring.radius + .1;
   // The side that goes back into the flesh is free only at first.
-  for (let angle = ring.from - near; angle > max(ring.to + near, -5 * PI / 12); angle -= step) yield onRing(ring, angle);
+  for (let angle = ring.from - near; angle > max(ring.to + near, last); angle -= step) yield onRing(ring, angle);
 }
 
 // How deep the flesh is below a place on the skin, up to `most`.
@@ -108,7 +108,7 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
     return { points: line.slice(ends[0], ends[1] + 1), holes };
   }
   const O = first.at, into = inwards(field, O, first.normal, O.clone().sub(onRing(ring, ring.from - .9 * thick / ring.radius)).normalize());
-  line.push(...dive(O, into, second?.open ? 2 : depthAt(field, O, into)).reverse());
+  line.push(...dive(O, into, second?.open && !second.thin ? 2 : depthAt(field, O, into)).reverse());
   holes.push({ at: O, out: first.normal, face: first.face, dark: false, sign: 1 });
   const stop = second?.open ? second.at : null;
   let entry = null;
@@ -136,7 +136,7 @@ export function ringPath({ field, ring, thick, first, second, hidden = false, da
     }
     while (line.length > 8 && line.at(-1).distanceTo(entry.at) < .7 * thick) line.pop();
     const back = inwards(field, entry.at, entry.out, last.clone().sub(line.at(-3)).normalize());
-    line.push(...dive(entry.at, back, stop ? 2 : depthAt(field, entry.at, back)));
+    line.push(...dive(entry.at, back, stop && !second.thin ? 2 : depthAt(field, entry.at, back)));
     holes.push({ ...entry, sign: -1 });
   }
   return { points: rounded(line, holes, thick), holes };

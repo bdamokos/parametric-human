@@ -30,6 +30,29 @@ export function snug({ field, make, thick, sizes, room = .3 }) {
   return best.ring;
 }
 
+// How far the wire of a ring is from the skin where it is nearest.
+function roomOf(ring, field, thick, enough = -Infinity) {
+  let least = Infinity;
+  for (const at of freePart(ring, thick, PI / 14, -PI)) {
+    least = Math.min(least, field(at).d - thick / 2);
+    if (least < enough) break;
+  }
+  return least;
+}
+/**
+ * A ring round the edge of a fold, such as the rim of the ear: the smallest of `sizes` that goes
+ * round, sunk from `way` towards `sink` until it lies on the edge. `make(diameter, way)` gives the ring.
+ */
+export function drape({ field, make, thick, sizes, way, sink, room = .1 }) {
+  let best;
+  for (const size of sizes) for (let turn = 80; turn >= 0; turn -= 4) {
+    const ring = make(size, way.clone().multiplyScalar(cos(turn * PI / 180)).addScaledVector(sink, sin(turn * PI / 180))), least = roomOf(ring, field, thick, best?.least);
+    if (!best || least > best.least + .02) best = { ring, least };
+    if (least >= room) return ring;
+  }
+  return best.ring;
+}
+
 /** Let a ring swing about its hole. `frame` is where the piece lies on the unposed skin and `bind` leads from there to its `joint`. `line` and `holes` come from ringPath. `along` and `across` are limits in degrees, in its plane and out of it. */
 export function hangRing(figure, { joint, bind, frame, anchor, surface, meshes, ring, line, holes, thick, balls = [], along, across }) {
   // It turns where it can be seen to go in.

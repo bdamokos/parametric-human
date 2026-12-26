@@ -21,14 +21,14 @@ const KINDS = {
   ring: { gauge: 1, ring: true }, clicker: { gauge: 1.2, ring: true }, horseshoe: { gauge: 1.2, ball: 3, ring: true },
   barbell: { gauge: 1.2, ball: 3 }, curved_barbell: { gauge: 1.2, ball: 3 }, stud: { gauge: .8, ball: 3 },
 };
-const NAMES = ['kind', 'gauge', 'diameter', 'length', 'ball', 'flat', 'metal', 'gem'];
+const NAMES = ['kind', 'gauge', 'diameter', 'length', 'ball', 'flat', 'back', 'metal', 'gem'];
 
 /** The hardware with its defaults. Throws when a value makes no sense. */
 export function readHardware(given) {
   const usual = Object.hasOwn(KINDS, given?.kind ?? '') && KINDS[given.kind];
   if (!usual) throw new RangeError('Expected hardware.kind from ' + Object.keys(KINDS).join(', '));
   for (const name of Object.keys(given)) if (!NAMES.includes(name)) throw new RangeError('Unknown hardware field ' + name);
-  const { kind, gauge = usual.gauge, diameter = 'fit', length, flat = false, metal = 'titanium', gem = false } = given, [top, low = top] = [given.ball ?? usual.ball ?? 0].flat();
+  const { kind, gauge = usual.gauge, diameter = 'fit', length, flat = false, back = false, metal = 'titanium', gem = false } = given, [top, low = top] = [given.ball ?? usual.ball ?? 0].flat();
   const within = (name, value, from, to) => {
     if (!(value >= from && value <= to)) throw new RangeError('Expected hardware.' + name + ' from ' + from + ' to ' + to + ' millimetres');
   };
@@ -39,7 +39,7 @@ export function readHardware(given) {
   if (gem && !hex(gem)) throw new RangeError('Expected the gem as #rrggbb, or false for plain metal');
   if (!Object.hasOwn(METALS, metal) && !hex(metal)) throw new RangeError('Expected a metal from ' + Object.keys(METALS).join(', ') + ' or #rrggbb');
   const [color, roughness] = Object.hasOwn(METALS, metal) ? METALS[metal] : [metal, .08];
-  return { kind, gauge, diameter, length, flat, gem, color, roughness, ring: !!usual.ring, balls: [top, low] };
+  return { kind, gauge, diameter, length, flat, back, gem, color, roughness, ring: !!usual.ring, balls: [top, low] };
 }
 
 // Darkens a shape towards its foot at `at`, where skin takes the light from it.
@@ -50,22 +50,33 @@ function shaded(shape, at, front, high) {
   return shape;
 }
 
-// A clear stone. Its cut throws the light back in small flat pieces, each from another
-// direction, so each has its own lean and depth here: mostly bright, with dark ones between
-// them in the pattern of a round brilliant. They change as the view turns. The girdle has
-// radius 1 at height 0.
+// A clear stone in the round brilliant cut: a flat table, eight kites round it, and small
+// facets between them down to the girdle, which has radius 1 at height 0. Nearly all of them
+// send light back. Through the table shows the lower half, in soft pieces that lean a little.
+// A tone above 1 is light that comes back through the stone. The few dark glints follow no order, as in a real stone.
 function clearStone() {
-  const n = 16, rows = [[0, .34], [.34, .34], [.6, .34], [.82, .2], [1, .02], [1, -.05], [.1, -.6]], positions = [], normals = [], colors = [];
-  // For each row, its even and its odd facets: how far they lean out, and how bright they are.
-  const cut = [[[.1, 1], [.34, .1]], [[-.45, .04], [.2, 1]], [[.5, 1], [-.3, .3]], [[.3, .08], [.75, 1]], [[1.2, .6], [1.2, .4]], [[1.6, .2], [1.6, .1]]];
-  const on = ([r, h], k) => point(r * Math.cos(tau * k / n), r * Math.sin(tau * k / n), h);
-  for (let row = 0; row + 1 < rows.length; row++) for (let k = 0; k < n; k++) {
-    const [a, b, c, d] = [on(rows[row], k), on(rows[row], k + 1), on(rows[row + 1], k), on(rows[row + 1], k + 1)], [lean, tone] = cut[row][k % 2], angle = tau * (k + .5) / n;
-    for (const p of [...row ? [a, c, b] : [], b, c, d]) {
+  const at = (r, k, h) => point(r * Math.cos(tau * k / 8), r * Math.sin(tau * k / 8), h), positions = [], normals = [], colors = [], a = point(0, 0, 0), b = point(0, 0, 0);
+  const facet = (tone, corners, lean) => {
+    const n = lean ?? a.subVectors(corners[1], corners[0]).cross(b.subVectors(corners[2], corners[0])).normalize().clone();
+    for (let i = 2; i < corners.length; i++) for (const p of [corners[0], corners[i - 1], corners[i]]) {
       positions.push(p.x, p.y, p.z);
-      normals.push(Math.cos(angle) * Math.sin(lean), Math.sin(angle) * Math.sin(lean), Math.cos(lean));
-      colors.push(tone, tone, tone);
+      normals.push(n.x, n.y, n.z);
+      colors.push(tone, tone, tone * 1.01);
     }
+  };
+  const table = k => at(.55, k, .34), star = k => at(.77, k + .5, .22), girdle = k => at(1, k, .03), inner = k => at(.3, k + .5, .34), top = point(0, 0, .34);
+  const kites = [1.25, 1, 1.6, .9, 1.3, 1.05, .8, 1.4], stars = [1.1, .85, 1.7, .2, 1, 1.3, .9, 1.15], halves = [1, 1.4, .8, 1.1, .15, 1.2, .9, 1.7, .85, 1.1, 1.3, .3, 1, .85, 1.5, 1], under = [1.3, 1, 1.5, .85, 1.1, .4, 1.9, .95], rays = [1.4, 1, .85, 1.2, .3, 1, 1.6, .9, 1.1, .8, 1.3, 1, .9, 1.8, 1.1, .85];
+  const soft = (k, by) => point(by * Math.cos(tau * k / 8), by * Math.sin(tau * k / 8), 1).normalize();
+  for (let k = 0; k < 8; k++) {
+    facet(kites[k], [table(k), star(k - 1), girdle(k), star(k)]);
+    facet(stars[k], [table(k), star(k), table(k + 1)]);
+    facet(halves[2 * k], [star(k), girdle(k), at(1, k + .5, .03)]);
+    facet(halves[2 * k + 1], [star(k), at(1, k + .5, .03), girdle(k + 1)]);
+    facet(under[k], [top, inner(k - 1), inner(k)], soft(k + 4, .06 + .05 * (k % 3)));
+    facet(rays[2 * k], [inner(k - 1), table(k), inner(k)], soft(k, .05 + .07 * (k * 5 % 3)));
+    facet(rays[2 * k + 1], [inner(k), table(k), table(k + 1)], soft(k + .5, .16));
+    facet(.6, [girdle(k), at(1, k, -.05), at(1, k + .5, -.05), at(1, k + .5, .03)]);
+    facet(.6, [at(1, k + .5, .03), at(1, k + .5, -.05), at(1, k + 1, -.05), girdle(k + 1)]);
   }
   const shape = new BufferGeometry().setIndex(range(positions.length / 3, i => i));
   for (const [name, values] of Object.entries({ position: positions, normal: normals, color: colors })) shape.setAttribute(name, new Float32BufferAttribute(values, 3));
@@ -103,7 +114,7 @@ export const ringBalls = ({ kind, balls }, loop) => kind !== 'horseshoe' ? [] : 
  * `path` of its wire, and gives back that `wire`. In a navel the lower end in the `hollow`
  * { at, normal, under } and the bar goes there by way of `under`.
  */
-export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, { first, second, towards, loop, path, hollow }) {
+export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, gem }, { first, second, towards, loop, path, hollow }) {
   const parts = { metal: [], stones: [], feet: [] }, { metal } = parts;
   if (loop) {
     const { points, holes, count } = path;
@@ -128,7 +139,9 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, gem }, 
       parts.feet.push(r);
       metal.push(place(turned([[0, -SUNK], [r * .96, -SUNK], [r, 0], [r, .3], [r * .97, .4], [r * .9, .47], [r * .84, .47], [r * .8, .42], [r * .72, .5], [r * .55, .6], [r * .35, .68], [r * .15, .72], [0, .73]], 64), from, normal, Math.abs(normal.y) > .9 ? out : up));
     } else head(parts, from, normal, top, gem);
-    const start = from.clone().addScaledVector(normal, .2), end = from.clone().addScaledVector(normal, -(length ?? 2));
+    const start = from.clone().addScaledVector(normal, .2), end = back ? second.at.clone().addScaledVector(second.normal, .2) : from.clone().addScaledVector(normal, -(length ?? 2));
+    // The flat disc that holds it from behind.
+    if (back) metal.push(shaded(place(turned([[0, -SUNK], [1.4, -SUNK], [1.5, 0], [1.5, .3], [1.4, .42], [1.2, .5], [.7, .56], [0, .58]], 48), second.at, second.normal, Math.abs(second.normal.y) > .9 ? out : up), second.at, second.normal, .4));
     metal.push(tube([start, start.clone().lerp(end, .5), end], gauge / 2));
     return parts;
   }

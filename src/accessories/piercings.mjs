@@ -9,8 +9,8 @@ const clear = '#f7fafc';
 // [place, hardware, more for pierces]. `size` in a recipe replaces the ball of a stud, the
 // diameter of a ring and the length of a bar.
 const PIECES = {
-  helix_stud: ['helix', { kind: 'stud', ball: 3, gem: clear }], helix_ring: ['helix', { kind: 'ring', gauge: 1, diameter: [7, 11] }, { swing: [8, 8] }],
-  tragus_stud: ['tragus', { kind: 'stud', ball: 2.5 }], conch_stud: ['conch', { kind: 'stud', ball: 4, flat: true }], lobe_stud: ['lobe', { kind: 'stud', ball: 3, gem: clear }],
+  helix_stud: ['helix', { kind: 'stud', ball: 3, gem: clear, back: true }], helix_ring: ['helix', { kind: 'ring', gauge: 1, diameter: [6, 8] }, { swing: [4, 12] }],
+  tragus_stud: ['tragus', { kind: 'stud', ball: 2.5 }], conch_stud: ['conch', { kind: 'stud', ball: 4, flat: true }], lobe_stud: ['lobe', { kind: 'stud', ball: 3, gem: clear, back: true }],
   nostril_stud: ['nostril', { kind: 'stud', ball: 2, gem: clear }], nostril_ring: ['nostril', { kind: 'ring', gauge: .8, diameter: [6, 9] }],
   // It turns about both holes, so it swings back and forth and hardly to the side.
   septum_ring: ['septum', { kind: 'clicker', gauge: 1.2, diameter: [9, 14] }, { swing: [6, 40] }], septum_horseshoe: ['septum', { kind: 'horseshoe', gauge: 1.2, diameter: [9, 14], ball: 3 }, { swing: [6, 40] }],
