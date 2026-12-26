@@ -144,13 +144,14 @@ for (const family of ['female', 'male']) {
     for (const item of [createLollipop(), createLollipop({ flat: true }), createIceCream(), 'finger', 'papercut']) {
       const taste = motion.lick(item, { hand });
       const seen = [];
-      for (const phase of [.28, .4, .5, .6, .76]) {
+      for (const phase of [.26, .28, .4, .5, .6, .72, .76]) {
         const label = (item.kind ?? item) + ' at ' + phase;
         const { target } = taste(phase, { root: { yaw: 16, x: .28 } });
         const { blade } = readout.clear(label), palm = readout.palm();
         assert.equal(intersects(palm, readout.face()), false, label + ' hand in face');
         if (phase < .4 || phase > .6) continue;
         const d = gap(target, blade);
+        if (!item.root) assert.equal(intersects(blade, palm), false, label + " through fingertip");
         assert.ok(d < .8, label + ' misses tongue by ' + d + ' mm');
         if (item.root) {
           const sweet = meshPart(item.root.children.find(m => ['Candy', 'Scoop'].includes(m.name)))();

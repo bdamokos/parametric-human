@@ -19,6 +19,7 @@ function grasp(figure, hand, handle, scale) {
     // Start with a cylindrical wrap. The little finger closes further towards
     // the point of the cone, and the index opens at the wide end.
     const skin = handSkin(figure.skeleton, hand), p = vec(), inverse = turn.clone().invert();
+    wrist.x += skin.model.sign * .002;
     const distance = (points, i) => {
       p.fromArray(points, i).multiplyScalar(scale).applyQuaternion(turn).add(wrist);
       const radius = handle.radius + handle.taper * (p.y - handle.center[1]);
@@ -40,7 +41,22 @@ function finger(figure, hand, sign, cut, scale) {
   const pad = patch(skin, cut ? 'index.pulp.pad' : GRIPS.index.patch);
   const normal = patchNormal(skin, pad), tip = patchPoint(skin, pad).multiplyScalar(scale);
   const wrist = tip.clone().negate().applyQuaternion(turn);
-  return { wrist, turn, values, normal, tip };
+  // The anatomical pad is a patch of triangles. Its average normal is useful
+  // for aiming, but a tangent through the average can cut a rounded fingertip.
+  const mesh = figure.lod[0].find(m => m.material.name === 'Human_skin');
+  const { skinIndex } = mesh.geometry.attributes, ids = [];
+  const distal = figure.skeleton.bones.indexOf(figure.bones['index_03_' + hand[0]]);
+  for (let i = 0; i < skinIndex.count; i++) if (skinIndex.getX(i) === distal) ids.push(i);
+  function surface(q) {
+    const out = normal.clone().applyQuaternion(q), point = vec(), p = vec();
+    let best = -Infinity;
+    for (const i of ids) {
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      if (p.dot(out) > best) { point.copy(p); best = p.dot(out); }
+    }
+    return { point, normal: out };
+  }
+  return { wrist, turn, values, surface };
 }
 
 export function prepareLick(figure, item, hand, toHead) {
@@ -50,17 +66,17 @@ export function prepareLick(figure, item, hand, toHead) {
   const name = 'hand_' + hand[0], bone = figure.bones[name], sign = hand === 'left' ? 1 : -1;
   const scale = bone.getWorldScale(vec()).x;
   const fit = bare ? finger(figure, hand, sign, cut, scale) : grasp(figure, hand, item.handle, scale);
-  const cone = item.kind === 'ice-cream';
+  const cone = item.kind === 'ice-cream', flat = !bare && item.depth !== item.radius;
   const frame = toHead.clone().multiply(new Matrix4().makeRotationX(Math.PI / 2)).scale(vec(1e3, 1e3, 1e3));
   const headTurn = new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(frame));
   return (phase, pose, entry) => {
     const near = ease(0, .38, phase) * ease(1, .62, phase), away = 1 - near;
     const ready = ease(.14, .39, phase) * ease(.86, .61, phase);
     const stroke = ease(.39, .61, phase) * 2 - 1;
-    const spin = bare ? rotation(cut ? -.16 : -.29, -.3 * sign, (cut ? .02 : -.21) * sign)
-      : rotation(-.18 + .12 * away, -1.63 * sign, (cone ? -.4 : -.61) * sign);
-    const q = spin.clone().multiply(fit.turn), radius = bare ? 0 : item.radius;
-    const at = vec(sign * (.004 + .087 * away), -.011 - .15 * away - (cone ? .003 : 0), .026 + radius + .097 * away);
+    const spin = bare ? rotation((cut ? -.16 : -.29) + .08 * stroke, -.3 * sign, (cut ? .02 : -.21) * sign)
+      : rotation(flat ? -.04 : -.18 + .12 * away, -1.63 * sign, (cone ? -.4 : -.61) * sign);
+    const q = spin.clone().multiply(fit.turn), depth = bare ? 0 : item.depth;
+    const at = vec(sign * (.004 + .087 * away), -.011 - .15 * away - (cone ? .001 : 0) + (bare ? .002 * stroke : 0), .026 + depth + .097 * away);
     const p = fit.wrist.clone().applyQuaternion(spin).add(at);
     const spec = { frame: 'head', weight: 1, digits: Array.from(fit.values),
       position: p.divideScalar(scale).applyMatrix4(frame).toArray(), quaternion: headTurn.clone().multiply(q).toArray() };
@@ -71,15 +87,11 @@ export function prepareLick(figure, item, hand, toHead) {
       eyes: { pitch: 16 + 6 * away, ...eyes }, morphs: { ...(cut ? { expr_brow_furrow: .55 * near, expr_inner_brow_raise: .26 * near } : {}), ...morphs } };
     const target = () => {
       const turn = bone.getWorldQuaternion(new Quaternion()), wrist = bone.getWorldPosition(vec());
-      if (bare) {
-        const normal = fit.normal.clone().applyQuaternion(turn);
-        const point = fit.tip.clone().applyQuaternion(turn).add(wrist);
-        return { point, normal };
-      }
+      if (bare) return fit.surface(turn);
       const rot = turn.multiply(fit.turn.clone().invert());
       const center = wrist.sub(fit.wrist.clone().applyQuaternion(rot));
       // Spinning a round handle need not turn a flat candy edge-on.
-      if (item.depth !== radius) rot.multiply(rotation(0, 1.63 * sign, 0));
+      if (flat) rot.multiply(rotation(0, 1.63 * sign, 0));
       const root = item.root;
       root.position.copy(center);
       root.quaternion.copy(rot);
@@ -88,7 +100,7 @@ export function prepareLick(figure, item, hand, toHead) {
         root.quaternion.premultiply(root.parent.getWorldQuaternion(new Quaternion()).invert());
       }
       root.updateMatrixWorld(true);
-      const normal = vec(0, (cone ? .07 : 0) + stroke * (cone ? .22 : .39), -1).normalize()
+      const normal = vec(0, (cone ? .07 : 0) + stroke * (cone ? .22 : flat ? .075 : .39), -1).normalize()
         .applyQuaternion(headTurn).applyQuaternion(figure.bones.head.getWorldQuaternion(new Quaternion()));
       const point = item.surface(normal.clone().applyQuaternion(rot.clone().invert())).applyQuaternion(rot).add(center);
       return { point, normal };

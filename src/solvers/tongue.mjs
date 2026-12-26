@@ -98,14 +98,14 @@ function freePath(line, end, curl, amount, lips, contact) {
     p.z = Math.min(p.z, 12 - 13 * limit);
     for (let k = 0; k < 2; k++) {
       const lip = lips[k], sign = k ? -1 : 1;
-      if (p.y < lip(p.x, 'front') - .4) continue;
-      const edge = Math.max(lip(p.x, 'low'), lip(p.x, 'corner') - .8 * p.y);
+      const low = lip(p.x, 'low');
+      const edge = Math.max(low, lip(p.x, 'corner') - .8 * p.y, low + 4 * (lip(p.x, 'front') - p.y));
       p.z = sign * Math.min(sign * p.z, edge - .36);
     }
     // A tangent plane supports convex surfaces, even between triangle samples.
     if (contact) {
       const gap = offset.subVectors(p, contact.point).dot(contact.normal);
-      if (gap < 0) p.addScaledVector(contact.normal, -gap);
+      if (gap < .08) p.addScaledVector(contact.normal, .08 - gap);
     }
     return p;
   };
@@ -181,7 +181,10 @@ export function createTongueMotion(figure) {
     let path = line.map(p => p.clone().applyMatrix4(world)), goal = aim;
     if (amount) {
       const lips = read(local);
-      const end = vec(13 * sweep, -7 - 20 * protrusion + 4 * Math.abs(curl), -10 + 11 * elevation + 6 * curl);
+      // Extend centrally through the incisors before following a target. In
+      // particular, a hand still rising from the chest is well below the lip.
+      const follow = ease(.55, 1, protrusion);
+      const end = vec(13 * sweep * amount, -7 - 20 * protrusion + 4 * Math.abs(curl), -10 + (11 * elevation + 6 * curl) * follow);
       let contact;
       if (lip) {
         const sign = lip === 'upper' ? 1 : -1;
@@ -190,8 +193,8 @@ export function createTongueMotion(figure) {
         end.copy(edge).add(vec(0, -3.4, sign * 2.4));
       } else if (aim) {
         const p = aim.clone().applyMatrix4(local);
-        end.set(clamp(p.x, -15, 15), clamp(p.y, -34, -9), clamp(p.z, -23, 3));
-        if (normal && p.distanceTo(end) < .001) contact = { point: p, normal: normal.transformDirection(local) };
+        end.lerp(vec(clamp(p.x, -15, 15), clamp(p.y, -34, -9), clamp(p.z, -23, 3)), follow);
+        if (normal && normal.transformDirection(local).y > .5 && p.y < -8 && p.distanceTo(end) < 6) contact = { point: p, normal };
       }
       const deform = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact);
       path = bendTongue(figure, meshes, world, local, deform, line);
