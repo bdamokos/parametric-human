@@ -190,7 +190,7 @@ const combed = (d, off, x, z) => from(d, off).addScaledVector(v(x, 0, z), smooth
 function* coat(hair, field, low, studio, {
   count, seed = 11, length, flow, lift = () => 1, volume, lane, density = () => 1, strands = l => l > 34 ? 4 : l > 12 ? 3 : 2,
   width = l => clamp(.16 * l, 1.9, 4.2), over: beyond = () => .025, stray = .25, layers = [.6, 1.05], flick = () => 0, margin = () => 0, even = .5,
-  roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8, fine = () => 0,
+  roots, stepsAt = l => clamp(ceil(l / 9.5), 2, 8), minimum = .8, fine = () => 0, clipped = false,
 }) {
   const { cards } = hair;
   if (!cards) return;
@@ -198,12 +198,15 @@ function* coat(hair, field, low, studio, {
   // Broader cards show more of a tone each, so theirs differ less.
   const calm = low || studio ? even : max(even, .85);
   const random = generator(seed), base = studio ? 1.5 : .9, total = Math.round(count * (low ? .42 : studio ? 2 : 1));
+  // Stubble cannot lie over a gap in the next row. Jitter its golden-angle
+  // distribution by a fraction of the root spacing, even on a dense crown.
+  const jitter = clipped ? 2 / sqrt(total) : .4;
   // Everything leaves the whorl, so a few longer hairs lie across it.
   const over = length(whorl, 1) > 8 ? (low ? 12 : 90) : 0;
   for (let i = 0; i < total + over; i++) {
     if (!(i % 512)) yield;
     const [height, angle] = [random(), random()], across = i >= total;
-    const [a, y] = roots && !across ? roots(i, total, field, height, angle) : [i * 2.39996 + .4 * angle, 1 - 1.86 * (i + height) / total];
+    const [a, y] = roots && !across ? roots(i, total, field, height, angle) : [i * 2.39996 + jitter * angle, 1 - 1.86 * (i + height) / total];
     if (y >= 1 && !across) continue;
     const r = sqrt(max(0, 1 - y * y)), root = across ? beside(whorl, a, .02 + .09 * height) : v(r * sin(a), y, r * cos(a)), rim = field.inside(root);
     const pick = [random(), random(), random(), random(), random(), random(), random()];
@@ -438,9 +441,9 @@ const buzz = cut({
   cover: field => hairlineCover(field.outline, { depth: .9, soft: .12 }), bare: true, clipped: true,
   count: 13500, seed: 23, margin: () => .03, stray: .5, even: .85, wisps: 0, down: 1500,
   edge: a => .07 + .02 * sin(5 * a),
-  strands: () => 1, width: () => 3.4,
+  strands: () => 1, width: () => 3.8,
   length: (d, rim) => 5.6 * (.45 + .55 * smoothstep(rim, -.03, .14)),
-  volume: () => 5, lift: () => .75,
+  volume: () => 5, lift: () => .55,
   flow: from,
   // Combed into fibres, sparse cards blend into even stubble. Drawn as cards, denser ones do.
   lane: (d, rim, i, studio) => rim < .06 ? 3 : rim < .11 ? 2 + i % 2 : studio || rim < .17 ? 1 + i % 2 : i % 3 ? 0 : 1,
