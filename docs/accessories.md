@@ -217,7 +217,7 @@ Every colour option takes a Three.js colour.
 | `lens` | All glasses and sunglasses | Lens tint. The sunglasses have one by default. |
 | `pattern` | `glasses`, `rectangle_acetate`, `cat_eye`, `browline`, `bold_acetate` | `solid`, `tortoise`, `crystal` or `matte`. The default is `tortoise` on `rectangle_acetate`, `crystal` on `cat_eye`, `matte` on `browline` and `solid` on the others. |
 | `style` | `hijab` | `draped` (default) brings one end across the chest to the opposite shoulder. `tucked` ends at the neckline. |
-| `trim` | `hijab` | Colour of the undercap at the forehead |
+| `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
 | `volume` | `turban` | Fullness of the wrap, from 0 to 1. The default is 0.55. |
 | `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
 | `material` | `headband` | `satin` or `acetate` |
