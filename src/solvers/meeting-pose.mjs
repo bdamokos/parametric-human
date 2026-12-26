@@ -62,7 +62,7 @@ function softKnees({ bones, root, skeleton, setPose }, rest) {
 const stanceAfter = (skeleton, standing, { feet, targetPos: { x, z }, targetYaw }) => ({ ...standing, feet: planStance(skeleton, { habit: standing.habit, mark: { root: { x, z, yaw: -targetYaw } }, leftFoot: feet.left, rightFoot: feet.right }).feet });
 // Keep both feet exactly where the last walk of a plan left them, or one on a
 // small step from there. The knees go between the feet and the hips.
-function standOn(skeleton, { feet, targetYaw }, ankles, step, shifting) {
+function standOn(skeleton, { feet, targetYaw }, ankles, step, ground) {
   const rig = rigFor(skeleton);
   const marks = sides.map(side => {
     const { position, yaw, high } = step?.side === side ? { position: new Vector3(step.x, 0, step.z), yaw: step.yaw, high: step.high } : { ...feet[side], high: 0 };
@@ -70,7 +70,7 @@ function standOn(skeleton, { feet, targetYaw }, ankles, step, shifting) {
     ankle.y += high;
     return { leg: rig[side], ankle, yaw };
   });
-  if (shifting) {
+  if (ground) {
     // Let the loaded knee give enough that the farther shoe can stay planted.
     const lower = Math.max(0, ...marks.map(({ leg, ankle }) => {
       const { x, y, z } = leg.hip.b.getWorldPosition(new Vector3()).sub(ankle);
@@ -253,6 +253,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   const life = { seed, legs, seekable: true, restlessness: track.person.restlessness, ...lean && { lean }, ...habit !== undefined && { habit } }, idle = createIdleLife(life);
   const { aid, bag, outline, support } = track.person, held = support && supportsOf(human, track);
   if (outline.rides) return createRiderActor(human, track, { seed, life: idle, people });
+  const ground = track.shifts !== undefined && !held && !outline.grips;
   const waits = phone ? track.waits ?? [] : (track.waits ?? []).map(withoutPhone);
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
@@ -286,7 +287,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     if (peek) leanOut(human.bones, peek, root.yaw);
     if (shift) leanOut(human.bones, { turn: 0, tilt: shift.tilt }, root.yaw);
     if (bag && !walking) stoop(human, track, t, plan.targetYaw);
-    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t), shift);
+    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t), ground);
     if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
     if (walking) {
       if (held) aided = evaluateAided(human, held[track.walks.indexOf(walk)], time);

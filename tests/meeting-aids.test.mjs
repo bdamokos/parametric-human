@@ -135,7 +135,8 @@ test('the hips and shoulders settle over one foot while both shoes stay planted'
   plain(t);
   const shoes = feet(), hips = at('pelvis'), shoulder = at('upperarm_l');
   draw(t);
-  assert.ok(feet().every((foot, i) => foot.distanceTo(shoes[i]) < .0015), 'the shoes stay planted');
+  const drift = feet().map((foot, i) => foot.distanceTo(shoes[i]));
+  assert.ok(drift.every(by => by < .0015), `the shoes move ${drift.map(by => (1000 * by).toFixed(1)).join(' and ')} mm`);
   assert.ok(Math.sign(x) * (at('pelvis').x - hips.x) > .025, 'the pelvis moves over the load-bearing leg');
   assert.ok(Math.abs((at('upperarm_l').x - shoulder.x) - (at('pelvis').x - hips.x)) > .02, 'the shoulders counterbalance the hips');
 });
