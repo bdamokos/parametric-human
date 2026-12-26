@@ -468,7 +468,7 @@ export class Form {
     const joints = ['l', 'r'].map(s => this.at['upperarm_' + s]), tips = joints.map(p => abs(p.clone().sub(origin).dot(left)) - .004);
     const beyond = (p, k) => {
       const x = p[3 * k], y = p[3 * k + 1], z = p[3 * k + 2], across = (x - origin.x) * left.x + (y - origin.y) * left.y + (z - origin.z) * left.z, s = +(across < 0), q = joints[s];
-      return abs(across) > tips[s] || hypot(x - q.x, y - q.y, z - q.z) > .105;
+      return abs(across) > tips[s] || hypot(x - q.x, y - q.y, z - q.z) > .105 + .025 * this.raised[s ? 'r' : 'l'];
     };
     for (const piece of this.pieces) if (piece.under === under) {
       const { points, triangles, parts, sides } = piece, n = parts.length, spots = piece.spots ??= new Float32Array(3 * n), kind = piece.kind ??= new Uint8Array(n);

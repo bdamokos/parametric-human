@@ -1346,6 +1346,11 @@ export default {
       "VISEMES",
       "articulate"
     ],
+    "./workwear": [
+      "workwear",
+      "registerWorkwear",
+      "fitWorkwear"
+    ],
     "./children": [
       "survey",
       "statureRegions",

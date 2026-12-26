@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman, library } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { evaluateLocomotionPose, evaluateSitToStandPose, createGarmentMotion, planFootsteps, planSitToStand } from 'parametric-human/solvers';
+import { fitWorkwear, registerWorkwear, workwear } from 'parametric-human/workwear';
+import { poses, tried } from './support/catalog.mjs';
+import { specks } from './support/specks.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const folder = process.env.HUMAN_BASES;
+const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+const layers = ['hi_vis_vest', 'bib_apron', 'waist_apron', 'utility_belt', 'id_lanyard'];
+const isLayer = mesh => /^Accessory_(hi_vis_vest|bib_apron|waist_apron|utility_belt|id_lanyard|lab_coat)_/.test(mesh.material.name);
+const worn = human => [...new Set(human.lod.flat())].filter(isLayer);
+
+test('the parts are in no library until they are registered', () => {
+  const ids = Object.entries(workwear).flatMap(([registry, parts]) => Object.keys(parts).map(id => [registry, id]));
+  for (const [registry, id] of ids) assert.ok(!library[registry].ids().includes(id), id);
+  registerWorkwear();
+  assert.equal(registerWorkwear(), library);
+  for (const [registry, id] of ids) assert.ok(library[registry].get(id).install, id);
+});
+
+test('the layers follow a pose, use the attributes of a garment alone and leave no trace', () => {
+  registerWorkwear();
+  const recipe = { wardrobe: ['oxford_shirt', 'chinos', { id: 'lab_coat', color: '#d7e3ea' }], accessories: ['hi_vis_vest', 'bib_apron', 'utility_belt', 'id_lanyard'], level: 'live' };
+  const human = assembleHuman(syntheticHuman(), recipe), meshes = worn(human);
+  const top = human.lod[0].find(m => m.material.name === 'Garment_top'), sleeves = top.geometry.index.count - top.geometry.drawRange.count;
+  assert.ok(sleeves > 0, 'the sleeves inside the coat are not drawn');
+  const before = meshes.map(m => m.geometry.attributes.position.array.slice());
+  human.setPose({ joints: { shoulder_l: { raise: 90 }, shoulder_r: { abduct: 80 }, spine: { lean: 15 } } });
+  meshes.forEach((mesh, i) => {
+    const { attributes } = mesh.geometry;
+    assert.deepEqual(Object.keys(attributes).sort(), ['color', 'normal', 'position', 'skinIndex', 'skinWeight', 'uv'], mesh.name);
+    for (const [name, { array }] of Object.entries(attributes)) assert.ok(array.every(Number.isFinite), mesh.name + ' ' + name);
+    assert.ok(attributes.position.array.some((x, k) => Math.abs(x - before[i][k]) > 1e-4), mesh.name + ' keeps its shape');
+    assert.equal(mesh.skeleton, human.skeleton);
+    assert.ok(human.lod[0].includes(mesh) && human.lod[1].includes(mesh));
+  });
+  const { geometry } = top, resources = new Set(meshes.flatMap(m => [m.geometry, m.material]));
+  const released = new Set();
+  for (const resource of resources) resource.addEventListener('dispose', () => released.add(resource));
+  human.dispose();
+  assert.equal(released.size, resources.size);
+  assert.equal(geometry.drawRange.count, Infinity);
+});
+
+test('the options change the piece, and wrong ones throw', () => {
+  registerWorkwear();
+  const wear = (accessories, wardrobe = []) => assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe: ['basic_top', 'trousers', ...wardrobe], accessories });
+  const lowest = human => { let low = 9; for (const m of worn(human)) { m.geometry.computeBoundingBox(); low = Math.min(low, m.geometry.boundingBox.min.y); } human.dispose(); return low; };
+  assert.ok(lowest(wear([], [{ id: 'lab_coat', length: 1.2 }])) < lowest(wear([], [{ id: 'lab_coat', length: .8 }])) - .1);
+  const zipped = wear(['hi_vis_vest']), stuck = wear([{ id: 'hi_vis_vest', closure: 'velcro' }]);
+  assert.ok(worn(zipped).length > worn(stuck).length, 'no zip on a vest with hook and loop');
+  zipped.dispose();
+  stuck.dispose();
+  assert.throws(() => wear([{ id: 'hi_vis_vest', closure: 'magnets' }]), RangeError);
+  for (const wrong of [{ length: 3 }, { cut: 'tight' }, { closed: 'no' }]) assert.throws(() => wear([], [{ id: 'lab_coat', ...wrong }]), /Expected/);
+});
+
+// Moves the bones without setPose, as an application does while someone walks.
+const moves = {
+  sat: human => evaluateSitToStandPose(human.skeleton, planSitToStand({ skeleton: human.skeleton }), 0),
+  walking: human => {
+    const plan = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 } }), [, , { land }, , next] = plan.steps;
+    evaluateLocomotionPose(human.skeleton, plan, land + .3 * (next.land - land));
+  },
+};
+const raised = { joints: { shoulder_l: { abduct: 150 }, shoulder_r: { abduct: 150 }, elbow_l: { flex: 20 }, elbow_r: { flex: 20 } } };
+const site = ['hi_vis_vest', 'utility_belt', 'id_lanyard'];
+const outfits = [
+  { wardrobe: ['oxford_shirt', 'jeans'], accessories: site },
+  { wardrobe: ['bomber_jacket', 'jeans'], accessories: site },
+  { wardrobe: ['cable_sweater', 'chinos'], accessories: ['bib_apron'] },
+  { wardrobe: ['oxford_shirt', 'pencil_skirt'], accessories: ['waist_apron'] },
+  { wardrobe: ['scrub_top', 'scrub_trousers', 'lab_coat'], accessories: ['id_lanyard'] },
+  { wardrobe: ['cable_sweater', 'chinos', { id: 'lab_coat', closed: false }] },
+];
+// A patch of up to 1 cm² may show at a seam.
+const seam = 11;
+for (const file of bases) test(file + ' nothing beneath comes through a layer, standing, reaching, sitting or walking', async () => {
+  registerWorkwear();
+  const base = await loadHuman(join(folder, file)), wrong = [];
+  for (const [i, outfit] of outfits.entries()) {
+    const identity = [...tried, { chest: { size: 1 } }][(i + bases.indexOf(file)) % (tried.length + 1)];
+    const human = assembleHuman(base, { ...outfit, ...identity, hair: null, level: 'live' }), ids = [...layers.slice(0, 3), 'lab_coat'];
+    for (const [name, move] of [['neutral', poses.neutral], ['raised', raised], ...Object.entries(moves)]) {
+      human.setPose(typeof move === 'function' ? {} : move);
+      if (typeof move === 'function') { move(human); fitWorkwear(human); }
+      human.root.updateMatrixWorld(true);
+      for (let k = i % 2; k < 8; k += 2) for (const hole of specks(human, ids, { yaw: k * Math.PI / 4 })) {
+        if (hole.cells > seam) wrong.push([hole.beneath, 'through', hole.layer, hole.cells + ' cells at', hole.at, 'from ' + 45 * k + '°', name, JSON.stringify(outfit.wardrobe), JSON.stringify(identity)].join(' '));
+      }
+    }
+    human.dispose();
+  }
+  assert.deepEqual(wrong, []);
+});
+
+for (const file of bases.slice(0, 1)) test(file + ' cloth keeps its shape under a coat when it swings, and the coat is fitted to it again', async () => {
+  registerWorkwear();
+  const human = assembleHuman(await loadHuman(join(folder, file)), { hair: null, level: 'live', wardrobe: ['cable_sweater', 'chinos', 'lab_coat'] }), motion = createGarmentMotion(human);
+  human.setPose(raised);
+  motion.reset();
+  motion.settle();
+  fitWorkwear(human);
+  for (const mesh of human.lod[0].filter(m => /^Garment_|lab_coat/.test(m.material.name))) for (const name of ['position', 'normal']) assert.ok(mesh.geometry.attributes[name].array.every(Number.isFinite), mesh.name + ' ' + name);
+  // The cuffs of the coat reach the wrists of the raised arms.
+  const cloth = human.lod[0].find(m => m.material.name === 'Accessory_lab_coat_cloth'), p = new Vector3(), hand = human.bones.hand_l.getWorldPosition(new Vector3());
+  let near = 9;
+  for (let i = 0; i < cloth.geometry.attributes.position.count; i++) near = Math.min(near, cloth.getVertexPosition(i, p).applyMatrix4(cloth.matrixWorld).distanceTo(hand));
+  assert.ok(near < .08, 'the sleeve ends ' + near + ' m from the wrist');
+  human.dispose();
+});
