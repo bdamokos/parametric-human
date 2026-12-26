@@ -9,7 +9,7 @@ import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-f
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
 import { ageAmounts } from '../src/ageing/amounts.mjs';
-import { creaseHeights, isFirm, lasting } from '../src/skin/creases.mjs';
+import { SMILE, creaseHeights, isFirm, lasting } from '../src/skin/creases.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
@@ -62,6 +62,26 @@ test('a young smile folds softly beside the mouth, without the fine lines of old
   assert.ok(Math.abs(young.beside) < .01 && old.beside < -.2, 'no drawn smile line on firm skin; aged skin carries the fold: ' + [young.beside, old.beside]);
   assert.ok(Math.abs(young.tuck) < .01 && Math.abs(young.corner) < .01, 'firm skin has no drawn tuck or corner line: ' + [young.tuck, young.corner]);
   assert.ok(Math.abs(old.tuck) < .08 && old.corner < -.2, 'old skin drops tuck while keeping aged corner fold: ' + [old.tuck, old.corner]);
+});
+
+test('the smile fold runs on round the corner of the mouth and fades there', () => {
+  // The corner of the mouth lies at a height of .583.
+  const size = 1024, down = creaseHeights(size, false)[1], lines = ageAmounts({ age: 74 }).lines;
+  for (const side of [-1, 1]) {
+    const depths = [];
+    for (let y = .5; y < .672; y += .012) {
+      const k = SMILE.findIndex(([, end]) => y < end), [[a, from], [b, to]] = [SMILE[k - 1], SMILE[k]], s = side * (a + (b - a) * (y - from) / (to - from));
+      let deepest = 0;
+      for (let off = -.006; off <= .006; off += .0005) {
+        const [u, v] = uvAt(s + off, y);
+        deepest = Math.min(deepest, down[Math.floor((v - WINDOW.v) / WINDOW.size * size) * size + Math.floor((u - WINDOW.u) / WINDOW.size * size)]);
+      }
+      depths.push(-deepest * lasting(s, y, lines)[1]);
+    }
+    const said = depths.map(x => x.toFixed(3)).join(), at = y => depths[Math.round((y - .5) / .012)];
+    assert.ok(at(.583) > .55 * at(.5) && at(.62) > .3 * at(.5) && depths.at(-1) < .3 * at(.5), said);
+    for (let i = 1; i < depths.length; i++) assert.ok(Math.abs(depths[i] - depths[i - 1]) < .3 * at(.5), 'no step on the way: ' + said);
+  }
 });
 
 test('two pigments rebuild every skin tone, and palms stay natural without melanin', () => {
