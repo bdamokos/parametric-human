@@ -83,7 +83,7 @@ function taut({ x, z, reach, near, slack }, moved, speed, force) {
 
 // An arm that comes tight pulls within a few milliseconds. The hand and the strap show
 // it over a tenth of a second.
-const evened = (list, near = 6) => list.map((_, i) => { let sum = 0, all = 0; for (let k = -near; k <= near; k++) { const w = (1 - (k / (near + 1)) ** 2) ** 2; sum += w * list[clamp(i + k, 0, list.length - 1)]; all += w; } return sum / all; });
+export const evened = (list, near = 6) => list.map((_, i) => { let sum = 0, all = 0; for (let k = -near; k <= near; k++) { const w = (1 - (k / (near + 1)) ** 2) ** 2; sum += w * list[clamp(i + k, 0, list.length - 1)]; all += w; } return sum / all; });
 
 // How one person rides: how many seconds the push takes to get to the body through
 // soft or stiff legs, what share of the lean the `pelvis` takes, and how much later

@@ -6,7 +6,7 @@
 import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { readAid } from '../shared/aids.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
-import { mannerOf, planBalance } from './balance.mjs';
+import { evened, mannerOf, planBalance } from './balance.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { X, Y, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
@@ -33,6 +33,9 @@ const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
 // the leg, all the way, in radians, when they would sink by the share `over` more,
 // `within` so many seconds after it has landed.
 const SWING = .3, HEEL = { from: .93, over: .3, most: .75, within: .2 };
+// Feet further off than `from` of the leg draw the hips towards them by up to `most` of it,
+// evened out over so many frames before and after.
+const LUNGE = { from: .5, most: .2, near: 12 };
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .9;
 // How far the knees let the body down while the hands take load, as a share of the
@@ -126,6 +129,7 @@ export function planPassenger(options) {
   const ride = (motion, duration, holds, torn, near) => {
     const balance = planBalance({ motion: t => motion(clamp(t - manner.late, 0, duration)), duration, feet, shoe, height, mass, holds, manner, steps, room, letGo: torn, near });
     const plan = { ...base, duration, balance, manner, life, shoe, hold: held, holds, arms, mass, steps: balance.steps, releases: balance.releases, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
+    plan.drawn = draw(plan, rig);
     return { ...plan, low: settle(plan, rig) };
   };
   if (!held) return ride(own, duration, holds);
@@ -233,7 +237,7 @@ function legs(plan, rig, t) {
   // the balance has it.
   const shift = key => idle[key] + under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, plan.manner.pelvis).multiply(rotation(Z, own.drop)), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5), first = plan.balance.start;
-  const base = new Vector3(first[0] + pelvis.x, 0, first[1] + pelvis.z);
+  const drawn = plan.drawn, base = new Vector3(first[0] + pelvis.x + (drawn ? drawn.x(t) : 0), 0, first[1] + pelvis.z + (drawn ? drawn.z(t) : 0));
   const heights = sides.map(side => {
     const leg = rig[side], f = feet[side], hip = leg.offset.clone().sub(middle).applyQuaternion(orient).add(base), ankle = new Vector3(f.x, leg.height + f.up, f.z), most = .998 * (leg.a + leg.b);
     body[side] = { hip, ankle, yaw: f.yaw, pitch: 0, toeBend: 0, planted: f.planted };
@@ -260,6 +264,23 @@ function legs(plan, rig, t) {
   // Soft knees, softer round a step.
   const w = .008 + .03 * now.busy;
   return { now, feet: body, orient, base, middle, low: -w * Math.log(heights.reduce((sum, h) => sum + Math.exp(-h / w), 0)) };
+}
+
+// The hips go some way towards a foot that is far off. Else they would sink to the
+// floor between the feet.
+function draw(plan, rig) {
+  const step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, most = LUNGE.most * rig.legLength, lists = { x: [], z: [] };
+  for (let i = 0; i < count; i++) {
+    const t = Math.min(plan.duration, i * step), feet = plan.balance.feet(t), { feet: body } = legs(plan, rig, t), sum = { x: 0, z: 0 };
+    for (const side of sides) {
+      const { hip, ankle } = body[side], { planted, swing } = feet[side], far = Math.hypot(ankle.x - hip.x, ankle.z - hip.z), over = Math.max(0, far - LUNGE.from * rig.legLength);
+      // A foot in the air counts less.
+      const pull = (planted ? 1 : Math.max(1 - smooth(swing / .4), smooth((swing - .5) / .5))) * most * Math.tanh(over * over / (over + .05) / most) / (far || 1);
+      sum.x += pull * (ankle.x - hip.x); sum.z += pull * (ankle.z - hip.z);
+    }
+    for (const key of ['x', 'z']) lists[key].push(sum[key]);
+  }
+  return Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, table(evened(list, LUNGE.near), step)]));
 }
 
 // The body comes down in good time for a long step: it is as low as it has to be
