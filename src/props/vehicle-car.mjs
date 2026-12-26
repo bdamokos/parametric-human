@@ -668,7 +668,7 @@ function tongue(f, car) {
 
 // The lower end: a boot over the webbing, and a steel tab bolted to a stay on the floor.
 function lowerEnd(f, car) {
-  const p = v(...car.belt.anchor), along = v(0, .65, .76).normalize(), bolt = p.clone().addScaledVector(along, -.058);
+  const p = v(...car.belt.anchor), along = v(0, car.seat.hip[1] + .08 - p.y, car.seat.hip[2] + .11 - p.z).normalize(), bolt = p.clone().addScaledVector(along, -.058);
   f.within(facing(p, X, along), () => {
     f.within(new Matrix4().setPosition(0, -.006, -.0065), () => f.tile('trim', car.belt.width + .012, .05, .014, .006, .003));
     f.within(new Matrix4().setPosition(0, -.052, -.0015), () => f.tile('metal', .026, .05, .003, .008, .0006));

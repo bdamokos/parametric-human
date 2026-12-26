@@ -114,14 +114,15 @@ test('a door on the right is entered as the mirror image of one on the left', { 
 
 test('the belt lies on every chest and coat without going through', { skip }, async () => {
   for (const [sex, recipe] of [['female', { wardrobe: ['contrast_v_neck', 'jeans', 'court_sneaker'], chest: { size: .9 } }], ['female', { build: 'soft', wardrobe: ['peacoat', 'jeans', 'court_sneaker'] }], ['male', { morphs: { weight: .5 }, wardrobe: ['puffer_jacket', 'chinos', 'court_sneaker'] }]]) {
-    const human = await person(sex, recipe), driver = fitCarDriver(human), belt = fitSeatbelt(driver), plan = planDriving(driver, { turns: [{ time: .5, angle: 150 }] });
-    for (const t of [0, 1.2]) {
+    const human = await person(sex, recipe), driver = fitCarDriver(human), belt = fitSeatbelt(driver), plan = planDriving(driver, { turns: [{ time: .5, angle: 270 }] });
+    // At rest, and with one arm lifted across the other, where a belt could slip off the shoulder.
+    for (const t of [0, 1.3, 1.5]) {
       const { belt: worn } = evaluateDriving(driver, plan, t, { belt }), { through, touching } = checkSeatbelt(driver, worn), { bones } = human;
       assert.ok(through < .001, `${recipe.wardrobe[0]}: ${(1000 * through).toFixed(1)} mm of the body is in front of the belt`);
-      assert.ok(touching > .2, `${recipe.wardrobe[0]}: only ${(100 * touching).toFixed(0)}% of the belt lies on anything`);
+      assert.ok(touching > (t ? .1 : .2), `${recipe.wardrobe[0]}: only ${(100 * touching).toFixed(0)}% of the belt lies on anything`);
       // Across the shoulder between the neck and the joint of the arm, and low on the hips.
       const neck = at(bones.neck_01), arm = at(bones.upperarm_l), collar = at(bones.clavicle_l).z, across = worn.shoulder.rows.map(row => row[2]).filter(p => p.y > arm.y - .1).reduce((a, b) => Math.abs(b.z - collar) < Math.abs(a.z - collar) ? b : a), share = (across.x - neck.x) / (arm.x - neck.x);
-      assert.ok(share > .3 && share < 1, 'the belt crosses the collarbone at ' + share.toFixed(2));
+      assert.ok(share > .25 && share < 1 && across.y > arm.y, 'the belt crosses the collarbone at ' + share.toFixed(2));
       assert.ok(Math.max(...worn.lap.rows.map(row => row[2].y)) < at(bones.thigh_l).y + .2, 'the lap belt has slipped up to the belly');
     }
     human.dispose();

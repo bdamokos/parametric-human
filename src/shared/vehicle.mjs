@@ -41,7 +41,7 @@ export const CAR = freeze({
   door: { hinge: [.475, .69], thick: .11, open: 64, waist: .955, pull: [.33, .74], frame: .03 },
   mirrors: { left: [.63, 1, .64], right: [-1.37, 1, .64], inside: [-.37, 1.29, .4] },
   // The guide on the rear pillar, the lower end beside the seat, and the buckle.
-  belt: { guide: [.3, 1.17, -.345], rise: [-.04, .04], anchor: [.285, .4, -.17], buckle: [-.235, .5, -.1], width: .047, thick: .0014 },
+  belt: { guide: [.3, 1.17, -.345], rise: [-.04, .04], anchor: [.282, .38, -.14], buckle: [-.262, .5, -.05], width: .047, thick: .0014 },
 });
 
 // The origin is on the road below the middle of the deck.

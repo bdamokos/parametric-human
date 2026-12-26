@@ -217,10 +217,10 @@ export function evaluateScooterRide(rider, plan, seconds) {
   // The bar turns by what the bend asks for, and never holds quite still.
   const steer = Math.atan(base * curve) / Math.cos(scooter.stem.rake * degree) + .012 * Math.sin(2.1 * t) * Math.exp(-speed / 3) * ramp(speed, 0, .8);
   const foot = kickFoot(plan, t), feet = { [front]: { ...deck[front] }, [rear]: foot }, low = plan.low(t), away = clamp(low / .12, 0, 1), pull = read.push(t), braking = brake ? ramp(t, brake.time - .25, brake.time + .1) * ramp(speed, 0, .6) : 0;
-  const hips = hip.clone().add(new Vector3(k * .02 * away - Math.sin(roll) * .02, read.ride(t) - low - .012 * braking, -SET * away + .12 * pull - .03 * braking)), leg = rider.rig[front], span = hips.distanceTo(deck[front].ankle);
+  const hips = hip.clone().add(new Vector3(k * .02 * away - Math.sin(roll) * .02, read.ride(t) - low - .035 * braking, -SET * away + .12 * pull - .085 * braking)), leg = rider.rig[front], span = hips.distanceTo(deck[front].ankle);
   if (span > .985 * (leg.a + leg.b)) hips.y -= span - .985 * (leg.a + leg.b);
   // The pelvis opens to the side of the foot behind and squares up for a kick.
-  const yaw = mix(17, 3, away) * k, lean = 5 + 15 * away + 55 * pull + 4 * braking, ahead = -clamp(150 * curve, -26, 26);
+  const yaw = mix(17, 3, away) * k, lean = 5 + mix(5, 15, ramp(speed, 0, 1)) * away + 55 * pull + 4 * braking, ahead = -clamp(150 * curve, -26, 26);
   poseRider(rider, { hips, yaw, lean, side: k * away, list: LIST * k * away, twist: -.75 * yaw, feet, head: { yaw: ahead - .25 * yaw, pitch: 2, tilt: .6 * roll / degree }, gaze: hips.clone().add(new Vector3(9 * Math.sin(ahead * degree), .1, 9 * Math.cos(ahead * degree))) });
   placeFeet(rider, null, feet, { [front]: mix(9, 5, away), [rear]: mix(20, 6, away) });
   const hands = {};

@@ -18,7 +18,7 @@ const ramp = (t, a, b) => b > a ? smooth((t - a) / (b - a)) : Number(t >= b);
 // Hours of the rim for each way to turn, clockwise from the top for a turn to the
 // right. The outer hand pushes up and the inner one pulls down. `every` is how far
 // the wheel goes until a hand has the same place again.
-const OVER = { push: [-90, 46], pull: [-50, 98], first: 26, every: 240, cross: 132 };
+const OVER = { push: [-90, 46], pull: [-40, 104], first: 26, every: 240, cross: 132 };
 const FEED = { push: [-150, -20], pull: [20, 150], every: 260, lead: .5 };
 // How far round two hands that keep their places can go: past the top, past the foot.
 const KEEP = { up: 88, down: 90 };
@@ -220,7 +220,7 @@ function lookAt({ looks, wheel, driver }, t) {
   Object.assign(out, { eyes: { yaw: ahead, pitch: 3 }, head: { yaw: .75 * ahead, pitch: 0 } });
   for (const { time, seconds, yaw, pitch } of looks) {
     const far = Math.abs(yaw), slow = .22 + far / 260, share = (begin, take) => ramp(t, time + begin, time + begin + take) * (1 - ramp(t, time + seconds + begin, time + seconds + begin + take));
-    const e = share(0, far > 60 ? slow : .09), h = share(.05, slow), b = share(.02, slow + .1), turn = Math.sign(yaw) * Math.min(24, Math.max(0, far - 42) * .4), head = clamp(.72 * (yaw - turn), -66, 66);
+    const e = share(0, far > 60 ? slow : .09), h = share(.05, slow), b = share(.02, slow + .1), turn = Math.sign(yaw) * Math.min(32, Math.max(0, far - 36) * .45), head = clamp(.8 * (yaw - turn), -66, 66);
     out.eyes = { yaw: mix(out.eyes.yaw, yaw, e), pitch: mix(out.eyes.pitch, pitch, e) };
     out.head = { yaw: mix(out.head.yaw, head, h), pitch: mix(out.head.pitch, .6 * pitch, h) };
     out.trunk = mix(out.trunk, turn, b);
@@ -247,7 +247,7 @@ function feetAt({ pedals, shifts, cruise, driver }, t) {
 
 // How far the elbows swing out, the upper and the lower one, where the arms cross.
 // The upper hand comes from above with a high wrist, the lower one from below.
-const CROSS = { lean: 5, most: 22, over: { swing: 88 * degree, tip: -18 * degree }, under: { swing: 20 * degree, tip: 30 * degree } };
+const CROSS = { lean: 5, most: 22, over: { swing: 100 * degree, tip: 5 * degree }, under: { swing: 20 * degree, tip: 30 * degree } };
 // Where on the rim a hand is, in degrees, or undefined while it is away from it.
 function hourOf({ holds, wheel }, side, t, angle) {
   const list = holds[side], i = Math.max(0, list.findLastIndex(h => h.from <= t)), now = list[i], next = list[i + 1];

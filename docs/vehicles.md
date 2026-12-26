@@ -103,7 +103,7 @@ function getIn(seconds) {
 | `seconds` | how long it takes |
 | `open` | how far the door stands open, from 45 degrees |
 
-The body bows as deep as this head and this opening need. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. The last frame is the first frame of `evaluateDriving`.
+The body bows as deep as this head and this opening need. If the head does not fit, `planCarEntry` throws an error with `reason: 'clearance'`. On the way one hand holds the frame of the door or the rim, and the other rests on the thigh until it pulls the door shut. The last frame is the first frame of `evaluateDriving`.
 
 ## Ride an e-scooter
 
