@@ -195,18 +195,23 @@ function shingles(hair, fit, low, random, depth) {
 
 // From a distance show the rounded surface of the tufts on one continuous
 // mesh. Its edge turns down onto the measured skin around each ear.
-function solidCoils(hair, fit, field, low, depth) {
+function solidCoils(hair, fit, field, low, depth, rounded) {
   const count = low ? 96 : 128, rows = low ? 28 : 60;
   const wave = (a, t) => sin(18 * a + 3 * sin(13 * t)) * sin(33 * t + 2 * cos(11 * a))
     + .56 * sin(31 * a - 27 * t) * sin(57 * t + 12 * a);
   function point(a, t, edge = false) {
     // Smooth out the deep sideburn notch over the crown. The last rows
     // follow it closely enough to reach the temple.
-    const arc = lerp(1.53 - .48 * cos(a), Math.acos(field.outline(a)), smoothstep(t, .62, 1)) * t;
+    // At the back of a rounded cut the curls hang down over the ends of
+    // the ears. Roll the volume underneath before returning to the root,
+    // keeping the edge on the measured hairline.
+    const side = rounded ? smoothstep(1 - cos(a), .35, 1.4) : 0;
+    const under = smoothstep(t, .35, .78) * (1 - smoothstep(t, .78, 1));
+    const arc = lerp(1.53 - .48 * cos(a), Math.acos(field.outline(a)), smoothstep(t, .62, 1)) * t + .26 * side * under;
     const d = v(sin(a) * sin(arc), cos(arc), cos(a) * sin(arc));
     if (edge) return field.at(d, .5);
     const relief = wave(a, t) * smoothstep(t, .02, .38);
-    const height = lerp(depth(0, 0), depth(a, t), smoothstep(t, 0, .18)) * (.96 + .09 * relief);
+    const height = lerp(depth(0, 0), depth(a, t), smoothstep(t, 0, .18)) * (.96 - .09 * side * under + .09 * relief);
     return fit.offset(d, height).lerp(field.at(d, max(2, height)), smoothstep(t, .78, 1));
   }
   hair.round = .36;
@@ -221,15 +226,19 @@ function solidCoils(hair, fit, field, low, depth) {
 // A mass of short coils standing off the scalp, as deep as `depth(turn, t)`.
 // Each clump is a small ringlet rooted in the dark body. Flat tufts of coiled
 // fibres fill in between them and fray the outline.
-function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false, mixed = 0, shade = .2, bed = 1 }) {
-  if (!hair.cards) return solidCoils(hair, fit, yield* measureSkin(fit.figure, fit), low, depth);
+function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false, mixed = 0, shade = .2, bed = 1, rounded = false }) {
+  if (!hair.cards) return solidCoils(hair, fit, yield* measureSkin(fit.figure, fit), low, depth, rounded);
   yield* cap(hair, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   yield* measureSkin(fit.figure, fit);
   const body = low ? lerp(core, 1, .62) : core;
   // Towards the hairline the body sinks to the scalp, or it would show as a
   // dark band under the coils. `bed` is where it starts to.
-  const sink = t => bed < 1 ? 1 - .92 * smoothstep(t, bed - .3, bed) : 1;
-  mass(hair, fit, low, (turn, t) => body * sink(t) * depth(turn, t), shade, .06);
+  const sink = (turn, t) => {
+    // Sparse coils need support in the last row over the brow at LOD1.
+    const rim = bed + (low && rounded ? .16 * smoothstep(cos(turn), .3, .85) : 0);
+    return bed < 1 ? 1 - .92 * smoothstep(t, rim - .3, rim) : 1;
+  };
+  mass(hair, fit, low, (turn, t) => body * sink(turn, t) * depth(turn, t), shade, .06);
   shingles(hair, fit, low, random, (turn, t) => (body + .06) * (.95 + .1 * sin(23 * turn + 9 * t) * sin(31 * t - 7 * turn)) * depth(turn, t));
   const share = low ? 1 / 6 : plain(hair) ? count > 500 ? .6 : .8 : 1, n = Math.round(count * share), scale = low ? 1.3 : 1 + .55 * (1 - share);
   for (let i = 0; i < n; i++) {
@@ -1004,7 +1013,7 @@ const roundedAfro = defineStyle('afro', function* ({ crown, fit, low, figure }) 
     return (50 + 14 * abs(d.x) + 6 * max(0, -d.z) + 3.5 * sin(5 * turn + 3 * t) * sin(9 * t) + 2.5 * sin(11 * turn - 7 * t)) * smoothstep(1 - t - inset, 0, lerp(.27, .36, smoothstep(cos(turn), .2, .9))) ** .8;
   }
   yield* coils(crown, fit, low, generator(211), {
-    depth, count: 265, radius: 4, pitch: 7.7, band: 4.2, splay: .65, core: .6, tufts: 3100, tuft: .68, overhang: .28, tuck: true, mixed: 1, shade: .34, bed: .88,
+    depth, count: 265, radius: 4, pitch: 7.7, band: 4.2, splay: .65, core: .6, tufts: 3100, tuft: .68, overhang: .28, tuck: true, mixed: 1, shade: .34, bed: .88, rounded: true,
   });
   yield* haze(crown, fit, low, generator(811), depth, 3100);
   yield* coilyEdge(crown, fit, low, { count: 3900, depth: 32 });

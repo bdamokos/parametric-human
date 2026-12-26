@@ -98,9 +98,11 @@ function swept(fit, { root, end, arch, lean, lifts: [low, high, close] }) {
 }
 
 // Without cards a lock is one solid tapered ribbon.
-function solid(hair, low, { path, radial }, { width, thickness, steps, key }) {
+function solid(hair, low, { path, radial }, { width, thickness, steps, key, loose }) {
   lock(hair, low, path, steps, radial, t => {
-    const taper = 1 - smoothstep(t, .76, 1.05);
+    // The ends of a sheaf show skin or cloth between the strands well
+    // before its last row. Match that loss of volume on the solid locks.
+    const taper = loose ? (1 - .22 * smoothstep(t, .4, .67)) * (1 - smoothstep(t, .65, 1)) : 1 - smoothstep(t, .76, 1.05);
     return [width * (.22 + .78 * smoothstep(t, 0, .16)) * taper, 1.4 * thickness * (.4 + .6 * smoothstep(t, 0, .14)) * taper];
   }, 14, 0, key);
 }
@@ -413,12 +415,16 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   }
   function* draw({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) {
     yield;
-    const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
+    const hair = scalp ? crown : lengths, loose = !hair.cards && look === original && spec.way === 1;
+    // Compare the solid cut to the visible fringe of the cards. Their
+    // last few centimetres are only isolated strands over the chest.
+    const fall = loose ? { ...spec, hem: spec.hem + 27 } : spec;
+    const strandOf = scalp ? swept(fit, spec) : strand(body, fit, fall);
     if (hair.cards) {
       if (shape.facing && !low) shape.width *= tied ? .8 : .72;
       const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps, loose: spec.way === 1 && !tied });
       if (shape.facing) yield* temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
-    } else solid(hair, low, strandOf, { ...shape, steps });
+    } else solid(hair, low, strandOf, { ...shape, steps, loose });
   }
   for (const lock of locks) yield* draw(lock);
   // The lock at the face is narrow. Another closes the gap that it leaves over

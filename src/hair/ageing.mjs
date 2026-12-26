@@ -167,6 +167,9 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
+    // Sparse stubble needs to meet the skin. With no backing, the usual
+    // clearance for a dense coat shows as daylight under the entire crop.
+    const stubble = part.clipped && gone?.even ? smoothstep(gone.even, .03, .4) : 0;
     const span = new Float32Array(count);
     // Long edges need more room over the curve of the head than short ones.
     for (let k = 0; k < triangles.length; k++) {
@@ -185,9 +188,10 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const flat = standing ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
         // Layers of solid hair sink through each other when they come down all the way.
         : plain ? gone ? smoothstep(max(lost[i], thin[i], even), .05, .5) : .45 * smoothstep(thin[i], .05, .6) : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
-      const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : flat) * max(0, above - (uv || plain ? 1 : .5) * mm);
+      const clearance = uv || plain ? 1 - .86 * stubble : .5;
+      const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : max(flat, .78 * stubble)) * max(0, above - clearance * mm);
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
-      const up = uv && above > -2.5 * mm ? clamp(.7 * mm - above, 0, .9 * mm) : 0;
+      const up = uv && above > -2.5 * mm ? clamp(.7 * clearance * mm - above, 0, .9 * mm) : 0;
       if (down > 0 || up) p.multiplyScalar(1 + (up - down) / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
