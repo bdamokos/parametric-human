@@ -26,8 +26,9 @@ const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, d
 // A foot in the air can still be sent elsewhere at so many metres per second, as
 // long as LEFT seconds remain. Two feet are never further apart than `long`, for
 // each metre of leg. Side by side they keep `beside`, and one may cross over in
-// front of the other by `cross` when it lands `clear` ahead of it.
-const STEP = { quick: 2.6, left: .07, long: 1.13, beside: .1, cross: .17, clear: .38 };
+// front of the other by `cross` when it lands `clear` ahead of it. After a fright
+// that is not from the side each one lands `wide` further out.
+const STEP = { quick: 2.6, left: .07, long: 1.13, beside: .1, cross: .17, clear: .38, wide: .04 };
 // What each step gives back of the way that the walk has been moved, ahead and
 // across, in metres.
 const BACK = { along: .03, across: .04 };
@@ -42,7 +43,7 @@ const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6 };
 // metres that the ankles may lack before the next one is tried.
 const HURRY = [1, 1.12, 1.25, 1.4, 1.55], LINGER = [1, .85, .7, .55], EASY = .45;
 // How fast the walk runs in the steps that follow, against the free one.
-const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.16, .97, .92, .96], slip: [1, 1.12, .8, .82, .92], push: [1.14, 1.16, 1, .95] };
+const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.16, .97, .92, .96], slip: [1, 1.18, .85, .85, .92], push: [1.14, 1.16, 1, .95], back: [1, .9, .92, .96] };
 
 // `walk` gives the route: `steps`, each { side, lift, land, to, support, yaw }, its
 // `duration`, and `body(t)`, the hips as { x, z, yaw }. `height` is that of the
@@ -69,7 +70,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
   const rates = steps.map(() => 1), flat = steps.map(() => 1), told = [], pushes = [], holds = [], slips = [], spins = [];
   const queue = events.map((event, i) => ({ ...event, i })).sort((a, b) => a.at - b.at);
-  const now = { t: 0, clock: 0, rate: 1, turning: 0, e: [0, 0], v: [0, 0], turn: [0, 0], spin: [0, 0], feet: { left: [0, 0], right: [0, 0] }, home: [0, 0], k: 0, blind: -1, calm: -1, last: -1 };
+  const now = { t: 0, clock: 0, rate: 1, turning: 0, e: [0, 0], v: [0, 0], turn: [0, 0], spin: [0, 0], feet: { left: [0, 0], right: [0, 0] }, home: [0, 0], k: 0, blind: -1, calm: -1, wide: 0, last: -1 };
   // A foot in the air: a curve from how it moves now to where it lands. `hops` lift
   // it higher than the walk does, from one time of the walk to the landing.
   let air = null, worst = 0;
@@ -156,6 +157,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
       const rest = local(XZ.map(j => later.e[j] + later.v[j] / w - later.home[j])), much = 1.35 / (Math.exp(w * beat) - 1);
       wish = wish.map((x, j) => x + clamp(much * rest[j], -.3, .3)); put = legal(wish);
     }
+    put[1] += sign * s.wide * clamp((s.calm - ghost.t) / .9);
     return { to: world(put), at: ghost.t, home: world(home), along: (put[0] + base[0]) / Math.max(.2, normal[0]) };
   }
   function send(k, given) {
@@ -174,11 +176,12 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     if (type === 'push') {
       const { force, seconds, height: at } = event, world = XZ.map(j => force.x * left[j] + force.z * ahead[j]);
       // A push over the hips turns the trunk with it.
-      pushes.push({ from: now.t, till: now.t + seconds, force: world, twist: .25 * clamp(at / height - .9, -.1, .4) });
-      note(event, { t: now.t, side: null, way: null });
+      pushes.push({ from: now.t, till: now.t + seconds, force: world, twist: .36 * clamp(at / height - .9, -.1, .4) });
+      note(event, { t: now.t, side: null, way: null, aside: Math.abs(force.x) > Math.abs(force.z) });
       now.blind = now.t + react;
-      set('push', now.k);
-      startle = { t: now.t, lead: step && now.clock >= step.lift ? other(step.side) : step?.side };
+      set(force.z < -Math.abs(force.x) ? 'back' : 'push', now.k);
+      // What pushes from the side keeps the arm there down.
+      startle = { t: now.t, held: Math.abs(force.x) > Math.abs(force.z) && { side: force.x > 0 ? 'right' : 'left', till: now.t + seconds }, lead: step && now.clock >= step.lift ? other(step.side) : step?.side };
       fall = [dot(unit(world), ahead), dot(unit(world), left)];
       return true;
     }
@@ -210,7 +213,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     return true;
   }
   const soft = x => Math.sign(x) * Math.max(0, Math.abs(x) - TRUNK.idle) ** 2 / (Math.abs(x) || 1);
-  const note = ({ i, type }, more) => { now.calm = now.t + 1.1; told.push({ i, type, ...more }); };
+  const note = ({ i, type }, more) => { now.calm = now.t + 1.1; now.wide = more.aside ? 0 : STEP.wide; told.push({ i, type, ...more }); };
   const set = (kind, k) => PACE[kind].forEach((rate, j) => { if (k + j < rates.length) rates[k + j] = rate * (1 + (hurry - 1) * (j < 3 ? 1 : .5)); });
 
   const most = (duration + 6) * HZ * SUB;
@@ -304,11 +307,11 @@ function curve({ from, at, start: { p, v, a }, to }, t) {
 // side, `ahead`, and `bend` of the elbow. They go up on the side away from the
 // fall, one ahead and one wide out for a body that falls back, one ahead and one behind for a body
 // that falls ahead, and circle as long as the balance is lost.
-const ARM = { out: 1.05, most: .4, lead: .85, trail: -.5, back: 1, late: .3, wide: 1.4, bend: .8, circle: [.42, .28], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74 };
+const ARM = { out: 1.05, most: .4, lead: .85, trail: -.5, back: 1, late: -.2, wide: 1.4, bend: .8, circle: [.42, .28], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74 };
 function swing(arms, { t, alarm, fall: [along, across], startle, key }) {
   if (!startle) return;
   for (const [side, k, slot] of [['left', 1, 0], ['right', -1, 1]]) {
-    const own = j => draw(key, 10 * slot + j) - .5, big = 1 + .35 * own(1), lead = startle.lead === side, late = lead ? 0 : .05 + .05 * (own(2) + .5);
+    const own = j => draw(key, 10 * slot + j) - .5, big = 1 + .35 * own(1), lead = startle.lead === side, late = startle.held?.side === side ? startle.held.till - startle.t : lead ? 0 : .05 + .05 * (own(2) + .5);
     const share = alarm * smooth((t - startle.t - late) / .12), turn = 2 * Math.PI * (ARM.beat * (t - startle.t) + .3 * own(3) + (lead ? 0 : .35));
     const goal = {
       out: ARM.out * big * mix(1, lead ? 1 : ARM.wide, clamp(-along)) * (1 - ARM.most * k * across) + ARM.circle[1] * Math.cos(turn),

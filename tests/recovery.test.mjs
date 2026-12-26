@@ -68,15 +68,15 @@ test('a toe caught early goes over the thing, one caught late comes down before 
 });
 
 test('trunk and arms work against the fall', () => {
-  const most = (p, read) => { let sum = 0; for (let t = p.events[0].at; t < p.events[0].at + 1; t += .02) sum += read(sampleRecovery(p, t), t); return sum * .02; };
+  const most = (p, read, from = 0, to = 1) => { let sum = 0; for (let t = p.events[0].at + from; t < p.events[0].at + to; t += .02) sum += read(sampleRecovery(p, t), t); return sum * .02; };
   // A trip bends the trunk ahead, a slip and a push from the front bend it back.
   assert.ok(most(plan({ type: 'trip', at: 2.2 }), s => s.turn.z) > .05);
   assert.ok(most(plan({ type: 'slip', at: 2.2 }), s => s.turn.z) < -.02);
   assert.ok(most(plan(shove('front', 140)), s => s.turn.z) < -.02);
-  // The arm on the other side of a fall goes further out.
+  // The arm on the other side of a fall goes further out, once the push lets go of it.
   for (const way of ['left', 'right']) {
-    const p = plan(shove(way, 130)), out = side => most(p, (_, t) => { pose(human, p, t); const s = side[0], a = at(human, 'upperarm_' + s), h = at(human, 'hand_' + s); return Math.abs(h.x - a.x); });
-    assert.ok(out(way === 'left' ? 'right' : 'left') > out(way) + .02, way + ': ' + out('left') + ' and ' + out('right'));
+    const p = plan(shove(way, 130)), out = side => most(p, (_, t) => { pose(human, p, t); const s = side[0], a = at(human, 'upperarm_' + s), h = at(human, 'hand_' + s); return Math.abs(h.x - a.x); }, .3, .6);
+    assert.ok(out(way === 'left' ? 'right' : 'left') > 1.1 * out(way), way + ': ' + out('left') + ' and ' + out('right'));
   }
   // A stronger push takes a longer way, and one to the left ends up to the left.
   const away = size => { const p = plan(shove('left', size)); return sampleRecovery(p, 3.4).away.x; };
