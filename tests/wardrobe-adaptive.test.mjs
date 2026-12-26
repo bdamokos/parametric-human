@@ -68,17 +68,23 @@ test('only plain cloth rests on the seat and both hems reach past the ankle', ()
     const hip = at(figure.bones.thigh_l);
     for (let i = 0; i < position.count; i++) if (!cloth.has(i)) {
       const p = point(mesh, i);
-      assert.ok(p.y > hip.y || p.z > hip.z + .29, 'raised trim under the wearer at ' + p.toArray());
+      // The zip ends below the hip joint, clear of the seat and backrest.
+      if (p.z < hip.z + .29) {
+        assert.ok(p.y > seated.surfaceY + .04, 'raised trim under the wearer at ' + p.toArray());
+        assert.ok(p.z > hip.z - .05, 'trim against the backrest at ' + p.toArray());
+      }
     }
+    // Follow the entire turn of the hem, including the high point over the laces.
+    const { uv } = mesh.geometry.attributes;
+    let end = Infinity;
+    for (const i of cloth) end = Math.min(end, uv.getY(i));
     for (const side of ['l', 'r']) {
       const ankle = at(figure.bones['foot_' + side]), axis = at(figure.bones['calf_' + side]).sub(ankle).normalize();
-      const outer = new Vector3(side === 'l' ? 1 : -1, 0, 0).projectOnPlane(axis).normalize();
-      let low = Infinity;
-      for (const i of cloth) {
-        const p = point(mesh, i).sub(ankle);
-        if (p.dot(outer) > .045) low = Math.min(low, p.dot(axis));
-      }
-      assert.ok(low < -.008, side + ' cuff above ankle by ' + low);
+      const sign = side === 'l' ? 1 : -1;
+      const rim = [...cloth].filter(i => uv.getY(i) === end && sign * position.getX(i) > 0);
+      assert.ok(rim.length > 10);
+      const high = Math.max(...rim.map(i => point(mesh, i).sub(ankle).dot(axis)));
+      assert.ok(high < 0, side + ' cuff above ankle by ' + high);
     }
   }
 });
@@ -92,6 +98,18 @@ test('the magnetic placket stays closed with or without decorative buttons', () 
     for (const level of [0, 1]) {
       figure.setLOD(level);
       const shirt = figure.lod[level].filter(m => m.material.name === 'Garment_top');
+      figure.setPose(standing);
+      let front = Infinity, back = Infinity;
+      for (const mesh of shirt) {
+        const { position } = mesh.geometry.attributes;
+        for (let i = 0; i < position.count; i++) {
+          const p = point(mesh, i);
+          if (Math.abs(p.x) > .035) continue;
+          if (p.z > 0) front = Math.min(front, p.y);
+          else back = Math.min(back, p.y);
+        }
+      }
+      assert.ok(front - back > .04, 'shirt tail too short');
       const trim = shirt.find(m => m.userData.coatInsert);
       assert.equal(Boolean(trim.geometry.attributes.metalness?.array.some(v => v > 0)), buttons);
       for (const pose of [standing, seated]) {
