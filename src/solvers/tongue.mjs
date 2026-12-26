@@ -91,7 +91,7 @@ function dentalArch({ lod, skeleton, bones }) {
         p.z += lift * (height + .6 - p.z);
       }
       const side = ease(8, 12, Math.abs(p.x)) * ease(10, 17, p.y) * ease(31, 23, p.y);
-      p.x *= 1 - .14 * side * (1 - open);
+      p.x *= 1 - .14 * side * ease(0, .08, open) * (1 - open);
       return p;
     };
   };
@@ -107,7 +107,7 @@ function freePath(line, end, curl, amount, lips, contact) {
   // Height of the original fourth joint above the chord. Remove the old bend
   // before laying the transverse sections perpendicular to the new one.
   const fourth = line[3].clone().sub(start), h = fourth.dot(up), bend = fourth.dot(along) / length;
-  const offset = vec(), centre = vec(), tangent = vec();
+  const offset = vec(), centre = vec(), tangent = vec(), through = ease(0, .025, amount);
   return p => {
     offset.subVectors(p, start);
     const t = clamp(offset.dot(along) / length, 0, 1);
@@ -115,14 +115,14 @@ function freePath(line, end, curl, amount, lips, contact) {
     const rise = offset.dot(up) - h * Math.min(t / bend, (1 - t) / (1 - bend));
     curve.getPoint(t, centre);
     curve.getTangent(t, tangent);
-    const norm = Math.hypot(tangent.y, tangent.z);
+    const norm = Math.hypot(tangent.y, tangent.z) || 1;
     const width = 1 - .18 * ease(0, 13, Math.abs(end.x));
     centre.x += p.x * width;
     centre.y += tangent.z * rise / norm;
     centre.z -= tangent.y * rise / norm;
     p.lerp(centre, amount * ease(0, .35, t));
     // Keep a small margin around hard edges, relaxing it outside the arch.
-    const limit = ease(-5, 0, p.y) * ease(16, 8, p.y);
+    const z = p.z, limit = ease(-5, 0, p.y) * ease(16, 8, p.y);
     p.z = Math.min(p.z, 12 - 13 * limit);
     for (let k = 0; k < 2; k++) {
       const lip = lips[k], sign = k ? -1 : 1;
@@ -130,6 +130,7 @@ function freePath(line, end, curl, amount, lips, contact) {
       const edge = Math.max(low, lip(p.x, 'corner') - .8 * p.y, low + 4 * (lip(p.x, 'front') - p.y));
       p.z = sign * Math.min(sign * p.z, edge - .36);
     }
+    p.z = z + through * (p.z - z);
     // A tangent plane supports convex surfaces, even between triangle samples.
     if (contact) {
       const gap = offset.subVectors(p, contact.point).dot(contact.normal);
@@ -196,7 +197,11 @@ export function createTongueMotion(figure) {
     if (lip !== undefined && (!['upper', 'lower'].includes(lip) || target)) throw RangeError('Choose an upper or lower lip or one target');
     if (!protrusion) { figure.setPose(entry); return { active: false }; }
     const open = ease(0, .35, protrusion), amount = ease(.18, .64, protrusion);
-    const morphs = { ...entry.morphs, jaw_open: (.41 + .13 * protrusion) * open, expr_lip_part: .42 * open, expr_lip_stretch: .23 * open };
+    const morphs = { ...entry.morphs };
+    const blend = (name, value) => (morphs[name] ?? 0) * (1 - open) + value * open;
+    morphs.jaw_open = blend('jaw_open', .41 + .13 * protrusion);
+    morphs.expr_lip_part = blend('expr_lip_part', .42);
+    morphs.expr_lip_stretch = blend('expr_lip_stretch', .23);
     for (const name of ['expr_lip_seal', 'expr_lip_tuck', 'expr_lip_press', 'expr_lip_pucker', 'expr_lip_roll', 'expr_lip_funnel']) {
       if (morphs[name]) morphs[name] *= 1 - open;
     }
@@ -235,10 +240,11 @@ export function createTongueMotion(figure) {
   function gesture(name, phase, entry = {}) {
     range(phase, 'phase');
     const u = ease(.27, .73, phase), peak = ease(0, .28, phase) * ease(1, .72, phase);
+    const expression = (name, w) => (entry.morphs?.[name] ?? 0) * (1 - peak) + w * peak;
     if (name === 'playful') return pose({ protrusion: peak, curl: -.67 + .3 * u, sweep: .25 * (2 * u - 1) },
-      { ...entry, morphs: { ...entry.morphs, expr_smile_duchenne: .48 * peak, expr_brow_raise: .28 * peak } });
+      { ...entry, morphs: { ...entry.morphs, expr_smile_duchenne: expression('expr_smile_duchenne', .48), expr_brow_raise: expression('expr_brow_raise', .28) } });
     if (name === 'concentration') return pose({ protrusion: .68 * peak, sweep: .92, curl: -.24 },
-      { ...entry, morphs: { ...entry.morphs, expr_brow_furrow: .42 * peak, expr_lid_tighten: .24 * peak } });
+      { ...entry, morphs: { ...entry.morphs, expr_brow_furrow: expression('expr_brow_furrow', .42), expr_lid_tighten: expression('expr_lid_tighten', .24) } });
     if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: 2 * u - 1 }, entry);
     throw RangeError('Expected playful, concentration, upper or lower');
   }

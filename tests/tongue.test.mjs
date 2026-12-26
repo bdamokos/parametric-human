@@ -53,6 +53,19 @@ function gap(point, part) {
   return best * 1000;
 }
 
+// Map even a flat sweet to the unit sphere. A triangle can cut the sphere
+// between vertices, especially beside the nose and under the lower lip.
+function entersSweet(part, { root, radius, depth }) {
+  const inverse = root.matrixWorld.clone().invert(), scale = new Vector3(1 / radius, 1 / radius, 1 / depth);
+  const origin = vec(), near = vec(), tri = new Triangle();
+  for (const f of part.faces) {
+    tri.copy(f);
+    for (const p of [tri.a, tri.b, tri.c]) p.applyMatrix4(inverse).multiply(scale);
+    if (tri.closestPointToPoint(origin, near).lengthSq() < .9999) return true;
+  }
+  return false;
+}
+
 // A penetrating triangle can have all three corners outside the other mesh.
 // Look for crossings along the edges of both surfaces.
 function intersects(a, b) {
@@ -109,7 +122,8 @@ for (const family of ['female', 'male']) {
     t.after(() => h.dispose());
     const readout = read(h, 'r'), rest = { morphs: { expr_smile_duchenne: .3 } };
     h.setPose(rest);
-    const original = readout.tongue().points.map(p => p.clone());
+    const original = readout.tongue().points.map(p => p.clone()), skin = body(h);
+    const expression = [...skin.morphTargetInfluences];
     const motion = createTongueMotion(h);
     const jaw = h.bones.jaw.quaternion.clone();
     const out = motion.pose({ protrusion: 1 });
@@ -145,6 +159,8 @@ for (const family of ['female', 'male']) {
     assert.throws(() => motion.gesture('playful', NaN), /phase/);
     motion.pose({}, rest);
     assert.deepEqual(readout.tongue().points, original);
+    motion.gesture('playful', 1, rest);
+    assert.deepEqual(skin.morphTargetInfluences, expression);
   });
 
   test(family + ' the moving sweet and index finger meet the tongue and stay outside the face', { skip: !folder }, async t => {
@@ -155,14 +171,17 @@ for (const family of ['female', 'male']) {
     for (const item of [createLollipop(), createLollipop({ flat: true }), createIceCream(), 'finger', 'papercut']) {
       const taste = motion.lick(item, { hand });
       const seen = [];
-      for (const phase of [.26, .28, .4, .5, .6, .72, .76]) {
-        const label = (item.kind ?? item) + ' at ' + phase;
+      for (const phase of [.26, .28, .33, .36, .4, .5, .6, .64, .67, .72, .76]) {
+        const label = (item.depth !== item.radius ? 'flat lollipop' : item.kind ?? item) + ' at ' + phase;
         const { target } = taste(phase, { root: { yaw: 16, x: .28 } });
-        const { blade } = readout.clear(label), palm = readout.palm();
-        assert.equal(intersects(palm, readout.face()), false, label + ' hand in face');
+        const { blade } = readout.clear(label), palm = readout.palm(), face = readout.face();
+        assert.equal(intersects(palm, face), false, label + ' hand in face');
+        if (item.root) {
+          assert.equal(entersSweet(blade, item), false, label + ' tongue through sweet');
+          assert.equal(entersSweet(face, item), false, label + ' sweet in face');
+        } else assert.equal(intersects(blade, palm), false, label + ' through fingertip');
         if (phase < .4 || phase > .6) continue;
         const d = gap(target, blade);
-        if (!item.root) assert.equal(intersects(blade, palm), false, label + ' through fingertip');
         assert.ok(d < .8, label + ' misses tongue by ' + d + ' mm');
         if (item.root) {
           const sweet = meshPart(item.root.children.find(m => ['Candy', 'Scoop'].includes(m.name)))();
