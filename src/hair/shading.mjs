@@ -40,7 +40,7 @@ void RE_Direct_Hair( const in IncidentLight directLight, const in vec3 geometryP
   float facing = dot( geometryNormal, L );
   // Strands on the far side of the groom see no light of their own.
   float lit = smoothstep( - .35, .25, facing );
-  reflectedLight.directSpecular += directLight.color * hairOpen * ( ( vec3( R * .85 ) + TRT * 2.6 ) * lit + TT * hairOpen * hairOpen );
+  reflectedLight.directSpecular += directLight.color * hairOpen * ( ( vec3( R * .85 * hairReflection ) + TRT * 2.6 ) * lit + TT * hairOpen * hairOpen );
   float wrap = saturate( ( facing + .35 ) / 1.35 );
   float along = sqrt( max( 0.0, 1.0 - sinL * sinL ) );
   reflectedLight.directDiffuse += directLight.color * wrap * mix( 1.0, along, .5 ) * BRDF_Lambert( material.diffuseContribution );
@@ -94,8 +94,9 @@ const parting = `
 const EDGE = '.33';
 
 function compile(shader) {
-  const { flow, width, under, motion, white, parted, light = lightness(this.color) } = this.userData.hair;
+  const { flow, width, under, motion, white, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
+  shader.uniforms.hairReflection = { value: reflection };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
   if (flow) shader.uniforms.hairFlow = { value: flow };
   shader.vertexShader = 'attribute vec4 strand;\nvarying vec3 vStrand;\nvarying float vOpen;\n' + shader.vertexShader
@@ -165,7 +166,7 @@ function compile(shader) {
     .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>
       varying vec3 vStrand;
       varying float vOpen;
-      uniform float hairWidth, hairSheen;
+      uniform float hairWidth, hairSheen, hairReflection;
       ${flow ? 'uniform sampler2D hairFlow;\n      uniform mat4 projectionMatrix;' : ''}
       vec3 hairStrand;
       float hairOpen, hairTone;
@@ -231,7 +232,7 @@ function shaded(material, hair) {
 
 // The strands of a style: `kind` is one of the structures in fibres.mjs and
 // `width` the spread of its highlights, from sleek to matt.
-export function* strandMaterial(id, color, studio, own, { kind = 'straight', width = kind === 'straight' ? .38 : .5 } = {}) {
+export function* strandMaterial(id, color, studio, own, { kind = 'straight', width = kind === 'straight' ? .38 : .5, reflection = 1 } = {}) {
   const { map, flow } = yield* atlas(kind, studio ? 2048 : 1024);
   own(flow);
   return own(shaded(new MeshStandardMaterial({
@@ -239,7 +240,7 @@ export function* strandMaterial(id, color, studio, own, { kind = 'straight', wid
     // Coverage picks the samples a strand fills. Those are opaque: keep the
     // alpha of the canvas, or the page shines through every edge.
     blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor,
-  }), { flow, width, kind, parted: studio }));
+  }), { flow, width, reflection, kind, parted: studio }));
 }
 
 // A pixel has a few samples only, which show the thin hairs at an edge as a

@@ -10,11 +10,15 @@ import { triangleCells } from '../shared/closest.mjs';
 import { generator } from '../strands.mjs';
 import { cap, defineStyle as define, fringe, hairlineHeight, lock, meander, openParting, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
+import { strandMaterial } from './shading.mjs';
 import { measureLine, measureSkin } from './short.mjs';
 
 const { sin, cos, abs, PI } = Math, { lerp, smoothstep } = MathUtils;
 const aim = (angle, h) => v(Math.sqrt(1 - h * h) * sin(angle), h, Math.sqrt(1 - h * h) * cos(angle));
 const behind = axis => aim(PI, axis);
+// The closely aligned cards of a combed updo can all catch the rim light at
+// once. Broaden and soften the cuticle reflection so the strands stay visible.
+const combedStrands = (id, color, dense, own) => strandMaterial(id, color, dense, own, dense ? { width: .47, reflection: .25 } : {});
 
 // Hair pulled back still grows from around the ears: the skin there carries
 // roots from the temples down to the measured edge, and to the kit's hairline
@@ -760,13 +764,13 @@ export const styles = {
       t => v(.03, -lerp(.35, 1, smoothstep(t, 0, .16)), -lerp(1, .04, smoothstep(t, 0, .22))), 285,
       t => 4 + 22 * smoothstep(t, 0, .2));
     tail(lengths, low, frame, () => v(0, 1, -1), 'tail');
-  }, { structure: 'tail', weight: fall(-10, 115) }),
+  }, { structure: 'tail', weight: fall(-10, 115), strands: combedStrands }),
 
   chignon: defineStyle('chignon', function* ({ crown, fit, low, figure, studio }) {
     yield* groom(crown, fit, low, [behind(-.36)], yield* body(figure, fit), { studio });
     const anchor = fit.offset(behind(-.38), 5);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 28, rope: 13, turns: 1.75, rise: 15, squash: 1.25, start: -2.2, strands: 12 });
-  }),
+  }, { strands: combedStrands }),
 
   pigtails: defineStyle('pigtails', function* ({ crown, lengths, fit, low, figure, studio }) {
     const skin = yield* body(figure, fit);
@@ -825,7 +829,7 @@ export const classics = {
     yield* groom(crown, fit, low, [tie], yield* body(figure, fit), { seed: 23, studio });
     const anchor = fit.offset(tie, 4);
     coil(crown, low, anchor, anchor.clone().sub(fit.centre).normalize(), { radius: 32, rope: 15, turns: 1.9, rise: 21, squash: 1.1, start: -1.4, strands: 12, seed: 29 });
-  }),
+  }, { strands: combedStrands }),
 };
 
 export const catalog = [

@@ -52,7 +52,8 @@ FILM = dict(specular_ior='IOR', specular_roughness='Roughness', coat_weight='Coa
             subsurface_radius_scale='Subsurface Radius')
 
 
-def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None, film=None, faded=False):
+def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=False, maps=None, film=None, faded=False,
+             finish=None, opacity=1):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nodes, link = m.node_tree.nodes, m.node_tree.links.new
@@ -60,6 +61,12 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
     bs.inputs['Base Color'].default_value = (*rgb, 1)
     bs.inputs['Metallic'].default_value = metal
     bs.inputs['Roughness'].default_value = rough
+    if finish == 'lens':
+        bs.inputs['Transmission Weight'].default_value = 1
+        bs.inputs['IOR'].default_value = 1.5
+        bs.inputs['Base Color'].default_value = (*[c**(1+4*opacity) for c in rgb], 1)
+    elif not maps:
+        bs.inputs['Alpha'].default_value = opacity
     if name == 'Human_cornea':
         bs.inputs['Transmission Weight'].default_value = 1
         # One surface stands in for the front and the back of the cornea.
@@ -301,12 +308,13 @@ def render(path):
         name = part['material']
         mat = material(name, part['rgb'], part['rough'], part['metal'], bool(part['colors']),
                        frame.get('wire', 0), frame.get('reduceGlare', False), maps=part.get('maps'), film=part.get('film'),
-                       faded=min(part['colors'][3::4], default=1) < 1)
+                       faded=min(part['colors'][3::4], default=1) < 1,
+                       finish=part.get('finish'), opacity=part.get('opacity', 1))
         obj = mesh(name, np.array(part['positions']).reshape(-1, 3).tolist(),
                    np.array(part['indices']).reshape(-1, 3).tolist(), mat)
         if name == 'Human_skin' and frame.get('rake'):
             smooth_seams(obj.data, part)
-        if name in ('Human_cornea', 'Human_tear'):
+        if name in ('Human_cornea', 'Human_tear') or (part.get('finish') == 'lens' and part.get('opacity', 1) < .3):
             obj.visible_shadow = False
         if part['colors']:
             paint = obj.data.color_attributes.new('Color', 'FLOAT_COLOR', 'POINT')

@@ -323,6 +323,8 @@ function frameAt(rig, plan, time) {
   const feet = { left: footAt(rig, plan, p, 'left'), right: footAt(rig, plan, p, 'right') };
   const pelvisYaw = p.facing.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist);
   p.ground = plan.ground ? trend(plan, time) : null;
+  // Hitch the hip on the higher tread, reaching down with the lower one.
+  if (p.ground?.stair) p.drop = (1 - p.ground.stair) * p.drop + degree * p.ground.list;
   const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0));
   const orient = face(pelvisYaw).multiply(rotation(Z, p.drop)).multiply(rotation(X, tilt));
   const center = p.center.addScaledVector(left(p.yaw), p.sway);
@@ -496,7 +498,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   const free = 1 + 1.1 * edge, turn = free * (p.chest ?? p.twist);
   // Who walks bent forward and with guarding arms out of caution stands at ease before and after.
   const wary = smooth(p.time / .8) * (1 - smooth((p.time - plan.duration) / .9 + 1)), bent = p.gait.lean * wary, guard = p.gait.guard * wary;
-  const chestYaw = p.facing.chest + p.gait.thorax * degree * turn;
+  const chestYaw = p.facing.chest + degree * (p.gait.thorax * turn * (1 - (p.ground?.stair ?? 0)) + (p.ground?.turn ?? 0));
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
     .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (bent + (p.ground?.lean ?? 0))));

@@ -214,6 +214,28 @@ test('mistakes are named', () => {
 
 const folder = process.env.HUMAN_BASES;
 
+test('short lower legs keep both shoe soles on the footplates through a push', { skip: !folder }, async t => {
+  const rider = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
+    stature: 'short', proportions: { shin: { length: .94 } }, wardrobe: ['chinos', 'court_sneaker'], level: 'live',
+  });
+  t.after(() => rider.dispose());
+  const plan = planPropel({ rider, chair, route: [[0, 0], [0, 4]] }), p = new Vector3();
+  const life = createIdleLife({ seed: 2, seekable: true });
+  for (const time of [0, 1, 2]) {
+    const { thing } = evaluatePropel(rider, plan, time, { life }), back = thing.quaternion.clone().invert();
+    for (const [side, [x, y, z]] of Object.entries(chair.contacts.feet)) {
+      let gap = Infinity;
+      for (const shoe of rider.lod[0].filter(mesh => mesh.material.name === 'Garment_feet')) {
+        for (const index of shoe.geometry.index.array) {
+          shoe.getVertexPosition(index, p).applyMatrix4(shoe.matrixWorld).sub(thing.position).applyQuaternion(back);
+          if (Math.abs(x - p.x) < .065 && Math.abs(z - p.z) < .093) gap = Math.min(gap, p.y - y);
+        }
+      }
+      assert.ok(Math.abs(gap) < .004, `${side} shoe is ${(1000 * gap).toFixed(1)} mm from the plate at ${time}s`);
+    }
+  }
+});
+
 // Catches an elbow that snaps to the other side of the arm, which the hands on
 // the rims do not show, a trunk that stays upright on a ramp, and one that keeps
 // still on the level while the arms push.

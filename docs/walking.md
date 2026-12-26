@@ -53,6 +53,8 @@ const ground = (x, z) => flight(5 - z, x - 2);
 
 The figure looks for footholds along the whole route before the first step. It shortens or stretches its steps on the way to a kerb, comes up close to a flight of stairs, takes it one tread at a time, steps aside a few centimetres for a better stone and leads with the stronger leg going up and the weaker one going down. A rigid sole rests on the highest points under it, so it bridges the joints between stones and hangs over a narrow tread. Going up, the foot rises first and travels after. Going down, it passes over the edge and is then lowered. It clears what lies in its way. The head bends towards a stair before the first tread, stays a step or two ahead of the feet and comes up again on the last treads. The first two or three steps beyond a stair are shorter and slower, most of all for a weak or limping walker.
 
+The hip on the higher tread lifts as the foot lands. The trunk turns with the step and leans into the climb over the first two treads. Going down it stays a little back through the landing. The walker's `seed` sets the rhythm of the small nod within each step and how the lean varies from tread to tread.
+
 A stop or a start where the shoes do not fit, such as the middle of a tread, moves along the walk to the nearest place where they do, at most 18 cm for a leg of 0.82 m. `route.startPos` and `route.targetPos` are the places after that, and `route.moved.start` and `route.moved.stop` say how far they moved, in metres. Feet you give with `leftFoot` and `rightFoot` stay where they are.
 
 - **Slippery ground** asks for shorter steps, a flatter foot at landing and more time on both feet, only where the slippery part lies.
@@ -103,12 +105,15 @@ Up a stair the hand comes to the rail close to the body, glides on with it and c
 
 During a hold the wrist stays where it is. All four fingers close until they touch the rail, and loosen as the hand moves on. Someone with a weak leg or poor balance moves the hand while both feet are down. The last hold ends beside the body, and the hand goes straight into its swing. The feet, trunk and other arm are untouched.
 
-- `grip` is `'slide'` or `'hold'` for the whole rail. By default a hand holds up a stair and slides elsewhere. Step over step down a stair a hold lasts about a third of a second, so `'slide'` looks calmer.
-- `seed` varies the holds. `variability` runs from 0, all alike, to 3.
+- `rail` chooses **when** to use the rail. Omit it or give `'hold'` to take the rail wherever it is in reach. Use `'off'` to leave the arm free.
+- `rail: { from: 3, to: 6 }` asks for contact from the third through the sixth tread. Number the risers over 6 cm from 1, in walking order. A foot joining the other on the same tread does not add a number. Both bounds are inclusive and must fall within the flight. Omit `from` to take the rail at the start or `to` to keep it to the end. The reach starts before the first selected tread and the arm swings free after release.
+- `rail: 'auto'` lets the walker choose. Only this setting samples a choice. For a person from `samplePeople`, pass `walker: person.walker` to `planFootsteps` and `rail: 'auto', seed: person.id` to `planHandrail`. Older walkers and people going down reach for support more often. A long climb can prompt a late pickup, and a steady walker may let go partway. These are animation choices. With a weaker leg, strength below 1.1, balance below 0.7 or age 75 or more going down, the walker asks for support throughout. On a route without risers, `'auto'` asks for the whole rail.
+- `grip` chooses **how** the hand travels while in contact. Use `'hold'` for successive fixed grips or `'slide'` for one moving grip. By default the hand holds uphill and slides elsewhere. It also slides uphill for part of a flight or when `'auto'` calls for continuous support. An explicit `grip` takes precedence over that default.
+- `seed` varies the holds. `variability` runs from 0 to 3 and controls variation within the chosen span.
 - `points` are two or more corners of the centre line. Plan the walk 0.35 to 0.5 m beside it. Any closer and the arm has to fold up to pass. `radius` runs from 0.01 to 0.04 m.
 - `side` picks `'left'` or `'right'`. By default the hand nearer the rail takes it.
 - Heights of 0.85 to 1 m above the edge of the treads suit the built-in bodies. A rail beside the body that is too high or too low for it throws a `RangeError` that says by how much. The highest is about 1 m on the way up, 1.05 m on the way down and 1.2 m on the level. For a woman of 1.50 m it is 0.9, 0.95 and 1.05 m.
-- `rail.holds` lists each hold with `s`, metres along the rail where it begins, and `touch`, `from` and `until` in seconds: the hand reaches the rail, takes hold and lets go. A sliding hand has one. It is empty when the rail is too far to the side.
+- `rail.use` gives the chosen `'hold'`, `'off'` or inclusive tread range. `rail.holds` lists the actual contacts within reach. Each has `s`, metres along the rail where it begins, and `touch`, `from` and `until`, the seconds when the hand reaches the rail, takes hold and lets go. A sliding hand has one entry. The list is empty for `'off'` or a rail too far to the side.
 - `evaluateHandrail` returns `hold`, the number of the current hold or `null` while the hand moves, and `miss`, the distance in metres between wrist and target.
 
 The rail does not change the steps, and `assessRoute` takes no weight off the legs for it.

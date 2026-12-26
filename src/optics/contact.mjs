@@ -162,7 +162,7 @@ function bindMesh(mesh, eyes, lines) {
 
 // `meshes()` lists the skins, LOD0 first. `lines` holds the rim of each eye on
 // every skin. `expression` tells posed targets from the fitted identity.
-export function createLidContact(meshes, eyes, shape, lines, expression, hood = 0) {
+export function createLidContact(meshes, eyes, shape, lines, expression, hood = 0, adult = false) {
   const neutral = shape.reach;
   let bound;
 
@@ -277,8 +277,10 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
     part.column = new Float32Array(n);
     part.beside = new Float32Array(n);
     part.browDrop = new Float32Array(n);
+    part.roll = new Float32Array(n);
+    part.fan = new Float32Array(n);
     for (let k = 0; k < n; k++) {
-      const { centre, margin } = part.eyes[owner[k]];
+      const { centre, margin, seats } = part.eyes[owner[k]];
       const x = p0[3 * k] - centre.x, y = p0[3 * k + 1] - centre.y, z = p0[3 * k + 2] - centre.z, r = hypot(x, y, z);
       part.soft[k] = .8 * smoothstep(part.height[k], .0010, .0026);
       part.hold[k] = 1 - smoothstep(r, HOLD, REACH);
@@ -302,6 +304,20 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
       const { left, width } = part.eyes[owner[k]];
       part.beside[k] = part.hold[k] * (1 - smoothstep(min(x - left, left + width - x), ...CORNER));
       part.under[k] = above ? 0 : side * taper(u) * (1 - smoothstep(lerpAt(lower, u) - elevation(y, z), .1, .6));
+      if (adult && !part.rear[k]) {
+        // The pad presses up behind the lower lid. Leave the margin in
+        // contact with the eye, and gather the skin beyond its outer end.
+        const row = seats[1][0], below = lerpAt(row, u) - y;
+        if (!above) part.roll[k] = smoothstep(below, .0015, .0045) * (1 - smoothstep(below, .005, .010))
+          * smoothstep(sx, -.008, .002) * (1 - smoothstep(sx, .012, .022)) * smoothstep(z, 0, .004);
+        const out = sx - (owner[k] ? -left : left + width);
+        if (out > .001 && out < .012) {
+          const dy = y - row[owner[k] ? 0 : COLUMNS - 1];
+          const fold = slope => exp(-(((dy - slope * out) / .0012) ** 2));
+          part.fan[k] = (.00016 * fold(.24) + .00019 * fold(-.47))
+            * smoothstep(out, .001, .004) * (1 - smoothstep(out, .007, .012)) * smoothstep(z, -.004, 0);
+        }
+      }
     }
     part.limit = new Float32Array(part.welded);
     for (let k = 0; k < n; k++) part.limit[part.weld[k]] = max(part.limit[part.weld[k]], part === bound[0] && part.rear[k] ? part.height[k] + PUSH : 1);
@@ -653,8 +669,11 @@ export function createLidContact(meshes, eyes, shape, lines, expression, hood = 
     clear(part, e);
     cover(part, e);
     if (laugh) {
-      const { browDrop } = part;
-      for (let k = lo; k < hi; k++) if (browDrop[k]) posed[3 * k + 1] -= laugh * browDrop[k];
+      const { browDrop, roll, fan } = part;
+      for (let k = lo; k < hi; k++) {
+        posed[3 * k + 1] += laugh * (.00045 * roll[k] - browDrop[k]);
+        posed[3 * k + 2] += laugh * (.00105 * roll[k] - fan[k]);
+      }
     }
   }
 

@@ -372,6 +372,9 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     if (standsAlone(mesh)) part.stands = true;
     if (mesh.userData.garment) {
       part.garment = mesh.userData.garment;
+      // The rest coordinates also anchor procedural textures. Keep them
+      // in bind space and size the cloth separately for the offline solver.
+      if (detailed && mesh.userData.scaleCut) part.cutScale = place.getMaxScaleOnAxis();
       if (mesh.userData.structured) part.structured = true;
       if (detailed && mesh.isSkinnedMesh) part.limb = alongLimbs(mesh);
     }

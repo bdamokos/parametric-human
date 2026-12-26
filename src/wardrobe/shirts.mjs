@@ -1,8 +1,9 @@
 import { Color, MathUtils, Vector3 } from 'three';
+import { nearestSkin } from '../garment.mjs';
 import { buttonBand } from './button-band.mjs';
 import { details, overlapSide } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
-import { fitStand, oxfordStand } from './coat-lapel-shirt.mjs';
+import { fitStand, neckRadius, oxfordStand } from './coat-lapel-shirt.mjs';
 import { sew } from './notions.mjs';
 import { patchPocket } from './pockets.mjs';
 import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
@@ -24,6 +25,77 @@ function placket(ctx, { dye, count, buttons = pearl, width = .030, length, long 
   const bottom = length ? top - length : ctx.belt + (long ? .0005 : .006);
   const kind = buttons === horn ? 'horn' : buttons === pearl ? 'pearl' : 'snap';
   buttonBand(ctx, { top, bottom, count, dye, width, half: !!length, kind });
+}
+
+const poloHalf = level => level ? 24 : 40;
+
+// The rib turns over the neck seam in one piece. Fit its inner edge to
+// the throat and its free edge to the shirt, then bridge the roll between
+// them. The pale stripe is knitted in so it follows every bend of the edge.
+function poloCollar(ctx) {
+  const { grid, level, neck, trim } = ctx;
+  const at = neckline(ctx), radius = neckRadius(ctx), half = poloHalf(level);
+  const stations = Array.from({ length: 2 * half + 1 }, (_, i) => {
+    const side = i < half ? -1 : 1, t = 1 - abs(i - half) / half;
+    const a = side * lerp(.045, PI, t), out = new Vector3(sin(a), 0, Math.cos(a));
+    const base = at(a, .005, .001), seam = at(a, 0, 0);
+    // Let the points settle onto the placket, leaving room at the
+    // front for the throat to move forward as the head tips down.
+    const rise = .009 * smoothstep(abs(a), 0, .6);
+    const origin = neck.clone().setY(seam.y + rise);
+    const room = lerp(.008, level ? .006 : .0035, smoothstep(abs(a), .85, 1.32));
+    const reach = Math.min(Math.hypot(seam.x, seam.z - neck.z), radius(origin, out) + room);
+    const top = origin.addScaledVector(out, reach);
+    const bend = seam.addScaledVector(out, .012);
+    bend.y += rise + .003;
+    const angle = a + side * .565 * (1 - t) ** 3;
+    const edge = at(angle, .033 + .029 * (1 - t) ** 8, .005);
+    return { base, top, bend, edge, out };
+  });
+  // A rib spans the little hollows between the collarbones and the
+  // trapezius. Smooth along the courses before turning the cloth down.
+  for (let pass = 0; pass < 3; pass++) for (const key of ['top', 'bend', 'edge']) {
+    const row = stations.map(s => s[key]);
+    for (let i = 1; i < row.length - 1; i++) {
+      stations[i][key] = row[i].clone().lerp(row[i - 1].clone().lerp(row[i + 1], .5), .5);
+    }
+  }
+  const fall = [0, .14, .28, .42, .56, .70, .815, .825, .89, .90, .98, 1];
+  const rows = 6 + fall.length - 1;
+  const edge = shade(trim, .70);
+  grid(2 * half, rows, (u, v) => {
+    const { base, top, bend, edge, out } = stations[Math.round(u * 2 * half)];
+    const j = Math.round(v * rows);
+    if (j < 2) return base.clone().lerp(top, j / 2);
+    if (j < 6) {
+      const turn = PI * (j - 2) / 4;
+      const p = top.clone().addScaledVector(out, .003 * (1 - Math.cos(turn)));
+      p.y += .003 * sin(turn);
+      return p;
+    }
+    const f = fall[j - 6], start = top.clone().addScaledVector(out, .006);
+    return start.lerp(bend, f).lerp(bend.clone().lerp(edge, f), f);
+  }, (u, v) => {
+    const f = fall[Math.round(v * rows) - 6];
+    return f === .825 || f === .89 ? pearl : !u || u === 1 || v === 1 ? edge : trim;
+  });
+}
+
+// A raised shoulder can draw the fold through the throat. The inner
+// courses follow the skin beneath them while the hem stays on the shirt.
+function fitPolo({ geometry }, { body, level }) {
+  const { position, skinIndex, skinWeight } = geometry.attributes;
+  const skin = nearestSkin(body, .04), width = 2 * poloHalf(level) + 1;
+  const p = new Vector3();
+  for (let i = width; i < 7 * width; i++) {
+    const weights = skin(p.fromBufferAttribute(position, i));
+    if (!weights) continue;
+    for (let j = 0; j < 4; j++) {
+      const [joint, weight] = weights[j] ?? [0, 0];
+      skinIndex.setComponent(i, j, joint);
+      skinWeight.setComponent(i, j, weight);
+    }
+  }
 }
 
 function pocket(ctx, side, flap = false) {
@@ -132,10 +204,10 @@ export const shirts = {
     collared: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
     extend: tails('jersey'),
     decorate(ctx) {
-      const at = neckline(ctx);
+      poloCollar(ctx);
       placket(ctx, { dye: ctx.main, count: 2, length: .116 });
-      collar(ctx, at, { dye: ctx.trim, start: .16, spread: .45, length: .062, tipping: pearl });
     },
+    finishDetails: fitPolo,
   }),
   oxford_shirt: sewn('shirt', { weave: 'oxford', color: '#a7c7df', long: true }, oxford),
   pintuck_blouse: upper({

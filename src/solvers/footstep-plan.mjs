@@ -330,6 +330,46 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
   // The first and the last knots stand still in the everyday gait.
   if (steps.length) knots[0].gait = steps[0].gait;
 }
+// A step starts at the landing of the leading foot. The trunk takes another
+// two steps to pitch fully into a climb, and stays back onto the lower floor.
+// The same foot may lead on every tread. Count the joining steps too, so the
+// trunk does not straighten up each time the feet come together.
+function stairPosture(steps, knots, seed, variability) {
+  const risers = steps.map(s => Math.sign(s.ledge) * smooth((Math.abs(s.ledge) - .06) / .11));
+  // A single kerb has no following tread to lean into.
+  const flight = risers.map((r, i) => {
+    const gap = steps[i].paired ? 2 : 1;
+    return r * risers[i - gap] > 0 || r * risers[i + gap] > 0 ? r : 0;
+  });
+  const noise = (i, channel) => clamp(variability * sampleMotorNoise(i, { seed, channel, slowest: 1 }).value, -2, 2);
+  const phase = .1 * noise(0, 75), amplitude = 1 + .26 * noise(0, 76);
+  let drift = 0, last = 0, before = 0;
+  for (const [i, step] of steps.entries()) {
+    const k = knots[i + 1], rise = flight[i];
+    const stair = rise || (step.paired ? last : 0);
+    if (stair || last || before) {
+      const up = (stair || last || before) > 0;
+      const share = Math.max(Math.abs(stair), Math.abs(last), Math.abs(before));
+      const pitch = up ? .54 * last + (stair ? .46 : .06) * before
+        : .8 * last + (stair ? .2 : .65) * before;
+      // Slow changes from one step to the next, independent of the nod
+      // within a step. Keep quiet standing and the end of a stop at rest.
+      drift = .55 * drift + noise(i, 77);
+      if (i + 1 < steps.length && step.kind === 'walk') {
+        k.lean = (1 - share) * k.lean + (up ? 10 : 4) * pitch + (up ? 2 : 1.65) * Math.abs(pitch) * drift;
+        k.nod = pitch * amplitude;
+        k.phase = phase;
+      }
+      if (rise) {
+        k.stair = Math.abs(rise);
+        k.list = sign(step.side) * rise * (up ? 6.2 : 4.3);
+        k.turn = -sign(step.side) * k.stair * (up ? 7 : 3.9) * (step.load?.turn ?? 1);
+      }
+    } else drift = 0;
+    before = last;
+    last = stair;
+  }
+}
 // The two feet of a stance in the world, at the end of a walk.
 function lastFeet({ legs, feet, plants, mark }, goal, facing, ground) {
   if (plants ? Math.hypot(mark.x - goal.x, mark.z - goal.z) > .02 || Math.abs(delta(mark.yaw + facing)) > .02 : ground)
@@ -724,6 +764,7 @@ export function buildPlan({
   if (apa) knots[0].velocity = forward.clone().multiplyScalar(3 * lean / apa.settle);
   if (!ground) for (const [i, step] of steps.entries()) turnOut(step, steps[i + 1]);
   gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile });
+  if (ground && steps.some(s => Math.abs(s.ledge) > .06)) stairPosture(steps, knots, seed, variability);
   const arrival = steps.length ? planArrival({ steps, knots, legLength, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
   return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven,

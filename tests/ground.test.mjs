@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import {
   assessRoute, evaluateLocomotionPose, footprintsAt, groundCobbles, groundHeightfield, groundSlope, groundStairs,
@@ -161,6 +161,40 @@ test('on a stair the trunk comes over the leg that carries it, also when the oth
       const up = at('upperarm_l').add(at('upperarm_r')).sub(at('thigh_l')).sub(at('thigh_r')), over = Math.atan2(up.x, up.y) * deg * (side === 'left' ? -1 : 1);
       assert.ok(over > .8 && over < 5, `the trunk leans ${over} degrees over the other leg above ${to.position.z}`);
     }
+  }
+});
+
+test('the trunk eases into a flight, nods on each tread and settles on the landing', t => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  t.after(() => human.dispose());
+  const chest = skeleton.getBoneByName('spine_03'), rest = chest.getWorldQuaternion(new Quaternion()).invert();
+  const at = side => skeleton.getBoneByName('thigh_' + side[0]).getWorldPosition(new Vector3());
+  for (const rise of [.178, -.178]) {
+    const ground = groundStairs({ rise, run: .28, count: 8, start: 1 });
+    const sample = seed => {
+      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, ground, seed, armSwing: false });
+      const pitch = time => {
+        evaluateLocomotionPose(skeleton, route, time);
+        const up = new Vector3(0, 1, 0).applyQuaternion(chest.getWorldQuaternion(new Quaternion()).multiply(rest));
+        return Math.atan2(up.z, up.y) * deg;
+      };
+      const flight = route.steps.filter(s => Math.abs(s.ledge) > .1);
+      const mid = flight.slice(2, 6).map((s, i) => {
+        const values = Array.from({ length: 10 }, (_, n) => pitch(s.land + (flight[i + 3].land - s.land) * n / 10));
+        pitch(s.land);
+        const hip = at(s.side), other = at(s.side === 'left' ? 'right' : 'left');
+        const list = Math.asin((hip.y - other.y) / hip.distanceTo(other)) * deg;
+        assert.ok(list * Math.sign(rise) > 2.5 && Math.abs(list) < 8, `hip on the new tread tilts by ${list}°`);
+        return { mean: values.reduce((a, b) => a + b) / values.length, nod: Math.max(...values) - Math.min(...values) };
+      });
+      assert.ok(Math.abs(pitch(route.duration)) < .1);
+      return { mid, first: pitch(flight[0].land) };
+    };
+    const { mid, first } = sample(1), other = sample(2);
+    const mean = mid.reduce((sum, step) => sum + step.mean, 0) / mid.length;
+    assert.ok(rise > 0 ? mean > 5 && mean < 15 && first < mean - 3 : mean < -1 && mean > -9 && first > mean, `pitch ${first}° to ${mean}°`);
+    assert.ok(mid.some(s => s.nod > 1.5), 'the trunk froze over the moving hips');
+    assert.ok(mid.some((s, i) => Math.abs(s.mean - other.mid[i].mean) > .5), 'every walker has the same lean');
   }
 });
 

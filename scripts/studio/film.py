@@ -1055,8 +1055,14 @@ def hang(parts, folder, fine):
             refine(shape, Sight(fine), .3, 1.6)
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
+            cut = shape['layers']['rest']
+            if mesh.get('cutScale', 1) != 1:
+                # Simulation and collisions are in world metres. Keep the
+                # unscaled rest coordinates for the weave and wear patterns.
+                cut = cut*mesh['cutScale']
+                seen.update(cut.tobytes())
             worn.append(dict(garment=mesh['garment']+' '+str(textile), structured=mesh.get('structured'), textile=textile, shape=shape,
-                             position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'],
+                             position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=cut,
                              # What no joint bends, such as a badge, follows no arm or leg.
                              limb=shape['layers'].get('limb', np.zeros((len(shape['position']), 1)))[:, 0]))
         elif 'covered' in mesh:

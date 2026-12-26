@@ -9,7 +9,7 @@ import { BufferAttribute, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
-import { measureSlack, smile, smileOf, tightness } from './smile.mjs';
+import { broadLaugh, measureSlack, smile, smileOf, tightness } from './smile.mjs';
 
 const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
@@ -243,7 +243,12 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // A smile bares the teeth and holds the corners while the jaw drops.
   // A child's lower lip has to clear the tips of the upper teeth on a shorter way.
   const smiles = smile(level, weights, level.smiled, maps.spaced ? 1.3 : 1), leans = lean(level, weights, level.smiled);
-  if (smiles || leans) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
+  const laugh = level.cheek && broadLaugh(weights);
+  if (laugh) for (const [q, y, z] of level.cheek) {
+    level.smiled[q + 1] += laugh * y;
+    level.smiled[q + 2] += laugh * z;
+  }
+  if (smiles || leans || laugh) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {

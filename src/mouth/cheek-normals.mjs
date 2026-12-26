@@ -2,6 +2,7 @@
 // blending them towards the mean of their 1-ring neighbours, leaving the edges
 // of the lips and nostrils untouched and keeping resting faces bit-for-bit identical.
 import { smooth } from './lips.mjs';
+import { broadLaugh } from './smile.mjs';
 import { upload } from '../shared/upload.mjs';
 
 const { abs, hypot, max, min } = Math;
@@ -14,7 +15,7 @@ const SMILE = ['smile', 'expr_smile_duchenne', 'expr_laugh'];
  * `eyeL`/`eyeR` are the fitted eye centres in bind space, and `mouthOrigin` is
  * the bind-space mouth frame origin.
  */
-export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR, mouthOrigin) {
+export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR, mouthOrigin, shade) {
   const { geometry } = mesh, { normal, lipDistance } = geometry.attributes;
   const morphNormals = geometry.morphAttributes.normal, index = geometry.index?.array;
   if (!normal || !lipDistance || !morphNormals?.length || !index || !eyeL || !eyeR) return null;
@@ -106,6 +107,7 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
 
   const raw = new Float32Array(3 * all.length), unit = new Float32Array(3 * all.length), lens = new Float32Array(all.length);
   const activeArr = Int32Array.from(active), maskArr = Float32Array.from(masks), sideArr = Int8Array.from(sides);
+  const cheek = shade && all.map(i => shade.get(i));
   let dirty = false;
 
   return {
@@ -142,6 +144,7 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
         if (d) moved.push([w, d]);
       }
 
+      const laugh = cheek && broadLaugh(weights);
       for (let k = 0; k < all.length; k++) {
         let x = idN[3 * k], y = idN[3 * k + 1], z = idN[3 * k + 2];
         const i = 3 * all[k];
@@ -149,9 +152,18 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
           const w = moved[m][0], d = moved[m][1];
           x += w * d[i]; y += w * d[i + 1]; z += w * d[i + 2];
         }
-        const len = hypot(x, y, z) || 1;
+        let len = hypot(x, y, z) || 1;
         raw[3 * k] = x; raw[3 * k + 1] = y; raw[3 * k + 2] = z;
         lens[k] = len;
+        // The shader adds the raw morph normals. Subtract those below,
+        // but smooth the normal of the fitted cheek here.
+        if (laugh && cheek[k]) {
+          const target = cheek[k], blend = laugh * target.mask;
+          x += blend * (len * target.normal.x - x);
+          y += blend * (len * target.normal.y - y);
+          z += blend * (len * target.normal.z - z);
+          len = hypot(x, y, z) || 1;
+        }
         unit[3 * k] = x / len; unit[3 * k + 1] = y / len; unit[3 * k + 2] = z / len;
       }
 

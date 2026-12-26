@@ -87,20 +87,18 @@ function bib(ctx, cut, dye, trim) {
 
 const radial = a => new Vector3(sin(a), 0, cos(a));
 
-// A shirt neck is smaller than the wool coat opening, especially beside
-// the nape. Measure the neck at the actual height of the top of the band.
-// Leave space for the fold and smooth across the tendons on either side.
-export function standPattern({ body, neck }, at, frontHeight) {
+// Measure the neck at the actual height of the top of a collar band.
+export function neckRadius({ body, neck }) {
   const pos = fittedPositions(body), geom = body.geometry;
   const index = (geom.userData.fullIndex ?? geom.index).array;
-  const ring = [], ray = new Ray(), hit = new Vector3(), count = 32;
+  const ring = [], ray = new Ray(), hit = new Vector3();
   const point = i => new Vector3().fromArray(pos, i * 3);
   for (let k = 0; k < index.length; k += 3) {
     const off = index[k] * 3, y = pos[off + 1] - neck.y;
     if (y < -.048 || y > .095 || abs(pos[off]) > .14) continue;
     ring.push([point(index[k]), point(index[k + 1]), point(index[k + 2])]);
   }
-  function radius(origin, direction, outside = false) {
+  return (origin, direction, outside = false) => {
     ray.origin.copy(origin);
     ray.direction.copy(direction);
     let skin = outside ? -Infinity : Infinity;
@@ -111,8 +109,13 @@ export function standPattern({ body, neck }, at, frontHeight) {
       }
     }
     return skin;
-  }
+  };
+}
 
+// A shirt neck is smaller than the wool coat opening, especially beside
+// the nape. Leave space for the fold and smooth across the tendons.
+export function standPattern({ body, neck }, at, frontHeight) {
+  const radius = neckRadius({ body, neck }), count = 32;
   // At the front a dress shirt spans the open V. Take two independent
   // neck sections, one at the band seam and one just below the jaw.
   // The neckline of the coat is only the attachment around the back.

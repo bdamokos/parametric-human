@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { samplePeople } from 'parametric-human/population';
 import { evaluateHandrail, evaluateLocomotionPose, groundStairs, planFootsteps, planHandrail } from 'parametric-human/solvers';
 import { loadHuman } from 'parametric-human/node';
+import { railUse } from '../src/solvers/handrail-habits.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 test('a rail needs a line, a grip and a hand', () => {
@@ -17,6 +19,48 @@ test('a rail needs a line, a grip and a hand', () => {
   assert.throws(() => planHandrail({ skeleton, route, points, side: 'both' }), RangeError);
   assert.throws(() => planHandrail({ skeleton, route, points, grip: 'tight' }), RangeError);
   assert.throws(() => planHandrail({ skeleton, route, points, variability: 9 }), RangeError);
+  for (const rail of ['sometimes', {}, null, { to: 1.5 }, { from: 0 }, { from: 2, to: 1 }])
+    assert.throws(() => planHandrail({ skeleton, route, points, rail }), /rail|treads/);
+});
+
+test('seeded rail choices vary with age, direction and length and protect a weak leg', () => {
+  const people = age => samplePeople({ age, count: 500, aids: false });
+  const young = people(26), older = people(68);
+  const choices = (group, rise, count) => {
+    const route = planFootsteps({ legLength: .82, targetPos: { x: 0, z: 2 + count * .29 }, ground: groundStairs({ rise, run: .29, count, start: 1 }) });
+    return group.map(({ id, walker }) => railUse({ steps: route.steps, walker }, 'auto', id));
+  };
+  const up = choices(young, .17, 9), down = choices(young, -.17, 9), using = list => list.filter(s => s !== 'off').length;
+  assert.deepEqual(up, choices(young, .17, 9));
+  for (const list of [up, down]) {
+    assert.ok(list.includes('off') && list.includes('hold'));
+    assert.ok(list.some(use => use.from > 1) && list.some(use => use.to < 9));
+  }
+  assert.ok(using(up) < using(down) && using(up) > using(choices(young, .17, 3)));
+  assert.ok(using(choices(older, .17, 9)) > using(up));
+  const steps = Array.from({ length: 9 }, () => ({ ledge: -.17, grade: -.58 }));
+  for (const walker of [{ weaker: { side: 'left', strength: .5 } }, { age: 75 }, { balance: .6 }, { strength: 1 }]) {
+    for (let seed = 0; seed < 100; seed++) assert.equal(railUse({ steps, walker }, 'auto', seed), 'hold');
+    assert.deepEqual(railUse({ steps, walker }, { from: 4, to: 6 }, 0), { from: 4, to: 6 });
+    assert.equal(railUse({ steps, walker }, 'off', 0), 'off');
+  }
+});
+
+test('an existing request for a rail always uses it, sampling is opt-in', t => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  t.after(() => human.dispose());
+  const person = samplePeople({ count: 20, age: 30, aids: false });
+  const ground = groundStairs({ rise: .17, run: .29, count: 2, start: 1 });
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, walker: person[0].walker, ground });
+  const { id } = person.find(p => railUse(route, 'auto', p.id) === 'off');
+  const options = { skeleton, route, points: [[-.36, .9, .65], [-.36, 1.07, 1], [-.36, 1.24, 1.29], [-.36, 1.24, 1.69]], seed: id };
+  const off = planHandrail({ ...options, rail: 'auto' });
+  assert.equal(off.use, 'off');
+  assert.equal(off.holds.length, 0);
+  assert.equal(evaluateHandrail(skeleton, off, 1.5).weight, 0);
+  const full = planHandrail(options);
+  assert.ok(full.holds.length > 0);
+  assert.deepEqual(planHandrail({ ...options, rail: 'hold' }).holds.map(h => h.from), full.holds.map(h => h.from));
 });
 
 test('up two steps the hand holds once and leaves the rail from rest', () => {
@@ -152,6 +196,130 @@ if (folder && existsSync(join(folder, 'female_base.glb')) && existsSync(join(fol
     const end = 1 + (count - (rise > 0 ? 1 : 0)) * run, top = h + count * rise;
     return [[x, h, .65], [x, h + Math.max(0, rise), 1], [x, top, end], [x, top, end + runOn]].map(p => new Vector3(...p));
   };
+
+  // Measure the visible palm and the cuff. A fingertip-only check can
+  // miss an entire sleeve sweeping through the rail on the way out.
+  function skinGaps(human, plan, points) {
+    const segments = points.slice(1).map((b, i) => new Line3(points[i], b)), samples = [];
+    human.root.traverseVisible(mesh => {
+      if (!mesh.isSkinnedMesh || !['Human_skin', 'Garment_top'].includes(mesh.material.name)) return;
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      for (const i of new Set(mesh.geometry.index.array)) {
+        let joint = 0;
+        for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, joint)) joint = k;
+        const name = mesh.skeleton.bones[skinIndex.getComponent(i, joint)].name;
+        if (name === 'hand_' + plan.key || name === 'lowerarm_' + plan.key)
+          samples.push({ mesh, i, palm: name.startsWith('hand_') && mesh.material.name === 'Human_skin' });
+      }
+    });
+    assert.ok(samples.some(s => s.palm) && samples.some(s => s.mesh.material.name === 'Garment_top'));
+    const p = new Vector3(), q = new Vector3();
+    return () => {
+      human.root.updateMatrixWorld(true);
+      let hand = Infinity, arm = Infinity;
+      for (const { mesh, i, palm } of samples) {
+        mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+        for (const line of segments) {
+          const d = line.closestPointToPoint(p, true, q).distanceTo(p) - plan.radius;
+          if (palm) hand = Math.min(d, hand);
+          else arm = Math.min(d, arm);
+        }
+      }
+      return { hand, arm };
+    };
+  }
+
+  test('the palm clears the upper rail, relaxes in flight and seats on the lower landing', async t => {
+    const base = await loadHuman(join(folder, 'female_base.glb'));
+    for (const [rise, x, h, seed, age] of [[.17, -.4, .95, 1, 30], [-.17, .36, .9, 2, 75]]) {
+      const human = assembleHuman(base, { age, level: 'live', wardrobe: ['oxford_shirt', 'chinos', 'oxford_shoes'] });
+      t.after(() => human.dispose());
+      human.setPose({});
+      const { skeleton } = human, ground = groundStairs({ rise, run: .29, count: 5, start: 1 });
+      const walker = age > 70 ? { age, weaker: { side: 'left', strength: .4 } } : { age };
+      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, ground, seed, walker });
+      const points = makeLine(rise, .29, 5, x, h), plan = planHandrail({ skeleton, route, points, seed });
+      const gaps = skinGaps(human, plan, points), { until } = plan.holds.at(-1);
+      const last = route.steps.findLast(s => Math.abs(s.ledge) > .06);
+      assert.ok(until >= last.land, 'released before the leading foot reached the landing');
+      const joint = j => skeleton.getBoneByName('middle_0' + j + '_' + plan.key).getWorldPosition(new Vector3());
+      let seated = 0;
+      for (let i = -90; i <= 21; i++) {
+        const s = until + i / 60;
+        if (rise > 0 && i < 0) continue;
+        evaluateLocomotionPose(skeleton, route, s);
+        const r = evaluateHandrail(skeleton, plan, s);
+        if (i === 0) assert.ok(r.position.z >= points[2].z, 'the hand never got past the bend');
+        if (i >= 0) {
+          const { hand, arm } = gaps();
+          assert.ok(Math.min(hand, arm) > -.001, `palm ${hand} m, forearm and cuff ${arm} m at ${s} s`);
+          if (i >= 9 && i <= 15) {
+            const bend = joint(2).sub(joint(1)).angleTo(joint(3).sub(joint(2)));
+            assert.ok(bend > .2, `flat hand at ${s} s`);
+          }
+        } else if (r.hold !== null && r.position.z > points[2].z + .08) {
+          const { hand } = gaps();
+          assert.ok(hand > -.001 && hand < .002, `palm is ${hand} m from the landing rail`);
+          seated++;
+        }
+      }
+      if (rise < 0) assert.ok(seated > 5, 'the hand never rested on the horizontal rail');
+    }
+  });
+
+  test('automatic support for a weak leg lasts until both feet have landed', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { age: 80, wardrobe: ['oxford_shoes'] });
+    t.after(() => human.dispose());
+    const { skeleton } = human, walker = { age: 80, weaker: { side: 'left', strength: .4 } };
+    for (const rise of [.17, -.17]) {
+      const ground = groundStairs({ rise, run: .29, count: 5, start: 1 });
+      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, ground, walker, seed: 1 });
+      const points = makeLine(rise, .29, 5, -.36, .9);
+      const plan = planHandrail({ skeleton, route, points, rail: 'auto', seed: 1 });
+      const last = route.steps.findLastIndex(s => Math.abs(s.ledge) > .06);
+      const landed = route.steps[last + 1].land;
+      assert.equal(plan.use, 'hold');
+      assert.equal(plan.holds.length, 1);
+      assert.ok(plan.holds[0].until >= landed, `released at ${plan.holds[0].until} s before both feet landed at ${landed} s`);
+      evaluateLocomotionPose(skeleton, route, landed);
+      assert.equal(evaluateHandrail(skeleton, plan, landed).weight, 1);
+    }
+  });
+
+  test('a midway pickup or release happens on the requested tread without a jump in the elbow', async t => {
+    const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['oxford_shoes'] });
+    t.after(() => human.dispose());
+    const { skeleton } = human, at = name => skeleton.getBoneByName(name).getWorldPosition(new Vector3());
+    for (const rise of [.17, -.17]) {
+      const ground = groundStairs({ rise, run: .29, count: 9, start: 1 });
+      const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5.16 }, ground, seed: 1 });
+      const flight = route.steps.filter(s => Math.abs(s.ledge) > .06);
+      for (const [range, x] of [[{ from: 4 }, -.36], [{ to: 4 }, .36]]) {
+        const points = makeLine(rise, .29, 9, x, .9);
+        const plan = planHandrail({ skeleton, route, points, rail: range, seed: 1 });
+        const { lift, land } = flight[3], change = range.from ? plan.holds[0]?.touch : plan.holds.at(-1)?.until;
+        const label = `${rise} m, ${JSON.stringify(range)}`;
+        assert.ok(change >= lift - 1 / 30 && change <= land + 1 / 30, `${label} changed at ${change} s outside ${lift}–${land}`);
+        const sample = s => {
+          evaluateLocomotionPose(skeleton, route, s);
+          const r = evaluateHandrail(skeleton, plan, s);
+          return { weight: r.weight, elbow: at('lowerarm_' + plan.key), wrist: at('hand_' + plan.key) };
+        };
+        const middle = sample(change), past = [];
+        for (let i = -54; i <= 42; ++i) {
+          const { elbow, weight } = sample(change + i / 60);
+          if (i === -54 && range.from || i === 42 && range.to) assert.equal(weight, 0);
+          if (past.length === 2) {
+            const jolt = 1000 * elbow.clone().add(past.shift()).addScaledVector(past[0], -2).length();
+            assert.ok(jolt < 25, `${label} elbow jolts ${jolt} mm at frame ${i}`);
+          }
+          past.push(elbow);
+        }
+        assert.equal(middle.weight, 1);
+        assert.ok(middle.wrist.distanceTo(sample(change).wrist) < 1e-6);
+      }
+    }
+  });
 
   test('going down with a rail keeps the hand on every step and the elbow below the shoulder', async t => {
     const [fBase, mBase] = await Promise.all([loadHuman(join(folder, 'female_base.glb')), loadHuman(join(folder, 'male_base.glb'))]);

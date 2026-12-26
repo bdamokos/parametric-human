@@ -111,6 +111,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, material, { lod: level });
+  if (spec.style === 'denim') mesh.userData.scaleCut = true;
   const front = frontPocket(spec);
   if (front) for (const leg of fit.legs) declarePocket(figure, {
     ...front, side: leg.side, slot: 'bottom', level, shells: [{ mesh, faces: shellFaces }], inner: leg.watch, lining: main.clone().lerp(new Color('#8d8778'), .4),
