@@ -116,7 +116,7 @@ export function wrapSkirt({ band, flare }, fit, level, main, trim) {
       color = shade(t ? main : trim, row.shade * (t && rim === 0 ? .79 : 1));
     }
     const side = sin(a), facing = cos(a);
-    const pressed = smoothstep(abs(side), .66, .96) * (1 - smoothstep(d - fit.lift, .32, .44));
+    const pressed = smoothstep(abs(side), .66, .96) * (1 - smoothstep(d - (fit.lift ?? 0), .32, .44));
     const release = smoothstep(d, .27, length);
     const depth = folds(a, d, t);
     lift += free * (.003 + depth * (1 - .78 * pressed));

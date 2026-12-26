@@ -10,6 +10,7 @@ import { createGarmentMotion, createTouch, planSitting } from 'parametric-human/
 import { fittedPositions } from '../src/garment.mjs';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { armTest } from '../src/wardrobe/patterns.mjs';
+import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { abs, atan2, ceil, hypot, max, min, PI } = Math, step = .012, turns = 72;
@@ -37,30 +38,25 @@ function outline(points, index, z, low, rows, skip = () => false) {
 }
 
 // The least room between skin and clothes over the front of the belly, in metres,
-// and the share of it without any cloth. `bust` is the least room from there up to
-// the neckline.
+// and the share of it without any cloth.
 export function room(human, level = 0) {
   const at = name => human.bones[name].getWorldPosition(human.bones[name].position.clone());
-  const hip = at('thigh_l'), low = hip.y + .01, belly = ceil((at('spine_03').y - low) / step), rows = ceil((at('neck_01').y - .12 - low) / step), skinName = contract.asset.materials.skin;
+  const hip = at('thigh_l'), low = hip.y + .01, rows = ceil((at('spine_03').y - low) / step), skinName = contract.asset.materials.skin;
   const meshes = human.lod[level], body = meshes.find(mesh => mesh.material.name === skinName), arm = armTest(human, body);
   const skin = outline(fittedPositions(body), (body.geometry.userData.fullIndex ?? body.geometry.index).array, hip.z, low, rows, arm);
   const cloth = new Float64Array(rows * turns);
   for (const mesh of meshes) if (/^Garment_(top|bottom|outerwear)/.test(mesh.material.name)) {
     outline(fittedPositions(mesh), mesh.geometry.index.array, hip.z, low, rows, armTest(human, mesh)).forEach((r, i) => { cloth[i] = max(cloth[i], r); });
   }
-  let least = Infinity, bust = Infinity, bare = 0, all = 0, where;
+  let least = Infinity, bare = 0, all = 0, where;
   for (let j = 0; j < rows; j++) for (let i = -13; i <= 13; i++) {
     const cell = j * turns + (i + turns) % turns;
     if (!skin[cell]) continue;
-    if (j >= belly) {
-      if (cloth[cell]) bust = min(bust, cloth[cell] - skin[cell]);
-      continue;
-    }
     all++;
     if (!cloth[cell]) bare++;
     else if (cloth[cell] - skin[cell] < least) { least = cloth[cell] - skin[cell]; where = [i * 5, low + j * step - hip.y]; }
   }
-  return { least, bust, bare: bare / all, where, cloth, low, rows, z: hip.z };
+  return { least, bare: bare / all, where, cloth, low, rows, z: hip.z };
 }
 
 const light = { level: 'crowd' };
@@ -89,19 +85,25 @@ if (folder) for (const wardrobe of [['basic_top', 'jeans'], ['oxford_shirt', 'ch
   test(`a small and a full chest at 38 weeks in ${wardrobe.join(' and ')}`, async t => {
     const base = await loadHuman(join(folder, 'female_base.glb'));
     for (const size of [-.7, 1]) {
-      const human = assembleHuman(base, { level: 'live', pregnancy: 38, age: 30, chest: { size }, wardrobe }), found = [0, 1].map(level => room(human, level));
+      const human = assembleHuman(base, { level: 'live', pregnancy: 38, age: 30, chest: { size }, wardrobe }), found = [0, 1].map(level => {
+        // The trunk as it is drawn, from the hips up to the collar. An arm may press on the clothes.
+        const skin = human.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), arm = armTest(human, skin), [low, high] = ['thigh_l', 'neck_01'].map(name => human.bones[name].getWorldPosition(new Vector3()).y);
+        const hit = firstCrossing([skin], human.lod[level].filter(mesh => /^Garment_(top|bottom|outerwear)/.test(mesh.material.name)), { includeA: (_, ids, face) => face[0].y > low && face[0].y < high && !ids.some(arm) });
+        return { ...room(human, level), hit };
+      });
       human.dispose();
-      for (const [level, { least, bust, bare, where }] of found.entries()) {
-        const seen = `size ${size}, LOD${level}: belly ${(1000 * least).toFixed(1)} mm at ${where}, bust ${(1000 * bust).toFixed(1)} mm, bare ${(100 * bare).toFixed(1)} %`;
+      for (const [level, { least, bare, where, hit }] of found.entries()) {
+        const seen = `size ${size}, LOD${level}: belly ${(1000 * least).toFixed(1)} mm at ${where}, bare ${(100 * bare).toFixed(1)} %, ${hit ? 'skin through ' + hit.meshB.name + ' at ' + hit.point.toArray().map(v => v.toFixed(3)) : 'no skin through the cloth'}`;
         t.diagnostic(seen);
-        assert.ok(least > 0 && bust > 0 && bare < .01, seen);
+        assert.ok(least > 0 && !hit && bare < .01, seen);
       }
     }
   });
 }
 
-// The same tissue lies on a small breast and on a full one, where it spreads.
-if (folder) test('breasts grow less far out on a full chest, and a flat male chest not at all', async () => {
+// The same tissue lies on a small breast and on a full one, where it spreads. A
+// man of the same shape leans back alike and grows none.
+if (folder) test('breasts grow less far out on a full chest than on a small one', async () => {
   const grown = async (family, chest) => {
     const base = await loadHuman(join(folder, family + '_base.glb')), [before, after] = [0, 38].map(pregnancy => {
       const human = assembleHuman(base, { ...light, pregnancy, age: 30, chest }), [apex, rib] = [human.chest.middle('l'), human.bones.spine_03.getWorldPosition(new Vector3())];
@@ -110,8 +112,8 @@ if (folder) test('breasts grow less far out on a full chest, and a flat male che
     });
     return after - before;
   };
-  const [small, full, male] = [await grown('female', { size: -.7 }), await grown('female', { size: 1 }), await grown('male', { size: 0 })];
-  assert.ok(small > full + .003 && full > male + .003, [small, full, male].join());
+  const [small, full] = await Promise.all([-.7, 1].map(async size => await grown('female', { size }) - await grown('male', { size })));
+  assert.ok(small > full + .003 && full > .003, [small, full].join());
 });
 
 // The shirt that comes sewn with the base is laid anew for every body.
@@ -307,4 +309,18 @@ if (folder) for (const id of ['shift_dress', 'wrap_dress', 'shirt_dress']) test(
   assert.ok(off < .085, `${off} m off the back`);
   assert.ok(shelf < .018, `a shelf of ${shelf} m`);
   assert.ok(sunk < .03, `${sunk} m into the seat`);
+});
+
+// The hem of a dress whose seam lies under the bust still follows a long stride.
+if (folder) test('a pregnant walker takes the hem of a dress along', () => {
+  const human = assembleHuman(sitter, { level: 'live', pregnancy: 32, age: 29, wardrobe: ['shift_dress'] }), motion = createGarmentMotion(human), mesh = motionPanels(human).find(p => p.kind === 'skirt').mesh;
+  const { position } = mesh.geometry.attributes, hang = lift => {
+    human.setPose({ surfaceY: 0, joints: { hip_l: { raise: lift }, hip_r: { raise: -.45 * lift }, knee_r: { flex: .9 * lift } } });
+    motion.settle();
+    return position.array.slice();
+  };
+  const still = hang(0), stride = hang(35);
+  human.dispose();
+  assert.ok(stride.every(Number.isFinite), 'every stitch has a place');
+  assert.ok(stride.some((v, k) => abs(v - still[k]) > .02), 'the cloth gives way to the leg');
 });
