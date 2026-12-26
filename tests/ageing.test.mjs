@@ -113,9 +113,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     human.dispose();
   });
 
-  // The maps of a film take half a minute, and the path is the same for everyone.
+  // The maps of a film take their time, and the path is the same for everyone.
   if (file.startsWith('male')) test(file + ' carries the smile fold round the corner of the mouth in a film too', () => {
-    const human = assembleHuman(base, { age: 74, level: 'still' });
+    const human = assembleHuman(base, { age: 74, level: 'preview' });
     human.setPose({ morphs: { smile: 1 } });
     const { map } = [body(human).userData.film.displacement].flat().find(({ map }) => map.name === 'Skin_folds'), { data, width } = map.image;
     const [upper, beside, below] = [[.5, .53], [.57, .6], [.61, .63]].map(([top, end]) => {
