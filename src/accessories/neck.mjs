@@ -921,7 +921,7 @@ function loosen(figure, socket, meshes) {
         const way = (i < 10 ? point(Math.cos(tau * i / 10), Math.sin(tau * i / 10), -.7) : point(0, 0, -1)).applyMatrix4(turn);
         return { at: all.reduce((a, b) => b.dot(way) > a.dot(way) ? b : a), radius: .0004 };
       });
-      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .5 };
+      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .8 };
     }
     return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load, slide: { from: 2, to: nodes.length - 2 } }] : [], pendant, room: .001 * (path.rise + .3) };
   });

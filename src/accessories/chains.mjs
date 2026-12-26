@@ -115,7 +115,9 @@ export function wearsChain(figure, { anchor, strands, pieces, turning, contacts 
   const { solver } = record, snug = Float64Array.from(strands.flatMap(({ nodes, room }) => nodes.map(() => room)));
   // Each keeps clear of the ones before it.
   const chains = [];
-  strands.forEach(({ nodes, closed, held, room, load }, k) => chains.push(solver.add({ kind: 'chain', stiffness: .92, beside: chains.map((chain, j) => ({ chain, gap: room + strands[j].room })), anchor, closed, held, load, contacts, mix, snug: i => snug[starts[k] + i], hold: { up: new Vector3(0, 1, 0).applyQuaternion(upright.clone().invert()) },
+  strands.forEach(({ nodes, closed, held, room, load }, k) => chains.push(solver.add({ kind: 'chain', stiffness: .92, beside: chains.map((chain, j) => ({ chain, gap: room + strands[j].room })), anchor, closed, held, load, contacts, mix, snug: i => snug[starts[k] + i], hold: { up: new Vector3(0, 1, 0).applyQuaternion(upright.clone().invert()),
+      // The nape and the shoulders carry a chain. What a pendant pulls down in front swings.
+      loose: i => load?.length ? smoothstep(Math.min(i, nodes.length - i) * 2 / nodes.length, .45, .95) : 0 },
     rest: nodes.map(({ at }) => at), faces: nodes.every(({ out }) => out) ? nodes.map(({ out }) => out) : undefined, radius: nodes.map(() => room),
     target: carriers.slice(starts[k], starts[k] + nodes.length), shape: (points, turns) => shape(starts[k], points, turns), awake: k ? undefined : awake })));
   const drops = strands.flatMap(({ pendant }, k) => pendant ? [solver.add({ anchor, parent: chains[k], target: carriers[hooks[k]], contacts, ...pendant })] : []);
