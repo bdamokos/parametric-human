@@ -100,7 +100,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         // Where the knee leaves the floor and meets it, at the height measured there.
         own.ends = [from, to].map(end => end.down ? { ...end, knee: end.knee.clone().setY(end.knee.y + raise.knee) } : end);
         const last = own.ends[u < .5 ? 0 : 1].knee, far = hips[leg].distanceTo(last), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
-        if (down && grip) pins.push({ leg, to: last, length: mix(far, a, ease(grip)), slack: .3 * (1 - ease(4 * grip)) });
+        if (down && grip) pins.push({ leg, to: last, length: mix(far, a, ease(grip)), slack: .3 * (1 - Math.sqrt(grip)) });
         // A straight leg holds the hips back, less and less once its foot is in the air.
         pins.push({ leg, to: own.ankle, length: (a + b) * (.9985 + (stays || own.rolls ? 0 : .3 * air)), most: true });
         own.free = true;
