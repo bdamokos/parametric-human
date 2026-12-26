@@ -209,7 +209,10 @@ function cut(spec, weigh) {
     const { centre, radii, offset } = fit, m = yield* skin(figure, fit), { chin } = m;
     lengths.weight = weigh?.(m);
     yield;
-    const random = generator(spec.seed), cards = !!lengths.cards;
+    const random = generator(spec.seed), cards = !!lengths.cards, blunt = !cards && spec.blunt;
+    // At crowd distance highlight the curve of the whole cut. Separate
+    // highlights on the broad sections would make them look like rods.
+    if (blunt) lengths.round = .28;
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
     yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
@@ -324,9 +327,10 @@ function cut(spec, weigh) {
       const rows4 = low ? Math.max(steps, Math.ceil(curve3.getLength() / (tucked || spec.rigid ? 5 : 9))) : steps;
       if (facing && !tucked && cards && !low) width *= .72;
       const guide = lock(lengths, low, path, rows4, lean, t => {
-        const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - (spec.blunt ? .12 : .75) * smoothstep(t, .82, 1.02);
-        return [width * fan(t) * (1 - taper * tipped) * body, deep(t) * (1 - .6 * taper * tipped) * body];
-      }, 14, feather * free(1), key, cards && from ? 6 : 0, spots.at, { blunt: spec.blunt });
+        const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards || blunt ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
+        const spread = blunt ? 1 + .12 * smoothstep(t, .3, .7) - .45 * taper * tipped : 1 - taper * tipped;
+        return [width * fan(t) * spread * body, deep(t) * (1 - .6 * taper * tipped) * body];
+      }, 14, feather * free(1), key, from ? cards ? 6 : blunt ? 3 : 0 : 0, spots.at, { blunt });
       if (facing && !tucked) yield* temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, rows: spots, ...fine });
@@ -350,12 +354,12 @@ function cut(spec, weigh) {
         yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + 2.5 * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
-          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (!cards && spec.blunt ? .45 : 1), falls: layer.falls,
+          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .45 : 1), falls: layer.falls,
           width: layer.width * (1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
           turn: typeof layer.turn === 'function' ? layer.turn(i, side) : layer.turn ?? 0,
           phase: 2.4 * sin(2.3 * angle + spec.seed) + 2.6 * shift + (layer.phase ?? 0), stretch: 1 + .3 * length, bend: (layer.bend ?? 1) * (1 + .5 * jitter), onset: .3 * jitter,
           feather: layer.feather ?? 16, steps: layer.steps ?? 30, sweep: heavy ? (layer.sweep ?? 0) * (1 - u) ** 2 : 0,
-          from: from === 'part' ? 0 : .12, tilt: .1 * side * (i % 2 ? 1 : -.4), fine: layer.fine, stray: layer.stray, wander: .18 * (random() - .5),
+          from: from === 'part' ? 0 : .12, tilt: .1 * side * (i % 2 ? 1 : -.4), fine: layer.fine, stray: layer.stray, wander: (blunt ? .045 : .18) * (random() - .5),
         });
       }
     }
@@ -440,7 +444,7 @@ function cut(spec, weigh) {
 function fullFringe({ lengths, fit: { offset }, low, random, cards, radial }) {
   for (const [row, count] of [7, 8, 8].entries()) for (let i = 0; i < count; i++) {
     const u = (i + .5) / count * 2 - 1, jitter = random() - .5, length = random();
-    const a = .74 * u + .08 * jitter, tip = .02 + .035 * length + .10 * u * u + .025 * row;
+    const a = .74 * u + (cards ? .08 : .035) * jitter, tip = .02 + .035 * length + .10 * u * u + .025 * row;
     const z = [.48, .64, .77][row], x = sin(a) * [.5, .6, .62][row];
     const root = v(x, sqrt(1 - x * x - z * z), z), brow = dir(a, .42);
     const curve = new CatmullRomCurve3([
@@ -453,8 +457,8 @@ function fullFringe({ lengths, fit: { offset }, low, random, cards, radial }) {
     const width = [9, 8.5, 7.5][row] + 3 * jitter, steps = low ? 20 : 16 - 2 * row;
     lock(lengths, low, path, steps, radial, t => {
       const fan = .3 + .7 * smoothstep(t, 0, .25), tipped = smoothstep(t, .5, 1);
-      const body = cards ? 1 : 1 - .24 * smoothstep(t, .85, 1.02);
-      return [width * fan * (1 - .2 * tipped) * body, 2.4 * (.5 + .5 * fan) * (1 - .4 * tipped) * body];
+      const spread = cards ? 1 - .2 * tipped : 1 + .22 * tipped;
+      return [width * fan * spread, 2.4 * (.5 + .5 * fan) * (1 - .4 * tipped)];
     }, 12, 9, key, 0, undefined, { blunt: true });
     fibres(lengths, low, path, radial, key, random, steps, { count: 3, lanes: [2, 3, 2], half: 3.4, reach: 1.3 * width, rise: () => 2.6, lift: 1.5, drift: 1.5, from: .3, to: .35, over: 7 });
   }
