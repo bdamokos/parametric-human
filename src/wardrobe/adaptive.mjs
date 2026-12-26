@@ -20,7 +20,7 @@ const { lerp, smoothstep } = MathUtils;
 // Carry the band over a tucked hem. The first course folds back to
 // the skin edge so the top can run down inside without leaving a gap.
 function seatedBand(edge, rise, recipe) {
-  const room = has(recipe, 'basic_top', 'long_sleeve', 'jacket') ? .012 : 0;
+  const room = has(recipe, 'jacket') ? .030 : has(recipe, 'basic_top', 'long_sleeve') ? .019 : 0;
   for (const { p, a } of edge) {
     const height = rise(p.z), turn = .30 + .70 * smoothstep(height, -.015, .048);
     p.y += Math.min(0, height);

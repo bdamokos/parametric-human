@@ -57,10 +57,10 @@ const between = (grid, size) => (x, y) => {
 
 // The shade of the smile fold over the face, from 0 to 1. The shader darkens the
 // skin there. Light that spreads in the skin of a film would fill so fine a
-// crease, so there the cheek stands `CHEEK` millimetres higher over the open
-// line, and the skin along a line that lasts is up to `SHADE` darker. Dark skin
-// scatters less and keeps more of its own shade.
-const CHEEK = 1.2, SHADE = .55;
+// crease, so there the cheek stands up to `CHEEK` millimetres higher as the line
+// opens beyond what lasts, and the skin along a line that lasts is up to `SHADE`
+// darker. Dark skin scatters less and keeps more of its own shade.
+const CHEEK = 1.5, SHADE = .55;
 const besideSmile = (size = 256) => between(Float32Array.from({ length: size * size }, (_, o) =>
   foldShade(...chartAt(WINDOW.u + (o % size + .5) / size * WINDOW.size, WINDOW.v + (floor(o / size) + .5) / size * WINDOW.size))[0]), size);
 
@@ -92,19 +92,20 @@ function evened({ geometry: { index, attributes: { position } } }, open, rounds 
 /** Height of the open creases in metres, on `firm` skin or on skin with lines of age. */
 export function foldRelief(mesh, opening, melanin, firm, width = 4096) {
   const open = evened(mesh, opening);
-  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width, firm), soft = relaxed(SOFT, firm), full = relaxed(3 * SOFT, firm), shade = firm ? () => 0 : besideSmile(), data = new Float32Array(width * width);
+  const { attributes: { uv, skinFold: fold }, index } = mesh.geometry, layers = creaseHeights(width, firm), soft = relaxed(SOFT, firm), full = relaxed(3 * SOFT, firm), shade = firm ? () => 0 : besideSmile(), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
     const [a, b] = layers, x = (at % width + .5) / width, y = (floor(at / width) + .5) / width, calm = soft(x, y);
     if (!a[at] && !b[at] && abs(calm) < 1e-4 && shade(x, y) < 1e-3) return;
-    let first = 0, second = 0;
+    let first = 0, second = 0, lasts = 0;
     for (let k = 0; k < 3; k++) {
       first += w[k] * open[2 * t[k]];
       second += w[k] * open[2 * t[k] + 1];
+      lasts += w[k] * fold.getY(t[k]);
     }
     // As in the shader, a fold draws in as it is pressed.
     const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs(y - .5));
     // Rounding takes depth from a narrow valley, and none from the round edge of the cheek above it.
-    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + (calm + FULL * (calm - full(x, y))) * wide - CHEEK * shade(x, y)) * second);
+    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + (calm + FULL * (calm - full(x, y))) * wide) * second - CHEEK * shade(x, y) * max(0, second - .7 * lasts));
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';
