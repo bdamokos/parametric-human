@@ -80,13 +80,13 @@ export function soreNails(options, person) {
       put(out, facing * bitten * max(.42 * bare, round * (.3 + .4 * patch)), { ...flush(.5, skin), gloss: .06 });
       put(out, facing * bitten * bare, { blood: .05, gloss: .1, plain: .85 });
       // Dry shreds along the edge of the folds.
-      put(out, facing * bitten * exp(-(((far - .75) / .8) ** 2)) * smooth(.1, .5, fine + .5 * patch), { melanin: -.2 * skin.melanin - .05, blood: -.2, gloss: -.3, height: .06 });
+      put(out, facing * bitten * exp(-(((far - .75) / .8) ** 2)) * smooth(.1, .5, fine + .5 * patch), { melanin: -.11 * skin.melanin - .05, blood: -.2, gloss: -.3, height: .05 });
       for (const tear of tears) {
         const a = x - tear.x, b = y - tear.y, along = a * tear.s + b * tear.c, across = a * tear.c - b * tear.s, r = hypot(across / tear.wide, along / tear.long) + .75 * patch + .4 * fine + .25 * noise(x / .25, y / .4, grain + 9);
         if (r > 2) continue;
         put(out, facing * bitten * tear.deep * smooth(1.15, .6, r), { blood: .5, vein: .06, melanin: .06, gloss: .05, plain: .5, height: -.045 });
         // Dry skin peels off all round in pale shreds.
-        put(out, facing * bitten * smooth(.45, .1, abs(r - 1.3)) * smooth(-.15, .25, fine), { blood: -.22, melanin: -.14 * skin.melanin - .04, gloss: -.3, height: .05 });
+        put(out, facing * bitten * smooth(.45, .1, abs(r - 1.3)) * smooth(-.15, .25, fine), { blood: -.22, melanin: -.08 * skin.melanin - .04, gloss: -.3, height: .05 });
       }
     } }];
   });

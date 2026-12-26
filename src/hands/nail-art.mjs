@@ -157,11 +157,11 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
         mix(c, tone.free, .22 * bare + .4 * look.broken * plain * smooth(.3, .05, short));
         mix(c, tone.bed, .22 * peeled);
         // Past the finger light goes through the torn plate, most where it is thinnest.
-        clear = bare * look.broken * smooth(line - .2, line + .5, y) * (.4 + .32 * smooth(2.2, .1, short));
+        clear = bare * look.broken * smooth(line - .2, line + .5, y) * (.52 + .25 * smooth(2.2, .1, short));
         rough += .16 * bare - .2 * peeled;
         h -= .035 * peeled;
         // A bitten edge is a thin, pale, dry line.
-        mix(c, tone.shred, .5 * look.bitten * plain * smooth(.32, .06, short + .06 * sin(17 * u + p[1])));
+        mix(c, tone.shred, .36 * look.bitten * plain * smooth(.32, .06, short + .06 * sin(17 * u + p[1])));
         for (const crack of form.cracks) {
           const down = form.rim(crack.u - .5 / half) - y, aside = millimetre * half * (u - crack.u) - .12 * crack.lean * down - .05 * sin(3 * y + p[0]), line = exp(-((aside / .075) ** 2)) * (1 - smooth(.7 * crack.long, crack.long, down));
           mix(c, tone.fold, .6 * line);
