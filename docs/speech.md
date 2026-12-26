@@ -140,7 +140,7 @@ const plan = planSpeech(sounds, { speaking: human.recipe.speaking, seed: 7 });
 | --- | --- | --- | --- |
 | `jaw` | 0.6 to 1.6 | 1 | The jaw hardly drops, or drops far. The lips open 5 or 8 mm half of the time |
 | `lips` | 0.7 to 1.4 | 1 | Lazy or busy lips, with the same jaw |
-| `round` | 0.6 to 1.6 | 1 | *u* leaves the lips wide, or draws them together to 32 mm instead of 36 |
+| `round` | 0.6 to 1.6 | 1 | *u* draws the corners of the lips from 46 mm apart to 37, or to 32 |
 | `teeth` | 1 to 2 | 1 | The upper lip lifts and shows 0.7 mm more of the teeth on average, 1 mm in vowels |
 | `side` | −1 to 1 | 0 | That half of the mouth opens about a quarter further than the other |
 | `brows` | 0.4 to 2.2 | 1 | The brows rest, or stress many words |
