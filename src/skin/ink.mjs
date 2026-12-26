@@ -74,7 +74,9 @@ function veiled({ data, ...grid }, years, removal) {
     if (!a) continue;
     // Bright pigments shine through more of it than black does.
     const dark = 1 - .55 * smooth(.04, .3, max(data[o], data[o + 1], data[o + 2]) / a);
-    for (let c = 0; c < 3; c++) out[o + c] = FULL * clamp(data[o + c] + a * dark * (VEIL[c] + DEEP[c] * deep)) + .5;
+    // Where ink is packed, enough of it lies high in the skin.
+    const thin = 1 - .65 * smooth(.35, .9, a);
+    for (let c = 0; c < 3; c++) out[o + c] = FULL * clamp(data[o + c] + a * dark * (VEIL[c] + DEEP[c] * deep * thin)) + .5;
     out[o + 3] = FULL * clamp(a) + .5;
   }
   return { ...grid, data: out };

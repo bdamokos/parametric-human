@@ -172,7 +172,7 @@ const human = assembleHuman(base, {
 | `at`, `side`, `shift`, `turn` | As for [marks](#marks-and-conditions). `forearm` and `left` by default |
 | `size` | Longest side in millimetres, or the height of a band. The size of the drawing by default |
 | `wrap` | `true` closes the drawing round an arm or a leg with whole repeats |
-| `years` | 0 is fresh: dark, sharp, raised, a little shiny and red round the lines. Lines widen, colours fade and black turns a cool blue-green grey. 3 by default, 80 at most |
+| `years` | 0 is fresh: dark, sharp, raised, a little shiny and red round the lines. Lines widen and soften while packed black keeps a dark middle, fine shading runs together, colours fade in patches and black turns a cool blue-green grey. 3 by default, 80 at most |
 | `removal` | 0–1, how far a laser has cleared it. At 0.6 it is patchy: some places are nearly clear, others stubborn, thin lines are down to dashes, and black has gone further than red and green; at 1 no ink is left. The skin stays a little paler |
 | `ink` | One colour for the whole drawing: `#rrggbb` or `black`, `red`, `dark_red`, `green`, `dark_green`, `blue`, `yellow`, `brown`, `white` |
 

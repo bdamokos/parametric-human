@@ -82,6 +82,18 @@ test('ink spreads and fades over the years without a jump', () => {
   assert.ok(lost('yellow') < lost('black'));
 });
 
+test('old ink keeps a dark middle where it was packed, while hairlines, gaps and colours go', () => {
+  const line = (width, years) => across(ageInk(drawArt({ size: [20, 20], shapes: [{ line: [[-8, 0], [8, 0]], width }] }, { size: 20 }), years, 4)), top = (width, years) => Math.max(...line(width, years));
+  assert.ok(top(1.4, 25) > .85 && top(.25, 25) < .45, top(1.4, 25) + ' / ' + top(.25, 25));
+  const pair = years => {
+    const grid = ageInk(drawArt({ size: [20, 20], shapes: [-.8, .8].map(y => ({ line: [[-8, y], [8, y]], width: 1.2 })) }, { size: 20 }), years, 4);
+    return across(grid)[grid.h >> 1] / Math.max(...across(grid));
+  };
+  assert.ok(pair(1) < .15 && pair(30) > .4, pair(1) + ' / ' + pair(30));
+  const field = (ink, years = 25) => total(ageInk(drawArt({ size: [40, 40], shapes: [{ circle: [0, 0], r: 16, ink }] }, { size: 40 }), years, 4));
+  assert.ok(field('red') < .85 * field('black'), field('red') / field('black'));
+});
+
 test('a laser takes shading first and leaves nothing in the end', () => {
   const shade = { size: [20, 20], shapes: [{ fill: [[-8, -8], [8, -8], [8, 8], [-8, 8]], sharp: true, opacity: .25 }] }, heavy = { size: [20, 20], shapes: [{ line: [[-8, 0], [8, 0]], width: 2 }] };
   const left = art => {
