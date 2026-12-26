@@ -131,7 +131,7 @@ function armband() {
   const w = 24, list = [], row = (y, high) => list.push({ fill: [[-13, y], [13, y], [13, y + high], [-13, y + high]], sharp: true });
   row(13.5, 5.5);
   row(-19, 5.5);
-  for (const way of [-1, 1]) list.push({ fill: [[-12, way * 13.6], [12, way * 13.6], [12, way * 7], [-12, way * 7]], sharp: true, shade: { from: [0, way * 13.6], to: [0, way * 7], dense: [.6, .3, .1, 0], grain: 'dots' } }, { line: [[-13, way * 20.6], [13, way * 20.6]], width: .45 });
+  for (const way of [-1, 1]) list.push({ fill: [[-12, way * 13.6], [12, way * 13.6], [12, way * 7], [-12, way * 7]], sharp: true, shade: { from: [0, way * 13.6], to: [0, way * 7], dense: [.36, .22, .08, 0], grain: 'dots' } }, { line: [[-13, way * 20.6], [13, way * 20.6]], width: .45 });
   for (const x of [-8, 0, 8]) {
     const lozenge = [[x - 3.7, 0], [x, 9], [x + 3.7, 0], [x, -9]];
     list.push({ fill: lozenge, sharp: true, clear: true }, { fill: [[x, 9], [x + 3.7, 0], [x, -9]], sharp: true });

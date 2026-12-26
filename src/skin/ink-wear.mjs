@@ -159,7 +159,7 @@ export function* ageing(fresh, years, seed = 0) {
 
 // ------------------------------------------------------------------ Laser
 
-// Grains between a third of a millimetre and one, on a tile of 256 cells. Each
+// Grains between a quarter of a millimetre and one, on a tile of 256 cells. Each
 // cell holds its rank among all, so the grains above c cover the share 1 - c.
 const GRAIN = .1, SIDE = 256, SOFT = .9; // SOFT: how gradually a grain ends, as a share of all ranks
 let grains;
@@ -167,7 +167,7 @@ function grainRank() {
   if (grains) return grains;
   const n = SIDE * SIDE, value = Float32Array.from({ length: n }, (_, i) => {
     const x = (i % SIDE + .5) / SIDE, y = (floor(i / SIDE) + .5) / SIDE;
-    return noise(17 * x, 17 * y, 5, 17) + .7 * noise(29 * (x + y), 29 * (y - x) + 29, 7, 29) + .6 * noise(47 * x, 47 * y, 6, 47);
+    return noise(27 * x, 27 * y, 5, 27) + .8 * noise(41 * (x + y), 41 * (y - x) + 41, 7, 41) + .6 * noise(71 * x, 71 * y, 6, 71);
   });
   grains = new Float32Array(n);
   Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => value[a] - value[b]).forEach((i, rank) => { grains[i] = (rank + .5) / n; });
@@ -177,8 +177,8 @@ function grainRank() {
 /**
  * The drawing after laser sessions. Each pass shatters pigment and the body
  * carries a part of it off, so ink gets thinner everywhere and breaks up into
- * grains (Ahn et al. 2017, Sci Rep 7:1533), here of .3 to 1 mm, unevenly over
- * some millimetres. Shading goes first, then thin lines, which end as dashes, and
+ * grains (Ahn et al. 2017, Sci Rep 7:1533), here of .2 to 1 mm. Some places
+ * of 5 to 15 mm are nearly clear while others hardly change. Shading goes first, then thin lines, which end as dashes, and
  * packed ink last. Black, which absorbs every laser, goes before red, and green
  * and yellow stay longest. How fast each goes is our choice by eye.
  */
@@ -187,20 +187,20 @@ export function* clearing(grid, removal, seed = 0) {
   if (!removal) return grid;
   const { w, h, cell, data } = grid, out = new Float32Array(data.length), near = around(grid, .7), rank = grainRank();
   yield;
-  const patch = cloudy(grid, [9, 5], seed + 11), dash = cloudy(grid, [3.2, 1.8], seed + 12), last = 1 - removal ** 8, thin = 1 - .3 * removal;
+  const patch = cloudy(grid, [15, 7, 2.6], seed + 11), dash = cloudy(grid, [3.2, 1.8], seed + 12), last = 1 - removal ** 8, thin = 1 - .3 * removal;
   yield;
   for (let i = 0, o = 0; i < w * h; i++, o += 4) {
     const a = data[o + 3];
     if (!a) continue;
     const r = data[o] / a, g = data[o + 1] / a, b = data[o + 2] / a, hue = .1 * smooth(.05, .3, r - g) + .26 * smooth(.02, .12, max(g, b) - r) + .2 * smooth(.2, .5, g);
     // A line is dense in itself, and packed ink all around too.
-    const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .42 * smooth(.24, .42, solid) + .24 * packed + hue + .3 * patch[i], left = clamp(1 - removal / lasts);
+    const solid = max(near[i], .55 * a), packed = smooth(.4, .95, near[i]), lasts = .5 + .42 * smooth(.24, .42, solid) + .24 * packed + hue + (.35 + .65 * packed) * max(-.5, min(.45, 1.3 * patch[i])), left = clamp(1 - removal / lasts);
     if (!left) continue;
     // Turned, so that no rows of grains show.
     const p = (i % w) * cell / GRAIN, q = floor(i / w) * cell / GRAIN, x = floor(.857 * p - .515 * q) + seed % 251 & SIDE - 1, y = floor(.515 * p + .857 * q) + seed % 239 & SIDE - 1;
     const share = .65 * (1 - packed), at = (1 - share) * rank[y * SIDE + x] + share * smooth(-.6, .6, dash[i]);
     // Much of what goes is spread evenly: the ink between the grains gets pale before it is gone.
-    const kept = thin * last * (.6 * left * (1 - share) + (.4 + .6 * share) * clamp((left * (1 + SOFT) - at) / SOFT));
+    const kept = thin * last * (.74 * left * (1 - 1.5 * share) + (.26 + 1.11 * share) * clamp((left * (1 + SOFT) - at) / SOFT));
     for (let c = 0; c < 4; c++) out[o + c] = data[o + c] * kept;
   }
   return { ...grid, data: out };
@@ -213,30 +213,32 @@ export function* clearing(grid, removal, seed = 0) {
  * the needle packed ink, and in patches.
  */
 export function soreness(pen, seed) {
-  const { w, h, cell, wrap } = pen, wide = around(pen, 2.6), patch = cloudy(pen, [11, 5, 2.5], seed + 21), out = new Float32Array(w * h);
+  const { w, h, cell, wrap } = pen, wide = around(pen, 2.6), patch = cloudy(pen, [7, 3, 1.3], seed + 21), out = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = j * w + i, edge = cell * min(j, h - 1 - j, wrap ? h : min(i, w - 1 - i));
-    if (wide[o] > .004) out[o] = clamp((.35 * smooth(0, .12, wide[o]) + .65 * smooth(.1, .8, wide[o])) * (.62 + 1.1 * patch[o])) * smooth(0, 2.6, edge);
+    if (wide[o] > .004) out[o] = clamp((.25 * smooth(0, .12, wide[o]) + .75 * smooth(.12, .62, wide[o])) * (.7 + 1.1 * patch[o])) * smooth(0, 2.6, edge);
   }
   return out;
 }
 
-/** Thin flakes of dry skin, 0 to 1, over solid ink: some of the cells of a cracked skin, lifted at one side. */
+/**
+ * Dry skin that is about to come off, 0 to 1: a thin, cloudy film over all the ink,
+ * and in it ragged scraps of some millimetres, which lift at one side. They follow
+ * the ink, because the skin was hurt there.
+ */
 export function flakes(grid, seed) {
-  const { w, h, cell } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [8, 4], seed + 31), bend = cloudy(grid, [1.6, .9], seed + 32), SIZE = 1.15;
+  const { w, h, cell, data } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [9, 4], seed + 31), film = cloudy(grid, [3.4, 1.3, .6], seed + 32);
+  const bend = cloudy(grid, [1.1, .5], seed + 33), scrap = clouds([3, 1.4, .5], seed + 34), lift = .4;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const o = j * w + i, much = smooth(.6, .9, near[o]) * smooth(-.05, .3, patch[o]);
+    const o = j * w + i, a = data[4 * o + 3];
+    if (!a) continue;
+    const inked = max(near[o], .6 * a), thin = .055 + .05 * film[o], much = smooth(.2, .6, inked) * smooth(-.12, .3, patch[o]);
+    out[o] = clamp(thin);
     if (!much) continue;
-    const x = (i * cell + .5 * bend[o]) / SIZE, y = (j * cell - .5 * bend[o]) / SIZE, a = floor(x), b = floor(y);
-    let first = 9, second = 9, id = 0, across = 0;
-    for (let q = b - 1; q <= b + 1; q++) for (let p = a - 1; p <= a + 1; p++) {
-      const u = x - p - hash(p, q, seed + 1), v = y - q - hash(p, q, seed + 2), d = hypot(u, v);
-      if (d < first) [second, first, id, across] = [first, d, hash(p, q, seed + 3), u * cos(6.3 * hash(p, q, seed + 4)) + v * sin(6.3 * hash(p, q, seed + 4))];
-      else if (d < second) second = d;
-    }
-    // Only some cells have come loose. They are thin, so they show by the rim of their free side.
-    const gap = second - first;
-    if (id > .55) out[o] = much * smooth(.02, .09, gap) * (.12 + .3 * clamp(2.2 * across) * (.35 + smooth(.4, .1, gap)));
+    // A bent place reads the noise, so that the edges fray.
+    const x = i * cell + .7 * bend[o], y = j * cell - .7 * bend[o], here = scrap(x, y), scale = smooth(.04, .3, here);
+    // The side that has come loose stands off the ink and is the paler one.
+    if (scale) out[o] = clamp(thin + much * scale * (.13 + .2 * smooth(0, .4, here - scrap(x + lift, y + .6 * lift))));
   }
   return out;
 }
