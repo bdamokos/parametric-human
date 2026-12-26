@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.4 (26 December 2026)
 
 - [Sunburn, tan and peeling](docs/sunburn.md) (`sunburn`): what a dose of sun does to each phototype over days and weeks, with pale skin where clothes, a watch or sunglasses were, and dead skin that comes off in thin, curled sheets.
 
