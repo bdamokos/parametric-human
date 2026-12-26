@@ -64,7 +64,7 @@ for (const [family, style, hand, target] of [['male', 'overhand', 'right', { x: 
   test(style + ' with the ' + hand + ' hand: hips, trunk and elbow in turn, and the ball gets there', needs, async t => {
     const human = await adult(t, family), thrown = createThrow(human, { style, hand, target });
     // The ball leaves the hand with the speed the hand has.
-    const h = .002, ball = s => thrown.sample(s).ball.position;
+    const h = .0005, ball = s => thrown.sample(s).ball.position;
     const before = ball(thrown.release - h).clone().sub(ball(thrown.release - 2 * h)).divideScalar(h), after = ball(thrown.release + 2 * h).clone().sub(ball(thrown.release + h)).divideScalar(h);
     assert.ok(before.distanceTo(after) < .06 * after.length(), 'the ball jumps from ' + before.toArray() + ' to ' + after.toArray());
     assert.ok(ball(thrown.arrival).distanceTo(new Vector3(target.x, target.y, target.z)) < .01);

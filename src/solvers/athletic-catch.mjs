@@ -19,8 +19,8 @@ export function createCatch(human, options = {}) {
   if (!(two ? radius >= .03 && radius <= .16 : radius >= .02 && radius <= .06)) throw new RangeError('Expected a ball radius from ' + (two ? '0.03 to 0.16' : '0.02 to 0.06') + ' m');
   if (!(finite(start, 'start') >= .25)) throw new RangeError('Expected the ball to leave at 0.25 s or later');
   const body = createBody(human, { position, yaw, terrain }), { L } = body, main = two ? 'left' : hands, k = main === 'left' ? 1 : -1;
-  const at = options.at ? vector(options.at, 'at') : two ? body.local(0, 1.42, .52) : body.local(.3 * k, 1.58, .46);
-  const from = options.from ? vector(options.from, 'from') : body.local(0, 1.6, 6.5), speed = positive(options.speed ?? (two ? 7 : 9), 'speed');
+  const at = options.at ? vector(options.at, 'at') : two ? body.local(0, 1.45, .57) : body.local(.3 * k, 1.58, .46);
+  const from = options.from ? vector(options.from, 'from') : body.local(0, 1.6, 6.5), speed = positive(options.speed ?? (two ? 8 : 9), 'speed');
   const shot = launch(at.clone().sub(from), speed);
   if (!shot) throw new RangeError('A ball at ' + speed + ' m/s does not get there');
   if (shot.flight < .3) throw new RangeError('The ball arrives after ' + shot.flight.toFixed(2) + ' s. Nobody reacts in less than 0.3 s');
@@ -34,7 +34,7 @@ export function createCatch(human, options = {}) {
   const spots = Object.fromEntries(used.map(side => [side, holdBall(body, side, radius, { far: two ? 1.02 : .96 })]));
 
   // After the impact the ball goes on with the hands, half as fast, and comes to rest.
-  const kept = .5 * pace, give = Math.min(clamp(.032 * pace, .08, .24), Math.max(.05, (met.z * L - radius - .24) / Math.max(.3, -own(along.clone().add(body.origin)).z * L))), T = 3 * give / kept, ramp = .11, before = .5 * kept * ramp;
+  const kept = .5 * pace, give = Math.min(clamp(.032 * pace, .08, .24), Math.max(.06, (met.z * L - radius - .24 - .13 * low) / Math.max(.3, -own(along.clone().add(body.origin)).z * L))), T = 3 * give / kept, ramp = .11, before = .5 * kept * ramp;
   const held = body.local(two ? 0 : .17 * k, two ? 1.24 : 1.2, two ? .34 + radius / L : .4), taken = at.clone().addScaledVector(along, give), carry = arrival + T;
   const lift = t => { const s = clamp((t - carry + .06) / .62); return s * s * s * (10 + s * (6 * s - 15)); };
   const rideAt = t => {
@@ -62,7 +62,7 @@ export function createCatch(human, options = {}) {
   };
 
   const see = start + .12, there = arrival - ramp - .05, rise = Math.max(see + .16, there), end = carry + 1.05, duration = end + .2;
-  const crouch = .045 + .11 * low, lean = 7 + 20 * low, turn = -aside * (two ? 24 : 16) + (two ? 0 : -k * 6);
+  const crouch = .045 + .15 * low, lean = 7 + 25 * low, turn = -aside * (two ? 24 : 16) + (two ? 0 : -k * 6);
   const curves = Object.fromEntries(Object.entries({
     mass: [[0, [0, .07]], [see, [0, .1]], [rise, [.13 * aside, .13]], [arrival, [.14 * aside, .12]], [carry + .06, [.12 * aside, .06]], [end, [0, .06]]],
     dip: [[0, .045], [see, .05], [rise, crouch], [arrival, crouch], [carry + .05, crouch + .025], [end, .012]],

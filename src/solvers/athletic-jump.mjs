@@ -45,7 +45,7 @@ export function createJump(human, options = {}) {
   const speed = Math.sqrt(2 * G * height), top = off.mass.y + height, fall = top - on.mass.y;
   if (fall < .02) throw new RangeError('The jump does not reach the ground it should land on. Raise `height`');
   const hit = Math.sqrt(2 * G * fall), flight = (speed + hit) / G;
-  const depth = L * (.16 + .19 * hard), low = stand.mass.y - depth, sink = L * clamp(.09 + .075 * hit, .12, .42), deep = rest.mass.y - Math.max(.06 * L, sink - (on.mass.y - rest.mass.y));
+  const depth = L * (.15 + .17 * hard), low = stand.mass.y - depth, sink = L * clamp(.09 + .075 * hit, .12, .42), deep = rest.mass.y - Math.max(.06 * L, sink - (on.mass.y - rest.mass.y));
   const push = (off.mass.y - low) / (.52 * speed), dip = .42 + .2 * hard, absorb = (on.mass.y - deep) / (.5 * hit), rise = .7 + .55 * (rest.mass.y - deep) / (.3 * L);
   const t0 = .12, t1 = t0 + dip, t2 = t1 + push, t3 = t2 + flight, t4 = t3 + absorb, t5 = t4 + rise, duration = t5 + .25;
   const force = speed / push * 1.35, catching = .6 * hit / absorb;
@@ -119,7 +119,7 @@ export function createStepDown(human, options = {}) {
     chest: [[k(.1), [0, 3, 0]], [T.off, [0, 4, -2]], [k(.75), [4, 9, -2]], [T.on, [5, 10, -1]], [k(1.15), [2, 13, 1]], [k(1.5), [-2, 6, 0]], [T.end, [0, 3, 0]]],
     head: [[k(.1), [0, 3, 0]], [k(.3), [0, 13, 0]], [T.on, [0, 16, 0]], [k(1.35), [0, 6, 0]], [T.end, [0, 2, 0]]],
     toe: [[k(.2), 0], [T.off + .06, 16], [k(.62), 4], [T.on - .1, 20 + 8 * deep], [T.on, 18 + 8 * deep], [T.flat + .03, 0]],
-    heel: [[k(.74), 0], [T.on, 20 + 14 * deep], [T.follow, 44], [k(1.36), 20], [T.join - .1, 2], [T.join, 0]],
+    heel: [[k(.58), 0], [T.on - .06, 32 + 16 * deep], [T.follow, 44], [k(1.36), 40], [T.join - .12, 16], [T.join + .04, 0]],
   }).map(([name, keys]) => [name, track(keys)]));
   const near = armKeys([[k(.1), REST], [k(.6), { upper: [.3, -1, -.18], fore: [.24, -.8, .4], roll: 0 }], [T.on, { upper: [.42, -.9, -.12], fore: [.36, -.55, .7], roll: -10 }], [k(1.4), { upper: [.22, -1, .1], fore: [.12, -.8, .5] }], [T.end, REST]]);
   const wide = armKeys([[k(.1), REST], [k(.6), { upper: [.38, -.95, .1], fore: [.34, -.6, .65], roll: -10 }], [T.on, { upper: [.48, -.85, .3], fore: [.36, -.4, .85], roll: -15 }], [k(1.4), { upper: [.24, -1, -.12], fore: [.18, -.85, .4] }], [T.end, REST]]);

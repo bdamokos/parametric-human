@@ -14,10 +14,10 @@ const stand = { left: { x: .11, z: .02, out: 8 }, right: { x: -.11, z: 0, out: 9
 // from 0 (standing) to 1 (holding).
 const KINDS = {
   overhead: { into: 2.1, feet: apart, mass: [[0, [0, .05]], [1, [0, .115]]], dip: [[0, .004], [1, .002]], pelvis: [[0, [0, 2, 0]], [1, [0, -3, 0]]], chest: [[0, still], [1, [0, -7, 0]]], head: [[0, [0, 2, 0]], [1, [0, -15, 0]]], heel: 14,
-    arms: both([[0, REST], [.3, { upper: [.55, -.78, .5], fore: [.4, -.4, .85], roll: -5 }], [.62, { upper: [.78, .15, .62], fore: [.42, .8, .42], roll: 10, shrug: 4 }], [1, { upper: [.2, 1, .1], fore: [-.06, 1, .02], roll: 24, wrist: -8, shrug: 13 }]]), flat: 1 },
-  hamstring: { into: 2.4, mass: [[0, [0, .05]], [.35, [.085, .03]], [1, [.06, .05]]], dip: [[0, .004], [.45, .02], [1, .03]], pelvis: [[0, [0, 2, 0]], [.4, [-3, 10, 0]], [1, [-6, 58, 0]]], chest: [[0, still], [.4, [-3, 16, 0]], [1, [-7, 74, 0]]], head: [[0, [0, 2, 0]], [.4, [0, 16, 0]], [1, [-3, 58, 0]]],
+    arms: both([[0, REST], [.3, { upper: [.55, -.78, .5], fore: [.4, -.4, .85], roll: -5 }], [.62, { upper: [.78, .15, .62], fore: [.42, .8, .42], roll: 10, shrug: 4 }], [1, { upper: [.02, 1, .02], fore: [-.05, 1, -.02], roll: 24, wrist: -8, shrug: 13 }]]), flat: 1 },
+  hamstring: { into: 2.4, mass: [[0, [0, .05]], [.35, [.085, .03]], [1, [.06, .05]]], dip: [[0, .004], [.45, .015], [1, .016]], pelvis: [[0, [0, 2, 0]], [.4, [-3, 10, 0]], [1, [-6, 58, 0]]], chest: [[0, still], [.4, [-3, 16, 0]], [1, [-7, 74, 0]]], head: [[0, [0, 2, 0]], [.4, [0, 16, 0]], [1, [-3, 58, 0]]],
     arms: both([[0, REST], [.45, { upper: [.2, -1, .16], fore: [.08, -.8, .6] }], [1, { upper: [.12, -1, .62], fore: [.02, -1, .55] }]]) },
-  quad: { into: 2.2, mass: [[0, [0, .05]], [.3, [.1, .04]], [1, [.106, .045]]], dip: [[0, .004], [.3, .012], [1, .014]], pelvis: [[0, [0, 2, 0]], [.35, [0, 5, -2]], [1, [0, 1, -3]]], chest: [[0, still], [.5, [8, 7, -3]], [1, [3, 4, -1]]], head: [[0, [0, 2, 0]], [.5, [4, 14, -1]], [1, [0, 3, 0]]],
+  quad: { into: 2.2, mass: [[0, [0, .05]], [.3, [.1, .04]], [1, [.106, .045]]], dip: [[0, .004], [.3, .012], [1, .014]], pelvis: [[0, [0, 2, 0]], [.35, [0, 5, -2]], [1, [0, 0, -4]]], chest: [[0, still], [.5, [9, 5, -5]], [1, [9, 0, -5]]], head: [[0, [0, 2, 0]], [.5, [4, 14, -1]], [1, [0, 3, 0]]],
     arms: { left: [[0, REST], [.4, { upper: [.62, -.8, .25], fore: [.5, -.35, .7], roll: -20 }], [1, { upper: [.95, -.42, .22], fore: [.86, .02, .42], roll: -42, wrist: -6 }]], right: [[0, REST], [.5, { upper: [.24, -1, -.38], fore: [.12, -1, -.2], roll: 12 }], [1, { upper: [.2, -.86, -.62], fore: [.02, -.9, -.45], roll: 20 }]] } },
   twist: { into: 1.2, feet: apart, mass: [[0, [0, .05]], [1, [0, .06]]], dip: [[0, .006], [1, .03]], pelvis: [[0, [0, 2, 0]], [1, [13, 2, 0]]], chest: [[0, still], [1, [54, 2, 0]]], head: [[0, [0, 2, 0]], [1, [62, 1, 0]]],
     arms: { left: [[0, REST], [1, { upper: [.72, -.28, .72], fore: [-.98, .1, .42], roll: -52 }]], right: [[0, REST], [1, { upper: [.82, -.32, .42], fore: [-.98, .1, .6], roll: -52 }]] } },
@@ -68,7 +68,7 @@ export function createStretch(human, options = {}) {
     frame.fingers = plan.flat ? both({ rest: 1 - d, flat: d }) : { left: { rest: 1 - .5 * d, open: .5 * d }, right: { rest: 1 } };
     if (kind === 'quad') {
       // The foot leaves the ground from the toes.
-      const off = smooth((d - .06) / .1), grab = smooth((d - .5) / .36);
+      const off = smooth((d - .06) / .1), grab = smooth((d - .66) / .32);
       hang ??= body.measureHanging(real('right'), body.pose(finishFrame({ ...frame, ...still0(), feet: { left: { from: marks.left }, right: { from: marks.right, heel: 30 } } })).feet[real('right')]);
       if (d > .06) {
         const to = folded((d - .06) / .94);
@@ -78,7 +78,7 @@ export function createStretch(human, options = {}) {
       frame.fingers.right = { rest: 1 - grab, open: .1 * grab, hook: .9 * grab };
     }
     if (kind === 'hamstring') {
-      const go = smooth((d - .45) / .5);
+      const go = smooth((d - .62) / .37);
       frame.goals = { right: feet => toes(feet[real('right')], go), left: feet => onThigh(feet[real('left')], smooth((d - .3) / .45)) };
       frame.fingers.left = { rest: 1 - go, flat: go };
       frame.fingers.right = { rest: 1 - .5 * go, flat: .5 * go };
@@ -97,14 +97,14 @@ export function createStretch(human, options = {}) {
   const k = mirror ? -1 : 1, out = (x, y, z) => v(k * x, y, z).applyQuaternion(body.facing);
   // The hand comes down beside the foot and its fingers go under the instep.
   function instep(foot, weight) {
-    const leg = rig[real('right')], q = footTurn(foot), middle = v(0, -.03 * L, .42 * leg.ball.z).applyQuaternion(q).add(foot.ankle);
+    const leg = rig[real('right')], q = footTurn(foot), middle = v(0, -.03 * L, .26 * leg.ball.z).applyQuaternion(q).add(foot.ankle);
     const palm = out(.8, .55, .1).normalize(), fingers = out(.5, -.78, -.22).projectOnPlane(palm).normalize();
     return { position: middle.addScaledVector(palm, -.062 * L).addScaledVector(fingers, -.1 * L), palm, fingers, weight };
   }
   function toes(foot, weight) {
-    const leg = rig[real('right')], turn = footTurn(foot), tip = v(0, .062 * L, leg.ball.z * 1.16).applyQuaternion(turn).add(foot.ankle);
+    const leg = rig[real('right')], turn = footTurn(foot), tip = v(0, .062 * L, leg.ball.z * 1.3).applyQuaternion(turn).add(foot.ankle);
     const fingers = out(.06, -.8, .7).normalize(), palm = out(.1, -.75, -.65).projectOnPlane(fingers).normalize();
-    return { position: tip.clone().addScaledVector(fingers, -.2 * L), palm, fingers, weight };
+    return { position: tip.clone().addScaledVector(fingers, -.185 * L), palm, fingers, weight };
   }
   // The other hand rests above the bent knee, as thick as this thigh is in these clothes.
   function onThigh(foot, weight) {

@@ -4,7 +4,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
-import { X, Z, sides, face, poseLeg, rigFor } from './locomotion-rig.mjs';
+import { X, Z, sides, carryArm, face, poseLeg, rigFor, rotation, setWorld } from './locomotion-rig.mjs';
 import { adult, dress, hipsOver, layFoot, lower, pivoted, press, readTerrain, restFoot } from './terrain-feet.mjs';
 
 export { SURFACES, readTerrain } from './terrain-feet.mjs';
@@ -14,9 +14,9 @@ export { SURFACES, readTerrain } from './terrain-feet.mjs';
 // tread carefully on what is slippery: shorter steps, a flatter foot and guarding
 // arms, along the whole way when they can see it coming.
 export function createTerrainWalk(human, { sample, surface, mass, walker, ...options } = {}) {
-  const { skeleton } = adult(human), ground = readTerrain(sample, { surface, mass });
+  const { skeleton } = adult(human), ground = readTerrain(sample, { surface, mass }), wary = options.targetPos ? caution(ground, options) : 0;
   if (options.ground !== undefined) throw new TypeError('Give the ground as sample(x, z)');
-  const plan = planFootsteps({ ...options, skeleton, ground, walker: { ...walker, balance: careful(ground, options, walker) } });
+  const plan = planFootsteps({ ...options, skeleton, ground, walker: { ...walker, ...wary && { balance: Math.min(walker?.balance ?? 1, 1 - .7 * wary) } } });
   // The planner rests every shoe on the surface. Add how heel and forefoot sink.
   const seen = new Set(), soles = plan.soles;
   const settle = (foot, side) => {
@@ -36,21 +36,36 @@ export function createTerrainWalk(human, { sample, surface, mass, walker, ...opt
     sample(seconds) {
       if (disposed || human.disposed) throw new Error('The terrain walk is disposed');
       const frame = evaluateLocomotionPose(skeleton, plan, seconds);
+      if (wary) guard(skeleton, wary * smooth(seconds / .6));
       dress(human);
       return frame;
     },
     dispose() { disposed = true; } };
 }
 // Poor grip anywhere along the way makes the whole walk a little careful.
-function careful(ground, { startPos = { x: 0, z: 0 }, targetPos, waypoints = [] }, walker) {
+function caution(ground, { startPos = { x: 0, z: 0 }, targetPos, waypoints = [] }) {
   let grip = 1;
-  const stops = [startPos, ...waypoints, targetPos ?? startPos];
+  const stops = [startPos, ...waypoints, targetPos];
   for (let i = 1; i < stops.length; i++) for (let k = 0; k <= 24; k++) {
     const { x, z } = new Vector3().lerpVectors(new Vector3(stops[i - 1].x, 0, stops[i - 1].z), new Vector3(stops[i].x, 0, stops[i].z), k / 24);
     grip = Math.min(grip, ground.at(x, z).friction);
   }
-  const wary = smooth((.34 - grip) / .26);
-  return wary ? Math.min(walker?.balance ?? 1, 1 - .7 * wary) : walker?.balance;
+  return smooth((.34 - grip) / .26);
+}
+// Arms away from the body and bent, ready to balance. They keep some of their swing.
+function guard(skeleton, share) {
+  const rig = rigFor(skeleton), chest = own(rig.spine.at(-1), new Quaternion()), ahead = Z.clone().applyQuaternion(chest), heading = face(Math.atan2(-ahead.x, ahead.z));
+  for (const side of sides) {
+    const arm = rig[side], k = side === 'left' ? 1 : -1, [upper, fore, hand] = [arm.arm, arm.forearm, arm.hand].map(link => own(link, new Quaternion()));
+    const wide = heading.clone().multiply(rotation(Z, k * 34 * degree)).multiply(rotation(X, -8 * degree)), bent = wide.clone().multiply(rotation(Z, -k * 12 * degree)).multiply(rotation(X, -42 * degree));
+    const bend = fore.clone().invert().multiply(hand);
+    carryArm(skeleton, side, arm.arm, upper.slerp(wide, .85 * share));
+    arm.arm.b.updateWorldMatrix(true, false);
+    setWorld(arm.forearm, fore.slerp(bent, .85 * share));
+    arm.forearm.b.updateWorldMatrix(false, true);
+    setWorld(arm.hand, fore.multiply(bend));
+    arm.hand.b.updateWorldMatrix(false, true);
+  }
 }
 
 // Lay any pose that was made for a flat floor on the terrain: idle life, a
