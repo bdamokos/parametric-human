@@ -114,7 +114,7 @@ test('what cannot be caught is refused with a reason', () => {
 // Real legs have other lengths and real shoes other soles.
 test('the feet of a dressed person keep their hold in a recovery', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   for (const sex of ['female', 'male']) {
-    const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), { wardrobe: ['sweater', 'jeans', 'runner'] });
+    const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), { wardrobe: ['hoodie', 'jeans', 'court_sneaker'] });
     figure.setPose({ surfaceY: 0 });
     const walk = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 6 }, seed: 1 });
     for (const event of [{ type: 'trip', at: 2.2 }, { type: 'trip', at: 2.46 }, { type: 'slip', at: 2.2 }, ...Object.keys(shoves).map(way => shove(way, 120))]) {
