@@ -14,6 +14,7 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { HALVES } from './mouth/lips.mjs';
+import { navelEdges, readNavel, seatNavel } from './navel.mjs';
 import { installOptics } from './optics.mjs';
 import { raiseKnuckles } from './hands/knuckles.mjs';
 import { installNails } from './hands/nail-art.mjs';
@@ -134,6 +135,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
   const brows = readBrows(r.brows);
+  // Children stay as smooth as their bases.
+  if (meta.stage !== 'adult' && r.navel !== undefined) throw new RangeError('Only adult figures have a navel to shape');
+  const navel = meta.stage === 'adult' ? readNavel(r.navel, meta.family) : null;
 
   let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -360,13 +364,14 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
-      const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
+      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also, often });
       if (reaches(detail, 'body', 'round')) {
-        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
+        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), meta.stage === 'adult' && navelEdges(base) || undefined));
         yield;
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();
+        if (navel) seatNavel(skin, navel, { fat: Math.max(0, Math.min(1, .75 * (identity.weight ?? 0) + .35 * (identity.body_fat_soft ?? 0))), slack: years ? Math.min(1, years.sag) : 0, seed: traits.seed, colour: drawn });
       } else if (nails.seats) {
         // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.

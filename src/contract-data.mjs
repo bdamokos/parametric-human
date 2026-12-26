@@ -861,6 +861,7 @@ export default {
     "proportions",
     "face",
     "chest",
+    "navel",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -1785,6 +1786,42 @@ export default {
       "splay",
       "pectoral"
     ]
+  },
+  "navel": {
+    "ranges": {
+      "size": [
+        -1,
+        1
+      ],
+      "aspect": [
+        -1,
+        1
+      ],
+      "depth": [
+        -1,
+        1
+      ],
+      "button": [
+        0,
+        1
+      ],
+      "hood": [
+        -1,
+        1
+      ],
+      "bar": [
+        0,
+        1
+      ],
+      "height": [
+        -1,
+        1
+      ],
+      "turn": [
+        -1,
+        1
+      ]
+    }
   },
   "asymmetry": {
     "ranges": {

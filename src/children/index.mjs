@@ -49,7 +49,7 @@ function youngSkin(age) {
 const youngEyes = age => age > 13 ? { eye_opening: youngFace.eye_opening * (1 - MathUtils.smoothstep(age, 13, 17)) } : {};
 
 const own = (table, name) => Object.hasOwn(table, name);
-const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale', 'chest', 'pregnancy'];
+const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale', 'chest', 'navel', 'pregnancy'];
 const fields = ['outfit', 'colors', 'lostTooth', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary

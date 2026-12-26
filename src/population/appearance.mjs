@@ -12,6 +12,7 @@ import { nailsOf } from './nails.mjs';
 import { checkPresentation, usualFor } from './presentation.mjs';
 import { ageAmounts, hormoneOf } from '../ageing/amounts.mjs';
 import { library } from '../library.mjs';
+import { navelOf } from './navels.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -242,5 +243,5 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
   };
   const ink = tattoos ? tattoosOf({ sex, age }, body) : null;
   const nails = nailsOf({ sex, age, presentation: style }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e), ...ink?.length && { tattoos: ink } }, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, mixSeed(hash, 7)), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e), ...ink?.length && { tattoos: ink } }, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }
