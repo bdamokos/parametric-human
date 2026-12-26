@@ -17,6 +17,7 @@ export function glassesOn(human, touch) {
   const { held } = touch.resolve(touch.anchor('glasses', 'r'), 'r');
   const all = [];
   human.root.traverse(o => { if (o.isMesh && o.parent === held.mesh.parent && o.material.name.startsWith(held.name)) all.push(o); });
+  if (all.some(mesh => mesh.parent.children.some(({ material }) => material?.name.startsWith('Accessory_glasses_chain')))) throw new RangeError('Glasses on a chain stay on. Take off `glasses_chain` first');
   return all;
 }
 

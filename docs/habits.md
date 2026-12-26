@@ -29,7 +29,7 @@ The third argument takes `{ pose }`, the pose underneath, as a pose entry or a f
 | `habit` | What happens | Needs |
 | --- | --- | --- |
 | `watch` | The forearm comes up before the chest with the elbow a little out. The dial turns to the eyes with twelve o’clock on top, the cuff stays clear of it, the head bows and the eyes read the time. | A wristwatch. The hand is the one that wears it. |
-| `glasses_off` | Thumb and index finger take the temple behind its hinge, slide the glasses forward until the ends are clear of the ears, and hold them before the chest. The lids half close as the frame goes past. | Glasses |
+| `glasses_off` | Thumb and index finger take the temple behind its hinge, slide the glasses forward until the ends are clear of the ears, and hold them before the chest. The lids half close as the frame goes past. | Glasses, not on a chain |
 | `glasses_on` | The same way back, from before the chest to the nose | Glasses |
 | `glasses_push` | One finger pushes the bridge up the nose | Glasses |
 | `earbud_out`, `earbud_in` | Thumb and index finger take the bud by its stem or rim, out of the ear with a small turn, and keep it before the chest. In is the same way back. | An earbud in the ear on the side of the hand |
