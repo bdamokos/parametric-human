@@ -82,6 +82,8 @@ Every walk varies a little from step to step. On stairs the time on each tread v
 
 The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. With a [`standing` plan](life.md#arrive-and-stand) the last two feet land in a stance of its own, and idle motion takes over while they do, on level ground and on slopes. Without one the figure keeps the last pose of the walk. Where a foot lies on a slope or stones, `route.steps.at(-1).to.rest` tells, with its slopes `along` and `across`.
 
+Somebody who [trips, slips or is shoved](recovery.md) on the way catches the balance and walks on.
+
 ## A hand on the rail
 
 ```js
