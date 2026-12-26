@@ -269,17 +269,18 @@ function rim(points, fillet, n, closed) {
 function bodywork(f, L, open) {
   const { car, heights, half, sill, floor, cut, rear, front, top, waist, flank, upper, screen, roof, back, nose, deck, opening } = L, n = f.q + 1;
   // The sill, with its scuff plate.
-  const hull = [[half - .02, floor - .02], [half - .02, sill.top - .02], [half + .012, sill.top], [half + sill.deep - .012, sill.top], [half + sill.deep + .003, sill.top - .02], [half + sill.deep + .002, .3], [half + sill.deep - .014, .215], [half + .05, .19], [half - .02, .19]];
+  const hull = [[half - .02, floor - .02], [half - .02, sill.top - .02], [half + .012, sill.top - .001], [half + sill.deep - .012, sill.top - .001], [half + sill.deep + .003, sill.top - .02], [half + sill.deep + .002, .3], [half + sill.deep - .014, .215], [half + .05, .19], [half - .02, .19]];
   const sole = soften(hull, [0, .004, .012, .012, .012, .05, .02, .02, 0], f.pick(1, 3, 5));
   f.bar(j => sole[j][0] < half + .02 && sole[(j + 1) % sole.length][0] < half + .02 ? 'trim' : 'body', sole, ([x, y], z) => v(x, y, z), [back, nose], { caps: 'section' });
   f.bar('seal', soften([[half + sill.deep - .01, .185], [half + sill.deep + .001, .19], [half + sill.deep + .006, .235], [half + sill.deep - .012, .24]], .004, 2), ([x, y], z) => v(x, y, z), [back + .001, nose - .001], { caps: 'seal' });
-  f.within(facing([half + .062, sill.top + .0006, .16], Y, v(-1, 0, 0)), () => { f.tile('trim', .92, .07, .004, .012, .0012); if (f.q) f.within(new Matrix4().setPosition(0, 0, .0004), () => f.tile('metal', .5, .022, .002, .004, .0006)); });
+  f.within(facing([half + .062, sill.top - .0004, .16], Y, v(-1, 0, 0)), () => { f.tile('trim', .92, .07, .004, .012, .0012); if (f.q) f.within(new Matrix4().setPosition(0, 0, .0004), () => f.tile('metal', .5, .022, .002, .004, .0006)); });
   // The floor with its carpet, the toe board and the bulkhead.
-  const base = [[back, floor - .003], [.9, floor - .003], [1.08, .5], [1.08, .87], [1.11, .87], [1.11, floor - .035], [back, floor - .035]];
+  // The open car has a low one, so that the feet can be seen from ahead.
+  const high = open ? .56 : .87, base = [[back, floor - .003], [.9, floor - .003], [1.08, .5], [1.08, high], [1.11, high], [1.11, floor - .035], [back, floor - .035]];
   f.bar('carpet', soften(base, [0, .06, .05, 0, 0, 0, 0], f.pick(1, 4, 7)), ([z, y], x) => v(x, y, z), [half, cut], { caps: ['carpet', 'section'] });
   // Ahead of it the bulkhead as the engine sees it: dark, with pressed fields.
-  f.block({ out: 'trim', s0: 'section' }, (s, t, u) => v(lerp(cut, half + .062, s), lerp(.2, open ? .868 : .888, t), lerp(1.105, nose - .03, u)), { round: .012 });
-  if (f.q) for (const [x, y, w, h] of [[-.32, .72, .27, .2], [.1, .72, .46, .2], [-.32, .44, .27, .27], [.1, .44, .46, .27]]) f.within(facing([x, y, nose - .022], v(0, 0, 1)), () => f.tile('trim', w, h, .012, .035, .008));
+  f.block({ out: 'trim', s0: 'section' }, (s, t, u) => v(lerp(cut, half + .062, s), lerp(.2, high + (open ? .004 : .018), t), lerp(1.105, nose - .03, u)), { round: .012 });
+  if (f.q) for (const [x, y, w, h] of [[-.32, .72, .27, .2], [.1, .72, .46, .2], [-.32, .4, .27, .25], [.1, .4, .46, .25]].slice(open ? 2 : 0)) f.within(facing([x, y, nose - .022], v(0, 0, 1)), () => f.tile('trim', w, h, .012, .035, .008));
   // A mat under the heels, bound at its edge.
   const mat = [[.29, .36], [.29, .74], [.24, .83], [-.2, .83], [-.235, .74], [-.235, .36]], heel = f.pick(1, 4, 6);
   f.within(new Matrix4().makeBasis(X, v(0, 0, 1), v(0, -1, 0)).multiply(new Matrix4().makeScale(1, 1, -1)).setPosition(0, floor, 0), () => {
@@ -303,14 +304,14 @@ function bodywork(f, L, open) {
   // The front wing with its shoulder. The open car has none.
   const wing = [[flank(sill.top), sill.top], ...(f.q ? heights.slice(0, -2) : [.35, .6, .8]).map(t => { const y = lerp(sill.top, waist, t); return [flank(y), y]; }), [flank(waist) + .004, waist - .036], [flank(waist) - .012, waist - .018], [flank(waist) - .04, waist - .009], [flank(waist) - .1, waist - .008]];
   if (!open) f.block({ out: 'body', s1: 'section' }, (s, t, u) => {
-    const i = Math.min(wing.length - 2, Math.floor(t * (wing.length - 1))), k = t * (wing.length - 1) - i, [x, y] = [0, 1].map(j => lerp(wing[i][j], wing[i + 1][j], k)), z = lerp(front(Math.min(y, waist)) + .004, nose, s), fall = .085 * (z - .6) * ease(y, waist - .2, waist);
+    const i = Math.min(wing.length - 2, Math.floor(t * (wing.length - 1))), k = t * (wing.length - 1) - i, [x, y] = [0, 1].map(j => lerp(wing[i][j], wing[i + 1][j], k)), z = lerp(front(Math.min(y, waist)) + .004 + .008 * ease(y, waist - .06, waist - .02), nose, s), fall = .085 * (z - .6) * ease(y, waist - .2, waist);
     const inwards = ease(y, waist - .05, waist - .008);
     return v(x - .028 * (1 - inwards) * (1 - u), y - fall - .028 * inwards * (1 - u), z);
   }, { n: [f.pick(1, 2, 4), wing.length - 1], round: .0035 });
   if (!open) f.block({ out: 'body', s0: 'section', t1: 'section' }, (s, t, u) => { const x = lerp(cut, flank(waist) - .104, s), z = lerp(.852 + L.bulge(x), nose, t); return v(x, deck(x, z) - .008 * ease(x, .1, .36) - .016 * (1 - u), z); }, { n: [f.pick(3, 8, 16), 2], round: .005 });
   if (!open) f.block({ out: 'seal', s0: 'section' }, (s, t, u) => { const x = lerp(cut, half - .01, s), z = lerp(.76, .87, t) + L.bulge(x); return v(x, Math.min(deck(x, z) - .014, .925) - .02 * (1 - u), z); }, { n: [f.pick(2, 6, 12), 1] });
   // The seal round the opening.
-  const bead = open ? [opening[1], opening[0], opening.at(-1)] : [...opening].reverse(), r = .0065, path = rim(bead, .05, f.pick(1, 4, 8), !open);
+  const bead = open ? [opening[1], opening[0], opening.at(-1)] : [...opening].reverse(), r = .0065, path = rim(bead, .018, f.pick(1, 4, 8), !open);
   if (f.q) f.tube('seal', path.map(([z, y, nz, ny]) => v(lerp(half, upper(y) - .06, ease(y, waist, top)) - .005, y - ny * r, z - nz * r)), r, { closed: !open, fillet: 0, sides: f.pick(4, 6, 10) });
   if (open) return;
   // The rail over the door and the windscreen pillar are one bow.
@@ -361,6 +362,10 @@ function dashboard(f, L) {
   run('metal', .002, z => [[z + .003, .8685], [z + .003, .8735], [z + .06, .8735], [z + .06, .8685]]);
   run('gloss', .002, (z, e) => [[z + .013, .826], [z + .011, .869], [e - .01, .869], [e - .01, .826]]);
   run('light', [.012, .03, .05, .02, 0, 0], (z, e) => [[z + .006, .829], [z - .012, .795], [z + .02, .69], [z + .08, .672], [e, .67], [e, .83]]);
+  // Its dark back, and the bracket that the pedals hang from.
+  f.block({ out: 'trim', s0: 'section' }, (s, t, u) => { const x = lerp(cut, right, s); return v(x, lerp(.668, .934, t), end(x) + lerp(-.02, .012, u)); }, { n: [n, 1], round: .01 });
+  const { brake, clutch } = car.pedals, k = hand(car), span = [brake.at[0] - .03, clutch.at[0] + .03];
+  f.block({ out: 'trim' }, (s, t, u) => v(k * lerp(...span, s), lerp(brake.pivot[0] - .022, brake.pivot[0] + .03, t), lerp(.78, brake.pivot[1] + .02, u)), { round: .008 });
   if (f.q) for (const [y, dz] of [[.9365, .0012], [.7965, -.0093]]) f.stitch(xs.map(x => v(x, y, lip(x) + dz + (y > .9 ? .0005 : .0032))));
   // Slim vents beside the wheel and below the screen.
   for (const [x, w] of [[.275, .105], [car.screen.at[0], .22]]) if (f.q) f.within(facing([x, .8485, lip(x) + .0108], v(0, .04, -1)), () => {
@@ -393,7 +398,8 @@ function dashboard(f, L) {
   // The screen in the middle of the car: its face is where a finger touches it.
   const { at, size: [w, h], tilt } = car.screen, a = tilt * degree;
   f.within(facing(at, v(0, Math.sin(a), -Math.cos(a))), () => {
-    f.within(new Matrix4().setPosition(0, 0, -.0015), () => f.tile('metal', w + .014, h + .014, .011, .012, .002));
+    f.within(new Matrix4().setPosition(0, 0, -.0015), () => f.tile('metal', w + .014, h + .014, .007, .012, .002));
+    f.within(new Matrix4().makeRotationY(Math.PI).setPosition(0, 0, -.019), () => f.tile('trim', w + .004, h + .004, .012, .02, .009));
     f.within(new Matrix4().setPosition(0, 0, 0), () => f.tile('gloss', w + .009, h + .009, .008, .010, .0012));
     const x = k => k * w, y = k => k * h, z = .0003;
     f.flat('map', rounded(w * .84, h * .82, .004, 2).map(([p, o]) => [p + x(.07), o + y(.065)]), z);
@@ -432,7 +438,7 @@ function middle(f, L) {
       });
     }
   });
-  f.within(facing([mid, y - .001, (z1 + .64) / 2 + .025], Y, v(0, 0, 1)), () => f.tile('light', wide - .03, .1, .02, .004, .001));
+  f.within(facing([mid, y - .001, (z1 + .64) / 2 + .025], Y, v(0, 0, 1)), () => f.tile('light', wide - .03, .1, .1, .004, .001));
   // A tray under the middle of the dashboard, and the stack with its knobs.
   f.within(facing([mid, y - .006, .545], Y, v(0, 0, 1)), () => f.tile('seal', wide - .02, .14, .01, .012, .001));
   const stack = [[.648, .84], [.632, .7], [.622, .6], [.63, y - .02]];

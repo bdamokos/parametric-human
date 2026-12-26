@@ -11,16 +11,17 @@ const at = b => b.getWorldPosition(new Vector3());
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 // Cloth that the band lies on gives way by nothing here: it keeps this far off.
 const OFF = .0016;
+const SAG = .012;
 // Columns across the band, and stations along it after the last refinement.
 const ACROSS = [-1, -.5, 0, .5, 1], ALONG = { shoulder: 8, lap: 6 }, ROUNDS = 4, ROWS = { shoulder: 101, lap: 81 };
 const CELL = .03, REACH = .42;
 
 // The triangles of skin and clothes on trunk, shoulders and thighs as they are
 // posed now, sorted into cells. A ray asks for the last one it goes through.
-function outermost({ skeleton }) {
+function outermost({ skeleton }, shoulder = .7) {
   const skip = skeleton.bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky|head|foot|ball|calf)/.test(b.name)), arm = skeleton.bones.map(b => /^upperarm/.test(b.name)), corners = [], p = new Vector3();
   // The arms move in front of the band, so only their root counts as shoulder.
-  const roots = ['l', 'r'].map(s => at(skeleton.bones.find(b => b.name === `upperarm_${s}`))), root = .4 * roots[0].distanceTo(roots[1]) / 2;
+  const roots = ['l', 'r'].map(s => at(skeleton.bones.find(b => b.name === `upperarm_${s}`))), root = shoulder * roots[0].distanceTo(roots[1]) / 2;
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
     const kind = kindOf(mesh), { geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes;
     if (kind !== 'skin' && kind !== 'cloth' || mesh.skeleton !== skeleton) continue;
@@ -79,30 +80,39 @@ function coreOf({ bones }) {
   waist.addScaledVector(front, .06 * size); chest.addScaledVector(front, .045 * size);
   const root = neck.clone().addScaledVector(front, .01 * size).addScaledVector(up, -.05 * size), tip = p => p.clone().addScaledVector(up, -.045 * size).lerp(root, .12);
   const lines = [[hl, hr], [hl, kl], [hr, kr], [hips.clone().addScaledVector(up, .03 * size), waist], [waist, chest], [chest, root], [root, tip(al)], [root, tip(ar)]].map(([a, b]) => ({ a, d: b.clone().sub(a), dd: b.distanceToSquared(a) }));
-  const near = new Vector3(), spot = new Vector3();
-  return { front, up, left, size, hips, neck, chest, shoulders: { left: al, right: ar }, from(p) {
+  const near = new Vector3(), spot = new Vector3(), core = { front, up, left, size, hips, neck, chest, shoulders: { left: al, right: ar }, from(p) {
     let least = Infinity;
     for (const { a, d, dd } of lines) { near.copy(a).addScaledVector(d, clamp(p.clone().sub(a).dot(d) / dd, 0, 1)); const far = near.distanceToSquared(p); if (far < least) { least = far; spot.copy(near); } }
-    return spot.clone();
+    const way = p.clone().sub(spot), far = way.length();
+    return { from: spot.clone(), way: far > 1e-6 ? way.divideScalar(far) : front.clone(), far };
   } };
+  // Round the pelvis the way out is ahead and up between the thighs and the belly,
+  // and sideways at the hips. `down` is how a lap belt slides into that crease.
+  const ahead = new Vector3(0, .64, .77), down = new Vector3(0, -.77, .64), wide = hl.distanceTo(hr) / 2;
+  core.lap = { ...core, down, low: -.03 * size, from(p) {
+    const x = p.x - hips.x, w = clamp((Math.abs(x) - 1.05 * wide) / (1.3 * wide), 0, 1), side = w * w * (3 - 2 * w), way = ahead.clone().multiplyScalar(1 - side).add(new Vector3(Math.sign(x) * side, 0, 0)).normalize(), far = p.clone().sub(hips).dot(way);
+    return { from: p.clone().addScaledVector(way, -far), way, far };
+  } };
+  return core;
 }
 
 // How far a point has to come out along the way from the core, and that way.
 function lifted(core, ray, p) {
-  const from = core.from(p), way = p.clone().sub(from), far = way.length();
-  if (far < 1e-6) return { way: core.front.clone(), by: OFF };
-  way.multiplyScalar(1 / far);
-  const out = ray(from, way);
+  const { from, way, far } = core.from(p), out = ray(from, way);
   return { way, by: out < 0 ? -1 : out + OFF - far };
 }
 
 // A string from the first point to the last, pulled tight over the body.
+// A lap belt also slides down
+// into the crease of the hips.
 function tighten(core, ray, points, rounds, passes) {
   let line = points.map(p => p.clone());
   for (let round = 0; round < rounds; round++) {
     if (round) line = line.flatMap((p, i) => i ? [line[i - 1].clone().lerp(p, .5), p] : [p]);
     for (let pass = 0; pass < passes; pass++) for (let odd = 1; odd <= 2; odd++) for (let i = odd; i < line.length - 1; i += 2) {
-      const p = line[i].lerp(line[i - 1].clone().lerp(line[i + 1], .5), .9), { way, by } = lifted(core, ray, p);
+      const p = line[i].lerp(line[i - 1].clone().lerp(line[i + 1], .5), .9);
+      if (core.down) p.addScaledVector(core.down, clamp(core.low - p.clone().sub(core.hips).dot(core.down), 0, SAG / 2 ** round));
+      const { way, by } = lifted(core, ray, p);
       if (by > 0) p.addScaledVector(way, by);
     }
   }
@@ -137,8 +147,11 @@ function band(core, ray, line, width, count, ends) {
   const lean = soften(need.map(n => n.lean), 6), high = need.map((n, i) => Math.max(...[-1, 0, 1].map(d => { const m = need[clamp(i + d, 0, last)]; return m.rise + Math.abs(m.lean - lean[clamp(i + d, 0, last)]) * width / 2; }))), rise = soften(high.map((_, i) => Math.max(...[-2, -1, 0, 1, 2].map(d => high[clamp(i + d, 0, last)]))), 3);
   rise[0] = rise[last] = 0;
   const rows = mid.map((p, i) => ACROSS.map(s => p.clone().addScaledVector(need[i].across, s * width / 2).addScaledVector(normals[i], rise[i] + lean[i] * s * width / 2)));
-  // One last look at every point of the band itself.
-  for (let pass = 0; pass < 3; pass++) for (let i = 1; i < last; i++) for (const p of rows[i]) { const { way: n, by } = lifted(core, ray, p); if (by > 0) p.addScaledVector(n, by); }
+  // One last look at the band itself, at its points and between them.
+  for (let pass = 0; pass < 4; pass++) for (let i = 0; i < last; i++) for (let j = 0; j < ACROSS.length - 1; j++) for (const [u, v] of [[0, 0], [1, 0], [.5, .5], [.5, 0], [0, .5]]) {
+    const corners = [[i, j, (1 - u) * (1 - v)], [i, j + 1, u * (1 - v)], [i + 1, j, (1 - u) * v], [i + 1, j + 1, u * v]].filter(c => c[2] && c[0] && c[0] < last), p = rows[i][j].clone().lerp(rows[i][j + 1], u).lerp(rows[i + 1][j].clone().lerp(rows[i + 1][j + 1], u), v), { way: n, by } = lifted(core, ray, p);
+    if (by > 0) for (const [m, k] of corners) rows[m][k].addScaledVector(n, by);
+  }
   return { rows, normals };
 }
 
@@ -152,9 +165,9 @@ export function fitSeatbelt(driver) {
     // A first guess round the outside, then the string pulls itself in.
     const over = neck.clone().lerp(near, .5).addScaledVector(up, .06 * size).addScaledVector(front, .02 * size), breast = chest.clone().addScaledVector(front, .19 * size), waist = hips.clone().lerp(chest, .3).addScaledVector(front, .24 * size).addScaledVector(core.left, -k * .1 * size);
     const shoulder = tighten(core, ray, evenly([guide, over, breast, waist, end], ALONG.shoulder + 1), ROUNDS, 14);
-    const crease = hips.clone().addScaledVector(up, .075 * size).addScaledVector(front, .16 * size), lap = tighten(core, ray, evenly([end, hips.clone().lerp(end, .7).setY(crease.y).addScaledVector(front, .12), crease, hips.clone().lerp(anchor, .7).setY(crease.y).addScaledVector(front, .12), anchor], ALONG.lap + 1), ROUNDS, 14);
+    const crease = hips.clone().addScaledVector(up, .075 * size).addScaledVector(front, .16 * size), lap = tighten(core.lap, ray, evenly([end, hips.clone().lerp(end, .7).setY(crease.y).addScaledVector(front, .12), crease, hips.clone().lerp(anchor, .7).setY(crease.y).addScaledVector(front, .12), anchor], ALONG.lap + 1), ROUNDS, 14);
     const side = new Vector3(k, 0, 0), plate = new Vector3(-k * .2, .3, -.93);
-    const pelvis = band(core, ray, lap, belt.width, ROWS.lap, [plate.clone().negate(), side]);
+    const pelvis = band(core.lap, ray, lap, belt.width, ROWS.lap, [plate.clone().negate(), side]);
     return { width: belt.width, thick: belt.thick, tongue: { position: end.clone(), up: slot.clone(), across: pelvis.rows[0].at(-1).clone().sub(pelvis.rows[0][0]) }, shoulder: band(core, ray, shoulder, belt.width, ROWS.shoulder, [new Vector3(0, .5, .86), plate.clone().negate()]), lap: pelvis };
   }
   // The belt as it hangs beside an empty seat.
@@ -168,10 +181,10 @@ export function fitSeatbelt(driver) {
 // How far the skin and the clothes come through a band, and how far off it lies, in
 // metres: { through, off } over a fine net of its points.
 export function checkSeatbelt({ human }, worn) {
-  const ray = outermost(human), core = coreOf(human);
+  const ray = outermost(human, .9), core = coreOf(human);
   let through = 0, touching = 0, count = 0;
   for (const strip of [worn.shoulder, worn.lap]) for (let i = 1; i < strip.rows.length - 1; i++) for (let j = 0; j < 4; j++) for (let u = 0; u < 1; u += .25) for (let v = 0; v < 1; v += .25) {
-    const [a, b] = [strip.rows[i], strip.rows[i + 1]], p = a[j].clone().lerp(a[j + 1], u).lerp(b[j].clone().lerp(b[j + 1], u), v), { by } = lifted(core, ray, p);
+    const [a, b] = [strip.rows[i], strip.rows[i + 1]], p = a[j].clone().lerp(a[j + 1], u).lerp(b[j].clone().lerp(b[j + 1], u), v), { by } = lifted(strip === worn.lap ? core.lap : core, ray, p);
     count++;
     through = Math.max(through, by - OFF);
     if (by > -.006) touching++;

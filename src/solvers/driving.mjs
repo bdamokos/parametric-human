@@ -226,7 +226,19 @@ function feetAt({ pedals, shifts, cruise, driver }, t) {
 
 // How far the elbows swing out, the upper and the lower one, where the arms cross.
 // The upper hand comes from above with a high wrist, the lower one from below.
-const CROSS = { over: { swing: 88 * degree, tip: -52 * degree }, under: { swing: 8 * degree, tip: 40 * degree } };
+const CROSS = { lean: 9, twist: 6, over: { swing: 88 * degree, tip: -52 * degree }, under: { swing: 8 * degree, tip: 40 * degree } };
+// Where on the rim a hand is, in degrees, or undefined while it is away from it.
+function hourOf({ holds, wheel }, side, t, angle) {
+  const list = holds[side], i = Math.max(0, list.findLastIndex(h => h.from <= t)), now = list[i], next = list[i + 1];
+  if (now.spot) return;
+  if (!next || now.to === undefined || t <= now.to) return now.rim + angle;
+  if (next.way === 'free') return;
+  const w = smooth((t - now.to) / (next.from - now.to));
+  if (next.way !== 'slide') return mix(now.rim, next.rim, w) + angle;
+  // Along the rim at the pace of the wheel, so that both hands stay at one height.
+  const a = wheel.steer(now.to), b = wheel.steer(next.from);
+  return mix(now.rim + a, next.rim + b, Math.abs(b - a) > 20 ? clamp((angle - a) / (b - a), 0, 1) : w);
+}
 // The goal of one hand: { position, quaternion, values, swing }, all in the frame of the car.
 function handAt(plan, side, t, angle, knob, shoulder, crossed = 0, cross) {
   const { driver, holds } = plan, own = driver.hands[side], list = holds[side], i = Math.max(0, list.findLastIndex(h => h.from <= t)), now = list[i], next = list[i + 1];
@@ -235,7 +247,7 @@ function handAt(plan, side, t, angle, knob, shoulder, crossed = 0, cross) {
     if (hold.spot === 'gear') { const { held } = driver.knob; return { position: held.position.clone().add(knob), quaternion: held.turn, values: held.values, swing: .7 }; }
     if (hold.spot) return press(driver, own, hold.spot.button, shoulder);
     const hour = (hold.rim + angle) * degree;
-    return { ...own.at(hour, { tip: tip(hour), ...more }), swing: own.swing(hour), hour };
+    return { ...own.at(hour, { tip: tip(hour), ...more }), swing: own.swing(hour) };
   };
   if (!next || now.to === undefined || t <= now.to) return { ...spot(now), held: 1 };
   const u = clamp((t - now.to) / (next.from - now.to), 0, 1), w = smooth(u), bump = Math.sin(Math.PI * u) ** 2, open = Math.min(1, ramp(u, 0, .22), 1 - ramp(u, .74, 1));
@@ -244,15 +256,11 @@ function handAt(plan, side, t, angle, knob, shoulder, crossed = 0, cross) {
     return { position: a.position.lerp(b.position, w).add(new Vector3(0, .055 * bump, -.05 * bump).multiplyScalar(driver.scale)), quaternion: a.quaternion.clone().slerp(b.quaternion, ramp(u, .08, .82)),
       values: Float64Array.from(fingers(a.values), (v, j) => mix(v, fingers(b.values)[j], ramp(u, .15, .85))), swing: mix(a.swing, b.swing, w), held: 0 };
   }
-  const from = now.rim + angle, to = next.rim + angle;
-  // Along the rim at the pace of the wheel, so that both hands stay at one height.
-  if (next.way === 'slide') {
-    const turned = plan.wheel.steer, a = turned(now.to), b = turned(next.from), part = Math.abs(b - a) > 20 ? clamp((angle - a) / (b - a), 0, 1) : w, hour = mix(now.rim + a, next.rim + b, part) * degree;
-    return { ...own.at(hour, { tip: tip(hour), loose: Math.min(ramp(u, 0, .12), 1 - ramp(u, .9, 1)) }), swing: own.swing(hour), hour, held: 0 };
-  }
-  const hour = mix(from, to, w) * degree, over = next.way === 'over', { car, setting } = driver, middle = vec(onRim(car, setting, hour, 0)), radial = vec(onRim(car, setting, hour)).sub(middle), out = new Vector3(0, Math.sin(car.wheel.rake * degree), -Math.cos(car.wheel.rake * degree));
+  const hour = hourOf(plan, side, t, angle) * degree;
+  if (next.way === 'slide') return { ...own.at(hour, { tip: tip(hour), loose: Math.min(ramp(u, 0, .12), 1 - ramp(u, .9, 1)) }), swing: own.swing(hour), held: 0 };
+  const over = next.way === 'over', { car, setting } = driver, middle = vec(onRim(car, setting, hour, 0)), radial = vec(onRim(car, setting, hour)).sub(middle), out = new Vector3(0, Math.sin(car.wheel.rake * degree), -Math.cos(car.wheel.rake * degree));
   const high = Math.sin(Math.PI * Math.min(1, w * .9 + .05)) ** 1.2, off = out.multiplyScalar((over ? .05 : .04) * high).addScaledVector(radial, (over ? 0 : -.5) * high).add(new Vector3(0, over ? .13 * high : 0, 0));
-  return { ...own.at(hour, { tip: tip(hour), open, off }), swing: own.swing(hour), hour, held: 0 };
+  return { ...own.at(hour, { tip: tip(hour), open, off }), swing: own.swing(hour), held: 0 };
 }
 
 // The index finger on a button that faces the driver.
@@ -276,16 +284,17 @@ export function evaluateDriving(driver, plan, seconds, { vehicle, life, belt } =
   // The trunk goes along with the hands a little, and further for what lies far off.
   const reach = plan.holds[inner].find(h => h.bend && Math.abs(t - (h.from + h.to) / 2) < (h.to - h.from) / 2 + 1), gone = reach ? away(plan.holds[inner], t) : 0;
   const hours = sides.map(side => { const list = plan.holds[side], h = list.findLast(h => h.from <= t && !h.spot) ?? list[0]; return clamp((h.rim + angle + sign(side) * HOME) / 90, -1, 1); }), round = (hours[0] + hours[1]) / 2;
-  const entry = seated(driver, { lean: gone * (reach?.bend.lean ?? 0) + 2 * Math.abs(round), twist: gone * (reach?.bend.twist ?? 0) + look.trunk - 5 * round, side: -1.5 * round,
-    head: { yaw: look.head.yaw - .6 * gone * (reach?.bend.twist ?? 0), pitch: look.head.pitch } });
+  // Where the arms cross, the elbow of the one that pulls goes up over the other
+  // and its shoulder comes forward.
+  const [l, r] = sides.map(side => hourOf(plan, side, t, angle)), turn = plan.wheel.list.findLast(s => s.from <= t), pulls = turn && turn.b < turn.a ? 'left' : 'right', crossed = turn && l !== undefined && r !== undefined ? smooth((100 - r + l) / 110) : 0;
+  const entry = seated(driver, { lean: gone * (reach?.bend.lean ?? 0) + 2 * Math.abs(round) + CROSS.lean * crossed, twist: gone * (reach?.bend.twist ?? 0) + look.trunk - 5 * round - CROSS.twist * sign(pulls) * crossed, side: -1.5 * round,
+    head: { yaw: look.head.yaw + CROSS.twist * sign(pulls) * crossed - .6 * gone * (reach?.bend.twist ?? 0), pitch: look.head.pitch + .5 * CROSS.lean * crossed } });
   const yaw = look.eyes.yaw * degree, down = look.eyes.pitch * degree;
   entry.gaze = { target: driver.eye.clone().add(new Vector3(Math.sin(yaw) * Math.cos(down), -Math.sin(down), Math.cos(yaw) * Math.cos(down)).multiplyScalar(8)), headWeight: 0 };
   human.setPose(life ? life.sample(t, { pose: entry, stance: false }).pose : entry);
-  const feet = placeFeet(driver, pedals), hands = {}, shoulders = sides.map(side => at(bones['upperarm_' + side[0]])), goals = sides.map((side, i) => handAt(plan, side, t, angle, knob, shoulders[i])), turn = plan.wheel.list.findLast(s => s.from <= t);
-  // Where the arms cross, the elbow of the one that pulls goes up over the other.
-  const crossed = goals.every(g => g.hour !== undefined) && turn ? smooth((100 * degree - (goals[1].hour - goals[0].hour)) / (110 * degree)) : 0;
+  const feet = placeFeet(driver, pedals), hands = {}, shoulders = sides.map(side => at(bones['upperarm_' + side[0]]));
   for (const [i, side] of sides.entries()) {
-    const cross = turn && Math.sign(turn.b - turn.a) === -sign(side) ? CROSS.over : CROSS.under, goal = crossed ? handAt(plan, side, t, angle, knob, shoulders[i], crossed, cross) : goals[i];
+    const cross = side === pulls ? CROSS.over : CROSS.under, goal = handAt(plan, side, t, angle, knob, shoulders[i], crossed, cross);
     goal.elbow = elbowAt(shoulders[i], goal.position, mix(goal.swing, cross.swing, crossed), sign(side));
     hands[side] = { ...solveHandChain(skeleton, side, { position: goal.position, quaternion: goal.quaternion, elbowPole: goal.elbow, elbowFixed: true }, { spine: false }), held: goal.held };
     driver.hands[side].model.apply(goal.values);
