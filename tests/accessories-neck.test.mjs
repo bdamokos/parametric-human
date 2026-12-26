@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { hangingOf } from '../src/shared/hung.mjs';
 import { accessorySuite, poses } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -61,6 +62,23 @@ for (const file of bases) test(file + ' necklaces rest on the body instead of fl
       }).sort((a, b) => a - b);
       // Only the band around a collar that reaches the jaw stands off further.
       assert.ok(gaps[34] < 7 && gaps[39] < 10, [id, 'over', wardrobe[0] ?? 'skin', 'stands off by', gaps[34].toFixed(1), 'to', gaps[39].toFixed(1), 'mm'].join(' '));
+    }
+    human.dispose();
+  }
+});
+
+// A chain is taut under its own weight, so it lies in one smooth curve. Only a
+// pendant bends it sharply, at the middle. The nodes are 7 mm apart, two links or more
+// of most chains.
+const adults = bases.filter(file => !file.startsWith('child'));
+for (const file of adults) test(file + ' necklaces have no corners', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const top of ['basic_top', 'long_sleeve', 'contrast_v_neck', 'oxford_shirt']) {
+    const human = assembleHuman(base, { wardrobe: [top, 'trousers'], accessories: ['chain', 'pendant', 'locket', 'layered_chains'] });
+    for (const { rest, loaded } of hangingOf(human).solver.chains()) for (let i = 1; i < rest.length - 1; i++) {
+      if (loaded && i === rest.length / 2) continue;
+      const turn = rest[i + 1].clone().sub(rest[i]).angleTo(rest[i].clone().sub(rest[i - 1])) * 180 / Math.PI;
+      assert.ok(turn < 16, [top, 'turns', turn.toFixed(0), 'degrees at', i, 'of', rest.length].join(' '));
     }
     human.dispose();
   }

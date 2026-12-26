@@ -10,6 +10,8 @@ import {
 import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
 import { hangs } from './hang.mjs';
+import { closedSurface, fall, swell } from './neck-fall.mjs';
+import { trunkContact } from './trunk.mjs';
 import { dressedSurfaces, ink, part, point, section, silver, tau } from './kit.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -19,7 +21,7 @@ const centre = new Vector3(), cell = 12, reach = 9;
 
 // Closest points on the measured surfaces, from a grid of their triangles.
 // Every triangle is listed in all the cells within reach of it.
-function contactField({ surfaces, figure }, [low, high]) {
+function contactField({ surfaces, figure, frame }, [low, high]) {
   const meshes = figure.lod.flat().filter(({ material }) => dressedSurfaces('', material.name));
   const cells = new Map(), chest = [], key = (x, y, z) => ((x + 64) * 128 + y + 64) * 128 + z + 64;
   surfaces.forEach(({ vertices, index }, layer) => {
@@ -110,7 +112,15 @@ function contactField({ surfaces, figure }, [low, high]) {
     }
     return z;
   }
-  return { clear, support, front };
+  // Whether a point keeps its distance from every layer. It may run below a collar
+  // that stands well away from the neck.
+  const free = (p, clearance) => contacts(p).every(({ q, normal, distance, layer }) => {
+    offset.subVectors(p, q);
+    return distance >= clearance && (offset.dot(normal) > -.8 * distance || distance > 4 && meshes[layer].material.name.startsWith('Garment_'));
+  });
+  // Chains of an adult fall on the closed surface.
+  const closed = figure.meta.stage === 'adult' ? closedSurface(trunkContact(figure)[0], frame) : null;
+  return { clear, support, front, free, closed };
 }
 
 const mirror = p => point(-p.x, p.y, p.z);
@@ -121,6 +131,7 @@ const mirror = p => point(-p.x, p.y, p.z);
 // `bar` the half length of a straight piece at the front and `others` the
 // paths that already lie there. Returns the full loop from nape to nape.
 function drape(field, neck, { length, radius, load = 0, bar = 0, others = [] }) {
+  if (field.closed) return fall(field.closed, neck, { length, radius, load, bar, others });
   const nodes = Math.round(length / 7), step = length / 2 / nodes, flat = Math.round(bar / step);
   // Start just outside a sloping ring at the root of the neck.
   const points = Array.from({ length: nodes + 1 }, (_, i) => {
@@ -189,13 +200,20 @@ function drape(field, neck, { length, radius, load = 0, bar = 0, others = [] }) 
 // Samples of a finished path at even steps of arc length, with a frame and
 // smoothed skin weights: at(s) gives { p, along, out, weights, raise }. `raise`
 // moves the piece out and towards the left or the right shoulder.
-function follow(field, nodes, radius, settle = () => {}) {
+function follow(field, nodes, radius, settle, pendant) {
   // Narrow hardware such as a zip pull can fit between two nodes.
-  const fine = new CatmullRomCurve3(nodes, false, 'centripetal').getSpacedPoints(nodes.length * 3);
-  fine.forEach((p, i) => {
-    field.clear(p, radius(1 - Math.abs(2 * i / (fine.length - 1) - 1)));
-    settle(p);
+  const fine = new CatmullRomCurve3(nodes, false, 'centripetal').getSpacedPoints(nodes.length * 3 - (field.closed ? 3 : 0));
+  const room = i => radius(1 - Math.abs(2 * i / (fine.length - 1) - 1));
+  if (field.closed && !settle) swell(field.closed, fine, 7 / 3, (p, i) => field.free(p, room(i)), !!pendant);
+  else fine.forEach((p, i) => {
+    field.clear(p, room(i));
+    settle?.(p);
   });
+  if (field.closed && pendant) {
+    // The front of the chain stands out as far as what hangs there needs.
+    const middle = (fine.length - 1) / 2, { pitch, lift } = tilt(field, fine[middle], pendant), out = point(0, Math.sin(pitch), Math.cos(pitch));
+    fine.forEach((p, i) => p.addScaledVector(out, lift * (1 - smoothstep(Math.abs(i - middle) * 7 / 3, 0, 50))));
+  }
   const curve = new CatmullRomCurve3(fine, false, 'centripetal');
   curve.arcLengthDivisions = fine.length * 4;
   const length = curve.getLength(), count = Math.round(length / 2.5);
@@ -459,9 +477,10 @@ function lay(metal, path, chain, gap = 0) {
 // Clearance along the half path. Skin and cloth shift most over the shoulders.
 // A zip needs extra room at the front, and so does a bail of half depth `deep`.
 const margin = .7;
-const easing = (surfaces, rise, deep = 0) => {
+// A string on the closed surface is measured against the zip itself, and needs less.
+const easing = (surfaces, rise, deep = 0, closed = false) => {
   const worn = name => surfaces.some(({ material }) => material === name);
-  const zip = worn('Garment_outerwear') ? 2 : 0, sides = zip || worn('Garment_top') ? 1.3 : 1.2;
+  const zip = worn('Garment_outerwear') ? closed ? .8 : 2 : 0, sides = zip || worn('Garment_top') ? 1.3 : 1.2;
   return t => margin + .5 * (1 - smoothstep(t, .03, .1)) + Math.max(rise(t), deep * smoothstep(t, .88, .94)) +
     sides * smoothstep(t, .08, .25) * (1 - smoothstep(t, .8, .97)) + zip * smoothstep(t, .75, .9);
 };
@@ -472,13 +491,53 @@ const easing = (surfaces, rise, deep = 0) => {
 function hang(field, path, { width, from, to, back }) {
   const at = path.at(path.length / 2), { p } = at;
   let pitch = 0;
+  if (field.closed) return flat(field, at, { width, from, to, back });
   for (let down = 1; down <= to; down += 1) for (const x of [-1.3, -1, -.5, 0, .5, 1, 1.3]) {
     const z = field.front(x * width / 2, p.y - down) - p.z, far = Math.hypot(z, down);
     if (z < -60 || far < from || far > to + 1) continue;
     const deep = back(far) * Math.max(.5, 1 - .35 * x * x) + margin + .6;
     pitch = Math.max(pitch, Math.atan2(z, down) + Math.asin(Math.min(1, deep / far)));
   }
-  const place = new Matrix4().makeRotationX(-Math.min(pitch, 1.5)).setPosition(p);
+  return hinged(field, at, new Matrix4().makeRotationX(-Math.min(pitch, 1.5)).setPosition(p), from, to);
+}
+
+// On an adult it lies along the closed surface with its face outwards. It tips a
+// little from there to clear a fold, and its bail gives a little room to lift it.
+const degree = tau / 360;
+function tilt(field, p, { width, from, to, back }) {
+  const q = new Vector3(), way = new Vector3(), points = [];
+  let slope = 0;
+  for (let turn = 0; turn < 3; turn++) {
+    way.set(0, 0, 0);
+    for (let s = from; s <= to; s += 1) way.add(field.closed(q.set(0, p.y - s * Math.cos(slope), p.z + s * Math.sin(slope))).way);
+    slope = Math.atan2(way.y, way.z);
+  }
+  for (let down = .5; down <= to; down += .5) for (const x of [-1, -.7, -.35, 0, .35, .7, 1]) {
+    const z = field.front(x * width / 2, p.y - down) - p.z;
+    if (z > -60) points.push({ x, y: -down, z });
+  }
+  const need = pitch => Math.max(0, ...points.map(({ x, y, z }) => {
+    const c = Math.cos(pitch), d = Math.sin(pitch), s = z * d - y * c;
+    return s < from || s > to ? 0 : z * c + y * d + back(s) * Math.max(.5, 1 - .35 * x * x) + margin + .3;
+  }));
+  // Below a crew neck the chest looks up. There it stands on its lower edge,
+  // halfway between the chest and plumb.
+  const steep = slope * (1 - .5 * smoothstep(slope, 35 * degree, 50 * degree));
+  if (steep < slope) return { pitch: steep, lift: Math.min(7, need(steep)) };
+  let pitch = slope, best = Infinity;
+  for (let k = 0; k <= 12; k++) for (const side of [1, -1]) {
+    const cost = need(slope + side * degree * k) + .08 * k;
+    if (cost < best - 1e-6) [best, pitch] = [cost, slope + side * degree * k];
+  }
+  return { pitch, lift: need(pitch) };
+}
+function flat(field, at, spec) {
+  const { pitch, lift } = tilt(field, at.p, spec), place = new Matrix4().makeRotationX(-pitch);
+  place.setPosition(at.p.clone().addScaledVector(new Vector3().setFromMatrixColumn(place, 2), lift));
+  return hinged(field, at, place, spec.from, spec.to);
+}
+
+function hinged(field, at, place, from, to) {
   // The spine bends between the hinge and the foot of a long piece. Let it
   // follow the chest below as well as its chain.
   const below = field.support(point(0, -(from + to) / 2, 0).applyMatrix4(place)), weights = new Map();
@@ -527,8 +586,15 @@ function setting(put, putStone, tall = 1) {
   putStone(brilliant().applyMatrix4(new Matrix4().makeScale(3, 3 * tall, 3)).translate(0, 0, .74));
 }
 
+// How wide the pieces are, how far below the hinge they go, and their depth behind it.
+const shapes = {
+  pendant: { width: 7, from: 4.4, to: 10.4, back: () => 2.1 },
+  locket: { width: 15, from: 5, to: 25, back: s => .7 + 1.75 * Math.max(0, 1 - ((s - 15.1) / 10) ** 2) },
+  medallion: { width: 12.6, from: 6, to: 18.8, back: () => 1.1 },
+};
+
 function bezelPendant({ field, path, metal, finish, options }) {
-  const { place, at } = hang(field, path, { width: 7, from: 4.4, to: 10.4, back: () => 2.1 });
+  const { place, at } = hang(field, path, shapes.pendant);
   const stone = finish('stone', options.stone ?? '#1c4384', .05, .03, { kind: 'gem' });
   const put = into => shape => into.add(shape.translate(0, -7.35, 0), place, at);
   bail(shape => metal.add(shape, place, at));
@@ -539,7 +605,7 @@ function bezelPendant({ field, path, metal, finish, options }) {
 // The oval case is turned and then drawn out along Y. `relief` gives the
 // height of its lid, so the engraving lies in the surface.
 function locketPendant({ field, path, metal, finish, color }) {
-  const { place, at } = hang(field, path, { width: 15, from: 5, to: 25, back: s => .7 + 1.75 * Math.max(0, 1 - ((s - 15.1) / 10) ** 2) });
+  const { place, at } = hang(field, path, shapes.locket);
   const put = (shape, into = metal) => into.add(shape.translate(0, -15.1, 0), place, at), tall = 1.24, r = 8.2;
   const lid = [[8.2, .12], [8.2, .75], [7.95, 1.02], [7.4, 1.08], [7.1, 1.3], [6.2, 1.85], [4.6, 2.4], [2.4, 2.75], [0, 2.85]];
   bail(shape => metal.add(shape, place, at));
@@ -594,11 +660,11 @@ function barPiece({ path, metal }) {
 }
 
 // A fine chain with whatever hangs from it. `color` tints all of the metal.
-function simple(id, { length, chain, hue = gold, load, bar = 0, deep, extra }) {
+function simple(id, { length, chain, hue = gold, load, bar = 0, deep, extra, hung }) {
   return context => {
     const { color = hue, local, surfaces } = context, field = contactField(context, span), finish = bench({ id, ...context });
-    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
-    const path = follow(field, drape(field, neckRoot(local), { length, load, bar, radius }), radius);
+    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep, !!field.closed);
+    const path = follow(field, drape(field, neckRoot(local), { length, load, bar, radius }), radius, null, hung);
     Object.assign(path, { load, bar, rise: kind.rise });
     const metal = finish('metal', color, .92, .24);
     lay(metal, path, kind, bar);
@@ -615,10 +681,10 @@ function layered(context) {
   const { color = gold, local, surfaces } = context, field = contactField(context, span), finish = bench({ id: 'layered_chains', ...context });
   const others = [], metal = finish('metal', color, .92, .24);
   const add = (chain, { deep, ...settings }) => {
-    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
+    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep, !!field.closed);
     const nodes = drape(field, neckRoot(local), { ...settings, radius, others });
     others.push({ nodes, radius: kind.rise });
-    const path = Object.assign(follow(field, nodes, radius), { load: settings.load, rise: kind.rise });
+    const path = Object.assign(follow(field, nodes, radius, null, settings.hung), { load: settings.load, rise: kind.rise });
     lay(metal, path, kind);
     return path;
   };
@@ -627,8 +693,8 @@ function layered(context) {
     const at = short.at(short.length * (.5 + t));
     metal.add(new SphereGeometry(1.35, 12, 8), frameOf(at), at);
   }
-  const long = add('clip', { length: 510, load: 8, deep: 2.9 });
-  const { place, at } = hang(field, long, { width: 12.6, from: 6, to: 18.8, back: () => 1.1 });
+  const long = add('clip', { length: 510, load: 8, deep: 2.9, hung: shapes.medallion });
+  const { place, at } = hang(field, long, shapes.medallion);
   const put = shape => metal.add(shape.translate(0, -12.4, 0), place, at);
   // Wide enough for the links of this chain.
   bail(shape => metal.add(shape.scale(1.3, 1.3, 1.3), place, at));
@@ -661,7 +727,7 @@ function pearl(detail) {
 // Pearls graduate from the nape to the front and touch over tiny silk knots.
 function pearls(context) {
   const { color = gold, local, surfaces } = context, field = contactField(context, span), finish = bench({ id: 'pearl_strand', ...context });
-  const size = t => lerp(2.6, 3.7, smoothstep(t, .15, 1)), radius = easing(surfaces, size);
+  const size = t => lerp(2.6, 3.7, smoothstep(t, .15, 1)), radius = easing(surfaces, size, 0, !!field.closed);
   const path = follow(field, drape(field, neckRoot(local), { length: 450, radius }), radius), half = path.length / 2;
   path.rise = size(1);
   const nacre = finish('pearls', '#e8d7c0', 0, .2, { kind: 'pearl' }), silk = finish('silk', '#e9dfcf', 0, .8, { kind: 'fabric' });
@@ -839,7 +905,7 @@ function loosen(figure, socket, meshes) {
         const way = (i < 10 ? point(Math.cos(tau * i / 10), Math.sin(tau * i / 10), -.7) : point(0, 0, -1)).applyMatrix4(turn);
         return { at: all.reduce((a, b) => b.dot(way) > a.dot(way) ? b : a), radius: .0004 };
       });
-      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .3 };
+      pendant = { node: steps, pivot, down: middle.clone().normalize(), length: middle.length(), points, damping: .5 };
     }
     return { nodes, closed: true, length: path.length, load: path.load ? [{ node: steps, mass: path.load, slide: { from: 2, to: nodes.length - 2 } }] : [], pendant, room: .001 * (path.rise + .3) };
   });
@@ -877,8 +943,8 @@ function necklace(id, make, { socket = 'chest', options, loose: free = true } = 
 }
 export const parts = {
   chain: necklace('chain', simple('chain', { length: 440, chain: 'curb' })),
-  pendant: necklace('pendant', simple('pendant', { length: 450, chain: 'cable', load: 6, deep: 1.5, extra: bezelPendant }), { options: ['stone'] }),
-  locket: necklace('locket', simple('locket', { length: 500, chain: 'belcher', load: 10, deep: 1.5, extra: locketPendant })),
+  pendant: necklace('pendant', simple('pendant', { length: 450, chain: 'cable', load: 6, deep: 1.5, extra: bezelPendant, hung: shapes.pendant }), { options: ['stone'] }),
+  locket: necklace('locket', simple('locket', { length: 500, chain: 'belcher', load: 10, deep: 1.5, extra: locketPendant, hung: shapes.locket })),
   pearl_strand: necklace('pearl_strand', pearls),
   choker: necklace('choker', choker, { socket: 'neck', loose: false }),
   layered_chains: necklace('layered_chains', layered),

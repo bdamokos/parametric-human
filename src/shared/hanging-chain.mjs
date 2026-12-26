@@ -5,7 +5,7 @@
 //
 //   { kind: 'chain', anchor, rest, closed, held, length, radius, load, contacts,
 //     friction, stiffness, damping, faces, target, shape, mix, awake, snug,
-//     hold }
+//     hold, beside }
 //
 // `rest` are the nodes as the part was built, in the space of the `anchor`, best
 // about 7 mm apart. `held` lists what holds the chain, { node, object, at }: a
@@ -25,13 +25,16 @@
 // `snug(i)` is the room of a node close to the place where it was built, when that
 // is known better than `radius`: there a fitted chain stays exactly as it was laid.
 //
+// `beside: [{ chain, gap }]` are chains of the same solver, added before, that it
+// keeps clear of: it gives way to them, along what they both lie on.
+//
 // `hold: { up, rate, drag }` keeps a fitted chain where it was built as long as `up`,
 // a way in the space of the anchor, points up. It gives with a jerk, as cloth and
 // skin let a chain move a little, and lets go when the anchor leans over or the
 // chain has gone far.
-import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { Line3, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 
-const reach = .012;
+const reach = .012, clampTo = (i, last) => Math.min(last, Math.max(0, i));
 const v3 = p => p?.isVector3 ? p.clone() : new Vector3().fromArray(p);
 const a = new Vector3(), b = new Vector3(), out = new Vector3(), from = new Vector3(), to = new Vector3(), q = new Quaternion(), turn = new Quaternion(), inverseTurn = new Quaternion(), inverse = new Matrix4();
 
@@ -59,7 +62,7 @@ function track(object, at) {
 }
 
 export function createChain(spec, { gravity, step }) {
-  const { anchor, closed = false, contacts = [], stiffness = .3, damping = 1.2, mix = () => 1, shape, awake, snug, hold } = spec;
+  const { anchor, closed = false, contacts = [], stiffness = .3, damping = 1.2, mix = () => 1, shape, awake, snug, hold, beside = [] } = spec;
   if (!anchor?.isObject3D) throw new TypeError('A chain needs an anchor');
   const rest = (spec.rest ?? []).map(v3), n = rest.length;
   if (n < 3) throw new RangeError('A chain needs at least three nodes');
@@ -103,7 +106,7 @@ export function createChain(spec, { gravity, step }) {
   // has to be at the end of the frame, and how the surface goes there.
   const planes = Array.from({ length: n * contacts.length }, () => ({ hit: false, frame: -1, gap: 0, c: 0, nx: 0, ny: 0, nz: 0, x: 0, y: 0, z: 0, u: 0, v: 0, w: 0, t: 0 }));
   const base = track(anchor, new Vector3()), turned = [new Quaternion(), new Quaternion(), new Quaternion()], nowTurn = new Quaternion(), nowPlace = new Vector3();
-  let size = 1, frame = 0, weight = 1, stuck = 0;
+  let steady = 0, size = 1, frame = 0, weight = 1, stuck = 0;
 
   function look() {
     anchor.matrixWorld.decompose(a, turned[0], b);
@@ -250,6 +253,38 @@ export function createChain(spec, { gravity, step }) {
       x[j] -= share * dx; x[j + 1] -= share * dy; x[j + 2] -= share * dz;
     }
   }
+  // The nearest place on a chain beside it, looked for around the last one.
+  const nearest = beside.map(() => new Int32Array(n).fill(-1));
+  // Where they were built closer than that, they may stay so.
+  const gaps = beside.map(({ chain, gap }) => {
+    const { rest: other, closed: loop } = chain.body ?? chain, line = new Line3();
+    return rest.map(p => Math.min(gap, ...other.slice(loop ? 0 : 1).map((q, i) => line.set(loop ? q : other[i], loop ? other[(i + 1) % other.length] : q).closestPointToPoint(p, true, a).distanceTo(p))));
+  });
+  function part() {
+    beside.forEach(({ chain }, k) => {
+      const { spots: y, count, closed: loop } = chain.body ?? chain, near = nearest[k], parts = loop ? count : count - 1;
+      for (let i = 0; i < n; i++) {
+        if (!light[i]) continue;
+        const j = 3 * i, room = gaps[k][i] * size, all = near[i] < 0, first = all ? 0 : near[i] - 3, many = all ? parts : 7;
+        let best = Infinity, dx = 0, dy = 0, dz = 0;
+        for (let step = 0; step < many; step++) {
+          const o = loop ? (first + step + parts) % parts : clampTo(first + step, parts - 1), s = 3 * o, e = 3 * ((o + 1) % count);
+          const ux = y[e] - y[s], uy = y[e + 1] - y[s + 1], uz = y[e + 2] - y[s + 2], px = x[j] - y[s], py = x[j + 1] - y[s + 1], pz = x[j + 2] - y[s + 2];
+          const f = Math.min(1, Math.max(0, (px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz || 1)));
+          const ex = px - f * ux, ey = py - f * uy, ez = pz - f * uz, d = ex * ex + ey * ey + ez * ez;
+          if (d < best) { best = d; dx = ex; dy = ey; dz = ez; near[i] = o; }
+        }
+        if (best >= room * room) continue;
+        // On a surface it moves aside and not up.
+        const up = dx * ground[j] + dy * ground[j + 1] + dz * ground[j + 2], share = Math.sqrt(best) > .3 * room ? 1 : 0;
+        dx -= share * up * ground[j]; dy -= share * up * ground[j + 1]; dz -= share * up * ground[j + 2];
+        const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d < 1e-7) continue;
+        const move = .5 * (room - Math.sqrt(best)) / d;
+        x[j] += move * dx; x[j + 1] += move * dy; x[j + 2] += move * dz;
+      }
+    });
+  }
   function longest() {
     let most = 0;
     for (let i = 0; i < links; i++) {
@@ -276,19 +311,20 @@ export function createChain(spec, { gravity, step }) {
   }
   // How near the neighbours of a node may come, never more than as it was built.
   const folds = rest.map((_, i) => Math.min((.6 + .38 * stiffness) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
-  // Where the nodes were built, now and a step ago, and how firmly each is held.
+  // Where the nodes were built, now and a step ago, and how firmly they are held there.
   const seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
   function sit(t) {
-    const seat = points => { for (let i = 0; i < n; i++) a.copy(rest[i]).multiplyScalar(size).applyQuaternion(nowTurn).add(nowPlace).toArray(points, 3 * i); };
-    basis(base.frames[0] ? Math.min(base.frames[0], t + step) : 0);
-    seat(seated);
-    basis(t);
-    seat(seats);
+    const whole = base.frames[0], seat = (points, ago) => {
+      basis(ago);
+      for (let i = 0; i < n; i++) a.copy(rest[i]).multiplyScalar(size).applyQuaternion(nowTurn).add(nowPlace).toArray(points, 3 * i);
+    };
+    seat(seated, whole ? Math.min(whole, t + step) : 0);
+    seat(seats, t);
     return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .9, .98);
   }
   function advance(t, keep, sweeps) {
     run(keep);
-    const firm = hold ? sit(t) : 0;
+    const firm = steady = hold ? sit(t) : 0;
     if (!hold) basis(t);
     const h2 = step * step;
     for (let i = 0; i < n; i++) {
@@ -313,12 +349,13 @@ export function createChain(spec, { gravity, step }) {
         apart(p, after(i), folds[i] * size);
       }
       if (contacts.length) touch(t, true);
+      if (beside.length) part();
       pull();
     }
     if (contacts.length) touch(t, false);
     // A jerk can wedge a chain. Draw it together, and if that is no use, begin
     // again from the shape it was built in.
-    for (let more = 0; more < 6 && longest() > .02; more++) {
+    for (let more = 0; more < 10 && longest() > .014; more++) {
       pull();
       if (contacts.length) touch(t, false);
     }
@@ -336,6 +373,10 @@ export function createChain(spec, { gravity, step }) {
     const p = 3 * before(i), r = 3 * after(i);
     return way.set(points[r] - points[p], points[r + 1] - points[p + 1], points[r + 2] - points[p + 2]).normalize();
   }
+  function spin({ x, y, z, w }, axis) {
+    const angle = 2 * Math.atan2(x * axis.x + y * axis.y + z * axis.z, w);
+    return angle > Math.PI ? angle - 2 * Math.PI : angle < -Math.PI ? angle + 2 * Math.PI : angle;
+  }
   // Turn each node with its links by the shortest way, and spread what twist is
   // left, so that the links keep their places against one another.
   function twist(passes) {
@@ -348,9 +389,7 @@ export function createChain(spec, { gravity, step }) {
         if (k === i) continue;
         turn.copy(turns[k]).premultiply(q.setFromUnitVectors(a.copy(ways[i]).applyQuaternion(turns[k]), to));
         q.copy(turns[i]).multiply(turn.invert());
-        let own = 2 * Math.atan2(q.x * to.x + q.y * to.y + q.z * to.z, q.w);
-        if (own > Math.PI) own -= 2 * Math.PI; else if (own < -Math.PI) own += 2 * Math.PI;
-        angle += own; count++;
+        angle += spin(q, to); count++;
       }
       angle *= -.5 / count;
       // A flat link lies down on what it touches.
@@ -360,6 +399,11 @@ export function createChain(spec, { gravity, step }) {
         out.set(plane.nx, plane.ny, plane.nz);
         a.copy(faces[i]).applyQuaternion(turns[i]);
         angle += .15 * Math.atan2(b.crossVectors(a, out).dot(to), a.dot(out) - a.dot(to) * out.dot(to));
+      }
+      // Held in its place, a link lies as it was built.
+      if (steady) {
+        turn.copy(nowTurn).premultiply(q.setFromUnitVectors(a.copy(ways[i]).applyQuaternion(nowTurn), to));
+        angle = MathUtils.lerp(angle, -spin(q.copy(turns[i]).multiply(turn.invert()), to), steady);
       }
       turns[i].premultiply(q.setFromAxisAngle(to, angle)).normalize();
     }
@@ -409,7 +453,7 @@ export function createChain(spec, { gravity, step }) {
 
   const body = {
     chain: true, anchor, objects: [anchor, ...held.map(({ track }) => track.object)], contacts, ready: false, asleep: false, parent: null, targets, length: total * longer, count: n,
-    points: shown, radius,
+    points: shown, radius, spots: x, closed,
     get frameTurn() { return nowTurn; },
     get place() { return nowPlace; },
     get end() { return base.p[0]; },
@@ -439,6 +483,7 @@ export function createChain(spec, { gravity, step }) {
       x.set(shaped);
       v.fill(0);
       for (const bead of beads) { bead.u = bead.node; bead.speed = 0; }
+      for (const near of nearest) near.fill(-1);
       weigh();
       stuck = -900;
       turns.forEach((one, i) => one.copy(shapedTurns[i]));
@@ -516,11 +561,13 @@ export function createChain(spec, { gravity, step }) {
       }
     },
     basis,
-    save: () => ({ stretch: body.stretch, x: [...x], v: [...v], turns: turns.map(one => one.toArray()), turned: turned.map(one => one.toArray()), beads: beads.map(({ u, speed }) => [u, speed]), tracks: [base, ...held.map(h => h.track)].map(({ p, frames }) => ({ p: p.map(one => one.toArray()), frames: [...frames] })) }),
+    save: () => ({ stretch: body.stretch, steady, x: [...x], v: [...v], turns: turns.map(one => one.toArray()), turned: turned.map(one => one.toArray()), beads: beads.map(({ u, speed }) => [u, speed]), nearest: nearest.map(near => [...near]), tracks: [base, ...held.map(h => h.track)].map(({ p, frames }) => ({ p: p.map(one => one.toArray()), frames: [...frames] })) }),
     load(state) {
       frame++;
       x.set(state.x); v.set(state.v);
+      steady = state.steady;
       beads.forEach((bead, i) => { [bead.u, bead.speed] = state.beads[i]; });
+      nearest.forEach((near, k) => near.set(state.nearest[k]));
       weigh();
       state.turns.forEach((one, i) => turns[i].fromArray(one));
       state.turned.forEach((one, i) => turned[i].fromArray(one));
