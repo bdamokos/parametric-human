@@ -20,7 +20,7 @@ const PRESS = 1.1, SOFT = 1.5;
 const ROOM = [2.6, .8, .7, .2], FLESH = 1.2;
 // The skin of each web reaches this much further along its toes, about half of the
 // lesser ones, and the shafts beside it fill up until this much room is left.
-const WEB = [6, 7.5, 9.5, 10.5], SLIT = 1, FILL = [4, 4, 4, 7];
+const WEB = [6, 7.5, 9.5, 10.5], SLIT = .7, FILL = [4, 4, 4, 7];
 const LEAN = 25 * PI / 180, ROLL = 10 * PI / 180, TUCK = -10 * PI / 180, BONE = 9;
 
 // Smallest gap between two toes, from their slices as ellipses across their axes.
@@ -106,6 +106,10 @@ function ruleOf(skin, ankle, traits, family) {
   // The back of the foot sinks or rises with the arch, most at half its length.
   const instep = STEP * arch - max(0, min(5, top(.5) - INSTEP[family])), hump = z => smooth(at(.78), at(.52), z) * smooth(at(.12), at(.4), z);
   const crest = z => { const t = max(.05, min(.95, (z - heel) / length)); return min(80, crests[Math.floor(t * 20)] + (t * 20 % 1) * (crests[min(20, Math.floor(t * 20) + 1)] - crests[Math.floor(t * 20)])); };
+  const rims = Array.from({ length: 21 }, (_, k) => [false, true].map(outer => edge(outer, max(.04, min(.96, k / 20))))), rim = z => {
+    const t = 20 * max(0, min(.9999, (z - heel) / length)), k = Math.floor(t);
+    return [0, 1].map(j => lerp(rims[k][j], rims[k + 1][j], t - k));
+  };
   const crests = Array.from({ length: 21 }, (_, k) => top(min(.98, max(.02, k / 20))));
 
   // Toes: how much longer, which way they lean, how far they come down.
@@ -130,8 +134,12 @@ function ruleOf(skin, ankle, traits, family) {
     up += level * smooth(jy - 2, jy + .8 * half, up);
     s += toe.grow * front;
     const thick = swelling * smooth(8, 26, s);
-    side *= 1 + .05 * thick;
+    side *= 1 + .03 * thick;
     up += .1 * thick * max(0, y - 6);
+    // A soft knuckle at the middle joint, where a base has straight toes.
+    if (family === 'female' && k && k < 4) up += 2.5 * bell((s - .62 * reach) / 6.5) * smooth(jy - half, jy + half, up) + .6 * bell((s - .6 * reach) / 9);
+    // The third toe of the bases ends in a point; swelling rounds it by itself.
+    if (k === 2) side = middle + (side - middle) * (1 + .1 * (1 - swelling) * smooth(reach - 10, reach - 3, s0)), s -= 1.1 * smooth(reach - 5, reach, s0);
     // A high arch pulls the toes up at their middle joint.
     up += (k ? 5 : 1.5) * high * bell((s - .58 * reach) / 9);
     if (toe.roll) {
@@ -193,6 +201,19 @@ function ruleOf(skin, ankle, traits, family) {
     if (bunion) to[0] -= bump * smooth(-62, -3, p[2] - toes[0].joint[2]) * (1 - smooth(0, 42, p[2] - toes[0].joint[2])) * bell((p[1] - 17) / 22) * smooth(toes[0].joint[0] + 4, toes[0].joint[0] - 7, p[0]);
     const under = sole(p[0], p[2]) * (1 - toe), over = lerp(under, instep * hump(p[2]) * (1 - smooth(72, 108, p[1])), smooth(at(.8), at(.62), p[2])), h = p[1] / crest(p[2]);
     to[1] += lerp(under, over, smooth(.12, .9, h)) * (p[2] < at(.3) ? 1 - smooth(30, 70, p[1]) * smooth(at(.3), at(.2), p[2]) : 1);
+    // Under weight the heel, the ball and the outer edge lie on the floor out to their rim and spread a little.
+    if (p[1] < 30) {
+      const x = rim(p[2]), half = (x[1] - x[0]) / 2, aside = max(-1, min(1, (p[0] - x[0] - half) / half)), back = max(0, min(1, (at(.13) - p[2]) / (.13 * length)));
+      const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.1, .5, aside))) * (1 - high * span);
+      const spread = 2.2 * rest * bell((p[1] - 7) / 7);
+      to[1] -= 9 * (1 - .5 * back) * rest * (1 - smooth(6, 30, p[1]));
+      to[0] += spread * aside ** 3;
+      to[2] -= spread * back;
+    }
+    // Low and further back outside, higher and flatter inside; swelling hides both.
+    const bone = (y, z, wide) => (1 - swelling) * bell((p[1] - ankle[1] - y) / wide) * bell((p[2] - ankle[2] - z) / wide);
+    if (p[0] > ankle[0] + 8) to[0] += 5.6 * bone(-7, -8, 11) * smooth(ankle[0] + 8, ankle[0] + 22, p[0]);
+    else if (p[0] < ankle[0] - 4) to[0] -= 3.2 * bone(4, 5, 11) * smooth(ankle[0] - 4, ankle[0] - 15, p[0]);
     if (flat) {
       const middle = bell((p[2] - at(.42)) / (.13 * length));
       to[0] -= 6.5 * flat * middle * bell((p[1] - 17) / 14) * smooth(inner(at(.42)) + 22, inner(at(.42)) + 3, p[0]);

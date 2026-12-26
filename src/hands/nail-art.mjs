@@ -24,8 +24,9 @@ const shown = Uint8Array.from({ length: 4096 }, (_, i) => { const x = i / 4095; 
 // the plate lets go, and an ivory free edge. A film of dry skin, the cuticle,
 // grows out of the fold onto the plate. The moon is a lighter shade of the
 // bed under it, so it stays quiet on dark skin.
-// With the years a toenail turns `yellow`.
-function tones(skin, yellow = 0) {
+// With the years a toenail turns `yellow`,
+// and its free edge is `quiet`, closer to the skin.
+function tones(skin, yellow = 0, quiet = 0) {
   const light = min(1, (.3 * skin.r + .6 * skin.g + .1 * skin.b) / .35);
   const bed = skin.clone().multiply(new Color(1.1, .9, 1)).lerp(new Color(.6, .31, .28), .15 + .35 * light);
   const free = skin.clone().lerp(new Color(.8, .7, .57), .5);
@@ -39,6 +40,7 @@ function tones(skin, yellow = 0) {
     gel: bed.clone().lerp(new Color(.84, .6, .55), .3 + .25 * light),
     below: free.clone().multiply(new Color(.8, .72, .66)),
   };
+  if (quiet) all.free.lerp(bed, quiet);
   if (yellow) for (const name of ['bed', 'free', 'moon', 'band']) all[name].lerp(skin.clone().lerp(new Color(.62, .47, .24), .6), yellow * (name === 'free' ? .7 : .45));
   return Object.fromEntries(Object.entries(all).map(([name, color]) => [name, color.toArray()]));
 }
@@ -221,7 +223,7 @@ export function* installNails(figure, options) {
 
 // The plates of some nails as one mesh with one picture, `Human_` and `LOD0_` with
 // their `name`. With `reach`, solvers learn where long ones stand out past the skin.
-export function* layPlates(figure, body, nails, { name, described, reach, yellow }) {
+export function* layPlates(figure, body, nails, { name, described, reach, yellow, quiet }) {
   const looks = nails.map(({ look }) => look), fine = figure.atLeast('body', 'smooth');
   const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
   const artful = looks.some(look => look.pictures || look.chips || look.tip), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
@@ -231,7 +233,7 @@ export function* layPlates(figure, body, nails, { name, described, reach, yellow
   yield;
   const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
-  const { white, tone } = figure.skin ?? {}, own = tones(skin, yellow);
+  const { white, tone } = figure.skin ?? {}, own = tones(skin, yellow, quiet);
   let pale;
   for (const nail of nails) {
     const { bed, unit, back, form, flat } = nail, { points, places, below, index: faces } = plateMesh(bed, form, flat, grid), first = position.length / 3;
@@ -243,7 +245,7 @@ export function* layPlates(figure, body, nails, { name, described, reach, yellow
       if (white?.(p)) bare++;
     }
     // Where the skin has lost its pigment, so has the bed.
-    nail.tone = bare > .5 * points.length ? pale ??= tones(unpigmented(skin, tone), yellow) : own;
+    nail.tone = bare > .5 * points.length ? pale ??= tones(unpigmented(skin, tone), yellow, quiet) : own;
     Object.assign(nail, { places, below });
     for (const i of faces) index.push(first + i);
     // Shorter nails stay behind the pad, whatever it touches.
