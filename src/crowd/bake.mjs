@@ -1,6 +1,7 @@
 // Derive a light stand-in from an assembled figure: one closed skinned mesh
 // per level with its own atlas, a reduced set of joints and recorded motion.
 import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
+import { contract } from '../contract.mjs';
 import { bakeAtlas, compress, stopper } from './atlas.mjs';
 import { partClothes } from './away.mjs';
 import { unwrap } from './charts.mjs';
@@ -249,6 +250,20 @@ function setAside(human, things) {
   return side;
 }
 
+// Put the density patches on the front of the globes, where the atlas rays
+// pick up the iris and sclera, instead of at the pivots behind the face.
+function eyeSurfaces(bones, soup, rays) {
+  const isEye = t => soup.parts[soup.part[t]].name === contract.asset.materials.eyes;
+  return ['eye_l', 'eye_r'].flatMap(name => {
+    const bone = bones[name];
+    if (!bone) return [];
+    const front = new Vector3(0, 1, 0).transformDirection(bone.matrixWorld);
+    const from = bone.getWorldPosition(new Vector3()).addScaledVector(front, .05);
+    const hit = rays.cast(from.x, from.y, from.z, -front.x, -front.y, -front.z, .05, isEye);
+    return hit ? [from.addScaledVector(front, -hit.t)] : [];
+  });
+}
+
 // Bake any assembled figure. `clips` maps names to { duration, frames, pose },
 // where pose(human, seconds) puts the figure into the pose of that moment,
 // with setPose or any solver, or to functions that make one for a figure. A
@@ -281,6 +296,7 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   const point = new Vector3(), soup = gather(human, [...meshes, ...things.flatMap(meshesOf)], [...things, ...turning], loose), rays = createRays(soup), accept = stopper(soup), body = human.skeleton.bones.length, bones = [...human.skeleton.bones, ...things, ...turning];
   const { kept, stand } = reduceJoints(bones, body, things.length, soup, .012), own = kept.length, limit = own + extra, base = kept.map(j => bones[j]), inverse = base.map(bone => bone.matrixWorld.clone().invert()), looks = restOf(human.bones);
   const spot = name => human.bones[name]?.getWorldPosition(new Vector3()), eyes = spot('eye_l') && spot('eye_r') ? spot('eye_l').lerp(spot('eye_r'), .5) : spot('head'), head = spot('head'), hands = ['hand_l', 'hand_r'].map(spot);
+  const eyePatches = eyeSurfaces(human.bones, soup, rays);
   // That is all the reference pose is needed for. What a clip doesn't move stays
   // where it was, like a bag in the hand.
   restore();
@@ -377,10 +393,16 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
 
   const baked = levels.map(({ triangles, texels, reach, samples }, l) => {
     const light = lights[l] ?? reduce(triangles), around = vertexNormals(light);
-    const mesh = unwrap(light, texels, t => {
+    const regions = new Uint8Array(light.index.length / 3), density = Float64Array.from(regions, (_, t) => {
       const [a, b, c] = [0, 1, 2].map(k => 3 * light.index[3 * t + k]), at = k => (light.position[a + k] + light.position[b + k] + light.position[c + k]) / 3;
-      return Math.min(2.4, matters(at(0), at(1), at(2))) * (light.index.subarray(3 * t, 3 * t + 3).every(v => veiled[v]) ? .4 : 1);
+      const base = matters(at(0), at(1), at(2)), hidden = light.index.subarray(3 * t, 3 * t + 3).every(v => veiled[v]);
+      if (texels >= 512 && !hidden && base > 2) {
+        const eye = eyePatches.findIndex(at => point.distanceToSquared(at) < (.020 * scale) ** 2);
+        if (eye >= 0) regions[t] = eye + 1;
+      }
+      return regions[t] ? 6 : Math.min(2.4, base) * (hidden ? .4 : 1);
     });
+    const mesh = unwrap(light, texels, t => density[t], regions);
     const normal = new Float32Array(mesh.position.length);
     mesh.source.forEach((v, i) => normal.set(around.subarray(3 * v, 3 * v + 3), 3 * i));
     // A shoulder must not show the hair that lies on it, or it stays when the
