@@ -11,7 +11,7 @@ const height = .068, below = .04, sunk = .012, deeper = .062;
 // in under it, past the waistband. There the front of the trousers or the skirt
 // goes on up behind the coat. The zipped jacket ends at the waistband itself.
 // Over a pregnant belly the coat hangs open or lies on it.
-// It lies below the skin, which is hidden there, so that no coat touches it.
+// The piece lies below the skin, which is hidden there, so that no coat touches it.
 // From the waistband up it lies deeper, behind the strip of lining that is
 // sewn in there and swings out with a leg.
 export function* highFront(figure, recipe, body, level, material, dye, own) {
