@@ -118,7 +118,7 @@ function hood(skin, fit, chin, glasses, around, top, face) {
       const brow = 101 + (radii.z - 85) * .5;
       const oval = Math.hypot(radii.x * side, (front > 0 ? brow : radii.z) * front);
       const floor = Math.hypot(oval * wide, radii.y * high) - 13 * v * max(0, front);
-      const measured = reach(90 * a, i < top ? 90 * h : y - centre.y);
+      const measured = reach(90 * (a > PI ? a - tau : a), i < top ? 90 * h : y - centre.y);
       const held = glasses ? smoothstep(y - eye, -39, -15) * (1 - smoothstep(y - eye, 26, 48)) : 0;
       const temple = held * (radii.x + 10) * smoothstep(front, -.62, -.16) / max(.74, abs(side));
       const r = max(floor, lerp(Number.isFinite(measured) ? measured : floor, radii.y, smoothstep(h, 1.15, 1.5)), temple);
@@ -165,7 +165,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const from = c * r + s * p.y;
     const line = run(rows + 1, i => {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
-      const height = support(a * 120, along);
+      const height = support((a > PI ? a - tau : a) * 120, along);
       const room = 11 + 4 * left ** 2;
       const rest = max(height + room, from - (along - start) * (.85 + .15 * front));
       return { along, rest: i ? rest : from };
