@@ -75,6 +75,10 @@ function turnTarget(target, quaternion, elbowPole) {
 export function createKioskReach(human, options = {}) {
   const { props, hand = 'right', yaw = 0, origin = [0, 0, 0], duration = 2.45, wrist, gaze = 1 } = options;
   if (!props?.kiosk?.root?.isObject3D) throw TypeError('Expected kiosk props from createKioskProps');
+  if (props.disposed) throw Error('Kiosk props have been disposed');
+  if (human?.meta?.stage !== 'adult' || typeof human.setPose !== 'function')
+    throw TypeError('Kiosk reach requires an assembled adult');
+  if (human.disposed) throw Error('The adult figure has been disposed');
   const { mode, stance, kiosk, chair } = props;
   if (!MODES.includes(mode)) throw RangeError('Unknown kiosk action ' + mode);
   if (!['standing', 'wheelchair'].includes(stance)) throw RangeError('Expected standing or wheelchair');
@@ -199,7 +203,8 @@ export function createKioskReach(human, options = {}) {
 
   let disposed = false;
   function sample(seconds) {
-    if (disposed) throw Error('Kiosk reach has been disposed');
+    if (disposed || props.disposed) throw Error('Kiosk reach has been disposed');
+    if (human.disposed) throw Error('The adult figure has been disposed');
     const time = clamp(number(seconds, 'sample time'), 0, duration), t = time / duration;
     const reach = ramp(t, .075, REACH_END) * (1 - ramp(t, WITHDRAW, .94));
     const contactPhase = t >= REACH_END && t <= WITHDRAW;

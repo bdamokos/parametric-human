@@ -84,6 +84,8 @@ for (const family of ['female', 'male']) {
           motion.dispose();
           motion.dispose();
           assert.throws(() => motion.sample(0), /disposed/);
+          assert.throws(() => createKioskReach(human, { props }), /props have been disposed/);
+          assert.equal(motion.device?.parent ?? null, null);
         }
       }
 
@@ -99,6 +101,18 @@ for (const family of ['female', 'male']) {
         } finally {
           button.dispose();
         }
+      }
+
+      const props = createKioskProps();
+      try {
+        assert.throws(() => createKioskReach({ meta: { stage: 'minor' }, setPose() {} }, { props }), /assembled adult/);
+        const running = createKioskReach(human, { props });
+        human.dispose();
+        assert.throws(() => running.sample(0), /figure has been disposed/);
+        assert.throws(() => createKioskReach(human, { props }), /figure has been disposed/);
+        running.dispose();
+      } finally {
+        props.dispose();
       }
     } finally {
       human.dispose();

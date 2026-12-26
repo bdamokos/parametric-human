@@ -102,9 +102,12 @@ export function createKioskProps({ mode = 'button', stance = 'standing', mountin
   const kiosk = createKiosk({ mode, mounting });
   const chair = stance === 'wheelchair' ? createAid('wheelchair') : null;
   let device = mode === 'card' ? createTapCard() : mode === 'phone' ? createPhone('smartphone') : null;
-  return { mode, stance, kiosk, chair, get device() { return device; },
+  let disposed = false;
+  return { mode, stance, kiosk, chair, get device() { return device; }, get disposed() { return disposed; },
     fitWatch: mode === 'watch' ? (width, depth) => (device = createTapWatch(width, depth)) : undefined,
     dispose() {
+      if (disposed) return;
+      disposed = true;
       kiosk.dispose();
       device?.root.removeFromParent();
       device?.dispose();
