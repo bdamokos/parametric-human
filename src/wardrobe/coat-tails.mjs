@@ -35,6 +35,8 @@ const patterns = {
   oxford: { drop: .18, ease: .002, softness: .70, bias: -.91 },
   camp: { drop: .11, ease: .008, softness: .69, bias: .67, vents: pair(PI / 2, .67, .045) },
   jersey: { short: true, drop: -.02, ease: .002, softness: .36, bias: .62 },
+  western: { drop: .19, ease: .003, softness: .55, bias: .58 },
+  blouse: { drop: .09, ease: .004, softness: .85, bias: -.46 },
   sweater: { short: true, drop: -.05, ease: .003, softness: .2, bias: -.5, ribbed: true },
 };
 
@@ -97,7 +99,7 @@ function courses(style, pattern, length, fine) {
   for (const vent of pattern.vents ?? []) rows.add(vent.start * length);
   const rib = style === 'cardigan' ? .026 : 0;
   if (rib) for (const n of [-.006, -.002, 0, .003]) rows.add(length - rib + n);
-  const thickness = /^(oxford|camp|jersey)$/.test(style) ? .002 : .0035;
+  const thickness = /^(oxford|western|camp|jersey|blouse)$/.test(style) ? .002 : .0035;
   return [...rows].sort((a, b) => a - b).map(d => ({ d, rib: d >= length - rib && rib > 0 }))
     .concat({ d: length - .0003, turn: thickness * .47 }, { d: length - .002, turn: thickness },
       { d: length - .011, turn: thickness + .0007 });
@@ -107,7 +109,7 @@ function courses(style, pattern, length, fine) {
 // column above the bar tack, including on the coarse pattern.
 function cut(style, vents = [], column, t) {
   let a = column.a, shorten = 0;
-  if (style === 'oxford') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
+  if (style === 'oxford' || style === 'western') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
   if (style === 'field') shorten = -.009 * (1 - cos(a));
   for (const vent of vents) {
     const distance = Math.atan2(sin(column.a - vent.a), cos(column.a - vent.a));
@@ -137,6 +139,7 @@ function* panel(ctx, style, extras) {
   const tailored = style === 'peacoat' || (style === 'blazer' && !ctx.spec.dinner);
   const pattern = fitted ? fittedJacket : patterns[style];
   const fit = block(ctx, pattern, tailored), { length, pelvis } = fit;
+  fit.half = ctx.spec.half;
   fit.ventEase = style === 'field' && fit.bellows ? .014 : 0;
   const tensionAt = tension(pattern, length);
   // Where a full hip approaches the hanging forearm, take the slack
@@ -177,6 +180,8 @@ function* panel(ctx, style, extras) {
   }
 
   function stitch({ a, d, lift = 0, atX }, color) {
+    const drop = fit.half?.drop(a, length), row = d / length;
+    if (fit.half) d = fit.half.lay(d, length, drop);
     const side = sin(a), face = facing(a), t = d / length, gap = length - d;
     // Let the knit catch above one hip and dip in front. The pressed
     // wool hem has a much quieter fall away from the closed placket.
@@ -214,8 +219,13 @@ function* panel(ctx, style, extras) {
       lift -= .003 * smoothstep(t, .78, .9);
       lift += .018 * smoothstep(t, .48, .89) * bell((abs(a) - .46) / .42);
     }
-    const x = atX ?? side * (width + lift), z = middle + face * (depth + lift);
-    const i = vertex(x, belt - d, z, color);
+    let x = atX ?? side * (width + lift), y = belt - d, z = middle + face * (depth + lift);
+    if (fit.half) {
+      // Tucked in, it runs on down inside the waistband.
+      const over = fit.half.over(drop), [ax, az] = tuckedAt(a), k = .97 - .05 * row;
+      x = lerp(k * ax, x, over); y = lerp(belt - .002 - .020 * row, y, over); z = lerp(fit.waist.middle + k * (az - fit.waist.middle), z, over);
+    }
+    const i = vertex(x, y, z, color);
     const hip = fit.hip.x * 1.5;
     const share = smoothstep(x, -hip, hip);
     const bridge = 1 - smoothstep(abs(x), 0, hip);
@@ -224,6 +234,12 @@ function* panel(ctx, style, extras) {
     stitches.push({ i, d, side, face, share, bridge, roll });
     if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
     return i;
+  }
+
+  // The edge of the waistband at this angle, where the piece above is sewn.
+  function tuckedAt(a) {
+    const { rim } = fit, n = rim.findIndex(v => v.a > a), b = rim.at(n), c = rim.at(n - 1), t = ((a - c.a + tau) % tau) / ((b.a - c.a + tau) % tau || 1);
+    return [lerp(c.x, b.x, t), lerp(c.z, b.z, t)];
   }
 
   const { position } = upper.attributes, behind = a => 1 - smoothstep(abs(a), .36, .46);

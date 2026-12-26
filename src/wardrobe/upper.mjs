@@ -10,7 +10,9 @@ import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
+import { tucked } from './shirt-tuck.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
+import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
@@ -23,11 +25,12 @@ import { textileInSteps } from './textiles.mjs';
 
 // The shell keeps the same sewn waist as the foundation pieces. Each
 // pattern can reshape it before refinement and add trims after cutting.
-export function upper(spec) {
-  const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
+export function upper(cut) {
+  const { slot = 'top' } = cut;
   return {
-    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
+    slots: [slot], options: ['color', 'trim', ...cut.weave === 'oxford' ? ['buttoned'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : []],
     * install({ figure, recipe, options, own }) {
+      const spec = tucked(wornUp(cut, options), options), { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
@@ -145,6 +148,7 @@ export function upper(spec) {
         for (const arm of motion) {
           const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
           yield;
+          if (profile && spec.up) thicken(profile, arm, spec.up);
           if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
         }
         for (const panel of panels) {

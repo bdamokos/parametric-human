@@ -228,31 +228,34 @@ function jersey(ctx) {
   grid(8, 6, badge, (u, v) => v < .17 ? gold : u < .5 ? trim : ink);
 }
 
+// Thick cloth all round the inside of a waistband would not lie flat.
+const halfTuck = { ways: ['front', 'out'], depth: .020 };
+
 export const knits = {
   cable_sweater: upper({
-    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
-    ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
+    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, worn: { depth: .014 }, neck: -.018,
+    waist: halfTuck, ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
-    ease: .009, extend: tails('sweater'), decorate: foldedNeck,
+    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, worn: { depth: .010 }, neck: .001,
+    waist: halfTuck, ease: .009, extend: tails('sweater'), decorate: foldedNeck,
   }),
   cardigan: upper({
-    color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
+    color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, worn: { depth: .012 }, neck: -.016, vee: .111,
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
-    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
+    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, worn: { depth: .015 }, neck: -.022,
     ease: .013, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
     raglan: true,
-    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .95, neck: -.021,
-    ease: .016, shape: gather(.012, .008), extend: tails('sweater', { dyes: varsityRib }), decorate: varsity,
+    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .95, worn: { depth: .014 }, neck: -.021,
+    waist: halfTuck, ease: .016, shape: gather(.012, .008), extend: tails('sweater', { dyes: varsityRib }), decorate: varsity,
   }),
   track_top: upper({
     raglan: true,
-    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .95, neck: -.003,
+    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .95, worn: { depth: .011 }, neck: -.003,
     ease: .009, extend: tails('sweater', { trim: trackZip }), decorate: track,
   }),
   athletic_jersey: upper({

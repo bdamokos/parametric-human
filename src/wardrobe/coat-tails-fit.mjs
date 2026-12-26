@@ -52,7 +52,7 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
     rim.push({ i, x: position.getX(i), y: position.getY(i), z: position.getZ(i), skin: blend([[i, 1]]) });
   }
   const middle = (high + low) / 2, depth = (high - low) / 2;
-  const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031),
+  const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031), middle,
     front: max(high + .022 + ease, lerp(chest, front, .32)), back: low - .025 - ease };
   if (tailored) waist.front = max(waist.front, chest - .001);
   const angle = (x, z) => Math.atan2(x / span, (z - middle) / depth);
@@ -91,7 +91,9 @@ export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
     const y = position.getY(i), h = y - belt;
     if (h > (fit.tailored ? .185 : .10) || fit.sleeve(i)) continue;
     const x = position.getX(i), z = position.getZ(i);
-    const a = fit.angle(x, z), d = inset[i], t = 1 - smoothstep(d, .009, .098);
+    const a = fit.angle(x, z), d = inset[i];
+    let t = 1 - smoothstep(d, .009, .098);
+    if (fit.half) t *= fit.half.loose(a);
     const { width, middle, depth } = section(fit, -d);
     const relief = tension(a, -d);
     const X = lerp(x, (width + relief) * sin(a), t), Y = lerp(y, belt + d, t);
