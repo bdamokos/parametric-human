@@ -55,6 +55,8 @@ Socket `head`.
 | `bucket_hat` | Bucket hat | Cotton |
 | `flat_cap` | Tweed flat cap | Tweed |
 | `headscarf` | Headscarf tied at the nape | Cotton |
+| `hijab` | Headscarf closed under the chin | Scarf |
+| `turban` | Eight turns of cloth crossed at the brow | Cloth |
 
 ### Hair accessories
 
@@ -214,6 +216,9 @@ Every colour option takes a Three.js colour.
 | --- | --- | --- |
 | `lens` | All glasses and sunglasses | Lens tint. The sunglasses have one by default. |
 | `pattern` | `glasses`, `rectangle_acetate`, `cat_eye`, `browline`, `bold_acetate` | `solid`, `tortoise`, `crystal` or `matte`. The default is `tortoise` on `rectangle_acetate`, `crystal` on `cat_eye`, `matte` on `browline` and `solid` on the others. |
+| `style` | `hijab` | `draped` (default) brings one end across the chest to the opposite shoulder. `tucked` ends at the neckline. |
+| `trim` | `hijab` | Colour of the undercap at the forehead. The default is a slightly darker shade of the scarf colour. |
+| `volume` | `turban` | Fullness of the wrap, from 0 to 1. The default is 0.55. |
 | `stone` | `pendant`, `solitaire_ring`, `eternity_band`, `cocktail_ring` | Colour of the stones. The halo of `cocktail_ring` stays clear. |
 | `material` | `headband` | `satin` or `acetate` |
 | `material` | `barrette` | `tortoise` or `metal` |
@@ -311,6 +316,8 @@ The smartwatches are `smart_watch` and `round_smart_watch`. The `orbit` face sho
 
 Hats and headphones press the [hair](hair.md) below them to within about 4 mm of the scalp, so a full style such as `afro` fits under a beanie. Hair below the rim keeps its shape. Only the first hat or pair of headphones in `accessories` does this, so wear one at a time.
 
+The hijab covers all the hair. The turban leaves short cuts visible at the temples and nape and gathers longer styles inside. Both keep facial hair.
+
 Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
 
 Hearing aids taper built-in hairstyles around the fitted ear. Loose locks can still fall over the aid. Choose a short cut or a bun to keep it visible.
@@ -334,8 +341,8 @@ Assembly measures the skin of the finished figure, and where a part lies on clot
 
 | Motion | Parts |
 | --- | --- |
-| Rigid on the socket | Eyewear, hats, hair accessories, earrings, earbuds, headphones, hearing devices, `collar`, bracelets, watches and rings |
-| Skinned to the body and clothes | The other necklaces, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
+| Rigid on the socket | Eyewear, hats except the hijab, hair accessories, earrings, earbuds, headphones, hearing devices, `collar`, bracelets, watches and rings |
+| Skinned to the body and clothes | The hijab, necklaces except `collar`, scarves, `belt`, `brooch` and `lapel_pin`. The links of `glasses_chain` are skinned and its ends stay on the temples. |
 | Fitted again after every pose | Bags |
 
 Skinned necklaces also lift clear of the collarbone when an arm rises or the head turns. This and the fitting of the bags happen in `human.setPose()`. After direct bone edits, update the world matrices and call `human.plugins.get('accessories/<id>@<socket>').afterPose()`.

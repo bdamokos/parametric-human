@@ -786,20 +786,22 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // grown out under its dye, `grown` returns the colour of the first centimetres.
 // `haze` blends the loose hairs round the outline, where coils end in the air.
 export function defineStyle(id, build, {
-  families = ['female', 'male'], tint = '#4d3025', roughness = .86,
+  families = ['female', 'male'], tint = '#4d3025', roughness = .86, cropped = false,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
   follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install: inLine(function* ({ figure, options, addMesh, own }) {
+      const cover = coverFor(figure.recipe);
+      // Hair gathered entirely under a wrap needs no strands or scalp layer.
+      if (cover?.gather === 'all' || (cover?.gather === 'long' && !cropped)) return;
       const fit = yield* measureScalp(figure), meshes = [];
       const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);
       const fibres = detailed && strands && (yield* made(strands(id, color, studio, own)));
       yield;
-      const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
       const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });

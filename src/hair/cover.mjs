@@ -13,9 +13,11 @@ const steps = 48, u = new Vector3(), d = new Vector3();
 // the transition at the rim, in the same units as the elevation. Headwear
 // that only touches part of the head gives `room(direction)` instead: the
 // millimetres it leaves in that direction, more the further it is away.
-export function registerCover(id, { rim, room = 5, blend = .07 }) {
+// A wrap may gather 'all' hair or only 'long' styles, leaving close cuts
+// visible below the edge at the temples and nape.
+export function registerCover(id, { rim, room = 5, blend = .07, gather }) {
   if (typeof rim !== 'function' && typeof room !== 'function') throw new TypeError('Headwear ' + id + ' needs a rim');
-  covers.set(id, Object.freeze({ id, rim, room, blend }));
+  covers.set(id, Object.freeze({ id, rim, room, blend, gather }));
 }
 
 // The cover of the first piece of registered headwear in a recipe.
