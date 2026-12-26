@@ -19,7 +19,17 @@ HUMAN_BASES=build node scripts/ladder/bake-crowd.mjs people.json people.bin
 ]
 ```
 
-Each person walks and stands. For your own motion, bake in code:
+Each person walks and stands. Pass a worker count from 1 to 8 after the output path to limit how many people bake at once. The default is 4. For a long bake, add a checkpoint directory:
+
+```bash
+HUMAN_BASES=build node scripts/ladder/bake-crowd.mjs people.json people.bin 2 close --resume people.parts
+```
+
+Run the same command after an interruption. Completed people are saved individually, and damaged or missing entries are baked again. The final file is replaced after every person is ready, in input order. Use a new checkpoint directory when the input list, bases, bake settings or source changes. The worker count can change between runs. Remove the checkpoint directory once you have the final file and no longer need to resume.
+
+Lists from the population sampler can supply `person` (adult measurements) and `look` in place of a fitted `recipe`. Use `--recipes fitted.json` to save the resulting recipes for assembling the same people as full figures. Add `--more-clips` for two more ways to stand and a talking gesture. People with an `aid: { "type": "wheelchair" }` entry bake one moving clip with the chair. Prams, rollators, sticks, crutches and walkers also go along with the moving clip.
+
+For your own motion, bake in code:
 
 ```js
 import { writeFileSync } from 'node:fs';
@@ -54,9 +64,9 @@ const hurried = human => walkClip(human, { speed: 1.7, manner: { left: 1.3, righ
 
 A bake needs no list of parts. It reads the finished meshes, including those added by plugins:
 
-1. The visible outside of the figure becomes one surface, open at the hems. Hair and coats that swing get their own.
+1. The visible outside of the figure becomes one surface, open at the hems. Hair, bag straps and coats that swing get their own.
 2. It is simplified to 3,500, 900 and 300 triangles, with more of them on the face and hands.
-3. Colour and relief are traced from the real materials into one texture per level.
+3. Colour and relief are traced from the real materials into one texture per level. Atlases of 512 pixels and above give the eyes more texels within the same texture.
 4. Joints that move little of the surface merge into their parents. A few free joints follow skirts and long hair.
 
 Somebody with a stick, a pram or a trolley becomes one double together with it. Pass the objects as `things` and let `pose` move them too, wherever they are in your scene:
