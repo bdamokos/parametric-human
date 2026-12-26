@@ -18,6 +18,8 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `sampleBreathing`, `stepBreathing`, `solveSoftTissue`, `createTissueMotion` | [Respiration, compression profiles and reversible motion](life.md) |
 | `createClothSim`, `extractClothColliders`, `bakeCloth` | [XPBD cloth](drape.md), contact snapshots and mesh export |
 | `createHairPhysics`, `extractHairColliders`, `extractWornColliders`, `createChainSolver`, `HAIR_STRUCTURES` | [Real-time hair motion](hair-physics.md) on guide chains with colliders for the body and worn collars, hoods, scarves, bag straps, headbands and implant coils, plus the chain solver for other dangling parts |
+| `createWeather`, `createWetLook`, `createRainfall` | [Wind and rain](weather.md) that hair, clothes and scarves share, wet cloth and skin, and falling drops |
+| `createUmbrellaHold` | [An umbrella in the hand](weather.md#in-the-hand), over any standing or walking pose |
 | `solveArmClearance(skeleton, { left, right, swing, up })` | [Rest free arms against the body and clothes](#free-arms) after custom arm animation |
 | `createPocketHands(figure, { left, right })` | [Hands in pockets](#hands-in-pockets), standing or walking, with the cloth lying over the fingers |
 | `solveHandChain(skeleton, side, target, options)` | Wrist target `{ position, quaternion }` or `{ position, palmNormal, fingerDir }` with optional `elbowPole`, `swivelBias` or `grasp`. The forearm avoids trunk, head and thigh capsules. Answers one instant: use the next two for motion. `elbowFixed: true` keeps the elbow exactly on the side of `elbowPole`, so that it moves smoothly with it; the hand then turns as far as the wrist allows. |
