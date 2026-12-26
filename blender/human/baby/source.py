@@ -167,8 +167,8 @@ class BabySource(ChildSource):
         for _ in range(passes):
             p += .5*free*(around(p)-p)
 
-    def _fit(self, head, hand, look):
-        super()._fit(head, hand, look)
+    def _fit(self, head, hand, heights):
+        super()._fit(head, hand, heights)
         self._shape(hand)
         # The skin ends at the base of the neck, inside the collar.
         p, k = self.rest, 1/self.shrink

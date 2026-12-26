@@ -120,7 +120,7 @@ def build(out, *, assets, quality):
     d, measures = survey(MONTHS)
     size = skeleton.measures(d)
     body, heights = skeleton.body(d)
-    source = BabySource(MONTHS/12, size, LOOK)
+    source = BabySource(MONTHS/12, size, heights, LOOK)
     work, family = 1/source.shrink, 'baby'
     child.soften(MONTHS/12)
     skin.LIPS, smile.START = LIPS, SMILE
