@@ -1,0 +1,39 @@
+// Small habits of the hands, over any pose and with what the figure really wears:
+// a look at the watch, glasses off and on, earbuds in and out, hair behind the
+// ear. A plan measures the figure once. After that it is a pure function of time.
+import { checkObjectOptions } from './object-options.mjs';
+import { createTouch } from './touch.mjs';
+import { wearAll } from './habit-carry.mjs';
+import { planGlasses } from './habit-glasses.mjs';
+import { planWatch, watchHand } from './habit-watch.mjs';
+
+const common = ['habit', 'hand', 'start', 'reach', 'hold', 'leave'];
+const push = { place: 'glasses', using: 'index', path: [[0, 0], [0, .005]], cycles: .5, period: .7, hold: .15 };
+// What each habit takes besides, the hand that does it, and its plan.
+const KINDS = {
+  watch: { hand: (human, hand) => watchHand(human, hand), plan: planWatch },
+  glasses_off: { plan: (scene, options) => planGlasses(scene, { off: true, ...options }) },
+  glasses_on: { plan: (scene, options) => planGlasses(scene, { off: false, ...options }) },
+  glasses_push: { plan: ({ touch, under }, { hand, ...times }) => touch.plan({ ...push, hand, ...times }, { pose: under }) },
+};
+export const HABITS = Object.keys(KINDS);
+
+export function planHabit(human, options, { pose, ...others } = {}) {
+  checkObjectOptions(others, ['pose']);
+  const kind = KINDS[options?.habit];
+  if (!kind) throw new RangeError(`Unknown habit ${options?.habit}. Expected one of ${HABITS.join(', ')}`);
+  checkObjectOptions(options, [...common, ...kind.options ?? []]);
+  const { habit, hand, start = 0, ...rest } = options;
+  if (hand !== undefined && hand !== 'left' && hand !== 'right') throw new RangeError('Expected left or right as the hand');
+  if (!Number.isFinite(start)) throw new RangeError('Expected `start` in seconds');
+  for (const name of ['reach', 'leave']) if (rest[name] !== undefined && !(rest[name] > 0 && rest[name] < Infinity)) throw new RangeError(`Expected \`${name}\` in seconds, above zero`);
+  if (rest.hold !== undefined && typeof rest.hold !== 'boolean' && !(rest.hold >= 0 && rest.hold < Infinity)) throw new RangeError('Expected `hold` in seconds, zero or more');
+  const touch = createTouch(human), stands = pose ?? touch.bare(), under = typeof stands === 'function' ? stands : () => stands, before = human.state?.pose ?? {}, back = wearAll(human);
+  try {
+    const plan = kind.plan({ human, touch, under }, { hand: kind.hand ? kind.hand(human, hand) : hand ?? 'right', start, ...rest });
+    return { habit, show(t) { human.setPose(plan.pose(t)); plan.carry?.(t); }, ...plan };
+  } finally {
+    human.setPose(before);
+    back();
+  }
+}

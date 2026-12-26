@@ -113,6 +113,7 @@ export function createTouch(figure) {
       if (!numbers(list(place), 3)) throw new RangeError('Expected a point as [x, y, z] in metres');
       return at(v(...list(place)));
     }
+    if (place?.frame) return readHand(place);
     if (place?.before) return { ...place, name: 'front', air: anchor(place.before, side), bone: anchor(place.before, side).bone };
     const name = place + side;
     if (!places.has(name)) {
@@ -126,6 +127,14 @@ export function createTouch(figure) {
       }
     }
     return places.get(name);
+  }
+  // A hand that is solved already, such as a grip on a thing: where the wrist is
+  // in the space of a joint, and the angles of its digits.
+  function readHand({ frame, position, quaternion, digits, elbow, way = [0, 0, 1], ...others }) {
+    onlyKnown(others, []);
+    if (!bones[frame]) throw new RangeError(`Unknown joint ${frame}`);
+    if (![[position, 3], [quaternion, 4], [digits, skins.l.model.angles.length], [way, 3]].every(([x, n]) => numbers(x && Array.from(list(x)), n))) throw new RangeError('Expected a hand as { frame, position, quaternion, digits }');
+    return { name: 'hand', bone: frame, hand: { p: v(...list(position)), q: new Quaternion(...list(quaternion)), values: Float64Array.from(digits), elbow, way: v(...list(way)).normalize() } };
   }
   function at(point) {
     rest ??= fittedPoints(body);
@@ -445,6 +454,14 @@ export function createTouch(figure) {
     return { ...state, side, at, first, home: wish, way, grip, shape, dent: at.kind === 'air' ? [] : dentOf(figure.lod[0], skin, at.parts, state, most) };
   }
 
+  // A solved hand as a contact of its own. Skin, cloth and hair make room for it.
+  function given(side, { bone, hand: { p, q, values, elbow, way } }, grip) {
+    const skin = skins[side], parts = reader.around(bone, p, .24, own[side]), state = { p, q, values };
+    parts.out = way;
+    poseSkin(skin, values);
+    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, lift: 0, follow: null }, first: { elbow }, way, grip, dent: dentOf(figure.lod[0], skin, parts, state, () => .004) };
+  }
+
   // The nearest the arm gets to a hand pose, when that is not the pose itself.
   // At the end of the wrist's range the elbow would fly up to make room. Turn
   // the hand back towards the comfortable pose instead.
@@ -642,7 +659,7 @@ export function createTouch(figure) {
       yield;
       figure.setPose(entry);
       bars ??= trunk();
-      solved = contact(side, clear(place(), grip.room ?? .008), grip, { start: solved, over, bars, room });
+      solved = target.hand ? given(side, target, grip) : contact(side, clear(place(), grip.room ?? .008), grip, { start: solved, over, bars, room });
       entry = { ...pose, hands: { ...pose.hands, [name]: { ...data(solved), trunk: bars, ...(over && { over, room }) } } };
       if (round >= rounds - 1) figure.setPose(entry);
     }
@@ -697,7 +714,7 @@ export function createTouch(figure) {
     if (rest.length) solved[0].at.parts = kept(solved[0].at.parts);
     for (const next of rest) {
       const from = solved.at(-1), { side, grip, target, offset } = next;
-      if (side !== first.side || target.bone !== from.at.bone) solved.push(yield* solving(next, pose, { rounds }));
+      if (side !== first.side || target.hand || from.at.given || target.bone !== from.at.bone) solved.push(yield* solving(next, pose, { rounds }));
       else {
         const stands = figure.state;
         yield;
@@ -733,6 +750,7 @@ export function createTouch(figure) {
       const { path, start, reach, hold, leave: away, cycles, period, loop, ...what } = touch;
       return { ...read(what), touch, path, loop, time: timing({ path, start, reach, hold, leave: away, cycles, period, loop }) };
     });
+    if (asked.some(({ target, path, offset }) => target.hand && (path || offset))) throw new RangeError('A solved hand stays where it is. Leave out `path` and `offset`');
     const other = { l: 'r', r: 'l' }, meets = ({ side, time }, one) => side !== one.side && time.start <= one.time.contact && time.end > one.time.contact;
     const onHand = ({ side, target }) => ['hand_', 'lowerarm_'].some(name => target.bone === name + other[side]);
     // Arms fold when both hands go to the far side. The first one lies below.
@@ -918,7 +936,7 @@ export function createTouch(figure) {
     return { sink: sink(skin, now.parts, { p, q }), clearance: name => clearanceOf(skin, now.parts, { p, q }, name), at: { p, q }, arm: last[side]?.arm, now, skin };
   }
 
-  const touch = { hold, stroke, stroking, plan, resolve, anchor, measure, joints, figure };
+  const touch = { hold, stroke, stroking, plan, resolve, anchor, measure, joints, bare, figure };
   made.set(figure, touch);
   return touch;
 }
