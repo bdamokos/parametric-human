@@ -234,6 +234,12 @@ function* hijab(context) {
     return p.clone().multiplyScalar(1 - 4 * share).addScaledVector(west, share).addScaledVector(east, share)
       .addScaledVector(left, share).addScaledVector(right, share);
   }));
+  // The cut for the texture runs down the centre of the brow and chest.
+  // Join the cloth and its normals there, keeping both texture coordinates.
+  for (const [i, row] of grid.entries()) {
+    if (i <= top || i >= join) row[around] = row[0].lerp(row[around], .5);
+  }
+  grid[0].fill(grid[0][0]);
   const cloth = softParts(context, 'hijab');
   const anchors = cloth.anchors({ rows: 3, columns: 16, closeColumns: true, smooth: 0,
     at: (t, u) => t === 0 ? point(0, fit.centre.y + fit.radii.y, 0) : grid[join + Math.round(t * rows)][Math.round(u * around)],
@@ -244,6 +250,13 @@ function* hijab(context) {
     return [.5 * smoothstep(t, -.09 * back, .34 + .05 * back) + .5 * smoothstep(t, .36, 1), u];
   }
   const main = sheet(grid.length, around + 1, (i, j) => grid[i][j], (i, j) => [j * 40 / around, i * .29]);
+  const { normal } = main.attributes;
+  for (let j = 0; j <= around; j++) normal.setXYZ(j, 0, 1, 0);
+  for (let i = 1; i <= end; i++) if (i <= top || i >= join) {
+    const k = i * (around + 1);
+    const n = point().fromBufferAttribute(normal, k).add(point().fromBufferAttribute(normal, k + around)).normalize();
+    for (const at of [k, k + around]) normal.setXYZ(at, n.x, n.y, n.z);
+  }
   cloth.add('cloth', shade(main, k => 1 - .12 * bell((Math.floor(k / (around + 1)) - join) / 6)), anchors,
     k => locate(Math.floor(k / (around + 1)), k % (around + 1)));
 
