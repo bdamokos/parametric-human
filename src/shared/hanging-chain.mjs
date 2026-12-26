@@ -325,6 +325,16 @@ export function createChain(spec, { gravity, step }) {
     seat(seats, t);
     return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .9, .98);
   }
+  // What swings goes along with its neighbours, so that a taut chain doesn't catch
+  // with one link on an edge that it crosses.
+  function even(firm) {
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < n; i++) {
+      const share = .5 * firm * hold.loose(i);
+      if (!share || !light[i]) continue;
+      const j = 3 * i, p = 3 * before(i), r = 3 * after(i);
+      for (let e = 0; e < 3; e++) x[j + e] += share * (.5 * (x[p + e] - seats[p + e] + x[r + e] - seats[r + e]) - x[j + e] + seats[j + e]);
+    }
+  }
   function advance(t, keep, sweeps) {
     run(keep);
     const firm = steady = hold ? sit(t) : 0;
@@ -337,7 +347,7 @@ export function createChain(spec, { gravity, step }) {
       x[j] += keep * v[j] * step + gravity.x * h2; x[j + 1] += keep * v[j + 1] * step + gravity.y * h2; x[j + 2] += keep * v[j + 2] * step + gravity.z * h2;
       if (!firm) continue;
       const far = Math.hypot(seats[j] - x[j], seats[j + 1] - x[j + 1], seats[j + 2] - x[j + 2]), share = firm * (1 - MathUtils.smoothstep(far, .02, .06));
-      const { rate = 30, drag = 25, swing = 9, calm = 6 } = hold, loose = hold.loose?.(i) ?? 0, soft = 1 - loose;
+      const { rate = 30, drag = 25, swing = 6, calm = 5 } = hold, loose = hold.loose?.(i) ?? 0, soft = 1 - loose;
       // Along the weight a taut chain can't give, so there it is held as firmly.
       let off = 0, slip = 0;
       for (let e = 0; e < 3; e++) {
@@ -362,6 +372,7 @@ export function createChain(spec, { gravity, step }) {
       }
       if (contacts.length) touch(t, true);
       if (beside.length) part();
+      if (firm && hold.loose) even(firm);
       pull();
     }
     if (contacts.length) touch(t, false);
