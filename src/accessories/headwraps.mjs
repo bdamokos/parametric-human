@@ -306,11 +306,12 @@ function* hijab(context) {
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
 
   // Turn the fabric in under the jaw so a nod cannot open a view of the collar.
-  const half = Math.round(around * .065), across = 2 * half + 1;
+  const half = Math.round(face * .23), across = 2 * half + 1;
   const facing = sheet(6, across, (i, j) => {
-    const p = grid[join][j < half ? around + j - half : j - half];
-    const t = (i / 5) * (1 - ((j - half) / half) ** 2);
-    return point(p.x, lerp(p.y, chin - 4, t) - 1.6 * sin(t * PI), lerp(p.z, .9 * eye.z, t));
+    const p = grid[join - abs(j - half)][j < half ? around : 0];
+    const t = (i / 5) * (1 - smoothstep(abs(j - half) / half, .64, 1));
+    const y = chin - 4.5 + .005 * p.x * p.x;
+    return point(p.x, lerp(p.y, y, t) - 1.7 * sin(t * PI), lerp(p.z, .79 * eye.z, t));
   }, (i, j) => [j * .33, i * .29], { flip: true });
   cloth.add('cloth', shade(facing, k => .86 - .08 * Math.floor(k / across)), anchors, () => [0, 0]);
 
