@@ -20,9 +20,9 @@ human.setPose(pose);
 
 The lower foot stays flat on the floor. The upper leg comes down until its skin or its shoe rests on what the lower leg wears, so the legs touch on any build and in any trousers. Skirts and dresses are laid for legs side by side, so in `knee_over_knee` the shins show through their front.
 
-With age and weight the hip turns out less, and the knee of an ankle over knee stays higher.
+In an ankle over knee the ankle lies just above the other knee, and the shank is nearly level. With age and weight the hip turns out less, and the upper knee stays higher.
 
-One hand lies on the upper thigh and the other one on its knee, or on the shin that lies across. `hands` takes `clasp`, `crossed` and `armrests` as well. `lap` and `between` give the same as `thighs`.
+The hands hang over the legs: one over the upper knee and the other one on its back, or on the shin that lies across. Every finger bends until it touches the cloth. Who can't reach folds the hands, unless you ask for `hands: 'thighs'`. `hands` takes `clasp`, `crossed` and `armrests` as well. `lap` and `between` give the same as `thighs`.
 
 ## Work at a desk
 

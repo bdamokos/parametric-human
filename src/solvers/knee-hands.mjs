@@ -1,7 +1,7 @@
 // Hands on crossed legs: over the upper knee and the shin that lies across, or both
-// on the upper knee, one on the back of the other. The palm lies on top and the fingers bend down
-// round the leg, each until it touches the cloth. The contact is that of touch.mjs,
-// read off as joint angles, so the pose needs no solver afterwards.
+// on the upper knee, one on the back of the other. The palm lies on top and the
+// fingers bend down round the leg, each until it touches the cloth. The contact is
+// that of touch.mjs, read off as joint angles, so the pose needs no solver afterwards.
 import { Quaternion, Vector3 } from 'three';
 import { handSkin } from '../shared/hand-contact.mjs';
 import { handModel, namedAngles } from '../shared/hand-model.mjs';
@@ -19,11 +19,11 @@ const DRAPED = { ...GRIPS.palm, loose: 2.2, turn: 24, wide: .03, lie: ['index', 
 // An arm out of the way of the other hand.
 const aside = s => ({ ['shoulder_' + s]: { raise: -25, abduct: 30 }, ['elbow_' + s]: { flex: 30 } });
 
-// `spots` says for each hand where its palm lies, as { bone, to, share, along }: how far down
-// the leg from one joint to the next, and where the fingers point, seen from the
-// figure: to its left, up and ahead. A spot 'hand' is the back of the hand before.
-// Returns the pose with the joints and the fingers of those arms, and whether both
-// hands got there.
+// `spots` says for each hand where its palm lies, as { bone, to, share, along }: how
+// far down the leg from one joint to the next, and where the fingers point, seen
+// from the figure: to its left, up and ahead. 'hand' is the back of the hand before.
+// Returns the pose with the joints and the fingers of those arms, and whether all
+// of them got there.
 export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   const { bones, skeleton } = human;
   // A stand-in without the skin of its fingers keeps its hands in the lap.

@@ -99,6 +99,39 @@ for (const [label, sex, recipe] of [['a woman', 'female', {}], ['a man', 'male',
   });
 }
 
+for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford_shirt', 'chinos', 'court_sneaker'] }, 20], ['an old woman', 'female', { age: 72 }, 30]]) {
+  real(`the hands of ${label} hang over crossed legs, whose trousers keep their shape`, async t => {
+    const human = await figure(t, sex, recipe);
+    for (const legs of ['knee_over_knee', 'ankle_over_knee']) for (const cross of ['left', 'right']) {
+      const what = `${legs}, ${cross}`, plan = planSitting(human, { seed: 1, legs, cross, hands: 'thighs' }), s = cross[0];
+      show(human, plan.pose);
+      const hip = at(human, 'thigh_' + s), knee = at(human, 'calf_' + s), ankle = at(human, 'foot_' + s);
+      if (legs === 'ankle_over_knee') {
+        const slope = Math.asin((knee.y - ankle.y) / knee.distanceTo(ankle)) * 180 / Math.PI;
+        assert.ok(slope > 0 && slope < most, `${what}: the shank stands at ${slope.toFixed(0)} degrees`);
+      }
+      const under = [], tips = new Map();
+      let wide = 0;
+      drawn(human, name => cloth(name) || skin(name), (p, bone) => {
+        under.push([p.x, p.y, p.z, bone]);
+        if (bone === 'thigh_' + s) wide = Math.max(wide, p.clone().sub(hip).cross(knee.clone().sub(hip)).length() / knee.distanceTo(hip));
+        const [, finger] = /^((?:index|middle|ring|pinky)_03_[lr])$/.exec(bone) ?? [];
+        if (finger) (tips.get(finger) ?? tips.set(finger, []).get(finger)).push([p.x, p.y, p.z]);
+      });
+      assert.ok(wide < .15, `${what}: the trousers stand ${mm(wide)} off the middle of the thigh`);
+      const far = [...tips].filter(([finger, points]) => {
+        const rest = under.filter(([, , , bone]) => !new RegExp(`^(hand|lowerarm|thumb|index|middle|ring|pinky).*_${finger.at(-1)}$`).test(bone));
+        return !points.some(([x, y, z]) => rest.some(([a, b, c]) => Math.hypot(a - x, b - y, c - z) < .014));
+      }).map(([finger]) => finger);
+      assert.ok(far.length < 2, `${what}: fingers in the air: ${far}`);
+      for (const side of ['l', 'r']) {
+        const [elbow, wrist, knuckle] = ['lowerarm_', 'hand_', 'middle_01_'].map(name => at(human, name + side)), bent = wrist.clone().sub(elbow).angleTo(knuckle.sub(wrist)) * 180 / Math.PI;
+        assert.ok(bent < 40, `${what}: the ${side} wrist is bent by ${bent.toFixed(0)} degrees`);
+      }
+    }
+  });
+}
+
 real('fingertips go down on the keys that are struck, and the forearms stay clear of the desk', async t => {
   const human = await figure(t, 'female', {}), desk = createDesk(), { layout } = desk, work = planDeskWork(human, { ...layout, seed: 2 });
   const { desk: { height, edge }, keyboard: { keys, travel } } = layout, tried = new Set();
