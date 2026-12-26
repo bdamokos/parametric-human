@@ -897,6 +897,7 @@ export default {
     "mouth",
     "controls",
     "blood",
+    "sweat",
     "pupilSize",
     "hands",
     "handForce",
@@ -1073,6 +1074,7 @@ export default {
       "measureConversationRig",
       "createIdleLife",
       "planStanding",
+      "planSweating",
       "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -1183,6 +1185,12 @@ export default {
       "writeVRM",
       "writeVRMA"
     ],
+    "./sweat": [
+      "sweating",
+      "readSweat",
+      "sweatRates",
+      "sweatZones"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
@@ -1251,6 +1259,9 @@ export default {
     "./solvers/blood-flow": [
       "sampleBloodFlow",
       "stepBloodFlow"
+    ],
+    "./solvers/sweating": [
+      "planSweating"
     ],
     "./solvers/sit-to-stand": [
       "planSitToStand",

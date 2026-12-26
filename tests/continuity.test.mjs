@@ -21,7 +21,7 @@ import {
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
-  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
+  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
   samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
@@ -306,6 +306,14 @@ test('speech is continuous at three times the tempo', () => {
   smooth('mouth', t => { const { morphs, tongue } = sampleViseme(plan, t); return { ...morphs, ...none, ...tongue }; }, { from: -.4, to: plan.end + .4, fastest: 60 });
   smooth('brows and lids', t => sampleUpperFace(plan, t).morphs, { from: -.4, to: plan.end + .6, fastest: 30 });
   smooth('emphasis', t => ({ stress: sampleEmphasis(plan, t).stress }), { from: -.4, to: plan.end + .4, fastest: 40 });
+});
+
+test('sweat, wet clothes and flush come and go without a jump', () => {
+  const plan = planSweating({ clothing: {}, timeline: [{ at: 0, exertion: .8, temperature: 30, humidity: .7, airflow: 2 }, { at: 1500, exertion: 0, airflow: .3 }] });
+  smooth('sweat', t => {
+    const { sweat: { level, runs, zones, cloth }, blood } = plan.at(t);
+    return { level, runs, skin: Object.values(zones), cloth: Object.values(cloth.zones), blood: [blood.heat, ...Object.values(blood.regions)] };
+  }, { to: 4000, step: 2, fastest: .03 });
 });
 
 test('breath, sway and tremor are continuous', () => {

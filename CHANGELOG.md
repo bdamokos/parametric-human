@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- [Sweat and wet clothes](docs/sweat.md) (`sweating`): a film of water, beads and running drops on ten zones of the skin, on every skin tone. Wet patches spread from armpits, breastbone and spine, cling, and dry with a line of salt.
+- Sweat, wet clothes and flush at any moment of hours of work and rest, from temperature, humidity and wind (`planSweating`).
+- [Flush](docs/skin.md#blood) by region (`blood.regions`) and sunburn that spares the skin under a T-shirt (`blood.sunburn`).
+
 ## 0.2.2 (26 December 2026)
 
 - [Body hair](docs/body-hair.md) on adults through `bodyHair`: chest, belly, back, shoulders, arms, hands, underarms, legs and feet, with fine down in between, as single hairs in one draw.

@@ -41,6 +41,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/signs/dgs` | `default`: the same for German Sign Language |
 | `parametric-human/signs/lsf` | `default`: the same for French Sign Language |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
+| `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
@@ -64,6 +65,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
+| `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
@@ -165,7 +167,8 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `gaze`, `eyes`, `pupilSize` | [Head aim and eye gaze](#head-aim-and-eye-gaze) |
 | `mouth: { side, swallow }` | [Chewing and swallowing](docs/mouth.md#shapes-of-the-lips-and-cheeks): the lower jaw sideways in millimetres, the larynx from 0 to 1 |
 | `tongue` | [Named places](docs/mouth.md#tongue) with weights from 0 to 1, such as `{ alveolar: 1 }` |
-| `blood` | [`blush`, `heat` and `pallor`](docs/skin.md#blood), each from 0 to 1 |
+| `blood` | [`blush`, `heat`, `pallor`, `sunburn` and the flush of `regions`](docs/skin.md#blood), each from 0 to 1 |
+| `sweat` | [How wet skin and clothes are](docs/sweat.md), with the `sweating()` plugin |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 

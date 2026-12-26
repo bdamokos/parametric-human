@@ -26,7 +26,7 @@ export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
 // gets the same search. It is let go right after.
 const recent = new Map();
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-function triangleGrid(body, points, index, size) {
+export function triangleGrid(body, points, index, size) {
   const known = recent.get(body);
   if (known && same(known.points, points) && same(known.index, index)) return known.nearest;
   const list = [], corners = [], a = new Vector3(), b = new Vector3(), c = new Vector3(), triangle = new Triangle(a, b, c);

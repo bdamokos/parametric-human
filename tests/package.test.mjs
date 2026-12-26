@@ -66,7 +66,7 @@ test('browser modules import only each other and three', async () => {
 test('the two layers stay separate', async () => {
   assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
   for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|cloth|cloth-shading|fingertips|hair-motion|hair-surface|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging|hanging-arms|helpers|hinge-fold|hung|lap-hands|limb-rig|nail-reach|object-fields|options|own-geometry|pocket-aside|pocket-cloth|pose-grid|pose-names|pregnancy|scapulohumeral|seat-contact|seated|seeded|shoulder-girdle|sign-shapes|sole-profile|speaking|spare-time|touch-places|trunk-load|upload|worn-surface)\.mjs')/, name);
+    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|body-zones|cloth|cloth-shading|fingertips|hair-motion|hair-surface|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging|hanging-arms|helpers|hinge-fold|hung|lap-hands|limb-rig|nail-reach|object-fields|options|own-geometry|pocket-aside|pocket-cloth|pose-grid|pose-names|pregnancy|scapulohumeral|seat-contact|seated|seeded|shoulder-girdle|sign-shapes|sole-profile|speaking|spare-time|sweat-rates|touch-places|trunk-load|upload|worn-surface)\.mjs')/, name);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

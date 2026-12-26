@@ -26,6 +26,7 @@ import * as holds from 'parametric-human/props/holds';
 import * as luggage from 'parametric-human/props/luggage';
 import * as phones from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
+import * as sweat from 'parametric-human/sweat';
 import bsl from 'parametric-human/signs/bsl';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -100,7 +101,7 @@ const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-h
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild, loadBaby }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
-  'parametric-human/signs/bsl': { default: bsl } };
+  'parametric-human/signs/bsl': { default: bsl }, 'parametric-human/sweat': sweat };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;

@@ -145,9 +145,9 @@ function brightest({ windows, scan }, tone, tint) {
  * The colour map of the skin with freckles, moles, uneven pigment, veins,
  * marks and the blood of the moment. With `whole` it also holds the colour of the person and the
  * tone of each region, for programs that can't read vertex colours. Without, the
- * colour of the skin is `map.userData.factor` times the map.
+ * colour of the skin is `map.userData.factor` times the map. `flush(vertex)` adds blood of its own.
  */
-export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false, ink = null } = {}) {
+export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false, ink = null, flush = null } = {}) {
   // Cloth can settle away from the cut and texture filters reach past it.
   // Paint through the hem on the full mesh, including its refined edges.
   const { attributes, index, userData } = mesh.geometry, { uv } = attributes;
@@ -162,11 +162,11 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   const plain = own.map(v => Uint8Array.from(linear, c => encode(c * v)));
   for (let at = 0; at < width * width; at++) for (let c = 0, k = from(at); c < 4; c++) data[4 * at + c] = c === 3 ? size > 3 ? source.data[k + 3] : 255 : plain[c][source.data[k + c]];
   // Per vertex: where it lies in the marks tile, its normal, flush, warmth, freckles, moles and tone.
-  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, color } = attributes, V = whole ? 13 : 10, vertex = new Float32Array(V * uv.count);
+  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, color } = attributes, V = whole ? 14 : 11, vertex = new Float32Array(V * uv.count);
   for (let i = 0; i < uv.count; i++) {
     vertex.set([place.getX(i) / MARKS + seed.x, place.getY(i) / MARKS + seed.y, place.getZ(i) / MARKS + seed.z,
-      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i)], V * i);
-    if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 10);
+      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i), flush?.(i) ?? 0], V * i);
+    if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 11);
   }
   // Cover and light of the ink, as square roots because most of it is dark.
   const inked = ink && new Uint8Array(4 * width * width), over = ink?.over;
@@ -190,10 +190,10 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     if (share < 1) project(mid, 1 - share);
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
     const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
-    const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
+    const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w + q[10];
     const cover = inked ? (inked[4 * at + 3] / 255) ** 2 : 0;
     for (let c = 0, k = from(at); c < 3; c++) {
-      let light = linear[source.data[k + c]] * (whole ? q[10 + c] : 1);
+      let light = linear[source.data[k + c]] * (whole ? q[11 + c] : 1);
       if (cover) light = light * (1 - cover) + over[c] * (inked[4 * at + c] / 255) ** 2 / max(colour[c], .002);
       data[4 * at + c] = encode(light * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c]);
     }

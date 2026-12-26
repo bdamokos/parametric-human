@@ -10,6 +10,7 @@ import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
+import { SUN, ZONES, zoneReader } from './zones.mjs';
 import { PIGMENT } from './layers.mjs';
 import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 
@@ -214,6 +215,34 @@ const pigment = `
 }
 `;
 
+/**
+ * Blood that rises in some zones of the body and not in others, and in skin that the sun
+ * has burnt. Other layers use the same shares and the rest of `vSkinMoist`.
+ */
+export const flushLayer = flush => ({
+  key: 'zones', uniforms: { skinFlush: { value: flush } },
+  vertexHead: zoneReader + `uniform float skinFlush[${ZONES.length + 1}]; varying vec4 vSkinMoist;\n`,
+  vertexBody: `
+{
+  float flush = 0.0, face = zoneShare(0) + zoneShare(1);
+  for (int z = 0; z < ${ZONES.length}; z++) flush += skinFlush[z] * zoneShare(z);
+  // On a face the cheeks and ears fill first, and the skin round the mouth stays pale.
+  flush *= mix(1.0, 0.64 + 0.3 * skinFlow.x + 0.25 * skinFlow.y, face);
+  vSkinMoist = vec4(0.0, 0.0, flush + skinFlush[${ZONES.length}] * zoneShare(${SUN}), 0.0);
+}
+`,
+  fragmentHead: 'varying vec4 vSkinMoist;\n',
+  colour: `
+{
+  // Vessels do not open evenly: a flush comes in patches a few centimetres wide, which run together as it deepens
+  // and hardly show on a face.
+  vec4 patches = skinTile(skinMarks, skinSides(${f(4.3 * MARKS)}, skinSeed.yzx, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)));
+  float even = max(smoothstep(0.25, 0.8, vSkinMoist.z), smoothstep(0.6, 0.95, vSkinFlow.y));
+  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + (2.2 - 1.6 * even) * (patches.w - 0.5) + (1.2 - 0.9 * even) * (patches.z - 0.5), 0.25, 1.8) * ${v3(BLOOD)});
+}
+`,
+});
+
 const relief = `
 {
   skinSmooth = normal;
@@ -358,21 +387,28 @@ vec3 skinBehind;
 const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z < 0.3 ? open : ${read.replace('vDirectionalShadowCoord[ i ]',
   'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
-export function skinShader(shader, uniforms, fine) {
-  const parts = uniforms.skinParts?.value.length ?? 0, sheens = uniforms.skinSheenAt?.value.length ?? 0;
-  Object.assign(shader.uniforms, uniforms);
+/**
+ * Join the skin to a shader of three.js. Each of `layers` lies on top of it: `uniforms`,
+ * and the text it adds as `vertexHead` and `vertexBody`, `fragmentHead`, `colour` after the
+ * pigments, `surface` once normal and roughness are known, `coat` for the normal of the clear
+ * coat and `light` for the finished material.
+ */
+export function skinShader(shader, uniforms, fine, layers = []) {
+  const parts = uniforms.skinParts?.value.length ?? 0, sheens = uniforms.skinSheenAt?.value.length ?? 0, text = name => layers.map(layer => layer[name] ?? '').join('');
+  Object.assign(shader.uniforms, uniforms, ...layers.map(layer => layer.uniforms));
   const swap = (source, chunk, text) => {
     if (!source.includes(chunk)) throw new Error('The skin shader does not fit this version of three.js: ' + chunk);
     return source.replace(chunk, () => text);
   };
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
-  vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
-  vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + (sheens ? `#define SKIN_SHEENS ${sheens}\n` : '') + fragmentHead + own + hand + navel + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
+  vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead + text('vertexHead'));
+  vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody + text('vertexBody'));
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + (sheens ? `#define SKIN_SHEENS ${sheens}\n` : '') + fragmentHead + own + hand + navel + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n' + text('fragmentHead'));
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
-  fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
+  fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment + text('colour'));
   // Height comes before gloss, because creases and lost relief change it.
-  fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
+  fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss + text('surface'));
+  for (const [name, chunk] of [['coat', '#include <clearcoat_normal_fragment_maps>'], ['light', '#include <lights_physical_fragment>']]) if (text(name)) fragment = swap(fragment, chunk, chunk + '\n' + text(name));
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
   // Light skin loses normal relief to subsurface scatter, so keep firmer cavity shade there while easing smoothly on dark skin.
