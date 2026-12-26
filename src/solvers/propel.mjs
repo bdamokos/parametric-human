@@ -292,7 +292,10 @@ function rimHand(chair, { point, angle, lift, out: aside, grip }, side, shoulder
     dir.lerp(arm, free).normalize();
     normal = out.clone().multiplyScalar(-Math.sin(dip)).addScaledVector(beside, -Math.cos(dip));
     normal.addScaledVector(dir, -normal.dot(dir)).normalize();
-    wrist = held.clone().addScaledVector(dir, -.86 * arms.palm).addScaledVector(normal, -(rims.tube + .021));
+    // The wrist target changes the elbow that set the palm angle. Ease the
+    // intermediate corrections, then put the final palm on the contact point.
+    const target = held.clone().addScaledVector(dir, -.86 * arms.palm).addScaledVector(normal, -(rims.tube + .021));
+    wrist.lerp(target, i < 2 ? .6 : 1);
   }
   return { wrist, dir, normal, turned, elbow };
 }
