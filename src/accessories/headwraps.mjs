@@ -190,7 +190,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
     const drop = max(0, cos(a + .23)) ** 3;
-    const fall = tucked ? 52 - 13 * max(0, front) ** 2 : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
+    const fall = tucked ? 52 - 22 * smoothstep(front, .05, .91) : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
     const radius = tucked ? 87 : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
@@ -201,7 +201,8 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
       let height = support(x, along);
       if (front > .73) height = max(height, support(x - half, along), support(x + half, along));
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
-      const slack = lerp(1, tucked ? .95 : .49, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
+      const pull = tucked ? .95 + .88 * smoothstep(t, .5, 1) : .49;
+      const slack = lerp(1, pull, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);
       return { along, height, rest: i ? rest : from };
     });
@@ -232,11 +233,12 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
       (5 + lerp(folds, cross, smoothstep(front, .28, .9)));
     // Let the last few centimetres settle on the clothes. Keep enough
     // tension across small hollows, then roll the edge back in.
-    const curl = .9 * bell((t - .947) / .037);
+    const tuck = tucked ? smoothstep(front, .38, .67) : 0;
+    const curl = .9 * bell((t - .947) / .037) + tuck * 6 * bell((t - .9) / .061);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
-    const rest = max(height + 4.5, loose - (tucked ? 6 : 7) * (1 - collar));
-    const h = lerp(loose, rest, smoothstep(t, .72, 1) * smoothstep(abs(front), .61, .94)) + curl;
+    const rest = max(height + 4.5, loose - (7 + 5 * tuck) * (1 - collar));
+    const h = lerp(loose, rest, smoothstep(t, .72, 1) * max(tuck, smoothstep(abs(front), .61, .94))) + curl;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
