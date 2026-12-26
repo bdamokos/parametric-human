@@ -4,7 +4,7 @@ import test from 'node:test';
 import { Matrix4, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { crossings, eachFace } from './support/clearance.mjs';
+import { eachFace } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -60,7 +60,7 @@ for (const [family, build, id, sleeves] of [
     const key = p => p.toArray().map(v => Math.round(v * 1e5)).join();
     let edge = 0;
     for (const mesh of [...skin, ...cloth]) eachFace(mesh, face => {
-      if (face.every(p => off(p) > .11 || along(p) < 0 || along(p) > length)) return;
+      if (face.every(p => off(p) > .17 || along(p) < 0 || along(p) > length)) return;
       const bare = skin.includes(mesh);
       faces.push({ face, bare });
       face.forEach((p, i) => {
@@ -75,16 +75,16 @@ for (const [family, build, id, sleeves] of [
       for (const f of faces) if (ray.intersectTriangle(...f.face, false, hit) && hit.distanceTo(ray.origin) < near) [near, found] = [hit.distanceTo(ray.origin), f];
       return found;
     };
-    for (let t = edge + .006; t < .9 * length; t += .02) for (let i = 0; i < 16; i++) {
-      const a = i * PI / 8;
+    const seenAt = (t, a) => {
       ray.direction.copy(side).multiplyScalar(-cos(a)).addScaledVector(up, -sin(a));
-      ray.origin.copy(elbow).addScaledVector(axis, t).addScaledVector(ray.direction, -.075);
-      const seen = first();
-      // The closed arm may have the sleeve of the upper arm in the way.
-      if (name !== 'closed') assert.ok(seen?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
+      ray.origin.copy(elbow).addScaledVector(axis, t).addScaledVector(ray.direction, -.16);
+      return first();
+    };
+    for (let i = 0; i < 24; i++) {
+      for (let t = .04; t < edge - .012; t += .004) assert.ok(!seenAt(t, i * PI / 12)?.bare, `${where}: the arm comes through the sleeve ${(1000 * (edge - t)).toFixed(0)} mm above its end`);
+      // The closed arm has the sleeve of the upper arm in the way.
+      if (name !== 'closed') for (let t = edge + .006; t < .9 * length; t += .02) assert.ok(seenAt(t, i * PI / 12)?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
     }
-    const through = crossings(skin, cloth).filter(({ point }) => off(point) < .075 && along(point) > .04);
-    assert.ok(through.every(c => c.depth < .0015), `${where}: the arm goes through the sleeve by ${(1000 * max(0, ...through.map(c => c.depth))).toFixed(1)} mm`);
     const ends = [...edges.values()].filter(p => p && along(p) > .02 && along(p) < edge && off(p) < .06);
     let views = 0, open = 0;
     for (const p of ends) for (let i = 0; i < 40; i++) {

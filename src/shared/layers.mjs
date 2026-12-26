@@ -621,7 +621,9 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   yield;
   // The hem of a top rides up over a lap. The allowance turned in at the waist
   // stays on the body there, as it does behind fronts that hang open.
-  const stays = Float32Array.from({ length: count }, (_, i) => undone || !coated && !skirt ? Math.max(tucked[i], bodice[i]) : 0);
+  // So does the part of a hem that is tucked into the waistband.
+  const tuckedIn = coated ? undefined : panels.find(p => p.kind === 'tails' && top.includes(p.mesh))?.data.held;
+  const stays = Float32Array.from({ length: count }, (_, i) => undone || !coated && !skirt ? Math.max(tucked[i], bodice[i], tuckedIn?.(...rest.subarray(3 * i, 3 * i + 3)) ?? 0) : 0);
 
   const palette = paletteOf(figure), { bones: matrices } = palette, points = new Float64Array(3 * count);
   const need = new Float64Array(size), lift = new Float64Array(size), path = new Float64Array(3 * size), matrix = new Float64Array(12);
@@ -629,7 +631,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   // The posed pattern and the settled net, with a normal at every node.
   const start = new Float64Array(3 * size), now = new Float64Array(3 * size), before = new Float64Array(3 * size);
   const from = new Float64Array(3 * size), facing = new Float64Array(3 * size), knots = new Float64Array(21 * size);
-  const free = Float64Array.from({ length: size }, (_, j) => 1 - smoothstep(pattern[3 * j + 1] - belt, ...fade));
+  const free = Float64Array.from({ length: size }, (_, j) => (1 - smoothstep(pattern[3 * j + 1] - belt, ...fade)) * (1 - (tuckedIn?.(...pattern.subarray(3 * j, 3 * j + 3)) ?? 0)));
   // A skirt beneath a coat gives way to the legs, so those carry both.
   const worn = inner.filter(m => !panels.some(p => p.kind === 'skirt' && p.mesh === m));
   const beneathSkirt = !skirt && inner.length > worn.length;

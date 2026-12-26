@@ -221,9 +221,9 @@ function* panel(ctx, style, extras) {
     }
     let x = atX ?? side * (width + lift), y = belt - d, z = middle + face * (depth + lift);
     if (fit.half) {
-      // Tucked in, it runs on down inside the waistband.
-      const climb = fit.half.climb(a), over = fit.half.over(a), [ax, az] = tuckedAt(a), k = lerp(.97 - .05 * row, .995, climb);
-      x = lerp(k * ax, x, over); y = lerp(lerp(belt - .002 - .020 * row, belt + .005 - .002 * row, climb), y + .004 * (1 - over), over); z = lerp(fit.waist.middle + k * (az - fit.waist.middle), z, over);
+      // Tucked in, it is folded flat behind the edge of the waistband.
+      const climb = fit.half.climb(a), over = fit.half.over(a), [ax, az] = tuckedAt(a), k = lerp(.98 - .08 * row, .995, climb);
+      x = lerp(k * ax, x, over); y = lerp(lerp(belt - .002 - .003 * row, belt + .005 - .002 * row, climb), y + .004 * (1 - over), over); z = lerp(fit.waist.middle + k * (az - fit.waist.middle), z, over);
     }
     const i = vertex(x, y, z, color);
     const hip = fit.hip.x * 1.5;
@@ -231,7 +231,7 @@ function* panel(ctx, style, extras) {
     const bridge = 1 - smoothstep(abs(x), 0, hip);
     const short = pattern.ribbed && !fit.skirt;
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
-    stitches.push({ i, d, side, face, share, bridge, roll });
+    stitches.push({ i, d: fit.half ? belt - y : d, side, face, share, bridge, roll });
     if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
     return i;
   }
@@ -425,6 +425,7 @@ function* panel(ctx, style, extras) {
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
   motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
+    held: fit.half && ((x, y, z) => fit.half.held(fit.angle(x, z)) * (1 - smoothstep(y - belt, .02, .06))),
     level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
   return legs;
 }

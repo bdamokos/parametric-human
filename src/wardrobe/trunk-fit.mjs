@@ -144,7 +144,7 @@ function weave(points, free, rows, stiff) {
   return { ends: Int32Array.from(ends), limits: Float64Array.from(limits) };
 }
 
-export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, heavy, shares, beneath }) {
+export function* trunkFit(figure, levels, { belt, top, grips, half, stiff, calmed, heavy, shares, beneath }) {
   const { skeleton, bones } = figure, owner = skeleton.bones.map(carrier), arm = skeleton.bones.map(isArm);
   const read = mesh => ({ points: mesh.material.name === 'Human_skin' ? fittedPositions(mesh) : mesh.geometry.attributes.position.array.slice(), attributes: mesh.geometry.attributes, owner, arm });
   const cut = levels.map(meshes => meshes.map(mesh => ({ mesh, ...read(mesh), lit: mesh.geometry.attributes.normal.array.slice() })));
@@ -158,9 +158,13 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
   const rows = ceil((top - hem) / pitch), size = cols * (rows + 1), place = { top, bottom: hem, axis: depth / count, rows };
   yield;
   const cloth = yield* tube(cut[0], place), body = yield* tube(beneath.map(read), { ...place, outer: false });
+  // Where a hem is tucked in on one side only, the waistband holds it there.
+  const at = turn => cloth.reach[clamp(Math.round((top - belt) / pitch), 0, rows) * cols + wrap(turn * cols / 4)];
+  const [across, deep] = [(at(1) + at(3)) / 2, (at(0) + at(2)) / 2];
+  const held = (x, y, z, low, high) => half ? half.held(Math.atan2(x / across, (z - place.axis) / deep)) * (1 - smoothstep(y - belt, low, high)) : 0;
   const { points } = cloth, free = Float64Array.from({ length: size }, (_, j) => {
     const down = floor(j / cols) * pitch, up = top - hem - down;
-    return smoothstep(down, .015, .075) * (grips ? smoothstep(up, grips, grips + .03) : 1);
+    return smoothstep(down, .015, .075) * (grips ? smoothstep(up, grips, grips + .03) : 1) * (1 - held(...points.subarray(3 * j, 3 * j + 3), .012, .042));
   });
   // Cloth keeps the distance it was cut with, up to the thickness of its layers.
   const room = Float64Array.from(cloth.reach, (d, j) => {
@@ -199,7 +203,7 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
       // What is tucked in deep behind the cloth stays with the body.
       const behind = cloth.outmost[clamp(r, 0, rows) * cols + wrap(c)] - hypot(x, z);
       const w = smoothstep(v * pitch, .012, .05) * (1 - smoothstep(sleeve, 0, .3)) * (1 - smoothstep(behind, ...tucked.map(d => d + (heavy ? .02 : 0))))
-        * (grips ? smoothstep(points[3 * i + 1] - hem, .002, .018) : 1);
+        * (grips ? smoothstep(points[3 * i + 1] - hem, .002, .018) : 1) * (1 - held(x, points[3 * i + 1], points[3 * i + 2], .002, .018));
       if (!w) continue;
       node.push(r, c);
       off.push(u - c, v - r);
@@ -254,7 +258,7 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
 
   const chest = skeleton.bones.indexOf(bones.spine_03), pelvis = skeleton.bones.indexOf(bones.pelvis);
   const m = new Matrix4(), n = new Matrix4(), turn = new Euler(), knee = new Vector3(), hip = new Vector3();
-  const held = [null, null];
+  const laid = [null, null];
   // The bend of the present pose against the pelvis.
   function bend() {
     m.multiplyMatrices(bones.pelvis.matrixWorld, skeleton.boneInverses[pelvis]).invert();
@@ -274,11 +278,11 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
       return grid.ahead([0, 0, 0]);
     },
     release(level) {
-      for (const { position, normal, ids, saved } of held[level] ?? []) {
+      for (const { position, normal, ids, saved } of laid[level] ?? []) {
         for (let v = 0, k = 0; v < ids.length; v++) for (const { array } of [position, normal]) for (let a = 0; a < 3; a++) array[3 * ids[v] + a] = saved[k++];
         position.needsUpdate = normal.needsUpdate = true;
       }
-      held[level] = null;
+      laid[level] = null;
     },
     hang(level) {
       wanted = level;
@@ -291,7 +295,7 @@ export function* trunkFit(figure, levels, { belt, top, grips, stiff, calmed, hea
         knee.setFromMatrixPosition(bones['calf_' + s].matrixWorld).applyMatrix4(m).sub(hip);
         return Math.atan2(knee.z, -knee.y) * RAD2DEG;
       })), lap = smoothstep(raise, 20, 60);
-      held[level] = parts[level].map(({ mesh, ids, stitches: { rest } }, part) => {
+      laid[level] = parts[level].map(({ mesh, ids, stitches: { rest } }, part) => {
         const { position, normal } = mesh.geometry.attributes, p = position.array, l = normal.array, saved = new Float32Array(6 * ids.length);
         for (let v = 0, k = 0; v < ids.length; v++, k += 6) {
           const i = 3 * ids[v], keep = lap ? 1 - lap * smoothstep(belt - rest[3 * v + 1], -.3, -.1) : 1;

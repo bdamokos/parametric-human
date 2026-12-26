@@ -93,7 +93,7 @@ export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
     const x = position.getX(i), z = position.getZ(i);
     const a = fit.angle(x, z), d = inset[i];
     let t = 1 - smoothstep(d, .009, .098);
-    if (fit.half) t *= fit.half.over(a);
+    if (fit.half) t *= fit.half.loose(a, d);
     const { width, middle, depth } = section(fit, -d);
     const relief = tension(a, -d);
     const X = lerp(x, (width + relief) * sin(a), t), Y = lerp(y, belt + d, t);
