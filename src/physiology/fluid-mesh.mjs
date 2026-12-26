@@ -294,14 +294,15 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const x = base[3 * i], y = base[3 * i + 1], z = base[3 * i + 2];
       for (const { from, to, radius, height: full, age: old, oval, pool, rays = 0, waves = 0, soft, sags = 0 } of grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell))) ?? []) {
         const a = to[0] - from[0], b = to[1] - from[1], c = to[2] - from[2], u = x - from[0], v = y - from[1], w = z - from[2], whole = a * a + b * b + c * c, t = whole ? max(0, min(1, (a * u + b * v + c * w) / whole)) : 0;
-        let d = hypot(u - t * a, v - t * b, w - t * c) / radius;
+        let ragged = 1, d = hypot(u - t * a, v - t * b, w - t * c) / radius;
         if (oval) {
           // A drop that came in at a slant leaves an ellipse, and a thin tail at the far end.
           const long = sqrt(whole), s = (a * u + b * v + c * w) / long, aside = sqrt(max(0, u * u + v * v + w * w - s * s)), drawn = smooth(.6, 2, long / radius), far = radius + (1 - .3 * drawn) * long, middle = (far - radius) / 2, q = (s - middle) / (long + radius - middle);
           d = hypot((s - middle) / (far + radius) * 2, aside / (radius * (1 - .16 * min(1, long / radius) * max(0, min(1, (s - middle) / (far - middle))))));
+          ragged = 1 - (1 - 2 * radius / (far + radius)) * min(1, ((s - middle) / (far + radius) * 2) ** 2);
           if (drawn && q > 0 && q < 1) d = min(d, 1 - (radius * .42 * (1 - q) ** 1.4 * drawn - aside) / radius);
         }
-        d += (clear ? .4 : 1) * max(-.16, min(.16, uneven[i] / radius));
+        d += (clear ? .4 : ragged) * max(-.16, min(.16, uneven[i] / radius));
         // A wide pool spreads further where the floor lets it.
         if (pool && radius > .004) {
           const [p, q, r] = [x - from[0], y - from[1], z - from[2]], far = max(1e-6, hypot(p, q, r)), along = (p + .7 * q) / far, across = (r + .7 * q) / far;
