@@ -21,9 +21,9 @@ const put = (mesh, [position, quaternion, scale]) => {
 };
 // Everything is worn while a plan measures. The answer puts it back into the hand.
 export function wearAll(human) {
-  const now = [...away.get(human) ?? []].map(mesh => [mesh, placed(mesh)]);
+  const known = away.get(human), now = [...known ?? []].map(mesh => [mesh, placed(mesh)]);
   for (const [mesh] of now) put(mesh, homes.get(mesh));
-  return () => { for (const [mesh, place] of now) put(mesh, place); };
+  return () => { for (const [mesh, place] of now) { put(mesh, place); known.add(mesh); } };
 }
 
 // Meshes that leave their socket together. `offset` is where the socket is as
