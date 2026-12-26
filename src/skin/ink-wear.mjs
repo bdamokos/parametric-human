@@ -3,7 +3,7 @@
 import { finish } from '../shared/pose-grid.mjs';
 import { smooth } from './chart.mjs';
 
-const { ceil, cos, exp, floor, hypot, max, min, PI, round, sin } = Math;
+const { ceil, cos, exp, floor, hypot, log, max, min, PI, round, sin } = Math;
 const clamp = x => max(0, min(1, x));
 
 // ------------------------------------------------------------------ Noise
@@ -118,18 +118,22 @@ function halved({ w, h, cell, data, ...grid }) {
 
 // ------------------------------------------------------------------ Years
 
-/** How far ink has spread after some years, as the sigma of a blur in millimetres. */
+/** How far ink has spread after some years, in millimetres. */
 export const spreadOf = years => .02 + .05 * min(1, years) + .0125 * years;
 
 /**
  * The drawing after some years. Cells of the dermis that hold the ink die, and
  * others take it up again a little further on (Baranska et al. 2018, J Exp Med
- * 215:1115), so lines widen and gaps close. How many millimetres that makes in a
- * year, and how much gets lost, is our choice by eye: nobody has measured it.
+ * 215:1115). Most of it stays near, and a little goes far. So it is the amount
+ * of ink that spreads here, and the cover follows from that: where much ink lies
+ * close together the skin stays dark up to a soft edge and small gaps close,
+ * while hairlines and dots thin out to a grey tone. How many millimetres that
+ * makes in a year, and how much gets lost, is our choice by eye, from
+ * photographs of tattoos of 13 to 17 years and older: nobody has measured it.
  */
 export const ageInk = (grid, years, seed) => finish(ageing(grid, years, seed));
 export function* ageing(fresh, years, seed = 0) {
-  const sigma = spreadOf(years), grid = .75 * sigma > 2.2 * fresh.cell && !(fresh.w % 2 || fresh.h % 2) ? halved(fresh) : fresh, { w, h, cell, data } = grid;
+  const sigma = spreadOf(years), grid = NEAR * sigma > 2.2 * fresh.cell && !(fresh.w % 2 || fresh.h % 2) ? halved(fresh) : fresh, { w, h, cell, data } = grid;
   const near = around(grid, .6);
   yield;
   const some = cloudy(grid, [9, 5], seed + 1), slow = cloudy(grid, [34, 17], seed + 3);
@@ -138,24 +142,44 @@ export function* ageing(fresh, years, seed = 0) {
   for (let i = 0, o = 0; i < w * h; i++, o += 4) {
     const a = data[o + 3];
     if (!a) continue;
-    // Colours go first, black stays longest, most of all where it is solid. Sun and
-    // friction differ from place to place, so centimetres of it end up a little paler.
-    const light = clamp(2.4 * max(data[o], data[o + 1], data[o + 2]) / a - .04), solid = smooth(.55, .95, near[i]);
-    const kept = 1 - (.42 * (1 - light) * (1 - .9 * solid) * old + .42 * light * faded) * (.9 + .1 * some[i]) - .2 * old * clamp(.5 + slow[i]);
+    // Colours go first and in patches, black stays longest, most of all where it is
+    // solid. Sun and friction differ from place to place too.
+    const light = clamp(2.4 * max(data[o], data[o + 1], data[o + 2]) / a - .04), solid = smooth(.3, .85, near[i]);
+    const kept = clamp(1 - LOST * (1 - light) * (1 - .85 * solid) * faded * (.9 + .25 * some[i]) - .72 * light * faded * clamp(.72 + .55 * some[i] + .35 * slow[i]) - .25 * old * clamp(.4 + slow[i]));
     // Heavy lines hold more ink that can wander.
-    const share = clamp(.15 + .6 * near[i] + .3 * some[i]);
-    for (let c = 0; c < 4; c++) {
-      soft[o + c] = data[o + c] * kept * share;
-      firm[o + c] = data[o + c] * kept * (1 - share);
+    const far = clamp(.1 + .3 * near[i] + .12 * some[i]), much = a * kept;
+    soft[o + 3] = much * far;
+    firm[o + 3] = much * (1 - far);
+    // Inks that mix take light away together, so black wins over a colour.
+    for (let c = 0; c < 3; c++) {
+      const taken = -log(max(1e-3, data[o + c] / a));
+      soft[o + c] = taken * soft[o + 3];
+      firm[o + c] = taken * firm[o + 3];
     }
   }
   yield;
-  const wide = blur(grid, soft, 1.35 * sigma / cell);
+  const wide = blur(grid, soft, FAR * sigma / cell);
   yield;
-  const fine = blur(grid, firm, .75 * sigma / cell);
-  for (let i = 0; i < wide.length; i++) wide[i] += fine[i];
+  const fine = blur(grid, firm, NEAR * sigma / cell);
+  yield;
+  // Clumps of cells full of ink, half a millimetre wide, fray the edges.
+  const clump = cloudy(grid, [1.3, .7], seed + 5), dense = DENSE * (1 - exp(-years / 12));
+  for (let i = 0, o = 0; i < w * h; i++, o += 4) {
+    const much = wide[o + 3] + fine[o + 3];
+    if (much < 1e-5) {
+      wide.fill(0, o, o + 4);
+      continue;
+    }
+    let most = 0;
+    for (let c = 0; c < 3; c++) most = max(most, wide[o + c] = exp(-(wide[o + c] + fine[o + c]) / much));
+    const k = dense * (1 - .8 * clamp(2.4 * most - .04)), there = min(1, much * exp(CLUMP * old * clump[i] * (1.15 - min(1, much)))), cover = k > .01 ? (1 - exp(-k * there)) / (1 - exp(-k)) : there;
+    for (let c = 0; c < 3; c++) wide[o + c] *= cover;
+    wide[o + 3] = cover;
+  }
   return { ...grid, data: wide };
 }
+// Widths of the two bells as shares of the spread, how much of a hairline gets lost, how soon ink covers the skin, and how uneven its edges get.
+const NEAR = .62, FAR = 2.1, LOST = .64, DENSE = 2.5, CLUMP = .85;
 
 // ------------------------------------------------------------------ Laser
 
@@ -222,23 +246,21 @@ export function soreness(pen, seed) {
 }
 
 /**
- * Dry skin that is about to come off, 0 to 1: a thin, cloudy film over all the ink,
- * and in it ragged scraps of some millimetres, which lift at one side. They follow
- * the ink, because the skin was hurt there.
+ * Dry skin that is about to come off, 0 to 1: a dull, cloudy film over the piece,
+ * most where the needle packed ink. It has torn off in places, where the ink shows
+ * dark again, and along some of the tears its edge stands up, thin and pale.
  */
 export function flakes(grid, seed) {
-  const { w, h, cell, data } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [9, 4], seed + 31), film = cloudy(grid, [3.4, 1.3, .6], seed + 32);
-  const bend = cloudy(grid, [1.1, .5], seed + 33), scrap = clouds([3, 1.4, .5], seed + 34), lift = .4;
+  const { w, h, cell, data } = grid, near = around(grid, .7), out = new Float32Array(w * h), film = cloudy(grid, [6, 2.4, 1.1], seed + 31), some = cloudy(grid, [5, 2], seed + 32);
+  const bend = cloudy(grid, [1.1, .5], seed + 33), skin = clouds([8, 3.4, 1.5], seed + 34), lift = .22;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const o = j * w + i, a = data[4 * o + 3];
-    if (!a) continue;
-    const inked = max(near[o], .6 * a), thin = .055 + .05 * film[o], much = smooth(.2, .6, inked) * smooth(-.12, .3, patch[o]);
-    out[o] = clamp(thin);
-    if (!much) continue;
-    // A bent place reads the noise, so that the edges fray.
-    const x = i * cell + .7 * bend[o], y = j * cell - .7 * bend[o], here = scrap(x, y), scale = smooth(.04, .3, here);
-    // The side that has come loose stands off the ink and is the paler one.
-    if (scale) out[o] = clamp(thin + much * scale * (.13 + .2 * smooth(0, .4, here - scrap(x + lift, y + .6 * lift))));
+    const o = j * w + i, inked = smooth(.04, .55, max(near[o], .5 * data[4 * o + 3]));
+    if (!inked) continue;
+    // A bent place reads the noise, so that the tears are ragged.
+    const x = i * cell + .5 * bend[o], y = j * cell - .5 * bend[o], left = skin(x, y) + .34, there = smooth(-.03, .03, left);
+    if (!there) continue;
+    const edge = left < .35 ? smooth(.13, .04, left) * smooth(.01, .07, left - .34 - skin(x + .8 * lift, y - .6 * lift)) * smooth(-.2, .15, some[o]) : 0;
+    out[o] = clamp(there * inked * (.21 + .13 * film[o] + .45 * edge));
   }
   return out;
 }

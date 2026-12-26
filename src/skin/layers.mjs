@@ -46,7 +46,9 @@ export function* readSurface(mesh, skeleton) {
     for (let f = 0; f < index.count; f += 3) if (inside[index.getX(f)] + inside[index.getX(f + 1)] + inside[index.getX(f + 2)] > 1) out.push(f);
     return out;
   };
-  return { points, normals, joints, held, uv, index };
+  /** Name and weight of the bones that carry a vertex. */
+  const bonesOf = i => [0, 1, 2, 3].filter(k => skinWeight.getComponent(i, k) > 0).map(k => [names[skinIndex.getComponent(i, k)], skinWeight.getComponent(i, k)]);
+  return { points, normals, joints, held, bonesOf, uv, index };
 }
 
 /** Where a ray from inside the body leaves it through one of the triangles, or null. */

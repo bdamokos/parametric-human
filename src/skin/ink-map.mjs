@@ -247,6 +247,47 @@ function around(surface, frame, at, side, high) {
   }) };
 }
 
+// Shares of the swing of an upper arm that the bones of the arm take. The shoulder blade stays with the chest, near enough.
+const SWING = [[/^upperarm_half/, .5], [/^(upperarm|lowerarm|hand)/, 1]], ARMS = [8, 75]; // hanging and raised, degrees from straight down
+
+/**
+ * Near the armpit the skin follows the shoulder blade and the chest too, so a
+ * line that is level on the bind pose steps when the arm swings. These are the
+ * heights in millimetres to lay a band at instead, so that it is as level as
+ * can be between a hanging and a raised arm. The bind pose lies half way between
+ * those and counts as much as both.
+ */
+function levelled({ points, joints, bonesOf }, side, at) {
+  const start = joints.get('upperarm_' + side), along = joints.get('lowerarm_' + side).clone().sub(start).normalize(), lift = along.clone().multiplyScalar(-along.y);
+  lift.y += 1;
+  lift.normalize();
+  const now = Math.acos(max(-1, min(1, -along.y))), rises = [], ids = [];
+  let n = 0, sy = 0, sr = 0, syy = 0, syr = 0;
+  for (let i = 0; i < at.length / 2; i++) {
+    const y = at[2 * i + 1];
+    if (y !== y) continue;
+    const r = [points[3 * i] - start.x, points[3 * i + 1] - start.y, points[3 * i + 2] - start.z], a = r[0] * along.x + r[1] * along.y + r[2] * along.z, b = r[0] * lift.x + r[1] * lift.y + r[2] * lift.z;
+    let rise = 0;
+    for (const [name, weight] of bonesOf(i)) {
+      const share = SWING.find(([bones]) => bones.test(name))?.[1] ?? 0;
+      if (share < 1) for (const angle of ARMS) {
+        const turn = (share - 1) * (angle * PI / 180 - now);
+        rise += 500 * weight / ARMS.length * (a - a * cos(turn) + b * sin(turn));
+      }
+    }
+    ids.push(i);
+    rises.push(rise);
+    // What the whole ring does alike would only stretch the drawing.
+    n++;
+    sy += y;
+    sr += rise;
+    syy += y * y;
+    syr += y * rise;
+  }
+  const slope = (n * syr - sy * sr) / (n * syy - sy * sy || 1), mean = (sr - slope * sy) / (n || 1);
+  ids.forEach((i, k) => { at[2 * i + 1] += rises[k] - mean - slope * at[2 * i + 1]; });
+}
+
 /**
  * Where a tattoo lies: `at` has millimetres in the drawing for each vertex, or
  * NaN. Round a limb, places that are `period` millimetres apart are the same.
@@ -265,6 +306,7 @@ export function placeInk(surface, { at: name, side, shift, turn, wrap }, [wide, 
     const p = points.subarray(3 * i, 3 * i + 3), q = round.within(p) && round.map(p, normals.subarray(3 * i, 3 * i + 3), own[i]);
     if (q) at.set([q[0] * period, q[1]], 2 * i);
   }
+  if (limbOf(name) === 'arm') levelled(surface, side[0], at);
   return { frame, period, girth: round.girth, at };
 }
 
