@@ -22,7 +22,7 @@ const define = values => Object.freeze({ ...Object.fromEntries(SHARES.map(key =>
 export const WALKING_MOODS = Object.freeze({
   tired: define({ speed: .68, step: .97, swing: .55, turn: .7, strike: .72, sway: 1.25, uneven: 1.5, lean: 7, head: 13, lift: -3, round: 8, bend: -4, soft: 5, yield: 3, tip: 4 }),
   hurried: define({ speed: 1.36, step: .97, swing: 1.2, turn: 1.15, lean: 6, head: 1, lift: 1.5, bend: 30, yield: 1 }),
-  cold: define({ speed: 1.08, step: .82, swing: .22, turn: .5, strike: .8, sway: .85, lean: 5, head: 11, lift: 13, round: 11, bend: 74, fold: 42, tuck: 5, soft: 4, tip: 2 }),
+  cold: define({ speed: 1.08, step: .82, swing: .22, turn: .5, strike: .8, sway: .85, lean: 5, head: 11, lift: 13, round: 11, bend: 74, fold: 32, soft: 4, tip: 2 }),
   relaxed: define({ speed: .86, step: 1.01, swing: 1.15, turn: 1.25, sway: 1.15, uneven: 1.2, lean: -2, head: -1, lift: -2, bend: -2, tip: 2 }),
   confident: define({ speed: 1.1, step: 1.07, swing: 1.35, turn: 1.3, strike: 1.05, lean: -3, head: -4, lift: -1, round: -8, bend: 3, yield: 1.5, tip: -1 }),
   sad: define({ speed: .76, step: .99, swing: .4, turn: .55, strike: .82, sway: 1.3, lean: 5, head: 18, lift: -2, round: 10, bend: -3, soft: 2, yield: -2, tip: 3 }),

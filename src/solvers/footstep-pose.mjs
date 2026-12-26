@@ -1,8 +1,8 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
-import { Matrix4, Quaternion, Vector3 } from 'three';
-import { hang, hangArms, solveArmClearance, weighArms } from '../shared/arm-clearance.mjs';
-import { wornLevels } from '../shared/cloth.mjs';
+import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
+import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
@@ -492,6 +492,30 @@ function body(rig, plan, frame) {
   }
 }
 
+// How far the front of the trunk stands out before the shoulder joints of a figure
+// at rest, clothes included, in metres. Read once for each figure.
+const fronts = new WeakMap(), HAND = .035;
+function frontOf(skeleton, rig) {
+  if (!fronts.has(skeleton)) {
+    const place = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.findIndex(bone => bone.name === name)].clone().invert());
+    const shoulder = place('upperarm_l'), low = place('pelvis').y, high = place('spine_02').y, v = new Vector3();
+    let front = shoulder.z;
+    for (const mesh of contactSurfaces.get(skeleton) ?? []) if (mesh.skeleton === skeleton) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
+      Mesh.prototype.getVertexPosition.call(mesh, i, v).applyMatrix4(mesh.bindMatrix);
+      if (v.y > low && v.y < high && Math.abs(v.x) < .8 * shoulder.x) front = Math.max(front, v.z);
+    }
+    fronts.set(skeleton, front - shoulder.z);
+  }
+  return fronts.get(skeleton) * rig.scale;
+}
+// Forearms that are turned in lie in front of the belly. The upper arm goes
+// forward until they clear it: `turn(forward)` gives the wrist from the shoulder.
+function clearBelly(turn, front) {
+  let forward = 0;
+  for (let i = 0; i < 4; i++) forward = clamp(forward + (front - turn(forward).z) / .4, 0, 1.1);
+  return forward;
+}
+
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   // On a stair one leg lifts or lowers the whole body: the trunk comes over it,
@@ -521,12 +545,22 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     const arm = rig[side], dir = sign(side);
     // Braking throws both arms a little forward.
     const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry;
-    const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck')))).multiply(rotation(X, hang.back - angle))
+    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck'))).multiply(rotation(X, hang.back - angle - forward))
       .multiply(rotation(Y, -dir * (hang.roll + held('fold'))));
+    const flex = rotation(X, -hang.flex - held('bend') - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace), folded = Math.min(1, held('fold') / (30 * degree));
+    let forward = 0;
+    if (folded > 0) {
+      const [a, b] = [[arm.arm, arm.forearm], [arm.forearm, arm.hand]].map(([from, to]) => to.b.getWorldPosition(new Vector3()).distanceTo(from.b.getWorldPosition(new Vector3())));
+      forward = folded * clearBelly(forward => {
+        const turned = upper(forward), elbow = new Vector3(0, -a, 0).applyQuaternion(turned);
+        return elbow.add(new Vector3(0, -b, 0).applyQuaternion(turned.multiply(flex)));
+      }, frontOf(skeleton, rig) + HAND * rig.scale);
+    }
+    const frame = chest.clone().multiply(upper(forward));
     const { lift = 0, protract = 0, ...own } = girdle[side[0]];
     carryArm(skeleton, side, arm.arm, frame, { ...own, lift: lift + p.gait.lift * wary, protract: protract + p.gait.round * wary });
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - held('bend') - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(flex).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
@@ -659,8 +693,12 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
   const free = { ...plan.armSwing, swing: smooth(p.drive) };
   if (arms === 'weigh') return weighArms(skeleton, free);
-  if (rests) hangArms(skeleton, free, rests);
-  else if (arms && swings) solveArmClearance(skeleton, free);
+  if (arms && swings) {
+    // Forearms before the belly don't hang against the side of the body.
+    const angles = rests ?? weighArms(skeleton, free), share = 1 - .65 * Math.min(1, p.gait.fold * p.wary / 30);
+    if (share < 1) for (const side in angles) for (const key in angles[side]) angles[side][key] *= share;
+    hangArms(skeleton, free, angles);
+  }
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,
