@@ -151,7 +151,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
-A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up (untextured `low` bases: 16,000, 112,000 and 187,000).
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 170,000 at `live` and 280,000 from `preview` up (untextured `low` bases: 16,000, 118,000 and 193,000).
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 

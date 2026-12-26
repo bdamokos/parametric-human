@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2 (26 December 2026)
 
 - [Body hair](docs/body-hair.md) on adults through `bodyHair`: chest, belly, back, shoulders, arms, hands, underarms, legs and feet, with fine down in between, as single hairs in one draw.
 - `shaving` leaves stubble by the day, skipped spots, razor burn, ingrown hairs and small cuts on any skin tone.
