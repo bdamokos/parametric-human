@@ -2,7 +2,7 @@
 
 Choose one activity for your [assembled adult](../README.md#quickstart). Plan it once, add the prop to the same scene as the figure, then sample both at the same time in seconds. You can scrub backwards. World coordinates are metres, Y up, Z forward and X towards the person's left. Replan after changing the skeleton, scale or footwear.
 
-The examples share this setup. Call the helper driver after the last solver for that frame. When you remove a prop, remove its `group` from the scene and call its `dispose()`.
+The examples share this setup. Call the helper driver after the last solver for that frame. Calling the prop's `dispose()` detaches its group from the scene and releases its geometry and materials.
 
 ```js
 import { createHelperDriver } from 'parametric-human';
@@ -30,7 +30,9 @@ function walkDog(seconds) {
 
 Place the dog's collar at the returned `anchor`. If you already animate a dog, pass its collar position instead, as `anchor: { x, y, z }` or a function `anchor(seconds, walkingPose)` that returns a world position. The prop includes the handle, line and clip. Supply your own dog.
 
-The hand follows the opposite foot until the lead tightens. The other arm swings freely. The plan accepts [walking options](solvers.md#walking) and defaults to a four-metre walk, `side: 'left'`, a 1.28 m line and a 14 mm grip radius. Set `length` between 0.25 and 5 m, `gripRadius` between 8 and 25 mm in metres, and `pull` between 0 and 1 for the strength of the tug. The 25 points of `frame.line` run from the loop to the collar. `extension` gives the extra metres needed if the dog moves out of reach. `slack` gives unused line when the sag reaches the ground.
+The hand follows the opposite foot until the lead tightens. The other arm swings freely. The plan accepts [walking options](solvers.md#walking). Without a destination the person walks four metres ahead from `startPos` along `startYaw`. The defaults are `side: 'left'`, a 1.28 m line and a 14 mm grip radius. Set `length` between 0.25 and 5 m, `gripRadius` between 0.008 and 0.025 m, and `pull` between 0 and 1 for the strength of the tug.
+
+The 25 points of `frame.line` run from the loop to the collar. The default collar slows as the lead goes taut. If you animate the collar beyond reach, `extension` gives the extra metres needed to reach it. `slack` gives unused line when the sag reaches the ground.
 
 ## Lift and carry
 

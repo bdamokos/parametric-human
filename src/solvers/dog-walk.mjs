@@ -19,7 +19,9 @@ export function planDogWalk({ skeleton, side = 'left', anchor, length = 1.28, gr
     throw RangeError('Invalid leash hand, length, radius or pull');
   if (anchor !== undefined && typeof anchor !== 'function') anchor = collar(anchor);
   const body = dimensions(skeleton), { rig } = body;
-  const walk = planFootsteps({ targetPos: { x: 0, z: 4 }, ...route, skeleton, armSwing: { [side]: false } });
+  const { startPos = { x: 0, z: 0 }, startYaw = 0 } = route;
+  route.targetPos ??= { x: startPos.x - 4 * Math.sin(startYaw), z: startPos.z + 4 * Math.cos(startYaw) };
+  const walk = planFootsteps({ ...route, skeleton, armSwing: { [side]: false } });
   return { ...body, walk, duration: walk.duration, side, anchor, gripRadius, pull, leashLength: length, fit: fitHand(rig, side, gripRadius) };
 }
 

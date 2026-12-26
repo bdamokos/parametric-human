@@ -35,6 +35,14 @@ test('the arm follows a lead through taut and slack without a snap', () => {
   check('lead', plan, createDogLeash(plan), t => evaluateDogWalk(skeleton, plan, t));
 });
 
+test('the default dog walk goes ahead from a translated and turned start', () => {
+  const plan = planDogWalk({ skeleton, startPos: { x: 5, z: -6 }, startYaw: Math.PI / 2 });
+  const start = evaluateDogWalk(skeleton, plan, 0), end = evaluateDogWalk(skeleton, plan, plan.duration);
+  const delta = end.pelvis.clone().sub(start.pelvis);
+  assert.ok(Math.abs(delta.x + 4) < .05 && Math.abs(delta.z) < .05);
+  assert.ok(end.anchor.x < end.handle.x && start.anchor.x < start.handle.x);
+});
+
 test('a collar animation pins the end even beyond reach and never stretches the arm', () => {
   const anchor = t => new Vector3(.8, .51, 4 + t), plan = planDogWalk({ skeleton, anchor, length: .9 });
   const { line, extension, hand } = evaluateDogWalk(skeleton, plan, .4);
