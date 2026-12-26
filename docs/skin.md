@@ -146,7 +146,7 @@ In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `u
 
 Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, with crisp and half-pigmented borders and islands of colour round the hairs, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks, upper arms, chest and calves, and on adults also on the lower belly, the buttocks and the inner and outer thighs.
 
-Stretch marks are soft bands that lie side by side across the pull of the skin, 1 to 5 mm wide and 15 to 70 mm long, at most 25 in a patch as wide as a hand. They thin out towards both ends. The `seed` decides where they are and how old: on four people out of five they are old, so pale, silky and slightly sunk, and on the others fresh, so red to purple and slightly raised. A higher strength adds bands to the ones that are there and makes them clearer.
+Stretch marks are soft bands that lie across the pull of the skin and fan out a little, 1 to 5 mm wide and 10 to 80 mm long, at most 25 in a patch as wide as a hand. They thin out towards both ends. The `seed` decides where they are and how old: on four people out of five they are old, so pale, silky and slightly sunk, and on the others fresh, so red to purple and slightly raised. A higher strength adds bands to the ones that are there and makes them clearer.
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
@@ -158,7 +158,7 @@ People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, 
 assembleHuman(base, { skin: { cellulite: .4 } });
 ```
 
-`skin.cellulite` draws soft hollows of 8 to 18 mm with small sharper ones between them, in uneven rows and up to about a millimetre deep. At .2 they show only in light from the side, at .8 in any light. It has height and no colour, and the skin gets no other tone. From the `live` level up it bends the light on the surface, and the film exporter moves the surface itself. It suits a body of any weight.
+`skin.cellulite` draws soft hollows of 8 to 18 mm with small sharper ones between them, in loose patches and up to about a millimetre deep. At .2 they show only in light from the side, at .8 in any light. It has height and no colour, and the skin gets no other tone. From the `live` level up it bends the light on the surface, and the film exporter moves the surface itself. It suits a body of any weight.
 
 80 to 90% of women have it after puberty and few men do ([Friedmann et al. 2017](https://doi.org/10.2147/CCID.S95830)). We found no measured size of the dimples, so theirs is our estimate.
 

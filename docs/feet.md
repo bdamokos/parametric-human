@@ -16,7 +16,7 @@ Both fields are for adult figures. A figure without them is the plain base, with
 
 ## Standing
 
-With `feet`, even as `{}`, the foot carries weight. Heel, ball, outer edge and the pads of all five toes rest on the same plane within 1 mm, the skin spreads out where it presses, and the inner arch is free. The toes close up as they do under weight: the webs reach about half way along the lesser toes, and the little toe lies against its neighbour. The ankle bones show, the outer one lower and further back than the inner one. The height of the hips stays the same.
+With `feet`, even as `{}`, the foot carries weight. Heel, ball, outer edge and the pads of all five toes rest on the same plane within 1 mm, the skin spreads out where it presses, and the inner arch is free. The toes close up as they do under weight: the webs reach about half way along the lesser toes, which rise to their middle joint and bend down from there, and the little toe lies against its neighbour. The ankle bones show, the outer one lower and further back than the inner one. The height of the hips stays the same.
 
 ## Traits
 
