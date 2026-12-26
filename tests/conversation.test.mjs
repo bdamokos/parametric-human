@@ -283,7 +283,7 @@ test('the chest turns back from a target without a snap when the talk goes on', 
 });
 
 test('the hand on the side of a target points to it, whichever way the mark faces', () => {
-  for (const yaw of [0, 2]) for (const [angle, metres, hand] of [[70, 2, 'l'], [-70, 2, 'r'], [20, .6, 'l'], [-20, .6, 'r']]) {
+  for (const yaw of [0, 2]) for (const [angle, metres, hand] of [[70, 2, 'l'], [-70, 2, 'r'], [40, 1.4, 'l'], [-40, 1.4, 'r'], [20, .6, 'l'], [-20, .6, 'r']]) {
     const way = yaw + angle * Math.PI / 180, eye = [1, 1.6, 2];
     const { gestures } = planConversation({ seed: 3, participants: [{ id: 'a', eye, mark: { x: 1, z: 2, yaw } }], turns: [{ speaker: 'a', words,
       cues: [{ kind: 'point', t: .43, target: [eye[0] + metres * Math.sin(way), 1.2, eye[2] + metres * Math.cos(way)] }] }] }).participants.a;

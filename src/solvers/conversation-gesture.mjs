@@ -324,11 +324,11 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
   const restPlace = () => homes[+!!rests.now.over];
   const fromRest = (to, pace) => clamp(seconds([...restPlace(), 0, 0], to, .74 * pace), .72, 1.2);
 
-  // The hand on the side of a target points to it, if the target is far aside
-  // or so close that the other arm would cross the body.
+  // The hand on the side of a target points to it, or the arm would cross the body.
+  // Either hand can point straight ahead.
   const closer = ({ target }) => target && free.find(side => {
-    const at = targetFrom(person, side, target), beside = Math.hypot(...at) < 1.75 && at[0] - MIDLINE > .15;
-    return beside || pointingPlace(at, 1).place[0] > .46;
+    const [out, , ahead] = targetFrom(person, side, target);
+    return out - MIDLINE > .2 * Math.hypot(out - MIDLINE, ahead);
   });
 
   // From when a hand may move again. One on its way to rest arrives first, and
