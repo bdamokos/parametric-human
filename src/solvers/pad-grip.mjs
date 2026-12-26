@@ -103,11 +103,12 @@ export function closePads(ctx, frame, { part, held, height, wish, distance, leve
     const spots = pads.map(({ at, facing }, i) => {
       // Each finger stays on its side, drawn to where its pad would lie flat.
       // The thumb goes opposite, or as far round as `opposed` says.
-      if (held[i]) out.copy(at).setY(0).normalize().addScaledVector(facing, held.length > 3 ? -.1 : -.6).setY(0).normalize();
+      const pinky = lid && DIGITS[held[i]] === 'pinky';
+      if (held[i]) out.copy(at).setY(0).normalize().addScaledVector(facing, pinky ? -.3 : lid ? -.1 : -.6).setY(0).normalize();
       else out.copy(across).applyAxisAngle(new Vector3(0, 1, 0), -skin.model.sign * opposed * DEG);
       const point = centre.clone().addScaledVector(out, lid ? radius : radius - .0008);
       point.y += height;
-      return { place: place(held[i]), slide: lid ? .2 : .35, face: lid ? 4 : 1, normal: out.clone().applyQuaternion(toHand),
+      return { place: place(held[i]), slide: lid ? .2 : .35, face: pinky ? 8 : lid ? 4 : 1, normal: out.clone().applyQuaternion(toHand),
         point: point.sub(wrist).applyQuaternion(toHand).divideScalar(scale) };
     });
     frame.spots = spots;

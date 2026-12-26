@@ -103,7 +103,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   const spread = threaded ? .76 : .53;
   return {
     duration, effort, step, varied,
-    checkpoints: [0, start, start + firstTurn, duration],
+    checkpoints: [0, start, start + firstTurn, ...(lid && count > 1 ? [start + end] : []), duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
       const i = strokes.findLastIndex(s => s.begin <= elapsed);
