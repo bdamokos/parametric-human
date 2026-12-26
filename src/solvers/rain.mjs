@@ -60,10 +60,17 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
   const { hand = 'right', weather, hunch = 1, clearance = .03 } = options, { skeleton, bones } = human;
   if (!sides.includes(hand)) throw new RangeError('Expected hand left or right');
   expectNumbers({ hunch, clearance }, 'an umbrella hold');
-  const { grip, under, state } = umbrella.userData, k = hand === 'left' ? 1 : -1, other = hand === 'left' ? 'right' : 'left';
+  const { type, grip, under, state } = umbrella.userData, k = hand === 'left' ? 1 : -1, other = hand === 'left' ? 'right' : 'left';
   const rig = rigFor(skeleton), arms = measureArms(skeleton, rig), girdle = shoulderGirdle(skeleton), helpers = createHelperDriver(human), points = outline(human), long = arms.upper + arms.fore;
   const place = name => v().setFromMatrixPosition(bones[name].matrixWorld), turned = link => link.b.getWorldQuaternion(new Quaternion()).multiply(link.q.clone().invert());
-  const limit = { spine: false, forearmRadius: .062 * long }, live = { dead: false };
+  const loop = umbrella.getObjectByName('umbrella_loop');
+  // holdTarget thinks of somebody at the origin who faces +Z.
+  function holdFor(type, radius, at, axis, shoulder, yaw) {
+    const turn = face(yaw), back = turn.clone().invert(), { position, fingerDir, palmNormal, elbowPole, grasp } = holdTarget({ type, hand, radius }, at.clone().sub(shoulder).applyQuaternion(back), axis.clone().applyQuaternion(back), v(), arms);
+    for (const way of [position, fingerDir, palmNormal, elbowPole]) way.applyQuaternion(turn);
+    return { position: position.add(shoulder), fingerDir, palmNormal, elbowPole: elbowPole.add(shoulder), grasp };
+  }
+  const skyward = v(), limit = { spine: false, forearmRadius: .062 * long }, live = { dead: false };
 
   // The wind that the wearer has felt lately. Eddies travel with the wind, so
   // what passed here a moment ago is now a little way downwind.
@@ -89,7 +96,7 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
       const from = middle.clone().sub(at), b = from.dot(against), c = from.lengthSq() - height * height, far = -b + Math.sqrt(Math.max(0, b * b - c));
       axis.copy(from.addScaledVector(against, far)).normalize().lerp(against, plumb).normalize();
     };
-    let room = 0, plumb = .25;
+    let room = 0, plumb = .35;
     for (let round = 0; round < 16; round++) {
       fits();
       let low = Infinity, near = Infinity;
@@ -147,10 +154,12 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
     const { at, axis, room } = shelter(shoulder, bones.head.matrixWorld, drops, ahead, across);
     const reach = at.clone().sub(shoulder), most = .97 * long + .5 * arms.palm;
     if (reach.length() > most) at.copy(shoulder).add(reach.setLength(most));
-    const high = holdTarget({ type: 'pole', hand, radius }, at, axis, shoulder, arms);
-    // Carried, it points ahead and down beside the leg.
-    const side = palmNow.clone().addScaledVector(across, .035 * k), lowered = ahead.clone().multiplyScalar(.8).addScaledVector(Y, -.6).normalize();
-    const low = up < 1 && holdTarget({ type: 'rail', hand, radius }, side, lowered, shoulder, arms);
+    const high = holdFor('pole', radius, at, axis, shoulder, yaw);
+    // Carried, it points ahead beside the leg. A long one that is rolled up is
+    // held where it balances, and slides through the hand on its way up.
+    const balance = type === 'stick' ? 1 - smooth(state.open / .15) : 0, slide = .3 * balance * (1 - up);
+    const side = palmNow.clone().addScaledVector(across, .035 * k), dip = (type === 'stick' ? 12 : 28) * degree, lowered = ahead.clone().multiplyScalar(Math.cos(dip)).addScaledVector(Y, -Math.sin(dip));
+    const low = up < 1 && holdFor('rail', radius + .009 * balance, side, lowered, shoulder, yaw);
     const target = low ? between(low, high, up) : high;
     const { positionError } = solveHandChain(skeleton, hand, { ...target, shoulder: { lift: 7 * draw, protract: 5 * draw } }, limit);
     helpers();
@@ -158,7 +167,7 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
     // The umbrella goes where the hand really is.
     const { b, normal } = rig[hand].hand, frame = turned(rig[hand].hand), dir = v(0, -1, 0).applyQuaternion(frame), palm = normal.clone().applyQuaternion(frame), beside = dir.clone().cross(palm), { bar } = target.grasp;
     const shaft = beside.multiplyScalar(bar.axis[0]).addScaledVector(dir, bar.axis[2]).normalize();
-    const heart = v().setFromMatrixPosition(b.matrixWorld).addScaledVector(palm, bar.at[1]).addScaledVector(dir, bar.at[2]).addScaledVector(shaft, .17 * arms.palm);
+    const heart = v().setFromMatrixPosition(b.matrixWorld).addScaledVector(palm, bar.at[1]).addScaledVector(dir, bar.at[2]).addScaledVector(shaft, .17 * arms.palm - slide);
     // The crook opens away from the wearer.
     const back = ahead.clone().addScaledVector(shaft, -ahead.dot(shaft));
     if (back.lengthSq() < 1e-4) back.copy(Y).addScaledVector(shaft, -Y.dot(shaft));
@@ -169,6 +178,7 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
       matrix.premultiply(new Matrix4().copy(umbrella.parent.matrixWorld).invert());
     }
     matrix.decompose(umbrella.position, umbrella.quaternion, v());
+    if (loop) loop.quaternion.setFromUnitVectors(Y, skyward.copy(Y).applyQuaternion(umbrella.getWorldQuaternion(new Quaternion()).invert()));
     umbrella.updateMatrixWorld(true);
     return { positionError, tilt: shaft.angleTo(Y), clearance: room, wind };
   }
@@ -180,5 +190,5 @@ function between(a, b, t) {
   const frame = ({ fingerDir, palmNormal }) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(fingerDir, palmNormal, fingerDir.clone().cross(palmNormal)));
   const turn = frame(a).slerp(frame(b), t), mix = (p, q) => p.map((x, i) => x + (q[i] - x) * t), axis = v(...mix(a.grasp.bar.axis, b.grasp.bar.axis)).normalize();
   return { position: a.position.clone().lerp(b.position, t), fingerDir: X.clone().applyQuaternion(turn), palmNormal: Y.clone().applyQuaternion(turn), elbowPole: a.elbowPole.clone().lerp(b.elbowPole, t),
-    grasp: { ...b.grasp, bar: { at: mix(a.grasp.bar.at, b.grasp.bar.at), axis: axis.toArray() } } };
+    grasp: { ...b.grasp, radius: a.grasp.radius + (b.grasp.radius - a.grasp.radius) * t, bar: { at: mix(a.grasp.bar.at, b.grasp.bar.at), axis: axis.toArray() } } };
 }

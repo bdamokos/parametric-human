@@ -7,7 +7,7 @@ export const DROP_SPEED = 6.5;
 // The push of air on cloth of about 300 g/m² that it meets square on, as an
 // acceleration: 1/2 · 1.2 kg/m³ · 1.1 / .3 kg/m² ≈ 2.2 per metre. Clothes
 // on a body meet much of it at a slant or in the lee.
-const PUSH = .42, MOST = 24;
+const PUSH = .32, MOST = 40;
 
 // Wind against something that moves, in world axes, as an acceleration.
 export function pushOfAir(wind, moving, out, push = PUSH, most = MOST) {
@@ -40,3 +40,7 @@ export const swung = push => Math.sin(Math.atan(push / 9.81));
 // Ripples that run down loose cloth, from -1 to 1. `down` is in metres and
 // `beat` grows with time, faster in more wind.
 export const ripple = (beat, down, place) => .6 * Math.sin(17 * down - 1.9 * beat + 4.1 * place) + .4 * Math.sin(29 * down - 3.1 * beat + 7.3 * place + 1.7);
+
+// Folds that stand in cloth pulled tight by the wind, round a body: `turn` is the
+// angle about it, and `beat` lets them wander. From -1 to 1.
+export const furrows = (turn, beat, down) => .55 * Math.sin(7 * turn + 1.4 * Math.sin(.11 * beat) + 1.5 * down) + .45 * Math.sin(11 * turn - 1.1 * Math.sin(.17 * beat + 2) - 2.5 * down);

@@ -41,7 +41,7 @@ float wetDrop( vec3 p, float cell, float share, float size ) {
 // can only reach through its canopy, and drops splash up from the ground.
 float wetCatch( vec3 at, vec3 out_ ) {
   // In the end water has crept to the places that no drop hits.
-  float meets = mix( smoothstep( -.55, .45, - dot( out_, wetWay ) ), 1.0, smoothstep( .6, 1.0, wetAmount ) ), lean = - dot( wetWay, wetAxis );
+  float meets = mix( smoothstep( -.5, .9, - dot( out_, wetWay ) ), 1.0, smoothstep( .55, 1.0, wetAmount ) ), lean = - dot( wetWay, wetAxis );
   if ( wetCanopy.w > 0.0 && lean > .05 ) {
     float far = dot( wetCanopy.xyz - at, wetAxis ) / lean;
     float beside = distance( at - wetWay * far, wetCanopy.xyz );
@@ -51,7 +51,7 @@ float wetCatch( vec3 at, vec3 out_ ) {
 }
 // Tilts the normal by a height in metres.
 vec3 wetTilt( vec3 n, float height ) {
-  vec3 px = dFdx( vViewPosition ), py = dFdy( vViewPosition ), r1 = cross( py, n ), r2 = cross( n, px );
+  vec3 px = - dFdx( vViewPosition ), py = - dFdy( vViewPosition ), r1 = cross( py, n ), r2 = cross( n, px );
   float det = dot( px, r1 );
   vec3 slope = sign( det ) * ( dFdx( height ) * r1 + dFdy( height ) * r2 );
   return normalize( max( abs( det ), 1e-12 ) * n - slope );
@@ -79,24 +79,35 @@ const beads = (coarse, fine, most, tall) => `
 const looks = {
   cloth: `${start}
   // Every drop marks a spot, more and more of them, and the patches join.
-  float wetPatch = wetNoise( vWetPlace * 17.0 ) * .6 + wetNoise( vWetPlace * 46.0 ) * .4;
-  float wetSoaked = smoothstep( .28, .62, wetHere + .5 * ( wetPatch - .5 ) );
-  float wetSpots = max( wetDrop( vWetPlace, .017, 5.0 * wetHere, .3 ), wetDrop( vWetPlace + .53, .0105, 4.0 * wetHere, .34 ) );
-  float wetEven = smoothstep( .003, .009, wetPixel );
-  float wetIn = max( wetSoaked, mix( smoothstep( 0.0, .0014, wetSpots ), min( 1.0, .6 * wetHere ), wetEven ) * smoothstep( 0.0, .02, wetHere ) );
+  float wetPatch = wetNoise( vWetPlace * 9.0 ) * .6 + wetNoise( vWetPlace * 31.0 ) * .4;
+  float wetSoaked = smoothstep( .12, .8, wetHere + .3 * ( wetPatch - .5 ) );
+  // Yarns draw the water out, so that a spot has a frayed edge and is darkest in the middle.
+  vec3 wetFray = .0011 * ( vec3( wetNoise( vWetPlace * 900.0 ), wetNoise( vWetPlace * 900.0 + 31.0 ), wetNoise( vWetPlace * 900.0 + 67.0 ) ) - .5 );
+  float wetSpots = max( wetDrop( vWetPlace + wetFray, .017, 5.0 * wetHere, .3 ), wetDrop( vWetPlace + wetFray + .53, .0105, 4.0 * wetHere, .34 ) );
+  float wetEven = smoothstep( .0014, .0045, wetPixel );
+  float wetIn = max( wetSoaked, mix( ( .25 * smoothstep( 0.0, .0009, wetSpots ) + .7 * smoothstep( .0004, .0036, wetSpots ) ), min( 1.0, .6 * wetHere ), wetEven ) * smoothstep( 0.0, .02, wetHere ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .62 ), wetIn );
   // Water fills the valleys between the yarns.
-  roughnessFactor = mix( roughnessFactor, .5, .62 * wetIn * smoothstep( .3, 1.0, wetHere ) );
+  roughnessFactor = mix( roughnessFactor, .36, .72 * wetIn * smoothstep( .35, 1.0, wetHere ) );
 `,
   sheds: `${start}${beads('.0085', '.0048', '.85', '.8')}
   float wetFilm = smoothstep( .1, .8, wetHere );
   diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .47 ), .3 * wetFilm + .25 * wetOn );
-  roughnessFactor = mix( mix( roughnessFactor, min( roughnessFactor, .34 ), .75 * wetFilm ), .07, wetOn );
+  roughnessFactor = mix( mix( roughnessFactor, min( roughnessFactor, .42 ), .7 * wetFilm ), .07, wetOn );
 `,
-  skin: `${start}${beads('.0092', '.0044', '.42', '.55')}
+  // A few drops stand on it, and some have run down.
+  skin: `${start}
+  float wetNear = 1.0 - smoothstep( .0009, .0028, wetPixel ), wetBead = 0.0;
+  if ( wetNear > 0.0 ) {
+    vec3 wetLow = vWetPlace + vec3( .0016 * sin( vWetPlace.y * 160.0 + 40.0 * vWetPlace.x ), 0.0, 0.0 );
+    wetBead = max( wetDrop( vWetPlace, .0125, .3 * wetHere, .27 ), wetDrop( vWetPlace + .37, .0056, .26 * wetHere, .32 ) );
+    wetBead = max( wetBead, .55 * wetDrop( wetLow * vec3( 1.0, .1, 1.0 ) + .81, .0068, .16 * smoothstep( .4, .9, wetHere ), .24 ) );
+    normal = normalize( mix( normal, wetTilt( normal, wetBead ), .85 * wetNear ) );
+  }
+  float wetOn = wetNear * smoothstep( 0.0, .0006, wetBead );
   float wetFilm = smoothstep( .04, .55, wetHere );
   diffuseColor.rgb *= 1.0 - .07 * wetFilm;
-  roughnessFactor = mix( mix( roughnessFactor, .3, .78 * wetFilm ), .08, wetOn );
+  roughnessFactor = mix( mix( roughnessFactor, .3, .78 * wetFilm ), .05, wetOn );
 `,
   hair: `${start}
   float wetFilm = smoothstep( .05, .7, wetHere );

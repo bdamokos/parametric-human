@@ -3,7 +3,7 @@
 // Interpolate displacements, so pleats and turned edges keep their depth.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { skirtOnset } from '../shared/seated.mjs';
-import { airSpring, ripple, swung } from './garment-air.mjs';
+import { airSpring, furrows, ripple, swung } from './garment-air.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, sin, cos, sqrt, min, max, PI } = Math;
@@ -302,7 +302,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const push = Math.hypot(air.x, air.z);
       breeze.set(air.x, 0, air.z).multiplyScalar(.44 * (length - top) * swung(push * (1 - .45 * frame.wet)) / (push || 1));
     }
-    const gust = air && blown(frame, breeze), far = air ? gust.length() : 0, wave = air ? min(.022, .0026 * frame.wind) * (1 - .75 * frame.wet) : 0;
+    const gust = air && blown(frame, breeze), far = air ? gust.length() : 0, taut = far / (.44 * (length - top)), wave = air ? min(.034, .003 * frame.wind) * (1 - .75 * frame.wet) : 0;
     if (!frame.hidden) map.update(frame.toPattern);
     for (const hand of hands) hand.update(frame.toPattern);
     for (let i = 0; i < ties.length; i++) ties[i](frame, lag, lap);
@@ -317,7 +317,11 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const swing = drop * (1 - lap * support), ease = bridge * release;
       // The wind presses the side it meets on the legs and lifts the lee side.
       const off = far && smoothstep((side * gust.x + front * gust.z) / far, -.45, .7) * .8 + .2;
-      const flap = far && off * wave * ripple(frame.beat, d, side + 2 * front);
+      const lee = far && (side * gust.x + front * gust.z) / far;
+      // Folds run down from the hips where it flies, and in front of the wind it
+      // sinks in between the legs.
+      const flap = far && off * wave * ripple(frame.beat, d, side + 2 * front) + taut * (.03 * smoothstep(lee, -.6, .5) * furrows(Math.atan2(side, front), frame.beat, d)
+        - .055 * smoothstep(-lee, .2, .9) * abs(front) * (1 - smoothstep(abs(x), .01, .085)));
       const sx = dx + angle * z + (out + flap) * side + (far && off * gust.x);
       const sz = dz - angle * x + (out + flap) * front + (far && off * gust.z) + clamp(lag, -.4, .4) * .16 * side;
       const up = dy + (sx * sx + sz * sz) / (2 * (length - top));

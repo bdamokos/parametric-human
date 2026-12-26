@@ -16,7 +16,7 @@ const RIBS = 8, WEDGE = PI / RIBS, TILE = .064;
  */
 export const umbrellas = Object.freeze({
   stick: Object.freeze({ rib: .6, slope: [5, 48], crown: [.72, .72], folds: 1, brace: { at: .27, length: .3 }, shaft: .0055, tip: .062, roll: .00042 }),
-  compact: Object.freeze({ rib: .53, slope: [6, 44], crown: [.245, .52], folds: 3, brace: { at: .1, length: .118 }, shaft: .0058, tip: .009, roll: .00034 }),
+  compact: Object.freeze({ rib: .53, slope: [6, 44], crown: [.245, .58], folds: 3, brace: { at: .1, length: .118 }, shaft: .0058, tip: .009, roll: .00034 }),
 });
 const HANDLES = ['crook', 'straight'];
 
@@ -89,7 +89,7 @@ function cane() {
 }
 
 const looks = {
-  canopy: { color: '#26354a', roughness: .62 }, ribs: { color: '#3a3d42', roughness: .34, metalness: .85 }, shaft: { color: '#c3c7cb', roughness: .24, metalness: .95 },
+  canopy: { color: '#26354a', roughness: .8 }, ribs: { color: '#3a3d42', roughness: .34, metalness: .85 }, shaft: { color: '#c3c7cb', roughness: .24, metalness: .95 },
   metal: { color: '#b9bdc2', roughness: .28, metalness: .9 }, plastic: { color: '#1d1f22', roughness: .5 }, wood: { color: '#9a5a30', roughness: .42 }, rubber: { color: '#25272a', roughness: .74 },
 };
 
@@ -196,7 +196,9 @@ export function createUmbrella(options = {}) {
           turn = middle + side * WEDGE * (1 - l) ** 2 + wind;
           y = at.y;
         } else {
-          const deep = sqrt(max(0, wide * wide - chord * chord)) * (1 - abs(u) ** 1.5) * (1 - 2 * smoothstep(open, .42, .72)) - .016 * taut * chord * 2 * arch * sin(PI * min(1, share * 1.05));
+          // Slack cloth hangs in folds between the ribs.
+          const slack = sqrt(max(0, wide * wide - chord * chord));
+          const deep = slack * (1 - abs(u) ** 1.5) * (1 - 2 * smoothstep(open, .42, .72)) * (1 - .45 * smoothstep(open, .22, .4)) + slack * .17 * (1 - taut) * smoothstep(open, .22, .34) * sin(3 * PI * u + 1.1 * sin(3 * j)) * (1 - u ** 4) - .016 * taut * chord * 2 * arch * sin(PI * min(1, share * 1.05));
           const out = at.r * cos(WEDGE) + deep * sin(at.a), side = u * chord;
           x = hypot(out, side);
           turn = middle + Math.atan2(side, out);
@@ -240,12 +242,12 @@ export function createUmbrella(options = {}) {
     for (let j = 0; j < RIBS; j++) {
       const a = 2 * WEDGE * j, put = (r, y) => v(r * sin(a), y + state.crown, r * cos(a)), side = v(cos(a), 0, -sin(a));
       const under = (at, d) => put(at.r - d * sin(at.a), at.y - d * cos(at.a));
-      lines.push([Array.from({ length: n + 1 }, (_, i) => under(pick(rows, rib * i / n, rib), .0008)), side, .0014]);
+      lines.push([Array.from({ length: n + 1 }, (_, i) => under(pick(rows, rib * i / n, rib), .0008)), side, .0017]);
       const end = pick(rows, rib, rib);
       // A small cap keeps the corner of the cloth on the rib.
       if (!rough) lines.push([Array.from({ length: n + 1 }, (_, i) => put(end.r + cos(end.a) * (.009 * i / n - .006), end.y - sin(end.a) * (.009 * i / n - .006))), side, .0025]);
       const foot = put(gap, state.runner - .005), head = under(joint, .004), split = .0022;
-      for (const k of rough ? [0] : [-1, 1]) lines.push([Array.from({ length: n + 1 }, (_, i) => foot.clone().lerp(head, i / n).addScaledVector(side, k * split)), side, rough ? .0014 : .00085]);
+      for (const k of rough ? [0] : [-1, 1]) lines.push([Array.from({ length: n + 1 }, (_, i) => foot.clone().lerp(head, i / n).addScaledVector(side, k * split)), side, rough ? .0016 : .0011]);
       // The thin link that folds the next section of a compact rib.
       if (record.folds > 1 && !rough) lines.push([Array.from({ length: n + 1 }, (_, i) => under(pick(rows, rib * lerp(.13, .42, i / n), rib), .0075 * (.25 + .75 * state.open) * sin(PI * min(1, .15 + i / n)) + .001)), side, .0007]);
     }
@@ -330,8 +332,12 @@ function grips(b, handle, record, materials, root, detail) {
     turnedUp(b, 'metal', [[top - .009, r * .95], [top - .008, r * .99], [top - .003, r * .95], [top, record.shaft + .002], [top, record.shaft]]);
     if (compact) b.rod('metal', [0, top - .019, r * .9], [0, top - .019, r + .0022], .0045);
     if (detail.spokes) {
-      const loop = [v(0, low + .002, 0), v(.006, low - .03, 0), v(.017, low - .085, .002), v(.012, low - .125, .003), v(0, low - .134, .003), v(-.012, low - .125, .003), v(-.017, low - .085, .002), v(-.006, low - .03, 0), v(0, low + .002, 0)];
-      b.cord('plastic', loop, .0013);
+      // It turns about its knot, so that it can hang whichever way the grip points.
+      const loop = builder(detail), round = Array.from({ length: 25 }, (_, i) => { const t = i / 24, a = 2 * PI * t; return v(.017 * sin(a) * sin(PI * t) ** .5 * (1 - .35 * cos(a)), -.068 * (1 - cos(a)), .002 * sin(PI * t)); });
+      loop.cord('plastic', round, .0013);
+      const hangs = loop.group(materials, 'umbrella_loop');
+      hangs.position.y = low + .002;
+      root.add(hangs);
     }
   }
   root.add(b.group(materials, 'umbrella_grip'));

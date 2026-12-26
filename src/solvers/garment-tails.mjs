@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three';
 import { lapOnset } from '../shared/seated.mjs';
-import { airSpring, ripple, swung } from './garment-air.mjs';
+import { airSpring, furrows, ripple, swung } from './garment-air.mjs';
 import { skirtSupport } from './garment-layers.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -49,7 +49,7 @@ export function tailMotion(figure, mesh, data, moving) {
     }
     const gust = air && blown(frame, lift);
     if (frame.hidden) return;
-    const far = air ? gust.length() : 0, wave = air ? Math.min(.02, .0022 * frame.wind) * (1 - .7 * frame.wet) : 0;
+    const far = air ? gust.length() : 0, taut = far / (.58 * length), wave = air ? Math.min(.026, .0024 * frame.wind) * (1 - .7 * frame.wet) : 0;
     const walk = smoothstep(Math.abs(frame.stride), .035, .28), onLeft = lies('l', frame), onRight = lies('r', frame);
     if (support && Math.min(onLeft, onRight) < 1) support.sample();
     // Pattern-space normals and distance to the seam are shared by the
@@ -67,7 +67,7 @@ export function tailMotion(figure, mesh, data, moving) {
         // The wind presses the side it meets on the body and lifts the lee side
         // off it. Cloth along the sides trails downwind.
         const lee = (side * gust.x + face * gust.z) / far, off = smoothstep(lee, -.25, .75), hold = t * free[i + 1] ** -.3;
-        const flap = hold * off * wave * ripple(frame.beat, length * Math.sqrt(free[i + 1]), side + face);
+        const flap = hold * off * (wave * ripple(frame.beat, length * Math.sqrt(free[i + 1]), side + face) + .02 * taut * furrows(Math.atan2(side, face), frame.beat, free[i + 1]));
         const x = hold * off * gust.x + flap * side, z = hold * off * gust.z + flap * face;
         positions[k] += x;
         positions[k + 1] += .5 * (x * x + z * z) / length;
