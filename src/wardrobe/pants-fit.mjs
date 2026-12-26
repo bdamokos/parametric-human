@@ -99,16 +99,19 @@ function jointBends({ bones, boneInverses }, legs) {
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
-    const angles = [], flex = [];
+    const angles = [], flex = [], ahead = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
       knee.sub(at(upper, hip)).normalize();
       const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
       angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
+      // The folds below are cut for thighs and shanks that point ahead. Crossed
+      // over the other one, a leg keeps the cloth as its joints blend it.
+      ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .75, .9)));
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
-    return { toPelvis, angles, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    return { toPelvis, angles, flex, ahead, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -163,9 +166,9 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     active = false;
   }
   function bendAll() {
-    const { toPelvis, angles, flex, lean } = bendsOf();
-    const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
-    const bend = flex.map(a => smoothstep(a, 46, 103));
+    const { toPelvis, angles, flex, ahead, lean } = bendsOf();
+    const lift = angles.map((a, i) => ahead[i] * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
+    const bend = flex.map((a, i) => ahead[i] * smoothstep(a, 46, 103));
     if (!max(...lift, ...bend)) return false;
     active = position.needsUpdate = true;
     skin.pose(toPelvis);
