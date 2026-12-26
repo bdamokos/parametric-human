@@ -43,4 +43,4 @@ export const ripple = (beat, down, place) => .6 * Math.sin(17 * down - 1.9 * bea
 
 // Folds that stand in cloth pulled tight by the wind, round a body: `turn` is the
 // angle about it, and `beat` lets them wander. From -1 to 1.
-export const furrows = (turn, beat, down) => .55 * Math.sin(7 * turn + 1.4 * Math.sin(.11 * beat) + 1.5 * down) + .45 * Math.sin(11 * turn - 1.1 * Math.sin(.17 * beat + 2) - 2.5 * down);
+export const furrows = (turn, beat, down) => .55 * Math.sin(9 * turn + 1.4 * Math.sin(.11 * beat) + 1.5 * down) + .45 * Math.sin(14 * turn - 1.1 * Math.sin(.17 * beat + 2) - 2.5 * down);
