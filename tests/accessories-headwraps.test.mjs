@@ -74,15 +74,24 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
     [{ id: 'hijab' }, 'hoodie', identities[1], 'long'],
     [{ id: 'hijab', style: 'tucked' }, 'long_sleeve', identities[2], 'braid'],
     [{ id: 'hijab' }, 'jacket', shortHeavy, 'bun'],
-    [{ id: 'turban', volume: 0 }, 'jacket', identities[0], 'afro'],
+    [{ id: 'hijab', style: 'tucked' }, 'jacket', identities[2], 'short'],
+    [{ id: 'turban', volume: 0 }, 'jacket', identities[0], 'short'],
     [{ id: 'turban', volume: 1 }, 'basic_top', identities[2], 'ponytail'],
-    [{ id: 'turban' }, 'long_sleeve', tallSlim, 'long'],
+    [{ id: 'turban' }, 'long_sleeve', tallSlim, 'afro'],
   ]) {
     const accessories = [piece, 'glasses', 'hearing_aid'];
     if (top === 'hoodie') accessories.push('pendant');
     const facialHair = piece.id === 'turban' && file === 'male_base.glb' ? 'full_beard' : null;
     const human = assembleHuman(base, { ...identity, wardrobe: [top, 'trousers'], hair, facialHair, accessories });
     if (facialHair) assert.ok(human.lod[0].some(m => m.material.name === 'Facial_hair'));
+    for (const meshes of human.lod) {
+      const locks = meshes.filter(m => m.material.name.startsWith('Hair_'));
+      if (piece.id === 'turban' && hair === 'short') {
+        const bounds = new Box3();
+        for (const mesh of locks) bounds.expandByObject(mesh, true);
+        assert.ok(bounds.min.y < new Box3().setFromObject(wraps(meshes)[0], true).min.y, 'short hair below the rim');
+      } else assert.equal(locks.length, 0, 'hair gathered under ' + piece.id);
+    }
     for (const [pose, entry] of Object.entries({ neutral: poses.neutral, turn: poses.turn, nod })) {
       human.setPose(entry);
       human.root.updateMatrixWorld(true);
@@ -90,7 +99,7 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
         human.setLOD(level);
         const cloth = wraps(meshes);
         face(human, cloth);
-        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Facial_hair|Accessory_(glasses|hearing_aid|pendant)_)/.test(m.material.name)), cloth);
+        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Hair_|Facial_hair|Accessory_(glasses|hearing_aid|pendant)_)/.test(m.material.name)), cloth);
         if (hit) {
           const at = human.socket('head').worldToLocal(hit.point).multiplyScalar(1000).toArray().map(Math.round);
           faults.push([hit.meshB.name, 'crosses', hit.meshA.material.name, top, 'LOD' + level, pose, at].join(' '));
