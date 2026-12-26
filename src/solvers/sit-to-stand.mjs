@@ -131,8 +131,8 @@ const holds = {
 function timing({ direction, assistance, lean: most, firstFoot = 'left' }, t) {
   const { shin, lean, nod, sway, ...rest } = moves[direction](t, most);
   const rising = direction === 'rise';
-  const first = rising ? step(t, 1, 0, .02, .125) : step(t, 0, 1, .72, .83);
-  const second = rising ? step(t, 1, 0, .125, .23) : step(t, 0, 1, .83, .94);
+  const first = rising ? step(t, 1, 0, .008, .148) : step(t, 0, 1, .66, .824);
+  const second = rising ? step(t, 1, 0, .105, .244) : step(t, 0, 1, .807, .97);
   const [left, right] = (firstFoot === 'left') === rising ? [first, second] : [second, first];
   // The hands of a person are never quite together.
   const hands = { left: holds[direction](clamp(t + .008), assistance), right: holds[direction](clamp(t - .008), assistance) };
@@ -188,13 +188,20 @@ function lowerBody(skeleton, rig, plan, motion) {
   let height = seat.y + .11 * L;
   if (motion.rise < 1) {
     const { place } = frame(motion.rise ? timing(plan, plan.direction === 'rise' ? off : on) : motion);
-    for (let i = 0; i < 10; i++) {
+    const dress = drapes.get(skeleton);
+    let below, above, gapBelow, gapAbove;
+    for (let i = 0; i < 16; i++) {
       place(height);
-      // The first two steps come close enough for the trousers to fold.
-      if (i < 2) drapes.get(skeleton)?.sit();
-      const low = seatBottom(skeleton, seat, forward, L);
-      if (!Number.isFinite(low) || Math.abs(low - seat.y) < .00001) break;
-      height += seat.y - low;
+      dress?.sit();
+      const gap = seatBottom(skeleton, seat, forward, L) - seat.y;
+      if (!Number.isFinite(gap) || Math.abs(gap) < .00001 || i === 15) break;
+      if (gap < 0) { below = height; gapBelow = gap; }
+      else { above = height; gapAbove = gap; }
+      // At the front rim, a small change in hip height also moves the thigh
+      // across the edge. Keep the two sides of the contact once they are found.
+      height = below !== undefined && above !== undefined
+        ? mix(below, above, clamp(-gapBelow / (gapAbove - gapBelow), .12, .88))
+        : height - clamp(gap, -.05 * L, .05 * L);
     }
   }
   if (motion.rise > 0) {
@@ -303,7 +310,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.
   const way = felt.way ?? {}, position = letGo(skeleton, side, chain, way.known ? null : clothes(), start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift, way,
-    turned: settling ? release ** 3 : release, fingers: rest === 1 ? ramp(release, 0, .38) : undefined,
+    turned: settling ? release ** 3 : release, fingers: rest === 1 ? ramp(release, 0, .44) : undefined,
     palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
   note.way = [way.height, way.turn];
   return { position, contact: null, gap: null, release };

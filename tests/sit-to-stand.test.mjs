@@ -128,7 +128,7 @@ test('each foot lifts its heel before moving and the opposite sole stays planted
   for (const direction of ['rise', 'sit']) {
     const plan = planSitToStand({ skeleton, direction, seed: 'Inez', duration: 1 });
     const feet = { left: [], right: [] };
-    const [start, end] = direction === 'rise' ? [.02, .23] : [.72, .94];
+    const [start, end] = direction === 'rise' ? [0, .25] : [.65, 1];
     for (let k = 0; k <= 50; k++) {
       const pose = evaluateSitToStandPose(skeleton, plan, start + (end - start) * k / 50);
       assert.ok(pose.feet.left.planted || pose.feet.right.planted);
