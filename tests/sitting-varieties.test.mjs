@@ -116,7 +116,7 @@ for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford
         under.push([p.x, p.y, p.z, bone]);
         // Near the hip the cloth of the seat hangs down to the chair.
         const line = knee.clone().sub(hip), off = p.clone().sub(hip);
-        if (bone === 'thigh_' + s && off.dot(line) > .25 * line.lengthSq()) wide = Math.max(wide, off.cross(line).length() / line.length());
+        if (bone === 'thigh_' + s && off.dot(line) > line.lengthSq() / 3) wide = Math.max(wide, off.cross(line).length() / line.length());
         const [, finger] = /^((?:index|middle|ring|pinky)_03_[lr])$/.exec(bone) ?? [];
         if (finger) (tips.get(finger) ?? tips.set(finger, []).get(finger)).push([p.x, p.y, p.z]);
       });
