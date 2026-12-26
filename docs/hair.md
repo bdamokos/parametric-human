@@ -40,7 +40,7 @@ Pin one with `level: { name: 'live', hair: 'solid' }`. `human.setLOD(1)` switche
 | `textured_crop` | Textured crop | – | 37,000 | 175,000 | 4,600 | 5,100 | 2,100 |
 | `fade` | Taper fade | – | 24,500 | 138,300 | 5,200 | 5,100 | 2,100 |
 | `side_part` | Tapered side part | – | 46,100 | 282,600 | 5,400 | 5,100 | 2,100 |
-| `pixie` | Pixie crop | `straight` | 40,400 | 221,700 | 5,100 | 9,200 | 4,100 |
+| `pixie` | Pixie crop | `straight` | 40,400 | 221,700 | 5,100 | 10,400 | 4,500 |
 
 Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: `short` ends at the upper third of the ear, `medium` at its middle and `long` at the lobe. The default is `medium`. `buzz`, `fade`, `pixie`, `side_part` and `textured_crop` take it too.
 
@@ -49,9 +49,9 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | `bob` | Chin bob | `straight` | 34,400 | 236,800 | 25,500 | 40,300 | 24,100 |
-| `french_bob` | French bob with fringe | `straight` | 37,800 | 172,000 | 18,600 | 30,500 | 17,600 |
+| `french_bob` | French bob with fringe | `straight` | 37,800 | 172,000 | 18,600 | 30,500 | 17,700 |
 | `wavy_bob` | Wavy bob, side part | `wavy` | 37,500 | 187,300 | 16,800 | 30,700 | 14,000 |
-| `lob` | Sleek long bob | `straight` | 41,300 | 186,000 | 18,500 | 31,600 | 16,300 |
+| `lob` | Sleek long bob | `straight` | 41,300 | 186,000 | 18,500 | 31,600 | 15,900 |
 | `shag` | Shag with curtain fringe | `wavy` | 49,500 | 175,800 | 21,300 | 29,600 | 19,900 |
 | `shoulder_layers` | Shoulder-length layers | `wavy` | 47,000 | 211,500 | 20,200 | 33,600 | 18,200 |
 | `curtain_bangs` | Mid-length with curtain bangs | `straight` | 46,900 | 229,000 | 24,900 | 36,800 | 22,700 |
@@ -74,8 +74,8 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 | `afro` | Rounded afro | – | 44,700 | 75,000 | 14,500 | 15,500 | 5,500 |
 | `short_curls` | Short tapered curls | – | 43,600 | 100,500 | 13,300 | 15,500 | 5,500 |
 | `twist_out` | Twist-out | – | 38,300 | 84,700 | 11,900 | 15,500 | 5,500 |
-| `curly_bob` | Curly bob | `curly` | 22,800 | 78,300 | 9,300 | 39,200 | 14,400 |
-| `long_curls` | Long ringlets | `curly` | 37,300 | 148,800 | 13,300 | 86,400 | 25,000 |
+| `curly_bob` | Curly bob | `curly` | 22,800 | 78,300 | 9,300 | 35,200 | 14,000 |
+| `long_curls` | Long ringlets | `curly` | 37,300 | 148,800 | 13,300 | 74,400 | 23,800 |
 | `locs` | Shoulder-length locs | `coily` | 50,200 | 148,400 | 15,500 | 25,800 | 9,900 |
 
 ### Updos, tails and braids

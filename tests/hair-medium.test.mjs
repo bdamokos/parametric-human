@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairSuite, identities } from './support/catalog.mjs';
@@ -29,6 +29,31 @@ test('a blunt bob keeps a broad hem at both crowd distances', () => {
         return ends.some(a => ends.some(b => a.distanceTo(b) > .006));
       });
       assert.ok(broad.length > .6 * locks.length, hair + ' has ' + broad.length + ' broad ends out of ' + locks.length);
+    }
+    human.dispose();
+  }
+});
+
+// A cap that sits above the lengths makes a dark shelf around the head.
+// Look in from above the ears and behind, clear of the deliberate part.
+test('the lengths cover the crown of a crowd bob', () => {
+  const base = syntheticHuman(), ray = new Raycaster();
+  for (const hair of ['lob', 'french_bob']) {
+    const human = assembleHuman(base, { hair, level: 'crowd' });
+    human.root.updateMatrixWorld(true);
+    for (const lod of human.lod) {
+      const meshes = lod.filter(mesh => mesh.material.name.startsWith('Hair_'));
+      const { centre } = meshes[0].userData.groom;
+      let covered = 0, samples = 0;
+      for (const side of [-1, 1]) for (const turn of [1.32, 1.64, 1.96, 2.28, 2.6]) {
+        for (const elevation of [.3, .55, .8, 1.05]) {
+          const out = new Vector3().setFromSphericalCoords(1, Math.PI / 2 - elevation, side * turn);
+          ray.set(centre.clone().addScaledVector(out, .3), out.negate());
+          if (ray.intersectObjects(meshes, false)[0]?.object.userData.hair) covered++;
+          samples++;
+        }
+      }
+      assert.ok(covered >= .95 * samples, hair + ' covers ' + covered + ' of ' + samples + ' points');
     }
     human.dispose();
   }
