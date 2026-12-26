@@ -118,14 +118,19 @@ const corners = ({ x, z, yaw }, { heel, toe, half }) => [[-half, heel], [half, h
 // How far a point lies outside a hull (negative inside), and the nearest place
 // on or in it.
 function against(outline, x, z) {
-  let gap = -Infinity, best = Infinity, near = [x, z];
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
-    gap = Math.max(gap, ((x - a[0]) * dz - (z - a[1]) * dx) / l);
-    const u = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (l * l)), q = [a[0] + u * dx, a[1] + u * dz], d = Math.hypot(x - q[0], z - q[1]);
-    if (d < best) { best = d; near = q; }
-  });
-  return gap <= 0 ? { gap, x, z } : { gap: best, x: near[0], z: near[1] };
+  const n = outline.length;
+  let gap = -Infinity, best = Infinity, px = x, pz = z;
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = outline[i], [bx, bz] = outline[i + 1 < n ? i + 1 : 0], dx = bx - ax, dz = bz - az;
+    gap = Math.max(gap, ((x - ax) * dz - (z - az) * dx) / Math.hypot(dx, dz));
+  }
+  if (gap <= 0) return { gap, x, z };
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = outline[i], [bx, bz] = outline[i + 1 < n ? i + 1 : 0], dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz);
+    const u = clamp(((x - ax) * dx + (z - az) * dz) / (l * l)), qx = ax + u * dx, qz = az + u * dz, d = Math.hypot(x - qx, z - qz);
+    if (d < best) { best = d; px = qx; pz = qz; }
+  }
+  return { gap: best, x: px, z: pz };
 }
 
 // `motion(t)` gives the acceleration of the floor { x, y, z } in m/s². `feet` is
@@ -139,7 +144,9 @@ function against(outline, x, z) {
 // result can be read at any time in any order.
 export function planBalance(options) {
   const { motion, duration, holds, letGo } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
-  const attempt = (changes, way) => { try { return { plan: balance(options, changes, way), changes, way }; } catch (error) { if (!error.fall) throw error; return { error, changes, way, ...error.fall }; } };
+  // Every attempt goes over the same floor.
+  const floors = [], floorAt = (i, t) => floors[i] ??= motion(t);
+  const attempt = (changes, way) => { try { return { plan: balance({ ...options, floorAt }, changes, way), changes, way }; } catch (error) { if (!error.fall) throw error; return { error, changes, way, ...error.fall }; } };
   // Who has both hands on something is taken along by the push, or less so if that would
   // take a step.
   if (holds?.length && !letGo?.length) for (const easy of holds.length > 1 ? [1, .6, .3] : [1]) { const { plan } = attempt([], { easy }); if (plan && !plan.steps.length) return plan; }
@@ -208,7 +215,7 @@ function fewer(best, attempt) {
   return best.plan;
 }
 
-function balance({ motion, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity, near = 0 }, changes, { hurry, easy, deep = 0, stretch = STEP.stretch[deep], letGo = [] } = {}) {
+function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity, near = 0 }, changes, { hurry, easy, deep = 0, stretch = STEP.stretch[deep], letGo = [] } = {}) {
   // The hand on a hold comes off at the times `letGo`. Hands on handles stay.
   const releases = [], ease = holds.map(() => [0, 0]);
   let off = null, grasp = 1, sunk = 0, lowest = 0;
@@ -227,7 +234,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], manne
   const ahead = t => { let most = 0; for (let s = 0; s < 1; s += .1) { const { x = 0, z = 0 } = motion(Math.min(duration, t + s)); most = Math.max(most, Math.hypot(x, z)); } return most; };
   const away = side => Math.hypot(c[0] - now[side].x, c[1] - now[side].z - (shoe.heel + shoe.toe) / 2);
   for (let i = 0; i < n * SUB; i++) {
-    const t = i * dt, floor = motion(t), a = [floor.x ?? 0, floor.z ?? 0];
+    const t = i * dt, floor = floorAt(i, t), a = [floor.x ?? 0, floor.z ?? 0];
     past.push(a);
     const known = past[Math.max(0, i - lag)], wish = [0, 0], lean = [0, 0];
     if (!off && letGo[releases.length] <= t) releases.push(off = { lift: t, reach: null, hold: null });
