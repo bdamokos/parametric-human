@@ -143,7 +143,9 @@ for (const [base, recipe] of Object.entries(figures)) {
       assert.ok(plan.door(e.pass).angle > 45 && plan.door(0).angle === 0, label + ': walks through a closed door');
       assert.ok(plan.door(e.release).angle > (one.opens === 'push' ? 55 : 45), `${label}: the hand lets go at ${plan.door(e.release).angle.toFixed(0)} degrees`);
       assert.equal(plan.door(e.swap).angle, plan.door(e.onLeaf).angle, label + ': the leaf moves during the change of grip');
-      assert.ok(plan.door(plan.duration).angle - plan.door(e.release).angle <= 20.001, label + ': the leaf coasts too far');
+      // A pulled leaf really does swing on. Whoever lets go where the wrist gives
+      // out, before 60 degrees, still gets a door that is open wide enough.
+      assert.ok(plan.door(plan.duration).angle - plan.door(e.release).angle <= (one.opens === 'pull' ? 35.001 : 20.001), label + ': the leaf coasts too far');
       const middle = halfOpen(plan), middleState = evaluateDoor(human, plan, middle), working = middle < e.onLeaf ? plan.hand : plan.leafHand;
       const centre = name => human.skeleton.getBoneByName(name).getWorldPosition(new Vector3());
       const torso = centre('spine_03').sub(centre('pelvis')), tilt = torso.angleTo(new Vector3(0, 1, 0)) * 180 / Math.PI;
