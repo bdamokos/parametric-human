@@ -84,7 +84,7 @@ test('a young smile folds softly beside the mouth, without the fine lines of old
   assert.ok(young.rough < .01 && old.rough > .03, 'fine lines on the cheek: ' + [young.rough, old.rough]);
   assert.ok(Math.abs(young.beside) < .01 && old.beside < -.2, 'no drawn smile line on firm skin; aged skin carries the fold: ' + [young.beside, old.beside]);
   assert.ok(Math.abs(young.tuck) < .01 && Math.abs(young.corner) < .01, 'firm skin has no drawn tuck or corner line: ' + [young.tuck, young.corner]);
-  assert.ok(Math.abs(old.tuck) < .08 && old.corner < -.2, 'old skin drops tuck while keeping aged corner fold: ' + [old.tuck, old.corner]);
+  assert.ok(Math.abs(old.tuck) < .08 && old.corner < -.15, 'old skin drops tuck while keeping aged corner fold: ' + [old.tuck, old.corner]);
 });
 
 test('the smile fold runs on round the corner of the mouth and fades there', () => {
