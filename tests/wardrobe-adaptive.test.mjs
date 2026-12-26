@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join } from 'node:path';
+import { Ray, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { eachFace, firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
+
+const both = (joint, value) => ({ [joint + '_l']: value, [joint + '_r']: value });
+const standing = { surfaceY: 0, joints: both('shoulder', { abduct: 13 }) };
+const seated = { seat: true, surfaceY: .45, joints: {
+  ...standing.joints, ...both('hip', { raise: 96, abduct: 6 }), ...both('knee', { flex: 103 }),
+} };
+const at = bone => bone.getWorldPosition(new Vector3());
+const point = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
+
+// Find the belt in the standing cut. Once seated, a knee can be
+// higher than the belt and further forward than the fly.
+function rise(figure, level) {
+  figure.setLOD(level);
+  figure.setPose(standing);
+  const mesh = figure.lod[level].find(m => m.material.name === 'Garment_bottom');
+  const { position } = mesh.geometry.attributes;
+  const front = [], back = [];
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(position.getX(i)) > .035) continue;
+    (position.getZ(i) > 0 ? front : back).push(i);
+  }
+  const high = ids => Math.max(...ids.map(i => point(mesh, i).y));
+  const cut = high(back) - high(front);
+  figure.setPose(seated);
+  return { cut, back: high(back) - at(figure.bones.spine_01).y };
+}
+
+test('the band dips in front and covers more of the seated back than chinos', () => {
+  const figures = ['seated_trousers', 'chinos'].map(id => assembleHuman(syntheticHuman(), { wardrobe: [id] }));
+  figures.forEach(release);
+  for (const level of [0, 1]) {
+    const [high, plain] = figures.map(figure => rise(figure, level));
+    assert.ok(high.cut > .045 && high.cut > plain.cut + .045, 'rise from front to back ' + high.cut);
+    assert.ok(high.back > .035 && high.back > plain.back + .030, 'seated back ' + high.back + ' vs ' + plain.back);
+  }
+});
+
+// All the trim is separate from the continuous cloth. Follow its faces
+// to catch even a soft pocket bag under the seat, as well as a hard stud.
+function shell({ index, attributes: { position } }) {
+  const near = Array.from({ length: position.count }, () => []);
+  for (let i = 0; i < index.count; i += 3) {
+    const [a, b, c] = index.array.subarray(i, i + 3);
+    near[a].push(b); near[b].push(c); near[c].push(a);
+  }
+  const cloth = new Set([index.getX(0)]);
+  for (const i of cloth) for (const j of near[i]) cloth.add(j);
+  return cloth;
+}
+
+test('only plain cloth rests on the seat and both hems reach past the ankle', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'seated_trousers', 'derby'] });
+  release(figure);
+  for (const level of [0, 1]) {
+    figure.setLOD(level);
+    figure.setPose(seated);
+    const mesh = figure.lod[level].find(m => m.material.name === 'Garment_bottom');
+    const cloth = shell(mesh.geometry), { position } = mesh.geometry.attributes;
+    const hip = at(figure.bones.thigh_l);
+    for (let i = 0; i < position.count; i++) if (!cloth.has(i)) {
+      const p = point(mesh, i);
+      assert.ok(p.y > hip.y || p.z > hip.z + .29, 'raised trim under the wearer at ' + p.toArray());
+    }
+    for (const side of ['l', 'r']) {
+      const ankle = at(figure.bones['foot_' + side]), axis = at(figure.bones['calf_' + side]).sub(ankle).normalize();
+      const outer = new Vector3(side === 'l' ? 1 : -1, 0, 0).projectOnPlane(axis).normalize();
+      let low = Infinity;
+      for (const i of cloth) {
+        const p = point(mesh, i).sub(ankle);
+        if (p.dot(outer) > .045) low = Math.min(low, p.dot(axis));
+      }
+      assert.ok(low < -.008, side + ' cuff above ankle by ' + low);
+    }
+  }
+});
+
+test('the magnetic placket stays closed with or without decorative buttons', () => {
+  const base = syntheticHuman();
+  assert.throws(() => assembleHuman(base, { wardrobe: [{ id: 'magnetic_shirt', buttons: 'yes' }] }), /boolean/);
+  for (const buttons of [false, true]) {
+    const figure = assembleHuman(base, { wardrobe: [{ id: 'magnetic_shirt', buttons }] });
+    release(figure);
+    for (const level of [0, 1]) {
+      figure.setLOD(level);
+      const shirt = figure.lod[level].filter(m => m.material.name === 'Garment_top');
+      const trim = shirt.find(m => m.userData.coatInsert);
+      assert.equal(Boolean(trim.geometry.attributes.metalness?.array.some(v => v > 0)), buttons);
+      for (const pose of [standing, seated]) {
+        figure.setPose(pose);
+        const belt = at(figure.bones.spine_01), neck = at(figure.bones.neck_01);
+        const rays = new Set(), hit = new Vector3();
+        for (let y = belt.y + .025; y < neck.y - .15; y += .005) {
+          for (const x of [-.009, 0, .009]) rays.add(new Ray(new Vector3(x, y, belt.z), new Vector3(0, 0, 1)));
+        }
+        assert.ok(rays.size > 50);
+        eachFace(trim, (face, { min, max }) => {
+          for (const ray of rays) if (ray.origin.y >= min.y && ray.origin.y <= max.y &&
+            ray.intersectTriangle(...face, false, hit)) rays.delete(ray);
+        }, true);
+        assert.equal(rays.size, 0, 'gap in the overlap');
+      }
+    }
+  }
+});
+
+const folder = process.env.HUMAN_BASES;
+if (folder) for (const family of ['male', 'female']) {
+  test(family + ' skin stays inside the seated outfit on both levels', async () => {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    for (const [build, shoe] of [['lean', 'shoes'], ['broad', 'chelsea_boot'], ['soft', 'derby']]) {
+      const wardrobe = [{ id: 'magnetic_shirt', buttons: build === 'soft' }, 'seated_trousers', shoe];
+      const figure = assembleHuman(base, { wardrobe, build, level: 'live' });
+      try {
+        for (const pose of [standing, seated]) for (const level of [0, 1]) {
+          figure.setLOD(level);
+          figure.setPose(pose);
+          const meshes = figure.lod[level], skin = meshes.find(m => m.material.name === 'Human_skin');
+          const hit = firstCrossing([skin], meshes.filter(m => /^Garment_(top|bottom)$/.test(m.material.name)));
+          if (hit) assert.fail([build, pose.seat ? 'seated' : 'standing', level, hit.meshB.material.name, hit.point.toArray()].join(' '));
+        }
+      } finally { figure.dispose(); }
+    }
+  });
+}

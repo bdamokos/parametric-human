@@ -26,7 +26,6 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const rise = spec.riseAt && (z => spec.riseAt(z - fit.legs[0].hip.z));
   const edgeRise = rise && paired ? z => Math.max(0, rise(z)) : rise;
   const rim = yield* waistEdge(figure, body, fit.belt, edgeRise);
-  if (rise && paired) for (const { p } of rim.edge) p.y += Math.min(0, rise(p.z));
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
@@ -46,8 +45,9 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     return id;
   }
   const edge = rim.edge.map(v => ({
-    a: v.a, id: vertex({ ...v, p: rise && paired ? v.p.clone().setY(v.p.y - Math.min(0, rise(v.p.z))) : v.p, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
+    a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
+  if (rise && paired) for (const { p } of rim.edge) p.y += Math.min(0, rise(p.z));
   function quad(a, b, c, d, reverse) {
     if (reverse) indices.push(a, c, b, c, d, b);
     else indices.push(a, b, c, c, b, d);
