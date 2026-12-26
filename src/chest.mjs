@@ -77,6 +77,9 @@ function* frontOf(mesh, points, frame) {
 // Where no skin of the trunk lies, it goes on as its neighbours do.
 function whole(grid) {
   for (let j = 0; j < ROWS; j++) for (let i = (COLUMNS >> 1) + 1; i < COLUMNS; i++) for (const [at, from] of [[i, i - 1], [COLUMNS - 1 - i, COLUMNS - i]]) if (Number.isNaN(grid[j * COLUMNS + at])) grid[j * COLUMNS + at] = grid[j * COLUMNS + from];
+  // Large triangles that reach past the lower or upper edge can leave the middle of a row open.
+  for (let i = grid.length - COLUMNS - 1; i >= 0; i--) if (Number.isNaN(grid[i])) grid[i] = grid[i + COLUMNS];
+  for (let i = COLUMNS; i < grid.length; i++) if (Number.isNaN(grid[i])) grid[i] = grid[i - COLUMNS];
   return grid;
 }
 

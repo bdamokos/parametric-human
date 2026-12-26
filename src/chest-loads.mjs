@@ -11,7 +11,7 @@ import { finite } from './math.mjs';
 import { asCut } from './shared/cloth.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
-const { clamp, smoothstep } = MathUtils, { abs, atan2, hypot, max, min, tanh } = Math;
+const { clamp, lerp, smoothstep } = MathUtils, { abs, atan2, hypot, max, min, tanh } = Math;
 const names = ['forward', 'back', 'left', 'right', 'lighter', 'pressed'].map(name => 'chest_' + name);
 const X = 0, Y = 1, Z = 2;
 // The turn of the trunk in g below which nothing moves: a lean of six degrees.
@@ -42,7 +42,7 @@ function sharesOf({ x, y, z }, on) {
 }
 
 // Cloth bridges the hollow between the breasts. On someone who lies on a side it sinks into it:
-// across so many columns of the grid it still spans.
+// across so many columns of the grid it still spans. Below the ribs it hangs as ever.
 const SINKS = { left: 4, right: 4 };
 
 // Cloth doesn't slide along with the skin. It moves out or in as the outline of the
@@ -50,7 +50,7 @@ const SINKS = { left: 4, right: 4 };
 // and hangs from where they stand out furthest. Cloth that lies in a hollow or is
 // held in at the waist goes less far, and none goes further in than the skin.
 function drape(stands, loaded, frame, { columns, rows, turn: most }) {
-  const { low, high, axis } = frame, tall = (high - low) / (rows - 1);
+  const { low, high, axis, ribs } = frame, tall = (high - low) / (rows - 1);
   // The most (`way` 1) or the least (-1) within `by` steps, less a bow.
   const spread = (from, way, by, step, bow = 0) => {
     const out = new Float64Array(from.length), count = step === 1 ? columns : rows;
@@ -82,7 +82,10 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
   };
   // All as smooth as each other, or the sharp fold below the chest would show in the cloth.
   const spans = fill(stands), was = soften(stands), room = soften(spans.map((v, i) => v - stands[i]));
-  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map((grid, k) => { const all = fill(grid, SINKS[names[k].slice(6)]); return soften(all.map((v, i) => v - spans[i]), 14); });
+  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map((grid, k) => {
+    const all = fill(grid), sinks = SINKS[names[k].slice(6)], close = sinks && fill(grid, sinks);
+    return soften(all.map((v, i) => (close ? lerp(v, close[i], smoothstep(low + tall * (i / columns | 0), ribs - .1, ribs - .02)) : v) - spans[i]), 14);
+  });
   // The change under each load at a point of the cloth, and the way out from the trunk there.
   return (x, y, z, out) => {
     const turn = atan2(x, z - axis), share = smoothstep(y, low - .05, low + .02), hangs = smoothstep(y, low - .15, low + .1) * (1 - smoothstep(y, high - .09, high - .02)), top = (1 - smoothstep(y, high - .01, high + .03)) * (1 - smoothstep(abs(turn), most - .25, most));
