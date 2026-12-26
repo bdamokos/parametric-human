@@ -62,6 +62,9 @@ const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rai
 // Where that is not enough people grip harder and keep the arm bent: so many
 // times the force.
 const FIRM = 1.7;
+// An arm is tight from this share of its length on, and lets go up to so many seconds
+// before it is straight.
+const TIGHT = { from: .955, within: .2 };
 // How deep an arm may brush past the head or the trunk, in metres.
 const BRUSH = .03;
 
@@ -194,10 +197,18 @@ const busy = ({ balance, steps, releases }, t) => { const { lean, x, z } = balan
 
 // When the hand comes off its hold, because the body steps, leans far or moves away,
 // or keeps it only where the arm would go through the head. Null when it stays on.
+// A hand comes off before the arm is quite straight, where the elbow would jump.
 function tornAt(still, plan) {
-  for (let t = 0; t < plan.duration; t += 1 / 30) if (graspAt(plan.releases, t).held && busy(plan, t)) {
-    const { positionError, clearance } = holdOn(still, plan, still.pose(plan, t).now, t).hand;
-    if (positionError > .002 || clearance < -BRUSH) return t;
+  const arm = plan.arms.upper + plan.arms.fore;
+  let tight = 0;
+  for (let t = 0, on = true; t < plan.duration; t += 1 / 60) {
+    const { held } = graspAt(plan.releases, t);
+    if (on && !held && tight) return t - tight;
+    on = held;
+    if (!held || !busy(plan, t)) { tight = 0; continue; }
+    const { positionError, clearance, position, shoulder } = holdOn(still, plan, still.pose(plan, t).now, t).hand;
+    tight = position.distanceTo(shoulder) > TIGHT.from * arm ? Math.min(tight + 1 / 60, TIGHT.within) : 0;
+    if (positionError > .002 || clearance < -BRUSH) return t - tight;
   }
   return null;
 }

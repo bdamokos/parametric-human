@@ -37,7 +37,7 @@ export function followArm({ type, hand, length }, point, axis, shoulder, arms, a
   if (type === 'pole') return point;
   const arm = arms.upper + arms.fore, k = sign(hand), far = FAR * arm + .7 * arms.palm, from = point.clone().sub(shoulder);
   if (type === 'rail') {
-    const way = axis.clone().normalize(), along = from.dot(way), across = Math.sqrt(Math.max(0, from.lengthSq() - along * along)), most = Math.max(EASE, Math.min(Math.sqrt(Math.max(0, far * far - across * across)), 2.5 * (far - across)));
+    const way = axis.clone().normalize(), along = from.dot(way), across = Math.sqrt(Math.max(0, from.lengthSq() - along * along)), most = Math.max(EASE, Math.min(Math.sqrt(Math.max(0, far * far - across * across)), 1.5 * (far - across)));
     let to = along;
     if (Math.abs(way.x) > .5) { const out = k * Math.sign(way.x); to = out * (out * to + over(-aside * arm - out * to)); }
     to = Math.sign(to) * (Math.abs(to) - over(Math.abs(to) - most + EASE));
