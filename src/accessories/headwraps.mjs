@@ -172,7 +172,8 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const ear = max(0, radii.x + 10 - radiiAt[i][j]) * sin(a) ** 4 * bell((y - eye + 12) / 66);
     const brow = 3.2 * bell((i - top) / (.21 * face)) * smoothstep(depth, .25, .75);
     const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + brow + 1.6 * gather * sin(PI * v);
-    return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
+    const close = gather * smoothstep(v, .77, 1);
+    return point(wide * r * sin(a), min(centre.y, y) + high * r + 1.8 * close, depth * r - close);
   }));
 }
 
@@ -234,11 +235,13 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // Let the last few centimetres settle on the clothes. Keep enough
     // tension across small hollows, then roll the edge back in.
     const tuck = tucked ? smoothstep(front, .38, .67) : 0;
-    const curl = .9 * bell((t - .947) / .037) + tuck * 6 * bell((t - .9) / .061);
+    const chest = tucked ? 0 : smoothstep(front, .35, .76);
+    const curl = (tucked ? .9 * bell((t - .947) / .037) : 1.6 * bell((t - .966) / .031)) + tuck * 6 * bell((t - .9) / .061);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
-    const rest = max(height + 4.5, loose - (7 + 5 * tuck) * (1 - collar));
-    const h = lerp(loose, rest, smoothstep(t, .72, 1) * (tucked ? 1 : smoothstep(abs(front), .61, .94))) + curl;
+    const rest = max(height + 4.5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
+    const press = tucked ? 1 : max(chest, smoothstep(-front, .61, .94));
+    const h = lerp(loose, rest, smoothstep(t, .72 - .15 * chest, 1) * press) + curl;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
@@ -330,28 +333,30 @@ function* hijab(context) {
     k => locate(Math.floor(k / (around + 1)), k % (around + 1)));
 
   // Turn a narrow hem back inside the opening and along the lower edge.
-  function hem(count, at) {
-    const profile = [[0, 0], [-.65, .38], [-.8, 1.05], [-.2, 1.6], [3, 1.96]];
+  function hem(count, at, rolled = false) {
+    const profile = rolled ? [[0, 0], [-1, -.26], [-1.8, .03], [-2.2, .75], [-2, 1.52], [-1.35, 2.01], [0, 2.16], [3, 1.96]] :
+      [[0, 0], [-.65, .38], [-.8, 1.05], [-.2, 1.6], [3, 1.96]];
     const shape = sheet(profile.length, count, (i, j) => {
       const [row, col, dr, dc] = at(j), p = grid[row][col], [along, inset] = profile[i];
       const tangent = grid[row + dr][col + dc].clone().sub(p).normalize();
       const n = point().fromBufferAttribute(main.attributes.normal, row * (around + 1) + col);
       return p.clone().addScaledVector(tangent, along).addScaledVector(n, -inset);
     }, (i, j) => [j * .33, i * .06]);
-    cloth.add('cloth', shade(shape, k => 1 - .13 * Math.floor(k / count)), anchors, k => locate(...at(k % count)));
+    cloth.add('cloth', shade(shape, k => 1 - .48 * Math.floor(k / count) / (profile.length - 1)), anchors, k => locate(...at(k % count)));
   }
-  hem(around + 1, j => [end, j, -1, 0]);
+  hem(around + 1, j => [end, j, -1, 0], !tucked);
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
 
-  // Turn the fabric in under the jaw so a nod cannot open a view of the collar.
-  const half = Math.round(face * .27), across = 2 * half + 1;
-  const facing = sheet(6, across, (i, j) => {
+  // Carry the facing past the corners of the jaw. It turns down first,
+  // then in under the chin, out of sight even on a nod.
+  const half = Math.round(face * .44), across = 2 * half + 1;
+  const facing = sheet(8, across, (i, j) => {
     const p = grid[join - abs(j - half)][j < half ? around : 0];
-    const t = (i / 5) * (1 - smoothstep(abs(j - half) / half, .64, 1));
-    const y = chin - 4.5 + .005 * p.x * p.x;
-    return point(p.x, lerp(p.y, y, t) - 1.7 * sin(t * PI), lerp(p.z, .79 * eye.z, t));
+    const t = (i / 7) * (1 - smoothstep(abs(j - half) / half, .68, 1));
+    const y = chin - 3.8 + .0045 * p.x * p.x;
+    return point(p.x, lerp(p.y, y, min(1, 2.4 * t)) - 2.7 * sin(t * PI), lerp(p.z, .69 * eye.z, t));
   }, (i, j) => [j * .33, i * .29], { flip: true });
-  cloth.add('cloth', shade(facing, k => .86 - .08 * Math.floor(k / across)), anchors, () => [0, 0]);
+  cloth.add('cloth', shade(facing, k => .77 - .065 * Math.floor(k / across)), anchors, () => [0, 0]);
 
   // Bring one end over the other. The top edge doubles back under itself.
   // The folds spread over the chest and narrow to a pinch on the shoulder.
