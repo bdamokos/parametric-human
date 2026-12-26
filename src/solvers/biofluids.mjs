@@ -263,7 +263,7 @@ export function planFluid(options) {
   // The height of a stream that carries `q` down a slope (Towell and Rothfeld 1966, AIChE J 12:972).
   const streamHeight = (q, stiff, steep) => q > 0 ? (12 * stiff * viscosityAt(fluid, 20) * q * shape.slope / (fluid.density * pull * max(.1, steep))) ** .25 : 0;
   function pour(hit, t, volume, wide, along, long, weber) {
-    const near = pools.find(pool => pool.surface === hit.surface && hypot(...add(pool.point, hit.point, -1)) < breadth(pool.volume) + .3 * wide);
+    const near = pools.find(pool => pool.surface === hit.surface && hypot(...add(pool.point, hit.point, -1)) < max(breadth(pool.volume), .8 * pool.radius) + .3 * wide);
     if (near) {
       near.volume += volume;
       // It spreads from where most of it lands.
@@ -288,26 +288,25 @@ export function planFluid(options) {
       const long = .005 + .011 * next(), found = { surface, feed: null, begins: t, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
       for (let s = 0, p = on.point; s < long; s += 8e-4) {
         // It keeps to the bottom of the fold.
-        const near = [-7e-4, 0, 7e-4].map(k => surface.closest(add(add(p, side, turn * 8e-4), way, k), .002)).filter(hit => hit && dot(hit.normal, out) > .05), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
-        if (!here) break;
+        const near = [-8e-4, 0, 8e-4].map(k => surface.closest(add(add(p, side, turn * 8e-4), way, k), .002)).filter(hit => hit && dot(hit.normal, out) > .05), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
+        if (!here || dot(here.point, out) > dot(on.point, out) + 8e-4) break;
         const w = min(wide, .0032) * (1 - .7 * s / long);
         p = here.point;
         found.points.push(p);
         found.normals.push(here.normal);
         found.times.push(t + (s / .003) ** 2);
         found.widths.push(w);
-        found.heights.push(.2 * w);
+        found.heights.push(.1 * w);
         found.faces.push(here.face);
         found.weights.push(here.weights);
       }
       if (found.points.length > 1) creeps.push(found);
     }
-    return creeps.at(-1);
   }
   // Whether the surface goes on facing down for the next 2 cm of the way, as below a chin. Below a lip it soon turns out again.
   function edge(surface, point, normal) {
     for (let i = 0; i < 20; i++) {
-      if (dot(normal, down) < (i ? .3 : .72)) return false;
+      if (dot(normal, down) < (i ? .3 : .9)) return false;
       const slope = add(down, normal, -dot(down, normal)), next = surface.closest(add(point, unit(slope), .001), .003);
       if (!next) return true;
       ({ point, normal } = next);
@@ -318,7 +317,7 @@ export function planFluid(options) {
   // The front of a run holds a drop. Gravity draws it on against its own
   // viscosity, and it pays out a thin film behind it (Landau and Levich 1942;
   // Podgorski et al. 2001, Phys Rev Lett 87:036102).
-  function run(contact, volume, feed, begins, branch = false) {
+  function run(contact, volume, feed, begins) {
     if (runs.length > 60) return;
     const found = { surface: contact.surface, feed, begins, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
     let { point, normal } = contact, t = begins, went = 0, way = null, over = 0, folded = 0, outward = contact.normal;
@@ -327,7 +326,8 @@ export function planFluid(options) {
       found.normals.push(normal);
       found.times.push(t);
       // Pores and fine folds hold it wider here and narrower there.
-      found.widths.push(w * max(.55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
+      // It spreads where it has crossed a fold.
+      found.widths.push(w * (1 + .5 * folded / 12) * max(.55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
@@ -396,15 +396,11 @@ export function planFluid(options) {
       let on = contact.surface.cast(add(ahead, outward, .003), add(ahead, outward, -.0022)) ?? (over ? null : contact.surface.closest(ahead, .0022));
       if (on && dot(on.normal, outward) < .1) on = null;
       // A film spans a narrow gap, such as the one between the lips.
-      // So does any other deep fold that it crosses. Some of it runs on from there, beside the first.
-      const old = found.normals[max(0, found.normals.length - 4)], fold = on && (over || dot(add(on.normal, old, -1), way) < -.9);
+      // So does any other deep fold that it crosses.
+      const old = found.normals.slice(-5).reduce((most, n) => dot(n, way) > dot(most, way) ? n : most), fold = on && (over || dot(add(on.normal, old, -1), way) < -.9);
       if (fold && !folded) {
-        const tip = creep(on, way, t, w, unit(add(on.normal, old))), last = (tip?.points.length ?? 0) - 1;
-        if (feed && !branch && last > 3) {
-          const share = .15 + .15 * next(), whole = feed;
-          run({ surface: tip.surface, point: tip.points[last], normal: tip.normals[last], face: tip.faces[last], weights: tip.weights[last] }, 1e-12, s => share * whole(s), tip.times[last], true);
-          feed = s => (1 - share) * whole(s);
-        }
+        const outer = unit(add(on.normal, old)), bottom = found.points.slice(-3).reduce((low, p) => dot(p, outer) < dot(low, outer) ? p : low);
+        creep({ ...on, point: bottom }, way, t, w, outer);
       }
       folded = fold ? 12 : max(0, folded - 1);
       over = on ? 0 : over + 1;
@@ -448,7 +444,7 @@ export function flightAt(parcel, t) {
 }
 
 // How far the front of a run faces the ground, from 0 to 1.
-const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) - .55) / .25)) : 0;
+const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) - .7) / .2)) : 0;
 
 /**
  * What flies at a second: loose `drops` with their `point`, `velocity` and
@@ -535,9 +531,9 @@ export function sampleFilm(plan, t) {
     lying.push({ surface: pool.surface, point: middle, radius });
     const half = pool.along ? pool.radius * (pool.long - 1) * min(1, pool.radius / radius) ** 2 : 0;
     // A drop that skids leaves a thin tail beyond its round stain.
-    if (pool.grows.length === 1 && pool.long > 1.5 && half) {
-      const tip = add(middle, pool.along, 1.6 * half + .8 * radius);
-      pieces.push({ surface: pool.surface, from: tip, to: add(tip, pool.along, .9 * half), normal: pool.normal, radius: .3 * radius, height: .3 * min(plan.flat, volume / (radius * radius)), age: t - since, oval: true, pool: true });
+    if (volume < 1.3 * pool.grows[0][1] && pool.long > 1.5 && half) {
+      const tip = add(middle, pool.along, 1.1 * half);
+      pieces.push({ surface: pool.surface, from: tip, to: add(tip, pool.along, 1.4 * half + .8 * radius), normal: pool.normal, radius: .4 * radius, height: .35 * min(plan.flat, volume / (radius * radius)), age: t - since, oval: true, pool: true });
     }
     // What still falls into it stirs it.
     const stirred = pool.grows.length > 2 && volume < pool.volume ? 1 : 0;
@@ -557,7 +553,7 @@ export function sampleFilm(plan, t) {
     const under = hangs(plan, normals[head]), front = widths[head] ?? 0;
     if (stains) for (let i = 0; i < head; i++) {
       const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
-      pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 4e-6 + 1.1e-5 * vary(9), age: t - times[i], run: true, soft: true });
+      pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 2e-6 + 6e-6 * vary(9), age: t - times[i], run: true, soft: true });
     }
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.

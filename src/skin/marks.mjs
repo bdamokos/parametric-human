@@ -210,7 +210,8 @@ const KINDS = {
   // Blood under the skin, and what it turns into (shared/healing.mjs).
   bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, skin, days }) => {
     // The thin rim clears sooner than the deep middle, so it is already yellow when that is still purple.
-    const much = 3.2 * strength, middle = asPigments(bruiseAbsorption(days, { deep: .85, pace: .75 }), skin), rim = asPigments(bruiseAbsorption(days, { deep: .4, pace: 2 }), skin), grown = 1.08 - .2 * exp(-days / 1.5) + .02 * days, blur = 1 - .55 * smooth(2, 9, days), swollen = .7 * smooth(4, 0, days);
+    // Its last yellow is a faint wash, spread wide.
+    const much = 3.2 * strength * (1 - .55 * smooth(4, 13, days)), middle = asPigments(bruiseAbsorption(days, { deep: .85, pace: .75 }), skin), rim = asPigments(bruiseAbsorption(days, { deep: .4, pace: 2 }), skin), grown = 1.08 - .2 * exp(-days / 1.5) + .035 * days, blur = 1 - .55 * smooth(2, 9, days), swollen = .7 * smooth(4, 0, days);
     return { reach: 1.05 * size, paint(x, y, out) {
       // It has no edge: a dark middle, patches of other depth, and a rim that wanders.
       const r = hypot(x, y * 1.15) / (.5 * grown * size) + blur * (.36 * noise(x / (.4 * size) + .4, y / (.4 * size) + .6, seed) + .16 * noise(x / (.15 * size) + .3, y / (.15 * size) + .7, seed + 2)), all = much * smooth(1.55, -.2, r) * (1 + .3 * blur * noise(x / (.11 * size) + .2, y / (.11 * size) + .8, seed + 6)), edge = smooth(.2, .95, r + .3 * noise(x / (.2 * size) + .5, y / (.2 * size) + .5, seed + 4));

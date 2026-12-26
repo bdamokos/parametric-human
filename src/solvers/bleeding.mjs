@@ -59,14 +59,14 @@ const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 22], MET = [6.5, 18, 26], BACK = .95
 export function bloodLook(height, { gel = 0, dry = 0, brown = 0 } = {}, { oxygen = .8, haematocrit = .43 } = {}) {
   // Inside a clot the cells use up their oxygen.
   const cells = haematocrit / .45, bright = oxygen * (1 - .6 * gel), own = OXY.map((x, k) => cells * ((1 - brown) * (bright * x + (1 - bright) * DEOXY[k]) + brown * MET[k])), rgb = own.map(x => {
-    const absorbs = (1 + 3.4 * dry) * x, ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 2 * dry));
+    const absorbs = (1 + 2.4 * dry) * x, ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 2 * dry));
     // A deep layer after Kubelka and Munk.
     return 1 + ratio - sqrt(ratio * ratio + 2 * ratio);
   });
   const deep = 1000 * height * cells * 23, cover = 1 - exp(-1.1 * deep * (1 + 1.5 * dry));
   // Through a thin film the skin still shines, and more of its red comes back than the cover alone would leave.
   const through = own.map(x => max(0, exp(-1100 * height * (1 + 1.5 * dry) * (x + 6 * cells)) - (1 - cover)) / max(cover, 1e-6));
-  return { rgb: rgb.map((x, k) => .82 * (1 - .5 * gel) * x + (.5 - .34 * dry) * through[k]), cover, roughness: .09 + .05 * gel * (1 - dry) + .55 * dry, dry };
+  return { rgb: rgb.map((x, k) => .82 * (1 - .3 * gel) * x + [.022, .004, .003][k] * dry + (.5 - .34 * dry) * through[k]), cover, roughness: .14 + .04 * gel * (1 - dry) + .55 * dry, dry };
 }
 
 /** Pressure in an artery in mmHg over a beat, `phase` from 0 to 1, with the notch of the closing valve. */

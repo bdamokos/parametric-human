@@ -88,7 +88,7 @@ float torn() {
 }
 `;
 // Clear liquid shows as light on its surface, so a highlight stays full where the body of the film is nearly gone.
-function material(wet, clear = false, haze = false) {
+function material(wet, clear = false, haze = false, dark = false) {
   const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   own.name = wet ? 'Fluid_film' : 'Fluid_drops';
   const drift = own.userData.drift = { value: new Vector3() };
@@ -107,14 +107,14 @@ function material(wet, clear = false, haze = false) {
         float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + (.35 * edge + .45 * lens) * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
         // A dry crust is too rough and cracked to shine.
         vec3 light = present * totalSpecular * (1. - .97 * smoothstep(.1, .3, vRough));
-        ${clear ? 'light += 8. * max(light - .06, 0.);' : 'light = 1.1 * max(light - .05, 0.);'}
+        ${clear ? 'light += 8. * max(light - .06, 0.);' : (wet ? '' : '// Light goes through a small body of a cloudy liquid and comes out all round.\n        totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.45') + ';\n        ') + 'light = ' + (wet ? '1.1' : '2.') + ' * max(light - .05, 0.);'}
         ${haze ? 'light *= 0.; body = diffuseColor.a * pow(saturate(dot(normal, eye)), 2.5) * torn();' : ''}
         body *= 1. - vFaint;
         light *= 1. - vFaint;
         float shown = clamp(body + max(light.r, max(light.g, light.b)), 0., 1.);
         gl_FragColor = vec4((body * totalDiffuse * (1. + ${clear && !wet ? '1.2 * lens - .7 * edge' : '0.'}) + light) / max(shown, 1e-4), shown);`);
   };
-  own.customProgramCacheKey = () => ['fluid', wet, clear, haze].join('-');
+  own.customProgramCacheKey = () => ['fluid', wet, clear, haze, dark].join('-');
   return own;
 }
 
@@ -254,7 +254,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const u = 1000 * (base[3 * i] + .73 * base[3 * i + 2]), v = 1000 * (base[3 * i + 1] + .61 * base[3 * i + 2]);
       return 2.2e-4 * noise(u / 2.6, v / 2.6, 5) + 8e-5 * noise(u / .9, v / .9, 9);
     });
-    return { sag: new Float32Array(count), left: new Float32Array(count), since: new Float32Array(count), surface, geometry, base, normal, faces, weights, index, ties, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), rim: new Float32Array(count), shore: geometry.attributes.shore.array, mesh: add(new Mesh(geometry, material(true, clear)), 'Fluid_film') };
+    return { sag: new Float32Array(count), left: new Float32Array(count), since: new Float32Array(count), surface, geometry, base, normal, faces, weights, index, ties, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), rim: new Float32Array(count), shore: geometry.attributes.shore.array, mesh: add(new Mesh(geometry, material(true, clear, false, !!plan.fluid.look)), 'Fluid_film') };
   }
 
   function wet(own, pieces) {
@@ -264,7 +264,9 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       for (let i = at[0][0]; i <= at[0][1]; i++) for (let j = at[1][0]; j <= at[1][1]; j++) for (let k = at[2][0]; k <= at[2][1]; k++) {
         const key = id(i, j, k);
         if (!grid.has(key)) grid.set(key, []);
-        grid.get(key).push(piece);
+        // Two places may share a key.
+        const list = grid.get(key);
+        if (list.at(-1) !== piece) list.push(piece);
       }
     }
     // Heights are looked up where the film was planned, also after the skin has moved.
@@ -284,10 +286,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         // A wide pool spreads further where the floor lets it.
         if (pool && radius > .004) {
           const [p, q, r] = [x - from[0], y - from[1], z - from[2]], far = max(1e-6, hypot(p, q, r)), along = (p + .7 * q) / far, across = (r + .7 * q) / far;
-          d += smooth(.004, .02, radius) * min(1, d) * (.17 * noise(1.3 * along, 1.3 * across, 33) + .09 * noise(3.1 * along, 3.1 * across, 35));
+          d += smooth(.004, .02, radius) * smooth(.3, 1, d) * (.17 * noise(1.3 * along, 1.3 * across, 33) + .09 * noise(3.1 * along, 3.1 * across, 35));
         }
         // A hard landing leaves a scalloped edge.
-        if (rays) d += rays * noise(5 * (x - from[0]) / (radius * max(.3, d)) + 7 * from[0] / radius, 5 * (z - from[2] + y - from[1]) / (radius * max(.3, d)), 37) * min(1, d);
+        if (rays) d += rays * noise(5 * (x - from[0]) / (radius * max(.3, d)) + 7 * from[0] / radius, 5 * (z - from[2] + y - from[1]) / (radius * max(.3, d)), 37) * smooth(.35, 1, d);
         // A thin stain has no edge.
         if (soft) {
           const thin = d < 1 ? full * (1 - d * d) : 0;
@@ -301,7 +303,8 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         shore[i] = max(shore[i], within) + (shore[i] > -beyond ? melts : 0);
         if (within <= -beyond) continue;
         // A cap, which goes on below the ground past its edge, so that the slope does not jump there.
-        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (2 - deep) : 2 * deep) + (waves && deep > 0 ? 3.5e-4 * waves * deep * cos(1100 * d * radius) * exp(-140 * d * radius) : 0);
+        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (2 - deep) * (1 - sags) + 1.25 * sags * deep ** .6 : 2 * deep) + (waves && deep > 0 ? 3.5e-4 * waves * deep * cos(1100 * d * radius) * exp(-140 * d * radius) : 0);
+        const blend = pool && rim[i] ? max(0, 5e-4 - abs(h - height[i])) ** 2 / 2e-3 : 0;
         if (!rim[i] || h > height[i]) {
           height[i] = h;
           rim[i] = (plan.fluid.look ? .3 : clear ? .12 : .6) * full;
@@ -309,12 +312,13 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
           age[i] = old;
           out[i] = min(1, d);
         }
+        height[i] += blend;
       }
     }
     // Surface tension leaves no crease where two pieces meet.
-    even(own, height, clear ? 8 : 3, i => rim[i] > 0);
+    even(own, height, clear ? 8 : plan.fluid.look ? 3 : 6, i => rim[i] > 0);
     even(own, shore, 3, () => true);
-    if (sag.some(x => x)) even(own, sag, 6, () => true);
+    if (sag.some(x => x)) even(own, sag, 24, () => true);
     uphill(own, shore, own.geometry.attributes.inward.array);
   }
   // Which way a value grows along the surface at each corner, from the slopes in its triangles.
@@ -399,15 +403,16 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     for (let k = 0; k < 3 * count; k++) lean[k] = normals.array[k] - flat[k];
     even(own, lean, clear ? 14 : 5, i => rim[i] > 0, 3);
     for (let i = 0; i < count; i++) {
-      const a = 3 * i, n = [0, 1, 2].map(k => up[a + k] + (clear ? 1.6 : 1) * lean[a + k]), long = hypot(...n) || 1;
+      // Pores and fine hairs ruffle a thin clear film, so that it glints.
+      const a = 3 * i, ruffled = clear && rim[i] ? .19 * smooth(2.5e-5, 1.6e-4, height[i]) : 0, n = [0, 1, 2].map(k => up[a + k] + (clear ? 1.6 : 1) * lean[a + k] + (ruffled ? ruffled * noise(1000 * (base[a] + base[a + 2]) / 1.1 + 5 * k, 1000 * base[a + 1] / 1.7, 51 + k) : 0)), long = hypot(...n) || 1;
       for (let k = 0; k < 3; k++) normals.array[a + k] = n[k] / long;
       // A clear drop is a lens: it gathers the light from above at its lower edge and leaves the upper one dark.
       if (!clear || !rim[i]) continue;
       const lens = [.35, .9, .25].reduce((sum, x, k) => sum + x * (up[a + k] - normals.array[a + k]), 0), steep = 1 - [0, 1, 2].reduce((sum, k) => sum + up[a + k] * normals.array[a + k], 0);
       // Where hardly any is left the skin is only damp: a little darker, with a soft sheen.
       const deep = smooth(2.5e-5, 1.6e-4, height[i]), bright = smooth(.02, .3, lens) * deep;
-      for (let k = 0; k < 3; k++) color.array[a + k + i] = bright + (1 - bright) * [.3, .11, .06][k] * (1 - .8 * smooth(.05, .4, -lens));
-      color.array[4 * i + 3] = min(.6, .1 * (deep + (1 - deep) * exp(-age[i] / 20)) + deep * ((lens > 0 ? .24 : .22) * abs(lens) + .5 * steep));
+      for (let k = 0; k < 3; k++) color.array[a + k + i] = bright + (1 - bright) * [.4, .2, .14][k] * (1 - .8 * smooth(.05, .4, -lens));
+      color.array[4 * i + 3] = min(.6, .1 * (deep + (1 - deep) * exp(-age[i] / 20)) + deep * ((lens > 0 ? .17 : .12) * abs(lens) + .5 * steep));
       rough.array[i] += .16 * (1 - deep);
     }
     // Nothing is drawn below the ground.
@@ -423,7 +428,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   }
 
   // Threads and drops ---------------------------------------------------------
-  const SIDES = 14, FINE = 7, nodes = plan.parcels.some(p => p.jet) ? min(2400, 2 * plan.parcels.filter(p => p.jet).length) * FINE : 0;
+  const SIDES = 14, FINE = 13, nodes = plan.parcels.some(p => p.jet) ? min(2400, 2 * plan.parcels.filter(p => p.jet).length) * FINE : 0;
   let tube = null, balls = null;
   const { rgb, cover } = look(8e-4, 0), paint = (geometry, count, alpha) => {
     geometry.setAttribute('color', new BufferAttribute(Float32Array.from({ length: 4 * count }, (_, i) => i % 4 === 3 ? alpha : rgb[i % 4]), 4));
@@ -434,13 +439,13 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     for (const name of ['position', 'normal']) geometry.setAttribute(name, new BufferAttribute(new Float32Array(3 * count), 3).setUsage(DynamicDrawUsage));
     paint(geometry, count, max(cover, .1));
     geometry.setIndex(new BufferAttribute(new Uint32Array(6 * count), 1).setUsage(DynamicDrawUsage));
-    tube = add(new Mesh(geometry, material(false, clear)), 'Fluid_threads');
+    tube = add(new Mesh(geometry, material(false, clear, false, !!plan.fluid.look)), 'Fluid_threads');
   }
   if (plan.parcels.length) {
     const geometry = new IcosahedronGeometry(.5, 3), count = plan.parcels.length * (nodes ? 2 : 1);
     paint(geometry, geometry.attributes.position.count, plan.mist ? .035 * plan.mist : max(cover, .1));
     geometry.setAttribute('faint', new InstancedBufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage));
-    balls = add(new InstancedMesh(geometry, material(false, clear, plan.mist > 0), count), plan.mist ? 'Fluid_mist' : 'Fluid_drops');
+    balls = add(new InstancedMesh(geometry, material(false, clear, plan.mist > 0, !!plan.fluid.look), count), plan.mist ? 'Fluid_mist' : 'Fluid_drops');
   }
   const cubic = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - 3 * c + d - a) * t * t * t);
   function threads(list) {
@@ -454,7 +459,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         const [a, b, c, d] = [-1, 0, 1, 2].map(k => get(i + k));
         // Beads on a thin thread are round, and the thread between them is even.
         const far = max(1e-7, hypot(...[0, 1, 2].map(k => c.point[k] - b.point[k]))), neck = min(b.neck ?? b.radius, c.neck ?? c.radius), beady = smooth(2, 4, max(b.radius, c.radius) / neck), fit = min(1, far / (b.radius + c.radius)), one = b.radius * fit, two = c.radius * fit;
-        const t = s / FINE + beady * ([0, .55 * one, .9 * one, min(.5 * far, 1.6 * one), max(.5 * far, far - 1.6 * two), far - .9 * two, far - .55 * two][s] / far - s / FINE), x1 = t * far, x2 = far - x1, r1 = sqrt(max(0, b.radius ** 2 - x1 * x1)), r2 = sqrt(max(0, c.radius ** 2 - x2 * x2)), tilt = beady * (max(r1, r2) <= neck ? 0 : r1 > r2 ? x1 / b.radius : -x2 / c.radius), tip = b.age < .004 ? 1 : min(i ? 1 : t, i === thread.length - 1 ? 0 : i === thread.length - 2 && c.age > .004 ? 1 - t : 1), p = [0, 1, 2].map(k => cubic(a.point[k], b.point[k], c.point[k], d.point[k], t)), r = max(8e-6, (1 - beady) * (b.radius + (c.radius - b.radius) * smooth(0, 1, t)) + beady * max(r1, r2, neck + .4 * b.radius * exp(-2.2 * x1 / b.radius) + .4 * c.radius * exp(-2.2 * x2 / c.radius))) * max(.04, sqrt(1 - (1 - tip) ** 2));
+        const t = s / FINE + beady * ([0, .3 * one, .55 * one, .75 * one, .9 * one, 1.05 * one, min(.5 * far, 1.6 * one), max(.5 * far, far - 1.6 * two), far - 1.05 * two, far - .9 * two, far - .75 * two, far - .55 * two, far - .3 * two][s] / far - s / FINE), x1 = t * far, x2 = far - x1, r1 = sqrt(max(0, b.radius ** 2 - x1 * x1)), r2 = sqrt(max(0, c.radius ** 2 - x2 * x2)), tilt = beady * (max(r1, r2) <= neck ? 0 : r1 > r2 ? x1 / b.radius : -x2 / c.radius), tip = b.age < .004 ? 1 : min(i ? 1 : t, i === thread.length - 1 ? 0 : i === thread.length - 2 && c.age > .004 ? 1 - t : 1), p = [0, 1, 2].map(k => cubic(a.point[k], b.point[k], c.point[k], d.point[k], t)), r = max(8e-6, (1 - beady) * (b.radius + (c.radius - b.radius) * smooth(0, 1, t)) + beady * max(r1, r2, neck + .4 * b.radius * exp(-2.2 * x1 / b.radius) + .4 * c.radius * exp(-2.2 * x2 / c.radius))) * max(.04, sqrt(1 - (1 - tip) ** 2));
         way.set(...[0, 1, 2].map(k => c.point[k] - a.point[k])).normalize();
         if (!last) x.set(way.z, 0, -way.x).lengthSq() < 1e-6 && x.set(1, 0, 0);
         x.addScaledVector(way, -x.dot(way)).normalize();
