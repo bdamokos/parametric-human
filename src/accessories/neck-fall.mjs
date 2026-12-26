@@ -40,10 +40,9 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
     return q.copy(neck).addScaledVector(d, r + 2);
   });
   const before = points.map(q => q.clone()), last = points.map(q => q.clone());
-  // A bar is level. The body and the chain settle how far out it lies, and at the end
-  // it moves to its furthest node, since the chest is rounder.
-  function straighten(finish) {
-    const row = points.slice(nodes - flat), y = row.reduce((sum, q) => sum + q.y, 0) / row.length, z = finish ? Math.max(...row.map(q => q.z)) : row.reduce((sum, q) => sum + q.z, 0) / row.length;
+  // A bar is level. The body and the chain settle how far out it lies.
+  function straighten() {
+    const row = points.slice(nodes - flat), mean = axis => row.reduce((sum, q) => sum + q[axis], 0) / row.length, y = mean('y'), z = mean('z');
     row.forEach((q, k) => q.set(step * (flat - k), y, z));
   }
   const steps = 900;
@@ -78,10 +77,10 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
       // Each half stays on its own side.
       q.x = Math.max(0, q.x);
     });
-    if (flat) straighten(false);
+    if (flat) straighten();
     points[0].x = points[nodes].x = 0;
   }
-  if (flat) straighten(true);
+  if (flat) straighten();
   return [...points, ...points.slice(0, -1).reverse().map(mirror)];
 }
 
