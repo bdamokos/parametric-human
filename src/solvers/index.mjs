@@ -7,6 +7,9 @@ export { planFootsteps, measureLegLength, measureLegs, evaluateLocomotionPose } 
 export { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, SHOULDER_REST, SHOULDER_RAISED, SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';
 export { claspHands, planHandInHand, evaluateHandInHand } from './hand-holding.mjs';
+export { planBoxLift, evaluateBoxLift } from './box-lift.mjs';
+export { planCycling, evaluateCycling } from './cycling.mjs';
+export { planDogWalk, evaluateDogWalk } from './dog-walk.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
 export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';

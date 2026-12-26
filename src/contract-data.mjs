@@ -916,6 +916,12 @@ export default {
       "frictionPresets",
       "hardwarePresets",
       "solveWholeBodyReach",
+      "planBoxLift",
+      "evaluateBoxLift",
+      "planCycling",
+      "evaluateCycling",
+      "planDogWalk",
+      "evaluateDogWalk",
       "planFootsteps",
       "measureOutline",
       "withThings",
@@ -1174,6 +1180,23 @@ export default {
       "travelPack",
       "trolleyCase",
       "moveAid"
+    ],
+    "./props/activities": [
+      "createBicycle",
+      "createCarryBox",
+      "createDogLeash"
+    ],
+    "./solvers/box-lift": [
+      "planBoxLift",
+      "evaluateBoxLift"
+    ],
+    "./solvers/cycling": [
+      "planCycling",
+      "evaluateCycling"
+    ],
+    "./solvers/dog-walk": [
+      "planDogWalk",
+      "evaluateDogWalk"
     ],
     "./props/holds": [
       "createHold",
