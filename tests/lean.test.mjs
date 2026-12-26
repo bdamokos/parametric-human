@@ -66,8 +66,9 @@ test('wall supports the upper back while staggered or crossed feet stay planted'
     let planted;
     for (const time of [0, 3.25, 1.2, lean.duration]) {
       lean.sample(time);
-      near(extreme(human, ahead), -.001, .002, `${stance} wall`);
-      near(extreme(human, ahead, /^(spine_0[23]|clavicle|scapula)/), -.001, .018, `${stance} upper back`);
+      const contact = extreme(human, ahead);
+      near(contact, -.001, .002, `${stance} wall at ${time}s`);
+      near(extreme(human, ahead, /^(spine_0[23]|clavicle|scapula)/), -.001, .018, `${stance} upper back at ${time}s, nearest ${contact.on}`);
       const ankles = feet(human, position.y);
       if (planted) ankles.forEach((p, i) => assert.ok(p.distanceTo(planted[i]) < .001, `${stance} foot slides`));
       else planted = ankles;

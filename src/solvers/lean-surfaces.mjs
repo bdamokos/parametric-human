@@ -6,6 +6,8 @@ import { wornLevels } from '../shared/cloth.mjs';
 export function leanSurfaces(human) {
   const { skeleton, lod } = human, worn = wornLevels.get(skeleton), p = new Vector3();
   const regions = skeleton.bones.map(({ name }) => {
+    if (/^(spine_0[23]$|scapula_|clavicle_)/.test(name)) return 'upperBack';
+    if (/^(head$|neck_|jaw|eye_)/.test(name)) return 'head';
     const side = name.at(-1);
     if (!/_[lr]$/.test(name)) return '';
     if (/^(foot|ball)_/.test(name)) return 'sole_' + side;

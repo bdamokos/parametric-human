@@ -37,7 +37,7 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const rig = rigFor(skeleton), { legLength, scale } = rig, size = legLength / .84;
   const floorOffset = human.state.offset;
   const surfaces = leanSurfaces(human);
-  const level = motion.level();
+  let level = motion.level();
   const measured = (projection, names) => Math.min(surfaces.lowest(0, projection, names), level ? surfaces.lowest(level, projection, names) : Infinity);
   const rest = Object.fromEntries(sides.map(side => {
     const s = side[0], ankle = point(bones['foot_' + s]).sub(origin);
@@ -59,7 +59,7 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   const feet = Object.fromEntries(sides.map(side => {
     const left = side === 'left', crossed = stance === 'crossed';
     const u = wall && crossed ? (left ? .052 : .089) * size : sign(side) * Math.max(.095 * size, Math.abs(rest[side].ankle.x));
-    const w = size * (wall ? left ? .30 : crossed ? .52 : .44 : left ? -.43 : -.61);
+    const w = size * (wall ? left ? .30 : crossed ? .56 : .44 : left ? -.43 : -.61);
     const turn = wall && crossed ? left ? 7 : 22 : left ? 10 : -15;
     return [side, { x: u - rig[side].offset.x, z: w - rig[side].offset.z, y: rest[side].height - rest[side].ankle.y, turn,
       position: world(u, rest[side].height, w) }];
@@ -74,13 +74,14 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
     return { at, joints };
   }
 
-  function entry(place, t, body, angle = yaw) {
+  function entry(place, t, body, angle = yaw, chin = 0) {
     const { at, joints } = coordinates(place), breath = Math.sin(t * 1.7), look = Math.sin(t * .93);
     return {
       root: { x: at.x, y: at.y, z: at.z, yaw: angle },
       joints: { ...joints, ...shoulderJoints, ...folded?.joints, pelvis,
         spine: { lean: lean + .32 * breath + (body?.spine?.lean ?? 0), side: wall ? 2 : 1, twist: wall ? -2 : 1 },
-        head: { yaw: (wall ? -8 : 5) + 10 * look, pitch: -.72 * lean - 4 + 2.8 * breath, tilt: wall ? -3 : 1 } },
+        head: { yaw: (wall ? -8 : 5) + 10 * look, pitch: (wall ? 13 + chin : -.72 * lean - 4) + 2.8 * breath, tilt: wall ? -3 : 1 } },
+      armOffset: wall && hands === 'relaxed' ? { left: { shoulder_l: { raise: 6 } }, right: { shoulder_r: { raise: 6 } } } : undefined,
       fingers: folded?.fingers, pockets: pocketPose,
     };
   }
@@ -163,12 +164,22 @@ export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
   function sample(seconds) {
     if (disposed || human.disposed) throw new Error('Lean is disposed');
     if (!Number.isFinite(seconds)) throw new TypeError('Expected time in seconds');
+    level = motion.level();
     const t = clamp(seconds, 0, duration), sway = Math.sin(1.13 * t);
     const place = { ...base, x: base.x + size * (wall ? .009 : .003) * sway, z: base.z + (wall ? 0 : .003 * size * sway) };
     human.setPose(entry(place, t));
     plant();
     clothe();
     if (wall) {
+      // A backward torso tilt can bring the skull back before the shoulder
+      // blades arrive. Let the neck give just enough to keep the back loaded.
+      const head = measured(wallZ, ['head']), back = measured(wallZ, ['upperBack']);
+      if (head < back - .003) {
+        const chin = clamp((back - head) / (.00185 * size), 0, 20);
+        human.setPose(entry(place, t, undefined, yaw, chin));
+        plant();
+        clothe();
+      }
       // Bring the back to the wall, then close the legs over the same ankles.
       // Recheck because changing the knees can change the drape of a long hem.
       for (let pass = 0; pass < 3; pass++) {
