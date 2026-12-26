@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { expectOptions } from '../shared/options.mjs';
 
+export { createRainfall } from './rainfall.mjs';
 export { createWetLook } from './weather-look.mjs';
 
 // Drops of 2 mm, the usual ones of steady rain, fall at 6.5 m/s (Gunn & Kinzer 1949).
