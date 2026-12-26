@@ -78,8 +78,8 @@ const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rai
 // times the force.
 const FIRM = 1.7;
 // An arm is tight from this share of its length on, and lets go up to so many seconds
-// before it is straight.
-const TIGHT = { from: .955, within: .2 };
+// before it is straight, which is when the hand would miss its hold by STRAIGHT metres.
+const TIGHT = { from: .955, within: .2 }, STRAIGHT = .0003;
 // How deep an arm may brush past the head or the trunk, in metres.
 const BRUSH = .03;
 
@@ -243,7 +243,7 @@ function tornAt(still, plan) {
     if (!held || !busy(plan, t)) { tight = 0; continue; }
     const { positionError, clearance, position, shoulder } = holdOn(still, plan, still.pose(plan, t).now, t).hand;
     tight = position.distanceTo(shoulder) > TIGHT.from * arm ? Math.min(tight + 1 / 60, TIGHT.within) : 0;
-    if (positionError > .002 || clearance < -BRUSH) return t - tight;
+    if (positionError > STRAIGHT || clearance < -BRUSH) return t - tight;
   }
   return null;
 }
@@ -271,7 +271,7 @@ function legs(plan, rig, t) {
   const drawn = plan.drawn, base = new Vector3(first[0] + pelvis.x + (drawn ? drawn.x(t) : 0), 0, first[1] + pelvis.z + (drawn ? drawn.z(t) : 0));
   const heights = sides.map(side => {
     const leg = rig[side], f = feet[side], hip = leg.offset.clone().sub(middle).applyQuaternion(orient).add(base), ankle = new Vector3(f.x, leg.height + f.up, f.z), most = .998 * (leg.a + leg.b);
-    body[side] = { hip, ankle, yaw: f.yaw, pitch: 0, toeBend: 0, planted: f.planted };
+    body[side] = { hip, ankle, yaw: f.yaw, pitch: 0, toeBend: 0, planted: f.planted, swing: f.swing };
     if (!f.planted) {
       // The heel leaves first, higher in an unhurried step, and the toes come up
       // before it lands.
@@ -430,7 +430,10 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
 function onBall({ ball }, foot, by) {
   if (by < 1e-5) return { ...foot };
   const flat = face(foot.yaw), turned = pitch => ball.clone().applyQuaternion(rotation(X, -pitch)).applyQuaternion(flat), pitch = foot.pitch - by;
-  return { ...foot, ankle: turned(foot.pitch).sub(turned(pitch)).add(foot.ankle), pitch, toeBend: foot.toeBend + by, planted: false };
+  const ankle = turned(foot.pitch).sub(turned(pitch)).add(foot.ankle);
+  // A bent shoe in the air stays clear of the floor.
+  ankle.y += .08 * by * foot.swing * (1 - foot.swing);
+  return { ...foot, ankle, pitch, toeBend: foot.toeBend + by, planted: false };
 }
 const poseLegs = (rig, plan, feet, t) => Object.fromEntries(sides.map(side => { const foot = onBall(rig[side], feet[side], plan.heel[side](t)); poseLeg(rig[side], foot, 0); return [side, foot]; }));
 
