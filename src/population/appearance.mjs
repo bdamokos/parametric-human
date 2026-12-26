@@ -187,7 +187,9 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
   }
   if (age > 60 && things() < .25 * between(age, 60, 85)) accessories.push('hearing_aid');
 
-  if (piercings) accessories.push(...piercingsOf({ sex, age }, mixSeed(hash, 5)));
+  // Piercings and tattoos have the tenth stream.
+  const body = mixSeed(hash, 10);
+  if (piercings) accessories.push(...piercingsOf({ sex, age }, body));
 
   const origin = { folded, broad, coiled: coiled && tone > 2 };
   const { morphs, face } = faceOf(sex, features, dimensions?.bmi, origin), uneven = asymmetryOf(sex, age, features);
@@ -216,7 +218,7 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
-  const ink = tattoos ? tattoosOf({ sex, age }, hash) : null;
+  const ink = tattoos ? tattoosOf({ sex, age }, body) : null;
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
   return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e), ...ink?.length && { tattoos: ink } }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }
