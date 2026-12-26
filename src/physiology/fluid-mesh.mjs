@@ -63,9 +63,8 @@ export function figureOpenings(figure) {
 }
 
 // Near its edge a film bends down to the skin. The light catches on that bend.
-const BEND = `vec2 inwards = vec2(dFdx(vShore), dFdy(vShore));
-float bend = exp(-max(vShore, 0.) / max(3.5e-4, 1.2 * line)) * (1. - .8 * smoothstep(.2, .55, vRough));
-normal = normalize(normal - .9 * bend * vec3(inwards / max(length(inwards), 1e-9), 0.));
+const BEND = `float bend = exp(-max(vShore, 0.) / max(3.5e-4, 1.2 * line)) * (1. - .8 * smoothstep(.2, .55, vRough));
+normal = normalize(normal - .9 * bend * vInward / max(length(vInward), .2));
 // What dries leaves most at its edge.
 diffuseColor.rgb *= 1. - .4 * exp(-max(vShore, 0.) / 3e-4) * smoothstep(.3, .6, vRough);
 diffuseColor = mix(vStain, vec4(diffuseColor.rgb, max(vStain.a, diffuseColor.a)), inside);
@@ -84,17 +83,18 @@ float torn() {
   vec3 p = 38. * (vPlace - drift);
   p += 1.2 * vec3(billow(.6 * p), billow(.6 * p + 9.), billow(.6 * p + 17.));
   float sum = .5 * billow(p) + .27 * billow(2.3 * p) + .15 * billow(5.1 * p) + .08 * billow(11. * p);
-  return 2.2 * smoothstep(.33, .72, sum);
+  // It is made of countless drops, so it is grainy where it is thin.
+  return 2.2 * smoothstep(.33, .72, sum) * (.55 + 2.2 * pow(grain(floor(700. * (vPlace - drift))), 4.));
 }
 `;
 // Clear liquid shows as light on its surface, so a highlight stays full where the body of the film is nearly gone.
-function material(wet, clear = false, haze = false) {
+function material(wet, clear = false, haze = false, hung = false) {
   const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   own.name = wet ? 'Fluid_film' : 'Fluid_drops';
   const drift = own.userData.drift = { value: new Vector3() };
   own.onBeforeCompile = shader => {
     shader.uniforms.drift = drift;
-    const own = wet ? ['attribute float shore; attribute vec4 stain;', 'varying float vShore; varying vec4 vStain;', 'vShore = shore; vStain = stain;'] : ['', '', ''];
+    const own = wet ? ['attribute float shore; attribute vec3 inward; attribute vec4 stain;', 'varying float vShore; varying vec3 vInward; varying vec4 vStain;', 'vShore = shore; vStain = stain; vInward = normalMatrix * inward;'] : ['', '', ''];
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough, faint;\nvarying float vRough, vFaint;' + (haze ? 'varying vec3 vPlace;' : '') + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvFaint = faint;' + (haze ? 'vPlace = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz;' : '') + own[2]);
     // The film ends at a line between the corners of its triangles, as smooth as the picture is fine.
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough, vFaint;' + (haze ? HAZE : '') + own[1])
@@ -104,17 +104,17 @@ function material(wet, clear = false, haze = false) {
       .replace('#include <opaque_fragment>', `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
         // A clear drop turns the room upside down: the bright upper half shows in its lower side.
         float lens = ${clear && !wet ? '1. - smoothstep(-.85, .25, dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)))' : '0.'};
-        float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + (.35 * edge + .45 * lens) * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
+        float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + (.35 * edge + ' + (hung ? '.14' : '.45') + ' * lens) * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
         // A dry crust is too rough and cracked to shine.
-        vec3 light = present * totalSpecular * (1. - .93 * smoothstep(.12, .45, vRough));
-        ${clear ? 'light += 8. * max(light - .06, 0.);' : ''}
+        vec3 light = present * totalSpecular * (1. - .97 * smoothstep(.1, .3, vRough));
+        ${clear ? 'light += 8. * max(light - .06, 0.);' : 'light = 1.1 * max(light - .05, 0.);'}
         ${haze ? 'light *= 0.; body = diffuseColor.a * pow(saturate(dot(normal, eye)), 2.5) * torn();' : ''}
         body *= 1. - vFaint;
         light *= 1. - vFaint;
         float shown = clamp(body + max(light.r, max(light.g, light.b)), 0., 1.);
-        gl_FragColor = vec4((body * totalDiffuse * (1. + ${clear && !wet ? '1.2 * lens - .7 * edge' : '0.'}) + light) / max(shown, 1e-4), shown);`);
+        gl_FragColor = vec4((body * totalDiffuse * (1. + ${clear && !wet ? '' + (hung ? '.3' : '1.2') + ' * lens - .7 * edge' : '0.'}) + light) / max(shown, 1e-4), shown);`);
   };
-  own.customProgramCacheKey = () => ['fluid', wet, clear, haze].join('-');
+  own.customProgramCacheKey = () => ['fluid', wet, clear, haze, hung].join('-');
   return own;
 }
 
@@ -246,7 +246,8 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     geometry.setIndex(index);
     geometry.setAttribute('shore', new BufferAttribute(new Float32Array(count).fill(-1), 1));
     geometry.setAttribute('stain', new BufferAttribute(new Float32Array(4 * count), 4));
-    ['position', 'normal', 'color', 'rough', 'shore', 'stain'].forEach(live);
+    geometry.setAttribute('inward', new BufferAttribute(new Float32Array(3 * count), 3));
+    ['position', 'normal', 'color', 'rough', 'shore', 'stain', 'inward'].forEach(live);
     // An uneven edge in metres, fixed to the place.
     const uneven = Float32Array.from({ length: count }, (_, i) => {
       const u = 1000 * (base[3 * i] + .73 * base[3 * i + 2]), v = 1000 * (base[3 * i + 1] + .61 * base[3 * i + 2]);
@@ -278,7 +279,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
           const long = sqrt(whole), s = (a * u + b * v + c * w) / long, k = s > 0 ? s / (long + radius) : s / radius, aside = sqrt(max(0, u * u + v * v + w * w - s * s));
           d = hypot(k, aside / (radius * (1 - .3 * min(1, .8 * long / radius) * max(0, min(1, k)) ** 2)));
         }
-        d += max(-.16, min(.16, uneven[i] / radius));
+        d += (clear ? .4 : 1) * max(-.16, min(.16, uneven[i] / radius));
         // A wide pool spreads further where the floor lets it.
         if (pool && radius > .004) {
           const [p, q, r] = [x - from[0], y - from[1], z - from[2]], far = max(1e-6, hypot(p, q, r)), along = (p + .7 * q) / far, across = (r + .7 * q) / far;
@@ -311,7 +312,26 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     // Surface tension leaves no crease where two pieces meet.
     even(own, height, clear ? 8 : 3, i => rim[i] > 0);
     even(own, shore, 3, () => true);
+    uphill(own, shore, own.geometry.attributes.inward.array);
   }
+  // Which way a value grows along the surface at each corner, from the slopes in its triangles.
+  function uphill({ base, index }, list, to) {
+    to.fill(0);
+    for (let f = 0; f < index.length; f += 3) {
+      const a = index[f], b = index[f + 1], c = index[f + 2], p = list[b] - list[a], q = list[c] - list[a];
+      if (!p && !q) continue;
+      const u = [0, 1, 2].map(k => base[3 * b + k] - base[3 * a + k]), v = [0, 1, 2].map(k => base[3 * c + k] - base[3 * a + k]), uu = u[0] ** 2 + u[1] ** 2 + u[2] ** 2, vv = v[0] ** 2 + v[1] ** 2 + v[2] ** 2, uv = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], whole = uu * vv - uv * uv;
+      if (whole < 1e-24) continue;
+      const s = (p * vv - q * uv) / whole, t = (q * uu - p * uv) / whole;
+      for (let k = 0; k < 3; k++) {
+        const way = (s * u[k] + t * v[k]) / 6;
+        to[3 * a + k] += way;
+        to[3 * b + k] += way;
+        to[3 * c + k] += way;
+      }
+    }
+  }
+
   // Draw values of the corners that `take` part towards those of their neighbours.
   function even(own, list, passes, take, n = 1) {
     const { index, height: { length: count } } = own, sum = own.sum ??= new Float32Array(3 * count), near = own.near ??= new Uint16Array(count);
@@ -336,7 +356,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   }
 
   function draw(own, now) {
-    const { base, normal, height, age, out, rim, left, since, faces, weights, index, ties, geometry, surface } = own, { position, normal: normals, color, rough, shore: line, stain } = geometry.attributes, count = height.length;
+    const { base, normal, height, age, out, rim, left, since, faces, weights, index, ties, geometry, surface } = own, { position, normal: normals, color, rough, shore: line, stain, inward } = geometry.attributes, count = height.length;
     const straighten = ({ array, itemSize: n }) => {
       for (let q = 0; q < ties.length; q += 4) for (let k = 0; k < n; k++) array[n * ties[q] + k] = (1 - ties[q + 3]) * array[n * ties[q + 1] + k] + ties[q + 3] * array[n * ties[q + 2] + k];
     };
@@ -362,9 +382,9 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       }
       const { rgb, cover, roughness, dry = 0 } = look(tone, age[i]);
       // What dries leaves most at its edge and flakes in between (Deegan et al. 1997, Nature 389:827).
-      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.3 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.07, .015, abs(noise(x / 1.1, y / 1.5, 41)));
-      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 + .4 * worn) * (1 - .5 * crack);
-      color.array[4 * i + 3] = min(1, cover * (1 - max(-1, worn)) * (1 - .35 * crack));
+      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.3 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / 1.7, y / 2.1, 41)));
+      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 + .4 * worn) * (1 - .3 * crack);
+      color.array[4 * i + 3] = min(1, cover * (1 - max(-1, worn)));
       rough.array[i] = roughness;
     }
     // The slope of the film on top of the round skin, without the facets of its triangles.
@@ -392,7 +412,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const lift = 2e-5 + max(0, -relief * height[i]);
       for (let k = 0; k < 3; k++) position.array[3 * i + k] += lift * up[3 * i + k];
     }
-    for (const attribute of [position, normals, color, rough, line, stain]) {
+    for (const attribute of [position, normals, color, rough, line, stain, inward]) {
       straighten(attribute);
       attribute.needsUpdate = true;
     }
@@ -420,10 +440,16 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     balls = add(new InstancedMesh(geometry, material(false, clear, plan.mist > 0), count), plan.mist ? 'Fluid_mist' : 'Fluid_drops');
   }
   if (plan.runs.length) {
-    const geometry = new IcosahedronGeometry(.5, 5);
+    const geometry = new IcosahedronGeometry(.5, 5), { position: points, normal: facing } = geometry.attributes;
+    // A pear: round below, drawn out to the run above.
+    for (let i = 0; i < points.count; i++) {
+      const z = max(-1, min(1, 2 * points.getZ(i))), slim = z < 0 ? 1 - .5 * z * z : 1, long = z < 0 ? 1.7 : 1.05, across = max(1e-4, sqrt(1 - z * z)), leans = (z < 0 ? z * across : 0) + slim * z / across, size = hypot(long, leans);
+      facing.setXYZ(i, 2 * points.getX(i) / across * long / size, 2 * points.getY(i) / across * long / size, leans / size);
+      points.setXYZ(i, slim * points.getX(i), slim * points.getY(i), long * points.getZ(i));
+    }
     paint(geometry, geometry.attributes.position.count, max(cover, .1));
     geometry.setAttribute('faint', new InstancedBufferAttribute(new Float32Array(plan.runs.length), 1));
-    hangs = add(new InstancedMesh(geometry, material(false, clear), plan.runs.length), 'Fluid_hanging');
+    hangs = add(new InstancedMesh(geometry, material(false, clear, false, true), plan.runs.length), 'Fluid_hanging');
     // It hangs in front of the film that feeds it.
     hangs.renderOrder = 1;
   }
@@ -476,12 +502,12 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       if (plan.mist) {
         // A puff of haze widens with its way and thins out.
         const wide = .012 + .2 * way;
-        faint.array[i] = 1 - min(1, (.05 / wide) ** 1.2) * exp(-age / .8) * (.25 + .75 * smooth(.02, .12, way));
+        faint.array[i] = 1 - min(1, (.05 / wide) ** 1.2) * exp(-age / .8) * (.4 + .6 * smooth(.02, .2, way));
         balls.setMatrixAt(i, matrix.compose(place.set(...point), turn.identity(), size.setScalar(wide)));
         return;
       }
       // What is finer than the picture can show is drawn wider and fainter.
-      faint.array[i] = 1 - max(.25, min(1, real / max(real, least)));
+      faint.array[i] = 1 - max(.35, min(1, real / max(real, least)));
       const diameter = max(real, least * (.65 + .35 * min(1, real / max(least, 1e-9))));
       ahead.set(...velocity);
       const speed = ahead.length(), streak = max(diameter * (1 + ring), diameter + speed * shutter);
@@ -495,10 +521,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   }
 
   function hang(list) {
-    const { color, rough } = hangs.geometry.attributes;
-    list.forEach(({ point, diameter }, i) => hangs.setMatrixAt(i, matrix.compose(place.set(...point), turn.setFromUnitVectors(forward, ahead.set(...plan.down)), size.set(diameter, diameter, 1.2 * diameter))));
+    // It shrinks as it dries.
+    const { color, rough } = hangs.geometry.attributes, { rgb, roughness, dry = 0 } = look(1e-3, max(0, ...list.map(({ age }) => age)));
+    list.forEach(({ point, diameter }, i) => hangs.setMatrixAt(i, matrix.compose(place.set(...point), turn.setFromUnitVectors(forward, ahead.set(...plan.down)), size.setScalar(diameter * (1 - .3 * dry)))));
     if (list.length && !clear) {
-      const { rgb, roughness } = look(1e-3, max(...list.map(({ age }) => age)));
       for (let i = 0; i < rough.count; i++) color.array.set(rgb, 4 * i);
       rough.array.fill(roughness);
       color.needsUpdate = rough.needsUpdate = true;

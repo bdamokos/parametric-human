@@ -32,7 +32,7 @@ const at = (x, t) => typeof x === 'function' ? x(t) : x;
  */
 export const FLUIDS = Object.freeze({
   water: { density: 998, colour: [1, 1, 1], cloud: .02, tension: .072, relax: 0, angle: [75, 25], flow: { consistency: .00095, index: 1, yield: 0, least: 0 } },
-  juice: { density: 1045, colour: [1, .27, 0], cloud: 2, tension: .058, relax: 0, angle: [65, 15], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
+  juice: { density: 1045, colour: [1, .33, 0], cloud: 2, tension: .058, relax: 0, angle: [50, 14], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
   tears: { density: 1005, colour: [1, 1, 1], cloud: .02, tension: .044, relax: 0, angle: [50, 8], flow: { consistency: .0047, index: .75, yield: 0, least: .0011 } },
   saliva: { density: 1004, colour: [.95, .96, .97], cloud: .09, tension: .053, relax: .03, angle: [55, 10], flow: { consistency: .011, index: .65, yield: 0, least: .0012 } },
   mucus: { density: 1008, colour: [.78, .8, .66], cloud: .4, tension: .05, relax: .12, angle: [60, 5], flow: { consistency: .32, index: .35, yield: .12, least: .002 } },
@@ -236,7 +236,7 @@ export function planFluid(options) {
       if (parcels.length < 4 * most) for (let i = 0; i < thrown; i++) {
         const side = unit([bellish(), bellish(), bellish()]), flat = unit(add(side, hit.normal, -dot(side, hit.normal)));
         const u = [0, 1, 2].map(k => .7 * away[k] + speed * (.12 + .16 * next()) * flat[k] + speed * (.06 + .16 * next()) * hit.normal[k]);
-        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * (.07 + .32 * next() ** 2), volume: share * parcel.volume / thrown, jet: null, level: parcel.level + 1 });
+        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * (.05 + .5 * next() ** 3), volume: share * parcel.volume / thrown, jet: null, level: parcel.level + 1 });
       }
     }
     const along = add(v, hit.normal, -dot(v, hit.normal)), wide = parcel.d * now.spread * min(1.7, many ** .25);
@@ -256,6 +256,7 @@ export function planFluid(options) {
   const flat = 2 * sqrt(fluid.tension / (fluid.density * (pull || 9.81))) * sin(fluid.angle[0] * PI / 360);
   // Weight flattens what stands higher than the capillary length.
   const thickest = sqrt(fluid.tension / (fluid.density * (pull || 9.81)));
+  const broad = w => 2.6 * thickest * Math.tanh(w / (2.6 * thickest));
   const breadth = volume => max(cbrt(volume / shape.share) / 2, sqrt(volume / (PI * flat)));
   // The height of a stream that carries `q` down a slope (Towell and Rothfeld 1966, AIChE J 12:972).
   const streamHeight = (q, stiff, steep) => q > 0 ? (12 * stiff * viscosityAt(fluid, 20) * q * shape.slope / (fluid.density * pull * max(.1, steep))) ** .25 : 0;
@@ -282,12 +283,12 @@ export function planFluid(options) {
   function creep(on, way, t, wide, out) {
     const { surface } = runs.at(-1), side = [on.normal[1] * way[2] - on.normal[2] * way[1], on.normal[2] * way[0] - on.normal[0] * way[2], on.normal[0] * way[1] - on.normal[1] * way[0]];
     for (const turn of [-1, 1]) {
-      const long = .004 + .007 * next(), found = { surface, feed: null, begins: t, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
+      const long = .005 + .011 * next(), found = { surface, feed: null, begins: t, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
       for (let s = 0, p = on.point; s < long; s += 8e-4) {
         // It keeps to the bottom of the fold.
-        const near = [-7e-4, 0, 7e-4].map(k => surface.closest(add(add(p, side, turn * 8e-4), way, k), .002)).filter(hit => hit && dot(hit.normal, out) > .25), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
+        const near = [-7e-4, 0, 7e-4].map(k => surface.closest(add(add(p, side, turn * 8e-4), way, k), .002)).filter(hit => hit && dot(hit.normal, out) > .05), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
         if (!here) break;
-        const w = min(wide, .003) * (1 - .7 * s / long);
+        const w = min(wide, .0032) * (1 - .7 * s / long);
         p = here.point;
         found.points.push(p);
         found.normals.push(here.normal);
@@ -324,7 +325,7 @@ export function planFluid(options) {
       found.normals.push(normal);
       found.times.push(t);
       // Pores and fine folds hold it wider here and narrower there.
-      found.widths.push(w * max(.55, 1 + 1.9 * grain(point.map(x => 1.7 * x + 1))));
+      found.widths.push(w * max(.55, 1 + (pins > .5 ? 1.8 : .9) * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
@@ -335,8 +336,10 @@ export function planFluid(options) {
       // Under an edge the front hangs and waits until it is heavy enough to fall.
       // Blood that has begun to clot is thicker.
       const stiff = fluid.thicken?.(t - begins) ?? 1;
-      let w = cbrt(volume / shape.share), h = w * shape.slope;
-      const limit = under ? max(holds(steep), 1.01 * hanging * w) : holds(steep);
+      // Weight pulls a heavy front long rather than wide.
+      const w = broad(cbrt(volume / shape.share)), h = min(w * shape.slope, thickest);
+      // An overhang that soon turns out again, as below a lip, holds no more than can hang there. The rest slides on.
+      const limit = under ? max(holds(steep), 1.01 * hanging * w) : dot(normal, down) > 0 ? min(holds(steep), hanging * w) : holds(steep);
       if (volume <= limit) {
         if (!feed || t - start > duration) {
           note(w, h);
@@ -350,7 +353,7 @@ export function planFluid(options) {
         i--;
         continue;
       }
-      if ((under || dot(normal, down) > .5) && volume > hanging * w) {
+      if (under && volume > hanging * w) {
         // It hangs under an edge and falls.
         const falls = hanging * w * 1.05;
         volume -= falls;
@@ -512,7 +515,11 @@ export function sampleFluid(plan, t) {
   const hanging = [];
   for (const { points, times, widths, normals, begins } of plan.runs) {
     const head = times.findLastIndex(when => when <= t), under = hangs(plan, normals[head]);
-    if (under > .1) hanging.push({ point: add(points[head], plan.down, .3 * widths[head] * under), diameter: min(min(1, .45 + .6 * under) * widths[head], 2 * plan.thickest), age: t - begins });
+    if (under > .1 && !(times[head + 1] - times[head] < .1)) {
+      // It fills while more comes after it.
+      const d = min(min(1, .55 + .5 * under) * widths[head], 1.9 * plan.thickest) * (.8 + .2 * min(1, (t - times[head]) / 2));
+      hanging.push({ point: add(points[head], plan.down, .32 * d), diameter: d, age: t - begins });
+    }
   }
   return { drops, threads, hanging };
 }
@@ -551,7 +558,7 @@ export function sampleFilm(plan, t) {
     const { points, times, widths, heights, normals, feed, begins } = run;
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
-    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .4 * under);
+    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .55 * under);
     if (stains) for (let i = 0; i < head; i++) {
       const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
       pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 4e-6 + 1.1e-5 * vary(9), age: t - times[i], run: true, soft: true });
@@ -563,13 +570,13 @@ export function sampleFilm(plan, t) {
       const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
       const to = points[min(head, i + 1)];
       // What still flows is a cord on top of the wet track.
-      if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min(widths[i], max(.62 * widths[i], flows / shape.slope)), height: flows, age: min(t - times[i], times[i] - begins), run: true });
+      if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min(widths[i], max((stains ? .62 : .4) * widths[i], flows / shape.slope)), height: flows, age: min(t - times[i], times[i] - begins), run: true });
       // A liquid that lets go of the skin leaves small drops on the track.
       else if (fluid.angle[1] > 10 && i < head && draw(beads, i) < .09) {
         const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * (1 - .5 * under) * min(full, plan.thickest)), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * (1 - .75 * under) * min(full, plan.thickest)), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;

@@ -224,9 +224,10 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const colour = morphs => {
       const figure = assembleHuman(base, { level: 'live', morphs, skin: { veins: .8, seed: 7 } }), { material } = figure.lod[0].find(m => m.material.name === 'Human_skin'), shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
       material.onBeforeCompile(shader);
-      const { data } = shader.uniforms.skinOwn.value.image;
+      const { data, width, height } = shader.uniforms.skinOwn.value.image, layer = 4 * width * height;
       let sum = 0;
-      for (let i = 2; i < data.length; i += 4) sum += data[i];
+      // The veins are in the third channel of every other layer, as roots around 128.
+      for (let i = 2; i < data.length; i += 4) if (floor(i / layer) % 2 === 0) sum += max(0, data[i] - 128) ** 2;
       figure.dispose();
       return sum;
     };

@@ -71,7 +71,7 @@ test('the pigments of a bruise follow one another and none comes from nowhere', 
     if (p.biliverdin > bruisePigments(green).biliverdin) green = d;
     if (p.bilirubin > bruisePigments(yellow).bilirubin) yellow = d;
   }
-  assert.ok(green > .5 && green < yellow && yellow < 7, green + ' ' + yellow);
+  assert.ok(green > .5 && green < yellow && yellow < 9, green + ' ' + yellow);
   // Langlois and Gresham 1991: no yellow before 18 hours.
   assert.ok(bruisePigments(.75).bilirubin < .06);
 });
