@@ -83,7 +83,7 @@ function shapeSkin(mesh, sides, target) {
 // The skin of the ears up close: fine pores and lines with a little shine, spread
 // as the skin lies now, and less light through it than through a thin sheet. No light
 // comes back out of the canal.
-function surface({ geometry: { attributes: { position, color, skinMark, skinZone, skinFlow, skinPlace } } }, sides, target) {
+function surface({ geometry: { attributes: { position, color, skinMark, skinZone, skinFlow, skinPlace } } }, sides, target, folds) {
   if (skinZone && skinFlow && skinPlace) {
     const { position: moved } = target;
     for (const { mirror, origin, measures } of sides) for (let i = 0; i < position.count; i++) {
@@ -101,8 +101,12 @@ function surface({ geometry: { attributes: { position, color, skinMark, skinZone
   for (const { mirror, origin, measures, ear } of sides) for (let i = 0; i < position.count; i++) {
     const x = (mirror * position.getX(i) - origin.x) / mm, y = (position.getY(i) - origin.y) / mm, z = (position.getZ(i) - origin.z) / mm;
     // Little light gets into the fold behind an ear that stands out.
-    const fold = ear.prominence && .8 * ear.prominence * creaseShare(x, y, z, measures) ** 1.5;
-    if (fold > .002) color.setXYZ(i, color.getX(i) * (1 - .8 * fold), color.getY(i) * (1 - fold), color.getZ(i) * (1 - fold));
+    const fold = ear.prominence && (folds ? folds[i] : ear.prominence * creaseShare(x, y, z, measures) ** 1.5);
+    if (fold > .002) {
+      color.setXYZ(i, color.getX(i) * (1 - .48 * fold), color.getY(i) * (1 - .48 * fold), color.getZ(i) * (1 - .48 * fold));
+      skinMark?.setZ(i, Math.max(skinMark.getZ(i), fold));
+      skinZone?.setW(i, skinZone.getW(i) * (1 - fold));
+    }
     const deep = canal(x, y, z, measures.flap);
     if (!deep) continue;
     color.setXYZ(i, color.getX(i) * (1 - .9 * deep), color.getY(i) * (1 - .97 * deep), color.getZ(i) * (1 - .97 * deep));
@@ -116,10 +120,10 @@ function surface({ geometry: { attributes: { position, color, skinMark, skinZone
 // The rim is a coarse ring at rest: round its corners, and take the normals of it
 // and of the back of the ear from the finished surface.
 function polish({ geometry: { attributes: { position, normal }, index, userData } }, sides, target) {
-  const move = target.position.array, tilt = target.normal.array, ids = (userData.fullIndex ?? index).array;
-  for (const { mirror, origin, measures } of sides) {
+  const move = target.position.array, tilt = target.normal.array, folds = new Float32Array(position.count), ids = (userData.fullIndex ?? index).array;
+  for (const { mirror, origin, measures, ear } of sides) {
     // Points in one place, on both sides of a seam of the picture, are one.
-    const first = new Map(), one = new Map(), points = [], share = [], round = [], beside = [], faces = [], u = new Vector3(), v = new Vector3();
+    const first = new Map(), one = new Map(), points = [], share = [], round = [], slope = [], near = [], beside = [], faces = [], u = new Vector3(), v = new Vector3();
     for (let i = 0; i < position.count; i++) {
       const x = (mirror * position.getX(i) - origin.x) / mm, y = (position.getY(i) - origin.y) / mm, z = (position.getZ(i) - origin.z) / mm;
       if (x < -14 || y < -14 || y > 62 || z < -36 || z > 16) continue;
@@ -128,7 +132,10 @@ function polish({ geometry: { attributes: { position, normal }, index, userData 
         first.set(key, points.length);
         points.push(new Vector3(x + mirror * move[3 * i] / mm, y + move[3 * i + 1] / mm, z + move[3 * i + 2] / mm));
         round.push(rimShare(x, y, z, measures));
-        share.push(Math.max(round.at(-1), earShare(x, y, z, measures) * smoothstep(-normal.getZ(i) / u.fromBufferAttribute(normal, i).length(), 0, .5) * smoothstep(-z, 6, 10)));
+        const crease = creaseShare(x, y, z, measures), back = earShare(x, y, z, measures) * smoothstep(-normal.getZ(i) / u.fromBufferAttribute(normal, i).length(), 0, .5);
+        share.push(Math.max(round.at(-1), back * smoothstep(-z, 6, 10)));
+        slope.push(ear.prominence * Math.max(back * smoothstep(y, 2, 7) * (1 - smoothstep(y, 14, 20)) * smoothstep(-z, 4, 7), .25 * smoothstep(crease, .02, .3)));
+        near.push(ear.prominence * crease);
         beside.push(new Set());
       }
       one.set(i, first.get(key));
@@ -139,25 +146,52 @@ function polish({ geometry: { attributes: { position, normal }, index, userData 
       faces.push(face);
       face.forEach((a, j) => { beside[a].add(face[(j + 1) % 3]); beside[face[(j + 1) % 3]].add(a); });
     }
-    const even = from => {
+    const even = (from, share, passes) => {
       let now = from;
-      for (let pass = 0; pass < 14; pass++) now = now.map((p, i) => {
-        if (!round[i]) return p;
+      for (let pass = 0; pass < passes; pass++) now = now.map((p, i) => {
+        if (!share[i]) return p;
         const sum = new Vector3();
         for (const j of beside[i]) sum.add(now[j]);
-        return p.clone().lerp(sum.divideScalar(beside[i].size), .5 * round[i]);
+        return p.clone().lerp(sum.divideScalar(beside[i].size), .5 * share[i]);
       });
       return now;
     };
     // Twice, to give back what the first time takes off a thin rim.
-    const soft = even(points), softer = even(soft), done = soft.map((p, i) => p.clone().multiplyScalar(2).sub(softer[i])), normals = points.map(() => new Vector3());
+    const soft = even(points, round, 14), softer = even(soft, round, 14), normals = points.map(() => new Vector3());
+    // The bulge of the bowl runs down into the back of the lobe without a step, and
+    // the fold beside the head is one clean line.
+    const done = even(soft.map((p, i) => p.clone().multiplyScalar(2).sub(softer[i])), slope, 60);
     for (const [a, b, c] of faces) {
       u.subVectors(done[b], done[a]).cross(v.subVectors(done[c], done[a])).multiplyScalar(mirror);
       for (const i of [a, b, c]) normals[i].add(u);
     }
+    // The bottom of the fold behind the ear: at each height the middle of the skin that
+    // bends inwards the most.
+    const bends = done.map((p, i) => {
+      if (near[i] < .02) return 0;
+      u.copy(normals[i]).normalize();
+      let sum = 0;
+      for (const j of beside[i]) sum += 2 * v.subVectors(done[j], p).dot(u) / v.lengthSq();
+      return near[i] * smoothstep(sum / beside[i].size, 0, .3);
+    });
+    const groove = Array.from({ length: 28 }, (_, k) => {
+      let x = 0, z = 0, all = 1e-9;
+      done.forEach((p, i) => {
+        const w = bends[i] && bends[i] * Math.exp(-(((p.y - 2 * k) / 4) ** 2));
+        x += w * p.x; z += w * p.z; all += w;
+      });
+      return [x / all, z / all];
+    });
+    const folded = done.map((p, i) => {
+      if (near[i] < .02) return 0;
+      const at = Math.min(26.99, Math.max(0, p.y / 2)), k = Math.floor(at), [a, b] = groove[k], [c, d] = groove[k + 1];
+      const far = Math.hypot(p.x - lerp(a, c, at - k), p.z - lerp(b, d, at - k));
+      return ear.prominence * Math.exp(-((far / 1.7) ** 2)) * smoothstep(p.y, 6, 22) * (1 - smoothstep(p.y, 45, 54));
+    });
     for (const [i, k] of one) {
       const s = share[k];
-      if (round[k]) {
+      folds[i] = folded[k];
+      if (round[k] || slope[k]) {
         const d = u.subVectors(done[k], points[k]).multiplyScalar(mm);
         move[3 * i] += mirror * d.x; move[3 * i + 1] += d.y; move[3 * i + 2] += d.z;
       }
@@ -170,21 +204,23 @@ function polish({ geometry: { attributes: { position, normal }, index, userData 
       for (const [c, value] of [v.x, v.y, v.z].entries()) tilt[3 * i + c] += s * (value - tilt[3 * i + c]);
     }
   }
+  return folds;
 }
 
 // Edges of the ears that are too long for the form of a rim.
-const earEdges = (sides, behind = false) => () => ({ position }) => {
+const earEdges = (sides, behind = 0) => () => ({ position }) => {
   const p = new Vector3(), q = new Vector3();
   return (i, j) => {
     p.fromBufferAttribute(position, i);
     q.fromBufferAttribute(position, j);
     const long = p.distanceTo(q);
-    if (long < .8 * mm) return false;
+    if (long < (behind || .8) * mm) return false;
     p.add(q).multiplyScalar(.5);
     return sides.some(({ mirror, origin }) => {
       const x = mirror * p.x - origin.x, y = p.y - origin.y, z = p.z - origin.z;
       // The narrow skin behind an ear is drawn wide when the ear turns out.
-      if (behind) return x > -9 * mm && x < 7 * mm && y > 2 * mm && y < 52 * mm && z > -25 * mm && z < -9 * mm;
+      // The fold beside the head is the narrowest part of it.
+      if (behind) return x > (behind < .8 ? -7 : -9) * mm && x < (behind < .8 ? 2 : 7) * mm && y > 2 * mm && y < 52 * mm && z > -25 * mm && z < (behind < .8 ? -11 : -9) * mm;
       // The knob before the canal and the one across from it are the smallest forms.
       if (long < 1.3 * mm && !(x > -7 * mm && y > 12 * mm && y < 27 * mm && z > -7 * mm && z < 7 * mm)) return false;
       return x > -9 * mm && y > -4 * mm && y < 55 * mm && z > -27 * mm && z < 10 * mm;
@@ -243,18 +279,17 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     return { position: position[k], normal: normal[k] };
   };
   const round = figure.atLeast('body', 'round');
-  const finish = mesh => {
-    surface(mesh, sides, last(mesh));
+  const finish = (mesh, folds) => {
+    surface(mesh, sides, last(mesh), folds);
     for (const side of sides) if (side.ear.hole) hangLobe({ mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), dense: round && figure.lod[0].includes(mesh), addMesh, own });
   };
   for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) finish(mesh);
   // The finest skin gets its shape again at the points that lie between.
-  if (round) figure.finer.push({ edges: earEdges(sides), again: sides.some(({ ear }) => ear.prominence) ? earEdges(sides, true) : undefined, shape(mesh) {
+  if (round) figure.finer.push({ edges: earEdges(sides), again: sides.some(({ ear }) => ear.prominence) ? [earEdges(sides, .8), earEdges(sides, .45)] : undefined, shape(mesh) {
     const target = last(mesh);
     target.position.array.fill(0);
     target.normal.array.fill(0);
     shapeSkin(mesh, sides, target);
-    polish(mesh, sides, target);
-    finish(mesh);
+    finish(mesh, polish(mesh, sides, target));
   } });
 }
