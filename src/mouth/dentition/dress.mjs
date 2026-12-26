@@ -26,7 +26,7 @@ export function dressGums(figure, meta, { teeth, gums, crowns, matrices, gone = 
   ownMesh(gums, back);
   refineGums(gums.geometry);
   const before = fitted(gums, names), points = before.slice(), { geometry } = gums, { uv, normal, skinIndex } = geometry.attributes, same = samePlace(before);
-  const ridge = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, years, tilt: meta.mouth?.tilt ?? 0 });
+  const { ridge, front } = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, years, tilt: meta.mouth?.tilt ?? 0 });
   write(gums, points, before);
   evenRow.set(gums, before);
   back(() => evenRow.delete(gums));
@@ -35,11 +35,14 @@ export function dressGums(figure, meta, { teeth, gums, crowns, matrices, gone = 
   for (let i = 0; i < normal.count; i++) {
     const zone = zoneAt(uv, i), own = Math.max(ridge[i], smooth(.3, .4, zone) * (1 - smooth(.6, .7, zone)));
     const n = [0, 1, 2].map(k => (normal.getComponent(i, k) - was[3 * i + k]) * (1 - own) + is[3 * i + k]), length = Math.hypot(...n) || 1;
-    normal.setXYZ(i, ...n.map(value => value / length));
+    // Where the margin rolls under it would face away from the eye, and draw a dark line on the enamel.
+    const out = [0, 1, 2].map(k => front[3 * i + k]), facing = n.reduce((sum, value, k) => sum + value * out[k], 0) / length, lift = zone > .42 && zone < .5 ? Math.max(0, .6 - facing) : 0;
+    const turned = n.map((value, k) => value / length + lift * out[k]), size = Math.hypot(...turned) || 1;
+    normal.setXYZ(i, ...turned.map(value => value / size));
   }
-  // The pocket round a neck is only as dark as a shadow, and goes with a lost tooth.
+  // The dark of the pocket behind the margin would draw a line round it, and goes with a lost tooth.
   const color = ownColour(gums);
-  for (let i = 0; i < color.count; i++) if (Math.abs(zoneAt(uv, i) - .5) < .1) for (let k = 0; k < 3; k++) color.setComponent(i, k, Math.max(color.getComponent(i, k), .9 * ridge[i], zoneAt(uv, i) < .5 ? .7 : 0));
+  for (let i = 0; i < color.count; i++) if (Math.abs(zoneAt(uv, i) - .5) < .1) for (let k = 0; k < 3; k++) color.setComponent(i, k, Math.max(color.getComponent(i, k), .9 * ridge[i], zoneAt(uv, i) < .5 ? 1 : 0));
   // Gums hold the pigment of the skin around them, though less of it.
   const pigment = .75 * darknessOf(figure);
   if (pigment) for (let i = 0; i < color.count; i++) [.62, .70, .72].forEach((share, k) => color.setComponent(i, k, color.getComponent(i, k) * (1 - pigment * share)));
