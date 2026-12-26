@@ -3,25 +3,41 @@
 import { draw, keyOf } from '../shared/seeded.mjs';
 
 // A route may cross a kerb or other flights before it gets to this rail.
-// Project successive footfalls onto the rail in plan. A riser belongs to
-// the sloping piece it crosses in the same direction of ascent or descent.
+// Find the edge between the planted feet. A foot can land beside a rail
+// even though the kerb it just cleared was before the rail.
+function riserAt({ support, to }, ground) {
+  const halfway = (support.rest.height + to.rest.height) / 2;
+  const up = to.rest.height > support.rest.height;
+  const p = support.position.clone();
+  let lo = 0, hi = 1;
+  for (let k = 0; k < 12; k++) {
+    const t = (lo + hi) / 2;
+    p.lerpVectors(support.position, to.position, t);
+    if ((ground.height(p.x, p.z) < halfway) === up) lo = t;
+    else hi = t;
+  }
+  return p;
+}
+
+// A riser belongs to the sloping piece beside it that rises or falls
+// in the same direction.
 // For a level rail use its whole extent.
-export function railTreads({ steps, legLength }, { list }) {
+export function railTreads({ steps, ground, legLength }, { list }) {
   const pieces = list.slice(1).map((b, i) => {
     const a = list[i], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
     return { a, dx, dz, length, rise: b.y - a.y };
   }).filter(p => p.length > 1e-6);
   const slopes = pieces.filter(p => Math.abs(p.rise) > .05 * p.length);
-  return steps.filter((step, i) => {
+  return steps.filter(step => {
     if (!(Math.abs(step.ledge) > .06)) return false;
-    const from = (steps[i - 1]?.to ?? step.from).position, to = step.to.position;
+    const from = step.support.position, to = step.to.position, edge = riserAt(step, ground);
     return (slopes.length ? slopes : pieces).some(({ a, dx, dz, length, rise }) => {
-      const along = p => ((p.x - a.x) * dx + (p.z - a.z) * dz) / length;
-      const u = along(from), v = along(to);
-      if (Math.max(u, v) < 0 || Math.min(u, v) > length) return false;
-      if (slopes.length && (v - u) * rise * step.ledge <= 0) return false;
-      const across = p => Math.abs((p.x - a.x) * dz - (p.z - a.z) * dx) / length;
-      return Math.min(across(from), across(to)) <= legLength;
+      const along = ((edge.x - a.x) * dx + (edge.z - a.z) * dz) / length;
+      // Include a riser right at the end of the piece, within the search precision.
+      if (along < -.0005 || along > length + .0005) return false;
+      const travel = (to.x - from.x) * dx + (to.z - from.z) * dz;
+      if (slopes.length && travel * rise * step.ledge <= 0) return false;
+      return Math.abs((edge.x - a.x) * dz - (edge.z - a.z) * dx) / length <= legLength;
     });
   });
 }

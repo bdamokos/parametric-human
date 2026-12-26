@@ -396,9 +396,12 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     }
     const next = end < n - 1 && on + shortestHold <= finish ? ahead(on) : null, stays = next === null || forward * (next - at) < .05;
     const glides = lead && !plan.holds.length, touch = glides ? lead.touch : i, from = i * STEP;
+    // Only make room for a regrip once the next hold has proved viable.
+    // If every candidate is too brief, keep the current hold to its limit.
+    if (plan.holds.length) plan.holds.at(-1).until = free * STEP;
     plan.holds.push({ s: at, slant, roll, wing, touch: touch * STEP, from, move: (plan.holds.length ? i - free : Math.min(touch, glides ? COME : REACH)) * STEP,
       ...glides && { line: lead.line.map(by => at + by), way: () => ({ slant, roll, wing }), firm: time => smooth((time - from + .25) / .3) },
-      until: end < n - 1 ? (stays ? end : out) * STEP : Infinity });
+      until: end < n - 1 ? end * STEP : Infinity });
     if (stays) break;
     free = out; i = on; s = next;
   }

@@ -101,6 +101,13 @@ test('a short fixed grip on descending treads survives the landing trim', t => {
       assert.ok(sample(h.from + .04).distanceTo(sample(h.until - .04)) < .001, 'the fixed grip slid');
     }
   }
+  // On the other side the proposed second grip only lasts seven frames.
+  // Asking for another tread must not cost the last part of the first grip.
+  const opposite = points.map(([x, y, z]) => [-x, y, z]);
+  const holds = to => planHandrail({ skeleton, route, points: opposite, rail: { from: 3, to }, grip: 'hold', seed: 1 }).holds;
+  const single = holds(3), longer = holds(4);
+  assert.ok(single.length && longer.length);
+  assert.ok(longer.at(-1).until >= single.at(-1).until);
 });
 
 test('one rail can serve the second of two flights or a level walk', t => {
@@ -118,6 +125,23 @@ test('one rail can serve the second of two flights or a level walk', t => {
   const bar = planHandrail({ skeleton, route: level, points: [[-.36, .9, .3], [-.36, .9, 2.7]], rail: 'auto', seed: 2 });
   assert.equal(bar.use, 'hold');
   assert.ok(bar.holds.length);
+});
+
+test('a kerb before an uphill rail is outside it even when the foot lands beside it', t => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  t.after(() => human.dispose());
+  const kerb = groundStairs({ rise: .12, run: .29, start: .6, count: 1 });
+  const stairs = groundStairs({ rise: .17, run: .29, start: 1, count: 5 });
+  const route = planFootsteps({ skeleton, seed: 1, targetPos: { x: 0, z: 4 }, ground: (x, z) => kerb(x, z) + stairs(x, z) });
+  const line = [[-.36, 1.02, .65], [-.36, 1.19, 1], [-.36, 1.87, 2.16], [-.36, 1.87, 2.56]];
+  const [approach, , second] = route.steps.filter(s => s.ledge > .06);
+  assert.ok(approach.to.position.z > line[0][2]);
+  for (const points of [line, line.toReversed()]) {
+    const plan = rail => planHandrail({ skeleton, route, points, rail, seed: 1 });
+    assert.throws(() => plan({ from: 6 }), RangeError);
+    const [h] = plan({ from: 2, to: 5 }).holds;
+    assert.ok(h.touch >= second.lift && h.touch <= second.land);
+  }
 });
 
 test('a kerb before the rail does not renumber the stairs or remove support on the way down', t => {
