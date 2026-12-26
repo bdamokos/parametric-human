@@ -130,7 +130,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       }
       return depths.reduce((sum, d) => sum + d, 0) / depths.length;
     });
-    assert.ok(upper > .2 && beside > .5 * upper && below > .3 * upper, `the fold is ${[upper, beside, below].map(d => d.toFixed(2)).join(', ')} mm deep above, beside and below the corner`);
+    assert.ok(upper > .9 && beside > .5 * upper && below > .3 * upper, `the fold is ${[upper, beside, below].map(d => d.toFixed(2)).join(', ')} mm deep above, beside and below the corner`);
     human.dispose();
   });
 

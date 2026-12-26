@@ -2,8 +2,8 @@
 // shader, so here they become a height map, a colour map and real hairs, for
 // the face as it is posed at that moment. Each is made when an exporter reads it.
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
-import { random, WINDOW } from './chart.mjs';
-import { creaseHeights, FULL, METRES, NARROW, SOFT } from './creases.mjs';
+import { chartAt, random, WINDOW } from './chart.mjs';
+import { creaseHeights, foldShade, FULL, METRES, NARROW, SOFT } from './creases.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
@@ -46,12 +46,23 @@ function relaxed(soft, firm, size = 512) {
     }
     return out;
   };
-  const mild = pass(pass(height, 1, size), size, 1);
-  return (x, y) => {
-    const u = max(0, min(size - 1.001, x * size - .5)), v = max(0, min(size - 1.001, y * size - .5)), i = floor(u), j = floor(v), a = u - i, b = v - j, o = j * size + i;
-    return (1 - b) * ((1 - a) * mild[o] + a * mild[o + 1]) + b * ((1 - a) * mild[o + size] + a * mild[o + size + 1]);
-  };
+  return between(pass(pass(height, 1, size), size, 1), size);
 }
+
+// Reads a square grid at a place from 0 to 1 each way.
+const between = (grid, size) => (x, y) => {
+  const u = max(0, min(size - 1.001, x * size - .5)), v = max(0, min(size - 1.001, y * size - .5)), i = floor(u), j = floor(v), a = u - i, b = v - j, o = j * size + i;
+  return (1 - b) * ((1 - a) * grid[o] + a * grid[o + 1]) + b * ((1 - a) * grid[o + size] + a * grid[o + size + 1]);
+};
+
+// The shade of the smile fold over the face, from 0 to 1. The shader darkens the
+// skin there. Light that spreads in the skin of a film would fill so fine a
+// crease, so there the cheek stands `CHEEK` millimetres higher over the open
+// line, and the skin along a line that lasts is up to `SHADE` darker. Dark skin
+// scatters less and keeps more of its own shade.
+const CHEEK = 1.2, SHADE = .55;
+const besideSmile = (size = 256) => between(Float32Array.from({ length: size * size }, (_, o) =>
+  foldShade(...chartAt(WINDOW.u + (o % size + .5) / size * WINDOW.size, WINDOW.v + (floor(o / size) + .5) / size * WINDOW.size))[0]), size);
 
 // How far the creases stand open, evened out from vertex to vertex. A fold runs over
 // many small triangles, and steps between them would dent its edge like a chain.
@@ -81,10 +92,10 @@ function evened({ geometry: { index, attributes: { position } } }, open, rounds 
 /** Height of the open creases in metres, on `firm` skin or on skin with lines of age. */
 export function foldRelief(mesh, opening, melanin, firm, width = 4096) {
   const open = evened(mesh, opening);
-  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width, firm), soft = relaxed(SOFT, firm), full = relaxed(3 * SOFT, firm), data = new Float32Array(width * width);
+  const { attributes: { uv }, index } = mesh.geometry, layers = creaseHeights(width, firm), soft = relaxed(SOFT, firm), full = relaxed(3 * SOFT, firm), shade = firm ? () => 0 : besideSmile(), data = new Float32Array(width * width);
   raster(uv, index.array, { ...WINDOW }, width, (at, t, w) => {
     const [a, b] = layers, x = (at % width + .5) / width, y = (floor(at / width) + .5) / width, calm = soft(x, y);
-    if (!a[at] && !b[at] && abs(calm) < 1e-4) return;
+    if (!a[at] && !b[at] && abs(calm) < 1e-4 && shade(x, y) < 1e-3) return;
     let first = 0, second = 0;
     for (let k = 0; k < 3; k++) {
       first += w[k] * open[2 * t[k]];
@@ -93,7 +104,7 @@ export function foldRelief(mesh, opening, melanin, firm, width = 4096) {
     // As in the shader, a fold draws in as it is pressed.
     const wide = (1 - step(...NARROW, second)) * step(0, .15, second - first) * step(.054, .078, abs(y - .5));
     // Rounding takes depth from a narrow valley, and none from the round edge of the cheek above it.
-    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + (calm + FULL * (calm - full(x, y))) * wide) * second);
+    data[at] = .001 * (a[at] * first + (b[at] * (1 - wide) + (calm + FULL * (calm - full(x, y))) * wide - CHEEK * shade(x, y)) * second);
   });
   const map = image(data, width, RedFormat, FloatType);
   map.name = 'Skin_folds';
@@ -159,14 +170,14 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   // Smaller copies of the map blend in what lies between the pieces, so that has the plain colour of the person.
   const plain = own.map(v => Uint8Array.from(linear, c => encode(c * v)));
   for (let at = 0; at < width * width; at++) for (let c = 0, k = from(at); c < 4; c++) data[4 * at + c] = c === 3 ? size > 3 ? source.data[k + 3] : 255 : plain[c][source.data[k + c]];
-  // Per vertex: where it lies in the marks tile, its normal, flush, warmth, freckles, moles and tone.
-  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, color } = attributes, V = whole ? 13 : 10, vertex = new Float32Array(V * uv.count);
+  // Per vertex: where it lies in the marks tile, its normal, flush, warmth, freckles, moles, lasting folds and tone.
+  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, skinFold: fold, color } = attributes, V = whole ? 14 : 11, vertex = new Float32Array(V * uv.count);
   for (let i = 0; i < uv.count; i++) {
     vertex.set([place.getX(i) / MARKS + seed.x, place.getY(i) / MARKS + seed.y, place.getZ(i) / MARKS + seed.z,
-      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i)], V * i);
-    if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 10);
+      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i), fold.getY(i)], V * i);
+    if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 11);
   }
-  const q = new Float64Array(V), tile = new Float64Array(4);
+  const q = new Float64Array(V), shade = besideSmile(), much = SHADE * (1 - .6 * step(.3, 1.7, tone.melanin)), tile = new Float64Array(4);
   const project = (axis, share) => {
     const turn = .37 * Math.sign(q[3 + axis]);
     addMarks(tile, q[(axis + 1) % 3] + turn, q[(axis + 2) % 3] + turn, share);
@@ -184,7 +195,9 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
     const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
     const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
-    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[10 + c] : 1));
+    const s = ((at % width + .5) / width - WINDOW.u) / WINDOW.size, r = ((floor(at / width) + .5) / width - WINDOW.v) / WINDOW.size;
+    const lit = q[10] > 0 && min(s, r) > 0 && max(s, r) < 1 ? 1 - much * q[10] * shade(s, r) : 1;
+    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[11 + c] : 1) * lit);
   });
   // The scan passes some texels twice, first beside a triangle and then inside the next.
   const under = layers && data.slice();
