@@ -135,9 +135,10 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, g
   const from = first.at, normal = first.normal;
   if (kind === 'stud') {
     if (flat && !gem) {
+      // High enough to stay clear of the skin where that is hollow, as in the bowl of the ear.
       const r = top / 2;
       parts.feet.push(r);
-      metal.push(place(turned([[0, -SUNK], [r * .96, -SUNK], [r, 0], [r, .3], [r * .97, .4], [r * .9, .47], [r * .84, .47], [r * .8, .42], [r * .72, .5], [r * .55, .6], [r * .35, .68], [r * .15, .72], [0, .73]], 64), from, normal, Math.abs(normal.y) > .9 ? out : up));
+      metal.push(place(turned([[0, -SUNK], [r * .96, -SUNK], [r, 0], [r, .6], [r * .97, .7], [r * .9, .77], [r * .84, .77], [r * .8, .72], [r * .72, .8], [r * .55, .9], [r * .35, .98], [r * .15, 1.02], [0, 1.03]], 64), from, normal, Math.abs(normal.y) > .9 ? out : up));
     } else head(parts, from, normal, top, gem);
     const start = from.clone().addScaledVector(normal, .2), end = back ? second.at.clone().addScaledVector(second.normal, .2) : from.clone().addScaledVector(normal, -(length ?? 2));
     // The flat disc that holds it from behind.
