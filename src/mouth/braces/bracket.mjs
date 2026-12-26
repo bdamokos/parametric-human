@@ -58,7 +58,7 @@ export function flash(width, height, lay, spread) {
   return [points, skin(3, count), points.map((_, i) => i < count ? .92 : i < 2 * count ? .75 : .45)];
 }
 
-// The way of a tie: behind the tips of the wings, and over the wire on both sides of the bracket.
+// The way of a steel tie: behind the tips of the wings, and over the wire on both sides of the bracket.
 function tiePath(width, raise, thick, wire, count = 32) {
   const over = SLOT + raise + wire + .8 * thick, under = .5 + raise, wide = width / 2 + .6 * thick, tall = 1.3 + 1.1 * thick;
   return Array.from({ length: count }, (_, i) => {
@@ -68,12 +68,20 @@ function tiePath(width, raise, thick, wire, count = 32) {
   });
 }
 
-/** An elastic ring as it lies on a bracket. `wire` is half the thickness of the wire. */
+/**
+ * An elastic ring as it lies on a bracket: round the four wings behind their tips,
+ * under the wire, and pulled in between the wings. `wire` is half the thickness of the wire.
+ */
 export function elastic(width, raise, wire) {
-  const thick = .31, sides = 8, path = tiePath(width, raise, thick, wire), [points, faces] = tube(path, round(thick, sides), [v(0, 0, 1)], { closed: true });
-  // Darker where it dives under the wings.
-  const shade = (p, { z }) => (p.z < z - .15 ? .7 : 1) * (.88 + .12 * min(1, max(0, (z - raise - .6) / .6)));
-  return [[points, faces, points.map((p, i) => shade(p, path[Math.floor(i / sides)]))]];
+  const thick = .2, sides = 8, count = 48, deep = min(.5, SLOT - wire - thick) + raise;
+  const path = Array.from({ length: count }, (_, i) => {
+    const a = 2 * PI * i / count, c = cos(a), s = sin(a), r = (abs(c) ** 4 + abs(s) ** 4) ** -.25;
+    const x = (width / 2 + .22) * c * r, y = 1.62 * s * r, between = Math.exp(-((x / (.15 * width)) ** 2)), beside = Math.exp(-((y / .5) ** 2));
+    // Between the twins it lies on the floor of the channel.
+    return v(x * (1 - .09 * beside), y * (1 - .36 * between), deep + max(0, FLOOR + raise + .7 * thick - deep) * between);
+  });
+  const [points, faces] = tube(path, round(thick, sides), [v(0, 0, 1)], { closed: true });
+  return [[points, faces, points.map((p, i) => .86 + .14 * min(1, max(0, (p.z - path[Math.floor(i / sides)].z) / thick + .5)))]];
 }
 
 /** A steel tie: a thin wire round the wings, its two ends twisted and tucked in under the archwire, against the tooth. */

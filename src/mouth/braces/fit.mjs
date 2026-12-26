@@ -14,7 +14,7 @@ const PLACE = {
 const TALL = 3.1;  // height of a base
 // Outlines of the wires as [away from the teeth, up]: 0.016 inch round, and 0.019 x 0.025 inch with round edges.
 const WIRES = { niti: round(.205, 8), tooth: round(.18, 8), steel: [[.24, -.32], [.32, -.24], [.32, .24], [.24, .32], [-.24, .32], [-.32, .24], [-.32, -.24], [-.24, -.32]].map(([a, b]) => [a, .75 * b]) };
-const COLORS = { steel: '#b9b6b1', niti: '#8b8883', tooth: '#c9c6bf', cement: '#cfc8b8', ceramic: '#fff4dc', clear: '#fffaee', shadow: '#ffffff', elastics: '#cdb98f' };
+const COLORS = { steel: '#b9b6b1', niti: '#8b8883', tooth: '#a5a199', cement: '#cfc8b8', ceramic: '#fff4dc', clear: '#fffaee', shadow: '#ffffff', elastics: '#cdb98f' };
 const color = hex => new Color(hex);
 const GAP = 6;     // steps of the wire between two teeth
 
@@ -104,9 +104,16 @@ export function fitBraces(crowns, options, joints, seed) {
     const joint = joints[jaw], stops = [];
     // From one last molar round to the other. A crown that is missing or just coming through gets nothing.
     const row = crowns.filter(crown => crown.jaw === jaw && PLACE[jaw][crown.kind] && crown.height > 5 && crown.width > 2).sort((a, b) => order(a) - order(b));
-    const seats = row.map(crown => {
-      const [height, , raise] = PLACE[jaw][crown.kind], high = Math.min(height, .58 * crown.height);
-      return { high, slot: v(0, 0, SLOT + raise).applyMatrix4(seat(crown, high).frame) };
+    const slotAt = (crown, high) => v(0, 0, SLOT + PLACE[jaw][crown.kind][2]).applyMatrix4(seat(crown, high).frame);
+    const first = row.map(crown => {
+      const high = Math.min(PLACE[jaw][crown.kind][0], .58 * crown.height);
+      return { high, slot: slotAt(crown, high) };
+    });
+    // Set each bracket a little higher or lower, so that the wire runs on evenly.
+    const seats = first.map(({ high, slot }, k) => {
+      if (!first[k - 1] || !first[k + 1]) return { high, slot };
+      const off = (first[k - 1].slot.y + first[k + 1].slot.y) / 2 - slot.y, next = high + jaw * Math.max(-.4, Math.min(.4, .6 * off));
+      return { high: next, slot: slotAt(row[k], next) };
     });
     row.forEach((crown, k) => {
       const [, usual, raise] = PLACE[jaw][crown.kind], width = Math.min(usual, .72 * crown.width), before = seats[k - 1], after = seats[k + 1];
@@ -128,7 +135,7 @@ export function fitBraces(crowns, options, joints, seed) {
         // It takes the colour of the tooth it stands on.
         const own = body === glass ? look.clone().multiply(crown.tone) : look, ring = color(COLORS.clear).multiply(crown.tone);
         // Light passes through ceramic, so its hollows are not dark.
-        const clear = ([points, faces, shade]) => [points, faces, shade.map(value => .72 + .28 * value)];
+        const clear = ([points, faces, shade]) => [points, faces, shade.map(value => .5 + .5 * value)];
         for (const part of [...bracket(width, raise).map(part => placed(part, place)), base(wide, TALL, lay)]) put(body, body === glass ? clear(part) : part, own);
         put(plain, flash(wide, TALL, lay, i => .03 + .12 * rough[i]), color(COLORS.cement));
         const { ties } = options, wound = ties === 'steel', clearRing = ties === 'clear';
