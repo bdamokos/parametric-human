@@ -68,8 +68,8 @@ One weather can serve a whole street. Step it once per frame.
 Pass `weather` to [`createHairPhysics`](hair-physics.md) and [`createGarmentMotion`](drape.md#animate-fitted-clothing). Walking counts too: someone who walks at 1.4 m/s in still air feels a breeze from the front.
 
 - **Hair.** Free lengths stream away from the wind and lift with a gust. Short hair leans. Wet strands draw together, weigh more and move less.
-- **Clothes.** Coat tails, skirt hems, open fronts and hood cords swing away from the wind and flutter at their free edge. The cloth on the windward side presses against the legs. Wet cloth is heavier, so it swings less and settles sooner.
-- **Scarves.** The hanging ends of `knit_scarf` blow about, and rest on the chest when the wind comes from the front.
+- **Clothes.** Coat tails, skirt hems, open fronts and hood cords swing away from the wind, fall in folds and flutter at their free edge. The cloth on the windward side presses against the legs. Wet cloth is heavier, so it swings less and settles sooner.
+- **Scarves.** The hanging ends of `knit_scarf` fly with a wind from behind or the side. One from the front presses them on the chest.
 
 ## The wet look
 
@@ -77,7 +77,7 @@ Pass `weather` to [`createHairPhysics`](hair-physics.md) and [`createGarmentMoti
 
 | Surface | When wet |
 | --- | --- |
-| Woven and knitted cloth | Darkens as it soaks, first on the shoulders and other parts that face the rain, then all over |
+| Woven and knitted cloth | Dark spots at first, then darkens as it soaks, from the shoulders and other parts that face the rain to all over |
 | Leather, rubber and the canopy | Darken a little, turn glossy and carry beads of water |
 | Skin | A film of water with a sharper shine, and drops |
 | Hair | Darker, with a narrower shine |
@@ -92,11 +92,11 @@ For a still, set `weather.wetness` yourself instead of waiting for the rain.
 
 ## Falling rain
 
-`createRainfall(weather, options)` returns a mesh with every drop in one draw call. The drops slant with the wind and stop at an open `umbrella`. Call `drops.userData.update(camera, pixels)` before drawing, with the height of the picture in pixels, and `drops.userData.dispose()` at the end.
+`createRainfall(weather, options)` returns a mesh with every drop in one draw call. The drops slant with the wind, stop at an open `umbrella`, drip off its ribs and splash up from the bottom of the box. Call `drops.userData.update(camera, pixels)` before drawing, with the height of the picture in pixels, and `drops.userData.dispose()` at the end.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `size`, `position` | `[5, 3.4, 5]`, `[0, 1.7, 0]` | The box that the rain fills, and its middle |
+| `size`, `position` | `[5, 3.4, 5]`, `[0, 1.7, 0]` | The box that the rain fills, and its middle. Its bottom is the ground. |
 | `exposure` | `1 / 70` | Shutter time. A longer one draws longer streaks. |
 | `count` | from `weather.rain` | Number of drops |
 | `color`, `opacity`, `seed` | `'#dfe8ee'`, `.75`, `0` | Look and pattern |
@@ -134,7 +134,7 @@ compact.userData.setOpen(.4); // ribs, runner and cloth move together
 
 The hold measures the hair and hat of the figure once, and lifts the canopy over an afro or a fedora. Create it again when they change.
 
-`hold.update({ raise, velocity })` returns `positionError` (how far the hand misses the grip), `tilt` in radians, `clearance` and the `wind` that the wearer feels. `velocity` is how fast the wearer moves. `raise` goes from 0, carried low beside the leg, to 1, held overhead. To close the umbrella on the way down, move both:
+`hold.update({ raise, velocity })` returns `positionError` (how far the hand misses the grip), `tilt` in radians, `clearance` and the `wind` that the wearer feels. `velocity` is how fast the wearer moves. `raise` goes from 0, carried low beside the leg, to 1, held overhead. A long umbrella that is rolled up is carried where it balances and slides through the hand on its way up. To close the umbrella on the way down, move both:
 
 ```js
 function lower(t) {
