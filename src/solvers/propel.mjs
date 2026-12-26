@@ -34,7 +34,7 @@ const LATER = .09;
 // Seconds to settle into the first uphill stroke, starting as the hands reach.
 const RAMP_START = .9;
 // Faster level strokes rely on the arms more than on the dip of the trunk.
-const LEVEL_DIP = .74;
+const LEVEL_DIP = .70;
 // Power that a rider can keep up on a ramp, in watts.
 const POWER = 50;
 // Share of the arm that a hand on the rim may use.
