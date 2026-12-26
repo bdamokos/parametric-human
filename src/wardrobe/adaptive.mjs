@@ -164,7 +164,7 @@ function rollCollar(ctx, at) {
       // fold of the shoulder underneath.
       const back = at(angle, .026, .0056);
       const normal = back.clone().sub(at(angle, .026, 0)).normalize();
-      if (a < 1.68) {
+      if (a < 1.90) {
         const probe = hem.clone(), near = new Vector3(), q = new Vector3();
         probe.y += .021 * sin(a * .85 + .25);
         probe.z += .021 * cos(a);
@@ -175,7 +175,7 @@ function rollCollar(ctx, at) {
           if (gap < limit.least) { limit.least = gap; near.copy(q); }
         });
         if (limit.least < .04) {
-          const n = probe.sub(near).normalize(), shoulder = 1 - smoothstep(a, 1.29, 1.68);
+          const n = probe.sub(near).normalize(), shoulder = 1 - smoothstep(a, 1.57, 1.90);
           back.lerp(near.addScaledVector(n, .0052), shoulder);
           normal.lerp(n, shoulder).normalize();
         }
