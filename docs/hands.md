@@ -144,7 +144,7 @@ assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } 
 | `grown` | `0` | Millimetres of bare nail grown out since the polish or gel went on, 0 to 6 |
 | `worn` | `0` | The free edge itself: uneven and nicked, from 0.5 bitten back, at 1 down to the bed |
 | `bitten` | `0` | Bitten nails: at 1 a third of the plate is gone, its edge is scalloped, the fingertip swells over it and the skin beside it is red and torn |
-| `broken` | `0` | Natural nails that broke: a corner torn off, a split or chips, with dry white layers along the edge. For polish that flakes, use `chips` |
+| `broken` | `0` | Natural nails that broke: the plate is torn across from one side of the free edge into the pink on the other, with a flat splinter, and the sore bed lies bare. For polish that flakes, use `chips` |
 | `seed` | from the person | Where chips, nicks and brush lines fall |
 
 Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine. People from [`appearanceOf`](anthropometry.md#hair-skin-and-faces) come with nails of their own: mostly short and bare, some polished, chipped, built up or bitten.

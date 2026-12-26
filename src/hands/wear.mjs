@@ -88,10 +88,10 @@ function callusMarks({ palm, fingers, pen }, writes, seed) {
       const here = busy * press * (.75 + .35 * random()), size = 10 + 2.5 * press * random() + 1.5 * palm, shift = off(.9), turn = 24 * (random() - .5), own = floor(1e6 * random());
       if (palm) marks.push(mark('callus', 'below_' + placeOf(digit), side, size, palm * here, own, { shift, turn }));
       if (fingers) for (const [k, inside] of ['_inside', '_middle_inside'].entries()) {
-        marks.push(mark('callus', placeOf(digit) + inside, side, (k ? 6.5 : 8) + 2.5 * random(), fingers * here * (k ? .4 : .6), own + 1 + k, { shift: off(1), turn: 40 * (random() - .5) }));
+        marks.push(mark('callus', placeOf(digit) + inside, side, (k ? 6.5 : 8) + 2.5 * random(), fingers * here * (k ? .25 : .4), own + 1 + k, { shift: off(1), turn: 40 * (random() - .5) }));
       }
     }
-    if (fingers) marks.push(mark('callus', 'thumb_inside', side, 9, .5 * fingers * busy, 7 + s, { shift: off(1) }));
+    if (fingers) marks.push(mark('callus', 'thumb_inside', side, 9, .35 * fingers * busy, 7 + s, { shift: off(1) }));
     if (pen && side === writes) marks.push(mark('callus', 'middle_finger_pen_rest', side, 8.5, pen, floor(1e6 * random()), { turn: 90 }));
   });
   return marks;

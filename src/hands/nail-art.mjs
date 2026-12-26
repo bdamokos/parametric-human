@@ -154,14 +154,14 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre }, d, {
         // come off and leaves a thinner, smoother one that catches the light.
         const short = millimetre * (form.rim(u) - y), bare = plain * look.broken * (1 - smooth(0, .3, short));
         const reach = look.broken * 1.5 * smooth(.75, .1, abs(u - .45 * sin(p[2]))) * (1 + .12 * sin(3.1 * u + p[3])), peeled = plain * look.broken * smooth(.05, .5, reach) * (1 - smooth(reach - .7, reach + .1, short));
-        mix(c, tone.free, .22 * bare);
+        mix(c, tone.free, .22 * bare + .4 * look.broken * plain * smooth(.3, .05, short));
         mix(c, tone.bed, .22 * peeled);
         // Past the finger light goes through the torn plate, most where it is thinnest.
-        clear = bare * look.broken * smooth(line - .2, line + .5, y) * (.4 + .32 * smooth(2.2, .1, short));
+        clear = bare * look.broken * smooth(line - .2, line + .5, y) * (.52 + .25 * smooth(2.2, .1, short));
         rough += .16 * bare - .2 * peeled;
         h -= .035 * peeled;
         // A bitten edge is a thin, pale, dry line.
-        mix(c, tone.shred, .5 * look.bitten * plain * smooth(.32, .06, short + .06 * sin(17 * u + p[1])));
+        mix(c, tone.shred, .36 * look.bitten * plain * smooth(.32, .06, short + .06 * sin(17 * u + p[1])));
         for (const crack of form.cracks) {
           const down = form.rim(crack.u - .5 / half) - y, aside = millimetre * half * (u - crack.u) - .12 * crack.lean * down - .05 * sin(3 * y + p[0]), line = exp(-((aside / .075) ** 2)) * (1 - smooth(.7 * crack.long, crack.long, down));
           mix(c, tone.fold, .6 * line);
@@ -255,7 +255,7 @@ export function* installNails(figure, options) {
   yield;
   const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn || look.bitten || look.broken), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
-  if (looks.some(look => look.bitten) && !Object.isFrozen(figure.reshape)) figure.reshape.push(mesh => swellTips(mesh, mesh === body ? nails : []));
+  if (looks.some(look => look.bitten || look.broken) && !Object.isFrozen(figure.reshape)) figure.reshape.push(mesh => swellTips(mesh, mesh === body ? nails : []));
   const { white, tone } = figure.skin ?? {}, own = tones(skin);
   let pale;
   for (const nail of nails) {

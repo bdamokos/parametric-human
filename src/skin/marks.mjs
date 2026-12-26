@@ -228,7 +228,7 @@ const KINDS = {
     const dark = skin.melanin / (1 + skin.melanin), tall = min(.9, .08 * size) * (.85 + .3 * random(seed)());
     return { reach: 1.05 * size, paint(x, y, out) {
       const r = hypot(x, 1.35 * y) / (.5 * size) + .12 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.25, .4, r), rim = strength * bell(r, 1.05, .15) * (.55 + .8 * noise(x / 3.1 + .2, y / 3.1, seed + 11));
-      put(out, core, { blood: -.17 * (1 - .4 * dark), melanin: (.3 + .1 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .6, gloss: .5 + .12 * noise(x / 2.2, y / 2.2, seed + 5) });
+      put(out, core, { blood: -.09 * (1 - .4 * dark), melanin: (.27 + .1 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .6, gloss: .62 + .12 * noise(x / 2.2, y / 2.2, seed + 5) });
       put(out, strength * exp(-.9 * r ** 4), { height: tall });
       put(out, rim, { blood: -.1, melanin: -.06 * skin.melanin, gloss: -.1 });
       // Here and there the rim peels.
