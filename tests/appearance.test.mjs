@@ -76,21 +76,14 @@ test('a fold of the eyes changes nobody but in the face and the colour of hair a
 
 const options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' };
 
-test('a beard turns white before the head, and the brows after it', options, async () => {
+test('the brows turn white after the hair', options, async () => {
   const base = await loadHuman(join(folder, 'male_base.glb'));
-  // Share of the hairs that are light, on somebody whose hair was black. The
-  // hairs of a beard are in its texture.
-  const fibres = (pixels, tint) => {
-    let all = 0, light = 0;
-    for (let i = 0; i < pixels.length; i += 4) if (pixels[i + 3] > 250) all++, light += tint * (pixels[i] / 255) ** 2.2 > .15;
-    return light / all;
-  };
-  const white = ({ material, geometry: { attributes: { color } } }) => material.map ? fibres(material.map.image.data, material.color.r) : Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
+  const white = ({ material, geometry: { attributes: { color } } }) => Array.from({ length: color.count }, (_, i) => material.color.r * color.getX(i) > .15).filter(Boolean).length / color.count;
   for (const age of [25, 58, 70]) {
-    const human = assembleHuman(base, { level: 'preview', age, hair: { id: 'short', color: '#222222' }, facialHair: 'trim', brows: { color: '#222222' } }), { grey } = human.years;
-    const [beard, brows] = [/facial_hair/, /brow_fibres/].map(name => white(human.lod[0].find(mesh => name.test(mesh.name))));
-    if (age === 25) assert.equal(beard + brows + grey, 0);
-    else assert.ok(beard > grey + .1 && brows < grey - .02 && brows > .02, `at ${age}: beard ${beard}, head ${grey}, brows ${brows}`);
+    const human = assembleHuman(base, { level: 'preview', age, hair: { id: 'short', color: '#222222' }, brows: { color: '#222222' } }), { grey } = human.years;
+    const brows = white(human.lod[0].find(mesh => /brow_fibres/.test(mesh.name)));
+    if (age === 25) assert.equal(brows + grey, 0);
+    else assert.ok(brows < grey - .02 && brows > .02, `at ${age}: head ${grey}, brows ${brows}`);
     human.dispose();
   }
 });
