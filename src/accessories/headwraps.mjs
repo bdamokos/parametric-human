@@ -191,8 +191,11 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
     const drop = max(0, cos(a + .23)) ** 3;
-    const fall = tucked ? 52 - 6 * max(0, front) ** 2 : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
-    const radius = tucked ? 87 : 148 + 12 * sin(a + .5);
+    // At a neckline the ends disappear into a shallow, off-centre scoop.
+    const side = smoothstep(front, .06, .52) * (1 - smoothstep(front, .63, .99));
+    const scoop = 18 * smoothstep(front, .04, .91) + 17 * side + 5 * sin(4 * a) * max(0, front);
+    const fall = tucked ? 52 - scoop : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
+    const radius = tucked ? 87 - 14 * side : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
     const x = (a > PI ? a - tau : a) * 120, half = 60 * tau / around;
@@ -205,7 +208,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
         if (!tucked) height = max(height, support(x - 2 * half, along), support(x + 2 * half, along));
       }
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
-      const pull = tucked ? .95 + .48 * smoothstep(t, .5, 1) : .49;
+      const pull = tucked ? .95 + .86 * smoothstep(t, .5, 1) : .49;
       const slack = lerp(1, pull, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);
       return { along, height, rest: i ? rest : from };
@@ -239,7 +242,10 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // tension across small hollows, then roll the edge back in.
     const tuck = tucked ? smoothstep(front, .38, .67) : 0;
     const chest = tucked ? 0 : smoothstep(front, .35, .76);
-    const curl = (tucked ? .9 * bell((t - .947) / .037) : 1.6 * bell((t - .966) / .031)) + tuck * 6 * bell((t - .9) / .061);
+    const crease = .88 + .043 * sin(3 * a + .68) - .028 * sin(5 * a);
+    const end = (7 + 2.8 * cos(8 * a + .9)) * bell((t - crease) / .066) +
+      4.7 * bell((t - crease + .17 - .046 * sin(6 * a)) / .064);
+    const curl = tucked ? tuck * end : 1.6 * bell((t - .966) / .031);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
     const rest = max(height + 4.5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
