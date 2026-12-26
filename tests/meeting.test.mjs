@@ -280,7 +280,7 @@ test('someone faster walks past a slower one where there is room, and makes way 
   for (const width of [2, 2.1, 2.2, 2.3]) {
     const plan = planPassing({ people, path: hall(14), width, duration: 20 }), [slow, fast] = plan.people;
     check(plan);
-    assert.ok(trackAt(fast, 13)?.z > trackAt(slow, 13)?.z + 1, `still behind in ${width} m`);
+    assert.ok(trackAt(fast, 11)?.z > trackAt(slow, 11)?.z + 1, `still behind in ${width} m`);
     assert.ok(closestPair(plan).gap > 0);
     inside(plan, width, z => z > 0 && z < 14);
   }
