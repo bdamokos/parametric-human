@@ -49,6 +49,8 @@ export function* readSurface(mesh, skeleton) {
   return { points, normals, joints, held, uv, index, position };
 }
 
+// A ray in the middle plane runs along the edges there and must not slip between two triangles.
+const EDGE = 1e-6;
 /** Where a ray from inside the body leaves it through one of the triangles, or null. */
 export function exit({ points, index }, faces, from, way) {
   let best = Infinity;
@@ -63,9 +65,9 @@ export function exit({ points, index }, faces, from, way) {
     // Only faces seen from behind: the ray comes from the flesh.
     if (det > -1e-14) continue;
     const x = from.x - points[a], y = from.y - points[a + 1], z = from.z - points[a + 2], u = (x * px + y * py + z * pz) / det;
-    if (u < 0 || u > 1) continue;
+    if (u < -EDGE || u > 1 + EDGE) continue;
     const qx = y * e[2] - z * e[1], qy = z * e[0] - x * e[2], qz = x * e[1] - y * e[0], v = (way.x * qx + way.y * qy + way.z * qz) / det;
-    if (v < 0 || u + v > 1) continue;
+    if (v < -EDGE || u + v > 1 + EDGE) continue;
     const t = (e[3] * qx + e[4] * qy + e[5] * qz) / det;
     if (t > 0 && t < best) best = t;
   }
@@ -93,8 +95,15 @@ export function* layering(surface, items, melanin = PIGMENT) {
       if (cell.get(k).at(-1) !== spot) cell.get(k).push(spot);
     }
   }));
-  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots })));
+  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots, item: items[k] })));
   const at = (x, y, z) => grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell)));
+  // Whether paint can reach a triangle. An item with a normal `n` leaves out skin that turns away
+  // from it by more than `facing`, such as the back of a limb, which often lies elsewhere on the map.
+  const reached = (t, p, near) => near.some(({ spots, item: { n, facing, spots: all } }) => {
+    if (n && facing !== undefined && t.every(i => normals[3 * i] * n.x + normals[3 * i + 1] * n.y + normals[3 * i + 2] * n.z < facing)) return false;
+    const edge = max(...p.map((a, k) => hypot(a[0] - p[(k + 1) % 3][0], a[1] - p[(k + 1) % 3][1], a[2] - p[(k + 1) % 3][2])));
+    return spots.some(k => p.some(q => hypot(q[0] - all[k][0], q[1] - all[k][1], q[2] - all[k][2]) < 1.05 * all[k][3] + .004 + edge));
+  });
   // Triangles with something on them, joined where they share a vertex.
   const faces = [], parent = new Map(), root = i => {
     while (parent.get(i) !== i) i = parent.get(i);
@@ -103,7 +112,8 @@ export function* layering(surface, items, melanin = PIGMENT) {
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
     const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
-    if (!p.some(q => at(...q)) && !at(...[0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3))) continue;
+    const found = [...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q)).filter(Boolean);
+    if (!found.length || !found.some(near => reached(t, p, near))) continue;
     faces.push(...t);
     t.forEach(i => parent.has(i) || parent.set(i, i));
     for (const i of t.slice(1)) parent.set(root(i), root(t[0]));

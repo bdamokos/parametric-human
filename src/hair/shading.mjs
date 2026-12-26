@@ -15,7 +15,7 @@ const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * 
 // part stands in for light scattered between strands: it follows the rounded
 // shape of the whole groom, wraps past the terminator and falls off along
 // the strand.
-const direct = /* glsl */`
+export const strandLight = /* glsl */`
 float hairLobe( const in float width, const in float theta ) {
   return exp( - .5 * theta * theta / ( width * width ) ) / ( 2.50663 * width );
 }
@@ -169,7 +169,7 @@ function compile(shader) {
       ${flow ? 'uniform sampler2D hairFlow;\n      uniform mat4 projectionMatrix;' : ''}
       vec3 hairStrand;
       float hairOpen, hairTone;
-      ${direct}`)
+      ${strandLight}`)
     // Smooth coverage goes to the samples of the pixel. Without multisampling
     // the plain cut-out applies.
     .replace('#include <alphatest_fragment>', `

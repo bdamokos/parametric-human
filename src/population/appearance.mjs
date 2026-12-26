@@ -11,6 +11,7 @@ import { checkPresentation, usualFor } from './presentation.mjs';
 import { ageAmounts, hormoneOf } from '../ageing/amounts.mjs';
 import { library } from '../library.mjs';
 import { navelOf } from './navels.mjs';
+import { bodyHairOf } from '../body-hair/people.mjs';
 import { createRandom, mixSeed, normalPoint } from './math.mjs';
 
 const pick = (list, random) => list[Math.floor(random() * list.length)];
@@ -153,7 +154,7 @@ function ageingOf(random) {
 
 // Recipe fields for fitPerson and assembleHuman, from the look the person was
 // drawn with. `presentation` decides on hairstyle, clothes, frames, bag and nails,
-// `hormone` on the course of ageing and on facial hair. Without them both follow
+// `hormone` on the course of ageing and on hair of the face and body. Without them both follow
 // `sex`. `outfits` is a list like OUTFITS for each sex. `nth` counts the
 // women or the men of a sampled group. It deals them clothes, hairstyles and
 // glasses in turn, so that a small group has few repeats. `grewUpIn` is a country,
@@ -233,7 +234,10 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const lips = +(tone >= 4 ? .38 + .42 * lipDraw : .18 + (sex === 'male' ? .5 : .68) * lipDraw).toFixed(2);
   if (features() < PARTED_RIGHT) hair.mirror = true;
   // Brows are darker than fair hair, and get thinner with age, more so with estrogen.
-  const grown = sex === 'male' ? facialHairOf(age, growth) : addedBeard, beard = testosterone && presentation !== 'feminine' ? grown : null, facialHair = beard && { id: beard, color: natural };
+  const wanted = sex === 'male' ? facialHairOf(age, growth) : addedBeard, beard = testosterone && presentation !== 'feminine' ? wanted : null;
+  // Hair on the body has the twelfth stream. It grows by the hormone, and the presentation decides on shaving.
+  const grown = bodyHairOf({ sex: testosterone ? 'male' : 'female', habits: lists, age, look: { tone, fair, coiled, folded, broad }, wearsBeard: !!beard }, mixSeed(hash, 12));
+  const facialHair = beard ? { id: beard, color: natural, ...grown.beard } : grown.facialHair && { ...grown.facialHair, color: natural };
   const brows = {
     color: mix('#39251d', natural, .55),
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (testosterone ? .12 : .3) * between(age, 45, 80), .5), 1.4)) / 100,
@@ -241,5 +245,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const nails = nailsOf({ sex, age, presentation: style }, hash ^ 0x2a11);
   const paint = { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) };
   if (healed?.marks.length) paint.marks = [...paint.marks ?? [], ...healed.marks];
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, mixSeed(hash, 7)), ageing, skinHex, skin: paint, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, mixSeed(hash, 7)), ageing, skinHex, skin: paint, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, bodyHair: grown.bodyHair, ...grown.shaving && { shaving: grown.shaving }, ...nails && { nails }, wardrobe, accessories };
 }

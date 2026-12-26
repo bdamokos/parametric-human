@@ -305,7 +305,7 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
       }
       return paint;
     } },
-    strands: { configurable: true, enumerable: true, value: () => traits.fuzz ? vellus(mesh, traits, arms) : null },
+    strands: { configurable: true, enumerable: true, value: (human, { downy = false } = {}) => traits.fuzz ? vellus(mesh, traits, arms, downy) : null },
   });
   return () => {
     folds?.dispose();

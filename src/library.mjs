@@ -3,6 +3,8 @@
 // packages add parts in the same way as the built-in ones.
 import { accessories } from './accessories.mjs';
 import { basics } from './basics.mjs';
+import { singleBeard } from './body-hair/beard.mjs';
+import { bodyHair } from './body-hair/index.mjs';
 import { facialHair } from './facial-hair.mjs';
 import { hair } from './hair.mjs';
 import { contract } from './contract.mjs';
@@ -111,6 +113,7 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
         if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
         add('accessories/' + id + '@' + name, part, options, { socket: name }, { socket: name });
       }
+      for (const grown of [bodyHair(recipe), singleBeard(recipe)]) if (grown) plugins.push(grown);
       return plugins;
     },
   };
