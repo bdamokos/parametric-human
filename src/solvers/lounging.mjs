@@ -48,8 +48,8 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   const facing = new Quaternion().setFromAxisAngle(v(0, 1, 0), yaw), back = facing.clone().invert(), origin = v(root.x ?? 0, 0, root.z ?? 0);
   const inRoom = p => p.applyQuaternion(facing).add(origin), inSofa = p => p.sub(origin).applyQuaternion(back);
   // From the hips to the shoulders the trunk lies this much flatter than the backrest.
-  const incline = -lean - vary(3, 13, 3, 7, 20), joints = {
-    pelvis: { lean: -vary(4, 26, 4, 18, 34), twist: vary(5, 0, 2, -4, 4) }, spine: { lean: incline, twist: vary(6, 0, 2.5, -5, 5), side: vary(7, 0, 1.5, -3, 3), bend: vary(8, 0, 1.5, -3, 3) },
+  const incline = -lean - vary(3, 17, 3, 10, 24), joints = {
+    pelvis: { lean: -vary(4, 52, 4, 44, 60), twist: vary(5, 0, 2, -4, 4) }, spine: { lean: incline, twist: vary(6, 0, 2.5, -5, 5), side: vary(7, 0, 1.5, -3, 3), bend: vary(8, 0, 1.5, -3, 3) },
     head: { yaw: vary(9, 0, 5, -10, 10), pitch: 0, tilt: vary(10, 0, 3, -7, 7) } };
   const pose = { seat: true, surfaceY: seat - give, root: { x: origin.x, z: origin.z, yaw }, joints };
   Object.assign(pose.root, (({ x, z }) => ({ x, z }))(inRoom(v(0, 0, .2 * scale))));
