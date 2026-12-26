@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Quaternion, Vector3 } from 'three';
+import { Box3, Quaternion, Scene, Vector3 } from 'three';
 import { createBicycle, createCarryBox, createDogLeash } from '../src/props/activities.mjs';
 
 const x = new Vector3(1, 0, 0), y = new Vector3(0, 1, 0);
@@ -62,6 +62,8 @@ test('the box follows the frame by its shell centre, including when tilted', () 
 
 test('the leash follows the hand and collar without replacing or retaining the old rope', () => {
   const leash = createDogLeash({ gripRadius: .017, side: 'left' });
+  const scene = new Scene();
+  scene.add(leash.group);
   const rope = leash.group.getObjectByName('leash-rope');
   const clip = leash.group.getObjectByName('leash-clip');
   const geometry = rope.geometry;
@@ -96,5 +98,6 @@ test('the leash follows the hand and collar without replacing or retaining the o
   for (const resource of resources) resource.addEventListener('dispose', () => releases++);
   leash.dispose();
   leash.dispose();
+  assert.equal(scene.children.length, 0);
   assert.equal(releases, resources.size);
 });

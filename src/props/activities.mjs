@@ -8,12 +8,13 @@ const detail = DETAIL.live;
 const up = v(0, 1, 0), forward = v(0, 0, 1);
 
 function prop(group, materials, update) {
+  const geometries = new Set();
+  group.traverse(object => { if (object.isMesh) geometries.add(object.geometry); });
   let disposed = false;
   return { group, update, dispose() {
     if (disposed) return;
     disposed = true;
-    const geometries = new Set();
-    group.traverse(object => { if (object.isMesh) geometries.add(object.geometry); });
+    group.removeFromParent();
     for (const geometry of geometries) geometry.dispose();
     for (const material of Object.values(materials)) material.dispose();
   } };
