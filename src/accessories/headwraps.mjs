@@ -186,7 +186,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const waves = 10 * a + 1.7 * sin(4 * a + 2 * t) + 1.6 * t;
     const folds = 5 * (.5 + .5 * sin(waves)) ** 2 + 2.8 * cos(17 * a - 2 * t) + 3 * sin(5 * a + t);
     const sweep = (26 * t + 6 * sin(a - .8) - 5 * cos(a + .3) + 2 * t * sin(a));
-    const cross = 6 * sin(sweep) + 2.6 * sin(2 * sweep + .9);
+    const cross = (4 * sin(sweep) + 1.6 * sin(2 * sweep + .9)) * (tucked ? .55 : 1);
     const h = heights[j][i] + smoothstep(t, 0, .28) * (5 + lerp(folds, cross, smoothstep(front, .28, .9)));
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
@@ -231,6 +231,33 @@ function* hijab(context) {
   }
   hem(around + 1, j => [end, j, -1, 0]);
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
+
+  // Bring one end over the other. The top edge doubles back under itself.
+  // The folds spread over the chest and narrow to a pinch on the shoulder.
+  if (!tucked) {
+    const span = Math.round(around * .28), count = 2 * span + 1;
+    const profile = fine ? [0, 0, .008, .02, .04, .08, .14, .2, .27, .35, .43, .52, .61, .69, .77, .85, .92, .97, .99, 1, 1] :
+      [0, .015, .055, .15, .26, .4, .55, .7, .85, .97, 1];
+    const places = [];
+    const end = sheet(profile.length, count, (i, j) => {
+      const col = j < span ? around + j - span : j - span, a = tau * (j - span) / around;
+      const u = profile[i], width = .11 + .45 * bell((a + .31) / 1.09);
+      const t = .27 + .06 * cos(2 * a) - .16 * sin(a) + width * u;
+      const row = join + rows * t, k = Math.floor(row);
+      places.push(locate(row, col));
+      const p = grid[k][col].clone().lerp(grid[k + 1][col], row - k);
+      const side = sin(a), up = .33 + .89 * side ** 4;
+      const fan = 4 * sin(10 * u + .7 * sin(2 * a)) + 2.4 * cos(19 * u + 2 * a);
+      const lift = 5 + width * (7 + fan) + 1.8 * bell((u - .058) / .068);
+      const fold = i === 0 || i === profile.length - 1 ? 2.6 : 0;
+      const pin = smoothstep(j / span, 0, .26) * smoothstep(2 - j / span, 0, .2);
+      return p.addScaledVector(point(side * cos(up), sin(up), cos(a) * cos(up)), lerp(-2, lift - fold, pin));
+    }, (i, j) => [j * .43, profile[i] * 6]);
+    cloth.add('cloth', shade(end, k => {
+      const i = Math.floor(k / count);
+      return i && i < profile.length - 1 ? 1 : .53;
+    }), anchors, k => places[k]);
+  }
 
   const width = Math.round(face * .27);
   const band = sheet(6, width * 2 + 1, (i, j) => {
