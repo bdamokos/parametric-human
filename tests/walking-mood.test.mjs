@@ -51,6 +51,8 @@ test('moods mix and fade without a jump', () => {
     assert.ok(Math.abs(now.speed - before.speed) < .03 && Math.abs(now.shoulder - before.shoulder) < .01);
     before = now;
   }
+  // Hands that hang low stay apart: only bent arms fold in front of the belly.
+  assert.ok(plan({ cold: .5 }).gait.fold < 1 && plan('cold').gait.fold > 30, [plan({ cold: .5 }), plan('cold')].map(p => p.gait.fold).join());
   // Every one at once stays within what a body does.
   const all = gait(plan(Object.fromEntries(Object.keys(WALKING_MOODS).map(name => [name, 1]))));
   assert.ok(Object.values(all).every(Number.isFinite) && all.head < 45);

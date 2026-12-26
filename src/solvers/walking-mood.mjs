@@ -50,6 +50,9 @@ export function readMood(mood) {
   }
   if (!any) return null;
   for (const key in sum) sum[key] = Math.min(MOST[key][1], Math.max(MOST[key][0], sum[key]));
+  // Forearms turn in only once the elbows bring the hands up to the belly.
+  const up = Math.min(1, Math.max(0, (sum.bend - 45) / 37));
+  sum.fold *= up * up * (3 - 2 * up);
   return sum;
 }
 
