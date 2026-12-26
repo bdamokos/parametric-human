@@ -816,25 +816,30 @@ function belt(context) {
     return r < limit && abs(p.y) < 90 ? [Math.atan2(p.x, p.z) * 160, p.y, r] : null;
   }, [-span - 12, span + 12, -36, 30], 3, 2 * span);
   const girth = outline(under), cloak = outline(over);
+  const angle = i => (i < count / 2 ? i : i - count) * tau / count * 160;
   const hidden = p => {
     const a = Math.atan2(p.x, p.z) * 160;
-    return [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
+    return !outside && [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
   };
-  // Where a hem ends on the belt, the belt goes up under it no further than this
-  // height: it stands out more than the cloth and would come through it.
-  const hems = over.length ? Array.from({ length: count }, (_, i) => {
-    const a = (i < count / 2 ? i : i - count) * tau / count * 160;
+  // The height at each angle down to which cloth hangs over the belt.
+  const ends = over.length ? Array.from({ length: count }, (_, i) => {
+    const a = angle(i);
     let y = 22;
     while (y > edges[0] - 6 && cloak(a, y) > girth(a, y) - .5) y -= 1.5;
-    return y === 22 || y <= edges[0] - 6 ? Infinity : y - 1;
-  }) : null;
+    return y;
+  }) : [];
+  // The belt goes over a hem that ends on it all round. Under one that hangs
+  // below it in places, it goes up no further than the hem in the others: it
+  // stands out more than the cloth and would come through it.
+  const outside = ends.length > 0 && ends.every(y => y > edges[0] - 6);
+  const hems = ends.length && !outside ? ends.map(y => y === 22 || y <= edges[0] - 6 ? Infinity : y - 1) : null;
   const hemAt = p => {
     const i = Math.round(Math.atan2(p.x, p.z) / tau * count);
     return min(...[-1, 0, 1].map(d => hems[mod(i + d, count)]));
   };
   // A straight wall against the body at each angle, then a taut outline.
   const walls = Array.from({ length: count }, (_, i) => {
-    const a = (tau * i / count > PI ? tau * i / count - tau : tau * i / count) * 160, heights = [];
+    const a = angle(i), heights = [];
     for (let y = edges[0]; y <= edges[1]; y += 3) {
       heights.push([y, girth(a, y)]);
     }
@@ -842,7 +847,18 @@ function belt(context) {
     const base = max(...heights.map(([y, r]) => r - slope * y));
     return edges.map(y => base + slope * y);
   });
-  const outlines = [0, 1].map(k => taut(walls.map(wall => wall[k] + gap), edges[k]));
+  const tighten = () => [0, 1].map(k => taut(walls.map(wall => wall[k] + gap), edges[k]));
+  let outlines = tighten();
+  // Let it out where it, or the taller buckle, would cut into the cloth under it.
+  if (outside) {
+    ends.forEach((end, i) => {
+      const [low, high] = outlines.map(line => Math.hypot(line[i].x, line[i].z));
+      let most = 0;
+      for (let y = max(end, edges[0]); y <= edges[1] + 5; y += 1.5) most = max(most, cloak(angle(i), y) + 1.5 - lerp(low, high, (y - edges[0]) / (edges[1] - edges[0])));
+      if (most) walls[i] = [low, high].map(r => r + most - gap);
+    });
+    outlines = tighten();
+  }
   const lengths = [0];
   const centre = i => outlines[0][mod(i, count)].clone().add(outlines[1][mod(i, count)]).multiplyScalar(.5);
   for (let i = 0; i < count; i++) lengths.push(lengths[i] + centre(i).distanceTo(centre(i + 1)));
@@ -884,7 +900,8 @@ function belt(context) {
     }
     if (over.length) {
       const covered = Array.from({ length: position.count }, (_, i) => {
-        const hem = hemAt(p.fromBufferAttribute(position, i));
+        p.fromBufferAttribute(position, i);
+        const hem = hems ? hemAt(p) : Infinity;
         return hidden(p) || hem < edges[0] + 4 || name === 'stitching' && p.y > hem - 1;
       }), index = shape.index.array;
       shape.setIndex([...index].filter((_, k) => [0, 1, 2].some(c => !covered[index[k - k % 3 + c]])));
