@@ -16,7 +16,9 @@ function bend(forearm, hand) {
 // Directions to begin with, inner arm first: the upper arm out and ahead, then
 // up and ahead for the forearm and for the hand.
 const starts = [[-.2, .78, .01, -.28, .7, -1.1, -.05, .8, .38, .01, .44, -.06], [-.1, .9, .6, -.2, .2, -.6, -.1, .7, .45, .03, .9, 0],
-  [-.05, .7, .33, -.1, -.3, -.95, .02, .65, .3, .2, .25, -1.05], [.1, .7, .6, .05, -.28, -.3, -.1, .85, .1, 0, .55, -1]];
+  [-.05, .7, .33, -.1, -.3, -.95, .02, .65, .3, .2, .25, -1.05], [.1, .7, .6, .05, -.28, -.3, -.1, .85, .1, 0, .55, -1],
+  // Below a full chest.
+  [-.05, .5, -.12, -.1, .15, -.8, .02, .55, -.02, .2, .25, -.8]];
 
 // `shoulders` holds the inner arm, on the left, and the outer one. `gap(p)`
 // gives the distance { gap } of a point from the trunk and `radii` how thick each
@@ -99,6 +101,8 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
       const [turn, rise] = bend(arm.wrist.clone().sub(arm.elbow), arm.knuckle.clone().sub(arm.wrist));
       // Inwards, round what it holds, it gives more.
       sum += .5 * (turn / 25) ** 2 + .5 * (rise / 12) ** 2 + ((x[6 * i + 2] - .2) / .2) ** 2;
+      // A forearm that climbs over a full chest would leave its hand in the air.
+      sum += 8 * over((x[6 * i + 2] - .4) / .1);
     }
     return sum;
   }
@@ -123,5 +127,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
   const round = (arm, other) => goal(arm, beside(other, middle(arm), .5).sub(middle(arm)));
   // This forearm stays as it is between palm up and palm down.
   const tucked = arm => goal(arm, gap(arm.knuckle).out.clone().negate().setY(0));
-  return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: Math.max(under(a, b, -1).short, holds ? slack(b, a) : under(b, a, 1).short) };
+  // Over a very full chest they only fit with an elbow up in front. Nobody stands like that.
+  const high = arms.some(({ shoulder, elbow }) => shoulder.y - elbow.y < .7 * upper);
+  return { elbows: [a.elbow, b.elbow], hands: [tucked(a), holds ? round(b, a) : tucked(b)], strain: high ? upper : Math.max(under(a, b, -1).short, holds ? slack(b, a) : under(b, a, 1).short) };
 }
