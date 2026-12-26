@@ -510,7 +510,11 @@ export function buildPlan({
     let begun = 0;
     if (!micro && Math.abs(heading - yaw) > 65 * degree) {
       if (onward && !ground && distance > 1.4 * legLength) {
-        const change = heading - yaw, first = yaw + Math.sign(change) * 45 * degree;
+        // In an about-face, open the first foot further. Otherwise the next
+        // foot still points across the way at push-off, pulling the pelvis
+        // down as the leg reaches its limit.
+        const change = heading - yaw, opening = 45 + 20 * smooth((Math.abs(change) / degree - 140) / 35);
+        const first = yaw + Math.sign(change) * opening * degree;
         begun = .34 * legLength;
         side = open(change);
         place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
@@ -606,7 +610,7 @@ export function buildPlan({
   if (fresh && toes) apart = short;
   if (toes) for (const which of ['left', 'right']) {
     if (fresh) feet[which].position.addScaledVector(new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw)), sign(which) * short / 2);
-    if (fresh || steps.some(({ to }) => to === feet[which])) feet[which].yaw -= sign(which) * toes[which] * degree;
+    if (fresh || steps.some(({ to }) => to === feet[which])) feet[which].out = toes[which] * degree;
   }
   // `toeOut` turns each foot out by its own angle where the walk ends. Heading
   // and gathering have used the feet as if they were straight.

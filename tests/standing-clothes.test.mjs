@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createIdleLife, planStanding } from 'parametric-human/solvers';
+import { planHandUse } from '../src/solvers/standing-hands.mjs';
+import { release } from './support/release.mjs';
+import { sinking } from './support/sinking.mjs';
+
+const bases = process.env.HUMAN_BASES, loaded = {};
+const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
+const mm = distance => (1000 * distance).toFixed(1);
+async function dress(family, wardrobe, recipe = {}) {
+  const base = await (loaded[family] ??= loadHuman(join(bases, family + '_base.glb')));
+  const human = assembleHuman(base, { level: 'live', wardrobe, ...recipe });
+  release(human);
+  return human;
+}
+
+for (const [wardrobe, seed] of [
+  [['shirt_dress', 'chelsea_boot'], 101],
+  [['shift_dress', 'penny_loafer'], -5],
+  [['basic_top', 'pleated_skirt', 'court_sneaker'], 12],
+  [['basic_top', 'jeans', 'court_sneaker'], -5],
+]) test(`clasped hands and forearms clear the drawn ${wardrobe.at(-2)}`, { skip: !bases }, async () => {
+  const human = await dress('female', wardrobe);
+  const standing = planStanding(human, { seed, uses: ['clasp'] });
+  for (const load of [-.65, 0, .65]) {
+    const life = createIdleLife({ seed, standing, way: 1, lean: () => ({ load }) });
+    human.setPose(life.sample(8, { pose: { surfaceY: 0 } }).pose);
+    const { hands, sleeves } = sinking(human);
+    assert.ok(hands < .009 && sleeves < .009, `load ${load}: hands ${mm(hands)} mm and sleeves ${mm(sleeves)} mm into cloth`);
+    const gap = at(human, 'middle_01_l').distanceTo(at(human, 'middle_01_r'));
+    assert.ok(gap < .085, `the hands separate by ${mm(gap)} mm`);
+  }
+});
+
+test('both tucked hands find the upper arm above the crook of a thick coat', { skip: !bases }, async () => {
+  const human = await dress('male', ['peacoat', 'jeans'], { build: 'soft' });
+  const pose = (_, joints) => human.setPose({ surfaceY: 0, joints });
+  const way = planHandUse(human, 'crossed', { side: 'right', manner: 'both', pose });
+  const { joints, fingers } = way.keys.at(-1);
+  human.setPose({ surfaceY: 0, joints: { ...way.body, ...joints }, fingers });
+  for (const [side, other] of [['l', 'r'], ['r', 'l']]) {
+    const elbow = at(human, 'lowerarm_' + other), upper = at(human, 'upperarm_' + other).sub(elbow);
+    const rise = at(human, 'middle_01_' + side).sub(elbow).dot(upper.normalize());
+    assert.ok(rise > .1, `${side} knuckles are only ${mm(rise)} mm above the opposite elbow`);
+  }
+});
+
+test('the sleeves of a heavy figure in a jumper give against the ribs', { skip: !bases }, async () => {
+  const bare = await dress('male', [], { build: 'soft' });
+  const clothed = await dress('male', ['cable_sweater', 'jeans'], { build: 'soft' });
+  for (const human of [bare, clothed]) human.setPose({});
+  for (const side of ['l', 'r']) {
+    const spread = Math.abs(at(clothed, 'hand_' + side).x) - Math.abs(at(bare, 'hand_' + side).x);
+    assert.ok(spread < .031, `${side} hand hangs ${mm(spread)} mm further out in the jumper`);
+  }
+  const { hands, sleeves } = sinking(clothed);
+  assert.ok(hands < .005 && sleeves < .005, `hands ${mm(hands)} mm and sleeves ${mm(sleeves)} mm into the trunk`);
+});

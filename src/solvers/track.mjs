@@ -7,7 +7,7 @@ import { sampleMotorNoise } from './motor-variability.mjs';
 import { farthest, outlineGap, placeOutline } from './outline.mjs';
 import { planRide } from './seated-route.mjs';
 import { DEG, smoothstep } from './vectors.mjs';
-import { handsOf, peekAt, stepAt, waitAt } from './waiting.mjs';
+import { handsOf, peekAt, shiftAt, stepAt, waitAt } from './waiting.mjs';
 
 // What a person's steps are planned with.
 export const legsOf = ({ legLength, profile, variability, walker, stanceWidth, stepWidth, toes }) => ({ legLength, profile, variability, walker, stanceWidth, stepWidth, ...toes && { toes } });
@@ -94,6 +94,7 @@ export function trackAt(track, t) {
     state.head ??= state.chest;
     state.chest += aside.angle;
     state.swing = { ...state.swing, [aside.side]: state.swing[aside.side] * (1 - aside.tucked) };
+    state.tilt = (state.tilt ?? 0) + aside.tilt;
   }
   const { things } = track.person.outline, wait = waitAt(track, t), peek = peekAt(track, t);
   const step = stepAt(track, t);
@@ -104,6 +105,12 @@ export function trackAt(track, t) {
     state.chest = state.head + peek.turn;
     state.tilt = peek.tilt;
   }
+  const shift = shiftAt(track, t);
+  if (shift) {
+    state.x += shift.x * Math.cos(state.yaw);
+    state.z += shift.x * Math.sin(state.yaw);
+    state.tilt = (state.tilt ?? 0) + shift.tilt;
+  }
   if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? bagAt(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
   if (track.person.bag) state.lean = Math.max(state.lean ?? 0, STOOP * bent(bagAt(track, t)));
   return state;
@@ -113,9 +120,9 @@ export function trackAt(track, t) {
 // has stopped swinging, or null.
 export function turnAt({ turns }, t) {
   let most = null;
-  for (const { at, angle, side } of turns ?? []) {
+  for (const { at, angle, side, tilt = 0, tuck = .8 } of turns ?? []) {
     const w = Math.min(smoothstep((t - at + 1) / .65), smoothstep((at + .8 - t) / .65));
-    if (w > (most?.w ?? 0)) most = { w, angle: angle * w, side, tucked: .8 * w };
+    if (w > (most?.w ?? 0)) most = { w, angle: angle * w, side, tilt: tilt * w, tucked: tuck * w };
   }
   return most;
 }
@@ -153,21 +160,25 @@ export const whileThere = ({ from, until }, t) => Math.min(Math.max(t, from), un
 export const TICK = .1;
 export function outlineAt(track, k) {
   const { placed } = track;
-  // Nobody goes between two who walk side by side.
-  if (track.link) {
-    const [a, b] = track.link.map(t => outlineAt(t, k));
-    if (!a || !b || Math.hypot(a.x - b.x, a.z - b.z) > 1.2) return null;
-    return about([[a.x, a.z, b.x, b.z, .05, .2, 1.5]], (a.x + b.x) / 2, (a.z + b.z) / 2);
-  }
   if (!placed.has(k)) {
-    const state = trackAt(track, k * TICK);
-    placed.set(k, state && about(placeOutline(track.person.outline, state), state.x, state.z));
+    if (track.link) {
+      // Nobody goes between two who walk side by side.
+      const [a, b] = track.link.map(t => outlineAt(t, k));
+      placed.set(k, a && b && Math.hypot(a.x - b.x, a.z - b.z) <= 1.2
+        ? about([[a.x, a.z, b.x, b.z, .05, .2, 1.5]], (a.x + b.x) / 2, (a.z + b.z) / 2) : null);
+    } else {
+      const state = trackAt(track, k * TICK);
+      placed.set(k, state && about(placeOutline(track.person.outline, state), state.x, state.z));
+    }
   }
   return placed.get(k);
 }
 const about = (parts, x, z) => Object.assign(parts, { x, z, far: farthest(parts, x, z) });
 // Whether two outlines can be closer to each other than `gap`.
-export const mayMeet = (a, b, gap) => Math.hypot(a.x - b.x, a.z - b.z) < a.far + b.far + gap;
+export const mayMeet = (a, b, gap) => {
+  const reach = a.far + b.far + gap, x = a.x - b.x, z = a.z - b.z;
+  return reach > 0 && x * x + z * z < reach * reach;
+};
 
 // Add a walk, and forget what was placed after its start.
 export function append(track, walk) {

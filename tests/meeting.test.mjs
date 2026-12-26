@@ -267,10 +267,27 @@ test('people turn a shoulder and keep an arm in for those who pass close, each i
 });
 
 test('someone faster walks past a slower one where there is room, and makes way for whoever comes along', () => {
-  const plan = planPassing({ people: cast(['woman', 'woman', 'man'], i => [{ speed: .75 }, { speed: 1.4, enter: 2.5 }, { from: 'end', enter: 5, speed: 1.3 }][i]), path: hall(14), width: 2.3, duration: 20 }), [slow, fast] = plan.people;
-  check(plan);
-  assert.ok(trackAt(fast, 11).z > trackAt(slow, 11).z + 1, 'still behind');
+  const people = cast(['woman', 'woman', 'man'], i => [{ speed: .75 }, { speed: 1.4, enter: 2.5 }, { from: 'end', enter: 5, speed: 1.3 }][i]);
+  for (const width of [2, 2.1, 2.2, 2.3]) {
+    const plan = planPassing({ people, path: hall(14), width, duration: 20 }), [slow, fast] = plan.people;
+    check(plan);
+    assert.ok(trackAt(fast, 13)?.z > trackAt(slow, 13)?.z + 1, `still behind in ${width} m`);
+    assert.ok(closestPair(plan).gap > 0);
+    inside(plan, width, z => z > 0 && z < 14);
+  }
+});
+
+test('a faster walker follows through a narrow stretch and overtakes after it widens', () => {
+  const people = cast(['woman', 'woman'], i => i ? { speed: 1.4, enter: 2.5 } : { speed: .75 });
+  const plan = planPassing({ people, path: hall(22), width: s => s < 9 ? 1.3 : 2.3, duration: 30 });
+  const [slow, fast] = plan.people, where = [];
+  for (let t = 5; t < 24; t += .1) {
+    const a = trackAt(slow, t), b = trackAt(fast, t);
+    if (a && b && Math.abs(a.z - b.z) < .1) where.push((a.z + b.z) / 2);
+  }
+  assert.ok(where.length && where.every(z => z > 9 && z < 21), `they come level at ${where.join(', ')} m`);
   assert.ok(closestPair(plan).gap > 0);
+  inside(plan, 1.3, z => z > 0 && z < 9);
 });
 
 test('someone behind a slower walker takes over the pace', () => {

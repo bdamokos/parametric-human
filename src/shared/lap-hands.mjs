@@ -14,7 +14,7 @@ const at = b => b.getWorldPosition(new Vector3());
 const down = new Vector3(0, -1, 0);
 const sign = side => side === 'left' ? 1 : -1;
 // Where a hand rests between the hip and the knee.
-const lapReach = .62;
+export const lapReach = .62;
 // How far back a wrist bends under load before the heel of the hand comes up.
 const wristBack = 72 * DEG;
 // How far a flat hand tips forward on a rail, so that the heel and the ball of
@@ -436,12 +436,12 @@ export function heldFingers(skeleton, side) {
 
 // The way of a hand between its rest and the pose of a hanging arm, for a
 // release from 0 to 1: up, round what is in the way and down at the side. Turn
-// the palm and drape the fingers ahead of contact, by `turned`. `under` is how
-// far it is under way, if that began before the release.
-export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, under = release, target, palm, away, lift, way }) {
+// the palm by `turned` and open the fingers early when unhooking a grip.
+// `under` is how far the hand has moved if it began before the release.
+export function letGo(skeleton, side, chain, clothes, start, { release, turned = release, fingers = turned, under = release, target, palm, away, lift, way }) {
   const blend = heldFingers(skeleton, side);
   relaxFingers(skeleton, side);
-  blend(turned);
+  blend(fingers);
   target = start.position.clone().lerp(target ?? freeWrist(chain), release).add(lift);
   const hand = start.palm.clone().slerp(freeHand(chain), turned);
   if (palm) hand.premultiply(palm);

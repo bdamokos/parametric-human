@@ -31,6 +31,7 @@ const contact = { stiffness: 1100, onset: .016, palm: .014 }, thin = { gap: -.00
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
 const armhole = .6, strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
+const knits = /^(cable_sweater|rib_turtleneck|cardigan|hoodie|varsity_sweatshirt)$/;
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -139,7 +140,7 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
         const a = q.dot(x), b = q.dot(z), row = Math.floor(q.dot(y) / ring);
         const fine = segment[main] < 3 ? 1 : 2; // a hand is slim
         const sector = fine * Math.round(Math.atan2(b, a) * 10 / Math.PI / fine), angle = sector * Math.PI / 10;
-        keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle));
+        keep(arms[bones[main].name.at(-1)], (main * 512 + row + 128) * 32 + sector + 10, a * Math.cos(angle) + b * Math.sin(angle), mesh);
       } else {
         q.copy(p).sub(shoulder);
         if (-q.y < armhole * length || -q.y > 4 * length) return;
@@ -172,9 +173,10 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
     inverse: boneInverses[bones.findIndex(b => b.name === 'spine_03')] };
   for (const [side, s, sign] of [['left', 'l', 1], ['right', 'r', -1]]) {
     const bone = name => skeleton.getBoneByName(name + '_' + s);
-    const samples = [...trunks[s].values()], arm = table([...arms[s].values()]), trunk = table(samples);
+    const samples = [...trunks[s].values()], sleeve = [...arms[s].values()], arm = table(sleeve), trunk = table(samples);
+    arm.give = Float64Array.from(sleeve, ({ source }) => knits.test(source.userData.garment) ? .009 : 0);
     const cloth = samples.map(({ source }, k) => ({ ...source, k: 3 * k })).filter(c => c.mesh.material.name !== 'Human_skin');
-    profile[side] = { sign, arm, trunk, posed: { ...trunk, rest: trunk.rest.slice() }, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n + 20), slopes: new Float64Array(4 * arm.n), live: new Uint32Array(arm.n),
+    profile[side] = { sign, arm, trunk, posed: { ...trunk, rest: trunk.rest.slice() }, cloth, points: new Float64Array(3 * trunk.n), parts: new Float64Array(20 * arm.n + 20), give: new Float64Array(arm.n), slopes: new Float64Array(4 * arm.n), live: new Uint32Array(arm.n),
       upper: bone('upperarm'), half: bone('upperarm_half'), lower: bone('lowerarm'), hand: bone('hand') };
   }
   profiles.set(skeleton, profile);
@@ -376,7 +378,7 @@ function turnsOf(along, fore, lift, tilt) {
 // shoulder, so both sides share the geometry.
 // Returns { lift, tilt } in radians, or null for an arm that doesn't hang.
 function weigh(side, trunk, profile, turned, scale, swing, amount) {
-  const { arm, parts, slopes, live } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
+  const { arm, parts, give, slopes, live } = side, { skeleton, segment, matrices, length, gap, sink } = profile;
   const { frame, elbow, wrist } = frameOf(side, turned, scale), gain = amount * smoothstep(-elbow.y / length, .5, .8);
   if (!gain) return null;
   skeleton.bones.forEach((b, i) => matrices[i].multiplyMatrices(b.matrixWorld, skeleton.boneInverses[i]).premultiply(frame));
@@ -393,6 +395,9 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
     front = Math.max(front, z);
     back = Math.min(back, z);
     low = Math.min(low, y);
+    // Let a knit sleeve give where it rests against the ribs. It has its full
+    // thickness at the lower forearm and when the arm swings past the body.
+    give[near] = arm.give[i] * (1 - smoothstep(t + u, .7, 1.25)) * (1 - swing);
     near++;
   }
   outline(trunk, side.points, matrices, 1 / MathUtils.lerp(1 / round.still, 1 / round.swinging, swing), front + .08, back - .08, low - .05);
@@ -443,7 +448,7 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
       }
       if (!boundary(y, z)) continue;
       const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
-      const depth = gap - sink * pit + contact.palm * palm + edge[0] - x;
+      const depth = gap - sink * pit - give[o / 20] + contact.palm * palm + edge[0] - x;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       if (depth < (pass ? -.07 : -.1) - .4 * low * Math.max(0, tilt - .15)) continue;
       live[kept++] = o;

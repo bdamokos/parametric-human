@@ -39,9 +39,11 @@ export function sipPath(motion, parts, weight, ease) {
   if (after < 0 || fill > 1 || after >= fill) throw RangeError('Expected a falling fill level');
   // Give a full vessel more time to accelerate. The lighter return
   // travels lower and extends towards the table sooner.
-  const lift = 1.12 + .49 * weight + .24 * fill;
+  const lift = 1.06 + .9 * weight + .24 * fill;
   const drink = positive(motion.seconds ?? .84 + Math.min(1.25, 4 * (fill - after)) + .23 * fill, 'seconds');
-  const down = 1.01 + .40 * weight + .18 * after, duration = lift + drink + down;
+  const down = .96 + .75 * weight + .18 * after, duration = lift + drink + down;
+  const back = Math.min(.60, .30 * drink), hold = Math.min(.20, .17 * drink);
+  const peak = drink - back - hold;
   const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
   if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
   // For an open cylinder, bring the liquid to the low lip as the glass
@@ -64,9 +66,10 @@ export function sipPath(motion, parts, weight, ease) {
       // Start tipping a full glass on the way in. As the liquid level
       // drops, lower the base first and let the chin follow it.
       const early = .20 * ease((fill - .55) / .33);
-      const rise = .52 * ease((t - lift + early) / (.40 * drink + early)) + .48 * ease(u / .76);
+      const rise = .52 * ease((t - lift + early) / (.64 * peak + early)) + .48 * ease((t - lift) / peak);
+      // Let the throat move while the base hangs at its highest point.
+      // Short authored sips reserve a proportion of their contact time.
       const remaining = lift + drink - t;
-      const back = Math.min(.60, .44 * drink);
       const tip = rise * ease(remaining / back);
       const headTip = rise * ease((remaining + .19) / back);
       const swallow = ease((u - .59) / .13) * ease((.94 - u) / .17);
@@ -80,7 +83,7 @@ export function sipPath(motion, parts, weight, ease) {
       const pressed = ease((since - .02) / .16) * (1 - ease((since - .72) / .34));
       const shut = ease((since + .02) / .12) * (1 - ease((since - 1.2) / .3));
       const gulp = span => Math.sin(Math.PI * clamp(span / .66, 0, 1)) ** 2;
-      const larynx = Math.max(gulp(t - lift - .59 * drink), .85 * gulp(since - .34));
+      const larynx = Math.max(gulp(t - lift - peak + .06), .85 * gulp(since - .34));
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
       const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);

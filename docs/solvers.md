@@ -164,7 +164,7 @@ The phase sequence follows [Perry’s description of normal gait](https://www.oa
 
 ## Chair transfers
 
-Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. The two are movements of their own, and you can scrub either in seconds. Rising, the feet come back under the knees one after the other and the trunk swings forward for about half a second before the hips leave the seat. Hips and knees then open together, and the trunk is upright last. Sitting down, the hips go down ever quicker, land at about 0.5 m/s, and the trunk gives a little under the landing. After that the trunk comes up, the hips slide back and the feet move forward a few centimetres.
+Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. You can scrub either movement in seconds. On the way up, each heel lifts, the foot moves back under the knee and the sole rolls flat. The trunk swings forward before the hips leave the seat. Hips and knees then open together, and the trunk is upright last. On the way down, the trunk gives a little as weight settles onto the seat, then straightens as the feet move forward one at a time.
 
 ```js
 import { createHelperDriver } from 'parametric-human';
@@ -173,8 +173,8 @@ import { planSitToStand, evaluateSitToStandPose } from 'parametric-human/solvers
 const { skeleton } = human;
 const helpers = createHelperDriver(human);
 const chair = planSitToStand({
-  skeleton, seatHeight: .455, duration: 2,
-  direction: 'rise', assistance: 'thigh_push'
+  skeleton, seatHeight: .455, direction: 'rise',
+  seed: 'Ada', strength: 1.2
 });
 function sample(seconds) {
   const pose = evaluateSitToStandPose(skeleton, chair, seconds);
@@ -183,14 +183,15 @@ function sample(seconds) {
 }
 ```
 
-Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its top surface, with a seat depth of `0.48 × chair.legLength`. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
+Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defaults to the world origin. Positive `yaw` turns right. Place the chair at `chair.seat`, the centre of its flat top surface. The seat is `0.48 × chair.legLength` deep and `0.56 × chair.legLength` wide. The two `chair.armrests` give palm targets on horizontal rails. As the body passes over a hand on a rail, the heel of the hand comes up and the knuckles stay where they are.
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
 - `armrestFront` is how far the front ends of the armrests lie ahead of the middle of the seat. The hands then hold those ends with the fingers round the edge. Without it an armrest is taken as longer than the hand, which lies flat on it.
-- `lean`, from 25 to 60, is how far the trunk leans forward, in degrees. The default of 41 suits an adult who gets up easily. Older people often lean further.
+- Seat height relative to leg length and optional `strength` set how demanding the transfer is. Strength is peak knee extension torque per kilogram of body mass, in N·m/kg, and defaults to 1.55. A lower seat or less knee strength prompts more forward lean, a slower transfer and more frequent hand support.
+- Set `seed` to a whole number or a string to give the same person consistent habits across chairs and directions. The figure's name and limb proportions provide a default seed. The seed varies lean, pace, choice of support and which foot moves first.
+- Set `lean` to override the peak forward lean in degrees, from 25 to 60. Set `duration` to override the total time in seconds. Typical durations at a leg length of 0.82 m are 2 s for rising and 2.3 s for sitting down. The defaults scale with the square root of leg length. Replan after scaling the figure.
 - The hands feel for the clothes at even steps of the movement, fifteen in a second, and go on smoothly from one to the next. A moment looks the same forwards, backwards and at any frame rate.
-- Duration defaults to 2 seconds for rising and 2.3 for sitting down at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
-- All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the hands stay there until the hips are off the seat, and come back to the lap as the hips land. In `thigh_push` they press on until about 0.3 seconds after the hips have left, and take hold of the thighs well before they land. In `armrest_push` they do the same on the armrests, sliding up to 3% of leg length outwards to pass a wide coat.
+- Set `assistance` to choose the support yourself. All three modes rest the hands on the thighs when seated. In `unassisted`, the hands leave the lap as the hips rise and return as the hips land. In `thigh_push`, the hands brace farther forward on the thighs, where the arms can help support the trunk, and stay there into the rise. In `armrest_push`, the hands take weight on the rails and open as they lift away. Automatic rail use requires a supplied armrest dimension. Explicit `armrest_push` also works with the default rail dimensions.
 - On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers and the lap of a skirt or coat as it is draped in that pose. The seat bears trousers, pressed flat under the thighs, and the legs inside a skirt, not loose hems. Elbows turn out until the sleeves clear the trunk and the lap, a cuff too thick to lie flat lifts the wrist on to the knuckles, and a belly on the lap sends the hands towards the knees. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
 
 The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. Sitting down goes through them in reverse order. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.

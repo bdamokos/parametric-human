@@ -156,6 +156,24 @@ function reaches({ skeleton }, spans, pose, targets) {
 const heeds = ({ asides, turns }, i, t) => !asides.some(({ at, until, who }) => who.includes(i) && at <= t && t < until) || turns.some(({ aside, addressee, until }) => aside && addressee === i && abs(t - until) < .4);
 const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to && from < until + .3);
 
+// A short show of the palm beside the shoulder, answering a look. A person
+// on the move or holding something can still answer with just the head.
+function wave(mixer, track, cues, rests, spans) {
+  const { outline, support, bag } = track.person;
+  if (outline.grips || outline.rides || support || bag) return {};
+  const waves = cues.filter(({ kind, at }) => kind !== 'listen' && !busy(track, at - .7, at + 1.2)
+    && !rests.some(r => r.at < at + 2 && r.until > at - 1.5)
+    && !spans.some(r => r.from < at + 2 && r.to > at - 1.5));
+  if (!waves.length) return {};
+  mixer.layer('wave', { priority: 1 });
+  for (const { at } of waves) mixer.claim('wave', { channels: ['arm_r'], at: at - .55, fadeIn: .68, until: at + .5, fadeOut: .78 });
+  return { wave: t => {
+    const { at } = waves.findLast(q => q.at - .55 <= t);
+    const beat = smoothstep((t - at) / .31) - smoothstep((t - at - .31) / .36);
+    return { joints: { shoulder_r: { raise: 40, abduct: 22, twist: -8 }, elbow_r: { flex: 118 + 4 * beat }, wrist_r: { flex: -18, twist: -83, abduct: 7 - 17 * beat } } };
+  } };
+}
+
 // The weight on the other leg for as long as each shift lasts.
 function otherLeg(track, shifts, { seed = track.person.seed ?? 0, standing, habit = standing?.habit ?? 0 }) {
   const own = { seed, restlessness: track.person.restlessness ?? restlessnessOf(standing), habit };
@@ -207,7 +225,7 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
         mixer.claim('down', { channels: ['arms', 'hands'], at: at - 1.6, fadeIn: 1.5, until, fadeOut: 1.5 });
       }
     }
-    return { down: {}, ...said?.claims(mixer) };
+    return { down: {}, ...said?.claims(mixer), ...wave(mixer, track, plan.responses[i], plan.rests[i], said?.spans ?? []) };
   };
   const draw = createMeetingActor(human, track, { people: plan.people, claims, lean, ...options }), { bones } = human, laid = plan.rests[i]?.length ? createTableHands(human, plan.rests[i]) : null;
   const laughs = createLaughter(plan.laughs[i], seed), { outline } = track.person, middle = new Vector3(), side = new Vector3(), ahead = new Vector3();
@@ -235,12 +253,14 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
     }
     hold?.();
     // What the walk has the face do gives way to whoever is looked at.
+    // A conversation has already supplied the listener's own nod.
+    const listening = said && turned.nod && plan.responses[i].some(r => r.kind === 'listen' && t >= r.at && t < r.until);
     const face = head[0] - round + (frame.walking ? free * (way - yaw) / DEG : 0);
     side.set(cos(yaw - head[0] * DEG), 0, sin(yaw - head[0] * DEG));
     ahead.set(-side.z, 0, side.x);
     for (const [name, share] of Object.entries(neck)) {
       turn(bones[name], up, share * face);
-      turn(bones[name], side, share * (head[1] - bent + (laugh ? laugh.bend + laugh.nod : 0)));
+      turn(bones[name], side, share * (head[1] - (listening ? turned.nod : 0) - bent + (laugh ? laugh.bend + laugh.nod : 0)));
       turn(bones[name], ahead, -share * calm * tilt);
     }
     if (round && swings) solveArmClearance(human.skeleton, { swing: 1 });

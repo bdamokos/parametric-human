@@ -3,7 +3,7 @@ import { MathUtils, Quaternion, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { createChannelMixer } from './channel-mixer.mjs';
 import { evaluateLocomotionPose, measureLegs } from './footstep-pose.mjs';
-import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
+import { poseLeg, rigFor, setWorld, sides } from './locomotion-rig.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { evaluateAided, standAided } from './aided.mjs';
 import { bagAt } from './bag.mjs';
@@ -13,7 +13,7 @@ import { sampleMotorNoise } from './motor-variability.mjs';
 import { naturalSpeed, teenGait } from './walker.mjs';
 import { planStance } from './ways-to-stand.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
-import { lookAround, peekAt, standing as standsFrom, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
+import { lookAround, peekAt, shiftAt, standing as standsFrom, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
 
 const up = new Vector3(0, 1, 0), q = new Quaternion(), p = new Quaternion();
 const spine = ['spine_01', 'spine_02', 'spine_03'], degree = Math.PI / 180;
@@ -142,6 +142,43 @@ function leanOut(bones, { turn: angle, tilt }, yaw) {
   }
 }
 
+// Turn around the planted stick by keeping the same wrist position and grip
+// orientation. Move the elbow in its existing bend plane as the shoulder turns.
+function turnWithStick({ bones, skeleton }, side, angle) {
+  const { arm, forearm, hand } = rigFor(skeleton)[side];
+  const point = ({ b }) => b.getWorldPosition(new Vector3()), wrist = point(hand), elbow = point(forearm), initial = point(arm);
+  const grip = hand.b.getWorldQuaternion(new Quaternion()), a = initial.distanceTo(elbow), b = elbow.distanceTo(wrist);
+  const before = initial.distanceTo(wrist), back = Math.min(a + b, Math.max(before, a + b - .001));
+  const yaw = amount => leanOut(bones, { turn: amount, tilt: 0 }, 0);
+  let amount = angle;
+  yaw(amount);
+  let shoulder = point(arm), reach = shoulder.distanceTo(wrist);
+  for (let i = 0; reach > back + 1e-8 && i < 5; i++) {
+    const next = amount * Math.max(0, (back - before) / (reach - before) - 1e-5);
+    yaw(next - amount);
+    amount = next;
+    shoulder = point(arm);
+    reach = shoulder.distanceTo(wrist);
+  }
+  if (reach > back + 1e-8) {
+    yaw(-amount);
+    return;
+  }
+  const axis = wrist.clone().sub(shoulder).divideScalar(reach), along = (a * a + reach * reach - b * b) / (2 * reach);
+  const out = elbow.sub(shoulder);
+  out.addScaledVector(axis, -out.dot(axis)).normalize();
+  const bent = shoulder.clone().addScaledVector(axis, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
+  const aim = (link, from, start, end) => {
+    const change = new Quaternion().setFromUnitVectors(from.sub(start).normalize(), end.clone().sub(start).normalize());
+    setWorld(link, change.multiply(link.b.getWorldQuaternion(new Quaternion())).multiply(link.q.clone().invert()));
+    link.b.updateWorldMatrix(false, true);
+  };
+  aim(arm, point(forearm), shoulder, bent);
+  aim(forearm, point(hand), point(forearm), wrist);
+  setWorld(hand, grip.multiply(hand.q.clone().invert()));
+  hand.b.updateWorldMatrix(false, true);
+}
+
 // Eyes on the phone or the watch, on something around for a moment, or on the
 // counter past the line: each goes on top of the one before by its weight. They
 // blend as directions, because on a straight line from something far away to a
@@ -217,7 +254,12 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
   return function draw(seconds, state = {}) {
     const t = whileThere(track, seconds), walk = walkAt(track, t), { start, plan, twist, look: ahead } = walk, time = timeInto(walk, t), walking = start > -Infinity && time < plan.duration;
     const early = walking && time < .5 * plan.duration, stood = stands[Math.max(0, track.walks.indexOf(walk) - early)], place = early ? plan.apa.rest.center : plan.targetPos;
-    const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) };
+    const root = { x: place.x, z: place.z, yaw: -(walking ? plan.apa.rest.yaw : plan.targetYaw) }, shift = !walking && shiftAt(track, t);
+    if (shift) {
+      root.x += shift.x * Math.cos(root.yaw);
+      root.z -= shift.x * Math.sin(root.yaw);
+      root.y = -.18 * Math.abs(shift.x);
+    }
     const from = Math.max(0, track.walks.indexOf(walk) - early);
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
     const look = track.waits && !walking ? wander(outline, root, hands.eyesOn(wait), wait, peek, lookAround(track, t), rested(track, walk, t), surfaceY) : {};
@@ -227,6 +269,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     human.setPose({ ...look, ...frame.pose });
     let aided;
     if (peek) leanOut(human.bones, peek, root.yaw);
+    if (shift) leanOut(human.bones, { turn: 0, tilt: shift.tilt }, root.yaw);
     if (bag && !walking) stoop(human, track, t, plan.targetYaw);
     if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t));
     if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
@@ -243,13 +286,16 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
       }
       const aside = turnAt(track, t);
       if (aside) {
-        const { chest, swing } = trackAt(track, t), arm = swing[aside.side] * aside.tucked / (1 - aside.tucked);
-        for (const name of spine) turn(human.bones[name], aside.angle / spine.length);
-        turn(human.bones.neck_01, -aside.angle / 2);
-        turn(human.bones.head, -aside.angle / 2);
-        // The arm on that side stops swinging.
-        turn(human.bones['upperarm_' + aside.side[0]], -arm, new Vector3(Math.cos(chest), 0, Math.sin(chest)));
-        solveArmClearance(human.skeleton, { swing: 1, left: ease(Math.abs(aside.angle) / .1), right: ease(Math.abs(aside.angle) / .1) });
+        const { yaw, chest, swing } = trackAt(track, t);
+        if (support) turnWithStick(human, support.hand, aside.angle);
+        else leanOut(human.bones, { turn: aside.angle, tilt: aside.tilt }, -yaw);
+        // The free arm on the side of the passerby stops swinging.
+        if (aside.tucked) {
+          const arm = swing[aside.side] * aside.tucked / (1 - aside.tucked);
+          turn(human.bones['upperarm_' + aside.side[0]], -arm, new Vector3(Math.cos(chest), 0, Math.sin(chest)));
+        }
+        const amount = ease(Math.abs(aside.angle) / .1);
+        solveArmClearance(human.skeleton, { swing: 1, left: support?.hand !== 'left' && amount, right: support?.hand !== 'right' && amount });
       }
       if (seen?.nod) {
         const yaw = trackAt(track, t).head ?? 0;

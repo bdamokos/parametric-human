@@ -8,6 +8,7 @@ import { FINGERS, handModel, namedAngles } from '../shared/hand-model.mjs';
 import { handSkin, patch, patchPoint, poseSkin, restingHand } from '../shared/hand-contact.mjs';
 import { coversOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
+import { skinner } from '../shared/posed-points.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { foldArms } from './folded-arms.mjs';
@@ -198,8 +199,7 @@ function local({ position, palmNormal, fingerDir, ...rest }, bone, frame) {
 // Lay a hand on the body as it is, clothes and belly included. A shirt that hangs
 // free of the stomach gives a centimetre, not all the way. First turn the
 // fingers along it, then bring the wrist to where the palm rests.
-// A skirt in front of the lap hangs on the legs of whoever stands. How far ahead it
-// comes, `front` tells better.
+// The front of a lap can lie beyond its fitted outline once the cloth drapes.
 function envelope(skeleton, { press = 1, legs = false, front } = {}) {
   const body = createBodyEnvelope(skeleton), outline = body.read([], press, { legs, give: .012 }), n = v();
   return { outline: p => {
@@ -207,26 +207,70 @@ function envelope(skeleton, { press = 1, legs = false, front } = {}) {
     return hung < gap ? { gap: hung, out: v(0, 0, 1) } : { gap, out: n.clone() };
   }, radii: (s, share = .3) => pressed(body.radii[s], share) };
 }
-// How far a point is in front of a skirt as it hangs, in whichever of the poses it
-// comes out furthest there. A chart of the cloth between the hips, in cells
-// of a centimetre.
-const CELL = .01, WIDE = 17, LOW = 28, HIGH = 20;
-function skirtFront(human, poses) {
-  const chart = new Float64Array((2 * WIDE + 1) * (LOW + HIGH + 1)).fill(-Infinity), p = v(), middle = () => worldPoint(human.bones.thigh_l).lerp(worldPoint(human.bones.thigh_r), .5);
-  const cell = (x, y) => Math.abs(x) <= WIDE && y >= -LOW && y <= HIGH ? (y + LOW) * (2 * WIDE + 1) + x + WIDE : -1;
-  for (const pose of poses) {
-    pose();
-    human.root.updateMatrixWorld(true);
-    const from = middle();
-    for (const mesh of human.lod[0]) if (/^Garment_/.test(mesh.material.name)) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
-      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(from);
-      const x = Math.round(p.x / CELL), y = Math.round(p.y / CELL);
-      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = cell(x + a, y + b); if (k >= 0) chart[k] = Math.max(chart[k], p.z); }
-    }
-  }
+// Read the actual draped lap in each stance. Cells find the triangles beneath
+// a point, including the panels that bridge the gap between the legs.
+const lapGarment = mesh => /^Garment_(top|bottom|outerwear)/.test(mesh.material.name);
+function drawnLap(human) {
+  const { skeleton, lod } = human, p = v(), cell = .025, key = (x, y) => x + ':' + y, bin = x => Math.floor(x / cell);
+  const arm = skeleton.bones.map(b => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
+  const fore = skeleton.bones.map(b => /^lowerarm_/.test(b.name) ? b.name.at(-1) : null);
+  const layouts = new WeakMap();
   return () => {
-    const from = middle();
-    return q => { const k = cell(Math.round((q.x - from.x) / CELL), Math.round((q.y - from.y) / CELL)); return k < 0 ? Infinity : q.z - from.z - chart[k]; };
+    const level = drapes.get(skeleton).level(), bins = new Map(), sleeves = { l: [], r: [] };
+    const hip = worldPoint(human.bones.pelvis);
+    for (const mesh of lod[level]) {
+      const cloth = lapGarment(mesh);
+      if (mesh.skeleton !== skeleton || !(cloth || mesh.material.name === 'Human_skin')) continue;
+      const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
+      if (!index) continue;
+      if (!layouts.has(mesh)) {
+        layouts.set(mesh, Array.from({ length: position.count }, (_, i) => {
+          let limb = 0, l = 0, r = 0;
+          for (let j = 0; j < 4; j++) {
+            const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
+            if (arm[b]) limb += w;
+            if (fore[b] === 'l') l += w;
+            if (fore[b] === 'r') r += w;
+          }
+          return cloth && limb < .2 ? 'lap' : l > .85 ? 'l' : r > .85 ? 'r' : null;
+        }));
+      }
+      const parts = layouts.get(mesh), points = [], forearm = { l: new Set(), r: new Set() };
+      const sample = j => points[j] ??= mesh.getVertexPosition(j, p).applyMatrix4(mesh.matrixWorld).toArray();
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+        if (parts[a] !== 'lap' || parts[b] !== 'lap' || parts[c] !== 'lap') {
+          for (const j of [a, b, c]) if (parts[j] === 'l' || parts[j] === 'r') forearm[parts[j]].add(j);
+          continue;
+        }
+        const [x, y, z] = sample(a), [bx, by, bz] = sample(b), [cx, cy, cz] = sample(c);
+        if (Math.max(y, by, cy) < hip.y - .38 || Math.min(y, by, cy) > hip.y + .28) continue;
+        const dx = bx - x, dy = by - y, ex = cx - x, ey = cy - y, area = dx * ey - dy * ex;
+        if (Math.abs(area) < 1e-10) continue;
+        const face = { x, y, z, db: bz - z, dc: cz - z, dx, dy, ex, ey, area };
+        for (let u = bin(Math.min(x, bx, cx)); u <= bin(Math.max(x, bx, cx)); u++)
+          for (let w = bin(Math.min(y, by, cy)); w <= bin(Math.max(y, by, cy)); w++) {
+            const k = key(u, w);
+            if (!bins.has(k)) bins.set(k, []);
+            bins.get(k).push(face);
+          }
+      }
+      for (const side of ['l', 'r']) if (forearm[side].size) {
+        const step = Math.ceil(forearm[side].size / 160);
+        sleeves[side].push(skinner(mesh, [...forearm[side]].filter((_, i) => i % step === 0)));
+      }
+    }
+    return {
+      gap({ x, y, z }) {
+        let front = -Infinity;
+        for (const f of bins.get(key(bin(x), bin(y))) ?? []) {
+          const b = ((x - f.x) * f.ey - (y - f.y) * f.ex) / f.area, c = (f.dx * (y - f.y) - f.dy * (x - f.x)) / f.area;
+          if (b >= 0 && c >= 0 && b + c <= 1) front = Math.max(front, f.z + b * f.db + c * f.dc);
+        }
+        return z - front;
+      },
+      sleeves,
+    };
   };
 }
 function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
@@ -270,13 +314,14 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const bone = name => skeleton.getBoneByName(name), read = createArmReader(skeleton), seconds = (plan.seconds ?? 1.5) * (plan.folds ? .6 + .4 * pace : pace);
   // Clothes take their time to pose, so go back to a pose instead of asking for
   // it twice. The shoulders go back to what that pose asked of them as well.
-  const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, { controls } = shoulderGirdle(skeleton);
+  const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, girdle = shoulderGirdle(skeleton), { controls } = girdle;
+  const readLap = plan.lap && !seated && human.lod[0].some(lapGarment) ? drawnLap(human) : null;
   for (let above = root; above; above = above.parent) joints.push(above);
   function recall(load, bent) {
     const key = load + ' ' + bent;
     if (!known.has(key)) {
       pose(load, bent ? plan.body : undefined);
-      known.set(key, { at: joints.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() })), controls: { ...controls } });
+      known.set(key, { at: joints.map(b => ({ p: b.position.clone(), q: b.quaternion.clone() })), controls: { ...controls }, lap: readLap?.() });
     }
     return known.get(key);
   }
@@ -290,8 +335,6 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
     Object.assign(controls, a.controls);
     root.updateWorldMatrix(true, true);
   }
-  const skirt = plan.lap && !seated && (human.recipe?.wardrobe ?? []).some(item => /skirt|dress/.test(item.id ?? item));
-  const hung = skirt ? skirtFront(human, [-1, 1, 0].map(load => () => pose(load))) : null;
   const start = () => posed(0, 1);
   const sign = side === 'left' ? -1 : 1, point = name => { const p = worldPoint(bone(name)); return p.setX(sign * p.x); };
   start();
@@ -303,7 +346,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   if (plan.elbows) {
     body.elbows = plan.elbows.map(([x, y, z], i) => body.shoulders[i].clone().addScaledVector(v(i ? -x : x, y, z).normalize(), long));
   }
-  const { outline, radii } = envelope(skeleton, { press: plan.folds ? .4 : 1, legs: !seated, front: hung?.() }), across = p => outline(v(sign * p.x, p.y, p.z));
+  const { outline, radii } = envelope(skeleton, { press: plan.folds ? .4 : 1, legs: !seated, front: readLap && recall(0, false).lap.gap }), across = p => outline(v(sign * p.x, p.y, p.z));
   // Bend an arm towards a goal: the elbow goes where the forearm fits round the
   // body and past the other one, and the hand as far as the forearm reaches.
   const strain = [0, 0];
@@ -336,8 +379,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const lean = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(line, ahead.clone().cross(line), ahead)), level = lean.clone().invert(), upright = p => p.applyQuaternion(level), leaned = p => p.applyQuaternion(lean);
   // A hand lies on the whole sleeve, which stands off a little where the arm bends.
   const full = plan.folds && radii(o, 1.1).upper, held = full && thickness(full, .6);
+  const sleeveRise = plan.folds && [o, s].map(a => clamp(2 * (thickness(radii(a, 1).upper, .6) - thickness(radii(a, 0).upper, .6) - .006 * scale), 0, .025 * scale));
   const brought = i => upright(body.shoulders[i].clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale));
-  const lay = holds => foldArms({ shoulders: [brought(0), brought(1)], upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], held, holds,
+  const lay = holds => foldArms({ shoulders: [brought(0), brought(1)], upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], held, sleeveRise, holds,
     gap: p => { const { gap, out } = across(leaned(p.clone())); return { gap, out: upright(out.setX(sign * out.x)) }; } });
   let folded = plan.folds && lay(grip(1) === 'hold');
   // A hand that does not get round the other arm goes under it.
@@ -423,6 +467,41 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // How quick the hands are at each step against the chest, or their fingertips,
   // which may go faster.
   const moving = under ? [s, o] : [s];
+  const armBones = names => names.map(a => ['upperarm_', 'lowerarm_', 'hand_'].map(name => bone(name + a)));
+  const resting = readLap && armBones(moving);
+  function fitLap(load, flat) {
+    const { gap, sleeves } = recall(load, false).lap;
+    const shapes = moving.map((a, i) => {
+      const skin = handSkin(skeleton, a === s ? side : other);
+      return skin && poseSkin(skin, i ? flat ?? loose : wrap);
+    });
+    const hands = resting.map(arm => ({ at: worldPoint(arm[2]), turn: worldRotation(arm[2]) }));
+    const p = v(), guard = .003 * scale;
+    const depth = (points, matrix) => {
+      let most = -Infinity;
+      for (let i = 0; i < points.length; i += 3) {
+        p.fromArray(points, i);
+        if (matrix) p.applyMatrix4(matrix);
+        most = Math.max(most, -gap(p));
+      }
+      return most;
+    };
+    const handDepth = i => shapes[i] ? depth(shapes[i], resting[i][2].matrixWorld) : -Infinity;
+    const foreDepth = i => {
+      girdle.drive(moving[i]);
+      return Math.max(-Infinity, ...sleeves[moving[i]].map(sleeve => depth(sleeve.pose())));
+    };
+    // Both wrists advance together, so the upper hand stays on the lower one.
+    // The elbows swing just enough to pass alongside the cloth.
+    let advance = 0;
+    for (let pass = 0; pass < 3; pass++) {
+      resting.forEach((arm, i) => clearOf(arm, hands[i].turn, () => Math.max(0, foreDepth(i) - .002 * scale), 9));
+      const need = Math.max(...resting.map((_, i) => Math.max(handDepth(i), foreDepth(i))));
+      if (need <= .002 * scale || advance >= .065 * scale) break;
+      advance = Math.min(.065 * scale, advance + need + guard);
+      resting.forEach((arm, i) => reach(arm, hands[i].at.clone().add(v(0, 0, advance)), hands[i].turn));
+    }
+  }
   let speeds = [], last = null;
   function noteSpeed(t) {
     const chest = bone('spine_03'), now = { t, at: moving.flatMap(a => { const wrist = worldPoint(bone('hand_' + a)), knuckle = bone('middle_01_' + a); return [wrist, knuckle ? worldPoint(knuckle).sub(wrist).multiplyScalar(1.8).add(wrist) : wrist].map(p => chest.worldToLocal(p)); }) };
@@ -466,7 +545,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // the left (1). Folded ones go with the chest. Otherwise the shoulders take part
   // and the hands stay on what carries them. Hands that hold each other on the hips
   // hang from the shoulders too, and go with the chest to its side.
-  function carrying() {
+  function carrying(flat) {
     const all = moving.map(a => ['clavicle_', 'scapula_', 'upperarm_', 'lowerarm_', 'hand_'].map(name => bone(name + a))), kept = all.map(arm => arm.map(b => b.quaternion.clone()));
     const places = moving.map(a => { const on = bone(goals[a === s ? side : other].frame), hand = bone('hand_' + a), back = worldRotation(on).invert(); return { on, at: on.worldToLocal(worldPoint(hand)), turned: back.multiply(worldRotation(hand)), with: under && on === bone('pelvis') && bone('spine_03') }; });
     for (const place of places) if (place.with) place.above = place.with.worldToLocal(place.on.localToWorld(place.at.clone()));
@@ -489,6 +568,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
         reach(arm, goal, hand);
         clearOf(arm, hand, () => alongArm(moving[i]).reduce((sum, p, j) => sum + Math.max(0, near[i][j] - .002 - now(p).gap), 0));
       });
+      if (readLap && load) fitLap(load, flat);
     };
   }
   // Points on an arm that may meet the trunk.
@@ -502,11 +582,13 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   at(settles);
   const { bodyClearance, armClearance } = result;
   if (holds) layOn(skeleton, side, wrap);
-  const now = unwind([path.at(-1), { ...read(s), ...under && read(o) }])[1], settled = blend([now, path.at(-1)], [1, -1]), carry = carrying();
+  // First let the fingers open onto the cloth. Then fit both hands and their
+  // sleeves together, so the clasp itself keeps its shape.
+  const flat = under && plan.flat ? laidFlat(skeleton, other, outline) : null;
+  if (readLap) fitLap(0, flat);
+  const now = unwind([path.at(-1), { ...read(s), ...under && read(o) }])[1], settled = blend([now, path.at(-1)], [1, -1]), carry = carrying(flat);
   path.forEach((joints, i) => { path[i] = blend([joints, settled], [1, ease((i / (path.length - 1) - .25) / .75)]); });
   if (holds) wrap = laidRound(skeleton, side, wrap, loose);
-  // Where the lower one of two hands lies on the body, as it does at the end.
-  const flat = under && plan.flat ? laidFlat(skeleton, other, outline) : null;
   // Arms that get into each other's way end up elsewhere than they were laid.
   if (body.elbows) {
     posed(0, 1);
@@ -563,7 +645,7 @@ function reach([upper, lower, hand], goal, turned) {
 }
 // Swing the elbow round the line from the shoulder to the hand, as little as it
 // takes until nothing is left `inside`. The hand stays as it is.
-function clearOf([upper, lower, hand], turned, inside) {
+function clearOf([upper, lower, hand], turned, inside, steps = 20) {
   const before = [upper, lower].map(b => b.quaternion.clone()), from = worldPoint(upper), line = worldPoint(hand).sub(from).normalize();
   const swung = angle => {
     [upper, lower].forEach((b, i) => b.quaternion.copy(before[i]));
@@ -574,7 +656,7 @@ function clearOf([upper, lower, hand], turned, inside) {
     return inside();
   };
   let best = 0, least = swung(0);
-  for (let step = 1; step <= 20 && least > 1e-4; step++) for (const angle of [.05 * step, -.05 * step]) {
+  for (let step = 1; step <= steps && least > 1e-4; step++) for (const angle of [.05 * step, -.05 * step]) {
     const left = swung(angle);
     if (left < least - 1e-5) [best, least] = [angle, left];
   }

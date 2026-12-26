@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
+import { habits } from './habits.mjs';
 import { createIdleLife } from './idle-life.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { createPocketHands } from './pocket-hands.mjs';
@@ -71,7 +72,14 @@ export function planStanding(human, { seed = 0, habit, uses = 2, ...place } = {}
     // other's way do something else.
     if (way.strain < (use === 'crossed' ? .045 : .1) && way.clearance.body > -.03 * scale) ways.push(way);
   }
-  return { ...stance, ways: [null, ...ways.map((way, k) => ({ ...way, ...look(k) }))], first: Math.floor(chance(20) * (ways.length + 1)), every: 24 + 14 * chance(21) };
+  // A free foot sometimes finds a more comfortable spot. The other one
+  // carries through the step. Never move a foot put on a mark or on terrain.
+  const every = 24 + 14 * chance(21), random = habits(seed, 'foot'), side = stance.habit > 0 ? 'right' : 'left';
+  const foot = stance.feet[side], sign = side === 'left' ? 1 : -1;
+  const change = { side, at: 3 * every + 4 * (random() - .5), period: 3 * every, duration: .46 + .15 * random(),
+    x: sign * scale * (.014 + .018 * random()), z: (foot.z > .06 * scale ? -1 : 1) * scale * (.046 + .04 * random()),
+    lift: scale * (.021 + .012 * random()) };
+  return { ...stance, ...!stance.plants && { change }, ways: [null, ...ways.map((way, k) => ({ ...way, ...look(k) }))], first: Math.floor(chance(20) * (ways.length + 1)), every };
 }
 
 // Without hands and clothes: from the legs alone, at once.

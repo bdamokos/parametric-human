@@ -5,6 +5,8 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, createPocketHands, evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { motionStates } from '../src/shared/cloth.mjs';
+import { pocketCloth, pocketsOf } from '../src/shared/pocket-cloth.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
 
@@ -98,6 +100,23 @@ test('hands stay under the cloth of their pockets, standing and at the ends of a
           assert.ok(gap < 0, `${wardrobe[0]} on ${family}, ${side} hand at ${time ?? 'rest'}, depth ${depth}, level ${level}: skin ${(1000 * gap).toFixed(1)} mm out`);
         }
       }
+    }
+  }
+});
+
+for (const family of ['female', 'male']) test(`both hands can slide past the middle knuckles into the hoodie pouch on the ${family} base`, { skip: !folder }, async t => {
+  const figure = await dress(family, ['hoodie', 'jeans']), p = new Vector3();
+  const pouch = pocketsOf(figure).find(p => p.level === 0 && p.name === 'pouch');
+  const cloth = pocketCloth(figure, pouch, motionStates.get(figure).layers.cut);
+  t.after(() => cloth.dispose());
+  const hands = createPocketHands(figure);
+  for (const thumb of ['out', 'in']) {
+    figure.setPose({});
+    hands.set({ left: { pocket: 'pouch', thumb }, right: { pocket: 'pouch', thumb } }).apply();
+    for (const side of ['left', 'right']) for (const digit of ['index', 'middle']) {
+      figure.bones[digit + '_02_' + side[0]].getWorldPosition(p);
+      const [x, y] = cloth.chart.to(p.x, p.y, p.z, [0, 0, 0]), { d, along } = cloth.line.near(x, y);
+      assert.ok(d < -.02 && along > 0 && along < cloth.line.length, `${side} ${digit} with thumb ${thumb}: ${(-1000 * d).toFixed(1)} mm inside the rim`);
     }
   }
 });

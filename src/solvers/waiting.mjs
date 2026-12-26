@@ -1,6 +1,7 @@
 // What people do with their hands and eyes while they wait. A plan decides it
 // once, from the outlines, so nobody reaches into the one ahead.
 import { sampleMotorNoise } from './motor-variability.mjs';
+import { keyOf, mixSeed } from '../shared/seeded.mjs';
 import { HANDLING } from './bag.mjs';
 import { outlineGap } from './outline.mjs';
 import { mayMeet, outlineAt, TICK } from './track.mjs';
@@ -8,6 +9,7 @@ import { known, smoothstep as ease } from './vectors.mjs';
 
 // Even numbers from 0 to 1 for a seed and a place in the list.
 const draw = (seed, channel, at = 0) => (1 + Math.tanh(1.1 * sampleMotorNoise(37.7 * at, { seed, channel }).value)) / 2;
+const habitsOf = seed => mixSeed(keyOf(seed), 25);
 
 // Seconds in which hands come together and part, and the smallest gap to
 // anybody else that such a stance leaves, in metres.
@@ -130,6 +132,8 @@ export function planWaits(tracks, duration, to) {
   tracks.forEach((track, i) => {
     const { person } = track, { outline, seed = i, hand, support, bag, waits: allowed } = person;
     track.waits = [];
+    const own = habitsOf(seed);
+    track.attention = { every: 6 + 5 * draw(own, 0), reach: .75 + .5 * draw(own, 1), chance: .52 + .42 * draw(own, 2), linger: .4 + 1.2 * draw(own, 3) };
     if (allowed) known(Object.fromEntries(allowed.map(kind => [kind])), ALL, '`waits`');
     // Who belongs together stands close, and minds no hand.
     const near = tracks.filter((other, j) => j !== i && Math.abs(j - i) < 9 && other !== track.mate && other.mate !== track);
@@ -188,6 +192,7 @@ export function peekAt({ peeks }, t) {
 // Seconds that a small step on the spot takes, and in which the weight goes to
 // the other foot before it and comes back after it.
 const STEP = .5, OVER = .75, BACK = 1.1;
+const TRANSFER = 1.1;
 
 /**
  * Nobody keeps both feet in one place for long. Every 8 to 20 seconds of a
@@ -222,6 +227,38 @@ export function planSteps(tracks, duration) {
   });
 }
 
+// Settle over one leg while both feet stay down. Leave time to balance again
+// before a step, and keep the whole stance clear of the rest of the line.
+export function planShifts(tracks, duration) {
+  tracks.forEach((track, i) => {
+    const { outline, seed = i, support, legLength, restlessness = 1.8 } = track.person;
+    track.shifts = [];
+    if (outline.rides || outline.grips || support || !restlessness) return;
+    const near = tracks.filter(other => other !== track && other.from < track.until && other.until > track.from);
+    const own = habitsOf(seed), small = Math.min(1, legLength / .82);
+    const favours = draw(own, 4) < .5 ? 1 : -1;
+    track.walks.forEach((_, w) => {
+      const [a, b] = standing(track, w, duration);
+      for (let t = a + 1 + 2 * draw(own, 5, w); t + 2 * TRANSFER < b - .7; t += 5 + 6 * draw(own, 6, t)) {
+        const until = Math.min(b - .7, t + 3.2 + 2.4 * draw(own, 7, t));
+        if (track.shuffles.some(({ at }, k) => !(k % 2) && at - OVER < until && track.shuffles[k + 1].at + STEP + BACK > t)) continue;
+        const first = draw(own, 8, t) < .7 ? favours : -favours;
+        const x = small * (.033 + .024 * draw(own, 9, t));
+        for (const side of [first, -first]) {
+          if (fits(track, near, track.shifts, { from: t, until, x: side * x, tilt: side * .09 })) break;
+        }
+      }
+    });
+  });
+}
+
+export function shiftAt({ shifts }, t) {
+  const shift = shifts?.find(({ from, until }) => t > from && t < until);
+  if (!shift) return null;
+  const weight = Math.min(ease((t - shift.from) / TRANSFER), ease((shift.until - t) / TRANSFER));
+  return { x: shift.x * weight, tilt: shift.tilt * weight };
+}
+
 // Where the foot is that has left its place, how high, and how far it is on its
 // way (`moving`, 0 while it stands), or null.
 export function stepAt({ shuffles }, t) {
@@ -250,11 +287,12 @@ const READING = .7;
  * whatever is ahead of them for a moment. `weight` is how far the head has
  * gone there, and `eyes` how far the eyes have, which are first both ways.
  */
-export function lookAround({ person: { seed = 0 }, waits }, t) {
-  const every = 5.5 + 4 * draw(seed, 240), x = t / every + draw(seed, 241), k = Math.floor(x), of = channel => draw(seed, channel, k);
-  if (of(244) > .7) return null;
-  const yaw = (of(245) < .5 ? -1 : 1) * (.25 + .75 * of(246)), pitch = .12 - .3 * of(247);
-  const turn = turnTime(Math.hypot(yaw, pitch + (waits?.some(({ kind }) => kind === 'phone') ? READING : 0))), long = 2 * turn + .3 + 1.5 * of(243);
+export function lookAround({ person: { seed = 0 }, waits, attention }, t) {
+  const every = attention?.every ?? 5.5 + 4 * draw(seed, 240), x = t / every + draw(seed, 241), k = Math.floor(x), of = channel => draw(seed, channel, k);
+  if (of(244) > (attention?.chance ?? .7)) return null;
+  const yaw = (of(245) < .5 ? -1 : 1) * (.25 + .75 * of(246)) * (attention?.reach ?? 1), pitch = .12 - .3 * of(247);
+  const turn = turnTime(Math.hypot(yaw, pitch + (waits?.some(({ kind }) => kind === 'phone') ? READING : 0)));
+  const long = Math.min(every, 2 * turn + (attention?.linger ?? .3) + 1.5 * of(243));
   // A look is over before the next one can begin.
   const u = (x - k) * every - (every - long) * of(242), back = long - u;
   if (u < 0 || back < 0) return null;

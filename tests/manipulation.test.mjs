@@ -107,6 +107,20 @@ test('a seeded turn varies the purchases without sliding the cap during a return
   assert.ok(turns.at(-1) < Math.min(...turns.slice(1, -1)));
 });
 
+test('a lid starts lifting during its last turn and keeps rising after it stops turning', () => {
+  for (const object of [OBJECTS.jar, OBJECTS.jam]) {
+    const path = readObject(object);
+    const endOfTurn = path.duration - .5;
+    const { angle, lifted } = path.at(endOfTurn - .035);
+    assert.ok(angle < object.motion.angleDeg * Math.PI / 180);
+    assert.ok(lifted * object.motion.rise > .0003 && lifted * object.motion.rise < .003);
+    const before = path.at(endOfTurn + .1);
+    const after = path.at(endOfTurn + .25);
+    assert.equal(before.angle, after.angle);
+    assert.ok(after.offset.y > before.offset.y);
+  }
+});
+
 test('rejects a missing handle and a return stroke about the wrong axis', () => {
   assert.throws(() => readObject({ ...OBJECTS.jar, handles: [{ part: 'rim' }] }), /Unknown handle/);
   assert.throws(() => readObject({ ...OBJECTS.jar, motion: { ...OBJECTS.jar.motion, axis: [1, 0, 0] } }), /coaxial/);
@@ -333,6 +347,70 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
     assert.ok(returned);
     pose.joints.spine.twist = 30;
     assert.ok(check(plan.contact).equals(contact));
+  });
+}
+
+if (folder) for (const [family, build, size] of [['female', 'broad', 1.08], ['male', 'athletic', 1]]) {
+  test(`the left wrist stays within 40 degrees while removing the jam lid (${family}, ${build}, ${size})`, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      build, level: 'live', proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
+    });
+    t.after(() => human.dispose());
+    const jam = OBJECTS.jam, hand = 'left';
+    const plan = planManipulation(human, jam, { hand });
+    checkGripTransitions(human, plan);
+    const times = Array.from({ length: Math.ceil((plan.duration - plan.contact) * 30) }, (_, i) => plan.contact + i / 30);
+    for (const time of [...times, plan.release, plan.duration]) {
+      const frame = plan.sample(time);
+      assert.deepEqual(armFaults(human, hand, frame), [], `left arm at ${time.toFixed(3)} s`);
+      const { lid, rim, body } = objectContact(human, hand, jam.parts, frame);
+      for (const [name, digits] of Object.entries({ lid, rim, body })) {
+        assert.ok(Math.min(...Object.values(digits)) > -.001, `hand pierces ${name} at ${time.toFixed(3)} s`);
+      }
+    }
+    for (const time of [plan.contact, plan.release, plan.duration]) {
+      const frame = plan.sample(time);
+      assert.equal(frame.hands[hand].open, 0);
+      assert.deepEqual(gripFaults(human, hand, plan, frame), [], `lid grip at ${time.toFixed(3)} s`);
+    }
+  });
+}
+
+// Edge contact alone can leave a hollow under the thumb. Measure the skin
+// inside the footprint of each flat face of the turned bow.
+function keyPads(human, hand, { half, center = [0, 0, 0] }, { moving }) {
+  const { mesh, sources, region } = handSkin(human.skeleton, hand);
+  const local = new Vector3(), origin = new Vector3().fromArray(moving.position), centre = new Vector3().fromArray(center);
+  const back = new Quaternion().fromArray(moving.rotation).invert();
+  const [x, y, z] = half, pads = [0, 0];
+  for (const [i, id] of sources.entries()) {
+    const digit = region[i];
+    if (digit > 1) continue;
+    mesh.getVertexPosition(id, local).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(back).sub(centre);
+    if (Math.abs(local.x) < x * .85 && Math.abs(local.z) < z * .85 &&
+        Math.abs(local.y - (digit ? -y : y)) < .001) pads[digit]++;
+  }
+  return pads;
+}
+
+if (folder) for (const size of [.93, 1, 1.08]) {
+  test(`the right index supports the key bow on its face through the turn (male, soft, ${size})`, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), {
+      build: 'soft', level: 'live', proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
+    });
+    t.after(() => human.dispose());
+    const object = OBJECTS.key, hand = 'right', bow = object.parts.find(part => part.id === 'bow');
+    const plan = planManipulation(human, object, { hand });
+    for (let i = 0; i <= 90; i++) {
+      const time = i * plan.duration / 90, frame = plan.sample(time);
+      for (const [part, digits] of Object.entries(objectContact(human, hand, object.parts, frame))) {
+        for (const [digit, gap] of Object.entries(digits))
+          assert.ok(gap > -.001, `${digit} pierces ${part} by ${-1000 * gap} mm at ${time.toFixed(3)} s`);
+      }
+      if (frame.hands[hand].open) continue;
+      const [thumb, index] = keyPads(human, hand, bow, frame);
+      assert.ok(thumb >= 2 && index >= 4, `thumb and index skin on opposing faces of the bow at ${time.toFixed(3)} s: ${thumb}, ${index}`);
+    }
   });
 }
 
@@ -635,21 +713,7 @@ if (folder) for (const { name, family, hand, build, size, grip, live, stature } 
       assert.ok(Math.abs(rail.thumb) < .001 && Math.abs(rail.index) < .001, 'standing suggestion missed the handle');
     }
     if (name === 'key') {
-      // Edge contact alone can leave a hollow under the thumb. Inspect
-      // the pad over the middle of the bow in the actual turned pose.
-      const key = plan.sample(middle);
-      const { mesh, sources, region } = handSkin(human.skeleton, hand);
-      const local = new Vector3(), origin = new Vector3().fromArray(key.moving.position);
-      const back = new Quaternion().fromArray(key.moving.rotation).invert();
-      const [x, y, z] = object.parts.find(p => p.id === 'bow').half;
-      const pads = [0, 0];
-      for (const [i, id] of sources.entries()) {
-        const digit = region[i];
-        if (digit > 1) continue;
-        mesh.getVertexPosition(id, local).applyMatrix4(mesh.matrixWorld).sub(origin).applyQuaternion(back);
-        if (Math.abs(local.x) < x * .85 && Math.abs(local.z) < z * .85 &&
-            Math.abs(local.y - (digit ? -y : y)) < .001) pads[digit]++;
-      }
+      const pads = keyPads(human, hand, object.parts.find(p => p.id === 'bow'), plan.sample(middle));
       assert.ok(pads[0] >= 2 && pads[1] >= 1, 'key held at the edges of the bow ' + pads);
       assert.throws(() => planManipulation(human, object, { position: [0, 1, 4] }), /too far.*closer/);
       assert.throws(() => planManipulation(human, object, { position: [0, 1, -2] }), /behind.*face it/);

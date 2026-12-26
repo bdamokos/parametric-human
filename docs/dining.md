@@ -43,10 +43,11 @@ The dish starts in front of the centre of the chest. The actor leans over it to 
 
 | Object | Action |
 | --- | --- |
-| `glass`, `bottle`, `takeaway` | Wrap the hand around the body. Tip the rim towards the lower lip and lower the vessel again. |
-| `mug` | Hook the index and middle fingers through the handle and rest the thumb on the upper rail. |
+| `glass`, `bottle`, `takeaway` | Wrap the hand around the body. Tip the rim towards the lower lip, pause at the top of the sip and lower the vessel again. |
+| `mug` | Curl the index and middle fingertips through the handle and brace the thumb on the upper rail. The heavier mug lifts and lowers more slowly. |
 | `fork`, `spoon` | Pick up a portion from the plate or bowl, lift it to the mouth and bring the utensil back empty. |
-| `snack` | Bite into a roll. The teeth sink in and hold while the hand pulls the rest away and rests with it on the table. |
+| `snack` | Hold a roll between the thumb and index finger. Bite off one end and lower the hand beside the plate. |
+| `breadstick` | Pinch a slender breadstick between the fingertips and bite off one end. |
 | `cut` | Pin the food, cut off a piece, then lift it with the same fork. Eat the last piece without cutting again. |
 
 A tool or snack begins in the hand. In a cut, `frame.moving` drives the knife and `frame.fixed` drives the fork. The actor keeps a [Continental grip](https://www.candacesmithetiquette.com/continental-dining.html) throughout the bite. The index finger presses along the back of the fork, the middle and ring fingers curl around the handle, and the tines curve down into the food. The fork lifts the piece from where it was pierced and approaches the mouth from the side.
@@ -61,7 +62,7 @@ Set `object.motion.course.servings` before planning to change the number of port
 
 Each round differs a little: the lift, how far the actor bows and the five to eight strokes of the jaw. The jaw works on one side, swings towards that cheek and rests for a moment on the food. Meanwhile the hand lies beside the dish with a single fork or spoon held almost level over the rim, then goes back for the next piece. A pinning fork stays by the knife. A swallow ends the round, and `frame.meal.swallow` follows it from 0 to 1 and back. In between, the actor looks across the table, to one side or at the plate, blinks and shifts a little on the seat. After the last piece the utensils come to rest and the actor sits back.
 
-A part that is bitten off, such as the roll, has a `bite`: the length of the mouthful at its top end. `frame.mouthful` says where the mouthful is and whether it has torn off.
+Render a breadstick by passing `diningObject('breadstick', hand)` to `planDining` in the example above. Sample `plan.bites[0] + .10` to see the bite in progress or let the animation run as the hand settles beside the plate. The food starts in the hand. Its `bite` field gives the length of the mouthful at the top end, and `frame.mouthful` tracks the piece as it tears away.
 
 For drinks, the lips part before the glass arrives. The rim rests on the lower lip while `frame.approach` is 1. The glass tips further as the level falls. As the actor swallows, the glass starts to straighten just before the chin comes down. The lips close behind the rim, and a second swallow follows while the hand sets the glass down. The starting fill and the amount drunk determine how long the rim stays at the lips. Set `object.motion.seconds` to choose that duration yourself. The lift and return take additional time.
 

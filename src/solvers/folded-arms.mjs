@@ -24,9 +24,9 @@ const starts = [[-.2, .78, .01, -.28, .7, -1.1, -.05, .8, .38, .01, .44, -.06], 
 // gives the distance { gap } of a point from the trunk and `radii` how thick each
 // dressed arm is, from createBodyEnvelope. `held` is that of the inner arm where
 // the outer hand holds it, and `holds` says whether it does or is tucked in as
-// well. Returns the elbows, the hands as goals and how far, in metres, the outer
-// hand is from the arm it holds.
-export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scale: k, holds = true }) {
+// well. `sleeveRise` adds space above a heavy cuff. Returns the elbows, the hands
+// as goals and how far, in metres, the outer hand is from the arm it holds.
+export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, sleeveRise, scale: k, holds = true }) {
   const [inner, outer] = shoulders;
   const build = x => {
     const limb = (shoulder, side, i) => {
@@ -76,6 +76,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
     clear(parts[0].hand, lowerOut);
     clear(parts[0].hand, upperOut);
     clear(parts[1].fore, upperIn);
+    if (!holds && sleeveRise[0]) clear(parts[1].hand, upperIn);
     let near = Infinity, behind = 0;
     for (const { p } of parts[0].fore) for (const { p: q } of parts[1].fore) {
       const d = Math.hypot(p.x - q.x, p.y - q.y);
@@ -89,11 +90,15 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, scal
       return slack(arm, other) ** 2 + over(q.z + .6 * bar - p.z) + ahead ** 2 + over(other.elbow.y + .33 * upper - p.y);
     };
     // The other one goes on between that arm and the ribs.
-    const tuck = (arm, other, out, high = .25) => {
+    const tuck = (arm, other, out, high, rise) => {
       const { tips, q, short } = under(arm, other, out);
-      return over(tips.z + .02 * k - q.z) + over(short) + over(other.elbow.y + high * upper - arm.knuckle.y);
+      // The crook of a thick sleeve closes over a low tuck. Move the knuckles
+      // up along the upper arm, keeping the fingers in the gap behind it.
+      const axis = other.shoulder.clone().sub(other.elbow).normalize();
+      const lift = rise ? 8 * over(.42 * upper + rise - arm.knuckle.clone().sub(other.elbow).dot(axis)) : 0;
+      return over(tips.z + .02 * k - rise - q.z) + over(short) + over(other.elbow.y + high * upper - arm.knuckle.y) + lift;
     };
-    sum += tuck(a, b, -1) + (holds ? hold(b, a) : tuck(b, a, 1, .42));
+    sum += tuck(a, b, -1, .25, holds ? 0 : sleeveRise[1]) + (holds ? hold(b, a) : tuck(b, a, 1, .42, sleeveRise[0]));
     sum *= 2e4;
     for (const [i, arm] of arms.entries()) {
       sum += ((x[6 * i] - .05) / .1) ** 2 + ((x[6 * i + 1] - .15) / .15) ** 2;

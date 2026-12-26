@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { press } from '../src/shared/hand-contact.mjs';
 import {
   solveGrip,
   gripTarget,
@@ -19,6 +20,13 @@ const anchor = { point: [0, 0, -0.1], normal: [0, 0, -1] };
 const vec = (a) => new Vector3(...a);
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' vs ' + b);
 const nearVec = (a, b) => near(vec(a).distanceTo(vec(b)), 0);
+
+test('a joint just short of its limit does not stop the rest of the hand from closing', () => {
+  const step = new Float64Array(2);
+  press([2, 0, -1, 1], [2, -.5], [], [-1, -1], [1e-10, 1], step);
+  near(step[1], -.5);
+  assert.ok(step[0] <= 1e-10);
+});
 
 // Sample each capsule against the neighbouring capsules independently of
 // the exact segment test. Check that the pad centres came from those links.

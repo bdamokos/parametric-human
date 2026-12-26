@@ -3,7 +3,7 @@
 // Planned once from the outlines and a seed. Every question about a second is
 // answered from the plan, in any order.
 import { randomOf } from './conversation-timing.mjs';
-import { asidesOf, bowFor, company, EYES, follow, followed, HEAD, HEAD_SHARE, LAG, leaning, planGlances, planLeans, planShifts, planTurns, trunkFor } from './group-attention.mjs';
+import { asidesOf, bowFor, company, EYES, follow, followed, greetings, HEAD, HEAD_SHARE, LAG, leaning, listenerNods, planGlances, planLeans, planShifts, planTurns, responseAt, trunkFor } from './group-attention.mjs';
 import { planLaughs, shareLaughs } from './group-laugh.mjs';
 import { faceToFace, gapFor, onRing, outOf, RELATIONS, ringRadius, settle, wrap } from './group-shape.mjs';
 import { planRests } from './group-table.mjs';
@@ -17,7 +17,7 @@ const SHAPES = { circle: {}, facing: {}, corner: { arc: 90, wider: 1.4 }, side: 
 // Nobody makes room by less than this many metres, comes closer again after
 // somebody has left by less than `CLOSE`, or turns their feet for less than
 // this many radians.
-const STEP = .15, CLOSE = .25, TURN = 30 * DEG;
+const STEP = .15, CLOSE = .12, TURN = 30 * DEG;
 // Where a gap is wide enough, this many of ten newcomers just stand in it.
 const FITS = .6;
 // The eyes of somebody of middling height who stands, and how far their belly reaches.
@@ -89,14 +89,17 @@ export function planGroup(plan) {
     const n = list.length, room = list.reduce((sum, { half }) => sum + 2 * half + .08, 0);
     return max(close * ringRadius(n, { relation, noise }) * (n < 5 || part < 360 ? wider : 1), room / (arc < 2 * PI ? 2 * arc : 2 * PI), fixed && table.radius ? table.radius + .3 : 0);
   };
-  const shaped = (list, wider = 1) => {
-    const given = list.map(m => ({ ...m }));
+  const shaped = (list, wider = 1, closing = false) => {
+    // When a place falls empty, share that part of the ring between both
+    // neighbours. Keep extra room next to a chair and respect open shapes.
+    const sharing = closing && part === 360;
+    const given = list.map(m => sharing ? { ...m, wide: .75 * (m.wheels ? 1.4 : 1) + .25 * m.wide } : { ...m });
     let found;
     // Whole bodies need more room than their shoulders where hands, knees or
     // wheels come close, so those who would touch get a little more of it.
     for (let round = 0; round < 14; round++) {
       const radius = wider * ring(given);
-      found = settle(given.map(anchored), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear, pair: faceToFace({ relation, noise }) });
+      found = settle(given.map(anchored), { middle: centre, radius, arc: list.length > 1 ? arc : 2 * PI, open, fixed, obstacles, clear, sharing, pair: faceToFace({ relation, noise }) });
       // Feet turn the short way round.
       found.places.forEach((p, k) => (p.yaw = (list[k].yaw ?? 0) + wrap(p.yaw + list[k].off - (list[k].yaw ?? 0))));
       const still = found.places.map((p, k) => createTrack(list[k].person, p));
@@ -363,7 +366,7 @@ export function planGroup(plan) {
     here.delete(m.i);
     for (const { i } of rest) notes[i].push({ at: at - 1.4 + .8 * random(), until: start + .8 + 1.4 * random(), to: m.i });
     if (!rest.length) return;
-    const found = shaped(rest);
+    const found = shaped(rest, 1, true);
     shift(rest, found.places, start + 1.8 + random(), m, 'close');
     centre = found.middle;
     middles.push({ at: start + 2, ...centre });
@@ -448,9 +451,11 @@ export function planGroup(plan) {
 
   const turns = plan.turns ?? planTurns({ present, place: (i, t) => placeAt(tracks[i], t), duration, seed }), asides = asidesOf(turns);
   const result = { kind: 'group', people: tracks, turns, asides, middles, present, duration, late };
+  result.responses = greetings(result, notes, (i, to, t) => aim(result, i, { to }, t)[0]);
   result.glances = people.map((_, i) => planGlances(i, followed(turns, asides, i), { present: t => company(asides, i, t, present), duration, seed, notes: notes[i] }));
   result.shifts = planShifts(turns, { count: people.length, present, duration, seed });
   result.laughs = shareLaughs(plan.laughs ?? (plan.turns ? [] : planLaughs(turns, { duration, seed })), { count: people.length, present, seed });
+  listenerNods({ ...result, seed });
   result.leans = planLeans(turns, { asides, count: people.length, duration, seed });
   // How far each glance turns, which decides how long it takes.
   result.glances.forEach((list, i) => list.forEach((g, k) => {
@@ -524,7 +529,7 @@ const roomAt = ({ room }, t) => {
   return room[k] + (next - room[k]) * smoothstep(x - k);
 };
 
-const ELSEWHERE = { looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0, lean: 0, tilt: 0, bow: 0 };
+const ELSEWHERE = { nod: 0, looksAt: null, free: 0, eyes: [0, 0], head: [0, 0], trunk: 0, lean: 0, tilt: 0, bow: 0 };
 // How far eyes, head and trunk of person `i` turn against the feet. `ahead` is
 // where the way alone would have the face, in radians to the right.
 function attend(plan, i, t, own) {
@@ -538,7 +543,8 @@ function attend(plan, i, t, own) {
   const head = follow(list, t, { lag: LAG.head, long: g => HEAD(g.angle), value: g => value(g).map(x => x * (g.away ? .55 * HEAD_SHARE : HEAD_SHARE)) });
   const trunk = follow(list, t, { lag: LAG.trunk, long: g => .5 + HEAD(g.angle), value: g => g.away ? [0, 0] : [trunkFor(value(g)[0], g.near), bowFor(value(g)[1])] });
   const now = list.findLast(({ at }) => at <= t) ?? list[0], [lean, tilt] = leaning(plan.leans[i], t).map(x => x * free);
-  return { looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: head.map(x => x * free), trunk: trunk[0] * free * roomAt(track, t), lean, tilt, bow: trunk[1] * free };
+  const nod = free * responseAt(plan.responses[i], t);
+  return { nod, looksAt: free > .5 ? now.to ?? null : null, free, ahead: own.head ?? own.yaw, eyes: eyes.map(x => x * free), head: [head[0] * free, head[1] * free + nod], trunk: trunk[0] * free * roomAt(track, t), lean, tilt, bow: trunk[1] * free };
 }
 
 /**

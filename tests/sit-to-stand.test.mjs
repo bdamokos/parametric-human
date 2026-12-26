@@ -5,6 +5,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
+import { seatBottom } from '../src/shared/seat-contact.mjs';
 import { sinking } from './support/sinking.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
@@ -88,6 +89,63 @@ test('a moment looks the same in whatever order it is shown', () => {
   human.dispose();
 });
 
+test('chair height, knee strength and personal habits select assistance unless the caller does', t => {
+  const first = assembleHuman(base, { name: 'Inez' }), second = assembleHuman(base, { name: 'Robin' });
+  t.after(() => { first.dispose(); second.dispose(); });
+  const { skeleton } = first, plan = options => planSitToStand({ skeleton, ...options });
+  const ordinary = plan(), { legLength } = ordinary;
+  const other = planSitToStand({ skeleton: second.skeleton });
+  assert.notDeepEqual([ordinary.lean, ordinary.duration], [other.lean, other.duration]);
+  first.setPose({ joints: { hip_l: { raise: 60 }, elbow_r: { flex: 90 } } });
+  assert.deepEqual(plan(), ordinary);
+
+  for (const direction of ['rise', 'sit']) {
+    const habits = { direction, seed: 'Inez' };
+    const easy = plan({ ...habits, seatHeight: .69 * legLength, strength: 2 });
+    const hard = plan({ ...habits, seatHeight: .4 * legLength, strength: .8 });
+    assert.equal(easy.assistance, 'unassisted');
+    assert.equal(hard.assistance, 'thigh_push');
+    assert.ok(hard.lean > easy.lean + 10 && hard.duration > easy.duration * 1.15);
+    assert.equal(plan({ ...habits, strength: .55 }).assistance, 'thigh_push');
+    assert.equal(plan({ ...habits, strength: 2.4 }).assistance, 'unassisted');
+    assert.equal(plan({ ...habits, seatHeight: .4 * legLength, strength: 1.55 }).assistance, 'thigh_push');
+    assert.equal(plan({ ...habits, seatHeight: .69 * legLength, strength: 1.55 }).assistance, 'unassisted');
+    assert.equal(plan({ ...habits, seatHeight: .4 * legLength, armrestWidth: .64 * legLength }).assistance, 'armrest_push');
+    assert.equal(plan({ ...habits, seatHeight: .69 * legLength, armrestWidth: .64 * legLength }).assistance, 'unassisted');
+  }
+  const hard = plan({ seed: 1, seatHeight: .4 * legLength, strength: .8, armrestFront: .25,
+    assistance: 'unassisted', lean: 37, duration: 1.4 });
+  assert.deepEqual([hard.assistance, hard.lean, hard.duration], ['unassisted', 37, 1.4]);
+  assert.equal(plan({ assistance: 'armrest_push' }).assistance, 'armrest_push');
+  const styles = Array.from({ length: 16 }, (_, seed) => plan({ seed }));
+  assert.deepEqual(new Set(styles.map(({ assistance }) => assistance)), new Set(['unassisted', 'thigh_push']));
+  assert.deepEqual(new Set(styles.map(({ firstFoot }) => firstFoot)), new Set(['left', 'right']));
+});
+
+test('each foot lifts its heel before moving and the opposite sole stays planted', t => {
+  const human = assembleHuman(base), { skeleton } = human;
+  t.after(() => human.dispose());
+  for (const direction of ['rise', 'sit']) {
+    const plan = planSitToStand({ skeleton, direction, seed: 'Inez', duration: 1 });
+    const feet = { left: [], right: [] };
+    const [start, end] = direction === 'rise' ? [.02, .23] : [.72, .94];
+    for (let k = 0; k <= 50; k++) {
+      const pose = evaluateSitToStandPose(skeleton, plan, start + (end - start) * k / 50);
+      assert.ok(pose.feet.left.planted || pose.feet.right.planted);
+      for (const side of ['left', 'right']) feet[side].push(pose.feet[side]);
+    }
+    for (const side of ['left', 'right']) {
+      const frames = feet[side], air = frames.findIndex(foot => !foot.planted);
+      const firstHeel = frames.findIndex(foot => foot.patch === 'ball' && foot.pitch < 0);
+      const lastHeel = frames.findIndex(foot => foot.patch === 'heel' && foot.pitch > 0);
+      const starting = frames[0].ankle, ending = frames.at(-1).ankle;
+      assert.ok(firstHeel >= 0 && air > firstHeel && lastHeel > air);
+      assert.ok(Math.max(...frames.filter(foot => !foot.planted).map(foot => foot.ankle.y)) > starting.y + .01);
+      assert.ok(ending.distanceTo(starting) > .09 * plan.legLength);
+    }
+  }
+});
+
 test('standing up is not sitting down backwards, and the hips land with some speed', () => {
   const human = assembleHuman(base), { skeleton, bones } = human, D = 1 / 60;
   const seen = (plan, t) => { const { trunkLean, seated } = evaluateSitToStandPose(skeleton, plan, t); return { lean: trunkLean * degrees, seated, hip: at(bones.pelvis).y, hands: at(bones.hand_l).add(at(bones.hand_r)).multiplyScalar(.5) }; };
@@ -109,7 +167,7 @@ test('standing up is not sitting down backwards, and the hips land with some spe
 test('unassisted hands return before seat contact and settle gently onto the lap', () => {
   const human = assembleHuman(base);
   const { skeleton, bones } = human;
-  const plan = planSitToStand({ skeleton, direction: 'sit', duration: 1.8 });
+  const plan = planSitToStand({ skeleton, direction: 'sit', assistance: 'unassisted', duration: 1.8, lean: 41 });
   const frames = [];
   for (let frame = 0; frame <= 108; frame++) {
     const { seated } = evaluateSitToStandPose(skeleton, plan, frame / 60);
@@ -144,7 +202,7 @@ test('invalid chair, timing and scale changes fail before sampling', () => {
   const human = assembleHuman(base);
   const { skeleton, root } = human;
   for (const options of [{ duration: 0 }, { assistance: 'pull' }, { seatHeight: 2 }, { armrestWidth: -1 },
-    { yaw: NaN }, { position: { z: Infinity } }, { direction: 'stand' }])
+    { yaw: NaN }, { position: { z: Infinity } }, { direction: 'stand' }, { strength: 0 }, { strength: Infinity }, { seed: 1.5 }])
     assert.throws(() => planSitToStand({ skeleton, ...options }), RangeError);
   const plan = planSitToStand({ skeleton });
   assert.throws(() => evaluateSitToStandPose(skeleton, plan, NaN), TypeError);
@@ -270,6 +328,13 @@ for (const family of folder ? ['male', 'female'] : []) {
       assert.ok(root.y > top && root.z < front, `the ${finger} finger does not start on the armrest`);
       assert.ok(end.y < top - .008 && end.z > front && end.z < front + .03, `the ${finger} finger ends ${end.z - front} m ahead of the edge and ${top - end.y} m below it`);
     }
+    const finger = bones.middle_02_l, held = finger.quaternion.clone();
+    assert.equal(evaluateSitToStandPose(skeleton, plan, .57 * plan.duration).hands.left.contact, null);
+    const lifted = finger.quaternion.clone();
+    evaluateSitToStandPose(skeleton, plan, .85 * plan.duration);
+    const released = finger.quaternion;
+    assert.ok(held.angleTo(released) > .3 && lifted.angleTo(released) < .35 * held.angleTo(released),
+      'the middle finger opens early in the release');
   });
 
   // Slack cloth under the thighs once carried a sitter in jeans 4 cm above the seat.
@@ -282,6 +347,17 @@ for (const family of folder ? ['male', 'female'] : []) {
       // The seat does not depend on the pose before.
       evaluateSitToStandPose(skeleton, plan, .4 * plan.duration);
       assert.ok(Math.abs(read() - y) < 1e-5);
+      // On a taller chair the underside of the thigh slopes over the front
+      // edge. Contact can be between vertices exactly where they cross the rim.
+      for (const direction of ['sit', 'rise']) {
+        const yaw = .37, forward = new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
+        const high = planSitToStand({ skeleton, direction, yaw, seatHeight: .68 * plan.legLength });
+        for (const share of direction === 'sit' ? [.581, .69, .82, 1] : [0, .1, .2, .329]) {
+          const pose = evaluateSitToStandPose(skeleton, high, share * high.duration);
+          const gap = seatBottom(skeleton, high.seat, forward, high.legLength) - high.seat.y;
+          assert.ok(pose.seated && Math.abs(gap) < .00035, `${bottom} ${direction} has a ${1000 * gap} mm seat gap at ${share}`);
+        }
+      }
       return y;
     };
     const higher = height(bottom) - height('a_line_skirt');

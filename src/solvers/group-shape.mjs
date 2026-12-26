@@ -63,11 +63,11 @@ export function outOf({ from, to, wide = 0, x, z, radius, size, yaw = 0 }, p, ro
  * two come who face each other. Returns the middle and a place for each with the
  * yaw of the feet.
  */
-export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed = false, obstacles = [], clear = [], pair = 0, rounds = 240 }) {
+export function settle(members, { middle, radius, arc = 2 * PI, open = 0, fixed = false, obstacles = [], clear = [], pair = 0, sharing = false, rounds = 240 }) {
   const n = members.length, p = members.map(({ x, z }) => ({ x, z })), c = { ...middle }, whole = arc > 1.9 * PI;
   const share = whole ? 2 * PI / n : arc / max(1, n - 1), chord = 2 * radius * sin(min(PI, share) / 2);
   // Some take more of the ring than others.
-  const loose = share * min(1 / 3, 1.2 / n);
+  const loose = share * (sharing ? .06 : min(1 / 3, 1.2 / n));
   const wide = 2 * members.reduce((sum, m) => sum + m.wide, 0) / n;
   const apart = (a, b) => max(a.half + b.half + AIR, n === 2 && whole ? pair : 0, .82 * min(chord, 1) + a.half + b.half - 2 * SHOULDER, Math.abs(a.eyes - b.eyes) / STEEP);
   for (let k = 0; k < rounds; k++) {

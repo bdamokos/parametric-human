@@ -312,6 +312,7 @@ export function planManipulation(human, object, options = {}) {
     if (first.done) throw first.value;
     return first.value;
   });
+  const wideLid = overLid && lift > 0 && fits[0].palm !== undefined;
   const setDown = keepLid && !held && lift > 0 && fits[0].narrow && object.motion.axis[1] > .99;
   const placed = end + (setDown ? .58 : 0);
   // A hand that has put down a drink takes its time on the way back.
@@ -360,16 +361,19 @@ export function planManipulation(human, object, options = {}) {
       move.rotation.premultiply(counter);
       move.handRotation.premultiply(counter);
     }
-    const away = setDown ? end - lift - .12 : end;
+    // A wide lid starts moving outwards once it has risen clear of the rim.
+    const away = setDown ? end - lift - .12 : wideLid ? end - lift - .19 : end;
     const lower = ease((t - away - .27) / (setDown ? placed - away - .27 : .65));
+    const freed = wideLid ? ease((move.lifted * object.motion.rise - clearance) / .04) : 0;
     if (overLid && lift) {
       // Tip the lid towards the hand that turns it and a little to the chest.
       // That forearm then comes in line with its hand while the elbow hangs,
       // and the wrist of the hand around the vessel straightens as well. The
-      // tilt comes ahead of the lift, before the first turn takes effect. The
-      // loose lid keeps it when the vessel goes down, until it is put down too.
+      // tilt comes ahead of the lift, before the first turn takes effect.
+      // Once the lid clears the rim, the vessel can come upright on its own.
       const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share * (2 - share));
-      const vessel = tip(carry), lid = t > end - carryTime ? tip(1 - lower) : vessel;
+      const vessel = tip(carry * (1 - freed));
+      const lid = t > end - carryTime ? tip(1 - lower) : tip(carry);
       move.support ??= { rotation: new Quaternion(), offset: new Vector3() };
       move.support.rotation.premultiply(vessel);
       move.rotation.premultiply(lid);
@@ -377,19 +381,19 @@ export function planManipulation(human, object, options = {}) {
       move.offset.applyQuaternion(lid);
     }
     const p = origin.clone().add(writing ? move.offset.clone().applyQuaternion(writing.paper) : move.offset);
-    if (keepLid && !held && object.motion.axis[1] > .99 && t > away) {
+    if (keepLid && !held && object.motion.axis[1] > .99 && (t > away || freed)) {
       // Move sideways before lowering the lid. Let the wrist unwind
       // once it clears the jar, keeping the lid fixed in the fingers.
       const lid = grips[0].part;
       const width = Math.max(...grips.map(g => g.part.radius ?? 0));
       const aside = ease((t - away) / .76);
       // Leave space between the cap and the resting index finger.
-      p.x += sign * (setDown ? width + .05 : .075 + 2 * width) * aside;
-      p.z -= .069 * aside;
+      p.x += sign * (setDown ? width + .05 : wideLid ? width + .073 : .075 + 2 * width) * aside;
+      p.z -= (wideLid ? .034 : .069) * aside;
       const bottom = (lid.center?.[1] ?? 0) - (lid.height ?? 0) / 2;
       const restY = start.y + path.baseY - bottom + (setDown ? fits[0].overhang : .048);
       p.y += Math.min(0, restY - p.y) * lower;
-      const relax = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -.6 * path.step * aside);
+      const relax = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -.6 * path.step * (wideLid ? freed : aside));
       move.handRotation.premultiply(relax);
       move.rotation.premultiply(relax);
     }

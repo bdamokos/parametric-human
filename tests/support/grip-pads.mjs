@@ -68,7 +68,8 @@ export function gripPads(human, side, part, pose, load, values) {
     if (digit !== 'thumb') sum.add(p.set(Math.sin(bearing * DEG), 0, Math.cos(bearing * DEG)));
   const { thumb } = result.digits;
   if (thumb) result.opposed = sum.angleTo(p.set(Math.sin(thumb.bearing * DEG), 0, Math.cos(thumb.bearing * DEG))) / DEG;
-  result.palm = 1000 * (Math.min(...palm.map(i => points[i].y)) - half);
+  const overLid = palm.map(i => points[i]).filter(p => Math.hypot(p.x, p.z) < part.radius);
+  result.palm = 1000 * (Math.min(...overLid.map(p => p.y)) - half);
   return result;
 }
 
@@ -80,7 +81,7 @@ export function gripPads(human, side, part, pose, load, values) {
 // the middle of their pads, and the little finger reaches round a wide lid.
 const LIMITS = {
   cap: { height: .35, below: 5, thumb: [35, 40], finger: [50, 25], opposed: 155, pip: 70, dip: 40 },
-  lid: { height: .35, below: 5.5, thumb: [35, 40], finger: [60, 25], opposed: 155 },
+  lid: { height: .35, below: 5.5, thumb: [35, 40], finger: [60, 25], opposed: 120, maxOpposed: 145, palm: 10 },
   wrap: { thumb: [45, 40], finger: [55, 25], opposed: 110, slope: 35, level: 30 },
 };
 // The hand that carries the vessel closes along it, not only with its tips.
@@ -91,8 +92,8 @@ const kindOf = ({ style, part }) => style === 'wrap' ? part.fixed ? 'vessel' : '
 // a hold. Empty for a good one.
 export function gripFaults(human, side, { fits }, frame) {
   const { spec, load } = fits.find(fit => fit.side === side), { part } = spec;
-  const { digits, opposed } = gripPads(human, side, part, part.fixed ? frame.fixed : frame.moving, load.map(d => DIGITS[d]), frame.hands[side].values);
-  return faultsOf({ digits, opposed }, kindOf(spec));
+  const pads = gripPads(human, side, part, part.fixed ? frame.fixed : frame.moving, load.map(d => DIGITS[d]), frame.hands[side].values);
+  return faultsOf(pads, kindOf(spec));
 }
 
 // The arm behind a hand on a lid. A forearm that ends with its palm fully
@@ -111,7 +112,7 @@ export function armFaults(human, side, { arms }) {
   return Object.entries(degrees).filter(([what, value]) => value > most[what]).map(([what, value]) => `${what} ${value.toFixed(0)} > ${most[what]}`);
 }
 
-export function faultsOf({ digits, opposed }, kind) {
+export function faultsOf({ digits, opposed, palm }, kind) {
   const limit = LIMITS[kind], faults = [];
   const over = (what, value, most) => { if (most !== undefined && value > most) faults.push(`${what} ${value.toFixed(value < 1 ? 2 : 0)} > ${most}`); };
   const under = (what, value, least) => { if (value < least) faults.push(`${what} ${value.toFixed(0)} < ${least}`); };
@@ -129,5 +130,10 @@ export function faultsOf({ digits, opposed }, kind) {
   }
   over('thumb mm above the index finger', digits.thumb.y - digits.index.y, limit.level);
   under('thumb opposite the fingers', opposed, limit.opposed);
+  over('thumb opposite the fingers', opposed, limit.maxOpposed);
+  if (limit.palm) {
+    under('palm mm above the lid', palm, .5);
+    over('palm mm above the lid', palm, limit.palm);
+  }
   return faults;
 }

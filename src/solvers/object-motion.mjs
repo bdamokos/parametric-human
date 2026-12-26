@@ -66,6 +66,8 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   if (finite(torqueNm, 'torqueNm') < 0 || finite(rise, 'rise') < 0) throw RangeError('Negative resistance or lift');
   const effort = clamp(torqueNm / 1.5, 0, 1);
   const threaded = finite(pitch, 'pitch') !== 0;
+  const lid = threaded && rise > 0 && grips.some(({ part, style }) => !part.fixed && style === 'cap' && part.radius >= .02);
+  const liftLead = lid ? .09 : 0;
   const varied = threaded && count > 1 && seed !== undefined;
   const key = keyOf(seed);
   // Use the full first stroke against the seal. Divide the unused
@@ -77,6 +79,8 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   const drive = .26 + Math.abs(step) * .35 + effort * (threaded ? .46 : .15);
   const reset = threaded ? .56 : .55, start = varied ? .12 * effort : .12 + .38 * effort;
   const resistance = .16 * effort;
+  const seal = drive + (lid ? .15 * effort : 0);
+  const firstTurn = seal + resistance;
   // The seal takes the load once. As the lid frees, each following
   // stroke needs less time and less counterpressure from the other hand.
   let end = 0, turned = 0;
@@ -85,7 +89,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
     const angle = varied ? step - shares[i] * spare : step;
     turned += angle;
     const load = i === 0 ? effort : effort * .32 * (1 - i / count);
-    const length = i === 0 ? drive + resistance : varied
+    const length = i === 0 ? firstTurn : varied
       ? (.16 + Math.abs(angle) * .30 + .46 * load) * (i === count - 1 ? .84 : .94 + .16 * draw(key, i, 1))
       : drive - (threaded ? .46 * (effort - load) : 0);
     // Curl back into the next stroke without waiting at the start angle.
@@ -99,7 +103,7 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
   const spread = threaded ? .76 : .53;
   return {
     duration, effort, step, varied,
-    checkpoints: [0, start, start + drive + resistance, duration],
+    checkpoints: [0, start, start + firstTurn, duration],
     at(t) {
       const elapsed = clamp(t - start, 0, end);
       const i = strokes.findLastIndex(s => s.begin <= elapsed);
@@ -109,9 +113,11 @@ function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, r
       const spring = returnSeconds ? ease((t - duration + returnSeconds) / returnSeconds) : 0;
       const stroke = (wind - ease((back - .06) / .88) - spring) * arc / step;
       const angle = before + (wind - spring) * arc;
-      const lifted = ease((t - start - end) / .5);
+      // Begin taking the lid's weight during the last degrees of the turn.
+      // The easing ramp keeps the early lift within the thread clearance.
+      const lifted = ease((t - start - end + liftLead) / (.5 + liftLead));
       const offset = up.clone().multiplyScalar(pitch * angle / (2 * Math.PI) + rise * lifted);
-      const force = i === 0 ? load * ease((t + .08) / (varied ? start + .08 : start)) * (1 - ease(u / drive))
+      const force = i === 0 ? load * ease((t + .08) / (varied ? start + .08 : start)) * (1 - ease(u / seal))
         : load * ease(wind / .3) * ease((1 - wind) / .7);
       // The supporting hand starts to unwind while the other is still
       // turning. Both ends of the cycle meet at the same bearing.

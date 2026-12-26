@@ -1,6 +1,7 @@
 // Who talks, and where everybody looks meanwhile. Planned once from a seed as a
 // list of glances for each person, so any second can be asked for in any order.
 // The shares and delays come from measurements: docs/groups.md.
+import { habits } from './habits.mjs';
 import { randomOf } from './conversation-timing.mjs';
 import { smoothstep } from './vectors.mjs';
 
@@ -90,7 +91,7 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
   let near = false;
   const look = (at, to) => list.push(typeof to === 'number' ? { at, to, ...near && { near } } : { at, away: to });
   turns.forEach((turn, k) => {
-    const { speaker, at, until = at + 3, addressee } = turn, end = turns[k + 1]?.at ?? until, before = turns[k - 1], there = present(Math.max(0, at)).filter(j => j !== i);
+    const { speaker, at, until = at + 3, addressee } = turn, end = Math.min(until + .5, turns[k + 1]?.at ?? until), before = turns[k - 1], there = present(Math.max(0, at)).filter(j => j !== i);
     if (!there.length || !present(Math.max(0, at)).includes(i)) return;
     near = !!turn.aside;
     if (speaker === i) {
@@ -132,6 +133,21 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
       t += (there.length > 1 ? .8 : .7) + 1.6 * random();
     }
   });
+  // In a pause, look across the ring or down and back, even after the
+  // final turn. Build these separately so the next speaker still gets the
+  // same response, however long the pause.
+  const quiet = habits(seed, 'pause ' + i);
+  let start = 0;
+  near = false;
+  for (const turn of [...turns, { at: duration, until: duration }]) {
+    for (let t = start + (start ? 1.6 + quiet() : 0); t < turn.at - 1.1; t += 2.3 + 2.8 * quiet()) {
+      const here = present(t), others = here.filter(j => j !== i);
+      if (!here.includes(i) || !others.length) continue;
+      const last = list.at(-1)?.to, across = others.filter(j => j !== last);
+      look(t, !across.length || last != null && quiet() < .5 ? aside(quiet) : to(across, quiet));
+    }
+    start = Math.max(start, turn.until ?? turn.at + 3);
+  }
   // What happens around the group takes the eyes for a moment, then they are
   // back where they would have been.
   for (const { at, until, to } of notes) {
@@ -216,4 +232,58 @@ export function follow(goals, t, { lag, long, value }) {
     out = out === null ? v : v.map((x, n) => out[n] + (x - out[n]) * u);
   }
   return out;
+}
+
+// As someone approaches, one person meets their eye and welcomes them.
+// Someone leaving takes the initiative instead. Schedule both halves against
+// the actual walk, which may have had to wait for room.
+export function greetings({ people, present, duration }, notes, facing) {
+  const responses = notes.map(() => []);
+  function exchange(i, at, kind) {
+    if (at < 0 || at >= duration) return;
+    const partners = present(at).filter(j => j !== i);
+    const cost = j => Math.abs(facing(j, i, at)) + Math.abs(facing(i, j, at));
+    const other = partners.sort((a, b) => cost(a) - cost(b))[0];
+    if (other === undefined) return;
+    const [first, next] = kind === 'hello' ? [other, i] : [i, other];
+    for (const who of [first, next]) {
+      const to = who === first ? next : first, start = who === first ? at : at + .39;
+      notes[who].push({ at: Math.max(0, at - .85), until: at + 1.4, to });
+      responses[who].push({ kind, to, at: start, until: start + .78, depth: who === first ? 13 : 10 });
+    }
+  }
+  people.slice(0, notes.length).forEach(({ joined, left, from }, i) => {
+    if (joined !== undefined) exchange(i, Math.max(from, joined + .18), 'hello');
+    if (left !== undefined) exchange(i, Math.max(from, left - 1.9), 'goodbye');
+  });
+  return responses;
+}
+
+// Answer with a small dip and a slower recovery. A listener needs a whole
+// glance on the speaker for it, with no words of their own or laugh over it.
+export function listenerNods({ turns, glances, laughs, responses, present, duration, seed }) {
+  glances.forEach((looks, i) => {
+    const random = habits(seed, 'listener ' + i), list = responses[i];
+    looks.forEach(({ at, to }, k) => {
+      if (to == null) return;
+      const end = looks[k + 1]?.at ?? duration;
+      for (let t = Math.max(0, at) + .75 + random(); t < end - .75; t += 3 + random() * 4) {
+        const here = present(t), turn = turns.find(q => q.speaker === to && q.at < t && q.until > t);
+        if (!turn || !here.includes(i) || !here.includes(to) || (turn.aside && turn.addressee !== i)) continue;
+        if (random() > (turn.addressee === i ? .85 : .46)) continue;
+        if (turns.some(q => q.speaker === i && q.at < t + .75 && q.until > t - .2)
+          || laughs[i].some(q => q.at < t + .75 && q.until > t - .5)
+          || list.some(q => q.at < t + 2 && q.until > t - 2)) continue;
+        list.push({ kind: 'listen', to, at: t, until: t + .52 + .2 * random(), depth: 6 + 4 * random() });
+      }
+    });
+    list.sort((a, b) => a.at - b.at);
+  });
+}
+
+export function responseAt(list, t) {
+  const cue = list.findLast(({ at, until }) => at <= t && t < until);
+  if (!cue) return 0;
+  const u = (t - cue.at) / (cue.until - cue.at);
+  return cue.depth * (smoothstep(u / .39) - smoothstep((u - .39) / .61));
 }

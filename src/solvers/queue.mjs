@@ -5,7 +5,7 @@ import { HANDLING } from './bag.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { canTurn, depth, halfWidth } from './outline.mjs';
 import { append, burden, closest, createTrack, planOnward, TICK } from './track.mjs';
-import { planSteps, planWaits } from './waiting.mjs';
+import { planShifts, planSteps, planWaits } from './waiting.mjs';
 import { clamp, known } from './vectors.mjs';
 
 
@@ -242,6 +242,7 @@ export function planQueue(plan) {
   });
   planWaits(tracks, duration, path[0]);
   planSteps(tracks, duration);
+  planShifts(tracks, duration);
   return { kind: 'queue', people: tracks, duration, served };
 }
 

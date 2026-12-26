@@ -30,22 +30,25 @@ function vessel(name, sign) {
       box('foot', [.024, .004, .008], [x, y - .046, 0], ceramic));
     handle = { part: 'loop', style: 'loop', thumbRest: 'handle' };
   }
-  return { massKg: mug ? .44 : bottle ? .39 : .29, parts, handles: [handle],
+  return { massKg: mug ? .58 : bottle ? .39 : .29, parts, handles: [handle],
     // A sip from a tall glass takes less out of it, so the elbow stays down.
     motion: { type: 'sip', rim, tiltDeg: bottle ? 67 : mug ? 44 : 43, after: name === 'glass' ? .755 : .67 } };
 }
 
+function handheld(name) {
+  const stick = name === 'breadstick';
+  const id = stick ? name : 'roll', height = stick ? .174 : .150;
+  const part = cylinder(id, stick ? .0105 : .0135, height, height / 2,
+    { color: stick ? '#d5a35b' : '#bf8142', bite: stick ? .021 : .024 });
+  return { massKg: stick ? .018 : .074, parts: [part],
+    handles: [{ part: id, style: 'pinch', offset: stick ? -.040 : -.029 }],
+    motion: { type: 'bite', held: true, handheld: true } };
+}
+
 function cutlery(name) {
-  const knife = name === 'cut', food = name === 'snack';
-  const parts = [], handles = [];
-  if (food) {
-    // Hold it low and leave the end free for the mouth.
-    parts.push(cylinder('roll', .0135, .150, .075, { color: '#bf8142', bite: .024 }));
-    handles.push({ part: 'roll', style: 'wrap', offset: -.029 });
-  } else {
-    parts.push(...flatware(knife ? 'knife' : name));
-    handles.push({ part: 'shaft', style: knife ? 'cutting' : 'scoop' });
-  }
+  const knife = name === 'cut';
+  const parts = flatware(knife ? 'knife' : name);
+  const handles = [{ part: 'shaft', style: knife ? 'cutting' : 'scoop' }];
   if (knife) {
     // The index finger presses the back of the fork. Turn the curved
     // tines down without turning the hand over into a scooping grip.
@@ -56,19 +59,20 @@ function cutlery(name) {
     handles.push({ part: 'pin_shaft', style: 'cutting' });
   }
   const bowl = name === 'spoon';
-  const course = food ? undefined : { bowl, sliced: name === 'fork', servings: 3, width: .024,
+  const course = { bowl, sliced: name === 'fork', servings: 3, width: .024,
     // Half extents of one mouthful. It has to pass between the teeth whole.
     ...!bowl && { piece: name === 'fork' ? [.0105, .007, .0105] : [.012, .009, .012] } };
-  if (!food) parts.push(box('bite', bowl ? [.011, .012, .0045] : [.012, .012, .009], [0, .013, bowl ? -.002 : 0],
+  parts.push(box('bite', bowl ? [.011, .012, .0045] : [.012, .012, .009], [0, .013, bowl ? -.002 : 0],
     { color: bowl ? '#dc812b' : '#d27a4b', morsel: true, fixed: knife }));
   const motion = knife ? { type: 'cut', held: true, seconds: 2.4, course }
-    : { type: 'bite', held: true, handheld: food, course };
+    : { type: 'bite', held: true, handheld: false, course };
   return { parts, handles, massKg: .074, motion };
 }
 
 export function diningObject(name, hand = 'right') {
   if (hand !== 'left' && hand !== 'right') throw RangeError('Expected left or right hand');
   if (['mug', 'glass', 'bottle', 'takeaway'].includes(name)) return vessel(name, hand === 'right' ? -1 : 1);
-  if (['fork', 'spoon', 'cut', 'snack'].includes(name)) return cutlery(name);
+  if (['snack', 'breadstick'].includes(name)) return handheld(name);
+  if (['fork', 'spoon', 'cut'].includes(name)) return cutlery(name);
   throw RangeError('Unknown dining object ' + name);
 }

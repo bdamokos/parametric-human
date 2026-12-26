@@ -3,27 +3,57 @@
 import { Matrix4, Vector3 } from 'three';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
-import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
+import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, lapReach, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
 import { incomplete } from '../shared/pose-grid.mjs';
 import { clothedBody, seatBottom } from '../shared/seat-contact.mjs';
+import { createRandom, keyOf, mixSeed } from '../shared/seeded.mjs';
+import { toesUnder } from '../shared/sole-profile.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { X, Y, Z, sides, rotation, face, rigFor, setWorld, carryArm, poseLeg } from './locomotion-rig.mjs';
 
 const at = b => b.getWorldPosition(new Vector3());
-const down = new Vector3(0, -1, 0);
 const ramp = (t, a, b) => smooth((t - a) / (b - a));
 const mix = (a, b, u) => a + (b - a) * u;
 // Standing up: the hips leave the seat at `off`. Sitting down: they land at `on`.
 const off = .33, on = .58;
 
-export function planSitToStand({ skeleton, direction = 'rise', assistance = 'unassisted',
-  position = {}, yaw = 0, duration, lean = 41, seatHeight, armrestHeight, armrestWidth, armrestFront }) {
+function transferHabits(rig, seed, relativeHeight, strength) {
+  if (seed === undefined) {
+    let root = rig.pelvis.b;
+    while (root.parent && !root.userData.parametricHuman && !root.parent.isScene) root = root.parent;
+    const limbs = sides.flatMap(side => {
+      const { a, b, offset, arm, forearm, hand } = rig[side];
+      return [a / rig.scale, b / rig.scale, offset.length() / rig.scale, forearm.b.position.length(), hand.b.position.length(), arm.b.position.length()];
+    });
+    seed = [root.name, ...limbs.map(value => Math.round(1000 * value))].join('/');
+  }
+  const hash = keyOf(seed);
+  const draw = createRandom(mixSeed(hash, 25));
+  // Strength is peak knee extension in N m/kg, as in the walking planner.
+  const effort = clamp(.42 + 2.7 * (.53 - relativeHeight) + .36 * (1.55 - strength));
+  return {
+    bracing: effort + .22 * (draw() - .5),
+    lean: 41 + 24 * (effort - .42) + 7 * (draw() - .5),
+    pace: 1 + .26 * (effort - .42) + .14 * (draw() - .5),
+    firstFoot: draw() < .5 ? 'left' : 'right',
+  };
+}
+
+export function planSitToStand({ skeleton, direction = 'rise', assistance, seed, strength = 1.55,
+  position = {}, yaw = 0, duration, lean, seatHeight, armrestHeight, armrestWidth, armrestFront }) {
   const rig = rigFor(skeleton), L = rig.legLength;
   const { x = 0, y = 0, z = 0 } = position;
-  if (!['unassisted', 'thigh_push', 'armrest_push'].includes(assistance)) throw RangeError('Invalid assistance mode');
+  if (assistance !== undefined && !['unassisted', 'thigh_push', 'armrest_push'].includes(assistance)) throw RangeError('Invalid assistance mode');
   if (!['rise', 'sit'].includes(direction)) throw RangeError('Expected direction rise or sit');
-  duration ??= (direction === 'rise' ? 2 : 2.3) * Math.sqrt(L / .82);
+  if (!Number.isFinite(strength) || strength <= 0) throw RangeError('Expected positive strength in N m/kg');
+  if (seed !== undefined && !Number.isInteger(seed) && typeof seed !== 'string') throw RangeError('Expected seed as a whole number or string');
   seatHeight ??= .53 * L;
+  const habits = transferHabits(rig, seed, seatHeight / L, strength);
+  const hasRails = [armrestHeight, armrestWidth, armrestFront].some(value => value != null);
+  if (assistance === undefined) assistance = hasRails && habits.bracing > .55 ? 'armrest_push'
+    : habits.bracing > (direction === 'rise' ? .46 : .55) ? 'thigh_push' : 'unassisted';
+  duration ??= (direction === 'rise' ? 2 : 2.3) * Math.sqrt(L / .82) * habits.pace;
+  if (lean === undefined) lean = clamp(habits.lean + (assistance === 'thigh_push' ? 2 : 0), 25, 60);
   armrestHeight ??= .265 * L;
   armrestWidth ??= .64 * L;
   // Hands hold the front end of an armrest, the middle joints of the fingers just past the edge.
@@ -39,11 +69,19 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance = 'una
     armrests[side] = point(sign(side) * armrestWidth / 2, seatHeight + armrestHeight, ahead - .41 * L);
     ankles[side] = point(rig[side].offset.x, rig[side].height, 0);
   }
-  return { origin, yaw, duration, direction, assistance, lean, seat, armrests, grip, ankles, legLength: L };
+  return { origin, yaw, duration, direction, assistance, lean, seat, armrests, grip, ankles, legLength: L, firstFoot: habits.firstFoot };
 }
 
-// A step of one foot on the floor, forward by a share from 0 to 1.
-const step = (t, from, to, a, b) => ({ ahead: mix(from, to, ramp(t, a, b)), lift: Math.sin(Math.PI * clamp((t - a) / (b - a))) ** 2 });
+// Raise the heel over the planted toes, move the whole foot, then set the
+// heel down and roll to flat. The other sole stays on the floor.
+function step(t, from, to, a, b) {
+  const u = clamp((t - a) / (b - a)), travel = ramp(u, .22, .82);
+  return {
+    ahead: mix(from, to, travel),
+    lift: .019 * (4 * travel * (1 - travel)) ** 2,
+    pitch: degree * (-5 * give(u, 0, .22, .57) + 3 * give(u, .52, .82, 1)),
+  };
+}
 // Rises quickly to 1 and fades slowly.
 const give = (t, a, top, b) => ramp(t, a, top) * (1 - ramp(t, top, b));
 // The way down, from 0 to 1: it quickens until the last few centimetres and
@@ -68,7 +106,6 @@ const moves = {
     shin: 8 + 13 * ramp(t, .16, .5) - 16.5 * ramp(t, .5, .86) + .8 * ramp(t, .86, 1),
     lean: 6 + (lean - 6) * ramp(t, .05, .38) - (lean + 1) * ramp(t, .4, .94) + ramp(t, .94, 1),
     nod: 0, sway: .016 * give(t, .62, .8, 1),
-    left: step(t, 1, 0, .02, .15), right: step(t, 1, 0, .1, .23),
   }),
   // The hips go back and down with the trunk as a counterweight, land, and the
   // trunk gives under the landing. Then it comes up, the hips slide back and
@@ -79,7 +116,6 @@ const moves = {
     shin: 5.3 + 11.7 * ramp(t, .02, .4) - 5 * ramp(t, .4, on) - 4 * ramp(t, .7, .9),
     lean: (lean - 3) * ramp(t, 0, .5) + 4.5 * give(t, on - .01, on + .05, on + .24) - (lean - 9) * ramp(t, on + .06, .93),
     nod: 5 * give(t, on, on + .06, on + .24), sway: -.012 * give(t, .68, .78, .92),
-    left: step(t, 0, 1, .82, .94), right: step(t, 0, 1, .72, .84),
   }),
 };
 // What the hands do: `rest` goes from the thigh to the armrest and `release`
@@ -92,11 +128,17 @@ const holds = {
     release: 1 - (assistance === 'unassisted' ? ramp(t, .2, on) : assistance === 'thigh_push' ? ramp(t, .14, .48) : ramp(t, .1, .42)),
     sweep: ramp(t, .06, .4) * (1 - ramp(t, .42, .8)), excursion: .24 }),
 };
-function timing({ direction, assistance, lean: most }, t) {
-  const { shin, lean, nod, ...rest } = moves[direction](t, most);
+function timing({ direction, assistance, lean: most, firstFoot = 'left' }, t) {
+  const { shin, lean, nod, sway, ...rest } = moves[direction](t, most);
+  const rising = direction === 'rise';
+  const first = rising ? step(t, 1, 0, .02, .125) : step(t, 0, 1, .72, .83);
+  const second = rising ? step(t, 1, 0, .125, .23) : step(t, 0, 1, .83, .94);
+  const [left, right] = (firstFoot === 'left') === rising ? [first, second] : [second, first];
   // The hands of a person are never quite together.
   const hands = { left: holds[direction](clamp(t + .008), assistance), right: holds[direction](clamp(t - .008), assistance) };
-  return { ...rest, shin: shin * degree, lean: lean * degree, nod: nod * degree, hands };
+  const braced = assistance === 'thigh_push' ? (rising ? give(t, .08, .39, .76) : give(t, .23, .53, .9)) : 0;
+  return { ...rest, shin: (shin + 2 * braced) * degree, lean: lean * degree, nod: nod * degree,
+    sway, hands, braced, left, right };
 }
 
 function lowerBody(skeleton, rig, plan, motion) {
@@ -122,8 +164,17 @@ function lowerBody(skeleton, rig, plan, motion) {
       for (const side of sides) {
         const leg = rig[side];
         const hip = leg.offset.clone().applyQuaternion(orientation).add(center);
-        const { ahead, lift } = motion[side], ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, .016 * L * lift);
-        feet[side] = { hip, ankle, yaw, pitch: 0, toeBend: 0, planted: !lift, patch: 'flat' };
+        const { ahead, lift, pitch } = motion[side], toeBend = pitch < 0 ? toesUnder(-pitch) : 0;
+        const ankle = ankles[side].clone().addScaledVector(forward, .12 * L * ahead).addScaledVector(Y, L * lift);
+        if (pitch && leg.sole) {
+          const support = leg.sole(pitch, toeBend);
+          ankle.addScaledVector(forward, support.forward).y += support.height - leg.height;
+        } else if (pitch) {
+          const pivot = pitch < 0 ? leg.ball : leg.heel;
+          const offset = pivot.clone().sub(pivot.clone().applyQuaternion(rotation(X, -pitch)));
+          ankle.addScaledVector(forward, offset.z).y += offset.y;
+        }
+        feet[side] = { hip, ankle, yaw, pitch, toeBend, planted: !lift, patch: lift ? null : pitch < 0 ? 'ball' : pitch > 0 ? 'heel' : 'flat' };
         poseLeg(leg, feet[side], yaw);
       }
       pelvis.updateWorldMatrix(true, true);
@@ -203,7 +254,8 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   const chain = armChain(skeleton, side, body, sweep, excursion), { across, forearm } = chain;
   // A hand on a support holds the arm back, so the shoulder joins the swing
   // as the hand lets go.
-  const near = nearThigh(chain, body.feet[side], L);
+  const along = lapReach + .09 * motion.braced;
+  const near = nearThigh(chain, body.feet[side], L, along);
   carryShoulder(chain, rest ? near.lerp(nearRail(chain, plan.armrests[side], L), rest) : near, release);
   if (release === 1) {
     note.way = [0, 0];
@@ -218,7 +270,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   const support = rail => {
     const name = rail ? 'armrest' : 'thigh', known = felt[name], thigh = rail ? null : rig[side].hip.b;
     const hand = known ? { ...known, ...readHold(skeleton, side, chain, known.held, thigh), normal: offThigh(skeleton, side) }
-      : restHand(skeleton, side, chain, clothes(), { feet: body.feet, length: L, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, out: rail ? 0 : out, settled });
+      : restHand(skeleton, side, chain, clothes(), { feet: body.feet, length: L, along, rail: rail && plan.armrests[side], front: rail ? plan.grip : undefined, out: rail ? 0 : out, settled });
     if (!known) note[name] = { held: writeHold(skeleton, side, hand, thigh), gap: hand.gap, contact: hand.contact };
     if (rail && release) hand.position = hand.target;
     return hand;
@@ -234,7 +286,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
     start.position.lerp(end.position, rest);
     start.palm.slerp(end.palm, rest);
     start.swing = mix(start.swing, end.swing, rest);
-    blend(rest);
+    blend(ramp(rest, .55, 1));
   }
   const target = freeWrist(chain);
   if (settling) {
@@ -251,7 +303,8 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   const lift = (thigh ? away : Y).clone().multiplyScalar(L * height).addScaledVector(Y, L * .08 * Math.sin(Math.PI * rest));
   // Turn the palm and drape the fingers ahead of wrist contact.
   const way = felt.way ?? {}, position = letGo(skeleton, side, chain, way.known ? null : clothes(), start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift, way,
-    turned: settling ? release ** 3 : release, palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
+    turned: settling ? release ** 3 : release, fingers: rest === 1 ? ramp(release, 0, .38) : undefined,
+    palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
   note.way = [way.height, way.turn];
   return { position, contact: null, gap: null, release };
 }

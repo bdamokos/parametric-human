@@ -295,3 +295,23 @@ if (bases) test('folded hands lie in front of a skirt', async t => {
     assert.ok(deep < .005, `${use} ${seed}: a hand is ${1000 * deep} mm in the skirt`);
   }
 });
+
+test('after a long stand the free foot lifts, settles in a new place and stays put', () => {
+  const standing = planStanding(human, { seed: 3, uses: 0 }), { side, at: start, duration, period } = standing.change;
+  const idle = createIdleLife({ standing, seed: 3 }), free = 'foot_' + side[0], support = side === 'left' ? 'foot_r' : 'foot_l';
+  const read = t => {
+    show(human, idle.sample(t, { pose: { surfaceY: 0 } }).pose);
+    return { free: at(human, free), support: at(human, support), hips: at(human, 'pelvis') };
+  };
+  const still = read(start - 2), landed = read(start + 4), up = read(start + .45 * duration);
+  assert.ok(up.free.y > still.free.y + .015);
+  assert.ok(landed.free.distanceTo(still.free) > .035);
+  assert.ok(read(start + period - 4).free.distanceTo(landed.free) < .001);
+  assert.ok(read(start + period + 2).free.distanceTo(still.free) < .001);
+  assert.ok(Math.abs(up.hips.x - up.support.x) < Math.abs(up.hips.x - up.free.x));
+  for (let k = -40; k < 60; k++) {
+    const p = read(start + k / 30);
+    assert.ok(p.support.distanceTo(still.support) < .001, 'the supporting foot slides');
+    assert.ok(p.free.y > still.free.y - .001, 'the free foot goes through the floor');
+  }
+});

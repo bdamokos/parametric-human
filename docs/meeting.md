@@ -33,7 +33,7 @@ Plan once. Then ask for any second in any order, for scrubbing and for offline f
 | Field | Meaning |
 | --- | --- |
 | `seed` | Draws the walking speed, the side, the distance they keep and how soon they notice a gap |
-| `speed` | Walking speed in m/s. Where the corridor has room for it, somebody faster by 0.25 m/s or more walks past a slower one while nobody comes towards them. Elsewhere they take over that pace, about a step and a half away. |
+| `speed` | Walking speed in m/s. Somebody faster by at least 0.25 m/s can pass a slower walker where traffic and the walls leave room. They may follow at the slower pace until there is an opening. |
 | `sex` | Most men turn towards the person they pass, most women away. `open: true` or `false` decides it. |
 | `beside` | Index of someone earlier in the list whom they walk or stand next to: a couple, a parent and a child. They keep to the pace of the slower one, may brush sleeves, and nobody goes between them. In a narrow place they go one after the other. |
 
@@ -121,9 +121,9 @@ Someone with `arrive: seconds` walks in along `entrance` and joins the end. Peop
 
 Nobody stands exactly in line. People stop a few centimetres to one side and face a little away from the one ahead, by a different amount at every place. Two who came together turn to each other. Whoever pushes, leans on a stick or sits in a chair stays straight. Where the line folds, leave 1 m between its lanes, or 1.9 m if people stand side by side.
 
-Everybody stands on feet of their own: 16 to 28 cm wide, turned out by 3 to 15 degrees, one of them 5 to 18 cm behind the other. Every 8 to 20 seconds the weight goes over one foot, the other one takes a small step, and some time later it comes back. `plan.people[i].shuffles` lists these steps. When people move up, their steps get shorter before they stop. Whoever leaves steps into the turn, with the foot on that side first. Hands on a pram or a stick keep the feet level and in place.
+Everybody stands on feet of their own, 16 to 28 cm wide, turned out by 3 to 15 degrees, one of them 5 to 18 cm behind the other. People settle over one leg while both feet stay down, and sometimes take a small step before shifting back. `plan.people[i].shifts` lists the weight transfers with both feet down. `plan.people[i].shuffles` lists the small steps. When people move up, their steps get shorter before they stop. Whoever leaves steps into the turn, with the foot on that side first. Hands on a pram or a stick keep the feet level and in place.
 
-While they wait, people hold their hands together in front or behind their back, or look at a phone, each in ways of their own. They change it after some ten to forty seconds, and let their arms hang for a few seconds in between. Some lift a wrist to check the time. Whoever holds a case or a stick has the other hand free for a phone or to lay on the belly. They look around now and then, eyes first and the head after them at ease, and keep the stance when the line moves by a step. Those further back lean out and look past the line at the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Those who read a phone keep it in the hand, also as they walk on, and don't fold their hands. Give every actor a phone, and those who read take it:
+While they wait, people hold their hands together in front or behind their back, or look at a phone, each in ways of their own. They change it after some ten to forty seconds, and let their arms hang for a few seconds in between. Some lift a wrist to check the time. Whoever holds a case or a stick has the other hand free for a phone or to lay on the belly. People glance around at different rates and for different lengths of time. Their eyes move first and their head follows. Those further back lean out to see the counter. `plan.people[i].waits` and `plan.people[i].peeks` list what they do and when. A stance or a look that would touch the next one isn't taken. `waits: ['clasp', 'belly', 'behind', 'phone', 'watch']` on a person limits the choice, and `waits: []` leaves the arms alone. Those who read a phone keep it in the hand, also as they walk on, and don't fold their hands. Give every actor a phone, and those who read take it:
 
 ```js
 import { createPhone } from 'parametric-human/props/phones';
@@ -139,7 +139,9 @@ const actor = createMeetingActor(human, plan.people[0], { people: plan.people, p
 planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: s => Math.abs(s - 5) < .15 ? .9 : 2.4 });
 ```
 
-`from` is `'start'` or `'end'` of the path and `enter` the second at which someone comes in. `side: 'left'` is for countries that keep left. `plan.people[i].meets` lists whom they meet, when, and how far each turns. `delay` is how long someone waited before coming in. People look at whoever comes along some two seconds before they pass, and away again before they are level. Where sleeves pass within 45 cm of each other, both turn a shoulder by 8 to 20 degrees and keep the arm on that side still, each at a moment of their own: `plan.people[i].turns`. Behind somebody who walks slower than about 0.5 m/s in a narrow corridor that can take long. Whoever finds no way in at all has `from: Infinity` and stays out of the picture. Corners of the path are walked in a curve.
+`from` is `'start'` or `'end'` of the path and `enter` the requested entry time. `side: 'left'` puts approaching walkers on the left. If the entrance stays blocked, a walker can enter after the traffic clears, including after `duration`. `delay` records the wait. A walker has `from: Infinity` when the planner finds no route through the corridor.
+
+`plan.people[i].meets` lists whom a walker meets, when, and how far each turns to fit. Walkers glance at someone approaching about two seconds before they pass. When they pass within 45 cm, they may turn a shoulder and quiet the free arm beside the other person. These movements are in `plan.people[i].turns`. A cane user can turn the shoulders while keeping their grip and tip in place. Walkers round the corners of the path.
 
 ## Draw hundreds of them
 
