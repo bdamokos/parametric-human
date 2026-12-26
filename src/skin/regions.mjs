@@ -251,7 +251,9 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       if (rich && folds.smile) {
         const [smile, mouth] = foldShade(s, y);
         const side = 1 + foldSide * (s < 0 ? -1 : 1);
-        crease = 1.05 * side * max(.85 * folds.smile * smile, .5 * folds.mouth * mouth);
+        // Beside the chin the skin turns up to the light, which takes from the shade there.
+        const low = 1 + .8 * smooth(.545, .6, y);
+        crease = 1.05 * side * max(.85 * low * folds.smile * smile, .5 * folds.mouth * mouth);
       }
       // The edges of the lids turn towards the opening. They are full of blood, and
       // the brow, the other lid and the lashes keep the light of the sky off them.
