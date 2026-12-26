@@ -364,16 +364,22 @@ function* hijab(context) {
   hem(around + 1, j => [end, j, -1, 0], !tucked);
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
 
-  // Carry the facing past the corners of the jaw. It turns down first,
-  // then in under the chin, out of sight even on a nod.
-  const half = Math.round(face * .44), across = 2 * half + 1;
-  const facing = sheet(8, across, (i, j) => {
+  // Follow the underside of the jaw in cross sections from chin to cheek.
+  // The sides of the facing reach back past the chin to hide the collar.
+  const axis = chin + 65;
+  const jaw = relief(skin, p => p.y < chin - 9 || p.z < 19 ? null :
+    [70 * Math.atan2(p.x, axis - p.y), p.z, Math.hypot(p.x, axis - p.y)], [-130, 130, 20, 116], 2);
+  const half = Math.round(face * .44), across = 2 * half + 1, depth = fine ? 12 : 7;
+  const facing = sheet(depth, across, (i, j) => {
     const p = grid[join - abs(j - half)][j < half ? around : 0];
-    const t = (i / 7) * (1 - smoothstep(abs(j - half) / half, .68, 1));
-    const y = chin - 4.8 + .0035 * p.x * p.x;
-    return point(p.x, lerp(p.y, y, min(1, 2.4 * t)) - 2.7 * sin(t * PI), lerp(p.z, .8 * eye.z, t));
+    const a = Math.atan2(p.x, axis - p.y);
+    const t = i / (depth - 1) * (1 - smoothstep(abs(j - half) / half, .78, 1));
+    const z = lerp(p.z, .82 * eye.z - 31 * smoothstep(abs(a), .5, .99), t);
+    const radius = Math.hypot(p.x, axis - p.y);
+    const r = i ? max(radius - 3.5 * t, jaw(70 * a, z) + 3.2) : radius;
+    return point(r * sin(a), axis - r * cos(a), z);
   }, (i, j) => [j * .33, i * .29], { flip: true });
-  cloth.add('cloth', shade(facing, k => .77 - .065 * Math.floor(k / across)), anchors, () => [0, 0]);
+  cloth.add('cloth', shade(facing, k => .72 - .4 * Math.floor(k / across) / (depth - 1)), anchors, () => [0, 0]);
 
   // Bring one end over the other. The top edge doubles back under itself.
   // The folds spread over the chest and narrow to a pinch on the shoulder.
