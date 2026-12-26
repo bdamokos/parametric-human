@@ -136,6 +136,8 @@ The eyes are at `child.bones.eye_l` and `eye_r`, for a camera or a ray.
 
 The survey is [Snyder et al. (1977)](https://math.nist.gov/~SRessler/anthrokids/), 3,900 children in the United States, with girls and boys together up to 13. The teenage bases follow its tables of 15 and 17 years for girls and for boys. The figures are built to its mean widths, lengths and girths, and its values are scaled to the stature of the figure for the comparison. Reach is to the far side of a handle 25 mm across. For the frontal reach the shoulders touch a wall behind. For the lateral reach the other shoulder touched a wall beside the child. The figure stands free and reaches 1 to 2 cm further.
 
+For teenagers, the builder fits the distance from the chin to the notch at the base of the neck between the proportions at 13 and 18. The shoulders and collars follow that notch. The distance from the ear to the crown helps set eye level. `measureChild` still compares the figure with the original survey means.
+
 ## Movement
 
 | Age | Speed | Steps a minute | Step length |
