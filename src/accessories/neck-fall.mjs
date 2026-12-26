@@ -109,15 +109,18 @@ export function swell(surface, line, gap, free, pendant) {
     points.forEach((q, i) => q.set(x[i], y[i], z[i]));
   };
   // In a narrow neckline the front of a bare chain is a wide bend.
-  const near = Math.round(12 / gap), wide = Math.round(24 / gap), front = i => wide + (pendant ? 0 : Math.round(60 / gap * MathUtils.smoothstep(1 - Math.abs(i - middle) * gap / 100, 0, 1)));
-  for (let round = 0; round < 6; round++) {
+  const near = Math.round((pendant ? 24 : 18) / gap), wide = Math.round(24 / gap), front = i => wide + (pendant ? 0 : Math.round(60 / gap * MathUtils.smoothstep(1 - Math.abs(i - middle) * gap / 100, 0, 1)));
+  for (let round = 0; round < 5; round++) {
     spread(line, front, pendant);
     line.forEach((q, i) => ways[i].copy(surface(q).way));
     spread(ways, wide);
     const need = line.map((q, i) => {
       let up = 0;
       ways[i].normalize();
-      while (up < 6 && !free(p.copy(q).addScaledVector(ways[i], up), i)) up += .2;
+      const clear = up => free(p.copy(q).addScaledVector(ways[i], up), i);
+      // A bare chain, drawn smooth, floats where the chest slopes. Let it down.
+      if (!clear(0)) while (up < 6 && !clear(up)) up += .2;
+      else if (!pendant) while (up > -8 && clear(up - .2)) up -= .2;
       return up;
     });
     const raised = smooth(need.map((_, i) => Math.max(...need.slice(Math.max(0, i - near), i + near + 1))), near);
