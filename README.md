@@ -65,7 +65,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. It follows gravity, support and operations. Adults have a [navel](docs/navel.md) that can be round, upright, folded across or raised. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly).
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. It gives way to gravity, and underlayers and operations change its shape. Adults have a [navel](docs/navel.md) that can be round, upright, folded across or raised. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly).
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
@@ -90,7 +90,7 @@ const recipes = people.map(person => fitPerson(bases[person.sex], person, { reci
 
 Body, [presentation and hormone](docs/anthropometry.md#sex-and-gender) are set separately: `samplePeople({ presentation: { feminine: .5, neutral: .2, masculine: .3 } })`. Clothes are [fitted or straight](docs/wardrobe.md#fitted-or-straight) on either base.
 
-Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately. So are [babies](docs/babies.md) of 3 to 12 months, in a pram, in the arms or in a carrier.
+Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 and teenagers of about 15 and 17 cover street scenes, reach and sightlines; their bases are built and loaded separately. So are [babies](docs/babies.md) of 3 to 12 months, in a pram, in the arms or in a carrier.
 
 ![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
 
