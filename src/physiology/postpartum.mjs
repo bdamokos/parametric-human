@@ -1,11 +1,11 @@
 // One shape on both levels of the fitted body. Abdominal fullness falls most
 // quickly in the first few weeks. The soft tissue and chest change more slowly.
 // The sizes and curves are visual controls, not clinical measurements.
-import { BufferAttribute, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { turnedNormals } from '../chest.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
-import { addIdentity } from '../geometry.mjs';
+import { ownPoints } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { smooth } from '../skin/chart.mjs';
@@ -14,7 +14,6 @@ import { hash, noise } from '../skin/noise.mjs';
 import { frameAt, limb } from '../skin/places.mjs';
 
 const { abs, exp, floor, hypot } = Math;
-export const POSTPARTUM = 'postpartum';
 
 export function readPostpartum(value, meta, age = 25) {
   if (meta.kind !== 'body' || meta.stage !== 'adult' || [age, meta.age].some(years => years !== undefined && (!Number.isFinite(years) || years < 18))) {
@@ -73,18 +72,26 @@ export function* applyPostpartum({ root, bones, meshes }, meta, identity, recove
       moved[k + 1] = scale * front * (-.008 * belly + .002 * chest);
       moved[k + 2] = front * (.072 * scale * belly + depth * fullness);
     }
+    // This is a fixed shape for the life of the figure. Bake the offsets into
+    // its own bind points, so even a body with no private morph table keeps
+    // the same sampler count. Existing relative targets keep their weights.
     const turned = turnedNormals(mesh, points, moved, identity);
-    addIdentity(mesh, POSTPARTUM, new BufferAttribute(moved, 3), new BufferAttribute(turned, 3), own);
+    ownPoints(mesh, own);
+    const { position, normal } = mesh.geometry.attributes;
+    for (const [attribute, offset] of [[position, moved], [normal, turned]]) {
+      for (let i = 0; i < attribute.count; i++) {
+        const k = 3 * i;
+        if (offset[k] || offset[k + 1] || offset[k + 2]) {
+          attribute.setXYZ(i, attribute.getX(i) + offset[k], attribute.getY(i) + offset[k + 1], attribute.getZ(i) + offset[k + 2]);
+        }
+      }
+    }
     yield;
   }
   // A shaped chest already has a volume estimate. Keep that baseline as
   // fullness tends to zero. A radial cubic smoothstep averages .3 over a disk.
   const extra = .3 * Math.PI * across * height * depth;
-  return { volume: volume && { l: volume.l + extra, r: volume.r + extra }, meta: { ...meta,
-    targets: { ...meta.targets, identity: [...meta.targets.identity, POSTPARTUM] },
-    jointOffsets: { ...meta.jointOffsets, [POSTPARTUM]: {} },
-    statureOffsets: { ...meta.statureOffsets, [POSTPARTUM]: 0 },
-  } };
+  return volume && { l: volume.l + extra, r: volume.r + extra };
 }
 
 // Keep the same tapered lines at every week. Each side fans outward from
@@ -104,12 +111,13 @@ export function striaePaint(surface, { striae, mature }, seed, { melanin, blood 
     const key = seed + 317 * sign, frame = frameAt(surface, point, { turn: -sign * 14 });
     return item(frame, { reach: 84, paint(x, y, out) {
       const curve = x / 11 + .35 * noise(x / 28, y / 34, key) + .002 * sign * y;
-      const k = floor(curve), along = y - 18 * hash(k, 2, key);
-      const end = smooth(1, .24, abs(along) / (33 + 24 * abs(hash(k, 1, key)))) * smooth(81, 46, hypot(x, y));
+      const k = floor(curve), along = y - 21 * hash(k, 2, key);
+      const end = smooth(1, .24, abs(along) / (21 + 36 * abs(hash(k, 1, key)))) * smooth(81, 46, hypot(x, y));
       if (!end) return;
-      const d = 11 * abs(curve - k - .5 + .09 * noise(y / 8, k, key + 1));
-      const wide = (.55 + 1.7 * end) * (1 + .26 * hash(k, 3, key));
-      const share = end * striae * smooth(wide * 1.3, wide * .24, d) * (.8 + .2 * hash(k, 4, key));
+      // Stagger the streaks and let each wander and narrow independently.
+      const d = 11 * abs(curve - k - .5 + .18 * hash(k, 5, key) + .11 * noise(y / 8, k, key + 1));
+      const wide = (.49 + 1.6 * end) * (1 + .29 * hash(k, 3, key) + .21 * noise(y / 5, k, key + 2));
+      const share = end * striae * smooth(wide * 1.3, wide * .24, d) * (.7 + .3 * hash(k, 4, key));
       put(out, share, { ...colour, height: -.14 + .049 * noise(x, y / 1.6, key + 6) });
     } });
   });

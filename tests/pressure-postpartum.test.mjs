@@ -115,6 +115,8 @@ if (folder) test('pressure, shine and stretch marks share the skin layers on bot
       try { return budget(figure); } finally { figure.dispose(); }
     };
     assert.deepEqual(seen({ skin: { marks: marks(45) }, postpartum: { weeks: 52, striae: 0 } }), plain);
+    // Even an otherwise unmodified body must not acquire a private morph sampler.
+    assert.deepEqual(seen({ postpartum: { weeks: 0, striae: 0 } }), plain);
     const marked = seen({ skin: { marks: [{ id: 'raised_mole' }] } });
     assert.ok(marked.textures.includes('skinOwn'));
     assert.deepEqual(seen({ skin: { marks: marks(0), sebum: 1 }, postpartum: { weeks: 0 } }), marked);
@@ -139,8 +141,9 @@ if (folder) test('recovery changes fitted geometry at both levels and returns to
       });
     } finally { h.dispose(); }
   };
-  const initial = sample(0), middle = sample(6), end = sample(52);
-  assert.deepEqual(end, sample());
+  const baseline = sample(), initial = sample(0), middle = sample(6), end = sample(52);
+  assert.deepEqual(end, baseline);
+  assert.deepEqual(sample(), baseline);
   assert.ok(Math.abs(sample(51.99)[0][3] - end[0][3]) < 1e-5);
   for (const lod of [0, 1]) for (let i = 0; i < 4; i++) {
     assert.ok(initial[lod][i] > middle[lod][i] && middle[lod][i] > end[lod][i], JSON.stringify({ lod, i, initial, middle, end }));

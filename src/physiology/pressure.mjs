@@ -9,7 +9,7 @@ import { bell, smooth } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { face, frameAt } from '../skin/places.mjs';
 
-const { abs, hypot, exp, max, min, cos } = Math;
+const { abs, atan2, hypot, exp, max, cos } = Math;
 export const pressureIds = Object.freeze(['sock_cuff', 'waistband', 'shoulder_strap', 'pillow_crease']);
 
 export function readPressure(mark) {
@@ -72,9 +72,12 @@ function band({ joints, points, index, held }, side, waist, seed, skin, amount) 
     const half = (waist ? 10 : 6) + .65 * noise(x * 22, z * 22, seed + 1);
     if (abs(d) > half + 11) return;
     const edge = abs(d) - half, inside = smooth(2, -2, edge);
-    const rib = .5 + .5 * cos(2.4 * d + 1.2 * bend);
-    const groove = .64 * bell(edge, -.7, 1.45) + inside * (waist ? .29 : .17 + .28 * rib);
-    const rim = bell(edge, 2, 2.6) + inside * (.17 + .18 * (1 - rib));
+    // Knitted ribs run down the leg. An integer repeat closes the cuff
+    // across the angle seam. A waistband has a seam along its lower edge.
+    const rib = waist ? bell(d, -half + 3.8, .88) : .5 + .5 * cos(49 * atan2(x, z) + .11 * d + 1.2 * bend);
+    const tension = .88 + .15 * noise(82 * x, 82 * z, seed + 3) + (d < 0 ? .1 : 0);
+    const groove = .67 * tension * bell(edge, -.7, 1.45) + inside * (waist ? .24 + .23 * rib : .16 + .34 * rib);
+    const rim = tension * bell(edge, 2, 2.6) + inside * (.12 + .22 * (1 - rib));
     profile(out, skin, amount, .89 + .12 * noise(63 * x, 63 * z, seed + 2), groove, rim, waist ? .88 : .7);
   } };
 }
@@ -113,7 +116,7 @@ function pillow(surface, side, seed, skin, amount) {
     const u = sign * 1000 * (a * x.x + b * x.y + c * x.z), v = 1000 * (a * y.x + b * y.y + c * y.z);
     const d = u - .45 * v - .003 * v * v + 1.9 * noise(v / 15, 2, seed);
     const w = smooth(50, 16, abs(v)) * (.84 + .15 * noise(v / 12, 3, seed));
-    const fork = .55 * smooth(23, 3, abs(v + 11)), other = d - 7 + .13 * v;
+    const fork = .55 * smooth(23, 3, abs(v + 11)), other = d - 4 + .31 * v + .85 * noise(2, v / 8, seed);
     profile(out, skin, amount, w, bell(d, 0, 1.25) + fork * bell(other, 0, .94),
       .88 * bell(abs(d), 2, 1.47) + fork * bell(abs(other), 1.6, 1.25), .51);
   } };

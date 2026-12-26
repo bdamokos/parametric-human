@@ -27,7 +27,7 @@ import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge, restingHands } from './pose-bridge.mjs';
-import { POSTPARTUM, applyPostpartum, readPostpartum } from './physiology/postpartum.mjs';
+import { applyPostpartum, readPostpartum } from './physiology/postpartum.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
@@ -187,13 +187,11 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
-  let formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest }, release => cleanup.push(release)));
+  const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest }, release => cleanup.push(release)));
   yield;
   if (formed) [meta, identity[CHEST]] = [formed.meta, 1];
-  if (recovery?.abdomen) {
-    formed = yield* applyPostpartum({ root, bones, meshes }, meta, identity, recovery, formed?.volume, release => cleanup.push(release));
-    [meta, identity[POSTPARTUM]] = [formed.meta, 1];
-  }
+  let volume = formed?.volume;
+  if (recovery?.abdomen) volume = yield* applyPostpartum({ root, bones, meshes }, meta, identity, recovery, volume, release => cleanup.push(release));
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
@@ -211,7 +209,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
-  if (adult) figure.chest = createChest(figure, scene, formed?.volume);
+  if (adult) figure.chest = createChest(figure, scene, volume);
   // A hook that brings clothes takes up the pose before the others.
   const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
