@@ -138,7 +138,7 @@ export function planHandTransition(skeleton, side, from, to, { brief = false } =
     while (i < way.length - 1 && length[i] < distance) i++;
     return mix(way[i - 1], way[i], Math.min(1, (distance - length[i - 1]) / (length[i] - length[i - 1])));
   };
-  const samples = max(least, min(most, Math.ceil(length.at(-1) / (2 * DEG))));
+  let samples = max(least, min(most, Math.ceil(length.at(-1) / (2 * DEG))));
   let path = Array.from({ length: samples + 1 }, (_, i) => along(length.at(-1) * i / samples));
   // Try the roundest first: it is nearly always free.
   const depths = [[], []];
@@ -164,10 +164,19 @@ export function planHandTransition(skeleton, side, from, to, { brief = false } =
   // Fingers on their way into a fist press late: halfway they lie at another
   // angle, where flesh gives less.
   const tightest = max(...ends.map(end => end.at(-2)));
-  const soft = pose => tightest && pose.at(-2) ** 2 / tightest;
+  // A shape may press less than it is allowed to. Then the way does so too.
+  const deepest = skin && brief ? max(...ends.map(end => overlap(skin, end).digits)) : Infinity;
+  const soft = pose => tightest && min(deepest, pose.at(-2) ** 2 / tightest);
   // Part any two digits that still press into each other, there or halfway to
   // the next sample.
   const deep = (half, i) => depths[half][i] ??= (pose => { const { digits, nails } = overlap(skin, pose); return max(digits - soft(pose), nails); })(half ? curve(i, .5) : path[i]);
+  // Two fingers may press past each other within a single degree, so that a brief
+  // way, which lets them brush, is looked at twice as often.
+  if (skin && brief && samples > least) {
+    path = Array.from({ length: 2 * samples + 1 }, (_, i) => i % 2 ? curve(i >> 1, .5) : path[i >> 1]);
+    depths[0] = depths[0].flatMap(deep => [deep, undefined]);
+    samples *= 2;
+  }
   if (skin) for (let round = 0; round < 3; round++) {
     const tight = path.map((p, i) => i > 0 && i < samples && deep(0, i) > .0003);
     for (let i = 0; i < samples; i++) if (deep(1, i) > .0004) tight[i] = tight[i + 1] = true;

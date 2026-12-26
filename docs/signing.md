@@ -39,6 +39,8 @@ Nothing in the kit loads a pack by itself.
 | `pose` | The pose underneath, or a function of time, for example [idle life](life.md) |
 | `start`, `raise`, `lower` | Seconds before the hands come up, to bring them up and to lower them. By default at least 0.85, and longer for a long way |
 
+While a letter or a sign is held, the arms sway by a millimetre or two and fingers and wrists drift by up to about a degree. Hands that touch sway as one, and fingers that rest on something keep still, so the contact holds. The drift follows from the time alone: the same second always gives the same pose. At the end the fingers let go of the last shape as the hands go down.
+
 A second equal letter touches again in the British alphabet. In the German and the French one the hand slides a little to its own side. Accents that a pack does not list fall back to the plain letter. A character without a letter is an error.
 
 `createSigner(human, pack, { dominant: 'left' })` signs left-handed. Everything is mirrored.
@@ -100,7 +102,7 @@ function frame(seconds) {
 
 ## Write a pack
 
-A letter or a sign is `{ strong, weak, time }`, and may bring its own `mouth`, `brows`, `head`, `eyes` or `gaze`. There `yaw` and `tilt` are positive to the side of the dominant hand. `strong` is the dominant hand. A shortened mouthing or a mouth gesture that belongs to a sign goes into its `mouth` with a `source` next to it. A pack with `slide: [x, y, z]` shows double letters by that movement, in metres. A posture takes:
+A letter or a sign is `{ strong, weak, time }`, and may bring its own `mouth`, `brows`, `head`, `eyes` or `gaze`. There `yaw` and `tilt` are positive to the side of the dominant hand. `strong` is the dominant hand. A shortened mouthing or a mouth gesture that belongs to a sign goes into its `mouth` with a `source` next to it. A pack with `slide: [x, y, z]` shows double letters by that movement, in metres. `lift` keeps the dominant hand that many metres further off while it leaves the letter and the other hand turns over. A posture takes:
 
 | Field | Meaning |
 | --- | --- |
