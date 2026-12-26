@@ -2,7 +2,7 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { fittedPositions, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { lapOnset } from '../shared/seated.mjs';
-import { shader } from './pants-fit.mjs';
+import { shader } from '../shared/shade-again.mjs';
 import { shaping } from './cut.mjs';
 import { armTest, has } from './patterns.mjs';
 

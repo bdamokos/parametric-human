@@ -26,6 +26,10 @@ export const fine = 2 * cols, layers = 2 * rows - 1;
 export const span = .28;
 const dt = 1 / 120, dressing = 110, standing = 11, turning = 16;
 const thick = .0066, close = .006;
+// How often cloth on the shoe is evened out.
+const EVEN = 6;
+// Metres that a tooth stands out: none, and surely one.
+const teeth = [.0016, .0032];
 
 // Rows of the rotation, to turn points back and normals forth.
 function basis({ x, y, z, w }, out) {
@@ -324,34 +328,107 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
         const k = 6 * (i % cols) + 6 * fine * floor(i / cols);
         near[i] = leather(base[k] + moving[k], base[k + 1] + moving[k + 1], base[k + 2] + moving[k + 2], 0);
       }
-      for (let j = 0; j < layers - 2; j++) {
-        const margin = hem - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
-        const low = cols * (j >> 1), high = cols * (j + 1 >> 1);
-        for (let i = 0, k = 3 * j * fine; i < fine; i++, k += 3) {
-          const a = low + (i >> 1), b = low + (i + 1 >> 1) % cols, c = a - low + high, d = b - low + high;
-          const shoe = min(near[a], near[b], near[c], near[d]) < margin + close;
-          const leg = min(near[count + a], near[count + b], near[count + c], near[count + d]) < margin + .003;
-          if (!shoe && !leg) continue;
-          let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
-          const shaft = leg && colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;
-          if (shaft > 0) { px += n[0] * shaft; py += n[1] * shaft; pz += n[2] * shaft; }
-          let push = shoe || shaft > 0 ? margin - leather(px, py, pz, margin) : 0;
-          if (!(push > 0 || shaft > 0)) continue;
-          // Inside a tongue or a heel the field may point either way. There,
-          // go the way the cloth went on.
-          for (let step = 0; push > .0005 && step < 6; step++) {
-            const inside = smoothstep(push - margin, -.0035, 0), out = way[i];
-            let sum = 0;
-            for (let m = 0; m < 3; m++) sum += (n[m] += inside * (out[m] - n[m])) ** 2;
-            const s = push / sqrt(sum || 1);
-            px += n[0] * s; py += n[1] * s; pz += n[2] * s;
-            push = margin - leather(px, py, pz, margin);
+      const seam = 3 * fine;
+      const marginAt = j => hem - .0020 * smoothstep(j * span / (layers - 1), .014, .06);
+      // Visit the cloth that comes close to the shoe or to the leg.
+      function touching(visit) {
+        for (let j = 0; j < layers - 2; j++) {
+          const margin = marginAt(j), low = cols * (j >> 1), high = cols * (j + 1 >> 1);
+          for (let i = 0; i < fine; i++) {
+            const a = low + (i >> 1), b = low + (i + 1 >> 1) % cols, c = a - low + high, d = b - low + high;
+            const shoe = min(near[a], near[b], near[c], near[d]) < margin + close;
+            const leg = min(near[count + a], near[count + b], near[count + c], near[count + d]) < margin + .003;
+            if (shoe || leg) visit(i, j, margin, shoe, leg);
           }
-          moving[k] = px - base[k]; moving[k + 1] = py - base[k + 1]; moving[k + 2] = pz - base[k + 2];
         }
       }
+      function lift(i, j, margin, shoe, leg) {
+        const k = seam * j + 3 * i;
+        let px = base[k] + moving[k], py = base[k + 1] + moving[k + 1], pz = base[k + 2] + moving[k + 2];
+        const shaft = leg && colliders.shin ? margin - colliders.shin.contact(px, py, pz, n) : 0;
+        if (shaft > 0) { px += n[0] * shaft; py += n[1] * shaft; pz += n[2] * shaft; }
+        let push = shoe || shaft > 0 ? margin - leather(px, py, pz, margin) : 0;
+        if (!(push > 0 || shaft > 0)) return;
+        // Inside a tongue or a heel the field may point either way. There,
+        // go the way the cloth went on.
+        for (let step = 0; push > .0005 && step < 6; step++) {
+          const inside = smoothstep(push - margin, -.0035, 0), out = way[i];
+          let sum = 0;
+          for (let m = 0; m < 3; m++) sum += (n[m] += inside * (out[m] - n[m])) ** 2;
+          const s = push / sqrt(sum || 1);
+          px += n[0] * s; py += n[1] * s; pz += n[2] * s;
+          push = margin - leather(px, py, pz, margin);
+        }
+        moving[k] = px - base[k]; moving[k + 1] = py - base[k + 1]; moving[k + 2] = pz - base[k + 2];
+      }
+      touching(lift);
+      // Every knot was lifted by itself, which can leave teeth in the hem of a leg
+      // that leans over the shoe. Find them: a knot that stands out of the curve
+      // through its neighbours round the leg.
+      const loose = new Float32Array(fine * layers);
+      let high = 0;
+      touching((i, j, margin, shoe) => {
+        if (!shoe) return;
+        const at = k => seam * j + 3 * ((i + k + fine) % fine);
+        let sum = 0;
+        for (let m = 0; m < 3; m++) {
+          const p = k => base[at(k) + m] + moving[at(k) + m];
+          sum += (p(0) - (4 * (p(-1) + p(1)) - p(-2) - p(2)) / 6) ** 2;
+        }
+        const tooth = smoothstep(sqrt(sum), ...teeth) * (1 - smoothstep(j * span / (layers - 1), .015, .045));
+        if (tooth) { loose[j * fine + i] = tooth; high = max(high, j); }
+      });
+      if (!loose.some(v => v > 0)) return;
+      // Even the cloth out there, then lift it off again and take the cloth round
+      // about along, so that no knot stands out alone.
+      high = min(high + 4, layers - 2);
+      for (let pass = 0; pass < 3; pass++) grow(loose, high);
+      for (let pass = 0; pass < 4; pass++) blur(loose, 1, high);
+      for (let k = 0; k < seam * (high + 1); k++) moving[k] += base[k];
+      for (let pass = 0; pass < EVEN; pass++) blur(moving, 3, high, loose);
+      for (let k = 0; k < seam * (high + 1); k++) moving[k] -= base[k];
+      const start = moving.slice(0, seam * (high + 1));
+      // What was clear of the shoe may have been moved, too.
+      function liftAll() {
+        touching(lift);
+        for (let j = 0; j <= high; j++) for (let i = 0; i < fine; i++) if (loose[j * fine + i]) lift(i, j, marginAt(j), true, false);
+      }
+      liftAll();
+      const push = start.map((v, k) => moving[k] - v), far = new Float32Array(fine * (high + 1));
+      for (let o = 0; o < far.length; o++) far[o] = hypot(push[3 * o], push[3 * o + 1], push[3 * o + 2]);
+      if (!far.some(v => v > 0)) return;
+      grow(far, high);
+      for (let pass = 0; pass < 2; pass++) { blur(far, 1, high); blur(push, 3, high); }
+      for (let o = 0; o < far.length; o++) {
+        const k = 3 * o, long = hypot(push[k], push[k + 1], push[k + 2]);
+        if (long > 1e-6) for (let m = 0; m < 3; m++) moving[k + m] = start[k + m] + push[k + m] * far[o] / long;
+        if (long > 1e-6 && far[o] > 1e-5) loose[o] = 1;
+      }
+      liftAll();
     },
   };
+}
+
+// Halfway to the mean of the neighbours on the refined lattice, round the leg
+// more than along it, on the lowest rows and as far as `share` says.
+function blur(field, size, high, share) {
+  const was = field.slice(0, size * fine * (high + 2)), row = size * fine;
+  for (let j = 0; j <= high; j++) for (let i = 0; i < fine; i++) {
+    const w = share ? .5 * share[j * fine + i] : .5;
+    if (w) for (let m = 0; m < size; m++) {
+      const k = row * j + size * i + m, side = (was[row * j + size * ((i + 1) % fine) + m] + was[row * j + size * ((i || fine) - 1) + m]) / 2;
+      const along = j && k + row < was.length ? (was[k - row] + was[k + row]) / 2 : side;
+      field[k] += w * ((2 * side + along) / 3 - was[k]);
+    }
+  }
+}
+// The largest value round about.
+function grow(field, high) {
+  const was = field.slice();
+  for (let j = 0; j <= high; j++) for (let i = 0; i < fine; i++) {
+    const o = j * fine + i, row = j * fine;
+    field[o] = max(was[o], was[row + (i + 1) % fine], was[row + (i || fine) - 1], was[max(0, j - 1) * fine + i], was[min(high, j + 1) * fine + i]);
+  }
 }
 
 // Double the lattice with a cubic through the knots. Cloth has no corner

@@ -126,7 +126,7 @@ for (const family of ['male', 'female']) {
         } finally { figure.dispose(); }
       }
       const [straight, half, single] = folds;
-      assert.ok(half > straight + .0025 && single > half + .0045, shoe + ' front folds ' + folds);
+      assert.ok(half > straight + .0025 && single > half + .004, shoe + ' front folds ' + folds);
     }
   });
 

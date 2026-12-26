@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
 import { abrasion, ankleFold, cargoFolds, hipFold, kneeFold, linenDrape } from './pants-folds.mjs';
 import { rigBlock } from './pants-block.mjs';
+import { lapDepth } from './lap-folds.mjs';
 import { fade, span } from './pants-break.mjs';
 
 const { abs, sin, cos, exp, max, min, PI } = Math;
@@ -31,7 +32,8 @@ export function columns(coarse, pressed) {
   return list.sort((a, b) => a - b);
 }
 
-export function courses({ fork, cap, hem }, { waist, cuff, turnup, elastic, style, shorts }, coarse) {
+export function courses({ fork, cap, hem }, spec, coarse) {
+  const { waist, cuff, turnup, elastic, style, shorts } = spec;
   const rows = [];
   function row(d, lift = 0, tone = 1, stitch = false) { rows.push({ d, lift, tone, stitch }); }
   function run(to, spacing) {
@@ -59,7 +61,8 @@ export function courses({ fork, cap, hem }, { waist, cuff, turnup, elastic, styl
   run(fork, .010);
   if (!shorts) {
     run(fork + .104, .011);
-    run(cap - .084, .023);
+    // Folds of a lap need closer courses down to the knee.
+    run(cap - .084, lapDepth(spec) ? .012 : .023);
     run(cap + .092, .009);
     run(hem - cuff - .118, .020);
   }
@@ -190,7 +193,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     }
     const below = smoothstep(d, fork, fork + .076);
     const nx = lerp(sin(a), u, below), nz = lerp(cos(a), v, below);
-    let fullness = lift, light = tone, relief = lift, overlap = 0;
+    let fullness = lift, light = tone, relief = lift, overlap = 0, pleat = 0;
     // On the bent lap the scoop opens sideways. Pushing its lip
     // forward a second time would fold the front through the lining.
     if (linen && drop > 0 && t >= .125 && t <= 1) relief = 0;
@@ -223,7 +226,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       overlap = (.0072 * fold - .004 * valley) * smoothstep(drop, .012, .050);
       x += overlap;
       z += .010 * fold - .0076 * valley;
-      relief += .010 * fold - .0076 * valley;
+      pleat = .010 * fold - .0076 * valley;
+      relief += pleat;
       const edge = bell(t / .036) + .75 * bell((t - 2) / .041);
       const press = smoothstep(drop, .076, .248) * (1 - .61 * bell((h - cuff - .044) / .042))
         * (1 - .55 * bell((s - .022) / .064));
@@ -317,7 +321,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const color = detail ?? cloth.clone().multiplyScalar(light);
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
-    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
+    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap, pleat, t } : null;
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };

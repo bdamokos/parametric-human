@@ -5,8 +5,19 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createGarmentMotion, evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
+import { createGarmentMotion, createIdleLife, evaluateLocomotionPose, groundStairs, planFootsteps, planStanding } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
+
+// How far a point of the hem stands out of the curve through two neighbours on
+// either side.
+function tooth(mesh, sign) {
+  const { uv, position } = mesh.geometry.attributes, end = Math.min(...uv.array.filter((_, k) => k % 2)), q = new Vector3();
+  const rim = Array.from({ length: uv.count }, (_, i) => i).filter(i => uv.getY(i) === end && sign * position.getX(i) > 0).map(i => vertex(mesh, i));
+  return Math.max(...rim.map((p, i) => {
+    const at = k => rim[(i + k + rim.length) % rim.length];
+    return q.copy(at(-1)).add(at(1)).multiplyScalar(4).sub(at(-2)).sub(at(2)).divideScalar(6).distanceTo(p);
+  }));
+}
 
 const vertex = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
 
@@ -62,6 +73,17 @@ for (const family of ['male', 'female']) {
     }
   });
 }
+
+test('the hem of somebody who stands at ease lies on the shoe without teeth', { skip: !folder || !existsSync(join(folder, 'female_base.glb')) }, async () => {
+  for (const [family, seed, uses, wardrobe] of [['female', 5, null, ['pleated_trousers', 'penny_loafer']], ['male', 9, ['pocket'], ['chinos', 'derby']]]) {
+    const figure = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { wardrobe });
+    const standing = planStanding(figure, { seed, ...uses && { uses } });
+    figure.setPose(createIdleLife({ seed, standing: { ...standing, way: uses ? 1 : 0 } }).sample(4).pose);
+    const pants = figure.lod[0].find(m => m.material.name === 'Garment_bottom');
+    for (const sign of [-1, 1]) { const out = tooth(pants, sign); assert.ok(out < .003, family + ' tooth of ' + out + ' m'); }
+    figure.dispose();
+  }
+});
 
 // On the way down stairs the rear shin leans 60 degrees over a flat shoe and
 // the toes bend. Without a shape solved there the toecap came 2 cm out of the

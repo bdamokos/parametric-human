@@ -22,7 +22,7 @@ function waistband(edge, band, indices) {
 }
 
 export function* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
-  const rim = yield* waistEdge(figure, body, fit.belt);
+  const rim = yield* waistEdge(figure, body, fit.belt, spec.style !== 'denim');
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
@@ -120,7 +120,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
   });
   yield;
-  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
   yield;

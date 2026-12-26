@@ -84,6 +84,8 @@ The torso patterns use cross-sections of the fitted body. An internal support fo
 
 The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
 
+Long trousers other than jeans fold when their wearer sits: across the groin, over the lap and in the hollow of the knee. The folds come up with the angle of hip and knee and leave no trace when the wearer stands up again, and pleats fall open on the way down. A long coat keeps the lap flat under it. They were worked out once, by letting the cloth of seated chinos buckle over the legs, in `scripts/bake-lap-folds.mjs`.
+
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 
 ### What the cloth model simulates

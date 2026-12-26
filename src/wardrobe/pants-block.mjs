@@ -109,12 +109,14 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   return { fitted: isFitted({ figure, options }), shape, belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: backOfLegs(points, arm, belt, hip),
-    front: front + ease, back: back - ease, legs: [left, right] };
+    front: front + ease, back: back - ease, coat: has(figure.recipe, 'blazer', 'peacoat', 'field_jacket', 'dinner_jacket'), legs: [left, right] };
 }
 
 // Just the upper edge is cut on skin. Preserve each original corner and
-// joint mix so the edge still meets a shirt after the trunk bends.
-export function* waistEdge(figure, body, belt) {
+// joint mix so the edge still meets a shirt after the trunk bends. The skin of
+// belly and thigh meets within a finger's breadth, though, and a band would step
+// up there when the wearer sits. A `steady` one shares their pull out.
+export function* waistEdge(figure, body, belt, steady) {
   const arm = armTest(figure, body);
   const { geometry, inset } = yield* cutting(body,
     (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + .10), { thickness: .008 });
@@ -129,15 +131,21 @@ export function* waistEdge(figure, body, belt) {
   const centre = .5 * (front + back);
   for (const v of edge) {
     v.a = atan2(v.p.x / width, (v.p.z - centre) / (front - centre));
-    v.skin = mix([[v.i, 1]]);
+    v.parts = [[v.i, 1]];
   }
+  if (steady) for (const v of edge) {
+    v.parts = edge.map(({ a, i }) => [i, Math.exp(-((Math.asin(Math.sin((a - v.a) / 2)) / .15) ** 2))]).filter(([, w]) => w > .01);
+    const sum = v.parts.reduce((total, [, w]) => total + w, 0);
+    for (const part of v.parts) part[1] /= sum;
+  }
+  for (const v of edge) v.skin = mix(v.parts);
   edge.sort((a, b) => a.a - b.a);
   geometry.dispose();
   function sample(a) {
     const k = edge.findIndex(v => v.a > a), j = k < 0 ? 0 : k;
     const b = edge[j], c = edge.at(j - 1);
     const t = (a - c.a + (a < c.a ? 2 * PI : 0)) / (b.a - c.a + (j ? 0 : 2 * PI));
-    return { p: c.p.clone().lerp(b.p, t), skin: mix([[c.i, 1 - t], [b.i, t]]) };
+    return { p: c.p.clone().lerp(b.p, t), skin: mix([...c.parts.map(([i, w]) => [i, w * (1 - t)]), ...b.parts.map(([i, w]) => [i, w * t])]) };
   }
   return { edge, width, front, back, sample };
 }
