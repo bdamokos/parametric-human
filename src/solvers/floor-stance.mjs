@@ -1,7 +1,7 @@
 // Floor in metres. +Z is forward, +X is anatomical left. The two feet keep
 // their places throughout the descent, including a lunge from a split stance.
 import { Vector3 } from 'three';
-import { drapes } from '../shared/cloth.mjs';
+import { drapes, motionPanels } from '../shared/cloth.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
 import { X, Y, Z, sides, rotation, face, setWorld, poseLeg } from './locomotion-rig.mjs';
 import { sign, degree } from './footstep-plan.mjs';
@@ -32,7 +32,12 @@ export function floorStance(human, rig, { stance, side, heels, yaw, origin, pick
   const kneel = stance === 'kneel', stoop = stance === 'stoop', raised = heels === 'raised';
   const facing = face(yaw), hand = sign(side);
   const local = (x, y, z) => new Vector3(x, y, z).applyQuaternion(facing).add(origin);
-  const stanceWidth = Math.abs(rig.left.offset.x - rig.right.offset.x) / 2 + L * (kneel ? .064 : stoop ? .045 : .095);
+  // A continuous hem limits how far the knees can fan apart. Narrow the
+  // stance at the start, so both heels stay planted as the thighs rise.
+  const skirt = stance === 'crouch' && motionPanels(human).some(panel => panel.kind === 'skirt');
+  const spread = kneel ? .064 : stoop ? .045 : skirt ? .015 : .095;
+  const turnout = kneel ? 9 : stoop ? 8 : skirt ? 4 : 20;
+  const stanceWidth = Math.abs(rig.left.offset.x - rig.right.offset.x) / 2 + L * spread;
   const pelvis = rig.pelvis.b;
   const back = kneel ? -.016 : stoop ? -.225 : raised ? -.052 : -.163;
   let low = kneel ? rig[side].a + .085 * L : (stoop ? .82 : raised ? .503 : .475) * L;
@@ -41,7 +46,7 @@ export function floorStance(human, rig, { stance, side, heels, yaw, origin, pick
     const k = sign(name), leg = rig[name], rear = kneel && side === name;
     const lift = (rear ? mix(16, 81, amount) : raised ? 18 * amount : 0) * degree;
     const pitch = -lift, toeBend = toesUnder(lift);
-    const footYaw = yaw - k * (rear ? 0 : kneel ? 9 : stoop ? 8 : 20) * degree;
+    const footYaw = yaw - k * (rear ? 0 : turnout) * degree;
     const { height, forward } = leg.sole(pitch, toeBend);
     const z = kneel ? rear ? -.61 : .444 : 0;
     const ankle = local(k * stanceWidth, height, z * L)
