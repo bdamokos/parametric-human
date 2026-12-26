@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createIdleLife, evaluatePropel, groundSlope, handPoint, MANUAL_RIM, planPropel, pushCycle, PUSH_DEFAULTS, RECOVERY, samplePropelled } from 'parametric-human/solvers';
+import { carryRider, createIdleLife, evaluatePropel, fitRider, groundSlope, handPoint, MANUAL_RIM, planPropel, planRide, pushCycle, PUSH_DEFAULTS, RECOVERY, ridePose, samplePropelled } from 'parametric-human/solvers';
 import { readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
@@ -214,12 +214,27 @@ test('mistakes are named', () => {
 
 const folder = process.env.HUMAN_BASES;
 
+test('a caller can lift one foot off the plate with an explicit knee pose', t => {
+  const rider = assembleHuman(syntheticHuman());
+  t.after(() => rider.dispose());
+  const fit = fitRider(rider, chair, { hands: 'free' }), planted = at(rider.bones.foot_l);
+  const ride = planRide({ motion: () => ({ along: 0, across: 0 }), duration: 1 });
+  const entry = ridePose(fit, ride, 0);
+  entry.joints.knee_l.flex -= 25;
+  rider.setPose(entry);
+  const lifted = at(rider.bones.foot_l);
+  assert.ok(lifted.distanceTo(planted) > .05, 'the knee pose moves the foot');
+  carryRider(rider, fit, entry, { position: new Vector3(), quaternion: new Quaternion() }, {});
+  assert.ok(at(rider.bones.foot_l).distanceTo(lifted) < .001, 'the foot follows the explicit knee pose');
+});
+
 test('short lower legs keep both shoe soles on the footplates through a push', { skip: !folder }, async t => {
   const rider = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
     stature: 'short', proportions: { shin: { length: .94 } }, wardrobe: ['chinos', 'court_sneaker'], level: 'live',
   });
   t.after(() => rider.dispose());
-  const plan = planPropel({ rider, chair, route: [[0, 0], [0, 4]] }), p = new Vector3();
+  const { model, ...customChair } = chair;
+  const plan = planPropel({ rider, chair: customChair, route: [[0, 0], [0, 4]] }), p = new Vector3();
   const life = createIdleLife({ seed: 2, seekable: true });
   for (const time of [0, 1, 2]) {
     const { thing } = evaluatePropel(rider, plan, time, { life }), back = thing.quaternion.clone().invert();

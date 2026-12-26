@@ -6,7 +6,7 @@ import { poseWalk } from './footstep-pose.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 import { giveBack, lend } from './loan.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { needsSupport, railUse } from './handrail-habits.mjs';
+import { needsSupport, railTreads, railUse } from './handrail-habits.mjs';
 
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
@@ -114,12 +114,12 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   if (side !== undefined && side !== 'left' && side !== 'right') throw new RangeError('Expected the left or right hand');
   if (style !== undefined && style !== 'slide' && style !== 'hold') throw new RangeError("Expected the grip 'slide' or 'hold'");
   if (!(variability >= 0 && variability <= 3)) throw new RangeError('Expected variability from 0 to 3');
-  const use = railUse(route, policy, seed);
-  const flight = route.steps.filter(s => Math.abs(s.ledge) > .06);
+  const rail = measure(points), flight = railTreads(route, rail);
+  const use = railUse({ steps: flight, walker: route.walker }, policy, seed);
   const pickup = use.from > 1 ? Math.ceil(flight[use.from - 1].lift / STEP) : 0;
   const finish = use.to < flight.length ? Math.ceil(flight[use.to - 1].land / STEP) : Infinity;
   giveBack(skeleton);
-  const rail = measure(points), saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
+  const saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
   const n = Math.ceil(route.duration / STEP) + 1, pose = i => poseWalk(skeleton, route, Math.min(route.duration, i * STEP), { arms: false });
   const shoulders = { l: [], r: [] }, hips = [];
   for (let i = 0; i < n; i++) {
@@ -134,11 +134,12 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const length = scale * (lower.position.length() + wrist.position.length());
   const forward = nearest(rail, path.at(-1)).s >= nearest(rail, path[0]).s ? 1 : -1;
   const plan = { side: key === 'l' ? 'left' : 'right', key, rail, radius, size, length, forward, use, holds: [] };
-  const sure = !needsSupport(route.walker, policy === 'auto' && flight[0]?.ledge < 0);
+  const sure = !needsSupport(route.walker, policy === 'auto' && flight.some(s => s.ledge < 0));
   const support = policy === 'auto' && !sure;
   const lastRiser = flight.at(-1);
   // The foot behind may still be a tread below or above the landing.
-  const landed = support && lastRiser ? (route.steps[route.steps.indexOf(lastRiser) + 1] ?? lastRiser).land : 0;
+  const joined = lastRiser && (route.steps[route.steps.indexOf(lastRiser) + 1] ?? lastRiser);
+  const landed = support && joined ? Math.ceil(joined.land / STEP) * STEP : 0;
   // No two holds are alike: from -1 to 1.
   const vary = (count, channel) => variability * clamp(.6 * sampleMotorNoise(count, { seed, channel, slowest: 1 }).value, -1, 1);
   plan.loads = loads(route, hips.map(p => p.y), sure, vary);
@@ -244,6 +245,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     return { from: from + 4 * start, end: from + 4 * (stop < 0 ? path.length - 1 : stop - 1), way: time => { const x = (time / STEP - from) / 4; return { slant: read(slant, x), roll: read(roll, x), wing: read(wing, x) }; } };
   };
   const MOVE = Math.round(.55 / STEP), REACH = Math.round(.8 / STEP), COME = Math.round(.65 / STEP), HOLD = Math.round(.4 / STEP);
+  const shortestHold = Math.ceil(.25 / STEP), shortestMove = Math.ceil((climbs ? .4 : .25) / STEP);
   // A hand moves on while both feet carry the body, and holds while one does.
   // Someone sure of foot who climbs uses the whole reach of the arm instead.
   const both = route.steps.map((step, i) => [i ? route.steps[i - 1].land : 0, step.lift]);
@@ -271,6 +273,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   let i = use === 'off' ? n : Math.max(MOVE, pickup), s = null;
   // Take hold as soon as the body has come close enough.
   for (; i < n; i++) if ((s = ahead(i)) !== null && !passed(i, s)) break;
+  const bounded = finish < Infinity, reachable = i < n && i < finish;
   let free = 0;
   // Up a stair a hand reaches ahead and holds while the body comes after it.
   // Elsewhere a loose hand runs along, pausing inside the reachable, low-elbow
@@ -357,7 +360,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   const glide = (first, near = NEAR) => {
     const ways = [];
     const even = path.map((_, j) => beside(j)).map((_, j, list) => { let sum = 0; for (let k = -6; k <= 6; k++) sum += list[clamp(j + k, 0, n - 1)]; return sum / 13; });
-    for (let on = first + 9; on < Math.min(n - 1, first + 36) && on + 8 <= finish; on += 3) {
+    for (let on = first + 9; on < Math.min(n - 1, first + 36) && on + shortestHold <= finish; on += 3) {
       const most = ahead(on), shift = [0];
       if (most === null) continue;
       for (let j = on; j > Math.max(MOVE, pickup, first - 6); j--) shift.push(shift.at(-1) + (even[j] - even[j - 1]) * (1 - smooth((j - 1 - on) * STEP / .5 + 1)));
@@ -376,35 +379,46 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   };
   const lead = climbs && i < n && glide(i);
   if (lead) { i = lead.on; s = lead.to; }
-  while (i < n && i < finish) {
+  while (i < n && i + shortestHold <= finish) {
     if (plan.holds.length && i - free > 2 * MOVE) break;
     if (s === null) { s = ahead(++i); continue; }
     const { slant, roll, wing, end, s: at } = take(i, s);
     // A hold too short to be one: reach again a little later.
-    if (end < n - 1 && end - i < 5) { s = ahead(i += 2); continue; }
+    if (end < n - 1 && end - i < (bounded ? shortestHold : 5)) { s = ahead(i += 2); continue; }
     const span = onwards(i, end, at);
-    const [out, on] = span ?? [end, end + Math.round(moving(at, end * STEP + .4) / STEP)], next = end < n - 1 ? ahead(on) : null, stays = next === null || forward * (next - at) < .05;
+    let [out, on] = span ?? [end, end + Math.round(moving(at, end * STEP + .4) / STEP)];
+    // Work back from the requested last tread if the usual regrip would
+    // leave too little time to close the hand. Keep room for both holds
+    // and a reach between them.
+    if (on + shortestHold > finish && finish - i >= 2 * shortestHold + shortestMove) {
+      on = finish - shortestHold;
+      out = Math.max(i + shortestHold, Math.min(end, on - Math.round(moving(at, on * STEP) / STEP)));
+    }
+    const next = end < n - 1 && on + shortestHold <= finish ? ahead(on) : null, stays = next === null || forward * (next - at) < .05;
     const glides = lead && !plan.holds.length, touch = glides ? lead.touch : i, from = i * STEP;
     plan.holds.push({ s: at, slant, roll, wing, touch: touch * STEP, from, move: (plan.holds.length ? i - free : Math.min(touch, glides ? COME : REACH)) * STEP,
       ...glides && { line: lead.line.map(by => at + by), way: () => ({ slant, roll, wing }), firm: time => smooth((time - from + .25) / .3) },
       until: end < n - 1 ? (stays ? end : out) * STEP : Infinity });
-    if (stays || on + 8 > finish) break;
+    if (stays) break;
     free = out; i = on; s = next;
   }
   // Skip a brief extra hold on the landing unless it still helps with
   // the last riser. Keep that tread covered when the hand can reach it.
   for (let final; (final = plan.holds.at(-1)) && final.slant !== undefined && final.until < Infinity; plan.holds.pop()) {
+    // A fixed contact in a short window already ends at the earlier of
+    // the reach limit and the requested tread. Landing trim can erase it.
+    if (bounded) break;
     final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
     if (lastRiser && final.from < lastRiser.land && plan.holds.at(-2)?.until < lastRiser.lift) break;
     if (!climbs || !sure || plan.holds.length < 2 || final.s < rail.length - .1 || final.until - final.from > (HOLD + .5) * STEP) break;
   }
   // No first or last touch that would end as soon as it began.
-  if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < (lead ? .26 : .3)) {
+  if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < (bounded ? .25 : lead ? .26 : .3)) {
     plan.holds.shift();
     plan.holds[0].move = Math.min(plan.holds[0].touch, REACH * STEP);
   }
-  if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < .3) plan.holds.pop();
-  if (finish < Infinity && plan.holds.length) {
+  if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < (bounded ? .25 : .3)) plan.holds.pop();
+  if (bounded && plan.holds.length) {
     const end = plan.holds.at(-1);
     end.until = Math.min(end.until, finish * STEP);
     if (end.until - end.touch < .25) plan.holds.pop();
@@ -438,7 +452,10 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   }
   for (const [b, p, q] of saved) { b.position.copy(p); b.quaternion.copy(q); }
   skeleton.bones[0].updateWorldMatrix(true, true);
-  const wrong = use !== 'off' && misfit(plan, path);
+  // A reachable window can still be too short to close a hand. Its
+  // duration says nothing about the height of the rest of the rail.
+  const tooBrief = (pickup || bounded) && reachable && !plan.holds.length;
+  const wrong = use !== 'off' && !tooBrief && misfit(plan, path);
   if (wrong) throw new RangeError(wrong);
   return plan;
 }
@@ -651,7 +668,10 @@ function planTransition(skeleton, route, plan, beside, climbs, descends, enterin
     while (t - STEP >= end.from + .4 && Math.abs(besideAt(t - STEP) - endS) <= .26) t -= STEP;
     return t;
   };
+  // On a climb the elbow can already be trailing the shoulder when
+  // both feet arrive. Release then if the next slide sample is too late.
   const tMin = still ? Math.min(end.until, end.from + (climbs ? .28 : .38))
+    : climbs && landed ? Math.min(landed, end.until)
     : descends && plan.loads.length ? Math.min(end.until, Math.max(nearEndT(), plan.loads.at(-1).to))
     : end.until;
   const tEarliest = Math.max(tMin, end.until - .55, Math.min(landed, end.until));

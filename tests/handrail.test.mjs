@@ -78,6 +78,69 @@ test('up two steps the hand holds once and leaves the rail from rest', () => {
   assert.ok(speed < .1, 'the hand starts at ' + speed + ' m/s');
 });
 
+test('a short fixed grip on descending treads survives the landing trim', t => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  t.after(() => human.dispose());
+  const ground = groundStairs({ rise: -.17, run: .29, count: 5, start: 1 });
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, ground, seed: 1 });
+  const points = [[-.36, .9, .65], [-.36, .9, 1], [-.36, .05, 2.45], [-.36, .05, 2.85]];
+  const flight = route.steps.filter(s => s.ledge < -.06);
+  for (const to of [3, 4]) {
+    const plan = planHandrail({ skeleton, route, points, rail: { from: 3, to }, grip: 'hold', seed: 1 });
+    for (const step of flight.slice(2, to))
+      assert.ok(plan.holds.some(h => h.from < step.land && h.until > step.lift), 'missed a requested tread');
+    for (const [j, h] of plan.holds.entries()) {
+      assert.ok(h.touch >= flight[2].lift && h.until <= flight[to - 1].land + 1 / 30);
+      assert.ok(h.until - h.from >= .25);
+      const sample = time => {
+        evaluateLocomotionPose(skeleton, route, time);
+        const r = evaluateHandrail(skeleton, plan, time);
+        assert.equal(r.hold, j);
+        return r.wrist;
+      };
+      assert.ok(sample(h.from + .04).distanceTo(sample(h.until - .04)) < .001, 'the fixed grip slid');
+    }
+  }
+});
+
+test('one rail can serve the second of two flights or a level walk', t => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  t.after(() => human.dispose());
+  const up = start => groundStairs({ rise: .17, run: .29, start, count: 3 });
+  const first = up(1), second = up(3);
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, ground: (x, z) => first(x, z) + second(x, z) });
+  const points = [[-.36, 1.41, 2.65], [-.36, 1.58, 3], [-.36, 1.92, 3.58], [-.36, 1.92, 3.98]];
+  const plan = planHandrail({ skeleton, route, points, rail: { from: 2, to: 2 } });
+  const step = route.steps.filter(s => s.ledge > .06).at(-2);
+  assert.ok(plan.holds[0].touch >= step.lift && plan.holds[0].touch <= step.land);
+  assert.throws(() => planHandrail({ skeleton, route, points, rail: { to: 4 } }), RangeError);
+  const level = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 } });
+  const bar = planHandrail({ skeleton, route: level, points: [[-.36, .9, .3], [-.36, .9, 2.7]], rail: 'auto', seed: 2 });
+  assert.equal(bar.use, 'hold');
+  assert.ok(bar.holds.length);
+});
+
+test('a kerb before the rail does not renumber the stairs or remove support on the way down', t => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+  t.after(() => human.dispose());
+  const kerb = groundStairs({ rise: .12, run: .29, start: .7, count: 1 });
+  const stairs = groundStairs({ rise: -.17, run: .29, start: 2, count: 5 });
+  const route = planFootsteps({ skeleton, walker: { age: 75 }, seed: 1, targetPos: { x: 0, z: 5 },
+    ground: (x, z) => kerb(x, z) + stairs(x, z) });
+  const line = [[-.36, 1.02, 1.65], [-.36, 1.02, 2], [-.36, .17, 3.45], [-.36, .17, 3.85]];
+  const flight = route.steps.filter(s => s.ledge < -.06);
+  for (const points of [line, line.toReversed()]) {
+    const plan = rail => planHandrail({ skeleton, route, points, rail, seed: 2 });
+    const auto = plan('auto');
+    assert.equal(auto.use, 'hold');
+    assert.ok(auto.holds.at(-1).until >= flight.at(-1).land);
+    const [h] = plan({ from: 3, to: 4 }).holds;
+    assert.ok(h.touch >= flight[2].lift && h.touch <= flight[2].land);
+    assert.ok(h.until >= flight[3].lift && h.until <= flight[3].land + 1 / 30);
+    assert.throws(() => plan({ from: 6 }), RangeError);
+  }
+});
+
 const folder = process.env.HUMAN_BASES;
 for (const base of ['female', 'male']) {
   const file = folder && join(folder, base + '_base.glb');
@@ -268,13 +331,14 @@ if (folder && existsSync(join(folder, 'female_base.glb')) && existsSync(join(fol
   });
 
   test('automatic support for a weak leg lasts until both feet have landed', async t => {
-    const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { age: 80, wardrobe: ['oxford_shoes'] });
-    t.after(() => human.dispose());
-    const { skeleton } = human, walker = { age: 80, weaker: { side: 'left', strength: .4 } };
-    for (const rise of [.17, -.17]) {
+    const woman = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { age: 80, wardrobe: ['oxford_shoes'] });
+    const man = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { age: 80, wardrobe: ['derby'] });
+    t.after(() => { woman.dispose(); man.dispose(); });
+    const walker = { age: 80, weaker: { side: 'left', strength: .4 } };
+    for (const [{ skeleton }, rise, x] of [[woman, .17, -.36], [woman, -.17, -.36], [man, .17, .36]]) {
       const ground = groundStairs({ rise, run: .29, count: 5, start: 1 });
       const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 4 }, ground, walker, seed: 1 });
-      const points = makeLine(rise, .29, 5, -.36, .9);
+      const points = makeLine(rise, .29, 5, x, .9);
       const plan = planHandrail({ skeleton, route, points, rail: 'auto', seed: 1 });
       const last = route.steps.findLastIndex(s => Math.abs(s.ledge) > .06);
       const landed = route.steps[last + 1].land;
@@ -283,6 +347,15 @@ if (folder && existsSync(join(folder, 'female_base.glb')) && existsSync(join(fol
       assert.ok(plan.holds[0].until >= landed, `released at ${plan.holds[0].until} s before both feet landed at ${landed} s`);
       evaluateLocomotionPose(skeleton, route, landed);
       assert.equal(evaluateHandrail(skeleton, plan, landed).weight, 1);
+      const at = part => skeleton.getBoneByName(part + '_' + plan.key).getWorldPosition(new Vector3());
+      for (let i = 1; i <= 36; i++) {
+        const time = plan.holds[0].until + i / 60;
+        evaluateLocomotionPose(skeleton, route, time);
+        if (!evaluateHandrail(skeleton, plan, time).weight) break;
+        const arm = at('lowerarm').sub(at('upperarm'));
+        const back = Math.atan2(-arm.z, -arm.y) * 180 / Math.PI;
+        assert.ok(back <= 52, `upper arm goes ${back}° back after release at ${time} s`);
+      }
     }
   });
 

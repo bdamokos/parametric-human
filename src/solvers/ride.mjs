@@ -157,8 +157,8 @@ function lapOf({ skeleton, bones }, scale) {
 // `hands` rest on the 'lap', the 'armrests' or 'folded', or for each side
 // { left, right } on the lap, on an armrest or 'free' for you to place.
 export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
-  const { seat, contacts, joystick, model } = readAid(thing, 'seat'), [, seatY] = contacts.seat, turned = (seat.facing ?? 0) * degree;
-  const wheelchair = model === 'wheelchair' || model === 'power_chair';
+  const { seat, contacts, joystick, rims, model } = readAid(thing, 'seat'), [, seatY] = contacts.seat, turned = (seat.facing ?? 0) * degree;
+  const wheelchair = rims || joystick || model === 'wheelchair' || model === 'power_chair';
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
     spine: { lean: 5 * slouch - back }, pelvis: { lean: -back - 4 - 14 * slouch },
     ...Object.fromEntries(sides.flatMap(([s]) => [['hip_' + s, { raise: 84, abduct: 3 }], ['knee_' + s, { flex: 78 }], ['ankle_' + s, { flex: 0 }],
@@ -235,7 +235,10 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
   for (const [, name] of sides) rests[name].folded.position.y += lift;
   const feet = wheelchair && Object.fromEntries(sides.filter(([, name]) => contacts.feet?.[name]).map(([s, name]) => {
     const { ['hip_' + s]: hip, ['knee_' + s]: knee, ['ankle_' + s]: ankle } = pose.joints;
-    return [name, { ankle: at(bones['foot_' + s]), pitch: (hip.raise - knee.flex - ankle.flex) * degree }];
+    // Callers can edit a pose returned by ridePose. Keep an independent
+    // copy of the controls used for this foot's fit.
+    const controls = { ['hip_' + s]: { ...hip }, ['knee_' + s]: { ...knee }, ['ankle_' + s]: { ...ankle } };
+    return [name, { ankle: at(bones['foot_' + s]), pitch: (hip.raise - knee.flex - ankle.flex) * degree, controls }];
   }));
   return { pose, rests, hold, turned, scale, ...feet && { feet } };
 }
@@ -293,8 +296,8 @@ export function carryRider(human, fit, entry, object, hands = Object.fromEntries
       const foot = fit.feet[name], leg = rig[name];
       // The hips move when the rider leans. Keep passive feet in the chair's
       // frame, while leaving any explicitly posed leg alone.
-      if (!foot || !['hip_', 'knee_', 'ankle_'].every(key => {
-        const from = fit.pose.joints[key + s], to = entry.joints?.[key + s];
+      if (!foot || !Object.entries(foot.controls).every(([joint, from]) => {
+        const to = entry.joints?.[joint];
         return to && Object.keys({ ...from, ...to }).every(axis => (to[axis] ?? 0) === (from[axis] ?? 0));
       })) continue;
       const hip = at(leg.hip.b), reach = hip.distanceTo(foot.ankle);

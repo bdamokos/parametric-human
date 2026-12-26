@@ -65,8 +65,6 @@ def material(name, rgb, rough=.55, metal=0, painted=False, wire=0, reduce_glare=
         bs.inputs['Transmission Weight'].default_value = 1
         bs.inputs['IOR'].default_value = 1.5
         bs.inputs['Base Color'].default_value = (*[c**(1+4*opacity) for c in rgb], 1)
-    elif not maps:
-        bs.inputs['Alpha'].default_value = opacity
     if name == 'Human_cornea':
         bs.inputs['Transmission Weight'].default_value = 1
         # One surface stands in for the front and the back of the cornea.

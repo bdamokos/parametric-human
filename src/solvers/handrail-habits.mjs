@@ -2,6 +2,30 @@
 // level, so a walker bringing both feet onto each tread counts it only once.
 import { draw, keyOf } from '../shared/seeded.mjs';
 
+// A route may cross a kerb or other flights before it gets to this rail.
+// Project successive footfalls onto the rail in plan. A riser belongs to
+// the sloping piece it crosses in the same direction of ascent or descent.
+// For a level rail use its whole extent.
+export function railTreads({ steps, legLength }, { list }) {
+  const pieces = list.slice(1).map((b, i) => {
+    const a = list[i], dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    return { a, dx, dz, length, rise: b.y - a.y };
+  }).filter(p => p.length > 1e-6);
+  const slopes = pieces.filter(p => Math.abs(p.rise) > .05 * p.length);
+  return steps.filter((step, i) => {
+    if (!(Math.abs(step.ledge) > .06)) return false;
+    const from = (steps[i - 1]?.to ?? step.from).position, to = step.to.position;
+    return (slopes.length ? slopes : pieces).some(({ a, dx, dz, length, rise }) => {
+      const along = p => ((p.x - a.x) * dx + (p.z - a.z) * dz) / length;
+      const u = along(from), v = along(to);
+      if (Math.max(u, v) < 0 || Math.min(u, v) > length) return false;
+      if (slopes.length && (v - u) * rise * step.ledge <= 0) return false;
+      const across = p => Math.abs((p.x - a.x) * dz - (p.z - a.z) * dx) / length;
+      return Math.min(across(from), across(to)) <= legLength;
+    });
+  });
+}
+
 export function needsSupport({ age = 30, weaker, strength = 2, balance = 1 } = {}, down) {
   return !!weaker || strength < 1.1 || balance < .7 || down && age >= 75;
 }
@@ -19,7 +43,7 @@ export function railUse({ steps, walker = {} }, policy, seed) {
     return { from, to };
   }
   if (!count) return 'hold';
-  const { age = 30, balance = 1 } = walker, down = flight[0].ledge < 0;
+  const { age = 30, balance = 1 } = walker, down = flight.some(s => s.ledge < 0);
   if (needsSupport(walker, down)) return 'hold';
 
   // These are animation choices. With a longer climb a walker who started
