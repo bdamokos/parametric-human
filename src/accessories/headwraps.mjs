@@ -30,52 +30,59 @@ function shade(shape, at) {
 
 // The first turn dips to a point at the brow. The cloth goes over the tops
 // of the ears, then down around the hair gathered at the back.
-const rim = a => .025 + .275 * cos(a) - .08 * cos(2 * a) - .1 * bell(sin(a / 2) / .16);
+const rim = a => -.091 + .30 * cos(a) - .047 * cos(2 * a);
 const room = 4;
 registerCover('turban', { rim, room, gather: true });
 
 function* turban({ figure, options: { color = '#365675', volume = .55 }, finish }) {
   if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Expected turban volume from 0 to 1');
   const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted');
-  const around = fine ? 96 : 56, rows = fine ? 25 : 16, edge = a => Math.asin(rim(a));
+  const around = fine ? 96 : 56, rows = fine ? 23 : 15, edge = a => Math.asin(rim(a));
   const place = (a, h, out) => {
     const d = direction(a, h), side = abs(d.x), lift = smoothstep(d.y, -.2, .95);
-    const depth = room + 2.5 + 6 * side ** 4 + (6 + volume * 14) * smoothstep(h - edge(a), 0, .66);
+    const depth = room + 1.5 + 10 * side ** 6 + (8 + volume * 14) * smoothstep(h - edge(a), -.04, .69);
     const p = fit.offset(d, depth + out);
     p.y += (4 + 16 * volume) * lift;
     return p;
   };
-  // Cloth stretched over the crown, drawn together in long creases.
-  const cap = sheet(rows + 1, around, (i, j) => {
-    const a = tau * j / around, h = lerp(PI / 2, edge(a), i / rows), d = direction(a, h);
-    const x = d.x + .13 * d.z + .08 * sin(d.z * 4 + d.x);
-    return place(a, h, (1.3 * cos(16 * x) + .65 * sin(28 * x + 1.4)) * smoothstep(h, .27, .88));
+  // Cloth stretched over the crown, drawn together in long creases. Turn
+  // the lower edge back in towards the head above the ears.
+  const inside = [[-.01, -.4], [-.014, -1.35], [-.012, -2.5], [0, -3.1]];
+  const cap = sheet(rows + 1 + inside.length, around, (i, j) => {
+    const a = tau * j / around, start = edge(a);
+    if (i > rows) {
+      const [dh, out] = inside[i - rows - 1];
+      return place(a, start + dh, out);
+    }
+    const h = lerp(PI / 2, start, i / rows), d = direction(a, h);
+    const x = d.x + .26 * d.z + .07 * sin(d.z * 4 + d.x);
+    return place(a, h, (1.45 * cos(15 * x) + .72 * sin(28 * x + 1.4)) * smoothstep(h, .27, .88));
   }, (i, j) => [j * 40 / around, i * 12 / rows], { closeColumns: true });
-  const shapes = [shade(cap, k => lerp(1, .56, smoothstep(k / (around + 1) / rows, .53, .98)))];
+  const shapes = [shade(cap, k => lerp(.95, .53, smoothstep(k / (around + 1) / rows, .43, .95)))];
   yield;
   // Successive half turns lie alternately across the left and right sides
   // of the brow. Each starts under the opposite turn, rises over the temple
   // and trails off under the folds at the back.
-  const steps = fine ? 80 : 42;
-  const profile = fine ? [0, .015, .042, .09, .16, .25, .36, .48, .6, .72, .85, .96, 1] : [0, .04, .16, .38, .6, .84, 1];
+  const steps = fine ? 76 : 42;
+  const profile = fine ? [0, .003, .012, .031, .067, .12, .19, .26, .34, .43, .51, .59, .69, .81, .94, 1] : [0, .031, .1, .2, .35, .5, .68, .84, 1];
   for (let k = 0; k < 8; k++) {
     const side = k % 2 ? 1 : -1, pair = k >> 1;
     const strip = sheet(profile.length, steps + 1, (i, j) => {
       const t = lerp(-.52, PI + .54, j / steps), a = side * t, u = profile[i];
-      const front = 1 - smoothstep(abs(t), 0, 1.22), tail = smoothstep(t, 2.7, PI + .53);
-      const high = [.01, .196, .36, .571][pair] + .024 * sin(3 * a + k * 1.8) + .021 * side;
-      const slope = (.22 + .05 * pair) * sin(t) * front + .061 * sin(t - .4) - .08 * tail;
-      const width = .35 + .065 * sin(2 * t + k) + .035 * pair;
-      const h = edge(a) + max(.002, high + slope + width * u);
-      const tuck = smoothstep(t, -.51, -.04 + side * .11) * (1 - smoothstep(t, PI - .08 * side, PI + .52));
-      const crest = 1.9 * sin(PI * (u ** .61)) + .74 * sin(12 * u + 1.2 * sin(3 * t + k)) * sin(PI * u);
-      const lip = 3.8 * smoothstep(u, 0, .085) - 4.5 * smoothstep(u, .55, 1);
-      const out = lerp(-2, 1 + .6 * pair + lip + crest + 1.6 * sin(t + k) * u, tuck);
+      const rise = (.32 + .065 * pair) * sin(t) * bell(t / 1.42);
+      const base = edge(a) + .023 + [.0, .203, .364, .555][pair] * (1.12 - .18 * cos(a));
+      const drift = .015 * sin(3 * a + k * 1.8) + .032 * side * cos(2 * a + pair);
+      const width = (.392 + .042 * sin(2 * t + k)) * (1.16 - .2 * cos(a));
+      const h = max(edge(a), base + rise + drift + width * u);
+      const tuck = smoothstep(t, -.45, -.13 + side * .11) * (1 - smoothstep(t, PI - .08 * side, PI + .45));
+      const crease = .92 * cos(16 * u + 1.4 * sin(3 * t + k)) + .44 * cos(27 * u + 1.7 * sin(2 * a + k));
+      const lip = 4.7 * smoothstep(u, 0, .056) - 8.6 * smoothstep(u, .61, .97);
+      const out = lerp(-1.3, .7 + .48 * pair + .9 * side + lip + 1.4 * sin(PI * u) + crease, tuck);
       return place(a, h, out);
     }, (i, j) => [j / steps * 27, profile[i] * 2.7], { flip: side > 0 });
     shapes.push(shade(strip, k => {
       const u = profile[Math.floor(k / (steps + 1))];
-      return .52 + .52 * smoothstep(u, .005, .09) - .4 * smoothstep(u, .41, 1);
+      return .42 + .65 * smoothstep(u, .005, .075) - .49 * smoothstep(u, .26, .64);
     }));
     if (k % 2) yield;
   }
@@ -166,8 +173,8 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const line = run(rows + 1, i => {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
       const height = support((a > PI ? a - tau : a) * 120, along);
-      const room = 11 + 4 * left ** 2;
-      const rest = max(height + room, from - (along - start) * (.85 + .15 * front));
+      const room = 9 + 3 * left ** 2;
+      const rest = max(height + room, from - (along - start) * (.9 + 1.6 * left ** 2));
       return { along, rest: i ? rest : from };
     });
     return { a, s, c, line };
