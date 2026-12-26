@@ -86,8 +86,7 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
 }
 
 // The surface is rounder than skin and cloth. Where these stand out of it, raise the
-// line in one long swell, which bends it less than a step would. Let it down where it
-// floats, and draw it smooth as the weight of a chain does. Only a pendant, at the
+// line in one long swell, which bends it less than a step would, and draw it smooth as the weight of a chain does. Only a pendant, at the
 // middle, bends it sharply. `free(p, i)` tells whether a point is clear of skin and cloth, and `gap`
 // is the distance between two points.
 export function swell(surface, line, gap, free, pendant) {
@@ -110,20 +109,18 @@ export function swell(surface, line, gap, free, pendant) {
     points.forEach((q, i) => q.set(x[i], y[i], z[i]));
   };
   // In a narrow neckline the front of a bare chain is a wide bend.
-  const wide = Math.round(24 / gap), front = i => wide + (pendant ? 0 : Math.round(60 / gap * MathUtils.smoothstep(1 - Math.abs(i - middle) * gap / 100, 0, 1)));
-  for (let round = 0; round < 5; round++) {
+  const near = Math.round(12 / gap), wide = Math.round(24 / gap), front = i => wide + (pendant ? 0 : Math.round(60 / gap * MathUtils.smoothstep(1 - Math.abs(i - middle) * gap / 100, 0, 1)));
+  for (let round = 0; round < 6; round++) {
     spread(line, front, pendant);
     line.forEach((q, i) => ways[i].copy(surface(q).way));
     spread(ways, wide);
     const need = line.map((q, i) => {
       let up = 0;
       ways[i].normalize();
-      const clear = up => free(p.copy(q).addScaledVector(ways[i], up), i);
-      if (clear(0)) while (up > -8 && clear(up - .2)) up -= .2;
-      else while (up < 6 && !clear(up)) up += .2;
+      while (up < 6 && !free(p.copy(q).addScaledVector(ways[i], up), i)) up += .2;
       return up;
     });
-    const raised = smooth(need.map((_, i) => Math.max(...need.slice(Math.max(0, i - wide), i + wide + 1))), wide);
+    const raised = smooth(need.map((_, i) => Math.max(...need.slice(Math.max(0, i - near), i + near + 1))), near);
     line.forEach((q, i) => q.addScaledVector(ways[i], raised[i]));
   }
   return line;

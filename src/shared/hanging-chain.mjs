@@ -367,7 +367,7 @@ export function createChain(spec, { gravity, step }) {
     if (contacts.length) touch(t, false);
     // A jerk can wedge a chain. Draw it together, and if that is no use, begin
     // again from the shape it was built in.
-    for (let more = 0; more < 6 && longest() > .02; more++) {
+    for (let more = 0; more < 10 && longest() > .014; more++) {
       pull();
       if (contacts.length) touch(t, false);
     }
