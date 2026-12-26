@@ -19,8 +19,9 @@ export const otherHand = side => side === 'l' ? 'r' : 'l';
 const ARM = .54;
 // Seconds by which the wrist follows the arm. The fingers go with the wrist but
 // one after the other, by this share of a movement.
-// Those rolled in beside a pointing finger wait until the arm is on its way down.
-const TRAIL = .045, NEXT = .055, HELD = .3;
+// Those rolled in beside a pointing finger wait until the arm is on its way down,
+// and then take this much longer.
+const TRAIL = .045, NEXT = .055, HELD = .3, EASY = 1.6;
 // Arm lengths that a stroke covers at least.
 const SEEN = .19;
 // Half the distance between the shoulders in arm lengths.
@@ -96,7 +97,8 @@ const SHAPES = {
   easy: r => [...digits(.05 + .5 * r(), -.3 + r(), r), .25 * r(), 0],
   // Fingers side by side and nearly straight, as if to cut or to set a limit.
   blade: r => [.1 + .5 * r(), ...[1, 1.06, 1.02, .94].map(x => x - .08 * r()), 0, 0],
-  fan: r => [1, 1, .98, .96, 1].map(x => x - .1 * r()).concat(.65 + .35 * r(), 0),
+  // Spread, the outer fingers a little more bent than the others.
+  fan: r => [.98, 1, .95, .86, .78].map(x => x - .12 * r()).concat(.5 + .35 * r(), 0),
   // Round something the size of an apple.
   cup: r => [.5, .22, .08, .02, .06].map(x => x + .16 * (r() - .5)).concat(.1, .12),
   fist: r => [...rolled(1.05, r), 0, 0],
@@ -723,14 +725,14 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
 /** The pose of one hand in a span, by the movements that have begun. */
 export function sampleHand({ start, moves }, t) {
   let i = lastAt(moves, t), first = i;
-  while (first >= 0 && moves[first].to + TRAIL + (HELD + 2 * NEXT) * (moves[first].to - moves[first].from) > t) first--;
+  while (first >= 0 && moves[first].to + TRAIL + (HELD + 2 * NEXT + EASY - 1) * (moves[first].to - moves[first].from) > t) first--;
   const pose = (first < 0 ? start : moves[first].pose).slice();
   for (let k = first + 1; k <= i; k++) {
     const { from, to } = moves[k], before = k ? moves[k - 1].pose : start, after = moves[k].pose;
-    const share = late => conversationEase((t - from - late) / (to - from)), arm = share(0), hand = share(TRAIL);
+    const share = (late, longer = 1) => conversationEase((t - from - late) / (to - from) / longer), arm = share(0), hand = share(TRAIL);
     const held = before[7] - before[8] > 1.5 && after[10] > -.5 ? HELD : 0;
     // Sometimes the thumb leads and sometimes the little finger.
-    for (let j = 0; j < pose.length; j++) pose[j] += (j < 4 ? arm : j < 6 || j > 10 ? hand : share(Math.max(0, TRAIL + (to - from) * (held + NEXT * (k % 2 ? j - 8 : 8 - j))))) * (after[j] - before[j]);
+    for (let j = 0; j < pose.length; j++) pose[j] += (j < 4 ? arm : j < 6 || j > 10 ? hand : share(Math.max(0, TRAIL + (to - from) * (held + NEXT * (k % 2 ? j - 8 : 8 - j))), held ? EASY : 1)) * (after[j] - before[j]);
   }
   return pose;
 }

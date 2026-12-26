@@ -36,6 +36,7 @@ const LIFT = [.1, .27]; // How far the upper lip rises in consonants and in vowe
 const ALIKE = .3;       // In their widest openings people differ less than in the others (30 speakers of BEAT).
 const LEAN = 5;        // The lower lip opens further on one side with the jaw: by a quarter of the opening in people at the end of the range.
 const QUICK = .095;     // The least time lips take next to a vowel.
+const SHUTS = .8;       // The jaw may take this share of a vowel to shut the teeth for an s or sh, or it would snap.
 const BESIDE = .065, ALONG = .8; // They come together or part along another consonant, over this share of it and at least this long.
 const GAP = .1;         // Shorter gaps between sounds belong to them.
 const REOPEN = .05, CROSS = .025; // Least time between two contacts of one kind, or of two.
@@ -335,7 +336,7 @@ export function planSpeech(segments, { effort = 'normal', notation = 'ipa', spea
   // Clear speech blends less, but the lips don't move faster for it.
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], max(1, chosen.slow), CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }, run) => lips ? Infinity : vowel ? max(QUICK, run) : teeth ? along({ start, end }) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
-  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .08, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, .5 * (end - start)) : Infinity });
+  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .1, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, SHUTS * (end - start)) : Infinity });
   const phrased = phrasing(sounds);
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,
