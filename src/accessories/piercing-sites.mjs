@@ -144,7 +144,7 @@ export function createSites(figure, surface) {
         low -= BELOW * mm;
       }
       // While the figure is made its lips may still be apart, so the skin in front counts.
-      return hole('the lip', faces, front(low)?.point ?? V(x, low, parting.z), V(side * .35, 0, 1).normalize(), V(0, 1, 0));
+      return { ...hole('the lip', faces, front(low)?.point ?? V(x, low, parting.z), V(side * .35, 0, 1).normalize(), V(0, 1, 0)), overhung: true };
     },
     navel() {
       // The navel is drawn in the texture, so its place is one of the flat map.

@@ -22,7 +22,7 @@ export function adultsOnly({ meta, recipe }) {
   if (recipe?.age < 18) throw new RangeError('Piercings are for adults only: age ' + recipe.age + ' is below 18');
 }
 
-const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'sink', 'dark'];
+const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'sink', 'dark', 'overhung'];
 function readSite(figure, given) {
   if (!given || typeof given !== 'object') throw new TypeError('Expected a site as { position, normal, tangent, biteMm, bone }');
   for (const name of Object.keys(given)) if (!FIELDS.includes(name)) throw new RangeError('Unknown site field ' + name);
@@ -36,7 +36,7 @@ function readSite(figure, given) {
     if (Math.abs(v.length() - 1) > .01) throw new RangeError('Expected site.' + name + ' as a unit vector, and its length is ' + v.length().toFixed(3));
     return v.normalize();
   };
-  const { biteMm, bone, edge = false, dark = false, hollow, way, sink } = given, position = vector('position'), normal = unit('normal'), tangent = unit('tangent');
+  const { biteMm, bone, edge = false, dark = false, overhung = false, hollow, way, sink } = given, position = vector('position'), normal = unit('normal'), tangent = unit('tangent');
   if (Math.abs(normal.dot(tangent)) > .9) throw new RangeError('Expected site.tangent across site.normal, and they lie along each other');
   if (!(biteMm >= 1 && biteMm <= 20)) throw new RangeError('Expected site.biteMm from 1 to 20 millimetres');
   if (typeof bone !== 'string' || !Object.hasOwn(figure.bones, bone)) throw new RangeError('Unknown joint ' + bone + ' in site.bone');
@@ -45,7 +45,7 @@ function readSite(figure, given) {
   const ring = { way: way ? unit('way') : normal.clone(), sink: sink ? unit('sink') : null, dark };
   // Square to the way from hole to hole.
   normal.addScaledVector(tangent, -normal.dot(tangent)).normalize();
-  return { position, normal, tangent, bite: biteMm * mm, bone, edge, hollow, ring };
+  return { position, normal, tangent, bite: biteMm * mm, bone, edge, hollow, overhung, ring };
 }
 
 // The unposed skin with the face that the recipe has at rest, whatever expression is
@@ -250,7 +250,7 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       const shapes = shapesOf(wanted, { first, second, towards, loop, path, hollow });
       wire = shapes.wire;
       const metal = mesh('metal', shapes.metal, { color: wanted.color, metalness: 1, roughness: wanted.roughness });
-      mirrorSkin(metal.material, shapes.balls.map(({ at, front, radius }) => ({ at: at.clone().multiplyScalar(mm), front, radius: radius * mm })), { color: toneOf(figure, surfaces[0].mesh, first.face), down: turned(new Vector3(0, -1, 0)) });
+      mirrorSkin(metal.material, shapes.balls.map(({ at, front, radius }) => ({ at: at.clone().multiplyScalar(mm), front, radius: radius * mm })), { color: toneOf(figure, surfaces[0].mesh, first.face), down: turned(new Vector3(0, -1, 0)), under: at.overhung });
       if (shapes.stones.length) {
         const clear = isClear(wanted.gem), stone = mesh('stone', shapes.stones, { color: wanted.gem, metalness: clear ? .6 : .5, roughness: .03 }, clear ? null : 'gem');
         if (clear) clearLight(stone.material, new Matrix4().makeScale(mm, mm, mm).multiply(shapes.clear[0]));
