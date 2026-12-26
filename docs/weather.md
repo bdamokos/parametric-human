@@ -68,8 +68,8 @@ One weather can serve a whole street. Step it once per frame.
 Pass `weather` to [`createHairPhysics`](hair-physics.md) and [`createGarmentMotion`](drape.md#animate-fitted-clothing). Walking counts too: someone who walks at 1.4 m/s in still air feels a breeze from the front.
 
 - **Hair.** Free lengths stream away from the wind and lift with a gust. Short hair leans. Wet strands draw together, weigh more and move less.
-- **Clothes.** Coat tails, skirt hems, open fronts and hood cords swing away from the wind, fall in folds and flutter at their free edge. The cloth on the windward side presses against the legs. Wet cloth is heavier, so it swings less and settles sooner.
-- **Scarves.** The hanging ends of `knit_scarf` fly with a wind from behind or the side. One from the front presses them on the chest.
+- **Clothes.** Coat tails, skirt hems, open fronts and hood cords swing away from the wind, fall in folds and flutter at their free edge. On the windward side the cloth lies against the legs and takes their shape. Wet cloth is heavier, so it swings less and settles sooner.
+- **Scarves.** The hanging ends of `knit_scarf` fly with a wind from behind or the side. One from the front presses them on the chest and sweeps both tips to one side.
 
 ## The wet look
 
@@ -77,10 +77,10 @@ Pass `weather` to [`createHairPhysics`](hair-physics.md) and [`createGarmentMoti
 
 | Surface | When wet |
 | --- | --- |
-| Woven and knitted cloth | Dark spots at first, then darkens as it soaks, from the shoulders and other parts that face the rain to all over |
+| Woven and knitted cloth | Dark spots at first, then darkens as it soaks, from the shoulders and other parts that face the rain to all over. Soaked cloth clings and creases |
 | Leather, rubber and the canopy | Darken a little, turn glossy and carry beads of water |
-| Skin | A film of water with a sharper shine, and drops |
-| Hair | Darker, with a narrower shine |
+| Skin | A film of water with a sharper shine, and drops, some of which run down |
+| Hair | Darker, in thinner locks, with a narrower shine |
 
 | Option | Meaning |
 | --- | --- |
