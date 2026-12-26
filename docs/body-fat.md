@@ -13,7 +13,7 @@ const human = assembleHuman(base, {
 });
 ```
 
-All traits are optional, and 0 is the body of the base. They work together with `morphs`, `age` and `proportions`. A figure without them has no extra shape and costs nothing more. Children's bases refuse both fields.
+All traits are optional, and 0 is the body of the base. They work together with `morphs`, `age` and `proportions`. At the `live` [level](levels.md) `bodyFat` takes about 2 MB of memory and `glutes` 5 MB. Children's bases refuse both fields.
 
 ## Where the fat lies
 

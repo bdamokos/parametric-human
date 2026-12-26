@@ -21,7 +21,7 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 | Trait | More of it means |
 | --- | --- |
 | `volume` | Emptier temples and cheeks, thinner lips |
-| `sag` | Deeper folds beside the mouth, jowls, a fuller throat with two bands, lower and hooded lids, and bags |
+| `sag` | Deeper folds beside the mouth, jowls, a fuller throat with two bands, lower and hooded lids, and bags. A lower chest and lower [buttocks](body-fat.md#the-buttocks), and looser upper arms |
 | `lines` | Lines in the face, neck and hands, as if up to 14 years older. The cheeks get theirs last |
 | `sun` | More sun spots, most on fair skin, and more uneven colour, with redness round the nose |
 | `grey` | Hair that turned white up to 12 years earlier |
@@ -43,7 +43,7 @@ assembleHuman(base, { age: 58, ageing: { hormone: 'testosterone', lines: .2 }, h
 | --- | --- | --- |
 | Pace of the face: temples, cheeks, folds and jowls | Length of the nose | Ears and pupils |
 | Fullness of the lips and the skin above them | Loss of height | Upper lids and bags |
-| Where lines come first, and lines round the lips | Lower lids, and how far the chest sinks | Spots, redness and dry skin |
+| Where lines come first, and lines round the lips | Lower lids, how far the chest and the buttocks sink, and how loose the upper arms get | Spots, redness and dry skin |
 | How much hair thins, and where: from the temples and crown, or along the parting | When hair turns grey | Upper back, head and hands |
 
 The studies [below](#what-the-years-do) counted women and men. Their curves for women stand for estrogen and those for men for testosterone.
@@ -65,6 +65,7 @@ A figure has one hormone for all its years. For somebody whose hormones changed 
 | Pupils | A third smaller by 85 in the same light, with a pale ring round the iris and a warmer white | [Winn et al. 1994](https://pubmed.ncbi.nlm.nih.gov/8125724/), 91 people |
 | Lines | Beside the eyes first in women, across the forehead first in men, between the brows late | [Luebberding et al. 2014](https://pubmed.ncbi.nlm.nih.gov/24267416/), 200 people |
 | Back of the hand | Tendons and veins show as the fat under the skin goes | [Conlon et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7023972), a review |
+| Buttocks and upper arms | From 35 on the buttocks sink and flatten above, and from 45 on the skin at the back of the upper arms hangs, more in women. The amounts are estimates | [Gonzalez 2006](https://doi.org/10.1007/s00266-005-0051-y) for the buttocks, 87 patients |
 | Upper back | 26° of curve before 40, 33° after 60 | [Zappalá et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8268398), 7,633 people |
 | Head | 1.6° further forward each decade, with a level gaze | [Applied Sciences 2024](https://mdpi.com/2076-3417/14/19/8639), 122 people |
 | Stature | 3 cm less in men and 3.6 cm in women | [Sorkin et al. 1999](https://pubmed.ncbi.nlm.nih.gov/10547143/) |
