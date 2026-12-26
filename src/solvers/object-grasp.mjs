@@ -342,19 +342,19 @@ function hook({ skin, size, spec, parts }) {
   const normal = new Vector3(-model.sign, 0, 0);
   const along = new Vector3(0, -Math.sin(spec.pitch), Math.cos(spec.pitch));
   const turn = handFrame(model, along, normal);
-  const wrist = vec(part.center).addScaledVector(along, -.965 * size).addScaledVector(normal, -part.half[0] - .35 * size);
+  const wrist = vec(part.center).addScaledVector(along, -.965 * size).addScaledVector(normal, -part.half[0] - .31 * size);
   wrist.y += .003;
   const wish = anglesOf(model, {
     thumb: { abduct: 11, flex: -22, roll: 19, mcp: 8, ip: 8 },
-    index: { mcp: 32, pip: 86, dip: 61, spread: 3 }, middle: { mcp: 36, pip: 88, dip: 66 },
+    index: { mcp: 32, pip: 84, dip: 61, spread: 3 }, middle: { mcp: 36, pip: 80, dip: 66 },
     ring: { mcp: 36, pip: 91, dip: 52, spread: -3 }, pinky: { mcp: 33, pip: 83, dip: 44, spread: -5 },
   });
   const top = vec(rail.center).addScaledVector(normal, -.009);
   top.y += rail.half[1] - .002;
   const spots = [{ place: 'thumb.pad', point: top, normal: new Vector3(0, 1, 0) }];
   for (const [d, height] of [['index', .27], ['middle', .04], ['ring', -.17]]) {
-    const point = vec(part.center).addScaledVector(normal, part.half[0] + (d === 'middle' ? .016 : .013));
-    point.z -= part.half[2];
+    const point = vec(part.center).addScaledVector(normal, part.half[0] + .013);
+    point.z -= part.half[2] + (d === 'middle' ? .003 : 0);
     point.y += height * size;
     // Keep the longer middle finger curling back through the opening.
     // It can touch the post on the far face while still outside the loop.
@@ -431,11 +431,16 @@ function snack({ skin, scale, spec }) {
     wrist.copy(shifted);
     turn.copy(tilted);
   }
+  const yaw = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), spec.yawDeg === undefined ? 0 : spec.yaw);
+  wrist.sub(centre).applyQuaternion(yaw).add(centre);
+  turn.premultiply(yaw);
+  out.applyQuaternion(yaw);
   const spots = [a, b].map((place, i) => {
     const normal = out.clone().multiplyScalar(i ? -1 : 1);
     return { place, normal, point: centre.clone().addScaledVector(normal, part.radius - .0006), slide: .42, face: .9 };
   });
-  return { wrist, turn, values, held: [0, 1], spots, retreat: new Vector3(.070 * model.sign, .012, -.034) };
+  return { wrist, turn, values, held: [0, 1], spots,
+    retreat: new Vector3(.070 * model.sign, .012, -.034).applyQuaternion(yaw) };
 }
 
 // The bent index and thumb pad define the plane of the key bow.
@@ -445,7 +450,7 @@ function lateral({ skin, scale, side, spec, parts }) {
   const pinch = planHandshape(model.skeleton, side, 'key_pinch');
   // The other fingers fold away from what the key turns in.
   const values = anglesOf(model, {
-    middle: { mcp: 54, pip: 57, dip: 27 }, ring: { mcp: 56, pip: 62, dip: 30 }, pinky: { mcp: 58, pip: 66, dip: 33 },
+    middle: { mcp: 64, pip: 68, dip: 27 }, ring: { mcp: 58, pip: 65, dip: 30 }, pinky: { mcp: 58, pip: 66, dip: 33 },
   }, pinch.values);
   const gap = 2 * part.half[1] / scale;
   const a = 'thumb.pad', b = 'index.middle.radial';
@@ -466,7 +471,7 @@ function lateral({ skin, scale, side, spec, parts }) {
   // The highest skin on the bent index moves towards its tip as the hand
   // tilts. Seat it inside the bow's footprint so the flat underside has
   // skin to bear on even when the broadest point shifts along the finger.
-  const rest = centre.clone().add(new Vector3(0, -part.half[1], -.65 * part.half[2]));
+  const rest = centre.clone().add(new Vector3(0, -part.half[1], -.4 * part.half[2]));
   const highest = () => {
     const points = skin.members[1].map(i => new Vector3().fromArray(skin.posed, 3 * i).multiplyScalar(scale).applyQuaternion(turn).add(wrist));
     const top = Math.max(...points.map(p => p.y)), near = points.filter(p => p.y > top - .0008);

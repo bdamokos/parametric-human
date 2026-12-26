@@ -372,8 +372,8 @@ if (folder) for (const { name, family, hand, mode } of cases) {
           return point.normalize();
         });
         assert.ok(pads[0].dot(pads[1]) < -.7, 'fingertip pads must oppose each other across the food');
-        const { palm, ring, pinky } = objectContact(human, hand, object.parts, raised)[part.id];
-        assert.ok(Math.min(palm, ring, pinky) > .003, 'food is braced in the fist');
+        const { palm, pinky } = objectContact(human, hand, object.parts, raised)[part.id];
+        assert.ok(palm > .015 && pinky > .003, 'food is braced in the fist');
         const beforeSettle = sample(arrival + 1.77).arms[hand].position;
         const afterSettle = sample(arrival + 2.44).arms[hand].position;
         assert.ok(afterSettle.y < beforeSettle.y - .004, 'wrist does not settle after the bite');

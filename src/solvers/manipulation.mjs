@@ -253,7 +253,8 @@ export function planManipulation(human, object, options = {}) {
   const sip = object.motion.type === 'sip';
   const lips = sip || object.motion.type === 'bite' || feedsWithFork ? lipReader(human) : null;
   const held = object.motion.held === true;
-  const wall = grips[0].part.horizontal || ['press', 'lateral'].includes(grips[0].style);
+  const lateral = grips[0].style === 'lateral';
+  const wall = grips[0].part.horizontal || lateral || grips[0].style === 'press';
   const { pose, low, lean: workingLean, bend: crouch } =
     stance(human, initial, start, grips.at(-1), wall, held && !object.motion.ink, sip);
   const sign = hand === 'right' ? -1 : 1;
@@ -598,7 +599,7 @@ export function planManipulation(human, object, options = {}) {
   const planArms = retry => planArmMotion(human.skeleton, () => frame.targets, {
     to: duration, step: 1 / 15, spine: false, pose(t) {
       frame = aim(t);
-      if (!retry && !writing && !keepLid && !(sip && !held) && !grips[0].pour) return;
+      if (!retry && !writing && !keepLid && !lateral && !(sip && !held) && !grips[0].pour) return;
       // Guide the whole path through grasps that leave some wrist travel.
       // A feasible elbow at one instant supplies a preference only. The
       // planner smooths it along with the reach and the other arm.
@@ -606,7 +607,7 @@ export function planManipulation(human, object, options = {}) {
       const target = frame.targets[side];
       const arm = solveHandChain(human.skeleton, side, target, { spine: false });
       const pole = overLid && side === hand ? easyElbow(human.skeleton, side, target, arm).elbow : arm.elbow.clone();
-      if (!retry && !overLid) {
+      if (!retry && !overLid && !lateral) {
         const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
         const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
         pole.lerp(straight, fits[0].spec.glass ? .50 : sip ? .61 : .38);

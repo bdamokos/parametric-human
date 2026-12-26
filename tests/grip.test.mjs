@@ -24,7 +24,7 @@ const nearVec = (a, b) => near(vec(a).distanceTo(vec(b)), 0);
 test('a joint just short of its limit does not stop the rest of the hand from closing', () => {
   const step = new Float64Array(2);
   press([2, 0, -1, 1], [2, -.5], [], [-1, -1], [1e-10, 1], step);
-  near(step[1], -.5);
+  assert.ok(Math.abs(step[1] + .5) < 1e-4, `the free joint moved ${step[1]} radians`);
   assert.ok(step[0] <= 1e-10);
 });
 

@@ -40,10 +40,13 @@ export function sipPath(motion, parts, weight, ease) {
   // Give a full vessel more time to accelerate. The lighter return
   // travels lower and extends towards the table sooner.
   const lift = 1.06 + .9 * weight + .24 * fill;
-  const drink = positive(motion.seconds ?? .84 + Math.min(1.25, 4 * (fill - after)) + .23 * fill, 'seconds');
+  const pause = .20;
+  const drink = positive(motion.seconds ?? .84 + Math.min(1.25, 4 * (fill - after)) + .23 * fill + pause, 'seconds');
   const down = .96 + .75 * weight + .18 * after, duration = lift + drink + down;
-  const back = Math.min(.60, .30 * drink), hold = Math.min(.20, .17 * drink);
+  const hold = Math.min(pause, .17 * drink);
+  const back = Math.min(.60, .44 * (drink - hold));
   const peak = drink - back - hold;
+  const firstSwallow = lift + Math.max(0, peak - .06);
   const tilt = DEG * finite(motion.tiltDeg ?? 53, 'tiltDeg');
   if (tilt <= 0 || tilt >= Math.PI / 2) throw RangeError('Expected a tilt between 0 and 90 degrees');
   // For an open cylinder, bring the liquid to the low lip as the glass
@@ -83,7 +86,7 @@ export function sipPath(motion, parts, weight, ease) {
       const pressed = ease((since - .02) / .16) * (1 - ease((since - .72) / .34));
       const shut = ease((since + .02) / .12) * (1 - ease((since - 1.2) / .3));
       const gulp = span => Math.sin(Math.PI * clamp(span / .66, 0, 1)) ** 2;
-      const larynx = Math.max(gulp(t - lift - peak + .06), .85 * gulp(since - .34));
+      const larynx = Math.max(gulp(t - firstSwallow), .85 * gulp(since - .34));
       const ready = ease(t / (lift * .82)) * ease((duration - t) / (down * .82));
       const pitch = -arrival * approach - (tilt - arrival) * tip;
       const rotation = new Quaternion().setFromAxisAngle(X, pitch);

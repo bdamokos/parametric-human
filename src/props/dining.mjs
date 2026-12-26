@@ -38,7 +38,7 @@ function vessel(name, sign) {
 function handheld(name) {
   const stick = name === 'breadstick';
   const id = stick ? name : 'roll', height = stick ? .174 : .150;
-  const part = cylinder(id, stick ? .0105 : .0135, height, height / 2,
+  const part = cylinder(id, stick ? .0075 : .0135, height, height / 2,
     { color: stick ? '#d5a35b' : '#bf8142', bite: stick ? .021 : .024 });
   return { massKg: stick ? .018 : .074, parts: [part],
     handles: [{ part: id, style: 'pinch', offset: stick ? -.040 : -.029 }],
