@@ -242,7 +242,7 @@ function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }
     }));
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
-      const share = MathUtils.smoothstep(inside(p), -.012, .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
+      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
       if (!share || arm(i)) continue;
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.

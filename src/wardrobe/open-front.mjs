@@ -41,7 +41,7 @@ function part(geometry, line, inner, axis, tags) {
   for (let k = 0; k < array.length; k += 3) {
     if (k) grown.push(index.length);
     const ids = [array[k], array[k + 1], array[k + 2]];
-    if (ids.some(i => position.getZ(i) < axis || tags?.[i])) { index.push(...ids); continue; }
+    if (ids.some(i => position.getZ(i) < axis) || ids.every(i => tags?.[i])) { index.push(...ids); continue; }
     for (const s of [1, -1]) {
       const kept = i => side[i] === s && lies(i, s) >= 0, cut = ids.flatMap((a, j) => {
         const b = ids[(j + 1) % 3];
