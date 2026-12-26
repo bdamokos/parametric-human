@@ -19,7 +19,7 @@ human.setPose({
 });
 ```
 
-Pass a style ID or `{ id, color }`. Without a `color`, the beard has the colour of the hair. With [`age`](ageing.md) its hairs turn white one by one, about eight years before those on the head. [`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives sampled men facial hair as often as men of their age wear it.
+Pass a style ID or `{ id, color }`. Without a `color`, the beard has the colour of the hair. With [`age`](ageing.md) its hairs turn white one by one, at much the same rate as those on the head. The beard has a small head start in middle age. The same `ageing.grey` setting moves both together. [`appearanceOf`](anthropometry.md#hair-skin-and-faces) gives sampled men facial hair as often as men of their age wear it.
 
 ## Styles
 
