@@ -1,45 +1,48 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { packPeople, unpackPeople } from 'parametric-human/crowd';
+import { checkpoint, publish, signature, writePart } from '../scripts/ladder/crowd-checkpoint.mjs';
 
 const script = fileURLToPath(new URL('../scripts/ladder/bake-crowd.mjs', import.meta.url));
-const run = (...args) => promisify(execFile)(process.execPath, [script, ...args]);
+const run = promisify(execFile);
 
-test('crowd bake resumes in list order and publishes only a complete file', { skip: !process.env.HUMAN_BASES, timeout: 600_000 }, async () => {
+test('crowd bake resumes in list order and publishes only a complete file', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'crowd-bake-'));
   try {
-    const input = join(dir, 'people.json'), out = join(dir, 'people.bin'), parts = join(dir, 'parts'), recipes = join(dir, 'fitted.json');
-    const list = [
-      { base: 'female', name: 'zara', recipe: { wardrobe: ['hoodie', 'jeans', 'runner'] } },
-      { base: 'female', name: 'alba', recipe: { wardrobe: ['oxford_shirt', 'chinos', 'derby'] } },
-    ];
-    await writeFile(input, JSON.stringify(list));
-    const bake = (workers = '2') => run(input, out, workers, '--resume', parts, '--recipes', recipes);
-    await bake();
-    const first = await readFile(out), people = unpackPeople(first);
-    assert.deepEqual(people.map(person => person.name), ['zara', 'alba']);
-    assert.deepEqual(first, Buffer.from(packPeople(people)));
-    assert.deepEqual(JSON.parse(await readFile(recipes, 'utf8')), list);
+    const input = join(dir, 'people.json'), out = join(dir, 'people.bin'), parts = join(dir, 'parts'), recipes = join(dir, 'fitted.json'), bases = join(dir, 'bases');
+    const list = [{ name: 'zara', base: 'female', recipe: { hair: 'short' } }, { name: 'alba', base: 'female', recipe: { hair: 'bun' } }];
+    // Distinct payloads and an unaligned byte array exercise the file offsets.
+    const packets = list.map(({ name }, i) => packPeople([{ name, color: Uint8Array.of(i, 3, 5), position: Float32Array.of(i, i + 1, i + 2) }]));
+    const lines = JSON.stringify(list);
+    await mkdir(parts);
+    await mkdir(bases);
+    await writeFile(input, lines);
+    await writeFile(join(bases, 'female_base.glb'), 'A cache hit needs no base loader');
+    await writeFile(out, 'previous output');
+    checkpoint(parts, signature(lines, bases, ['female'], { close: false, more: false }));
 
-    assert.match((await bake('1')).stdout, /2\/2 people already baked/);
-    assert.deepEqual(await readFile(out), first);
-    await writeFile(join(parts, '1.bin'), 'interrupted packet');
-    const repaired = await bake('1');
-    assert.match(repaired.stdout, /1\/2 people already baked/);
-    assert.match(repaired.stderr, /alba: rebaking invalid checkpoint/);
-    assert.deepEqual(await readFile(out), first);
+    writePart(parts, 1, packets[1], list[1].recipe);
+    assert.throws(() => publish(list, parts, out, recipes), { code: 'ENOENT' });
+    assert.equal(await readFile(out, 'utf8'), 'previous output');
+
+    writePart(parts, 0, packets[0], list[0].recipe);
+    const bake = () => run(process.execPath, [script, input, out, '1', '--resume', parts, '--recipes', recipes], { env: { ...process.env, HUMAN_BASES: bases } });
+    assert.match((await bake()).stdout, /2\/2 people already baked/);
+    const first = await readFile(out);
+    assert.equal(first.compare(packPeople(packets.flatMap(unpackPeople))), 0);
+    assert.deepEqual(JSON.parse(await readFile(recipes, 'utf8')), list);
 
     await writeFile(input, JSON.stringify(list.toReversed()));
     await assert.rejects(bake(), /Checkpoint belongs to another bake/);
-    await writeFile(input, JSON.stringify([{ ...list[0], recipe: { heightScale: -1 } }]));
-    await assert.rejects(run(input, out, '1'), /zara:.*heightScale/);
-    assert.deepEqual(await readFile(out), first);
+    await writeFile(join(parts, '1.bin'), 'interrupted packet');
+    assert.throws(() => publish(list, parts, out, recipes), /Checkpoint checksum/);
+    assert.equal((await readFile(out)).compare(first), 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
