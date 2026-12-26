@@ -29,7 +29,7 @@ human.setPose(pose);
 | `heels` | How far the heels are up, for short legs on a high seat |
 | `size`, `place` | The sizes used, and the middle of the front edge of the fixture `{ x, z, yaw }` with `front`, its distance from `root` |
 
-The seat bears the thighs and buttocks. A low basin asks for a deeper bend at the hips, and the trunk and thighs stay clear of its edge.
+The seat supports the thighs and buttocks. In the squat, the elbows sit close to the knees and the hands hang forward. At the basin the elbows stay near the ribs and one palm rubs across the other under the spout, 0.45 of the depth from the front edge. A low basin calls for a deeper bend, and at last for bent knees. At the wall bowl, the head tips down, the hips shift toward one foot and one hand lies loosely over the other before the hips.
 
 ## Sources
 

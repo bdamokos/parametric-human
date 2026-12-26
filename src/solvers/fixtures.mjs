@@ -8,10 +8,10 @@ import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { holdLap } from '../shared/lap-hands.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { measureLegs } from './footstep-pose.mjs';
-import { solveHandChain } from './hand-ik.mjs';
+import { solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { checkObjectOptions } from './object-options.mjs';
-import { createArmReader, planHandUse } from './standing-hands.mjs';
-import { bendLeg, joinBody, sampleHandUse, solveStanding } from './standing.mjs';
+import { createArmReader } from './standing-hands.mjs';
+import { bendLeg, solveStanding, strideOf } from './standing.mjs';
 
 const clamp = (x, low, high) => Math.min(high, Math.max(low, x)), degrees = 180 / Math.PI;
 const sides = [['left', 'l', 1], ['right', 'r', -1]];
@@ -73,14 +73,15 @@ function sitOn(human, way, { seat, stool }, vary) {
 }
 
 // The forearms lie across the thighs near the knees and the hands hang loose
-// between them. Raised knees leave little room under the shoulders, so the
-// elbows go to the outside, as low as the thighs let them, and over high knees
-// the hands hang down in front.
+// between them. The elbows stay close to the shoulders and knees, and over
+// raised knees the hands hang down in front.
 function leanOnThighs(human, scale, vary) {
   const body = createBodyEnvelope(human.skeleton), outline = body.read(), n = new Vector3(), knees = middle(human, 'calf'), high = clamp((knees.y - middle(human, 'thigh').y) / .22, 0, 1), read = createArmReader(human.skeleton), first = vary(11, -1, 1) < 0 ? 1 : -1, goals = [];
   for (const [side, s, sign] of sides) {
     const shoulder = point(human, 'upperarm_' + s), upper = shoulder.distanceTo(point(human, 'lowerarm_' + s)), fore = point(human, 'lowerarm_' + s).distanceTo(point(human, 'hand_' + s));
-    const wish = new Vector3(sign * .075 * scale, knees.y + (.03 - .06 * high) * scale, knees.z + ((sign === first ? .05 : .0) + .13 * high) * scale);
+    const knee = point(human, 'calf_' + s);
+    const outer = Math.max(sign * shoulder.x + .028 * scale, sign * knee.x + .045 * scale);
+    const wish = new Vector3(sign * (.075 + .025 * high) * scale, knees.y + (.03 - .06 * high) * scale, knees.z + ((sign === first ? .05 : .0) + .13 * high) * scale);
     const line = ([a, b, c, d]) => {
       const elbow = shoulder.clone().add(new Vector3(sign * Math.sin(a), -Math.cos(a) * Math.cos(b), Math.cos(a) * Math.sin(b)).multiplyScalar(upper));
       return { elbow, wrist: elbow.clone().add(new Vector3(-sign * Math.cos(d) * Math.cos(c), Math.sin(d), Math.cos(d) * Math.sin(c)).multiplyScalar(fore)) };
@@ -90,7 +91,9 @@ function leanOnThighs(human, scale, vary) {
       let least = Infinity, bad = 0;
       for (let k = 0; k <= 8; k++) least = Math.min(least, body.distance(outline, p.copy(elbow).lerp(wrist, k / 8), n) - (.045 - .012 * k / 8) * scale);
       for (let k = 3; k <= 6; k++) bad += 3e3 * Math.min(0, body.distance(outline, p.copy(shoulder).lerp(elbow, k / 6), n) - .035 * scale) ** 2;
-      return bad + (least < 0 ? 2e4 : 1500) * least * least + 40 * wrist.distanceToSquared(wish) + 1.5 * elbow.y + (.15 + .5 * high) * x[0] * x[0];
+      const flare = Math.max(0, sign * elbow.x - outer);
+      return bad + (least < 0 ? 2e4 : 1500) * least * least + 40 * wrist.distanceToSquared(wish) +
+        1.5 * elbow.y + (.15 + .5 * high) * x[0] * x[0] + 110 * flare * flare;
     };
     let x = [.5, .5, .6, -.2], best = cost(x);
     for (let step = .3; step > .004; step /= 2) for (let again = true; again;) {
@@ -112,10 +115,16 @@ function leanOnThighs(human, scale, vary) {
 
 // Stand with the feet `apart`, the hips `back` and the trunk and pelvis bent
 // over them. The soles stay flat.
-function standing(human, legs, scale, { apart, open, back, lean, pelvis, head, vary }) {
-  const gap = legs.hips.l[0] - legs.hips.r[0], feet = Object.fromEntries(sides.map(([side, , sign]) => [side, { x: sign * (apart * scale - gap) / 2, z: sign * vary(20, -.012, .012), turn: sign * (open + vary(sign > 0 ? 21 : 22, -2, 2)) }]));
-  const { y, joints } = solveStanding(legs, { z: -back, pelvis: { lean: pelvis }, ease: .004, feet });
-  return { surfaceY: 0, root: { x: 0, y, z: -back }, joints: { ...joints, pelvis: { lean: pelvis }, spine: { lean, twist: vary(23, -1.5, 1.5) }, ...head && { head } } };
+function standing(legs, scale, { apart, open, back, lean, pelvis, head, vary, load = 0, ease = .004 }) {
+  const gap = legs.hips.l[0] - legs.hips.r[0], stride = load * .1 * scale;
+  const feet = Object.fromEntries(sides.map(([side, , sign]) => [side, {
+    x: sign * (apart * scale - gap) / 2, z: sign * (stride + vary(20, -.012, .012)),
+    turn: sign * (open + vary(sign > 0 ? 21 : 22, -2, 2)),
+  }]));
+  const shift = strideOf({ legs, feet }), x = shift.x * load, z = -back + shift.z * load;
+  const pelvisPose = { lean: pelvis, side: 3 * load };
+  const { y, joints } = solveStanding(legs, { x, z, pelvis: pelvisPose, ease, feet });
+  return { surfaceY: 0, root: { x, y, z }, joints: { ...joints, pelvis: pelvisPose, spine: { lean, side: -3 * load, twist: vary(23, -1.5, 1.5) }, ...head && { head } } };
 }
 // How far the clothed trunk and thighs reach ahead between two heights.
 function frontOf(human, low, high) {
@@ -129,30 +138,35 @@ function frontOf(human, low, high) {
   return most;
 }
 
-// One hand turned up under the other, over the middle of the front half of the
-// bowl. The hips bend as far as the arms need to get there with bent elbows.
-const CUPPED = { index: { mcp: 6, pip: 9, dip: 5 }, middle: { mcp: 7, pip: 10, dip: 5 }, ring: { mcp: 9, pip: 12, dip: 6 }, pinky: { mcp: 11, pip: 14, dip: 7 } };
-const OVER = { index: { mcp: 10, pip: 16, dip: 9 }, middle: { mcp: 11, pip: 17, dip: 9 }, ring: { mcp: 12, pip: 18, dip: 10 }, pinky: { mcp: 14, pip: 20, dip: 10 } };
+// One palm rubs across the other below the spout. The knees give and the hips
+// bend as far as the arms need to get there with bent elbows.
+// `more` is how much more each finger bends than the one before it.
+const hand = (thumb, fingers, more = 1) => ({ thumb, ...Object.fromEntries(['index', 'middle', 'ring', 'pinky'].map((name, i) => [name, { mcp: fingers[0] + 2 * i * more, pip: fingers[1] + 3 * i * more, dip: fingers[2] + i * more, spread: 3 * i - 4.5 }])) });
+const CUPPED = hand({ abduct: 4, flex: -14, roll: 0, mcp: 0, ip: 6 }, [2, 9, 5]), OVER = hand({ abduct: 6, flex: -16, roll: 0, mcp: 0, ip: 8 }, [3, 11, 6]);
+// The bend of somebody whose basin has the right height, in degrees.
+const LEAST = 12;
+// Where the water falls, as a share of the depth from the front edge.
+const SPOUT = .45;
 function washAt(human, { rim, depth, wall }, vary) {
   show(human, { surfaceY: 0 });
   const legs = measureLegs(human.skeleton), scale = (legs.thigh + legs.shank) / .86, read = createArmReader(human.skeleton), arm = point(human, 'upperarm_l').distanceTo(point(human, 'lowerarm_l')) + point(human, 'lowerarm_l').distanceTo(point(human, 'hand_l'));
-  const stand = lean => standing(human, legs, scale, { apart: .22, open: 7, back: .0026 * lean * scale, lean, pelvis: .55 * lean, vary }), air = .05;
-  let lean = 8, front, pose, spot;
-  for (; ; lean += 2) {
-    show(human, pose = stand(lean));
-    const belly = frontOf(human, rim - .24, rim + .02);
+  const stand = bend => { const lean = Math.min(bend, 33); return standing(legs, scale, { apart: .22, open: 7, back: .0018 * lean * scale, lean, pelvis: .55 * lean, ease: (.004 + .0016 * (bend - LEAST)) * scale, vary }); }, air = .025;
+  let front, pose, spot;
+  for (let bend = LEAST; ; bend += 2) {
+    show(human, pose = stand(bend));
+    const belly = frontOf(human, rim - .12, rim + .02);
     front = wall === undefined ? belly + air : wall - depth;
     if (front - belly < .015) throw new RangeError(`This figure touches the basin with the wall at ${wall} m. It needs ${(belly + air + depth).toFixed(2)} m`);
-    spot = new Vector3(.01, rim + .055 * scale, front + clamp(.41 * depth, .12, .22));
-    const far = middle(human, 'upperarm').distanceTo(spot.clone().setZ(spot.z - .06));
-    // A low rim takes a deeper bend.
-    if (far < .93 * arm || lean > 44) break;
+    spot = new Vector3(.01, rim + .012 * scale, front + SPOUT * depth);
+    const far = point(human, 'upperarm_l').distanceTo(spot.clone().add(new Vector3(.05, 0, -.078 * scale)));
+    // A low rim takes a deeper bend, and at last more from the knees.
+    if (far < .97 * arm || bend > 58) break;
   }
   const under = vary(30, 0, 1) < .5 ? 'left' : 'right', k = scale, tilt = vary(31, -.08, .08);
   for (const [side, s, sign] of sides) {
-    const below = side === under, finger = new Vector3(-sign * (below ? .72 : .5), below ? -.16 : -.1, .78).normalize(), palm = new Vector3(-sign * (below ? .1 : .12), below ? 1 : -1, tilt).projectOnPlane(finger).normalize();
-    const at = spot.clone().addScaledVector(finger, -.095 * k).add(new Vector3(below ? 0 : sign * .006, below ? 0 : .054 * k, 0));
-    solveHandChain(human.skeleton, side, { position: at, palmNormal: palm, fingerDir: finger, elbowPole: point(human, 'upperarm_' + s).add(new Vector3(sign * .16, -.3, .02)) }, { spine: false });
+    const below = side === under, finger = new Vector3(-sign * (below ? .56 : .69), below ? -.06 : -.19, .78).normalize(), palm = new Vector3(-sign * (below ? .2 : .46), below ? 1 : -1, tilt).projectOnPlane(finger).normalize();
+    const at = spot.clone().addScaledVector(finger, -.095 * k).add(new Vector3(below ? 0 : sign * .006, below ? 0 : .055 * k, 0));
+    solveHandChain(human.skeleton, side, { position: at, palmNormal: palm, fingerDir: finger, elbowPole: point(human, 'upperarm_' + s).add(new Vector3(sign * .13, -.32, -.04)) }, { spine: false });
   }
   human.root.updateMatrixWorld(true);
   Object.assign(pose.joints, read('l'), read('r'));
@@ -160,14 +174,39 @@ function washAt(human, { rim, depth, wall }, vary) {
   return { pose, front, look: { target: spot, headWeight: .62 } };
 }
 
-function standBefore(human, { depth, wall }, vary) {
+function standBefore(human, { rim, depth, wall }, vary) {
   show(human, { surfaceY: 0 });
-  const legs = measureLegs(human.skeleton), scale = (legs.thigh + legs.shank) / .86, pose = standing(human, legs, scale, { apart: .32, open: 9, back: -.025 * scale, lean: 1, pelvis: -4, head: { pitch: vary(40, 9, 15), yaw: vary(41, -2, 2), tilt: vary(42, -1.5, 1.5) }, vary });
+  const legs = measureLegs(human.skeleton), scale = (legs.thigh + legs.shank) / .86;
+  const load = (vary(43, 0, 1) < .5 ? 1 : -1) * vary(44, .54, .7);
+  const pose = standing(legs, scale, { apart: .25, open: 9, back: .006 * scale, lean: 8, pelvis: 2, load,
+    head: { pitch: vary(40, 18, 24), yaw: vary(41, -3, 3), tilt: vary(42, -2, 2) }, vary });
   show(human, pose);
-  const toes = Math.max(...sides.map(([, s]) => point(human, 'ball_' + s).z)) + .085 * scale, front = wall === undefined ? toes + .05 : wall - depth;
-  if (front - toes < .01) throw new RangeError(`The toes are under the bowl with the wall at ${wall} m. This figure needs ${(toes + .05 + depth).toFixed(2)} m`);
-  const use = sampleHandUse(planHandUse(human, 'clasp', { side: vary(43, 0, 1) < .3 ? 'left' : 'right', height: vary(44, .7, .9), scale, pose: (_, body) => human.setPose({ ...pose, joints: joinBody(pose.joints, body, 1) }) }), 1);
-  return { pose: { ...pose, joints: { ...joinBody(pose.joints, use.body, use.bent), ...use.joints }, fingers: use.fingers }, front };
+  // The bowl hangs well above the toes. Leave some room before the trousers.
+  const legsReach = frontOf(human, rim - .2, rim + .02), room = .035;
+  const front = wall === undefined ? legsReach + room : wall - depth;
+  if (front - legsReach < .015) throw new RangeError(`The legs touch the bowl with the wall at ${wall} m. This figure needs ${(legsReach + room + depth).toFixed(2)} m`);
+
+  const read = createArmReader(human.skeleton), hips = middle(human, 'thigh');
+  const ahead = frontOf(human, hips.y - .1, hips.y + .14);
+  const first = vary(45, 0, 1) < .5 ? 1 : -1;
+  // As low as hands hang from slightly bent elbows.
+  const shoulders = middle(human, 'upperarm'), elbows = middle(human, 'lowerarm'), upper = shoulders.distanceTo(elbows), arm = upper + elbows.distanceTo(middle(human, 'hand'));
+  const low = clamp(shoulders.y - .86 * arm, hips.y - .04 * scale, hips.y + .06 * scale);
+  const targets = sides.map(([, s, sign]) => {
+    const outer = sign === first, shoulder = point(human, 'upperarm_' + s);
+    const position = new Vector3(hips.x + sign * (outer ? .028 : .032) * scale, low + (outer ? .026 * scale : 0), ahead + (outer ? .078 : .046) * scale);
+    // The hand goes on where the forearm points, and hangs a little.
+    const fingerDir = position.clone().setZ(ahead + .06 * scale).sub(shoulder).add(new Vector3(0, upper, 0)).normalize().multiply(new Vector3(.25, 1, 1)).add(new Vector3(0, -.4, 0)).normalize();
+    const palmNormal = new Vector3(0, 0, -1).projectOnPlane(fingerDir).normalize();
+    const elbowPole = shoulder.clone().add(new Vector3(sign * .1, -.3, -.07));
+    return { position, fingerDir, palmNormal, elbowPole, elbowFixed: true };
+  });
+  solveTwoHandTargets(human.skeleton, ...targets, { spine: false });
+  human.root.updateMatrixWorld(true);
+  Object.assign(pose.joints, read('l'), read('r'));
+  // Bent alike, the fingers of one hand lie along those of the other.
+  pose.fingers = Object.fromEntries(sides.map(([side, , sign]) => [side, hand({ abduct: sign === first ? -26 : -15, flex: 0, roll: 5, mcp: 2, ip: 12 }, [9, 17, 8], .3)]));
+  return { pose, front };
 }
 
 // How far the dressed figure reaches from the middle between its hips.

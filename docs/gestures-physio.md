@@ -25,13 +25,13 @@ The result has `duration`, `events` (named moments in seconds) and `pose(t)`. Be
 
 | Kind | Course | Events |
 | --- | --- | --- |
-| `yawn` | About 6 s. A long breath in, head back 13°, eyes narrowing and then shut, a second at the widest, a quicker breath out, lips pressed, a blink. The open hand hides the mouth. | `inhale`, `peak`, `exhale`, `closed` |
+| `yawn` | About 6 s. A long breath in, head back 13°, eyes narrowing and then shut, a second at the widest, a quicker breath out, lips pressed, a blink. With hand cover, the palm arrives before the jaw opens and stays over the opening until the lips close. | `inhale`, `peak`, `exhale`, `closed` |
 | `cough` | A short breath in, the throat shut for a tenth of a second, one to three jerks of trunk and head, each weaker, into a loose fist | `inhale`, `burst`, `last` |
 | `sneeze` | Two breaths that take the head back and wrinkle the nose, a moment of stillness, then trunk 20° and head 25° forward within a sixth of a second, eyes shut, the face turned into the sleeve at the bend of the elbow | `inhale`, `second`, `burst`, `relief` |
 | `stretch` | Loose fists rise beside the head, the elbows open, the trunk bends back 7° and to one side, a hold with a slight tremble, then the arms drop | `rise`, `peak`, `release`, `dropped` |
 | `rub_eyes` | The bent index finger circles on the shut lids, head bowed | `contact`, `release`, `open` |
 
-Hands go to the face with [`createTouch`](touch.md), so planning takes as long as one touch. An elbow and a stretch take about a second or less.
+A covered cough centres a loose fist over the lips. The rubbing knuckle follows the inner half of the closed eyelid. Hands go to the face with [`createTouch`](touch.md), so planning takes as long as one touch. An elbow and a stretch take about a second or less.
 
 ## Sources
 

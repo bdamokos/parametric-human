@@ -6,6 +6,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planFixture } from '../src/solvers/fixtures.mjs';
+import { gapBetween, lyingDouble } from '../src/solvers/lying-body.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
@@ -44,18 +45,59 @@ for (const [sex, build, heightScale] of [['female', 'soft', .93], ['male', 'lean
     else assert.ok(lean < 14, `upright leans ${lean} degrees`);
     for (const [side, s] of [['left', 'l'], ['right', 'r']]) assert.ok(at(human, 'foot_' + s).distanceTo(new Vector3().copy(plan.feet[side])) < .004, 'feet are not where the plan says');
   }
-  for (const rim of [.75, .9]) {
-    const { pose, place } = planFixture(human, { fixture: 'basin', rim });
+  if (sex === 'male') {
+    const { pose } = planFixture(human, { fixture: 'toilet', way: 'squat', seat: .5, stool: .25 });
     show(human, pose);
-    const wrists = ['hand_l', 'hand_r'].map(name => at(human, name));
-    for (const hand of wrists) assert.ok(hand.y > rim + .02 && hand.y < rim + .2, `a wrist ${hand.y - rim} m over the rim`);
-    assert.ok(middle(human, 'middle_01').z > place.front + .04, 'the hands are not over the bowl');
+    for (const [s, sign] of [['l', 1], ['r', -1]]) {
+      const elbow = sign * at(human, 'lowerarm_' + s).x;
+      const outside = Math.max(sign * at(human, 'upperarm_' + s).x, sign * at(human, 'calf_' + s).x);
+      assert.ok(elbow - outside < .09, `elbow ${s} flares ${(1000 * (elbow - outside)).toFixed(0)} mm past the knee and shoulder`);
+    }
+  }
+  for (const rim of [.75, .9]) {
+    const { pose, place, size } = planFixture(human, { fixture: 'basin', rim });
+    show(human, pose);
+    const hands = middle(human, 'middle_01');
+    const nozzle = place.front + .45 * size.depth;
+    const trunk = middle(human, 'upperarm').sub(middle(human, 'thigh'));
+    const lean = Math.atan2(trunk.z, trunk.y) * 180 / Math.PI;
+    assert.ok(lean > 10 && lean < (rim < .8 ? 38 : 28), `the trunk leans ${lean.toFixed(1)} degrees at the basin`);
+    assert.ok(hands.y > rim - .065 && hands.y < rim + .065, `the hands are ${hands.y - rim} m from the rim height`);
+    assert.ok(Math.abs(hands.z - nozzle) < .065, `the hands are ${hands.z - nozzle} m from the spout`);
     assert.throws(() => planFixture(human, { fixture: 'basin', rim, wall: .5 }), /needs/);
   }
-  const { pose, place } = planFixture(human, { fixture: 'wall_bowl' });
+  const { pose, place, size: bowl } = planFixture(human, { fixture: 'wall_bowl' });
   show(human, pose);
-  const apart = at(human, 'middle_01_l').distanceTo(at(human, 'middle_01_r')), room = place.front - at(human, 'ball_l').z;
-  assert.ok(apart < .16, `the hands are ${apart} m apart`);
-  assert.ok(room > .08, `the bowl is ${room} m before the ball of the foot`);
+  const apart = at(human, 'middle_01_l').distanceTo(at(human, 'middle_01_r'));
+  assert.ok(apart < .065, `the hands are ${apart} m apart`);
+  assert.ok(Math.abs(at(human, 'foot_l').z - at(human, 'foot_r').z) > .04, 'the feet stand at different depths');
+  assert.ok(Math.abs(middle(human, 'thigh').x - middle(human, 'foot').x) > .025, 'the hips load one foot more than the other');
+  assert.ok(middle(human, 'middle_01').y < middle(human, 'thigh').y, 'the hands relax below the hips');
+  const height = at(human, 'pelvis').y;
+  show(human, { surfaceY: 0 });
+  const body = lyingDouble(human);
+  const { surfaceY, ...arms } = pose;
+  body.pose(arms);
+  // The rim is an oval, so the nearest cloth need not be in the middle.
+  let room = Infinity;
+  for (const part of ['pelvis', 'thigh_l', 'thigh_r', 'calf_l', 'calf_r']) {
+    const { points } = body.clouds[part];
+    for (let i = 0; i < points.length; i += 3) {
+      const below = bowl.rim - (points[i + 1] + height - body.at('pelvis').y);
+      if (below > -.01 && below < .12) for (let turn = 0; turn < Math.PI; turn += .1) {
+        room = Math.min(room, Math.hypot(points[i] - bowl.width / 2 * Math.cos(turn), points[i + 2] - place.front - bowl.depth / 2 * (1 - Math.sin(turn))));
+      }
+    }
+  }
+  assert.ok(room > .03 && room < .08, `the trousers are ${(1000 * room).toFixed(0)} mm from the rim`);
+  for (const s of ['l', 'r']) {
+    const wrist = body.at('hand_' + s), bend = wrist.clone().sub(body.at('lowerarm_' + s)).angleTo(body.at('middle_01_' + s).sub(wrist)) * 180 / Math.PI;
+    assert.ok(bend < 38, `the wrist ${s} hangs at ${bend.toFixed(0)} degrees`);
+  }
+  for (const [s, other] of [['l', 'r'], ['r', 'l']]) {
+    const fingers = body.clouds['fingers_' + s];
+    const gap = Math.min(...['hand_', 'fingers_'].map(part => gapBetween(fingers, null, body.clouds[part + other])));
+    assert.ok(gap > -.008, `the fingers on ${s} are ${(-1000 * gap).toFixed(1)} mm inside the other hand`);
+  }
   human.dispose();
 });

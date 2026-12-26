@@ -41,6 +41,7 @@ const blinkAt = t => [[t - .09, 0], [t, 1], [t + .06, 1], [t + .28, 0]];
 const digit = (mcp, pip, dip, spread) => ({ mcp, pip, dip, spread });
 const HOLLOW = { patch: 'middle.proximal.pad', axis: model => model.palm.along, along: [-.88, .48, 0], room: .012, press: .001, face: 1,
   angles: { index: digit(18, 20, 11, -2), middle: digit(20, 22, 12, 0), ring: digit(23, 25, 14, 1), pinky: digit(26, 28, 16, 1), thumb: { abduct: 4, flex: 4, roll: 6, mcp: 8, ip: 14 } } };
+const YAWN_COVER = { ...HOLLOW, patch: 'palm@.82,0', along: [-1, .12, 0], turn: 28 };
 const FIST = { patch: 'index.proximal.radial', axis: model => model.palm.along, along: [-.85, .5, -.1], room: .012, press: .001, face: .7, from: 'fist',
   angles: { index: digit(62, 78, 38, 0), middle: digit(68, 82, 42, 0), ring: digit(72, 85, 44, 0), pinky: digit(74, 85, 42, 0), thumb: { abduct: 12, flex: 20, roll: 18, mcp: 28, ip: 30 } } };
 
@@ -56,17 +57,20 @@ const turned = (cover, sign) => cover === 'elbow' ? { yaw: sign * 36, tilt: sign
 const KINDS = {
   // A long breath in while the jaw goes down and the head back, a hold at the
   // widest and a quicker breath out.
-  yawn({ vary, much, sign }) {
+  yawn({ vary, much, sign, cover }) {
     const peak = vary(0, 2.6, 3.1), hold = vary(1, .85, 1.2), out = peak + hold, shut = out + vary(2, .75, .95), end = shut + vary(3, 1.1, 1.5), settle = shut + .42;
-    const jaw = curve([0, 0], [.22 * peak, .07], [.6 * peak, .4], [peak, 1], [out, .97], [out + .3, .66], [shut, 0]);
-    const drop = curve([.3 * peak, 0], [.7 * peak, .4], [peak + .12, 1], [out, .96], [shut - .15, 0]);
+    const contact = .58 * peak, release = shut + .08;
+    // The hand settles over closed lips and stays until the jaw has closed.
+    const opening = cover === 'hand' ? [[contact + .06, 0], [.8 * peak, .46]] : [[0, 0], [.22 * peak, .07], [.6 * peak, .4]];
+    const jaw = curve(...opening, [peak, 1], [out, .97], [out + .3, .66], [shut, 0]);
+    const drop = curve([cover === 'hand' ? contact + .06 : .3 * peak, 0], [(cover === 'hand' ? .8 : .7) * peak, .4], [peak + .12, 1], [out, .96], [shut - .15, 0]);
     const back = curve([0, 0], [.16 * peak, 1.2], [peak + .1, -12.5], [out, -13], [shut + .1, 3], [end, 0]);
     const lids = curve([.12 * peak, 0], [.6 * peak, .34], [peak - .3, .86], [peak, 1], [out + .15, 1], [out + .55, .62], [shut + .1, .2], [shut + .4, 0]), blinks = curve(...blinkAt(settle + .2));
     const brows = curve([.1 * peak, 0], [peak, .75], [out, .7], [shut + .2, 0]), knit = curve([.6 * peak, 0], [peak, .3], [out + .2, .25], [shut, 0]);
     const chest = curve([0, 0], [.5 * peak, .42], [peak + .15, 1], [out - .1, 1], [shut - .05, -.22], [end, 0]);
     // Swallow and press the lips together once it is over.
     const lips = curve([shut - .1, 0], [shut + .2, .4], [settle + .3, 0]), twist = vary(4, -2.5, 2.5), tilt = -sign * vary(5, 1.5, 4);
-    return { events: { inhale: 0, peak, exhale: out, closed: shut }, end, hand: { using: HOLLOW, distance: .017, at: [.006, -.024], contact: .74 * peak, reach: 1.05, release: out + .58, leave: .95, show: peak },
+    return { events: { inhale: 0, peak, exhale: out, closed: shut }, end, hand: { using: YAWN_COVER, distance: .018, at: [0, -.01], contact, reach: 1.05, release, leave: .95, show: peak },
       body: t => ({ lean: -5.5 * much * chest(t), twist: twist * chest(t - .1), lift: 8 * much * chest(t - .06), pitch: much * back(t), tilt: tilt * much * jaw(t - .1), eyes: { pitch: 5 * lids(t) },
         morphs: { jaw_open: much * jaw(t), expr_jaw_drop: much * drop(t), expr_brow_raise: .6 * much * brows(t), expr_brow_furrow: knit(t), blink: Math.max(lids(t), blinks(t)), expr_lid_tighten: .5 * knit(t) / .3, expr_nostril_flare: .5 * chest(t), expr_neck_strain: .35 * Math.max(0, chest(t)) * drop(t), expr_lip_press: lips(t) } }) };
   },
@@ -77,7 +81,7 @@ const KINDS = {
     const jolts = hits.map((at, k) => curve([at - .03, 0], [at + .08, force[k]], [at + .17, .66 * force[k]], [at + .42, 0])), jerk = t => jolts.reduce((x, f) => x + f(t), 0);
     const breath = curve([first - .55, 0], [first - .14, 1], [first - .02, .95], [first + .12, .1], [last, 0], [end - .7, -.15], [end, 0]), tight = curve([first - .16, 0], [first - .06, 1], [first, 0]);
     const bow = curve([first - .1, 0], [first + .2, 1], [last + .15, 1], [end, 0]), lids = curve([first - .3, 0], [first - .05, .4], [first + .06, .62], [last + .2, .5], [last + .65, 0]), blinks = curve(...blinkAt(end - .3));
-    return { events: { inhale: first - .55, burst: hits[0], last }, end, hand: { using: FIST, distance: .009, at: [.002, -.004], contact: first - .12, reach: .82, release: last + .38, leave: .85, show: first },
+    return { events: { inhale: first - .55, burst: hits[0], last }, end, hand: { using: FIST, distance: .012, at: [-.011, .005], contact: first - .12, reach: .82, release: last + .38, leave: .85, show: first },
       body: t => ({ lean: 2 * bow(t) + 8 * jerk(t - .015) - 3 * much * breath(t), twist: 0, lift: 5 * much * breath(t) + 6 * jerk(t), protract: 6 * jerk(t), pitch: 5 * bow(t) + 8 * jerk(t) - 3.5 * much * breath(t), yaw: aside.yaw * bow(t), tilt: aside.tilt * bow(t), eyes: { pitch: 8 * bow(t) },
         morphs: { jaw_open: .24 * Math.max(0, breath(t)) * (1 - tight(t)) + .38 * jerk(t), expr_lip_press: .6 * tight(t), expr_lip_funnel: .3 * jerk(t), expr_brow_furrow: .5 * lids(t), blink: Math.min(1, Math.max(blinks(t), lids(t) + .3 * jerk(t))), expr_lid_tighten: .5 * lids(t), expr_neck_strain: .45 * jerk(t), expr_nostril_flare: .4 * Math.max(0, breath(t)) } }),
       full: { at: first + .08, lean: 2 + 8 * force[0], pitch: 5 + 8 * force[0], ...aside } };
@@ -117,13 +121,13 @@ const KINDS = {
       arms: t => Object.fromEntries(Object.entries(arms).map(([s, a]) => [s, { share: clamp(a.share(t), 0, 1), joints: { shoulder: { raise: a.raise(t), abduct: 20 + (a.abduct(t) - 20) * (.75 + .25 * much) + tremble(t), twist: a.twist(t) }, elbow: { flex: a.flex(t) + tremble(t + .05) }, wrist: { flex: a.wrist(t) } } }])), fist: t => clamp(curve([.1, 0], [.5 * top, 1], [out + .3, 1], [end - .4, 0])(t), 0, 1) };
   },
   // Knuckles go round on the shut lids with the head bowed.
-  rub_eyes({ vary, much }) {
+  rub_eyes({ vary, much, sign }) {
     const reach = .95, cycles = Math.round(vary(0, 3, 5)), period = vary(1, .4, .5), from = .12 + reach, off = from + cycles * period + .15, end = off + 1.15;
     const bow = curve([.05, 0], [from - .1, 1], [off, 1], [end, 0]), lids = curve([.3, 0], [from - .28, 1], [off + .32, 1], [off + .7, 0]), blinks = curve([off + .72, 0], ...shifted(blinkAt(off + .9), 0), [off + 1.19, 0]);
     const squeeze = curve([from - .3, 0], [from + .2, 1], [off, 1], [off + .45, 0]);
     return { events: { contact: from, release: off, open: off + .7 }, end, rub: { start: .12, reach, cycles, period, leave: .9, size: .0045 * (.6 + .4 * much) },
-      body: t => ({ lean: 3 * bow(t), twist: 0, lift: 2 * bow(t), pitch: 9 * bow(t), tilt: 0, eyes: { pitch: 0 },
-        morphs: { blink: Math.max(lids(t), blinks(t)), expr_brow_furrow: .4 * squeeze(t), expr_lid_tighten: .4 * squeeze(t), expr_nose_wrinkle: .18 * squeeze(t) } }) };
+      body: t => ({ lean: 3 * bow(t), twist: 0, lift: 2 * bow(t), pitch: 10 * bow(t), tilt: sign * 5 * bow(t), eyes: { pitch: 0 },
+        morphs: { blink: Math.max(lids(t), blinks(t)), expr_brow_furrow: .55 * squeeze(t), expr_lid_tighten: .4 * squeeze(t), expr_nose_wrinkle: .18 * squeeze(t) } }) };
   },
 };
 
@@ -244,7 +248,7 @@ export function planGesture(human, options = {}) {
   if (!(intensity >= .3 && intensity <= 1.2)) throw new RangeError('Expected intensity from 0.3 to 1.2');
   if (typeof pose !== 'function' && (!pose || typeof pose !== 'object')) throw new TypeError('Expected pose as an entry or a function of seconds');
   const under = typeof pose === 'function' ? pose : () => pose, s = hand === 'left' ? 'l' : 'r', sign = s === 'l' ? 1 : -1, key = keyOf('physio ' + kind + ' ' + seed);
-  const vary = (channel, from, to) => from + (to - from) * draw(key, channel), plan = KINDS[kind]({ vary, much: intensity, sign, cover });
+  const vary = (channel, from, to) => from + (to - from) * draw(key, channel), plan = KINDS[kind]({ vary, much: intensity, sign: hand === 'both' ? 0 : sign, cover });
   // Parts that lead or lag still begin and end with the gesture.
   const gate = curve([0, 0], [.12, 1], [plan.end - .35, 1], [plan.end, 0]), scaled = (x, by) => typeof x === 'number' ? x * by : Object.fromEntries(Object.entries(x).map(([key, y]) => [key, scaled(y, by)]));
   const over = t => overlay(under(start + t), scaled(plan.body(t), gate(t))), saved = human.state?.pose;
@@ -253,10 +257,20 @@ export function planGesture(human, options = {}) {
     // Measured with the mouth at its widest, so that the jaw has room behind the
     // hand from the first moment to the last.
     const { using, distance, at, contact, reach, release, leave, show } = plan.hand;
-    covered = createTouch(human).plan({ hand, place: { before: 'lips', distance, at }, using, start: Math.max(0, contact - reach), reach: Math.min(reach, contact), hold: release - contact, leave, nod: false }, { pose: () => over(show) });
+    const target = at.slice();
+    if (kind === 'yawn') {
+      human.setPose(over(show));
+      const opening = human.mouth?.opening * human.meta.mouth?.scale;
+      // The lip anchor can stay near the upper rim while the jaw drops.
+      target[1] -= .55 * (Number.isFinite(opening) ? opening : .035 * intensity);
+    }
+    covered = createTouch(human).plan({ hand, place: { before: 'lips', distance, at: target }, using, start: Math.max(0, contact - reach), reach: Math.min(reach, contact), hold: release - contact, leave, nod: false }, { pose: () => over(show) });
   } else if (kind === 'rub_eyes') {
     const { start, reach, cycles, period, leave, size } = plan.rub, round = Array.from({ length: 8 }, (_, k) => [size * Math.cos(k * Math.PI / 4), size * .8 * Math.sin(k * Math.PI / 4)]);
-    covered = createTouch(human).plan((hand === 'both' ? ['left', 'right'] : [hand]).map((hand, i) => ({ hand, place: 'eye', using: RUB, path: round, loop: true, cycles, period: period * (1 + .05 * i), start: start + .06 * i, reach, leave, nod: false })), { pose: () => over(start + reach + .3) });
+    const eye = name => new Vector3().setFromMatrixPosition(human.skeleton.boneInverses[human.skeleton.bones.indexOf(human.bones[name])].clone().invert());
+    const half = .5 * eye('eye_l').distanceTo(eye('eye_r'));
+    const offset = [-.88 * half, -.004];
+    covered = createTouch(human).plan((hand === 'both' ? ['left', 'right'] : [hand]).map((hand, i) => ({ hand, place: 'eye', offset, using: RUB, path: round, loop: true, cycles, period: period * (1 + .05 * i), start: start + .06 * i, reach, leave, nod: false })), { pose: () => over(start + reach + .3) });
   } else if (cover === 'elbow') {
     const { at, ...most } = plan.full, body = plan.body(at), joints = crook(human, s, overlay(under(start + at), { ...body, ...most }), .004), from = Math.max(0, at - 1.05);
     const share = curve([from, 0], [at - .12, 1], [plan.end - 1.05, 1], [plan.end - .1, 0]), bend = curve([from, 0], [at - .3, 1], [plan.end - .9, 1], [plan.end - .1, 0]);

@@ -14,7 +14,8 @@ export function partOf(name) {
   const owner = OWNERS.find(([pattern]) => pattern.test(name))?.[1];
   return owner && (CENTRAL.includes(owner) ? owner : owner + (/_l(_|$)/.test(name) ? '_l' : '_r'));
 }
-const touching = mesh => mesh.visible && mesh.isSkinnedMesh && mesh.bindMode === 'attached' && /^(Human_skin$|Garment_)/.test(mesh.material.name ?? '');
+// Measure the finest worn surface even when the figure displays a coarser one.
+const touching = mesh => mesh.isSkinnedMesh && mesh.bindMode === 'attached' && /^(Human_skin$|Garment_)/.test(mesh.material.name ?? '');
 const leading = (skinIndex, skinWeight, i) => {
   let most = 0;
   for (let k = 1; k < 4; k++) if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most)) most = k;
@@ -133,12 +134,51 @@ export function lyingDouble(human) {
     }
   }
   const at = name => new Vector3().setFromMatrixPosition(bones[name].matrixWorld);
-  return { pose, clouds, at, bones, root: top,
+  const atBind = name => new Vector3().setFromMatrixPosition(bind[list.indexOf(bones[name])]);
+  function band(part, from, to, start, end, cross, half, centre = 0) {
+    const origin = atBind(from), line = atBind(to).sub(origin), distance = line.lengthSq(), delta = new Vector3();
+    return clouds[part].rest.flatMap(({ p }, i) => {
+      const share = delta.subVectors(p, origin).dot(line) / distance;
+      return share > start && share < end && (!cross || Math.abs(delta.dot(cross) - centre) < half) ? [i] : [];
+    });
+  }
+  const armBands = s => {
+    const hand = 'hand_' + s, middle = 'middle_01_' + s, arm = 'forearm_' + s, elbow = 'lowerarm_' + s;
+    const index = atBind('index_01_' + s), pinky = atBind('pinky_01_' + s);
+    const half = .24 * index.distanceTo(pinky);
+    const across = hands[s].radial.clone().transformDirection(bind[list.indexOf(bones[hand])]);
+    const littleFingerSide = pinky.sub(atBind(hand)).dot(across);
+    return {
+      heel: band(hand, hand, middle, .12, .43, across, half),
+      palm: band(hand, hand, middle, .43, .76, across, half),
+      ulnarHeel: band(hand, hand, middle, .12, .43, across, half, littleFingerSide),
+      ulnarPalm: band(hand, hand, middle, .43, .80, across, half, littleFingerSide),
+      elbow: band(arm, elbow, hand, .05, .29),
+      forearm: band(arm, elbow, hand, .32, .68),
+      cuff: band(arm, elbow, hand, .68, .87),
+    };
+  };
+  const fingertips = s => {
+    const groups = {}, from = atBind('hand_' + s);
+    clouds['fingers_' + s].rest.forEach((sample, i) => {
+      const joint = sample.bones[sample.weights.indexOf(Math.max(...sample.weights))];
+      const digit = /^(index|middle|ring|pinky)_03_/.exec(list[joint].name)?.[1];
+      if (digit) (groups[digit] ??= []).push({ i, distance: sample.p.distanceTo(from) });
+    });
+    return Object.values(groups).map(group => {
+      const far = Math.max(...group.map(({ distance }) => distance));
+      return group.filter(({ distance }) => distance >= far - .009).map(({ i }) => i);
+    });
+  };
+  return { pose, clouds, at, bones, root: top, skeleton: joints,
+    armBands, fingertips,
     // Which way the palm faces and the fingers point.
-    palm: s => ({ normal: hands[s].normal.clone().transformDirection(bones['hand_' + s].matrixWorld), along: hands[s].along.clone().transformDirection(bones['hand_' + s].matrixWorld) }),
+    palm: s => Object.fromEntries(['normal', 'along', 'radial'].map(axis => [
+      axis, hands[s][axis].clone().transformDirection(bones['hand_' + s].matrixWorld),
+    ])),
     // Points of a part at least `beyond` metres from a joint in the bind pose.
     far(part, joint, beyond) {
-      const from = new Vector3().setFromMatrixPosition(bind[list.findIndex(b => b.name === joint)]);
+      const from = atBind(joint);
       return Int32Array.from(clouds[part].rest.flatMap((s, i) => s.p.distanceTo(from) > beyond ? [i] : []));
     } };
 }

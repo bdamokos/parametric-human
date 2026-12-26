@@ -7,6 +7,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createTouch, planSitting } from 'parametric-human/solvers';
 import { PHYSIO_GESTURES, planGesture } from '../src/solvers/gestures-physio.mjs';
+import { patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -66,6 +67,11 @@ test('hand and elbow come before the mouth and stay out of the face, standing an
         const far = fromArm(human, 'r', lips);
         assert.ok(far > .035 && far < .085, `${label}: the lips are ${(1000 * far).toFixed(0)} mm from the middle of the arm`);
       } else {
+        const { contact, release } = plan.events;
+        for (const t of [contact - .15, contact, release, release + .15]) {
+          const { jaw_open, expr_jaw_drop } = plan.pose(t).morphs;
+          assert.ok(Math.max(jaw_open, expr_jaw_drop) < .02, `${label}: the lips part while the hand is moving`);
+        }
         const { depth } = createTouch(human).measure('right', 'lips').sink, far = at(human, 'middle_01_r').distanceTo(lips);
         assert.ok(depth < .004, `${label}: the hand is ${(1000 * depth).toFixed(1)} mm in the face`);
         assert.ok(far < .08, `${label}: the hand is ${(1000 * far).toFixed(0)} mm from the lips`);
@@ -86,4 +92,39 @@ test('a hand comes to the face and leaves it without a jump', options, async () 
   show(human, rub.pose((rub.events.contact + rub.events.release) / 2));
   assert.ok(at(human, 'index_02_r').distanceTo(at(human, 'eye_r')) < .06, 'the knuckles are off the eye');
   human.dispose();
+});
+
+test('mouth covers and the rubbing knuckle line up on a short and a tall face', options, async t => {
+  const misses = [];
+  for (const [sex, heightScale] of [['female', .93], ['male', 1.07]]) {
+    const human = assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { heightScale, wardrobe: ['oxford_shirt', 'chinos'] });
+    try {
+      const touch = createTouch(human), head = human.bones.head;
+      const bind = human.skeleton.boneInverses[human.skeleton.bones.indexOf(head)].clone().invert();
+      const scope = { hand: 'right', pose: { surfaceY: 0 }, seed: 1 };
+
+      for (const [kind, pad, time] of [
+        ['yawn', 'palm@.82,0', e => e.peak + .18],
+        ['cough', 'index.proximal.radial', e => e.burst + .08],
+        ['rub_eyes', 'index.middle.radial', e => e.contact + .34],
+      ]) {
+        const plan = planGesture(human, { ...scope, kind });
+        show(human, plan.pose(time(plan.events)));
+        const eye = kind === 'rub_eyes';
+        const { now, skin, at: frame } = touch.measure('right', eye ? 'eye' : 'lips');
+        const contact = patchPoint(skin, patch(skin, pad)).applyQuaternion(frame.q).add(frame.p).applyMatrix4(bind);
+        const middle = eye
+          ? head.worldToLocal(at(human, 'eye_r')).applyMatrix4(bind).add(new Vector3(.005, -.002, 0))
+          : now.point.clone().applyMatrix4(bind).add(new Vector3(0, -.5 * human.mouth.opening * human.meta.mouth.scale, 0));
+        const dx = (contact.x - middle.x) * human.root.scale.x, dy = (contact.y - middle.y) * human.root.scale.x;
+        const error = Math.hypot(dx, dy);
+        const max = eye ? .013 : .019;
+        t.diagnostic(`${sex} ${kind}: ${(1000 * error).toFixed(1)} mm from centre`);
+        if (!(error < max)) {
+          misses.push(`${sex} ${kind}: contact is ${(1000 * dx).toFixed(1)} mm across and ${(1000 * dy).toFixed(1)} mm above centre`);
+        }
+      }
+    } finally { human.dispose(); }
+  }
+  assert.equal(misses.length, 0, misses.join('\n'));
 });

@@ -1,13 +1,14 @@
 # Lying down
 
-`planLying` lays a figure on a bed, a floor or a raised backrest. Trunk, head, arms and legs come to rest on the mattress, on the pillow or on each other, measured on the figure's own skin and clothes, and the mattress gives way under them.
+`planLying` lays a figure on a bed, a floor or a raised backrest. The mattress and pillow give way under the figure's own skin and clothes. A resting hand can come to rest on its heel or side, with the fingers loosely curled.
 
 ```js
 import { planLying } from 'parametric-human/solvers';
 
 const night = planLying(human, { way: 'lateral', side: 'left', surface: .5, seed: 3 });
 human.setPose(night.evaluate(12.5).pose); // any second, in any order
-const height = night.mattress(x, z);    // for each vertex of a mattress
+const { x, z } = night.pillow;
+const height = night.pressed(x, z); // world height at the pillow centre
 ```
 
 | Option | Meaning |
@@ -28,7 +29,7 @@ const height = night.mattress(x, z);    // for each vertex of a mattress
 | --- | --- |
 | `supine` | `sides`, `belly`, `one_belly`, `one_up` (a hand beside the pillow), `up` |
 | `prone` | `up`, `one_up`, `down` |
-| `lateral` | `front` (the upper hand on the mattress in front of the belly), `along` (on the thigh) |
+| `lateral` | `front` (lower hand near the chin or pillow, upper hand on the mattress in front of the torso), `along` (on the thigh) |
 | `curled` | `front` |
 | `recovery` | `cheek` |
 | `reclined` | `lap`, `one_lap`, `sides` |
@@ -39,8 +40,8 @@ const height = night.mattress(x, z);    // for each vertex of a mattress
 | --- | --- |
 | `pose` | [Pose entry](../CONTRACT.md#pose-entries) with its absolute place, to store and replay |
 | `evaluate(t)` | `{ pose, breath }` at a second. Pass `breath` to [`createTissueMotion`](life.md), which moves chest and belly. Hands on the belly ride along. |
-| `mattress(x, z)` | Height of the mattress or backrest there, pressed in by the body |
-| `pressed(x, z)` | The same with the pillow on top |
+| `mattress(x, z)` | World height of the mattress or backrest, including the indentation under the body |
+| `pressed(x, z)` | World height including the pillow, with rounded edges and a depression under the head |
 | `pillow` | `{ x, z, yaw, angle, height, length, width }` of the untouched pillow, or `false` |
 | `backrest` | `{ angle, x, z }`: where it starts to rise, or `false` |
 | `support` | Metres between each part of the body and the untouched bed, negative where it sinks in |
@@ -50,5 +51,5 @@ Planning takes some seconds and leaves the figure lying. Plan again after a chan
 ## Sources
 
 - Side lying is the most common way for adults to sleep: Skarpsno, Mork, Nilsen and Holtermann, “Sleep positions and nocturnal body movements based on free-living accelerometer recordings”, *Nature and Science of Sleep* 9, 2017, 267–275.
-- The recovery position follows the steps of Resuscitation Council UK, *Adult basic life support Guidelines*, 2021: the lower arm at a right angle to the body with the palm up, the back of the other hand against the cheek, hip and knee of the upper leg at right angles, the head tilted back. It poses a figure and is no first-aid training.
+- The recovery pose places the lower arm roughly at a right angle, puts the back of the upper hand under the cheek, draws the upper knee forward and tilts the head back slightly to keep the airway open. [NHS inform, How to put someone in the recovery position](https://www.nhsinform.scot/tests-and-treatments/first-aid/how-to-put-someone-in-the-recovery-position/).
 - Joint angles, the share by which each part sinks, how much a pillow gives and how often each way with the arms occurs are choices, checked by eye.
