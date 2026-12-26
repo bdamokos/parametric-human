@@ -78,7 +78,7 @@ const mark = (id, at, side, size, strength, seed, more) => ({ id, at, side: side
 const placeOf = digit => digit === 'thumb' ? digit : digit + '_finger';
 
 // Where a handle or a bar presses: hardest below the middle and the ring finger.
-const GRIP = { index: .85, middle: 1, ring: 1, pinky: .8 };
+const GRIP = { index: .66, middle: 1, ring: .9, pinky: .55 };
 function callusMarks({ palm, fingers, pen }, writes, seed) {
   const marks = [];
   SIDES.forEach((side, s) => {
@@ -86,7 +86,7 @@ function callusMarks({ palm, fingers, pen }, writes, seed) {
     // The hand that works more has more of them.
     const busy = side === writes ? 1 : .85;
     for (const [digit, press] of Object.entries(GRIP)) {
-      const here = busy * press * (.75 + .35 * random()), size = 10 + 2.5 * press * random() + 1.5 * palm, shift = off(.9), turn = 24 * (random() - .5), own = floor(1e6 * random());
+      const here = busy * press * (.85 + .25 * random()), size = 6.5 + 6 * press + 2.5 * random() + 1 * palm, shift = off(1.4), turn = 34 * (random() - .5), own = floor(1e6 * random());
       if (palm) marks.push(mark('callus', 'below_' + placeOf(digit), side, size, palm * here, own, { shift, turn }));
       if (fingers) for (const [k, inside] of ['_inside', '_middle_inside'].entries()) {
         marks.push(mark('callus', placeOf(digit) + inside, side, (k ? 6.5 : 8) + 2.5 * random(), fingers * here * (k ? .25 : .4), own + 1 + k, { shift: off(1), turn: 40 * (random() - .5) }));

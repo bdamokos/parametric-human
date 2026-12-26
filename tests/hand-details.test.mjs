@@ -71,8 +71,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => /^(fe)?male_b
       skins(human).forEach((mesh, lod) => {
         const { index_l: own, ...others } = moved(human, mesh, before[lod]);
         assert.ok(own > 2 && own < 10, `${level} LOD${lod}: ${own} mm`);
-        // The folds beside every nail lie down a little.
-        assert.deepEqual(Object.entries(others).filter(([, way]) => way > .9), [], level + ' LOD' + lod);
+        assert.deepEqual(Object.entries(others).filter(([, way]) => way > .5), [], level + ' LOD' + lod);
       });
       human.setLOD(1);
       human.setPose({ joints: { elbow_l: { flex: 60 } } });
