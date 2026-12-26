@@ -16,7 +16,7 @@ import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
-import { openFront, within } from './open-front.mjs';
+import { openFront, within } from './worn-open.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { overlapSide } from './coat-details.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
