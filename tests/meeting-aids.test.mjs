@@ -6,7 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { personClips } from 'parametric-human/crowd';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
-import { append, createTrack, planOnward } from '../src/solvers/track.mjs';
+import { append, createTrack, planOnward, turnAt } from '../src/solvers/track.mjs';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const HZ = 30, human = assembleHuman(syntheticHuman());
@@ -119,6 +119,9 @@ test('a cane user turns a shoulder while keeping the same grip and tip through t
     const before = sample(plain, t), after = sample(draw, t);
     assert.ok(after.cane.position.distanceTo(before.cane.position) < .001, 'the stick follows the same tip path');
     assert.ok(after.hand.distanceTo(before.hand) < .003, 'the grip stays in place');
+    const yaw = turnAt(track, t)?.angle ?? 0;
+    const expected = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -yaw).multiply(before.chest);
+    assert.ok(after.chest.angleTo(expected) < .02, `the chest keeps the planned turn at ${t.toFixed(2)} s`);
     const angle = after.chest.angleTo(before.chest);
     turn = Math.max(turn, angle);
     if (after.cane.planted && angle > .06) planted++;

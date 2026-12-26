@@ -94,11 +94,15 @@ export function trackAt(track, t) {
     state.head = face - free * (face - yaw) - head[0] * DEG;
     state.chest = chest - trunk * DEG;
   }
-  const aside = turnAt(track, t);
+  const aside = walk.start > -Infinity && time < plan.duration && turnAt(track, t);
   if (aside) {
+    const { side, tucked } = aside, arm = state.swing?.[side] ?? 0;
+    // The actor removes this same share of the swing already in the walk.
+    const swing = plan.armSwing !== false && plan.armSwing?.[side] !== false ? arm * tucked : 0;
+    state.aside = { ...aside, swing };
     state.head ??= state.chest;
     state.chest += aside.angle;
-    state.swing = { ...state.swing, [aside.side]: state.swing[aside.side] * (1 - aside.tucked) };
+    state.swing = { ...state.swing, [side]: arm - swing };
     state.tilt = (state.tilt ?? 0) + aside.tilt;
   }
   const { things } = track.person.outline, wait = waitAt(track, t), peek = peekAt(track, t);
