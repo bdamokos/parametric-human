@@ -8,7 +8,7 @@ import { underLip } from '../skin/regions.mjs';
 
 // Hole of a ring above the rim of the wing, how far behind the tip of the nose, and hole of
 // a ring below the middle of the soft border of the red.
-const RIM = 3.5, BACK = 14, BELOW = 5.9, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
+const RIM = 3.5, BACK = 14, BELOW = 5.3, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
 const along = (p, d, by) => p.clone().addScaledVector(d, by);
 const fail = name => { throw new RangeError('This figure has no skin for a piercing at ' + name); };
 
@@ -118,11 +118,11 @@ export function createSites(figure, surface) {
     lip(side, { ring }) {
       const { faces, parting } = face(), map = hit => chartAt(...surface.flat(hit.face, hit.point));
       let { y } = parting, x = side * 13 * mm;
-      // A ring at the side sits seven tenths of the way to the corner, where the red is less high.
+      // A ring at the side sits three quarters of the way to the corner, where the red is less high.
       if (ring && side) for (let far = 10; far < 24; far += .5) {
         const [hit] = cast(faces, V(side * far * mm, y - 3 * mm, eye.z + .12), V(0, 0, -1));
         x = side * far * mm;
-        if (hit && Math.abs(map(hit)[0]) > .043) break;
+        if (hit && Math.abs(map(hit)[0]) > .047) break;
       }
       if (side) {
         // The parting line climbs or falls a little towards the corner.
