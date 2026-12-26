@@ -192,6 +192,15 @@ const wander = (t, seed) => {
   return { x: drift(140), z: drift(141) };
 };
 
+// A smile starts at eye contact, leads the nod and lingers as the hand drops.
+function greeting(state, responses, t) {
+  const cue = responses.findLast(c => c.kind !== 'listen' && t > c.at - .45 && t < c.until + .7);
+  if (!cue || state?.face?.expressions || state?.pose?.morphs?.smile != null) return state;
+  const amount = smoothstep((t - cue.at + .45) / .64) * (1 - smoothstep((t - cue.until + .25) / .95));
+  const smile = (cue.kind === 'hello' ? .42 : .29) * amount;
+  return { ...state, face: { ...state?.face, expressions: { smile } } };
+}
+
 // In company hands rarely just hang: they stay with whatever they do for tens of
 // seconds. The leg that carries is the one whose foot points ahead.
 function atEase(standing, { toes }) {
@@ -234,7 +243,8 @@ export function createGroupActor(human, plan, i, { conversation, standing, ...re
   const stand = (seconds, state) => {
     const t = whileThere(track, seconds), at = trackAt(track, t);
     said?.place(at);
-    const laugh = laughs(t), frame = draw(t, { ...laughing(state, laugh), carry: true }), { turned } = at, swings = frame.walking && walkAt(track, t).plan.armSwing !== false;
+    const laugh = laughs(t), expression = laughing(greeting(state, plan.responses[i], t), laugh);
+    const frame = draw(t, { ...expression, carry: true }), { turned } = at, swings = frame.walking && walkAt(track, t).plan.armSwing !== false;
     const keep = () => {
       if (frame.pose?.hands) frame.pose = { ...frame.pose, hands: (wrists = ownHalf(human, plan.people, i, t, at, frame.pose.hands)) };
       else wrists = {};

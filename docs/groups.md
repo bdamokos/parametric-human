@@ -55,7 +55,7 @@ Where the ring has a wide gap, somebody who comes often just stands in it and no
 
 A wheelchair rolls in the way it will face and comes to rest once.
 
-One neighbour greets the newcomer with a nod and gets a nod back. Whoever leaves starts the exchange, takes half a step back and turns away, the face still with the others. Someone standing still with a free hand can raise it in greeting or farewell. A few seconds later the neighbours on either side of the empty place move in to close the ring.
+One neighbour greets the newcomer with a nod and gets a nod back. Both smile unless you give them an expression. Whoever leaves starts the exchange, takes half a step back and turns away, the face still with the others. Someone standing still with a free hand can raise it in greeting or farewell. A few seconds later the neighbours on either side of the empty place move in to close the ring.
 
 Whoever has a place stays on it. Feet only move to make room, to arrive or to leave, each time in one go. In between, the weight goes from one leg to the other with both soles on the floor.
 

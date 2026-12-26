@@ -433,6 +433,9 @@ test('a neighbour with a free hand raises it in greeting, then lets it fall', t 
   assert.ok(height(at + .3) > -.05);
   assert.ok(height(at + 1.5) < -.3);
   assert.ok(height(at + .3) > -.05, 'the greeting survives a seek');
+  assert.ok(draw(at + .2).pose.morphs.smile > .3);
+  assert.ok((draw(at + 1.6).pose.morphs.smile ?? 0) < .1);
+  assert.equal(draw(at + .2, { face: { expressions: { smile: .08 } } }).pose.morphs.smile, .08);
 });
 
 test('listeners answer a long turn at their own moments and keep looking at the speaker', () => {
