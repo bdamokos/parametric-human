@@ -45,7 +45,7 @@ function seatedFold({ fork, cap }, { sign }, t, d) {
   const back = smoothstep(-front, -.48, .55), skew = .014 * u + .004 * sign;
   const kneeFold = back * (.0058 * ridge((s + .041 - skew) / .017) + .004 * ridge((s - .002 + skew) / .015)
     + .005 * ridge((s - .047 - skew) / .017)) + (1 - back) *
-    (.007 * ridge((s + .071 + 1.65 * skew) / .018) + .005 * ridge((s - .057 + skew) / .016));
+    (.0034 * ridge((s + .071 + 1.65 * skew) / .021) + .0014 * ridge((s - .057 + skew) / .023));
   return { support, seat, hipFold, kneeFold, out, front };
 }
 
@@ -244,7 +244,7 @@ export const adaptive = {
           if (a >= .9 || w < .18) return;
           const chest = ctx.front(p.x, p.y, .006 + h + .003 * (1 - w), true);
           if (chest && chest.z > ctx.neck.z) {
-            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .54, .82));
+            const fall = smoothstep(w, .30, 1) * (1 - smoothstep(a, .40, .90));
             p.z = lerp(p.z, chest.z, fall);
           }
         },
