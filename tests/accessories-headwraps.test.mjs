@@ -71,6 +71,7 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
   const base = await loadHuman(join(folder, file));
   const faults = [];
   for (const [piece, top, identity, hair] of [
+    [{ id: 'hijab' }, 'hoodie', identities[0], 'short'],
     [{ id: 'hijab' }, 'hoodie', identities[1], 'long'],
     [{ id: 'hijab', style: 'tucked' }, 'long_sleeve', identities[2], 'braid'],
     [{ id: 'hijab' }, 'jacket', shortHeavy, 'bun'],
@@ -80,7 +81,7 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
     [{ id: 'turban' }, 'long_sleeve', tallSlim, 'afro'],
   ]) {
     const accessories = [piece, 'glasses', 'hearing_aid'];
-    if (top === 'hoodie') accessories.push('pendant');
+    if (top === 'hoodie' && hair === 'long') accessories.push('pendant');
     const facialHair = piece.id === 'turban' && file === 'male_base.glb' ? 'full_beard' : null;
     const human = assembleHuman(base, { ...identity, wardrobe: [top, 'trousers'], hair, facialHair, accessories });
     if (facialHair) assert.ok(human.lod[0].some(m => m.material.name === 'Facial_hair'));
@@ -99,7 +100,9 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
         human.setLOD(level);
         const cloth = wraps(meshes);
         face(human, cloth);
-        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Hair_|Facial_hair|Accessory_(glasses|hearing_aid|pendant)_)/.test(m.material.name)), cloth);
+        const locks = meshes.filter(m => m.material.name.startsWith('Hair_'));
+        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Hair_|Facial_hair|Accessory_(glasses|hearing_aid|pendant)_)/.test(m.material.name)), cloth)
+          ?? (locks.length && firstCrossing(meshes.filter(m => m.material.name === 'Human_skin'), locks));
         if (hit) {
           const at = human.socket('head').worldToLocal(hit.point).multiplyScalar(1000).toArray().map(Math.round);
           faults.push([hit.meshB.name, 'crosses', hit.meshA.material.name, top, 'LOD' + level, pose, at].join(' '));
