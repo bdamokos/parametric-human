@@ -260,7 +260,7 @@ export function flakes(grid, seed) {
     const x = i * cell + .5 * bend[o], y = j * cell - .5 * bend[o], left = skin(x, y) + .34, there = smooth(-.03, .03, left);
     if (!there) continue;
     const edge = left < .35 ? smooth(.13, .04, left) * smooth(.01, .07, left - .34 - skin(x + .8 * lift, y - .6 * lift)) * smooth(-.2, .15, some[o]) : 0;
-    out[o] = clamp(there * inked * (.115 + .07 * film[o] + .45 * edge));
+    out[o] = clamp(there * inked * (.21 + .13 * film[o] + .45 * edge));
   }
   return out;
 }

@@ -83,7 +83,7 @@ function veiled({ data, ...grid }, years, removal) {
 }
 
 // Dry skin over the ink, and over the skin between its dots, scatters light.
-const DRY = [.42, .44, .48];
+const DRY = [.42, .46, .54];
 function loosen({ data }, dry, much) {
   for (let i = 0, o = 0; i < dry.length; i++, o += 4) if (dry[i]) {
     const f = much * dry[i];
@@ -182,7 +182,7 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       if (!heals || !sample(grid, x, y, v)) return;
       const inked = v[3] / FULL;
       // Dry skin is dull and stands a little higher than the smooth new skin where it has torn off.
-      const dry = min(1, sample(film, x, y, v, 1) ? 7 * v[0] : 0);
+      const dry = min(1, sample(film, x, y, v, 1) ? 4 * v[0] : 0);
       out[3] += 5e-5 * heals * dry;
       out[4] += heals * (.1 * inked * (1 - dry) - .3 * dry);
     } });
