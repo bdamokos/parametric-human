@@ -69,8 +69,8 @@ const short = path => bases && !relative(bases, path).startsWith('..') ? 'bases:
 // The figures that a build makes. Many tests run once for each file they find, so
 // without this list a missing one would go unnoticed.
 async function modelsOfBuild() {
-  const { childAges } = await import('../src/children/sample.mjs'), { families } = JSON.parse(readFileSync(here('contract.json'), 'utf8'));
-  return [...Object.keys(families).map(name => name + '_base.glb'), ...childAges.map(age => `child_${String(age).padStart(2, '0')}.glb`)];
+  const { childAges, teenBases } = await import('../src/children/sample.mjs'), { families } = JSON.parse(readFileSync(here('contract.json'), 'utf8'));
+  return [...Object.keys(families).map(name => name + '_base.glb'), ...childAges.map(age => `child_${String(age).padStart(2, '0')}.glb`), ...teenBases.map(key => `child_${key}.glb`), 'baby.glb'];
 }
 const modelsHere = models => Object.fromEntries(models.map(name => [name, content('bases:' + name)]));
 

@@ -392,7 +392,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
  * `normal`, `right` and `up` along the skin as an onlooker sees it, all in world
  * space, and its `uv`. A base without a chest has null for both.
  */
-export function createChest(figure, template, { volume, value = null, droop, uneven, support, identity, place }, release) {
+export function createChest(figure, template, { volume, value = null, droop, uneven, support, identity, place, moved }, release) {
   const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), { family } = figure.meta;
   const bound = name => template.getObjectByName(name).getWorldPosition(new Vector3());
   let found;
@@ -424,7 +424,7 @@ export function createChest(figure, template, { volume, value = null, droop, une
     const { held, ...read } = yield* measureTrunk(skin, before(skin), place, apex, family), make = load => shaper({ ...read, volumes: held }, { value, droop, uneven, support, soft: family !== 'male' }, load), still = make();
     return { arms: armShares, gives: max(still.gives.l * held.l, still.gives.r * held.r), frame: read.frame, grid: { columns: COLUMNS, rows: ROWS, turn: TURN }, * outline(mesh, points) { return whole(yield* frontOf(mesh, points, read.frame)); }, * moves(mesh, load) { return yield* movedBy(mesh, before(mesh), read.frame, (load ? make(load) : still).move); } };
   }
-  const loads = createChestLoads(figure, { shapes, sourceOf: mesh => template.getObjectByName(mesh.name)?.geometry, release });
+  const loads = createChestLoads(figure, { shapes, sourceOf: mesh => template.getObjectByName(mesh.name)?.geometry, moved, release });
   return {
     /** Let the shape give way to gravity in the pose of the figure. `setPose` does it by itself. */
     settle: options => loads.settle(options),

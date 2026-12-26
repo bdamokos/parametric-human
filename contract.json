@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "schema": 3,
   "parts": {
     "body": {
@@ -801,6 +801,8 @@
     "hair",
     "hairLoss",
     "facialHair",
+    "bodyHair",
+    "shaving",
     "brows",
     "accessories",
     "build",
@@ -1139,6 +1141,13 @@
       "towards",
       "unpackPeople",
       "walkClip"
+    ],
+    "./body-hair": [
+      "growHair",
+      "bodyHair",
+      "hairAreas",
+      "shavingAreas",
+      "expectAdult"
     ],
     "./examples/tattoo": [
       "tattoo"

@@ -106,6 +106,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult';
   if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
+  if (!adult && (r.bodyHair !== undefined || r.shaving !== undefined)) throw new RangeError('Body hair and shaving are for adult figures');
   adultsOnly(r, adult, isAdultMark);
   const support = readUnderlayer(r.underlayer);
   const loss = readHairLoss(r.hairLoss);
@@ -218,7 +219,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
-  if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume }, release => cleanup.push(release));
+  if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume, moved() { for (const hook of installed) hook.follow?.(); } }, release => cleanup.push(release));
   // A hook that brings clothes takes up the pose before the others.
   const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;

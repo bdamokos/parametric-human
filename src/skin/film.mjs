@@ -202,9 +202,10 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
 
 /**
  * Down: short fair hairs that lie along the skin. They stand on the unposed
- * mesh and follow it. `arms` tells the vertices of the forearms from the head.
+ * mesh and follow it. `arms` tells the vertices of the forearms from the head,
+ * and `downy` says that body hair brings the down of the forearms.
  */
-export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
+export function vellus(mesh, { amount, melanin, seed, bald }, arms, downy = false) {
   const { attributes: { position, normal, skinZone }, index } = mesh.geometry, next = random(seed ^ 0x5eed), points = [], counts = [], radius = [];
   const [a, b, c, n, at, way, q] = Array.from({ length: 7 }, () => new Vector3());
   for (let f = 0; f < index.count; f += 3) {
@@ -213,7 +214,7 @@ export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
     if (thick < .02) continue;
     [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, t[k]));
     const square = 5e3 * q.crossVectors(b.clone().sub(a), c.clone().sub(a)).length(); // square centimetres
-    const arm = arms ? arms(t[0]) : 0, wanted = 2 * amount * thick * square * (arm > .5 ? 9 : 55);
+    const arm = arms ? arms(t[0]) : 0, wanted = downy && arm > .5 ? 0 : 2 * amount * thick * square * (arm > .5 ? 9 : 55);
     for (let k = floor(wanted) + (next() < wanted % 1 ? 1 : 0); k > 0; k--) {
       let u = next(), v = next();
       if (u + v > 1) [u, v] = [1 - u, 1 - v];
