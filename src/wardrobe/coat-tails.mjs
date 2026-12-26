@@ -260,7 +260,9 @@ function* panel(ctx, style, extras) {
     const dx = .042 * sin(a), dz = .042 * cos(a);
     // Let the allowance dip across the fly. Leave it clear of the
     // side pleats where the skirt rises on a bent thigh.
-    const dip = .0032 * smoothstep(cos(a), .32, .82);
+    // A short front needs a shorter facing too, or the inside
+    // corner shows between the thighs as the hem turns up.
+    const dip = (style === 'magnetic' ? -.022 : .0032) * smoothstep(cos(a), .32, .82);
     v.tuck = vertex(x - dx, max(belt + .0003, y) - dip, z - dz, edge, skin);
     const dart = fitted || style === 'peacoat' ? .54 * sin(a) ** 2 : pinch / .042 * sin(a) ** 4;
     const [f, upright] = beneath(a, x - dart * dx, z - dart * dz);

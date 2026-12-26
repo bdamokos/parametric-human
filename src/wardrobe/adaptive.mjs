@@ -115,19 +115,26 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
 function band(ctx, top, bottom, count) {
   const first = top - .015, last = bottom + .030;
   const hand = -overlapSide(ctx);
+  const between = y => y < first && y > last ? sin(PI * (count - 1) * (y - last) / (first - last)) ** 2 : 0;
   function front(x, y, h) {
     if (!count) {
       // Press the overlap into the last course before turning the hem.
       h *= smoothstep(y - bottom, 0, .012);
-    } else if (!ctx.options.buttons && y < first && y > last) {
+    } else if (!ctx.options.buttons) {
       // The fixed edge lies flat. Only the free fold springs out
       // between the six pairs of magnets inside the placket.
-      const gap = sin(PI * (count - 1) * (y - last) / (first - last)) ** 2;
-      const loose = gap * smoothstep(hand * x, -.010, .0165);
-      h += .0028 * loose * smoothstep(h, .0005, .002);
-      x += hand * .0011 * loose;
+      const loose = between(y) * smoothstep(hand * x, -.010, .0165);
+      h += .0031 * loose * smoothstep(h, .0005, .002);
+      x += hand * .0016 * loose;
     }
     return ctx.front(x, y, h);
+  }
+  if (count && !ctx.options.buttons) {
+    // The fold shades a wider strip of cloth as it lifts.
+    const y = v => lerp(last, first, v);
+    ctx.grid(4, count * 10, (u, v) =>
+      ctx.front(hand * (.014 + u * (.005 + .004 * between(y(v)))), y(v), .00055),
+    (u, v) => shade(ctx.main, 1 - .34 * (1 - u) * between(y(v))));
   }
   buttonBand({ ...ctx, front }, { top, bottom, count, dye: ctx.main, width: .033, magnetic: true });
 }
@@ -155,7 +162,7 @@ function rollCollar(ctx, at) {
     if (!stations.has(angle)) {
       // Across the back follow the smooth neckline instead of every
       // fold of the shoulder underneath.
-      const back = at(angle, .026, .0048);
+      const back = at(angle, .026, .0056);
       const normal = back.clone().sub(at(angle, .026, 0)).normalize();
       if (a < 1.68) {
         const probe = hem.clone(), near = new Vector3(), q = new Vector3();
@@ -234,7 +241,7 @@ export const adaptive = {
           if (a >= .9 || w < .18) return;
           const chest = ctx.front(p.x, p.y, .006 + h + .003 * (1 - w), true);
           if (chest && chest.z > ctx.neck.z) {
-            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .34, .9)) * (1 - smoothstep(w, .74, 1) * smoothstep(a, .29, .72));
+            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .54, .82));
             p.z = lerp(p.z, chest.z, fall);
           }
         },
