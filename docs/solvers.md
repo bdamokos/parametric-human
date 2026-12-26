@@ -8,7 +8,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | --- | --- |
 | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine` | [Facial channels](facial-expression.md), emotion blends, appraisal, masking and distance-dependent detail |
 | `sampleBloodFlow`, `stepBloodFlow` | [Blush, heat and pallor](skin.md#blood) from emotion, exertion, embarrassment and cold |
-| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from speech engines, aligners, text and recordings, in any language written in IPA |
+| `readSpeech`, `hearSpeech`, `planSpeech`, `sampleViseme`, `claimSpeech`, `sampleEmphasis` | [Lip-sync](speech.md) from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings with their text or IPA |
 | `articulate`, `poseSound` | Still [mouth shapes](mouth.md#speech) by viseme or IPA sound |
 | `planSitting` | [Ordinary ways to sit](life.md#ordinary-ways-to-sit), one for each seed |
 | `planStanding` | [Ordinary ways to stand](life.md#ordinary-ways-to-stand), one or more for each seed |
@@ -141,7 +141,7 @@ function walk(seconds) {
 - `walker` says what the person can do: `{ age: 80 }`, a comfortable speed, leg strength, stiff joints, caution or one weaker side. See [the walker](walking.md#the-walker).
 - `ground` puts the walk on stairs, kerbs, slopes, cobbles, ice or soft ground, through a height callback or an object. See [walking on real ground](walking.md#ground). Without it the floor is Y = 0.
 - Every step has [its own length, width, timing and arm swing](life.md#natural-variability), as in healthy walking. `seed` picks the variation, `variability` scales it, and `variability: 0` gives even steps.
-- `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement).
+- `profile: 'child'` takes longer steps for the legs, for [child figures](children.md#movement). A number from 0 for a child to 1 for an adult gives the walk of a teenager.
 - `startPos`, `waypoints` and `targetPos` use floor coordinates `{ x, z }`. Set `startYaw` and `targetYaw` in radians. A change of facing at the same position produces a pivot.
 - `stepWidth` separates the walking tracks. `stanceWidth` sets the standing width and, when explicitly supplied, the default walking width. Distances are in metres.
 - `short` lets the last foot stop that far behind the other one, as most people stand. The plan returns `apart`, how far the left foot is ahead. Pass it on to `createIdleLife(…).sample(t, { apart })`, so that the feet stay there.

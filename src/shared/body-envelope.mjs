@@ -201,14 +201,16 @@ export function createBodyEnvelope(skeleton) {
   const found = scratch(), wy = new Float64Array(8), wx = new Float64Array(8), around = new Vector3(), offset = new Vector3();
   const m = pelvis.matrixWorld.clone(), size = new Vector3(), shift = new Vector3(), turned = new Quaternion();
 
-  // The tables of all tubes, with the clothes pressed to a share of their depth.
-  function dressed(share) {
-    return tables.get(share) ?? tables.set(share, tubes.map(({ table, flesh }) => share === 1 ? table
-      : table.map((r, i) => flesh[i] + share * (r - flesh[i])))).get(share);
+  // The tables of all tubes, with the clothes pressed to a share of their depth,
+  // but in by no more than `give` metres.
+  function dressed(share, give = Infinity) {
+    const key = share + ' ' + give;
+    return tables.get(key) ?? tables.set(key, tubes.map(({ table, flesh }) => share === 1 ? table
+      : table.map((r, i) => r - Math.min(give, (1 - share) * (r - flesh[i]))))).get(key);
   }
 
   // The outline as the skeleton stands now, with any solid capsules added.
-  function read(solids = [], share = 1, { legs = true } = {}) {
+  function read(solids = [], share = 1, { legs = true, give } = {}) {
     const axes = tubes.map(({ rest, starts, bones, inverses, trunk }) => {
       if (!trunk && !legs) return null;
       const axis = { points: rest.map(() => new Vector3()), frames: rest.map(() => new Quaternion()), starts };
@@ -219,7 +221,7 @@ export function createBodyEnvelope(skeleton) {
       return axis;
     });
     m.multiplyMatrices(pelvis.matrixWorld, inverse).decompose(shift, turned, size);
-    return { axes, solids, scale: size.x, table: dressed(share) };
+    return { axes, solids, scale: size.x, table: dressed(share, give) };
   }
 
   // Signed distance of p from an outline. Writes the unit direction outwards.

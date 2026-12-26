@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.
+- Chest of adults on either base from flat to full (`chest`: size, droop, fullness, projection, spacing, splay, muscle). Age lowers it, `asymmetry.chest` makes one side larger, `samplePeople` draws it, and `human.chest` tells the volume and tracks the apex. See [chest](docs/chest.md).
+- Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook.
+- Tops hang from the chest to the hem in one smooth fall, with fewer wrinkles over the stomach.
+
 ## 0.2.0 (25 December 2026)
 
 Base files have a new format (`npm run build:bases`); GitHub can also build them in a fork, without Blender.
@@ -16,7 +23,7 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 
 - Eyes have a refracting cornea, fibrous iris, tear film, individual lashes and lids that slide over the eyeball.
 - Lips, teeth, gums, cheeks and a jointed tongue form speech sounds on each face's teeth.
-- Lip-sync in any language from IPA, speech engines, aligners, text or recordings, with speaker habits (`speaking`).
+- Lip-sync from timed speech-engine or aligner output, IPA in any language, plain text (English, French, Hungarian or Vietnamese) or recordings paired with their text or IPA, with speaker habits (`speaking`).
 - Whole-face smiles and laughs.
 - Conversations with gestures, gaze, nods and listening.
 - Standing groups of two to eight who open space for newcomers and close ranks when someone leaves (`planGroup`).
@@ -71,7 +78,7 @@ Base files have a new format (`npm run build:bases`); GitHub can also build them
 - `shoulderRhythm`, `armPlane`, `SHOULDER_REST` and `SHOULDER_RAISED` replace `scapulohumeralRhythm`, `rhythmFromDirection` and `BONE_PIN`.
 - `facialHair` is a recipe field (`facialHair: 'full_beard'`) instead of the `parametric-human/examples/facial-hair` plugin.
 - Custom parts list the options a recipe may set (`options: ['color']`).
-- Misspelt recipe, pose or option names fail with valid choices.
+- Misspelt recipe settings, joint names and garment options fail with an error listing the valid names.
 
 ### Tests
 

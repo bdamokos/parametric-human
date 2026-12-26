@@ -65,7 +65,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush.
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it.
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
@@ -122,7 +122,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 ![Neutral face, isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
 
-- **Speech.** Pass [IPA](docs/speech.md), text or audio; lips, jaw and tongue [form sounds](docs/mouth.md) on the teeth in any language.
+- **Speech.** Pass [IPA](docs/speech.md) in any language, plain text (English, French, Hungarian or Vietnamese) or a recording with its text or IPA; lips, jaw and tongue [form sounds](docs/mouth.md) on the teeth.
 - **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow speech stress and pauses.
 - **Expressions.** The [expression engine](docs/facial-expression.md) blends emotions over time, such as worry behind a polite smile above.
 - **Gaze.** [Eyes and head](docs/ocular-gaze.md) shift, read and track targets; [pupils](docs/optics.md) react to light.
@@ -149,7 +149,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
-A bare figure has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up.
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up (untextured `low` bases: 16,000, 112,000 and 187,000).
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 

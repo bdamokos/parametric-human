@@ -138,6 +138,17 @@ function trunk({ trunk: ids, was, now }, joints, cut) {
     return even(outline(list, low, pitch, rows, .015), rows);
   };
   const before = table(was, y => y), after = table(now, back);
+  // From a full chest the front falls on almost straight. It does not follow the
+  // body in below.
+  const chest = joints.was.spine_02.y + .04, sag = 1 - .5 * pitch;
+  for (let k = 0; k < turns; k++) {
+    const share = smoothstep(ways[2 * k + 1], .1, .6);
+    for (let r = rows - 1, out = 0; share && r >= 0; r--) {
+      const o = r * turns + k, y = low + r * pitch, more = after[o] - before[o];
+      out = max(out * sag, y > chest ? more * (1 - smoothstep(y, top - .1, top - .02)) : 0);
+      if (y < top - .1) after[o] += share * max(0, out - more);
+    }
+  }
   const width = ({ body, hem }, y) => body + (hem - body) * (1 - smoothstep(y, joints.was.pelvis.y - .05, joints.was.spine_02.y + .04));
   // Below the chest the cloth gets wider by as much as the pattern does.
   for (let r = 0; r < rows; r++) {

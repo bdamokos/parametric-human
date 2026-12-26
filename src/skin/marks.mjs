@@ -303,7 +303,7 @@ export function flatten({ point, n, x, y }, p, normal, facing, reach, stretch = 
   return [k * u, k * v];
 }
 
-const item = (frame, { reach, paint, stretch }) => ({
+export const item = (frame, { reach, paint, stretch }) => ({
   point: frame.point, n: frame.n,
   spots: [[frame.point.x, frame.point.y, frame.point.z, .001 * reach]],
   paint(p, normal, out) {

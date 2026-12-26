@@ -815,6 +815,7 @@ export default {
     "skin",
     "proportions",
     "face",
+    "chest",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -1371,6 +1372,7 @@ export default {
       "survey",
       "statureRegions",
       "childAges",
+      "teenBases",
       "childOutfits",
       "childHair",
       "childStature",
@@ -1386,6 +1388,7 @@ export default {
     ],
     "./children/sample": [
       "childAges",
+      "teenBases",
       "childBase",
       "childRecipe",
       "childRegion",
@@ -1690,11 +1693,30 @@ export default {
       "brow_slant"
     ]
   },
+  "chest": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "size",
+      "droop",
+      "fullness",
+      "projection",
+      "spacing",
+      "splay",
+      "pectoral"
+    ]
+  },
   "asymmetry": {
     "ranges": {
       "face": [
         0,
         2
+      ],
+      "chest": [
+        -1,
+        1
       ],
       "shoulders": [
         -1,

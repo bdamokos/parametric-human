@@ -59,9 +59,9 @@ function patch(faces) {
 
 function grow(figure, fit, field, { density, length, curl, comb, seed }, deep, anchor) {
   const { recipe } = figure, id = recipe.hair?.id ?? recipe.hair, random = generator(9311 + 71 * seed);
-  const inside = clipped[id] || id === 'short' ? field.inside : insideDistance(lineOf(figure)), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
+  const inside = clipped[id] || id === 'short' ? field.inside : insideDistance(lineOf(figure.meta)), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
   const back = comb ? comb === 'back' : tied.has(id), aside = comb === 'side' || !comb && !tied.has(id);
-  const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure)), male = figure.meta.family === 'male';
+  const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure.meta)), male = figure.meta.family === 'male';
   // A receding hairline leaves few of them.
   const kept = density * (1 - .7 * (figure.years?.thinning ?? 0) * (male ? 1 : .5));
   const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);

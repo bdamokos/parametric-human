@@ -4,7 +4,16 @@
 import { sampleMotorNoise } from './motor-variability.mjs';
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
-export const naturalSpeed = (length, profile) => Math.sqrt((profile === 'child' ? .245 : .22) * 9.81 * length);
+// How grown up a walk is, from 0 for the profile 'child' to 1 for 'adult'. A number stays as it is.
+export function grownShare(profile = 'adult') {
+  const share = profile === 'child' ? 0 : profile === 'adult' ? 1 : profile;
+  if (!(typeof share === 'number' && share >= 0 && share <= 1)) throw RangeError("Expected the profile 'adult', 'child' or a number from 0 to 1");
+  return share;
+}
+export const naturalSpeed = (length, profile) => {
+  const share = grownShare(profile);
+  return Math.sqrt((share === 1 ? .22 : .245 - .025 * share) * 9.81 * length);
+};
 
 // Peak knee extension at 60°/s. From 50 on a survey of US adults, below that
 // extended towards young adults.
@@ -24,7 +33,7 @@ const FIELDS = ['speed', 'strength', 'ankle', 'knee', 'balance', 'weaker'];
 export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed = 0, ...given } = {}) {
   const other = [...Object.keys(given).filter(key => !FIELDS.includes(key)), ...Object.keys(given.weaker ?? {}).filter(key => !['side', 'strength', 'ankle', 'knee'].includes(key)).map(key => 'weaker.' + key)][0];
   if (other) throw new TypeError(`Unknown walker field "${other}". Expected age, sex, spread, ${FIELDS.join(', ')}`);
-  if (!(age >= 16 && age <= 110)) throw RangeError('Expected an age from 16 to 110');
+  if (!(age >= 14 && age <= 110)) throw RangeError('Expected an age from 14 to 110');
   if (sex !== undefined && !EXTENSION[sex]) throw RangeError('Expected sex female or male');
   if (!(spread >= 0 && spread <= 3)) throw RangeError('Expected spread from 0 to 3');
   // Fitness runs through all of it: strong people of an age also walk faster.
@@ -50,6 +59,15 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   for (const key of ['ankle', 'knee']) if (weaker?.[key] !== undefined && !(Number.isFinite(weaker[key]) && weaker[key] > 0))
     throw RangeError('Expected a positive weaker ' + key + ', in degrees');
   return walker;
+}
+
+// The walk of somebody from 13.5 to 18. Pace and steps go from a child's to an
+// adult's in proportion to age, and the steps even out by 18.
+const EVEN = [[13.5, 2.5], [14, 2.1], [15, 1.7], [16, 1.4], [17, 1.2], [18, 1]];
+export function teenGait(age) {
+  const k = Math.max(1, EVEN.findIndex(([at], i) => at >= age || i === EVEN.length - 1));
+  const [[a, low], [b, high]] = [EVEN[k - 1], EVEN[k]];
+  return { profile: age >= 18 ? 'adult' : +clamp((age - 13.5) / 4.5, 0, 1).toFixed(3), variability: +(low + (high - low) * clamp((age - a) / (b - a), 0, 1)).toFixed(2) };
 }
 
 // The same abilities for one leg.

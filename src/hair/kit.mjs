@@ -325,13 +325,14 @@ const grown = hairline(outline), young = hairline(round);
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
-/** The line of one figure, whoever's hair is being made. */
-export const lineOf = figure => figure.meta.kind === 'child' ? young : grown;
 // How much further down than an adult's it runs there.
 export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
+// Teenagers have the grown line. The locks and the fine hairs of the brow are laid
+// out for it, and a lower one would show the backing under them as a dark band.
+export const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
-  const line = lineOf(given.figure), work = install(given);
+  const line = lineOf(given.figure.meta), work = install(given);
   for (let step; ; yield step.value) {
     current = line;
     step = work.next();
