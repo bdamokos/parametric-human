@@ -2,6 +2,8 @@
 
 A plugin that makes skin and clothes answer to work and heat. Without it nothing of it is loaded, and a figure that never sweats keeps the program and the memory of plain skin.
 
+It is for adult figures. Those of children, teenagers and babies take no plugins.
+
 ```js
 import { assembleHuman } from 'parametric-human';
 import { sweating } from 'parametric-human/sweat';

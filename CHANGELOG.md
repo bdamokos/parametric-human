@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.3 (26 December 2026)
 
 - [Sweat and wet clothes](docs/sweat.md) (`sweating`): a film of water, beads and running drops on ten zones of the skin, on every skin tone. Wet patches spread from armpits, breastbone and spine, cling, and dry with a line of salt.
 - Sweat, wet clothes and flush at any moment of hours of work and rest, from temperature, humidity and wind (`planSweating`).
