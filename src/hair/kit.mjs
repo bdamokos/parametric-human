@@ -769,7 +769,7 @@ function growOut({ bind, colors }, guides, dye, root) {
 const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 
 // A hairstyle for the library. `build` lays out one level of detail:
-//   build({ id, crown, lengths, fit, low, detailed, studio, options, figure, cover })
+//   build({ id, crown, lengths, fit, low, detailed, studio, options, figure })
 // `crown` rides on the head socket. Anything added to `lengths` is skinned
 // between the head and the upper spine by `weight`. Both are surfaces with
 // `row` for the solid backing and, at card detail, `cards` for the strands.
@@ -808,13 +808,13 @@ export function defineStyle(id, build, {
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
       // A hat holds the hair above its rim.
-      if (cover?.rim) groom.cover = cover;
+      if (cover?.rim) fit.cover = groom.cover = cover;
       for (const lod of [0, 1]) {
         const low = lod === 1;
         yield;
         const create = () => surface(detailed ? cards(studio, low) : null);
         const crown = create(), lengths = create();
-        yield* made(build({ id, crown, lengths, fit, low, detailed, studio, options, figure, cover }));
+        yield* made(build({ id, crown, lengths, fit, low, detailed, studio, options, figure }));
         yield;
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;

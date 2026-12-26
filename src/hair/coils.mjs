@@ -924,9 +924,9 @@ function frameRail(figure) {
   };
 }
 
-function combAroundFrames(figure, fit) {
+function combAroundFrames(figure, meshes, fit) {
   const rise = frameRail(figure), point = v();
-  for (const mesh of generatedHair(figure)) {
+  for (const mesh of meshes) {
     const { position, uv } = mesh.geometry.attributes;
     if (!uv) continue;
     let moved = false;
@@ -951,16 +951,18 @@ function combAroundFrames(figure, fit) {
         out += .001 * aside;
       }
       if (lift) {
+        for (let i = start; i < end; i++) position.setXYZ(i, position.getX(i) + out, position.getY(i) + lift, position.getZ(i));
         // A frame can lift the far end of the same curl into a hat. Tuck
         // the raised lock as a unit so its middle cannot bridge the band.
-        const { cover } = mesh.userData.groom;
-        const raised = i => point.set(position.getX(i) + out, position.getY(i) + lift, position.getZ(i));
-        let held = 0;
-        if (fit) for (let i = start; i < end && held < 1; i++) held = max(held, under(raised(i).multiplyScalar(1000), fit, cover));
-        for (let i = start; i < end; i++) {
-          raised(i);
-          if (held) compress(point.multiplyScalar(1000), fit, cover, 0, held).multiplyScalar(.001);
-          position.setXYZ(i, point.x, point.y, point.z);
+        if (fit) {
+          const { cover } = mesh.userData.groom;
+          let held = 0;
+          for (let i = start; i < end && held < 1; i++) held = max(held, under(point.fromBufferAttribute(position, i).multiplyScalar(1000), fit, cover));
+          if (held) for (let i = start; i < end; i++) {
+            point.fromBufferAttribute(position, i).multiplyScalar(1000);
+            compress(point, fit, cover, 0, held).multiplyScalar(.001);
+            position.setXYZ(i, point.x, point.y, point.z);
+          }
         }
         moved = true;
       }
@@ -998,14 +1000,15 @@ const afro = {
   * install(context) {
     const hook = yield* roundedAfro.install(context), { figure } = context;
     if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return hook;
-    let fitted = false, fit = generatedHair(figure)[0]?.userData.groom.cover && (yield* measureScalp(figure));
+    const meshes = generatedHair(figure);
+    let fitted = false, fit = meshes[0]?.userData.groom.cover && (yield* measureScalp(figure));
     return {
       ...hook,
       * afterPose() {
         yield* made(hook?.afterPose());
         if (fitted) return;
         fitted = true;
-        combAroundFrames(figure, fit);
+        combAroundFrames(figure, meshes, fit);
         fit = null;
       },
     };

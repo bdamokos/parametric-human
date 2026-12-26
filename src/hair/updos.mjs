@@ -799,10 +799,10 @@ export const styles = {
 
 // The three tied styles of the first release, on the same groom.
 export const classics = {
-  ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio, cover }) {
+  ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
     // Gather the roots at the opening, or below a closed band. The elastic
     // on a threaded tail sits just outside the binding.
-    const threaded = cover?.opening != null, lowTie = cover?.rim && !threaded;
+    const { cover } = fit, threaded = cover?.opening != null, lowTie = cover && !threaded;
     const tie = behind(threaded ? cover.opening : lowTie ? Math.max(-.62, cover.rim(PI) - .17) : .32);
     const skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { seed: 17, studio });
