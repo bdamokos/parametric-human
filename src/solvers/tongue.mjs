@@ -137,7 +137,7 @@ function freePath(line, end, curl, amount, lips, contact) {
     // A tangent plane supports convex surfaces, even between triangle samples.
     if (contact) {
       const gap = offset.subVectors(p, contact.point).dot(contact.normal);
-      if (gap < .08) p.addScaledVector(contact.normal, .08 - gap);
+      if (gap < .08) p.addScaledVector(contact.normal, (.08 - gap) * contact.weight);
     }
     return p;
   };
@@ -231,7 +231,11 @@ export function createTongueMotion(figure) {
       } else if (aim) {
         const p = aim.clone().applyMatrix4(local);
         end.lerp(vec(clamp(p.x, -15, 15), clamp(p.y, -34, -9), clamp(p.z, -23, 3)), follow);
-        if (normal && normal.transformDirection(local).y > .5 && p.y < -8 && p.distanceTo(end) < 6) contact = { point: p, normal };
+        // The side of a rounded tip can arrive well before its centre. Ease
+        // the support in over a blade width and keep it through withdrawal.
+        if (normal && normal.transformDirection(local).y > .5 && p.y < -8) {
+          contact = { point: p, normal, weight: ease(26, 13, p.distanceTo(end)) };
+        }
       }
       const bend = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact);
       deform = p => clear(bend(p));

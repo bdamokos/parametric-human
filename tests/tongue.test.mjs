@@ -171,7 +171,7 @@ for (const family of ['female', 'male']) {
     for (const item of [createLollipop(), createLollipop({ flat: true }), createIceCream(), 'finger', 'papercut']) {
       const taste = motion.lick(item, { hand });
       const seen = [];
-      for (const phase of [.26, .28, .33, .36, .4, .5, .6, .64, .67, .72, .76]) {
+      for (const phase of [.26, .28, .32, .325, .33, .36, .4, .5, .6, .64, .67, .675, .68, .72, .76]) {
         const label = (item.depth !== item.radius ? 'flat lollipop' : item.kind ?? item) + ' at ' + phase;
         const { target } = taste(phase, { root: { yaw: 16, x: .28 } });
         const { blade } = readout.clear(label), palm = readout.palm(), face = readout.face();
