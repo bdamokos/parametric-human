@@ -861,6 +861,7 @@
     "morphs",
     "tongue",
     "mouth",
+    "sunburn",
     "controls",
     "blood",
     "sweat",
@@ -1122,6 +1123,14 @@
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./sunburn": [
+      "sunburn",
+      "readSunburn",
+      "skinAfterSun",
+      "erythemaDose",
+      "phototypeOf",
+      "sunClothing"
     ],
     "./node": [
       "parseGLB",
