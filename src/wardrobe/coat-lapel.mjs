@@ -3,6 +3,7 @@ import { crown, facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
 import { forepart, overlapSide, shade } from './coat-details.mjs';
+import { isFitted } from './cut.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
 import { linen, oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
 import { neckline, opening as neckOpening } from './shirt-collars.mjs';
@@ -38,7 +39,7 @@ function draft(ctx, face, peak) {
   const low = (neckOpening(ctx) - belt) / sy;
   // The straight extension continues into the roll. The two break lines
   // cross well above the fastening, where the shirt first shows through.
-  const single = !peak && ctx.figure.meta.family === 'female';
+  const single = !peak && isFitted(ctx);
   const start = peak ? .203 : single ? .100 : .097, gorge = peak ? .369 : .398;
   const extension = peak ? .079 : .032 / sx;
   const opening = t => (peak ? .049 : .062) * t + .0024 * sin(PI * t)

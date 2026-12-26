@@ -155,7 +155,7 @@ export function frontPocket({ waist, style }) {
 
 // All distances are on the pattern. Following the same grain lines as the
 // shell keeps the pocket corners and folded-over fly attached on a stride.
-export function* finishBlock({ fit, spec, coarse, main, trim, grid, family, waistWidth, paired }) {
+export function* finishBlock({ fit, spec, coarse, main, trim, grid, fitted, waistWidth, paired }) {
   const { legs, width } = fit, { waist, style } = spec;
   const denim = style === 'denim', thread = denim ? trim.clone().lerp(main, .26) : shade(main, 1.24);
   const dark = shade(main, .31), edge = shade(main, .64), light = shade(main, 1.12);
@@ -176,7 +176,7 @@ export function* finishBlock({ fit, spec, coarse, main, trim, grid, family, wais
     }, flip);
   }
 
-  closure({ grid, fit, spec, family, waistWidth, stud, stitch, coarse, main, trim,
+  closure({ grid, fit, spec, fitted, waistWidth, stud, stitch, coarse, main, trim,
     dark, edge, light, thread, copper, horn });
 
   for (const leg of legs) {

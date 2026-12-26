@@ -3,13 +3,13 @@ import { MathUtils } from 'three';
 const { abs, sin, cos, PI, round } = Math;
 const { lerp, smoothstep } = MathUtils;
 
-export function closure({ grid, fit, spec, family, waistWidth, stud, stitch, coarse, main, trim,
+export function closure({ grid, fit, spec, fitted, waistWidth, stud, stitch, coarse, main, trim,
   dark, edge, light, thread, copper, horn }) {
   const { legs, width } = fit, { style, waist } = spec;
   const denim = style === 'denim';
-  // The left hip is +X. Traditional women's tailoring closes right over
-  // left. Jeans and utility pants keep a left overlap on either block.
-  const reverse = !spec.elastic && (family !== 'female' || denim || style === 'cargo');
+  // The left hip is +X. A fitted cut closes right over left, as women's
+  // tailoring traditionally does. Jeans and utility pants keep a left overlap.
+  const reverse = !spec.elastic && (!fitted || denim || style === 'cargo');
   function front(x, d, ...args) {
     if (reverse) x = -x;
     const belt = 3 / PI * Math.asin(Math.min(.97, abs(x) / waistWidth));
