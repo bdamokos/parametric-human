@@ -7,7 +7,8 @@ import { airSpring, ripple } from './garment-air.mjs';
 // How far forward what is worn under an end reaches, on a smooth grid of 12 mm
 // round all the places where the end can swing.
 function chestUnder(figure, mesh, { ids, length }) {
-  const { array } = mesh.geometry.attributes.position, cell = .012, low = [Infinity, Infinity], high = [-Infinity, -Infinity];
+  // The knit and the fringe are one thing.
+  const worn = mesh.material.name.replace(/_[^_]*$/, '_'), { array } = mesh.geometry.attributes.position, cell = .012, low = [Infinity, Infinity], high = [-Infinity, -Infinity];
   for (const id of ids) for (const e of [0, 1]) {
     low[e] = Math.min(low[e], array[3 * id + e]);
     high[e] = Math.max(high[e], array[3 * id + e]);
@@ -19,7 +20,7 @@ function chestUnder(figure, mesh, { ids, length }) {
   const wide = Math.ceil((high[0] - low[0]) / cell) + 1, tall = Math.ceil((high[1] - low[1]) / cell) + 1;
   let front = new Float32Array(wide * tall).fill(-1);
   for (const other of figure.lod[0]) {
-    if (other === mesh || !other.isSkinnedMesh || other.material.userData?.hair || other.material.name === mesh.material.name) continue;
+    if (other === mesh || !other.isSkinnedMesh || other.material.userData?.hair || other.material.name.startsWith(worn)) continue;
     const { index: { array: corners }, attributes: { position: { array: p } } } = other.geometry;
     for (let i = 0; i < corners.length; i += 3) {
       const [a, b, c] = [3 * corners[i], 3 * corners[i + 1], 3 * corners[i + 2]], left = Math.min(p[a], p[b], p[c]), right = Math.max(p[a], p[b], p[c]), under = Math.min(p[a + 1], p[b + 1], p[c + 1]), over = Math.max(p[a + 1], p[b + 1], p[c + 1]);
