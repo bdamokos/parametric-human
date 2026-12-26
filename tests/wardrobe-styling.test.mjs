@@ -89,7 +89,8 @@ for (const [family, build, id, sleeves] of [
       // From the side of the upper arm one would look out from within it.
       const within = bent && upper.dot(side) * cos(i * PI / 12) + upper.dot(up) * sin(i * PI / 12) > .2;
       if (!within) for (let t = .04; t < edge - .012; t += .004) assert.ok(!seenAt(t, i * PI / 12)?.bare, `${where}: the arm comes through the sleeve ${(1000 * (edge - t)).toFixed(0)} mm above its end`);
-      if (!within) for (let t = edge + .006; t < .9 * length; t += .02) assert.ok(seenAt(t, i * PI / 12)?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
+      // In front of a closed arm there is the chest.
+      if (!within && name !== 'closed') for (let t = edge + .006; t < .9 * length; t += .02) assert.ok(seenAt(t, i * PI / 12)?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
     }
     const open = [...edges.values()].filter(p => p && along(p) > .02 && along(p) < edge && off(p) < .06);
     let views = 0, seen = 0;
