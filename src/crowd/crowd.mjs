@@ -8,7 +8,7 @@ import {
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
 import { createHero } from './hero.mjs';
-import { bakedClips } from './keys.mjs';
+import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
@@ -342,6 +342,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   function promote(member, human, { clips = {}, read, things = [], at: height = depth > 3 ? 700 : 420, overlap: band = overlap } = {}) {
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
+    const style = member.person.hairStyle;
+    if (style !== undefined && style !== hairStyle(human))
+      throw new RangeError(`Expected the same hair style for ${member.person.name} as in the bake (${style ?? 'none'})`);
     for (const name in clips) clipOf(member.person, name);
     const own = { ...!read && bakedClips(member.person, human, things), ...Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip])) };
     if (!read && !Object.keys(own).length) throw new TypeError(`No clip of ${member.person.name} was baked with \`settle\`. Pass its \`clips\` again, or \`read\` from the bake`);

@@ -198,6 +198,8 @@ const human = assembleHuman(base, { ...recipe, level: 'live' }); // the recipe t
 const release = crowd.promote(members[0], human);
 ```
 
+Use the fitted recipe saved with `--recipes` when you baked a population draw. The double records its hair style, so `promote` can reject a figure with a different style before the switch.
+
 Once the member stands taller than `at` pixels (420, or 700 with `closeLevel`), the full figure takes over from the double. For a second each pixel shows one or the other, more and more of them the figure. Both share the same pose at every moment, and the figure follows when you set `member.clip`.
 
 The bake keeps every joint of a clip that has `settle`, so the figure goes through it again without solving a pose. Pass other clips once more as `clips: { wave }`, and those whose `pose` moves the face or pushes a bag aside.

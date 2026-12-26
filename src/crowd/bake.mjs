@@ -7,7 +7,7 @@ import { partClothes } from './away.mjs';
 import { unwrap } from './charts.mjs';
 import { lies, packCloth, packRest } from './cloth.mjs';
 import { createFlow } from './flow.mjs';
-import { lying, packKeys, snap } from './keys.mjs';
+import { hairStyle, lying, packKeys, snap } from './keys.mjs';
 import { alongOf, restOf } from './look.mjs';
 import { fitter, follow, freeJoints, shareAnew } from './motion.mjs';
 import { tipsify } from './order.mjs';
@@ -434,7 +434,8 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
     fit(track(back), out);
     return out;
   };
-  return { name, height, radius, joints: [...base.map(({ name }, i) => { const past = kept[i] - body; return past < 0 ? name : past < things.length ? 'thing_' + past : 'part_' + (past - things.length); }), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...dressed && { cloth: packRest(dressed) }, ...live && { read } };
+  return { name, height, radius, hairStyle: hairStyle(human),
+    joints: [...base.map(({ name }, i) => { const past = kept[i] - body; return past < 0 ? name : past < things.length ? 'thing_' + past : 'part_' + (past - things.length); }), ...leads.map((_, i) => 'free_' + i)], bones: human.skeleton.bones.map(({ name }) => name), looks, levels: baked, clips: recorded, ...dressed && { cloth: packRest(dressed) }, ...live && { read } };
 }
 
 function settle({ root }, things) {

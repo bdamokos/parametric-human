@@ -605,6 +605,17 @@ test('when too many people are close, the largest on screen keep the fine level'
   crowd.dispose();
 });
 
+test('a different hair silhouette cannot pop in as a member approaches', t => {
+  const base = syntheticHuman(), bare = assembleHuman(base), short = assembleHuman(base, { hair: 'short' });
+  const people = unpackPeople(packPeople([bakePerson(short, { levels: small, clips: { nod } })]));
+  const crowd = createCrowd(people, options), member = crowd.add(people[0]);
+  const matching = assembleHuman(base, { hair: { id: 'short' } });
+  t.after(() => { crowd.dispose(); bare.dispose(); short.dispose(); matching.dispose(); });
+  assert.throws(() => crowd.promote(member, bare, { clips: { nod } }), /hair style.*short/);
+  const release = crowd.promote(member, matching, { clips: { nod } });
+  release();
+});
+
 test('a member who comes close becomes the full figure in the same pose', () => {
   const human = assembleHuman(syntheticHuman()), crowd = createCrowd(people, options), member = crowd.add(people[0], { position: [.5, 0, -30], heading: 1 }), away = human.root.parent;
   const casts = human.lod[0].map(mesh => mesh.castShadow), release = crowd.promote(member, human, { clips: { nod }, at: 420 }), { seat } = member.hero;

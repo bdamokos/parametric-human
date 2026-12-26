@@ -3,6 +3,13 @@
 // turns part of the way from one moment to the next.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
+// Compare the style after recipe resolution. The colour and the level of
+// detail can change without replacing the silhouette during a handover.
+export function hairStyle(human) {
+  const hair = human.recipe?.hair;
+  return typeof hair === 'string' ? hair : hair?.id ?? null;
+}
+
 export const snap = joints => joints.map(({ position, quaternion }) => ({ at: position.clone(), turn: quaternion.clone() }));
 export const mix = (joints, a, b, share) => joints.forEach(({ position, quaternion }, j) => {
   position.lerpVectors(a[j].at, b[j].at, share);
