@@ -55,8 +55,8 @@ function fallOf(figure, geometry, inset, way) {
   let fork = Math.round(level(-.02));
   while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > way * hip.z + (way < 0 ? -.02 : .03)) fork--;
   const over = Float64Array.from(seen), wide = Float64Array.from(seen);
-  // Down first, from the fullest line to where the leg goes on by itself.
-  const foot = max(0, fork - Math.round(.23 / dv)), top = Math.round(level(way < 0 ? .06 : .1));
+  // Down first, from the fullest line to where the leg goes on by itself. That is further down at the back.
+  const foot = max(0, fork - Math.round((way < 0 ? .23 : .125) / dv)), top = Math.round(level(way < 0 ? .06 : .1));
   for (let i = 0; i < COLUMNS; i++) {
     const line = Array.from({ length: top - foot }, (_, k) => seen[(foot + k) * COLUMNS + i]), high = hull(line);
     // A soft hint of the crease stays at the back.
