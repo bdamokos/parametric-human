@@ -25,8 +25,8 @@ export const WALKING_MOODS = Object.freeze({
   tired: define({ speed: .66, step: .93, swing: 0.65, turn: .8, strike: .6, sway: 1.35, uneven: 1.5, lean: 19, head: 8, lift: -4, round: 15, bend: -5, soft: 10, yield: 4, tip: 6 }),
   hurried: define({ speed: 1.36, step: .97, swing: 1.1, turn: 1.15, lean: 15, head: -5, lift: 1.5, bend: 42, yield: 1, grip: 85 }),
   cold: define({ speed: 1.08, step: .82, swing: .22, turn: .5, strike: .8, sway: .85, lean: 8, head: 11, lift: 15, round: 13, bend: 86, fold: 36, soft: 4, tip: 2, grip: 100 }),
-  relaxed: define({ speed: .84, step: 1.03, swing: 1.35, turn: 1.45, sway: 1.35, uneven: 1.2, lean: -7, head: 1, lift: -3, round: -3, bend: -5, soft: 2, tip: 5 }),
-  confident: define({ speed: 1.1, step: 1.1, swing: 1.45, turn: 1.35, strike: 1.05, lean: -8, head: -8, lift: 1, round: -14, bend: 5, tuck: -6, yield: 1.5, tip: -2, grip: 30 }),
+  relaxed: define({ speed: .84, step: 1.03, swing: 1.5, turn: 1.45, sway: 1.35, uneven: 1.2, lean: -9, head: 1, lift: -5, round: 2, bend: -8, soft: 3, tip: 7 }),
+  confident: define({ speed: 1.1, step: 1.1, swing: 1.55, turn: 1.35, strike: 1.05, lean: -8, head: -8, lift: 1, round: -14, bend: 5, tuck: -6, yield: 1.5, tip: -2, grip: 30 }),
   sad: define({ speed: .74, step: .86, swing: .2, turn: .45, strike: .8, sway: 1.2, lean: 6, head: 25, lift: 2, round: 15, bend: 2, tuck: 3, yield: -2, tip: 1 }),
 });
 // However moods add up, a body goes no further than this.
