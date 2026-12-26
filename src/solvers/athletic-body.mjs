@@ -6,7 +6,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { handSkin, patch, patchPoint, poseSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
-import { clamp, degree, sign } from './footstep-plan.mjs';
+import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 import { giveBack } from './loan.mjs';
 import { X, Y, Z, sides, carryArm, face, poseLeg, rigFor, rotation, setWorld } from './locomotion-rig.mjs';
@@ -278,8 +278,10 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
     // has to be in the right place.
     if (goal?.spot && goal.weight > .5) for (let round = 0; round < 4; round++) {
       const miss = goal.at.clone().sub(goal.spot.clone().applyMatrix4(arm.hand.b.matrixWorld));
-      if (miss.lengthSq() < 1e-8 || solved.positionError > .004) break;
-      target.position.addScaledVector(miss, 2 * goal.weight - 1);
+      // An arm at full stretch gets no further, so the correction fades out there.
+      const share = (2 * goal.weight - 1) * (1 - smooth(solved.positionError / .008));
+      if (miss.lengthSq() < 1e-8 || !share) break;
+      target.position.addScaledVector(miss, share);
       solved = solveHandChain(skeleton, side, target, { spine: false });
     }
     return solved;

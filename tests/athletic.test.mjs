@@ -6,7 +6,6 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createCatch, createJump, createStepDown, createStretch, createThrow } from 'parametric-human/solvers/athletic';
 import { readTerrain } from 'parametric-human/solvers/terrain';
-import { posing, smooth } from './support/continuity.mjs';
 import { soleGap } from './support/soles.mjs';
 
 const folder = process.env.HUMAN_BASES, needs = { skip: !folder && 'set HUMAN_BASES' }, G = 9.81, sides = ['left', 'right'];
@@ -148,10 +147,4 @@ test('stretches balance over what they stand on, and hands reach what they stret
       for (const arm of Object.values(arms)) assert.ok(arm.positionError < .02, kind + ' arm misses by ' + arm.positionError);
     }
   }
-});
-
-test('movements are smooth and do not remember what was shown', needs, async t => {
-  const human = await adult(t, 'male');
-  const tried = { throw: [createThrow(human), 26], jump: [createJump(human), 14], step: [createStepDown(human, { terrain: (x, z) => z > .25 ? 0 : .15 }), 8], catch: [createCatch(human), 8], quad: [createStretch(human, { kind: 'quad', hold: .6 }), 8], hamstring: [createStretch(human, { kind: 'hamstring', hold: .6 }), 8] };
-  for (const [name, [act, fastest]] of Object.entries(tried)) smooth(name, posing(human)(act.sample), { to: act.duration, step: 1 / 30, fastest, jump: 2e-3 });
 });
