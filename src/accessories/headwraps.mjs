@@ -50,7 +50,7 @@ function trimNape(figure, { centre, radii }) {
       if (position.getZ(i) > -.024 || position.getY(i) * 1000 > centre.y - 20) continue;
       d.fromBufferAttribute(position, i).multiplyScalar(1000).sub(centre).divide(radii).normalize();
       const a = Math.atan2(d.x, d.z);
-      const taper = .115 * (1 - smoothstep(abs(d.x), .2, .53));
+      const taper = .11 - .14 * smoothstep(abs(d.x), .13, .45);
       if (d.y < rim(a) - taper - .012 * sin(21 * a)) cut[i] = 1;
     }
     const faces = geometry.index.array, kept = [];
@@ -406,10 +406,9 @@ function* hijab(context) {
     const p = grid[join - abs(j - half)][j < half ? around : 0];
     const a = Math.atan2(p.x, axis - p.y);
     const t = i / (depth - 1) * (1 - smoothstep(abs(j - half) / half, .78, 1));
-    const z = lerp(p.z, .82 * eye.z - 31 * smoothstep(abs(a), .5, .99), t);
+    const z = lerp(p.z, .77 * eye.z - 27 * smoothstep(abs(a), .5, .99), t);
     const radius = Math.hypot(p.x, axis - p.y);
-    const lip = 10 * smoothstep(t, .7, 1) * (1 - smoothstep(abs(a), .18, .71));
-    const r = t ? max(radius - 3.5 * t + lip, jaw(70 * a, z) + 3.2) : radius;
+    const r = t ? max(radius - 7 * t, jaw(70 * a, z) + 2.5) : radius;
     return point(r * sin(a), axis - r * cos(a), z);
   }, (i, j) => [j * .33, i * .29], { flip: true });
   cloth.add('cloth', shade(facing, k => .72 - .4 * Math.floor(k / across) / (depth - 1)), anchors, () => [0, 0]);
