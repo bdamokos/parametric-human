@@ -112,7 +112,7 @@ function chinOf(skin, eye) {
 // measurements along rays that turn up towards the crown.
 function hood(skin, fit, chin, glasses, around, top, face) {
   const { centre, radii } = fit, eye = centre.y - 16;
-  const latitude = .37, bottom = chin - 5;
+  const latitude = .37, bottom = chin - 3.5;
   const reach = relief(skin, p => {
     if (p.y < bottom - 14) return null;
     const r = Math.hypot(p.x, p.z), y = p.y - centre.y;
@@ -183,7 +183,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
       const height = support((a > PI ? a - tau : a) * 120, along);
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
-      const slack = lerp(1, .49, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
+      const slack = lerp(1, tucked ? .95 : .49, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);
       return { along, rest: i ? rest : from };
     });
@@ -210,7 +210,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const folds = 5 * (.5 + .5 * sin(waves)) ** 2 + 2.8 * cos(17 * a - 2 * t) + 3 * sin(5 * a + t);
     const sweep = (26 * t + 6 * sin(a - .8) - 5 * cos(a + .3) + 2 * t * sin(a));
     const cross = (4 * sin(sweep) + 1.6 * sin(2 * sweep + .9)) * (tucked ? .55 : 1);
-    const h = heights[j][i] + smoothstep(t, 0, .28) * (1 - .68 * smoothstep(t, .76, 1)) *
+    const h = heights[j][i] + smoothstep(t, 0, .28) * (1 - .85 * smoothstep(t, .76, 1)) *
       (5 + lerp(folds, cross, smoothstep(front, .28, .9)));
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
@@ -254,10 +254,11 @@ function* hijab(context) {
   // Ease the change of direction at the brow and nape. The two sides of
   // the opening are free edges until they meet under the chin.
   for (let pass = 0; pass < 4; pass++) grid = grid.map((row, i) => row.map((p, j) => {
-    if (!i || i === end) return p;
+    if (!i) return p;
     const edge = i >= top && i <= join;
     const west = row[j ? j - 1 : edge ? 0 : around - 1];
     const east = row[j < around ? j + 1 : edge ? around : 1];
+    if (i === end) return p.clone().multiplyScalar(.76).addScaledVector(west, .12).addScaledVector(east, .12);
     const left = grid[i - 1][j], right = grid[i + 1][j];
     const share = edge && (!j || j === around) ? .035 : .16;
     return p.clone().multiplyScalar(1 - 4 * share).addScaledVector(west, share).addScaledVector(east, share)
@@ -303,6 +304,15 @@ function* hijab(context) {
   }
   hem(around + 1, j => [end, j, -1, 0]);
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
+
+  // Turn the fabric in under the jaw so a nod cannot open a view of the collar.
+  const half = Math.round(around * .065), across = 2 * half + 1;
+  const facing = sheet(6, across, (i, j) => {
+    const p = grid[join][j < half ? around + j - half : j - half];
+    const t = (i / 5) * (1 - ((j - half) / half) ** 2);
+    return point(p.x, lerp(p.y, chin - 4, t) - 1.6 * sin(t * PI), lerp(p.z, .9 * eye.z, t));
+  }, (i, j) => [j * .33, i * .29], { flip: true });
+  cloth.add('cloth', shade(facing, k => .86 - .08 * Math.floor(k / across)), anchors, () => [0, 0]);
 
   // Bring one end over the other. The top edge doubles back under itself.
   // The folds spread over the chest and narrow to a pinch on the shoulder.
