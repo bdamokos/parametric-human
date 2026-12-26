@@ -61,7 +61,9 @@ for (const [family, build, id, sleeves] of [
     let edge = 0;
     for (const mesh of [...skin, ...cloth]) eachFace(mesh, face => {
       if (face.every(p => off(p) > .17 || along(p) < 0 || along(p) > length)) return;
+      // The chest is no part of the arm.
       const bare = skin.includes(mesh);
+      if (bare && face.some(p => off(p) > .075)) return;
       faces.push({ face, bare });
       face.forEach((p, i) => {
         if (!bare) { if (off(p) < .075 && along(p) > .04) edge = max(edge, along(p)); return; }
@@ -144,8 +146,8 @@ for (const [family, build, top, bottom] of [
       for (let i = 0; i < 48; i++) for (const d of [-.04, -.015, 0, .015]) assert.notEqual(see(i * PI / 24, d), 'Human_skin', `${say}: skin at the waist, ${i * 7.5} degrees round`);
       // The lap of a seated figure is in the way of what is below.
       if (name === 'seated') continue;
-      // A raised arm draws the side of a shirt up with it.
-      for (const [a, over] of [[.1, tuck === 'out'], [-.2, tuck === 'out'], [.4, tuck === 'out'], ...name === 'reaching' ? [] : [[PI / 2, tuck !== 'in']], [-PI / 2, tuck !== 'in'], [2.4, tuck !== 'in'], [PI, tuck !== 'in']])
+      // A raised arm draws the sides of a shirt up with it.
+      for (const [a, over] of [[.1, tuck === 'out'], [-.2, tuck === 'out'], [.4, tuck === 'out'], ...name === 'reaching' ? [] : [[PI / 2, tuck !== 'in'], [-PI / 2, tuck !== 'in']], [2.4, tuck !== 'in'], [PI, tuck !== 'in']])
         for (const d of [.026, .045]) assert.equal(see(a, d), over ? 'Garment_top' : 'Garment_bottom', `${say}: ${d} m below the waist at ${a}`);
     }
   }

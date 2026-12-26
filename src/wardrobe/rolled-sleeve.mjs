@@ -178,8 +178,10 @@ export function wornUp(spec, { sleeves }) {
   const share = min(spec.sleeve, heights[sleeves]), rings = [];
   const tubes = [], armsOf = ctx => tubes[ctx.level] ??= sleeveData(ctx.figure, { ...spec, sleeve: share })
     .map(arm => ({ arm, tube: forearm(ctx, arm, arm.cuff - whole - .09, arm.cuff + .02) }));
+  // `lined` is how far up the skin goes on under the sleeve, where one looks into
+  // its end. It has to stop short of the crook.
   return {
-    ...spec, sleeve: share, up: { width: whole, height: turned ? .0085 : .5 * depth + .004 },
+    ...spec, sleeve: share, up: { width: whole, height: turned ? .0085 : .5 * depth + .004, lined: high ? .034 : .055 },
     shape(ctx) {
       shape?.(ctx);
       for (const { arm, tube } of armsOf(ctx)) drawIn(ctx, arm, tube, whole);

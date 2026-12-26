@@ -101,7 +101,7 @@ export function upper(cut) {
         levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
         // One worn up lies close, and the skin under it ends below the crook.
-        const reserve = i => spec.up ? .026 : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
+        const reserve = i => spec.up ? spec.up.lined : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
         yield;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
