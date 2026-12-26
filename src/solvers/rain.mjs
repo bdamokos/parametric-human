@@ -14,7 +14,8 @@ import { X, Y, Z, face, rigFor, rotation, setWorld, sides } from './locomotion-r
 import { measureArms } from './push-plan.mjs';
 
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
-const STEEPEST = 38 * degree;
+// Less than the rain slants, so that the canopy still lies over the head.
+const STEEPEST = 34 * degree, LEANS = .95;
 // The hand answers the slow part of the gusts, over the last .8 s.
 const HEEDS = [0, .2, .4, .6, .8];
 
@@ -80,8 +81,8 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
   // between the head and the rain and touches neither hair nor hat.
   function shelter(shoulder, headFrame, drops, ahead, aside) {
     const skull = points.map(p => p.clone().applyMatrix4(headFrame)), middle = skull.reduce((sum, p) => sum.add(p), v()).divideScalar(skull.length);
-    const against = drops.clone().negate().normalize(), tilt = against.angleTo(Y);
-    if (tilt > STEEPEST) against.applyQuaternion(rotation(against.clone().cross(Y).normalize(), tilt - STEEPEST));
+    const against = drops.clone().negate().normalize(), tilt = against.angleTo(Y), lean = Math.min(STEEPEST, LEANS * tilt);
+    if (tilt > 1e-6) against.applyQuaternion(rotation(against.clone().cross(Y).normalize(), tilt - lean));
     const height = state.crown, at = shoulder.clone().addScaledVector(ahead, .4 * long).addScaledVector(aside, .015 * k + .3 * against.dot(aside)).addScaledVector(Y, -.2 * long), axis = v(), off = v();
     const fits = () => {
       // The crown would best be where the rain to the head comes from.

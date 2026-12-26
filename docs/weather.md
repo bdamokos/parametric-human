@@ -123,7 +123,7 @@ compact.userData.setOpen(.4); // ribs, runner and cloth move together
 
 ## In the hand
 
-`createUmbrellaHold(human, umbrella, options)` works on top of any pose of a standing or walking adult: a [walk](walking.md), an arrival, a wait or [idle life](life.md). It takes over one arm, draws the shoulders up and tucks the chin. The shaft leans against the slanted rain, up to 38°, and follows the slow part of the gusts.
+`createUmbrellaHold(human, umbrella, options)` works on top of any pose of a standing or walking adult: a [walk](walking.md), an arrival, a wait or [idle life](life.md). It takes over one arm, draws the shoulders up and tucks the chin. The shaft leans against the slanted rain, up to about 34°, and follows the slow part of the gusts.
 
 | Option | Default | Meaning |
 | --- | --- | --- |

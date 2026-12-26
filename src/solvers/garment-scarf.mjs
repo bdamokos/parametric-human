@@ -14,10 +14,10 @@ export function scarfMotion(figure, mesh, data, moving) {
     for (const id of ids) moving[id] = 1;
     const omega = 1.25 * Math.sqrt(9.81 / length);
     // The joints that carry the root of the end give the frame it swings in.
-    return { ids, down, over, length, out: new Vector3(...out), root: ids[down.indexOf(Math.min(...down))], swing: airSpring(omega, .3), target: new Vector3(), across: new Vector3() };
+    return { ids, down, over, length, out: new Vector3(...out), level: new Vector3(out[0], 0, out[2]).normalize(), root: ids[down.indexOf(Math.min(...down))], swing: airSpring(omega, .3), target: new Vector3(), across: new Vector3() };
   });
   return frame => {
-    for (const { ids, down, over, length, out, root, swing, target } of ends) {
+    for (const { ids, down, over, length, out, level, root, swing, target } of ends) {
       pose.elements.fill(0);
       for (let k = 0; k < 4; k++) {
         const w = skinWeight.getComponent(root, k), j = skinIndex.getComponent(root, k);
@@ -28,12 +28,13 @@ export function scarfMotion(figure, mesh, data, moving) {
       // From pattern space to where the cloth was built.
       turn.setFromMatrix4(pose.premultiply(frame.toPattern)).transpose();
       load.copy(frame.acceleration).negate();
-      if (frame.air) load.addScaledVector(gust.copy(frame.air), 1.25 * (1 - .4 * frame.wet));
+      if (frame.air) load.addScaledVector(gust.copy(frame.air), 1.1 * (1 - .4 * frame.wet));
       load.applyMatrix3(turn);
       load.y = Math.max(0, load.y);
-      // The chest holds against what presses the end on it.
-      const pressed = load.dot(out) < 0;
-      if (pressed) load.addScaledVector(out, -load.dot(out));
+      // The chest holds against what presses the end on it, which then neither
+      // slides up nor lifts off.
+      const press = -load.dot(level), pressed = press > 0;
+      if (pressed) load.addScaledVector(level, press).multiplyScalar(Math.hypot(load.x, load.z) / (press + Math.hypot(load.x, load.z))).setY(0);
       const push = load.length(), far = Math.min(.92, push / Math.hypot(push, 9.81));
       target.copy(load).multiplyScalar(far * length / (push || 1));
       const at = swing(frame, target);

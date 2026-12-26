@@ -41,7 +41,8 @@ float wetDrop( vec3 p, float cell, float share, float size ) {
 // How much rain a surface catches. An umbrella keeps dry what the slanted rain
 // can only reach through its canopy, and drops splash up from the ground.
 float wetCatch( vec3 at, vec3 out_ ) {
-  float meets = smoothstep( -.55, .45, - dot( out_, wetWay ) ), lean = - dot( wetWay, wetAxis );
+  // In the end water has crept to the places that no drop hits.
+  float meets = mix( smoothstep( -.55, .45, - dot( out_, wetWay ) ), 1.0, smoothstep( .6, 1.0, wetAmount ) ), lean = - dot( wetWay, wetAxis );
   if ( wetCanopy.w > 0.0 && lean > .05 ) {
     float far = dot( wetCanopy.xyz - at, wetAxis ) / lean;
     float beside = distance( at - wetWay * far, wetCanopy.xyz );
