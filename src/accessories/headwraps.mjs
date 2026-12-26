@@ -417,7 +417,7 @@ function* hijab(context) {
   // The folds spread over the chest and narrow to a pinch on the shoulder.
   if (!tucked) {
     const span = Math.round(around * .28), count = 2 * span + 1;
-    const profile = fine ? [0, 0, .008, .02, .04, .08, .14, .2, .27, .35, .43, .52, .61, .69, .77, .85, .92, .97, .99, 1, 1] :
+    const profile = fine ? [0, 0, .008, .02, .04, .08, .14, .2, .27, .35, .43, .52, .61, .69, .77, .85, .92, .96, .987, 1, 1.004, .995] :
       [0, .015, .055, .15, .26, .4, .55, .7, .85, .97, 1];
     const places = [];
     const end = sheet(profile.length, count, (i, j) => {
@@ -429,8 +429,9 @@ function* hijab(context) {
       const p = grid[k][col].clone().lerp(grid[k + 1][col], row - k);
       const side = sin(a), up = .33 + .89 * side ** 4;
       const fan = 4 * sin(10 * u + .7 * sin(2 * a)) + 2.4 * cos(19 * u + 2 * a);
-      const lift = 3.1 + (1 - smoothstep(u, .7, 1)) * (2 + width * (7 + fan)) + 1.8 * bell((u - .058) / .068);
-      const fold = i === 0 || i === profile.length - 1 ? 2 : 0;
+      const soft = bell((u - .958) / .04) + 1.8 * bell((u - .058) / .068);
+      const lift = 2.8 + (1 - smoothstep(u, .64, .97)) * (2 + width * (7 + fan)) + soft;
+      const fold = i === 0 || i === profile.length - 1 ? 2 : fine && i === profile.length - 2 ? .93 : 0;
       const pin = smoothstep(j / span, 0, .26) * smoothstep(2 - j / span, 0, .2);
       return p.addScaledVector(point(side * cos(up), sin(up), cos(a) * cos(up)), lerp(-2, lift - fold, pin));
     }, (i, j) => [j * .43, profile[i] * 6]);
