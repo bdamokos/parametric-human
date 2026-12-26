@@ -13,6 +13,8 @@ const point = b => b.getWorldPosition(new Vector3());
 const props = [{ id: 'loop', type: 'cylinder', radius: .012, height: .16, horizontal: true, center: [0, .21, 0] }];
 
 test('a misspelt or impossible stance is refused before moving any joints', () => {
+  assert.throws(() => createFloorMotion({ meta: {} }), /adult/);
+  assert.throws(() => createFloorMotion({ meta: { stage: 'adult' }, disposed: true }), /adult/);
   const adult = { meta: { stage: 'adult' } };
   assert.throws(() => createFloorMotion(adult, { stanse: 'kneel' }), /stanse/);
   assert.throws(() => createFloorMotion(adult, { stance: 'kneel', heels: 'raised' }), RangeError);
@@ -47,6 +49,7 @@ for (const [family, build, stature, stance, heels, side, bottomId, pickup] of [
   const sample = t => motion.sample(t * motion.duration);
   const start = sample(0), middle = sample(.56);
   assert.ok(start.hips.y - middle.hips.y > (stance === 'stoop' ? .13 : .21));
+  assert.equal(middle.held, pickup);
   const select = name => human.lod[0].filter(m => m.material.name === name);
   const skin = select('Human_skin'), cloth = select('Garment_bottom'), shoes = select('Garment_feet');
   assert.ok(skin.length && cloth.length && shoes.length);
@@ -62,9 +65,31 @@ for (const [family, build, stature, stance, heels, side, bottomId, pickup] of [
     const gap = bottom([...cloth, ...skin], point(human.bones['calf_' + side[0]])) - position.y;
     assert.ok(Math.abs(gap) < .001, 'clothed knee gap ' + gap);
   }
+  // Folding from the hips should leave the knees either side of the trunk.
+  // Estimate the load line from the posed joints, in the floor frame. A
+  // crouch that sends the hips too far back tips behind the heels.
+  if (stance === 'crouch') {
+    const trunk = point(human.bones.neck_01).lerp(middle.hips, .52);
+    const load = trunk.multiplyScalar(.5).addScaledVector(point(human.bones.head), .08);
+    for (const [name, foot] of Object.entries(middle.feet)) {
+      assert.ok(foot.knee.distanceTo(point(human.bones.spine_02)) > .155);
+      load.addScaledVector(foot.hip.clone().lerp(foot.knee, .43), .10)
+        .addScaledVector(foot.knee.clone().lerp(foot.ankle, .43), .06)
+        .addScaledVector(middle.arms[name].elbow, .05);
+    }
+    const ahead = load.sub(new Vector3(position.x, position.y, position.z))
+      .dot(new Vector3(-Math.sin(yaw), 0, Math.cos(yaw)));
+    assert.ok(ahead > -.045 && ahead < .245, 'load line outside the shoes ' + ahead);
+  }
   const hit = firstCrossing(skin, cloth);
   assert.ok(!hit, 'skin crosses fabric at ' + hit?.point.toArray());
   if (pickup) {
+    // A hard switch from the floor constraint to the palm can make an
+    // otherwise accurate grip jump in position or roll at the hand-off.
+    const before = motion.sample(motion.contact - 1e-5), after = motion.sample(motion.contact + 1e-5);
+    assert.ok(before.object.position.distanceTo(after.object.position) < .001);
+    assert.ok(before.object.quaternion.angleTo(after.object.quaternion) < .005);
+    assert.ok(before.arms[side].elbow.distanceTo(after.arms[side].elbow) < .001);
     const floor = start.object.position;
     for (const u of [.38, .44, .51, .55999, .56, .64, .79, 1]) {
       const { held, object } = sample(u);

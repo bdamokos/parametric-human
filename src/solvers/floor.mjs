@@ -57,7 +57,7 @@ export function createFloorMotion(human, options = {}) {
   known(options, ['stance', 'side', 'heels', 'position', 'yaw', 'pickup', 'duration'], 'Floor motion');
   const { stance = 'crouch', side = 'right', heels = 'flat', position = {}, yaw = 0,
     pickup = false, duration = pickup ? 3.6 : 2.8 } = options;
-  if (human.meta.stage !== 'adult') throw TypeError('Floor motion requires an adult');
+  if (human?.meta?.stage !== 'adult' || human.disposed) throw TypeError('Floor motion requires an assembled adult');
   handSide(side);
   finite(yaw, 'yaw');
   positive(duration, 'duration');
@@ -65,9 +65,10 @@ export function createFloorMotion(human, options = {}) {
     throw RangeError('Expected crouch, kneel or stoop. Heel lift is optional in a crouch.');
   if (typeof pickup !== 'boolean' && !(pickup && typeof pickup === 'object' && !Array.isArray(pickup)))
     throw TypeError('Expected pickup to be a boolean or handle placement');
+  known(position, ['x', 'y', 'z'], 'Floor position');
   const { x = 0, y = 0, z = 0 } = position;
   const origin = new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z'));
-  const { skeleton } = human;
+  const { skeleton } = human, contact = pickup ? .56 * duration : null;
   human.setPose({ surfaceY: y });
   const rig = rigFor(skeleton), L = rig.legLength;
   const body = floorStance(human, rig, { stance, side, heels, yaw, origin, pickup });
@@ -88,7 +89,7 @@ export function createFloorMotion(human, options = {}) {
     const down = ramp(t, .025, .435), up = ramp(t, .575, .98), depth = down - up;
     const attention = pickup ? ramp(t, 0, .34) - ramp(t, .6, .99) : 0;
     const frame = body.pose(depth, bend * (ramp(t, 0, .41) - ramp(t, .60, 1)), attention);
-    const held = !!pickup && t >= .56;
+    const held = !!pickup && seconds >= contact;
     const object = target ? { position: target.position.clone(), quaternion: target.quaternion.clone() } : null;
     const arms = {};
     for (const name of sides) {
@@ -138,5 +139,5 @@ export function createFloorMotion(human, options = {}) {
       headWeight: 0, weight: attention } });
     return { ...frame, time: t * duration, depth, held, object, arms };
   }
-  return { sample, duration, contact: pickup ? .56 * duration : null, dispose() { disposed = true; } };
+  return { sample, duration, contact, dispose() { disposed = true; } };
 }
