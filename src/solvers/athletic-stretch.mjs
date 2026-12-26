@@ -14,8 +14,8 @@ const stand = { left: { x: .11, z: .02, out: 8 }, right: { x: -.11, z: 0, out: 9
 // from 0 (standing) to 1 (holding).
 const KINDS = {
   overhead: { into: 2.1, feet: apart, mass: [[0, [0, .05]], [1, [0, .115]]], dip: [[0, .004], [1, .002]], pelvis: [[0, [0, 2, 0]], [1, [0, -3, 0]]], chest: [[0, still], [1, [0, -7, 0]]], head: [[0, [0, 2, 0]], [1, [0, -15, 0]]], heel: 14,
-    arms: both([[0, REST], [.3, { upper: [.55, -.78, .5], fore: [.4, -.4, .85], roll: -5 }], [.62, { upper: [.78, .15, .62], fore: [.42, .8, .42], roll: 10, shrug: 4 }], [1, { upper: [.02, 1, .02], fore: [-.05, 1, -.02], roll: 24, wrist: -8, shrug: 13 }]]), flat: 1 },
-  hamstring: { into: 2.4, mass: [[0, [0, .05]], [.35, [.085, .03]], [1, [.06, .05]]], dip: [[0, .004], [.45, .015], [1, .016]], pelvis: [[0, [0, 2, 0]], [.4, [-3, 10, 0]], [1, [-6, 58, 0]]], chest: [[0, still], [.4, [-3, 16, 0]], [1, [-7, 74, 0]]], head: [[0, [0, 2, 0]], [.4, [0, 16, 0]], [1, [-3, 58, 0]]],
+    arms: both([[0, REST], [.3, { upper: [.55, -.78, .5], fore: [.4, -.4, .85], roll: -5 }], [.62, { upper: [.78, .15, .62], fore: [.42, .8, .42], roll: 10, shrug: 4 }], [1, { upper: [.13, 1, .02], fore: [.02, 1, -.02], roll: 24, wrist: -8, shrug: 13 }]]), flat: 1 },
+  hamstring: { into: 2.4, mass: [[0, [0, .05]], [.35, [.085, .03]], [1, [.06, .05]]], dip: [[0, .004], [.45, .015], [1, .016]], pelvis: [[0, [0, 2, 0]], [.4, [-3, 10, 0]], [1, [-9, 62, 0]]], chest: [[0, still], [.4, [-3, 16, 0]], [1, [-19, 83, 2]]], head: [[0, [0, 2, 0]], [.4, [0, 16, 0]], [1, [-3, 58, 0]]],
     arms: both([[0, REST], [.45, { upper: [.2, -1, .16], fore: [.08, -.8, .6] }], [1, { upper: [.12, -1, .62], fore: [.02, -1, .55] }]]) },
   quad: { into: 2.2, mass: [[0, [0, .05]], [.3, [.1, .04]], [1, [.106, .045]]], dip: [[0, .004], [.3, .012], [1, .014]], pelvis: [[0, [0, 2, 0]], [.35, [0, 5, -2]], [1, [0, 0, -4]]], chest: [[0, still], [.5, [9, 5, -5]], [1, [9, 0, -5]]], head: [[0, [0, 2, 0]], [.5, [4, 14, -1]], [1, [0, 3, 0]]],
     arms: { left: [[0, REST], [.4, { upper: [.62, -.8, .25], fore: [.5, -.35, .7], roll: -20 }], [1, { upper: [.95, -.42, .22], fore: [.86, .02, .42], roll: -42, wrist: -6 }]], right: [[0, REST], [.5, { upper: [.24, -1, -.38], fore: [.12, -1, -.2], roll: 12 }], [1, { upper: [.2, -.86, -.62], fore: [.02, -.9, -.45], roll: 20 }]] } },
@@ -62,7 +62,7 @@ export function createStretch(human, options = {}) {
     const frame = Object.fromEntries(Object.entries(curves).map(([name, at]) => [name, at(d)]));
     frame.mass = [frame.mass[0] + (kind === 'quad' ? sway : 0), frame.mass[1] + sway];
     frame.chest = [frame.chest[0], frame.chest[1] - .8 * beat * d + (kind === 'hamstring' ? 1.5 * d * beat : 0), frame.chest[2]];
-    if (kind === 'overhead') { const lean = 5 * smooth((d - .9) / .1) * Math.sin(2 * Math.PI * clamp((t - t0 - into) / hold)); frame.chest[2] += lean; frame.pelvis = [0, frame.pelvis[1], -.3 * lean]; frame.head[2] += .8 * lean; }
+    if (kind === 'overhead') { const lean = 8 * smooth((d - .9) / .1) * Math.sin(2 * Math.PI * clamp((t - t0 - into) / hold)); frame.chest[2] += lean; frame.pelvis = [0, frame.pelvis[1], -.3 * lean]; frame.head[2] += .8 * lean; }
     frame.arms = { left: arms.left(d), right: arms.right(d) };
     frame.feet = feetAt(d);
     frame.fingers = plan.flat ? both({ rest: 1 - d, flat: d }) : { left: { rest: 1 - .5 * d, open: .5 * d }, right: { rest: 1 } };
@@ -102,7 +102,7 @@ export function createStretch(human, options = {}) {
     return { position: middle.addScaledVector(palm, -.062 * L).addScaledVector(fingers, -.1 * L), palm, fingers, weight };
   }
   function toes(foot, weight) {
-    const leg = rig[real('right')], turn = footTurn(foot), tip = v(0, .062 * L, leg.ball.z * 1.3).applyQuaternion(turn).add(foot.ankle);
+    const leg = rig[real('right')], turn = footTurn(foot), tip = v(0, -.012 * L, leg.ball.z * 1.25).applyQuaternion(turn).add(foot.ankle);
     const fingers = out(.06, -.8, .7).normalize(), palm = out(.1, -.75, -.65).projectOnPlane(fingers).normalize();
     return { position: tip.clone().addScaledVector(fingers, -.185 * L), palm, fingers, weight };
   }

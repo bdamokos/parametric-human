@@ -78,7 +78,7 @@ export function createJump(human, options = {}) {
     const frame = { pelvis: [0, pelvis(t), 0], chest: [0, chest(t), 0], head: [0, head(t), 0], mass: [0, ahead[i](s)], arms: { left: arms(t), right: arms(t - .012) } };
     if (t > t0 && t < t5) frame.high = high[i](s); else frame.dip = .004;
     frame.feet = air ? { left: free.left(t), right: free.right(t) } : i < 2 ? feet(ground, 0, { heel: heel(t) }) : feet(landed, far, { heel: flat(t), load: smooth((t - t3 + .03) / .1) });
-    const open = air || i === 3 ? smooth((t - t2) / .15) * (1 - smooth((t - t4) / .3)) : 0;
+    const open = smooth((t - t2) / .15) * (1 - smooth((t - t4) / .3));
     frame.fingers = Object.fromEntries(['left', 'right'].map(side => [side, { rest: 1 - .45 * open, open: .45 * open }]));
     return frame;
   }

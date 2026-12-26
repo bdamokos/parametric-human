@@ -265,7 +265,15 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
       if (goal.pole) target.elbowPole = elbow.clone().lerp(goal.pole, w);
       else target.elbowPole = elbow.clone().addScaledVector(far, .45 * w);
     }
+    const joint = point(arm.arm.b);
     let solved = solveHandChain(skeleton, side, target, { spine: false });
+    // A shoulder that comes up takes a free arm along.
+    if (spec.shrug && !(goal?.weight > 0)) {
+      const up = point(arm.arm.b).sub(joint);
+      target.position.add(up);
+      target.elbowPole.add(up);
+      solved = solveHandChain(skeleton, side, target, { spine: false });
+    }
     // A wrist at its limit holds the hand at another angle. What it holds still
     // has to be in the right place.
     if (goal?.spot && goal.weight > .5) for (let round = 0; round < 4; round++) {

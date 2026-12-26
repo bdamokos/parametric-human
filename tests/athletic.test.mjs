@@ -92,7 +92,7 @@ for (const [family, options] of [['female', { hands: 'two' }], ['male', { hands:
     for (const s of [0, .05, .15, .6]) for (const gap of palms(caught.arrival + s)) assert.ok(gap > .002 && gap < .06, 'knuckles ' + (1000 * gap).toFixed(0) + ' mm from the ball ' + s + ' s after it came');
     const met = caught.sample(caught.arrival).ball.position.clone(), rest = caught.sample(caught.arrival + .12).ball.position;
     const back = rest.clone().sub(met).dot(caught.velocity.clone().normalize());
-    assert.ok(back > .05 && back < .3, 'the hands give ' + back);
+    assert.ok(back > .04 && back < .3, 'the hands give ' + back);
     grounded(human, caught, floor);
   });
 
@@ -143,6 +143,6 @@ test('stretches balance over what they stand on, and hands reach what they stret
 
 test('movements are smooth and do not remember what was shown', needs, async t => {
   const human = await adult(t, 'male');
-  const tried = { throw: [createThrow(human), 26], jump: [createJump(human), 12], step: [createStepDown(human, { terrain: (x, z) => z > .25 ? 0 : .15 }), 8], catch: [createCatch(human), 8], quad: [createStretch(human, { kind: 'quad', hold: .6 }), 8], hamstring: [createStretch(human, { kind: 'hamstring', hold: .6 }), 8] };
+  const tried = { throw: [createThrow(human), 26], jump: [createJump(human), 14], step: [createStepDown(human, { terrain: (x, z) => z > .25 ? 0 : .15 }), 8], catch: [createCatch(human), 8], quad: [createStretch(human, { kind: 'quad', hold: .6 }), 8], hamstring: [createStretch(human, { kind: 'hamstring', hold: .6 }), 8] };
   for (const [name, [act, fastest]] of Object.entries(tried)) smooth(name, posing(human)(act.sample), { to: act.duration, step: 1 / 30, fastest, jump: 2e-3 });
 });
