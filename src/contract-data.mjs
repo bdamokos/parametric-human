@@ -1094,7 +1094,9 @@ export default {
       "planHandInHand",
       "evaluateHandInHand",
       "HABITS",
-      "planHabit"
+      "planHabit",
+      "planDeskWork",
+      "planLounging"
     ],
     "./node": [
       "parseGLB",
@@ -1291,6 +1293,15 @@ export default {
     "./solvers/habits": [
       "HABITS",
       "planHabit"
+    ],
+    "./solvers/desk-work": [
+      "planDeskWork"
+    ],
+    "./solvers/lounging": [
+      "planLounging"
+    ],
+    "./props/desk": [
+      "createDesk"
     ],
     "./examples/jewellery": [
       "jewellery"

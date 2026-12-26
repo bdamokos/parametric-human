@@ -85,3 +85,5 @@ export { fitDriver, poseDriver, evaluateDrive, checkDriver } from './drive-body.
 export { findWay } from './drive-route.mjs';
 export { bodyCapsules } from './body-capsules.mjs';
 export { HABITS, planHabit } from './habits.mjs';
+export { planDeskWork } from './desk-work.mjs';
+export { planLounging } from './lounging.mjs';
