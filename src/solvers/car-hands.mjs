@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from 'three';
 import { handSkin } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { onRim, rimOf } from '../shared/vehicle.mjs';
-import { barTurn, fitBar, onBar, ringRod } from './bar-grip.mjs';
+import { barTurn, fitBar, inPalm, onBar, ringRod } from './bar-grip.mjs';
 import { at, clamp, degree, mix, seated, sides, sign, vec } from './car-seat.mjs';
 import { closeHand, handTurn, rod } from './control-grip.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -82,7 +82,7 @@ function easiest({ human, car, k }, own) {
 const KNOB = { index: { mcp: 46, pip: 58, dip: 30, spread: 3 }, middle: { mcp: 50, pip: 62, dip: 32 }, ring: { mcp: 52, pip: 64, dip: 32, spread: -4 }, pinky: { mcp: 50, pip: 60, dip: 30, spread: -9 }, thumb: { abduct: 18, flex: 4, roll: 16, mcp: 14, ip: 20 } };
 export function gripKnob(own, radius) {
   const { model, k, scale } = own, skin = own.skin, ball = rod([0, 0, 0], [0, -.004, 0], radius), stem = rod([0, -.02, 0], [0, -.12, 0], .009, .011);
-  const turn = handTurn(model, new Vector3(-.18 * k, -.2, 1), new Vector3(-.12 * k, -1, -.12)), values = anglesOf(model, KNOB), position = new Vector3(.008 * k, radius + .018, -.072).multiplyScalar(scale);
+  const turn = handTurn(model, new Vector3(-.18 * k, -.2, 1), new Vector3(-.12 * k, -1, -.12)), values = anglesOf(model, KNOB), position = inPalm(skin, radius / scale, { back: .03, ball: true }).multiplyScalar(-scale).applyQuaternion(turn);
   const held = closeHand(skin, { position, turn, values, scale, solids: [ball, stem], hold: { shift: .02, turn: .2 },
     touches: [{ patch: 'palm', solid: ball, weight: .5, face: .05 }, ...['index', 'middle', 'ring', 'thumb'].map(d => ({ patch: d + '.pad', solid: ball, weight: .15, face: .05 }))] });
   const open = Float64Array.from(held.values, (v, i) => { const { control, low, high } = model.angles[i]; return clamp(v - ({ mcp: 22, pip: 30, dip: 14, flex: 14 }[control] ?? 0) * degree, low, high); });
@@ -92,5 +92,3 @@ export function gripKnob(own, radius) {
 // The hand with its index finger on a spot that faces the driver.
 const POINT = { index: { mcp: 12, pip: 14, dip: 8 }, middle: { mcp: 50, pip: 62, dip: 32 }, ring: { mcp: 56, pip: 68, dip: 36 }, pinky: { mcp: 56, pip: 66, dip: 34 }, thumb: { abduct: 6, flex: 8, roll: 14, mcp: 20, ip: 24 } };
 export const pointing = own => anglesOf(own.model, POINT);
-
-export { Quaternion, Vector3 };

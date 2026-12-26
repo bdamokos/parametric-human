@@ -7,7 +7,7 @@ import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { barFrame, leverAt, readEScooter } from '../shared/vehicle.mjs';
 import { barTurn, fitBar, onBar } from './bar-grip.mjs';
 import { elbowAt } from './car-hands.mjs';
-import { X, Y, Z, at, clamp, degree, dressUp, hipsAt, legsTo, mix, placeFeet, placed, rotation, shoe, sides, sign, smooth, takeAlong, vec } from './car-seat.mjs';
+import { X, Y, Z, at, clamp, degree, dressUp, hipsAt, legsTo, mix, placeFeet, rotation, shoe, sides, sign, smooth, takeAlong, vec } from './car-seat.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { rigFor } from './locomotion-rig.mjs';
 import { blur, above } from './push-plan.mjs';
@@ -21,9 +21,11 @@ const STAND = { front: { z: .115, yaw: 16 }, rear: { z: -.155, yaw: 40 } };
 const KNEES = 17;
 // How far the pelvis drops on the side of the foot on the ground.
 const LIST = 9;
+// How far the hips go back over a bent knee, so that the arms have room.
+const SET = .1;
 // A kick: the foot lands so far ahead of the middle of the deck, and so far to its
 // side. It drives for `drive` seconds at most, along `reach` of ground.
-const KICK = { ahead: .14, aside: .062, drive: .42, reach: .58, lift: .075, swing: .46 };
+const KICK = { ahead: .14, aside: .062, drive: .44, reach: .66, lift: .075, swing: .52 };
 // How hard the motor pulls and the brakes hold, and what rolling costs, in m/s².
 const PULL = 1.1, BRAKE = 1.7, ROLL = .12;
 // The pelvis on its knees, for bumps: cycles per second and damping.
@@ -73,16 +75,17 @@ function gripAt({ scooter }, own, steer, tip = own.tip, held = own.held) {
   return onBar({ held }, spot, turn.multiply(barTurn(X, new Vector3(0, -Math.cos(tip), Math.sin(tip)))));
 }
 
-// Two fingers on the lever while the others hold on.
+// Two fingers on the lever, with the wrist a little higher, while the others hold on.
+const LEVER = { pull: .7, tip: 14 * degree };
 function leverGrip({ human, scooter }, own) {
-  const { a, b, radius } = leverAt(scooter, .35), into = barTurn(X, new Vector3(0, -Math.cos(own.tip), Math.sin(own.tip))).invert(), local = p => vec(p).sub(new Vector3(own.x, 0, 0)).applyQuaternion(into).toArray();
+  const { a, b, radius } = leverAt(scooter, LEVER.pull), into = barTurn(X, new Vector3(0, -Math.cos(LEVER.tip), Math.sin(LEVER.tip))).invert(), local = p => vec(p).sub(new Vector3(own.x, 0, 0)).applyQuaternion(into).toArray();
   return fitBar(human.skeleton, own.side, scooter.bar.grip, { lever: { a: local(a), b: local(b), radius } }).lever;
 }
 
 const still = rider => ({ hips: rider.hip.clone(), yaw: 17 * rider.k, lean: 5, side: 0, twist: 0, head: {}, feet: rider.deck });
 // The body over the deck, in the frame of the scooter.
-function poseRider(rider, { hips, yaw, lean, side, twist, head, feet, list = 0 }) {
-  hipsAt(rider, hips, { root: { yaw: yaw * degree }, joints: { pelvis: { lean: .55 * lean + 2, side: list }, spine: { lean, side, twist }, head: { pitch: -.8 * lean + (head.pitch ?? 0), yaw: head.yaw ?? 0, tilt: head.tilt ?? 0 }, ...legsTo(rider, hips, yaw, feet),
+function poseRider(rider, { hips, yaw, lean, side, twist, head, feet, list = 0, gaze }) {
+  hipsAt(rider, hips, { root: { yaw: yaw * degree }, ...gaze && { gaze: { target: gaze, headWeight: 0 } }, joints: { pelvis: { lean: .55 * lean + 2, side: list }, spine: { lean, side, twist }, head: { pitch: -.8 * lean + (head.pitch ?? 0), yaw: head.yaw ?? 0, tilt: head.tilt ?? 0 }, ...legsTo(rider, hips, yaw, feet),
     ...Object.fromEntries(['l', 'r'].flatMap(s => [['shoulder_' + s, { raise: 38, abduct: 12 }], ['elbow_' + s, { flex: 55 }]])) } });
 }
 
@@ -173,12 +176,14 @@ function stepsOf(plan) {
 // The foot that kicks, in the frame of the scooter: on the ground, on the deck or
 // between them. `down` is 1 while it bears on the ground.
 function kickFoot(plan, t) {
-  const { rider: { rear, k, soles, deck, scooter }, steps, read } = plan, on = deck[rear], place = placeAt(plan, t);
+  const { rider: { rig, rear, k, soles, deck }, steps, read } = plan, on = deck[rear];
   const ground = (step, t) => {
     const place = placeAt(plan, t), up = mix(step.stands || step.from < 0 ? -24 : -9, -48, ramp(t, step.push === undefined ? Infinity : mix(step.push, step.to, .3), step.to + .02)), pitch = up * degree, yaw = (step.stands || step.from < 0 ? 12 : 5) * k * -degree;
-    const foot = placed(soles, rear, pitch, yaw + step.yaw - read.turn(t), 'ball', within(place, step.ball.clone()));
+    // The toes lie on the road, and the heel comes up round the joint behind them.
+    const { ball } = rig[rear], out = yaw + step.yaw - read.turn(t), ankle = within(place, step.ball.clone()).add(new Vector3(0, ball.y - soles[rear].ball.y, 0)).sub(ball.clone().applyQuaternion(rotation(Y, -out).multiply(rotation(X, -pitch))));
     // The road stays level under a scooter that leans.
-    foot.toeBend = -pitch; foot.lay = place.quaternion.clone().invert().multiply(new Quaternion().setFromAxisAngle(Y, -read.turn(t)));
+    const foot = { ankle, pitch, yaw: out, toeBend: -pitch };
+    foot.lay = place.quaternion.clone().invert().multiply(new Quaternion().setFromAxisAngle(Y, -read.turn(t)));
     return foot;
   };
   const now = steps.find(s => t >= s.from && t <= s.to);
@@ -187,17 +192,19 @@ function kickFoot(plan, t) {
     const w = smooth(u), arc = Math.sin(Math.PI * clamp(u, 0, 1));
     return { ankle: a.ankle.clone().lerp(b.ankle, w).add(new Vector3(k * wide * arc, high * arc, 0)), pitch: mix(a.pitch, b.pitch, w) - .25 * arc * (a.pitch < -.2 ? 1 : 0), yaw: mix(a.yaw, b.yaw, w), toeBend: mix(a.toeBend, b.toeBend, smooth(3 * u)), down: 0 };
   };
+  // After the push the leg swings on behind before it comes back.
+  const thrown = (a, u) => { const back = Math.sin(Math.PI * clamp(u / .8, 0, 1)) ** 2; a.ankle.z -= .13 * back; a.ankle.y += .07 * back; a.pitch -= .3 * back; return a; };
   // From one kick straight to the next, or by way of the deck.
-  if (before && after && after.from - before.to < 1.15) return blend(ground(before, before.to), ground(after, after.from), (t - before.to) / (after.from - before.to), KICK.lift, .015);
-  if (before && t < before.to + KICK.swing) { const u = (t - before.to) / KICK.swing, a = ground(before, before.to); return blend(a, on, u, .07, .03); }
+  if (before && after && after.from - before.to < 1.15) { const u = (t - before.to) / (after.from - before.to); return thrown(blend(ground(before, before.to), ground(after, after.from), u, KICK.lift, .015), u); }
+  if (before && t < before.to + KICK.swing) { const u = (t - before.to) / KICK.swing, a = ground(before, before.to); return thrown(blend(a, on, u, .07, .03), u); }
   if (after && t > after.from - KICK.swing) { const u = (t - after.from + KICK.swing) / KICK.swing; return blend(on, ground(after, after.from), u, .05, .05); }
   return { ...on, down: 0 };
 }
 
 // How far the hips go down so that a foot reaches the ground.
 function lowering(plan, t) {
-  const { rider } = plan, { rear, rig, hip, reach } = rider, foot = kickFoot(plan, t), leg = rig[rear], from = hip.x + leg.offset.x;
-  const flat = Math.hypot(foot.ankle.x - from, foot.ankle.z - hip.z), high = foot.ankle.y + Math.sqrt(Math.max(.05, (.985 * reach[rear]) ** 2 - flat ** 2));
+  const { rider } = plan, { rear, rig, hip, reach, k } = rider, foot = kickFoot(plan, t), leg = rig[rear], from = hip.x + k * .02 + leg.offset.x;
+  const flat = Math.hypot(foot.ankle.x - from, foot.ankle.z - hip.z + SET), high = foot.ankle.y + Math.sqrt(Math.max(.05, (.98 * reach[rear]) ** 2 - flat ** 2));
   return Math.max(0, hip.y - high - Math.abs(leg.offset.x) * Math.sin(LIST * degree));
 }
 
@@ -208,17 +215,17 @@ export function evaluateScooterRide(rider, plan, seconds) {
   if (plan.rider !== rider) throw RangeError('This plan was made for another rider');
   const { human, scooter, front, rear, k, deck, hip } = rider, { bones, skeleton } = human, { read, options: { brake } } = plan, t = clamp(seconds, 0, plan.duration), place = placeAt(plan, t), roll = read.fall(t), base = scooter.wheels.front - scooter.wheels.rear, curve = read.curve(t), speed = read.speed(t);
   // The bar turns by what the bend asks for, and never holds quite still.
-  const steer = Math.atan(base * curve) / Math.cos(scooter.stem.rake * degree) + .012 * Math.sin(2.1 * t) * Math.exp(-speed / 3) * Number(speed > .3);
-  const foot = kickFoot(plan, t), feet = { [front]: { ...deck[front] }, [rear]: foot }, low = plan.low(t), away = clamp(low / .12, 0, 1), pull = read.push(t), braking = brake ? ramp(t, brake.time - .25, brake.time + .1) * (1 - ramp(speed, .9, .2)) : 0;
-  const hips = hip.clone().add(new Vector3(k * .02 * away - Math.sin(roll) * .02, read.ride(t) - low - .012 * braking, -.1 * away + .12 * pull - .03 * braking)), leg = rider.rig[front], span = hips.distanceTo(deck[front].ankle);
+  const steer = Math.atan(base * curve) / Math.cos(scooter.stem.rake * degree) + .012 * Math.sin(2.1 * t) * Math.exp(-speed / 3) * ramp(speed, 0, .8);
+  const foot = kickFoot(plan, t), feet = { [front]: { ...deck[front] }, [rear]: foot }, low = plan.low(t), away = clamp(low / .12, 0, 1), pull = read.push(t), braking = brake ? ramp(t, brake.time - .25, brake.time + .1) * ramp(speed, 0, .6) : 0;
+  const hips = hip.clone().add(new Vector3(k * .02 * away - Math.sin(roll) * .02, read.ride(t) - low - .012 * braking, -SET * away + .12 * pull - .03 * braking)), leg = rider.rig[front], span = hips.distanceTo(deck[front].ankle);
   if (span > .985 * (leg.a + leg.b)) hips.y -= span - .985 * (leg.a + leg.b);
   // The pelvis opens to the side of the foot behind and squares up for a kick.
   const yaw = mix(17, 3, away) * k, lean = 5 + 15 * away + 55 * pull + 4 * braking, ahead = -clamp(150 * curve, -26, 26);
-  poseRider(rider, { hips, yaw, lean, side: k * away, list: LIST * k * away, twist: -.75 * yaw, feet, head: { yaw: ahead - .25 * yaw, pitch: 2, tilt: .6 * roll / degree } });
-  placeFeet(rider, null, feet, { [front]: mix(9, 5, away), [rear]: mix(20, 6, foot.down || away) });
+  poseRider(rider, { hips, yaw, lean, side: k * away, list: LIST * k * away, twist: -.75 * yaw, feet, head: { yaw: ahead - .25 * yaw, pitch: 2, tilt: .6 * roll / degree }, gaze: hips.clone().add(new Vector3(9 * Math.sin(ahead * degree), .1, 9 * Math.cos(ahead * degree))) });
+  placeFeet(rider, null, feet, { [front]: mix(9, 5, away), [rear]: mix(20, 6, away) });
   const hands = {};
   for (const side of sides) {
-    const own = rider.grips[side], press = own.brakes ? braking : 0, goal = gripAt(rider, own, steer), shoulder = at(bones['upperarm_' + side[0]]);
+    const own = rider.grips[side], press = own.brakes ? braking : 0, goal = gripAt(rider, own, steer, mix(own.tip, LEVER.tip, press)), shoulder = at(bones['upperarm_' + side[0]]);
     hands[side] = { ...solveHandChain(skeleton, side, { ...goal, elbowPole: elbowAt(shoulder, goal.position, own.swing, own.k), elbowFixed: true }, { spine: false }), held: 1 };
     own.model.apply(press && own.pull ? own.held.values.map((v, i) => mix(v, own.pull.values[i], press)) : own.held.values);
   }
@@ -226,5 +233,5 @@ export function evaluateScooterRide(rider, plan, seconds) {
   dressUp(rider);
   takeAlong(human, place);
   const spin = read.way(t) / scooter.wheels.radius;
-  return { time: t, ...place, steer, spin: { front: spin, rear: spin }, brake: .8 * braking, feet, hands, speed, lean: roll, down: foot.down };
+  return { time: t, ...place, steer, spin: { front: spin, rear: spin }, brake: LEVER.pull * braking, feet, hands, speed, lean: roll, down: foot.down };
 }

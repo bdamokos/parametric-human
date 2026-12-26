@@ -57,16 +57,17 @@ export function fitBar(skeleton, side, radius, { thumb = 'round', lever, solid =
 }
 
 // Where the middle of a bar lies that rests on the palm and on the roots of the
-// stretched fingers, from the hand joint.
-function inPalm(skin, radius) {
-  const { model, posed, region } = skin, { along, normal } = model.palm, x = model.bind.middle_01.p.dot(along) - .008, p = new Vector3();
+// stretched fingers, from the hand joint. Or of a ball in the hollow of the palm,
+// `back` from there.
+export function inPalm(skin, radius, { back = .008, ball = false } = {}) {
+  const { model, posed, region } = skin, { along, normal } = model.palm, x = model.bind.middle_01.p.dot(along) - back, p = new Vector3(), across = along.clone().cross(normal), mid = ball ? .5 * model.bind.middle_01.p.dot(across) : 0;
   poseSkin(skin, anglesOf(model, { ...HANDSHAPES.flat.angles, thumb: { abduct: 30, flex: -22, roll: 10, mcp: 0, ip: 0 } }));
   let y = -Infinity;
   for (let i = 0; i < skin.count; i++) if (region[i]) {
-    const off = p.fromArray(posed, 3 * i).dot(along) - x;
+    const off = Math.hypot(p.fromArray(posed, 3 * i).dot(along) - x, ball ? p.dot(across) - mid : 0);
     if (Math.abs(off) < radius) y = Math.max(y, p.dot(normal) + Math.sqrt(radius ** 2 - off ** 2));
   }
-  return along.clone().multiplyScalar(x).addScaledVector(normal, y);
+  return along.clone().multiplyScalar(x).addScaledVector(across, mid).addScaledVector(normal, y);
 }
 
 // Where the hand joint is, with which turn, for a bar whose frame stands at

@@ -15,13 +15,15 @@ const SAG = .012;
 // Columns across the band, and stations along it after the last refinement.
 const ACROSS = [-1, -.5, 0, .5, 1], ALONG = { shoulder: 8, lap: 6 }, ROUNDS = 4, ROWS = { shoulder: 101, lap: 81 };
 const CELL = .03, REACH = .42;
+// How far from its joint an upper arm counts as shoulder, by half the width between both.
+const SHOULDER = .45;
 
 // The triangles of skin and clothes on trunk, shoulders and thighs as they are
 // posed now, sorted into cells. A ray asks for the last one it goes through.
-function outermost({ skeleton }, shoulder = .7) {
+function outermost({ skeleton }) {
   const skip = skeleton.bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky|head|foot|ball|calf)/.test(b.name)), arm = skeleton.bones.map(b => /^upperarm/.test(b.name)), corners = [], p = new Vector3();
   // The arms move in front of the band, so only their root counts as shoulder.
-  const roots = ['l', 'r'].map(s => at(skeleton.bones.find(b => b.name === `upperarm_${s}`))), root = shoulder * roots[0].distanceTo(roots[1]) / 2;
+  const roots = ['l', 'r'].map(s => at(skeleton.bones.find(b => b.name === `upperarm_${s}`))), root = SHOULDER * roots[0].distanceTo(roots[1]) / 2;
   for (const mesh of contactSurfaces.get(skeleton) ?? []) {
     const kind = kindOf(mesh), { geometry } = mesh, { position, skinIndex, skinWeight } = geometry.attributes;
     if (kind !== 'skin' && kind !== 'cloth' || mesh.skeleton !== skeleton) continue;
@@ -102,9 +104,8 @@ function lifted(core, ray, p) {
   return { way, by: out < 0 ? -1 : out + OFF - far };
 }
 
-// A string from the first point to the last, pulled tight over the body.
-// A lap belt also slides down
-// into the crease of the hips.
+// A string from the first point to the last, pulled tight over the body. A lap
+// belt also slides down into the crease of the hips.
 function tighten(core, ray, points, rounds, passes) {
   let line = points.map(p => p.clone());
   for (let round = 0; round < rounds; round++) {
@@ -181,7 +182,7 @@ export function fitSeatbelt(driver) {
 // How far the skin and the clothes come through a band, and how far off it lies, in
 // metres: { through, off } over a fine net of its points.
 export function checkSeatbelt({ human }, worn) {
-  const ray = outermost(human, .9), core = coreOf(human);
+  const ray = outermost(human), core = coreOf(human);
   let through = 0, touching = 0, count = 0;
   for (const strip of [worn.shoulder, worn.lap]) for (let i = 1; i < strip.rows.length - 1; i++) for (let j = 0; j < 4; j++) for (let u = 0; u < 1; u += .25) for (let v = 0; v < 1; v += .25) {
     const [a, b] = [strip.rows[i], strip.rows[i + 1]], p = a[j].clone().lerp(a[j + 1], u).lerp(b[j].clone().lerp(b[j + 1], u), v), { by } = lifted(strip === worn.lap ? core.lap : core, ray, p);

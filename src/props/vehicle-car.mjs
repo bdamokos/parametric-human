@@ -666,6 +666,17 @@ function tongue(f, car) {
   }));
 }
 
+// The lower end: a boot over the webbing, and a steel tab bolted to a stay on the floor.
+function lowerEnd(f, car) {
+  const p = v(...car.belt.anchor), along = v(0, .65, .76).normalize(), bolt = p.clone().addScaledVector(along, -.058);
+  f.within(facing(p, X, along), () => {
+    f.within(new Matrix4().setPosition(0, -.006, -.0065), () => f.tile('trim', car.belt.width + .012, .05, .014, .006, .003));
+    f.within(new Matrix4().setPosition(0, -.052, -.0015), () => f.tile('metal', .026, .05, .003, .008, .0006));
+    if (f.q) f.within(new Matrix4().setPosition(0, -.058, 0), () => f.turned('metal', [[0, 0], [0, .009], [.005, .009], [.0065, .0075], [.0065, 0]], 6));
+  });
+  f.tube('trim', [bolt.clone().add(v(-.006, .008, .003)), bolt.clone().add(v(-.006, -.02, -.012)), v(bolt.x - .02, car.floor - .004, bolt.z - .02)], .011, { flat: .6, up: [1, 0, 0], fillet: .02 });
+}
+
 // The loop on the pillar that the webbing slides through at `belt.guide`.
 function guide(f, car, L, open) {
   const p = v(...car.belt.guide), lean = v(0, 1, -.32).normalize(), wall = L.upper(p.y + .05) - .05, half = car.belt.width / 2 + .006;
@@ -702,7 +713,7 @@ export function createCar(car, options = {}) {
     parent.add(group);
     return group;
   };
-  const fixed = part('shell', [0, 0, 0], f => { bodywork(f, L, open); dashboard(f, L); middle(f, L); rails(f, car); });
+  const fixed = part('shell', [0, 0, 0], f => { bodywork(f, L, open); dashboard(f, L); middle(f, L); rails(f, car); lowerEnd(f, car); });
   const hip = hipOf(car), seat = part('seat', hip, f => cushion(f, car, hip));
   part('seat_back', backOf(car, hip).hinge.toArray(), f => backrest(f, car, hip), seat);
   // The column is drawn as the driver sees it, about the middle of the rim.
@@ -743,7 +754,6 @@ const turn = new Quaternion();
 // clutch } from 0 to 1, gear: the place of the knob, door in degrees, buckled }.
 export function moveCar(root, state) {
   const { car, setting } = root.userData, part = name => root.getObjectByName(name), k = hand(car);
-  expectOptions(state, ['position', 'quaternion', 'setting', 'steer', 'pedals', 'gear', 'door', 'buckled'], 'state of a car');
   if (state.position) root.position.copy(state.position);
   if (state.quaternion) root.quaternion.copy(state.quaternion);
   if (state.setting) {

@@ -14,7 +14,7 @@ export const CAR = freeze({
   drive: 'left',
   // The floor under the heels, inside. `half` is from the middle of the seat to
   // the inner face of the door, `middle` to the centre line of the car.
-  floor: .285, half: .365, middle: -.37, roof: 1.43,
+  floor: .285, half: .365, middle: -.37, roof: 1.455,
   // `hip` is where the hip joints of a middle-sized person come to lie. `back`
   // leans back from the upright and `cushion` rises to the front.
   seat: { hip: [0, .555, 0], slide: [-.15, .12], lift: [-.03, .05], back: 23, cushion: 12, width: .5, length: .5, height: .62 },
@@ -35,13 +35,13 @@ export const CAR = freeze({
   screen: { at: [-.37, .95, .6], size: [.23, .14], tilt: 12 },
   // The way in: corners as [z, y], from the foot of the rear pillar over the roof
   // rail to the hinges. The sill is `sill` deep outwards from `half`.
-  opening: [[-.36, .4], [-.4, .92], [-.27, 1.32], [.13, 1.325], [.6, .955], [.68, .72], [.68, .4]],
+  opening: [[-.36, .4], [-.4, .92], [-.27, 1.345], [.25, 1.35], [.63, .965], [.68, .72], [.68, .4]],
   sill: { top: .4, deep: .115 },
   // The hinge as [x, z]. The leaf has the outline of the opening and swings by up to `open`.
   door: { hinge: [.475, .69], thick: .11, open: 64, waist: .955, pull: [.33, .74], frame: .03 },
   mirrors: { left: [.63, 1, .64], right: [-1.37, 1, .64], inside: [-.37, 1.29, .4] },
   // The guide on the rear pillar, the lower end beside the seat, and the buckle.
-  belt: { guide: [.335, 1.17, -.3], rise: [-.04, .04], anchor: [.285, .4, -.17], buckle: [-.235, .5, -.1], width: .047, thick: .0014 },
+  belt: { guide: [.3, 1.17, -.345], rise: [-.04, .04], anchor: [.285, .4, -.17], buckle: [-.235, .5, -.1], width: .047, thick: .0014 },
 });
 
 // The origin is on the road below the middle of the deck.

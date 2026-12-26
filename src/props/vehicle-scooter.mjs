@@ -359,9 +359,9 @@ function shine(root, { lights, brake }) {
 }
 
 const way = new Quaternion(), line = new Vector3();
-// `steer` turns to the right, clockwise seen from above. What `state` leaves out stays.
+// `steer` turns to the right, clockwise seen from above. What `state` leaves out stays,
+// and what else it says, as evaluateScooterRide does, is left alone.
 export function moveEScooter(root, state) {
-  expectOptions(state, ['position', 'quaternion', 'steer', 'spin', 'brake', 'lights'], 'state of a scooter');
   const { position, quaternion, steer, spin = {}, brake } = state, { scooter } = root.userData, part = name => root.getObjectByName(name);
   if (position) root.position.copy(position);
   if (quaternion) root.quaternion.copy(quaternion);

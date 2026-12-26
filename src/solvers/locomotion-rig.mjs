@@ -24,7 +24,8 @@ export function poseLeg(leg, foot, yaw) {
   const along = (d * d + leg.a ** 2 - leg.b ** 2) / (2 * d);
   const across = Math.sqrt(Math.max(0, leg.a ** 2 - along ** 2));
   const facing = face(yaw + .55 * (foot.yaw - yaw));
-  const pole = Z.clone().applyQuaternion(facing).projectOnPlane(axis).normalize();
+  // `lift` tips the knee upwards, for a leg that is held out level.
+  const pole = Z.clone().applyQuaternion(facing).addScaledVector(down, -(foot.lift ?? 0)).projectOnPlane(axis).normalize();
   const knee = hip.clone().addScaledVector(axis, along).addScaledVector(pole, across);
   function aim(link, from, to) {
     const local = to.clone().sub(from).normalize().applyQuaternion(facing.clone().invert());
