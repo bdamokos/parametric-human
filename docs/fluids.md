@@ -42,6 +42,8 @@ function spill(seconds) {
 | `drops: { median, spread }` | A spray of drops of these diameters instead of a jet |
 | `seep: true` | The liquid wells out of the nearest surface and runs down |
 | `cone`, `jitter` | Degrees that a spray opens to each side, and how unsteady the opening is |
+| `calm` | How smoothly a jet leaves, 12 by default. At 3, as from the lips, waves show at once |
+| `mist` | 0–1. Draws the drops as one haze this thick, for breath and the finest part of a spray |
 | `start`, `duration`, `settle` | First second, seconds of flow, and seconds to follow it afterwards |
 | `surfaces` | From `figureSurface`, `meshSurface` or `planeSurface` |
 | `air` | Wind as a function of a point and a second |
@@ -50,7 +52,7 @@ function spill(seconds) {
 
 A slow flow drips. A faster one leaves as a jet on which waves grow until it breaks into drops; faster still, the air tears it up. Stretchy liquids such as saliva stay strung together for a while. Drops slow down in air, splash if they land hard and leave a longer stain the flatter they come in. What gathers on a slope runs once it is too heavy to cling, leaves a film behind, spans the gap between the lips and falls from the chin. On a level floor it pools.
 
-`sampleFluid(plan, t)` returns the `drops` and `threads` in the air, `sampleFilm(plan, t)` the wet pieces on the surfaces, for a renderer of your own. `describeJet` and `describeImpact` give the regime, the Reynolds, Weber and Ohnesorge numbers, the size of the drops and the stain. `sampleStrand` is a single thread of drool that sinks, thins and tears.
+`sampleFluid(plan, t)` returns the `drops` and `threads` in the air and the drops `hanging` under an edge such as the chin, `sampleFilm(plan, t)` the wet pieces on the surfaces, for a renderer of your own. `describeJet` and `describeImpact` give the regime, the Reynolds, Weber and Ohnesorge numbers, the size of the drops and the stain. `sampleStrand` is a single thread of drool that sinks, thins and tears.
 
 `createFluidMesh(plan, options)` takes `detail` (smallest triangle, 0.5 mm), `shutter` (seconds of exposure, for drops as streaks), `least` (smallest width a drop is drawn with), `relief` and `most` (triangles).
 
@@ -92,7 +94,7 @@ const healing = { skin: { marks: [
 
 A bruise starts red, is blue and purple by the next day, then green and yellow from the rim inwards, and is gone after two to three weeks. The colours come from the breakdown of haemoglobin to biliverdin and bilirubin. Melanin lies above it: on dark skin a bruise is a darker patch and the yellow hardly shows. `bruisePigments(days)` returns the shares.
 
-A `scrape` or `cut` is wet on day 0, has a crust by the next day, and new pink skin shows as the crust draws back between day 4 and 14. On dark skin a darker patch stays for some weeks.
+A `scrape` or `cut` is wet on day 0, has a crust by the next day, and new pink skin shows as the crust draws back until about day 12. On dark skin a darker patch stays for some weeks.
 
 ## Reflexes
 
@@ -112,10 +114,10 @@ function react(seconds) {
 
 | Reflex | Body | Liquid and events |
 | --- | --- | --- |
-| `spit` | Cheeks and tongue gather, the lips purse | A short jet, or a spray with `style: 'spray'` |
+| `spit` | Cheeks and tongue gather, the lips purse | A short jet that breaks into beaded strings and drops, or a spray with `style: 'spray'` |
 | `drool` | The jaw goes slack in sleep | A thread for `sampleStrand` |
-| `cough` | Breath in, the glottis shuts, the trunk jerks. `times` in one fit | Fine spray in a cloud of air |
-| `sneeze` | The head goes back, the lids close, the trunk throws forward | Spray. The nose runs with `runny` |
+| `cough` | Breath in, the glottis shuts, the trunk jerks. `times` in one fit | Fine spray in a faint cloud of breath |
+| `sneeze` | The head goes back, the lids close, the trunk throws forward | Dense spray in a cloud of breath, with strings of saliva at the lips. The nose runs with `runny` |
 | `belch` | Swallow, jaw opens | Sound only |
 | `vomit` | Pale, bent forward, dry heaves, then gushes. `times` | A thick stream |
 | `flatulence` | A small shift of weight | Sound and gas only |
