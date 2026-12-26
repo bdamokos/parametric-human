@@ -3,6 +3,7 @@
 // stride. Drawn as one surface, both would stay sewn together at the hem.
 import { Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
+import { kindOf } from '../shared/worn-surface.mjs';
 import { placeOf } from './soup.mjs';
 
 // Two layers belong apart when they lie within `near` metres and at some moment
@@ -50,7 +51,16 @@ function connected({ position: P, index: I, part }, wanted) {
 // of the same metal down on the bag. The body stays where it is.
 // `moments` puts the figure into the poses it is baked in, one after the other.
 export function partClothes(soup, rays, moments) {
-  const { index, part, parts } = soup, names = parts.map(({ name, mesh }) => name || mesh.uuid), known = [...new Set(names)], hair = new Set(part.filter((_, t) => soup.layer[t])), groupOf = parts.map(({ soft }, i) => (soft || hair.has(i) ? -1 : known.indexOf(names[i])));
+  const { index, part, parts } = soup, straps = new Set();
+  const names = parts.map(({ name, mesh }) => {
+    if (kindOf({ material: { name } }) !== 'strap') return name || mesh.uuid;
+    // The face, padding and edges are one strap, including where it bridges
+    // a lapel without moving far enough from the coat to count as loose.
+    const strap = name.replace(/_(?:edge_|pad_)?strap.*$/, '_strap');
+    straps.add(strap);
+    return strap;
+  });
+  const known = [...new Set(names)], hair = new Set(part.filter((_, t) => soup.layer[t])), groupOf = parts.map(({ soft }, i) => (soft || hair.has(i) ? -1 : known.indexOf(names[i])));
   const pairs = pairsOf(soup, rays, groupOf), places = parts.map(() => new Matrix4()), corner = new Vector3(), ends = [new Vector3(), new Vector3()];
   for (const _ of moments) {
     parts.forEach((piece, i) => { piece.mesh.updateWorldMatrix(true, false); placeOf(piece, places[i]); });
@@ -64,7 +74,7 @@ export function partClothes(soup, rays, moments) {
     }
   }
   const area = pick => pairs.reduce((sum, pair) => sum + (pick(pair) ? pair.area : 0), 0), all = known.map((_, g) => g), lies = all.map(a => all.map(b => area(({ over, on }) => over === a && on === b) - area(({ over, on }) => over === b && on === a)));
-  const loose = all.filter(g => area(({ over, off }) => over === g && off) > enough).sort((a, b) => lies[b][a]);
+  const loose = all.filter(g => straps.has(known[g]) && groupOf.includes(g) || area(({ over, off }) => over === g && off) > enough).sort((a, b) => lies[b][a]);
   if (!loose.length) return;
   // Garments that come away count as one, everything else by its pieces. A piece
   // goes with what it never leaves: a buckle reaches over the dress on both sides
