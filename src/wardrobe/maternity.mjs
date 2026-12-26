@@ -14,7 +14,7 @@ const modes = {
   outerwear: ['auto', 'open', 'relaxed', 'none'],
 };
 const trousers = ['basic_shorts', 'trousers', 'jeans', 'pleated_trousers', 'chinos', 'wide_leg_trousers', 'joggers', 'cargo_pants',
-  'bermuda_shorts', 'track_shorts', 'pencil_skirt', 'pleated_skirt', 'a_line_skirt', 'maxi_skirt'];
+  'bermuda_shorts', 'track_shorts', 'seated_trousers', 'pencil_skirt', 'pleated_skirt', 'a_line_skirt', 'maxi_skirt'];
 
 /**
  * How a garment is worn. `usual` is what a top does over a belly by itself, and
