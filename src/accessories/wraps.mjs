@@ -17,7 +17,7 @@ const mod = (i, n) => ((i % n) + n) % n;
 // --- Textures -------------------------------------------------------------
 
 // `shade(u, v)` returns sRGB bytes for a tile that repeats in both directions.
-function tile(name, size, shade) {
+export function tile(name, size, shade) {
   const pixels = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const value = shade((x + .5) / size, (y + .5) / size), at = 4 * (y * size + x);
@@ -212,7 +212,7 @@ function shorten(layers, centre, p, gap) {
 // coordinates and the height above them. Sampling returns the highest
 // neighbour, so nothing between two nodes is missed. With a `period` the first
 // coordinate closes on itself.
-function relief(surfaces, project, [a0, a1, b0, b1], step, period = 0) {
+export function relief(surfaces, project, [a0, a1, b0, b1], step, period = 0) {
   const width = Math.ceil((a1 - a0) / step) + 1, rows = Math.ceil((b1 - b0) / step) + 1;
   const heights = new Float64Array(width * rows).fill(-Infinity);
   const raise = (i, j, h) => {
@@ -289,7 +289,7 @@ function hang(rows, columns, sample, drop) {
 
 // A grid of points as a surface. Closed directions repeat their first line for
 // the texture coordinates but share its normals.
-function sheet(rows, columns, at, uvAt, { closeRows = false, closeColumns = false, flip = false } = {}) {
+export function sheet(rows, columns, at, uvAt, { closeRows = false, closeColumns = false, flip = false } = {}) {
   const shape = new BufferGeometry(), grid = Array.from({ length: rows }, (_, i) => Array.from({ length: columns }, (_, j) => at(i, j)));
   const across = columns + (closeColumns ? 1 : 0), down = rows + (closeRows ? 1 : 0);
   const positions = [], normals = [], uv = [], index = [], u = new Vector3(), v = new Vector3();
@@ -384,7 +384,7 @@ const blurRing = (values, passes) => {
 // Soft parts bend with the body. Coarse grids of anchors take their weights
 // from the surface they lie on, all in one go, and the vertices blend between
 // them. That keeps thick cloth from creasing along every joint boundary.
-function softParts({ figure, frame, addMesh, own, socket }, id) {
+export function softParts({ figure, frame, addMesh, own, socket }, id) {
   const grids = [], pieces = [], world = frame.clone().invert(), p = new Vector3();
   const joints = figure.skeleton.bones.map(bone => bone.name), clamped = (i, n, closed) => closed ? mod(i, n) : clamp(i, 0, n - 1);
   // The weights of the nearest surface, cloth before skin.
