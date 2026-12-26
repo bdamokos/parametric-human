@@ -32,7 +32,7 @@ export function* swellTips(mesh, nails) {
     // The bed that lay under the plate fills up, and before the edge the fingertip swells higher than the plate.
     const ahead = smooth(-1.3, -.1, past) * (1 - smooth(bed.tip - 2.2, bed.tip + 1.4, y)) * (1 - smooth(.7, 1.45, abs(u)));
     const front = ahead * (max(0, min(1.3, level - .07 - z)) + 1.35 * smooth(0, 1.6, past));
-    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)) * (1 - smooth(-1.4, 2.4, past)), beside = .14 * smooth(-.5, .6, out) * flank;
+    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)) * (1 - smooth(-1.4, 2.4, past)), beside = .06 * smooth(-.5, .6, out) * flank;
     const bared = look.broken * ahead * (1 - smooth(-.8, .4, y - form.natural(c))) * max(0, min(1.3, level - .3 - z)), rise = high * max(look.bitten * max(front, beside), bared);
     if (rise < .005) continue;
     // The folds beside the plate lean over it.
@@ -69,10 +69,12 @@ export function closeFolds(figure) {
       const x = p.dot(bed.x), y = p.dot(bed.y), out = outside(x, y);
       if (out < -.8 || out > 5) continue;
       const u = (x - bed.centre) / form.wide(y), c = max(-1, min(1, u)), over = p.dot(bed.z) - form.point(c, max(form.root(c), y))[1];
-      if (over < LOW || over > 3) continue;
-      // Behind the root the fold stays rounder than at the sides.
+      // Beside the plate the fold becomes a low dome that falls away into the side of
+      // the finger. Behind the root it only gets a little lower.
       const side = smooth(.7, 1, abs(u)), along = smooth(bed.base - 2.5, bed.base + 1.5, y) * (1 - smooth(bed.tip - 2, bed.tip + 1, y));
-      const down = (over - LOW) * (.35 + .45 * side) * max(.4 * (1 - side), along) * (1 - smooth(2, 5, out));
+      const dome = .34 - .13 * max(0, out - .3) ** 2, high = max(0, over - (dome + (1 - side) * (.22 - dome)));
+      if (over > 3) continue;
+      const down = high * (.35 + .5 * side) * max(.4 * (1 - side), along) * (1 - smooth(2.4, 4.2, out));
       if (down < .005) continue;
       ways.set(i, n.copy(bed.z).negate().transformDirection(back).multiplyScalar(down * unit).clone());
     }
@@ -80,7 +82,6 @@ export function closeFolds(figure) {
     yield* moveSkin(mesh, ways, points, false);
   });
 }
-const LOW = .22;
 
 /**
  * Paint for the skin round bitten and broken nails, as a function of the skin mesh

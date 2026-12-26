@@ -226,13 +226,13 @@ const KINDS = {
   // cushion of dead skin, pale amber, dry and worn smooth on top, with an edge
   // that can be seen and felt. The lines of the hand run weaker over it.
   callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
-    const tall = min(.95, .08 * size) * (.85 + .3 * random(seed)());
+    const tall = min(.85, .072 * size) * (.85 + .3 * random(seed)());
     return { reach: 1.05 * size, paint(x, y, out) {
-      const r = hypot(x, 1.3 * y) / (.5 * size) + .1 * noise(x / (.55 * size) + .4, y / (.55 * size) + .6, seed) + .03 * noise(x / 1.1, y / 1.1, seed + 9), core = strength * smooth(1.07, .8, r);
+      const r = hypot(x, 1.3 * y) / (.5 * size) + .1 * noise(x / (.55 * size) + .4, y / (.55 * size) + .6, seed) + .03 * noise(x / 1.1, y / 1.1, seed + 9), core = strength * smooth(1.12, .74, r);
       // Thickest and most yellow in the middle, in uneven patches.
       out[7] += core * (.5 + .5 * smooth(1, .15, r) + .2 * noise(x / 2.6, y / 2.6, seed + 3));
       put(out, core, { blood: -.05, plain: .45, gloss: .6 + .2 * noise(x / 1.8, y / 1.8, seed + 5) });
-      put(out, strength * smooth(1.15, .58, r), { height: tall });
+      put(out, strength * smooth(1.1, .56, r), { height: tall });
       // The edge is dry, and peels here and there.
       const rim = strength * bell(r, .98, .08);
       put(out, rim, { gloss: -.2 });
