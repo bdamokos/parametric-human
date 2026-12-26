@@ -616,7 +616,7 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
       });
       ringlet(hair, low, random, path, {
         length, radius: size, pitch: 2.3 * size * (.75 + .6 * random()), band: (stray ? 1.2 : 1.02) * size,
-        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : .42, lane: 2 * stray,
+        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : fit.cover && !low ? .2 : .42, lane: 2 * stray,
       });
     }
   }
@@ -1058,9 +1058,11 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
   const body = yield* settled(figure, fit);
   yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
+  // The cuff combs the first turn downwards. Starting the free section
+  // at full volume gives the locks a horizontal kink behind the ears.
   yield* ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
-    tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5, room: 10,
+    tip: () => max(body.chin - 4, body.shoulder + 40), volume: fit.cover ? 18 : 34, flare: fit.cover ? 0 : .2, radius: 10.5, room: 10,
   });
   yield* springs(crown, figure, fit, low, generator(241), 10.5);
   // Beside the face it turns with the jaw.
