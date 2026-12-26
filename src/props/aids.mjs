@@ -103,7 +103,7 @@ export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, s
     if (lift !== undefined) liftWheel(root, name, lift);
   }
   for (const [name, { axis, angle }] of Object.entries(parts)) turnPart(root, name, line.fromArray(axis), angle);
-  fitRisers(root, risers);
+  fitRisers(root, risers, resting);
   if (!root.userData.rigid) loadTyres(root, wheels);
   if (squeeze !== undefined) for (const side of ['left', 'right']) turnPart(root, 'brake_' + side, X, .13 * squeeze);
   if (armrests !== undefined) for (const side of ['left', 'right']) { const part = root.getObjectByName('armrest_' + side); if (part) raise(part, armrests); }

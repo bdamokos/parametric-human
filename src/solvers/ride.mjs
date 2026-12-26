@@ -29,7 +29,7 @@ const noise = (i, seed) => { const x = Math.sin((i + 1) * 127.1 + seed * 311.7) 
 // shoe just inside the heel strap, then fill the gap under the sole.
 function shortFoot(leg, kneeY, kneeZ, footY, footZ, risers) {
   if (risers) {
-    const heel = footZ - .10, shin = Math.asin(clamp((heel - leg.under.back - kneeZ) / leg.b, -.36, .46));
+    const heel = footZ - .088, shin = Math.asin(clamp((heel - leg.under.back - kneeZ) / leg.b, -.36, .46));
     const height = kneeY - leg.b * Math.cos(shin) - leg.height - footY;
     if (height > .004) return { shin, down: 0, height };
   }

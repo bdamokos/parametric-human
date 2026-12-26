@@ -1,6 +1,6 @@
 // MIT code · CC0 1.0 procedural geometry. Light bodies of a wheelchair, a power
 // chair and scooters, drawn from their records. Metres.
-import { MeshStandardMaterial, Quaternion } from 'three';
+import { Matrix4, MeshStandardMaterial, Quaternion } from 'three';
 import { turned } from './aid-joints.mjs';
 import { builder, DETAIL, outline, v } from './parts.mjs';
 
@@ -90,33 +90,45 @@ function wheelchair(b, thing) {
 
 // A removable rubber block with a rounded tread and a recessed seam.
 // The back corners fit between the two posts of the built chair's heel loop.
-function riser(root, side) {
-  const b = builder(DETAIL.live), shared = root.userData.materials?.tyre;
-  const rubber = shared ?? new MeshStandardMaterial({ name: 'rubber', color: '#1d1e20', roughness: .92 });
+function riser(root, side, resting) {
+  const b = builder(DETAIL.live), tyre = root.userData.materials?.tyre;
+  const rubber = tyre?.isMaterial ? tyre : new MeshStandardMaterial({ name: 'rubber', color: '#1d1e20', roughness: .92 });
   const rings = [[0, .001, .001], [0, .056, .082], [.003, .061, .087], [.031, .061, .087], [.034, .058, .084], [.034, .001, .001]];
   b.loft('rubber', rings.map(([y, w, l]) => outline(32, w, l, 5, (x, z) => v(x, y, z + .009))));
   slab(b, 'rubber', [0, .037, .009], [.063, .003, .089], { power: 5 });
   const [part] = b.group({ rubber }, 'riser_' + side).children;
   // On a GLB the insert owns its material. The light chair owns its rubber.
   const geometry = part.geometry;
-  if (!shared) geometry.addEventListener('dispose', () => rubber.dispose());
-  (root.getObjectByName('footplate_' + side) ?? root).add(part);
-  return { part, geometry };
+  if (rubber !== tyre) geometry.addEventListener('dispose', () => rubber.dispose());
+  const plate = root.getObjectByName('footplate_' + side) ?? root;
+  // The target is in chair coordinates. Take out all the transforms leading
+  // to the hinge, using its resting rotation even on a seek to a folded plate.
+  const frame = new Matrix4(), local = new Matrix4();
+  for (let o = plate; o !== root; o = o.parent)
+    frame.premultiply(o.matrixAutoUpdate ? local.compose(o.position, resting.get(o) ?? o.quaternion, o.scale) : o.matrix);
+  plate.add(part);
+  part.matrixAutoUpdate = false;
+  return { part, geometry, toPlate: frame.invert() };
 }
 
 // The light plates are in the frame. Built ones pivot at their own origins.
 // Keep the inserts on the boards as they fold, and remove them on an empty seat.
 const inserts = new WeakMap();
-export function fitRisers(root, risers) {
-  if (!risers && !inserts.has(root)) return;
-  const pair = inserts.get(root) ?? {};
+export function fitRisers(root, risers, resting) {
+  if (!risers && !root.userData.footplateRisers) return;
+  let pair = inserts.get(root);
+  // Object3D.clone copies the children and serializes userData. The original
+  // chair still owns the copied meshes' shared geometry and material.
+  if (!pair && root.userData.footplateRisers)
+    for (const side of ['left', 'right']) root.getObjectByName('riser_' + side + '_rubber')?.removeFromParent();
+  pair ??= {};
   for (const side of ['left', 'right']) {
     const lift = risers?.[side];
     if (lift) {
-      const { part } = pair[side] ??= riser(root, side);
-      part.position.fromArray(lift.at);
-      if (part.parent !== root) part.position.sub(part.parent.position);
-      part.scale.y = lift.height / .04;
+      const { part, toPlate } = pair[side] ??= riser(root, side, resting);
+      part.matrix.makeScale(1, lift.height / .04, 1).setPosition(...lift.at).premultiply(toPlate);
+      part.matrix.decompose(part.position, part.quaternion, part.scale);
+      part.matrixWorldNeedsUpdate = true;
     } else if (pair[side]) {
       const { part, geometry } = pair[side];
       part.removeFromParent();
@@ -124,8 +136,8 @@ export function fitRisers(root, risers) {
       delete pair[side];
     }
   }
-  if (risers) inserts.set(root, pair);
-  else inserts.delete(root);
+  if (risers) { inserts.set(root, pair); root.userData.footplateRisers = true; }
+  else { inserts.delete(root); delete root.userData.footplateRisers; }
 }
 
 // Seat and back cushions, with bolsters where the person leans in.

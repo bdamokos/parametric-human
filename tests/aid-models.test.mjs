@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Box3, DoubleSide, Quaternion, Raycaster, Triangle, Vector3 } from 'three';
+import { Box3, DoubleSide, Group, Quaternion, Raycaster, Triangle, Vector3 } from 'three';
 import { parseGLB } from 'parametric-human/node';
 import { aids, createAid, moveAid, wearAid } from 'parametric-human/props/aids';
 
@@ -94,6 +94,41 @@ test('a backrest leans back as much as its record says', () => {
 });
 
 const still = { position: new Vector3(), quaternion: new Quaternion() }, wheelsOf = root => ['fixed_left', 'caster_right'].map(name => root.getObjectByName(name));
+
+test('cloning a fitted chair lets each rider change or remove their own footplate risers', () => {
+  const chair = createAid('wheelchair'), blocks = root => meshes(root).filter(m => m.name.startsWith('riser_'));
+  const risers = Object.fromEntries(Object.entries(aids.wheelchair.contacts.feet).map(([side, at]) => [side, { at, height: .04 }]));
+  moveAid(chair, { ...still, risers });
+  const empty = chair.clone(), fitted = chair.clone(), disposed = [];
+  for (const mesh of blocks(chair)) for (const owned of [mesh.geometry, mesh.material])
+    owned.addEventListener('dispose', () => disposed.push(mesh.name));
+  moveAid(empty, still);
+  assert.equal(blocks(empty).length, 0);
+  moveAid(fitted, { ...still, risers });
+  assert.equal(blocks(fitted).length, 2);
+  assert.ok(blocks(fitted).every(m => m.material.isMaterial));
+  moveAid(fitted, still);
+  assert.equal(blocks(fitted).length, 0);
+  assert.equal(blocks(chair).length, 2);
+  assert.deepEqual(disposed, []);
+  chair.userData.dispose();
+});
+
+test('a riser on a nested footplate folds about its hinge and returns to the shoe', () => {
+  const chair = new Group(), frame = new Group(), plate = new Group(), foot = aids.wheelchair.contacts.feet.left;
+  chair.add(frame); frame.add(plate); plate.name = 'footplate_left';
+  frame.position.set(.03, .04, .08); frame.rotation.y = .3;
+  plate.position.set(.14, .05, .34);
+  const fold = angle => moveAid(chair, { ...still, risers: { left: { at: foot, height: .04 } }, parts: { footplate_left: { axis: [0, 0, 1], angle } } });
+  fold(-Math.PI / 2);
+  const [block] = meshes(plate);
+  assert.ok(at(block).distanceTo(V(foot)) > .02);
+  fold(0);
+  close(at(block), V(foot), 1e-6, 'the unfolded riser');
+  close(block.localToWorld(new Vector3(0, .04, 0)), V(foot).add(new Vector3(0, .04, 0)), 1e-6, 'the tread');
+  moveAid(chair, still);
+});
+
 // The points of a wheel near the floor: how far below it, and how long the flat patch is.
 function contact(wheel) {
   let low = 0, front = -Infinity, back = Infinity;

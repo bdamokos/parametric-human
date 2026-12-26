@@ -92,9 +92,8 @@ const chair = createAid(attendant.aid), push = createMeetingActor(human, track);
 const ride = createRiderActor(friend, track);   // sits in what the attendant pushes
 
 function draw(seconds) {
-  const { thing } = push(seconds);               // `aids.left` or `aids.right` for a stick
-  ride(seconds);
-  moveAid(chair, thing);
+  push(seconds);
+  moveAid(chair, ride(seconds).thing);
 }
 ```
 
