@@ -108,7 +108,7 @@ export function closePads(ctx, frame, { part, held, height, wish, distance, leve
       else out.copy(across).applyAxisAngle(new Vector3(0, 1, 0), -skin.model.sign * opposed * DEG);
       const point = centre.clone().addScaledVector(out, lid ? radius : radius - .0008);
       point.y += height;
-      return { place: place(held[i]), slide: lid ? .2 : .35, face: pinky ? 8 : lid ? 4 : 1, normal: out.clone().applyQuaternion(toHand),
+      return { place: place(held[i]), slide: lid ? .2 : .35, face: pinky ? 12 : lid ? 4 : 1, normal: out.clone().applyQuaternion(toHand),
         point: point.sub(wrist).applyQuaternion(toHand).divideScalar(scale) };
     });
     frame.spots = spots;

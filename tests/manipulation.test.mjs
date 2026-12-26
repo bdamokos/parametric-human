@@ -288,10 +288,11 @@ if (folder) test('a drawer grip clears the front or identifies the part blocking
   }
 });
 
-if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]) {
-  test(family + ' keeps the lower hand on the jar as the upper hand twists and lifts', async t => {
+if (folder) for (const [family, hand, crowd] of [['male', 'left'], ['female', 'right'], ['male', 'left', true]]) {
+  test(family + ' keeps the lower hand on the jar as the upper hand twists and lifts' + (crowd ? ' (crowd)' : ''), async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      level: 'live', build: family === 'male' ? 'athletic' : 'lean', wardrobe: ['long_sleeve', 'trousers'],
+      level: crowd ? { name: 'crowd', body: 'full' } : 'live',
+      build: family === 'male' ? 'athletic' : 'lean', wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
     const pose = { joints: { spine: { twist: 0 } } };
@@ -350,19 +351,25 @@ if (folder) for (const [family, hand] of [['male', 'left'], ['female', 'right']]
   });
 }
 
-if (folder) for (const [family, build, size] of [['female', 'broad', 1.08], ['male', 'athletic', 1]]) {
-  test(`the left wrist stays within 40 degrees while removing the jam lid (${family}, ${build}, ${size})`, async t => {
+if (folder) for (const [family, build, size, hand, stature, crowd] of [
+  ['female', 'broad', 1.08, 'left'],
+  ['male', 'athletic', 1, 'left'],
+  ['female', 'broad', 1.06, 'right', 'tall', true],
+  ['female', 'broad', 1.06, 'right', 'tall'],
+]) {
+  test(`the ${hand} wrist stays within 40 degrees while removing the jam lid (${family}, ${build}, ${size}${crowd ? ', crowd' : ''})`, async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
-      build, level: 'live', proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
+      build, stature, level: crowd ? { name: 'crowd', body: 'full' } : 'live',
+      proportions: { hand: size }, wardrobe: ['long_sleeve', 'trousers'],
     });
     t.after(() => human.dispose());
-    const jam = OBJECTS.jam, hand = 'left';
+    const jam = OBJECTS.jam;
     const plan = planManipulation(human, jam, { hand });
     checkGripTransitions(human, plan);
     const times = Array.from({ length: Math.ceil((plan.duration - plan.contact) * 30) }, (_, i) => plan.contact + i / 30);
     for (const time of [...times, plan.release, plan.duration]) {
       const frame = plan.sample(time);
-      assert.deepEqual(armFaults(human, hand, frame), [], `left arm at ${time.toFixed(3)} s`);
+      assert.deepEqual(armFaults(human, hand, frame), [], `${hand} arm at ${time.toFixed(3)} s`);
       const { lid, rim, body } = objectContact(human, hand, jam.parts, frame);
       for (const [name, digits] of Object.entries({ lid, rim, body })) {
         assert.ok(Math.min(...Object.values(digits)) > -.001, `hand pierces ${name} at ${time.toFixed(3)} s`);

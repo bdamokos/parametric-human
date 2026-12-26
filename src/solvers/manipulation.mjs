@@ -408,9 +408,11 @@ export function planManipulation(human, object, options = {}) {
       // and the wrist of the hand around the vessel straightens as well. The
       // tilt comes ahead of the lift, before the first turn takes effect.
       // Once the lid clears the rim, the vessel can come upright on its own.
-      const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share * (2 - share));
-      const vessel = tip(carry * (1 - freed));
-      const lid = t > end - carryTime ? tip(1 - lower) : tip(carry);
+      const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share);
+      const vesselShare = carry * (1 - freed);
+      const vessel = tip(vesselShare * (2 - vesselShare));
+      // As it comes down, flatten the wide lid with the lowering forearm.
+      const lid = t > end - carryTime ? tip(1 - (wideLid ? lower : lower ** 2)) : tip(carry * (2 - carry));
       move.support ??= { rotation: new Quaternion(), offset: new Vector3() };
       move.support.rotation.premultiply(vessel);
       move.rotation.premultiply(lid);
