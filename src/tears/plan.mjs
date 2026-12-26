@@ -32,26 +32,25 @@ export const dry = ({ pool, tracks, redness }) => !(pool || tracks || redness);
 // The left eye runs over at its inner corner first, then the right one, and
 // the middle of either lid later. Seconds from one drop to the next, where in that
 // time each begins, how much of its way down the face it ever comes, and how
-// large its drops are beside the largest and how far they trail out behind.
-const COURSE = [{ from: 0, period: 5.3, phase: .3, far: .97, drop: 1, long: 2.6 }, { from: .3, period: 6.1, phase: .06, far: .86, drop: .74, long: 1.5 }, { from: .1, period: 6.9, phase: .155, far: .74, drop: .9, long: 3.4 }, { from: .46, period: 7.7, phase: .04, far: .6, drop: .8, long: 2 }];
+// large its drops are beside the largest.
+const COURSE = [{ from: 0, period: 5.3, phase: .3, far: .97, drop: .9 }, { from: .3, period: 6.1, phase: .06, far: .86, drop: .8 }, { from: .1, period: 6.9, phase: .155, far: .74, drop: 1 }, { from: .46, period: 7.7, phase: .04, far: .6, drop: .86 }];
 // Shares of the time that a drop hangs at the lid, and after which it has arrived.
 const HANG = .32, THERE = .84, LID = .0042;
 
 /**
  * The four tracks, `lengths` metres long: left and right from the inner corner, then left
  * and right from the lid. `reach` is how far each has come, `width` its share of the
- * full width. A drop of radius `size` runs at `at`, and one of `end` hangs where the track
- * ends. Behind a drop its thickness runs out over `long` times its radius.
+ * full width. A drop of radius `size` runs at `at`, and one of `end` hangs where the track ends.
  */
 export function planTracks({ tracks, time }, lengths) {
-  return COURSE.map(({ from, period, phase, far, drop, long }, k) => {
+  return COURSE.map(({ from, period, phase, far, drop }, k) => {
     const amount = max(0, min(1, (tracks - from) / .5)), length = lengths[k];
-    if (!amount || !length) return { reach: 0, width: 0, at: 0, size: 0, end: 0, long };
+    if (!amount || !length) return { reach: 0, width: 0, at: 0, size: 0, end: 0 };
     const reach = length * far * (.2 + .8 * amount ** 1.2), turn = time / period + phase, now = turn - Math.floor(turn), way = max(0, min(1, (now - HANG) / (THERE - HANG)));
     // It fills at the lid until it is too heavy. On its way it sticks, gathers and slips on, three times.
     const at = LID + (reach - LID) * (way - .85 * sin(6 * PI * way) / (6 * PI));
     // It ends in the drop that hangs below, which slowly drains again.
-    const size = .0021 * drop * (.85 + .15 * amount) * smooth(0, .22, now) * (1 - smooth(.9, 1, way)), late = max(0, now - .95 * THERE) / (1 - .95 * THERE);
-    return { reach, width: .55 + .45 * amount, at, size, end: .0018 * drop * (.75 + .25 * amount) + .0004 * smooth(0, .3, late) * (1 - smooth(.3, 1, late)), long };
+    const size = .0019 * drop * (.85 + .15 * amount) * smooth(0, .22, now) * (1 - smooth(.9, 1, way)), late = max(0, now - .95 * THERE) / (1 - .95 * THERE);
+    return { reach, width: .55 + .45 * amount, at, size, end: .0014 * drop * (.75 + .25 * amount) + .0004 * smooth(0, .3, late) * (1 - smooth(.3, 1, late)) };
   });
 }

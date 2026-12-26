@@ -34,7 +34,7 @@ The entry alone decides what shows, so a timeline can jump to any second. Raise 
 
 ## How it works
 
-The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. Each is one wet band, 2 to 4 mm wide, from the lid to its end. A drop is a thick place in the band: it gathers at the lid, hangs there and runs. Wet lashes stick together in points. Water is clear, so the band shows by its gloss. A lamp or a window in the environment map draws a broken bright line along it; in even light it stays quiet.
+The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. Each is a thin film, from a hair to 2 mm wide, that breaks up in places. Only a drop has thickness: it gathers at the lid, hangs there and runs, and leaves the film behind it. Wet lashes stick together in points. Water is clear, so the film shows by its glitter where a lamp or a window in the environment map falls on it; in even light it stays quiet.
 
 Under more melanin the redness turns to a slightly deeper brown, and shows mostly in the eyes and along the rims of the lids.
 

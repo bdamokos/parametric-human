@@ -20,7 +20,7 @@ export const flush = melanin => {
 
 export const tearUniforms = () => ({
   tearPath: { value: Array.from({ length: TRACKS * POINTS }, () => new Vector4()) }, // places at even steps, then the width there
-  tearRun: { value: Array.from({ length: TRACKS }, () => new Vector4()) },           // reach, width, size of the drop at the end, the whole length or 0
+  tearRun: { value: Array.from({ length: TRACKS }, () => new Vector4()) },           // reach, width, size of the drop resting at the end, the whole length or 0
   tearDrop: { value: Array.from({ length: TRACKS }, () => new Vector4()) },          // where the running drop is, and its size
   tearEye: { value: new Vector4() },                                                 // centre of the left eye, then the redness
   tearNose: { value: new Vector3() },
@@ -65,33 +65,42 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   if (least > 4.9e-5) return;
   float d = sqrt(least), seed = 31.0 * float(k);
   away /= max(d, 1e-6); along = normalize(along);
-  // One wet band from the lid to its end, wider here and narrower there. A drop is only a thick place in it.
-  float fray = tearNoise(p * 700.0) - 0.5, lump = tearNoise(vec3(s * 330.0, seed, 0.0)) - 0.5, ahead = max(0.0, s - run.x);
-  float ripple = tearNoise(vec3(s * 1100.0, seed, d * 500.0)) - 0.5;
-  float w = 0.00118 * (0.72 + 0.28 * run.y) * mix(1.0, spread, 0.5) * (0.78 + 0.44 * tearNoise(vec3(s * 170.0, seed, 3.0))) * (1.0 + 0.6 * exp(-s / 0.0016));
-  float high = 0.2 * w * (1.0 + 0.5 * lump), climb = 0.0, thick = 0.0, thin = w;
-  for (int j = 0; j < 2; j++) {
-    vec4 drop = j == 0 ? vec4(run.x - 0.8 * run.z, run.z, tearDrop[k].w, 0.0) : tearDrop[k];
-    if (drop.y < 0.0001) continue;
-    // Longer behind than in front, as gravity pulls it.
-    float way = s - drop.x, tall = drop.y * (way > 0.0 ? 1.35 : drop.z), here = exp(-1.4 * way * way / (tall * tall)), more = max(0.0, 0.36 * drop.y) * here;
-    w += max(0.0, drop.y - thin) * here; high += more; climb -= 2.8 * way / (tall * tall) * more;
-    thick = max(thick, here * smoothstep(0.0002, 0.0012, drop.y));
+  vec2 last = vec2(run.x - run.z, run.z), next = s < tearDrop[k].x && tearDrop[k].y > 0.0001 ? tearDrop[k].xy : last;
+  // A film without a bank: a hair wide here and two millimetres there, gone in places, whole behind a drop.
+  float behind = next.x - s, fresh = next.y > 0.0001 ? smoothstep(-0.0004, 0.0004, behind) * exp(-max(0.0, behind) / 0.026) : 0.0;
+  float swell = tearNoise(vec3(s * 210.0, seed, 3.0)), fray = tearNoise(p * 1300.0) - 0.5;
+  float w = mix(0.00030, 0.00100, swell * swell * (3.0 - 2.0 * swell)) * (0.6 + 0.4 * run.y) * mix(1.0, spread, 0.4) * (1.0 + 0.8 * exp(-s / 0.005));
+  w = mix(w, max(w, 0.6 * next.y), fresh * fresh);
+  float there = smoothstep(0.24, 0.48, tearNoise(vec3(s * 120.0, seed, 7.0)) + 0.2 * exp(-s / 0.03));
+  there = max(there, smoothstep(0.0, 0.6, fresh)) * smoothstep(0.0, 0.006, run.x - s + 0.006 * fresh);
+  float film = there * (1.0 - smoothstep(0.35, 1.25, d / w + 0.9 * fray));
+  if (film > 0.0) {
+    // It lies on the grain of the skin and wrinkles with it, so each spot of light on it is small.
+    float fine = 1.0 - smoothstep(0.00012, 0.0005, pixel), coarse = 1.0 - smoothstep(0.0004, 0.0014, pixel);
+    vec3 small = vec3(tearNoise(p * 3100.0), tearNoise(p * 3100.0 + 17.0), tearNoise(p * 3100.0 + 41.0)) - 0.5;
+    vec3 large = vec3(tearNoise(p * 1150.0 + 5.0), tearNoise(p * 1150.0 + 23.0), tearNoise(p * 1150.0 + 59.0)) - 0.5;
+    vec3 slope = 1.7 * fine * small + 1.3 * coarse * large;
+    tearRise = mix(tearRise, vec2(dot(slope, px), dot(slope, py)), film);
+    tearWet = max(tearWet, film);
   }
-  // The end is round.
-  float x = length(vec2(d, ahead)) / w + 0.10 * fray, soft = min(0.9, pixel / w + 0.08);
-  // The least of a shadow lies where the water stands on the skin, more below than above.
-  tearShade = max(tearShade, (0.35 + 0.65 * thick) * (1.0 - smoothstep(0.0, 0.00022 + 0.00035 * thick, (x - 1.0) * w)) * smoothstep(1.0 - soft, 1.0, x));
-  float wet = 1.0 - smoothstep(1.0 - soft, 1.0 + 0.5 * soft, x);
-  if (wet <= 0.0) return;
-  float bank = clamp(x, 0.0, 1.0);
-  // Flat on top, round at the banks. Small waves along the band break up the light on it.
-  vec3 off = ahead > 0.0 ? normalize(away * d + along * ahead + 1e-9) : away;
-  vec3 slope = -off * min(1.1, 4.0 * high / w) * pow(bank, 1.35) + along * (clamp(climb, -0.9, 0.9) * (1.0 - bank * bank) + 0.45 * lump + 0.25 * ripple);
-  tearRise = mix(tearRise, vec2(dot(slope, px), dot(slope, py)), wet);
-  tearWet = max(tearWet, wet); tearDeep = max(tearDeep, wet * thick);
-  // Light from above comes together low in a drop.
-  tearGlow = max(tearGlow, wet * thick * (1.0 - bank) * smoothstep(-0.0005, 0.0012, s - (tearDrop[k].y > 1e-4 && s < tearDrop[k].x + 0.004 ? tearDrop[k].x : run.x - run.z)));
+  for (int j = 0; j < 2; j++) {
+    vec2 bead = j == 0 ? last : tearDrop[k].xy;
+    if (bead.y < 0.0001) continue;
+    // Only a drop is thick. It hangs a little longer behind than in front.
+    float way = s - bead.x, tall = bead.y * (way > 0.0 ? 1.05 : 1.3);
+    vec2 q = vec2(d / bead.y, way / tall);
+    float x = length(q) * (1.0 + 0.10 * (tearNoise(p * 420.0) - 0.5)), soft = min(0.9, pixel / bead.y + 0.06), full = smoothstep(0.0001, 0.0009, bead.y);
+    // Its shadow lies on the skin below it.
+    tearShade = max(tearShade, full * (1.0 - smoothstep(1.0, 1.28, x)) * smoothstep(1.0 - soft, 1.0, x) * (0.35 + 0.65 * smoothstep(-0.5, 0.8, q.y)));
+    float wet = 1.0 - smoothstep(1.0 - soft, 1.0 + 0.5 * soft, x);
+    if (wet <= 0.0) continue;
+    float bank = clamp(x, 0.0, 1.0);
+    vec3 out3 = normalize(away * q.x + along * q.y * bead.y / tall + 1e-6), slope = -1.05 * full * pow(bank, 1.2) * out3;
+    tearRise = mix(tearRise, vec2(dot(slope, px), dot(slope, py)), wet);
+    tearWet = max(tearWet, wet); tearDeep = max(tearDeep, wet * full);
+    // Light from above comes together low in it.
+    tearGlow = max(tearGlow, wet * full * (1.0 - smoothstep(0.0, 0.7, length(q - vec2(0.0, 0.42)))));
+  }
 }
 `;
 
@@ -108,8 +117,8 @@ const colour = /* glsl */`
       tearTrack(side, p, px, py, pixel);
     }
     // Alike in all colours, or it would look like a stain.
-    diffuseColor.rgb *= 1.0 - 0.03 * tearWet - 0.36 * tearShade;
-    diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.4 * tearGlow), max(diffuseColor.rgb, vec3(0.92)));
+    diffuseColor.rgb *= 1.0 - 0.13 * tearWet * (1.0 - tearDeep) - 0.30 * tearShade - 0.10 * tearDeep;
+    diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.45 * tearGlow), max(diffuseColor.rgb, vec3(0.92)));
   }
 }
 `;
@@ -117,7 +126,7 @@ const colour = /* glsl */`
 // A drop gathers the light that enters it on the far side.
 const surface = /* glsl */`
 // Water fills the grain of the skin.
-if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.3 * tearDeep * tearRise, faceDirection), tearWet * mix(0.6, 0.85, tearDeep)));
+if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinSmooth, -0.3 * tearDeep * tearRise, faceDirection), tearWet * mix(0.45, 0.85, tearDeep)));
 #ifndef USE_CLEARCOAT
   // The plain material has one surface, which takes the shape of the water.
   if (tearWet > 0.0) normal = skinTurn(-vViewPosition, normal, tearRise, faceDirection);
@@ -126,7 +135,6 @@ if (tearWet > 0.0) normal = normalize(mix(normal, skinTurn(-vViewPosition, skinS
 `;
 const coat = /* glsl */`
 #ifdef USE_CLEARCOAT
-  // A thin film still follows a little of the grain below it.
   clearcoatNormal = normalize(mix(normal, clearcoatNormal, 0.92));
   if (tearWet > 0.0) {
     clearcoatNormal = skinTurn(-vViewPosition, clearcoatNormal, tearRise, faceDirection);
@@ -139,7 +147,7 @@ const coat = /* glsl */`
 const light = /* glsl */`
 #ifdef USE_CLEARCOAT
   material.clearcoat = tearWet;
-  material.clearcoatRoughness = min(1.0, mix(0.13, 0.08, tearDeep) + 0.5 * geometryRoughness);
+  material.clearcoatRoughness = min(1.0, mix(0.16, 0.08, tearDeep) + 0.5 * geometryRoughness);
   material.clearcoatF0 = vec3(0.04); // water, n = 1.33, which mirrors on its inside as well.
   material.clearcoatF90 = 0.35; // Low waves hide each other at a flat angle, so no edge turns white.
   // Little is mirrored between water and skin, which bend light alike.
