@@ -82,11 +82,15 @@ function veiled({ data, ...grid }, years, removal) {
   return { ...grid, data: out };
 }
 
-// Dry skin over the ink scatters light. The cover stays.
+// Dry skin over the ink, and over the skin between its dots, scatters light.
+const DRY = [.42, .44, .48];
 function loosen({ data }, dry, much) {
-  for (let i = 0; i < dry.length; i++) if (dry[i]) for (let c = 0, o = 4 * i; c < 3; c++) data[o + c] = min(data[o + 3], data[o + c] + much * dry[i] * (DRY[c] * data[o + 3] - data[o + c]));
+  for (let i = 0, o = 0; i < dry.length; i++, o += 4) if (dry[i]) {
+    const f = much * dry[i];
+    for (let c = 0; c < 3; c++) data[o + c] += f * (DRY[c] * FULL - data[o + c]);
+    data[o + 3] += f * (FULL - data[o + 3]);
+  }
 }
-const DRY = [.42, .45, .52];
 
 // Side by side until a band goes round most of a limb, so that its repeats don't age alike.
 function repeated(grid) {
@@ -130,10 +134,11 @@ export function* drawingTattoos(tattoos, seed) {
     yield;
     const grid = veiled(yield* clearing(aged, tattoo.removal, own), tattoo.years, tattoo.removal), heals = smooth(.25, .02, tattoo.years) * (1 - tattoo.removal);
     yield;
-    if (heals > 0) loosen(grid, flakes(aged, own), heals);
+    const dry = heals > 0 ? flakes(aged, own) : null;
+    if (dry) loosen(grid, dry, heals);
     // What the needle did to the skin reaches a little further than the ink, and so do the spots of a laser.
     const edge = heals || tattoo.removal ? scaled(tattoo.removal ? around(pen, 2.2) : soreness(pen, own), 255, Uint8Array) : null;
-    out.push({ tattoo, seed: own, grid, heals, touched: edge && { ...pen, data: edge } });
+    out.push({ tattoo, seed: own, grid, heals, touched: edge && { ...pen, data: edge }, film: dry && { ...aged, data: dry } });
     yield;
   }
   return out;
@@ -155,7 +160,7 @@ function sample({ w, h, cell, wrap, data }, x, y, out, size = 4) {
  */
 export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
   const { points } = surface, list = [], marks = [], v = new Float64Array(4), q = new Float64Array(6);
-  for (const { tattoo, grid, heals, touched } of drawn) {
+  for (const { tattoo, grid, heals, touched, film } of drawn) {
     const place = placeInk(surface, tattoo, [grid.wide, grid.high]);
     yield;
     if (!place) continue;
@@ -175,7 +180,11 @@ export function* paintingTattoos(surface, drawn, { melanin }, most = 110) {
       out[3] += 1.2e-4 * heals * much;
       out[5] += .4 * gone * much + .85 * heals * min(1, 3 * much);
       if (!heals || !sample(grid, x, y, v)) return;
-      out[4] -= .22 * heals * v[3] / FULL;
+      const inked = v[3] / FULL;
+      // Dry skin is dull and stands a little higher than the smooth new skin where it has torn off.
+      const dry = min(1, sample(film, x, y, v, 1) ? 7 * v[0] : 0);
+      out[3] += 5e-5 * heals * dry;
+      out[4] += heals * (.1 * inked * (1 - dry) - .3 * dry);
     } });
   }
   const found = list.length ? inkWindows(surface, list, most) : null, places = list.map(({ place }) => place);

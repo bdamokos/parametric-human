@@ -246,23 +246,21 @@ export function soreness(pen, seed) {
 }
 
 /**
- * Dry skin that is about to come off, 0 to 1: a thin, cloudy film over all the ink,
- * and in it ragged scraps of some millimetres, which lift at one side. They follow
- * the ink, because the skin was hurt there.
+ * Dry skin that is about to come off, 0 to 1: a dull, cloudy film over the piece,
+ * most where the needle packed ink. It has torn off in places, where the ink shows
+ * dark again, and along some of the tears its edge stands up, thin and pale.
  */
 export function flakes(grid, seed) {
-  const { w, h, cell, data } = grid, near = around(grid, .7), out = new Float32Array(w * h), patch = cloudy(grid, [9, 4], seed + 31), film = cloudy(grid, [3.4, 1.3, .6], seed + 32);
-  const bend = cloudy(grid, [1.1, .5], seed + 33), scrap = clouds([3, 1.4, .5], seed + 34), lift = .4;
+  const { w, h, cell, data } = grid, near = around(grid, .7), out = new Float32Array(w * h), film = cloudy(grid, [6, 2.4, 1.1], seed + 31), some = cloudy(grid, [5, 2], seed + 32);
+  const bend = cloudy(grid, [1.1, .5], seed + 33), skin = clouds([8, 3.4, 1.5], seed + 34), lift = .22;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const o = j * w + i, a = data[4 * o + 3];
-    if (!a) continue;
-    const inked = max(near[o], .6 * a), thin = .055 + .05 * film[o], much = smooth(.2, .6, inked) * smooth(-.12, .3, patch[o]);
-    out[o] = clamp(thin);
-    if (!much) continue;
-    // A bent place reads the noise, so that the edges fray.
-    const x = i * cell + .7 * bend[o], y = j * cell - .7 * bend[o], here = scrap(x, y), scale = smooth(.04, .3, here);
-    // The side that has come loose stands off the ink and is the paler one.
-    if (scale) out[o] = clamp(thin + much * scale * (.13 + .2 * smooth(0, .4, here - scrap(x + lift, y + .6 * lift))));
+    const o = j * w + i, inked = smooth(.04, .55, max(near[o], .5 * data[4 * o + 3]));
+    if (!inked) continue;
+    // A bent place reads the noise, so that the tears are ragged.
+    const x = i * cell + .5 * bend[o], y = j * cell - .5 * bend[o], left = skin(x, y) + .34, there = smooth(-.03, .03, left);
+    if (!there) continue;
+    const edge = left < .35 ? smooth(.13, .04, left) * smooth(.01, .07, left - .34 - skin(x + .8 * lift, y - .6 * lift)) * smooth(-.2, .15, some[o]) : 0;
+    out[o] = clamp(there * inked * (.115 + .07 * film[o] + .45 * edge));
   }
   return out;
 }
