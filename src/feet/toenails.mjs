@@ -24,9 +24,9 @@ export const readToenails = (given, seed) => readNails(given, seed, KIND);
 // For each toe, from big to little: the share of its width that the nail covers,
 // the way from the tip back to the cuticle and to the end of the bed in millimetres,
 // how much of the moon shows and how uneven the free edges are.
-const WIDE = [.74, .8, .78, .78, .64], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6, 1.9, 1.8, 1.7, 1.6], MOON = [.55, .15, 0, 0, 0], AHEAD = [-.3, -.4, -.3, -.4, -.4];
+const WIDE = [.74, .8, .78, .78, .64], BASE = [16.3, 9.6, 8.8, 8, 7], EDGE = [2.6, 1.9, 1.8, 1.7, 1.6], MOON = [.55, .15, 0, 0, 0], AHEAD = [0, -.1, -.1, -.15, -.2];
 // Flatter and squarer than a fingernail, cut nearly straight across.
-const CUT = { arc: .2, corner: .16, short: 1.3, bow: .1, round: .16, arch: .12, lift: .2 };
+const CUT = { arc: .2, corner: .28, short: 1.3, bow: .1, round: .16, arch: .12, lift: .2 };
 const LITTLE = { ...CUT, arc: .5, corner: .25, bow: .3, round: .36 };
 // Where the round end of a toe begins and how long its cap is, from the tip in millimetres.
 const ROUND = [29, 20, 18, 15, 12], CAP = [10.5, 7.4, 7, 6.6, 6.2];
@@ -200,5 +200,5 @@ export function* installToenails(figure, { toenails, age }) {
     const form = nailForm(seat.bed, { ...look, length: look.length / millimetre, grown: look.grown / millimetre }, own);
     return { ...seat, name, digit: toe, look, millimetre, form, flat: flatten(form, millimetre), seed: own, phase: 4 * k, moon: MOON[toe], ahead: AHEAD[toe], ridges: 1 + 1.6 * old };
   });
-  return yield* layPlates(figure, body, nails, { name: 'toenails', described: describeNails(toenails, seed), yellow: old, quiet: .45 });
+  return yield* layPlates(figure, body, nails, { name: 'toenails', described: describeNails(toenails, seed), yellow: old, quiet: .2 });
 }

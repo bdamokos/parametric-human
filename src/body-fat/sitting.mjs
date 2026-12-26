@@ -43,12 +43,17 @@ function undersideOf(points, index, hip, size) {
 
 /** Make the sitter of a figure from its finest skin at `points` in the bind pose. */
 export function makeSitter(figure, mesh, points, size) {
-  const { frames, joints, rest } = legsOf(figure), palette = joints(frames(90, 90)), hip = rest.thigh_l.toArray(), s = new Float64Array(12);
+  // The thighs lie straight ahead, as a pose raises them, so neither is turned about its own length.
+  const { frames, joints, rest } = legsOf(figure, 0), palette = joints(frames(90, 90)), hip = rest.thigh_l.toArray(), s = new Float64Array(12);
+  const thighs = new Set(figure.skeleton.bones.flatMap(({ name }, i) => /^thigh/.test(name) ? [12 * i] : []));
+  let thigh = 0;
   const blend = ({ skinIndex, skinWeight }, i) => {
     s.fill(0);
+    thigh = 0;
     for (let k = 0; k < 4; k++) {
       const by = skinWeight.getComponent(i, k), at = 12 * skinIndex.getComponent(i, k);
       if (by) for (let c = 0; c < 12; c++) s[c] += by * palette[at + c];
+      if (thighs.has(at)) thigh += by;
     }
     return s;
   };
@@ -65,9 +70,11 @@ export function makeSitter(figure, mesh, points, size) {
   // How far a point of the underside goes up, or down to the plane.
   const lift = (under, x, y, w, ease) => {
     const low = read(under, clamp(x / STEP + WIDE / 2, 0, WIDE - 1.001), (w - BACK) / STEP, WIDE), over = low - plane + ease;
-    // Between the thighs cloth spans the gap. Behind and at the sides the seat stays round, and forward the thighs have more to fill.
-    const inner = smoothstep(w, -.09, .02) * (1 - smoothstep(abs(x), .10, .17)), reach = lerp(.034, (ease ? .07 : .055) + .07 * smoothstep(w, .03, .1), inner), flat = over < 0 ? .1 * over : over * smoothstep(over, ease ? .015 * inner : 0, reach);
-    return (flat - over) * (1 - smoothstep(w, .14, .25)) * clamp(y / min(low, -.03), 0, 1) ** 1.5;
+    // Between the thighs cloth spans the gap. Behind and at the sides the seat stays round, and forward the thighs have more to fill, as far as the edge of a seat.
+    const inner = smoothstep(w, -.09, .02) * (1 - smoothstep(abs(x), .10, .17)), thigh = smoothstep(w, .03, .1), reach = lerp(lerp(.034, .075, thigh), lerp(.12, .15, thigh), inner), flat = over < 0 ? .1 * over : over * smoothstep(over, ease ? .015 * inner : 0, reach);
+    const by = (flat - over) * (1 - smoothstep(w, .24, .34)) * clamp(y / min(low, -.03), 0, 1) ** 1.5;
+    // The underside is smoothed, so a point below it must not be filled through the plane.
+    return by < 0 ? max(by, min(0, plane - ease - y)) : by;
   };
   // What is pressed goes out to the sides: a seat is widest just above the plane and meets it nearly
   // upright. `sides` says how much wider each layer over the plane becomes, slice by slice from the back.
@@ -104,13 +111,16 @@ export function makeSitter(figure, mesh, points, size) {
       const at = seated(attributes, from), out = new Float32Array(from.length), floorAt = plane - ease;
       for (let i = 0; i < from.length; i += 3) {
         const x = at[i] / size, y = (at[i + 1] - hip[1]) / size, w = (at[i + 2] - hip[2]) / size;
-        if (y >= 0) continue;
-        const dy = lift(under, x, y, w, ease), aside = sign(x) * .4 * max(0, dy) * smoothstep(abs(x), .02, .1);
-        const wider = read(sides, (w - BACK) / SLICE, (y + dy - floorAt) / LAYER, SLICES) - 1;
+        blend(attributes, i / 3);
+        // A full thigh sinks on top too, where a lean one is no higher than this.
+        const high = max(0, y - ease - .085), sunk = high && -.55 * high * high / (high + .015) * smoothstep(thigh, .35, .8) * smoothstep(w, .02, .10);
+        if (y >= 0 && !sunk) continue;
+        const dy = y >= 0 ? sunk : lift(under, x, y, w, ease), aside = sign(x) * .4 * max(0, dy) * smoothstep(abs(x), .02, .1);
+        const wider = y >= 0 ? 0 : read(sides, (w - BACK) / SLICE, (y + dy - floorAt) / LAYER, SLICES) - 1;
         const across = size * (aside + (x + aside) * wider * smoothstep(abs(x), .03, .12)), up = size * dy;
         if (abs(across) + abs(up) < 1e-5) continue;
         // Back through the blend of the joints: columns a, b and c, by Cramer's rule.
-        const [ax, ay, az, bx, bby, bz, cx, cy, cz] = blend(attributes, i / 3), det = ax * (bby * cz - bz * cy) - bx * (ay * cz - az * cy) + cx * (ay * bz - az * bby);
+        const [ax, ay, az, bx, bby, bz, cx, cy, cz] = s, det = ax * (bby * cz - bz * cy) - bx * (ay * cz - az * cy) + cx * (ay * bz - az * bby);
         if (abs(det) < .05) continue;
         out[i] = (across * (bby * cz - bz * cy) - up * (bx * cz - bz * cx)) / det;
         out[i + 1] = (up * (ax * cz - az * cx) - across * (ay * cz - az * cy)) / det;

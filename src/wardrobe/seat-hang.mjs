@@ -56,7 +56,7 @@ function fallOf(figure, geometry, inset, way) {
   while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > way * hip.z + (way < 0 ? -.02 : .03)) fork--;
   const over = Float64Array.from(seen), wide = Float64Array.from(seen);
   // Down first, from the fullest line to where the leg goes on by itself.
-  const foot = max(0, fork - Math.round(.125 / dv)), top = Math.round(level(way < 0 ? .06 : .1));
+  const foot = max(0, fork - Math.round(.23 / dv)), top = Math.round(level(way < 0 ? .06 : .1));
   for (let i = 0; i < COLUMNS; i++) {
     const line = Array.from({ length: top - foot }, (_, k) => seen[(foot + k) * COLUMNS + i]), high = hull(line);
     // A soft hint of the crease stays at the back.
@@ -67,19 +67,17 @@ function fallOf(figure, geometry, inset, way) {
     const line = grid.subarray(j * COLUMNS, (j + 1) * COLUMNS), across = hull(line), share = smoothstep(j, fork + (way < 0 ? -.01 : 0) / dv, fork + (way < 0 ? .025 : .04) / dv) * (1 - smoothstep(j, level(.085), level(.13)));
     for (let i = 0; i < COLUMNS; i++) if (!Number.isNaN(line[i])) line[i] = lerp(line[i], across[i], share);
   }
-  // Shorts fall nearly straight from the fullest line to the hem, as tubes that keep their curve, and so does
-  // the front of trousers until it meets the leg. The thighs lean, so level with the ground is a little less here.
+  // Shorts fall nearly straight from the fullest line to the hem, as tubes that keep their curve, and so do
+  // trousers until they meet the leg. The thighs lean, so level with the ground is a little less here.
   const hem = seen.findIndex(d => !Number.isNaN(d)) / COLUMNS | 0, short = hem > 1, end = short ? hem + Math.round(.035 / dv) : Math.round(level(-.34));
-  if (short || way > 0) {
-    const most = Array.from({ length: ROWS }, (_, j) => max(...over.subarray(j * COLUMNS, (j + 1) * COLUMNS).filter(d => !Number.isNaN(d)), -Infinity));
-    let peak = end;
-    for (let j = end; j < top; j++) if (most[j] > most[peak]) peak = j;
-    const last = short ? max(most[end], most[peak] - (way < 0 ? .022 : .004) * size) : most[end];
-    // The hem goes along with the cloth just above it.
-    for (let j = short ? 0 : end; j < peak; j++) {
-      const k = max(j, end), far = most[k], out = max(0, lerp(last, most[peak], (k - end) / (peak - end)) - far);
-      for (let at = j * COLUMNS; at < (j + 1) * COLUMNS; at++) over[at] += out * smoothstep(over[at], far - .08 * size, far - .015 * size);
-    }
+  const most = Array.from({ length: ROWS }, (_, j) => max(...over.subarray(j * COLUMNS, (j + 1) * COLUMNS).filter(d => !Number.isNaN(d)), -Infinity));
+  let peak = end;
+  for (let j = end; j < top; j++) if (most[j] > most[peak]) peak = j;
+  const last = short ? max(most[end], most[peak] - (way < 0 ? .022 : .004) * size) : most[end];
+  // The hem goes along with the cloth just above it.
+  for (let j = short ? 0 : end; j < peak; j++) {
+    const k = max(j, end), far = most[k], out = max(0, lerp(last, most[peak], (k - end) / (peak - end)) - far);
+    for (let at = j * COLUMNS; at < (j + 1) * COLUMNS; at++) over[at] += out * smoothstep(over[at], far - .08 * size, far - .015 * size);
   }
   const soften = grid => {
     let fill = grid.map((d, at) => d - seen[at]);
@@ -95,6 +93,11 @@ function fallOf(figure, geometry, inset, way) {
     for (let at = short ? end * COLUMNS : 0; at--;) if (Number.isNaN(grid[at])) grid[at] = grid[at + COLUMNS];
     return grid;
   };
+  // Beside the hip nothing moves, so the side seams stay straight.
+  for (const grid of way < 0 ? [over, wide] : []) for (let j = 0; j < ROWS; j++) {
+    const row = seen.subarray(j * COLUMNS, (j + 1) * COLUMNS), from = row.findIndex(d => !Number.isNaN(d)), to = row.findLastIndex(d => !Number.isNaN(d));
+    for (let i = from; from >= 0 && i <= to; i++) if (!Number.isNaN(row[i])) grid[j * COLUMNS + i] = lerp(row[i], grid[j * COLUMNS + i], smoothstep(min(i - from, to - i), 0, 5));
+  }
   const fill = past(soften(over)), span = way < 0 ? past(soften(wide)) : null;
   past(seen);
   const read = (grid, a, b) => {
@@ -112,7 +115,7 @@ function fallOf(figure, geometry, inset, way) {
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
     const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
     if (!(by > 1e-4 || spare > 1e-4)) continue;
-    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .036, .075), short ? 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05) : 0), share = max(0, by || 0) * near;
+    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .010, .045), short ? 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05) : 0), share = max(0, by || 0) * near;
     // It starts below the band and its seam, which stay as they are.
     // What is left on a bent hip: less than nothing where a lap takes some back.
     const kept = span ? max(0, read(span, a, b) || 0) * near : -spare;
@@ -125,6 +128,29 @@ function fallOf(figure, geometry, inset, way) {
     if (by > .01) calm.push([i, by]);
   }
   return { way, ids, moves, bent, sides, calm };
+}
+
+/**
+ * The seam between the legs hangs a little below the body, so no light shows through right under
+ * it. The inner sides of both legs meet there and part gradually further down.
+ */
+export function closeFork(figure, geometry) {
+  const { position } = geometry.attributes, hip = worldPoint(figure.bones.thigh_l).y, size = figure.nativeHeight / 1.68, step = .006 * size, inner = [];
+  let fork = Infinity;
+  for (let i = 0; i < position.count; i++) if (abs(position.getX(i)) < .004 * size && position.getY(i) > hip - .2 * size) fork = min(fork, position.getY(i));
+  if (fork === Infinity) return;
+  // How far the legs keep from the middle, by height below the seam.
+  for (let i = 0; i < position.count; i++) {
+    const r = Math.round((fork - position.getY(i)) / step);
+    for (const k of [r - 1, r, r + 1]) if (k >= 0 && k < 24) inner[k] = min(inner[k] ?? Infinity, abs(position.getX(i)));
+  }
+  for (let i = 0; i < position.count; i++) {
+    const below = fork - position.getY(i), at = below / step, r = Math.floor(at), x = position.getX(i);
+    if (r < 0 || r > 22 || inner[r + 1] === undefined) continue;
+    const gap = max(0, lerp(inner[r], inner[r + 1], at - r));
+    position.setX(i, x - Math.sign(x) * min(gap, .03 * size) * (1 - smoothstep(below, .025 * size, .10 * size)) * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
+  }
+  position.needsUpdate = true;
 }
 
 /**

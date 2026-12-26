@@ -35,24 +35,23 @@ function lowerFat(by, { crotch, apex }) {
 /** The buttocks: how far they stand out, how high they sit, how wide the hips are. */
 function seatShape({ fullness, lift, width, fold, cleft }, { apex, crotch, male }) {
   const steps = [], out = fullness * (fullness > 0 ? male ? .032 : .041 : .023), top = apex.v + .135, crease = crotch - .008;
-  // A full seat is fullest low down, and its upper slope starts in the small of the back.
-  const low = apex.v - (out > 0 ? .032 : .008);
+  // A full seat is fullest low down, and slopes away from the small of the back without a step below the waistband.
+  const low = apex.v - (out > 0 ? .042 : .008);
   if (fullness) steps.push(
-    [Z, (u, v, w) => -out * bell(v, low, low - crease + (out > 0 ? .055 : .12), out > 0 ? .25 : .2) * (out > 0 ? cheek(u) : bell(u, .078, .17, .13)) * behind(w)],
+    [Z, (u, v, w) => -out * bell(v, low, low - crease + (out > 0 ? .055 : .12), out > 0 ? .21 : .2) * (out > 0 ? cheek(u) : bell(u, .078, .17, .13)) * behind(w)],
     [X, (u, v, w) => .24 * out * bell(v, apex.v - .015, .16, .16) * aside(u, v) * (1 - smoothstep(w, -.05, .09))],
   );
-  if (fullness > 0) steps.push([Z, (u, v, w) => -.022 * fullness * bell(v, apex.v + .14, .09, .13) * bell(u, .03, .16, .15) * behind(w)]);
   // A flat seat runs into the thigh without an edge.
   if (fullness < 0) steps.push([Z, (u, v, w) => -.016 * fullness * bell(v, crease + .025, .045, .07) * bell(u, .035, .05, .06) * behind(w)]);
   if (width) steps.push(
     [X, (u, v, w) => .0135 * width * bell(v, width > 0 ? -.03 : -.015, .17, .15) * aside(u, v) * (1 - .3 * smoothstep(w, .03, .11))],
   );
   if (lift) {
-    // A lean seat has little to sink, and no edge below.
-    const sunk = max(0, -lift) * (1 - .6 * max(0, -fullness)), up = max(0, lift), side = u => bell(u, .076, .19, .15);
+    // A lean seat has a little less to sink, and no edge below.
+    const sunk = max(0, -lift) * (1 - .2 * max(0, -fullness)), up = max(0, lift), side = u => bell(u, .076, .19, .15);
     steps.push(
       // A lift fills the slope from the lower back. Sinking empties the upper half over its whole height, and the lower half fills a wide soft curve.
-      [Z, (u, v, w) => (sunk * .018 * bell(v, apex.v + .055, .095, .13) - up * .008 * bell(v, apex.v + .10, .13, .16) - sunk * .004 * bell(v, apex.v - .055, .12, .1)) * side(u) * behind(w)],
+      [Z, (u, v, w) => (sunk * .021 * bell(v, apex.v + .06, .10, .13) - up * .008 * bell(v, apex.v + .10, .13, .16) - sunk * .005 * bell(v, apex.v - .06, .12, .1)) * side(u) * behind(w)],
       [Y, (u, v, w) => (up * .005 - sunk * .020) * smoothstep(-w, .02, .085) * bell(v, apex.v - .06, .16, top - apex.v + .06) * side(u)],
     );
   }

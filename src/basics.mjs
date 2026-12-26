@@ -16,7 +16,7 @@ import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
-import { hangSeat } from './wardrobe/seat-hang.mjs';
+import { closeFork, hangSeat } from './wardrobe/seat-hang.mjs';
 import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
@@ -42,6 +42,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe));
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
+        if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
         const hung = slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));

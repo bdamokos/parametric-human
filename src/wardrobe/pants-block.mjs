@@ -15,17 +15,19 @@ const lengths = { none: -.012, half: -.032, single: -.051 };
 // opening deeper towards the front so that it can reach.
 const slants = { none: 0, half: .001, single: .004 };
 
-// How far each leg reaches back at a depth below the belt, from the hip joint.
-function backOfLegs(points, arm, belt, hip) {
+// How far each leg reaches back at a depth below the belt, from the hip joint. With `way` one, how far forward,
+// without what the cloth of a belly stands off in front of it.
+function reachOfLegs(points, arm, belt, hip, way = -1, drape) {
   const step = .012, rows = [[], []];
   for (let i = 0; i < points.length / 3; i++) {
     const row = rows[points[3 * i] < 0 ? 1 : 0], r = Math.round((belt - points[3 * i + 1]) / step);
     if (r < 0 || r > 70 || arm(i)) continue;
-    for (const k of [r - 1, r, r + 1]) row[k] = min(row[k] ?? 0, points[3 * i + 2] - hip.z);
+    const far = way * (points[3 * i + 2] - hip.z) - (drape ? drape(points[3 * i], points[3 * i + 1] - hip.y) : 0);
+    for (const k of [r - 1, r, r + 1]) row[k] = max(row[k] ?? 0, far);
   }
   return (side, d) => {
     const at = d / step, r = Math.floor(at), row = rows[side];
-    return lerp(row[r] ?? 0, row[r + 1] ?? row[r] ?? 0, at - r);
+    return way * lerp(row[r] ?? 0, row[r + 1] ?? row[r] ?? 0, at - r);
   };
 }
 
@@ -103,7 +105,7 @@ export function trouserBlock(figure, body, spec, share, cut) {
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
   return { drape, sitter: sitterOf(figure), belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
-    hike: spec.shorts ? .041 : 0, under: backOfLegs(points, arm, belt, hip),
+    hike: spec.shorts ? .041 : 0, under: reachOfLegs(points, arm, belt, hip), over: reachOfLegs(points, arm, belt, hip, 1, drape),
     front: front + ease, back: back - ease, legs: [left, right] };
 }
 

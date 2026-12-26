@@ -41,21 +41,21 @@ export function cellulite(surface, strength, { seed }) {
       if (!here) return;
       // Soft dents and low bumps strewn through space, which melt into each other: noise
       // on a grid has flat tops with steep edges, and skin has neither.
-      const row = mm(x, y, z, 70, 24, 200), much = here * (.15 + .95 * strength ** 1.3), gather = min(1.15, .8 + .6 * row + .35 * strength) * (.35 + .65 * smooth(.35, .95, here));
+      const patch = mm(x, y, z, 48, 48, 200), much = here * (.15 + .95 * strength ** 1.3), gather = min(1.15, .8 + .6 * patch + .35 * strength) * (.35 + .65 * smooth(.35, .95, here));
       // Towards the end of the site the hollows get shallow, or a lone one would look like a scar.
       const strewn = (cell, least, bumps, more) => {
         const a = 1000 * x / cell, b = 1000 * y / cell, c = 1000 * z / cell;
         let low = 0;
         for (let k = floor(c) - 1; k <= floor(c) + 1; k++) for (let j = floor(b) - 1; j <= floor(b) + 1; j++) for (let i = floor(a) - 1; i <= floor(a) + 1; i++) {
           const some = n => .5 + .5 * hash(i + 157 * k, j, own + more + n), size = least + (1 - least) * some(0), u = a - i - some(1), w = c - k - some(3);
-          // A little longer round the limb than along it, each with a slight tilt of its own.
-          const v = (1.15 + .4 * some(6)) * (b - j - some(2) + .5 * (some(7) - .5) * (u + w)), far = (u * u + v * v + w * w) / (size * size);
+          // Nearly round, each with a slight tilt of its own.
+          const v = (.95 + .2 * some(6)) * (b - j - some(2) + .5 * (some(7) - .5) * (u + w)), far = (u * u + v * v + w * w) / (size * size);
           if (far < 1) low += (1 - far) ** 3 * (some(4) < bumps ? -.7 * some(5) : max(0, gather) * (.6 + 1.1 * some(5)) * size * size);
         }
         return low;
       };
       // Hollows of 8 to 18 mm, with small sharper ones between them.
-      const low = much * (1.8 * strewn(21, .55, .45, 400) + .3 * strewn(11, .6, .5, 500) + .25 * row);
+      const low = much * (1.8 * strewn(21, .55, .45, 400) + .3 * strewn(11, .6, .5, 500));
       sum[3] -= .001 * (low > 0 ? low / hypot(1, low / 1.7) : low);
     } });
   }

@@ -34,7 +34,7 @@ export const apart = 5;
 
 // Joints in the pattern, before any pose, and the blend of every joint for a
 // pair of legs in the frame of the pelvis. It moves no bone of the figure.
-export function legsOf({ skeleton, bones }) {
+export function legsOf({ skeleton, bones }, spread = apart) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert());
   const rest = Object.fromEntries(['pelvis', 'spine_01', ...sides.flatMap(s => ['thigh_', 'calf_', 'foot_', 'ball_'].map(n => n + s))].map(name => [name, at(name)]));
   const about = (q, from, to = from) => new Matrix4().compose(to, q, ONE).multiply(new Matrix4().makeTranslation(-from.x, -from.y, -from.z));
@@ -48,7 +48,7 @@ export function legsOf({ skeleton, bones }) {
     sides.forEach((s, i) => {
       const up = one === undefined || one === i ? share : 0;
       const hip = rest['thigh_' + s], knee = rest['calf_' + s], ankle = rest['foot_' + s];
-      const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(up * apart)).multiply(turn(-up * raise));
+      const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(up * spread)).multiply(turn(-up * raise));
       const upper = swing.clone().multiply(straighten[s][0]), lower = swing.clone().multiply(turn(up * flex)).multiply(straighten[s][1]);
       const thigh = out['thigh_' + s] = about(upper, hip), a = along(hip, knee), b = along(knee, ankle);
       out['calf_' + s] = out['foot_' + s] = about(lower, knee, knee.clone().applyMatrix4(thigh));

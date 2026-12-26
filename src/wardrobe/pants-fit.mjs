@@ -113,11 +113,27 @@ function jointBends({ bones, boneInverses }, legs) {
   };
 }
 
+// Standing, the front of trousers falls from a full belly well clear of the thighs. On a lap it lies on
+// them, so this much of it, by side and depth, is no height there.
+function spareOf({ legs, drape, rise, over }, stitches) {
+  const step = .012, rows = [[], []];
+  for (const { x, d, z } of stitches) {
+    const row = rows[x < 0 ? 1 : 0], r = Math.round(d / step);
+    for (const k of [r - 1, r, r + 1]) if (k >= 0) row[k] = max(row[k] ?? 0, z - drape(x, rise - d));
+  }
+  const spare = legs.map((_, side) => Array.from(rows[side], (z = 0, k) => max(0, z - over(side, k * step) - .012)));
+  for (let pass = 0; pass < 3; pass++) for (const row of spare) row.forEach((v, k, old) => { row[k] = .5 * v + .25 * ((old[k - 1] ?? v) + (old[k + 1] ?? v)); });
+  return (side, d) => {
+    const at = d / step, r = Math.floor(at), row = spare[side];
+    return lerp(row[r] ?? 0, row[r + 1] ?? row[r] ?? 0, at - r);
+  };
+}
+
 // Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, waist, rim, stitches) {
   const { legs, cap, rise, fork, shorts, under } = fit, hip = legs[0].hip;
-  const regions = [];
+  const regions = [], spare = fit.sitter ? spareOf(fit, stitches) : () => 0;
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
     const lap = smoothstep(z, .008, .076) * smoothstep(d, .029, .085) * (1 - smoothstep(d, .259, .445));
@@ -138,7 +154,7 @@ function bendRegions(fit, waist, rim, stitches) {
     const forward = lerp(start, hip.z + .318, .48 * u + .52 * u * u) + relief * (1 - turn)
       - (shorts ? .016 * Math.sin(Math.PI * u) : .016 * inset);
     // What hangs from the belly must not pile up on the lap.
-    regions.push({ id, side, across: smoothstep(x, -.078, .078), z, lies: z - fit.drape(x, rise - d), d, turn, forward, overlap,
+    regions.push({ id, side, across: smoothstep(x, -.078, .078), z, lies: z - fit.drape(x, rise - d) - spare(side, d), d, turn, forward, overlap,
       lap, inner, hike, separate, press });
   }
   return regions;

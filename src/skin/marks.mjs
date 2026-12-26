@@ -454,21 +454,21 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
 };
 /** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. */
 function stretchBands(seed, strength) {
-  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = 13 + 13 * next(), bell2 = () => next() + next() + next() - 1.5;
+  const next = random(seed), size = 52 + 26 * next(), bands = [], wanted = 13 + 13 * next(), bell2 = () => next() + next() + next() - 1.5, fan = (next() < .5 ? -1 : 1) * (.22 + .2 * next()), turn = .1 * bell2();
   for (let tries = 0; tries < 400 && bands.length < wanted; tries++) {
-    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = 8 + 27 * next() ** 1.15;
-    // They keep apart, but now and then one joins another.
-    if (hypot(x, y) > size || bands.some(b => abs(x - b.x) < (next() < .06 ? 1.5 : 6.5) && abs(y - b.y) < .85 * (half + b.half))) continue;
-    bands.push({ x, y, half, wide: .95 + 1.05 * next() ** 1.6, lean: .065 * bell2(), clear: .45 + .55 * next() ** 2.2 });
+    const x = .95 * size * bell2(), y = .8 * size * bell2(), half = 5 + 36 * next() ** 1.5, near = 3.5 + 7 * next() ** 1.5;
+    // They keep apart, some more than others, and now and then one joins another.
+    if (hypot(x, y) > size || bands.some(b => abs(x - b.x) < (next() < .1 ? 1.5 : near) && abs(y - b.y) < .85 * (half + b.half))) continue;
+    bands.push({ x, y, half, wide: .95 + 1.05 * next() ** 1.6, lean: turn + .11 * bell2() + fan * x / size, clear: .45 + .55 * next() ** 2.2 });
   }
-  // A stronger case adds bands to those of a milder one.
+  // Lines of tension spread out over a curved body, so the bands do too. A stronger case adds bands to those of a milder one.
   bands.length = min(bands.length, max(3, round(bands.length * strength)));
   const at = (x, y, wide, soft) => {
     let most = 0, off = 0;
-    const wave = 3.2 * noise(y / 34, x / 60, seed + 1), all = (.4 + .6 * strength) * smooth(1.35 * size, .6 * size, hypot(x, y));
+    const wave = 3.2 * noise(y / 34, x / 60, seed + 1), all = (.4 + .6 * strength) * smooth(1.35 * size, .6 * size, hypot(x, y) + .22 * size * noise(x / 24, y / 30, seed + 2));
     if (all) bands.forEach((b, i) => {
       const v = y - b.y, t = abs(v) / b.half;
-      if (t >= 1.05 || abs(x - b.x) > 12) return;
+      if (t >= 1.05 || abs(x - b.x) > 24) return;
       const u = x - b.x - b.lean * v - wave - .7 * noise(y / 15, i, seed + 3), end = smooth(1.04, .66, t), half = wide * b.wide * (.25 + .75 * end) * (.9 + .2 * noise(y / 10, i, seed + 4));
       // On a coarse picture a thin band gets wider and fainter instead of breaking into dots.
       const drawn = max(half, 1.2 * soft), share = b.clear * half / drawn * smooth(1.04, .72, t) * smooth(drawn + soft, drawn - soft, abs(u)) * (.8 + .4 * noise(y / 13, i, seed + 5));

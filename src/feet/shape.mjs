@@ -70,7 +70,7 @@ function fleshOf({ pieces, joint, along, reach }, k, pressed) {
     const wide = read(s, 'wide'), on = smooth(k ? 2 : 8, k ? 14 : 24, s), end = 1 - smooth(reach - 5, reach + 1, s);
     const full = (k ? .85 : .55) * (1 - .6 * pressed) * max(0, widest - wide) * end + (1 - pressed) * FLESH * smooth(reach - 24, reach - 11, s) * (1 - .4 * smooth(reach - 5, reach, s));
     const line = lerp(a, b, max(0, min(1, (s - first) / (nail - first)))), off = line - read(s, 'top');
-    return { middle: read(s, 'middle'), wider: on * full / wide, level: on * (1 - smooth(nail - 4, nail + 1, s)) * max(-3.4, min(2.4, .78 * off)), wide, half: read(s, 'half') };
+    return { middle: read(s, 'middle'), wider: on * full / wide, level: on * (1 - smooth(nail - 4, nail + 1, s)) * max(-3.4, min(2.4, .5 * off)), wide, half: read(s, 'half') };
   };
 }
 
@@ -114,7 +114,7 @@ function ruleOf(skin, ankle, traits, family) {
 
   // Toes: how much longer, which way they lean, how far they come down.
   const ends = toes.map(toe => toe.tip[2]), longest = ends[0] + (pattern ? ENDS[pattern][0] : 0);
-  const bent = toes.map((toe, k) => ({ ...toe, grow: (pattern ? longest - ENDS[pattern][k] - ends[k] : 0) - (k ? 2.5 : 1) * high, lean: k ? 0 : LEAN * bunion, roll: [ROLL * bunion, 0, 0, 0, TUCK][k], lift: k === 1 ? 5 * bunion : 0, curl: [0, 0, 0, 3, 11][k] * (1 - bunion) * PI / 180, shift: [0, 1, 2.2, 3.7, 5][k] * bunion, down: 0, form: fleshOf(toe, k, bunion) }));
+  const bent = toes.map((toe, k) => ({ ...toe, grow: (pattern ? longest - ENDS[pattern][k] - ends[k] : 0) - (k ? 2.5 : 1) * high, lean: k ? 0 : LEAN * bunion, roll: [ROLL * bunion, 0, 0, 0, TUCK][k], lift: k === 1 ? 5 * bunion : 0, curl: [0, 0, 0, 3, 11][k] * (1 - bunion) * PI / 180, dip: [0, 16, 17, 15, 10][k] * PI / 180, shift: [0, 1, 2.2, 3.7, 5][k] * bunion, down: 0, form: fleshOf(toe, k, bunion) }));
   // The head of the first metatarsal stands out, its foot stays.
   const splay = z => smooth(at(.42), toes[0].joint[2], z) * -5.5 * bunion;
   const nail = k => k ? 13 : 21;
@@ -142,6 +142,12 @@ function ruleOf(skin, ankle, traits, family) {
     if (k === 2) side = middle + (side - middle) * (1 + .1 * (1 - swelling) * smooth(reach - 10, reach - 3, s0)), s -= 1.1 * smooth(reach - 5, reach, s0);
     // A high arch pulls the toes up at their middle joint.
     up += (k ? 5 : 1.5) * high * bell((s - .58 * reach) / 9);
+    // The small toes rise to their middle joint and bend down from there, so they stand on their pads.
+    if (toe.dip) {
+      const from = .5 * reach, t = max(0, min(1, (s0 - from) / (.3 * reach))), past = max(0, s0 - from), angle = toe.dip * t * t * (3 - 2 * t);
+      up += .11 * toe.dip / .28 * min(max(0, s0), from) - past * sin(angle);
+      s -= past * (1 - cos(angle));
+    }
     if (toe.roll) {
       const roll = toe.roll * smooth(-4, 26, s0), c = cos(roll), d = sin(roll), h = up - jy;
       [side, up] = [side * c - h * d, jy + h * c + side * d];
@@ -204,7 +210,7 @@ function ruleOf(skin, ankle, traits, family) {
     // Under weight the heel, the ball and the outer edge lie on the floor out to their rim and spread a little.
     if (p[1] < 30) {
       const x = rim(p[2]), half = (x[1] - x[0]) / 2, aside = max(-1, min(1, (p[0] - x[0] - half) / half)), back = max(0, min(1, (at(.13) - p[2]) / (.13 * length)));
-      const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.1, .5, aside))) * (1 - high * span);
+      const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.25, .25, aside))) * (1 - high * span);
       const spread = 2.2 * rest * bell((p[1] - 7) / 7);
       to[1] -= 9 * (1 - .5 * back) * rest * (1 - smooth(6, 30, p[1]));
       to[0] += spread * aside ** 3;
