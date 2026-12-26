@@ -29,7 +29,7 @@ export const half = {
   climb: a => smoothstep(off(a), -.09, 0),
   over: a => smoothstep(off(a), 0, .07),
   // How firmly the waistband holds it.
-  held: a => 1 - smoothstep(off(a), 0, .20),
+  held: a => 1 - smoothstep(off(a), .06, .40),
   // Higher up the slack over the tuck runs out more gently into the loose side.
   loose: (a, h) => lerp(half.over(a), smoothstep(off(a), -.40, .30), smoothstep(h, .006, .060)),
   // The hem needs stitches of its own where it turns.
