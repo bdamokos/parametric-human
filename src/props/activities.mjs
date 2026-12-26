@@ -2,7 +2,6 @@
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, Mesh, Quaternion, Vector3,
 } from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { builder, DETAIL, dress, v } from './parts.mjs';
 
 const detail = DETAIL.live;
@@ -21,8 +20,29 @@ function prop(group, materials, update) {
 }
 
 function block(parts, material, size, center, bevel = 0) {
-  const geometry = bevel ? new RoundedBoxGeometry(...size, 2, bevel) : new BoxGeometry(...size);
+  const geometry = bevel ? roundedBlock(size, bevel) : new BoxGeometry(...size);
   parts.put(material, geometry.translate(...center));
+}
+
+function roundedBlock(size, bevel) {
+  const geometry = new BoxGeometry(1, 1, 1, 6, 6, 6);
+  const { position, normal } = geometry.attributes;
+  const half = size.map(n => n / 2);
+  const inset = half.map(n => n - bevel);
+  const radii = [0, 0, bevel / 2, bevel];
+  const direction = new Vector3(), core = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    for (let j = 0; j < 3; j++) {
+      const value = position.getComponent(i, j), sign = Math.sign(value);
+      core.setComponent(j, sign * inset[j]);
+      direction.setComponent(j, sign * radii[Math.round(Math.abs(value) * 6)]);
+    }
+    direction.normalize();
+    normal.setXYZ(i, direction.x, direction.y, direction.z);
+    core.addScaledVector(direction, bevel);
+    position.setXYZ(i, core.x, core.y, core.z);
+  }
+  return geometry;
 }
 
 /** The box's local origin is at the centre of its cardboard shell. */
@@ -149,5 +169,223 @@ export function createDogLeash(plan) {
     clip.quaternion.setFromUnitVectors(forward, direction);
     clip.visible = true;
     rope.update(points);
+  });
+}
+
+const sides = [['left', 1], ['right', -1]];
+const circle = (x, radius, angle) => v(x, radius * Math.cos(angle), radius * Math.sin(angle));
+
+function bikeWheel(radius, rear, materials) {
+  const b = builder(detail), half = radius * .058;
+  b.lathe('tyre', [[-half * .63, radius - .031], [-half, radius - .020], [-half * .96, radius - .010],
+    [-half * .66, radius - .003], [-half * .3, radius], [half * .3, radius], [half * .66, radius - .003],
+    [half * .96, radius - .010], [half, radius - .020], [half * .63, radius - .031], [-half * .63, radius - .031]], [0, 0, 0], 96);
+  const lip = half * .67, seat = radius - .027;
+  b.lathe('rim', [[-lip, seat - .018], [-lip, seat], [lip, seat], [lip, seat - .018], [-lip, seat - .018]], [0, 0, 0], 72);
+  for (const sign of [-1, 1]) {
+    const wall = sign * half * .975;
+    b.lathe('pinstripe', [[wall - .0003, radius - .017], [wall, radius - .015],
+      [wall + .00025, radius - .014], [wall, radius - .013]], [0, 0, 0], 80);
+  }
+  const flange = rear ? .039 : .034;
+  b.rod('metal', [-flange, 0, 0], [flange, 0, 0], .014);
+  b.rod('darkMetal', [-.065, 0, 0], [.065, 0, 0], .006);
+  for (const sign of [-1, 1]) {
+    b.rod('rim', [sign * (flange - .004), 0, 0], [sign * (flange + .004), 0, 0], .023);
+    for (let i = 0; i < 16; i++) {
+      const angle = 2 * Math.PI * (i + (sign + 1) / 4) / 16;
+      const hub = circle(sign * flange, .018, angle + (i % 2 ? .67 : -.67));
+      const rim = circle(sign * lip * .68, seat - .013, angle);
+      b.rod('metal', hub.toArray(), rim.toArray(), .00115);
+      b.rod('darkMetal', rim.clone().multiplyScalar(.978).toArray(), rim.toArray(), .0016);
+    }
+    const reflector = circle(sign * .009, radius * .7, .77);
+    const geometry = new BoxGeometry(.018, .032, .065).rotateX(.77);
+    b.put('amber', geometry.translate(...reflector.toArray()));
+  }
+  return b.group(materials, rear ? 'rear-wheel' : 'front-wheel');
+}
+
+function mudguard(parts, axle, radius, first, last) {
+  const profile = [[.020, -.004], [.020, 0], [.015, .005], [0, .008], [-.015, .005],
+    [-.020, 0], [-.020, -.004], [-.013, .001], [0, .0045], [.013, .001]];
+  const rows = Array.from({ length: 41 }, (_, i) => {
+    const angle = first + (last - first) * i / 40;
+    return profile.map(([x, lift]) => circle(x, radius + .010 + lift, angle).add(axle));
+  });
+  parts.loft('fender', rows);
+}
+
+function bikeFrame(bike, materials) {
+  const { rear, front, saddle, grips, gripRadius, wheelRadius } = bike;
+  const b = builder(detail), grip = grips.left.clone().lerp(grips.right, .5);
+  const headTop = grip.clone().add(v(0, -.116, .025));
+  const headBottom = headTop.clone().add(v(0, -.135, .047));
+  const seatTube = saddle.clone().add(v(0, -.137, .033));
+  const saddlePost = saddle.clone().add(v(0, -.035, .031));
+  const crank = [0, 0, 0];
+  const tube = (material, a, end, radius, tip = radius) => b.rod(material, a.toArray(), end.toArray(), radius, tip);
+  b.rod('paint', crank, seatTube.toArray(), .022, .017);
+  b.rod('paint', crank, headBottom.toArray(), .025, .019);
+  tube('paint', seatTube, headTop.clone().add(v(0, -.024, .009)), .018);
+  tube('paint', headBottom, headTop, .024);
+  tube('metal', seatTube, saddlePost, .013);
+  tube('darkMetal', seatTube, seatTube.clone().add(v(0, .017, -.005)), .020, .018);
+  for (const name of [headTop, headBottom, seatTube]) b.ball('paint', name, .018);
+  b.rod('paint', [-.041, 0, 0], [.041, 0, 0], .028);
+  b.rod('metal', [-.051, 0, 0], [.051, 0, 0], .012);
+  for (const [, sign] of sides) {
+    const dropout = rear.clone().add(v(sign * .063, 0, 0));
+    const forkEnd = front.clone().add(v(sign * .058, 0, 0));
+    const forkTop = headBottom.clone().add(v(sign * .040, -.023, .008));
+    b.tube('paint', [forkTop, forkTop.clone().lerp(forkEnd, .64).add(v(0, 0, -.014)), forkEnd], .012, { fillet: .06 });
+    tube('paint', dropout, seatTube, .0105, .012);
+    tube('paint', dropout, v(sign * .026, 0, 0), .011, .013);
+    tube('darkMetal', forkEnd, circle(sign * .020, wheelRadius + .011, -1.02).add(front), .0027);
+    tube('darkMetal', dropout, circle(sign * .020, wheelRadius + .011, -1.20).add(rear), .0027);
+    b.ball('metal', forkEnd, .0105);
+    b.ball('metal', dropout, .0105);
+  }
+  mudguard(b, rear, wheelRadius, -1.53, 1.10);
+  mudguard(b, front, wheelRadius, -1.10, 1.17);
+  const tail = circle(0, wheelRadius + .022, -1.37).add(rear);
+  block(b, 'darkMetal', [.050, .028, .016], tail.toArray(), .006);
+  block(b, 'red', [.043, .020, .005], tail.clone().add(v(0, 0, -.009)).toArray(), .002);
+  const lamp = headBottom.clone().add(v(0, -.060, .040));
+  tube('darkMetal', headBottom, lamp, .006);
+  tube('darkMetal', lamp, lamp.clone().add(v(0, 0, .032)), .023, .020);
+  tube('lamp', lamp.clone().add(v(0, 0, .031)), lamp.clone().add(v(0, 0, .036)), .018);
+
+  const stem = headTop.clone().add(v(0, .067, -.024)), bar = grip.clone().add(v(0, -.025, .046));
+  tube('metal', headTop, stem, .015, .012);
+  tube('metal', stem, bar, .014);
+  for (const [side, sign] of sides) {
+    const center = grips[side];
+    const inside = center.clone().add(v(-sign * .056, 0, 0));
+    const outer = center.clone().add(v(sign * .056, 0, 0));
+    b.tube('metal', [bar, bar.clone().lerp(inside, .57), inside, center], .011, { fillet: .060 });
+    tube('grip', inside, outer, gripRadius);
+    for (const offset of [-.055, -.045, .045, .055]) {
+      const collar = center.clone().add(v(sign * offset, 0, 0));
+      tube('grip', collar, collar.clone().add(v(sign * .002, 0, 0)), gripRadius * 1.07);
+    }
+    tube('darkMetal', inside.clone().add(v(0, 0, .003)), inside.clone().add(v(0, 0, .028)), .013);
+    b.tube('metal', [inside.clone().add(v(0, 0, .027)), center.clone().add(v(0, -.003, .038)),
+      outer.clone().add(v(-sign * .015, -.005, .029))], .0046, { fillet: .025 });
+    const mount = inside.clone().add(v(0, 0, .021));
+    const brake = side === 'left' ? front.clone().lerp(headBottom, .73) : rear.clone().lerp(seatTube, .48);
+    const cable = [mount, bar.clone().add(v(sign * .055, .004, .064)),
+      headTop.clone().add(v(sign * .038, -.075, .047))];
+    if (side === 'right') cable.push(headBottom.clone().lerp(seatTube, .54).add(v(-.016, .014, 0)), seatTube.clone().add(v(-.018, -.017, .013)));
+    cable.push(brake.add(v(sign * .012, 0, 0)));
+    b.tube('darkMetal', cable, .0024, { fillet: .07 });
+  }
+  saddleShell(b, saddle, saddlePost);
+  return b.group(materials, 'bicycle-frame');
+}
+
+function saddleShell(b, saddle, post) {
+  for (const sign of [-1, 1]) {
+    const rail = post.clone().add(v(sign * .023, -.004, 0));
+    b.tube('metal', [saddle.clone().add(v(sign * .033, -.019, -.082)), rail,
+      saddle.clone().add(v(sign * .012, -.021, .100))], .0034, { fillet: .020 });
+  }
+  const shape = [[.022, .128], [.036, .107], [.032, .045], [.046, -.021], [.079, -.072],
+    [.081, -.105], [.065, -.128], [0, -.140], [-.065, -.128], [-.081, -.105],
+    [-.079, -.072], [-.046, -.021], [-.032, .045], [-.036, .107], [-.022, .128], [0, .135]];
+  const path = (scale, height) => shape.map(([x, z]) => saddle.clone().add(v(x * scale, height, z * scale)));
+  b.loft('saddle', [path(.01, -.024), path(.89, -.025), path(1, -.016), path(.94, -.006), path(.64, -.0015), path(.01, 0)]);
+  b.cord('binding', path(.99, -.016), .00115, { closed: true });
+}
+
+function toothedRing(parts, x, r, count, material) {
+  const w = .0024, inner = r - .009;
+  parts.lathe(material, [[x - w, inner], [x - w, r], [x + w, r], [x + w, inner], [x - w, inner]], [0, 0, 0], count * 2);
+  for (let i = 0; i < count; i++) {
+    const angle = 2 * Math.PI * i / count, tooth = circle(x, r + .0013, angle);
+    parts.put(material, new BoxGeometry(.004, .0044, r * .085).rotateX(angle).translate(...tooth.toArray()));
+  }
+}
+
+function drivetrain(bike, materials) {
+  const { rear, pedalOffset, crankLength } = bike;
+  const ringX = -Math.min(.060, pedalOffset * .6), chainring = .078, cog = .032;
+  const b = builder(detail), rearRing = builder(detail);
+  toothedRing(rearRing, ringX, cog, 20, 'darkMetal');
+  const teeth = rearRing.group(materials, 'rear-cog');
+  const axis = rear.clone().setX(0).normalize(), normal = v(0, -axis.z, axis.y);
+  const slope = (chainring - cog) / Math.hypot(rear.y, rear.z);
+  for (const sign of [-1, 1]) {
+    const run = axis.clone().multiplyScalar(slope).addScaledVector(normal, sign * Math.sqrt(1 - slope * slope));
+    const front = run.clone().multiplyScalar(chainring + .002).setX(ringX);
+    const back = rear.clone().addScaledVector(run, cog + .002).setX(ringX);
+    b.rod('darkMetal', front.toArray(), back.toArray(), .0036);
+    for (let d = .010; d < front.distanceTo(back); d += .0127) {
+      const pin = front.clone().lerp(back, d / front.distanceTo(back));
+      b.rod('chain', pin.clone().add(v(-.004, 0, 0)).toArray(), pin.clone().add(v(.004, 0, 0)).toArray(), .0025);
+    }
+  }
+  const chain = b.group(materials, 'bicycle-chain');
+  const crankParts = builder(detail);
+  toothedRing(crankParts, ringX, chainring, 44, 'darkMetal');
+  for (let i = 0; i < 5; i++) {
+    const angle = i * 2 * Math.PI / 5;
+    crankParts.rod('darkMetal', circle(ringX, .011, angle).toArray(), circle(ringX, chainring - .004, angle + .13).toArray(), .007);
+  }
+  for (const [, sign] of sides) {
+    const shoulder = sign * pedalOffset * .54, end = sign * (pedalOffset - .037);
+    crankParts.rod('metal', [sign * .043, 0, 0], [shoulder, 0, 0], .015);
+    crankParts.rod('metal', [shoulder, 0, 0], [end, sign * crankLength, 0], .012, .008);
+    crankParts.rod('darkMetal', [end, sign * crankLength, 0], [sign * pedalOffset, sign * crankLength, 0], .0048);
+  }
+  return { chain, teeth, cranks: crankParts.group(materials, 'bicycle-cranks') };
+}
+
+function bikePedal(materials, name) {
+  const b = builder(detail);
+  block(b, 'pedal', [.087, .016, .075], [0, -.010, 0], .005);
+  for (const z of [-.028, -.010, .010, .028]) {
+    block(b, 'grip', [.075, .004, .006], [0, -.002, z], .001);
+  }
+  for (const z of [-.038, .038]) block(b, 'amber', [.061, .008, .003], [0, -.011, z], .0013);
+  return b.group(materials, name + '-pedal');
+}
+
+/** A touring bicycle with its origin at the crank axle and +Z forward. */
+export function createBicycle(plan) {
+  const { bike } = plan;
+  const materials = dress({}, {
+    paint: { color: '#347d82', roughness: .34, metalness: .42 },
+    metal: { color: '#bec7c9', roughness: .36, metalness: .77 },
+    rim: { color: '#b5c5c6', roughness: .33, metalness: .64 },
+    darkMetal: { color: '#373f42', roughness: .42, metalness: .58 },
+    fender: { color: '#405858', roughness: .38, metalness: .36 },
+    pinstripe: { color: '#9b9b80', roughness: .79 },
+    chain: { color: '#686a62', roughness: .51, metalness: .58 },
+    tyre: { color: '#25282a', roughness: .86 },
+    grip: { color: '#2c2928', roughness: .84 }, pedal: { color: '#353637', roughness: .69 },
+    saddle: { color: '#4d3025', roughness: .67 }, binding: { color: '#9c6a50', roughness: .7 },
+    amber: { color: '#cf7d2a', roughness: .32 }, red: { color: '#a82e30', roughness: .36 },
+    lamp: { color: '#e5e5d6', roughness: .22 },
+  });
+  const group = new Group();
+  group.name = 'bicycle';
+  const front = bikeWheel(bike.wheelRadius, false, materials);
+  const rear = bikeWheel(bike.wheelRadius, true, materials);
+  front.position.copy(bike.front);
+  rear.position.copy(bike.rear);
+  const { chain, teeth, cranks } = drivetrain(bike, materials);
+  rear.add(teeth);
+  const pedals = { left: bikePedal(materials, 'left'), right: bikePedal(materials, 'right') };
+  group.add(bikeFrame(bike, materials), front, rear, chain, cranks, pedals.left, pedals.right);
+  return prop(group, materials, frame => {
+    group.position.copy(frame.origin);
+    group.quaternion.copy(frame.orientation);
+    front.rotation.x = rear.rotation.x = frame.wheelAngle;
+    cranks.rotation.x = frame.angle;
+    for (const [side] of sides) {
+      pedals[side].position.copy(frame.pedals[side]);
+      pedals[side].rotation.x = -frame.feet[side].pitch;
+    }
   });
 }

@@ -1,10 +1,48 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Quaternion, Vector3 } from 'three';
-import { createCarryBox, createDogLeash } from '../src/props/activities.mjs';
+import { createBicycle, createCarryBox, createDogLeash } from '../src/props/activities.mjs';
 
 const x = new Vector3(1, 0, 0), y = new Vector3(0, 1, 0);
 const near = (a, b, tolerance = 1e-6) => assert.ok(a.distanceTo(b) < tolerance, `${a.toArray()} differs from ${b.toArray()}`);
+
+test('bicycle axle centres and pedal tops follow the same frame as the rider', () => {
+  const bike = {
+    wheelRadius: .34, rear: new Vector3(0, .07, -.46), front: new Vector3(0, .07, .60),
+    saddle: new Vector3(0, .68, -.15),
+    grips: { left: new Vector3(.29, .72, .45), right: new Vector3(-.29, .72, .45) },
+    gripRadius: .016, crankLength: .17, pedalOffset: .14,
+  };
+  const bicycle = createBicycle({ bike });
+  const front = bicycle.group.getObjectByName('front-wheel');
+  const rear = bicycle.group.getObjectByName('rear-wheel');
+  const cranks = bicycle.group.getObjectByName('bicycle-cranks');
+  const tyre = front.getObjectByName('front-wheel_tyre');
+  assert.ok(Math.abs(new Box3().setFromObject(tyre).min.y - (bike.front.y - bike.wheelRadius)) < 1e-6);
+  const orientation = new Quaternion().setFromAxisAngle(y, .82);
+  const origin = new Vector3(1, .27, 2);
+  for (const angle of [0, 1.4, -.7]) {
+    const world = point => point.clone().applyQuaternion(orientation).add(origin);
+    const pedals = {
+      left: new Vector3(bike.pedalOffset, bike.crankLength * Math.cos(angle), bike.crankLength * Math.sin(angle)),
+      right: new Vector3(-bike.pedalOffset, -bike.crankLength * Math.cos(angle), -bike.crankLength * Math.sin(angle)),
+    };
+    const wheelAngle = angle * 1.4, pitch = -.25 + angle * .14;
+    bicycle.update({ origin, orientation, pedals, angle, wheelAngle, feet: { left: { pitch }, right: { pitch: -pitch } } });
+    for (const [part, axle] of [[front, bike.front], [rear, bike.rear]]) {
+      assert.equal(part.rotation.x, wheelAngle);
+      near(part.getWorldPosition(new Vector3()), world(axle));
+    }
+    assert.equal(cranks.rotation.x, angle);
+    for (const [side, sign] of [['left', 1], ['right', -1]]) {
+      const pedal = bicycle.group.getObjectByName(side + '-pedal');
+      near(pedal.getWorldPosition(new Vector3()), world(pedals[side]));
+      assert.equal(pedal.rotation.x, -sign * pitch);
+      near(cranks.localToWorld(new Vector3(0, sign * bike.crankLength, 0)), world(pedals[side].clone().setX(0)));
+    }
+  }
+  bicycle.dispose();
+});
 
 test('the box follows the frame by its shell centre, including when tilted', () => {
   const size = new Vector3(.42, .32, .30);
