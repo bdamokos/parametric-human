@@ -30,8 +30,9 @@ const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clon
 const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
 // A foot in the air may be off the floor by this share of the leg more than its
 // path says. The heel of a foot comes up when the hips would sink below the share `from` of
-// the leg, all the way, in radians, when they would sink by the share `over` more.
-const SWING = .3, HEEL = { from: .93, over: .3, most: .75 };
+// the leg, all the way, in radians, when they would sink by the share `over` more,
+// `within` so many seconds after it has landed.
+const SWING = .3, HEEL = { from: .93, over: .3, most: .75, within: .2 };
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .92;
 // How far the knees let the body down while the hands take load, as a share of the
@@ -229,11 +230,12 @@ function legs(plan, rig, t) {
     }
     const up = () => ankle.y - hip.y + Math.sqrt(Math.max(.05, most * most - (hip.x - ankle.x) ** 2 - (hip.z - ankle.z) ** 2));
     // The heel of a foot that stays far behind comes up, and the ball keeps its place.
-    const rise = f.planted ? HEEL.most * smooth((HEEL.from * most + leg.height - up()) / (HEEL.over * most)) : 0;
+    // Evenly so, from the landing on and into the next step.
+    const rise = HEEL.most * smooth((HEEL.from * most + leg.height - up()) / (HEEL.over * most)) * (f.planted ? smooth(f.since / HEEL.within) : 1 - smooth(f.swing / .6));
     if (rise > 1e-4) {
       const { ball } = leg;
       ankle.add(ball.clone().sub(ball.clone().applyQuaternion(rotation(X, rise))).applyQuaternion(face(f.yaw)));
-      Object.assign(body[side], { pitch: -rise, toeBend: rise, planted: false });
+      Object.assign(body[side], { pitch: body[side].pitch - rise, toeBend: rise, planted: false });
     }
     // A foot in the air can come up while it is far from the body, but not when it lands.
     return up() + (f.planted || f.back ? 0 : SWING * L * Math.sin(Math.PI * clamp(f.swing / .9)) ** 2);
