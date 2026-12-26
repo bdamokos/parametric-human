@@ -28,13 +28,13 @@ human.setPose({ morphs, tears: { level: 1, time: 2.4 } }); // tears run down bot
 
 Set a part by itself for another moment of the story: `{ level: 0, redness: .7 }` is a face that has just stopped crying, and `{ level: .6, tracks: 0 }` one that holds the tears back.
 
-The entry alone decides what shows, so a timeline can jump to any second. Raise `time` with each frame to let the drops slide, stick and slide on. `crying({ seed })` changes the way they take over the skin.
+The entry alone decides what shows, so a timeline can jump to any second. Raise `time` with each frame to let the drops slide, stick and slide on. `crying({ seed })` changes the way they take over the skin and which eye runs over first.
 
 `holding_back_tears`, `quiet_melancholy` and `bittersweet` in [facial expressions](facial-expression.md) suit a crying face.
 
 ## How it works
 
-The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. Each is a thin film, from a hair to 2 mm wide, that breaks up in places. Only a drop has thickness: it gathers at the lid, hangs there and runs, and leaves the film behind it. Wet lashes stick together in points. Water is clear, so the film shows by its glitter where a lamp or a window in the environment map falls on it; in even light it stays quiet.
+The tears run where water would: from the inner corner and the outer half of each lower lid down the steepest slope of this person's own face, and along the fold beside the mouth. No two are alike: one runs down a cheek, a shorter one down the other, and two are only a glint under the lid. Each is a thin film, from a hair to 2 mm wide, that breaks up in places. Only a drop has thickness: it gathers at the lid, hangs there and runs, and leaves the film behind it. Wet lashes stick together in fine points of two to five, with dry ones between. Water is clear, so the film shows by its glitter where a lamp or a window in the environment map falls on it; in even light it stays quiet.
 
 Under more melanin the redness turns to a slightly deeper brown, and shows mostly in the eyes and along the rims of the lids.
 

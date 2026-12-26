@@ -29,9 +29,9 @@ test('eyes fill and redden before the lids run over, and wrong entries are refus
 
 // Catches drops that jump, run upwards or leave their track.
 test('drops only run down, and nothing pops from one frame to the next', () => {
-  let last;
-  for (let i = 0; i <= 2400; i++) {
-    const now = planTracks(readTears({ level: .9, time: i / 120 }), lengths);
+  for (let seed = 0, last; seed < 4; seed++, last = undefined) for (let i = 0; i <= 2400; i++) {
+    const now = planTracks(readTears({ level: .9, time: i / 120 }), lengths, seed);
+    assert.ok(now.filter(({ size, end }) => size > 0 || end > 0).length <= 2, 'a face has at most two drops');
     now.forEach((track, k) => {
       assert.ok(track.at >= 0 && track.at <= track.reach + 1e-9 && track.reach <= lengths[k]);
       if (!last) return;

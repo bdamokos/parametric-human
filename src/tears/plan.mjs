@@ -29,28 +29,38 @@ export function readTears(given = {}) {
 /** Whether anything of it shows. */
 export const dry = ({ pool, tracks, redness }) => !(pool || tracks || redness);
 
-// The left eye runs over at its inner corner first, then the right one, and
-// the middle of either lid later. Seconds from one drop to the next, where in that
-// time each begins, how much of its way down the face it ever comes, and how
-// large its drops are beside the largest.
-const COURSE = [{ from: 0, period: 5.3, phase: .3, far: .97, drop: .9 }, { from: .3, period: 6.1, phase: .06, far: .86, drop: .8 }, { from: .1, period: 6.9, phase: .155, far: .74, drop: 1 }, { from: .46, period: 7.7, phase: .04, far: .6, drop: .86 }];
-// Shares of the time that a drop hangs at the lid, and after which it has arrived.
-const HANG = .32, THERE = .84, LID = .0042;
+// No two streams are alike. One runs down a cheek with a drop on its way, a shorter one on the
+// other cheek ends in a drop at rest, and two are no more than a short glint under the lid. `from` is the share of `tracks` at which each comes, `far` how much of its
+// way it takes, `whole` how little its film breaks up, `start` the metres below the lid.
+const STREAMS = [
+  { from: 0, far: .92, wide: 1, whole: 1, start: 0 },
+  { from: .24, far: .36, wide: .8, whole: .7, start: 0 },
+  { from: .44, far: .2, wide: 1.2, whole: .7, start: .003 },
+  { from: .1, far: .13, wide: 1.6, whole: 1, start: 0 },
+];
+// Which stream each track is: left and right from the inner corner, left and right from the lid.
+const SHARES = [[1, 3, 2, 0], [2, 3, 0, 1], [3, 2, 1, 0], [0, 3, 2, 1]];
+// Seconds from one drop to the next, and the shares of them that it hangs at the lid and after which it has arrived.
+const PERIOD = 6.1, PHASE = .2, HANG = .3, THERE = .86, LID = .0042;
 
 /**
  * The four tracks, `lengths` metres long: left and right from the inner corner, then left
- * and right from the lid. `reach` is how far each has come, `width` its share of the
- * full width. A drop of radius `size` runs at `at`, and one of `end` hangs where the track ends.
+ * and right from the lid. `seed` deals out the streams. `reach` is how far each has come and
+ * `width` its share of the full width. A drop of radius `size` runs at `at`, and one of `end`
+ * rests where the track ends.
  */
-export function planTracks({ tracks, time }, lengths) {
-  return COURSE.map(({ from, period, phase, far, drop }, k) => {
-    const amount = max(0, min(1, (tracks - from) / .5)), length = lengths[k];
-    if (!amount || !length) return { reach: 0, width: 0, at: 0, size: 0, end: 0 };
-    const reach = length * far * (.2 + .8 * amount ** 1.2), turn = time / period + phase, now = turn - Math.floor(turn), way = max(0, min(1, (now - HANG) / (THERE - HANG)));
+export function planTracks({ tracks, time }, lengths, seed = 1) {
+  return SHARES[seed % SHARES.length].map((stream, k) => {
+    const { from, far, wide, whole, start } = STREAMS[stream], amount = max(0, min(1, (tracks - from) / .5)), length = lengths[k];
+    if (!amount || !length) return { reach: 0, width: 0, at: 0, size: 0, end: 0, whole, start };
+    const reach = length * far * (.25 + .75 * amount ** 1.2), track = { reach, width: wide * (.55 + .45 * amount), at: 0, size: 0, end: 0, whole, start };
+    if (stream === 1) track.end = .00112 * smooth(0, .4, amount);
+    if (stream) return track;
+    const turn = time / PERIOD + PHASE + .37 * (seed - 1), now = turn - Math.floor(turn), way = max(0, min(1, (now - HANG) / (THERE - HANG)));
     // It fills at the lid until it is too heavy. On its way it sticks, gathers and slips on, three times.
-    const at = LID + (reach - LID) * (way - .85 * sin(6 * PI * way) / (6 * PI));
-    // It ends in the drop that hangs below, which slowly drains again.
-    const size = .0019 * drop * (.85 + .15 * amount) * smooth(0, .22, now) * (1 - smooth(.9, 1, way)), late = max(0, now - .95 * THERE) / (1 - .95 * THERE);
-    return { reach, width: .55 + .45 * amount, at, size, end: .0014 * drop * (.75 + .25 * amount) + .0004 * smooth(0, .3, late) * (1 - smooth(.3, 1, late)) };
+    track.at = min(LID, .5 * reach) + max(.5 * reach, reach - LID) * (way - .85 * sin(6 * PI * way) / (6 * PI));
+    // Where it stops it spreads and dries.
+    track.size = .00142 * (.85 + .15 * amount) * smooth(0, .22, now) * (1 - smooth(THERE, 1, now));
+    return track;
   });
 }
