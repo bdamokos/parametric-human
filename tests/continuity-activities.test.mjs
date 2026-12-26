@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { createBicycle, createCarryBox, createDogLeash } from 'parametric-human/props/activities';
+import { evaluateBoxLift, planBoxLift } from 'parametric-human/solvers/box-lift';
+import { evaluateCycling, planCycling } from 'parametric-human/solvers/cycling';
+import { evaluateDogWalk, planDogWalk } from 'parametric-human/solvers/dog-walk';
+import { posing, smooth, walking } from './support/continuity.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+// Checking the bones catches elbow flips even with a perfectly smooth prop.
+const human = assembleHuman(syntheticHuman()), { skeleton } = human;
+const check = (name, plan, prop, sample) => {
+  const pose = posing(human)(time => prop.update(sample(time)));
+  try {
+    smooth(name, time => ({ ...pose(time), prop: prop.group.position.clone() }), { to: plan.duration, step: 1 / 25, ...walking });
+  } finally { prop.dispose(); }
+};
+
+test('pedalling closes on the same foot and wrist poses without an elbow flip', () => {
+  const plan = planCycling({ skeleton, yaw: .8 });
+  check('cycle', plan, createBicycle(plan), t => evaluateCycling(skeleton, plan, t));
+  const pose = posing(human)(t => evaluateCycling(skeleton, plan, t)), start = pose(0), end = pose(plan.duration);
+  for (const name of ['calf_r', 'ball_l', 'hand_l', 'lowerarm_r']) assert.ok(start[name].distanceTo(end[name]) < 1e-6);
+});
+
+test('both hands keep the box through the first carrying step', () => {
+  const plan = planBoxLift({ skeleton, yaw: -.45, distance: 1.8 });
+  check('lift and carry', plan, createCarryBox(plan), t => evaluateBoxLift(skeleton, plan, t));
+});
+
+test('the arm follows a lead through taut and slack without a snap', () => {
+  const plan = planDogWalk({ skeleton, side: 'right', targetPos: { x: 0, z: 2 } });
+  check('lead', plan, createDogLeash(plan), t => evaluateDogWalk(skeleton, plan, t));
+});
+
+test('a collar animation pins the end even beyond reach and never stretches the arm', () => {
+  const anchor = t => new Vector3(.8, .51, 4 + t), plan = planDogWalk({ skeleton, anchor, length: .9 });
+  const { line, extension, hand } = evaluateDogWalk(skeleton, plan, .4);
+  assert.ok(extension > 1 && line.at(-1).distanceTo(anchor(.4)) < 1e-8);
+  assert.ok(hand.position.distanceTo(hand.shoulder) <= plan.arm + 1e-5);
+  assert.throws(() => planDogWalk({ skeleton, length: -1 }), RangeError);
+  assert.throws(() => planBoxLift({ skeleton, mass: Infinity }), TypeError);
+  assert.throws(() => planCycling({ skeleton, cadence: 0 }), RangeError);
+  assert.throws(() => evaluateDogWalk(skeleton, plan, NaN), TypeError);
+});
