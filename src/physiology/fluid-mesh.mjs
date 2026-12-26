@@ -302,7 +302,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
           const long = sqrt(whole), s = (a * u + b * v + c * w) / long, aside = sqrt(max(0, u * u + v * v + w * w - s * s)), drawn = smooth(.6, 2, long / radius), far = radius + (1 - .3 * drawn) * long, middle = (far - radius) / 2, q = (s - middle) / (long + radius - middle);
           d = hypot((s - middle) / (far + radius) * 2, aside / (radius * (1 - .16 * min(1, long / radius) * max(0, min(1, (s - middle) / (far - middle))))));
           ragged = 1 - (1 - 2 * radius / (far + radius)) * min(1, ((s - middle) / (far + radius) * 2) ** 2);
-          if (drawn && q > 0 && q < 1) d = min(d, 1 - (radius * .42 * (1 - q) ** 1.4 * drawn - aside) / radius);
+          if (drawn && q > 0 && q < 1) d = min(d, 1 - (radius * .6 * (1 - q) ** 1.6 * drawn - aside) / radius);
         }
         d += (clear ? .4 : ragged) * max(-.16, min(.16, uneven[i] / radius));
         // A wide pool spreads further where the floor lets it.
