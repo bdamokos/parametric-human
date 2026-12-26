@@ -26,7 +26,7 @@ const human = assembleHuman(base, {
 | `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
 | `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
 | `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
-| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
+| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone, and forms the small folds of the [navel](navel.md). By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
 `human.skin.traits` holds the completed traits.
 

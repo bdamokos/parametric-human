@@ -60,10 +60,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   const glasses = ['aviator', 'cat_eye', 'bold_acetate', 'round_wire'];
 
   test(file + ' keeps its face without traits, and both halves alike with them', () => {
-    const plain = assembleHuman(base, {}), zero = assembleHuman(base, { face: { lips: 0 } });
+    // Another face makes another person, with other folds in the navel, unless the seed stays.
+    const skin = { seed: 7 }, plain = assembleHuman(base, { skin }), zero = assembleHuman(base, { skin, face: { lips: 0 } });
     assert.deepEqual(zero.lod.flat().map(m => m.morphTargetDictionary), plain.lod.flat().map(m => m.morphTargetDictionary));
     const even = Object.fromEntries(traits.map((name, i) => [name, sides.includes(name) ? 0 : i % 2 ? .8 : -.8]));
-    const human = assembleHuman(base, { face: even }), mesh = body(human), old = body(plain), p = new Vector3(), q = new Vector3();
+    const human = assembleHuman(base, { skin, face: even }), mesh = body(human), old = body(plain), p = new Vector3(), q = new Vector3();
     const moved = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => {
       old.getVertexPosition(i, p);
       return [p.clone(), mesh.getVertexPosition(i, q).sub(p).clone()];
