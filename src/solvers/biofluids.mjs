@@ -306,7 +306,7 @@ export function planFluid(options) {
   // Whether the surface goes on facing down for the next 2 cm of the way, as below a chin. Below a lip it soon turns out again.
   function edge(surface, point, normal) {
     for (let i = 0; i < 20; i++) {
-      if (dot(normal, down) < (i ? .3 : .9)) return false;
+      if (dot(normal, down) < (i ? .3 : .84)) return false;
       const slope = add(down, normal, -dot(down, normal)), next = surface.closest(add(point, unit(slope), .001), .003);
       if (!next) return true;
       ({ point, normal } = next);
@@ -327,7 +327,7 @@ export function planFluid(options) {
       found.times.push(t);
       // Pores and fine folds hold it wider here and narrower there.
       // It spreads where it has crossed a fold.
-      found.widths.push(w * (1 + .5 * folded / 12) * max(dot(normal, down) > .85 ? .8 : .55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
+      found.widths.push(w * (1 + .5 * folded / 12) * max(dot(normal, down) > .7 ? .8 : .55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
@@ -444,7 +444,7 @@ export function flightAt(parcel, t) {
 }
 
 // How far the front of a run faces the ground, from 0 to 1.
-const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) - .7) / .2)) : 0;
+const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) - .3) / .5)) ** 2 : 0;
 
 /**
  * What flies at a second: loose `drops` with their `point`, `velocity` and
@@ -459,7 +459,8 @@ export function sampleFluid(plan, t) {
     if (plan.fluid.relax > .002) for (let pass = 0; pass < 8; pass++) thread?.forEach((bead, i) => {
       if (i && i < thread.length - 1) bead.point = bead.point.map((x, k) => .5 * x + .25 * (thread[i - 1].point[k] + thread[i + 1].point[k]));
     });
-    if (thread?.length > 2) for (const end of [thread[0], thread.at(-1)]) if (end.neck !== undefined || end.age > .004) end.radius = min(end.radius, 1.3 * min(...thread.map(p => p.neck ?? p.radius)));
+    // A torn end draws back into a drop.
+    if (thread?.length > 2 && plan.fluid.relax > .002) for (const end of [thread[0], thread.at(-1)]) if (end.age > .004) end.radius = max(end.radius, .8 * max(...thread.map(p => p.radius)));
     if (thread?.length > 1) threads.push(thread);
     thread = before = null;
   };
@@ -472,7 +473,10 @@ export function sampleFluid(plan, t) {
       // A thread that has reached the ground still stands on it.
       if (jet && parcel.rest && t >= parcel.ends && t < parcel.ends + 1.5 * jet.wave / jet.speed) {
         before = { point: parcel.rest };
-        thread = [{ point: parcel.rest, radius: .5 * jet.thick * sqrt(jet.speed / max(jet.speed, parcel.lands)), age: 0 }];
+        // It widens where it runs out into what lies there.
+        const thin = .5 * jet.thick * sqrt(jet.speed / max(jet.speed, parcel.lands)), back = unit(add(parcel.path, parcel.rest, -1));
+        thread = [{ point: parcel.rest, radius: 3.4 * thin, age: 0 }, { point: add(parcel.rest, back, 1.2 * thin), radius: 1.7 * thin, age: 0 }, { point: add(parcel.rest, back, 3.6 * thin), radius: 1.1 * thin, age: 0 }];
+        before = { point: thread[2].point };
       }
       continue;
     }
@@ -572,7 +576,7 @@ export function sampleFilm(plan, t) {
         const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 - .15 * under : 1 - .25 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 - .38 * under : 1 - .33 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;

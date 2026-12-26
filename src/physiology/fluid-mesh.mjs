@@ -131,7 +131,7 @@ function material(wet, clear = false, haze = false, dark = false) {
 }
 
 // How far round from its lowest point the skin holds a hanging drop, in radians.
-const HANG = 2.2;
+const HANG = 2.5;
 // How far its weight draws it down from the way the skin faces.
 const SLUNG = 1.2;
 
