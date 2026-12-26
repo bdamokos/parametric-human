@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { firstCrossing } from './support/clearance.mjs';
@@ -15,6 +15,36 @@ hairSuite(compact);
 hairSuite(hanging);
 
 const meshes = (human, level) => human.lod[level].filter(m => m.material.name.startsWith('Hair_'));
+
+// An open edge away from the head leaves a gap when the section is seen
+// from below. In particular, check the underside of the solid coil tufts.
+function openRim(mesh) {
+  const { array } = mesh.geometry.index, edges = new Map();
+  for (let k = 0; k < array.length; k++) {
+    const a = array[k], b = array[k % 3 === 2 ? k - 2 : k + 1];
+    if (!edges.delete(b + ',' + a)) edges.set(a + ',' + b, a);
+  }
+  return Array.from(edges.values(), i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+}
+
+for (const family of process.env.HUMAN_BASES ? ['female', 'male'] : []) {
+  test(family + ' solid coils meet the scalp at every open edge', async () => {
+    const base = await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb'));
+    for (const id of compact) {
+      const human = assembleHuman(base, { hair: id, level: 'crowd' });
+      human.root.updateMatrixWorld(true);
+      const neck = human.socket('head').getWorldPosition(new Vector3()).y - .04;
+      for (const [level, lod] of human.lod.entries()) {
+        const skin = lod.find(m => m.material.name === 'Human_skin'), nearest = new Vector3();
+        const scalp = pieces(skin).flat().filter(face => face.some(p => p.y > neck)).map(face => new Triangle(...face));
+        const rim = meshes(human, level).flatMap(openRim);
+        const loose = rim.filter(p => !scalp.some(face => face.closestPointToPoint(p, nearest).distanceTo(p) < .01));
+        assert.equal(loose.length, 0, id + ' LOD' + level + ' has ' + loose.length + ' exposed edges over 10 mm from the scalp');
+      }
+      human.dispose();
+    }
+  });
+}
 
 // A motion solver moves every vertex of the free lengths with a guide chain.
 // A lock without one would stay behind when the rest swings.
