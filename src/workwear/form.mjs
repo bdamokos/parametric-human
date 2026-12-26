@@ -423,9 +423,11 @@ export class Form {
     // Turning from the trunk to the lap cuts the corner at the hips, so the turn
     // begins as far above them as keeps the line inside the thighs.
     const pivot = thigh > 0 ? clamp(this.belly + lerp(.07, .012, smooth(thigh, .3, 1)), .1, .34) : .26, cut = pivot * Math.tan(abs(thigh) / 2), above = clamp(cut + .012, .07, drop - .1), lap = knees.distanceTo(hips);
+    // A slight bend turns far behind the knees, outside a skirt.
+    const calf = fall - thigh, crook = lerp(.42, .105, smooth(abs(calf), .25, .7));
     this.body = new Tube({ origin, up, front, bends: [
       { length: drop - above, angle: abs(thigh) < 1e-3 ? 0 : thigh, pivot },
-      { length: max(.03, lap - (cut - above) * cos(thigh) - cut - .105 * Math.tan(abs(fall - thigh) / 2) + .02), angle: abs(fall - thigh) < 1e-3 ? 0 : fall - thigh, pivot: .105 },
+      { length: max(.03, lap - (cut - above) * cos(thigh) - cut - crook * Math.tan(abs(calf) / 2) + .02), angle: abs(calf) < 1e-3 ? 0 : calf, pivot: crook },
       { length: .3 },
     ] });
     this.flexed = thigh;

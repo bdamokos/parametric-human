@@ -55,15 +55,18 @@ export function* vest({ figure, form, work, options, own }) {
       return low * (.0022 + .0022 * sin(7 * a + 1.3) + .0016 * sin(13 * a + .05 * v));
     } });
     const skin = new Cloth(body, map);
-    const hem = u => {
+    // On a seated wearer the front ends at the lap.
+    const ends = past => u => {
       const free = skin.below(u, waist, long), ahead = .5 + .5 * cos(u / columns * tau);
-      return lerp(free, min(free, form.fold - 3), seated * smooth(ahead, .2, .55));
+      return lerp(free, min(free, form.fold + past), seated * smooth(ahead, .2, .55));
     };
+    const hem = ends(-3), level = ends(4);
     const gap = skin.beside(0, waist, .006), lap = -skin.beside(0, waist, .032), high = .0036;
     for (const { way, back, panel, armhole, neck, hem: low, brace, bands } of halves) {
       const cut = outline(form, skin, way, hem), over = lapped && !back && way > 0, middle = back ? way * half : way * gap, side = way * quarter, up = s => (over ? high * (1 - smooth(s, .12, .4)) : 0);
       const turn = u => { u -= columns * Math.round((u - side) / columns); return u; };
       const edgeArm = cut.armhole(back).map(([u, v]) => [turn(u), v]), under = edgeArm[0];
+      for (let pass = 0; pass < 8; pass++) for (let i = 1; i < edgeArm.length - 1; i++) for (const k of [0, 1]) edgeArm[i][k] = .25 * edgeArm[i - 1][k] + .5 * edgeArm[i][k] + .25 * edgeArm[i + 1][k];
       // The neckline: a V in front, a shallow scoop behind.
       const neckY = form.neck.y, deep = back ? neckY - .035 : neckY - .2, shoulder = skinPoint(form, skin, way * cut.inner);
       const line = Array.from({ length: 24 }, (_, i) => {
@@ -87,9 +90,9 @@ export function* vest({ figure, form, work, options, own }) {
       neck.lay(run(sample(40, t => at(0, lerp(knee, 1, t))), .0065, .0016 + up(0)));
       if (over) rim.lay(run(sample(40, t => at(0, lerp(.004, knee, t))), .0065, .0016 + up(0)));
       low.lay(run(sample(24, s => at(s, .012)), .0065, s => .0016 + up(s)));
-      brace.lay(run(sample(56, t => at(lerp(.46, .5, t), lerp(.02, 1, t))), .025, .0027));
+      brace.lay(run(sample(56, t => at(lerp(.46, .5, t), lerp(.02, 1, t))), .025, t => .0027 + .0022 * smooth(t, .75, .92)));
       bands.forEach((band, k) => band.lay(run(sample(30, s => {
-        const u = lerp(over ? lap : middle, side, s), base = skin.below(u, hem(u), -.055 - .13 * k);
+        const u = lerp(over ? lap : middle, side, s), base = skin.below(u, (k ? level : hem)(u), -.055 - .13 * k);
         return [u, base];
       }), .025, s => .0033 + .0001 * k + up(s))));
     }

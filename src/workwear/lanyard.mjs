@@ -1,7 +1,7 @@
 // A woven neck strap with a swivel clip and a badge card in a clear holder.
 import { Color, Matrix4, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { Cloth, columns, hang, lerp, vec } from './form.mjs';
+import { Cloth, columns, hang, lerp, smooth, vec } from './form.mjs';
 import { along, curve, taut } from './sew.mjs';
 import { at, frame, plate, turned } from './notions.mjs';
 
@@ -28,7 +28,7 @@ export function* lanyard({ figure, form, work, options, own }) {
   ];
   yield;
   return function fit() {
-    const { body, neck } = form, map = hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = new Cloth(body, map), out = [0, 0, 0], p = vec();
+    const { body, neck } = form, map = hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = new Cloth(body, map), out = [0, 0, 0], p = vec(), out1 = vec();
     const locate = q => { form.world(...q, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
     const chest = form.local(form.at.spine_03).y, end = [0, chest - .1, .14], under = form.collared, back = under ? [0, neck.y - .012, neck.z - .11] : [0, neck.y - .012, neck.z - .095];
     for (const { way, tape } of straps) {
@@ -39,6 +39,11 @@ export function* lanyard({ figure, form, work, options, own }) {
       const places = line.map(q => { let [u, v] = locate(q); u -= columns * Math.round((u - last) / columns); last = u; return [u, v]; });
       const frames = taut(along(cloth, places, .0076));
       for (const { p, out } of frames) p.addScaledVector(out, .0016 + (way < 0 ? .0004 : 0));
+      // Above the notch of the lapels it runs between the coat and its collar.
+      if (under) places.forEach(([u, v], i) => {
+        const w = smooth(form.local(frames[i].p).y, under.gorge - .016, under.gorge - .004);
+        if (w) frames[i].p.lerp(under.skin.point(u, v, p).addScaledVector(under.skin.normal(u, v, out1), .0032), w);
+      });
       tape.lay(frames);
     }
     // The badge hangs straight down and lies on the chest or the belly below.

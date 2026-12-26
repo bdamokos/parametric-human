@@ -3,7 +3,7 @@
 import { Color, CylinderGeometry, Matrix4, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { Cloth, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
-import { along, curve, place, stand } from './sew.mjs';
+import { along, curve, place, stand, taut } from './sew.mjs';
 import { frame, turned } from './notions.mjs';
 
 const { abs, cos, max, min, sin, PI } = Math;
@@ -46,7 +46,7 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
     const row = (u, t) => (t < share ? lerp(top, waist, t / share) : skin.below(u, waist, (t - share) / (1 - share) * length));
     const wide = t => (t >= share ? side * (1 + .06 * (t - share)) : lerp(.125, side, smooth(t / share, .28, 1.12) / smooth(1, .28, 1.12)));
     const reach = [1, -1].map(way => Array.from({ length: nv + 1 }, (_, j) => skin.beside(0, clamp(row(0, j / nv), 0, tube.rows - 1), way * wide(j / nv))));
-    for (const line of reach) for (let pass = 0; pass < 4; pass++) for (let j = 1; j < nv; j++) line[j] = .25 * line[j - 1] + .5 * line[j] + .25 * line[j + 1];
+    for (const line of reach) for (let pass = 0; pass < 4 + 40 * seated; pass++) for (let j = 1; j < nv; j++) line[j] = .25 * line[j - 1] + .5 * line[j] + .25 * line[j + 1];
     const edge = (k, t) => { const x = clamp(t, 0, 1) * nv, j = min(nv - 1, Math.floor(x)); return lerp(reach[k][j], reach[k][j + 1], x - j); };
     const spot = (s, t) => { const u = lerp(edge(1, t), edge(0, t), s); return [u, row(u, t)]; };
     body.lay((s, t, a, b) => { place(skin, ...spot(s, t), .0016, a, b); });
@@ -93,14 +93,21 @@ export const apron = bib => function* ({ figure, form, work, options, own }) {
       strip.lay(frames);
     });
     if (bib) {
-      const over = new Cloth(tube, hang(tube, { ease: .003, fall: .5, soft: 5 }));
-      straps.forEach((strip, k) => {
-        const way = k ? -1 : 1, corner = form.local(skin.point(...spot(k ? .09 : .91, .03)));
-        const line = curve([corner.toArray(), [way * .098, lerp(corner.y, neck.y - .03, .55), .1], [way * .095, neck.y - .01, neck.z + .005], [way * .066, neck.y + .004, neck.z - .074], [-way * .004, neck.y - .014, neck.z - .096]], 70);
+      const over = new Cloth(tube, hang(tube, { ease: .003, fall: .9, soft: 9 }));
+      // One line from corner to corner, drawn tight behind the neck, so that the
+      // two halves of the strap meet without a point.
+      const halves = straps.map((_, k) => {
+        const way = k ? -1 : 1, corner = form.local(skin.point(...spot(k ? .09 : .91, .075)));
         let last = way * 20;
-        strip.lay(along(over, line.map(q => { let [u, v] = locate(q); u -= columns * Math.round((u - last) / columns); last = u; return [u, v]; }), .0105, .0036 + .0005 * k));
-        for (const j of [0, 1]) studs[2 * k + j].lay(stand(skin, ...spot((k ? .09 : .91) + (j ? .02 : -.02) * 0, j ? .02 : .055), .0052));
-        if (!k) { const [u, v] = locate(line[14]); slide.lay(stand(over, u, v, .005)); }
+        return curve([corner.toArray(), [way * .098, lerp(corner.y, neck.y - .03, .55), .1], [way * .095, neck.y - .01, neck.z + .005], [way * .066, neck.y + .002, neck.z - .074], [way * .036, neck.y - .004, neck.z - .092], [0, neck.y - .006, neck.z - .098]], 70)
+          .map(q => { let [u, v] = locate(q); u -= columns * Math.round((u - last) / columns); last = u; return [u, v]; });
+      });
+      const frames = taut(along(over, [...halves[0], ...halves[1].toReversed().slice(1).map(([u, v]) => [u + columns, v])], .0105), 90);
+      straps.forEach((strip, k) => {
+        const own = (k ? frames.slice(69).toReversed() : frames.slice(0, 70)).map(({ p: q, out: n, along: t, across, half: h }) => ({ p: q.clone().addScaledVector(n, .0036), out: n, along: k ? t.clone().negate() : t, across: k ? across.clone().negate() : across, half: h }));
+        strip.lay(own);
+        for (const j of [0, 1]) studs[2 * k + j].lay(stand(skin, ...spot(k ? .09 : .91, j ? .02 : .055), .0052));
+        if (!k) { const { p: q, along: t, out: n } = own[15]; slide.lay(new Matrix4().makeBasis(t.clone().cross(n), t, n).setPosition(q.clone().addScaledVector(n, .0018))); }
       });
     }
     const [l, r] = [edge(1, .5), edge(0, .5)];

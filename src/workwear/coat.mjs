@@ -19,21 +19,21 @@ export function* coat({ figure, form, work, options, own, undo }) {
   if (!(long >= .7 && long <= 1.25)) throw new RangeError('Expected length from .7 to 1.25');
   const cloth = work.finish('cloth', yield* textileInSteps('coat', own, simple, 'poplin'), { kind: 'fabric' });
   const thread = work.finish('thread', new MeshStandardMaterial({ roughness: .85 }), { kind: 'fabric' }), hard = work.finish('buttons', new MeshStandardMaterial({ roughness: .32 }));
-  const seam = color.clone().multiplyScalar(.72), pale = color.clone().multiplyScalar(.97), rim = color.clone().multiplyScalar(.5), shade = color.clone().multiplyScalar(.42), nu = 20, nv = 76, around = 40, rings = 46, first = 9, gorge = 16 / 27;
+  const seam = color.clone().multiplyScalar(.62), pale = color.clone().multiplyScalar(.97), rim = color.clone().multiplyScalar(.5), shade = color.clone().multiplyScalar(.42), nu = 20, nv = 76, around = 40, rings = 46, first = 9, gorge = 16 / 27;
   const pieces = [1, -1].map(way => ({
     way, s: way > 0 ? 'l' : 'r',
     front: work.panel(cloth, nu, nv, { color, rim, size: [.27, 1.05] }), back: work.panel(cloth, nu, nv, { color, size: [.27, 1.05], edges: [0, 0, 1, 0] }),
     trims: [work.tape(thread, 40, { color: shade, thick: .0006, spans: 1 }), work.tape(thread, 40, { color: seam, thick: .0004, spans: 1 }), work.tape(thread, 12, { color: shade, thick: .0006, spans: 1 })],
     lapel: work.panel(cloth, 8, 30, { color: pale, rim, size: [.09, .3], thick: .0026 }),
     sleeve: work.sleeve(cloth, around, rings, { color, size: [.42, .62], joints: (p, i) => sleeveSkin(work, form, way, i, around, rings) }),
-    cuff: work.tape(cloth, around + 1, { color: pale, thick: .0016, spans: 2, length: .3, under: true, joints: () => [[work.number('lowerarm_' + (way > 0 ? 'l' : 'r'))], [1]] }),
+    cuff: work.tape(cloth, around + 1, { color: pale, thick: .0009, spans: 2, length: .3, under: true, joints: () => [[work.number('lowerarm_' + (way > 0 ? 'l' : 'r'))], [1]] }),
     pocket: work.panel(cloth, 12, 12, { color: pale, rim, size: [.17, .19] }), hem: work.tape(thread, 26, { color: seam, thick: .0004, spans: 1 }),
     lines: [work.tape(thread, 80, { color: seam, thick: .0004, spans: 1 }), ...[0, 1, 2].map(() => work.tape(thread, 16, { color: seam, thick: .0004, spans: 1 })), work.tape(thread, 16, { color: seam, thick: .0004, spans: 1 }), work.tape(thread, 24, { color: seam, thick: .0004, spans: 1 })],
   }));
   const loop = 64, collar = work.panel(cloth, loop, 9, { color: pale, rim, size: [.5, .08], thick: .0026 });
   const collarTrims = [shade, seam].map((tone, i) => work.tape(thread, loop + 1, { color: tone, thick: i ? .0004 : .0006, spans: 1 }));
   const chestPocket = work.panel(cloth, 8, 8, { color: pale, rim, size: [.11, .13] }), chestLines = [0, 1, 2, 3].map(() => work.tape(thread, 12, { color: seam, thick: .0004, spans: 1 }));
-  const pens = [['#1d3f91', -13], ['#a32020', -2]].map(([tone, x]) => work.solid(hard, [new CylinderGeometry(3.6, 3.6, 30, 12).translate(x, 6, 3), plate(3, 30, 1.4, { r: 1 }).translate(x, 4, 7)], 'spine_03', { color: new Color(tone) }));
+  const pens = [['#1d3f91', -13], ['#a32020', -2]].map(([tone, x]) => work.solid(hard, [new CylinderGeometry(3, 3, 20, 12).translate(x, 8, 1), plate(2.6, 15, 1.2, { r: 1 }).translate(x, 9, 4.2)], 'spine_03', { color: new Color(tone) }));
   const count = 5, buttons = Array.from({ length: count }, () => [work.solid(hard, [button(8.6, 3)], null, { color: new Color('#bdb7a6') }), work.solid(hard, holes(8.6, 3), null, { color: new Color('#4a473f') })]);
   const backSeam = work.tape(thread, 60, { color: seam, thick: .0004, spans: 1 });
   yield;
@@ -45,9 +45,9 @@ export function* coat({ figure, form, work, options, own, undo }) {
     drop ??= (hip - waistY + thigh * 1.04 + .14) * long;
     const flute = (u, v) => {
       const a = u / columns * tau, low = smooth(v, waist + 20, waist + 90) * (1 - .75 * seated);
-      return low * (.006 + .006 * sin(5 * a + .9) + .004 * sin(11 * a + 2.4)) + .0014 * smooth(v, tube.top + 12, waist) * (1 + sin(9 * a + .06 * v));
+      return low * (.008 + .008 * sin(5 * a + .9) + .005 * sin(11 * a + 2.4)) + .0014 * smooth(v, tube.top + 12, waist) * (1 + sin(9 * a + .06 * v));
     };
-    const map = hang(tube, { ease: fitted ? .008 : .011, fall: lerp(fitted ? .3 : .1, .4, seated), soft: 9, lift: flute, cinch: form.belted }), skin = new Cloth(tube, map), out = [0, 0, 0], p = vec(), q = vec();
+    const map = hang(tube, { ease: fitted ? .008 : .011, fall: lerp(fitted ? .3 : .1, .4, seated), soft: 9 + 9 * stride, lift: flute, cinch: form.belted }), skin = new Cloth(tube, map), out = [0, 0, 0], p = vec(), q = vec();
     const locate = c => { form.world(...c, p); tube.locate(p.x, p.y, p.z, false, out); return [out[0] > half ? out[0] - columns : out[0], out[1]]; };
     const onto = (target, u) => u - columns * Math.round((u - target) / columns);
     const run = (list, h, lift) => along(skin, list, h, lift);
@@ -55,14 +55,14 @@ export function* coat({ figure, form, work, options, own, undo }) {
     const buttonRow = locate([0, chest - .035, .14])[1], last = skin.below(0, waist, .24);
     const edge = (way, v) => {
       const down = clamp((v - buttonRow) / (tube.row(hip + .3) - buttonRow), 0, 1.3);
-      if (!closed) return way * lerp(.032, .075 + .03 * stride + .07 * seated, down);
+      if (!closed) return way * lerp(.032, .075 + .03 * stride - .02 * seated, down);
       return -way * .019 + way * smooth(v, last, last + 40) * (.012 + .05 * stride + .03 * seated);
     };
     const collarX = .077, tipOf = {};
     // The hem runs level round the skirt, however the legs are held.
     let hems = Float32Array.from({ length: columns }, (_, u) => skin.below(u, waist, drop));
     // Sat upon, it ends short of the knees behind.
-    const knees = tube.row(tube.spans.at(-2).s) - 3;
+    const knees = tube.row(tube.spans.at(-2).s) - 14;
     if (seated) hems = hems.map((v, u) => lerp(v, min(v, knees), seated * smooth(-cos(u / columns * tau), -.3, .1)));
     for (let pass = 0; pass < 24 + 40 * seated; pass++) hems = hems.map((v, u) => .5 * v + .25 * (hems[(u + 1) % columns] + hems[(u + columns - 1) % columns]));
     const hem = u => { const w = (u % columns + columns) % columns, i = Math.floor(w); return lerp(hems[i], hems[(i + 1) % columns], w - i); };
@@ -140,9 +140,11 @@ export function* coat({ figure, form, work, options, own, undo }) {
       trims[1].lay(trace(40, t => [1 - lerp(.4, .07, smooth(t, 0, .3)), lerp(.9, .03, t)], turnover, .0006, .0002));
       trims[2].lay(trace(12, t => [lerp(.45, 1, t), -.003], turnover, .0011, -.0009));
       // Set-in sleeve: from the armhole over the shoulder into rings round the arm.
-      const arm = form.arm(s), wrap = new Cloth(arm, hang(arm, { ease: .007, fall: .22, soft: 6, close: false, lift: (u, v) => {
+      const arm = form.arm(s), wrap = new Cloth(arm, hang(arm, { ease: .006, fall: .3, soft: 6, close: false, lift: (u, v) => {
         const bend = arm.spans[1]?.s ?? .25, near = Math.exp(-((((v - arm.top) * step - bend - .02) / .07) ** 2)), f = cos(u / columns * tau);
-        return .0035 * (1 + sin((v - arm.top) * .62 + 2 * f + way)) * near * (.45 + .55 * max(0, f)) + .0016 * (1 + sin(.21 * v + 3 * u / columns * tau));
+        // Pressed cotton breaks into narrow ridges, and hangs flat between them.
+        const crease = x => (.5 + .5 * sin(x)) ** 3;
+        return .013 * crease((v - arm.top) * .5 + 1.6 * f + way) * near * (.45 + .55 * max(0, f)) + .006 * crease(.16 * v + u / columns * tau) * (1 - near);
       } }));
       const loopLine = [...holeFront.slice(0, -1), ...holeBack.toReversed().slice(0, -1)], start3 = span(around + 1, t => { const [u, v] = read([...loopLine, loopLine[0]], t); return skin.point(u, v).addScaledVector(skin.normal(u, v, q), .0014); }).slice(0, -1);
       // Swing the armhole round to face along the arm to find which part of the
@@ -208,9 +210,10 @@ export function* coat({ figure, form, work, options, own, undo }) {
         const flat = min(1, 2 * loose[k]) * (1 - smooth(spot[2] - skin.radius(spot[0], spot[1]), .006, .02)), j = Math.floor(k / around), i = k % around;
         if (flat) for (const at of i ? [i] : [0, around]) ray.fromArray(sleeve.n, 3 * (j * (around + 1) + at)).lerp(skin.normal(spot[0], spot[1], foot), flat).normalize().toArray(sleeve.n, 3 * (j * (around + 1) + at));
       });
-      cuff.lay(along(wrap, span(around + 1, t => [column(t * around), end - 1.2]), .009, -.0004));
+      cuff.lay(along(wrap, span(around + 1, t => [column(t * around), end - 1.8]), .013, 0));
       // Pockets, buttons and stitching.
-      const pocketTop = skin.below(way * 24, waist, .075), hold = (s1, t) => { const v = lerp(pocketTop, skin.below(way * 24, pocketTop, .19), t), u = skin.beside(0, pocketTop, way * lerp(.062, .23, s1)); return [u, v]; };
+      const pocketTop = skin.below(way * 24, waist, .075), pocketLow = skin.below(way * 24, pocketTop, .19), from1 = max(.062, way * edge(way, pocketLow) + .024);
+      const hold = (s1, t) => [skin.beside(0, pocketTop, way * (from1 + .168 * s1)), lerp(pocketTop, pocketLow, t)];
       pocket.lay((s1, t, a, b) => { const c = min(1, 6 * min(s1, 1 - s1)); place(skin, ...hold(s1, t), .003 + (t < .05 ? .0035 : .003 * (1 - t)) * c, a, b); });
       hemline.lay(run(span(26, t => hold(t, .13)), .0005, .0062));
       lines[0].lay(run(span(80, t => { const v = lerp(buttonRow + 2, hem(middle(buttonRow + 40)) - 2, t); return [skin.beside(0, clamp(v, 0, tube.rows - 1), edge(way, v) + way * .007), v]; }), .0004, over + .0004 + (closed ? 0 : .004)));
@@ -221,7 +224,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
     // One collar from notch to notch, standing up behind and turned down.
     const { l, r } = necks, k0 = Math.round(gorge * 27), line = [...l.roll.slice(k0, -1), ...l.nape.toReversed().slice(0, -1), ...r.nape.map(([u, v]) => [u + columns, v]).slice(0, -1), ...r.roll.slice(k0).toReversed().map(([u, v]) => [u + columns, v])];
     const smoothLine = curve(line.filter((_, i) => i % 3 === 0 || i === line.length - 1), loop + 1), path = along(skin, smoothLine, 1);
-    const profile = [[0, 0], [-.004, .008], [-.004, .017], [.004, .021], [.013, .0185], [.023, .014], [.031, .0098], [.038, .007], [.043, .0056], [.046, .0052]];
+    const profile = [[0, 0], [-.003, .007], [-.0025, .0135], [.0015, .016], [.008, .0142], [.018, .0102], [.028, .0074], [.037, .0058], [.043, .005], [.046, .0048]];
     const folded = (i, j, a, b) => {
       const s1 = i / loop, ends = smooth(min(s1, 1 - s1), 0, .22), [x, lift] = profile[j];
       path[i].cross(x * lerp(.78, 1.06, ends), a, b);
@@ -242,9 +245,9 @@ export function* coat({ figure, form, work, options, own, undo }) {
     collar.lay(turned);
     collarTrims.forEach((piece, i) => piece.lay(trace(loop + 1, t => [t, i ? 8 / 9 : 1], turned, i ? .0006 : .0011, i ? .0002 : -.0012)));
     const pocketAt = (s1, t) => { const v0 = locate([.09, chest + .035, .12])[1], v = lerp(v0, v0 + .125 / step, t); return [skin.beside(0, v0, lerp(.082, .186, s1)), v]; };
-    chestPocket.lay((s1, t, a, b) => { place(skin, ...pocketAt(s1, t), .003 + .0025 * (1 - t) * min(1, 5 * min(s1, 1 - s1)), a, b); });
+    chestPocket.lay((s1, t, a, b) => { place(skin, ...pocketAt(s1, t), .003 + (.0015 + .0055 * Math.exp(-(((s1 - .33) / .2) ** 2))) * (1 - t) ** 2 * min(1, 5 * min(s1, 1 - s1)), a, b); });
     [t => pocketAt(t, .16), t => pocketAt(.04, t), t => pocketAt(lerp(.04, .96, t), .97), t => pocketAt(.96, t)].forEach((f, i) => chestLines[i].lay(run(span(12, f), .0004, i ? .0036 : .0056)));
-    const pen = stand(skin, ...pocketAt(.4, .0), .0045);
+    const pen = stand(skin, ...pocketAt(.4, .0), .0025);
     for (const piece of pens) piece.lay(pen);
     buttons.forEach((pair, i) => {
       const v = lerp(buttonRow + 1.5, last, i / (count - 1)), u = closed ? 0 : skin.beside(0, v, edge(-1, v) - .02), m = stand(skin, u, v, closed ? .0036 : .0085);
@@ -258,7 +261,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       top[c] = min(top[c], v);
     }
     form.cover({ map }, (u, v) => v >= top[u] - 2, (u, v) => lerp(lerp(.012, .0015, smooth(-cos(u / columns * tau), -.8, -.4)), .0045, smooth(v - top[u], 3, 9)));
-    form.collared = true;
+    form.collared = { skin, gorge: form.local(skin.point(...l.roll[k0], q)).y };
   };
 }
 const lerpAt = (v0, v1, side, t) => [side, lerp(v0, v1, t)];
