@@ -209,7 +209,7 @@ const KINDS = {
   // Blood under the skin, and what it turns into (shared/healing.mjs).
   bruise: { size: 46, at: ['shin', 'thigh', 'forearm', 'upper_arm', 'knee'], days: 3, make: ({ size, strength, seed, skin, days }) => {
     // The thin rim clears sooner than the deep middle, so it is already yellow when that is still purple.
-    const much = 2.5 * strength, middle = asPigments(bruiseAbsorption(days, { deep: .75 }), skin), rim = asPigments(bruiseAbsorption(days, { deep: .4, pace: 2.1 }), skin), grown = 1.08 - .2 * exp(-days / 1.5) + .02 * days, blur = 1 - .55 * smooth(2, 9, days), swollen = .7 * smooth(4, 0, days);
+    const much = 3.2 * strength, middle = asPigments(bruiseAbsorption(days, { deep: .75 }), skin), rim = asPigments(bruiseAbsorption(days, { deep: .4, pace: 2.1 }), skin), grown = 1.08 - .2 * exp(-days / 1.5) + .02 * days, blur = 1 - .55 * smooth(2, 9, days), swollen = .7 * smooth(4, 0, days);
     return { reach: 1.05 * size, paint(x, y, out) {
       // It has no edge: a dark middle, patches of other depth, and a rim that wanders.
       const r = hypot(x, y * 1.15) / (.5 * grown * size) + blur * (.36 * noise(x / (.4 * size) + .4, y / (.4 * size) + .6, seed) + .16 * noise(x / (.15 * size) + .3, y / (.15 * size) + .7, seed + 2)), all = much * smooth(1.55, -.2, r) * (1 + .3 * blur * noise(x / (.11 * size) + .2, y / (.11 * size) + .8, seed + 6)), edge = smooth(.2, .95, r + .3 * noise(x / (.2 * size) + .5, y / (.2 * size) + .5, seed + 4));
@@ -224,15 +224,17 @@ const KINDS = {
     const { wet, crust, shrink, pink, sore, dark } = woundStage(days), dusk = skin.melanin / (1 + skin.melanin);
     return { reach: .8 * size, paint(x, y, out) {
       const r = hypot(x * 1.3, y) / (.5 * size) + .45 * rough(x / (.4 * size), y / (.4 * size), seed), bent = x + 1.6 * noise(y / 7, x / 14, seed + 17) + .5 * noise(y / 2.2, x / 4, seed + 18), streak = smooth(-.1, .5, noise(bent / .85, y / 14, seed + 3) + .4 * noise(x / 3, y / 5, seed + 4) + .3 * noise(x / 1.2, y / 1.5, seed + 19)), all = strength * smooth(1.05, .75, r);
-      put(out, all * wet, { blood: .3 + .65 * streak, melanin: .22 * streak, height: .16 * streak - .06, gloss: .28 * streak, plain: .8 });
-      put(out, strength * smooth(1.6, .9, r) * (1 - all) * sore, { blood: .22 });
+      put(out, all * wet, { blood: .62 + .7 * streak, melanin: .24 * streak, height: .16 * streak - .06, gloss: .25 + .3 * streak, plain: .8 });
+      put(out, strength * smooth(1.6, .9, r) * (1 - all) * sore, { blood: .4 });
       // Points of blood well up where the streaks went deepest.
       put(out, all * wet * smooth(.3, .55, noise(x / .8, y / 1.1, seed + 31) + .35 * streak - .2), { blood: .8, melanin: .75, vein: .5, gloss: .4, plain: 1, height: .12 });
       if (!days) return;
       // The crust is thick where the skin was gone, and breaks into islands as it shrinks.
-      const deep = .75 * streak + .55 * rough(x / 5, y / 5, seed + 11) + .68 - 1.1 * shrink - .3 * smooth(.3, 1, r), scab = strength ** .5 * crust * smooth(1.05, .9, r) * smooth(.22, .36, deep), crack = smooth(.1, .02, abs(noise(x / 3.4, y / 3.4, seed + 21)));
-      put(out, scab, { vein: .7 + .9 * smooth(.3, .8, deep), blood: 1.6 - .1 * crack, melanin: 1.05 + .5 * smooth(.3, .8, deep) + .25 * noise(x / 1.3, y / 1.3, seed + 14) + .4 * crack, gloss: -.12, plain: 1, height: .12 + .14 * smooth(.25, .7, deep) + .08 * noise(x / .9, y / .9, seed + 15) - .25 * crack });
-      put(out, all * (1 - scab) * (1 - wet), { blood: .5 * pink * (1 - .6 * dusk) + .3 * sore, melanin: dusk * (.35 * dark * smooth(90, 20, days) - .25 * pink), gloss: .25 * pink, plain: .6, height: -.04 * pink });
+      const old = smooth(1, 6, days), deep = (.75 - .5 * old) * streak + (.55 + .35 * old) * rough(x / 5, y / 5, seed + 11) + .68 + .12 * old - .8 * shrink - (.3 + .8 * shrink) * smooth(.2, 1, r), thin = smooth(.75, .3, deep), scab = strength ** .5 * crust * smooth(1.05, .9, r) * smooth(.22, .36, deep), crack = smooth(.1, .02, abs(noise(x / 3.4, y / 3.4, seed + 21)));
+      put(out, scab, { vein: (1 + .8 * smooth(.3, .8, deep)) * (1 - .8 * thin), blood: (2.7 - 1.1 * old) * (1 - .55 * thin) - .1 * crack, melanin: .45 + 1.1 * old + .5 * smooth(.3, .8, deep) + .25 * noise(x / 1.3, y / 1.3, seed + 14) + .4 * crack, gloss: -.12, plain: 1, height: .12 + .14 * smooth(.25, .7, deep) + .08 * noise(x / .9, y / .9, seed + 15) - .25 * crack });
+      // New skin is shiny, uneven and without an edge.
+      const fresh = strength * smooth(1.25, .5, r + .2 * rough(x / 4, y / 4, seed + 23)) * (.75 + .35 * noise(x / 2.6, y / 3.4, seed + 27) + .25 * streak);
+      put(out, fresh * (1 - scab) * (1 - wet), { blood: .95 * pink * (1 - .6 * dusk) + .3 * sore, melanin: dusk * (.35 * dark * smooth(90, 20, days) - .25 * pink), gloss: .3 * pink, plain: .5, height: -.04 * pink + .03 * pink * noise(x / 1.1, y / 1.1, seed + 29) });
     } };
   } },
   // A shallow cut with clean edges.

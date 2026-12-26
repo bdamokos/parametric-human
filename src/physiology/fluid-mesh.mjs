@@ -1,7 +1,7 @@
 // Draws a plan of biofluids.mjs with three.js: threads, drops and the wet film.
 // All of it is made of meshes of their own. The skin and its shader know
 // nothing of them, so they cost nothing until somebody asks for them.
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, Quaternion, Vector3 } from 'three';
 import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
@@ -56,21 +56,21 @@ export function figureOpenings(figure) {
   };
   return {
     mouth: { at: at(0, .56, 6), direction: way(1, -.12) },
-    mouth_l: { at: at(.072, .565), direction: way(1, -.12) }, mouth_r: { at: at(-.072, .565), direction: way(1, -.12) },
+    mouth_l: { at: at(.072, .578), direction: way(1, -.12) }, mouth_r: { at: at(-.072, .578), direction: way(1, -.12) },
     nostril_l: { at: nostril(1), direction: way(.5, -.85) }, nostril_r: { at: nostril(-1), direction: way(.5, -.85) },
     eye_l: { at: at(.1, .365), direction: way(.7, -.7) }, eye_r: { at: at(-.1, .365), direction: way(.7, -.7) },
   };
 }
 
 // Clear liquid shows as light on its surface, so a highlight stays full where the body of the film is nearly gone.
-function material(wet, clear = false) {
+function material(wet, clear = false, haze = false) {
   const own = new MeshPhysicalMaterial({ ior: 1.35, roughness: 1, metalness: 0, vertexColors: true, transparent: true, depthWrite: false, premultipliedAlpha: true, polygonOffset: wet, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
   own.name = wet ? 'Fluid_film' : 'Fluid_drops';
   own.onBeforeCompile = shader => {
     const own = wet ? ['attribute float shore;', 'varying float vShore;', 'vShore = shore;'] : ['', '', ''];
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough;\nvarying float vRough;' + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;' + own[2]);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough, faint;\nvarying float vRough, vFaint;' + own[0] + own[1]).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = rough;\nvFaint = faint;' + own[2]);
     // The film ends at a line between the corners of its triangles, as smooth as the picture is fine.
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;' + own[1])
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough, vFaint;' + own[1])
       .replace('#include <roughnessmap_fragment>', (wet ? 'float line = max(fwidth(vShore), 1e-5), inside = smoothstep(-.5 * line, .5 * line, vShore);\nif (inside <= 0.) discard;\n' : '') + 'float roughnessFactor = vRough;')
       // At the rim of a steep drop the smooth normal may point away from the eye, which would shine like a mirror.
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .3 - dot(normal, eye)));')
@@ -80,10 +80,14 @@ function material(wet, clear = false) {
         float body = ${wet ? 'diffuseColor.a * inside' : 'min(1., diffuseColor.a + .35 * edge + .6 * lens)'}, present = ${wet ? 'inside' : '1.'};
         // A dry crust is too rough and cracked to shine.
         vec3 light = present * totalSpecular * (1. - .65 * smoothstep(.3, .6, vRough));
+        ${clear ? 'light += 8. * max(light - .06, 0.);' : ''}
+        ${haze ? 'light *= 0.; body = diffuseColor.a * pow(saturate(dot(normal, eye)), 2.5);' : ''}
+        body *= 1. - vFaint;
+        light *= 1. - vFaint;
         float shown = clamp(body + max(light.r, max(light.g, light.b)), 0., 1.);
         gl_FragColor = vec4((body * totalDiffuse * (1. + ${clear && !wet ? '1.2 * lens - .7 * edge' : '0.'}) + light) / max(shown, 1e-4), shown);`);
   };
-  own.customProgramCacheKey = () => 'fluid-' + wet + clear;
+  own.customProgramCacheKey = () => ['fluid', wet, clear, haze].join('-');
   return own;
 }
 
@@ -91,7 +95,7 @@ function material(wet, clear = false) {
 function lookOf(fluid) {
   if (fluid.look) return fluid.look;
   const { colour, cloud } = fluid;
-  return height => ({ rgb: colour, cover: 1 - (1 - .035) * exp(-1000 * cloud * height), roughness: .06 });
+  return height => ({ rgb: colour, cover: 1 - (1 - .035) * exp(-1000 * cloud * height), roughness: cloud < .2 ? .12 : .07 });
 }
 
 /**
@@ -207,7 +211,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const u = 1000 * (base[3 * i] + .73 * base[3 * i + 2]), v = 1000 * (base[3 * i + 1] + .61 * base[3 * i + 2]);
       return 2.2e-4 * noise(u / 2.6, v / 2.6, 5) + 8e-5 * noise(u / .9, v / .9, 9);
     });
-    return { surface, geometry, base, normal, faces, weights, index, ties, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), rim: new Float32Array(count), shore: geometry.attributes.shore.array, mesh: add(new Mesh(geometry, material(true)), 'Fluid_film') };
+    return { surface, geometry, base, normal, faces, weights, index, ties, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), rim: new Float32Array(count), shore: geometry.attributes.shore.array, mesh: add(new Mesh(geometry, material(true, clear)), 'Fluid_film') };
   }
 
   function wet(own, pieces) {
@@ -225,15 +229,17 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       height[i] = rim[i] = 0;
       shore[i] = -beyond;
       const x = base[3 * i], y = base[3 * i + 1], z = base[3 * i + 2];
-      for (const { from, to, radius, height: full, age: old, oval } of grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell))) ?? []) {
+      for (const { from, to, radius, height: full, age: old, oval, pool, hangs = 0 } of grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell))) ?? []) {
         const a = to[0] - from[0], b = to[1] - from[1], c = to[2] - from[2], u = x - from[0], v = y - from[1], w = z - from[2], whole = a * a + b * b + c * c, t = whole ? max(0, min(1, (a * u + b * v + c * w) / whole)) : 0;
         let d = hypot(u - t * a, v - t * b, w - t * c) / radius;
         if (oval) {
           // A drop that came in at a slant leaves a round heel and a pointed end.
           const long = sqrt(whole), s = (a * u + b * v + c * w) / long - long / 2, k = s / (long / 2 + radius), aside = sqrt(max(0, u * u + v * v + w * w - (s + long / 2) ** 2));
-          d = hypot(k, aside / (radius * (1 - .45 * max(0, min(1, k)))));
+          d = hypot(k, aside / (radius * (1 - .55 * min(1, .8 * long / radius) * max(0, min(1, k)) ** 2)));
         }
         d += max(-.16, min(.16, uneven[i] / radius));
+        // A wide pool spreads further where the floor lets it.
+        if (pool) d += .2 * smooth(.004, .02, radius) * noise((x + .7 * y) / (.8 * radius), (z + .7 * y) / (.8 * radius), 31);
         // How far inside the edge, also for corners that lie just outside.
         const within = (1 - d) * radius;
         if (within > shore[i]) {
@@ -241,7 +247,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         }
         if (within <= -beyond) continue;
         // A cap, which goes on below the ground past its edge, so that the slope does not jump there.
-        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (2 - deep) : 2 * deep);
+        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (2 - deep - hangs * (1 - deep)) : 2 * deep);
         if (!rim[i] || h > height[i]) {
           height[i] = h;
           rim[i] = .5 * full;
@@ -252,7 +258,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     }
     // Surface tension leaves no crease where two pieces meet.
     const { index, sum = own.sum = new Float32Array(count), near = own.near = new Uint16Array(count) } = own;
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < (clear ? 8 : 3); pass++) {
       sum.fill(0);
       near.fill(0);
       for (let f = 0; f < index.length; f += 3) {
@@ -290,9 +296,9 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       }
       const { rgb, cover, roughness, dry = 0 } = look(tone, age[i]);
       // What dries leaves most at its edge and flakes in between (Deegan et al. 1997, Nature 389:827).
-      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.3 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i]) - .2 * out[i] ** 4);
+      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.3 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i]) - .5 * out[i] ** 4);
       for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 + .25 * worn);
-      color.array[4 * i + 3] = min(1, cover * (1 - max(0, worn)));
+      color.array[4 * i + 3] = min(1, cover * (1 - worn));
       rough.array[i] = roughness;
     }
     // The slope of the film on top of the round skin, without the facets of its triangles.
@@ -306,8 +312,8 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       // A clear drop is a lens: it gathers the light from above at its lower edge and leaves the upper one dark.
       if (!clear || !rim[i]) continue;
       const lens = up[a + 1] - normals.array[a + 1];
-      color.array.fill(smooth(-.02, .12, lens), 4 * i, 4 * i + 3);
-      color.array[4 * i + 3] = min(.7, .05 + (lens > 0 ? .7 : .55) * abs(lens));
+      color.array.fill(smooth(.015, .1, lens), 4 * i, 4 * i + 3);
+      color.array[4 * i + 3] = min(.65, .05 + (lens > 0 ? .62 : .5) * abs(lens));
     }
     // Nothing is drawn below the ground.
     for (let i = 0; i < count; i++) if (rim[i]) {
@@ -336,9 +342,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     tube = add(new Mesh(geometry, material(false, clear)), 'Fluid_threads');
   }
   if (plan.parcels.length) {
-    const geometry = new IcosahedronGeometry(.5, 3);
-    paint(geometry, geometry.attributes.position.count, max(cover, .1));
-    balls = add(new InstancedMesh(geometry, material(false, clear), plan.parcels.length), 'Fluid_drops');
+    const geometry = new IcosahedronGeometry(.5, 3), count = plan.parcels.length * (nodes ? 2 : 1);
+    paint(geometry, geometry.attributes.position.count, plan.mist ? .035 : max(cover, .1));
+    geometry.setAttribute('faint', new InstancedBufferAttribute(new Float32Array(count), 1).setUsage(DynamicDrawUsage));
+    balls = add(new InstancedMesh(geometry, material(false, clear, plan.mist), count), plan.mist ? 'Fluid_mist' : 'Fluid_drops');
   }
   const cubic = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - 3 * c + d - a) * t * t * t);
   function threads(list) {
@@ -349,7 +356,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       let last = null;
       for (let i = 0; i < thread.length; i++) for (let s = 0; s < (i === thread.length - 1 ? 1 : FINE); s++) {
         if (v >= nodes) break;
-        const [a, b, c, d] = [-1, 0, 1, 2].map(k => get(i + k)), t = s / FINE, p = [0, 1, 2].map(k => cubic(a.point[k], b.point[k], c.point[k], d.point[k], t)), ends = (i === 0 && s === 0) || i === thread.length - 1, r = max(8e-6, b.radius + (c.radius - b.radius) * smooth(0, 1, t)) * (ends && i ? .3 : 1);
+        const [a, b, c, d] = [-1, 0, 1, 2].map(k => get(i + k)), t = s / FINE, tip = b.age < .004 ? 1 : min(i ? 1 : t, i === thread.length - 1 ? 0 : i === thread.length - 2 && c.age > .004 ? 1 - t : 1), p = [0, 1, 2].map(k => cubic(a.point[k], b.point[k], c.point[k], d.point[k], t)), r = max(8e-6, b.radius + (c.radius - b.radius) * smooth(0, 1, t)) * max(.04, sqrt(1 - (1 - tip) ** 2));
         way.set(...[0, 1, 2].map(k => c.point[k] - a.point[k])).normalize();
         if (!last) x.set(way.z, 0, -way.x).lengthSq() < 1e-6 && x.set(1, 0, 0);
         x.addScaledVector(way, -x.dot(way)).normalize();
@@ -376,7 +383,17 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   }
   const matrix = new Matrix4(), turn = new Quaternion(), place = new Vector3(), size = new Vector3(), ahead = new Vector3(), forward = new Vector3(0, 0, 1);
   function drops(list) {
-    list.forEach(({ point, velocity, diameter: real, ring }, i) => {
+    const { faint } = balls.geometry.attributes;
+    list.forEach(({ point, velocity, diameter: real, ring, age, way }, i) => {
+      if (plan.mist) {
+        // A puff of haze widens with its way and thins out.
+        const wide = .012 + .2 * way;
+        faint.array[i] = 1 - min(1, (.05 / wide) ** 1.2) * exp(-age / .8);
+        balls.setMatrixAt(i, matrix.compose(place.set(...point), turn.identity(), size.setScalar(wide)));
+        return;
+      }
+      // What is finer than the picture can show is drawn wider and fainter.
+      faint.array[i] = 1 - max(.12, min(1, real / max(real, least)));
       const diameter = max(real, least);
       ahead.set(...velocity);
       const speed = ahead.length(), streak = max(diameter * (1 + ring), diameter + speed * shutter);
@@ -386,7 +403,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     });
     balls.count = list.length;
     balls.visible = list.length > 0;
-    balls.instanceMatrix.needsUpdate = true;
+    balls.instanceMatrix.needsUpdate = faint.needsUpdate = true;
   }
 
   return {

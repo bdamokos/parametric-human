@@ -5,8 +5,8 @@
 import { expectOptions } from '../shared/options.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 
-const { exp, hypot, max, min, PI, sin, sqrt } = Math;
-const unit = x => max(0, min(1, x));
+const { abs, exp, hypot, max, min, PI, sin, sqrt } = Math;
+const unit3 = v => v.map(x => x / hypot(...v)), unit = x => max(0, min(1, x));
 const ramp = (a, b, t) => {
   const x = unit((t - a) / (b - a));
   return x * x * (3 - 2 * x);
@@ -241,14 +241,18 @@ export function withReflex(pose, plan, seconds) {
  * small drops along (Bourouiba et al. 2014, J Fluid Mech 745:537).
  */
 export function breathCloud({ at, direction, speed, opening, start = 0, long = .3 }) {
-  const size = hypot(...direction), way = direction.map(x => x / size), core = 6.2 * opening;
+  const size = hypot(...direction), way = direction.map(x => x / size), core = 6.2 * opening, over = abs(way[1]) < .9 ? unit3([way[2], 0, -way[0]]) : [1, 0, 0], up = [way[1] * over[2] - way[2] * over[1], way[2] * over[0] - way[0] * over[2], way[0] * over[1] - way[1] * over[0]];
   return (p, t) => {
     const u = t - start, d = [p[0] - at[0], p[1] - at[1], p[2] - at[2]], s = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
     if (u <= 0 || s < -opening) return [0, 0, 0];
     // While air comes the front runs on, then the puff drifts ever slower.
     const front = sqrt(core * speed * min(u, long)) * max(1, u / long) ** .25 * 1.25, aside = sqrt(max(0, d[0] ** 2 + d[1] ** 2 + d[2] ** 2 - s * s)), wide = .5 * opening + .12 * max(0, s), middle = speed * min(1, core / max(s, 1e-6)) * (u > long ? (long / u) ** .75 : 1);
-    const here = middle * exp(-.7 * (aside / wide) ** 2) * (1 - ramp(.85 * front, 1.15 * front, s));
-    return way.map(x => x * here);
+    const here = middle * exp(-.7 * (aside / wide) ** 2) * (1 - ramp(.6 * front, 1.4 * front, s));
+    // The cloud opens like a cone, and rolls outwards where its front meets still air.
+    const open = 1 / max(s + 2 * opening, .01) + .5 * ramp(.55 * front, 1.1 * front, s) / wide;
+    // Eddies as wide as the cloud throw the drops about.
+    const x = d[0] * over[0] + d[1] * over[1] + d[2] * over[2], y = d[0] * up[0] + d[1] * up[1] + d[2] * up[2], scale = 2.4 / (wide + .012), a = .13 * sin(scale * (y + .7 * s) - 23 * u) + .1 * sin(2.3 * scale * (s - y) + 31 * u), b = .13 * sin(scale * (x - .6 * s) + 19 * u + 2) + .1 * sin(2.1 * scale * (s + x) - 37 * u + 1);
+    return way.map((k, i) => here * (k * (1 + .5 * a) + (a + x * open) * over[i] + (b + y * open) * up[i]));
   };
 }
 
@@ -265,7 +269,13 @@ export function reflexFluids(plan, { mouth, nose, surfaces = [], most = 260, set
   bursts.forEach((burst, i) => {
     if (burst.dry) return;
     const from = place(mouth, burst.t), common = { start: burst.t, seed: seed + 17 * i, surfaces, settle }, swell = t => min(1, t / .02) * exp(-t / (.5 * burst.long));
-    if (kind === 'spit' && plan.style === 'stream') list.push({ ...common, ...from, fluid: 'saliva', diameter: own.opening * .75, speed: t => own.speed * burst.power * (1 - .45 * t / burst.long), flow: t => 6e-6 * burst.power * (t < .7 * burst.long ? 1 : .3), duration: burst.long, cone: 1.6, jitter: .05, most });
+    if (kind === 'spit' && plan.style === 'stream') {
+      // A lump in a few pieces, small drops around it, and a thread that trails behind.
+      const speed = t => own.speed * burst.power * (1 - .45 * t / burst.long);
+      list.push({ ...common, ...from, fluid: 'saliva', diameter: own.opening, speed: t => 1.05 * speed(t), flow: 9e-6 * burst.power, duration: .3 * burst.long, cone: 2.2, jitter: .03, drops: { median: 4.2e-3, spread: 1.35 }, most: 7 });
+      list.push({ ...common, ...from, seed: common.seed + 3, fluid: 'saliva', diameter: own.opening, speed: t => 1.2 * speed(t), flow: 1e-6 * burst.power, duration: .7 * burst.long, cone: 7, drops: { median: 8e-4, spread: 1.7 }, most: Math.round(most / 3) });
+      list.push({ ...common, ...from, start: burst.t + .4 * burst.long, seed: common.seed + 5, fluid: 'saliva', diameter: .3 * own.opening, speed: t => .8 * speed(t + .4 * burst.long), flow: 1.4e-6 * burst.power, duration: .35 * burst.long, cone: 2, jitter: .05, most });
+    }
     else if (kind === 'spit') list.push({ ...common, ...from, fluid: 'saliva', diameter: own.opening, speed: own.speed * burst.power, flow: 4e-6, duration: burst.long, cone: 11, drops: { median: 7e-4, spread: 1.7 }, most });
     else if (kind === 'vomit') list.push({ ...common, ...from, fluid: 'stomach', diameter: own.opening * .8, speed: t => own.speed * burst.power * hill(-.05, .12, .5 * burst.long, burst.long, t), flow: t => 2.1e-4 * burst.power * hill(-.05, .15, .5 * burst.long, burst.long, t), duration: burst.long, cone: 5, jitter: .1, most });
     else {
@@ -273,6 +283,7 @@ export function reflexFluids(plan, { mouth, nose, surfaces = [], most = 260, set
       // Most drops are fine and ride on the air. A few large ones fly on by themselves.
       list.push({ ...common, ...from, fluid: 'saliva', diameter: own.opening, speed: t => speed * swell(t), flow: 2.6e-8 * size / burst.long, duration: burst.long, cone: wide, drops: { median: kind === 'sneeze' ? 1.7e-4 : 9e-5, spread: 1.9 }, air, most: 2 * most });
       list.push({ ...common, ...from, fluid: 'saliva', seed: common.seed + 5, diameter: own.opening, speed: t => .45 * speed * swell(t), flow: 1.4e-7 * size / burst.long, duration: burst.long, cone: .8 * wide, drops: { median: 5.5e-4, spread: 1.5 }, air, most: Math.round(most / 3) });
+      list.push({ ...common, ...from, mist: true, splash: false, fluid: 'saliva', seed: common.seed + 7, diameter: own.opening, speed: t => .8 * speed * swell(t), flow: 1e-9 * size / burst.long, duration: burst.long, cone: .7 * wide, drops: { median: 1.2e-5, spread: 1.6 }, air, most });
       if (kind === 'sneeze' && nose && plan.runny > 0) list.push({ ...place(nose, burst.t), ...common, seed: common.seed + 9, fluid: 'mucus', seep: true, direction: undefined, flow: t => 1.1e-8 * plan.runny * exp(-t / 5), duration: 14, settle: 4 });
     }
   });

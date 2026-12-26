@@ -11,7 +11,7 @@ const smooth = (a, b, x) => {
 // is quick, so green is brief and lies between blue and yellow. No yellow shows
 // before 18 hours (Langlois and Gresham 1991, Forensic Sci Int 50:227; Randeberg
 // et al. 2006, Lasers Surg Med 38:277; Stam et al. 2010, Med Biol Eng Comput 48:849).
-const RATE = [.22, .9, .27];
+const RATE = [.17, 1.3, .25];
 
 /**
  * What the blood of a bruise has become after some days, as shares of the blood
@@ -32,7 +32,7 @@ export function bruisePigments(days, pace = 1) {
 
 // Absorption per channel at 610, 550 and 465 nm, as in skin/tone.mjs. Blood deep in the skin
 // loses red and gives back blue. Biliverdin takes red and violet, bilirubin blue alone.
-const FRESH = [.1, 1, .72], DEEP = [.74, .92, .5], GREEN = [.95, .3, .85], YELLOW = [.06, .34, 1.55], BROWN = [.3, .6, .95];
+const FRESH = [.1, 1, .72], DEEP = [.74, .92, .5], GREEN = [.95, .3, .85], YELLOW = [0, .3, 1.55], BROWN = [.3, .6, .95];
 
 /** What a bruise absorbs per channel. `amount` is how much blood leaked, `deep` from 0 to 1 how far down. */
 export function bruiseAbsorption(days, { amount = 1, deep = .6, pace = 1 } = {}) {
@@ -47,5 +47,5 @@ export function bruiseAbsorption(days, { amount = 1, deep = .6, pace = 1 } = {})
  */
 export function woundStage(days) {
   if (!(days >= 0)) throw new RangeError('Expected nonnegative days');
-  return { wet: 1 - smooth(.02, .5, days), crust: smooth(.08, .9, days) * (1 - smooth(10, 14, days)), shrink: smooth(3, 13, days), pink: smooth(2, 8, days) * (1 - smooth(16, 60, days)), sore: 1 - smooth(1, 7, days), dark: smooth(6, 16, days) };
+  return { wet: 1 - smooth(.02, .5, days), crust: smooth(.08, .9, days) * (1 - smooth(10, 14, days)), shrink: smooth(3, 13, days), pink: smooth(2, 8, days) * (1 - .75 * smooth(11, 30, days)) * (1 - smooth(30, 60, days)), sore: 1 - smooth(1, 7, days), dark: smooth(6, 16, days) };
 }
