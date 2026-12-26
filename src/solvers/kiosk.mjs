@@ -18,6 +18,7 @@ const at = bone => bone.getWorldPosition(v());
 const rotation = bone => bone.getWorldQuaternion(new Quaternion());
 const SKIN_GAP = .00008;
 const CONTACT_TOLERANCE = .00030;
+const BUTTON_CONTACT_GAP = .0005;
 const MODES = ['button', 'card', 'phone', 'watch'];
 const REACH_END = .40, WITHDRAW = .62;
 
@@ -249,7 +250,7 @@ export function createKioskReach(human, options = {}) {
       const radial = own.point.clone().sub(plane).projectOnPlane(toward);
       const onFace = button ? radial.length() <= kiosk.radius : Math.abs(radial.dot(across)) <= kiosk.radius && Math.abs(radial.y) <= kiosk.radius;
       const reached = onFace && gap >= -SKIN_GAP && Math.abs(gap - clearance) <= CONTACT_TOLERANCE
-        && handGap >= (button ? -.001 : handClearance) - SKIN_GAP;
+        && (!button || gap <= BUTTON_CONTACT_GAP) && handGap >= (button ? -.001 : handClearance) - SKIN_GAP;
       return { arm, point: own.point, plane, gap, handGap, reached };
     }
 

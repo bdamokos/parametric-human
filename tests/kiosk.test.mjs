@@ -87,13 +87,18 @@ for (const family of ['female', 'male']) {
         }
       }
 
-      const tooFar = createKioskReach(human, { props: createKioskProps(), height: 2.45, lateral: -.32, forward: 1.4 });
-      try {
-        const missed = tooFar.sample(tooFar.duration / 2);
-        assert.ok(missed.unreachable && !missed.contact && !missed.active && !missed.travel);
-        assert.ok(missed.gap > .3);
-      } finally {
-        tooFar.dispose();
+      for (const [options, minGap] of [
+        [{ height: 2.45, lateral: -.32, forward: 1.4 }, .3],
+        [{ clearance: .03 }, .025],
+      ]) {
+        const button = createKioskReach(human, { props: createKioskProps(), ...options });
+        try {
+          const missed = button.sample(button.duration / 2);
+          assert.ok(missed.unreachable && !missed.contact && !missed.active && !missed.travel);
+          assert.ok(missed.gap > minGap);
+        } finally {
+          button.dispose();
+        }
       }
     } finally {
       human.dispose();
