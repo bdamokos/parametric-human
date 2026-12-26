@@ -18,6 +18,7 @@ test('bicycle axle centres and pedal tops follow the same frame as the rider', (
   const rear = bicycle.group.getObjectByName('rear-wheel');
   const cranks = bicycle.group.getObjectByName('bicycle-cranks');
   const tyre = front.getObjectByName('front-wheel_tyre');
+  bicycle.group.updateMatrixWorld(true);
   assert.ok(Math.abs(new Box3().setFromObject(tyre).min.y - (bike.front.y - bike.wheelRadius)) < 1e-6);
   const orientation = new Quaternion().setFromAxisAngle(y, .82);
   const origin = new Vector3(1, .27, 2);
