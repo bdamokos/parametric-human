@@ -14,7 +14,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 | Subpath | Exports |
 | --- | --- |
-| `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
+| `parametric-human` | `assembleHuman`, `prepareHuman`, `ageAmounts`, `ageingTraits`, `createPoseBridge`, `groundPose`, `supportHeights`, `restingHeight`, `rebind`, `createHelperDriver`, `createGazeDriver`, `createStudioLights`, `definePlugin`, `definePart`, `planLevel`, `measureDevice`, `fittedPositions`, `transferSkin`, `bindGarment`, `cutGarment`, `hideCovered`, `createLibrary`, `library`, `hairStrands`, `nailTemplate`, `PREGNANT`, `readPregnancy`, `pregnancyAmounts`, `pregnancyOf`, `setWatchTime`, `createFamilyRegistry`, `families`, `contract` |
 | `parametric-human/solvers` | `readSpeaking`, `SPEAKING`, `prepareClothes`, `createSigner`, `claimSigning`, `createTouch`, `TOUCH_GRIPS`, `TOUCH_PLACES`, `solveArmClearance`, `solveGrip`, `gripTarget`, `motionPath`, `pointAt`, `directionAt`, `partVertices`, `movingGeometry`, `assessLoad`, `gripStrength`, `strengthReferences`, `frictionPresets`, `hardwarePresets`, `solveHandChain`, `solveTwoHandTargets`, `shoulderGirdle`, `solveFingerGrasp`, `solveHandshape`, `planHandshape`, `planHandTransition`, `createPocketHands`, `solveWholeBodyReach`, `planFootsteps`, `createArrival`, `planStanding`, `planSitting`, `measureLegLength`, `measureLegs`, `evaluateLocomotionPose`, `walkDuration`, `plateauSpeed`, `groundStairs`, `groundSlope`, `groundCobbles`, `groundHeightfield`, `footprintsAt`, `pressFootprints`, `assessRoute`, `ROUTE_REFERENCES`, `typicalWalker`, `planHandrail`, `evaluateHandrail`, `planPush`, `planKerb`, `evaluatePush`, `samplePushedThing`, `chestTarget`, `assessPush`, `assessKerb`, `attendantPush`, `assessCorner`, `fitRider`, `planRide`, `rideAlong`, `rideMotion`, `ridePose`, `carryRider`, `rideHands`, `evaluateRide`, `pushCycle`, `handPoint`, `MANUAL_RIM`, `PUSH_DEFAULTS`, `RECOVERY`, `planPropel`, `samplePropelled`, `propelPose`, `evaluatePropel`, `fitAid`, `standHold`, `planPassenger`, `evaluatePassenger`, `vehicles`, `vehicleMotion`, `planAided`, `evaluateAided`, `steadyCycle`, `planDrive`, `readVehicle`, `sampleDrive`, `samplePath`, `fitDriver`, `poseDriver`, `evaluateDrive`, `checkDriver`, `findWay`, `bodyCapsules`, `planGroup`, `sampleGroup`, `createGroupActor`, `measureOutline`, `describeWalker`, `describeRider`, `withThings`, `riderOutline`, `outlineGap`, `planQueue`, `planPassing`, `closestPair`, `yieldTo`, `trackAt`, `thingAt`, `createMeetingActor`, `createRiderActor`, and everything in the solver subpaths below |
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
@@ -188,7 +188,8 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `family`, `variant` | Must match the asset. Both default to it. |
 | `build`, `stature` | Optional names from [the preset tables](#families). Omission preserves the base defaults. |
 | `age` | [Years](docs/ageing.md), from 18 to 95. Without it the figure keeps the face of its base |
-| `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1 |
+| `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1. `hormone`, `'estrogen'` or `'testosterone'`, sets [which course](docs/ageing.md#hormones) the face, its lines and hair loss take. The default follows the base |
+| `pregnancy` | Weeks of pregnancy, from 0 to 40 (default 0), on either adult base. Changes belly, stance and, on the female base, the breasts. Refused for children and for an `age` under 18. Read `human.pregnancy`, or `pregnancyOf(skeleton)`. Clothes make room for it, and [`maternity`](docs/wardrobe.md#over-a-pregnant-belly) on a garment chooses how |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
 | `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
@@ -396,6 +397,7 @@ export const hat = definePlugin({
   families: ['female', 'male'],               // optional, default all
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
+  refineEdges(base, figure) { return attributes => (a, b) => false; }, // edges of the skin to divide, adults only
   install({ figure, recipe, meta, addMesh, own }) {
     const felt = own(new MeshStandardMaterial({ color: '#4a4038' })), shape = own(new CylinderGeometry(.09, .1, .1));
     addMesh(new Mesh(shape.translate(0, 1.8, 0), felt), { lod: [0, 1], bone: 'head' });
@@ -412,9 +414,11 @@ export const hat = definePlugin({
 
 `install` runs in declaration order after `rebind` and before the first pose. `update`, `afterPose` and `setLOD` follow the same order. `dispose` runs in reverse. Register disposable resources with `own(resource)`.
 
+`refineEdges` asks for finer, curved skin round any part of an adult, from level `live` up. Decide by the resting base, not the recipe. [Levels](docs/levels.md#in-a-plugin) has an example. Assembling a child with it throws a `RangeError`.
+
 Figures of one base share the targets of their skin in graphics memory. The skin meshes need their `onBeforeRender`, `onAfterRender`, `onBeforeShadow` and `onAfterShadow` for that, so call the previous function from yours. Change the skin material in `install`. A material that you assign later, or give to several figures, is drawn correctly but takes about 90 MB more per figure.
 
-`skin` returns [patches that lie in the skin](docs/chest.md#paint-and-relief-from-a-plugin): pigment, blood, relief and gloss around a named place, in the pictures that marks and veins use. It needs no material of its own.
+`skin` returns [patches that lie in the skin](docs/chest.md#paint-and-relief-from-a-plugin): pigment, blood, relief and gloss around a named place, a landmark of the base or a frame of your own, in the pictures that marks and veins use. It needs no material of its own.
 
 Use `addMesh(mesh, { lod, bone, space, socket })` to attach geometry.
 

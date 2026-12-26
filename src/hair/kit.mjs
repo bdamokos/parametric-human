@@ -6,6 +6,7 @@ import {
   BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Mesh,
   SkinnedMesh, Vector3,
 } from 'three';
+import { hormoneOf } from '../ageing/amounts.mjs';
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
@@ -801,8 +802,8 @@ export function defineStyle(id, build, {
       yield;
       const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
-      const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
-      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });
+      const { grey, thinning } = figure.years ?? {}, receding = hormoneOf(figure.meta.family, figure.recipe.ageing) === 'testosterone', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
+      const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, receding, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });
       yield;
       const tone = new Color(aged ? aged.root : color), light = lightness(tone);
       material.userData.hair.light = light;

@@ -865,7 +865,8 @@ export default {
     "speaking",
     "restingHands",
     "level",
-    "pupilSize"
+    "pupilSize",
+    "pregnancy"
   ],
   "options": [
     "plugins",
@@ -932,7 +933,11 @@ export default {
       "definePart",
       "measureDevice",
       "nailTemplate",
-      "planLevel"
+      "planLevel",
+      "PREGNANT",
+      "readPregnancy",
+      "pregnancyAmounts",
+      "pregnancyOf"
     ],
     "./solvers": [
       "createHangingSolver",
@@ -1669,6 +1674,17 @@ export default {
       }
     }
   },
+  "pregnancy": {
+    "weeks": [
+      0,
+      40
+    ],
+    "minAge": 18,
+    "families": [
+      "female",
+      "male"
+    ]
+  },
   "ageing": {
     "age": [
       18,
@@ -1687,6 +1703,10 @@ export default {
       "thinning",
       "stoop",
       "hands"
+    ],
+    "hormones": [
+      "estrogen",
+      "testosterone"
     ]
   },
   "face": {

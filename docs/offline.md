@@ -79,7 +79,7 @@ human.setPose({ surfaceY: 0, joints: { head: { yaw: 9 } }, pupilSize });
 
 ## Folds in clothes
 
-At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. They hang freely below waistband and collar. A garment with canvas or padding inside, such as a blazer or a puffer jacket, keeps its shape on the trunk and folds along the arms. Garments say so with `userData.structured` on their meshes. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
+At `still` and `film` the clothes hang as cloth. Each sheet keeps the lengths it was cut with, so a bent elbow or knee pushes it into folds. They hang freely below waistband and collar. A garment with canvas or padding inside, such as a blazer or a puffer jacket, keeps its shape on the trunk and folds along the arms. Garments say so with `userData.structured` on their meshes. The strip of a top that shows between the fronts of a coat worn open, marked `userData.beneath`, stays as it was laid. Lapels, pockets, collars and plackets stay flat, and cloth stays put below straps, belts and bags.
 
 This takes about five minutes per figure at `still` and a quarter of an hour at `film`, where the triangles of the cloth are finer. The result is kept as `hung-….npz` in the figure folder, and the next picture of the same figure starts without it.
 

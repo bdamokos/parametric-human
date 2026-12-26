@@ -1,6 +1,7 @@
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { trimColor } from '../shared/trim.mjs';
+import { bump, dip, maternity, panelSeam } from './maternity.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
@@ -10,14 +11,18 @@ import { textileInSteps } from './textiles.mjs';
 
 function pantsPattern(spec) {
   return {
-    slots: ['bottom'], options: ['color', 'trim', 'break'],
+    slots: ['bottom'], options: ['color', 'trim', 'break', 'cut', 'maternity'],
     * install({ figure, recipe, options, own }) {
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);
       const bodies = figure.lod.map(lod => lod.find(m => m.material.name === contract.asset.materials.skin));
       yield;
-      const fit = trouserBlock(figure, bodies[0], spec, share, options.break);
+      const fit = trouserBlock(figure, bodies[0], spec, share, options);
+      const worn = maternity(figure, 'bottom', options.maternity);
+      fit.belly = bump(figure, { ease: .009, fall: .9 });
+      fit.dip = dip(figure, worn);
+      fit.panel = panelSeam(figure, worn, spec.waist);
       if (fit.stack) trouserBreak(figure, fit, spec);
       const shells = [];
       for (const [level, body] of bodies.entries()) {

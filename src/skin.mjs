@@ -17,7 +17,7 @@ import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
 import { pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
-import { anyLarge, paintPatches } from './skin/extra.mjs';
+import { anyLarge, paintPatches, sheenUniforms } from './skin/extra.mjs';
 import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
@@ -101,7 +101,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure.chest?.middle)];
+  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure)];
   const drawings = traits.tattoos.length ? yield* tattooing.draw(traits.tattoos, traits.seed) : [];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
@@ -215,7 +215,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
     const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin)), size = fine ? 512 : 256, tiles = layers && planTiles(items, layers.windows.length && size);
-    let share = 0;
+    let share = 0, sheens = null;
     const parts = layers && [...layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0)), ...sheetParts(tiles)];
     // The slopes have a scale of their own in each part.
     const painted = width => {
@@ -228,9 +228,10 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
       let plain = null;
+      sheens = sheenUniforms(items);
       // Painted when the figure is first drawn. Marks and ink of one person share a picture.
       const picture = () => ink ? ink.picture() : plain ??= painted(tiles?.width ?? size);
-      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return picture() && parts; } }, skinOwn: { get value() { return picture(); } } });
+      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return picture() && parts; } }, skinOwn: { get value() { return picture(); } } }, sheens);
       cleanup.push(() => plain?.dispose());
     }
     if (ink) cleanup.push(ink.dispose);
@@ -241,7 +242,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
       if (tiles) tileShader(shader, tiles, () => own.skinOwn.value && share);
       ink?.shade(shader);
     };
-    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + parts.length : '') + (tiles ? '-tiles' + tiles.count + '-' + tiles.sheets : '') + (ink?.key ?? '');
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + parts.length : '') + (sheens ? '-sheen' + sheens.skinSheenAt.value.length : '') + (tiles ? '-tiles' + tiles.count + '-' + tiles.sheets : '') + (ink?.key ?? '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers, ink });
     yield;

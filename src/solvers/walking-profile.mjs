@@ -1,5 +1,6 @@
 // How a person walks at a given speed. Shape parameters use dimensionless
 // speed, geometry uses metres. Keep these choices out of the leg solver.
+import { pregnancyAmounts } from '../shared/pregnancy.mjs';
 import { grownShare, naturalSpeed } from './walker.mjs';
 
 export { naturalSpeed };
@@ -16,17 +17,19 @@ function childStep(length) {
 
 // `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
 // shorter steps, a flatter foot, longer on both feet. A `profile` between 0, a
-// child, and 1, an adult, is the walk of a teenager.
-export function walkingProfile(length, speed, { caution = 0, profile = 'adult' } = {}) {
+// child, and 1, an adult, is the walk of a teenager. `pregnancy` in weeks keeps
+// both feet down longer and turns pelvis and chest less.
+export function walkingProfile(length, speed, { caution = 0, profile = 'adult', pregnancy = 0 } = {}) {
   const grown = grownShare(profile), ownStep = grown === 1 ? .78 : grown === 0 ? childStep(length) : childStep(length) + (.78 - childStep(length)) * grown;
   const ratio = speed / naturalSpeed(length, profile);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
   const pushScale = Math.min(1, stepScale) ** .4;
+  const carried = pregnancyAmounts(pregnancy)?.gait, twist = carried?.twistScale ?? 1;
   return {
     // Share of a step on each side of the double-support midpoint: longer
     // on both feet the slower the walk.
-    transfer: .13 + .08 * (1 - pace) + .04 * caution,
+    transfer: .13 + .08 * (1 - pace) + .04 * caution + (carried?.transferAdd ?? 0),
     stepLength: ownStep * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
@@ -40,8 +43,8 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult' }
     preSwing: 37 + 9 * (pace - 1) - 4 * caution,
     swing: 60 + 9 * (pace - 1) + 3 * caution,
     obliquity: (3.6 + 1.8 * (pace - 1)) * (1 - .7 * caution),
-    pelvis: (2 + 3 * pace) * (1 - .7 * caution),
-    thorax: (2 + 2 * pace) * (1 - .5 * caution),
+    pelvis: (2 + 3 * pace) * (1 - .7 * caution) * twist,
+    thorax: (2 + 2 * pace) * (1 - .5 * caution) * twist,
     elbow: 1,
     shoulder: (5 + 10 * pace) * (1 - .4 * caution),
     lean: 7 * caution,

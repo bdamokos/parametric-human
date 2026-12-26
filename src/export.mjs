@@ -373,6 +373,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     if (mesh.userData.garment) {
       part.garment = mesh.userData.garment;
       if (mesh.userData.structured) part.structured = true;
+      if (mesh.userData.beneath) part.beneath = true;
       if (detailed && mesh.isSkinnedMesh) part.limb = alongLimbs(mesh);
     }
     part.uv = {};

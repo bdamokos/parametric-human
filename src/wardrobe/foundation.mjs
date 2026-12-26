@@ -2,6 +2,7 @@
 // dimensions, independent of the topology and density of the skin mesh.
 import { MathUtils } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { isFitted, shaping } from './cut.mjs';
 import { armTest } from './patterns.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -67,7 +68,7 @@ export function jersey({ weave, ease }) {
 // volume into a continuous band, bridge the two cups under tension,
 // and round into the ribs just above the underband. There is no separate
 // visible mesh to penetrate the shirt during animation.
-function support(form, female, span) {
+function support(form, female, span, pregnant) {
   let peak = 0, apex = .6 * span;
   for (let i = 0; i <= 16; i++) {
     const h = span * (.43 + .34 * i / 16);
@@ -82,16 +83,23 @@ function support(form, female, span) {
     const t = (h - centre) / (h < centre ? .099 : .143);
     const rounded = peak + (female ? .004 : 0) - rise * (1 - bell(t));
     const join = smoothstep(h, band - .045, band + .04);
-    return lerp(form.front(h), rounded, join);
+    // Late in a pregnancy the belly begins right below the bust.
+    return lerp(form.front(h), pregnant ? Math.max(rounded, form.front(h)) : rounded, join);
   } };
 }
 
-export function foundation({ figure, body, belt, shoulder, spec }) {
+export function foundation({ figure, options, body, belt, shoulder, spec }) {
   const span = shoulder.y - belt, heavy = weight(spec), female = figure.meta.family === 'female';
+  const taken = isFitted({ figure, options });
   const tailored = spec.weave === 'hopsack', soft = spec.weave === 'cashmere';
   const form = measurements(body, figure, belt, shoulder);
-  const bra = support(form, female, span), stretch = jersey(spec);
-  const shaped = stretch && female;
+  const bra = support(form, female, span, figure.pregnancy > 0), stretch = jersey(spec);
+  const shaped = stretch && taken;
+  // A tailored coat has a block of its own for each cut. On all other pieces a
+  // chosen cut decides how far the sides, front and back bridge the waist. The yoke
+  // from the armpit up is the same in every cut.
+  const cut = tailored ? 0 : shaping({ options });
+  const bridge = (h, usual, fitted) => cut ? lerp(cut < 0 ? 1 : min(usual, fitted), usual, smoothstep(h, .45 * span, .7 * span)) : usual;
   const ease = .009 + (spec.ease ?? .011) + heavy * .007 - (shaped ? .009 : stretch ? .003 : 0);
   const widthAt = h => form.width(min(h, span * .67)) + ease * .85;
   const hip = widthAt(.019), chest = widthAt(span * .66);
@@ -101,10 +109,10 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
     // bottom of the armscye sits inside the shoulder pivot.
     // Let the two side bodies of a tailored coat take in some of
     // the extra chest ease at the button, well above the hip seam.
-    const dart = tailored ? (female ? .016 : .007) * bell((h - .100) / .074)
-      : shaped ? .005 * bell((h - .108) / .078) : 0;
-    const ease = lerp(widthAt(h), block, shaped ? .13 : .30 + .63 * heavy) - dart;
-    const arm = shoulder.x - (tailored && female ? .015 : .024) + .047 * (1 - smoothstep(h, .026, .175));
+    const dart = tailored ? (taken ? .016 : .007) * bell((h - .100) / .074)
+      : shaped ? .005 * bell((h - .108) / .078) : cut > 0 ? .009 * bell((h - .104) / .076) : 0;
+    const ease = lerp(widthAt(h), block, bridge(h, shaped ? .13 : .30 + .63 * heavy, .12 + .30 * heavy)) - dart;
+    const arm = shoulder.x - (tailored && taken ? .015 : .024) + .047 * (1 - smoothstep(h, .026, .175));
     return min(ease, arm);
   };
   // Large panels fall in a straight line from chest to hip. A fine
@@ -118,13 +126,13 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
     // Take the side body in from the bust point to a high fastening.
     // The front dart shapes the canvas, the longer back dart suppresses
     // the excess behind the ribs. Neither changes the shoulder pitch.
-    const fitted = tailored && female;
-    const cut = lerp(bra.front(h), drape, fitted ? .40 : shaped ? .14 : heavy * .94), body = form.front(h);
+    const fitted = tailored && taken;
+    const bridged = lerp(bra.front(h), drape, bridge(h, fitted ? .40 : shaped ? .14 : heavy * .94, .16 + .30 * heavy)), body = form.front(h);
     const clear = .5 * (drape + body + hypot(drape - body, .006));
-    const front = lerp(cut, max(cut, clear), full * smoothstep(bra.centre - h, 0, .04)) + ease
+    const front = lerp(bridged, max(bridged, clear), full * smoothstep(bra.centre - h, 0, .04)) + ease
       - (fitted ? .009 * bell((h - .087) / .067) : 0);
     const hollow = (tailored ? (fitted ? .014 : .008) : shaped ? .004 : 0) * bell((h - .105) / .080);
-    const back = lerp(form.back(h), lerp(form.back(0), form.back(.27), t), heavy * .84) + ease - hollow;
+    const back = lerp(form.back(h), lerp(form.back(0), form.back(.27), t), bridge(h, heavy * .84, .10 + .25 * heavy)) + ease - hollow;
     return { width: width(h), front, back };
   }
   // Drag lines begin at separate points on each side seam. A high hip
@@ -156,7 +164,7 @@ export function foundation({ figure, body, belt, shoulder, spec }) {
     // button at different angles and dissipate at the waist darts.
     let strain = 0;
     if (tailored && c > 0) {
-      const bearing = s * (female ? -1 : 1);
+      const bearing = s * (taken ? -1 : 1);
       const run = abs(bearing), y = h - .088;
       const line = bearing < 0 ? y + .048 * run - .009 * run ** 2 : y - .056 * run;
       const pull = smoothstep(run, .04, .27) * (1 - smoothstep(run, .39, .87));

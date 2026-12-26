@@ -65,7 +65,7 @@ export function paintTiles(layers, plan, width, raise) {
   const windows = close.flatMap(windowsOf).sort((a, b) => b.seen - a.seen).slice(0, parts.length), p = new Float64Array(3), n = new Float64Array(3);
   const scan = (window, wide, visit) => {
     const sums = new Map();
-    layers.scan(window, wide, (at, out, bare) => { sums.set(at, bare ? new Float64Array(6) : Float64Array.from(out)); }, true);
+    layers.scan(window, wide, (at, out, bare) => { sums.set(at, bare ? new Float64Array(7) : Float64Array.from(out)); }, true);
     for (const { faces, uv, index, paint } of close) {
       // Faces beside a texel reach over it, and the last one counts.
       const own = new Map();
@@ -75,14 +75,14 @@ export function paintTiles(layers, plan, width, raise) {
           p[k] = w[0] * corners[0].getComponent(k) + w[1] * corners[1].getComponent(k) + w[2] * corners[2].getComponent(k);
           n[k] = normal.getComponent(k);
         }
-        const out = new Float64Array(6);
+        const out = new Float64Array(7);
         paint(p, n, out);
         own.set(at, out);
       });
       for (const [at, out] of own) {
-        if (!sums.has(at)) sums.set(at, new Float64Array(6));
+        if (!sums.has(at)) sums.set(at, new Float64Array(7));
         const sum = sums.get(at);
-        for (let k = 0; k < 6; k++) sum[k] += out[k];
+        for (let k = 0; k < 7; k++) sum[k] += out[k];
       }
     }
     for (const [at, out] of sums) visit(at, out, false);

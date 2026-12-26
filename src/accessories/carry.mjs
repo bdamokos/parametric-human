@@ -4,7 +4,7 @@
 // edge and z away from the wearer. Everything on the body is in metres.
 import {
   BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
-  Matrix4, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
+  MathUtils, Matrix4, MeshStandardMaterial, RepeatWrapping, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
@@ -416,6 +416,8 @@ function* wearer(figure) {
   const palette = skeleton.bones.map(() => new Matrix4()), inverse = new Matrix4();
   const body = {
     layers, palette,
+    // A bag in front of the hip makes way for a belly, from 0 to 1.
+    beside: MathUtils.smoothstep(figure.pregnancy ?? 0, 14, 30),
     joint: name => worldPoint(bones[name]).applyMatrix4(inverse),
     pose() {
       root.updateMatrixWorld(true);
@@ -1143,7 +1145,7 @@ function* crossbody({ side, color = '#5c2f1a', finish, solid, strap, charm }) {
   });
   charm(bagShapes, rings, [0, -9.5, 3], [w + 8, h, d + 6]);
   return (body, map) => {
-    const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
+    const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46 + 30 * body.beside, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
     const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, lift: .004, trim: [.007, .007] });
     bind(edges, frames, .0007, .0002);
     rings.forEach((ring, k) => { ring.matrix = ringSeat(frames, k); });

@@ -5,6 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { anglesOf } from '../shared/hand-model.mjs';
 import { HANDSHAPES, preparedHandshape } from '../shared/hand-library.mjs';
 import { finish as finished } from '../shared/pose-grid.mjs';
+import { pregnancyOf } from '../shared/pregnancy.mjs';
 import { locate, PLACES, readPlace } from '../shared/touch-places.mjs';
 import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surface.mjs';
 import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
@@ -578,10 +579,12 @@ export function createTouch(figure) {
 
   function read(touch) {
     onlyKnown(touch, FIELDS);
-    const { hand = 'right', place, using = 'fingers', offset: aside, ...options } = touch;
+    // A hand lies flat on a round belly, on its own side of it.
+    const round = touch.place === 'belly' && pregnancyOf(skeleton) >= 20;
+    const { hand = 'right', place, using = round ? 'palm' : 'fingers', offset: aside, ...options } = touch;
     if (aside !== undefined && !numbers(aside, 2)) throw new RangeError('Expected `offset` as [across, up] in metres');
     const side = sideOf(hand), way = typeof using === 'string' ? GRIPS[using] : using, known = PLACES[typeof place === 'string' && place.replace(/_[lr]$/, '')] ?? {};
-    const { along = known.along, offset: from } = way?.patch === 'palm' && known.palm || {}, { give } = known, offset = from ? from.map((x, k) => x + (aside?.[k] ?? 0)) : aside;
+    const { along = known.along, offset: from } = way?.patch === 'palm' && (round ? { offset: [.055, -.01] } : known.palm) || {}, { give } = known, offset = from ? from.map((x, k) => x + (aside?.[k] ?? 0)) : aside;
     const grip = { ...way, ...(along && { along }), ...(give && { give }), ...options };
     if (!grip.patch) throw new RangeError(`Unknown way to touch ${using}. Expected one of ${Object.keys(GRIPS).join(', ')}`);
     return { side, grip, target: anchor(place, side), offset, nod: options.nod === undefined ? nods[typeof place === 'string' && place.replace(/_[lr]$/, '')] : options.nod };

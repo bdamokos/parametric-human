@@ -4,6 +4,7 @@ import { contract } from './contract.mjs';
 import { bindGarment, cutting, fittedPositions, hideCovered } from './garment.mjs';
 import { fabric, tailor } from './tailoring.mjs';
 import { worldPoint } from './math.mjs';
+import { ahead, bump, clings, dip, dipBelow, hemDrop, maternity, panelCut, ruche } from './wardrobe/maternity.mjs';
 import { trimColor } from './shared/trim.mjs';
 import { panelFit } from './drape.mjs';
 import { sleeveFit } from './sleeves.mjs';
@@ -15,14 +16,17 @@ import { evening } from './wardrobe/evening.mjs';
 import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
+import { readCut } from './wardrobe/cut.mjs';
+import { straighten } from './wardrobe/cut-basics.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
-    slots: [slot], options: ['color', ...trim ? ['trim'] : [], ...length],
-    * install({ figure, recipe, options, own }) {
+    slots: [slot], options: ['color', 'cut', 'maternity', ...trim ? ['trim'] : [], ...length],
+    install: Object.assign(function* ({ figure, recipe, options, own }) {
+      const straight = readCut(options) === 'straight', worn = maternity(figure, slot, options.maternity);
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
       if (slot === 'top' && coversTop(recipe)) {
@@ -36,11 +40,31 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       const restore = [], fits = [[], []], arms = [[], []];
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
-        const { cover, underBelt, atCollar, settle, reserve = () => 0 } = pattern(figure, body, options, recipe);
+        const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
-        if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe));
-        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
+        if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe), slot === 'top' ? clings(figure) : 0);
+        if (straight) straighten(figure, geometry, inset, slot);
+        if (slot !== 'bottom' && figure.pregnancy > 0) {
+          // Smoothing also draws the flanks in. Lay them back on the belly.
+          const belly = bump(figure, { ease: slot === 'outerwear' ? .018 : .006, fall: slot === 'outerwear' ? .6 : .8 }), { position } = geometry.attributes;
+          const under = slot === 'top' && figure.lod[level].filter(mesh => mesh.material.name === 'Garment_bottom');
+          const waistband = under?.length ? bump(figure, { ease: .005, fall: .8, over: under, around: 1 }) : null;
+          const sleeve = armTest(figure, { geometry }), p = new Vector3();
+          for (let i = 0; i < position.count; i++) if (!sleeve(i)) {
+            p.fromBufferAttribute(position, i);
+            const share = MathUtils.smoothstep(inset[i], 0, .03), over = hangs?.(p) ?? 0, out = over && Math.sqrt(over) * hangs.over(p);
+            belly.clear(p, out, Math.max(share, over));
+            if (slot === 'top' && worn !== 'none') {
+              const loose = worn === 'relaxed' ? .008 : 0, gather = worn === 'ruched' ? ruche(belly.angle(p), p.y) : 0;
+              belly.span(p, loose + share * gather + out, Math.max(share, over));
+            }
+            if (over) waistband?.clear(p, 0, over);
+            position.setXYZ(i, p.x, p.y, p.z);
+          }
+          geometry.computeVertexNormals();
+        }
+        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
@@ -60,7 +84,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
-    },
+    }, { dye: color }),
   };
 }
 
@@ -71,41 +95,48 @@ const share = (value, fallback) => {
 };
 
 function bottom(full) {
-  return (figure, body, { leg }, recipe) => {
+  return (figure, body, { leg }, recipe, worn) => {
     const onArm = armTest(figure, body);
     const length = full ? limbLength(figure, 'calf_', 'foot_', ankleShare(recipe))
       : limbLength(figure, 'thigh_', 'calf_', share(leg, .6));
     const belt = waist(figure);
     // The top and bottom meet on the very same edges. A skin triangle
     // straddling this line lies under the outfit but neither part alone.
-    const paired = hasTop(recipe);
+    const paired = hasTop(recipe), low = dip(figure, worn);
     const underBelt = new Uint8Array(body.geometry.attributes.position.count);
     function cover(p, i) {
       if (onArm(i)) return -1;
-      if (Math.abs(belt - p.y) < .08) underBelt[i] = 1;
+      const edge = low ? belt - low(p) : belt;
+      if (Math.abs(edge - p.y) < .08) underBelt[i] = 1;
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);
-      return Math.min(belt - p.y, length(p) + drop);
+      return Math.min(edge - p.y, length(p) + drop);
     }
+    const panel = panelCut(figure, worn, full ? .030 : .016);
     // At a bare waist a long triangle can straddle the belt. Tucking its
     // lower corner immediately dents the belly above the cloth, and rounding
     // the open edge can leave a gap. Keep a row of skin inside the band.
     if (!paired && figure.atLeast('skin', 'mapped')) {
-      return { cover, reserve: i => underBelt[i] ? .03 : 0, settle: full };
+      return { cover, reserve: i => underBelt[i] ? .03 : 0, settle: full, panel };
     }
-    return { cover, underBelt: paired ? underBelt : null, settle: full };
+    return { cover, underBelt: paired ? underBelt : null, settle: full, panel };
   };
 }
 
 function top(full, jacket = false) {
-  return (figure, body, { sleeve }, recipe) => {
+  return (figure, body, { sleeve }, recipe, worn) => {
     const onArm = armTest(figure, body), chin = headTest(figure, body), watches = watchedWrists(recipe);
     // Down to the wrist, or to the watch on it.
     const long = full && ['wrist_l', 'wrist_r'].map(wrist => limbLength(figure, 'lowerarm_', 'hand_', watches.has(wrist) ? .83 : jacket ? .97 : .95));
     const length = full ? p => long[p.x > 0 ? 0 : 1](p)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
-    const hem = waist(figure), neck = worldPoint(figure.bones.neck_01);
+    const hem = waist(figure), low = dipBelow(figure, recipe), neck = worldPoint(figure.bones.neck_01);
+    // Over a bump the hem hangs down over the waistband, most of all in front.
+    const longer = p => .45 + .55 * ahead(figure, p);
+    const drop = jacket || worn === 'none' ? 0 : hemDrop(figure) * (low ? 1.2 : 2.5), edge = p => hem - (low ? low(p) : 0);
+    // A band below the bump has its button and fly there, one over it is flat.
+    const hangs = drop && Object.assign(p => Math.min(1, hemDrop(figure) / .035) * longer(p) * (1 - MathUtils.smoothstep(p.y - edge(p), .01, .06)), { over: p => low ? .021 + .017 * MathUtils.smoothstep(p.y - edge(p), -.032, -.004) : .013 });
     // A cap sleeve ends inside the armpit, where skin of the arm and of the
     // chest meet in an uneven line. Cut it round the whole arm instead. The skin
     // in there runs along the arm, a few millimetres outside of that cut: count
@@ -134,9 +165,9 @@ function top(full, jacket = false) {
       let depth = collar(p);
       if (depth > 0 && chin(i)) depth = -depth;
       atCollar[i] = depth <= .006 ? 1 : depth <= underNeck(p.z - neck.z) ? 2 : 0;
-      return Math.min(p.y - hem, depth, end);
+      return Math.min(p.y - hem + (low ? low(p) : 0) + (drop && drop * longer(p)), depth, end);
     }
-    return { cover, atCollar, settle: !jacket, reserve: i => full && onArm(i) ? bared : 0 };
+    return { cover, atCollar, settle: !jacket, hangs: hangs || undefined, reserve: i => full && onArm(i) ? bared : 0 };
   };
 }
 

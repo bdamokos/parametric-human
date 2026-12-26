@@ -119,11 +119,12 @@ export function cutter(figure, fit, rim, spec, main, trim) {
   // the hip instead of letting the hem flare out beyond the knee.
   const ease = linen ? .006 : 0;
   const width = fit.width - ease, front = fit.front - ease, back = fit.back + ease;
-  const kneeWidth = linen ? MathUtils.clamp(.395 * width, .083, .090) : fit.kneeWidth;
+  const kneeWidth = linen ? MathUtils.clamp(.395 * width, .083, .090) - .010 * fit.shape : fit.kneeWidth;
   const opening = linen ? kneeWidth - .003 : fit.opening;
   const hemDepth = linen ? opening + .009 + fit.advance : fit.depth;
   const bind = rigBlock(figure, fit);
   const waistColour = spec.elastic ? main.clone().multiplyScalar(.69) : denim ? main : main.clone().lerp(trim, .20);
+  const knit = main.clone().multiplyScalar(.36);
   const seam = main.clone().lerp(trim, denim ? .52 : .13);
   const tilt = boots || spec.elastic ? .003 : .017;
   // The wash follows creases set into denim at the measured seat and
@@ -312,9 +313,27 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     // Lengthen the linen rise through the fork without disturbing the
     // fitted top edge shared with tucked shirts.
     const extra = linen ? .012 * bell((d - fork) / .128) * smoothstep(drop, 0, .118) : 0;
-    const y = d + saddle + extra - rise * (1 - smoothstep(h, cuff, .142));
+    let y = d + saddle + extra - rise * (1 - smoothstep(h, cuff, .142));
+    if (fit.belly) {
+      const free = max(.1, smoothstep(d, 0, .02));
+      const clear = p => fit.belly.clear(p, fullness, free);
+      const p = { x: sign * x, y: 0, z }, sunk = p => fit.dip ? fit.dip(p) * (1 - smoothstep(d, 0, fork)) : 0;
+      y += sunk(p);
+      p.y = fit.belt - y;
+      clear(p);
+      if (abs(x) > 1e-9) x = p.x * sign;
+      z = p.z;
+      if (anchor) {
+        // The sampled edge has dipped already.
+        if (fit.dip) anchor.p.y += fit.dip(anchor.p) - sunk(anchor.p);
+        clear(anchor.p);
+      }
+    }
     const cloth = track && h <= cuff ? trim : stitch ? seam : d < waist ? waistColour : main;
-    const color = detail ?? cloth.clone().multiplyScalar(light);
+    const color = detail?.clone() ?? cloth.clone().multiplyScalar(light);
+    // A knitted panel over the bump ends in a curved seam below it, and hides what
+    // is sewn on there. The seam runs across the rows of stitches, so it blends.
+    if (fit.panel) color.lerp(knit, smoothstep(fit.panel(a) - d, -.009, .009));
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
     const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
