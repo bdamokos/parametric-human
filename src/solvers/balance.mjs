@@ -45,7 +45,7 @@ const MOST = .7;
 // the other one. After `rest` quiet seconds people keep their feet where they
 // are, unless they are `wide` or `long` apart. While a push up to `lasting` goes on
 // evenly, one foot comes closer by the share `closer` of the way.
-const STEP = { ready: .28, air: .2, longer: .08, rest: 1.2, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .55, long: .45, lasting: 1.4, closer: .6, strong: [2, 3.2], stretch: .3, widen: .14, under: .45, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
+const STEP = { ready: .28, air: .2, longer: .08, rest: 1.2, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .5, long: .45, lasting: 1.4, closer: .6, strong: [2, 3.2], stretch: .3, widen: .14, under: .45, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
 // Seconds in which the body goes over to where it stands from then on.
 const OVER = { step: .12, back: .5, walk: .12 };
 // Seconds in which an arm on a hold gets used to a new place.

@@ -172,7 +172,7 @@ function stillFigure(human) {
 function arrange(still, plan, motion) {
   const { hold, duration, releases, arms } = plan;
   let body;
-  const elbow = planElbow({ human: still.human, hold, duration, radius: .062 * (arms.upper + arms.fore), held: t => { const { held, arm } = graspAt(releases, t); return held || arm > .02; }, busy: t => busy(plan, t),
+  const elbow = planElbow({ human: still.human, hold, duration, radius: .062 * (arms.upper + arms.fore), held: t => { const { held, arm } = graspAt(releases, t); return held || arm > .02; }, busy: t => busy(plan, t) ? 1 : plan.life.brace(t) > .35 ? .3 : .1,
     pose: t => { body = still.pose(plan, t); pullTrunk(still.rig, plan, body.now, 1); },
     target: out => aimHand(still.rig, plan, body.now, out).target });
   const whole = { ...plan, elbow };
@@ -184,12 +184,13 @@ function arrange(still, plan, motion) {
   return { elbow, swing: hold.type === 'strap' && releases.length ? swingStrap(hold, motion, duration, releases) : null };
 }
 
-const busy = ({ balance, steps, releases, life }, t) => { const { lean, x, z } = balance.sample(t); return Math.hypot(lean.x, lean.z) > .12 || Math.hypot(x, z) > .06 || life.brace(t) > .35 || steps.some(({ lift, land }) => t > lift - .2 && t < land + .6) || releases.some(({ lift, hold }) => t > lift - .2 && !(t > hold + .3 && hold)); };
+// When the arm has to be looked at closely.
+const busy = ({ balance, steps, releases }, t) => { const { lean, x, z } = balance.sample(t); return Math.hypot(lean.x, lean.z) > .12 || Math.hypot(x, z) > .06 || steps.some(({ lift, land }) => t > lift - .2 && t < land + .6) || releases.some(({ lift, hold }) => t > lift - .2 && !(t > hold + .3 && hold)); };
 
 // When the hand comes off its hold, because the body steps, leans far or moves away,
 // or keeps it only where the arm would go through the head. Null when it stays on.
 function tornAt(still, plan) {
-  for (let t = 0; t < plan.duration; t += 1 / 60) if (graspAt(plan.releases, t).held && busy(plan, t)) {
+  for (let t = 0; t < plan.duration; t += 1 / 30) if (graspAt(plan.releases, t).held && busy(plan, t)) {
     const { positionError, clearance } = holdOn(still, plan, still.pose(plan, t).now, t).hand;
     if (positionError > .002 || clearance < -BRUSH) return t;
   }

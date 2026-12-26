@@ -12,10 +12,10 @@ const { rig, request, setup, bodyAxes, collar, circle, bender, obstacles, cleara
 // Elbow angles that are considered, and how far the hand can hold on further out
 // along its rail, as shares of the arm.
 const ANGLES = 36, OUT = [0, .08, .16, .24], HZ = 30;
-// Moments of a quiet ride need fewer looks. The price of a radian that the elbow
-// turns within a second, and of a whole arm that the hand goes out, and how many
+// One look stands for at most this share of a second. The price of a radian that the
+// elbow turns within a second, and of a whole arm that the hand goes out, and how many
 // seconds even out a change of mind.
-const QUIET = 6, TURN = .05, SLIDE = 6, ASIDE = 9, EVEN = .22;
+const LOOK = 1 / 3, TURN = .05, SLIDE = 6, ASIDE = 9, EVEN = .22;
 // Seconds in which an arm that lost its hold comes down, in which it stops following the
 // hold, and in which its fingers open.
 const FALL = 1, LOSE = .1, OPEN = .12;
@@ -37,13 +37,13 @@ function costs(skeleton, side, target, radius, out) {
 }
 
 // The path of the elbow and of the hand along its rail. `pose(t)` poses the
-// body, `target(out)` gives the hand with its hold so far out, and `busy(t)` tells
-// when much happens. Null for the time in which the hand has no hold.
+// body, `target(out)` gives the hand with its hold so far out, and `busy(t)` is
+// the share of the moments that need a look. Null for the time in which the hand has no hold.
 export function planElbow({ human, hold, duration, radius, pose, target, busy, held }) {
   const wide = hold.type === 'pole' ? [0] : OUT, moments = [], step = 2 * Math.PI / ANGLES, states = ANGLES * wide.length;
   for (let i = 0, n = Math.ceil(duration * HZ); i <= n; i++) {
     const t = Math.min(duration, i / HZ);
-    if (!held(t) || i && i < n && !busy(t) && i % Math.round(HZ / QUIET)) continue;
+    if (!held(t) || i && i < n && i % Math.round(1 / busy(t))) continue;
     pose(t);
     const list = [];
     for (const out of wide) { costs(human.skeleton, hold.hand, target(out), radius, list); }
@@ -52,10 +52,10 @@ export function planElbow({ human, hold, duration, radius, pose, target, busy, h
   }
   if (!moments.length) return { swivel: () => 0, out: () => 0 };
   // The cheapest way through all moments.
-  let total = Float64Array.from(moments[0].list, x => x / QUIET);
+  let total = Float64Array.from(moments[0].list, x => x * LOOK);
   const back = [];
   for (let k = 1; k < moments.length; k++) {
-    const gap = moments[k].t - moments[k - 1].t, next = new Float64Array(states), from = new Int16Array(states), weight = Math.min(gap, 1 / QUIET), most = gap > 1 / HZ + 1e-6 ? ANGLES / 2 : 5;
+    const gap = moments[k].t - moments[k - 1].t, next = new Float64Array(states), from = new Int16Array(states), weight = Math.min(gap, LOOK), most = gap > 1 / HZ + 1e-6 ? ANGLES / 2 : 5;
     for (let j = 0; j < states; j++) {
       const o = Math.floor(j / ANGLES), a = j % ANGLES;
       let best = Infinity;

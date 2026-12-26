@@ -170,7 +170,8 @@ test('people sway each in their own way, the trunk after the hips, and once past
       now.forEach((q, k) => tilt[k].push(q.angleTo(rest[k])));
       heads.push(at(head).z);
     }
-    const [hips, chest] = tilt.map(list => { const most = Math.max(...list.slice(60, 130)); return list.findIndex((x, i) => i > 60 && x > most / 2) / 60; });
+    // Both set off before the push has got to the body, to be ready for it.
+    const [hips, chest] = tilt.map(list => { const most = Math.max(...list.slice(48, 84)); return list.findIndex((x, i) => i > 48 && x > most / 2) / 60; });
     assert.ok(chest - hips > .04 && chest - hips < .25, `the trunk follows ${chest - hips} s after the hips`);
     const way = Array.from({ length: 480 }, (_, i) => plan.balance.sample(i / 60).z), there = Math.max(...way), past = -Math.min(...way.slice(240));
     assert.ok(past > .05 * there && past < .35 * there, `${past} m past the middle after ${there} m`);
@@ -188,7 +189,9 @@ test('after a wide step one foot comes closer while an even push lasts', () => {
   for (const size of [1.2, -1.2]) {
     const motion = { duration: 7, at: t => ({ x: t < 1.6 ? 2 * Math.sign(size) * smooth((t - 1) / .2) : 2 * Math.sign(size) + (size - 2 * Math.sign(size)) * smooth((t - 1.6) / .4) }) };
     const { balance } = planPassenger({ human, motion, hold: null }), wide = t => { const { left, right } = balance.feet(t); return Math.hypot(left.x - right.x, left.z - right.z); };
-    assert.ok(wide(3) > .55 && wide(6) < .5, `${wide(3)} m apart, then ${wide(6)} m`);
+    // How soon depends on how far off the foot landed.
+    const widest = Math.max(...Array.from({ length: 40 }, (_, i) => wide(1 + i / 20)));
+    assert.ok(widest > .52 && wide(6) < .5, `${widest} m apart, then ${wide(6)} m`);
   }
 });
 
