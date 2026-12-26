@@ -427,7 +427,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
       const clear = SKIN + flesh[v], surface = d[v] > 3 ? 'wall' : 'front';
-      const x = points[q], a = points[q + 1] + shift[q + 1], h = points[q + 2] + shift[q + 2];
+      const x = points[q] + shift[q], a = points[q + 1] + shift[q + 1], h = points[q + 2] + shift[q + 2];
       const upper = inside(maps.upper, -1, x, a, h, w0(top[v]) ? SKIN : clear, maps.upper[surface]);
       let ahead = 0;
       if (upper) {
