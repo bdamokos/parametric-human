@@ -72,8 +72,7 @@ function scoopPocket({ at, panel, stitch, fit, spec, coarse, main, edge }) {
 
 // Cut one piece from the mouth, around the bottom and back up to
 // the top of the lining. Close the two sides at matching vertices.
-export function patchBag({ panel, pocket, cols, rows, main, edge }) {
-  const lining = shade(main, .30);
+export function patchBag({ panel, pocket, cols, rows, main, edge, lining = shade(main, .30) }) {
   panel(cols, 2 * rows, (u, v) => {
     const front = v < .5, down = 1 - abs(2 * v - 1);
     const dye = !front ? lining : u === 0 || u === 1 ? edge : main;

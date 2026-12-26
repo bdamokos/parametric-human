@@ -40,11 +40,12 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
 
   // Short darts take up cloth at the outseam and release it over the kneecap.
   for (const sign of [-1, 1]) {
-    const dart = (u, v, lift, dye) => at(.974 - .74 * v,
-      fit.cap + sign * (.060 - .032 * v) + .007 * (u - .5) * (1 - .9 * v),
-      (.0007 + .0013 * sin(PI * u) * (1 - v) + lift) * smoothstep(v, 0, .15), dye);
-    panel(4, 18, (u, v) => dart(u, v, 0, u === 1 ? edge : main));
-    if (!coarse) stitch(.108, (u, v, dye, lift) => dart(.42 + .14 * u, v, lift, dye), leg.sign > 0);
+    panel(6, coarse ? 18 : 32, (u, v) => {
+      const tuck = smoothstep(v, 0, .18) * (1 - smoothstep(v, .74, 1));
+      const lift = (.0015 * sin(PI * u) - .0005) * tuck;
+      return at(.966 - .74 * v, fit.cap + sign * (.060 - .032 * v) + .008 * (u - .5) * (1 - .84 * v),
+        lift, u === 5 / 6 ? edge : main);
+    });
   }
 
   if (leg.sign > 0) {
@@ -64,16 +65,18 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
     return;
   }
 
-  // The mouth faces the wearer. Both lower corners are clipped back
-  // so the bag stops short of the darts.
+  // The mouth faces the wearer. Round off both corners and roll
+  // the lower edge back under the pocket before it meets the leg.
   const top = fit.fork + .041, height = .57 * (fit.cap - top);
   const pocket = (u, v, lift, dye, front = true, drop = 0) => {
-    const corner = smoothstep(v, .77, 1), across = smoothstep(Math.min(u, 1 - u), 0, .22);
+    const corner = Math.max(0, (v - .83) / .17) ** 2, across = smoothstep(Math.min(u, 1 - u), 0, .22);
     const gap = across * (.002 + .0045 * (1 - v) ** 4) * smoothstep(1 - v, 0, .19);
-    return at(.17 + (.81 - .11 * corner) * (u - .5), top + height * v - .006 * u - .006 * corner * (1 - across) + drop,
-      .0013 + lift + (front ? gap : 0), dye);
+    const d = top + height * v - .006 * u - .011 * corner * (1 - across);
+    const turn = smoothstep(v, .95, 1);
+    return at(.17 + (.81 - .12 * corner) * (u - .5), d + drop,
+      .0013 + lift + (front ? gap : 0) - .0018 * turn, dye);
   };
-  patchBag({ panel, pocket, cols: coarse ? 18 : 32, rows: coarse ? 16 : 26, main, edge });
+  patchBag({ panel, pocket, cols: coarse ? 18 : 32, rows: coarse ? 22 : 36, main, edge, lining: edge });
   for (const x of [.036, .964]) {
     stitch(height, (u, v, dye, lift) => pocket(x + .007 * u, v * .95, lift, dye), true);
     stitch(.123, (u, v, dye, lift) => pocket(.04 + .92 * v, x + .007 * u, lift, dye));
