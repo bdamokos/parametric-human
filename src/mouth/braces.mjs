@@ -8,6 +8,7 @@ import { adultsOnly } from '../shared/grown.mjs';
 import { fitBraces } from './braces/fit.mjs';
 import { readBraces } from './braces/options.mjs';
 import { readCrowns } from './dentition/crowns.mjs';
+import { dressEvenGums } from './dentition/dress.mjs';
 import { fitted } from './fitted.mjs';
 
 /** Stages of life whose detailed teeth braces fit. */
@@ -88,6 +89,8 @@ export const braces = options => {
       adultsOnly(figure, 'Braces', BRACES_STAGES);
       const teeth = figure.lod[0].find(mesh => mesh.material.name === 'Human_teeth');
       if (!teeth) return {};
+      const undo = [];
+      dressEvenGums(figure, meta, f => undo.push(f));
       const positions = fitted(teeth, meta.targets.identity).map(value => value / MM), joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
       // A tooth that is missing keeps its points and loses its faces.
       const drawn = new Set(teeth.geometry.index.array), crowns = readCrowns(teeth, positions).filter(({ first }) => drawn.has(first));
@@ -122,7 +125,7 @@ export const braces = options => {
         Object.assign(mesh.userData, { contact: false, underLips: !['elastics', 'shadow'].includes(name) }, shadow ? {} : { film });
         meshes.push(addMesh(mesh, { lod: 0 }));
       }
-      return { meshes, dispose: () => meshes.forEach(mesh => mesh.removeFromParent()) };
+      return { meshes, dispose() { meshes.forEach(mesh => mesh.removeFromParent()); for (const f of undo.reverse()) f(); } };
     },
   });
 };
