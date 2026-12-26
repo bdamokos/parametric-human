@@ -9,6 +9,7 @@ import { locate, PLACES, readPlace } from '../shared/touch-places.mjs';
 import { createSurfaceReader, found, leave, nearest } from '../shared/worn-surface.mjs';
 import { fittedPoints, handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { solveHandChain } from './hand-ik.mjs';
+import { meetHand } from './touch-nod.mjs';
 import { behind, clearanceOf, contactPatch, meet, pierced, settle, sink, turnTo } from './touch-settle.mjs';
 import { createDents, dentOf, heldBy } from './touch-dent.mjs';
 import { GRIPS } from './touch-grips.mjs';
@@ -50,22 +51,6 @@ const nods = {
   ribs: { ...across, pitch: 3 }, belly: { pitch: 6, lean: 2, eyes: 10 }, hip: { pitch: 4, eyes: 8 },
   shoulder: across, upperarm: { ...across, pitch: 3 }, biceps: across, elbow: { ...across, pitch: 6 }, forearm: { ...across, pitch: 6 }, wrist: { pitch: 7, lean: 2, eyes: 10 }, palm: { pitch: 6, lean: 2.5, eyes: 10 },
 };
-const arrived = { head: 1, trunk: 1, rest: 1, eyes: 0 };
-export function meetHand(entry, nod, side, now = arrived) {
-  if (!nod || !now) return entry;
-  const { gaze, eyes, joints = {} } = entry, { pitch = 0, tilt = 0, rest = 0, lean = 0, twist = 0 } = nod, sign = side === 'l' ? 1 : -1;
-  const plus = (from = {}, more) => ({ ...from, ...Object.fromEntries(Object.entries(more).map(([key, x]) => [key, (from[key] ?? 0) + x])) });
-  const add = from => plus(from, { pitch: now.head * pitch + now.rest * rest, tilt: now.head * sign * tilt });
-  const out = { ...entry, joints: { ...joints } };
-  if (lean || twist) out.joints.spine = plus(joints.spine, { lean: now.trunk * lean, twist: -now.trunk * sign * twist });
-  // Eyes that look at something stay on it.
-  if (nod.eyes && now.eyes && !gaze) out.eyes = plus(eyes, { pitch: now.eyes * nod.eyes });
-  if (gaze && (gaze.headWeight ?? (joints.head || joints.neck ? 0 : 1)) > 0) {
-    const aim = Array.isArray(gaze) || gaze.isVector3 ? { target: gaze } : gaze;
-    out.gaze = { ...aim, headOffset: add(aim.headOffset) };
-  } else out.joints.head = add(joints.head);
-  return out;
-}
 
 // What a touch and its course may ask for.
 const FIELDS = ['hand', 'place', 'using', 'offset', 'along', 'palm', 'turn', 'press', 'nod'];

@@ -7,7 +7,7 @@ import { HANDSHAPES } from '../shared/hand-library.mjs';
 import { clamp, DEG, ease, facing, mix, vec } from './habit-body.mjs';
 import { basis, freeOf, reachFor } from './habit-carry.mjs';
 import { planHandshape } from './handshapes.mjs';
-import { meetHand } from './touch.mjs';
+import { meetHand } from './touch-nod.mjs';
 import { tuckHair } from './tucked-hair.mjs';
 
 // Two fingers side by side and nearly straight, so that the palm stays off the
