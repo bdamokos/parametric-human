@@ -54,7 +54,7 @@ A slow flow drips. A faster one leaves as a jet on which waves grow until it bre
 
 `sampleFluid(plan, t)` returns the `drops` and `threads` in the air, `sampleFilm(plan, t)` the wet pieces on the surfaces, for a renderer of your own. `describeJet` and `describeImpact` give the regime, the Reynolds, Weber and Ohnesorge numbers, the size of the drops and the stain. `sampleStrand` is a single thread of drool that sinks, thins and tears.
 
-`createFluidMesh(plan, options)` takes `detail` (smallest triangle, 0.5 mm), `shutter` (seconds of exposure, for drops as streaks), `least` (smallest width a drop is drawn with), `relief` and `most` (triangles).
+`createFluidMesh(plan, options)` takes `detail` (smallest triangle, 0.5 mm), `shutter` (seconds of exposure, for drops as streaks), `least` (smallest width a drop is drawn with), `relief` and `most` (triangles). Clear liquids bend the light of what lies behind them, for which three.js draws the scene once more while they are in view; cloudy liquids and blood do without.
 
 `playFluidEvents(plan, from, to, callbacks)` tells what happened between two moments: `onFluidImpact`, `onSplash`, `onDrip`, and for reflexes `onExertionBreath`, `onSound` and `onGas`. Every event has `t`. An impact has the `point`, `normal`, `speed`, `slant`, `diameter`, `volume` and `surface`.
 

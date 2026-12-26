@@ -452,7 +452,7 @@ const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) -
  * On a thread the waves of its breakup grow, and a liquid that stretches keeps its beads strung together for a while.
  */
 export function sampleFluid(plan, t) {
-  const drops = [], threads = [], own = keyOf(5, 78);
+  const drops = [], threads = [], lot = keyOf(5, 78);
   let thread = null, before = null, ahead = null;
   const close = () => {
     // A thread that stretches is taut and pulls its beads into line.
@@ -462,6 +462,8 @@ export function sampleFluid(plan, t) {
     if (thread?.length > 1) threads.push(thread);
     thread = before = null;
   };
+  // Beads on a thread swallow each other and end up uneven.
+  const own = ({ d, index, jet }) => jet && plan.fluid.relax > .002 ? d * cbrt(.03 + 2.9 * draw(lot, index, 4) ** 2) : d;
   for (const parcel of plan.parcels) {
     const now = flightAt(parcel, t), { jet } = parcel;
     if (!now) {
@@ -479,14 +481,14 @@ export function sampleFluid(plan, t) {
       // A drop fresh from a break rings for a while between long and flat (Rayleigh 1879).
       const beat = sqrt(64 * plan.fluid.tension / (plan.fluid.density * parcel.d ** 3)), since = age - (strung || 0);
       const from = parcel.path;
-      drops.push({ point: now.point, velocity: now.velocity, diameter: parcel.d, age, way: hypot(now.point[0] - from[0], now.point[1] - from[1], now.point[2] - from[2]), ring: .22 * exp(-since * beat * .06) * cos(beat * since) });
+      drops.push({ point: now.point, velocity: now.velocity, diameter: own(parcel), age, way: hypot(now.point[0] - from[0], now.point[1] - from[1], now.point[2] - from[2]), ring: .22 * exp(-since * beat * .06) * cos(beat * since) });
       // The neck between two drops of a thin liquid leaves a small one of its own.
       if (jet && ahead && plan.fluid.relax < .002 && parcel.index % 5 < 3 && hypot(...add(now.point, ahead.point, -1)) < 2.5 * jet.wave) drops.push({ point: add(ahead.point, now.point).map(x => x / 2), velocity: now.velocity, diameter: .24 * parcel.d, ring: 0 });
       ahead = jet ? now : null;
       continue;
     }
     const wave = min(1, exp((age - jet.intact) * jet.growth)), pulled = age > jet.intact ? exp(-(age - jet.intact) / (3 * max(plan.fluid.relax, 1e-4))) : 1;
-    const bead = .5 * jet.thick + wave * (.5 * parcel.d - .5 * jet.thick);
+    const bead = .5 * jet.thick + wave * (.5 * own(parcel) - .5 * jet.thick);
     if (before) {
       const gap = add(now.point, before.point, -1), far = hypot(...gap), full = 1.6 * jet.wave * max(1, jet.merge) * max(1, hypot(...now.velocity) / jet.speed);
       // A bead that has caught up with the one ahead has run into it.
@@ -498,8 +500,8 @@ export function sampleFluid(plan, t) {
         if (neck * thin < 2e-5) close();
         else {
           // A stretched thread carries small beads of its own between the large ones.
-          const small = plan.fluid.relax > .002 && wave > .97 && draw(own, parcel.index) < .45 ? (.15 + .3 * draw(own, parcel.index, 1)) * bead : 0;
-          thread.push({ point: add(before.point, gap, small ? .35 + .3 * draw(own, parcel.index, 2) : .5), radius: max(small, neck * thin), neck: neck * thin, age });
+          const small = plan.fluid.relax > .002 && wave > .97 && draw(lot, parcel.index) < .45 ? (.15 + .3 * draw(lot, parcel.index, 1)) * bead : 0;
+          thread.push({ point: add(before.point, gap, small ? .35 + .3 * draw(lot, parcel.index, 2) : .5), radius: max(small, neck * thin), neck: neck * thin, age });
         }
       }
     }
@@ -558,7 +560,7 @@ export function sampleFilm(plan, t) {
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.
       const back = min(1, (head - i) * 8e-4 / max(3.2 * front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
-      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7) * roll(i), lies = heights[i], full = widths[i] * shape.slope, k = max(0, 1 - back * back) ** 1.5;
+      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7) * roll(i), lies = heights[i], full = widths[i] * shape.slope, k = max(0, 1 - back * back) ** 1.5, neck = .6 * under * max(0, 1 - (head - i) * 8e-4 / max(6 * front, 1e-4));
       const trail = max(.42 * widths[i], min((stains ? 1 : .72 * roll(i)) * widths[i], flows / shape.slope)) * (stains ? 1 : 1 + .8 * exp(-i / 4));
       const to = points[min(head, i + 1)];
       // What still flows is a cord on top of the wet track.
@@ -568,7 +570,7 @@ export function sampleFilm(plan, t) {
         const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * min(full * (1 + .5 * under), plan.thickest)), sags: k * under, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 : 1 - .4 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;
