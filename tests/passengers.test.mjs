@@ -204,11 +204,26 @@ test('people sway each in their own way, the trunk after the hips, and once past
 });
 
 // Catches a person who stands astride for as long as a push lasts.
+test('only an automatically placed rail can move closer before a hard push', () => {
+  const options = { human, motion: push(-2.4, 'x', 3), hand: 'left' };
+  const fixed = standHold(human, 'rail', { hand: options.hand });
+  assert.throws(() => planPassenger({ ...options, hold: fixed }), /tears the hand off|even with a hold/);
+  const plan = planPassenger({ ...options, hold: 'rail' });
+  assert.ok(plan.hold.at[2] < fixed.at[2]);
+  for (let t = 0; t < 3; t += 1 / 30) assert.ok(evaluatePassenger(human, plan, t).hands.left.positionError < .002);
+});
+
 test('after a wide step one foot comes closer while an even push lasts', () => {
   for (const size of [1.2, -1.2]) {
     const motion = { duration: 7, at: t => ({ x: t < 1.6 ? 2 * Math.sign(size) * smooth((t - 1) / .2) : 2 * Math.sign(size) + (size - 2 * Math.sign(size)) * smooth((t - 1.6) / .4) }) };
     const { balance } = planPassenger({ human, motion, hold: null }), wide = t => { const { left, right } = balance.feet(t); return Math.hypot(left.x - right.x, left.z - right.z); };
     assert.ok(wide(3) > .55 && wide(6) < .5, `${wide(3)} m apart, then ${wide(6)} m`);
+    if (size > 0) {
+      const long = planPassenger({ human, motion: { ...motion, duration: 12 }, hold: null }).balance;
+      const { left, right } = long.feet(10);
+      assert.ok(Math.hypot(left.x - right.x, left.z - right.z) < wide(6) - .04);
+      assert.equal(long.steps.filter(step => step.back).length, 2);
+    }
   }
 });
 

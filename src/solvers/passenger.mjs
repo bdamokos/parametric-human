@@ -114,7 +114,26 @@ export function planPassenger(options) {
   if (held) checkHold(human, ride(() => ({}), .1, holds));
   if (!held) return ride(own, duration, holds);
   try { return checkRide(human, ride(own, duration, holds)); } catch (error) { if (!(error instanceof RangeError)) throw error; }
-  return checkRide(human, ride(own, duration, firm()));
+  try { return checkRide(human, ride(own, duration, firm())); } catch (error) {
+    // When placing the hold ourselves, choose a spot within easier
+    // reach before the ride starts. A fixed hold must stay where it is.
+    if (!(error instanceof RangeError) || typeof hold !== 'string' || thing) throw error;
+    const [x, y, z] = held.at, arm = arms.upper + arms.fore;
+    const at = [x, y - (hold === 'pole' ? 0 : .10 * arm), z - (hold === 'strap' ? 0 : .12 * arm)];
+    try {
+      const alternate = planPassenger({ ...options, hold: { ...held, at } });
+      // On the last attempt replay the whole ride. A hand may keep its
+      // place by switching elbows abruptly, especially under a strap.
+      const sample = handAt(human, alternate);
+      let last;
+      for (let i = 0; i <= Math.ceil(duration * 60); i++) {
+        const { elbow, positionError } = sample(Math.min(i / 60, duration));
+        if (positionError > .002 || last && elbow.distanceTo(last) > .06) throw error;
+        last = elbow.clone();
+      }
+      return alternate;
+    } catch (retry) { throw retry instanceof RangeError ? error : retry; }
+  }
 }
 
 const handAt = (human, plan) => t => evaluatePassenger(human, { ...plan, place: { x: 0, z: 0, yaw: 0 } }, t).hands[plan.hold.hand];
