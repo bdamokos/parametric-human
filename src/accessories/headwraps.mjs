@@ -105,7 +105,7 @@ function chinOf(skin, eye) {
 // measurements along rays that turn up towards the crown.
 function hood(skin, fit, chin, glasses, around, top, face) {
   const { centre, radii } = fit, eye = centre.y - 16;
-  const latitude = .355, bottom = chin - 8;
+  const latitude = .37, bottom = chin - 5;
   const reach = relief(skin, p => {
     if (p.y < bottom - 14) return null;
     const r = Math.hypot(p.x, p.z), y = p.y - centre.y;
@@ -113,13 +113,14 @@ function hood(skin, fit, chin, glasses, around, top, face) {
   }, [-90 * PI, 90 * PI, -185, 145], 3, 90 * tau);
   const stations = run(top + face + 1, i => {
     const t = max(0, i - top) / face, v = .5 - .5 * cos(PI * t);
-    const open = sin(PI * t) * (.79 + .34 * cos(PI * t) + (glasses ? .155 : 0));
+    const open = sin(PI * t) * (.775 + .33 * cos(PI * t) + (glasses ? .106 : 0));
     return run(around + 1, j => {
       const turn = tau * j / around;
-      const a = lerp(open, tau - open, j / around);
+      const away = min(turn, tau - turn), round = smoothstep(away, 0, 1.5);
+      const a = turn + (turn > PI ? -1 : 1) * open * max(0, 1 - away / 2.4) ** 1.52;
       const front = cos(a), side = sin(a);
-      const rise = (1 - smoothstep(cos(turn), .42, .97)) * (1 - .24 * cos(turn));
-      const y = lerp(centre.y + 90 * latitude, bottom + rise * (eye - bottom - 51), v);
+      const rise = .67 * smoothstep(away, .23, 1.48);
+      const y = lerp(centre.y + 90 * latitude, bottom + rise * (eye - bottom - 51), lerp(v, t, round));
       const h = i < top ? lerp(PI / 2, latitude, i / top) : max(0, y - centre.y) / 90;
       const high = sin(h), wide = cos(h), depth = wide * front;
       const brow = 101 + (radii.z - 85) * .5;
@@ -127,7 +128,7 @@ function hood(skin, fit, chin, glasses, around, top, face) {
       const floor = Math.hypot(oval * wide, radii.y * high) - 13 * v * max(0, front);
       const measured = reach(90 * (a > PI ? a - tau : a), i < top ? 90 * h : y - centre.y);
       const held = glasses ? smoothstep(y - eye, -39, -15) * (1 - smoothstep(y - eye, 26, 48)) : 0;
-      const temple = held * (radii.x + 10) * smoothstep(front, -.62, -.16) / max(.74, abs(side));
+      const temple = held * (radii.x + 1.5) * smoothstep(front, -.62, -.16) / max(.77, abs(side));
       const r = max(floor, lerp(Number.isFinite(measured) ? measured : floor, radii.y, smoothstep(h, 1.15, 1.5)), temple);
       return { a, y, high, wide, depth, r, v };
     });
@@ -146,8 +147,9 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const line = 1 - depth + .25 * v + .07 * sin(a * 2) * wide;
     const fold = (1.3 + 2.8 * cheek) * (.5 + .5 * cos(23 * line + 1.5 * sin(6 * line))) ** 1.4;
     const jaw = 4.2 * bell((along - .08 - .12 * (1 - v)) / .048) * smoothstep(v, .34, .91);
-    const puff = (7 + 7 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.35, .9);
-    const r = radiiAt[i][j] + room + 2 + puff + fold + jaw + 1.6 * gather * sin(PI * v);
+    const puff = (10 + 13 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.59, .87);
+    const ear = 8 * sin(a) ** 6 * bell((y - eye + 31) / 47);
+    const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + 1.6 * gather * sin(PI * v);
     return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
   }));
 }
@@ -155,7 +157,7 @@ function hood(skin, fit, chin, glasses, around, top, face) {
 // In front, measure out from the chest. Around the sides, turn the same
 // ruler up to measure the slope from the neck to the outside of the shoulder.
 function mantle(surfaces, neck, seam, tucked, rows, around) {
-  const slope = a => .31 + 1.04 * sin(a) ** 4;
+  const slope = a => .31 + .92 * sin(a) ** 4;
   const support = relief(surfaces, p => {
     const a = Math.atan2(p.x, p.z), r = Math.hypot(p.x, p.z);
     if (p.y < neck.y - 300 || p.y > neck.y + 54 || r > 248) return null;
@@ -166,15 +168,16 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
     const drop = max(0, cos(a + .23)) ** 3;
-    const fall = tucked ? 36 : 52 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
-    const radius = tucked ? 81 : 145 + 20 * sin(a + .5);
+    const fall = tucked ? 52 : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
+    const radius = tucked ? 87 : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
     const line = run(rows + 1, i => {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
       const height = support((a > PI ? a - tau : a) * 120, along);
-      const room = 9 + 3 * left ** 2;
-      const rest = max(height + room, from - (along - start) * (.9 + 1.6 * left ** 2));
+      const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
+      const slack = lerp(1, .49, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
+      const rest = max(height + gap, from - (along - start) * slack);
       return { along, rest: i ? rest : from };
     });
     return { a, s, c, line };
@@ -185,7 +188,13 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
   for (let pass = 0; pass < 36; pass++) heights = heights.map((line, j) => line.map((h, i) => {
     if (!i) return h;
     const above = line[i - 1], below = line[min(rows, i + 1)];
-    const left = heights[j ? j - 1 : around - 1][i], right = heights[j === around ? 1 : j + 1][i];
+    // Project both neighbours onto this ruler before averaging.
+    const { c, s } = panels[j];
+    const here = k => {
+      const other = panels[k], z = heights[k][i], r = other.line[i].along;
+      return z * (c * other.c + s * other.s) + r * (c * other.s - s * other.c);
+    };
+    const left = here(j ? j - 1 : around - 1), right = here(j === around ? 1 : j + 1);
     return max(panels[j].line[i].rest - 1, .3 * (above + below) + .2 * (left + right));
   }));
   return run(rows, k => panels.map(({ a, s, c, line }, j) => {
@@ -194,7 +203,8 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const folds = 5 * (.5 + .5 * sin(waves)) ** 2 + 2.8 * cos(17 * a - 2 * t) + 3 * sin(5 * a + t);
     const sweep = (26 * t + 6 * sin(a - .8) - 5 * cos(a + .3) + 2 * t * sin(a));
     const cross = (4 * sin(sweep) + 1.6 * sin(2 * sweep + .9)) * (tucked ? .55 : 1);
-    const h = heights[j][i] + smoothstep(t, 0, .28) * (5 + lerp(folds, cross, smoothstep(front, .28, .9)));
+    const h = heights[j][i] + smoothstep(t, 0, .28) * (1 - .68 * smoothstep(t, .76, 1)) *
+      (5 + lerp(folds, cross, smoothstep(front, .28, .9)));
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
@@ -208,18 +218,30 @@ function* hijab(context) {
   const glasses = figure.recipe.accessories.some(p => eyewear.some(e => e.id === (p.id ?? p)));
   const around = fine ? 96 : 60, top = fine ? 22 : 14, face = fine ? 40 : 26, rows = fine ? 36 : 23;
   const join = top + face, end = join + rows, chin = chinOf(skin, eye);
-  const grid = hood(skin, fit, chin, glasses, around, top, face);
+  let grid = hood(skin, fit, chin, glasses, around, top, face);
   yield;
   grid.push(...mantle(surfaces, neck, grid[join], tucked, rows, around));
   yield;
+  // Ease the change of direction at the brow and nape. The two sides of
+  // the opening are free edges until they meet under the chin.
+  for (let pass = 0; pass < 4; pass++) grid = grid.map((row, i) => row.map((p, j) => {
+    if (!i || i === end) return p;
+    const edge = i >= top && i <= join;
+    const west = row[j ? j - 1 : edge ? 0 : around - 1];
+    const east = row[j < around ? j + 1 : edge ? around : 1];
+    const left = grid[i - 1][j], right = grid[i + 1][j];
+    const share = edge && (!j || j === around) ? .035 : .16;
+    return p.clone().multiplyScalar(1 - 4 * share).addScaledVector(west, share).addScaledVector(east, share)
+      .addScaledVector(left, share).addScaledVector(right, share);
+  }));
   const cloth = softParts(context, 'hijab');
   const anchors = cloth.anchors({ rows: 3, columns: 16, closeColumns: true, smooth: 0,
     at: (t, u) => t === 0 ? point(0, fit.centre.y + fit.radii.y, 0) : grid[join + Math.round(t * rows)][Math.round(u * around)],
   });
   function locate(i, j) {
     const u = j / around, back = 1 - smoothstep(cos(tau * u), .36, 1);
-    const fall = (i - join) / rows;
-    return [.5 * smoothstep(fall, -.36 * back, .54 - .15 * back) + .5 * smoothstep(fall, .5, 1), u];
+    const t = (i - join) / rows;
+    return [.5 * smoothstep(t, -.09 * back, .34 + .05 * back) + .5 * smoothstep(t, .36, 1), u];
   }
   const main = sheet(grid.length, around + 1, (i, j) => grid[i][j], (i, j) => [j * 40 / around, i * .29]);
   cloth.add('cloth', shade(main, k => 1 - .12 * bell((Math.floor(k / (around + 1)) - join) / 6)), anchors,
