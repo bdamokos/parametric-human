@@ -1,5 +1,5 @@
 import { Float32BufferAttribute, MathUtils } from 'three';
-import { bindGarment, cutting } from '../garment.mjs';
+import { bindGarment, cutting, fittedPositions } from '../garment.mjs';
 import { armTest, coversTop, has, waist } from './patterns.mjs';
 
 const { smoothstep } = MathUtils;
@@ -13,8 +13,15 @@ const height = .068, below = .04, sunk = .012;
 // It lies below the skin, which is hidden there, so that no coat touches it.
 export function* highFront(figure, recipe, body, level, material, dye, own) {
   if (!coversTop(recipe) || has(recipe, 'jacket') || !figure.atLeast('cloth', 'woven')) return;
-  const belt = waist(figure), arm = armTest(figure, body);
-  const { geometry } = yield* cutting(body, (p, i) => arm(i) ? -1
+  const belt = waist(figure), arm = armTest(figure, body), points = fittedPositions(body), out = new Map();
+  // A body put together from parts has surfaces inside as well. Take the outer one.
+  const place = (x, y, z) => [32 * Math.round(y / .03) + Math.round(4 * Math.atan2(x, z)), Math.hypot(x, z)];
+  for (let i = 0; i < points.length; i += 3) if (!arm(i / 3)) {
+    const [key, reach] = place(points[i], points[i + 1], points[i + 2]);
+    if (reach > (out.get(key) ?? 0)) out.set(key, reach);
+  }
+  const within = p => { const [key, reach] = place(p.x, p.y, p.z); return reach < .75 * out.get(key); };
+  const { geometry } = yield* cutting(body, (p, i) => arm(i) || within(p) ? -1
     : Math.min(belt + height * smoothstep(p.z, .02, .07) - p.y, p.y - belt + below), { thickness: .002 });
   const { position, normal } = geometry.attributes, uv = [], color = [];
   for (let i = 0; i < position.count; i++) {
