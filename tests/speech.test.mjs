@@ -90,6 +90,15 @@ test('lips wait for the end of ng, and the mouth is open soon after they part', 
   assert.ok(reaches(.9) - reaches(.1) > .045 && reaches(.9) - reaches(.1) < .085, 'snaps or crawls: ' + (reaches(.9) - reaches(.1)));
 });
 
+test('lips come together along the consonant before them, not in one film frame', () => {
+  for (const before of 'szʃntŋɡ') {
+    const plan = planSpeech(utter('a' + before + 'mi')), { start, end } = plan.sounds[1], at = t => sampleViseme(plan, t).morphs.expr_lip_seal;
+    const track = Array.from({ length: 200 }, (_, i) => at(start - .05 + (end + .1 - start) * i / 199)), least = Math.min(...track), low = track.indexOf(least), most = Math.max(...track);
+    const reaches = share => track.findIndex((x, i) => i > low && x > least + share * (most - least)) * (end + .1 - start) / 199;
+    assert.ok(reaches(.9) - reaches(.1) > .03, before + 'm in ' + (1000 * (reaches(.9) - reaches(.1))).toFixed(0) + ' ms');
+  }
+});
+
 test('vowels open less when speech is fast or mumbled', () => {
   const open = (tempo, effort) => {
     const plan = planSpeech(utter('tatatatata', { tempo }), { effort }), { start, end } = plan.sounds[5];
