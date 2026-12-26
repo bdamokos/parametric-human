@@ -130,7 +130,17 @@ function* skin(figure, fit) {
     }
   }
   const top = (x, z) => heights.get(spot(x, z)) ?? -Infinity;
-  const result = { gap: p => probe(p).gap, clear, flat, top, chin, shoulder };
+  // How high a shoulder comes under the lengths in front of the ear when the
+  // head turns.
+  const rounding = () => {
+    let most = -Infinity;
+    for (const side of [-1, 1]) for (let turn = 0; turn <= 40; turn += 5) {
+      const x = sin(1.2) * (fit.radii.x + 7), z = fit.centre.z + cos(1.2) * (fit.radii.z + 6), a = turn * PI / 180;
+      most = Math.max(most, top(side * (cos(a) * x + sin(a) * z), cos(a) * z - sin(a) * x));
+    }
+    return most;
+  };
+  const result = { gap: p => probe(p).gap, clear, flat, top, chin, shoulder, rounding: rounding() };
   measured.set(fit, result);
   return result;
 }
@@ -565,12 +575,14 @@ function style(id, spec) {
 }
 export const styles = Object.fromEntries(Object.entries(specs).map(([id, spec]) => [id, style(id, spec)]));
 // The chin bob of the first release, cut the same way: a parting just off
-// centre and a blunt line at the chin that curls in. It rides on the head.
+// centre and a blunt line at the chin that curls in. It rides on the head, so
+// it ends higher where a shoulder would turn into it.
+const clearing = m => 1.2 * Math.max(0, m.rounding - m.chin + 13);
 const bob = {
   seed: 29, volume: 14, wave: { length: 150, depth: 1.5 }, rigid: true,
   layers: [
-    { ...under, count: 10, hem: (a, m) => m.chin + 4, taper: .08, turn: -.5, ragged: 3, volume: 7.5, feather: 7, steps: 28 },
-    { count: 19, hem: (a, m) => m.chin + 8, width: 12, taper: .1, turn: -.6, ragged: 4, feather: 9, steps: 32, fine: { ...fine, to: .08 }, stray },
+    { ...under, count: 10, hem: (a, m) => m.chin + 4 + clearing(m), taper: .08, turn: -.5, ragged: 3, volume: 7.5, feather: 7, steps: 28 },
+    { count: 19, hem: (a, m) => m.chin + 8 + clearing(m), width: 12, taper: .1, turn: -.6, ragged: 4, feather: 9, steps: 32, fine: { ...fine, to: .08 }, stray },
   ],
 };
 export const classics = { bob: defineStyle('bob', cut(bob), { tint: '#9c4c30', tips: 14, weight: () => 0, follicles: scalpOf(bob) }) };
