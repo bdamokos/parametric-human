@@ -19,7 +19,7 @@ export function createCatch(human, options = {}) {
   if (!(two ? radius >= .03 && radius <= .16 : radius >= .02 && radius <= .06)) throw new RangeError('Expected a ball radius from ' + (two ? '0.03 to 0.16' : '0.02 to 0.06') + ' m');
   if (!(finite(start, 'start') >= .25)) throw new RangeError('Expected the ball to leave at 0.25 s or later');
   const body = createBody(human, { position, yaw, terrain }), { L } = body, main = two ? 'left' : hands, k = main === 'left' ? 1 : -1;
-  const at = options.at ? vector(options.at, 'at') : two ? body.local(0, 1.45, .57) : body.local(.3 * k, 1.58, .46);
+  const at = options.at ? vector(options.at, 'at') : two ? body.local(0, 1.45, .62) : body.local(.3 * k, 1.58, .46);
   const from = options.from ? vector(options.from, 'from') : body.local(0, 1.6, 6.5), speed = positive(options.speed ?? (two ? 8 : 9), 'speed');
   const shot = launch(at.clone().sub(from), speed);
   if (!shot) throw new RangeError('A ball at ' + speed + ' m/s does not get there');
@@ -33,8 +33,9 @@ export function createCatch(human, options = {}) {
   const used = two ? ['left', 'right'] : [main];
   const spots = Object.fromEntries(used.map(side => [side, holdBall(body, side, radius, { far: two ? 1.02 : .96 })]));
 
-  // After the impact the ball goes on with the hands, half as fast, and comes to rest.
-  const kept = .5 * pace, give = Math.min(clamp(.032 * pace, .08, .24), Math.max(.06, (met.z * L - radius - .24 - .13 * low) / Math.max(.3, -own(along.clone().add(body.origin)).z * L))), T = 3 * give / kept, ramp = .11, before = .5 * kept * ramp;
+  // After the impact the ball goes on with the hands, at a quarter of its speed at most, and comes to rest.
+  const ramp = .11, give = Math.min(clamp(.032 * pace, .08, .24), Math.max(.06, (met.z * L - radius - .24 - .13 * low) / Math.max(.3, -own(along.clone().add(body.origin)).z * L))),
+    kept = Math.min(.25 * pace, 1.6 * give / ramp), T = 3 * give / kept, before = .5 * kept * ramp;
   const held = body.local(two ? 0 : .17 * k, two ? 1.24 : 1.2, two ? .34 + radius / L : .4), taken = at.clone().addScaledVector(along, give), carry = arrival + T;
   const lift = t => { const s = clamp((t - carry + .06) / .62); return s * s * s * (10 + s * (6 * s - 15)); };
   const rideAt = t => {

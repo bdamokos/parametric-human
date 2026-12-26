@@ -91,8 +91,12 @@ for (const [family, options] of [['female', { hands: 'two' }], ['male', { hands:
     assert.ok(ready.ball.position.distanceTo(caught.at) > .5 && Math.max(...away) < .4);
     for (const s of [0, .05, .15, .6]) for (const gap of palms(caught.arrival + s)) assert.ok(gap > .002 && gap < .06, 'knuckles ' + (1000 * gap).toFixed(0) + ' mm from the ball ' + s + ' s after it came');
     const met = caught.sample(caught.arrival).ball.position.clone(), rest = caught.sample(caught.arrival + .12).ball.position;
-    const back = rest.clone().sub(met).dot(caught.velocity.clone().normalize());
+    const coming = caught.velocity.clone().add(new Vector3(0, -G * caught.flight, 0)), back = rest.clone().sub(met).dot(coming.normalize());
     assert.ok(back > .04 && back < .3, 'the hands give ' + back);
+    // Most of the way back comes after the ball is there.
+    const hand = s => { caught.sample(caught.arrival + s); return at(human, 'hand_' + used[0][0]); };
+    const early = hand(-.11).distanceTo(hand(0)), late = hand(0).distanceTo(hand(.25));
+    assert.ok(late > early, `${early} m before the contact, ${late} m after it`);
     grounded(human, caught, floor);
   });
 

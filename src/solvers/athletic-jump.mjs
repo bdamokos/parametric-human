@@ -28,7 +28,7 @@ export function createJump(human, options = {}) {
   const body = createBody(human, { position, yaw, terrain }), { L } = body, far = distance / L, hard = clamp(height / .35);
   const feet = (marks, shift, more) => Object.fromEntries(Object.entries(marks).map(([side, mark]) => [side, { place: body.placeOf(side, { from: { ...mark, z: mark.z + shift } }), ...more }]));
   const still = { upper: REST.upper, fore: REST.fore, roll: REST.roll };
-  const up = { upper: [.3, .42, .95], fore: [.02, .95, .75], roll: -15, shrug: 5 };
+  const up = { upper: [.3, .24, .95], fore: [.05, .72, .9], roll: -15, shrug: 5 };
 
   // Measure the four poses the body passes through on the ground.
   const read = frame => body.pose({ fingers: {}, ...frame });
@@ -60,7 +60,7 @@ export function createJump(human, options = {}) {
   const pelvis = track([[t0, 2], [t1, .8 * bow], [t1 + .55 * push, .5 * bow], [t2, offAt.pelvis[1]], [apex, 9 + 10 * tuck], [t3, onAt.pelvis[1]], [t4 + .03, .75 * give], [t4 + .45 * rise, .2 * give], [last, 2]]);
   const chest = track([[t0, 3], [t1, 1.15 * bow], [t1 + .55 * push, .72 * bow], [t2, offAt.chest[1]], [apex, 8 + 10 * tuck], [t3, onAt.chest[1]], [t4 + .05, give], [t4 + .45 * rise, .3 * give], [last, 3]]);
   const head = track([[t0, 2], [t1, .3 * bow], [t2, -6], [apex, 6], [t3, 10], [t4 + .05, .45 * give], [last, 2]]);
-  const arms = armKeys([[t0, still], [t1 - .1 * dip, { upper: [.24, -.72, -.62], fore: [.2, -.95, -.25], roll: -12 }], [t1 + .55 * push, { upper: [.2, -1, .12], fore: [.12, -.85, .5], roll: -10 }],
+  const arms = armKeys([[t0, still], [t1 - .2 * dip, { upper: [.24, -.72, -.62], fore: [.2, -.95, -.25], roll: -12 }], [t1 + .43 * push, { upper: [.2, -1, .16], fore: [.12, -.85, .5], roll: -10 }],
     [t2, up], [apex, { upper: [.42, .1, 1], fore: [.16, .5, .9], roll: -22, shrug: 3 }], [t3, arrive], [t4 + .02, { upper: [.44, -.9, .3], fore: [.28, -.35, .95], roll: -25 }],
     [t4 + .5 * rise, { upper: [.26, -1, -.12], fore: [.16, -.85, .5] }], [last, still]]);
   // Hips and knees open first, the heels leave the ground last.

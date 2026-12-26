@@ -66,7 +66,7 @@ function play(seconds, ball) {
 
 `createThrow` takes `style` (`'overhand'` or `'underhand'`), `hand`, `target`, `speed` in m/s and the `radius` of the ball. It sets the pace of the movement and its last turn so that the hand itself moves with the speed and direction that carry the ball to the target. The ball leaves the fingers without a jump and arrives at `arrival` seconds. A speed that cannot reach the target raises an error that says what would.
 
-`createCatch` takes `hands` (`'two'`, `'left'` or `'right'`), `from`, `at`, `speed`, the `start` second at which the ball leaves the other person, and `radius`. The eyes follow the ball. The hands are up and open before it is there, start to go back with it a tenth of a second before contact and take 8 to 24 cm to stop it. Fingers point up for a high ball and down for a low one. A ball out of reach raises an error.
+`createCatch` takes `hands` (`'two'`, `'left'` or `'right'`), `from`, `at`, `speed`, the `start` second at which the ball leaves the other person, and `radius`. The eyes follow the ball. The hands are up and open before it is there, start to go back with it a tenth of a second before contact and take 6 to 24 cm to stop it. Fingers point up for a high ball and down for a low one. A ball out of reach raises an error.
 
 To pass a ball, plan the catch first and aim the throw at it:
 
