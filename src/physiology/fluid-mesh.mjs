@@ -84,7 +84,7 @@ float torn() {
   p += 1.2 * vec3(billow(.6 * p), billow(.6 * p + 9.), billow(.6 * p + 17.));
   float sum = .5 * billow(p) + .27 * billow(2.3 * p) + .15 * billow(5.1 * p) + .08 * billow(11. * p);
   // It is made of countless drops, so it is grainy where it is thin.
-  return 2.2 * smoothstep(.33, .72, sum) * (.55 + 2.2 * pow(billow(620. * mat3(.8, .36, -.48, -.6, .48, -.64, 0., .8, .6) * (vPlace - drift)), 2.));
+  return 2.2 * smoothstep(.28, .74, sum) * (.55 + 2.2 * pow(billow(620. * mat3(.8, .36, -.48, -.6, .48, -.64, 0., .8, .6) * (vPlace - drift)), 2.));
 }
 `;
 // Clear liquid shows as light on its surface, so a highlight stays full where the body of the film is nearly gone.
@@ -486,7 +486,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   const matrix = new Matrix4(), turn = new Quaternion(), place = new Vector3(), size = new Vector3(), ahead = new Vector3(), forward = new Vector3(0, 0, 1);
   function drops(list) {
     const { faint } = balls.geometry.attributes;
-    if (plan.mist && list.length) balls.material.userData.drift.value.copy(list.reduce((sum, { point }) => sum.add(place.set(...point)), new Vector3()).multiplyScalar(.7 / list.length).addScalar(9 * plan.mist));
+    if (plan.mist && list.length) balls.material.userData.drift.value.copy(list.reduce((sum, { point }) => sum.add(place.set(...point)), new Vector3()).multiplyScalar(.7 / list.length).addScalar(.6 * (1 - plan.mist)));
     list.forEach(({ point, velocity, diameter: real, ring, age, way }, i) => {
       if (plan.mist) {
         // A puff of haze widens with its way and thins out.
