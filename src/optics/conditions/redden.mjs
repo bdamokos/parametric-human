@@ -1,4 +1,4 @@
-import { Vector2 } from 'three';
+import { Vector2, Vector3 } from 'three';
 import { finite } from '../../math.mjs';
 import { layEye, liveEyes } from './layer.mjs';
 
@@ -8,8 +8,17 @@ const { exp, max, min } = Math;
 // and under the lids, with some vessels on it. Those come from the map of the calm
 // eye, which branches as vessels do: drawn in towards the iris, and read again
 // upside down and turned, sharp or blurred, so that they cross and differ in width.
+// The whites of dark skin carry pigment of their own and look out of deeper shade.
+// Reddened, they turn a dull greyish brown and not a bright pink: what is absorbed
+// on top, by the melanin of the skin. Fair skin adds nothing.
+const DULL = [.80, .56, .48];
+const dullness = melanin => {
+  const t = max(0, min(1, (melanin - .9) / .9));
+  return DULL.map(x => t * t * (3 - 2 * t) * x);
+};
 const head = /* glsl */`
 uniform vec2 eyeRed;
+uniform vec3 eyeDull;
 float redHash( vec2 p ) {
   vec3 q = fract( p.xyx * 0.1031 );
   q += dot( q, q.yzx + 33.33 );
@@ -40,31 +49,32 @@ const white = /* glsl */`
   float blotch = 0.6 * smoothstep( 0.2, 0.8, redNoise( 0.38 * mm + 11.0 ) ) + 0.4 * redNoise( 1.0 * mm + 5.0 );
   float corner = exp( - min( depth.x, depth.y ) / 0.0045 ), under = exp( - min( s.x, s.y ) / 0.0016 );
   float pink = red * ( 0.12 + 0.62 * blotch + 1.5 * haze + 0.26 * corner + 0.26 * under );
-  eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) - red * ( 1.0 - far ) * vec3( 0.0, 0.05, 0.16 ) );
+  eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) - red * ( 1.0 - far ) * vec3( 0.0, 0.05, 0.16 ) - red * eyeDull );
 }
 `;
 
 // The same without the crossing vessels, for pictures.
-const paint = value => ({
-  key: () => value.toArray().join(),
+const paint = (value, dull) => ({
+  key: () => [...value, ...dull].join(),
   white(side, { vessel, flush, angle, limbus }) {
     const red = side ? value.y : value.x, t = max(0, min(1, (angle - limbus) / .6)), far = t * t * (3 - 2 * t);
     const vessels = red * (.42 + .58 * far) * 3 * vessel, pink = red * (.36 + .15 * far + .3 * flush);
-    return [[.13, .08], [1.15, .72], [1.02, .66]].map(([v, p]) => exp(-vessels * v - pink * p));
+    return [[.13, .08], [1.15, .72], [1.02, .66]].map(([v, p], i) => exp(-vessels * v - pink * p - red * dull[i]));
   },
 });
 
 // The wet rim and the caruncle at the nose redden with the white.
-function redRims(figure, value) {
+function redRims(figure, value, dull) {
   const mesh = figure.lod[0].find(({ material }) => material.name === 'Human_waterline');
   if (!mesh) return () => {};
   const { material } = mesh, { onBeforeCompile: plain } = material, key = Object.getOwnPropertyDescriptor(material, 'customProgramCacheKey');
   material.onBeforeCompile = (shader, renderer) => {
     plain.call(material, shader, renderer);
     shader.uniforms.eyeRed = value;
+    shader.uniforms.eyeDull = dull;
     shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vEyeSide;\nvoid main() {\nvEyeSide = position.x;');
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nvoid main() {')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * vec3( 0.0, 0.50, 0.44 ) );');
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nuniform vec3 eyeDull;\nvoid main() {')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * ( vec3( 0.0, 0.66, 0.58 ) + 0.6 * eyeDull ) );');
   };
   material.customProgramCacheKey = () => 'human-waterline+red';
   material.needsUpdate = true;
@@ -98,7 +108,8 @@ export function redden(figure) {
     value.value.fromArray([0, 1].map(e => max(0, ...[...asked].map(ask => ask[e]))));
     // Nothing is laid on the eyes before somebody has red ones.
     if (!shared.release && (value.value.x || value.value.y)) {
-      const parts = [layEye(live.material, { key: 'red', uniforms: { eyeRed: value }, head, white, paint: paint(value.value) }), redRims(figure, value)];
+      const dull = dullness(figure.skin?.tone?.melanin ?? .3), eyeDull = { value: new Vector3(...dull) };
+      const parts = [layEye(live.material, { key: 'red', uniforms: { eyeRed: value, eyeDull }, head, white, paint: paint(value.value, dull) }), redRims(figure, value, eyeDull)];
       shared.release = () => parts.forEach(part => part());
     }
   };
