@@ -22,7 +22,7 @@ const REACT = .12;
 // it, ahead, back and across, and how firmly the ankles bring the body back.
 const ANKLE = { ahead: .07, back: .05, across: .022, firm: .9 };
 // The trunk about the hips, as in balance.mjs.
-const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, damping: .72, ahead: .62, side: .42, back: .3, pull: 3.2, idle: .03 };
+const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, damping: .72, ahead: .62, side: .42, back: .37, pull: 3.2, idle: .03 };
 // A foot in the air can still be sent elsewhere at so many metres per second, as
 // long as LEFT seconds remain. Two feet are never further apart than `long`, for
 // each metre of leg. Side by side they keep `beside`, and one may cross over in
@@ -37,7 +37,7 @@ const TRIP = { held: .09, over: .68, down: .13, spin: 1.5, lift: .13 };
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
 // lands, how hard the leg pulls it back once it answers, and how fast the trunk
 // turns back over a foot that runs away, in radians a second without any grip.
-const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.1 };
+const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6 };
 // How much faster or slower still the first steps may be, tried in turn, and the
 // metres that the ankles may lack before the next one is tried.
 const HURRY = [1, 1.12, 1.25, 1.4, 1.55], LINGER = [1, .85, .7, .55], EASY = .45;
@@ -313,7 +313,7 @@ function swing(arms, { t, alarm, fall: [along, across], startle, key }) {
     const goal = {
       out: ARM.out * big * mix(1, lead ? 1 : ARM.wide, clamp(-along)) * (1 - ARM.most * k * across) + ARM.circle[1] * Math.cos(turn),
       ahead: (along > 0 ? along * (lead ? ARM.lead : ARM.trail) : -along * (lead ? ARM.back : ARM.late)) * big + ARM.circle[0] * Math.sin(turn),
-      bend: ARM.bend * (1 + .5 * own(4)) * (along < 0 ? .75 : 1),
+      bend: ARM.bend * (1 + .5 * own(4)) * (1 - .65 * clamp(-along)),
     };
     for (const name in goal) {
       const x = arms[side][name];
