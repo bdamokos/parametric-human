@@ -22,16 +22,23 @@ const FALL = 1, ALONG = .07, OPEN = .12;
 // A strap that nobody holds swings like a pendulum, with this damping.
 const SWING = .16;
 
-// What each angle of the elbow costs at one moment, with the figure posed.
-function costs(skeleton, side, target, radius, out) {
+// What each angle of the elbow costs at one moment, with the figure posed. The angles
+// count from `frame.from`, which goes along with the arm from the last moment without turning
+// about it. The arm's own reference spins when the hand passes over the shoulder.
+function costs(skeleton, side, target, radius, out, frame) {
   const r = rig(skeleton), g = request(r[side[0]], target);
   setup(r, [g], false);
   const axes = bodyAxes(r), body = obstacles(r, axes, {});
   g.radius = radius;
   collar(g, axes);
   const c = circle(g, g.position, axes), at = bender(g, c, axes), hint = target.elbowPole.clone().sub(c.centre), wanted = Math.atan2(hint.dot(c.tangent), hint.dot(c.p));
+  if (!out.length) {
+    if (frame.axis) frame.from.applyQuaternion(new Quaternion().setFromUnitVectors(frame.axis, c.axis)); else frame.from = c.p.clone();
+    frame.axis = c.axis.clone();
+  }
+  const first = Math.atan2(frame.from.dot(c.tangent), frame.from.dot(c.p));
   for (let i = 0; i < ANGLES; i++) {
-    const angle = 2 * Math.PI * i / ANGLES, { elbow, strain, w, effort } = at(angle), near = Math.max(0, .02 - clearance(elbow, c.wrist, body, radius) / g.length);
+    const angle = first + 2 * Math.PI * i / ANGLES, { elbow, strain, w, effort } = at(angle), near = Math.max(0, .02 - clearance(elbow, c.wrist, body, radius) / g.length);
     out.push(1 - Math.cos(angle - wanted) + .02 * effort + 12 * near + 900 * near * near + 30 * strain + 40 * w.excess * w.excess);
   }
 }
@@ -40,17 +47,17 @@ function costs(skeleton, side, target, radius, out) {
 // body, `target(out)` gives the hand with its hold so far out, and `busy(t)` is
 // the share of the moments that need a look. Null for the time in which the hand has no hold.
 export function planElbow({ human, hold, duration, radius, pose, target, busy, held }) {
-  const wide = hold.type === 'pole' ? [0] : OUT, moments = [], step = 2 * Math.PI / ANGLES, states = ANGLES * wide.length;
+  const wide = hold.type === 'pole' ? [0] : OUT, moments = [], step = 2 * Math.PI / ANGLES, states = ANGLES * wide.length, frame = {};
   for (let i = 0, n = Math.ceil(duration * HZ); i <= n; i++) {
     const t = Math.min(duration, i / HZ);
     if (!held(t) || i && i < n && i % Math.round(1 / busy(t))) continue;
     pose(t);
     const list = [];
-    for (const out of wide) { costs(human.skeleton, hold.hand, target(out), radius, list); }
+    for (const out of wide) { costs(human.skeleton, hold.hand, target(out), radius, list, frame); }
     for (let j = 0; j < states; j++) list[j] += ASIDE * wide[Math.floor(j / ANGLES)];
-    moments.push({ t, list });
+    moments.push({ t, list, from: frame.from.clone(), axis: frame.axis });
   }
-  if (!moments.length) return { swivel: () => 0, out: () => 0 };
+  if (!moments.length) return { way: () => new Vector3(0, -1, 0), out: () => 0 };
   // The cheapest way through all moments.
   let total = Float64Array.from(moments[0].list, x => x * LOOK);
   const back = [];
@@ -75,7 +82,7 @@ export function planElbow({ human, hold, duration, radius, pose, target, busy, h
     const { list } = moments[k], base = j - j % ANGLES, [a, b, c] = [-1, 0, 1].map(d => list[base + (j + d + ANGLES) % ANGLES]), curve = a + c - 2 * b, angle = step * (j % ANGLES + (curve > 1e-9 ? clamp((a - c) / (2 * curve), -.5, .5) : 0));
     return last = last === null ? Math.atan2(Math.sin(angle), Math.cos(angle)) : last + Math.atan2(Math.sin(angle - last), Math.cos(angle - last));
   });
-  const outs = path.map(j => wide[Math.floor(j / ANGLES)]), n = Math.ceil(duration * HZ) + 1, read = values => {
+  const outs = path.map(j => wide[Math.floor(j / ANGLES)]), n = Math.ceil(duration * HZ) + 1, read = (values, even = EVEN) => {
     let k = 0;
     const list = Array.from({ length: n }, (_, i) => {
       const t = i / HZ;
@@ -83,10 +90,12 @@ export function planElbow({ human, hold, duration, radius, pose, target, busy, h
       const a = moments[k], b = moments[k + 1] ?? a;
       return values[k] + ((values[k + 1] ?? values[k]) - values[k]) * (b === a ? 0 : clamp((t - a.t) / (b.t - a.t)));
     });
-    const near = Math.round(EVEN * HZ);
+    const near = Math.round(even * HZ);
     return table(list.map((_, i) => { let sum = 0, all = 0; for (let d = -near; d <= near; d++) { const w = (1 - (d / (near + 1)) ** 2) ** 2; sum += w * list[clamp(i + d, 0, n - 1)]; all += w; } return sum / all; }), 1 / HZ);
   };
-  return { swivel: read(angles), out: read(outs) };
+  const turn = read(angles), [from, axis] = ['from', 'axis'].map(name => { const [x, y, z] = ['x', 'y', 'z'].map(key => read(moments.map(m => m[name][key]), ALONG)); return t => new Vector3(x(t), y(t), z(t)).normalize(); });
+  // Which way the elbow points from the line between shoulder and hand.
+  return { way: t => from(t).applyAxisAngle(axis(t), turn(t)), out: read(outs) };
 }
 
 const quintic = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };

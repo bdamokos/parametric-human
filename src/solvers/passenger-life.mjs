@@ -18,7 +18,15 @@ const CROUCH = { from: 1.9, full: 3.2 };
 // cycles per second, damping and gain. An arm also answers the push itself.
 const TRUNK = { rate: 1.5, damping: .35, gain: 1.5 }, HEAD = { rate: 2.1, damping: .5, gain: 1 }, ARM = { rate: .95, damping: .24, gain: 1.15 };
 // Degrees of a wandering look, and of a glance that comes every `slot` seconds.
-const LOOK = { yaw: 5, pitch: 2.2, slot: 6.5, often: .65, near: 13, far: 34 };
+const LOOK = { yaw: 6, pitch: 2.4, slot: 4.8, often: .8, near: 15, far: 40 };
+// A push gets steady in about `steady` seconds. While it changes by more than `from` m/s²,
+// and most of all at `full`, the knees give and both legs carry.
+const GIVE = { steady: .6, from: .2, full: .85, after: .3 };
+// How far the hips go over the leg with more weight, as a share of the leg, how many degrees
+// they drop on the other side, and how often the legs take turns.
+const WEIGHT = { shift: .028, drop: 3.8, turns: 3.8 };
+// A free hand comes up now and then, once in `slot` seconds at most.
+const HANDY = { slot: 5.2, often: .7 };
 
 const pendulum = ({ rate, damping, gain }, length, push, count) => {
   const w = 2 * Math.PI * rate, dt = 1 / (4 * HZ), list = [0];
@@ -42,8 +50,8 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
   }
   const ahead = BRACE.ahead[0] + (BRACE.ahead[1] - BRACE.ahead[0]) * draw(key, 1);
   // Up before the push by so many seconds, and slowly down after it.
-  const envelope = ({ from, full }, early, after) => {
-    const strength = each(i => smooth((Math.hypot(slow.x[i], slow.z[i]) - from) / (full - from))), list = [], span = Math.round(early * HZ), ease = Math.round(.13 * HZ);
+  const envelope = (push, { from, full }, early, after) => {
+    const strength = each(i => smooth((push(i) - from) / (full - from))), list = [], span = Math.round(early * HZ), ease = Math.round(.13 * HZ);
     for (let i = 0, now = 0; i < count; i++) {
       let most = 0;
       for (let d = 0; d <= span; d += 2) most = Math.max(most, strength[Math.min(count - 1, i + d)]);
@@ -51,7 +59,10 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
     }
     return table(each(i => { let sum = 0, all = 0; for (let d = -ease; d <= ease; d++) { const w = (1 - (d / (ease + 1)) ** 2) ** 2; sum += w * list[clamp(i + d, 0, count - 1)]; all += w; } return sum / all; }), 1 / HZ);
   };
-  const brace = envelope(BRACE, ahead + .12, BRACE.after), crouch = envelope(CROUCH, .05, .8);
+  const strong = i => Math.hypot(slow.x[i], slow.z[i]), brace = envelope(strong, BRACE, ahead + .12, BRACE.after), crouch = envelope(strong, CROUCH, .05, .8);
+  // What is new in the push.
+  const known = { x: slow.x[0], z: slow.z[0] }, news = each(i => Math.hypot(...['x', 'z'].map(k => { const more = slow[k][i] - known[k]; known[k] += more / (GIVE.steady * HZ); return more; })));
+  const give = envelope(i => news[i], GIVE, ahead + .12, GIVE.after);
   const read = { x: table(slow.x, 1 / HZ), z: table(slow.z, 1 / HZ) }, deep = .75 + .5 * draw(key, 2), leg = .7 + .6 * draw(key, 3);
   // Where the eyes want to be: a slow drift, and now and then a glance aside.
   const look = t => {
@@ -61,17 +72,28 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
       const from = (k + .55 * draw(key, k, 6)) * LOOK.slot, long = .7 + 1.6 * draw(key, k, 7), way = (draw(key, k, 8) < .5 ? -1 : 1) * (LOOK.near + (LOOK.far - LOOK.near) * draw(key, k, 9) ** 1.5), on = smooth((t - from) / .38) * (1 - smooth((t - from - .38 - long) / .5));
       yaw += on * way; pitch += on * 6 * (draw(key, k, 10) - .4);
     }
-    return { yaw: size * calm * yaw, pitch: size * calm * pitch };
+    // Now and then they go down to a hand that comes up.
+    const down = hand('left', t) + hand('right', t);
+    return { yaw: size * calm * (yaw * (1 - .7 * down) + 9 * (hand('left', t) - hand('right', t))), pitch: size * calm * (pitch + 17 * Math.max(0, down - .45)) };
+  };
+  // How far a free hand has come up, from 0 to 1.
+  const hand = (side, t) => {
+    let up = 0;
+    for (let k = Math.floor(t / HANDY.slot) - 1; k <= t / HANDY.slot; k++) if (draw(key, k, 11) < HANDY.often && (draw(key, k, 12) < .5) === (side === 'left')) {
+      const from = (k + .4 * draw(key, k, 13)) * HANDY.slot, long = .5 + 1.2 * draw(key, k, 14);
+      if (from > 0) up += (.25 + .75 * draw(key, k, 15)) * smooth((t - from) / .75) * (1 - smooth((t - from - .75 - long) / .9));
+    }
+    return size * (1 - brace(t)) * up;
   };
   return {
-    brace, crouch,
+    brace, crouch, give, hand,
     // The push that comes, in m/s², while the body gets ready for it.
     coming: t => { const s = Math.min(duration, t + ahead); return { x: read.x(s), z: read.z(s) }; },
     // The centre of the body and the hips: metres to the left and ahead, and how
     // far the hips drop on the side with less weight, in radians, left side up.
     stand(t) {
-      const sway = samplePosturalSway(t, { seed: key, amount: size, fastest: 1.7 }), { load } = sampleStance(t, { seed: key, restlessness: 2.4 }), quiet = 1 - .7 * brace(t);
-      return { x: sway.x + size * quiet * leg * .017 * legLength * load, z: sway.z, drop: size * quiet * leg * 2.6 * degree * load, down: .026 * legLength * deep * brace(t) };
+      const sway = samplePosturalSway(t, { seed: key, amount: size, fastest: 1.7 }), { load } = sampleStance(t, { seed: key, restlessness: WEIGHT.turns }), quiet = 1 - .7 * give(t);
+      return { x: sway.x + size * quiet * leg * WEIGHT.shift * legLength * load, z: sway.z, drop: size * quiet * leg * WEIGHT.drop * degree * load, down: .026 * legLength * deep * give(t) };
     },
     trunk: t => ({ x: size * shaken.x.trunk(t), z: size * shaken.z.trunk(t) }),
     arm: (side, t) => { const k = side === 'left' ? 0 : 1; return { x: soft(shaken.x.arms[k](t)), z: soft(shaken.z.arms[k](t)) }; },
