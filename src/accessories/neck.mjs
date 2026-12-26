@@ -477,9 +477,10 @@ function lay(metal, path, chain, gap = 0) {
 // Clearance along the half path. Skin and cloth shift most over the shoulders.
 // A zip needs extra room at the front, and so does a bail of half depth `deep`.
 const margin = .7;
-const easing = (surfaces, rise, deep = 0) => {
+// A string on the closed surface is measured against the zip itself, and needs less.
+const easing = (surfaces, rise, deep = 0, closed = false) => {
   const worn = name => surfaces.some(({ material }) => material === name);
-  const zip = worn('Garment_outerwear') ? 2 : 0, sides = zip || worn('Garment_top') ? 1.3 : 1.2;
+  const zip = worn('Garment_outerwear') ? closed ? .8 : 2 : 0, sides = zip || worn('Garment_top') ? 1.3 : 1.2;
   return t => margin + .5 * (1 - smoothstep(t, .03, .1)) + Math.max(rise(t), deep * smoothstep(t, .88, .94)) +
     sides * smoothstep(t, .08, .25) * (1 - smoothstep(t, .8, .97)) + zip * smoothstep(t, .75, .9);
 };
@@ -662,7 +663,7 @@ function barPiece({ path, metal }) {
 function simple(id, { length, chain, hue = gold, load, bar = 0, deep, extra, hung }) {
   return context => {
     const { color = hue, local, surfaces } = context, field = contactField(context, span), finish = bench({ id, ...context });
-    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
+    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep, !!field.closed);
     const path = follow(field, drape(field, neckRoot(local), { length, load, bar, radius }), radius, null, hung);
     Object.assign(path, { load, bar, rise: kind.rise });
     const metal = finish('metal', color, .92, .24);
@@ -680,7 +681,7 @@ function layered(context) {
   const { color = gold, local, surfaces } = context, field = contactField(context, span), finish = bench({ id: 'layered_chains', ...context });
   const others = [], metal = finish('metal', color, .92, .24);
   const add = (chain, { deep, ...settings }) => {
-    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep);
+    const kind = styles[chain](), radius = easing(surfaces, () => kind.rise, deep, !!field.closed);
     const nodes = drape(field, neckRoot(local), { ...settings, radius, others });
     others.push({ nodes, radius: kind.rise });
     const path = Object.assign(follow(field, nodes, radius, null, settings.hung), { load: settings.load, rise: kind.rise });
@@ -726,7 +727,7 @@ function pearl(detail) {
 // Pearls graduate from the nape to the front and touch over tiny silk knots.
 function pearls(context) {
   const { color = gold, local, surfaces } = context, field = contactField(context, span), finish = bench({ id: 'pearl_strand', ...context });
-  const size = t => lerp(2.6, 3.7, smoothstep(t, .15, 1)), radius = easing(surfaces, size);
+  const size = t => lerp(2.6, 3.7, smoothstep(t, .15, 1)), radius = easing(surfaces, size, 0, !!field.closed);
   const path = follow(field, drape(field, neckRoot(local), { length: 450, radius }), radius), half = path.length / 2;
   path.rise = size(1);
   const nacre = finish('pearls', '#e8d7c0', 0, .2, { kind: 'pearl' }), silk = finish('silk', '#e9dfcf', 0, .8, { kind: 'fabric' });

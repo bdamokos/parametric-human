@@ -94,10 +94,13 @@ export function swell(surface, line, gap, free, pendant) {
   // The front of a bare chain is as wide a bend as a narrow neckline needs. A wider
   // one would stand off the chest.
   const over = Math.round(7 / gap), a = new Vector3(), b = new Vector3();
+  // Degrees in 7 mm. Drawing the line smooth moves its points together.
+  const turn = (list, i) => i < over || i + over >= list.length ? 0 :
+    MathUtils.radToDeg(a.subVectors(list[i], list[i - over]).angleTo(b.subVectors(list[i + over], list[i]))) * 14 / (a.length() + b.length());
   let best = line;
   for (const bend of [0, 15, 30, 45, 60]) {
     best = draw(surface, line.map(q => q.clone()), gap, free, false, bend);
-    if (best.every((q, i) => !best[i - over] || !best[i + over] || a.subVectors(q, best[i - over]).angleTo(b.subVectors(best[i + over], q)) < 15 * Math.PI / 180)) break;
+    if (best.every((_, i) => turn(best, i) < 14.5)) break;
   }
   line.forEach((q, i) => q.copy(best[i]));
   return line;
