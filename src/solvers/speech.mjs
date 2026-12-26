@@ -169,7 +169,8 @@ function averages(sounds, { jaw, lips, round, slow }, own) {
         // and lips that close beside it take some of what it has. Between two
         // closures they have to turn back on the way, most of all without stress. The
         // shares lean on 493 such vowels of 20 people in BEAT (Liu et al. 2022).
-        const shuts = (past?.lips === 'seal') + (next?.lips === 'seal'), long = sound.end - sound.start;
+        const meets = beside => beside?.lips === 'seal' || sound.symbol === 'ə' && beside?.lips === 'bite';
+        const shuts = meets(past) + meets(next), long = sound.end - sound.start;
         const time = 1 - .5 * Math.exp(-max(0, long - SHARED * shuts) / .06), turn = shuts < 2 ? 1 : 1 - Math.exp(-(((sound.end - min(letsGo(past), sound.end)) / (sound.stress === 2 ? .11 : .17)) ** 2));
         if (name === 'jaw') values = values.map(x => {
           const open = x * accent * min(time, turn) * sound.level * jaw;

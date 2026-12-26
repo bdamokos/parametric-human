@@ -2,7 +2,7 @@
 // opening under some angle, and that share scales all light on it. The lining
 // of the lips and cheeks belongs to the skin mesh and gets the same shade, plus
 // the colour of mucosa in place of the skin tone.
-import { Vector2, Vector4 } from 'three';
+import { Vector3, Vector4 } from 'three';
 import { softShadow } from '../soft-shadow.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
@@ -11,8 +11,8 @@ const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Hu
 // The front teeth stand in the light of the room. Behind them only the gap
 // between the two rows lets it in, and the dark sets in along the arch, sooner
 // on the tongue and the walls than on the teeth. The lower row lies in the
-// shadow of the upper one.
-const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec2 mouthPlane; varying vec4 vMouth;
+// shadow of the upper one. Behind the small hole of rounded lips all of them are in the dark.
+const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec3 mouthPlane; varying vec4 vMouth;
 float mouthLight() {
   float under = ${teeth ? `smoothstep(${(EDGE - 1).toFixed(1)}, ${(EDGE - 10).toFixed(1)}, vMouth.z)` : '1.0'};
   float middle = mix(mouthOpening.y, mouthGap.y, under), tall = mix(mouthOpening.w, mouthGap.w, under);
@@ -23,14 +23,14 @@ float mouthLight() {
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(5.0, 3.0, under), mix(30.0, 20.0, under)' : '2.0, 17.0'}, back));
+  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(mix(5.0, 3.0, under), 0.0, mouthPlane.z), mix(mix(30.0, 20.0, under), 10.0, mouthPlane.z)' : '2.0, 17.0'}, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels, child = false) {
   // How the shade of closed lips sets in towards the corners, and how much of the shine it
   // takes. A border would show on dark skin, where the shine is most of the light.
   const [sides, taken] = child ? ['6.0, 12.0', '0.8'] : ['4.0, 18.0', '0.4'];
-  const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
+  const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector3(-2, 0, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
     const teeth = material.name === 'Human_teeth', throat = material.name === 'Human_throat';
@@ -115,7 +115,8 @@ export function lightMouth(figure, toMouth, levels, child = false) {
     }
     if (!area) return void [opening, gap].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
     const full = top - low, slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, full)));
-    plane.value.set((front + lower) / 2 + 4.5, slope);
+    const small = Math.min(1, Math.max(0, (13 - (right - left) / 2) / 4));
+    plane.value.set((front + lower) / 2 + 4.5, slope, child ? 0 : small);
     // Keep the area: an ellipse fills less than its box.
     const fill = Math.sqrt(Math.min(1, area / ((right - left) * full)));
     const box = (o, top) => o.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);

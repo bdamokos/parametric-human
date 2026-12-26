@@ -350,7 +350,7 @@ function nods(from, size, closing, random) {
   return swing;
 }
 function shake(from, size, random) {
-  const width = size * (13 + 3 * random()), swing = [];
+  const width = size * (16 + 3 * random()), swing = [];
   let t = from;
   for (const share of [.55, -1, .82, -.42, 0]) {
     const to = t + (share === .55 ? .2 : .25) + .06 * random();
@@ -502,7 +502,7 @@ function sampleConversationTrack(person, t) {
     const expression = reaction + .28 * settle * (1 - reaction);
     for (const [key, weight] of Object.entries(r.face)) face[key] = expression * weight;
     if (r.acknowledgment) {
-      nod = 5.6 * r.size * reaction;
+      nod = 8 * r.size * reaction;
       brow += .16 * reaction;
     } else if (r.kind === 'agree') {
       nod = sampleSwing(r.swing, t, 'pitch');
@@ -512,7 +512,7 @@ function sampleConversationTrack(person, t) {
       z += .006 * settle;
     } else if (r.kind === 'disagree') {
       yaw += sampleSwing(r.swing, t, 'yaw');
-      tilt += r.direction * 3.4 * reaction;
+      tilt += r.direction * 1.2 * reaction;
       furrow += .52 * pulse(u, 0, .4, 1) + .09 * settle;
       lean -= 2.6 * reaction + 1.12 * settle;
       z -= .008 * settle;

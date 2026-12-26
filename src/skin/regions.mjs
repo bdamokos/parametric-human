@@ -60,7 +60,7 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
       + .08 * melanin * (.5 - red) * mouth * (1 - dark)
       + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + (young ? .03 : .04) * rim),
     blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
-      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (.10 + .16 * red) + lower * (young ? .26 + .32 * red : .17 + .3 * red) * (.75 + .25 * centre), dark)
+      + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red) * (young ? 1 : 1 + .3 * lower), upper * (.10 + .16 * red) + lower * (young ? .26 + .32 * red : .17 + .3 * red) * (.75 + .25 * centre), dark)
       + .1 * ear + .03 * chin + (.05 * under + .1 * corner + .06 * lids) * eyeTone + .03 * light * min(1, jaw + side) * (1 - below) - .02 * below,
     // Where the sun has fallen for years: temples, cheeks, the top of the forehead.
     sun: open * smooth(.04, .12, y) * min(1, .2 + .9 * smooth(.12, .22, d) * smooth(.62, .5, y) + .5 * forehead) * (1 - .9 * below) * (1 - .6 * nose),

@@ -19,7 +19,7 @@ export const otherHand = side => side === 'l' ? 'r' : 'l';
 const ARM = .54;
 // Seconds by which the wrist follows the arm. The fingers go with the wrist but
 // one after the other, by this share of a movement.
-const TRAIL = .045, NEXT = .036;
+const TRAIL = .045, NEXT = .055;
 // Arm lengths that a stroke covers at least.
 const SEEN = .19;
 // Half the distance between the shoulders in arm lengths.
@@ -98,7 +98,7 @@ const SHAPES = {
   fan: r => [1, 1, .98, .96, 1].map(x => x - .1 * r()).concat(.65 + .35 * r(), 0),
   // Round something the size of an apple.
   cup: r => [.5, .22, .08, .02, .06].map(x => x + .16 * (r() - .5)).concat(.1, .12),
-  fist: r => [...rolled(1.25, r), 0, 0],
+  fist: r => [...rolled(1.05, r), 0, 0],
   // The index finger alone, not quite straight.
   index: r => [-.25, .96, -.62, -.78, -.8].map(x => x + .12 * (r() - .5)).concat(0, 0),
   // A small point between thumb and index finger, the others open or rolled in.
@@ -358,7 +358,7 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
       let poses, shape;
       if (form === 'point') {
         const fingers = stroke.style === 'open' ? [.4, .8, .8, .7, .6] : [-.5, 1.35, -1, -1, -1];
-        poses = [pose(pointing(person, lead, stroke.target, 0), [-40, -8, 0], fingers), pose(pointing(person, lead, stroke.target, 1), [-60, 0, 0], fingers)];
+        poses = [pose(pointing(person, lead, stroke.target, 0), [-40, 2, 0], fingers), pose(pointing(person, lead, stroke.target, 1), [-60, 0, 0], fingers)];
       } else if (form === 'count') {
         const fingers = counted(stroke.count, person.countFrom), lean = 12 * random();
         poses = [pose([.08, -.4, .44], [-52 - lean, -8, 0], fingers), pose([.1, -.22, .47], [-66 - lean, 2, 0], fingers)];
@@ -370,7 +370,7 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
         // Loud strokes go higher and further from the body.
         const { shapes, opens, draw } = FORMS[form];
         shape = shapeOf(shapes, shown, random);
-        const fingers = SHAPES[shape](random), before = opens ? SHAPES[opens](random) : mix([...LOOSE, 0, 0], fingers, .3 + .3 * random());
+        const fingers = SHAPES[shape](random), before = mix([...LOOSE, 0, 0], opens ? SHAPES[opens](random) : fingers, opens ? .55 : .3 + .3 * random());
         poses = draw(random, lively, [beside - .16 + .24 * random() + .05 * lively,
           -.6 + (.12 + .2 * random()) * lively, .47 + .12 * random() + .04 * lively], shape).map((p, i) => [...p.slice(0, 6), ...i ? fingers : before]);
         // A wind-up too small to see would look like a hand that waits.

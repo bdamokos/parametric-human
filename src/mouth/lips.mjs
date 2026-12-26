@@ -19,6 +19,7 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const WHOLE = 'expr_lower_lip_depress';
 export const HALVES = [WHOLE + '_l', WHOLE + '_r'];
 const SKIN = .25;   // Clearance to the teeth.
+const GATHER = .07; // How much further than the targets rounded lips draw in, as a share of their width.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
 const WEB = 6;       // Pursed lips stay together up to this gap beside a small opening.
@@ -374,6 +375,21 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     for (let pass = 0; pass < 3; pass++) calmer = calmer.map((v, j) => j && j < COLUMNS - 1 ? .25 * calmer[j - 1] + .5 * v + .25 * calmer[j + 1] : v);
     calmer.forEach((v, j) => { up[side][j] += loose * (v - line[j]); });
   }
+  // Rounded lips gather in front of the teeth: the corners move in, the lower lip comes
+  // as far forward as the upper one, and both hang lower, so the teeth show less.
+  const gathered = maps.spaced ? 0 : pursed * (1 - min(1, tuck)) * (1 - min(1, seal));
+  if (gathered) {
+    const [top, bottom] = [0, 1].map(side => slot(side, middle, SEAM));
+    const jut = gathered * min(2, max(0, profile[bottom + 1] - profile[top + 1] - .6));
+    const dip = gathered * smooth(9, 6, tall) * min(2, .5 * max(0, profile[top + 2] + up[0][middle] - maps.upper.rim.at(centre)[1] - .8));
+    for (let j = 0; j < COLUMNS; j++) {
+      const share = smooth(.85, .2, beside(j)), less = min(open[j], .4 * dip * share);
+      forward[1][j] += jut * share;
+      up[0][j] -= dip * share;
+      up[1][j] -= dip * share - less;
+      open[j] -= less;
+    }
+  }
   const spread = 1 + .07 * max(...calm.map(abs));
   // Round a small opening the edge of a lip follows a curve through the columns and the
   // ellipse between them, and what lies further out gives evenly. Or the lip would fold
@@ -399,6 +415,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * rise;
+      if (gathered) shift[q] = -GATHER * gathered * near * (points[q] - centre);
     }
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
@@ -424,6 +441,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   for (let j = 0; j < COLUMNS; j++) {
     const p = slot(0, j, SEAM), q = slot(1, j, SEAM);
     across[j] = .5 * (profile[p] + profile[q]);
+    if (gathered) across[j] -= GATHER * gathered * (across[j] - centre);
     height[j] = .5 * (profile[p + 2] + up[0][j] + profile[q + 2] + up[1][j]);
   }
   const depth = [0, 1].map(side => {
