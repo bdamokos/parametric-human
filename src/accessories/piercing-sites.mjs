@@ -3,9 +3,12 @@
 import { Vector3 } from 'three';
 import { measureEar } from './ears.mjs';
 import { cast } from './skin-anchor.mjs';
+import { chartAt } from '../skin/chart.mjs';
+import { underLip } from '../skin/regions.mjs';
 
-// Hole of a ring above the rim of the wing, and how far behind the tip of the nose.
-const RIM = 3.5, BACK = 14, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
+// Hole of a ring above the rim of the wing, how far behind the tip of the nose, and hole of
+// a ring below the middle of the soft border of the red.
+const RIM = 3.5, BACK = 14, BELOW = 5.3, mm = .001, V = (x, y, z) => new Vector3(x, y, z), ahead = V(0, 0, 1);
 const along = (p, d, by) => p.clone().addScaledVector(d, by);
 const fail = name => { throw new RangeError('This figure has no skin for a piercing at ' + name); };
 
@@ -113,8 +116,14 @@ export function createSites(figure, surface) {
       return pair(upper.point, lower.point, upper.face.normal.clone().add(lower.face.normal).normalize());
     },
     lip(side, { ring }) {
-      const { faces, parting } = face(), x = side * 13 * mm;
-      let { y } = parting;
+      const { faces, parting } = face(), map = hit => chartAt(...surface.flat(hit.face, hit.point));
+      let { y } = parting, x = side * 13 * mm;
+      // A ring at the side sits three quarters of the way to the corner, where the red is less high.
+      if (ring && side) for (let far = 10; far < 24; far += .5) {
+        const [hit] = cast(faces, V(side * far * mm, y - 3 * mm, eye.z + .12), V(0, 0, -1));
+        x = side * far * mm;
+        if (hit && Math.abs(map(hit)[0]) > .047) break;
+      }
       if (side) {
         // The parting line climbs or falls a little towards the corner.
         let least = Infinity;
@@ -123,9 +132,19 @@ export function createSites(figure, surface) {
           if (hit && hit.point.z < least) [least, y] = [hit.point.z, hit.point.y];
         }
       }
+      const front = y => cast(faces, V(x, y, eye.z + .12), V(0, 0, -1))[0];
+      let low = y - (side ? 11 : 13) * mm;
+      if (ring) {
+        // Under the red, whose border the face map tells.
+        const from = y - 3 * mm;
+        for (low = from; low > from - 14 * mm; low -= .25 * mm) {
+          const hit = front(low);
+          if (hit && underLip(...map(hit)) > 0) break;
+        }
+        low -= BELOW * mm;
+      }
       // While the figure is made its lips may still be apart, so the skin in front counts.
-      const low = y - (ring ? 5.5 : side ? 11 : 13) * mm, [front] = cast(faces, V(x, low, eye.z + .12), V(0, 0, -1));
-      return hole('the lip', faces, front?.point ?? V(x, low, parting.z), V(side * .35, 0, 1).normalize(), V(0, 1, 0));
+      return hole('the lip', faces, front(low)?.point ?? V(x, low, parting.z), V(side * .35, 0, 1).normalize(), V(0, 1, 0));
     },
     navel() {
       // The navel is drawn in the texture, so its place is one of the flat map.
@@ -150,7 +169,7 @@ export function createSites(figure, surface) {
         // The rim is where the skin over the hollow steps out most, as seen from the front.
         let edge = from + 1;
         for (let i = from + 1; i < (over < 0 ? line.length : over + 1); i++) if (line[i].z - line[i - 1].z > line[edge].z - line[edge - 1].z) edge = i;
-        const rim = line[Math.min(edge, line.length - 1)], low = line[Math.max(0, below)], hit = front(rim.y + 4.8 * mm);
+        const rim = line[Math.min(edge, line.length - 1)], low = line[Math.max(0, below)], hit = front(rim.y + 3.4 * mm);
         const y = Math.max(low.y + 2.2 * mm, rim.y - 2.4 * mm), wall = front(Math.min(y, floor.y + .4 * (rim.y - floor.y)));
         // The gem lies in the mouth of the hollow, with its upper edge under the rim, and on the
         // lower lip where that comes near.

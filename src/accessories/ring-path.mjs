@@ -186,6 +186,11 @@ export function lipPath({ y, z }, edge, radius, turn, thick) {
     if (off < clear) [p[0], p[1]] = [q.cy + clear * q.ny, q.cz + clear * q.nz];
     line.push(p);
   }
+  // Where the lip pushes the wire out, it still bends evenly, and stays clear.
+  for (let pass = 0; pass < 3; pass++) for (let i = 5; i < line.length - 1; i++) {
+    const p = line[i] = [0, 1].map(k => .5 * line[i][k] + .25 * (line[i - 1][k] + line[i + 1][k])), q = near(...p);
+    if (Math.sign(q.side) * q.far < clear) line[i] = [q.cy + clear * q.ny, q.cz + clear * q.nz];
+  }
   // Behind the edge it follows the lip closely and goes into it, before the teeth.
   const end = way[n - 1], at = min(over, end);
   line.push(on(at + .2, clear), on(min(end, at + .8), .6 * clear), on(min(end, at + 1.3), -.2));

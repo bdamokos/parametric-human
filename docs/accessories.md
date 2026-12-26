@@ -171,7 +171,7 @@ For adults only: a child, or a recipe with an `age` below 18, throws a RangeErro
 | `nostril_stud`, `nostril_ring` | 2 mm gem in the crease over the wing, or snug ring through the wing, from 6 mm | `nostril_l`, `nostril_r` |
 | `septum_ring`, `septum_horseshoe` | Clicker, or open horseshoe with two balls, 9 to 14 mm | `septum` |
 | `eyebrow_barbell` | Curved bar with 3 mm balls | `eyebrow_l`, `eyebrow_r` |
-| `lip_stud`, `lip_ring` | 3 mm ball below the lower lip, or snug ring round it, 8 to 10 mm | `lip`, `lip_l`, `lip_r` |
+| `lip_stud`, `lip_ring` | 3 mm ball below the lower lip, or snug ring round it from the skin under the red, 8 to 12 mm | `lip`, `lip_l`, `lip_r` |
 | `navel_barbell` | Curved bar through the upper rim, with a 4 mm ball above and a 5 mm gem in the hollow | `navel` |
 
 `metal` (or `color`) is `titanium` (default), `gold`, `silver`, `black` or `#rrggbb`. `gem` is the colour of the stone, or `false` for plain metal. `size` is the main measure in millimetres: the head of a stud, the diameter of a ring or the length of a bar. Without a `size`, a ring is the smallest that goes round the flesh.

@@ -2,7 +2,7 @@
 // millimetres of the frame of the piece.
 import { BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute } from 'three';
 import { smooth } from '../skin/chart.mjs';
-import { ball, brilliant, place, turned } from './ears.mjs';
+import { ball, brilliant, framed, place, turned } from './ears.mjs';
 import { point, tau, tube } from './kit.mjs';
 import { onRing, wireAlong, wireShape } from './ring-path.mjs';
 
@@ -12,7 +12,7 @@ const range = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const out = point(0, 0, 1), up = point(0, 1, 0);
 // How deep a foot sits, so that no gap shows on a rounded place, and how much of the
 // radius of a ball goes into soft skin.
-const SUNK = .15, PRESSED = .12;
+const SUNK = .15, PRESSED = .3;
 const hex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 // How far the ends of a horseshoe stand from the bottom of its circle, in radians.
 const GAP = .55;
@@ -49,7 +49,6 @@ function shaded(shape, at, front, high) {
   shape.setAttribute('color', new Float32BufferAttribute(color, 3));
   return shape;
 }
-
 // A clear stone in the round brilliant cut: a flat table, eight kites round it, and small
 // facets between them down to the girdle, which has radius 1 at height 0. Nearly all of them
 // send light back. Through the table shows the lower half, in soft pieces that lean a little.
@@ -90,10 +89,14 @@ export const isClear = gem => {
 
 // A stone in a low bezel with four claws, or a ball, with its foot at `at`,
 // facing `front`. A ball goes into the skin by `pressed` of its radius.
-function head({ metal, stones, feet }, at, front, d, gem, pressed = PRESSED) {
+function head({ metal, stones, feet, clear, balls }, at, front, d, gem, pressed = PRESSED) {
   feet.push(d / 2);
   const r = d / 2, foot = at.clone().addScaledVector(front, -SUNK), above = Math.abs(front.y) > .9 ? out : up;
-  if (!gem) return void metal.push(shaded(ball(at.clone().addScaledVector(front, r * (1 - pressed)), r, 48), at, front, .3 * r));
+  if (!gem) {
+    const middle = at.clone().addScaledVector(front, r * (1 - pressed));
+    balls.push({ at: middle, front, radius: r });
+    return void metal.push(ball(middle, r, 48));
+  }
   const inner = r * .84, girdle = inner * .62 + .12, across = front.clone().cross(above).normalize(), other = front.clone().cross(across), claw = (angle, out, high) => foot.clone().addScaledVector(across, out * Math.cos(angle)).addScaledVector(other, out * Math.sin(angle)).addScaledVector(front, high);
   // The claws bend in over the edge of the stone.
   for (let k = 0; k < 4; k++) {
@@ -101,21 +104,24 @@ function head({ metal, stones, feet }, at, front, d, gem, pressed = PRESSED) {
     metal.push(tube([claw(a, r * .98, girdle - .3 * r), claw(a, r * 1.02, girdle + .02), claw(a, r * .95, girdle + inner * .14), tip], r * .1), ball(tip, r * .115, 12));
   }
   metal.push(place(turned([[0, 0], [r * .78, 0], [r * .92, .06], [r, girdle - .1], [r, girdle + .06], [r * .95, girdle + .12], [r * .87, girdle + .1], [r * .84, girdle - .06], [r * .5, .1], [0, .1]], 40), foot, front, above));
-  stones.push(place((isClear(gem) ? clearStone() : brilliant()).scale(inner, inner, inner), foot.clone().addScaledVector(front, girdle), front, above));
+  const middle = foot.clone().addScaledVector(front, girdle);
+  stones.push(place((isClear(gem) ? clearStone() : brilliant()).scale(inner, inner, inner), middle, front, above));
+  clear.push(framed(middle, front, above).scale(point(inner, inner, inner)));
 }
 
 /** Where the balls of an open ring are. */
 export const ringBalls = ({ kind, balls }, loop) => kind !== 'horseshoe' ? [] : [GAP, -GAP].map(angle => ({ at: onRing(loop, angle), radius: balls[0] / 2 }));
 
 /**
- * The shapes of a piece as { metal, stones, feet }: `feet` are the radii of what lies on
- * each hole. `first` and `second` are the holes as { at, normal }, `towards` is the side
+ * The shapes of a piece as { metal, stones, feet, clear, balls }: `feet` are the radii of what
+ * lies on each hole, `clear` the frames of the stones and `balls` those on the skin, as
+ * { at, front, radius }. `first` and `second` are the holes as { at, normal }, `towards` is the side
  * that a bend or a ring goes to. A ring brings its `loop` and the
  * `path` of its wire, and gives back that `wire`. In a navel the lower end in the `hollow`
  * { at, normal, under } and the bar goes there by way of `under`.
  */
 export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, gem }, { first, second, towards, loop, path, hollow }) {
-  const parts = { metal: [], stones: [], feet: [] }, { metal } = parts;
+  const parts = { metal: [], stones: [], feet: [], clear: [], balls: [] }, { metal } = parts;
   if (loop) {
     const { points, holes, count } = path;
     if (kind === 'horseshoe') {
@@ -151,7 +157,7 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, g
     const rear = hollow.at.clone().addScaledVector(hollow.normal, .3);
     metal.push(tube([from.clone().addScaledVector(normal, .3), from.clone().addScaledVector(normal, -2.2), hollow.under, rear.clone().addScaledVector(hollow.normal, -1.6), rear], gauge / 2));
     // The soft skin over the rim takes in more of the ball.
-    head(parts, from, normal, top, false, .35);
+    head(parts, from, normal, top, false, .45);
     head(parts, hollow.at, hollow.normal, low, gem);
     return parts;
   }

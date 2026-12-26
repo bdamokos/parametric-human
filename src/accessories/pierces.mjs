@@ -4,6 +4,8 @@ import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshStandardMate
 import { attachMesh } from '../attach.mjs';
 import { contract } from '../contract.mjs';
 import { holdOn } from '../shared/held.mjs';
+import { clearLight } from './clear-stone.mjs';
+import { mirrorSkin } from './polished.mjs';
 import { isClear, readHardware, ringBalls, shapesOf } from './piercing-hardware.mjs';
 import { markOf } from './piercing-marks.mjs';
 import { ringFrom, ringPath, ringThrough, skinField, wireAlong } from './ring-path.mjs';
@@ -103,6 +105,11 @@ function holesOf({ near }, { position, normal, tangent, bite, edge }, single = f
   return { faces, holes, across: false, frame: new Matrix4().makeBasis(x, z.clone().cross(x), z).setPosition(middle), ends: first.found && second.found ? holes : null };
 }
 
+// The linear colour of the skin on a face, without the fine marks of its picture.
+function toneOf({ meta }, { geometry, material: { color, map } }, face) {
+  const { color: tint } = geometry.attributes, scale = map ? meta.appearance?.albedoReference ?? 1 : 1;
+  return color.toArray().map((c, k) => c * scale * (tint && face ? face.ids.reduce((sum, i) => sum + tint.getComponent(i, k) / 3, 0) : 1));
+}
 // From the unposed skin to a joint in its bind pose.
 function toJoint({ skeleton, bones, lod }, bone) {
   return skeleton.boneInverses[skeleton.bones.indexOf(bones[bone])].clone().multiply(lod[0].find(mesh => mesh.material.name === skin).bindMatrix);
@@ -243,7 +250,11 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       const shapes = shapesOf(wanted, { first, second, towards, loop, path, hollow });
       wire = shapes.wire;
       const metal = mesh('metal', shapes.metal, { color: wanted.color, metalness: 1, roughness: wanted.roughness });
-      if (shapes.stones.length) mesh('stone', shapes.stones, { color: wanted.gem, metalness: isClear(wanted.gem) ? .6 : .5, roughness: .03 }, isClear(wanted.gem) ? null : 'gem');
+      mirrorSkin(metal.material, shapes.balls.map(({ at, front, radius }) => ({ at: at.clone().multiplyScalar(mm), front, radius: radius * mm })), { color: toneOf(figure, surfaces[0].mesh, first.face), down: turned(new Vector3(0, -1, 0)) });
+      if (shapes.stones.length) {
+        const clear = isClear(wanted.gem), stone = mesh('stone', shapes.stones, { color: wanted.gem, metalness: clear ? .6 : .5, roughness: .03 }, clear ? null : 'gem');
+        if (clear) clearLight(stone.material, new Matrix4().makeScale(mm, mm, mm).multiply(shapes.clear[0]));
+      }
       if (loop && !hug) hanging = hangRing(figure, { joint: figure.bones[at.bone], bind: toJoint(figure, at.bone), frame, anchor: anchor.object, surface: surfaces[0], meshes: made, ring: loop, line: path.points, holes: path.holes, thick: gauge, balls: loop.balls, along: swing[0], across: swing[1] });
       metal.userData.ring = handle.rings[0];
       // The holes that can be seen: not the far end of a stud, nor one in a hollow.
@@ -256,8 +267,8 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
         const { place, spots } = handle.mark, outside = p => p.clone().multiplyScalar(mm).applyMatrix4(frame);
         // A wire leaves its mark where it goes through the skin that is drawn.
         const wide = !!at.ring.sink, all = path && !hug ? path.holes.map(({ at, out, face, dark }) => ({ point: outside(at), normal: out.clone().transformDirection(frame), face, dark, wide })) : shown;
-        const known = all.map(({ face, ...hole }, i) => ({ ...hole, foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0 })), { near, mesh } = surfaces[0];
-        handle.mark.settle(known, near, mesh.geometry.attributes.uv);
+        const known = all.map(({ face, ...hole }, i) => ({ ...hole, fold: !!hollow, foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0 })), { near, mesh } = surfaces[0];
+        handle.mark.settle(known, near, mesh.geometry.attributes.uv, wanted.kind === 'curved_barbell' && !hollow);
         const mine = all.map(({ point, normal, face, dark = false, wide = false }, i) => ({ point, normal, ...face && place(surfaces[0].flat(face, point)), foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0, dark, wide }));
         const painted = mine.filter(({ point, foot }) => spots.some(([x, y, z, reach]) => Math.hypot(point.x - x, point.y - y, point.z - z) < reach - .001 * (foot + 2.4)));
         handle.mark.holes = painted.length ? painted : mine.slice(0, 1);
