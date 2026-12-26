@@ -170,7 +170,8 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const jaw = 4.2 * bell((along - .08 - .12 * (1 - v)) / .048) * smoothstep(v, .34, .91);
     const puff = (9 + 12 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.48, .8);
     const ear = max(0, radii.x + 10 - radiiAt[i][j]) * sin(a) ** 4 * bell((y - eye + 12) / 66);
-    const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + 1.6 * gather * sin(PI * v);
+    const brow = 3.2 * bell((i - top) / (.21 * face)) * smoothstep(depth, .25, .75);
+    const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + brow + 1.6 * gather * sin(PI * v);
     return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
   }));
 }
@@ -184,7 +185,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     if (p.y < neck.y - 300 || p.y > neck.y + 54 || r > 248) return null;
     const c = cos(slope(a)), s = sin(slope(a));
     return [a * 120, r * s - p.y * c, r * c + p.y * s];
-  }, [-120 * PI, 120 * PI, 0, 490], 2.5, 120 * tau);
+  }, [-120 * PI, 120 * PI, 0, 490], 4, 120 * tau);
   const panels = seam.map((p, j) => {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
@@ -232,8 +233,8 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // Let the last few centimetres settle on the clothes. Keep enough
     // tension across small hollows, then roll the edge back in.
     const curl = .9 * bell((t - .947) / .037);
-    const rest = max(height + 3.3, loose - (tucked ? 14 : 9));
-    const h = lerp(loose, rest, smoothstep(t, .72, 1)) + curl;
+    const rest = max(height + 4.1, loose - (tucked ? 6 : 7));
+    const h = lerp(loose, rest, smoothstep(t, .72, 1) * smoothstep(abs(front), .61, .94)) + curl;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
@@ -382,7 +383,7 @@ function* hijab(context) {
     const d = down * (1 - smoothstep(abs(u), .56, 1));
     const across = brow[min(j + 1, 2 * width)].clone().sub(brow[max(j - 1, 0)]);
     const length = Math.hypot(across.x, across.y);
-    return brow[j].clone().add(point(d * across.y / length, -d * across.x / length, -3.5 + .31 * d + out));
+    return brow[j].clone().add(point(d * across.y / length, -d * across.x / length, -3.25 + (.36 + .36 * abs(u)) * d + out));
   }, (i, j) => [j * .4, i * .12]);
   cloth.add('cap', band, anchors, () => [0, 0]);
   const look = { kind: 'fabric', roughness: .88, side: DoubleSide };
