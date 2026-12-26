@@ -195,12 +195,12 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     if (p.y < neck.y - 300 || p.y > neck.y + 54 || r > 248) return null;
     const c = cos(slope(a)), s = sin(slope(a));
     return [a * 120, r * s - p.y * c, r * c + p.y * s];
-  }, [-120 * PI, 120 * PI, 0, 490], 4, 120 * tau);
+  }, [-120 * PI, 120 * PI, 0, 490], 2.5, 120 * tau);
   const panels = seam.map((p, j) => {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
     const drop = max(0, cos(a + .23)) ** 3;
-    const fall = tucked ? 52 : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
+    const fall = tucked ? 52 - 13 * max(0, front) ** 2 : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
     const radius = tucked ? 87 : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
@@ -210,7 +210,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
       const slack = lerp(1, tucked ? .95 : .49, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);
-      return { along, rest: i ? rest : from };
+      return { along, height, rest: i ? rest : from };
     });
     return { a, s, c, line };
   });
@@ -230,13 +230,18 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     return max(panels[j].line[i].rest - 1, .3 * (above + below) + .2 * (left + right));
   }));
   return run(rows, k => panels.map(({ a, s, c, line }, j) => {
-    const i = k + 1, { along } = line[i], t = i / rows, front = cos(a);
+    const i = k + 1, { along, height } = line[i], t = i / rows, front = cos(a);
     const waves = 10 * a + 1.7 * sin(4 * a + 2 * t) + 1.6 * t;
     const folds = 5 * (.5 + .5 * sin(waves)) ** 2 + 2.8 * cos(17 * a - 2 * t) + 3 * sin(5 * a + t);
     const sweep = (26 * t + 6 * sin(a - .8) - 5 * cos(a + .3) + 2 * t * sin(a));
     const cross = (4 * sin(sweep) + 1.6 * sin(2 * sweep + .9)) * (tucked ? .55 : 1);
-    const h = heights[j][i] + smoothstep(t, 0, .28) * (1 - .85 * smoothstep(t, .76, 1)) *
+    const loose = heights[j][i] + smoothstep(t, 0, .28) * (1 - .85 * smoothstep(t, .76, 1)) *
       (5 + lerp(folds, cross, smoothstep(front, .28, .9)));
+    // Let the last few centimetres settle on the clothes. Keep enough
+    // tension across small hollows, then roll the edge back in.
+    const curl = .9 * bell((t - .947) / .037);
+    const rest = max(height + 3.3, loose - (tucked ? 14 : 9));
+    const h = lerp(loose, rest, smoothstep(t, .72, 1)) + curl;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
@@ -329,7 +334,7 @@ function* hijab(context) {
 
   // Turn a narrow hem back inside the opening and along the lower edge.
   function hem(count, at) {
-    const profile = [[0, 0], [-.65, .38], [-.8, 1.15], [-.2, 1.88], [3, 2.45]];
+    const profile = [[0, 0], [-.65, .38], [-.8, 1.05], [-.2, 1.6], [3, 1.96]];
     const shape = sheet(profile.length, count, (i, j) => {
       const [row, col, dr, dc] = at(j), p = grid[row][col], [along, inset] = profile[i];
       const tangent = grid[row + dr][col + dc].clone().sub(p).normalize();
@@ -367,8 +372,8 @@ function* hijab(context) {
       const p = grid[k][col].clone().lerp(grid[k + 1][col], row - k);
       const side = sin(a), up = .33 + .89 * side ** 4;
       const fan = 4 * sin(10 * u + .7 * sin(2 * a)) + 2.4 * cos(19 * u + 2 * a);
-      const lift = 5 + width * (7 + fan) + 1.8 * bell((u - .058) / .068);
-      const fold = i === 0 || i === profile.length - 1 ? 2.6 : 0;
+      const lift = 3.1 + (1 - smoothstep(u, .7, 1)) * (2 + width * (7 + fan)) + 1.8 * bell((u - .058) / .068);
+      const fold = i === 0 || i === profile.length - 1 ? 2 : 0;
       const pin = smoothstep(j / span, 0, .26) * smoothstep(2 - j / span, 0, .2);
       return p.addScaledVector(point(side * cos(up), sin(up), cos(a) * cos(up)), lerp(-2, lift - fold, pin));
     }, (i, j) => [j * .43, profile[i] * 6]);
