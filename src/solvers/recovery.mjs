@@ -1,0 +1,202 @@
+// Somebody who walks trips, slips or is pushed, catches the balance and walks
+// on. Lies over a plan of planFootsteps() and can be read at any time in any
+// order. The physics: recovery-plan.mjs. Method and sources: docs/recovery.md.
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { expectNumbers, expectOptions } from '../shared/options.mjs';
+import { clamp, degree, smooth } from './footstep-plan.mjs';
+import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
+import { solveFingerGrasp } from './hand-ik.mjs';
+import { lend } from './loan.mjs';
+import { X, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
+import { readPusher } from './push-force.mjs';
+import { HZ, planCatch } from './recovery-plan.mjs';
+import { table } from './rolling.mjs';
+
+const sign = side => side === 'left' ? 1 : -1;
+const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clone().invert());
+// Lean of { x, z } to the left and ahead, in world axes.
+const tip = ({ x, z }, share) => rotation(X, z * share).multiply(rotation(Z, -x * share));
+// Height of the centre of the body for each metre of leg. How much of the lean of
+// the trunk the hips take, how far they go the other way for each radian and
+// metre of height, how much the knees give at most, as a share of the leg, and
+// how much of the lean the neck and the head take back.
+const CENTRE = 1.13, HIPS = .35, AWAY = .19, GIVE = .055, NECK = .3, HEAD = .72;
+// Degrees that the head bows to look for the floor, and the seconds it is late.
+const NOD = 15, LATE = .09;
+// Furthest that the heel of the foot behind comes up further than in the walk, in
+// radians, before the hips have to come down.
+const HEEL = 24 * degree;
+
+const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'] };
+function readEvent(event, L) {
+  const legal = TYPES[event?.type];
+  if (!legal) throw new RangeError('Expected an event of type ' + Object.keys(TYPES).join(', '));
+  expectOptions(event, legal, 'part of a ' + event.type);
+  if (!(event.at >= 0 && Number.isFinite(event.at))) throw new TypeError(`Expected the second \`at\` which the ${event.type} comes`);
+  if (event.type === 'trip' && ![undefined, 'over', 'down'].includes(event.way)) throw new RangeError("Expected the way of a trip 'over' or 'down'");
+  if (event.type === 'slip') {
+    const { friction = .05 } = event;
+    if (!(friction >= 0 && friction <= .25)) throw new RangeError('Expected a friction from 0 to 0.25: on more the heel holds');
+    return { ...event, friction };
+  }
+  if (event.type === 'push') {
+    const { force = {}, seconds = .25, height = 1.45 * L } = event;
+    expectOptions(force, ['x', 'z'], 'part of a force');
+    expectNumbers({ ...force, seconds, height }, 'a push');
+    if (!(seconds >= .05 && seconds <= 1)) throw new RangeError('Expected a push of 0.05 to 1 seconds');
+    return { ...event, force: { x: 0, z: 0, ...force }, seconds, height };
+  }
+  return event;
+}
+
+// `route` is the result of planFootsteps() for this skeleton. `events` happen at
+// the second `at`: { type: 'trip', way }, a toe catches, { type: 'slip', friction },
+// the next heel slides, and { type: 'push', force, seconds, height } with newtons
+// to the left (x) and ahead (z) of the walker. `person` is { mass, strength }.
+export function planRecovery(options) {
+  const { skeleton, route, events, person, seed = 0 } = options;
+  expectOptions(options, ['skeleton', 'route', 'events', 'person', 'seed'], 'option for a recovery');
+  if (!route?.steps?.length) throw new TypeError('Expected a route with steps, such as planFootsteps() returns');
+  if (!Array.isArray(events) || !events.length) throw new TypeError('Expected events, a list with a trip, a slip or a push');
+  const rig = rigFor(skeleton), L = rig.legLength, height = CENTRE * L + rig.left.height, flat = v => ({ x: v.x, z: v.z });
+  const walk = { duration: route.duration, steps: route.steps.map((step, i) => ({ side: step.side, kind: step.kind, lift: step.lift, land: step.land, to: flat(step.to.position), support: flat(step.support.position), yaw: route.knots[i + 1].yaw })),
+    body: t => { const { center, p } = frameOfWalk(skeleton, route, t); return { x: center.x, z: center.z, yaw: p.yaw }; },
+    foot: (side, t) => flat(frameOfWalk(skeleton, route, t).feet[side].ankle) };
+  const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: readPusher(L, person).mass, balance: route.walker.balance, seed });
+  const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
+  const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), flat: found.flat, worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
+  const first = Math.min(...found.events.map(e => e.t));
+  plan.from = first;
+  settle(plan, skeleton, rig);
+  // Where each one happened, for a kerb, a puddle or somebody who pushes.
+  plan.events = found.events.map(({ i, type, t, side, way }) => {
+    const foot = side && placeOf(plan, skeleton, rig, t).feet[side], slid = found.slips.find(s => type === 'slip' && Math.abs(s.from - t) < .05)?.gone;
+    return { ...events[i], type, at: t, ...side && { side, place: { x: foot.ankle.x, z: foot.ankle.z } }, ...way && { way }, ...slid !== undefined && { slid } };
+  });
+  return plan;
+}
+
+// How the sole carries the ankle at a pitch: up, and ahead over its plant.
+function rolled(leg, pitch, bend) {
+  if (leg.sole) return leg.sole(pitch, bend);
+  const pivot = pitch < 0 ? leg.ball : leg.heel, offset = pivot.clone().sub(pivot.clone().applyQuaternion(rotation(X, -pitch)));
+  return { height: leg.height + offset.y, forward: offset.z };
+}
+
+// The body and the feet at time t, before the hips come down for the legs.
+function placeOf(plan, skeleton, rig, t) {
+  const { read, route, height } = plan, clock = read.clock(t), { p, feet, center, orient } = frameOfWalk(skeleton, route, clock), now = {};
+  const e = { x: read.ex(t), z: read.ez(t) }, turn = { x: read.turnX(t), z: read.turnZ(t) }, moved = Object.fromEntries(sides.map(side => [side, { x: read[side].x(t), z: read[side].z(t) }]));
+  // The body leans as it goes away from its feet, and the trunk beyond that.
+  const lean = Object.fromEntries(['x', 'z'].map(key => [key, turn[key] + .3 * (e[key] - (moved.left[key] + moved.right[key]) / 2) / height]));
+  const middle = center.clone(), tilted = tip(lean, HIPS).multiply(orient);
+  for (const key of ['x', 'z']) middle[key] += e[key] - AWAY * height * turn[key];
+  for (const side of sides) {
+    const leg = rig[side], foot = feet[side], landing = foot.planted ? route.steps.findLastIndex(s => s.side === side && s.land <= clock + 1e-9) : route.steps.findIndex(s => s.side === side && s.land > clock);
+    // A foot that comes down short or to the side lands flatter.
+    const pitch = foot.pitch > 0 && landing >= 0 ? foot.pitch * plan.flat[landing] : foot.pitch - (foot.planted && plan.heel ? plan.heel[side](t) : 0), bend = foot.planted && pitch < foot.pitch ? foot.toeBend + (foot.pitch - pitch) * .9 : foot.toeBend;
+    const ankle = foot.ankle.clone();
+    if (pitch !== foot.pitch) {
+      const a = rolled(leg, foot.pitch, foot.toeBend), b = rolled(leg, pitch, bend);
+      ankle.add(new Vector3(0, b.height - a.height, b.forward - a.forward).applyQuaternion(face(foot.yaw)));
+    }
+    ankle.x += moved[side].x; ankle.z += moved[side].z; ankle.y += read[side].up(t);
+    if (route.ground && foot.planted) ankle.y += rise(route, foot.plant.position, moved[side]);
+    now[side] = { ...foot, pitch, toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
+  }
+  return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, alarm: read.alarm(t) };
+}
+
+// Ground that lies higher or lower where the foot comes down instead.
+function rise({ ground }, at, by) {
+  const up = ground.height(at.x + by.x, at.z + by.z) - ground.height(at.x, at.z);
+  if (Math.abs(up) > .035) throw new RangeError('The foot that catches the balance would land on a step or an edge: let it happen on level ground');
+  return up;
+}
+
+// Works out once for the whole walk how far the heel behind comes up and how far
+// the hips go down, so that both legs reach the floor, as calm curves.
+function settle(plan, skeleton, rig) {
+  const step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, near = 8, from = Math.floor((plan.from - .3) / step);
+  const calm = (list, spread = near) => list.map((_, i) => {
+    let sum = 0, all = 0;
+    for (let k = -spread; k <= spread; k++) { const w = (1 - (k / (spread + 1)) ** 2) ** 2; sum += w * list[clamp(i + k, 0, count - 1)]; all += w; }
+    return sum / all;
+  });
+  const widest = (list, spread = near) => list.map((_, i) => { let most = 0; for (let k = -spread; k <= spread; k++) most = Math.max(most, list[clamp(i + k, 0, count - 1)]); return most; });
+  const lacks = ({ a, b }, { hip, ankle }) => {
+    const most = .9975 * (a + b), flat = Math.hypot(hip.x - ankle.x, hip.z - ankle.z);
+    return hip.y - ankle.y - Math.sqrt(Math.max(.04, most * most - flat * flat));
+  };
+  // What a leg lacks here and did not lack in the walk itself.
+  const more = (leg, foot) => Math.max(0, lacks(leg, foot) - Math.max(0, lacks(leg, foot.before)));
+  const heels = { left: [], right: [] };
+  for (let i = 0; i < count; i++) {
+    const now = i < from ? null : placeOf(plan, skeleton, rig, i * step);
+    for (const side of sides) {
+      const foot = now?.feet[side], behind = foot && (foot.hip.x - foot.ankle.x) * -Math.sin(foot.yaw) + (foot.hip.z - foot.ankle.z) * Math.cos(foot.yaw);
+      heels[side].push(foot?.planted && behind > 0 ? HEEL * Math.tanh(more(rig[side], foot) / (.16 * rig.legLength) / Math.tan(HEEL)) * smooth(behind / (.35 * rig.legLength)) : 0);
+    }
+  }
+  plan.heel = Object.fromEntries(sides.map(side => [side, table(calm(heels[side], 4), step)]));
+  const need = Array.from({ length: count }, (_, i) => { if (i < from) return 0; const { feet } = placeOf(plan, skeleton, rig, i * step); return Math.max(...sides.map(side => more(rig[side], feet[side]))); });
+  plan.drop = table(calm(widest(need)), step);
+}
+
+// Where the walk is at time t, without posing anything: `clock`, the second of
+// the route, `alarm`, 0 to 1, how badly the balance is lost, for a face or a cry,
+// `away`, how far the hips are from the route, and `planted`.
+export function sampleRecovery(plan, t) {
+  const time = clamp(t, 0, plan.duration), { read, route } = plan, clock = read.clock(time);
+  return { time, clock, alarm: clamp(read.alarm(time)), away: { x: read.ex(time), z: read.ez(time) }, turn: { x: read.turnX(time), z: read.turnZ(time) },
+    planted: Object.fromEntries(sides.map(side => [side, !route.steps.some(s => s.side === side && clock > s.lift && clock < s.land)])) };
+}
+
+// Poses the skeleton at time t, in place of evaluateLocomotionPose().
+export function evaluateRecovery(skeleton, plan, t) {
+  if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
+  const rig = rigFor(skeleton), time = clamp(t, 0, plan.duration), { read, route } = plan;
+  if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw new RangeError('Replan for this skeleton scale');
+  const walked = poseWalk(skeleton, route, read.clock(time)), told = sampleRecovery(plan, time);
+  if (time <= plan.from) return { ...walked, ...told };
+  const now = placeOf(plan, skeleton, rig, time), { p, feet, center, lean, alarm } = now, { pelvis, spine, neck, head } = rig, links = [...spine, neck, head].filter(Boolean), before = links.map(aim);
+  const down = plan.drop(time) + GIVE * rig.legLength * read.low(time);
+  center.y -= down;
+  pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
+  setWorld(pelvis, tip(lean, HIPS).multiply(aim(pelvis)));
+  for (const side of sides) { feet[side].hip.y -= down; poseLeg(rig[side], feet[side], p.yaw); }
+  spine.forEach((link, i) => setWorld(link, tip(lean, HIPS + (1 - HIPS) * (i + 1) / spine.length).multiply(before[i])));
+  // The head steadies itself a little late, and bows to look for the floor.
+  if (neck && head) {
+    const old = Math.max(0, time - LATE), late = { x: read.turnX(old), z: read.turnZ(old) }, ahead = face(p.yaw), nod = rotation(X, NOD * degree * smooth(read.alarm(old)));
+    for (const [link, back, share, frame] of [[neck, NECK, .4, before[3]], [head, HEAD, 1, before[4]]]) {
+      const left = { x: lean.x - back * late.x, z: lean.z - back * late.z }, bow = ahead.clone().multiply(new Quaternion().slerp(nod, share)).multiply(ahead.clone().invert());
+      setWorld(link, tip(left, 1).multiply(bow).multiply(frame));
+    }
+  }
+  const swings = route.armSwing !== false;
+  if (swings) for (const side of sides) throwArm(skeleton, rig, side, p.yaw, now, Object.fromEntries(['out', 'ahead', 'bend'].map(key => [key, read[side][key](time)])));
+  if (swings && alarm > .02) spreadHands(skeleton, .8 * smooth(alarm / .7));
+  pelvis.b.updateWorldMatrix(true, true);
+  return { ...walked, ...told, feet, pelvis: center, lean: { x: lean.x / degree, z: lean.z / degree } };
+}
+
+// An arm goes out, ahead and bends from where the walk has it. It hangs down
+// from a trunk that leans.
+function throwArm(skeleton, rig, side, yaw, { lean }, { out, ahead, bend }) {
+  const { arm, forearm } = rig[side], k = sign(side), way = face(yaw), own = way.clone().invert();
+  const upper = aim(arm), lower = aim(forearm), local = upper.clone().invert().multiply(lower);
+  const hangs = tip(lean, -.55), turned = hangs.multiply(way).multiply(rotation(Z, k * out)).multiply(rotation(X, -ahead)).multiply(own).multiply(upper);
+  carryArm(skeleton, side, arm, turned);
+  setWorld(forearm, turned.clone().multiply(rotation(X, -Math.max(-.15, bend))).multiply(local));
+}
+
+// Fingers open and spread with the fright.
+function spreadHands(skeleton, share) {
+  for (const side of sides) {
+    const fingers = skeleton.bones.filter(b => /^(thumb|index|middle|ring|pinky)_/.test(b.name) && b.name.endsWith('_' + side[0])), free = fingers.map(b => b.quaternion.clone());
+    solveFingerGrasp(skeleton, side, 'open_support');
+    fingers.forEach((b, i) => b.quaternion.slerpQuaternions(free[i], b.quaternion.clone(), share));
+    lend(skeleton, fingers, free);
+  }
+}

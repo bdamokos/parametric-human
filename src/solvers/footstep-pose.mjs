@@ -587,6 +587,9 @@ export function sampleHips(skeleton, plan, t, grounded = false) {
   return { position: frame.center, yaw: frame.p.yaw };
 }
 
+// The hips and both feet at one moment of a walk, before any joint turns.
+export const frameOfWalk = (skeleton, plan, t) => settled(walkingRig(skeleton, plan), plan, clamp(t, 0, plan.duration));
+
 // Where the clothes hold the arms changes smoothly in a walk. Work it out about ARMS
 // seconds apart, a whole number of times in a stride so that a walk in a loop
 // closes, each moment once, and pass a cubic curve through the four around `t`.
