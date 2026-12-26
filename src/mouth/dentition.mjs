@@ -99,7 +99,7 @@ export function dentition(options) {
           }
         });
         write(teeth, points, before);
-        const shade = shadeOf(crowns, before, points, gone).map(value => value * (1 - .32 * dark));
+        const shade = shadeOf(crowns, before, points, gone).map(value => value * (1 - .38 * dark));
         for (let i = 0; i < color.count; i++) color.setXYZ(i, color.getX(i) * shade[i], color.getY(i) * shade[i] ** 1.15, color.getZ(i) * shade[i] ** 1.3);
         evenRow.set(teeth, before);
         if (gone.size) {
