@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { accessorySuite, identities, poses, shortHeavy, tallSlim } from './support/catalog.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -16,9 +16,11 @@ const wraps = meshes => meshes.filter(m => /^Accessory_(hijab|turban)_/.test(m.m
 test('the wraps gather long hair and use lighter cloth at crowd detail', () => {
   for (const id of ['hijab', 'turban']) {
     const counts = ['live', 'crowd'].map(level => {
-      const human = assembleHuman(syntheticHuman(), { level, hair: 'long', accessories: [{ id, color: '#936827' }] });
+      const piece = id === 'hijab' ? { id, trim: '#503920' } : { id };
+      const human = assembleHuman(syntheticHuman(), { level, hair: 'long', accessories: [{ ...piece, color: '#936827' }] });
       const pieces = wraps(human.lod[0]);
       assert.equal(pieces[0].material.color.getHexString(), '936827');
+      if (piece.trim) assert.ok(pieces.some(m => m.material.color.getHexString() === piece.trim.slice(1)));
       assert.equal(Boolean(pieces[0].material.map), level === 'live');
       assert.ok(human.lod.flat().every(m => !/^(Hair_|Human_scalp)/.test(m.material.name)), id + ' leaves loose hair');
       const count = pieces.reduce((n, m) => n + m.geometry.index.count / 3, 0);
@@ -55,8 +57,10 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
   for (const [piece, top, identity, hair] of [
     [{ id: 'hijab' }, 'hoodie', identities[1], 'long'],
     [{ id: 'hijab', style: 'tucked' }, 'long_sleeve', identities[2], 'braid'],
+    [{ id: 'hijab' }, 'jacket', shortHeavy, 'bun'],
     [{ id: 'turban', volume: 0 }, 'jacket', identities[0], 'afro'],
     [{ id: 'turban', volume: 1 }, 'basic_top', identities[2], 'ponytail'],
+    [{ id: 'turban' }, 'long_sleeve', tallSlim, 'long'],
   ]) {
     const accessories = [piece, 'glasses', 'hearing_aid'];
     if (top === 'hoodie') accessories.push('pendant');
