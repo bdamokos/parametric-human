@@ -25,8 +25,8 @@ One hand lies on the upper thigh and the other one on its knee, or on the shin t
 ## Work at a desk
 
 ```js
-import { createDesk } from 'parametric-human/props/desk.mjs';
-import { planDeskWork } from 'parametric-human/solvers/desk-work.mjs';
+import { createDesk } from 'parametric-human/props/desk';
+import { planDeskWork } from 'parametric-human/solvers/desk-work';
 
 const desk = createDesk({ height: .73, edge: .3 });
 scene.add(desk);
@@ -60,7 +60,7 @@ function draw(seconds) {
 ## On a sofa
 
 ```js
-import { planLounging } from 'parametric-human/solvers/lounging.mjs';
+import { planLounging } from 'parametric-human/solvers/lounging';
 
 const { pose } = planLounging(human, {
   sofa: { seat: .43, depth: .56, lean: 14, give: .06, height: .42 },
