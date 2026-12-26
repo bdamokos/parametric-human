@@ -63,10 +63,10 @@ const light = { level: 'crowd' };
 const folder = process.env.HUMAN_BASES, jeans = maternity => ({ id: 'jeans', maternity });
 const women = {
   default: [['wrap_dress'], ['basic_top', jeans('over_bump')], ['basic_top', jeans('under_bump')], [{ id: 'blazer', maternity: 'open' }, 'a_line_skirt']],
-  lean: [['basic_top', 'jeans'], ['shift_dress']], soft: [['oxford_shirt', 'chinos'], ['cardigan', 'pencil_skirt']], broad: [['shirt_dress'], ['hoodie', 'joggers']],
+  lean: [['basic_top', 'jeans'], ['shift_dress']], soft: [['oxford_shirt', 'chinos'], ['cardigan', 'pencil_skirt']], broad: [['shirt_dress'], [{ id: 'shift_dress', cut: 'straight' }], ['hoodie', 'joggers']],
 };
-const name = part => typeof part === 'string' ? part : part.id + ' ' + part.maternity;
-if (folder) for (const [family, weeks, builds] of [['female', 38, women], ['male', 34, { default: [['oxford_shirt', 'jeans'], ['hoodie', 'chinos'], ['blazer', 'trousers']] }]]) {
+const name = part => typeof part === 'string' ? part : part.id + ' ' + (part.maternity ?? part.cut);
+if (folder) for (const [family, weeks, builds] of [['female', 38, women], ['male', 34, { default: [['oxford_shirt', 'jeans'], ['hoodie', 'chinos'], ['blazer', 'trousers'], [{ id: 'oxford_shirt', cut: 'fitted' }, { id: 'jeans', cut: 'straight' }]] }]]) {
   let base;
   for (const [build, outfits] of Object.entries(builds)) for (const wardrobe of outfits) test(`${family} ${build} at ${weeks} weeks in ${wardrobe.map(name).join(' and ')}`, async t => {
     base ??= await loadHuman(join(folder, family + '_base.glb'));
