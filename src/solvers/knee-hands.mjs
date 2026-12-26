@@ -1,5 +1,5 @@
-// Hands on crossed legs: one over the upper knee or the shin that lies across,
-// the other one on the thigh. The palm lies on top and the fingers bend down
+// Hands on crossed legs: over the upper knee and the shin that lies across, or both
+// on the upper knee, one on the back of the other. The palm lies on top and the fingers bend down
 // round the leg, each until it touches the cloth. The contact is that of touch.mjs,
 // read off as joint angles, so the pose needs no solver afterwards.
 import { Quaternion, Vector3 } from 'three';
@@ -14,15 +14,16 @@ const finger = (mcp, pip, dip, spread) => ({ mcp, pip, dip, spread });
 
 // A hand that hangs over something round, before it meets it. The little finger
 // is bent the most, and the thumb lies loose beside the palm.
-const DRAPED = { ...GRIPS.palm, loose: 2.2, turn: 34, wide: .03, lie: ['index', 'middle', 'ring', 'pinky'].flatMap(name => [{ patch: name + '.distal.pad', weight: 1 }, { patch: name + '.middle.pad', weight: .6 }]),
+const DRAPED = { ...GRIPS.palm, loose: 2.2, turn: 24, wide: .03, lie: ['index', 'middle', 'ring', 'pinky'].flatMap(name => [{ patch: name + '.distal.pad', weight: 1 }, { patch: name + '.middle.pad', weight: .6 }]),
   angles: { index: finger(24, 30, 15, 3), middle: finger(27, 33, 17, 0), ring: finger(30, 36, 18, -3), pinky: finger(32, 38, 19, -8), thumb: { abduct: 2, flex: 0, roll: 6, mcp: 8, ip: 12 } } };
 // An arm out of the way of the other hand.
 const aside = s => ({ ['shoulder_' + s]: { raise: -25, abduct: 30 }, ['elbow_' + s]: { flex: 30 } });
 
 // `spots` says for each hand where its palm lies, as { bone, to, share, along }: how far down
 // the leg from one joint to the next, and where the fingers point, seen from the
-// figure: to its left, up and ahead. Returns the joints and the fingers of those arms, and
-// whether both hands got there.
+// figure: to its left, up and ahead. A spot 'hand' is the back of the hand before.
+// Returns the pose with the joints and the fingers of those arms, and whether both
+// hands got there.
 export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   const { bones, skeleton } = human;
   // A stand-in without the skin of its fingers keeps its hands in the lap.
@@ -31,7 +32,9 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   const bind = name => { const p = v(), q = new Quaternion(); skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert().decompose(p, q, v()); return { p, q }; };
   human.setPose(pose);
   human.root.updateMatrixWorld(true);
-  const wanted = Object.entries(spots).map(([hand, { bone, to, share, along }]) => {
+  const wanted = Object.entries(spots).map(([hand, spot]) => {
+    if (spot === 'hand') return { hand, place: 'middle.proximal.back', using: 'clasp', nod: false };
+    const { bone, to, share, along } = spot;
     // From the room to the leg as it hangs in the bind pose, where a touch looks for its place.
     const { p, q } = bind(bone), back = q.clone().multiply(bones[bone].getWorldQuaternion(new Quaternion()).invert());
     const line = bones[to].getWorldPosition(v()).sub(bones[bone].getWorldPosition(v())).normalize(), up = v(0, 1, 0).addScaledVector(line, -line.y).normalize().applyQuaternion(back);
@@ -41,7 +44,7 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   let entry = { ...pose, joints: { ...pose.joints, ...wanted.length > 1 && aside(wanted[1].hand[0]) } }, reached = true;
   const joints = {}, fingers = {};
   for (const wish of wanted) {
-    const s = wish.hand[0], held = touch.hold(wish, { pose: entry });
+    const s = wish.hand[0], held = touch.hold(wish, { pose: entry, rounds: 2 });
     human.setPose(held.pose);
     human.root.updateMatrixWorld(true);
     Object.assign(joints, read(s));
@@ -53,7 +56,8 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   return { reached, pose: entry };
 }
 
-// Which hand goes where. The arm on the side of the lower leg reaches across.
+// Which hand goes where. The upper knee lies on the side of the lower leg, or far out
+// on its own.
 export function spotsOn({ over, under }, across, vary) {
   const upper = over[0], out = signOf(over);
   if (across) return {
@@ -62,6 +66,6 @@ export function spotsOn({ over, under }, across, vary) {
   };
   return {
     [under]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(26, .92, .02, .88, .95), along: [.55 * out, 0, .8] },
-    [over]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(23, .5, .03, .44, .56), along: [-.55 * out, 0, .8] },
+    [over]: 'hand',
   };
 }

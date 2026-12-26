@@ -183,14 +183,16 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   };
   if (['between', 'crossed', 'clasp'].includes(use)) return together(use);
   if (legsOver) {
-    // One hand lies over the upper knee, or over the shin that lies across, the
-    // other one on the thigh. An arm on an armrest stays there.
+    // One hand lies over the upper knee, the other one on its back, or over the
+    // shin that lies across. An arm on an armrest stays there.
     const spots = spotsOn(legsOver, across, vary);
     if (use === 'armrests') {
       const handRest = Object.fromEntries(rails.map(side => [side, { rail: armrests[side] }]));
       human.setPose({ ...pose, handRest });
       pose.handRest = holdLap(human.skeleton, handRest);
       for (const side of rails) delete spots[side];
+      // Nothing is left to lie on.
+      if (Object.values(spots)[0] === 'hand') spots[legsOver.over] = spotsOn(legsOver, false, vary)[legsOver.under];
     }
     const { reached, pose: laid } = layHands(human, pose, spots, { scale, yaw: root.yaw });
     if (!reached && !hands) { delete pose.handRest; return together('clasp'); }
