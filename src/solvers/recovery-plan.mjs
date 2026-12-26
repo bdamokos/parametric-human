@@ -72,7 +72,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   const now = { t: 0, clock: 0, rate: 1, turning: 0, e: [0, 0], v: [0, 0], turn: [0, 0], spin: [0, 0], feet: { left: [0, 0], right: [0, 0] }, home: [0, 0], k: 0, blind: -1, calm: -1, last: -1 };
   // A foot in the air: a curve from how it moves now to where it lands. `hops` lift
   // it higher than the walk does, from one time of the walk to the landing.
-  let air = null, worst = 0, until = 0;
+  let air = null, worst = 0;
   const hops = [];
   const arms = { left: limb(), right: limb() }, out = { clock: [], ex: [], ez: [], turnX: [], turnZ: [], alarm: [], low: [], left: track(), right: track() };
   const flatter = { left: 1, right: 1 };
@@ -210,7 +210,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     return true;
   }
   const soft = x => Math.sign(x) * Math.max(0, Math.abs(x) - TRUNK.idle) ** 2 / (Math.abs(x) || 1);
-  const note = ({ i, type }, more) => { now.calm = now.t + 1.1; told.push({ i, type, ...more }); until = Math.max(until, now.t); };
+  const note = ({ i, type }, more) => { now.calm = now.t + 1.1; told.push({ i, type, ...more }); };
   const set = (kind, k) => PACE[kind].forEach((rate, j) => { if (k + j < rates.length) rates[k + j] = rate * (1 + (hurry - 1) * (j < 3 ? 1 : .5)); });
 
   const most = (duration + 6) * HZ * SUB;
@@ -244,7 +244,6 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     low += dt * (alarm - low) / .12;
     for (const side of ['left', 'right']) flatter[side] += dt * ((flat[steps[now.k]?.side === side && air ? now.k : now.k - 1 - (steps[now.k - 1]?.side !== side)] ?? 1) - flatter[side]) / .03;
     worst = Math.max(worst, lost);
-    if (lost > .02) until = Math.max(until, now.t);
     swing(arms, { t: now.t, alarm, fall, startle, key });
     if (lost > 1.1 || Math.hypot(...now.v) > 3.2) throw RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`);
   }
