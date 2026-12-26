@@ -115,11 +115,11 @@ function material(wet, clear = false, haze = false, dark = false) {
         #ifdef USE_ENVMAP
         if (dot(out2, out2) > .5) light += (1. - rim) * smoothstep(.1, .5, 1. + dot(out2, eye)) * getIBLRadiance(-out2, normalize(cross(out2, vec3(.3, .5, .8))), .05);
         #endif
-        `}gl_FragColor = vec4(mix(totalDiffuse * (1. - ${wet ? '.25' : '.55'} * rim), 1.3 * lit, milk) + light, ${wet ? 'smoothstep(0., max(line, 5e-4), vShore) * mix(.12, 1., smoothstep(2e-5, 1.5e-4, vDeep))' : '1. - vFaint'});` : `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
+        `}gl_FragColor = vec4(mix(totalDiffuse * (1. - ${wet ? '.25' : '.55'} * rim), 1.3 * lit, milk) + light, ${wet ? 'smoothstep(0., max(line, 5e-4), vShore) * mix(.25, 1., smoothstep(2e-5, 1.5e-4, vDeep))' : '1. - vFaint'});` : `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
         float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + .35 * edge * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
         // A dry crust is too rough and cracked to shine.
         vec3 light = present * totalSpecular * (1. - .97 * smoothstep(.1, .3, vRough));
-        ${(wet ? '' : '// Light goes through a small body of a cloudy liquid and comes out all round.\n        totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.15') + ';\n        ') + 'light = ' + (wet ? '1.1' : '2.') + ' * max(light - .05, 0.);'}
+        ${(wet ? '' : '// Light goes through a small body of a cloudy liquid and comes out all round.\n        totalDiffuse = mix(totalDiffuse, diffuseColor.rgb * max(totalDiffuse.r, max(totalDiffuse.g, totalDiffuse.b)) / max(diffuseColor.r, .05), .3) * ' + (dark ? '1.' : '1.45') + ';\n        ') + 'light = ' + (wet ? '1.1' : '2.') + ' * max(light - .05, 0.);'}
         ${haze ? 'light *= 0.; body = diffuseColor.a * pow(saturate(dot(normal, eye)), 2.5) * torn();' : ''}
         body *= 1. - vFaint;
         light *= 1. - vFaint;
@@ -131,7 +131,7 @@ function material(wet, clear = false, haze = false, dark = false) {
 }
 
 // How far round from its lowest point the skin holds a hanging drop, in radians.
-const HANG = 1.95;
+const HANG = 2.2;
 // How far its weight draws it down from the way the skin faces.
 const SLUNG = 1.2;
 
@@ -154,6 +154,8 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   const add = (mesh, name) => {
     mesh.name = name;
     mesh.frustumCulled = false;
+    // What still flies or falls is in front of what lies.
+    mesh.renderOrder = name === 'Fluid_film' ? 0 : 1;
     mesh.castShadow = !clear && !plan.mist && name !== 'Fluid_film';
     object.add(mesh);
     cleanup.push(() => {
@@ -454,7 +456,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       // Where hardly any is left the skin is only damp: a little darker, with a soft sheen.
       const deep = smooth(2.5e-5, 1.6e-4, height[i]), bright = smooth(.02, .3, lens) * deep, dark = smooth(.05, .4, -lens) * deep, gain = 1 + .4 * bright - (.22 - .1 * sag[i]) * dark - .1 * exp(-age[i] / 20);
       // Pores and fine hairs ruffle it, so that it glints.
-      for (let k = 0; k < 3; k++) normals.array[a + k] += (k === 1 ? .65 : .34) * deep * (1 - sag[i]) * noise(1000 * (base[a] + base[a + 2]) / 2.4 + 5 * k, 1000 * base[a + 1] / 7, 51 + k);
+      for (let k = 0; k < 3; k++) normals.array[a + k] += (k === 1 ? .8 : .36) * deep * (1 - sag[i]) * noise(1000 * (base[a] + base[a + 2]) / 2.4 + 5 * k, 1000 * base[a + 1] / 5.5, 53 + k);
       for (let k = 0; k < 3; k++) color.array[a + k + i] = gain;
       color.array[4 * i + 3] = 1 - exp(-1000 * plan.fluid.cloud * height[i]);
       depth.array[i] = max(0, height[i]) * (1 + 3 * sag[i]);

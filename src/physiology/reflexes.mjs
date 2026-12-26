@@ -285,7 +285,7 @@ export function reflexFluids(plan, { mouth, nose, surfaces = [], most = 260, set
       list.push({ ...common, ...from, fluid: 'saliva', seed: common.seed + 5, diameter: own.opening, speed: t => .45 * speed * swell(t), flow: 1.4e-7 * size / burst.long, duration: burst.long, cone: .8 * wide, drops: { median: 5.5e-4, spread: 2.2 }, air, most: Math.round(most / 2) });
       // At first it leaves the lips as strings, which tear into beads.
       if (kind === 'sneeze') for (let k = 0; k < 4; k++) list.push({ ...common, ...from, start: burst.t + (.1 + .16 * k) * burst.long, seed: common.seed + 11 + k, fluid: 'saliva', diameter: 9e-4 - 1.5e-4 * k, speed: (6 - .7 * k) * burst.power, duration: .008 + .004 * k, cone: 16, jitter: .12, calm: 3, air, most: 60 });
-      list.push({ ...common, ...from, mist: kind === 'sneeze' ? .65 : .4, splash: false, fluid: 'saliva', seed: common.seed + 7, diameter: own.opening, speed: t => .8 * speed * swell(t), flow: 1e-9 * size / burst.long, duration: burst.long, cone: .7 * wide, drops: { median: 1.2e-5, spread: 1.6 }, air, most });
+      list.push({ ...common, ...from, mist: kind === 'sneeze' ? .65 : .26, splash: false, fluid: 'saliva', seed: common.seed + 7, diameter: own.opening, speed: t => .8 * speed * swell(t), flow: 1e-9 * size / burst.long, duration: burst.long, cone: .7 * wide, drops: { median: 1.2e-5, spread: 1.6 }, air, most });
       if (kind === 'sneeze' && nose && plan.runny > 0) list.push({ ...place(nose, burst.t), ...common, seed: common.seed + 9, fluid: 'mucus', seep: true, direction: undefined, flow: t => 1.1e-8 * plan.runny * exp(-t / 5), duration: 14, settle: 4 });
     }
   });

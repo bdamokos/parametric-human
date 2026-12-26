@@ -283,13 +283,13 @@ export function planFluid(options) {
   };
   // A fold, such as the one between the lips, draws some of it to both sides.
   function creep(on, way, t, wide, out) {
-    const { surface } = runs.at(-1), side = [on.normal[1] * way[2] - on.normal[2] * way[1], on.normal[2] * way[0] - on.normal[0] * way[2], on.normal[0] * way[1] - on.normal[1] * way[0]];
+    const { surface } = runs.at(-1), side = unit([out[1] * way[2] - out[2] * way[1], out[2] * way[0] - out[0] * way[2], out[0] * way[1] - out[1] * way[0]]);
     for (const turn of [-1, 1]) {
       const long = .005 + .011 * next(), found = { surface, feed: null, begins: t, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
       for (let s = 0, p = on.point; s < long; s += 8e-4) {
         // It keeps to the bottom of the fold.
-        const near = [-8e-4, 0, 8e-4].map(k => surface.closest(add(add(p, side, turn * 8e-4), way, k), .002)).filter(hit => hit && dot(hit.normal, out) > .05), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
-        if (!here || dot(here.point, out) > dot(on.point, out) + 8e-4) break;
+        const near = [0, -4e-4, 4e-4, -8e-4, 8e-4, -1.2e-3, 1.2e-3].map(k => add(add(p, side, turn * 8e-4), way, k)).map(q => surface.cast(add(q, out, .004), add(q, out, -.004))).filter(Boolean), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
+        if (!here || dot(here.point, out) > dot(on.point, out) + 2.5e-3) break;
         const w = min(wide, .0032) * (1 - .7 * s / long);
         p = here.point;
         found.points.push(p);
@@ -327,7 +327,7 @@ export function planFluid(options) {
       found.times.push(t);
       // Pores and fine folds hold it wider here and narrower there.
       // It spreads where it has crossed a fold.
-      found.widths.push(w * (1 + .5 * folded / 12) * max(.55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
+      found.widths.push(w * (1 + .5 * folded / 12) * max(dot(normal, down) > .85 ? .8 : .55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
@@ -554,7 +554,7 @@ export function sampleFilm(plan, t) {
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
     // What hangs there loses its water and shrinks within hours.
-    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .42 * under * min(1, max(0, t - times[head]) / 7200));
+    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .3 * under * min(1, max(0, t - times[head]) / 7200));
     if (stains) for (let i = 0; i < head; i++) {
       const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
       pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 2e-6 + 6e-6 * vary(9), age: t - times[i], run: true, soft: true });
@@ -572,7 +572,7 @@ export function sampleFilm(plan, t) {
         const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 : 1 - .25 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 - .15 * under : 1 - .25 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;
