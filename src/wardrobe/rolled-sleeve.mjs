@@ -77,7 +77,7 @@ function drawIn(ctx, arm, tube, width) {
     const close = tube.radius(t, q) + under(ctx.level) - max(0, .0023 * (1 - d / .0006));
     const free = smoothstep(d, width - .004, width + .016), over = d - width - .020 - .005 * sin(q + tilt);
     const heap = .0045 * Math.exp(-((over / .013) ** 2)) * (1 + .5 * sin(2 * q + phase));
-    position.setXYZ(i, ...tube.at(t, q, lerp(close, max(r, close) + heap, free)).toArray());
+    position.setXYZ(i, ...tube.at(t, q, lerp(close, lerp(max(r, close) + heap, r, smoothstep(d, width + .025, width + .06)), free)).toArray());
   }
 }
 

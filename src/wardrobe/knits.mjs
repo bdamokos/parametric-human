@@ -89,9 +89,10 @@ function* cables(ctx) {
   const low = length ? hemBand - length : 0, seam = length ? null : ceiling(ctx);
   const offset = shoulder.x * .38;
   // The height at a share of the way, sheared at the top to follow the seam.
-  const climb = (centre, x, t) => seam ? lerp(belt, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
+  const { half } = ctx.spec, foot = half ? belt + .004 : belt;
+  const climb = (centre, x, t) => seam ? lerp(foot, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
   // Over a half tuck they turn under with the cloth.
-  const { half } = ctx.spec, last = (x, t) => half && seam
+  const last = (x, t) => half && seam
     ? 1 - (1 - smoothstep(half.drop(Math.asin(x / shoulder.x), 1), .2, .5)) * (1 - smoothstep(climb(x, x, t) - belt, .006, .026)) : 1;
   for (const column of [-1, 0, 1]) {
     const centre = column * offset, turns = column ? 5 : 4;
