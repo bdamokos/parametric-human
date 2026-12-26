@@ -91,11 +91,12 @@ function rig(skeleton) {
 }
 
 function request(arm, target) {
-  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivelBias = 0, weight = 1, shoulder, force } = target;
+  const { position, quaternion, palmNormal, fingerDir, grasp, elbowPole, elbowFixed = false, swivel, swivelBias = 0, weight = 1, shoulder, force } = target;
   if (!position?.isVector3 || !Number.isFinite(position.lengthSq()))
     throw new TypeError('Expected finite Vector3 target.position');
   if (elbowPole != null && (!elbowPole.isVector3 || !Number.isFinite(elbowPole.lengthSq())))
     throw new TypeError('Expected finite world-space Vector3 elbowPole');
+  if (swivel != null && !Number.isFinite(swivel)) throw new TypeError('Expected a finite swivel in radians');
   if (!Number.isFinite(swivelBias) || (elbowPole && swivelBias !== 0))
     throw new TypeError('Use either elbowPole or a finite swivelBias in radians');
   expectNames(shoulder, SHOULDER_CONTROLS, 'target.shoulder');
@@ -114,7 +115,7 @@ function request(arm, target) {
       throw new TypeError('Expected nonparallel palmNormal and fingerDir');
     desired = frame(dir, normal).multiply(arm.palmOffset);
   }
-  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: elbowFixed && Boolean(elbowPole), swivelBias, weight, shoulderControls: shoulder, force,
+  return { arm, position: position.clone(), desired, dir, normal, elbowPole, elbowFixed: swivel != null || elbowFixed && Boolean(elbowPole), swivel, swivelBias, weight, shoulderControls: shoulder, force,
     grasp: grasp == null ? null : shape(grasp) };
 }
 
@@ -346,8 +347,8 @@ function swivel(g, c, axes, body, estimate = false) {
   let last;
   // A point on the axis gives no preference. The tangent reverses across
   // mirrored arms, so choose the uphill sense for positive scalar offsets.
-  let preferred;
-  if (g.elbowPole) {
+  let preferred = g.swivel ?? undefined;
+  if (g.elbowPole && preferred == null) {
     const hint = sub(g.elbowPole, centre);
     const a = hint.dot(p), b = hint.dot(tangent);
     if (a*a + b*b > 1e-14) preferred = Math.atan2(b, a);
@@ -501,7 +502,7 @@ function solve(r, goals, options) {
 }
 
 // For arm-motion.mjs, which follows the same arm through time.
-export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, poseDigits, orient };
+export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, clearance, poseDigits, orient };
 
 function inRoom(target) {
   if (target.frame || target.over) throw new TypeError('A target on a joint needs planArmMotion or createArmMotion');

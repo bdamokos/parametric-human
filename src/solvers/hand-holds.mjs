@@ -31,24 +31,21 @@ export function standHold({ skeleton }, type = 'pole', options = {}) {
 // head, at most `aside` of an arm past the shoulder, and no further off than the
 // arm reaches. `point` is where it would be.
 export const ASIDE = .12;
-const FAR = .955, EASE = .03;
+const FAR = .955, EASE = .03, TIGHT = .07;
 const over = x => x > 0 ? x * x / (x + EASE) : 0;
 export function followArm({ type, hand, length }, point, axis, shoulder, arms, aside, top) {
   if (type === 'pole') return point;
   const arm = arms.upper + arms.fore, k = sign(hand), far = FAR * arm + .7 * arms.palm, from = point.clone().sub(shoulder);
   if (type === 'rail') {
-    const way = axis.clone().normalize(), along = from.dot(way), across = Math.sqrt(Math.max(0, from.lengthSq() - along * along)), most = Math.max(0, Math.min(Math.sqrt(Math.max(0, far * far - across * across)), 2.5 * (far - across)));
+    const way = axis.clone().normalize(), along = from.dot(way), across = Math.sqrt(Math.max(0, from.lengthSq() - along * along)), most = Math.max(EASE, Math.min(Math.sqrt(Math.max(0, far * far - across * across)), 2.5 * (far - across)));
     let to = along;
     if (Math.abs(way.x) > .5) { const out = k * Math.sign(way.x); to = out * (out * to + over(-aside * arm - out * to)); }
     to = Math.sign(to) * (Math.abs(to) - over(Math.abs(to) - most + EASE));
     return point.clone().addScaledVector(way, to - along);
   }
-  // A strap keeps its length.
+  // A strap keeps its length, and comes in line with an arm that gets tight.
   const hang = v => v.sub(top).setLength(length).add(top), near = hang(point.clone().setX(point.x + k * over(-aside * arm - k * from.x)));
-  if (near.distanceTo(shoulder) <= far) return near;
-  let low = 0, high = 1;
-  for (let i = 0; i < 24; i++) { const mid = (low + high) / 2; if (hang(near.clone().lerp(shoulder, mid)).distanceTo(shoulder) > far) low = mid; else high = mid; }
-  return hang(near.lerp(shoulder, high));
+  return hang(near.lerp(shoulder, smooth((near.distanceTo(shoulder) - far + TIGHT) / (1.6 * TIGHT))));
 }
 
 // Of a person who stands upright.
