@@ -40,12 +40,12 @@ function seatedFold({ fork, cap }, { sign }, t, d) {
   const seat = smoothstep(-front, .07, .94) * smoothstep(h, -.074, .008) * (1 - smoothstep(s, -.196, -.068));
   // Fan two shallow folds out from the hip, clear of the pocket mouth.
   const hipFold = smoothstep(front, -.36, .51) * smoothstep(t, -.47, -.11)
-    * (.006 * ridge((h + .061 - .029 * u) / .017) + .0055 * ridge((h + .006 + .023 * u) / .017));
+    * (.008 * ridge((h + .058 - .037 * u) / .019) + .007 * ridge((h + .001 + .025 * u) / .016));
   // Short hollows behind the knee, a longer one above the cap.
   const back = smoothstep(-front, -.48, .55), skew = .014 * u + .004 * sign;
   const kneeFold = back * (.0058 * ridge((s + .041 - skew) / .017) + .004 * ridge((s - .002 + skew) / .015)
     + .005 * ridge((s - .047 - skew) / .017)) + (1 - back) *
-    (.0048 * ridge((s + .074 + skew) / .018) + .004 * ridge((s - .062 + skew) / .016));
+    (.007 * ridge((s + .071 + 1.65 * skew) / .018) + .005 * ridge((s - .057 + skew) / .016));
   return { support, seat, hipFold, kneeFold, out, front };
 }
 
