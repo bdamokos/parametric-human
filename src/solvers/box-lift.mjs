@@ -59,7 +59,7 @@ export function evaluateBoxLift(skeleton, plan, seconds) {
     const k = sign(side), out = new Vector3(k, 0, 0).applyQuaternion(orientation);
     const palm = center.clone().addScaledVector(out, .5 * size.x).addScaledVector(Y, -.105 * size.y);
     const pole = palm.clone().add(new Vector3(k * .13, -.15, -.4).applyQuaternion(orientation));
-    const grip = orientation.clone().multiply(rotation(X, .61 * bow - .14));
+    const grip = orientation.clone().multiply(rotation(X, .41 * bow + .06));
     hands[side] = hold(rig, side, plan.fits[side], palm, grip, pole, force);
   }
   rig.pelvis.b.updateWorldMatrix(true, true);

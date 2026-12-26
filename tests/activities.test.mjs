@@ -58,6 +58,7 @@ for (const family of ['female', 'male']) test(family + ' contacts on a bike, box
       near(line[0], Z.clone().multiplyScalar(.105).applyQuaternion(gripTurn).add(handle), 1e-6, 'loop');
       near(line.at(-1), anchor, 1e-6, 'collar');
       near(at(bones['hand_' + side[0]]), hand.position, .001, 'wrist');
+      assert.ok(extension < 1e-6, 'dog runs past the end of the lead');
       const used = line.slice(1).reduce((sum, p, k) => sum + p.distanceTo(line[k]), 0);
       assert.ok(Math.abs(used + slack - extension - plan.leashLength) < 1e-6 && line.every(p => p.y > 0));
       const reach = at(bones[side === 'left' ? 'hand_r' : 'hand_l']).z - pelvis.z;

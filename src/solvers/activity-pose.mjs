@@ -2,7 +2,7 @@
 // once, then follow that frame with the shoulder, elbow and wrist.
 import { Quaternion, Vector3 } from 'three';
 import { handSkin } from '../shared/hand-contact.mjs';
-import { anglesOf, handModel } from '../shared/hand-model.mjs';
+import { anglesOf, DIGITS, handModel } from '../shared/hand-model.mjs';
 import { closeHand, handTurn, rod } from './control-grip.mjs';
 import { preparedWrap } from './handshapes.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -68,10 +68,22 @@ export function fitHand(rig, side, radius) {
     normal.set(k, 0, 0);
     return k * p.x;
   };
-  const patches = ['palm', 'index.pad', 'middle.pad', 'ring.pad', 'pinky.pad'];
-  if (across) patches.push('thumb.pad');
-  return closeHand(skin, { position, turn, values, scale, solids: [solid], hold: { shift: .01, turn: .065 },
-    touches: patches.map(patch => ({ patch, solid, weight: patch === 'palm' ? .4 : .12, face: .05 })) });
+  const pads = ['index.pad', 'middle.pad', 'ring.pad', 'pinky.pad'];
+  // The heel and outer edge support a flat side. The hollow at the centre
+  // of a palm need not touch the cardboard to keep a firm grip.
+  const patches = across ? ['palm', ...pads, 'thumb.pad'] : ['palm@.32,.42', 'palm@.45,-.65', ...pads];
+  const fitted = closeHand(skin, { position, turn, values, scale, solids: [solid], hold: { shift: .01, turn: .065 },
+    touches: patches.map(patch => ({ patch, solid, weight: patch.startsWith('palm') ? .4 : .12, face: .05 })) });
+  if (!across) {
+    const point = new Vector3(), sample = new Vector3();
+    let gap = Infinity;
+    for (const i of skin.members[DIGITS.length]) {
+      sample.fromArray(skin.posed, 3 * i).multiplyScalar(scale).applyQuaternion(fitted.turn).add(fitted.position);
+      if (k * sample.x < gap) { gap = k * sample.x; point.copy(sample); }
+    }
+    fitted.contacts.push({ patch: 'palm', point, gap });
+  }
+  return fitted;
 }
 
 // Keep the elbow on the same side of the reach circle for the whole

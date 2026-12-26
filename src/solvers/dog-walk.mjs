@@ -79,6 +79,14 @@ export function evaluateDogWalk(skeleton, plan, seconds) {
   const pole = shoulder.clone().addScaledVector(out, .14).addScaledVector(Y, -.4).addScaledVector(forward, -.16);
   const held = hold(rig, side, fit, hand, gripTurn, pole, toward.normalize().multiplyScalar(23 * pull));
   const handle = held.point, start = Z.clone().applyQuaternion(held.orientation).multiplyScalar(.105).add(handle);
+  if (!plan.anchor) {
+    // The dog's own stride eases as the lead runs out. Keep the collar at
+    // the same height and leave caller-supplied animation exactly in place.
+    const across = anchor.clone().sub(start).setY(0);
+    const reach = Math.sqrt(Math.max(0, leashLength ** 2 - (start.y - anchor.y) ** 2));
+    const ease = Math.min(.035, reach), excess = across.length() - (reach - ease);
+    if (excess > 0) anchor.addScaledVector(across.normalize(), (ease ? ease * Math.tanh(excess / ease) : 0) - excess);
+  }
   rig.pelvis.b.updateWorldMatrix(true, true);
   return { ...frame, handle, gripTurn: held.orientation, hand: held, anchor, pull,
     ...drape(start, anchor, leashLength, Math.min(start.y, anchor.y, floor + .006)) };
