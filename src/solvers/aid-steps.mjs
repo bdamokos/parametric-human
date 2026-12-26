@@ -31,6 +31,11 @@ const PATTERNS = {
   'step-to': { stride: .38, beat: 1.76, steady: .1, carry: .6, lean: 9, moves: [['F', 0, .52, 1, 0], ['W', .62, .44, 1, 0], ['S', 1.14, .44, 1, 0]] },
 };
 
+// Hands on the floor hold the trunk. The hips turn by up to this many radians,
+// and the shoulders back by a share of that.
+const HIPS = 4.1 * degree;
+export const COUNTER = .3;
+
 export const supportPatterns = Object.freeze(Object.keys(PATTERNS));
 
 function lay(moves, who) {
@@ -234,7 +239,7 @@ function bodyOf(plan, rig, type, bearing, weight) {
   const s = blur(blur(list((t, i) => Object.keys(share).reduce((sum, who) => sum + share[who][i] * (movers[who](t).s - .6 * plan.rest[who]), 0) / total[i]), width), 4);
   const x = blur(list((_, i) => .62 * Object.keys(share).reduce((sum, who) => sum + share[who][i] * lateral(who), 0) / total[i]), Math.round(.8 * width));
   plan.hips = table(s, 1 / HZ);
-  const facing = list((t, i) => { const d = held ? 0 : movers.leftFoot(t).s - movers.rightFoot(t).s; return 9 * degree * Math.tanh(d / .5); });
+  const facing = list((t, i) => { const d = held ? 0 : movers.leftFoot(t).s - movers.rightFoot(t).s; return HIPS * Math.tanh(d / .5); });
   const hipsAt = (t, i) => { const p = placeAt(plan, s[i], x[i]); return { p, turn: face(p.yaw + facing[i]) }; };
   const hold = (who, side, t) => {
     if (who !== 'frame') return tipOf(plan, side, t).tip;
@@ -245,7 +250,7 @@ function bodyOf(plan, rig, type, bearing, weight) {
   const middle = rig.left.offset.clone().lerp(rig.right.offset, .5);
   const grips = Object.keys(movers).filter(w => /Tip|frame/.test(w)), shoulders = (p, y, lean, side, turn, bow = 0) => {
     const up = shouldersAt(arms, lean, 0), over = side === 'left' ? bow : -bow;
-    return new Vector3(sign(side) * arms.half + bow * arms.trunk, up.y - middle.y - over * arms.half, up.z - middle.z).applyQuaternion(face(p.yaw - .5 * turn)).add(new Vector3(p.x, y, p.z));
+    return new Vector3(sign(side) * arms.half + bow * arms.trunk, up.y - middle.y - over * arms.half, up.z - middle.z).applyQuaternion(face(p.yaw - COUNTER * turn)).add(new Vector3(p.x, y, p.z));
   };
   // Heights of the hips that legs and arms ask for.
   const standing = L * .995 + (rig.left.height + rig.right.height) / 2;

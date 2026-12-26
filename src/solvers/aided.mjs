@@ -4,7 +4,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { fitAid, readArms, shortOf, standAid, standFrame } from './aid-fit.mjs';
 import { hipsOf, outOf, settleTip, shoeOf } from './aid-room.mjs';
-import { planSupports, sampleSupports, sideways, frameOf, tipOf } from './aid-steps.mjs';
+import { COUNTER, planSupports, sampleSupports, sideways, frameOf, tipOf } from './aid-steps.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
 import { readGround } from './ground.mjs';
@@ -52,6 +52,8 @@ export function planAided({ human, aid: given = 'stick', pattern, weaker = {}, b
     const relieved = { ...weak, strength: weak.strength + (1 - weak.strength) * help };
     const walk = planFootsteps({ skeleton, startPos: marks[0], startYaw: marks[0].yaw, targetPos: marks.at(-1), targetYaw: marks.at(-1).yaw, waypoints: marks.slice(1, -1), speed: v, seed, variability: .8 * variability, ground: surface,
       walker: { weaker: relieved }, armSwing: { left: !holding.includes('left'), right: !holding.includes('right') } });
+    // Between two crutches the trunk hardly turns.
+    if (holding.length === 2) for (const knot of walk.knots) knot.gait = { ...knot.gait, pelvis: .42 * knot.gait.pelvis, thorax: .36 * knot.gait.thorax };
     return { ...holdAlong({ skeleton, aid, walk, holding, most, height, arms, weight: base.weight }), ...base };
   }
   const supports = planSupports({ rig, arms, aid, pattern, weaker: weak, weight: base.weight, bearing: bearing ?? (aid.support.hands === 1 && pattern === 'three-point' ? .3 : weak.strength), route, pace: pace * (speed ? clamp(speed / .5, .6, 1.5) : 1), height, sloping: !!ground });
@@ -175,7 +177,7 @@ function poseSupports(rig, body, gaze) {
   setWorld(rig.pelvis, orient);
   for (const side of sides) poseLeg(rig[side], feet[side], yaw);
   // The shoulders turn back against the hips.
-  const chest = face(yaw - .5 * (pelvisYaw - yaw)).multiply(rotation(Z, -bow)).multiply(rotation(X, tuck(lean, 0).chest));
+  const chest = face(yaw - COUNTER * (pelvisYaw - yaw)).multiply(rotation(Z, -bow)).multiply(rotation(X, tuck(lean, 0).chest));
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(chest, (i + 1) / rig.spine.length)));
   if (rig.neck && rig.head) {
     const ahead = face(gaze).multiply(rotation(X, 9 * degree + .25 * lean));

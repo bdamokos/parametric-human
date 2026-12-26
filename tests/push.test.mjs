@@ -6,8 +6,8 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { aids, readAid } from 'parametric-human/props/aids';
 import {
-  assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluatePush, evaluateRide, fitRider, groundSlope, planKerb, planPush, rideAlong, rideHands, ridePose,
-  samplePushedThing, solveHandChain,
+  assessCorner, assessKerb, assessPush, carryRider, chestTarget, evaluateLocomotionPose, evaluatePush, evaluateRide, fitRider, groundSlope, planFootsteps, planKerb, planPush, rideAlong, rideHands, ridePose,
+  samplePushedThing, solveHandChain, steadyCycle,
 } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -90,6 +90,25 @@ test('a heavier load or a ramp takes more push, more lean and a slower walk with
   assert.ok(light.speed > ramp.speed && ramp.speed > heavy.speed && ramp.step > heavy.step);
   assert.ok(down.push < -40 && down.lean < 5 && down.elbow < 35 && down.step < light.step, 'going down, straight arms and short steps hold the load back');
 });
+
+// Who pushes leans from the ankles and tips the pelvis forward with the trunk, by
+// a few degrees. Runners behind a pushchair tipped it 2.8 degrees further than
+// without one (O'Sullivan et al. 2016). It must neither tuck under nor stick out.
+const tips = ({ skeleton, bones }, name, things) => {
+  const { pelvis } = bones, bind = new Quaternion().setFromRotationMatrix(skeleton.boneInverses[skeleton.bones.indexOf(pelvis)].clone().invert()).invert();
+  const mean = (pose, start, duration) => Array.from({ length: 30 }, (_, i) => {
+    pose(start + duration * i / 30);
+    const up = new Vector3(0, 1, 0).applyQuaternion(pelvis.getWorldQuaternion(new Quaternion()).multiply(bind));
+    return Math.atan2(up.z, up.y) * deg / 30;
+  }).reduce((a, b) => a + b);
+  const free = planFootsteps({ skeleton, targetPos: { x: 0, z: 7 }, variability: 0 }), step = free.steps.length >> 1, land = free.steps[step].land;
+  const own = mean(t => evaluateLocomotionPose(skeleton, free, t), land, free.steps[step + 2].land - land);
+  for (const [thing, options, most] of [...things.map(thing => [thing, thing === 'wheelchair' ? { load: 75 } : {}, 4]), ['wheelchair', { load: 75, ground: groundSlope({ pitch: 4 }) }, 7.5]]) {
+    const p = planPush({ skeleton, thing, route: [[0, 0], [0, 8]], variability: 0, ...options }), { start, duration } = steadyCycle(p), more = mean(t => evaluatePush(skeleton, p, t), start, duration) - own;
+    assert.ok(more > .8 && more < most, `${name}: the pelvis tips ${more} degrees further forward with a ${thing}${options.ground ? ' uphill' : ''} than the ${own} of a free walk`);
+  }
+};
+test('the pelvis tips a little further forward behind a load', () => tips(human, 'synthetic', ['pram', 'wheelchair']));
 
 test('the fixed wheels never slip sideways and the casters swing round to trail', () => {
   const p = plan('wheelchair', { route: [[0, 0], [0, 3], [-3, 3]] }), { fixed } = p.thing.wheels;
@@ -225,6 +244,12 @@ const folder = process.env.HUMAN_BASES;
 
 // Short arms and legs are the hard case: grips too high, a lever too far away,
 // and arms that lock on the way down.
+for (const sex of folder ? ['female', 'male'] : []) test(sex + ' hips tip a little further forward behind a load', async () => {
+  const own = assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live' });
+  tips(own, sex, ['pram', 'wheelchair', 'rollator']);
+  own.dispose();
+});
+
 test('a short person fits a rollator, a ramp and the tipping lever', { skip: !folder }, async () => {
   const person = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { heightScale: .905, level: 'crowd' }), { skeleton, bones } = person;
   person.setPose({});
