@@ -25,10 +25,15 @@ const PRESSED = .008;
 const at = (b, p = new Vector3()) => b.getWorldPosition(p);
 const noise = (i, seed) => { const x = Math.sin((i + 1) * 127.1 + seed * 311.7) * 43758.5453; return x - Math.floor(x); };
 
-// Keep the thigh on the cushion and bring the ball of the foot down to the
-// plate. Its support is ahead of the ankle, especially when the foot points
-// down, so aim the sole contact towards the front half of the plate.
-function shortFoot(leg, kneeY, kneeZ, footY, footZ) {
+// Keep the thigh on the cushion. With a riser, put the back of the level
+// shoe just inside the heel strap, then fill the gap under the sole.
+function shortFoot(leg, kneeY, kneeZ, footY, footZ, risers) {
+  if (risers) {
+    const heel = footZ - .10, shin = Math.asin(clamp((heel - leg.under.back - kneeZ) / leg.b, -.36, .46));
+    const height = kneeY - leg.b * Math.cos(shin) - leg.height - footY;
+    if (height > .004) return { shin, down: 0, height };
+  }
+  // On a fixed plate bring the ball of the foot down towards the front half.
   const trial = (down, underneath = false) => {
     let low = Infinity, ahead = 0;
     for (const point of leg.under.points) {
@@ -156,9 +161,13 @@ function lapOf({ skeleton, bones }, scale) {
 // seated one in the frame of the thing. `slouch` runs from 0, upright, to 1.
 // `hands` rest on the 'lap', the 'armrests' or 'folded', or for each side
 // { left, right } on the lap, on an armrest or 'free' for you to place.
-export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
-  const { seat, contacts, joystick, rims, model } = readAid(thing, 'seat'), [, seatY] = contacts.seat, turned = (seat.facing ?? 0) * degree;
-  const wheelchair = rims || joystick || model === 'wheelchair' || model === 'power_chair';
+// With `risers: true`, pass the resulting `risers` to moveAid with the chair.
+export function fitRider(human, thing, { back = 8, slouch = .6, hands, risers = false } = {}) {
+  const { seat, contacts, joystick, rims, model, handles, tiller } = readAid(thing, 'seat'), [, seatY] = contacts.seat, turned = (seat.facing ?? 0) * degree;
+  // A transport chair can have just a seat, footrests and attendant grips.
+  const attendant = !model && !tiller && contacts.feet && handles && (handles.type === 'grips' || seat.arms);
+  const wheelchair = rims || joystick || model === 'wheelchair' || model === 'power_chair' || attendant;
+  const useRisers = risers && !joystick && model !== 'power_chair', lifts = {};
   const pose = { seat: true, surfaceY: seatY, root: { x: 0, y: 0, z: 0 }, joints: {
     spine: { lean: 5 * slouch - back }, pelvis: { lean: -back - 4 - 14 * slouch },
     ...Object.fromEntries(sides.flatMap(([s]) => [['hip_' + s, { raise: 84, abduct: 3 }], ['knee_' + s, { flex: 78 }], ['ankle_' + s, { flex: 0 }],
@@ -187,16 +196,16 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
       const d = Math.min(Math.hypot(y, z), .995 * (leg.a + leg.b));
       let raise = Math.atan2(z, -y) + Math.acos(clamp((leg.a ** 2 + d * d - leg.b ** 2) / (2 * leg.a * d), -1, 1));
       let flex = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1));
-      // The thighs rest on the cushion. Very short legs point the toes down
-      // a little to reach the wheelchair plate.
+      // The thighs rest on the cushion.
       const least = 86 * degree;
       let down = 0;
       if (raise < least) {
         flex = least - Math.min(Math.atan2(z - leg.a * Math.sin(least), leg.a * Math.cos(least) - y), 28 * degree);
         if (rest && wheelchair) {
-          const support = shortFoot(leg, h.y - leg.a * Math.cos(least), h.z + leg.a * Math.sin(least), rest[1], rest[2]);
+          const support = shortFoot(leg, h.y - leg.a * Math.cos(least), h.z + leg.a * Math.sin(least), rest[1], rest[2], useRisers);
           down = support.down;
           flex = least - support.shin;
+          if (pass === 2 && support.height) lifts[name] = { at: [...rest], height: support.height };
         }
         raise = least;
       }
@@ -240,7 +249,7 @@ export function fitRider(human, thing, { back = 8, slouch = .6, hands } = {}) {
     const controls = { ['hip_' + s]: { ...hip }, ['knee_' + s]: { ...knee }, ['ankle_' + s]: { ...ankle } };
     return [name, { ankle: at(bones['foot_' + s]), pitch: (hip.raise - knee.flex - ankle.flex) * degree, controls }];
   }));
-  return { pose, rests, hold, turned, scale, ...feet && { feet } };
+  return { pose, rests, hold, turned, scale, ...feet && { feet }, ...Object.keys(lifts).length && { risers: lifts } };
 }
 
 const add = (a = {}, b) => { const out = { ...a }; for (const k in b) out[k] = (out[k] ?? 0) + b[k]; return out; };

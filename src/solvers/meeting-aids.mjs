@@ -155,12 +155,18 @@ function loosen(human, side, from, to, w) {
  * in the lap.
  */
 export function createRiderActor(human, track, { seed = track.person.seed ?? 0, life, people = [], ...ride } = {}) {
-  const { aid, outline } = track.person, drives = outline.rides && aid.rims, fit = fitRider(human, aid, { ...drives && { hands: 'free', slouch: 1.2 }, ...ride });
+  const { aid, outline } = track.person, drives = outline.rides && aid.rims;
+  const fit = fitRider(human, aid, { ...drives && { hands: 'free', slouch: 1.2, risers: aid === readAid('wheelchair') }, ...ride });
+  const seated = t => {
+    const thing = thingAt(track, t);
+    if (fit.risers) thing.risers = fit.risers;
+    return thing;
+  };
   const way = motionOf(track, ending(track));
   if (!drives) {
     const plan = planRide({ motion: way.motion, duration: way.duration, route: way.yaw, seed });
     return t => {
-      const thing = thingAt(track, whileThere(track, t));
+      const thing = seated(whileThere(track, t));
       evaluateRide(human, fit, plan, clamp(t - way.from, 0, way.duration), { thing, life });
       return { thing };
     };
@@ -171,7 +177,7 @@ export function createRiderActor(human, track, { seed = track.person.seed ?? 0, 
     return { left: wheels.fixed_left.spin, right: wheels.fixed_right.spin };
   } });
   return Object.assign(at => {
-    const t = whileThere(track, at), thing = thingAt(track, t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
+    const t = whileThere(track, at), thing = seated(t), { busy, push } = strokes.effort(t), u = clamp(t - way.from, 0, way.duration);
     const steady = busy * (reach.ready - reach.rest) / degree, lean = steady + 9 * push, yaw = clamp((way.yaw(u + .55) - way.yaw(u)) / degree, -55, 55), state = strokes.sample(t), away = strokes.lap(t), pose = leanOver(fit, lean, yaw, reachOf(state) * (1 - away), steady);
     let rims;
     carryRider(human, fit, life ? life.sample(t, { pose, stance: false }).pose : pose, thing, posed => {

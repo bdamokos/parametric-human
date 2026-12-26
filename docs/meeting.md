@@ -100,6 +100,8 @@ function draw(seconds) {
 
 `thingAt(track, seconds)` gives the same without a figure: position, turn, and how far each wheel has rolled and each caster has swung.
 
+For someone driving the standard manual chair, use the `thing` from `createRiderActor` when drawing the chair so that `moveAid` can place any [fitted footplate inserts](wheelchair.md#plan-a-drive). A pushed rider can request them with `createRiderActor(human, track, { risers: true })`.
+
 For anything else, `withThings(outline, thing, …)` adds boxes `[[x, y, z], [x, y, z]]` in the frame of the person. A thing with `grips: [x, z]` is held with both hands. A thing with `on: 'chest'` turns with the shoulders, like a backpack. A thing with `trail` rolls that far behind the hand.
 
 ## Queues

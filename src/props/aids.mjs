@@ -7,6 +7,7 @@ import { addGrain } from './aid-grain.mjs';
 import { wearHarness } from './aid-harness.mjs';
 import { loadTyres } from './aid-tyres.mjs';
 import { wearAid } from './aid-wear.mjs';
+import { fitRisers } from './aids-seated.mjs';
 import { createWalkingAid } from './aids-walking.mjs';
 import { createWheeledAid, seatShell } from './aids-wheeled.mjs';
 import { DETAIL } from './parts.mjs';
@@ -93,7 +94,7 @@ function liftWheel(root, name, lift) {
 // from 0 to 1, and in `parts` any other by an { axis, angle }. `armrests` says how
 // far both stand above their height in the record. Works for any object whose
 // parts have the names in docs/aids.md.
-export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, squeeze, armrests }) {
+export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, squeeze, armrests, risers }) {
   root.position.copy(position);
   root.quaternion.copy(quaternion);
   for (const [name, { spin, steer, lift }] of Object.entries(wheels)) {
@@ -102,6 +103,7 @@ export function moveAid(root, { position, quaternion, wheels = {}, parts = {}, s
     if (lift !== undefined) liftWheel(root, name, lift);
   }
   for (const [name, { axis, angle }] of Object.entries(parts)) turnPart(root, name, line.fromArray(axis), angle);
+  fitRisers(root, risers);
   if (!root.userData.rigid) loadTyres(root, wheels);
   if (squeeze !== undefined) for (const side of ['left', 'right']) turnPart(root, 'brake_' + side, X, .13 * squeeze);
   if (armrests !== undefined) for (const side of ['left', 'right']) { const part = root.getObjectByName('armrest_' + side); if (part) raise(part, armrests); }

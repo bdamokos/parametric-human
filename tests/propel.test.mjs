@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { loadHuman, parseGLB } from 'parametric-human/node';
 import { carryRider, createIdleLife, evaluatePropel, fitRider, groundSlope, handPoint, MANUAL_RIM, planPropel, planRide, pushCycle, PUSH_DEFAULTS, RECOVERY, ridePose, samplePropelled } from 'parametric-human/solvers';
-import { readAid } from 'parametric-human/props/aids';
+import { createAid, moveAid, readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, N = 6000, chair = readAid('wheelchair');
@@ -228,6 +230,19 @@ test('a caller can lift one foot off the plate with an explicit knee pose', t =>
   assert.ok(at(rider.bones.foot_l).distanceTo(lifted) < .001, 'the foot follows the explicit knee pose');
 });
 
+test('passive feet stay put in a transport chair with attendant grips and no handrims', t => {
+  const rider = assembleHuman(syntheticHuman()), { model, rims, ...transport } = chair;
+  t.after(() => rider.dispose());
+  const fit = fitRider(rider, transport), foot = at(rider.bones.foot_l);
+  const pose = { ...fit.pose, joints: { ...fit.pose.joints, pelvis: { lean: 12 } } };
+  carryRider(rider, fit, pose, { position: new Vector3(), quaternion: new Quaternion() }, {});
+  assert.ok(at(rider.bones.foot_l).distanceTo(foot) < .001);
+  for (const id of ['scooter', 'pushchair']) {
+    const { model, ...other } = readAid(id);
+    assert.ok(!fitRider(rider, other).feet, id + ' is not a wheelchair');
+  }
+});
+
 test('short lower legs keep both shoe soles on the footplates through a push', { skip: !folder }, async t => {
   const rider = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
     stature: 'short', proportions: { shin: { length: .94 } }, wardrobe: ['chinos', 'court_sneaker'], level: 'live',
@@ -235,6 +250,7 @@ test('short lower legs keep both shoe soles on the footplates through a push', {
   t.after(() => rider.dispose());
   const { model, ...customChair } = chair;
   const plan = planPropel({ rider, chair: customChair, route: [[0, 0], [0, 4]] }), p = new Vector3();
+  assert.ok(!plan.fit.risers && !fitRider(rider, chair).risers, 'custom and standalone fits use the fixed plates');
   const life = createIdleLife({ seed: 2, seekable: true });
   for (const time of [0, 1, 2]) {
     const { thing } = evaluatePropel(rider, plan, time, { life }), back = thing.quaternion.clone().invert();
@@ -247,6 +263,44 @@ test('short lower legs keep both shoe soles on the footplates through a push', {
         }
       }
       assert.ok(Math.abs(gap) < .004, `${side} shoe is ${(1000 * gap).toFixed(1)} mm from the plate at ${time}s`);
+    }
+  }
+
+  // Toe contact alone can hide a floating heel. Check the back and front
+  // of each shoe against the actual meshes, including after a seek or reset.
+  const fitted = planPropel({ rider, route: [[0, 0], [0, 4]] }), light = createAid('wheelchair'), models = [light];
+  t.after(() => light.userData.dispose());
+  const file = join(folder, 'aids', 'wheelchair.glb');
+  if (existsSync(file)) models.push((await parseGLB(await readFile(file))).scene);
+  const ray = new Raycaster(), shoes = rider.lod[0].filter(mesh => mesh.material.name === 'Garment_feet');
+  const surface = (root, point) => {
+    const start = point.clone().setY(.26).applyMatrix4(root.matrixWorld);
+    ray.set(start, new Vector3(0, -1, 0).transformDirection(root.matrixWorld));
+    return .26 - ray.intersectObject(root, true)[0]?.distance;
+  };
+  for (const time of [2, 0, 1, 2]) {
+    const { thing } = evaluatePropel(rider, fitted, time, { life }), back = thing.quaternion.clone().invert();
+    for (const root of models) {
+      moveAid(root, thing);
+      root.updateMatrixWorld(true);
+    }
+    for (const [side, [x, y, z]] of Object.entries(chair.contacts.feet)) {
+      const heel = new Vector3(0, Infinity, 0), ball = heel.clone();
+      for (const shoe of shoes) for (const index of shoe.geometry.index.array) {
+        shoe.getVertexPosition(index, p).applyMatrix4(shoe.matrixWorld).sub(thing.position).applyQuaternion(back);
+        const dz = p.z - z, under = dz < 0 ? heel : ball;
+        if (Math.abs(x - p.x) < .042 && Math.abs(dz) > .035 && Math.abs(dz) < .068 && p.y < under.y) under.copy(p);
+      }
+      for (const root of models) for (const point of [heel, ball]) {
+        const top = surface(root, point);
+        assert.ok(top > y + .02 && Math.abs(point.y - top) < .003, `${side} ${point === heel ? 'heel' : 'ball'} at ${point.y}, support at ${top} at ${time}s`);
+      }
+    }
+    for (const root of models) {
+      moveAid(root, samplePropelled(plan, time));
+      root.updateMatrixWorld(true);
+      const rest = new Vector3(...chair.contacts.feet.left);
+      assert.ok(Math.abs(surface(root, rest) - rest.y) < .001, 'the previous rider left a riser behind');
     }
   }
 });

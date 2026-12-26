@@ -159,13 +159,13 @@ function swingCasters({ wheels: { casters, fixed } }, forward, right, begin) {
   return out;
 }
 
-export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = .9, recovery, person, load = 0, stroke = {}, back, seed = 1 }) {
+export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = .9, recovery, person, load = 0, stroke = {}, back, risers, seed = 1 }) {
   const chair = readAid(given, 'rims', 'seat');
   if (!(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
   if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
   const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person), mass = chair.mass + pusher.mass + load;
-  const fit = fitRider(human, chair, { hands: 'free', slouch: 1.2, ...back !== undefined && { back } }), reach = rimReach(human, fit, chair, arms);
+  const fit = fitRider(human, chair, { hands: 'free', slouch: 1.2, back, risers: risers ?? chair === readAid('wheelchair') }), reach = rimReach(human, fit, chair, arms);
   const ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
   const pieces = [];
   let time = 0, yaw = startYaw, next = null, spin = { left: 0, right: 0 }, casters = { left: { angle: 0, rolled: 0 }, right: { angle: 0, rolled: 0 } };
@@ -249,7 +249,7 @@ export function samplePropelled(plan, t) {
     wheels['fixed_' + side] = { spin: spin[side] + state[S].wheelAngle, steer: 0 };
     if (casters) wheels['caster_' + side] = { spin: swing[side].roll(share) / casters.r, steer: swing[side].steer(share) };
   }
-  return { position, quaternion, yaw, pitch, roll, speed: piece.kind === 'pivot' ? 0 : state.speed * Math.sign(forward), wheels };
+  return { position, quaternion, yaw, pitch, roll, speed: piece.kind === 'pivot' ? 0 : state.speed * Math.sign(forward), wheels, ...plan.fit.risers && { risers: plan.fit.risers } };
 }
 
 // Way that the elbow points for a hand at `wrist`: further out where the forearm
