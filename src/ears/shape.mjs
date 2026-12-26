@@ -112,6 +112,19 @@ function front(x, y, z, flap, to) {
 // How deep in the canal a point of the resting ear is, from 0 to 1.
 export const canal = (x, y, z, flap) => (1 - smoothstep(x, -7, -4)) * (1 - smoothstep(hypot((y - 20.6) / 1.35, z - flap + 1.9), 1.8, 4.8)) * smoothstep(x, -18, -12);
 
+// The same for a base of these measures, and the share of the outer rim.
+export const earShare = (x, y, z, { out }) => belongs(x - out * smoothstep(y, -8, 20), y, z, -3, 1);
+export function rimShare(x, y, z, { back, out }) {
+  const q = [0, 0, 0, 0], far = near(RIM, x - out * smoothstep(y, -8, 20), y, z - back * smoothstep(y, 0, 24), 1, q);
+  // And of the back edge of the lobe that it runs into.
+  const lobe = span(y, -1, 11, 3) * smoothstep(-z, 5, 8) * earShare(x, y, z, { out });
+  return max(lobe, (1 - smoothstep(far, 4, 6)) * smoothstep(q[3], .06, .2) * (1 - smoothstep(q[3], .86, 1)));
+}
+
+// The narrow fold behind the ear, where it joins the head.
+const crease = (x, y, z) => bell(x - skull(y, z) - 1, 1.6) * smoothstep(y, 0, 26) * (1 - smoothstep(y, 44, 54)) * smoothstep(rear(y) + 14 - z, 0, 4) * smoothstep(z - rear(y), -3, 1);
+export const creaseShare = (x, y, z, { back, out, head }) => crease(x - lerp(out * smoothstep(y, -8, 20), head, smoothstep(-z, 12, 28)), y, z - back * smoothstep(y, 0, 24));
+
 // The displacement of a point of the resting ear by the traits `v`.
 export function earField(v, { back, out, head, flap }) {
   const q = [0, 0, 0, 0];
@@ -139,16 +152,21 @@ export function earField(v, { back, out, head, flap }) {
       const deep = near(FURROW, x, y, z, 0, q);
       dx -= 1.1 * h * (1 - .4 * v.antihelix) * bell(deep, 2) * span(q[3], .4, .6, .4) * smoothstep(x - q[0], -5, 0);
     }
-    if (v.antihelix) {
+    // The rim starts with a clear edge on the cheek.
+    const start = z0 - flap + 2.4 - .1 * (y - 30), before = span(y, 29, 42, 6) * smoothstep(x, -9, -4);
+    dx += before * (.7 * bell(start + 1, 1.8) - 1.2 * bell(start - 2.8, 2.2));
+    // Every ear has the fold and its two branches, some more than others.
+    const fold = .65 + .35 * v.antihelix;
+    {
       const front = () => smoothstep(x - q[0], -4, -1.2);
       let d = near(FOLD, x, y, z, 0, q);
-      const ridge = 2.3 * bell(d, 1.9) * front() * smoothstep(q[3], 0, .2) * (1 - .45 * smoothstep(q[3], .7, 1));
+      const ridge = 2.3 * bell(d, 1.9) * front() * smoothstep(q[3], 0, .2) * (1 - .15 * smoothstep(q[3], .8, 1));
       d = near(CRUS, x, y, z, 0, q);
-      const lower = 1.9 * bell(d, 1.5) * front() * (1 - smoothstep(q[3], .75, 1));
+      const lower = 2.4 * bell(d, 1.5) * front() * (1 - smoothstep(q[3], .75, 1));
       d = near(FURROW, x, y, z, 0, q);
       const furrow = 1.5 * (1 - .5 * max(0, v.helix)) * bell(d, 1.5) * front();
       d = near(HOLLOW, x, y, z, 0, q);
-      dx += v.antihelix * (max(ridge, lower) - furrow - 1.9 * bell(d, 2) * front());
+      dx += fold * (max(ridge, lower) - furrow - 3.2 * bell(d, 2.1) * front());
     }
     if (v.point) {
       // Darwin's tubercle, a knot on the rim behind the top, that also leans forwards.
@@ -202,10 +220,14 @@ export function earField(v, { back, out, head, flap }) {
       dx += a * (cos(turn) - 1) - b * sin(turn);
       dz += b * (cos(turn) - 1) + PULL * a * sin(turn);
       // Its back is round over the bowl, with a hollow between that and the rim.
-      const round = 7.4 * v.prominence * belongs(over, y, z, .5, 4) * bell(y - 24, y < 24 ? 11.5 : 9) * smoothstep(rear(y) + 8 - z, 0, 3.5) * bell(x + .5 - .12 * (y - 22), 3.3);
+      const round = 7.4 * v.prominence * belongs(over, y, z, .5, 4) * bell(y - 25, y < 25 ? 14 : 13) * smoothstep(rear(y) + 8 - z, 0, 3.5) * bell(x - 2 - .12 * (y - 22), 2.5);
       dx += .32 * round; dz -= .95 * round;
       // The groove between it and the head goes on up to the top.
-      dx -= 2 * v.prominence * bell(over - .8, 1.8) * span(y, 24, 43, 8) * span(z, -17, -7, 4);
+      const root = v.prominence * crease(over, y, z);
+      dx -= 2.6 * root; dz += 3.4 * root;
+      // Seen from behind the top is an arch, not a corner.
+      const top = v.prominence * own * smoothstep(y, 40, 48);
+      dy += top * (3 * bell(x - 3.5, 2.4) - 1.5 * smoothstep(x, 6, 9));
     }
     to[0] = dx; to[1] = dy; to[2] = dz;
     return to;
