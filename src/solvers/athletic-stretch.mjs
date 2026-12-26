@@ -62,7 +62,7 @@ export function createStretch(human, options = {}) {
     const frame = Object.fromEntries(Object.entries(curves).map(([name, at]) => [name, at(d)]));
     frame.mass = [frame.mass[0] + (kind === 'quad' ? sway : 0), frame.mass[1] + sway];
     frame.chest = [frame.chest[0], frame.chest[1] - .8 * beat * d + (kind === 'hamstring' ? 1.5 * d * beat : 0), frame.chest[2]];
-    if (kind === 'overhead') { const lean = 8 * smooth((d - .9) / .1) * Math.sin(2 * Math.PI * clamp((t - t0 - into) / hold)); frame.chest[2] += lean; frame.pelvis = [0, frame.pelvis[1], -.3 * lean]; frame.head[2] += .8 * lean; }
+    if (kind === 'overhead') { const lean = 17 * smooth((d - .9) / .1) * Math.sin(2 * Math.PI * clamp((t - t0 - into) / hold)); frame.chest[2] += lean; frame.pelvis = [0, frame.pelvis[1], -.3 * lean]; frame.mass[0] -= .0015 * lean; frame.head[2] += .8 * lean; }
     frame.arms = { left: arms.left(d), right: arms.right(d) };
     frame.feet = feetAt(d);
     frame.fingers = plan.flat ? both({ rest: 1 - d, flat: d }) : { left: { rest: 1 - .5 * d, open: .5 * d }, right: { rest: 1 } };

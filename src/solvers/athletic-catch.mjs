@@ -64,10 +64,10 @@ export function createCatch(human, options = {}) {
   const see = start + .12, there = arrival - ramp - .05, rise = Math.max(see + .16, there), end = carry + 1.05, duration = end + .2;
   const crouch = .045 + .15 * low, lean = 7 + 25 * low, turn = -aside * (two ? 24 : 16) + (two ? 0 : -k * 6);
   const curves = Object.fromEntries(Object.entries({
-    mass: [[0, [0, .07]], [see, [0, .1]], [rise, [.13 * aside, .13]], [arrival, [.14 * aside, .12]], [carry + .06, [.12 * aside, .06]], [end, [0, .06]]],
-    dip: [[0, .045], [see, .05], [rise, crouch], [arrival, crouch], [carry + .05, crouch + .025], [end, .012]],
-    pelvis: [[0, [0, 7, 0]], [see, [0, 8, 0]], [rise, [.4 * turn, .7 * lean, 2 * aside]], [carry, [.4 * turn, .6 * lean, 2 * aside]], [end, [0, 2, 0]]],
-    chest: [[0, [0, 10, 0]], [see, [0, 11, 0]], [rise, [turn, lean + 3, 3 * aside]], [carry, [turn, lean - 2, 3 * aside]], [end, [0, 3, 0]]],
+    mass: [[0, [0, .07]], [see, [0, .1]], [rise, [.13 * aside, .13]], [arrival, [.14 * aside, .12]], [carry + .06, [.12 * aside + (two ? 0 : .04 * k), .03]], [end, [0, .06]]],
+    dip: [[0, .045], [see, .05], [rise, crouch], [arrival, crouch], [carry + .05, crouch + .045], [end, .012]],
+    pelvis: [[0, [0, 7, 0]], [see, [0, 8, 0]], [rise, [.4 * turn, .7 * lean, 2 * aside]], [arrival, [.4 * turn, .7 * lean, 2 * aside]], [carry, [.4 * turn - (two ? 0 : 5 * k), .6 * lean, 2 * aside]], [end, [0, 2, 0]]],
+    chest: [[0, [0, 10, 0]], [see, [0, 11, 0]], [rise, [turn, lean + 3, 3 * aside]], [arrival, [turn, lean + 3, 3 * aside]], [carry, [turn - (two ? 0 : 11 * k), lean - 3, 3 * aside]], [end, [0, 3, 0]]],
   }).map(([name, keys]) => [name, track(keys)]));
   // Ready: elbows bent, hands apart at the height of the waist.
   const ready = { upper: [.28, -1, .12], fore: [-.02, .02, 1], roll: 0, wrist: -8 }, out = { upper: [.34, -.75, .62], fore: [.02, .55, 1], wrist: -12 }, bent = { upper: [.22, -1, .16], fore: [-.3, .1, 1], roll: 10 };

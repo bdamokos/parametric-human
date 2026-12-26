@@ -57,13 +57,14 @@ export function createJump(human, options = {}) {
   const phase = t => { let i = 0; while (i < 4 && t >= legs[i + 1]) i++; return [i, clamp(t - legs[i], 0, [dip, push, flight, absorb, rise][i])]; };
 
   const apex = t2 + flight * .52, bow = 26 + 14 * hard, give = clamp(8 + 9 * hit, 18, 48), last = t4 + .92 * rise;
-  const pelvis = track([[t0, 2], [t1, .8 * bow], [t2, offAt.pelvis[1]], [apex, 9 + 10 * tuck], [t3, onAt.pelvis[1]], [t4 + .03, .75 * give], [t4 + .45 * rise, .2 * give], [last, 2]]);
-  const chest = track([[t0, 3], [t1, 1.15 * bow], [t2, offAt.chest[1]], [apex, 8 + 10 * tuck], [t3, onAt.chest[1]], [t4 + .05, give], [t4 + .45 * rise, .3 * give], [last, 3]]);
+  const pelvis = track([[t0, 2], [t1, .8 * bow], [t1 + .55 * push, .5 * bow], [t2, offAt.pelvis[1]], [apex, 9 + 10 * tuck], [t3, onAt.pelvis[1]], [t4 + .03, .75 * give], [t4 + .45 * rise, .2 * give], [last, 2]]);
+  const chest = track([[t0, 3], [t1, 1.15 * bow], [t1 + .55 * push, .72 * bow], [t2, offAt.chest[1]], [apex, 8 + 10 * tuck], [t3, onAt.chest[1]], [t4 + .05, give], [t4 + .45 * rise, .3 * give], [last, 3]]);
   const head = track([[t0, 2], [t1, .3 * bow], [t2, -6], [apex, 6], [t3, 10], [t4 + .05, .45 * give], [last, 2]]);
-  const arms = armKeys([[t0, still], [t1 - .1 * dip, { upper: [.24, -.72, -.62], fore: [.2, -.95, -.25], roll: -12 }], [t1 + .42 * push, { upper: [.2, -1, .12], fore: [.12, -.85, .5], roll: -10 }],
+  const arms = armKeys([[t0, still], [t1 - .1 * dip, { upper: [.24, -.72, -.62], fore: [.2, -.95, -.25], roll: -12 }], [t1 + .55 * push, { upper: [.2, -1, .12], fore: [.12, -.85, .5], roll: -10 }],
     [t2, up], [apex, { upper: [.42, .1, 1], fore: [.16, .5, .9], roll: -22, shrug: 3 }], [t3, arrive], [t4 + .02, { upper: [.44, -.9, .3], fore: [.28, -.35, .95], roll: -25 }],
     [t4 + .5 * rise, { upper: [.26, -1, -.12], fore: [.16, -.85, .5] }], [last, still]]);
-  const heel = track([[t1 + .5 * push, 0], [t2, HEEL.off]]), flat = track([[t3, HEEL.on], [t3 + Math.min(.6 * absorb, .13), 0]]);
+  // Hips and knees open first, the heels leave the ground last.
+  const heel = track([[t2 - .4 * push, 0], [t2 - .18 * push, .3 * HEEL.off], [t2 - .07 * push, .68 * HEEL.off], [t2, HEEL.off]]), flat = track([[t3, HEEL.on], [t3 + Math.min(.6 * absorb, .13), 0]]);
   const free = Object.fromEntries(['left', 'right'].map((side, i) => {
     const a = body.measureHanging(side, off.feet[side]), b = body.measureHanging(side, on.feet[side]), fold = 1 - (.05 + .3 * tuck) * Math.min(1, flight / .42);
     const keys = ['reach', 'ahead', 'out', 'heel', 'turn', 'toe'];

@@ -109,6 +109,11 @@ for (const [name, family, options, kerb, edge = .26] of [['on the spot', 'male',
     assert.ok(deep.knee > first.knee + .4 && deep.high < first.high - .08 && up.high > deep.high + .1);
     // Legs reach nearly straight at take-off.
     assert.ok(bend(jump.takeoff).knee < .5 && bend(jump.takeoff - .25).knee > 1);
+    // Knees open first, without a stop, and the heels leave the ground after them.
+    const drive = Array.from({ length: 13 }, (_, i) => { const { left } = jump.sample(jump.takeoff - .24 + .02 * i).feet; return { knee: left.kneeFlex, heel: -left.pitch }; });
+    for (let i = 1; i < drive.length; i++) assert.ok(drive[i].knee < drive[i - 1].knee + .03, 'the knees fold again in the push');
+    const lifted = drive.find(({ heel }) => heel > .1);
+    assert.ok(lifted.knee < drive[0].knee - .2, `heels up at a knee of ${lifted.knee}, from ${drive[0].knee}`);
   });
 
 for (const lead of sides) test('a step down with the ' + lead + ' foot first', needs, async t => {
