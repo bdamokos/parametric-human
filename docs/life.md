@@ -43,7 +43,9 @@ const standing = planStanding(human, { seed: 12 });
 const idle = createIdleLife({ seed: 12, standing });
 ```
 
-The same seed always stands the same way: how far apart the feet are, how much they turn out, which one is ahead, the leg that likes to carry, how each arm hangs and where the head goes. `standing.feet` holds the place and turn of each foot, against where it is at rest. The soles stay there, flat on the ground, while the weight moves.
+The seed chooses how far apart the feet are, how much they turn out, which one is ahead, the leg that likes to carry, how each arm hangs and where the head goes. `standing.feet` gives the starting place and turn of each foot relative to rest.
+
+On level ground a long wait brings a small step every minute or two. The weight goes over the supporting leg first. The other foot lifts a few centimetres and settles a little farther forward or back. It stays there until the next step. `standing.change` gives the foot (`side`), first lift time (`at`), `duration` and `period` in seconds, and the offsets `x`, `z` and `lift` in metres. Give the plan a ground surface or place either foot explicitly to keep the feet planted. Setting `restlessness: 0` on the idle life also stops the step.
 
 `uses` says how many things the hands do now and then, 2 by default, or names them. `planStanding` picks what suits the clothes and the bag:
 
@@ -209,7 +211,9 @@ function draw(seconds) {
 }
 ```
 
-A hand to the ear, the cheek, the hair or the glasses belongs on the head. The head moves as the figure breathes, shifts its weight and leans into the reach, so a point in the room that was beside the ear can end up inside the neck, and the arm jumps. Give such a target `frame: 'head'`, with the place and the directions in the space of that joint:
+Check `arms.unreachable` before playback. For a wrist target fixed in the room, the arm may have to bend farther than the elbow allows. For each affected side (`left` or `right`) the plan reports the largest shortfall over a millimetre as `{ at, short }`, in seconds and metres. Move that target farther from the shoulder and plan again. Playing through the shortfall can make the elbow jump.
+
+A hand to the ear, the cheek, the hair or the glasses belongs on the head. The head moves as the figure breathes, shifts its weight and leans into the reach, so a point in the room that was beside the ear can end up inside the neck. Give such a target `frame: 'head'`, with the place and the directions in the space of that joint.
 
 ```js
 human.setPose({});

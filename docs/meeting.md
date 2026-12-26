@@ -78,7 +78,7 @@ const driver = describeRider(human, 'power_chair');
 
 `describeRider` is for people in a chair of their own. In one with handrims they drive it: the hands turn with the wheels, let go and come back for the next stroke, along the rim when they are slow. Where somebody passes close by, they roll on with their hands in the lap, so that their elbows need no room. Pass `people` to the actor for that, as above.
 
-Who pushes, leans or rides doesn't turn aside, so the others make the room. The planners treat a person and their thing as one body. Someone who is pushed belongs to it too, so an attendant and a passenger are one person of the plan and two figures.
+The planners leave room for a person and their equipment as one body. An attendant and the passenger they push count as one person in the plan and two figures when drawn.
 
 `createMeetingActor` draws all of them. What they have comes back for `moveAid`:
 

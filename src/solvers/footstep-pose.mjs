@@ -132,7 +132,13 @@ function phase(plan, time, rig) {
   // little late, the shoulders are already on their way.
   p.hips = turning(plan, time - .15 * plan.beat);
   p.chest = turning(plan, time + .10 * plan.beat);
-  const shift = stance * Math.sin(Math.PI * t);
+  // When the foot that just closed the walk opens the turn, support
+  // stays on the same side. Let the hips slow to rest in the middle,
+  // instead of reversing their lateral speed in a single frame.
+  const rounding = u => u < .35 ? u * (1 - (1 - u / .35) ** 2) : u;
+  const across = step.kind === 'pivot' && prev?.kind === 'close' && prev.side === step.side ? rounding(t)
+    : step.kind === 'close' && steps[i + 1]?.kind === 'pivot' && steps[i + 1].side === step.side ? 1 - rounding(1 - t) : t;
+  const shift = stance * Math.sin(Math.PI * across);
   const breadth = clamp((rig.breadth - .57) / .06);
   const tilt = (s, from, to, x) => s ? -sign(s.side) * list(x) * blend(.043, ((s.gait ?? gait).obliquity + breadth) * degree, (Math.abs(from.twist) + Math.abs(to.twist)) / 2) : 0;
   const after = steps[i + 1];

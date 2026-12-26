@@ -127,7 +127,7 @@ test('a cane user turns a shoulder while keeping the same grip and tip through t
 });
 
 test('the hips and shoulders settle over one foot while both shoes stay planted', () => {
-  const { people: [track] } = planQueue({ people: [walker({ seed: 10, waits: [] })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], duration: 9 });
+  const { people: [track] } = planQueue({ people: [walker({ seed: 10, waits: [] })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], duration: 16 });
   assert.ok(track.shifts.length, 'the queue has a weight transfer');
   const draw = createMeetingActor(human, track), plain = createMeetingActor(human, { ...track, shifts: [] });
   const { from, until, x } = track.shifts[0], t = (from + until) / 2;
@@ -237,7 +237,7 @@ test('the hips stay level for somebody who steps into a turn', () => {
     append(track, planOnward(track, 0, { targetPos, targetYaw: turn, speed: 1.1 }));
     return { draw: createMeetingActor(human, track), until: track.walks[1].plan.duration };
   };
-  for (const [turn, far] of [[1.2, 1.6], [2.6, 3]]) {
+  for (const [turn, far] of [[1.2, 1.6], [2.6, 3], [Math.PI, 3], [-Math.PI, 3]]) {
     human.setPose({});
     const { draw, until } = act(turn, far);
     let last, speed;

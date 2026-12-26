@@ -237,16 +237,26 @@ export function planShifts(tracks, duration) {
     const near = tracks.filter(other => other !== track && other.from < track.until && other.until > track.from);
     const own = habitsOf(seed), small = Math.min(1, legLength / .82);
     const favours = draw(own, 4) < .5 ? 1 : -1;
+    const busy = [
+      ...track.shuffles.map(({ at }) => ({ from: at - OVER, until: at + STEP + BACK })),
+      ...track.peeks,
+    ].sort((a, b) => a.from - b.from);
     track.walks.forEach((_, w) => {
       const [a, b] = standing(track, w, duration);
-      for (let t = a + 1 + 2 * draw(own, 5, w); t + 2 * TRANSFER < b - .7; t += 5 + 6 * draw(own, 6, t)) {
-        const until = Math.min(b - .7, t + 3.2 + 2.4 * draw(own, 7, t));
-        if (track.shuffles.some(({ at }, k) => !(k % 2) && at - OVER < until && track.shuffles[k + 1].at + STEP + BACK > t)) continue;
+      for (let t = a + .6 + 1.4 * draw(own, 5, w); t + 2 * TRANSFER < b - .7;) {
+        const event = busy.find(({ until }) => until > t);
+        const until = Math.min(b - .7, event?.from ?? Infinity, t + 3.2 + 2.4 * draw(own, 7, t));
+        if (until - t < 2 * TRANSFER) {
+          if (!event) break;
+          t = event.until + .2;
+          continue;
+        }
         const first = draw(own, 8, t) < .7 ? favours : -favours;
         const x = small * (.033 + .024 * draw(own, 9, t));
         for (const side of [first, -first]) {
           if (fits(track, near, track.shifts, { from: t, until, x: side * x, tilt: side * .09 })) break;
         }
+        t = Math.max(until, t + 5 + 6 * draw(own, 6, t));
       }
     });
   });

@@ -140,11 +140,13 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
   let start = 0;
   near = false;
   for (const turn of [...turns, { at: duration, until: duration }]) {
+    let last = list.findLast(g => g.at <= start)?.to;
     for (let t = start + (start ? 1.6 + quiet() : 0); t < turn.at - 1.1; t += 2.3 + 2.8 * quiet()) {
       const here = present(t), others = here.filter(j => j !== i);
       if (!here.includes(i) || !others.length) continue;
-      const last = list.at(-1)?.to, across = others.filter(j => j !== last);
+      const across = others.filter(j => j !== last);
       look(t, !across.length || last != null && quiet() < .5 ? aside(quiet) : to(across, quiet));
+      last = list.at(-1).to;
     }
     start = Math.max(start, turn.until ?? turn.at + 3);
   }
@@ -153,7 +155,9 @@ export function planGlances(i, turns, { present, duration, seed = 0, notes = [] 
   for (const { at, until, to } of notes) {
     const back = list.filter(g => g.at <= until).sort((a, b) => a.at - b.at).at(-1), kept = list.filter(g => g.at < at || g.at > until);
     list.length = 0;
-    list.push(...kept, { at, to }, ...back ? [{ ...back, at: until }] : []);
+    list.push(...kept, { at, to });
+    if (back && (back.to == null || present(until).includes(back.to))) list.push({ ...back, at: until });
+    else look(until, aside(quiet));
   }
   list.sort((a, b) => a.at - b.at);
   return list.filter((g, k) => g.at < duration + 1 && !(k && list[k - 1].to !== undefined && list[k - 1].to === g.to));

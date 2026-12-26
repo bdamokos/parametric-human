@@ -55,7 +55,7 @@ Where the ring has a wide gap, somebody who comes often just stands in it and no
 
 A wheelchair rolls in the way it will face and comes to rest once.
 
-Whoever leaves says so with the body first: half a step back and a turn away, the face still with the others. A few seconds later those who now stand far from the others come closer.
+One neighbour greets the newcomer with a nod and gets a nod back. Whoever leaves starts the exchange, takes half a step back and turns away, the face still with the others. Someone standing still with a free hand can raise it in greeting or farewell. A few seconds later the neighbours on either side of the empty place move in to close the ring.
 
 Whoever has a place stays on it. Feet only move to make room, to arrive or to leave, each time in one go. In between, the weight goes from one leg to the other with both soles on the floor.
 
@@ -74,6 +74,7 @@ Whoever has a place stays on it. Feet only move to make room, to arrive or to le
 | `trunk` | How far the shoulders follow, in degrees to the left |
 | `lean`, `tilt` | How far the trunk leans forward and the head tilts to the left shoulder, in degrees |
 | `bow` | How far the trunk bends to somebody who sits or is small, in degrees |
+| `nod` | Downward pitch in degrees from a greeting, farewell or listener's nod, already included in `head` |
 
 Eyes go first, then the head, then, for a look far to the side, the shoulders. The feet stay until somebody has to move anyway. Heads and shoulders keep following the talk during small steps.
 
@@ -81,7 +82,9 @@ Among four or more, two neighbours now and then talk aside for a few seconds. Th
 
 Whoever takes the floor sometimes moves their weight to the other leg, and sometimes a few of the others do the same a little later, never all of them. `plan.shifts[i]` lists these as `{ at, until }`. `plan.rests[i]` lists the hands on a table, `{ at, until, side }`. A hand leaves it for a gesture and before a step.
 
-Listeners don't stand like statues either. They lean in a little or back, tilt the head and settle anew every few seconds, each at their own moments, and the whole body sways slightly all the time. `plan.leans[i]` lists the settling. A double in a crowd turns head and shoulders but doesn't lean.
+Listeners sometimes nod while looking at the speaker. `plan.responses[i]` lists each response as `{ kind, to, at, until, depth }`. The kind is `hello`, `goodbye` or `listen`, `to` is the index of the other person, the times are in seconds and the depth is in degrees. During a pause, even after the last turn, people look away and back to the others.
+
+Each listener leans in a little or back, tilts the head and settles anew every few seconds. `plan.leans[i]` lists the settling. A double in a crowd turns head and shoulders but doesn't lean.
 
 After a laugh begins, the others join one by one, some aloud and some with a smile only. Shoulders shake, trunk and head bend forward, and the smile stays a little longer than the laugh. `plan.laughs[i]` lists `{ at, until, share }` with a `share` from 0 to 1. The [face](facial-expression.md) and the breath come from `belly_laugh`.
 
