@@ -149,8 +149,8 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const line = 1 - depth + .25 * v + .07 * sin(a * 2) * wide;
     const fold = (1.3 + 2.8 * cheek) * (.5 + .5 * cos(23 * line + 1.5 * sin(6 * line))) ** 1.4;
     const jaw = 4.2 * bell((along - .08 - .12 * (1 - v)) / .048) * smoothstep(v, .34, .91);
-    const puff = (10 + 13 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.59, .87);
-    const ear = 3.2 * sin(a) ** 4 * bell((y - eye + 25) / 66);
+    const puff = (9 + 12 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.48, .8);
+    const ear = max(0, radii.x + 7 - radiiAt[i][j]) * sin(a) ** 4 * bell((y - eye + 12) / 61);
     const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + 1.6 * gather * sin(PI * v);
     return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
   }));
@@ -212,6 +212,28 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
   }));
 }
 
+// The doubled edge draws the cloth together under the chin. In side view
+// the creases fan up from there, over the head and down the other side.
+function pleats(grid, fit, chin, top, join, around) {
+  const centre = fit.centre.y;
+  return grid.flatMap((row, i) => row.map((p, j) => {
+    const turn = tau * j / around;
+    const fan = Math.atan2(106 - p.z, p.y - chin + 12) + .043 * sin(p.x / 47) + .024 * sin(p.y / 31 + p.x / 50);
+    const open = i < top ? 1 : smoothstep(min(j, around - j) / around, 0, .06);
+    const full = smoothstep(p.y - chin, 0, 66) * smoothstep(p.z, -98, -45);
+    const lift = open * full;
+    const narrow = bell((fan - .19) / .046), wide = bell((fan - .41) / .088);
+    const sweep = bell((fan - .72) / .084) + .68 * bell((fan - .9) / .055);
+    const crease = bell((fan - .278) / .037) + .67 * bell((fan - .6) / .055) + .82 * bell((fan - .825) / .038);
+    const rise = lift * (3.8 * narrow + 4.7 * wide + 4.1 * sweep - 1.6 * crease);
+    const back = smoothstep(-p.z, 42, 94) * smoothstep(centre - p.y, -40, 65);
+    const flute = .5 + .5 * sin(11 * turn - 1.3 * sin(4 * turn) + p.y / 55);
+    const n = point(p.x, max(0, p.y - centre), p.z).normalize();
+    p.addScaledVector(n, rise + back * 6 * flute ** 1.9);
+    return 1 - .16 * crease * lift - .11 * back * (1 - flute) - .12 * bell((i - join) / 6);
+  }));
+}
+
 function* hijab(context) {
   const { figure, local, surfaces, options: { color = '#527b80', style = 'draped', trim = '#31434a' } } = context;
   if (!['draped', 'tucked'].includes(style)) throw new RangeError('Expected a draped or tucked hijab');
@@ -236,6 +258,7 @@ function* hijab(context) {
     return p.clone().multiplyScalar(1 - 4 * share).addScaledVector(west, share).addScaledVector(east, share)
       .addScaledVector(left, share).addScaledVector(right, share);
   }));
+  const tones = pleats(grid, fit, chin, top, join, around);
   // The cut for the texture runs down the centre of the brow and chest.
   // Join the cloth and its normals there, keeping both texture coordinates.
   for (const [i, row] of grid.entries()) {
@@ -259,7 +282,7 @@ function* hijab(context) {
     const n = point().fromBufferAttribute(normal, k).add(point().fromBufferAttribute(normal, k + around)).normalize();
     for (const at of [k, k + around]) normal.setXYZ(at, n.x, n.y, n.z);
   }
-  cloth.add('cloth', shade(main, k => 1 - .12 * bell((Math.floor(k / (around + 1)) - join) / 6)), anchors,
+  cloth.add('cloth', shade(main, k => tones[k]), anchors,
     k => locate(Math.floor(k / (around + 1)), k % (around + 1)));
 
   // Turn a narrow hem back inside the opening and along the lower edge.
