@@ -47,6 +47,7 @@ function bandPattern(ctx, { stand, hand }, s, closed) {
 function band(ctx, pattern, dye, trim) {
   const { grid, level, simple } = ctx;
   const { at, over, length, lip, closed } = pattern;
+  const eyelet = over && !ctx.spec.magnetic;
   const cols = level || simple ? 32 : 56;
   const station = (u, v) => u < .25 ? (1 - 4 * u) * lip(v)
     : u < .5 ? (4 * u - 1) * allowance : lerp(allowance, length(v), 2 * u - 1);
@@ -56,14 +57,14 @@ function band(ctx, pattern, dye, trim) {
   for (const sign of sides) {
     const panel = (u, t, h) => {
       const d = station(u, .5);
-      const eye = over ? .021 * (1 - smoothstep(abs(d), .0052, .0071)) : 0;
+      const eye = eyelet ? .021 * (1 - smoothstep(abs(d), .0052, .0071)) : 0;
       return face(u, .5 + sign * lerp(eye, .5, t), h);
     };
     grid(cols, 5, (u, t) => panel(u, t, 0), (u, t) => !u || t === 1 ? trim : dye);
     grid(cols, 5, (u, t) => panel(u, t, -.0015), shade(dye, .83), { under: true });
     grid(cols, 2, (u, v) => panel(u, 1, -.0015 * v), (_, v) => v === 1 ? trim : dye);
     grid(2, 5, (u, t) => panel(0, t, -.0015 * u), trim);
-    if (over) {
+    if (eyelet) {
       // Bind the cut through both layers of the tab.
       const span = Math.ceil(cols * .0071 / (4 * allowance));
       grid(2 * span, 1, (u, v) => panel(.25 + (2 * u - 1) * span / cols, 0, -.0015 * v),
@@ -74,7 +75,7 @@ function band(ctx, pattern, dye, trim) {
       }, (u, v) => shade(trim, v === 0 ? .50 : 1 + .11 * cos(PI * 16 * u)));
     }
   }
-  if (over) return;
+  if (over || ctx.spec.magnetic) return;
   const shank = closed ? .0031 : .0006;
   grid(10, 2, (u, v) => at(.00044 * cos(2 * PI * u), .5 + .015 * sin(2 * PI * u), v * (shank + .0013)), trim);
   sewButton(ctx, (x, y, h) => at(x, .5 + y / .029, shank + h), .0051, 'pearl', -.28);
@@ -91,7 +92,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   const roll = cut.rolls?.get(s);
   const reach = MathUtils.clamp(sx, .94, 1.07);
   const point = (closed ? .081 : .085) * reach;
-  const drop = closed ? .437 : over ? .420 : .418;
+  const drop = cut.tipHeight ?? (closed ? .437 : over ? .420 : .418);
   const tip = face(s * point / sx, drop, roll ? .003 : .0065);
   const side = at(s * 1.63, .026, .004);
   const shoulder = side.clone();

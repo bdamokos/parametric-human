@@ -110,7 +110,11 @@ test('the magnetic placket stays closed with or without decorative buttons', () 
         }
       }
       assert.ok(front - back > .04, 'shirt tail too short');
-      const trim = shirt.find(m => m.userData.coatInsert);
+      const trim = shirt.find(m => m.userData.coatInsert && !m.userData.shirtPart);
+      const stand = shirt.find(m => m.userData.shirtPart === 'stand');
+      const leaf = shirt.find(m => m.userData.shirtPart === 'fall');
+      assert.ok(stand && leaf);
+      assert.ok(!stand.geometry.attributes.metalness, 'fastener exposed on the stand');
       assert.equal(Boolean(trim.geometry.attributes.metalness?.array.some(v => v > 0)), buttons);
       for (const pose of [standing, seated]) {
         figure.setPose(pose);
