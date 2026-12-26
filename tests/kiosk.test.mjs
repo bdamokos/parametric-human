@@ -119,3 +119,56 @@ for (const family of ['female', 'male']) {
     }
   });
 }
+
+test('dressed short woman taps the pedestal reader with her left watch from a wheelchair', { skip: !folder && 'set HUMAN_BASES' }, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
+    age: 49, stature: 'short', build: 'soft', wardrobe: ['basic_top', 'trousers', 'court_sneaker'],
+  });
+  const watch = forward => createKioskReach(human, {
+    props: createKioskProps({ mode: 'watch', stance: 'wheelchair', mounting: 'pedestal' }), hand: 'left', forward,
+  });
+  try {
+    for (const forward of [.445, undefined]) {
+      const label = 'watch at ' + (forward ?? 'default forward');
+      const motion = watch(forward);
+      try {
+        const at = part => motion.sample(motion.duration * part);
+        assert.ok(motion.device, label + ' has no rendered watch');
+        const hit = part => {
+          const frame = at(part);
+          assert.ok(frame.contact && frame.active && !frame.unreachable,
+            `${label} missed at ${part}, gap ${frame.gap}, hand gap ${frame.handGap}`);
+          const gap = drawnDevice(motion.device, frame.plane, frame.normal);
+          assert.ok(gap >= -.00008 && gap <= .0015 && Math.abs(gap - frame.gap) < .00004,
+            `${label} at ${part}, rendered gap ${gap}`);
+          return frame;
+        };
+        const hold = hit(.50);
+        hit(.45);
+        hit(.59);
+
+        for (const part of [.64, .75, .85, .20, .30, .39]) {
+          const frame = at(part);
+          assert.ok(!frame.contact && !frame.active && frame.handGap >= -.00008,
+            `${label} at ${part}, hand gap ${frame.handGap}`);
+        }
+        const sought = hit(.50);
+        assert.ok(sought.point.distanceTo(hold.point) < 1e-7, label + ' contact point changes after seeking');
+        assert.ok(sought.arm.elbow.distanceTo(hold.arm.elbow) < 1e-7, label + ' elbow changes after seeking');
+      } finally {
+        motion.dispose();
+      }
+    }
+
+    const far = watch(1.4);
+    try {
+      const missed = far.sample(far.duration * .50);
+      assert.ok(missed.unreachable && !missed.contact && !missed.active && missed.gap > .3,
+        'distant reader gap ' + missed.gap);
+    } finally {
+      far.dispose();
+    }
+  } finally {
+    human.dispose();
+  }
+});
