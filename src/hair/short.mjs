@@ -293,16 +293,20 @@ function* coat(hair, field, low, studio, {
 
 // The opaque layer under the cards, from the crown out to `edge` inside the
 // hairline, where it drops to the skin. Without cards it is the whole style.
-function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside }) {
-  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
+function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside, temples }) {
+  const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : temples ? low ? 96 : 128 : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
   // Average the outline, so that no facet has to bridge a sideburn or a temple.
   function rim(angle) {
+    // On a solid crop there are no wisps to fill the sideburns below
+    // the backing. Fit the last rows to the hairline around the ear.
+    if (temples) return clamp(field.outline(angle) + .015, -.95, .95);
     let sum = 0;
     for (let k = -3; k <= 3; k++) sum += (field.outline(angle + .06 * k) + edge(angle + .06 * k)) / 7;
     return clamp(max(sum, field.shelf(angle)), -.95, .95);
   }
   function point(angle, t, drop) {
-    const arc = t * Math.acos(rim(angle));
+    const rimArc = Math.acos(rim(angle));
+    const arc = t * (temples ? lerp(1.53 - .48 * cos(angle), rimArc, smoothstep(t, .55, 1)) : rimArc);
     const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
     return field.at(d, (drop ? 1 : max(1.5, height(d, field.inside(d)))) + (low ? 1.2 : 0));
   }
@@ -354,6 +358,7 @@ function cut({ field: reshape = field => field, ...spec }) {
     const { length, edge = a => .15 + .2 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside } : {
       edge: spec.solid ?? (() => .05),
+      temples: spec.temples,
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
       shade: a => .72 + .06 * sin(23 * a),
     });
@@ -602,6 +607,7 @@ const sweptFringe = (hair, field, low) => tufts(hair, field, low, 8, i => {
 // A soft crop combed forward from the whorl, fuller at the crown, with
 // wisps in front of the ears and over the nape.
 const pixie = cut({
+  temples: true,
   count: 2720, seed: 97, stray: .22, even: .4, soft: .1, wisps: 460, down: 1000, margin: () => .02, layers: [.55, 1.08],
   density: d => 1 - .5 * top(d),
   length: (d, rim) => lerp(tapered(rim, 9, 36, .32), 68 + 9 * sin(7 * d.x + 5 * d.z), top(d)),
