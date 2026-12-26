@@ -15,7 +15,7 @@ const CROWDED = {
     [[-.6, 20, .3], [.9, 24, 0], [-.3, -20, 0], [.5, 14, 0], [-.8, -12, 0], [0, 0, 0], [0, 0, 0]],
   ],
   1: [
-    [[.2, -12, 0], [-1.7, 20, -.3], [2.1, -10, 1.5], [-.6, 12, 0], [-.2, -6, 0], [0, 0, 0], [0, 0, 0]],
+    [[.2, -12, 0], [-1.3, 20, -.3], [1.8, -10, 1.5], [-.6, 12, 0], [-.2, -6, 0], [0, 0, 0], [0, 0, 0]],
     [[.5, 14, 0], [-.4, -24, -.2], [1.1, 16, .4], [-.3, -10, 0], [0, 6, 0], [0, 0, 0], [0, 0, 0]],
   ],
 };
@@ -47,7 +47,13 @@ export function archOf(crowns, { up }) {
     const q = flat(p);
     let best = 0, far = Infinity;
     points.forEach((r, i) => { const d = r.distanceToSquared(q); if (d < far) [best, far] = [i, d]; });
-    return [at[best], Math.sqrt(far)];
+    // The place on the line itself, between two of its points.
+    let s = at[best];
+    for (const i of [best, best + 1]) if (i > 0 && i < points.length) {
+      const step = points[i].clone().sub(points[i - 1]), t = Math.min(1, Math.max(0, q.clone().sub(points[i - 1]).dot(step) / step.lengthSq())), d = points[i - 1].clone().addScaledVector(step, t).distanceToSquared(q);
+      if (d < far) [s, far] = [at[i - 1] + t * (at[i] - at[i - 1]), d];
+    }
+    return [s, Math.sqrt(far)];
   };
   return { point, nearest, direction: s => point(s + 2 * MM).sub(point(s - 2 * MM)).normalize() };
 }
@@ -153,7 +159,7 @@ export function arrange(crowns, options, tilt) {
         else if (plain) distance = reach;
         else {
           const outline = before.outline(reach);
-          distance = settle(d => space(outline, tooth.outline(d)), space(before.even, tooth.even), Math.max(reach - 3, -3.6), reach + 4);
+          distance = settle(d => space(outline, tooth.outline(d)), space(before.even, tooth.even), Math.max(reach - 2.1, -3.6), reach + 4);
         }
         distance += tooth.along;
         matrices.set(tooth.crown, tooth.slid(distance));

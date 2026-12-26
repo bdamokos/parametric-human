@@ -96,13 +96,15 @@ export function lightMouth(figure, toMouth, levels) {
               clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
             #endif${deep ? `
             // Gums darken in step with the teeth they hold, the tongue and the throat sooner.
-            float fall = 0.05 + 0.95 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
+            float fall = 0.34 + 0.66 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
             // A mouth wide open lets light in as far as the palate and the throat.
             fall = mix(fall, 1.0, 0.4 * smoothstep(3.0, 16.0, below));${teeth ? `
             // Behind lips that are hardly open the lower row is in the dark.
-            fall *= mix(mix(0.06, 1.0, smoothstep(1.0, 6.0, below)), 1.0, vMouth.w);` : ''}
+            fall *= mix(mix(0.45, 1.0, smoothstep(1.0, 6.0, below)), 1.0, vMouth.w);` : ''}
             reflectedLight.directDiffuse *= fall;
-            reflectedLight.indirectDiffuse *= fall;
+            reflectedLight.indirectDiffuse *= fall;${teeth || gums ? '' : `
+            // What the walls throw to and fro is warm and dim, and leaves no black behind a gap.
+            reflectedLight.indirectDiffuse += (1.0 - fall) * dot(room, vec3(0.333)) * vec3(0.05, 0.022, 0.018);`}
             reflectedLight.directSpecular *= fall;
             reflectedLight.indirectSpecular *= fall;
             #ifdef USE_CLEARCOAT

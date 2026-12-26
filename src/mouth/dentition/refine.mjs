@@ -62,14 +62,15 @@ export function refineCrowns(geometry, crowns) {
   places.forEach(([x, y], i) => geometry.attributes.uv.setXY(i, x, y));
 }
 
-/** Split the edges along the margin of the gums until each tooth has a dozen of them. */
+/** Split the edges along the margin of the gums until each tooth has a dozen of them, and the edge that shows two dozen. */
 export function refineGums(geometry, step = .006) {
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < 4; pass++) {
     const { index, attributes: { position, normal, uv } } = geometry, vertices = Array.from({ length: uv.count }, (_, i) => [[i, 1]]), middles = new Map(), out = [], curved = [];
     const split = (i, j) => {
       const key = i < j ? i * uv.count + j : j * uv.count + i;
       if (middles.has(key)) return middles.get(key);
-      const inside = [i, j].every(v => zoneAt(uv, v) > .29 && zoneAt(uv, v) < .68), wanted = inside && Math.abs(uv.getX(i) - uv.getX(j)) > step;
+      const zones = [i, j].map(v => zoneAt(uv, v)), inside = zones.every(z => z > .29 && z < .68), edge = zones.every(z => z > .42 && z < .49);
+      const wanted = inside && Math.abs(uv.getX(i) - uv.getX(j)) > (edge ? .5 : 1) * step;
       if (wanted) {
         curved.push([vertices.length, i, j]);
         vertices.push([[i, .5], [j, .5]]);
