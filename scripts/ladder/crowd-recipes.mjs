@@ -13,12 +13,12 @@ function aidedClip(human, type, things) {
   let plan, move;
   if (type === 'wheelchair') {
     plan = planPropel({ rider: human, chair: type, route });
-    const thing = createAid(type, { seed: human.root.name });
+    const thing = createAid(type);
     things.push(thing);
     move = t => moveAid(thing, evaluatePropel(human, plan, t).thing);
   } else if (type === 'pram' || type === 'rollator') {
     plan = planPush({ skeleton: human.skeleton, thing: type, route, variability: 0 });
-    const thing = createAid(plan.thing, { seed: human.root.name });
+    const thing = createAid(plan.thing);
     things.push(thing);
     move = t => {
       human.setPose({ surfaceY: 0 });
@@ -26,7 +26,7 @@ function aidedClip(human, type, things) {
     };
   } else {
     plan = planAided({ human, aid: type, route, variability: 0 });
-    for (const side of plan.holding) things.push(createAid(plan.aid, { side, seed: human.root.name }));
+    for (const side of plan.holding) things.push(createAid(plan.aid, { side }));
     move = t => {
       const { aids } = evaluateAided(human, plan, t);
       plan.holding.forEach((side, i) => moveAid(things[i], aids[side]));
