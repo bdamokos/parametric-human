@@ -275,7 +275,7 @@ for (const file of folder ? await readdir(folder) : []) {
   test(file + ' wears either cut', async t => {
     const base = await loadHuman(join(folder, file)), own = cuts[file.split('_')[0]];
     const all = [...looks, ['basic_top', 'basic_shorts', 'shoes'], ['long_sleeve', 'trousers', 'shoes'], ['jacket', 'trousers', 'shoes']];
-    const tried = sweep || filter ? all : [['pique_polo', 'jeans', 'derby'], ['blazer', 'pencil_skirt', 'evening_pump'], ['shift_dress', 'penny_loafer']];
+    const tried = sweep || filter ? all : [['pique_polo', 'jeans', 'derby'], ['jacket', 'pencil_skirt', 'evening_pump'], ['shift_dress', 'penny_loafer']];
     for (const cut of sweep ? Object.values(cuts) : [own]) for (const look of tried) {
       const label = [file, cut, ...look].join(' ');
       await t.test(label, () => checkOutfit(base, { level: 'live', wardrobe: inCut(look, cut) }, label));
