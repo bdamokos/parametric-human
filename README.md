@@ -88,7 +88,7 @@ const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipRe
 const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
 ```
 
-Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately.
+Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately. So are [babies](docs/babies.md) of 3 to 12 months, in a pram, in the arms or in a carrier.
 
 ![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
 
