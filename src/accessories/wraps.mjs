@@ -820,6 +820,18 @@ function belt(context) {
     const a = Math.atan2(p.x, p.z) * 160;
     return [-3, 0, 8].every(up => cloak(a, p.y + up) > girth(a, p.y + up) - .5);
   };
+  // Where a hem ends on the belt, the belt goes up under it no further than this
+  // height: it stands out more than the cloth and would come through it.
+  const hems = over.length ? Array.from({ length: count }, (_, i) => {
+    const a = (i < count / 2 ? i : i - count) * tau / count * 160;
+    let y = 22;
+    while (y > edges[0] - 6 && cloak(a, y) > girth(a, y) - .5) y -= 1.5;
+    return y === 22 || y <= edges[0] - 6 ? Infinity : y - 1;
+  }) : null;
+  const hemAt = p => {
+    const i = Math.round(Math.atan2(p.x, p.z) / tau * count);
+    return min(...[-1, 0, 1].map(d => hems[mod(i + d, count)]));
+  };
   // A straight wall against the body at each angle, then a taut outline.
   const walls = Array.from({ length: count }, (_, i) => {
     const a = (tau * i / count > PI ? tau * i / count - tau : tau * i / count) * 160, heights = [];
@@ -865,11 +877,16 @@ function belt(context) {
       n.fromBufferAttribute(normal, i);
       places.push([mod(grip ?? p.x, around) / around, grip === undefined ? clamp(p.y / half / 2 + .5, 0, 1) : .5]);
       basis(p.x);
-      position.setXYZ(i, ...foot.clone().addScaledVector(up, p.y).addScaledVector(out, p.z).toArray());
+      const place = foot.clone().addScaledVector(up, p.y).addScaledVector(out, p.z);
+      if (hems && name !== 'stitching') place.addScaledVector(up, -max(0, place.y - max(edges[0], hemAt(place))) / up.y);
+      position.setXYZ(i, ...place.toArray());
       normal.setXYZ(i, ...along.clone().multiplyScalar(n.x).addScaledVector(up, n.y).addScaledVector(out, n.z).normalize().toArray());
     }
     if (over.length) {
-      const covered = Array.from({ length: position.count }, (_, i) => hidden(p.fromBufferAttribute(position, i))), index = shape.index.array;
+      const covered = Array.from({ length: position.count }, (_, i) => {
+        const hem = hemAt(p.fromBufferAttribute(position, i));
+        return hidden(p) || hem < edges[0] + 4 || name === 'stitching' && p.y > hem - 1;
+      }), index = shape.index.array;
       shape.setIndex([...index].filter((_, k) => [0, 1, 2].some(c => !covered[index[k - k % 3 + c]])));
     }
     soft.add(name, shape, ring, i => places[i]);
