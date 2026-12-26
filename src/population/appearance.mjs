@@ -157,7 +157,7 @@ function ageingOf(random) {
 // women or the men of a sampled group. It deals them clothes, hairstyles and
 // glasses in turn, so that a small group has few repeats. `grewUpIn` is a country,
 // and with the age in `year` it decides on the scars of vaccines.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn, presentation, hormone }, { seed = 1, outfits = OUTFITS, year = 2026 } = {}) {
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn, presentation, hormone, pregnancy }, { seed = 1, outfits = OUTFITS, year = 2026 } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const style = presentation === undefined ? usualFor(sex) : checkPresentation(presentation), unusual = style !== usualFor(sex);
   const lists = style === 'neutral' ? ['female', 'male'] : [style === 'feminine' ? 'female' : 'male'], from = (table, of = list => list) => lists.flatMap(name => of(table[name] ?? []));
@@ -232,5 +232,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (testosterone ? .12 : .3) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age, presentation: style }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

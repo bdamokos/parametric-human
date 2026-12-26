@@ -102,7 +102,7 @@ export function section(fit, d) {
 
 export const facing = a => cos(a) * (1 + .40 * sin(a) ** 2);
 
-export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
+export function waistSeam({ geometry, inset, main, belt, belly }, fit, tension) {
   const { position, uv, color, skinIndex, skinWeight } = geometry.attributes;
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i), h = y - belt;
@@ -118,7 +118,10 @@ export function waistSeam({ geometry, inset, main, belt }, fit, tension) {
     const canvas = fit.tailored ? smoothstep(cos(a), .33, .77) * (1 - smoothstep(d, .056, .182)) : 0;
     const angle = canvas ? lerp(a, Math.asin(clamp(X / (width + relief), -1, 1)), canvas) : a;
     const Z = lerp(z, middle + (depth + relief) * facing(angle), max(t, canvas));
-    position.setXYZ(i, X, Y, Z);
+    if (belly) {
+      const p = belly.clear({ x: X, y: Y, z: Z }, relief);
+      position.setXYZ(i, p.x, Y, p.z);
+    } else position.setXYZ(i, X, Y, Z);
     uv.setXY(i, (X + .68 * Z) / .064, (Y - .37 * Z) / .064);
     color.setXYZ(i, main.r, main.g, main.b);
     // The hem can no longer be pulled to the left or right by individual
@@ -262,6 +265,12 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
   return {
     mesh,
     hang,
+    // The pattern itself has changed.
+    refit() {
+      matchSeam();
+      base.set(position.array);
+      normals.set(normal.array);
+    },
     update() {
       // The bodice grain is assigned after the extension is installed.
       if (!grainMatched) {

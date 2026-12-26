@@ -2,6 +2,7 @@ import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribut
 import { cutting, fittedPositions, nearestSkin, skinBlender } from '../garment.mjs';
 import { isFitted, letOut, shaping } from './cut.mjs';
 import { foundation, jersey } from './foundation.mjs';
+import { ruche } from './maternity.mjs';
 import { relaxingJersey } from './cloth-settle.mjs';
 import { armTest } from './patterns.mjs';
 import { sleevePattern } from './sleeve-pattern.mjs';
@@ -13,14 +14,14 @@ const tau = PI * 2;
 // Only the two sewn edges come from the fitted figure. Keep all waist
 // corners and their exact weights for compatibility with the foundation
 // trousers. The upper, back, shoulder and sleeves have their own topology.
-function* seams({ figure, options, spec, body, neck, belt, shoulder }, cover) {
+function* seams({ figure, options, spec, body, neck, belt, shoulder, dip }, cover) {
   const { geometry, inset, depth } = yield* cutting(body, cover, { thickness: .008 });
   const { position } = geometry.attributes, blend = skinBlender(geometry.attributes);
   const waist = [], collar = [];
   for (const [i, d] of inset.entries()) {
     if (d > 1e-6) continue;
     const p = new Vector3().fromBufferAttribute(position, i);
-    if (abs(p.y - belt) < .011 && abs(p.x) < shoulder.x * 1.28) {
+    if (abs(p.y - belt + (dip ? dip(p) : 0)) < .011 && abs(p.x) < shoulder.x * 1.28) {
       waist.push({ p, a: atan2(p.x, p.z), skin: blend([[i, 1]]) });
     } else if (p.y > neck.y - .19 && abs(p.x) < .133) {
       // Leave space for the seam allowance and the chord spanning two
@@ -35,7 +36,7 @@ function* seams({ figure, options, spec, body, neck, belt, shoulder }, cover) {
     if (!edge.length) throw new RangeError('Missing bodice seam');
     edge.sort((a, b) => a.a - b.a);
   }
-  if (spec.loose && shaping({ options }) < 0) letOut(waist, fittedPositions(body), armTest(figure, body), belt);
+  if (spec.loose && shaping({ options }) < 0) letOut(waist, fittedPositions(body), armTest(figure, body), belt - (spec.raise ?? 0), -(spec.raise ?? 0));
   return { waist, collar, depth };
 }
 
@@ -136,7 +137,10 @@ export function* bodice(ctx, cover) {
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
   const spine = [1, 2, 3].map(i => [[joint('spine_0' + i), 1]]);
-  function rib(h) {
+  // Above a seam lifted to the bust it goes with the chest.
+  const lifted = (ctx.spec.lifted ?? 0) * (ctx.spec.waistRise ?? 0);
+  function rib(above) {
+    const h = above + lifted;
     const high = smoothstep(h, .069, .214), low = smoothstep(h, .014, .146);
     return mix(mix(spine[0], spine[1], low), spine[2], high);
   }
@@ -175,6 +179,10 @@ export function* bodice(ctx, cover) {
         const seam = sample(waist, a);
         p.lerp(seam.p.setY(h + belt), 1 - free);
         skin = mix(seam.skin, skin, free);
+      }
+      if (ctx.belly) {
+        if (ctx.dip) p.y -= ctx.dip(p) * (1 - smoothstep(h, 0, .2));
+        ctx.belly.clear(p, ctx.worn === 'ruched' ? ruche(a, p.y) * free : 0, ctx.spec.extend ? 1 : max(.1, free));
       }
       next.push({ a, ...stitch(p, skin, h) });
     }

@@ -239,11 +239,12 @@ export const knits = {
   }),
   cardigan: upper({
     color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
+    opens: { top: .66, gap: .044, more: .03 },
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
   }),
   hoodie: upper({
     color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
-    ease: .013, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
+    ease: .013, snug: true, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
   }),
   varsity_sweatshirt: upper({
     raglan: true,

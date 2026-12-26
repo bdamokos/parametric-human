@@ -1,6 +1,7 @@
 // Seekable chair transfers. Time in seconds, positions in world metres.
 // The foot midpoint and heading are shared by both ends of the motion.
 import { Matrix4, Vector3 } from 'three';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { armChain, carryShoulder, freeHand, freeWrist, heldFingers, letGo, nearRail, nearThigh, offThigh, readHold, relaxFingers, restHand, roundThigh, writeHold } from '../shared/lap-hands.mjs';
@@ -22,7 +23,9 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance = 'una
   const { x = 0, y = 0, z = 0 } = position;
   if (!['unassisted', 'thigh_push', 'armrest_push'].includes(assistance)) throw RangeError('Invalid assistance mode');
   if (!['rise', 'sit'].includes(direction)) throw RangeError('Expected direction rise or sit');
-  duration ??= (direction === 'rise' ? 2 : 2.3) * Math.sqrt(L / .82);
+  const weeks = pregnancyOf(skeleton), carried = pregnancyAmounts(weeks);
+  // Slower with a belly, the feet a little further apart.
+  duration ??= (direction === 'rise' ? 2 : 2.3) * Math.sqrt(L / .82) * (carried?.sitting.durationScale ?? 1);
   seatHeight ??= .53 * L;
   armrestHeight ??= .265 * L;
   armrestWidth ??= .64 * L;
@@ -37,9 +40,9 @@ export function planSitToStand({ skeleton, direction = 'rise', assistance = 'una
   const armrests = {}, ankles = {};
   for (const side of sides) {
     armrests[side] = point(sign(side) * armrestWidth / 2, seatHeight + armrestHeight, ahead - .41 * L);
-    ankles[side] = point(rig[side].offset.x, rig[side].height, 0);
+    ankles[side] = point(rig[side].offset.x + sign(side) * .5 * (carried?.gait.stanceWidthAdd ?? 0), rig[side].height, 0);
   }
-  return { origin, yaw, duration, direction, assistance, lean, seat, armrests, grip, ankles, legLength: L };
+  return { origin, yaw, duration, direction, assistance, lean, seat, armrests, grip, ankles, legLength: L, ...weeks && { pregnancy: weeks } };
 }
 
 // A step of one foot on the floor, forward by a share from 0 to 1.
@@ -92,11 +95,13 @@ const holds = {
     release: 1 - (assistance === 'unassisted' ? ramp(t, .2, on) : assistance === 'thigh_push' ? ramp(t, .14, .48) : ramp(t, .1, .42)),
     sweep: ramp(t, .06, .4) * (1 - ramp(t, .42, .8)), excursion: .24 }),
 };
-function timing({ direction, assistance, lean: most }, t) {
+function timing({ direction, assistance, lean: most, pregnancy }, t) {
   const { shin, lean, nod, ...rest } = moves[direction](t, most);
+  // The trunk comes less far forward with a belly, so that it clears the thighs.
+  const ease = pregnancyAmounts(pregnancy)?.sitting.trunkLeanScale ?? 1;
   // The hands of a person are never quite together.
   const hands = { left: holds[direction](clamp(t + .008), assistance), right: holds[direction](clamp(t - .008), assistance) };
-  return { ...rest, shin: shin * degree, lean: lean * degree, nod: nod * degree, hands };
+  return { ...rest, shin: shin * degree, lean: lean * ease * degree, nod: nod * degree, hands };
 }
 
 function lowerBody(skeleton, rig, plan, motion) {

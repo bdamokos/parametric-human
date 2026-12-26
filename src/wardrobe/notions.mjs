@@ -14,6 +14,8 @@ function projection(geometry) {
     a.fromBufferAttribute(position, index[i]);
     b.fromBufferAttribute(position, index[i + 1]);
     c.fromBufferAttribute(position, index[i + 2]);
+    // The two edges of a slit front still meet while its pieces are sewn on.
+    if (geometry.userData?.slit) for (const p of [a, b, c]) if (Math.abs(p.x) < 2e-6) p.x = 0;
   };
   for (let i = 0; i < index.length; i += 3) {
     read(i);
