@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, TorusGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, RingGeometry, TorusGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 import { createAid } from './aids.mjs';
@@ -57,7 +57,8 @@ function createKiosk({ mode, mounting }) {
     box('indicator inset', .098, .036, .01, .006, '#16232a', 0, .091, .009);
     indicator = box('status light', .034, .005, .006, .002, '#b8c5c8', 0, .091, .003);
     for (const r of [.010, .020, .030]) {
-      const arc = add('contactless mark', new TorusGeometry(r, .00135, 7, 18, 1.65), '#bcd5dc', -.010, 0, -.0006);
+      const arc = add('contactless mark', new RingGeometry(r - .001, r + .001, 22, 1, 0, 1.65).rotateY(Math.PI), '#bcd5dc', .010, 0, -.00003);
+      arc.castShadow = false;
       arc.rotation.z = -.825;
     }
   }

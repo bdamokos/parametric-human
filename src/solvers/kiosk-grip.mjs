@@ -62,7 +62,7 @@ function watchGrip(model, scale, points, rest, fitWatch) {
     bottom = Math.min(bottom, p.dot(face));
     wide = Math.max(wide, Math.abs(p.dot(across)));
   }
-  const position = along.clone().multiplyScalar(centre).addScaledVector(face, top + .006 / scale);
+  const position = along.clone().multiplyScalar(centre).addScaledVector(face, top + .004 / scale);
   const watch = fitWatch(wide * scale + .002, (top - bottom) * scale / 2 + .002);
   const values = anglesOf(model, {
     index: { mcp: 28, pip: 42, dip: 28 }, middle: { mcp: 34, pip: 52, dip: 29 },

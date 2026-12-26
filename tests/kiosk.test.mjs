@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { Vector3 } from 'three';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from '../src/index.mjs';
+import { contract } from '../src/contract.mjs';
 import { loadHuman } from '../src/node/index.mjs';
 import { createKioskProps } from '../src/props/kiosk.mjs';
 import { createKioskReach } from '../src/solvers/kiosk.mjs';
@@ -63,9 +64,13 @@ for (const family of ['female', 'male']) {
           assert.ok(gap >= -.00008 && Math.abs(gap - contact.gap) < .00004, label + ' independently measured gap ' + gap);
           assert.ok(contact.handGap > -.0011, label + ' hand passes through face');
           assert.ok(human.bones.foot_l.getWorldPosition(new Vector3()).distanceTo(foot) < .001, label + ' foot slides during reach');
-          const eyeward = plane.clone().sub(human.bones.eye_r.getWorldPosition(new Vector3())).normalize();
-          const face = new Vector3(0, 0, 1).applyAxisAngle(new Vector3(0, 1, 0), family === 'male' ? .31 : 0);
-          assert.ok(eyeward.dot(face) > .3, label + ' reader in front of figure');
+          const eye = human.bones.eye_r;
+          const eyeDirection = plane.clone().sub(eye.getWorldPosition(new Vector3())).normalize();
+          const eyeBind = human.skeleton.boneInverses[human.skeleton.bones.indexOf(eye)];
+          const kappa = MathUtils.degToRad(contract.pose.kappa);
+          const sight = new Vector3(Math.sin(kappa), 0, Math.cos(kappa))
+            .applyQuaternion(new Quaternion().setFromRotationMatrix(eyeBind)).applyQuaternion(eye.getWorldQuaternion(new Quaternion()));
+          assert.ok(eyeDirection.angleTo(sight) < .07, label + ' gaze misses the control');
           at(.28);
           assert.ok(!at(.82).active);
           const again = at(.50);

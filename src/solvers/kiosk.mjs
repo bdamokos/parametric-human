@@ -17,7 +17,7 @@ const turn = (axis, degrees) => new Quaternion().setFromAxisAngle(axis, degToRad
 const at = bone => bone.getWorldPosition(v());
 const rotation = bone => bone.getWorldQuaternion(new Quaternion());
 const SKIN_GAP = .00008;
-const CONTACT_TOLERANCE = .00065;
+const CONTACT_TOLERANCE = .00030;
 const MODES = ['button', 'card', 'phone', 'watch'];
 const REACH_END = .40, WITHDRAW = .62;
 
@@ -248,11 +248,12 @@ export function createKioskReach(human, options = {}) {
     const travel = motion && result.reached ? motion : 0;
     if (motion && !travel) result = attempt(0);
     const contact = contactPhase && result.reached;
+    const unreachable = contactPhase && (!contact || motion > 0 && !travel);
     const active = contact && (!button || travel >= .999);
     kiosk.update(travel, active);
     return { ...result, time, contact, active, travel, normal: faceNormal.clone(),
-      phase: contactPhase ? result.reached ? 'contact' : 'unreachable' : t < REACH_END ? 'approach' : 'withdraw',
-      unreachable: contactPhase && !result.reached };
+      phase: contactPhase ? unreachable ? 'unreachable' : 'contact' : t < REACH_END ? 'approach' : 'withdraw',
+      unreachable };
   }
 
   function dispose() {

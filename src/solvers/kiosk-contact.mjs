@@ -43,16 +43,22 @@ export function contactSkin({ lod, bones, skeleton }, side) {
   const nails = DIGITS.flatMap(d => longNails(skeleton, d, side).map(vertices => ({
     vertices, bone: bones[d + '_03_' + side], index: d === 'index',
   })));
-  function points(ids, isTip) {
-    const out = [];
-    for (const id of ids) out.push(...mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld).toArray());
-    for (const { vertices, bone, index } of nails) {
-      if (isTip && !index) continue;
-      for (let i = 0; i < vertices.length; i += 3) out.push(...p.fromArray(vertices, i).applyMatrix4(bone.matrixWorld).toArray());
-    }
-    return out;
+  function posed(ids, plates) {
+    const out = new Float64Array(3 * ids.length + plates.reduce((n, { vertices }) => n + vertices.length, 0));
+    return () => {
+      let k = 0;
+      for (const id of ids) {
+        mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld).toArray(out, k);
+        k += 3;
+      }
+      for (const { vertices, bone } of plates) for (let i = 0; i < vertices.length; i += 3) {
+        p.fromArray(vertices, i).applyMatrix4(bone.matrixWorld).toArray(out, k);
+        k += 3;
+      }
+      return out;
+    };
   }
-  return { hand: () => points(all, false), tip: () => points(tip, true) };
+  return { hand: posed(all, nails), tip: posed(tip, nails.filter(nail => nail.index)) };
 }
 
 export function meshPoints(root) {
