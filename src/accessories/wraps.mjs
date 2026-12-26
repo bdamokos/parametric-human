@@ -689,7 +689,7 @@ function knitScarf(context) {
           const px = x + cos(turn) * (1 + t) + sway * t * t, py = bottom - 4 - long * t;
           return point(px, py, max(z - 1.5 * t, depth(px, py) + 5.5) + 1.3 * sin(turn));
         });
-        cloth.add('fringe', yarnStrand(strand, .85), anchors, place, end, () => u);
+        cloth.add('fringe', yarnStrand(strand, 1.25), anchors, place, end, () => u);
       }
     }
   }
