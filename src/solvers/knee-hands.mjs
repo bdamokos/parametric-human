@@ -21,7 +21,8 @@ const aside = s => ({ ['shoulder_' + s]: { raise: -25, abduct: 30 }, ['elbow_' +
 
 // `spots` says for each hand where its palm lies, as { bone, to, share, along }: how
 // far down the leg from one joint to the next, and where the fingers point, seen
-// from the figure: to its left, up and ahead. 'hand' is the back of the hand before.
+// from the figure: to its left, up and ahead. `front` moves the palm from the top
+// towards the front. 'hand' is the back of the hand before.
 // Returns the pose with the joints and the fingers of those arms, and whether all
 // of them got there.
 export function layHands(human, pose, spots, { scale, yaw = 0 }) {
@@ -34,10 +35,11 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
   human.root.updateMatrixWorld(true);
   const wanted = Object.entries(spots).map(([hand, spot]) => {
     if (spot === 'hand') return { hand, place: 'middle.proximal.back', using: 'clasp', nod: false };
-    const { bone, to, share, along } = spot;
+    const { bone, to, share, along, front = 0 } = spot;
     // From the room to the leg as it hangs in the bind pose, where a touch looks for its place.
     const { p, q } = bind(bone), back = q.clone().multiply(bones[bone].getWorldQuaternion(new Quaternion()).invert());
-    const line = bones[to].getWorldPosition(v()).sub(bones[bone].getWorldPosition(v())).normalize(), up = v(0, 1, 0).addScaledVector(line, -line.y).normalize().applyQuaternion(back);
+    const line = bones[to].getWorldPosition(v()).sub(bones[bone].getWorldPosition(v())).normalize(), up = v(0, 1, front).normalize().applyQuaternion(facing);
+    up.addScaledVector(line, -line.dot(up)).normalize().applyQuaternion(back);
     const place = p.clone().lerp(bind(to).p, share).addScaledVector(up, .065 * scale), way = v(...along).applyQuaternion(facing).applyQuaternion(back);
     return { hand, place: place.toArray(), using: DRAPED, along: [signOf(hand) * way.x, way.y, way.z], nod: false };
   });
@@ -61,8 +63,8 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
 export function spotsOn({ over, under }, across, vary) {
   const upper = over[0], out = signOf(over);
   if (across) return {
-    [over]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(23, .9, .02, .86, .94), along: [.55 * out, 0, .8] },
-    [under]: { bone: 'calf_' + upper, to: 'foot_' + upper, share: vary(24, .6, .04, .52, .68), along: [.25 * out, 0, 1] },
+    [over]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(23, .92, .01, .9, .94), along: [.1 * out, 0, .8], front: -.3 },
+    [under]: { bone: 'calf_' + upper, to: 'foot_' + upper, share: vary(24, .48, .03, .42, .54), along: [.5 * out, 0, 1], front: .6 },
   };
   return {
     [under]: { bone: 'thigh_' + upper, to: 'calf_' + upper, share: vary(26, .92, .02, .88, .95), along: [.55 * out, 0, .8] },

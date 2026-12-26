@@ -126,7 +126,7 @@ for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford
       assert.ok(far.length < 2, `${what}: fingers in the air: ${far}`);
       for (const side of ['l', 'r']) {
         const [elbow, wrist, knuckle] = ['lowerarm_', 'hand_', 'middle_01_'].map(name => at(human, name + side)), bent = wrist.clone().sub(elbow).angleTo(knuckle.sub(wrist)) * 180 / Math.PI;
-        assert.ok(bent < 40, `${what}: the ${side} wrist is bent by ${bent.toFixed(0)} degrees`);
+        assert.ok(bent < 35, `${what}: the ${side} wrist is bent by ${bent.toFixed(0)} degrees`);
       }
     }
   });
