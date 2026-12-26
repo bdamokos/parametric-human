@@ -51,7 +51,7 @@ const nods = {
   shoulder: across, upperarm: { ...across, pitch: 3 }, biceps: across, elbow: { ...across, pitch: 6 }, forearm: { ...across, pitch: 6 }, wrist: { pitch: 7, lean: 2, eyes: 10 }, palm: { pitch: 6, lean: 2.5, eyes: 10 },
 };
 const arrived = { head: 1, trunk: 1, rest: 1, eyes: 0 };
-function meetHand(entry, nod, side, now = arrived) {
+export function meetHand(entry, nod, side, now = arrived) {
   if (!nod || !now) return entry;
   const { gaze, eyes, joints = {} } = entry, { pitch = 0, tilt = 0, rest = 0, lean = 0, twist = 0 } = nod, sign = side === 'l' ? 1 : -1;
   const plus = (from = {}, more) => ({ ...from, ...Object.fromEntries(Object.entries(more).map(([key, x]) => [key, (from[key] ?? 0) + x])) });
@@ -129,12 +129,13 @@ export function createTouch(figure) {
     return places.get(name);
   }
   // A hand that is solved already, such as a grip on a thing: where the wrist is
-  // in the space of a joint, and the angles of its digits.
-  function readHand({ frame, position, quaternion, digits, elbow, way = [0, 0, 1], ...others }) {
+  // in the space of a joint, and the angles of its digits. Without `hair`, something
+  // else moves the hair out of its way.
+  function readHand({ frame, position, quaternion, digits, elbow, way = [0, 0, 1], hair = true, ...others }) {
     onlyKnown(others, []);
     if (!bones[frame]) throw new RangeError(`Unknown joint ${frame}`);
     if (![[position, 3], [quaternion, 4], [digits, skins.l.model.angles.length], [way, 3]].every(([x, n]) => numbers(x && Array.from(list(x)), n))) throw new RangeError('Expected a hand as { frame, position, quaternion, digits }');
-    return { name: 'hand', bone: frame, hand: { p: v(...list(position)), q: new Quaternion(...list(quaternion)), values: Float64Array.from(digits), elbow, way: v(...list(way)).normalize() } };
+    return { name: 'hand', bone: frame, hand: { p: v(...list(position)), q: new Quaternion(...list(quaternion)), values: Float64Array.from(digits), elbow, way: v(...list(way)).normalize(), hair } };
   }
   function at(point) {
     rest ??= fittedPoints(body);
@@ -455,11 +456,11 @@ export function createTouch(figure) {
   }
 
   // A solved hand as a contact of its own. Skin, cloth and hair make room for it.
-  function given(side, { bone, hand: { p, q, values, elbow, way } }, grip) {
+  function given(side, { bone, hand: { p, q, values, elbow, way, hair } }, grip) {
     const skin = skins[side], parts = reader.around(bone, p, .24, own[side]), state = { p, q, values };
     parts.out = way;
     poseSkin(skin, values);
-    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, lift: 0, follow: null }, first: { elbow }, way, grip, dent: dentOf(figure.lod[0], skin, parts, state, () => .004) };
+    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, lift: 0, follow: null }, first: { elbow }, way, grip, dent: dentOf(figure.lod[0], skin, hair ? parts : parts.filter(({ kind }) => kind !== 'hair'), state, () => .004) };
   }
 
   // The nearest the arm gets to a hand pose, when that is not the pose itself.
