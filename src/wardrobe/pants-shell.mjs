@@ -47,7 +47,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const edge = rim.edge.map(v => ({
     a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
-  if (rise && paired) for (const { p } of rim.edge) p.y += Math.min(0, rise(p.z));
+  if (spec.band && paired) spec.band(rim.edge, rise, figure.recipe);
   function quad(a, b, c, d, reverse) {
     if (reverse) indices.push(a, c, b, c, d, b);
     else indices.push(a, b, c, c, b, d);

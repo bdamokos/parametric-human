@@ -292,6 +292,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       }
     }
     if (style === 'seated') {
+      // Take out the excess over the lap before folding the hip.
+      fullness -= .015 * bell((d - fork - .035) / .094) * smoothstep(v, .34, .94);
       // The dart tips release the extra length over the kneecap.
       fullness += .012 * bell(s / .069) * smoothstep(v, .04, .94);
     }

@@ -1,13 +1,27 @@
 import { Color, MathUtils } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
-import { collar, neckline, opening } from './shirt-collars.mjs';
+import { binding, collar, neckline, opening } from './shirt-collars.mjs';
+import { has } from './patterns.mjs';
 import { upper } from './upper.mjs';
 import { pantsPattern } from './pants.mjs';
 import { patchBag } from './pants-trim.mjs';
 
-const { sin, PI } = Math;
+const { sin, cos, PI } = Math;
 const { smoothstep } = MathUtils;
+
+// Carry the band over a tucked hem. The first course folds back to
+// the skin edge so the top can run down inside without leaving a gap.
+function seatedBand(edge, rise, recipe) {
+  const tucked = has(recipe, 'western_shirt', 'pintuck_blouse');
+  const room = tucked ? .026 : has(recipe, 'basic_top', 'long_sleeve', 'jacket') ? .012 : 0;
+  for (const { p, a } of edge) {
+    const height = rise(p.z), turn = smoothstep(height, 0, .032);
+    p.y += Math.min(0, height);
+    p.x += room * sin(a) * turn;
+    p.z += room * cos(a) * turn;
+  }
+}
 
 function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, light, dark, coarse }) {
   // A finger fits under the middle of the tape. Bar tacks hold both
@@ -65,17 +79,19 @@ export const adaptive = {
     magnetic: true, collared: true, color: '#91bfb9', trim: '#74a59f', weave: 'cotton',
     long: true, sleeve: .93, ease: .019, neck: -.017, vee: .036,
     extend: tails('magnetic', {
-      trim(ctx) { band(ctx, ctx.belt, ctx.belt - ctx.length + .003, 0); },
+      trim(ctx) { band(ctx, ctx.belt + .008, ctx.belt - ctx.length + .003, 0); },
     }),
     decorate(ctx) {
+      const at = neckline(ctx);
+      binding(ctx, at, .013);
       band(ctx, opening(ctx) - .002, ctx.belt, 6);
-      collar(ctx, neckline(ctx), { dye: ctx.trim, start: .16, spread: .45, length: .063 });
+      collar(ctx, at, { dye: ctx.trim, start: .14, spread: .47, length: .068 });
     },
   }),
   seated_trousers: pantsPattern({
     style: 'seated', weave: 'twill', color: '#35495b', trim: '#917459',
     waist: .044, cuff: .023, knee: .081, opening: .071, ease: .016,
     riseAt: z => .049 * smoothstep(-z, -.026, .090) - .017 * smoothstep(z, .008, .089),
-    finish: seatedTrim,
+    band: seatedBand, finish: seatedTrim,
   }),
 };
