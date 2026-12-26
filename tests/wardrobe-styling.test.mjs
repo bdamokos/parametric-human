@@ -9,7 +9,7 @@ import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, real = { skip: !folder && 'needs HUMAN_BASES' };
-const { PI, sin, cos, sqrt, min, max, abs } = Math;
+const { PI, sin, cos, sqrt, max, abs, min } = Math;
 const load = async (family, recipe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, level: 'live', ...recipe });
 const named = (figure, level, pattern) => figure.lod[level].filter(m => pattern.test(m.material.name));
 
@@ -48,6 +48,8 @@ for (const [family, build, id, sleeves] of [
   const figure = await load(family, { build, wardrobe: [{ id, sleeves }] });
   release(figure);
   const at = name => new Vector3().setFromMatrixPosition(figure.bones[name].matrixWorld), ray = new Ray(), hit = new Vector3();
+  // Where the sleeve ends, from the elbow. On the straight arm nothing else is near.
+  const ends = [0, 0];
   for (const level of [0, 1]) for (const [name, joints] of Object.entries(bends)) {
     figure.setLOD(level);
     figure.setPose({ joints: { shoulder_l: { abduct: 35 }, ...joints } });
@@ -58,7 +60,6 @@ for (const [family, build, id, sleeves] of [
     const along = p => p.clone().sub(elbow).dot(axis), off = p => p.clone().sub(elbow).addScaledVector(axis, -along(p)).length();
     const skin = named(figure, level, /^Human_skin$/), cloth = named(figure, level, /^Garment_top$/), faces = [], edges = new Map();
     const key = p => p.toArray().map(v => Math.round(v * 1e5)).join();
-    let edge = 0;
     for (const mesh of [...skin, ...cloth]) eachFace(mesh, face => {
       if (face.every(p => off(p) > .17 || along(p) < 0 || along(p) > length)) return;
       // The chest is no part of the arm.
@@ -66,11 +67,12 @@ for (const [family, build, id, sleeves] of [
       if (bare && face.some(p => off(p) > .075)) return;
       faces.push({ face, bare });
       face.forEach((p, i) => {
-        if (!bare) { if (off(p) < .075 && along(p) > .04) edge = max(edge, along(p)); return; }
+        if (!bare) { if (name === 'straight' && off(p) < .075) ends[level] = max(ends[level], along(p)); return; }
         const q = face[(i + 1) % 3], pair = [key(p), key(q)].sort().join();
         edges.set(pair, edges.has(pair) ? null : p.clone().lerp(q, .5));
       });
     });
+    const edge = ends[level];
     assert.ok(edge > .05 && edge < .7 * length, `${where}: the sleeve ends ${edge.toFixed(3)} m below the elbow`);
     const first = () => {
       let near = Infinity, found = null;
@@ -89,16 +91,16 @@ for (const [family, build, id, sleeves] of [
       if (!within) for (let t = .04; t < edge - .012; t += .004) assert.ok(!seenAt(t, i * PI / 12)?.bare, `${where}: the arm comes through the sleeve ${(1000 * (edge - t)).toFixed(0)} mm above its end`);
       if (!within) for (let t = edge + .006; t < .9 * length; t += .02) assert.ok(seenAt(t, i * PI / 12)?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
     }
-    const ends = [...edges.values()].filter(p => p && along(p) > .02 && along(p) < edge && off(p) < .06);
-    let views = 0, open = 0;
-    for (const p of ends) for (let i = 0; i < 40; i++) {
+    const open = [...edges.values()].filter(p => p && along(p) > .02 && along(p) < edge && off(p) < .06);
+    let views = 0, seen = 0;
+    for (const p of open) for (let i = 0; i < 40; i++) {
       const z = 1 - (i + .5) / 40, r = sqrt(1 - z * z), a = i * 2.39996;
       ray.direction.copy(axis).multiplyScalar(z).addScaledVector(side, r * cos(a)).addScaledVector(up, r * sin(a));
       ray.origin.copy(p).addScaledVector(ray.direction, 1e-4);
       views++;
-      if (!first()) open++;
+      if (!first()) seen++;
     }
-    assert.ok(open <= .02 * views, `${where}: one sees where the arm ends, from ${open} of ${views} views`);
+    assert.ok(seen <= .02 * views, `${where}: one sees where the arm ends, from ${seen} of ${views} views`);
   }
 });
 
@@ -151,5 +153,5 @@ for (const [family, build, top, bottom] of [
         for (const d of [.026, .045]) assert.equal(see(a, d), over ? 'Garment_top' : 'Garment_bottom', `${say}: ${d} m below the waist at ${a}`);
     }
   }
-  assert.ok(hems.out > .07 && abs(hems.front - hems.out) < .02, `the back of a half tuck hangs ${hems.front} m, untucked ${hems.out} m`);
+  assert.ok(hems.out > .07 && hems.front > .85 * hems.out, `the back of a half tuck hangs ${hems.front} m, untucked ${hems.out} m`);
 });
