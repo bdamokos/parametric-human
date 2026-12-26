@@ -212,12 +212,13 @@ scenes.pushchair = ride({ az: 58, centre: () => [0, .82, scenes.head.z - .42], h
 scenes['pushchair-close'] = ride({ az: 40, centre: () => scenes.head.clone().add(new Vector3(0, -.25, -.05)), height: .95, width: 900, pixels: 900 });
 
 // A pavement at a crossing.
-const father = { base: 'male', skinHex: '#a8714f', hair: { id: 'short', color: '#1c1512' }, ...own(7, { jaw_width: .5, nose_bridge: .4, brow_ridge: .3 }),
+const father = { base: 'male', skinHex: '#a8714f', hair: { id: 'textured_crop', color: '#1c1512' }, ...own(7, { jaw_width: .5, nose_bridge: .4, brow_ridge: .3 }),
   wardrobe: [{ id: 'peacoat', color: '#2c3646' }, { id: 'chinos', color: '#6d5f4b' }, { id: 'chelsea_boot', color: '#3a2a20' }] };
-const street = [adult, child(1), { ...second, ...own(5, { nose_width: .3, lips: .4, cheekbones: .5 }), wardrobe: [{ id: 'cable_sweater', color: '#c9b79a' }, { id: 'jeans', color: '#4a6079' }, { id: 'court_sneaker' }] }, child(0), child(2), father, toddler,
-  { ...child(3), outfit: 'hoodie', colors: { top: '#6f8f5a', trim: '#64824f', bottom: '#2f4661' } }];
-const moods = [{ expr_smile_duchenne: .45 }, { expr_smile_duchenne: .35, expr_brow_raise: .4, jaw_open: .12 }, thinking, asking, { expr_lip_press: .2 }, { expr_smile_social_l: .4 }, { expr_brow_raise: .4, expr_lip_part: .4 }, { expr_smile_duchenne: .5, expr_brow_raise: .3 }];
-scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfaceY: 0, morphs: moods[i] } })), outdoor: true, az: 22, el: 5, centre: [.13, .93, -.2], height: 2.88, width: 2560, pixels: 1440,
+const street = [adult, child(1), { ...second, hair: { id: 'shoulder_layers', color: '#1d1512' }, ...own(5, { nose_width: .3, lips: .4, cheekbones: .5 }), wardrobe: [{ id: 'cable_sweater', color: '#c9b79a' }, { id: 'jeans', color: '#4a6079' }, { id: 'court_sneaker' }] }, child(0), child(2), father, toddler,
+  { ...child(3), hair: { id: 'textured_crop', color: '#2a1d18' }, outfit: 'hoodie', colors: { top: '#6f8f5a', trim: '#64824f', bottom: '#2f4661' } }];
+const moods = [{ expr_smile_duchenne: .65, expr_lip_part: .15 }, { expr_smile_duchenne: .55, expr_brow_raise: .3, jaw_open: .1 }, { expr_smile_duchenne: .7 }, smiling, { expr_smile_social_l: .45, expr_smile_social_r: .5 },
+  { expr_smile_duchenne: .5 }, { expr_smile_duchenne: .4, expr_brow_raise: .3, expr_lip_part: .2 }, { expr_smile_duchenne: .65, expr_brow_raise: .3 }];
+scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfaceY: 0, morphs: moods[i] } })), outdoor: true, daylight: { side: 4, height: 38, sky: .95, brighter: .15 }, az: 22, el: 5, centre: [.11, .92, -.2], height: 2.74, width: 2560, pixels: 1440,
   prepare(figures, props) {
     const [mum, seven, aunt, four, ten, dad, small, teen] = figures;
     // Paving, kerb and road.
@@ -233,7 +234,7 @@ scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfac
     }
     props.push(part(new BoxGeometry(1.2, 2.3, .1), '#efe9dc', [1.05, 1.15, -3.77], .6), part(new BoxGeometry(1.0, 2.2, .1), '#35594f', [1.05, 1.1, -3.755], .45));
     // A crossing pole. The girl presses its button and watches the road.
-    const pole = [2.36, .95];
+    const pole = [2.2, .95];
     props.push(part(new CylinderGeometry(.055, .055, 3.4, 40), '#4a5257', [pole[0], 1.7, pole[1]], .45, .5), part(new BoxGeometry(.13, .22, .10), '#e0a52e', [pole[0], 1.05, pole[1] - .085], .5));
     const button = part(new CylinderGeometry(.028, .028, .016, 40), '#e8e6df', [pole[0], 1.05, pole[1] - .141], .3);
     button.rotation.x = Math.PI / 2;
@@ -242,21 +243,21 @@ scenes.street = { people: street.map((person, i) => ({ ...person, pose: { surfac
       pose: { morphs: moods[4], root: { x: pole[0] + .19, z: pole[1] - .55, yaw: .12 }, joints: restOn(measureLegs(ten.skeleton), { on: 'left', shift: .035, foot: [.05, -.09], turn: 20 }), armOffset: { left: arm('l', 6, 22) } } });
     console.log('  button', pressed.reached, pressed.gap);
     lookTo(ten, new Vector3(-2, 1.1, 5), .7);
-    // One pair walks and talks, the other comes to a stop at the kerb and looks both ways.
-    const walk = planHandInHand({ left: mum, right: seven, points: [{ x: -1.15, z: -2.6 }, { x: -.25, z: 1.6 }], variability: { left: 1, right: 2 }, seed: 3 });
+    // One pair walks and talks, the other comes to a stop at the kerb.
+    const walk = planHandInHand({ left: mum, right: seven, points: [{ x: -1.08, z: -2.6 }, { x: -.18, z: 1.6 }], variability: { left: 1, right: 2 }, seed: 3 });
     evaluateHandInHand(walk, .49 * walk.duration);
     lookTo(mum, eyesOf(seven), .75);
     lookTo(seven, eyesOf(mum), .8);
-    const kerb = planHandInHand({ left: aunt, right: four, points: [{ x: 1.02, z: -2.4 }, { x: 1.02, z: .75 }], variability: { left: 1, right: 2 }, seed: 6 });
+    const kerb = planHandInHand({ left: aunt, right: four, points: [{ x: .9, z: -2.4 }, { x: .9, z: .75 }], variability: { left: 1, right: 2 }, seed: 6 });
     evaluateHandInHand(kerb, .76 * kerb.duration);
-    lookTo(aunt, new Vector3(6, 1.2, 4.5), .7);
-    lookTo(four, new Vector3(-4, .9, 4.5), .7);
+    lookTo(aunt, new Vector3(3.6, 1.5, 6), .7);
+    lookTo(four, new Vector3(3.2, 1.5, 9), .7);
     // A father behind a pushchair. The toddler watches the boy go by.
-    push(dad, small, props, [[-5, -1], [.4, -1]], .455);
+    push(dad, small, props, [[-5, -1], [.4, -1]], .47);
     lookTo(small, eyesOf(seven), .7);
     lookTo(dad, eyesOf(mum).add(new Vector3(3, -.2, 0)), .5);
     // A boy comes out and waves to the girl at the crossing.
-    wait(teen, { seed: 8, t: 5, root: { x: 1.27, z: -1.6, yaw: .1 }, morphs: moods[7], stance: { on: 'right', foot: [.05, .09], turn: 22, shift: .045 },
+    wait(teen, { seed: 8, t: 5, root: { x: 1.13, z: -1.6, yaw: .1 }, morphs: moods[7], stance: { on: 'right', foot: [.05, .09], turn: 22, shift: .045 },
       armOffset: { right: arm('r', -6, 8) }, gaze: { target: eyesOf(ten), headShare: .8 } });
     solveHandChain(teen.skeleton, 'left', { position: teen.bones.upperarm_l.getWorldPosition(new Vector3()).add(new Vector3(.17, .10, .20)), palmNormal: new Vector3(.25, 0, 1).normalize(), fingerDir: new Vector3(.12, 1, 0).normalize() }, { spine: false });
     shapeHand(teen, 'left', 'open');

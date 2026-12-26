@@ -42,7 +42,7 @@ test('sampled children have no chest traits, adults do', () => {
   const people = samplePeople({ count: 60, seed: 3 });
   for (const person of people) assert.ok(Object.keys(appearanceOf(person).chest).every(name => traits.includes(name)));
   const u = () => .4;
-  for (const ages of [[3.5, 6], [6, 10], [10, 13]]) assert.doesNotMatch(JSON.stringify(childRecipe(drawChild(u, { ages }))), /chest/);
+  for (const ages of [[3.5, 6], [6, 10], [10, 13], [13.5, 17.9]]) assert.doesNotMatch(JSON.stringify(childRecipe(drawChild(u, { ages }))), /chest/);
 });
 
 for (const file of files.filter(name => /^child_.*\.glb$/.test(name))) test(file + ' refuses every part of it', async () => {

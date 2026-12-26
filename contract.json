@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "schema": 3,
   "parts": {
     "body": {
@@ -1343,6 +1343,7 @@
       "survey",
       "statureRegions",
       "childAges",
+      "teenBases",
       "childOutfits",
       "childHair",
       "childStature",
@@ -1358,6 +1359,7 @@
     ],
     "./children/sample": [
       "childAges",
+      "teenBases",
       "childBase",
       "childRecipe",
       "childRegion",
