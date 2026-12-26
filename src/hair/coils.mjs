@@ -141,7 +141,9 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
     if (i % 2 && i !== n) return [];
     return [{ t, centre: centre.lerp(frames[i].p, .52), across: radial.multiplyScalar(.72 * across.length()) }];
   });
-  strip(hair.cards, random, 1, inner, guide);
+  // The tint of an inner strand must not change the path or guide of
+  // the next lock. Reuse this curl's phase for its colour variation.
+  strip(hair.cards, generator(Math.floor(wander[0] * 1e6)), 1, inner, guide);
 }
 
 // The dark body of a mass of coils, `depth(turn, t)` millimetres off the
