@@ -53,6 +53,14 @@ function radius(fit) {
   return lookup;
 }
 
+// Keep just the sampled scalp for the final comb and for offline fibres.
+// The original fit also holds the whole figure and the skin measurement.
+export function sampledScalp(fit) {
+  const shape = { centre: fit.centre, radii: fit.radii, frame: fit.figure.socket('head').matrixWorld };
+  tables.set(shape, radius(fit));
+  return shape;
+}
+
 // Elevation and angle of a point in the head frame, as used by rim().
 export function direction(point, fit, target = new Vector3()) {
   return target.copy(point).sub(fit.centre).divide(fit.radii).normalize();

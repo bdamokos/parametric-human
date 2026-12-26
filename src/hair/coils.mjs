@@ -10,7 +10,7 @@ import { fittedPositions } from '../garment.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { measureLine, measureSkin, scalpOf, settle } from './short.mjs';
 import { made } from '../shared/pose-grid.mjs';
-import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, measureScalp, tau, v } from './kit.mjs';
+import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 import { compress, pressures, under } from './cover.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
@@ -935,11 +935,12 @@ function frameRail(figure) {
   };
 }
 
-function combAroundFrames(figure, meshes, fit) {
+function combAroundFrames(figure) {
   const rise = frameRail(figure), point = v();
-  for (const mesh of meshes) {
+  for (const mesh of generatedHair(figure)) {
     const { position, uv } = mesh.geometry.attributes;
     if (!uv) continue;
+    const { cover, scalp: fit } = mesh.userData.groom;
     let moved = false;
     for (let start = 0, end = 1; end <= position.count; end++) {
       if (end < position.count && uv.getY(end) >= uv.getY(end - 1)) continue;
@@ -966,7 +967,6 @@ function combAroundFrames(figure, meshes, fit) {
         // A frame can lift the far end of the same curl into a hat. Tuck
         // the raised lock as a unit so its middle cannot bridge the band.
         if (fit) {
-          const { cover } = mesh.userData.groom;
           let held = 0;
           for (let i = start; i < end && held < 1; i++) held = max(held, under(point.fromBufferAttribute(position, i).multiplyScalar(1000), fit, cover));
           if (held) for (let i = start; i < end; i++) {
@@ -1011,16 +1011,14 @@ const afro = {
   * install(context) {
     const hook = yield* roundedAfro.install(context), { figure } = context;
     if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return hook;
-    const meshes = generatedHair(figure);
-    let fitted = false, fit = meshes[0]?.userData.groom.cover && (yield* measureScalp(figure));
+    let fitted = false;
     return {
       ...hook,
       * afterPose() {
         yield* made(hook?.afterPose());
         if (fitted) return;
         fitted = true;
-        combAroundFrames(figure, meshes, fit);
-        fit = null;
+        combAroundFrames(figure);
       },
     };
   },

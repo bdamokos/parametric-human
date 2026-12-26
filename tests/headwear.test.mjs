@@ -3,11 +3,12 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Box3, Vector3 } from 'three';
-import { assembleHuman, library } from 'parametric-human';
+import { assembleHuman, hairStrands, library } from 'parametric-human';
 import { catalog, fabrics, parts } from 'parametric-human/accessories/headwear';
 import { describeFigure } from 'parametric-human/export';
 import { loadHuman } from 'parametric-human/node';
 import { coverFor } from '../src/hair/cover.mjs';
+import { scalp } from '../src/hair/kit.mjs';
 import { poses } from './support/catalog.mjs';
 import { crossingTest } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -79,6 +80,26 @@ test('slouch changes the crown and leaves the folded cuff seated', () => {
   const [fitted, low] = knit(0), [loose, high] = knit(1);
   assert.ok(loose.max.y > fitted.max.y + .004);
   assert.ok(high.equals(low));
+});
+
+// A curl interpolated from the card surface can stand out beyond the card.
+// Measure the exported curves against the analytic scalp in the posed head.
+let fit;
+library.accessories.register('strand_fit', { sockets: ['head'], install: ({ figure }) => { fit = scalp(figure); } });
+test('individual offline curls stay tucked when the head turns', () => {
+  const human = assembleHuman(syntheticHuman(), { hair: 'short_curls', accessories: ['bucket_hat', 'strand_fit'], pose: poses.turn });
+  const { points } = hairStrands(human, { limit: 5000 });
+  const local = human.socket('head').matrixWorld.clone().invert(), p = new Vector3(), d = new Vector3();
+  let tested = 0, highest = 0;
+  for (let i = 0; i < points.length; i += 3) {
+    p.fromArray(points, i).applyMatrix4(local).multiplyScalar(1000);
+    d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
+    if (d.y < .3) continue;
+    tested++;
+    highest = Math.max(highest, p.distanceTo(fit.centre) - fit.offset(d, 0).distanceTo(fit.centre));
+  }
+  assert.ok(tested > 100 && highest < 5, tested + ' points, highest ' + highest + ' mm');
+  human.dispose();
 });
 
 // Stray cards and coarse triangles can pass through the folded edge even

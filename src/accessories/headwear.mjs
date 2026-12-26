@@ -306,8 +306,10 @@ function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options 
 }
 
 // A band of leather or tape inside the rim, where the hat meets the brow.
-const sweatband = (over, edge, depth = .3, columns = 96, across) => sheet(columns, 4, (s, k, target) =>
-  over(tau * s, edge(tau * s) * 1.003 - depth * k / 4, -.45, target), { tiles: 24, pitch: 20, across });
+// A blocked crown stands further out than the turned edge of a cap. Keep
+// the band against the inside of that wall, above the temples.
+const sweatband = (over, edge, depth, { inset = 1.1, columns = 96, across } = {}) => sheet(columns, 4, (s, k, target) =>
+  over(tau * s, edge(tau * s) * 1.003 - depth * k / 4, inset, target), { tiles: 24, pitch: 20, across });
 
 // A brim around the whole rim, from the top of its inner edge out, round the
 // edge and back underneath. `base(turn)` is where it leaves the crown, `up`
@@ -449,7 +451,7 @@ const baseballCap = hat('baseball_cap', capRim, ({ over, clear, edge, color = '#
   finish('eyelets', '#0d1016', holes, 0, .95);
   // Follow the same mesh columns round the arch. A coarser inner band
   // cuts across the curved corners, especially when worn over the brow.
-  finish('sweatband', '#16181d', [sweatband(over, low, .3, 160, across)], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
+  finish('sweatband', '#16181d', [sweatband(over, low, .3, { inset: -.45, columns: 160, across })], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
 
   // The bill: a stiff board curved across, wrapped in cloth and stitched in
   // rows that follow its edge.

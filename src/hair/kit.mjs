@@ -13,7 +13,7 @@ import { finish, made } from '../shared/pose-grid.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
-import { compress, coverFor, pressures } from './cover.mjs';
+import { compress, coverFor, pressures, sampledScalp } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
@@ -808,7 +808,10 @@ export function defineStyle(id, build, {
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
       // A hat holds the hair above its rim.
-      if (cover?.rim) fit.cover = groom.cover = cover;
+      if (cover?.rim) {
+        fit.cover = groom.cover = cover;
+        groom.scalp = sampledScalp(fit);
+      }
       for (const lod of [0, 1]) {
         const low = lod === 1;
         yield;
@@ -884,7 +887,7 @@ export function defineStyle(id, build, {
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
           // The scalp under it, in metres in the bind pose, and how it moves.
-          mesh.userData.groom = groom;
+          mesh.userData.groom = skin && lengths.threaded ? { ...groom, threaded: true } : groom;
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
