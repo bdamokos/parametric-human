@@ -35,6 +35,14 @@ def material(name, color, roughness, vertex_color=False):
     return mat
 
 
+def lengthen(obj, rows, fill=(0., 0., 0.)):
+    """Rows for the first vertices of a mesh, filled up to one for each."""
+    extra = len(obj.data.vertices)-len(rows)
+    if extra < 0:
+        raise ValueError(f'{obj.name} has {len(rows)} rows for {len(obj.data.vertices)} vertices')
+    return np.vstack((rows, np.tile(fill, (extra, 1))))
+
+
 def reduce(source, name, offsets, target, keep=None):
     """Decimate a copy. The offsets ride along as point attributes, so all
     shapes share one collapse history. Vertices where `keep` is 1 go last."""

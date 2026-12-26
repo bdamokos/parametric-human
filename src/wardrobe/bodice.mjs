@@ -1,7 +1,9 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { cutting, nearestSkin, skinBlender } from '../garment.mjs';
+import { cutting, fittedPositions, nearestSkin, skinBlender } from '../garment.mjs';
+import { isFitted, letOut, shaping } from './cut.mjs';
 import { foundation, jersey } from './foundation.mjs';
 import { relaxingJersey } from './cloth-settle.mjs';
+import { armTest } from './patterns.mjs';
 import { sleevePattern } from './sleeve-pattern.mjs';
 
 const { abs, sin, cos, atan2, min, max, PI, hypot } = Math;
@@ -11,7 +13,7 @@ const tau = PI * 2;
 // Only the two sewn edges come from the fitted figure. Keep all waist
 // corners and their exact weights for compatibility with the foundation
 // trousers. The upper, back, shoulder and sleeves have their own topology.
-function* seams({ body, neck, belt, shoulder }, cover) {
+function* seams({ figure, options, spec, body, neck, belt, shoulder }, cover) {
   const { geometry, inset, depth } = yield* cutting(body, cover, { thickness: .008 });
   const { position } = geometry.attributes, blend = skinBlender(geometry.attributes);
   const waist = [], collar = [];
@@ -33,6 +35,7 @@ function* seams({ body, neck, belt, shoulder }, cover) {
     if (!edge.length) throw new RangeError('Missing bodice seam');
     edge.sort((a, b) => a.a - b.a);
   }
+  if (spec.loose && shaping({ options }) < 0) letOut(waist, fittedPositions(body), armTest(figure, body), belt);
   return { waist, collar, depth };
 }
 
@@ -151,7 +154,7 @@ export function* bodice(ctx, cover) {
   let row = waist;
   const lower = 24;
   const stretch = jersey(ctx.spec);
-  const close = stretch && figure.meta.family === 'female';
+  const close = stretch && isFitted(ctx);
   const rows = Array.from({ length: lower + 1 }, (_, j) => {
     const d = lerp(0, pit - .009, j / lower);
     return Array.from({ length: 2 * across }, (_, i) => {
@@ -185,7 +188,7 @@ export function* bodice(ctx, cover) {
   const tailored = ctx.spec.weave === 'hopsack';
   // Carry the canvas as far as the sleeve head. With a soft shoulder
   // the cloth begins to roll onto the deltoid slightly before the seam.
-  const fitted = tailored && figure.meta.family === 'female';
+  const fitted = tailored && isFitted(ctx);
   yield;
   const skinBelow = nearestSkin(ctx.body, .06);
   const radius = shoulder.x + (fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);

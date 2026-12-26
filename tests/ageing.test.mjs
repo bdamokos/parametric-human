@@ -52,6 +52,19 @@ test('a man can have lost most of his hair at 28, and one of 75 less than his pe
   assert.ok(lost(75, 1) > .7 && lost(75, -1) < .75 * lost(75, 0));
 });
 
+test('the hormone sets the course of face, lines and hair, and leaves what the body sets', () => {
+  const body = ['chest', 'noseLength', 'earLength', 'eyeShorter', 'lowerLid', 'upperLid', 'eyes', 'shorter', 'stoop', 'grey', 'spots', 'hands'];
+  for (const age of [40, 55, 70, 90]) {
+    const of = (sex, hormone) => ageAmounts({ age, sex, ageing: { lines: .3, ...hormone && { hormone } } }), usual = { female: of('female'), male: of('male') };
+    for (const [sex, other, hormone, own] of [['female', 'male', 'testosterone', 'estrogen'], ['male', 'female', 'estrogen', 'testosterone']]) {
+      const crossed = of(sex, hormone);
+      assert.deepEqual(of(sex, own), usual[sex]);
+      for (const [name, value] of Object.entries(crossed)) assert.deepEqual(value, usual[body.includes(name) ? sex : other][name], `${name} at ${age} on a ${sex} body with ${hormone}`);
+    }
+  }
+  assert.throws(() => ageAmounts({ age: 50, ageing: { hormone: 'other' } }), /ageing\.hormone as estrogen or testosterone/);
+});
+
 const folder = process.env.HUMAN_BASES, all = v => Object.fromEntries(ageingTraits.map(name => [name, v]));
 const { traits } = contract.face, ends = (k, far) => Object.fromEntries(traits.map((name, i) => [name, (i * (2 * k + 3) + (k >> 1)) % (k + 2) % 2 ? far : -far]));
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {

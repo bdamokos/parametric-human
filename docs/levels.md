@@ -103,6 +103,29 @@ const beads = definePlugin({
 
 In WebGL every material of a figure is lit at a point inside its triangles, so seams, nostrils and collars stay clean from afar. If your material adds a value of its own to the shader, declare it with `varying` in both the vertex and the fragment shader.
 
+A plugin can ask for finer, curved skin round any part of an adult, for example under a raised badge or a brace, without a new build of the base:
+
+```js
+import { Vector3 } from 'three';
+import { definePlugin } from 'parametric-human';
+
+const badge = definePlugin({
+  id: 'badge',
+  refineEdges(base, figure) {
+    const centre = new Vector3(.08, 1.25, .1), a = new Vector3(), b = new Vector3();
+    return ({ position }) => (i, j) => {
+      a.fromBufferAttribute(position, i);
+      b.fromBufferAttribute(position, j);
+      return a.distanceTo(b) > .004 && a.add(b).multiplyScalar(.5).distanceTo(centre) < .03;
+    };
+  },
+});
+```
+
+`refineEdges(base, figure)` returns `attributes => (i, j) => boolean`, or nothing to ask for nothing. `base` holds `geometry`, `bindMatrix` and `skeleton` of the resting base, and `attributes` its `position`, `normal`, `skinIndex` and `skinWeight` with the vertices added so far. The inner function tells whether to divide the edge between two vertices. It is asked in two rounds, the second time with the halves of the first, so set a shortest length. New vertices lie on the curve of the skin and follow every morph and pose.
+
+Decide by `base` and `attributes`, never by the recipe, so that every person has the same vertices. The hook takes effect where the level gives the body at least the step `round`, which is from `live` up. It runs after the `install` of the plugins you pass. Figures of [children](children.md) refuse it with a `RangeError`.
+
 Add a part of your own with steps from light to rich:
 
 ```js

@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { cutting, fittedPositions, skinBlender } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
+import { isFitted, readCut, shaping } from './cut.mjs';
 import { armTest, has, waist } from './patterns.mjs';
 
 const { abs, max, min, atan2, PI } = Math;
@@ -29,7 +30,9 @@ function backOfLegs(points, arm, belt, hip) {
 
 // Measure in the neutral stance. The base has splayed thighs and shins.
 // Leaving either angle in the draft makes the hem tilt when the leg stands.
-export function trouserBlock(figure, body, spec, share, cut) {
+export function trouserBlock(figure, body, spec, share, { break: cut, ...options } = {}) {
+  readCut(options);
+  const shape = shaping({ options });
   const jogger = spec.style === 'jogger', denim = spec.style === 'denim';
   const long = !spec.shorts && !jogger;
   // A plain hem falls over a boot. An elastic one stops above the collar.
@@ -66,7 +69,7 @@ export function trouserBlock(figure, body, spec, share, cut) {
     p.fromArray(points, 3 * i);
     // Measure the same band above the ankle as the shoe last. Allow for
     // the padded quarters and the cloth folded back inside the opening.
-    if (tapered && p.y > left.ankle.y + .003 && p.y < left.ankle.y + .050) {
+    if ((tapered || shape) && p.y > left.ankle.y + .003 && p.y < left.ankle.y + .050) {
       const x = abs(p.x) - left.ankle.x;
       inside = min(inside, x);
       outside = max(outside, x);
@@ -85,19 +88,25 @@ export function trouserBlock(figure, body, spec, share, cut) {
       if (d > rise && d < fork + .08) front = max(front, p.z);
     }
   }
-  const ease = spec.ease ?? .014;
+  const ease = (spec.ease ?? .014) - (shape > 0 ? .004 : 0);
   // Leave the sides of the seat free for the hanging hands. Add the
   // remaining circumference at the pleats and along the back rise.
   width = min(width + ease, worldPoint(figure.bones.upperarm_l).x + .051);
-  const kneeWidth = spec.shorts ? .5 * width : max(spec.knee, min(hip.x - .009, calf + .009 + .18 * (width - .20)));
-  const opening = spec.shorts ? .5 * width : tapered ? max(spec.opening, shaft, .5 * (outside - inside) + .022)
+  const usual = spec.shorts ? .5 * width : max(spec.knee, min(hip.x - .009, calf + .009 + .18 * (width - .20)));
+  // A straight leg keeps the width that the thigh gives it. A fitted one
+  // follows the calf.
+  const kneeWidth = shape < 0 ? max(usual, min(hip.x - .005, lerp(usual, .5 * width, .55)))
+    : shape > 0 && !spec.shorts ? max(calf + .011, usual - .012) : usual;
+  const hemline = spec.shorts ? .5 * width : tapered ? max(spec.opening, shaft, .5 * (outside - inside) + .022)
     : max(spec.opening, shaft, boots ? .078 : jogger ? .058 : .069);
+  const opening = spec.shorts || jogger || !shape ? hemline : shape < 0 ? max(hemline, kneeWidth - .003)
+    : min(hemline, max(kneeWidth - .006, shaft, .5 * (outside - inside) + .022));
   const offset = tapered && outside > inside ? .5 * (outside + inside) : 0;
   const slant = stack ? slants[stack] : 0;
   const oval = stack ? .015 : 0;
   const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
-  return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
+  return { fitted: isFitted({ figure, options }), shape, belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: backOfLegs(points, arm, belt, hip),
     front: front + ease, back: back - ease, legs: [left, right] };

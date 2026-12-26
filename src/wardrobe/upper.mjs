@@ -6,6 +6,7 @@ import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
 import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
+import { readCut } from './cut.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
@@ -26,11 +27,12 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
-    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
+    slots: [slot], options: ['color', 'trim', 'cut', ...spec.weave === 'oxford' ? ['buttoned'] : []],
     * install({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
+      readCut(options);
       if (slot === 'top' && coversTop(recipe)) return;
       const simple = !figure.atLeast('cloth', 'woven');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);

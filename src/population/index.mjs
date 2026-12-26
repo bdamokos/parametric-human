@@ -8,6 +8,7 @@ import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
 import { AIDS, aidTables, drawAid, sharesOf } from './aids.mjs';
 import { checkLook, drawLook, lookOf } from './looks.mjs';
+import { checkPresentations, drawPresentation } from './presentation.mjs';
 import { cholesky, condition, createRandom, evenColumns, evenly, mixSeed, normalPoint, normalShare } from './math.mjs';
 
 const { ages: NODES, powers } = structureData;
@@ -328,13 +329,15 @@ function likelihood({ mean, covariance }, pinned) {
 //                { share, months: [3, 12], modes: ['pram', 'held', 'sling'] }.
 //                Off by default. Nobody with a walking aid gets one
 //   look         { tones, fair, coiled }, in place of the population's own
+//   presentation 'feminine', 'masculine' or 'neutral' for everybody, or shares:
+//                { feminine: .5, neutral: .2, masculine: .3 }
 //   accept       person => boolean, for any other rule
 // The limits enter the draw itself: each sex and age counts by its share within
 // them, as if the others had been sent away. Person i depends on the options, the
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, look, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, look, presentation, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
@@ -344,7 +347,7 @@ export function samplePeople({
   if (!(parents >= 0 && parents <= 1)) throw new RangeError('Expected babies as a share from 0 to 1, or { share, months, modes }');
   // A wrong option shows even when no baby happens to be drawn.
   if (parents) drawBaby(() => .5, infancy);
-  const table = resolve(population), band = checkAges(age);
+  const table = resolve(population), band = checkAges(age), presentations = presentation !== undefined && checkPresentations(presentation);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
     measurable(name);
@@ -405,8 +408,8 @@ export function samplePeople({
   const [who, tone, first] = [0, 1, 2], shares = look ? checkLook({ ...table.look, ...look }) : table.look;
   const dealt = { female: 0, male: 0 }, home = /^[A-Z]{3}$/.test(table.id) && { grewUpIn: table.id };
   return Array.from({ length: count }, (_, id) => {
-    // Gait, aids and looks draw their own numbers, so they never change who is drawn.
-    const [random, steps, needs, paint, fold] = [0, 1, 2, 3, 5].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
+    // Gait, aids, looks and presentations draw their own numbers, so they never change who is drawn.
+    const [random, steps, needs, paint, fold, style] = [0, 1, 2, 3, 5, 6].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
     if (young) {
       const child = createRandom(mixSeed(mixSeed(seed, 4), id));
       if (child() < young) {
@@ -440,6 +443,7 @@ export function samplePeople({
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
+      if (presentations) drawn.presentation = drawPresentation(presentations, style());
       // Babies draw their own numbers too, and take the colouring of their adult.
       if (parents && !drawn.aid) {
         const infant = createRandom(mixSeed(mixSeed(seed, 8), id));

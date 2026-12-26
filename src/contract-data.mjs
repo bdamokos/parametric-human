@@ -1634,6 +1634,10 @@ export default {
       "thinning",
       "stoop",
       "hands"
+    ],
+    "hormones": [
+      "estrogen",
+      "testosterone"
     ]
   },
   "face": {

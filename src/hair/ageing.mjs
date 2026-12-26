@@ -1,7 +1,7 @@
 // Hair that loses its pigment and its number with age. Strands turn white one
-// by one, first at the temples and last at the nape. A man's hair goes
-// from the corners of the forehead and the whorl until the two meet (Norwood
-// 1975), a woman's gets sparser along the parting behind a hairline that stays
+// by one, first at the temples and last at the nape. With testosterone it
+// goes from the corners of the forehead and the whorl until the two meet (Norwood
+// 1975), with estrogen it gets sparser along the parting behind a hairline that stays
 // (Ludwig 1977). Works on the finished shape of any style.
 import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
@@ -13,10 +13,10 @@ const seen = share => share ** 1.7;
 const bell = (x, size) => exp(-.5 * (x / size) ** 2);
 
 /** The share of hairs lost at a direction from the middle of the scalp. */
-export function lostAt(d, thinning, male, hairline) {
+export function lostAt(d, thinning, receding, hairline) {
   if (!(thinning > .01)) return 0;
   const angle = atan2(d.x, d.z), side = abs(angle);
-  if (!male) {
+  if (!receding) {
     const behind = smoothstep(d.y - hairline(angle), .02, .2);
     return min(.8, 1.5 * thinning) * behind * bell(d.angleTo(top), .5);
   }
@@ -86,7 +86,8 @@ function cutAlong(part, lost, stay = () => false) {
 /**
  * Bleach and thin the parts of a style. `tint` is the colour of its material,
  * `cover` its roots in the skin. `gone(d)` is the share lost for another reason
- * than age. With `gone.roots` a lock goes or stays by the place of its root, and
+ * than age. `receding` hair goes from the corners and the whorl, other hair along
+ * the parting. With `gone.roots` a lock goes or stays by the place of its root, and
  * hair from beside a bare patch falls over it. In a `tied` style each hair is
  * missing only where the patch is, because hair from behind it lies beside.
  * With `gone.edge` the backing is cut where the share times this number is a
@@ -99,8 +100,8 @@ function cutAlong(part, lost, stay = () => false) {
  * an illness only where nearly all is lost.
  * Returns the cover that is left.
  */
-export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null }, { fit, hairline, tint, skin, alone = false, scalp = tint }) {
-  const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, male, hairline), gone(d)) : lostAt(d, thinning, male, hairline);
+export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = null }, { fit, hairline, tint, skin, alone = false, scalp = tint }) {
+  const bare = thinning > .01 || gone, lostOn = (d, roots = false) => gone && !roots ? max(lostAt(d, thinning, receding, hairline), gone(d)) : lostAt(d, thinning, receding, hairline);
   const base = new Color(tint), white = ['r', 'g', 'b'].map(c => WHITE[c] / max(base[c], .004));
   const bald = new Color(scalp), under = ['r', 'g', 'b'].map(c => .85 * bald[c] / max(base[c], .004));
   const at = (p, d) => d.copy(p).sub(fit.centre).divide(fit.radii).normalize();
@@ -118,7 +119,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
     // only when hair has got thin at the root as well.
     const locks = plain && part.guides?.length > 0;
     if (plain && thinning > .01) {
-      const roots = locks && pieces(part), lostHere = q => .5 * lostAt(at(q, d), thinning, male, hairline) / bareAt, shares = new Map();
+      const roots = locks && pieces(part), lostHere = q => .5 * lostAt(at(q, d), thinning, receding, hairline) / bareAt, shares = new Map();
       cutAlong(part, lostHere, i => {
         if (!locks) return false;
         if (!shares.has(roots[i])) shares.set(roots[i], lostHere(new Vector3().fromArray(part.positions, 3 * roots[i])));
@@ -131,15 +132,15 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       if (i % 4096 === 4095) yield;
       at(p.fromArray(positions, 3 * i), d);
       const byRoot = gone?.roots && uv;
-      lost[i] = plain && gone ? max(lostAt(d, thinning, male, hairline), local(d)) : lostOn(d, byRoot);
+      lost[i] = plain && gone ? max(lostAt(d, thinning, receding, hairline), local(d)) : lostOn(d, byRoot);
       if (whole !== lost) whole[i] = max(even, lostOn(d, true));
       thin[i] = lost[i];
       // The hair beside a bald place gets lower towards it, further in or further out.
       if (thinning > .01) {
-        thin[i] = max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, male, hairline));
+        thin[i] = max(lost[i], .9 * lostAt(beside.copy(d).lerp(top, .22).normalize(), thinning, receding, hairline));
         for (const by of [-.14, -.28]) {
           beside.copy(d).lerp(top, by).normalize();
-          if (beside.y > hairline(atan2(beside.x, beside.z))) thin[i] = max(thin[i], (1 + 1.6 * by) * lostAt(beside, thinning, male, hairline));
+          if (beside.y > hairline(atan2(beside.x, beside.z))) thin[i] = max(thin[i], (1 + 1.6 * by) * lostAt(beside, thinning, receding, hairline));
         }
       }
       const share = seen(whiteAt(d));
@@ -216,7 +217,7 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   // but for the few fine hairs that no bald head loses.
   const roots = cover => Object.assign(d => {
     const lost = lostOn(d), share = cover(d);
-    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9)
+    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, receding, hairline), .4, .9)
       // Between longer hairs the fine ones make up for more of the skin.
       + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
   }, cover);

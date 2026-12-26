@@ -15,14 +15,17 @@ import { evening } from './wardrobe/evening.mjs';
 import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
+import { readCut } from './wardrobe/cut.mjs';
+import { straighten } from './wardrobe/cut-basics.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
-    slots: [slot], options: ['color', ...trim ? ['trim'] : [], ...length],
+    slots: [slot], options: ['color', 'cut', ...trim ? ['trim'] : [], ...length],
     * install({ figure, recipe, options, own }) {
+      const straight = readCut(options) === 'straight';
       // A zipped jacket covers the entire top. Avoid two independently
       // bending layers inside the elbow or shoulder.
       if (slot === 'top' && coversTop(recipe)) {
@@ -40,6 +43,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe));
+        if (straight) straighten(figure, geometry, inset, slot);
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim));
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));

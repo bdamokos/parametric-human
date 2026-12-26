@@ -174,7 +174,7 @@ function checkOutfit(base, recipe, label) {
       for (const meshes of figure.lod) original.push({ count: meshes.length });
     },
   });
-  const figure = assembleHuman(base, recipe, { plugins: [capture] });
+  const figure = assembleHuman(base, recipe, { plugins: [capture] }), worn = recipe.wardrobe.map(part => part.id ?? part);
   function check(where, run) {
     try { run(); return true; }
     catch (error) { failures.push(where + ' ' + error.message); return false; }
@@ -196,7 +196,7 @@ function checkOutfit(base, recipe, label) {
     }
     // A crossing terminates the face walk for that mesh early.
     if (failures.length !== start || garments.some(mesh => invalid.has(mesh))) return;
-    if (recipe.wardrobe.includes('field_jacket') && recipe.wardrobe.includes('cargo_pants')) {
+    if (worn.includes('field_jacket') && worn.includes('cargo_pants')) {
       // Check both sides of the vent. Pressing it away from a hand can
       // also push its lining through the pocket flap on the thigh.
       const belt = figure.bones.spine_01.getWorldPosition(new Vector3()).y;
@@ -263,6 +263,22 @@ for (const file of folder ? await readdir(folder) : []) {
           await t.test(label, () => checkOutfit(base, { level: 'live', build, stature, wardrobe }, label));
         }
       }
+    }
+  });
+}
+
+// Every piece in the cut that its base does not wear by itself, and in both with a sweep.
+const cuts = { female: 'straight', male: 'fitted' }, cutting = id => library.wardrobe.get(id).options.includes('cut');
+const inCut = (look, cut) => look.map(id => cutting(id) ? { id, cut } : id);
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  test(file + ' wears either cut', async t => {
+    const base = await loadHuman(join(folder, file)), own = cuts[file.split('_')[0]];
+    const all = [...looks, ['basic_top', 'basic_shorts', 'shoes'], ['long_sleeve', 'trousers', 'shoes'], ['jacket', 'trousers', 'shoes']];
+    const tried = sweep || filter ? all : [['pique_polo', 'jeans', 'derby'], ['blazer', 'pencil_skirt', 'evening_pump'], ['shift_dress', 'penny_loafer']];
+    for (const cut of sweep ? Object.values(cuts) : [own]) for (const look of tried) {
+      const label = [file, cut, ...look].join(' ');
+      await t.test(label, () => checkOutfit(base, { level: 'live', wardrobe: inCut(look, cut) }, label));
     }
   });
 }
