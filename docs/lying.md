@@ -31,7 +31,7 @@ const height = night.pressed(x, z); // world height at the pillow centre
 | `prone` | `up`, `one_up`, `down` |
 | `lateral` | `front` (lower hand near the chin or pillow, upper hand on the mattress in front of the torso), `along` (on the thigh) |
 | `curled` | `front` |
-| `recovery` | `cheek` |
+| `recovery` | `raised` |
 | `reclined` | `lap`, `one_lap`, `sides` |
 
 ## The result
@@ -51,5 +51,5 @@ Planning takes some seconds and leaves the figure lying. Plan again after a chan
 ## Sources
 
 - Side lying is the most common way for adults to sleep: Skarpsno, Mork, Nilsen and Holtermann, “Sleep positions and nocturnal body movements based on free-living accelerometer recordings”, *Nature and Science of Sleep* 9, 2017, 267–275.
-- The recovery pose places the lower arm roughly at a right angle, puts the back of the upper hand under the cheek, draws the upper knee forward and tilts the head back slightly to keep the airway open. [NHS inform, How to put someone in the recovery position](https://www.nhsinform.scot/tests-and-treatments/first-aid/how-to-put-someone-in-the-recovery-position/).
+- The recovery pose is the variant with the lower arm raised: the head lies on that arm and stays in line with the back, the upper hand rests on the mat, the upper knee is drawn forward and the head tilts back slightly to keep the airway open. B. D. Gunn et al., “How should an unconscious person with a suspected neck injury be positioned?”, *Prehospital and Disaster Medicine* 10 (1995), 239–244.
 - Joint angles, the share by which each part sinks, how much a pillow gives and how often each way with the arms occurs are choices, checked by eye.

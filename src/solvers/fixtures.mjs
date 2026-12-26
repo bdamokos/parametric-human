@@ -142,7 +142,7 @@ function frontOf(human, low, high) {
 // bend as far as the arms need to get there with bent elbows.
 // `more` is how much more each finger bends than the one before it.
 const hand = (thumb, fingers, more = 1) => ({ thumb, ...Object.fromEntries(['index', 'middle', 'ring', 'pinky'].map((name, i) => [name, { mcp: fingers[0] + 2 * i * more, pip: fingers[1] + 3 * i * more, dip: fingers[2] + i * more, spread: 3 * i - 4.5 }])) });
-const CUPPED = hand({ abduct: 4, flex: -14, roll: 0, mcp: 0, ip: 6 }, [2, 9, 5]), OVER = hand({ abduct: 6, flex: -16, roll: 0, mcp: 0, ip: 8 }, [3, 11, 6]);
+const CUPPED = hand({ abduct: 4, flex: -14, roll: 0, mcp: 0, ip: 6 }, [8, 40, 24], 0), OVER = hand({ abduct: 6, flex: -16, roll: 0, mcp: 0, ip: 8 }, [10, 40, 24], 0);
 // The bend of somebody whose basin has the right height, in degrees.
 const LEAST = 12;
 // Where the water falls, as a share of the depth from the front edge.
@@ -150,7 +150,7 @@ const SPOUT = .45;
 function washAt(human, { rim, depth, wall }, vary) {
   show(human, { surfaceY: 0 });
   const legs = measureLegs(human.skeleton), scale = (legs.thigh + legs.shank) / .86, read = createArmReader(human.skeleton), arm = point(human, 'upperarm_l').distanceTo(point(human, 'lowerarm_l')) + point(human, 'lowerarm_l').distanceTo(point(human, 'hand_l'));
-  const stand = bend => { const lean = Math.min(bend, 33); return standing(legs, scale, { apart: .22, open: 7, back: .0018 * lean * scale, lean, pelvis: .55 * lean, ease: (.004 + .0016 * (bend - LEAST)) * scale, vary }); }, air = .025;
+  const stand = bend => { const lean = Math.min(bend, 33); return standing(legs, scale, { apart: .22, open: 7, back: .0018 * lean * scale, lean, pelvis: .55 * lean, ease: (.004 + .0013 * (bend - LEAST)) * scale, vary }); }, air = .025;
   let front, pose, spot;
   for (let bend = LEAST; ; bend += 2) {
     show(human, pose = stand(bend));
@@ -164,8 +164,8 @@ function washAt(human, { rim, depth, wall }, vary) {
   }
   const under = vary(30, 0, 1) < .5 ? 'left' : 'right', k = scale, tilt = vary(31, -.08, .08);
   for (const [side, s, sign] of sides) {
-    const below = side === under, finger = new Vector3(-sign * (below ? .56 : .69), below ? -.06 : -.19, .78).normalize(), palm = new Vector3(-sign * (below ? .2 : .46), below ? 1 : -1, tilt).projectOnPlane(finger).normalize();
-    const at = spot.clone().addScaledVector(finger, -.095 * k).add(new Vector3(below ? 0 : sign * .006, below ? 0 : .055 * k, 0));
+    const below = side === under, finger = new Vector3(-sign * (below ? .56 : .62), below ? -.06 : -.19, .82).normalize(), palm = new Vector3(-sign * (below ? .2 : .4), below ? 1 : -1, tilt).projectOnPlane(finger).normalize();
+    const at = spot.clone().addScaledVector(finger, (below ? -.085 : -.07) * k).add(new Vector3(below ? 0 : sign * .006, below ? 0 : .06 * k, 0));
     solveHandChain(human.skeleton, side, { position: at, palmNormal: palm, fingerDir: finger, elbowPole: point(human, 'upperarm_' + s).add(new Vector3(sign * .13, -.32, -.04)) }, { spine: false });
   }
   human.root.updateMatrixWorld(true);

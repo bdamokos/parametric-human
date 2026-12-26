@@ -45,8 +45,8 @@ const YAWN_COVER = { ...HOLLOW, patch: 'palm@.82,0', along: [-1, .12, 0], turn: 
 const FIST = { patch: 'index.proximal.radial', axis: model => model.palm.along, along: [-.85, .5, -.1], room: .012, press: .001, face: .7, from: 'fist',
   angles: { index: digit(62, 78, 38, 0), middle: digit(68, 82, 42, 0), ring: digit(72, 85, 44, 0), pinky: digit(74, 85, 42, 0), thumb: { abduct: 12, flex: 20, roll: 18, mcp: 28, ip: 30 } } };
 
-// The same fist on a shut eye: the side of the bent index finger rubs.
-const RUB = { ...FIST, patch: 'index.middle.radial', along: [-.6, .75, 0] };
+// The same fist on a shut eye: the end of the bent index finger rubs with its side.
+const RUB = { ...FIST, patch: 'index.distal.radial', along: [-.6, .75, 0] };
 
 // The face turns to the arm that is to take the cough.
 const turned = (cover, sign) => cover === 'elbow' ? { yaw: sign * 36, tilt: sign * 6 } : { yaw: 0, tilt: 0 };
@@ -95,10 +95,11 @@ const KINDS = {
     const lean = curve([0, 0], [one, -1.5], [one + .18, -1.2], [two, -5], [burst, -5.4], [hit + .02, full.lean], [hit + .2, .82 * full.lean], [hit + .75, .24 * full.lean], [end - .2, 0]);
     const nod = curve([0, 0], [one, -4], [one + .18, -3.2], [two, -11], [burst - .01, -11.6], [hit, full.pitch], [hit + .16, .85 * full.pitch], [hit + .6, .2 * full.pitch], [end - .4, 0]);
     const lids = curve([.1, 0], [one, .3], [one + .2, .26], [two, .68], [burst, .85], [burst + .07, 1], [hit + .32, 1], [hit + .7, .25], [hit + .95, 0]), blinks = curve(...blinkAt(hit + 1.3));
+    const squeeze = curve([burst - .04, 0], [burst + .09, 1], [hit + .3, .9], [hit + .75, 0]);
     const jaw = curve([0, 0], [one, .2], [one + .2, .14], [two, .5], [burst, .42], [burst + .09, .3], [hit + .1, .2], [hit + .5, 0]), turn = curve([one, 0], [burst, .5], [hit, 1], [hit + .3, 1], [end - .3, 0]);
     return { events: { inhale: 0, second: one + .2, burst, relief: hit + .4 }, end, full: { at: hit, ...full }, hand: { using: HOLLOW, distance: .017, at: [.004, -.008], contact: burst - .02, reach: .75, release: hit + .5, leave: .9, show: two },
       body: t => ({ lean: lean(t), twist: cover === 'elbow' ? -sign * 5 * turn(t) : 0, lift: much * (7 * breath(t - .05)) + 4 * turn(t), pitch: nod(t), yaw: aside.yaw * turn(t), tilt: aside.tilt * turn(t), eyes: { pitch: 6 * lids(t) },
-        morphs: { jaw_open: much * jaw(t), expr_lip_part: .4 * jaw(t), expr_nose_wrinkle: .9 * tickle(t), expr_upper_lip_raise_l: .4 * tickle(t), expr_upper_lip_raise_r: .34 * tickle(t), expr_inner_brow_raise: .5 * clamp(breath(t), 0, 1), expr_brow_furrow: .6 * tickle(t), blink: Math.max(lids(t), blinks(t)), expr_lid_tighten: .6 * tickle(t), expr_nostril_flare: .5 * clamp(breath(t), 0, 1) } }) };
+        morphs: { jaw_open: much * jaw(t), expr_lip_part: .4 * jaw(t), expr_nose_wrinkle: .9 * tickle(t), expr_upper_lip_raise_l: .4 * tickle(t), expr_upper_lip_raise_r: .34 * tickle(t), expr_inner_brow_raise: .5 * clamp(breath(t), 0, 1), expr_brow_furrow: Math.max(.6 * tickle(t), squeeze(t)), blink: Math.max(lids(t), blinks(t)), expr_lid_tighten: Math.max(.6 * tickle(t), squeeze(t)), expr_nostril_flare: .5 * clamp(breath(t), 0, 1) } }) };
   },
   // Both arms go up beside the head with loose fists, elbows opening, while the
   // trunk bends back and to one side.
@@ -196,17 +197,19 @@ function crook(human, s, entry, air) {
     const { yaw = 0, pitch = 0, roll = 0 } = entry.root ?? {}, { lean = 0, twist = 0, side = 0 } = entry.joints.spine, turn = (axis, angle) => new Quaternion().setFromAxisAngle(axis, angle);
     const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), Z = new Vector3(0, 0, 1), chest = [turn(Y, yaw), turn(X, pitch), turn(Y, roll), turn(X, lean * DEG), turn(Y, twist * DEG), turn(Z, -side * DEG)].reduce((a, b) => a.multiply(b)), back = chest.clone().invert();
     const shoulder = at('upperarm_' + s), elbow = at('lowerarm_' + s), wrist = at('hand_' + s), knuckle = at('middle_01_' + s), upper = shoulder.distanceTo(elbow), fore = elbow.distanceTo(wrist), palm = wrist.distanceTo(knuckle);
-    const face = FACE.map(name => { const spot = touch.resolve(touch.anchor(name, s), s), m = bones[spot.bone].matrixWorld; return { name, p: spot.point.clone().applyMatrix4(m).sub(shoulder).applyQuaternion(back), out: spot.normal.clone().transformDirection(m).applyQuaternion(back) }; }), mouth = face[0].p, ahead = face[0].out;
+    const face = FACE.map(name => { const spot = touch.resolve(touch.anchor(name, s), s), m = bones[spot.bone].matrixWorld; return { name, p: spot.point.clone().applyMatrix4(m).sub(shoulder).applyQuaternion(back), out: spot.normal.clone().transformDirection(m).applyQuaternion(back) }; }), mouth = face[0].p, nose = face[1].p, ahead = face[0].out.clone().addScaledVector(Y.clone().applyQuaternion(back), .55).normalize();
     const near = (p, a, b) => { const line = b.clone().sub(a), u = clamp(p.clone().sub(a).dot(line) / line.lengthSq(), 0, 1); return { u, far: p.distanceTo(a.clone().addScaledVector(line, u)) }; };
     const cost = x => {
       const arm = armOf(x, sign), e = arm.upper.clone().multiplyScalar(upper), f = arm.fore, w = e.clone().addScaledVector(f, fore), k = w.clone().addScaledVector(f, 1.8 * palm), { raise, abduct, twist } = arm.shoulder;
       let bad = 0;
-      // The lips come to the sleeve on either side of the elbow.
-      const tips = [[e.clone().multiplyScalar(.45), e, radii.upper], [e, e.clone().addScaledVector(f, .35 * fore), radii.fore]].map(([a, b, r]) => { const line = b.clone().sub(a), u = clamp(mouth.clone().sub(a).dot(line) / line.lengthSq(), 0, 1), to = a.clone().addScaledVector(line, u).sub(mouth); return { gap: to.length() - r - air, front: to.normalize().dot(ahead) }; });
-      const lips = tips[0].gap < tips[1].gap ? tips[0] : tips[1];
-      bad += 2e4 * lips.gap ** 2 + 5 * (1 - lips.front) ** 2;
+      // The tip of the nose goes into the sleeve on either side of the elbow and
+      // the lips come close behind it. The arm stays a little high,
+      // so that it hides the mouth of a bowed face.
+      const sleeve = mouth => [[e.clone().multiplyScalar(.45), e, radii.upper], [e, e.clone().addScaledVector(f, .35 * fore), radii.fore]].map(([a, b, r]) => { const line = b.clone().sub(a), u = clamp(mouth.clone().sub(a).dot(line) / line.lengthSq(), 0, 1), to = a.clone().addScaledVector(line, u).sub(mouth); return { gap: to.length() - r - air, front: to.normalize().dot(ahead) }; });
+      const nearest = point => { const [a, b] = sleeve(point); return a.gap < b.gap ? a : b; }, tip = nearest(nose), lips = nearest(mouth);
+      bad += 6e4 * tip.gap ** 2 + 3e4 * Math.max(0, lips.gap - .012) ** 2 + 60 * (1 - tip.front) ** 2;
       for (const { p, name } of face) {
-        const rest = name === 'lips' ? 0 : .004;
+        const rest = name === 'lips' || name === 'nose' ? 0 : .004;
         bad += 6e4 * Math.max(0, radii.fore + rest - near(p, e, w).far) ** 2 + 6e4 * Math.max(0, radii.upper + rest - near(p, e.clone().multiplyScalar(.3), e).far) ** 2 + 4e4 * Math.max(0, .045 - near(p, w, k).far) ** 2;
       }
 const over = twist - limitRoll(s, turn(Z, sign * abduct * DEG).multiply(turn(X, -raise * DEG)), twist);
@@ -269,7 +272,7 @@ export function planGesture(human, options = {}) {
     const { start, reach, cycles, period, leave, size } = plan.rub, round = Array.from({ length: 8 }, (_, k) => [size * Math.cos(k * Math.PI / 4), size * .8 * Math.sin(k * Math.PI / 4)]);
     const eye = name => new Vector3().setFromMatrixPosition(human.skeleton.boneInverses[human.skeleton.bones.indexOf(human.bones[name])].clone().invert());
     const half = .5 * eye('eye_l').distanceTo(eye('eye_r'));
-    const offset = [-.88 * half, -.004];
+    const offset = [-.75 * half, -.003];
     covered = createTouch(human).plan((hand === 'both' ? ['left', 'right'] : [hand]).map((hand, i) => ({ hand, place: 'eye', offset, using: RUB, path: round, loop: true, cycles, period: period * (1 + .05 * i), start: start + .06 * i, reach, leave, nod: false })), { pose: () => over(start + reach + .3) });
   } else if (cover === 'elbow') {
     const { at, ...most } = plan.full, body = plan.body(at), joints = crook(human, s, overlay(under(start + at), { ...body, ...most }), .004), from = Math.max(0, at - 1.05);

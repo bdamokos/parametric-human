@@ -31,7 +31,7 @@ The result has `duration`, `events` (named moments in seconds) and `pose(t)`. Be
 | `stretch` | Loose fists rise beside the head, the elbows open, the trunk bends back 7° and to one side, a hold with a slight tremble, then the arms drop | `rise`, `peak`, `release`, `dropped` |
 | `rub_eyes` | The bent index finger circles on the shut lids, head bowed | `contact`, `release`, `open` |
 
-A covered cough centres a loose fist over the lips. The rubbing knuckle follows the inner half of the closed eyelid. Hands go to the face with [`createTouch`](touch.md), so planning takes as long as one touch. An elbow and a stretch take about a second or less.
+A covered cough centres a loose fist over the lips. The rubbing finger follows the inner half of the closed eyelid. Hands go to the face with [`createTouch`](touch.md), so planning takes as long as one touch. An elbow and a stretch take about a second or less.
 
 ## Sources
 

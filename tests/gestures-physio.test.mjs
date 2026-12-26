@@ -106,7 +106,7 @@ test('mouth covers and the rubbing knuckle line up on a short and a tall face', 
       for (const [kind, pad, time] of [
         ['yawn', 'palm@.82,0', e => e.peak + .18],
         ['cough', 'index.proximal.radial', e => e.burst + .08],
-        ['rub_eyes', 'index.middle.radial', e => e.contact + .34],
+        ['rub_eyes', 'index.distal.radial', e => e.contact + .34],
       ]) {
         const plan = planGesture(human, { ...scope, kind });
         show(human, plan.pose(time(plan.events)));
