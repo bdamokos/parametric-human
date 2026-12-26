@@ -158,7 +158,9 @@ function cardStrands(mesh, { spacing, density, seed }) {
     tint.copy(base);
     if (color) tint.setRGB(tint.r * color.getX(row), tint.g * color.getY(row), tint.b * color.getZ(row));
     if (aged && hair.white) {
-      const share = aged.getX(row), pale = share * 1.0001 > rank ? 1 : 0;
+      // The order of greying varies by tuft, just as on the live cards.
+      const order = Math.abs(2 * ((rank + aged.getZ(row)) % 1) - 1);
+      const share = aged.getX(row), pale = share * 1.0001 > order ? 1 : 0;
       ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, hair.white.getComponent(k), pale) / lerp(1, hair.white.getComponent(k), share); });
     }
     tint.multiplyScalar(mixed(clamp(rank, 0, 1)));

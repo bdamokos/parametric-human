@@ -18,14 +18,17 @@ export function lostAt(d, thinning, male, hairline) {
   const angle = atan2(d.x, d.z), side = abs(angle);
   if (!male) {
     const behind = smoothstep(d.y - hairline(angle), .02, .2);
-    return min(.8, 1.5 * thinning) * behind * bell(d.angleTo(top), .5);
+    // The part widens through the crown while the leading hairs stay.
+    // A broad, lighter loss around it softens the transition to the sides.
+    const along = bell(d.x, .1 + .32 * thinning) * smoothstep(d.y, .48, .88);
+    return min(.8, thinning * (1.3 * bell(d.angleTo(top), .54) + .64 * along)) * behind;
   }
   // The spot on the crown is not a circle, and it thins out over several centimetres.
   const round = atan2(d.x, .6 * (d.y - whorl.y) + .8 * (d.z - whorl.z));
   // How far the front has gone back, at the corners more than in the middle.
-  const most = thinning * (.1 + .5 * bell(side - .72, .3) + .45 * smoothstep(thinning, .42, .8)), back = most * (1 - smoothstep(side, 1.05, 1.45));
+  const most = thinning * (.13 + .43 * bell(side - .72, .35) + .45 * smoothstep(thinning, .42, .8)), back = most * (1 - smoothstep(side, 1.05, 1.45));
   // It ends gradually towards the ears, or the sideburns would begin at an upright edge.
-  const front = (1 - smoothstep(d.y - hairline(angle), .5 * back, 1.4 * back + .08)) * smoothstep(most, .005, .025) * (1 - smoothstep(side, 1, 1.4));
+  const front = (1 - smoothstep(d.y - hairline(angle), .44 * back, 1.4 * back + .08)) * smoothstep(most, 0, .055) * (1 - smoothstep(side, 1, 1.4));
   const spot = (.35 + .62 * smoothstep(thinning, .3, .68)) * smoothstep(thinning, .12, .4) * (1 - smoothstep(d.angleTo(whorl) * (1 + .09 * sin(2 * round + 1) + .07 * sin(3 * round + 2.4)), .16 * thinning, .36 + .92 * thinning));
   const crown = (.55 + .4 * smoothstep(thinning, .4, .8)) * thinning * bell(d.angleTo(top), .62);
   // In the end a ring round the sides and the back is left.
@@ -153,7 +156,10 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       aged[3 * i + 2] = piece.turn;
       // An illness leaves hairs all over with the scalp between them.
-      const bared = plain ? gone ? min(1, 1.2 * lost[i] ** 2) : .7 * smoothstep(lost[i], .1, 1) : 0;
+      // On a close crop the skin shows through a local patch even at
+      // crowd detail. A long lock can still fall over it from elsewhere.
+      const patch = plain && gone?.edge && !long && !standing ? .85 * smoothstep(gone(d), .12, .98) : 0;
+      const bared = plain ? gone ? max(patch, min(1, 1.2 * lost[i] ** 2)) : .7 * smoothstep(lost[i], .1, 1) : 0;
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= MathUtils.lerp(1 + w * (white[c] - 1), under[c], bared);
     }
     if (!bare) return;
@@ -215,10 +221,11 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
   // dark ones more plainly than white ones. Under longer hair the scalp is clean,
   // but for the few fine hairs that no bald head loses.
   const roots = cover => Object.assign(d => {
-    const lost = lostOn(d), share = cover(d);
-    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, male, hairline), .4, .9)
+    const age = lostAt(d, thinning, male, hairline), illness = gone?.(d) ?? 0;
+    const lost = max(age, illness), share = cover(d);
+    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(age, .4, .9) * (1 - illness)
       // Between longer hairs the fine ones make up for more of the skin.
-      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
+      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * illness * min(1, .3 + 2.8 * (1 - illness)) * (1 - age);
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }

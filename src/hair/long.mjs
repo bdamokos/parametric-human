@@ -162,12 +162,17 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
       // bow past one another around the cheek, then rejoin below it.
       const border = edge * (middle + offset) > .12;
       const split = border ? .69 + .19 * cos(beat + r) : 1;
-      strip(border ? 1 + Number(r % 3 === 1) : (c + r) % 2 + (wispy ? 1 : 0), floor(.05 * n * random()), n * (length - .06 * random()) * (1 - short - (loose ? .1 * apart() : 0)), (at, t) => {
+      // Keep a long outer strand and stagger the rest independently of
+      // the clump. Several pointed clumps ending together read as teeth.
+      const first = floor(.05 * n * random()), end = random();
+      const cut = blunt || wispy ? .06 * end : r ? .115 * end : -.025 * end;
+      strip(border ? 1 + Number(r % 3 === 1) : (c + r) % 2 + (wispy ? 1 : 0), first, n * (length - cut) * (1 - short - (loose ? .1 * apart() : 0)), (at, t) => {
         const tip = blunt ? 0 : smoothstep(t, .6, 1);
         const bow = border ? smoothstep(at, 0, .23) * (1 - smoothstep(at, .42, .78)) : 0;
         const drift = edge * bow * (.14 + .26 * sin(beat + 1.9 * r + 13 * at));
-        const free = smoothstep(at, .45, .95), centre = middle + offset * (1 - .5 * tip) + sway * sin(beat + 5 * at) + off * free;
-        return [width * fan(at) * (centre + drift), half * fan(at) * split * (1 - .4 * tip) * (1 - slim * free) * sprout(at), rise * lifted(at), tilt * lifted(at)];
+        const free = smoothstep(at, .45, .95), centre = middle + offset * (1 + .26 * tip) + sway * sin(beat + 5 * at) + off * free;
+        const taper = .4 + .32 * end;
+        return [width * fan(at) * (centre + drift), half * fan(at) * split * (1 - taper * tip) * (1 - slim * free) * sprout(at), rise * lifted(at), tilt * lifted(at)];
       });
     }
   }
@@ -455,7 +460,7 @@ function style(id, look = looks[id]) {
     // Loose lengths hide the nape and the ears.
     const { brow, sideburn } = fringeBands, open = { brow, sideburn };
     yield* cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, tied: !!look.tied, radial: !!look.tied, undercoat: true,
-      edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
+      edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open, kind: look.tied ? 'fine' : 'swept' } }, build.low);
     yield* mane(build, body, look);
     yield;
     // The sides of a wide lock may dip where the body swells beside it.

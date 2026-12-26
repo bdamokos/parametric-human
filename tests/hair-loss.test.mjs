@@ -13,9 +13,10 @@ const scalp = Array.from({ length: 4000 }, (_, i) => {
   const y = 1 - .9 * (i + .5) / 4000, r = Math.sqrt(1 - y * y), a = i * 2.39996;
   return new Vector3(r * Math.sin(a), y, r * Math.cos(a));
 });
+const field = given => scalpLoss(readHairLoss(given), hairline) ?? (() => 0);
 const share = (given, at = scalp) => {
-  const lost = scalpLoss(readHairLoss(given), hairline);
-  return lost ? at.reduce((sum, d) => sum + lost(d), 0) / at.length : 0;
+  const lost = field(given);
+  return at.reduce((sum, d) => sum + lost(d), 0) / at.length;
 };
 
 test('a loss takes its share of the scalp', () => {
@@ -30,6 +31,45 @@ test('a loss takes its share of the scalp', () => {
   assert.ok(Math.abs(share({ id: 'chemotherapy', strength: .5 }) - .5) < .05);
 });
 
+test('areata patches grow in place as more patches appear', () => {
+  for (const seed of [1, 7, 29]) {
+    let before = field({ id: 'alopecia_areata', strength: 0 });
+    for (let step = 1; step <= 80; step++) {
+      const strength = step / 80, after = field({ id: 'alopecia_areata', seed, strength });
+      let grew = false;
+      for (const d of scalp) {
+        const change = after(d) - before(d);
+        assert.ok(change >= -1e-12 && change < .3, `seed ${seed} at strength ${strength}: ${change}`);
+        grew ||= change > .001;
+      }
+      assert.ok(grew, `seed ${seed} at strength ${strength}`);
+      before = after;
+    }
+    const repeated = field({ id: 'alopecia_areata', seed, strength: 1 });
+    assert.deepEqual(scalp.map(repeated), scalp.map(before));
+  }
+});
+
+test('chemotherapy regrowth crosses both scalp loss edges smoothly', () => {
+  const id = 'chemotherapy', sample = scalp.filter((_, i) => i % 23 === 0);
+  for (const [first, last] of [[.9, 1], [2.82, 3.01]]) {
+    let before = field({ id, months: first });
+    for (let months = first + .002; months <= last; months += .002) {
+      const after = field({ id, months });
+      for (const d of sample) {
+        const recovered = before(d) - after(d);
+        assert.ok(recovered >= -1e-12 && recovered < .004, `at ${months.toFixed(3)} months: ${recovered}`);
+      }
+      before = after;
+    }
+  }
+  const atThree = readHairLoss({ id, months: 3 }), atFour = readHairLoss({ id, months: 4 });
+  assert.equal(scalpLoss(atThree, hairline), null);
+  assert.equal(atThree.lost.beard + atThree.lost.down, 0);
+  assert.ok(atThree.lost.brows > 0 && atThree.lost.lashes > 0);
+  assert.ok(Object.values(atFour.lost).every(lost => lost === 0));
+});
+
 test('receding hair ends gradually towards the ears', () => {
   // Below the front of the hairline, where sideburns grow.
   const y = -.2, r = Math.sqrt(1 - y * y), lost = (angle, thinning) => lostAt(new Vector3(r * Math.sin(angle), y, r * Math.cos(angle)), thinning, true, () => .3);
@@ -39,10 +79,20 @@ test('receding hair ends gradually towards the ears', () => {
   }
 });
 
-test('traction leaves a fringe before the bare band, and the crown', () => {
-  const lost = scalpLoss(readHairLoss({ id: 'traction_alopecia', strength: .8 }), hairline);
-  const at = inside => lost(new Vector3(Math.sqrt(1 - (.1 + inside) ** 2) * .8, .1 + inside, Math.sqrt(1 - (.1 + inside) ** 2) * .6));
-  assert.ok(at(.005) < .1 && at(.08) > .8 && at(.8) === 0);
+test('traction is graded and uneven behind a preserved fringe', () => {
+  const id = 'traction_alopecia', lost = field({ id, strength: .8 });
+  const at = (angle, inside) => {
+    const y = hairline(angle) + inside, r = Math.sqrt(1 - y * y);
+    return new Vector3(r * Math.sin(angle), y, r * Math.cos(angle));
+  };
+  for (const angle of [-1.05, 0, 1.05]) assert.equal(lost(at(angle, .005)), 0);
+  const [band, fade, crown] = [.08, .2, .8].map(inside => lost(at(1.05, inside)));
+  assert.ok(band > .8 && fade < band && fade > 0 && crown === 0);
+  assert.equal(lost(at(2.1, .08)), 0);
+  assert.ok(lost(at(0, .2)) < fade);
+  assert.ok(Math.abs(lost(at(-1.05, .2)) - fade) > .05);
+  assert.ok(Math.abs(field({ id, strength: .8, seed: 2 })(at(1.05, .2)) - fade) > .05);
+  assert.ok(field({ id, strength: .001 })(at(1.05, .08)) < .001);
 });
 
 test('hair is as short as it has grown back, except a wig', () => {
@@ -50,6 +100,8 @@ test('hair is as short as it has grown back, except a wig', () => {
   assert.deepEqual([after(0).id, after(1.2).id, after(3).id, after(6).id], ['shaved', 'shaved', 'buzz', 'bob']);
   // Up to about a half the style stays and thins. Beyond that it is cut to fuzz.
   assert.deepEqual([.4, .7].map(strength => hairAfter(hair, readHairLoss({ id: 'chemotherapy', strength })).id), ['bob', 'shaved']);
+  const styleAt = (strength, months) => hairAfter(hair, readHairLoss({ id: 'chemotherapy', strength, months })).id;
+  assert.deepEqual([styleAt(.549, 0), styleAt(.55, 0), styleAt(.499, 1.3), styleAt(.5, 1.3)], ['bob', 'shaved', 'bob', 'shaved']);
   assert.equal(after(3).color, hair.color);
   assert.equal(hairAfter('shaved', readHairLoss({ id: 'chemotherapy', months: 3 })), 'shaved');
   assert.equal(hairAfter({ ...hair, wig: true }, readHairLoss({ id: 'chemotherapy', months: 3 })).id, 'bob');
@@ -78,6 +130,7 @@ if (folder) test('all hair goes at every level, and a wig hides it', async () =>
     const full = hairs({}), none = hairs({ hairLoss: 'alopecia_universalis' });
     assert.ok(full.drawn > 0);
     assert.deepEqual(none, { names: [], drawn: 0 }, family + ' at ' + level);
+    assert.deepEqual(hairs({ hairLoss: 'alopecia_totalis' }), { names: full.names, drawn: 0 }, family + ' at ' + level);
     // Some of it goes at first, never all at once.
     const some = [.2, .4].map(strength => hairs({ hairLoss: { id: 'chemotherapy', strength } }).drawn);
     assert.ok(some.every(drawn => drawn > .4 * full.drawn), family + ' at ' + level + ' ' + some);
@@ -85,6 +138,48 @@ if (folder) test('all hair goes at every level, and a wig hides it', async () =>
     if (level === 'crowd') for (const id of ['alopecia_areata', 'traction_alopecia']) assert.equal(hairs({ hairLoss: { id, strength: 1 } }).drawn, full.drawn, id);
     assert.equal(hairs({ hairLoss: 'alopecia_totalis', hair: { id: 'short', wig: true } }).drawn, full.drawn);
   }
+});
+
+function follicles(human) {
+  const layer = human.lod[0].find(mesh => mesh.name === 'LOD0_scalp');
+  return layer?.material.map.image.data;
+}
+
+if (folder) test('areata expands the bare areas of an adult scalp without moving them', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  const coverage = strength => {
+    const human = assembleHuman(base, { level: 'live', hair: 'shaved', hairLoss: { id: 'alopecia_areata', seed: 12, strength } });
+    const data = follicles(human);
+    human.dispose();
+    return data;
+  };
+  const [mild, advanced] = [.35, .8].map(coverage);
+  assert.equal(advanced.length, mild.length);
+  let spread = 0, filled = 0;
+  for (let i = 3; i < mild.length; i += 4) {
+    spread += advanced[i] < mild[i] - 8;
+    filled += advanced[i] > mild[i] + 1;
+  }
+  assert.equal(filled, 0);
+  assert.ok(spread > .01 * mild.length / 4, `only ${spread} texels thinned`);
+});
+
+if (folder) test('an adult scalp shows stubble returning before the brows', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  const growing = months => {
+    const human = assembleHuman(base, { level: 'live', hair: 'bob', hairLoss: { id: 'chemotherapy', months } });
+    const data = follicles(human), brows = human.lod[0].find(mesh => mesh.name === 'LOD0_brows').material.opacity;
+    let alpha = 0;
+    if (data) for (let i = 3; i < data.length; i += 4) alpha += data[i];
+    human.dispose();
+    return { cover: data ? 4 * alpha / data.length : 0, brows };
+  };
+  const [bare, first, stubble, later] = [.92, .99, 1.2, 2.7].map(growing);
+  assert.equal(bare.cover, 0);
+  assert.ok(first.cover > 0 && first.cover < .1 * stubble.cover && stubble.cover < later.cover,
+    [bare, first, stubble, later].map(({ cover }) => cover).join(', '));
+  assert.equal(stubble.brows, bare.brows);
+  assert.ok(later.brows > stubble.brows);
 });
 
 if (folder) test('long hair thins out and stays long', async () => {

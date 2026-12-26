@@ -6,7 +6,7 @@ import { MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
 import { finite } from '../math.mjs';
 
-const { abs, acos, atan2, cos, exp, floor, hypot, max, min, PI, sin } = Math, { clamp, smoothstep } = MathUtils;
+const { abs, acos, atan2, ceil, cos, hypot, max, min, PI, sin, sqrt } = Math, { clamp, smoothstep } = MathUtils;
 
 // What is gone of the scalp, brows, lashes, beard and down when `strength` is 1.
 const KINDS = {
@@ -72,32 +72,60 @@ export function scalpLoss(loss, hairline) {
   const kind = KINDS[loss.id], { strength } = loss;
   if (kind.scalp) {
     const all = strength * (1 - back(loss.months));
+    if (all <= (kind.months ? 0 : .01)) return null;
+    // The first short hairs return gradually after treatment, even at the
+    // edge of the nearly bare period.
+    const bare = kind.months ? smoothstep(all, .93, .97) : Number(all >= .97);
+    const missing = all + (1 - all) * bare;
     // Before all of it is gone, hair thins out unevenly.
-    return all > .01 ? Object.assign(d => all >= .97 ? 1 : clamp(all * (1 + .7 * (1 - all) * (sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z) + .4 * sin(17 * d.x - 9 * d.y) * sin(15 * d.z + 5 * d.x))), 0, 1), { even: all, fuzz: all < .97 ? .3 : 0 }) : null;
+    return Object.assign(d => {
+      if (missing === 1) return 1;
+      const uneven = sin(7 * d.x + 3 * d.z) * sin(6 * d.y - 4 * d.z) + .4 * sin(17 * d.x - 9 * d.y) * sin(15 * d.z + 5 * d.x);
+      return clamp(missing * (1 + .7 * (1 - missing) * uneven), 0, 1);
+    }, { even: all, fuzz: .3 * (1 - bare) });
   }
-  if (kind.line) return Object.assign(d => {
-    const side = abs(atan2(d.x, d.z)), above = d.y - hairline(side);
-    // The hairline is steep at the temple, so take the nearest point of it.
-    let inside = abs(above);
-    for (let k = -8; k <= 8; k++) inside = min(inside, hypot(.06 * k, d.y - hairline(abs(side + .06 * k))));
-    if (above < 0) inside = -inside;
-    // Widest over the temples. Its inner edge is uneven and thins out over centimetres.
-    const wide = (.04 + .13 * strength) * (.45 + .75 * smoothstep(side, .35, 1.1)) * (1 - smoothstep(side, 1.5, 1.95)) * (1 + .2 * sin(5.3 * side + 1) + .12 * sin(13 * side + 2));
-        return min(.96, .5 + .8 * strength) * smoothstep(inside, .035, .09) * (1 - smoothstep(inside, .3 * wide, 1.7 * wide + .05));
-  }, { edge: 2.5, fuzz: .42 });
-  // Patches of one to five centimetres that keep apart, some running together.
-  const random = generator(9011 + 31 * loss.seed), many = 1 + floor(7 * strength), spots = [];
-  for (let tries = 0; spots.length < many && tries < 200; tries++) {
+  if (kind.line) {
+    const random = generator(27143 + 37 * loss.seed), ripple = 2 * PI * random(), uneven = 2 * PI * random();
+    const peak = .96 * smoothstep(strength, 0, .85);
+    return Object.assign(d => {
+      const angle = atan2(d.x, d.z), side = abs(angle), behind = 1 - smoothstep(side, 1.5, 1.95);
+      if (!behind) return 0;
+      let inside = d.y - hairline(angle);
+      if (inside <= 0) return 0;
+      // The hairline is steep at the temple, so take the nearest point of it.
+      for (let k = 1; k <= 8; k++) {
+        const step = .06 * k;
+        if (step >= inside) break;
+        inside = min(inside, hypot(step, d.y - hairline(angle - step)), hypot(step, d.y - hairline(angle + step)));
+      }
+      // The fringe stays in front of an uneven band, widest at the temples.
+      const fringe = .025 + .008 * sin(6 * angle + ripple);
+      const wide = (.04 + .13 * strength) * (.45 + .75 * smoothstep(side, .35, 1.1)) * (1 + .2 * sin(5.3 * side + 1) + .12 * sin(13 * angle + uneven));
+      return peak * behind * smoothstep(inside, fringe, fringe + .05) * (1 - smoothstep(inside, .5 * wide, 1.7 * wide + .05));
+    }, { edge: 2.5, fuzz: .42 });
+  }
+  // Place the patches using their original spacing at every strength. They grow
+  // where they start, and more emerge as the loss progresses.
+  const random = generator(9011 + 31 * loss.seed), spots = [];
+  for (let tries = 0; spots.length < 8 && tries < 200; tries++) {
     const polar = acos(1 - random() * 1.15), turn = 2 * PI * random(), at = new Vector3(sin(polar) * sin(turn), cos(polar), sin(polar) * cos(turn));
-    const size = (.1 + .16 * random() ** 1.5) * (.8 + .5 * strength);
-    if (at.y - hairline(turn > PI ? turn - 2 * PI : turn) < -.02 || spots.some(s => s.at.angleTo(at) < .75 * (s.size + size))) continue;
-    spots.push({ at, size, phase: 2 * PI * random() });
+    const radius = .1 + .16 * random() ** 1.5;
+    if (at.y - hairline(turn > PI ? turn - 2 * PI : turn) < -.02 || spots.some(s => s.at.angleTo(at) < .75 * (s.radius + radius))) continue;
+    spots.push({ at, radius, phase: 2 * PI * random() });
   }
+  const progress = 8 * strength;
+  const active = spots.slice(0, ceil(progress)).map(({ at, radius, phase }, i) => {
+    const peak = smoothstep(progress, i, i + .8);
+    return { at, size: radius * (.8 + .5 * strength) * sqrt(peak), phase, peak };
+  });
   return Object.assign(d => {
     let lost = 0;
-    for (const { at, size, phase } of spots) {
+    for (const { at, size, phase, peak } of active) {
       const angle = d.angleTo(at);
-      if (angle < 1.5 * size) lost = max(lost, 1 - smoothstep(angle / size + .08 * sin(3 * atan2(d.x - at.x, d.z - at.z) + phase) + .05 * sin(8 * atan2(d.x - at.x, d.z - at.z) + 2 * phase), .5, 1.4));
+      if (angle >= 1.54 * size) continue;
+      const turn = atan2(d.x - at.x, d.z - at.z);
+      const rim = .08 * sin(3 * turn + phase) + .05 * sin(8 * turn + 2 * phase);
+      lost = max(lost, peak * (1 - smoothstep(angle / size + rim, .5, 1.4)));
     }
     return lost;
   }, { roots: true, edge: 2.6, fuzz: .3 });

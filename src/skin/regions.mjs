@@ -45,11 +45,14 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
   const ear = smooth(1.25, .85, hypot((d - .478) / .05, (y - .375) / .085));
   const under = bell(d, .107, .036) * bell(y, .382, .016), corner = bell(d, .072, .014) * bell(y, .35, .03);
   const below = smooth(.7, .78, y), scalp = smooth(.13, .07, y) + smooth(.3, .4, d) * smooth(.34, .28, y);
+  // The skin that shows between the roots has a slightly lighter tone
+  // and a broader sheen, feathered into the temples and forehead.
+  const crown = young ? 0 : min(1, scalp) * (1 - ear);
   const open = (1 - lids) * (1 - lips) * (1 - ear);
   Object.assign(out, {
     pores: open * min(1, .16 + .84 * nose + .72 * medial + .5 * cheek + .34 * middle + .5 * chin + .38 * upperLip - .1 * scalp),
     lines: max(.62 * lids, open * (.33 + .08 * forehead + .33 * below + .06 * side)),
-    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip) + .22 * lids - .5 * mouth * smooth(.4, .8, mouth),
+    oil: open * (.95 * nose + .62 * middle + .4 * chin + .22 * medial - .2 * side - .2 * below - .55 * under - .7 * upperLip + .32 * crown) + .22 * lids - .5 * mouth * smooth(.4, .8, mouth),
     fuzz: open * (1 - .9 * nose) * min(1, .34 + .5 * jaw + .4 * side + .3 * upperLip + .12 * forehead) + .5 * ear,
     thin: .04 + .94 * ear + .5 * wing + .28 * tip + .3 * lids + .22 * lips,
     freckle: open * min(1, .25 + .9 * cheek + .9 * medial + .8 * bell(d, 0, .05) * bell(y, .42, .06) + .4 * forehead) * (1 - .8 * below) * smooth(.04, .12, y),
@@ -57,7 +60,7 @@ function face(s, y, light, melanin, red, young, eyeTone, out) {
     blush: min(1.2, .16 + 1.05 * cheek + .5 * medial + .75 * ear + .35 * tip + .2 * forehead + .25 * chin + .15 * below),
     heat: min(1.1, .5 + .5 * cheek + .3 * forehead + .3 * nose + .5 * ear + .1 * below) * (1 - .7 * upperLip * (1 - lips)) * (1 - .4 * lids),
     melanin: ((.055 * under + .05 * corner + .035 * lids) * eyeTone + .028 * bell(y, .6, .06) * bell(d, .08, .03)) * (1 + .45 * melanin) + .03 * smooth(.16, .24, d) * smooth(.34, .28, y) - .012 * cheek + .04 * melanin * forehead
-      + .08 * melanin * (.5 - red) * mouth * (1 - dark)
+      - .035 * melanin * crown + .08 * melanin * (.5 - red) * mouth * (1 - dark)
       + dark * melanin * (mouth * (brown * upper - .04 * lower * centre + .04 * (.5 - red)) + .03 * rim),
     blood: .1 * tip + .12 * wing + .01 * cheek + .02 * medial + .03 * forehead
       + mouth * lerp((.22 + .12 * light) * (.35 + 1.25 * red), upper * (.10 + .16 * red) + lower * (.26 + .32 * red) * (.75 + .25 * centre), dark)

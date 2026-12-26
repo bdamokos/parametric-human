@@ -324,9 +324,9 @@ function cut(spec, weigh) {
       const rows4 = low ? Math.max(steps, Math.ceil(curve3.getLength() / (tucked || spec.rigid ? 5 : 9))) : steps;
       if (facing && !tucked && cards && !low) width *= .72;
       const guide = lock(lengths, low, path, rows4, lean, t => {
-        const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
+        const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - (spec.blunt ? .12 : .75) * smoothstep(t, .82, 1.02);
         return [width * fan(t) * (1 - taper * tipped) * body, deep(t) * (1 - .6 * taper * tipped) * body];
-      }, 14, feather * free(1), key, cards && from ? 6 : 0, spots.at);
+      }, 14, feather * free(1), key, cards && from ? 6 : 0, spots.at, { blunt: spec.blunt });
       if (facing && !tucked) yield* temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, rows: spots, ...fine });
@@ -350,7 +350,7 @@ function cut(spec, weigh) {
         yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
           w: (layer.volume ?? spec.volume) + 2.5 * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
-          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length, falls: layer.falls,
+          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (!cards && spec.blunt ? .45 : 1), falls: layer.falls,
           width: layer.width * (1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
           turn: typeof layer.turn === 'function' ? layer.turn(i, side) : layer.turn ?? 0,
           phase: 2.4 * sin(2.3 * angle + spec.seed) + 2.6 * shift + (layer.phase ?? 0), stretch: 1 + .3 * length, bend: (layer.bend ?? 1) * (1 + .5 * jitter), onset: .3 * jitter,
@@ -453,9 +453,9 @@ function fullFringe({ lengths, fit: { offset }, low, random, cards, radial }) {
     const width = [9, 8.5, 7.5][row] + 3 * jitter, steps = low ? 20 : 16 - 2 * row;
     lock(lengths, low, path, steps, radial, t => {
       const fan = .3 + .7 * smoothstep(t, 0, .25), tipped = smoothstep(t, .5, 1);
-      const body = cards ? 1 : 1 - .7 * smoothstep(t, .85, 1.02);
+      const body = cards ? 1 : 1 - .24 * smoothstep(t, .85, 1.02);
       return [width * fan * (1 - .2 * tipped) * body, 2.4 * (.5 + .5 * fan) * (1 - .4 * tipped) * body];
-    }, 12, 9, key);
+    }, 12, 9, key, 0, undefined, { blunt: true });
     fibres(lengths, low, path, radial, key, random, steps, { count: 3, lanes: [2, 3, 2], half: 3.4, reach: 1.3 * width, rise: () => 2.6, lift: 1.5, drift: 1.5, from: .3, to: .35, over: 7 });
   }
 }
@@ -498,7 +498,7 @@ const fine = { count: 4, half: 5.5 }, stray = { count: 2 };
 const under = { from: .34, count: 8, first: 1.0, width: 21, thickness: 3, steps: 16 };
 const specs = {
   french_bob: {
-    seed: 11, volume: 13, fringe: fullFringe,
+    seed: 11, volume: 13, fringe: fullFringe, blunt: true,
     layers: [
       { ...under, hem: (a, m) => m.chin + 20, taper: .12, turn: -.4, ragged: 3, volume: 7, feather: 7, steps: 14 },
       { count: 19, first: .8, span: [.24, 1], hem: (a, m) => m.chin + 23, width: 12, taper: .1, turn: -.5, ragged: 4, feather: 8, steps: 20,
@@ -514,7 +514,7 @@ const specs = {
     ],
   },
   lob: {
-    seed: 23, volume: 12, wave: { length: 150, depth: 2 },
+    seed: 23, volume: 12, blunt: true, wave: { length: 150, depth: 2 },
     layers: [
       { ...under, hem: (a, m) => m.shoulder - 8, taper: .25, turn: -.25, ragged: 5, volume: 6.5 },
       { count: 19, hem: (a, m) => m.shoulder - 3, falls: true, width: 12.5, taper: .35, turn: -.35, ragged: 7, steps: 28, fine, stray },
