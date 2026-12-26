@@ -132,7 +132,7 @@ export const shirts = {
     collared: true, color: '#245958', trim: '#102d34', weave: 'pique', sleeve: .67, ease: .011, neck: -.014, vee: .026,
     extend: tails('jersey'),
     decorate(ctx) {
-      const at = neckline(ctx);
+      const at = neckline(ctx, true);
       placket(ctx, { dye: ctx.main, count: 2, length: .116 });
       collar(ctx, at, { dye: ctx.trim, start: .16, spread: .45, length: .062, tipping: pearl });
     },
@@ -155,7 +155,7 @@ export const shirts = {
   western_shirt: upper({
     collared: true, color: '#355375', trim: '#243d5c', weave: 'denim', long: true, sleeve: .95, ease: .009, neck: -.012, vee: .012, tucked: true,
     decorate(ctx) {
-      const at = neckline(ctx);
+      const at = neckline(ctx, true);
       placket(ctx, { dye: ctx.trim, count: 7, width: .032, buttons: null });
       collar(ctx, at, { dye: ctx.trim, start: .13, spread: .40, length: .079 });
       yoke(ctx, true);
