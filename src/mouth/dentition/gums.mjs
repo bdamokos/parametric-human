@@ -8,7 +8,7 @@ import { reliefOf } from './crowns.mjs';
 const MM = .001;
 // How far the points between two teeth reach down, in heights of the crown, for
 // back and for front teeth: in the bases, and here.
-const DART = [.26, .46], POINT = [.15, .33];
+const DART = [.26, .46], POINT = [.15, .31];
 // The rounded lip of the margin: height over its lowest line in mm, by zone.
 const LIP = [[.38, 1.5], [.43, .45], [.46, -.05], [.48, .6], [.52, .6], [.54, -.05], [.57, .5]];
 // How far the sheet stands out from the enamel there, in mm: full gums that roll
@@ -17,6 +17,14 @@ const ROLL = [[.38, .55], [.417, .52], [.43, .47], [.437, .43], [.445, .35], [.4
 const along = (line, zone) => {
   const k = Math.min(line.length - 1, Math.max(1, line.findIndex(([z]) => z >= zone) >>> 0)), [a, x] = line[k - 1], [b, y] = line[k];
   return x + (y - x) * Math.min(1, Math.max(0, (zone - a) / (b - a)));
+};
+// The margin from the middle of a tooth (0) to where two meet (1), as the share of
+// the way down to the tip of the point and how steep it is: an arch round the neck
+// that ends in a blunt tip.
+const TIP = .45, ARCH = 2.2;
+const archAt = g => {
+  const past = Math.max(0, g - 1 + TIP), top = 1 - TIP / 2, x = (g - past * past / (2 * TIP)) / top;
+  return [x ** ARCH, ARCH * x ** (ARCH - 1) * (1 - past / TIP) / top];
 };
 // A place across a crown, held short of its sides without a corner.
 const within = x => Math.abs(x) < .7 ? x : Math.sign(x) * (.95 - .25 * Math.exp((.7 - Math.abs(x)) / .25));
@@ -32,10 +40,10 @@ export const zoneAt = (uv, i) => (((1 - uv.getY(i)) % .5) - .002) / .496;
  * Move `points` (flat, fitted bind space) with the crowns. `upper(i)` tells the
  * jaw of a vertex, `recession` how far age has drawn the margin back, in mm, and
  * `years` the share of the years that wear teeth.
- * Returns how much of a ridge each vertex has become.
+ * Returns how much of a ridge each vertex has become, and the way to the lip there.
  */
 export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, years, tilt }) {
-  const axes = axesOf(tilt), { up } = axes, ridge = new Float32Array(uv.count), p = new Vector3(), a = new Vector3(), b = new Vector3();
+  const axes = axesOf(tilt), { up } = axes, ridge = new Float32Array(uv.count), front = new Float32Array(3 * uv.count), p = new Vector3(), a = new Vector3(), b = new Vector3();
   for (const jaw of [1, -1]) {
     const own = crowns.filter(crown => crown.jaw === jaw), arch = archOf(own, axes);
     const row = own.map(crown => ({ crown, matrix: matrices.get(crown), back: matrices.get(crown).clone().invert(), relief: reliefOf(crown), at: arch.nearest(crown.centre)[0], neck: crown.centre.clone().addScaledVector(crown.up, crown.height / 2) }))
@@ -78,13 +86,13 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         const meet = before.crown.width / (before.crown.width + after.crown.width), near = share < meet ? before : after;
         const g = share < meet ? share / meet : (1 - share) / (1 - meet);
         // A canine and the tooth behind it share a point of a size in between.
-        const front = [before, after].reduce((sum, { crown }) => sum + (crown.number % 10 < 4 ? .5 : 0), 0), sized = ([small, large]) => small + (large - small) * front;
+        const ahead = [before, after].reduce((sum, { crown }) => sum + (crown.number % 10 < 4 ? .5 : 0), 0), sized = ([back, front]) => back + (front - back) * ahead;
         const tall = before.crown.height * (1 - share) + after.crown.height * share;
         // A rounded arch over the neck and a short, blunt point. It gets lower with
         // the years, and between teeth that stand apart it is a broad, low bridge.
-        const open = gone.has(before.crown.number) || gone.has(after.crown.number), reach = (open ? .4 : 1) * sized(POINT) * (1 - .55 * years) / (1 + .12 * apart), arc = .5 - .5 * Math.cos(Math.PI * g ** 1.5);
+        const open = gone.has(before.crown.number) || gone.has(after.crown.number), reach = (open ? .4 : 1) * sized(POINT) * (1 - .55 * years) / (1 + .12 * apart), [arc, slope] = archAt(g);
         // The roll keeps its width where the margin runs down steeply to a point.
-        const half = (share < meet ? meet : 1 - meet) * (after.at - before.at), steep = tall * reach * .75 * Math.PI * Math.sqrt(g) * Math.sin(Math.PI * g ** 1.5) / half, stretch = zone < .46 ? Math.min(2.2, Math.hypot(1, steep)) : 1, lip = along(LIP, zone) * stretch;
+        const half = (share < meet ? meet : 1 - meet) * (after.at - before.at), steep = tall * reach * slope / half, stretch = zone < .46 ? Math.min(2.2, Math.hypot(1, steep)) : 1, lip = along(LIP, zone) * stretch;
         const lower = tall * reach * arc - MM * (recession + Math.min(1.2, .4 * aside) * g * g), line = tall * sized(DART) * g ** 2.8 - lower;
         // The margin itself goes to its new line. What lies above it follows less
         // and less, so that the sheet never folds.
@@ -94,11 +102,13 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         if (zone < .4) rise += Math.max(0, MM * (LIP[0][1] * stretch + 12 * (.38 - zone) - deep) - .05 * tall - lower - rise) * smooth(.2, .3, zone);
         p.addScaledVector(up, jaw * (1 - ridge[i]) * rise);
         // On the lip side the margin lies as a thin skin on the enamel and sinks with
-        // it between the teeth. The rows behind it end inside the tooth.
-        const skin = along(ROLL, zone) + (open ? 0 : .45) * smooth(0, 1, g) * (1 - smooth(.44, .462, zone));
+        // it between the teeth, where the point runs out to nothing. The rows behind it
+        // end inside the tooth.
+        const roll = along(ROLL, zone), skin = roll > .08 ? .08 + (roll - .08) * (1 - .8 * smooth(.45, 1, g)) : roll;
         const face = smooth(.3, .42, zone) * (1 - smooth(.5, .56, zone)) * (1 - ridge[i]);
         if (face > 0) {
           const other = smooth(-.12, .12, share - meet), reach = [];
+          a.copy(before.crown.out).multiplyScalar(1 - other).addScaledVector(after.crown.out, other).normalize().toArray(front, 3 * i);
           a.set(0, 0, 0);
           for (const [{ crown, back, relief }, weight] of [[before, 1 - other], [after, other]]) {
             if (!weight || gone.has(crown.number)) continue;
@@ -120,7 +130,7 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
           const q = p.clone().applyMatrix4(back).sub(crown.centre), across = q.dot(crown.along) / (.5 * crown.width);
           if (Math.abs(across) > 1.02) continue;
           // The point beside a tooth that stands in front stays off its face.
-          const bow = Math.abs(across), rise = crown.height * (.5 - (open ? .4 : 1) * sized(POINT) * (.5 - .5 * Math.cos(Math.PI * bow ** 1.5))) - (recession + .5) * MM - q.dot(crown.up);
+          const bow = Math.abs(across), rise = crown.height * (.5 - (open ? .4 : 1) * sized(POINT) * archAt(Math.min(1, bow))[0]) - (recession + .5) * MM - q.dot(crown.up);
           if (rise > 0 && close) {
             const lift = close * rise * (1 - smooth(.7, .92, bow)) * smooth(.36, .42, zone) * (1 - smooth(.48, .53, zone));
             p.addScaledVector(crown.up, lift);
@@ -133,7 +143,7 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
       p.toArray(points, 3 * i);
     }
   }
-  return ridge;
+  return { ridge, front };
 }
 
 /** Normals of a flat list of points, without seams where vertices share a place. */
