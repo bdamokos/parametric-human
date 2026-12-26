@@ -1092,7 +1092,9 @@ export default {
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "HABITS",
+      "planHabit"
     ],
     "./node": [
       "parseGLB",
@@ -1285,6 +1287,10 @@ export default {
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
+    ],
+    "./solvers/habits": [
+      "HABITS",
+      "planHabit"
     ],
     "./examples/jewellery": [
       "jewellery"

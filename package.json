@@ -61,6 +61,7 @@
     "./signs/dgs": "./src/signs/dgs.mjs",
     "./signs/lsf": "./src/signs/lsf.mjs",
     "./solvers/garment-motion": "./src/solvers/garment-motion.mjs",
+    "./solvers/habits": "./src/solvers/habits.mjs",
     "./examples/jewellery": "./examples/plugins/jewellery.mjs",
     "./population": "./src/population/index.mjs",
     "./population/countries": "./src/population/countries.mjs",

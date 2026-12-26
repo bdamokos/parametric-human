@@ -1088,7 +1088,9 @@
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "HABITS",
+      "planHabit"
     ],
     "./node": [
       "parseGLB",
@@ -1281,6 +1283,10 @@
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
+    ],
+    "./solvers/habits": [
+      "HABITS",
+      "planHabit"
     ],
     "./examples/jewellery": [
       "jewellery"
