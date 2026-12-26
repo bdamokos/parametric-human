@@ -46,13 +46,13 @@ test('glasses ride on the head until the grip, then in the hand', { skip }, asyn
     assert.ok(plan.tracks[0].reached);
     assert.ok(taken.deep < .003, 'the fingers sink in at the grip');
     plan.show(contact - out);
-    const worn = seen(out > 0 ? 'head' : 'hand_r');
+    const worn = seen('head');
     plan.show(contact - out * .02);
-    assert.ok(apart(worn, seen(out > 0 ? 'head' : 'hand_r')) < 1e-4);
+    assert.ok(apart(worn, seen('head')) < 1e-4);
     plan.show(contact + out * .02);
-    const held = seen(out > 0 ? 'hand_r' : 'head');
+    const held = seen('hand_r');
     plan.show(contact + out * whole * .7);
-    assert.ok(apart(held, seen(out > 0 ? 'hand_r' : 'head')) < 1e-4);
+    assert.ok(apart(held, seen('hand_r')) < 1e-4);
     assert.ok(Math.max(...plan.marks.stations.map(({ most }) => most)) < .0015, 'the temples pass through the ear');
     smooth(out > 0 ? 'glasses off' : 'glasses on', t => { plan.show(t); return { ...places(human), frame: frame.getWorldPosition(new Vector3()) }; }, { to: plan.duration, step: 1 / 20, fastest: 6 });
   }

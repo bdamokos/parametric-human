@@ -1,11 +1,11 @@
 // Tuck the hair at one side behind the ear. The tips of index and middle finger
 // take its front edge at the temple, lead it back over the top of the ear and
 // lay it down behind, as far as the lobe. The hair goes with them and stays.
-import { Matrix4, Quaternion } from 'three';
+import { Quaternion } from 'three';
 import { patch, patchNormal, patchPoint, poseSkin, handSkin } from '../shared/hand-contact.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
-import { clamp, DEG, ease, facing, mix, vec } from './habit-body.mjs';
-import { basis, freeOf, reachFor } from './habit-carry.mjs';
+import { clamp, DEG, ease, facing, vec } from './habit-body.mjs';
+import { armOf, basis, freeOf, reachFor } from './habit-carry.mjs';
 import { planHandshape } from './handshapes.mjs';
 import { meetHand } from './touch-nod.mjs';
 import { tuckHair } from './tucked-hair.mjs';
@@ -17,10 +17,6 @@ const lead = { ...relaxed.angles, index: { mcp: 2, pip: 16, dip: 8, spread: 0 },
 // The head turns its ear to the hand. Degrees.
 const NOD = { pitch: 4, tilt: 6, eyes: 5 };
 const SWEEP = 1.1;
-
-// Everything two hands have in numbers, part of the way from one to the other.
-const blend = (a, b, t) => typeof a === 'number' && typeof b === 'number' ? mix(a, b, t) : Array.isArray(a) && a.length === b?.length ? a.map((x, i) => blend(x, b[i], t))
-  : a && b && typeof a === 'object' && !Array.isArray(a) ? Object.fromEntries(Object.keys(a).map(key => [key, blend(a[key], b[key], t)])) : t < 1 ? a : b;
 
 function fingersOf(human, side) {
   const name = side === 'l' ? 'left' : 'right', skin = handSkin(human.skeleton, name), { values } = planHandshape(human.skeleton, name, { angles: lead });
@@ -69,29 +65,35 @@ export function planTuck({ human, touch, under }, { hand, start, reach = .8, hol
   const rows = list.map(({ p, q, arm }) => [...p.toArray(), ...q.toArray(), ...bones.spine_03.worldToLocal(arm.elbow.clone()).toArray()]), marks = [0];
   for (let k = 1; k < list.length; k++) marks.push(marks[k - 1] + list[k].p.distanceTo(list[k - 1].p) + .04 * list[k].q.angleTo(list[k - 1].q));
   const digits = Array.from(fingers.values), last = rows.length - 1;
-  const along = share => {
+  // A smooth way through rows of numbers, one to a station.
+  const through = (rows, share) => {
     const x = clamp(share) * marks[last], i = Math.min(last - 1, marks.findLastIndex(at => at <= x)), span = marks[i + 1] - marks[i], t = (x - marks[i]) / span;
     const slope = (k, c) => k === 0 || k === last ? 0 : (rows[k + 1][c] - rows[k - 1][c]) / (marks[k + 1] - marks[k - 1]) * span;
-    const row = rows[i].map((a, c) => { const b = rows[i + 1][c], m = slope(i, c), n = slope(i + 1, c); return a + t * (m + t * (3 * (b - a) - 2 * m - n + t * (m + n - 2 * (b - a)))); });
-    return { frame: 'head', position: row.slice(0, 3), quaternion: new Quaternion(...row.slice(3, 7)).normalize().toArray(), digits, elbow: row.slice(7) };
+    return rows[i].map((a, c) => { const b = rows[i + 1][c], m = slope(i, c), n = slope(i + 1, c); return a + t * (m + t * (3 * (b - a) - 2 * m - n + t * (m + n - 2 * (b - a)))); });
   };
+  const turnAt = (row, at) => new Quaternion(...row.slice(at, at + 4)).normalize().toArray();
+  const along = share => { const row = through(rows, share); return { frame: 'head', position: row.slice(0, 3), quaternion: turnAt(row, 3), digits, elbow: row.slice(7) }; };
   const way = out.clone().multiplyScalar(.8).add(vec(0, -.2, .5)).applyQuaternion(turnIn).toArray(), using = { patch: 'index.pad', approach: .03 };
   const come = touch.plan({ hand, place: { ...along(0), way, hair: false }, using, start, reach, hold: .1, leave, nod: false }, { pose: stands });
   const go = touch.plan({ hand, place: { ...along(1), way, hair: false }, using, start: laid - reach, reach, hold: release - laid, leave, nod: false }, { pose: stands });
-  const [{ dent, ...first }, { dent: _, ...then }] = [come, go].map(plan => plan.tracks[0].keys[0]);
-  // Where the chest sees the hand while the body stands as it does at a contact.
-  const seen = t => { human.setPose(stands(t)); return bones.spine_03.matrixWorld.clone().invert().multiply(bones.head.matrixWorld); }, views = [contact, laid].map(seen);
-  const still = ({ position, quaternion }, share) => blend(...views.map(view => { const p = vec(), q = new Quaternion(); new Matrix4().compose(vec(position), new Quaternion(...quaternion), vec(1, 1, 1)).premultiply(view).decompose(p, q, vec()); return { position: p.toArray(), quaternion: q.toArray() }; }), share);
+  const [{ solved: [first], keys: [{ dent }] }] = come.tracks, [{ solved: [then] }] = go.tracks;
+  // The arm at every station. Between them its joints go over into each other, and
+  // the hand is put in place from there.
+  const arms = marks.map((at, k) => {
+    if (k === 0 || k === last) return (k ? then : first).joints.flat();
+    const entry = stands(contact);
+    human.setPose({ ...entry, hands: { ...entry.hands, [name]: { ...along(at / marks[last]), weight: 1 } } });
+    return armOf(human, side).flatMap(bone => bone.quaternion.toArray());
+  });
+  for (let k = 1; k <= last; k++) for (let c = 0; c < arms[k].length; c += 4) if ([0, 1, 2, 3].reduce((sum, i) => sum + arms[k][c + i] * arms[k - 1][c + i], 0) < 0) for (let i = c; i < c + 4; i++) arms[k][i] *= -1;
+  const led = share => { const row = through(arms, share); return { ...along(share), weight: 1, joints: first.joints.map((_, i) => turnAt(row, 4 * i)) }; };
   const share = t => ease(t, contact, laid);
   const tucked = t => ease(t, contact + .12, laid - .05) * (1 - ease(t, loose, loose + 1.2));
   return {
     duration: keep < Infinity ? loose + 1.2 : go.duration, tracks: [{ ...come.tracks[0], release: go.tracks[0].release, end: go.tracks[0].end }], tucked,
     pose(t, entry = under(t)) {
       const bow = bowed(t, entry), met = t < contact ? come.pose(t, bow) : t > laid ? go.pose(t, bow) : bow, hands = { ...met.hands }, hair = tuck.at(tucked(t));
-      if (t >= contact && t <= laid) {
-        const spot = along(share(t));
-        hands[name] = { ...blend(first, then, share(t)), ...spot, still: still(spot, share(t)), weight: 1, ...(dent.length && t < contact + .15 && { dent: [{ parts: dent, share: 1 - ease(t, contact, contact + .15) }] }) };
-      }
+      if (t >= contact && t <= laid) hands[name] = { ...led(share(t)), ...(dent.length && t < contact + .15 && { dent: [{ parts: dent, share: 1 - ease(t, contact, contact + .15) }] }) };
       if (hair) hands['hair_' + side] = hair;
       return met === entry && !hair ? entry : { ...met, hands };
     },
