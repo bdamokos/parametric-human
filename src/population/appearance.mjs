@@ -211,5 +211,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
     density: Math.round(100 * Math.min(Math.max(1 + .36 * (growth() + growth() - 1) - (sex === 'female' ? .3 : .12) * between(age, 45, 80), .5), 1.4)) / 100,
   };
   const nails = nailsOf({ sex, age }, hash ^ 0x2a11);
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, hash ^ 0x7a3e), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, asymmetry: uneven, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, mixSeed(hash, 7)), ageing, skinHex, skin: { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) }, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

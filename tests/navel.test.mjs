@@ -1,6 +1,6 @@
 // The navel on both real bases. Set HUMAN_BASES to their folder.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { assembleHuman, contract } from 'parametric-human';
@@ -11,7 +11,7 @@ import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
 import { fittedPositions } from '../src/garment.mjs';
 import { navelShape, readNavel } from '../src/navel.mjs';
-import { navelRates } from '../src/population/navels.mjs';
+import { navelOf, navelRates } from '../src/population/navels.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { ranges } = contract.navel, folder = process.env.HUMAN_BASES, wardrobe = ['basic_shorts'];
@@ -47,6 +47,25 @@ test('sampled navels follow the surveys', () => {
   }
   const [person] = samplePeople({ count: 1, seed: 9 });
   assert.deepEqual(appearanceOf(person).navel, appearanceOf(person).navel);
+});
+
+test('most raised navels stay close to the skin, and large round navels have more hood', () => {
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  for (const sex of ['female', 'male']) {
+    const all = Array.from({ length: 10_000 }, (_, hash) => navelOf({ sex, age: 40, bmi: 24 }, hash));
+    const raised = all.map(({ button }) => button).filter(button => button >= .5);
+    const full = raised.filter(button => button > .85).length / all.length;
+    const average = mean(raised);
+    assert.ok(average >= .55 && average <= .62, sex + ': mean raised button ' + average);
+    assert.ok(full >= .02 && full <= .03, sex + ': ' + full + ' stand fully out');
+    assert.ok(raised.filter(button => button <= .65).length > .65 * raised.length, sex + ': most raised navels stay close to the skin');
+
+    const round = all.filter(({ aspect, button }) => Math.abs(aspect) <= .25 && button < .5);
+    const averageHood = group => mean(group.map(({ hood }) => hood));
+    const large = averageHood(round.filter(({ size }) => size >= .6));
+    const typical = averageHood(round.filter(({ size }) => Math.abs(size) <= .15));
+    assert.ok(large > typical + .08, sex + ': mean hood ' + large + ' for large and ' + typical + ' for typical round navels');
+  }
 });
 
 const skinOf = human => human.lod[0].find(m => m.material.name === contract.asset.materials.skin);
@@ -117,12 +136,34 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
       human.dispose();
     }
   });
-  await t.test('clothes over it leave the skin alone, and every figure has the same vertices', () => {
-    const [bare, plain, dressed, flat] = [make({}), make(false), make({}, { wardrobe: ['long_sleeve', 'jeans'] }), make(false, { wardrobe: ['long_sleeve', 'jeans'] })];
-    const at = human => around(human).mesh.geometry.attributes.position;
+  await t.test('the cup keeps its pigment, clothes leave the skin alone and every figure has the same vertices', () => {
+    const dark = { level: 'preview', skinHex: '#4f3222', age: 66 }, covered = { wardrobe: ['long_sleeve', 'jeans'] };
+    const [bare, plain, dressed, flat] = [make({}, dark), make(false, dark), make({}, covered), make(false, covered)];
+    const at = human => skinOf(human).geometry.attributes.position;
     assert.equal(at(bare).count, at(plain).count);
-    assert.deepEqual(at(dressed).array, at(flat).array);
-    assert.notDeepEqual(at(bare).array, at(plain).array);
+    const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+    assert.ok(same(at(dressed).array, at(flat).array));
+    assert.ok(!same(at(bare).array, at(plain).array));
+    // Light is blocked at the floor, but the pigment itself stays close to
+    // the surrounding skin. The outer roll still catches reflections.
+    const before = skinOf(plain).geometry.attributes, { attributes } = skinOf(bare).geometry;
+    assert.deepEqual(Object.keys(attributes).sort(), Object.keys(before).sort());
+    const { color, skinBack, skinMark } = attributes;
+    let deep = 0, rim = 0;
+    for (let i = 0; i < skinBack.count; i++) {
+      assert.equal(skinBack.getW(i), before.skinBack.getW(i), 'sun spots stay in place');
+      const weight = skinBack.getZ(i);
+      if (skinMark.getZ(i) > .5 && before.skinMark.getZ(i) < .1) {
+        deep++;
+        for (let k = 0; k < 3; k++) assert.ok(color.getComponent(i, k) >= .8 * before.color.getComponent(i, k), 'no shadow in the pigment');
+        assert.ok(weight > 0 && skinBack.getY(i) > 4, 'the wall has its own coordinates');
+      }
+      if (skinBack.getY(i) > 4 && weight > 0 && weight < .5) {
+        rim++;
+        assert.ok(skinMark.getZ(i) < .1, 'light reaches the outer roll');
+      }
+    }
+    assert.ok(deep > 0 && rim > 0);
     for (const human of [bare, plain, dressed, flat]) human.dispose();
   });
   await t.test('film gets the whole form as one closed surface, without the shade of the screen', () => {
@@ -143,10 +184,18 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
   });
 });
 
-test('children have no navel to shape', { skip: !folder || !existsSync(join(folder, 'child_07.glb')) }, async () => {
-  const { loadChild } = await import('parametric-human/node'), base = await loadChild(join(folder, 'child_07.glb'));
-  for (const navel of [{}, { depth: 1 }, false]) assert.throws(() => assembleChild(base, { navel }), /navel/);
-  const child = assembleChild(base);
-  assert.equal(child.lod[0].some(mesh => mesh.geometry.userData.openColor || mesh.geometry.userData.filmIndex), false);
-  child.dispose();
+const childFiles = folder && existsSync(folder) ? readdirSync(folder).filter(file => /^child_.*\.glb$/.test(file)).sort() : [];
+test('children have no navel to shape', { skip: childFiles.length === 0 }, async t => {
+  const { loadChild } = await import('parametric-human/node');
+  let defaultBase;
+  for (const file of childFiles) await t.test(file, async () => {
+    const base = await loadChild(join(folder, file));
+    for (const navel of [{}, { depth: 1 }, false]) assert.throws(() => assembleChild(base, { navel }), /navel/);
+    if (file === 'child_07.glb') defaultBase = base;
+  });
+  if (defaultBase) {
+    const child = assembleChild(defaultBase);
+    assert.equal(child.lod[0].some(mesh => mesh.geometry.userData.filmIndex), false);
+    child.dispose();
+  }
 });

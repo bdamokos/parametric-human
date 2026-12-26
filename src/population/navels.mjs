@@ -21,6 +21,13 @@ export function navelRates({ sex, age, bmi = 25 }) {
   return { upright, tee, round, across: 1 - own.out - upright - tee - round, out: own.out };
 }
 
+// Most raised navels are flush or only slightly raised. The top fifth can stand fully out.
+function raisedButton(draw) {
+  if (draw >= .8) return .85 + .15 * (draw - .8) / .2;
+  const lower = draw / .8;
+  return .5 + .025 * lower + .325 * lower ** 12;
+}
+
 /** The `navel` of a recipe for a sampled person. `hash` makes it repeatable. */
 export function navelOf({ sex, age, bmi }, hash) {
   const next = createRandom(hash), normal = () => normalPoint(.003 + .994 * next()), rates = navelRates({ sex, age, bmi });
@@ -31,12 +38,14 @@ export function navelOf({ sex, age, bmi }, hash) {
   }
   const within = (x, low = -1, high = 1) => +min(high, max(low, x)).toFixed(2), some = (mean, spread) => mean + spread * normal();
   const aspect = { upright: some(.72, .16), tee: some(.62, .14), round: some(sex === 'female' ? .2 : .05, .14), across: some(-.6, .18), out: some(0, .2) }[kind];
+  // 21 by 23 mm with a spread of 6 to 7 mm (Yu et al. 2016, Ann Plast Surg 76:346).
+  const size = within(some(0, .6)), roundHood = kind === 'round' ? .18 * max(0, size) : 0;
   return {
-    // 21 by 23 mm with a spread of 6 to 7 mm (Yu et al. 2016, Ann Plast Surg 76:346).
-    size: within(some(0, .6)), aspect: within(aspect), depth: within(some(kind === 'round' ? -.2 : 0, .4)),
-    button: kind === 'out' ? within(some(.8, .15), .5) : within(max(0, kind === 'round' ? some(.34, .08) : some(.08, .12)), 0, .45),
+    size, aspect: within(aspect), depth: within(some(kind === 'round' ? -.2 : 0, .4)),
+    button: kind === 'out' ? within(raisedButton(next()), .5) : within(max(0, kind === 'round' ? some(.34, .08) : some(.08, .12)), 0, .45),
     // Hardly any adult navel is without a fold above it (Graham and Livingston 2022).
-    hood: kind === 'out' ? within(some(.1, .1), 0) : within(some(kind === 'tee' || kind === 'across' ? .65 : .5, .15), .05), bar: kind === 'tee' ? within(some(.85, .12), .6) : within(max(0, some(kind === 'across' ? .15 : -.1, .18)), 0, .5),
+    hood: kind === 'out' ? within(some(.1, .1), 0) : within(some(kind === 'tee' || kind === 'across' ? .65 : .5, .15) + roundHood, .05),
+    bar: kind === 'tee' ? within(some(.85, .12), .6) : within(max(0, some(kind === 'across' ? .15 : -.1, .18)), 0, .5),
     height: within(some(0, .4)), turn: within(some(0, .3)),
   };
 }

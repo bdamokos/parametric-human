@@ -379,8 +379,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     part.attributes = {};
     for (const [key, attribute] of Object.entries(attributes)) {
       if (['position', 'normal', 'tangent', 'skinIndex', 'skinWeight'].includes(key)) continue;
-      // A path tracer finds the shade in the navel by itself.
-      const values = floats(key === 'color' && detailed ? mesh.geometry.userData.openColor ?? attribute : attribute);
+      const values = floats(attribute);
       if (/^uv\d?$/.test(key)) part.uv[key === 'uv' ? 0 : key.slice(2)] = values;
       else if (key === 'color') {
         if (material.vertexColors && !picture) part.color = { size: attribute.itemSize, data: values };

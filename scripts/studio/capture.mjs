@@ -83,7 +83,7 @@ function capture(name, family, recipe, settings = {}) {
       mesh.getVertexPosition(i, v).applyMatrix4(mesh.matrixWorld);
       positions.push(v.x, -v.z, v.y);
       if (m.vertexColors && g.attributes.color) {
-        color.fromBufferAttribute(g.userData.openColor ?? g.attributes.color, i).multiply(m.color);
+        color.fromBufferAttribute(g.attributes.color, i).multiply(m.color);
         colors.push(color.r, color.g, color.b, m.transparent && g.attributes.color.itemSize > 3 ? g.attributes.color.getW(i) : 1);
       }
     }

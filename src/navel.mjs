@@ -45,7 +45,7 @@ export function navelShape({ size, aspect, depth, button, hood, bar, height, tur
     a: .5 * across * ratio ** (ratio > 1 ? -.62 : -.24), b: .5 * across * ratio ** (ratio > 1 ? .36 : .95),
     depth: (11 + 6 * fat) * 1.75 ** depth, button, hood: max(-1, min(1, hood + .3 * slack)), bar,
     // The skin sinks towards the opening from two centimetres away, and fat stands up round it.
-    dish: 3.4 + 2.6 * fat, rim: .25 + .9 * fat + .4 * slack,
+    dish: (3.4 + 2.6 * fat) * (1 - .78 * smoothstep(button, .34, .94)), rim: .25 + .9 * fat + .4 * slack,
     // Down on heavy and older bodies.
     shift: 12 * height - 5 * fat - 4 * slack,
     // The groove in the middle of a lean belly, above the navel.
@@ -58,8 +58,8 @@ const bump = (x, at, size) => exp(-.5 * ((x - at) / size) ** 2);
 const slit = ({ a, b }) => smoothstep(a / b, 1.1, 2.3), shut = ({ a, b }) => smoothstep(a / b, 1.4, 2.4), mostCover = shape => min(11, lerp(lerp(.5, 1.1, smoothstep(shape.a / shape.b, .4, .9)), 1.8, slit(shape)) * shape.b);
 // How deep the furrow is that a wide opening lies in under its fold, in millimetres.
 // The fold over a wide opening always closes a good part of it.
-const foldOf = shape => (shape.hood < 0 ? -1 : 1) * max(abs(shape.hood), .85 * slit(shape));
-const furrowOf = shape => 3.6 * max(slit(shape), .8 * shape.bar) * abs(foldOf(shape)) * (1 - shape.button);
+const foldOf = shape => (shape.hood < 0 ? -1 : 1) * max(abs(shape.hood), .68 * slit(shape));
+const furrowOf = shape => 3.6 * max(.76 * slit(shape), .8 * shape.bar) * abs(foldOf(shape)) * (1 - shape.button);
 
 // How far the middle of a slit is raised, so that the edge of its fold ends in its corners, and is not a step below them.
 const raiseOf = shape => (shape.hood < 0 ? -1 : 1) * slit(shape) * max(0, .92 * abs(foldOf(shape)) * mostCover(shape) - shape.b) * (1 - shape.button);
@@ -83,36 +83,56 @@ function rings(shape, angle, ring, seed) {
   // whole width: the angle on the resting skin is that along the ellipse, not that from its middle.
   const { a, b, depth, button: p, hood, rim } = shape, C = cos(angle), S = sin(angle), mean = .5 * (a + b), X = lerp(a, mean, p) * C, Y = lerp(b, mean, p) * S / TALL;
   const f = atan2(Y, X), c = cos(f), s = sin(f), g = atan2(s / b, c / a), calm = 1 - .65 * slit(shape), A = outline(shape, f) * lerp(.86, 1, max(slit(shape), p)) * (1 + calm * (.1 * cos(g + 1.9 * seed) + .05 * cos(2 * g + seed) + .02 * cos(3 * g + 2.7 * seed))), free = ring / hypot(C, S / TALL), end = RINGS * free;
-  const up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / (b + .3 * r), -.35, .8), cover = abs(foldOf(shape)) * mostCover(shape) * (1 + .25 * shape.bar), over = above(A), low = smoothstep(-up * s, -.5, .9);
+  const across = slit(shape), up = hood < 0 ? -1 : 1, above = r => smoothstep(up * s * r / (b + .3 * r), -.35, .8);
+  const cover = abs(foldOf(shape)) * mostCover(shape) * (1 + .25 * shape.bar), over = above(A), low = smoothstep(-up * s, -.5, .9);
   // Folds of the scar run up the walls from the floor.
   const plump = smoothstep(a / b, .35, 1.1) * calm, knot = plump * (.9 - .4 * p) * (cos(2 * g + seed) + .8 * cos(3 * g + 2.3 * seed)), folds = 1 + plump * (.07 * cos(3 * g + 1.7 * seed) + .04 * cos(5 * g + .6 * seed));
   // Under the fold the opening widens to a pocket, most of all in a slit. Elsewhere the skin rolls over
   // a wide lip and slopes down like a funnel. The floor lies up under the fold.
   // The scar rises from the middle of the floor, with a groove round it.
   const rise = plump * (1 - p) * (.28 + .12 * sin(2.6 * seed)) * depth;
-  const under = lerp(.45 + .4 * abs(hood), 1, slit(shape)) * smoothstep(up * s, lerp(-.15, -.8, slit(shape)), 1), lip = 2.4 + 5.8 * (1 - under) * (1 - slit(shape) * c * c), lift = lerp(.22, .6, slit(shape)) * b * up;
+  const under = lerp(.45 + .4 * abs(hood), 1, across) * smoothstep(up * s, lerp(-.15, -.8, across), 1), lip = 2.4 + 5.8 * (1 - under) * (1 - across * c * c), lift = lerp(.22, .52, across) * b * up;
   const pocket = lerp(A, 1 / hypot(c / max(a, .62 * b), s / max(.8 * b, .7 * a)), .75), wall = (slope, round) => folds * lerp(slope * A, round, under);
-  const cup = [[0, lift, 2.2 - depth + rise], [wall(.2, .36 * pocket), lift, 1.4 * knot + .4 - lerp(.86, 1, under) * depth + .75 * rise, min(.42, .3 - .22 * knot)], [wall(.42, .78 * pocket), .7 * lift, .9 * knot - lerp(.6, .92, under) * depth, min(.36, .24 - .17 * knot)], [wall(.69, .97 * lerp(A, pocket, .6)), .25 * lift, -lerp(.36, .6, under) * depth],
-    [A, 0, -lerp(.17, .18, under) * depth - .4], [A + lip, 0, rim - .9 - .3 * (1 - under)]];
-  // One that stands out is a knob with lobes and a crescent of a crease.
-  // On one side the skin runs straight into it.
-  const size = r => max(4.8, min(7.2, .7 * r)), wide = size(A), uneven = 1 + .15 * cos(f + 1.3 * seed) + .1 * cos(2 * f + 2 * seed) + .07 * cos(3 * f + seed), dome = 1 + .9 * p * size(b), cleft = exp((cos(f - 2.1 * seed) - 1) / .3), crease = .4 * p * wide * cleft, droop = -.16 * size(b);
-  const joined = smoothstep(cos(f - 2.1 * seed - 2.2), -.3, 1), groove = 1 - .6 * joined;
-  // The last number is how much of the light its crease and the groove round it lose.
-  const out = [[0, droop, dome, 0], [.42 * wide * uneven, droop, .9 * dome + .8 * knot - crease, .6 * cleft], [.8 * wide * uneven, .7 * droop, (.5 + .1 * joined) * dome + .6 * knot - .7 * crease, .5 * cleft], [1.04 * wide * uneven, .3 * droop, joined - .1 * groove, .3 * groove], [1.24 * wide * uneven + .6, 0, .5 * joined - .8 * groove, .4 * groove], [1.35 * wide + 2.4, 0, -.45 * groove, .15 * groove]];
+  // Spread the turn from wall to belly over three rings, except where
+  // the top turns back underneath a hood.
+  const roll = lip * (1 - under) * (1 - across) * (1 - shape.bar);
+  const cup = [
+    [0, lift, 2.2 - depth + rise],
+    [wall(.2, .36 * pocket), lift, 1.4 * knot + .4 - lerp(.86, 1, under) * depth + .75 * rise, min(.42, .3 - .22 * knot)],
+    [wall(.42, .78 * pocket), .7 * lift, .9 * knot - lerp(.6, .92, under) * depth, min(.36, .24 - .17 * knot)],
+    [wall(.69, .97 * lerp(A, pocket, .6)) + .05 * roll, .25 * lift, -lerp(.36, .6, under) * depth],
+    [A + .19 * roll, 0, -lerp(.15, .18, under) * depth - .38],
+    [A + lip, 0, rim * (1 - .55 * across) - .9 - .3 * (1 - under)],
+  ];
+  // Unequal lobes of a raised stump. A crease divides them and dies away
+  // on the side where the stump runs straight into the belly.
+  const size = r => max(4.8, min(7.2, .7 * r)), angleOut = f - 2.1 * seed;
+  const lobes = .72 * cos(2 * angleOut + .9) + .45 * cos(3 * angleOut - seed) + .35 * sin(angleOut);
+  const wide = size(A) * (1 + .12 * lobes + .09 * cos(f + 1.3 * seed)), dome = .5 + .45 * p * size(b), droop = -.16 * size(b);
+  const cleft = exp((cos(angleOut) - 1) / .14), joined = smoothstep(cos(angleOut - 2.2), -.55, .7), groove = 1 - joined;
+  const out = [
+    [0, droop, dome, 0],
+    [.4 * wide, droop, .9 * dome + lobes - 1.65 * cleft, .72 * cleft],
+    [.72 * wide, .7 * droop, (.48 + .26 * joined) * dome + .73 * lobes - 1.25 * cleft, .48 * cleft],
+    [wide, .3 * droop, .45 * dome * joined - .84 * groove + .25 * lobes, .51 * groove],
+    [1.28 * wide + .5, 0, .24 * dome * joined - .56 * groove, .28 * groove],
+    [1.48 * wide + 2, 0, .1 * dome * joined - .15 * groove, .04 * groove],
+  ];
   // The upright cleft of a T is a groove that runs out below.
   if (shape.bar) for (const ring of cup.slice(1, 5)) ring[2] = lerp(ring[2], -.8, .7 * shape.bar * low);
-  // Its corners run out into the furrow.
-  for (const ring of cup.slice(1, 5)) ring[2] *= 1 - .7 * slit(shape) * cos(g) ** 4;
-  const k = smoothstep(p, 0, 1), list = cup.map((ring, i) => out[i].map((v, j) => lerp(ring[j] ?? 0, v, k)));
+  // A slit fades earlier on one side, with a shorter fold there.
+  const corner = across * cos(g) ** 4, side = cos(g) * sin(1.7 * seed + .6);
+  for (const ring of cup.slice(1, 5)) ring[2] *= 1 - corner * (.72 + .21 * side);
+  const k = smoothstep(p + .38 * (1 - p) * smoothstep(p, .34, .58), 0, 1);
+  const list = cup.map((ring, i) => out[i].map((v, j) => lerp(ring[j] ?? 0, v, k)));
   // From there the skin is drawn in evenly.
   const edge = list[5][0];
   list.push([max(edge + 3, lerp(edge, end, .33)), 0, rim * (.8 + .2 * over) - .35 * (1 - k) * (1 - under), 0], [lerp(edge, end, .67), 0, .5 * rim, 0]);
   // The fold hangs over the opening and keeps its thickness.
   [0, 0, .04, .22, .95, .85, .3, 0].forEach((share, i) => {
-    const held = cover * above(list[i][0]) * (1 - .6 * slit(shape) * cos(g) ** 6);
-    list[i][1] -= up * share * held * (1 - .6 * k);
-    list[i][2] += [0, 0, 0, 0, .1, .22, .12, 0][i] * (1 + .6 * slit(shape)) * held;
+    const held = cover * above(list[i][0]) * (1 - corner * (.62 + .25 * side)) * (1 - .9 * k);
+    list[i][1] -= up * share * held * (1 - .14 * across);
+    list[i][2] += [0, 0, 0, 0, .1, .22, .12, 0][i] * (1 - .33 * across) * held;
   });
   const place = ([r, v, h, dim], i) => {
     const t = min(1, (8 - i) / 3), x = lerp(C, c, t), y = lerp(S, s, t), n = r / hypot(x, y);
@@ -129,7 +149,11 @@ function rings(shape, angle, ring, seed) {
 
 // The skin of the belly round one navel, as functions on its own tangent frame in millimetres.
 export function field(shape, ring, seed) {
-  const { shift, turn, dish, groove } = shape, spread = 62, furrow = furrowOf(shape), C = cos(turn), S = sin(turn), bend = slit(shape) * shape.a * (.07 + .22 * cos(5 * seed)) * (1 - shape.button), raise = raiseOf(shape);
+  const { shift, turn, dish, groove, button, a, b } = shape, spread = 62, furrow = furrowOf(shape), C = cos(turn), S = sin(turn);
+  const across = slit(shape) * (1 - button), bend = across * a * (.02 + .07 * cos(5 * seed)), raise = raiseOf(shape);
+  const round = smoothstep(a / b, .34, .8) * (1 - slit(shape)) * (1 - .7 * shape.bar);
+  const knot = round * (1 - smoothstep(button, .28, .68)) * min(3.6, .29 * shape.depth);
+  const offset = .52 * sin(seed + 1.1), lower = shape.hood < 0 ? 1 : -1;
   return (u, v, out) => {
     const rho = hypot(u, v / TALL) / ring;
     let x = u, y = v, h = 0, dim = 0;
@@ -144,8 +168,16 @@ export function field(shape, ring, seed) {
         h += w[k] * p[2];
         dim += w[k] * p[3];
       }
-      // A slit is bent, in most people with the corners down.
-      const side = (x / shape.a) ** 2;
+      // The scar is narrower than a ring. Raise it after the spline has
+      // rounded the floor, off centre towards the exposed wall.
+      const U = u / ring, V = v / (TALL * ring), side = (x / a) ** 2;
+      h += knot * bump(U, offset + .16 * V, .69) * bump(V, lower * .65, .88);
+      // Pinch the raised stump on one side of the join.
+      h -= 1.35 * button ** 3 * bump(U, .42 * cos(2.1 * seed), .36) * bump(V, .42 * sin(2.1 * seed), .52);
+      // One short vertical pull breaks the horizontal fold.
+      const pinch = across * bump(x, .37 * a * sin(seed + .8), 1.45) * bump(y, .2 * lower * b, 5);
+      h -= 1.35 * pinch;
+      y += lower * .74 * pinch;
       y += (raise * exp(-side * side) - bend * side / (1 + .6 * side)) * (1 - smoothstep(rho, 4, RINGS));
       // Turned in the middle and level at the edge.
       const k = 1 - smoothstep(rho, 4, RINGS), cs = lerp(1, C, k), sn = S * k, px = x;
@@ -153,7 +185,7 @@ export function field(shape, ring, seed) {
       y = sn * px + cs * y;
     }
     // A fold that hangs over a wide opening lies in a furrow across the belly.
-    if (rho < 11) h -= (dish * exp(-((rho / 5) ** 2)) + furrow * exp(-((u / 14) ** 2) - ((v + 2) / 8) ** 2) + groove * exp(-((u / 6) ** 2)) * smoothstep(v, 3, 14)) * (1 - smoothstep(rho, 6, 11));
+    if (rho < 11) h -= (dish * exp(-((rho / (5 + across)) ** 2)) + furrow * exp(-((u / (14 + 5 * across)) ** 2) - ((v + 2) / (8 + 4 * across)) ** 2) + groove * exp(-((u / 6) ** 2)) * smoothstep(v, 3, 14)) * (1 - smoothstep(rho, 6, 11));
     const slide = 1 - min(1, (u * u + v * v) / spread ** 2);
     out[0] = x;
     out[1] = y + shift * slide * slide;
@@ -251,17 +283,16 @@ function limits(ids, index, point, held) {
   }));
 }
 
-// How much of the sky a point in the cup sees through the opening. `n` is its
-// normal. Rooms and skies are brighter above, so it is darkest under the fold.
+// Fraction of a uniform sky visible from a wall with normal n. The lights and
+// their shadows supply the direction. Integrate over the elliptical opening.
 const SKY = Array.from({ length: 24 }, (_, i) => [sqrt((i + .5) / 24), i * 2.399963]);
 export function opening(shape, x, y, h, n) {
   const { a, b, bar } = shape, hood = foldOf(shape), tall = max(.8, b - .5 * abs(hood) * mostCover(shape)), wide = a + 1.5 * bar, own = y - raiseOf(shape) * exp(-((x / a) ** 4)), plane = .4 - .85 * shape.dish - .9 * furrowOf(shape), mid = -.5 * hood * mostCover(shape);
-  // Under a round one the light falls on the lower wall and leaves the upper one dark.
-  const bright = lerp(1.6, .8, shut(shape));
+  if (h >= plane) return 1;
   let sum = 0;
   for (const [r, f] of SKY) {
     const dx = r * wide * cos(f) - x, dy = mid + r * tall * sin(f) - own, dz = plane - h, d = dx * dx + dy * dy + dz * dz;
-    sum += max(0, 1 + bright * dy / sqrt(d)) * max(0, n[0] * dx + n[1] * dy + n[2] * dz) * dz / (d * d + 4);
+    sum += max(0, n[0] * dx + n[1] * dy + n[2] * dz) * dz / (d * d + 4);
   }
   return min(1, sum * wide * tall / SKY.length * 1.15);
 }
@@ -305,12 +336,9 @@ function filmFaces({ sourceIndex, sourceEdges, sourceVertexCount }, inside) {
   return Uint32Array.from(out);
 }
 
-/**
- * Shape the skin of a figure in its bind pose. `colour` is the colour of the
- * skin, which light takes on between the walls. Returns the vertices that it moved.
- */
+/** Shape the skin in its bind pose and return the vertices that moved. */
 export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour = '#c69076' } = {}) {
-  const { geometry } = mesh, { position, normal, uv, color, skinMark, skinPlace } = geometry.attributes, { fullPosition: full, sourceVertexCount } = geometry.userData, middle = traits && uv ? centreOf(uv) : -1;
+  const { geometry } = mesh, { position, normal, uv, color, skinMark, skinPlace, skinBack } = geometry.attributes, { fullPosition: full, sourceVertexCount } = geometry.userData, middle = traits && uv ? centreOf(uv) : -1;
   if (middle < 0) return [];
   const points = fittedPositions(mesh), bind = plain(full ?? position), at = (from, i, to) => to.fromArray(from, 3 * i);
   const c = at(points, middle, new Vector3()), rest = at(bind, middle, new Vector3()), p = new Vector3(), q = new Vector3(), near = [], x = new Vector3(), y = new Vector3(), n = new Vector3();
@@ -368,7 +396,8 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     place(u, v, o);
     return out.set(o[0], o[1], Q(o[0], o[1]) + o[2]);
   };
-  const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), skin = new Color(colour).toArray(), inner = [0, 0, 0], shade = color?.itemSize === 3 && { color: color.clone(), changed: false };
+  const beside = new Set(ours), m = new Vector3(), du = new Vector3(), dv = new Vector3(), was = new Vector3(), inner = [0, 0, 0];
+  const pigment = .09 * (1 - smoothstep(new Color(colour).r, .08, .55)), plane = -.85 * shape.dish - .9 * furrowOf(shape);
   // Added vertices lie on the straight edges of the base. Round the navel they come up
   // to the curve of the belly, or its flat faces would show.
   const { sourceFull, sourceIndex } = geometry.userData, corners = sourceIndex ? limits(ours, (sourceFull ?? sourceIndex).array, local, new Set(hem)) : new Map(ours.map(i => [i, local(i)]));
@@ -376,6 +405,10 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
   for (const i of near) {
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
     if (rho > 22) continue;
+    // The lip and floor overlap in the laid UVs. Keep separate coordinates
+    // from before the fold, well above the knuckles in skinBack.y. Keep w
+    // for sun spots, and extend xy beyond the last nonzero weight.
+    if (skinBack && rho < RINGS) skinBack.setXYZ(i, u / ring, 16 + v / ring, 1 - smoothstep(rho, 4, 6));
     // Small forms of the belly stay outside the rim. The base has a shallow dent within it.
     const own = (lerp(forms(u, v), w, smoothstep(rho, 17, 22)) - Q(u, v)) * smoothstep(rho, 4.5, RINGS + 1);
     surface(u, v, m);
@@ -397,28 +430,24 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     p.set(0, 0, 0).addScaledVector(x, q.x).addScaledVector(y, q.y).addScaledVector(n, q.z);
     normal.setXYZ(i, p.x, p.y, p.z);
     moved.push(i);
-    if (!shade) continue;
-    // The place on the shape itself, before it was turned and moved down.
-    const down = b - shape.shift, acrossIt = Ct * a + St * down, upIt = Ct * down - St * a;
-    // The hollow round it lies in a soft shade of its own, deepest under the fold.
-    const hollow = (min(.34, .06 * shape.dish) * exp(-((rho / 5) ** 2)) * (1 - .5 * shape.button) + .07 * furrowOf(shape) * exp(-((acrossIt / 13) ** 2) - ((upIt - 1) / 5) ** 2)) * lerp(.55, 1, smoothstep(upIt, -6, 5));
-    [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * (1 - hollow) / (1 - .85 * skin[k] * hollow)));
-    shade.changed ||= hollow > .002;
-    // The scar is redder than the skin.
-    // Dark skin is darker still round the navel.
-    const pigment = 1 - .3 * (1 - min(1, 2.2 * skin[0])) * exp(-((rho / 5.5) ** 2));
-    if (pigment < .99) for (const to of [color, shade.color]) to.setXYZ(i, to.getX(i) * pigment, to.getY(i) * pigment, to.getZ(i) * pigment);
-    const wide = shut(shape), scar = (1 + .5 * shape.button - wide) * (1 - smoothstep(rho, 3, 5.5)), deep = -h - .85 * shape.dish - .9 * furrowOf(shape);
-    if (scar) for (const to of [color, shade.color]) to.setXYZ(i, to.getX(i), to.getY(i) * (1 - .1 * scar), to.getZ(i) * (1 - .11 * scar));
-    shade.changed ||= scar > 0 || pigment < .99;
-    if (deep < .1 && dim < .01) continue;
-    // Light that reaches the wall is passed on between the walls, and gets redder each time.
-    const sky = lerp(1, max(lerp(.15, .09, wide), lerp(1.6, 1, wide) * opening(shape, acrossIt, upIt, h, du.toArray()) * exp(-max(0, deep - 1) * (1 - shape.button) / lerp(30, 9, wide))), smoothstep(deep, .5 - .4 * shape.button, 4 - 1.6 * shape.button)) * (1 - max(0, dim));
-    [0, 1, 2].forEach(k => color.setComponent(i, k, color.getComponent(i, k) * sky / (1 - min(.75, .85 * skin[k]) * (1 - sky)) * (skin[k] / skin[0]) ** (lerp(.3, .15, wide) * (1 - sky))));
-    // Nor does it mirror a sky that it hardly sees.
-    if (skinMark) skinMark.setZ(i, max(skinMark.getZ(i), 1 - sky));
-    shade.changed = true;
+    if (rho >= 6) continue;
+    // Screen and film share the same albedo. A little more pigment around
+    // the opening and blood in the scar are independent of illumination.
+    if (color) {
+      const tone = 1 - pigment * (1 - smoothstep(rho, 1, 6)), scar = (1 - .55 * shut(shape)) * (1 - smoothstep(rho, 1.5, 4.7));
+      color.setXYZ(i, color.getX(i) * tone, color.getY(i) * tone * (1 - .07 * scar), color.getZ(i) * tone * (1 - .06 * scar));
+    }
+    if (skinMark && skinBack) {
+      // Measure depth and the visible opening in the same frame as the cup.
+      // Taper over several rings to leave the rolled lip open to reflections.
+      const down = b - shape.shift, deep = smoothstep(plane - h, 0, 6) * (1 - smoothstep(rho, 2.5, 5));
+      const sky = deep ? opening(shape, Ct * a + St * down, Ct * down - St * a, h, [Ct * du.x + St * du.y, Ct * du.y - St * du.x, du.z]) : 1;
+      const lost = deep * (1 - sky);
+      skinMark.setZ(i, max(skinMark.getZ(i), lost + (1 - lost) * max(0, dim)));
+    }
   }
+  if (skinBack) skinBack.needsUpdate = true;
+  if (color) color.needsUpdate = true;
   if (skinMark) skinMark.needsUpdate = true;
   if (skinPlace) skinPlace.needsUpdate = true;
   if (moved.length) geometry.setAttribute('uv', laid);
@@ -428,10 +457,5 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     const [a, b] = local(i), [d, f] = local(j);
     return hypot(.5 * (a + d), .5 * (b + f) / TALL) < 13 * ring && beside.has(i);
   });
-  // A path tracer finds the shade by itself.
-  if (shade?.changed) {
-    color.needsUpdate = true;
-    geometry.userData.openColor = shade.color;
-  }
   return moved;
 }

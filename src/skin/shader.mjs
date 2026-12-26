@@ -56,7 +56,7 @@ varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack
 uniform vec2 skinAge;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
-vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch;
+vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
 vec2 skinOnto(vec3 p, int axis) { return axis == 0 ? p.yz : axis == 1 ? p.zx : p.xy; }
@@ -129,6 +129,31 @@ float skinHand(vec2 at) {
   float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
   float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
   return 0.70 * tendon - 0.9 * hollow;
+}
+`;
+
+// Height (mm) and depth of the fine furrows. Each fold starts at a bend
+// in the scar and runs out at a different distance along the wall.
+const navel = `
+vec2 skinNavel(vec2 at) {
+  float phase = 6.2832 * skinSeed.z;
+  vec2 p = at * vec2(1.0, 1.0 / 1.45) - vec2(0.55 * sin(phase), 0.35 * cos(phase) - 0.28);
+  float r = length(p), a = atan(p.y, p.x + 0.00001);
+  float winding = a + 1.1 * exp(-0.88 * r) + 0.18 * sin(2.0 * a + phase + 1.2 * r);
+  float count = 3.0 + floor(2.999 * skinSeed.y);
+  float fold = count * winding + phase + 0.47 * sin(3.0 * a - 0.8 * r);
+  float lengthwise = smoothstep(0.1, 0.62, r) * (1.0 - smoothstep(1.15, 3.65, r + 0.56 * sin(a + phase)));
+  float pinch = 1.0 - cos(fold);
+  float valley = lengthwise * exp(-3.2 * pinch);
+  float mound = lengthwise * (0.5 - 0.5 * cos(fold + 0.6));
+  // A short, curved seam through the knot, open on one side.
+  float across = p.x + 0.21 * sin(3.1 * p.y + phase) - 0.2 * p.y;
+  float seam = exp(-24.0 * across * across - 1.35 * p.y * p.y);
+  // A few of the pulls travel past the rim, shallower and narrower.
+  float pull = 1.0 - cos(7.0 * a + 1.7 * sin(3.0 * a + phase) + 0.5 * r);
+  float lip = smoothstep(2.1, 3.6, r) * exp(-5.0 * pull) * smoothstep(-0.7, 0.6, sin(4.0 * a + phase));
+  return vec2(0.22 * mound - 0.19 * valley - 0.29 * seam - 0.14 * lip,
+              min(1.0, 0.76 * valley + 0.94 * seam + 0.32 * lip));
 }
 `;
 
@@ -208,11 +233,22 @@ const relief = `
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy));
     normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
   #endif
-  if (skinAge.y * vSkinBack.z > 0.01) {
+  // Positive weights above the hand chart belong to the resting belly.
+  // Differentiate the height after rejoining the other fragments, as on
+  // the boundary of the chart a neighbour can have zero height.
+  skinCup = vSkinBack.y > 4.0 ? max(0.0, vSkinBack.z) : 0.0;
+  vec2 scar = vec2(0.0);
+  if (skinCup > 0.0 && close > 0.0) {
+    float width = max(length(backX), length(backY));
+    scar = skinNavel(vSkinBack.xy - vec2(0.0, 16.0)) * skinCup * close * (1.0 - smoothstep(0.15, 0.55, width));
+    skinCavity = max(skinCavity, scar.y);
+    diffuseColor.rgb *= exp(-0.12 * scar.y * ${v3(BLOOD)});
+  } else if (skinCup == 0.0 && skinAge.y * vSkinBack.z > 0.01) {
     vec2 at = vSkinBack.xy;
     float here = skinHand(at);
     rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + backX) - here, skinHand(at + backY) - here);
   }
+  rise += 0.001 * vec2(dFdx(scar.x), dFdy(scar.x));
   if (vSkinBack.z < -0.01) {
     vec2 at = vSkinBack.xy;
     float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
@@ -307,7 +343,7 @@ export function skinShader(shader, uniforms, fine) {
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + navel + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
   fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
   // Height comes before gloss, because creases and lost relief change it.
@@ -319,8 +355,14 @@ export function skinShader(shader, uniforms, fine) {
   float cav = mix(0.47, 0.105, dark);
   float mark = mix(0.25, 0.070, dark);
   vec3 hidden = pow(vec3(1.0 - cav * skinCavity), vec3(0.92, 1.0, 1.02));
-  hidden *= pow(vec3(1.0 - mark * vSkinMark.z), vec3(0.95, 1.0, 1.02)) * (1.0 - 0.15 * skinPit);
-  float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinCalm);
+  // In the cup, shadow maps already tell which lamps reach the wall.
+  // Keep the bounced light warm, with a higher floor under more melanin.
+  float cup = vSkinMark.z * skinCup, other = vSkinMark.z - cup;
+  vec3 bounce = mix(vec3(0.24, 0.19, 0.17), vec3(0.38, 0.33, 0.30), dark);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), bounce, cup);
+  reflectedLight.indirectSpecular *= 1.0 - 0.86 * cup;
+  hidden *= pow(vec3(1.0 - mark * other), vec3(0.95, 1.0, 1.02)) * (1.0 - 0.15 * skinPit);
+  float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * other) * (1.0 - 7.0 * skinCalm);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
 }`);

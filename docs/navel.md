@@ -13,7 +13,7 @@ const human = assembleHuman(base, { navel: { aspect: .8, hood: .6, size: -.2 } }
 | `size` | -1 to 1 | 0 | Width of a round opening, from 10 to 20 mm |
 | `aspect` | -1 to 1 | 0.25 for women, -0.1 for men | From a slit that lies across, over round (0), to an upright slit |
 | `depth` | -1 to 1 | 0 | From 6 to 19 mm on a slim body |
-| `button` | 0 to 1 | 0 | How far the floor stands out. It is level with the skin at about 0.65 |
+| `button` | 0 to 1 | 0 | How far the scar rises, from the floor of the cup through a shallow fold to a raised knot |
 | `hood` | -1 to 1 | 0.4 | The fold that hangs over the opening from above, or from below when negative |
 | `bar` | 0 to 1 | 0 | Two arms under the upper fold, which make a T with an upright opening |
 | `height` | -1 to 1 | 0 | Up to 12 mm lower or higher |
@@ -42,11 +42,15 @@ Fat makes the navel up to 6 mm deeper, wider and 5 mm lower, and the skin around
 | Women | 27% | 20% | 30% | 11% | 12% |
 | Men | 55% | 22% | 5% | 6% | 12% |
 
-With weight and age, more lie across. How deep round ones are, and how much of the scar they show, is our estimate.
+With weight and age, more lie across. The standing-out group includes shallow and nearly flush navels. About 2–3% of sampled adults get a prominent knot (`button` above 0.85). The height of the knot and the way larger openings show more of the fold are modelling choices.
 
 ## Detail
 
-The skin is shaped once, when the figure is assembled. It adds no texture and no target, but about 2,900 vertices round the navel: 0.6 MB in each figure and 3.1 MB in the targets that figures of one base share. From the `live` [level](levels.md) up, the body has vertices about 1.5 mm apart there, and the fold really hangs over the opening. A wide opening always lies partly closed under its fold. On the screen, the shade inside is in the vertex colours. A [film renderer](offline.md) gets the same form without that shade and finds its own. `crowd` leaves the navel out, since it would be two pixels wide, and so does a budget with `body: 'full'`, which has too few vertices there.
+From the `live` [level](levels.md) up, the skin folds over the opening and the scar rises from the floor. The figure gets this shape once, at assembly. The `crowd` level and budgets with `body: 'full'` leave it out.
+
+On screen, fine creases follow the skin into the fold. The walls block some of the indirect light, while lamps cast their own shadows. A [film renderer](offline.md) gets the same geometry and pigment and calculates its own lighting. The fine creases drawn by the screen shader stay on screen.
+
+The mesh has about 2,900 extra vertices around the navel, about 1.5 mm apart. Figures share the same subdivision even with `navel: false`. It adds about 0.6 MB per figure and 3.1 MB to the targets shared by figures of one base. It uses no extra texture or morph target.
 
 Clothes that cover the navel leave the skin as it is. So does a hem that crosses it. Near a hem the skin stays under the cloth.
 
