@@ -45,8 +45,8 @@ For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. T
 Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below.
 
 ```js
-wardrobe: ['basic_top', { id: 'hoodie', open: true }, 'jeans']        // both fronts hang loose
-wardrobe: ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos']    // unzipped over the chest
+const loose = ['basic_top', { id: 'hoodie', open: true }, 'jeans'];         // both fronts hang
+const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // open over the chest
 ```
 
 | Piece | Values of `open` |
