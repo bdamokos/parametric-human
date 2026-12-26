@@ -98,12 +98,14 @@ for (const [name, from, support] of [['jeans', 'cross_legged', 'floor'], ['coat'
   for (let i = 0; i <= count; i++) {
     const { feet, hands, time } = rise.sample(i / 20), now = new Map();
     within(feet, time);
-    for (const side of ['left', 'right']) for (const [part, on, joint] of [['knee', feet[side].kneeDown, 'calf'], ['hand', hands[side].contact === 'floor', 'hand']]) {
+    // The heel of a hand may come up over its fingertips, which roll a little.
+    for (const side of ['left', 'right']) for (const [part, on, joint, most] of [['knee', feet[side].kneeDown, 'calf', .0015], ['hand', hands[side].contact === 'floor', 'hand', .0015], ['fingertip', hands[side].contact === 'floor', 'middle_03', .006]]) {
       const key = part + side, q = at(human, joint + '_' + side[0]);
       if (!on) { delete kept[key]; continue; }
       floors.add(part);
+      if (part === 'hand' && Math.abs(q.y - kept[key]?.y) > .0005) delete kept[key];
       kept[key] ??= q;
-      assert.ok(Math.hypot(q.x - kept[key].x, q.z - kept[key].z) < .0015, `the ${side} ${part} slides at ${time}`);
+      assert.ok(Math.hypot(q.x - kept[key].x, q.z - kept[key].z) < most, `the ${side} ${part} slides at ${time}`);
     }
     // A sole that touches in two frames on end has rolled at most, not slid.
     eachPoint(human, (q, material, bone, id) => {

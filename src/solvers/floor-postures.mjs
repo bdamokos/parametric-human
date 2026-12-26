@@ -31,7 +31,7 @@ function read(human, options, extra) {
   for (const [name, value] of [['strength', power], ['flexibility', ease]]) if (!(finite(value, name) >= 0 && value <= 1)) throw RangeError(`Expected ${name} from 0 to 1`);
   known(position, ['x', 'y', 'z'], 'A floor position');
   const { x = 0, y = 0, z = 0 } = position;
-  return { side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
+  return { skirt: human.lod[0].some(({ userData }) => userData.hangs), side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
 }
 
 // Somebody with stiff ankles squats on the balls of the feet.
@@ -41,7 +41,7 @@ function specOf(posture, set) {
   if (posture === 'cross_legged') return crossLegged({ ease: set.ease, relaxed: set.variant === 'relaxed' });
   if (posture === 'side_sit') return sideSit({ ease: set.ease });
   if (posture === 'one_knee') return halfKneel({ task: set.task });
-  if (posture === 'deep_squat') return squat({ heels: heelsOf(set), depth: .7 + .3 * set.ease });
+  if (posture === 'deep_squat') return squat({ heels: heelsOf(set), depth: .7 + .3 * set.ease, closed: set.skirt });
   throw RangeError('Expected posture ' + FLOOR_POSTURES.join(', '));
 }
 
@@ -121,7 +121,7 @@ export function createFloorPosture(human, options = {}) {
     hands: { near: keep(stance.holds.near), far: keep(stance.holds.far) } });
   if (cloth.skirt) {
     // Down from standing, by way of a squat to the seat.
-    const way = [stance, ...posture === 'one_knee' || posture === 'deep_squat' ? [] : [fit({ ...squat({ depth: .8 }), hands: {} })], fit({ ...standing(), hands: {} })];
+    const way = [stance, ...posture === 'one_knee' || posture === 'deep_squat' ? [] : [fit({ ...squat({ depth: .8, closed: true }), hands: {} })], fit({ ...standing(), hands: {} })];
     const track = leg => ({ first: way[0][leg], moves: way.slice(1).map((to, i) => ({ to: to[leg], start: 1.2 * i, end: 1.2 * (i + 1) })) }), duration = 1.2 * (way.length - 1);
     const down = createFloorMotion(body, { stops: way.map(({ trunk }, i) => ({ at: 1.2 * i, trunk })), near: track('near'), far: track('far'), duration, rough: true });
     cloth.follow(t => down.pose(t), duration, true, 1);
@@ -131,7 +131,7 @@ export function createFloorPosture(human, options = {}) {
 }
 
 // The stops on the way up, seconds apart, with what each leg and hand does.
-function routeUp(from, set, { body, fit }, support) {
+function routeUp(from, set, { body, hands: solver, fit }, support) {
   const slow = 1 + .9 * set.old + .5 * (1 - set.power) * (1 - set.old), stops = [], near = [], far = [], sits = [], hold = { near: [], far: [] };
   let t = 0;
   const stop = (trunk, after = 0) => { t += after * slow; stops.push({ at: t, trunk }); return t; };
@@ -176,7 +176,10 @@ function routeUp(from, set, { body, fit }, support) {
     const up = stop(kneel.trunk, .8);
     move(far, kneel.far, sat + .1 * (over - sat), up, { stays: true });
     move(near, kneel.near, sat + .35 * (over - sat), up - .12 * (up - over), { lift: .07 });
-    move(hold.near, kneel.holds.near, over - .2 * (over - sat), up + .25, { lift: .04 });
+    // The hand beside the seat pushes with its palm, then with its fingertips.
+    const side = specOf('side_sit', set), tips = solver.tip('near', seat.holds.near, fit({ ...side, hands: { near: { ...side.hands.near, tips: 64 } } }).holds.near);
+    move(hold.near, tips, sat + .1 * (over - sat), sat + .7 * (over - sat), { roll: true, sure: sat });
+    move(hold.near, kneel.holds.near, over, up + .2, { lift: .04 });
     move(hold.far, kneel.holds.far, sat + .3 * (over - sat), up, { lift: .05 });
   } else {
     kneel = fit(specOf(from, set));
@@ -186,11 +189,11 @@ function routeUp(from, set, { body, fit }, support) {
   const low = halfKneel({ knee, turn, forward: .13, lean: reaches ? 24 : pushes ? 18 : 15, bend: reaches ? 52 : pushes ? 38 : 32, nod: reaches ? 30 : 18 });
   // On a hand, the trunk leans over to it.
   const loaded = fit({ ...low, trunk: { ...low.trunk, side: reaches ? -14 : 0 }, hands: { near: hands.near, far: reaches ? { kind: 'floor', at: beside(knee, turn, -.12, .55), turn: -turn, tips: 55 } : hands.far }, to: 'bend' });
-  const before = t, load = stop(loaded.trunk, reaches ? .75 : .5);
+  const before = t, load = stop(loaded.trunk, reaches ? .9 : .5);
   move(near, loaded.near, before, load, { stays: true });
   move(far, loaded.far, before, load, { stays: true });
-  move(hold.near, loaded.holds.near, before + (from === 'one_knee' ? 0 : .25), load, { lift: .02 });
-  move(hold.far, loaded.holds.far, before, load - .2, { lift: .02, sure: load });
+  move(hold.near, loaded.holds.near, before + (from === 'one_knee' ? 0 : .2), load, { lift: .02 });
+  move(hold.far, loaded.holds.far, before, load - .1, { lift: .02, sure: load });
   const { x, z, turn: back } = loaded.far.on, push = fit({ ...pushOff({ knee, turn, foot: { x, z, turn: back * DEG } }), hands });
   const pushed = stop(push.trunk, .55);
   move(near, push.near, load, pushed, { stays: true });
@@ -220,9 +223,9 @@ const beside = (knee, turn, across, ahead) => {
 };
 
 // Nobody needs a hand on the way up from a squat, which goes over no knee.
-function supportOf(support, posture, { power, old }) {
+function supportOf(support, posture, { power, age }) {
   if (!FLOOR_SUPPORTS.includes(support)) throw RangeError('Expected support ' + FLOOR_SUPPORTS.join(', '));
-  return posture === 'deep_squat' ? 'none' : support !== 'auto' ? support : power < .45 ? 'floor' : power < .85 || old > .2 ? 'knee' : 'none';
+  return posture === 'deep_squat' ? 'none' : support !== 'auto' ? support : power < .45 ? 'floor' : power < .95 || age >= 35 ? 'knee' : 'none';
 }
 
 // From the floor to standing. `position` and `yaw` are those of the posture on

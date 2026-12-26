@@ -8,6 +8,7 @@ export { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, SHOULDER_REST, SHOULDER_RAISED, SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';
 export { claspHands, planHandInHand, evaluateHandInHand } from './hand-holding.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
+export { FLOOR_POSTURES, FLOOR_SUPPORTS, KNEEL_TASKS, FLOOR_LIMITS, createFloorPosture, floorToStand, standToFloor } from './floor-postures.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
 export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
 export { footprintsAt, pressFootprints } from './footprints.mjs';

@@ -40,11 +40,11 @@ export function createFloorHands(body) {
   }
   // The shoulder as the chest carries it, before the collarbone moves. From
   // there an elbow hangs on one side of the arm: its angle round the line to
-  // the wrist, from out and back. An arm nearly straight has it there.
+  // the wrist, from out and back of an arm that hangs down. An arm nearly straight has it there.
   const chest = rig.spine.at(-1).b, ownBind = b => skeleton.boneInverses[skeleton.bones.indexOf(b)], shoulders = Object.fromEntries(Object.entries(names).map(([hand, name]) =>
     [hand, new Vector3().setFromMatrixPosition(ownBind(rig[name].arm.b).clone().invert()).applyMatrix4(ownBind(chest))]));
   const aside = Object.fromEntries(Object.keys(names).map(hand => [hand, V(k * body.legs[hand].sign * .6, 0, -.8)]));
-  const round = (hand, axis) => { const x = aside[hand].clone().applyQuaternion(body.facing).projectOnPlane(axis).normalize(); return [x, V().crossVectors(axis, x)]; };
+  const round = (hand, axis) => { const x = aside[hand].clone().applyQuaternion(body.facing).applyQuaternion(new Quaternion().setFromUnitVectors(DOWN, axis)); return [x, V().crossVectors(axis, x)]; };
   function reachOf(hand, hold) {
     const { wrist, elbow, turn, fingers } = place(hold), from = shoulders[hand].clone().applyMatrix4(chest.matrixWorld), way = wrist.clone().sub(from), far = way.length();
     const [x, y] = round(hand, way.divideScalar(far)), out = elbow.sub(from).projectOnPlane(way), bent = Math.min(1, out.length() / (.12 * L));
@@ -129,6 +129,23 @@ export function createFloorHands(body) {
     const wrist = a.from.clone().addScaledVector(way, mix(a.far, b.far, u)).addScaledVector(DOWN, -up * L);
     return set(hand, { from: a.from, wrist, swivel: mix(a.swivel, b.swivel, u), turn: a.turn.slerp(b.turn, u), fingers: a.fingers.map((v, i) => mix(v, b.fingers[i], u)) });
   }
+  // The heel of a hand comes off the floor over fingertips that stay. `tipped`
+  // is moved to where the fingertips of the flat hand are.
+  const lengths = Object.fromEntries(Object.entries(names).map(([hand, name]) => {
+    const [a, b, c, d] = ['hand_', 'middle_01_', 'middle_02_', 'middle_03_'].map(bone => at(skeleton.getBoneByName(bone + name[0])));
+    return [hand, a.distanceTo(b) + b.distanceTo(c) + 1.4 * c.distanceTo(d)];
+  }));
+  const along = (hand, turn) => fingersOf(turn).multiplyScalar(lengths[hand]), tipsOf = (hand, { wrist, turn }) => along(hand, turn).add(wrist);
+  function tip(hand, flat, tipped) {
+    const by = tipsOf(hand, flat).sub(tipsOf(hand, tipped)).setY(0);
+    for (const hold of [tipped, tipped.still]) { hold.wrist.add(by); hold.elbow.add(by); }
+    return tipped;
+  }
+  function roll(hand, from, to, u, up = 0) {
+    const a = reachOf(hand, from), b = reachOf(hand, to), turn = a.turn.clone().slerp(b.turn, u);
+    const wrist = tipsOf(hand, a).lerp(tipsOf(hand, b), u).sub(along(hand, turn)).addScaledVector(DOWN, -up * L);
+    return set(hand, { from: a.from, wrist, swivel: mix(a.swivel, b.swivel, u), turn, fingers: a.fingers.map((v, i) => mix(v, b.fingers[i], u)) });
+  }
   // Whether a hand still reaches its hold with the wrist it has.
   function holds(hand, hold) {
     const goal = reachOf(hand, hold), { position, orientationError = 0 } = set(hand, goal);
@@ -136,5 +153,5 @@ export function createFloorHands(body) {
   }
   // What `find` finds, with the same place in the room.
   const keep = (hand, ...rest) => ({ ...find(hand, ...rest), still: read(hand, 'floor') });
-  return { find: keep, go, holds, low: hand => body.low('hand', hand) };
+  return { find: keep, tip, roll, go, holds, low: hand => body.low('hand', hand) };
 }

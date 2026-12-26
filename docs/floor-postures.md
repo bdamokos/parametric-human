@@ -1,6 +1,6 @@
 # Sitting, kneeling and squatting on the floor
 
-An adult figure sits cross-legged, sits with both legs to one side, kneels on one knee or squats, and gets up from there or comes down to it. Import it from its own path. Nothing of it loads with the other solvers.
+An adult figure sits cross-legged, sits with both legs to one side, kneels on one knee or squats, and gets up from there or comes down to it.
 
 ```js
 import { createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
@@ -22,7 +22,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 | `cross_legged` | Sits with crossed shins, the hands above the knees. `variant: 'relaxed'` rounds the back and props one arm on the floor |
 | `side_sit` | Sits with both knees bent to one side, on one hand |
 | `one_knee` | Has one knee and the toes behind it on the floor and the other foot flat. `task` is `'rest'`, `'shoelace'`, `'pick_up'` or `'speak'`, which brings the head level with somebody on a chair |
-| `deep_squat` | Squats with the arms between the knees. `heels` is `'flat'` or `'raised'` |
+| `deep_squat` | Squats with the arms between the knees, or in a skirt with the knees together and the arms round them. `heels` is `'flat'` or `'raised'` |
 
 - `side` is the side that leans on a hand and keeps its foot in front, `'right'` unless you say otherwise.
 - `flexibility`, from 0 to 1, lowers the knees of a cross-legged seat and deepens a squat. Below 0.45 the heels come up.
@@ -30,7 +30,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 
 ## Up from the floor and down to it
 
-`floorToStand(human, { from })` rolls from the seat over one knee, plants the other foot, leans over it, pushes off the toes behind and brings that foot alongside. From a squat both feet stay where they are. `standToFloor(human, { to })` goes the same way down.
+`floorToStand(human, { from })` pushes off the hand beside the seat and rolls over one knee, plants the other foot, leans over it, pushes off the toes behind and brings that foot alongside. From a squat both feet stay where they are. `standToFloor(human, { to })` goes the same way down.
 
 - `support: 'none'` leaves both hands free, `'knee'` has one hand push on the front knee, and `'floor'` puts the other hand on the floor as well. `'auto'` chooses by strength and age.
 - `age` (35), `strength` and `flexibility` set the pace. Strength and flexibility run from 0 to 1 and follow from the age unless you set them. At 35 it takes 5 seconds from cross-legged to standing, and 8.1 at 65. `duration` sets the time yourself.

@@ -192,6 +192,13 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         pose(t);
         const { from, to, u } = on(hands[hand], t);
         for (let pass = 0; pass < 9; pass++) {
+          if (move.roll) {
+            solver.roll(hand, from, to, u, need[n]);
+            const low = solver.low(hand);
+            if (Math.abs(low) < 1e-5) break;
+            need[n] -= low;
+            continue;
+          }
           solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + need[n], move.free);
           const short = CLEAR * bump(u) - solver.low(hand);
           if (!(short > 1e-4)) break;
@@ -199,6 +206,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         }
       }
       if (!need.some(Boolean)) continue;
+      if (move.roll) { move.raise = curve(need.map((_, n) => n / count), need); continue; }
       // An even course over the highest of its neighbours.
       const near = (list, n, wide) => Array.from({ length: 2 * wide + 1 }, (_, i) => list[clamp(n + i - wide, 0, count)]), mean = wide => (_, n, list) => near(list, n, wide).reduce((a, b) => a + b) / (2 * wide + 1);
       const high = need.map((_, n) => Math.max(...near(need, n, 4))).map(mean(2)).map(mean(2));
@@ -215,6 +223,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
   function reach(solver, t) {
     return Object.fromEntries(LEGS.map(hand => {
       const { from, to, move, u } = on(hands[hand], t);
+      if (move?.roll) return [hand, { ...solver.roll(hand, from, to, u, raised(move, t)), on: 'floor' }];
       return [hand, { ...solver.go(hand, from, to, u, move ? (move.lift ?? .05) * bump(u) + raised(move, t) : 0, move?.free), on: move ? null : from.rests ? 'floor' : from.thigh ? 'thigh' : null }];
     }));
   }

@@ -131,7 +131,7 @@ export function crossLegged({ ease = .6, relaxed = false }) {
 export function sideSit({ ease = .6 }) {
   return { name: 'side_sit', sits: true, to: 'side',
     trunk: { turn: 14, roll: 9, lean: -4, side: 16, bend: 4, look: -8, tilt: 2, nod: 2 },
-    near: { kind: 'lie', ankle: [-.02, .33], up: 0, rests: true, point: 38, invert: 10 },
+    near: { kind: 'lie', ankle: [-.02, .24], up: 0, rests: true, point: 38, invert: 10 },
     far: { kind: 'lie', ankle: [-.66, -.04], up: 0, rests: true, point: 45, invert: -8, aside: .1 },
     hands: { near: { kind: 'floor', at: [.48, -.04], turn: 25 }, far: { kind: 'thigh', along: .62 } } };
 }
@@ -158,7 +158,7 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
 
 // Off the seat and over the knee that stays down, on a hand and that knee.
 export function rollOver({ knee, turn }) {
-  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 15, bend: 58, side: 12, roll: 2, look: 6, nod: 26 };
+  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 15, bend: 58, side: 36, roll: 2, look: 6, nod: 26 };
 }
 
 // On the way up from one knee: the weight goes over the front foot, the hips
@@ -168,12 +168,13 @@ export function pushOff({ knee = [-.105, 0], turn = 0, reach = .5, foot }) {
   return { ...low, name: 'push_off', trunk: { ...low.trunk, y: .80 }, far: { kind: 'sole', ...foot, lift: 58, out: turn - 4 } };
 }
 
-export function squat({ heels = 'flat', depth = 1, spread = .1 }) {
-  const raised = heels === 'raised', wide = .127 + spread;
+// In a skirt the knees stay together, with the arms round them.
+export function squat({ heels = 'flat', depth = 1, closed = false }) {
+  const raised = heels === 'raised', wide = closed ? .1 : .227, turn = closed ? 4 : 20, out = closed ? 3 : 30;
   return { name: 'deep_squat',
-    trunk: { y: mix(.6, raised ? .36 : .375, depth), z: raised ? -.09 : -.18, lean: raised ? -4 : 8, bend: raised ? 24 : 48, nod: raised ? 6 : 14 },
-    near: { kind: 'sole', x: wide, z: 0, turn: 20, out: 30, lift: raised ? 34 : 0 }, far: { kind: 'sole', x: -wide, z: 0, turn: -20, out: -30, lift: raised ? 34 : 0 },
-    hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
+    trunk: { y: mix(.6, raised ? closed ? .39 : .36 : .375, depth), z: raised ? -.09 : -.18, lean: raised ? -4 : 8, bend: raised ? 24 : 48, nod: raised ? 6 : 14 },
+    near: { kind: 'sole', x: wide, z: 0, turn, out, lift: raised ? 34 : 0 }, far: { kind: 'sole', x: -wide, z: 0, turn: -turn, out: -out, lift: raised ? 34 : 0 },
+    hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, closed ? { kind: 'at', at: [s * .11, .47, s > 0 ? .54 : .57], fingers: [-s * .9, -.3, .1], palm: [-s * .1, -.1, -1], elbow: [s * .8, .62, .3] } : { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
 }
 
 export function standing({ x = 0, z = 0, turn = 0, feet } = {}) {
