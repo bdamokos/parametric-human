@@ -7,6 +7,8 @@
 - Chest of adults on either base from flat to full (`chest`: size, droop, fullness, projection, spacing, splay, muscle). Age lowers it, `asymmetry.chest` makes one side larger, `samplePeople` draws it, and `human.chest` tells the volume and tracks the apex. See [chest](docs/chest.md).
 - Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook.
 - Tops hang from the chest to the hem in one smooth fall, with fewer wrinkles over the stomach.
+- Skin up close has scattered pores and short, tapering lines, and highlights spread evenly as the camera moves away.
+- Exported skin is painted under the clothes too, so no unpainted edge shows at a bare waist.
 
 ## 0.2.0 (25 December 2026)
 
