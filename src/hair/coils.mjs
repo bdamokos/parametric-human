@@ -149,7 +149,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
 
 // The dark body of a mass of coils, `depth(turn, t)` millimetres off the
 // scalp. It closes the gaps between the clumps and gives them depth.
-function mass(hair, fit, low, depth, shade, relief) {
+function mass(hair, fit, low, depth, shade, relief, brow) {
   const count = low ? 40 : 64, rows = low ? 9 : 18;
   const lumps = (turn, t) => sin(9 * turn + 4 * sin(7 * t)) * sin(13 * t + 3 * sin(5 * turn));
   hair.row(1, () => place(fit, 0, 0, depth(0, 0)), true, () => shade);
@@ -161,8 +161,16 @@ function mass(hair, fit, low, depth, shade, relief) {
   const least = (angle, k) => 2.5 + (low ? 4 * smoothstep(min(angle, tau - angle), 2.2, 2.7) * smoothstep(k / rows, .5, .8) : 0);
   for (let k = 1; k <= rows; k++) {
     const at = angle => end(angle) * k / rows;
-    hair.row(count, angle => place(fit, tau - angle, at(angle), k === rows ? least(angle, k) : max(least(angle, k), depth(tau - angle, at(angle)) * (1 + relief * lumps(tau - angle, at(angle))))),
-      false, angle => shade * (1 + .22 * lumps(tau - angle, at(angle))));
+    hair.row(count, angle => {
+      const a = tau - angle, t = at(angle), room = least(angle, k);
+      if (k < rows) return place(fit, a, t, max(room, depth(a, t) * (1 + relief * lumps(a, t))));
+      const p = place(fit, a, t, room);
+      if (!brow) return p;
+      // The scalp envelope bridges the temples. Close the last row
+      // under the sparse front curls against the actual curve of the brow.
+      const rim = Math.acos(min(.98, outline(a) + .075)) / Math.acos(hairlineHeight(a));
+      return p.lerp(brow.at(direction(a, rim), 1.1), smoothstep(cos(a), .28, .68));
+    }, false, angle => shade * (1 + .22 * lumps(tau - angle, at(angle))));
   }
 }
 
@@ -229,7 +237,7 @@ function solidCoils(hair, fit, field, low, depth, rounded) {
 function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false, mixed = 0, shade = .2, bed = 1, rounded = false }) {
   if (!hair.cards) return solidCoils(hair, fit, yield* measureSkin(fit.figure, fit), low, depth, rounded);
   yield* cap(hair, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
-  yield* measureSkin(fit.figure, fit);
+  const field = yield* measureSkin(fit.figure, fit);
   const body = low ? lerp(core, 1, .62) : core;
   // Towards the hairline the body sinks to the scalp, or it would show as a
   // dark band under the coils. `bed` is where it starts to.
@@ -238,7 +246,7 @@ function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, spl
     const rim = bed + (low && rounded ? .16 * smoothstep(cos(turn), .3, .85) : 0);
     return bed < 1 ? 1 - .92 * smoothstep(t, rim - .3, rim) : 1;
   };
-  mass(hair, fit, low, (turn, t) => body * sink(turn, t) * depth(turn, t), shade, .06);
+  mass(hair, fit, low, (turn, t) => body * sink(turn, t) * depth(turn, t), shade, .06, low && rounded && field);
   shingles(hair, fit, low, random, (turn, t) => (body + .06) * (.95 + .1 * sin(23 * turn + 9 * t) * sin(31 * t - 7 * turn)) * depth(turn, t));
   const share = low ? 1 / 6 : plain(hair) ? count > 500 ? .6 : .8 : 1, n = Math.round(count * share), scale = low ? 1.3 : 1 + .55 * (1 - share);
   for (let i = 0; i < n; i++) {
