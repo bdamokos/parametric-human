@@ -200,7 +200,10 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
       // A drawstring can run between two columns all the way down the chest.
       let height = support(x, along);
-      if (front > .73) height = max(height, support(x - half, along), support(x + half, along));
+      if (front > .73) {
+        height = max(height, support(x - half, along), support(x + half, along));
+        if (!tucked) height = max(height, support(x - 2 * half, along), support(x + 2 * half, along));
+      }
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
       const pull = tucked ? .95 + .48 * smoothstep(t, .5, 1) : .49;
       const slack = lerp(1, pull, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
@@ -353,8 +356,8 @@ function* hijab(context) {
   const facing = sheet(8, across, (i, j) => {
     const p = grid[join - abs(j - half)][j < half ? around : 0];
     const t = (i / 7) * (1 - smoothstep(abs(j - half) / half, .68, 1));
-    const y = chin - 3.8 + .0045 * p.x * p.x;
-    return point(p.x, lerp(p.y, y, min(1, 2.4 * t)) - 2.7 * sin(t * PI), lerp(p.z, .69 * eye.z, t));
+    const y = chin - 4.8 + .0035 * p.x * p.x;
+    return point(p.x, lerp(p.y, y, min(1, 2.4 * t)) - 2.7 * sin(t * PI), lerp(p.z, .8 * eye.z, t));
   }, (i, j) => [j * .33, i * .29], { flip: true });
   cloth.add('cloth', shade(facing, k => .77 - .065 * Math.floor(k / across)), anchors, () => [0, 0]);
 
