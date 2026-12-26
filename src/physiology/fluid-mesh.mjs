@@ -132,13 +132,15 @@ function material(wet, clear = false, haze = false, dark = false) {
 
 // How far round from its lowest point the skin holds a hanging drop, in radians.
 const HANG = 1.95;
+// How far its weight draws it down from the way the skin faces.
+const SLUNG = 1.2;
 
 /** Colour, cover and roughness of a liquid at a height and age. Blood brings its own `look`. */
 function lookOf(fluid) {
   if (fluid.look) return fluid.look;
   const { colour, cloud } = fluid;
   // A deep layer has a fuller colour than a thin one.
-  return height => ({ rgb: colour.map(x => x ** (.8 + .25 * smooth(1e-4, 3e-3, height))), cover: 1 - (1 - .035) * exp(-1000 * cloud * height), roughness: cloud < .2 ? .05 : .07 });
+  return height => ({ rgb: colour.map(x => x ** (.8 + .25 * smooth(1e-4, 3e-3, height))), cover: 1 - (1 - .035) * exp(-1000 * cloud * height), roughness: cloud < .2 ? .05 : .08 });
 }
 
 /**
@@ -294,9 +296,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         const a = to[0] - from[0], b = to[1] - from[1], c = to[2] - from[2], u = x - from[0], v = y - from[1], w = z - from[2], whole = a * a + b * b + c * c, t = whole ? max(0, min(1, (a * u + b * v + c * w) / whole)) : 0;
         let d = hypot(u - t * a, v - t * b, w - t * c) / radius;
         if (oval) {
-          // A drop that came in at a slant leaves a round heel and a pointed end.
-          const long = sqrt(whole), s = (a * u + b * v + c * w) / long, k = s > 0 ? s / (long + radius) : s / radius, aside = sqrt(max(0, u * u + v * v + w * w - s * s));
-          d = hypot(k, aside / (radius * (1 - .3 * min(1, .8 * long / radius) * max(0, min(1, k)) ** 2)));
+          // A drop that came in at a slant leaves an ellipse, and a thin tail at the far end.
+          const long = sqrt(whole), s = (a * u + b * v + c * w) / long, aside = sqrt(max(0, u * u + v * v + w * w - s * s)), drawn = smooth(.6, 2, long / radius), far = radius + (1 - .3 * drawn) * long, middle = (far - radius) / 2, q = (s - middle) / (long + radius - middle);
+          d = hypot((s - middle) / (far + radius) * 2, aside / (radius * (1 - .16 * min(1, long / radius) * max(0, min(1, (s - middle) / (far - middle))))));
+          if (drawn && q > 0 && q < 1) d = min(d, 1 - (radius * .42 * (1 - q) ** 1.4 * drawn - aside) / radius);
         }
         d += (clear ? .4 : 1) * max(-.16, min(.16, uneven[i] / radius));
         // A wide pool spreads further where the floor lets it.
@@ -410,7 +413,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     }
     for (let i = 0; i < count; i++) {
       const h = relief * height[i];
-      for (let k = 0; k < 3; k++) position.array[3 * i + k] = ground[3 * i + k] + h * (up[3 * i + k] + .7 * sag[i] * plan.down[k]) + relief * own.bulk[3 * i + k];
+      for (let k = 0; k < 3; k++) position.array[3 * i + k] = ground[3 * i + k] + h * (up[3 * i + k] + SLUNG * sag[i] * plan.down[k]) + relief * own.bulk[3 * i + k];
       if (left[i] || stain.array[4 * i + 3]) {
         const { rgb, cover } = look(left[i], since[i]);
         stain.array.set(rgb, 4 * i);
@@ -423,7 +426,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       }
       const { rgb, cover, roughness, dry = 0 } = look(tone, age[i]);
       // What dries leaves most at its edge, is uneven in between and cracks (Deegan et al. 1997, Nature 389:827).
-      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.14 * smooth(-.6, .8, noise(x / .8, y / 1.3, 21) + .5 * noise(x / .4, y / .4, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / .8, y / .9, 41)));
+      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.08 * smooth(-.6, .8, noise(x / .8, y / 1.3, 21) + .5 * noise(x / .4, y / .4, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / .8, y / .9, 41)));
       for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 - worn) * (1 - .09 * crack);
       color.array[4 * i + 3] = min(1, cover * (1 + max(0, worn)));
       rough.array[i] = roughness;
@@ -441,7 +444,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       for (let k = 0; k < 3; k++) normals.array[a + k] = n[k] / long;
       // The mesh is too coarse for the small round belly of a hanging drop.
       if (sag[i] > .02 && own.round) {
-        const share = smooth(.1, .5, sag[i]) * smooth(1, .8, out[i]), low = [0, 1, 2].map(k => up[a + k] + .7 * plan.down[k]), size = hypot(...low), m = [0, 1, 2].map(k => (1 - share) * normals.array[a + k] + share * (own.round[4 * i + k] + own.round[4 * i + 3] * low[k] / size)), whole = hypot(...m) || 1;
+        const share = smooth(.1, .5, sag[i]) * smooth(1, .8, out[i]), low = [0, 1, 2].map(k => up[a + k] + SLUNG * plan.down[k]), size = hypot(...low), m = [0, 1, 2].map(k => (1 - share) * normals.array[a + k] + share * (own.round[4 * i + k] + own.round[4 * i + 3] * low[k] / size)), whole = hypot(...m) || 1;
         for (let k = 0; k < 3; k++) normals.array[a + k] = m[k] / whole;
       }
       // A clear drop is a lens: it gathers the light from above at its lower edge and leaves the upper one dark.
@@ -450,7 +453,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       // Where hardly any is left the skin is only damp: a little darker, with a soft sheen.
       const deep = smooth(2.5e-5, 1.6e-4, height[i]), bright = smooth(.02, .3, lens) * deep, dark = smooth(.05, .4, -lens) * deep, gain = 1 + .4 * bright - (.22 - .1 * sag[i]) * dark - .1 * exp(-age[i] / 20);
       // Pores and fine hairs ruffle it, so that it glints.
-      for (let k = 0; k < 3; k++) normals.array[a + k] += (k === 1 ? .8 : .42) * deep * (1 - sag[i]) * noise(1000 * (base[a] + base[a + 2]) / 1.6 + 5 * k, 1000 * base[a + 1] / 2.2, 51 + k);
+      for (let k = 0; k < 3; k++) normals.array[a + k] += (k === 1 ? .65 : .34) * deep * (1 - sag[i]) * noise(1000 * (base[a] + base[a + 2]) / 2.4 + 5 * k, 1000 * base[a + 1] / 7, 51 + k);
       for (let k = 0; k < 3; k++) color.array[a + k + i] = gain;
       color.array[4 * i + 3] = 1 - exp(-1000 * plan.fluid.cloud * height[i]);
       depth.array[i] = max(0, height[i]) * (1 + 3 * sag[i]);

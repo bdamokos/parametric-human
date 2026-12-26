@@ -554,7 +554,7 @@ export function sampleFilm(plan, t) {
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
     // What hangs there loses its water and shrinks within hours.
-    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .35 * under * min(1, max(0, t - times[head]) / 7200));
+    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .42 * under * min(1, max(0, t - times[head]) / 7200));
     if (stains) for (let i = 0; i < head; i++) {
       const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
       pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 2e-6 + 6e-6 * vary(9), age: t - times[i], run: true, soft: true });
