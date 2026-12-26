@@ -131,21 +131,28 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const axes = fit.legs.map(({ hip, knee, ankle }) => spec.shorts
     ? knee.clone().sub(hip).normalize() : ankle.clone().sub(knee).normalize());
   const depth = i => fit.belt - points[3 * i + 1];
+  const legOf = i => fit.legs[points[3 * i] < 0 ? 1 : 0], axisOf = leg => axes[fit.legs.indexOf(leg)];
+  // How far the skin of a leg in shorts goes on above the hem, from the end up.
+  const within = i => {
+    const { hip, length } = legOf(i);
+    p.fromArray(points, 3 * i).sub(hip);
+    const raised = spec.elastic ? MathUtils.smoothstep(Math.abs(p.x), .058, .085)
+      * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * .028
+      : MathUtils.smoothstep(-p.z, -.016, .074) * .035;
+    const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
+    // The wide opening of a sitter shows the top and the outside of the thigh further up.
+    const [up, from] = spec.elastic ? [.035, .09] : [.065, .05];
+    const seen = up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), from, from + .04);
+    return length - .010 - raised - pull - seen - p.dot(axisOf(legOf(i)));
+  };
   const dispose = hideCovered(body, i => {
     if (arm(i) || depth(i) <= (paired ? -.08 : 0)) return false;
-    const j = points[3 * i] < 0 ? 1 : 0, { hip, knee, length } = fit.legs[j];
-    if (spec.shorts) {
-      p.fromArray(points, 3 * i).sub(hip);
-      const raised = spec.elastic ? MathUtils.smoothstep(Math.abs(p.x), .058, .085)
-        * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * .028
-        : MathUtils.smoothstep(-p.z, -.016, .074) * .035;
-      const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
-      // The wide opening of a sitter shows the top and the outside of the thigh further up.
-      const [up, from] = spec.elastic ? [.035, .09] : [.065, .05];
-      const seen = up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), from, from + .04);
-      return p.dot(axes[j]) < length - .010 - raised - pull - seen;
-    }
-    return p.fromArray(points, 3 * i).sub(knee).dot(axes[j]) < length - (fit.boots || spec.elastic ? .048 : .087);
-  }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014) });
+    if (spec.shorts) return within(i) > 0;
+    const leg = legOf(i);
+    return p.fromArray(points, 3 * i).sub(leg.knee).dot(axisOf(leg)) < leg.length - (fit.boots || spec.elastic ? .048 : .087);
+  }, { tuck: i => MathUtils.clamp(depth(i) * .5, 0, .014), line: spec.shorts && ((i, at) => {
+    const over = within(i);
+    if (over < .09) at.addScaledVector(axisOf(legOf(i)), over);
+  }) });
   return { update, afterPose, sit, dispose };
 }
