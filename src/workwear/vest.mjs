@@ -39,7 +39,7 @@ export function* vest({ figure, form, work, options, own }) {
     halves.push({ way, back, panel: work.panel(cloth, nu, nv, { color, size: [.26, .62], thick: .0016, edges: [0, 0, 1, 0] }),
       armhole: work.tape(edge, 40, { color: bound, thick: .0016, spans: 2, length: .5 }), neck: work.tape(edge, 40, { color: bound, thick: .0016, spans: 2, length: .5 }),
       hem: work.tape(edge, 24, { color: bound, thick: .0014, spans: 2, length: .3 }),
-      brace: work.tape(tape, 56, { color: trim, thick: .0005, spans: 4, length: .6 }), bands: [0, 1].map(() => work.tape(tape, 30, { color: trim, thick: .0005, spans: 4, length: .3 })) });
+      brace: back ? null : work.tape(tape, 111, { color: trim, thick: .0005, spans: 4, length: 1.2 }), bands: [0, 1].map(() => work.tape(tape, 30, { color: trim, thick: .0005, spans: 4, length: .3 })) });
   }
   if (![undefined, 'zip', 'velcro'].includes(options.closure)) throw new RangeError('Expected closure zip or velcro');
   // With hook and loop tape the left front lies over the right one.
@@ -49,7 +49,9 @@ export function* vest({ figure, form, work, options, own }) {
   return function fit() {
     const { body, hip, flexed } = form, seated = smooth(flexed, .6, 1.2), waist = body.level(-form.local(form.at.spine_01).y);
     long ??= hip + .045 + form.local(form.at.spine_01).y;
-    const map = hang(body, { ease: .006, fall: .09, soft: 10 + 10 * seated, cinch: form.belted, lift: (u, v) => {
+    // Beside the arms it closes in below the shoulder.
+    const pit = body.level(-min(form.local(form.at.upperarm_l).y, form.local(form.at.upperarm_r).y) + .12), beside = (u, v) => lerp(.09, .8, smooth(abs(sin(u / columns * tau)), .6, .92) * (1 - smooth(v, pit, pit + 9)));
+    const map = hang(body, { ease: .006, fall: beside, soft: 10 + 10 * seated, cinch: form.belted, lift: (u, v) => {
       // Soft vertical folds below the chest.
       const a = u / columns * tau, low = smooth(v, body.top + 14, waist + 6);
       return low * (.0022 + .0022 * sin(7 * a + 1.3) + .0016 * sin(13 * a + .05 * v));
@@ -62,7 +64,8 @@ export function* vest({ figure, form, work, options, own }) {
     };
     const hem = ends(-3), level = ends(4);
     const gap = skin.beside(0, waist, .006), lap = -skin.beside(0, waist, .032), high = .0036;
-    for (const { way, back, panel, armhole, neck, hem: low, brace, bands } of halves) {
+    let front;
+    for (const { way, back, panel, armhole, neck, hem: low, bands } of halves) {
       const cut = outline(form, skin, way, hem), over = lapped && !back && way > 0, middle = back ? way * half : way * gap, side = way * quarter, up = s => (over ? high * (1 - smooth(s, .12, .4)) : 0);
       const turn = u => { u -= columns * Math.round((u - side) / columns); return u; };
       const edgeArm = cut.armhole(back).map(([u, v]) => [turn(u), v]), under = edgeArm[0];
@@ -90,7 +93,10 @@ export function* vest({ figure, form, work, options, own }) {
       neck.lay(run(sample(40, t => at(0, lerp(knee, 1, t))), .0065, .0016 + up(0)));
       if (over) rim.lay(run(sample(40, t => at(0, lerp(.004, knee, t))), .0065, .0016 + up(0)));
       low.lay(run(sample(24, s => at(s, .012)), .0065, s => .0016 + up(s)));
-      brace.lay(run(sample(56, t => at(lerp(.46, .5, t), lerp(.02, 1, t))), .025, t => .0027 + .0022 * smooth(t, .75, .92)));
+// One tape runs over the shoulder from hem to hem.
+      const strip = sample(56, t => at(lerp(.46, .5, t), lerp(.02, 1, t)));
+      if (back) halves.find(half => half.way === way && !half.back).brace.lay(along(skin, [...front, ...strip.toReversed().slice(1)], .025, t => .0027 + .0022 * smooth(1 - 2 * abs(t - .5), .75, .92)));
+      else front = strip;
       bands.forEach((band, k) => band.lay(run(sample(30, s => {
         const u = lerp(over ? lap : middle, side, s), base = skin.below(u, (k ? level : hem)(u), -.055 - .13 * k);
         return [u, base];

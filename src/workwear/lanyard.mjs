@@ -28,7 +28,7 @@ export function* lanyard({ figure, form, work, options, own }) {
   ];
   yield;
   return function fit() {
-    const { body, neck } = form, map = hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = new Cloth(body, map), out = [0, 0, 0], p = vec(), out1 = vec();
+    const { body, neck } = form, map = hang(body, { ease: .0025, fall: .5, soft: 5 }), cloth = new Cloth(body, map), out = [0, 0, 0], p = vec(), n1 = vec();
     const locate = q => { form.world(...q, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
     const chest = form.local(form.at.spine_03).y, end = [0, chest - .1, .14], under = form.collared, back = under ? [0, neck.y - .012, neck.z - .11] : [0, neck.y - .012, neck.z - .095];
     for (const { way, tape } of straps) {
@@ -40,10 +40,17 @@ export function* lanyard({ figure, form, work, options, own }) {
       const frames = taut(along(cloth, places, .0076));
       for (const { p, out } of frames) p.addScaledVector(out, .0016 + (way < 0 ? .0004 : 0));
       // Above the notch of the lapels it runs between the coat and its collar.
-      if (under) places.forEach(([u, v], i) => {
-        const w = smooth(form.local(frames[i].p).y, under.gorge - .016, under.gorge - .004);
-        if (w) frames[i].p.lerp(under.skin.point(u, v, p).addScaledVector(under.skin.normal(u, v, out1), .0032), w);
-      });
+      if (under) {
+        const [corner, up] = under.notch[way > 0 ? 0 : 1];
+        for (const f of frames) f.cross = (x, a, b) => {
+          a.copy(f.p).addScaledVector(f.across, x * f.half);
+          b.copy(f.out);
+          const w = smooth(p.subVectors(a, corner).dot(up), -.001, .003);
+          if (!w) return;
+          body.locate(a.x, a.y, a.z, false, out);
+          a.lerp(under.skin.point(out[0], out[1], p).addScaledVector(under.skin.normal(out[0], out[1], n1), .0028), w);
+        };
+      }
       tape.lay(frames);
     }
     // The badge hangs straight down and lies on the chest or the belly below.

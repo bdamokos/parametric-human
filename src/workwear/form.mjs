@@ -565,11 +565,11 @@ export function hang(tube, { ease = .004, fall = .25, taut = true, soft = 8, fro
   for (let v = 1; v < rows; v++) {
     tube.ray(0, v, next, way);
     tube.ray(0, v - 1, foot, other);
-    const down = v > top ? next.sub(foot).normalize().y : -1, limit = lerp(1.6, fall, smooth(-down, .35, .9));
+    const down = v > top ? next.sub(foot).normalize().y : -1, steep = smooth(-down, .35, .9);
     if (v <= top) continue;
     for (let u = 0; u < columns; u++) {
       const cell = v * columns + u;
-      map[cell] = max(map[cell], map[cell - columns] - limit * step);
+      map[cell] = max(map[cell], map[cell - columns] - lerp(1.6, typeof fall === 'function' ? fall(u, v) : fall, steep) * step);
       if (tight && abs(v - cinch) < 9) map[cell] = lerp(tight[cell], map[cell], v < cinch ? smooth(cinch - v, 1, 9) : smooth(v - cinch, 1, 30));
     }
   }

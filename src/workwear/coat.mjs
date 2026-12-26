@@ -261,7 +261,7 @@ export function* coat({ figure, form, work, options, own, undo }) {
       top[c] = min(top[c], v);
     }
     form.cover({ map }, (u, v) => v >= top[u] - 2, (u, v) => lerp(lerp(.012, .0015, smooth(-cos(u / columns * tau), -.8, -.4)), .0045, smooth(v - top[u], 3, 9)));
-    form.collared = { skin, gorge: form.local(skin.point(...l.roll[k0], q)).y };
+    form.collared = { skin, notch: [l, r].map(({ roll }) => { const c = skin.point(...roll[k0]); return [c, skin.point(...roll[k0 + 1]).sub(c).normalize()]; }) };
   };
 }
 const lerpAt = (v0, v1, side, t) => [side, lerp(v0, v1, t)];
