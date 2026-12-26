@@ -73,7 +73,7 @@ export function hangRing(figure, { joint, bind, frame, anchor, surface, meshes, 
  * pairs of vertices with the share of the second. It runs over the edge of the lip and
  * down behind it, `long` metres in all.
  */
-export function sectionOf(surface, frame, long = .016) {
+export function sectionOf(surface, frame, long = .024) {
   const back = frame.clone().invert(), origin = new Vector3().setFromMatrixPosition(frame), faces = surface.near(origin, 1.2 * long), flat = new Map(), edges = new Map();
   const key = p => p.toArray().map(v => Math.round(1e6 * v)).join();
   const cuts = [];
@@ -161,8 +161,11 @@ export function createHug({ mesh, line, anchor, up, thick }) {
       const edge = resting ? this.still() : read();
       if (line.every((_, k) => Math.abs(y[k] - seen[2 * k]) + Math.abs(z[k] - seen[2 * k + 1]) < .002)) return null;
       line.forEach((_, k) => { [seen[2 * k], seen[2 * k + 1]] = [y[k], z[k]]; });
-      const { turn, room } = solve(radius, edge);
-      return { room, turn, points: lipPath({ y, z }, edge, radius, turn, thick) };
+      // An open jaw draws the lip higher than on a living face, where the ring would hold it
+      // together. A slightly larger circle hides that better than a wire that is pressed out.
+      let wide = radius, { turn, room } = solve(wide, edge);
+      while (!resting && room < -.05 && wide < 1.3 * radius) ({ turn, room } = solve(wide += .1, edge));
+      return { room, turn, points: lipPath({ y, z }, edge, wide, turn, thick) };
     },
   };
 }
