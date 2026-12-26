@@ -160,6 +160,15 @@ test('people stand before a narrow door until a wheelchair is through', () => {
   inside(plan, .9, z => Math.abs(z - 5) < .15);
 });
 
+test('a blocked entrant can wait until a slow wheelchair clears the corridor', () => {
+  const people = cast(['chair', 'chair'], i => i ? { from: 'end', speed: 1.05, enter: .5, seed: 3 } : { speed: .36, seed: 2 });
+  const plan = planPassing({ people, path: hall(18), width: 1.2, duration: 80 });
+  const [first, late] = plan.people;
+  assert.ok(Number.isFinite(late.from) && late.from >= first.until, `entries at ${first.from} and ${late.from}, with the first clear at ${first.until}`);
+  assert.ok(trackAt(late, late.from + 9)?.z < 12, 'the waiting wheelchair travels down the corridor');
+  assert.ok(closestPair(plan).gap > 0);
+});
+
 test('a case goes through a door behind its owner, straight after a wheelchair', () => {
   const plan = planPassing({ people: cast(['chair', 'case'], i => ({ from: i ? 'start' : 'end', enter: .6 * i })), path: hall(14), width: s => Math.abs(s - 6) < .15 ? 1 : 2.4, duration: 18 });
   assert.ok(plan.people.every(p => p.delay < .5), `they wait for ${plan.people.map(p => p.delay)} s`);

@@ -352,7 +352,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth = clamp(.25 * legLength, .18 * girth(legLength, profile), .24), enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toes, toeOut, onward = false, gathers = 1,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toeOut, onward = false, gathers = 1,
 }) {
   const small = girth(legLength, profile);
   if (!(legLength > 0 && Number.isFinite(legLength)) || !Number.isFinite(startYaw)
@@ -605,12 +605,11 @@ export function buildPlan({
       }
     }
   }
-  // Where they stand each foot points out by its own angle, in degrees.
-  const fresh = !steps.length && !leftFoot && !rightFoot;
-  if (fresh && toes) apart = short;
-  if (toes) for (const which of ['left', 'right']) {
-    if (fresh) feet[which].position.addScaledVector(new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw)), sign(which) * short / 2);
-    if (fresh || steps.some(({ to }) => to === feet[which])) feet[which].out = toes[which] * degree;
+  // Where a person stands from the start, one foot can be a little ahead.
+  if (!steps.length && !leftFoot && !rightFoot && toeOut && short) {
+    apart = short;
+    const ahead = new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw));
+    for (const side of ['left', 'right']) feet[side].position.addScaledVector(ahead, sign(side) * short / 2);
   }
   // `toeOut` turns each foot out by its own angle where the walk ends. Heading
   // and gathering have used the feet as if they were straight.

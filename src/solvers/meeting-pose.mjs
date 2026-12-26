@@ -62,13 +62,29 @@ function softKnees({ bones, root, skeleton, setPose }, rest) {
 const stanceAfter = (skeleton, standing, { feet, targetPos: { x, z }, targetYaw }) => ({ ...standing, feet: planStance(skeleton, { habit: standing.habit, mark: { root: { x, z, yaw: -targetYaw } }, leftFoot: feet.left, rightFoot: feet.right }).feet });
 // Keep both feet exactly where the last walk of a plan left them, or one on a
 // small step from there. The knees go between the feet and the hips.
-function standOn(skeleton, { feet, targetYaw }, ankles, step) {
+function standOn(skeleton, { feet, targetYaw }, ankles, step, shifting) {
   const rig = rigFor(skeleton);
-  for (const side of sides) {
-    const { position, yaw, high } = step?.side === side ? { position: new Vector3(step.x, 0, step.z), yaw: step.yaw, high: step.high } : { ...feet[side], high: 0 }, hip = rig[side].hip.b.getWorldPosition(new Vector3());
+  const marks = sides.map(side => {
+    const { position, yaw, high } = step?.side === side ? { position: new Vector3(step.x, 0, step.z), yaw: step.yaw, high: step.high } : { ...feet[side], high: 0 };
     const ankle = ankles[side].clone().applyAxisAngle(up, -yaw).add(position);
     ankle.y += high;
-    poseLeg(rig[side], { hip, ankle, yaw, pitch: 0, toeBend: 0 }, targetYaw);
+    return { leg: rig[side], ankle, yaw };
+  });
+  if (shifting) {
+    // Let the loaded knee give enough that the farther shoe can stay planted.
+    const lower = Math.max(0, ...marks.map(({ leg, ankle }) => {
+      const { x, y, z } = leg.hip.b.getWorldPosition(new Vector3()).sub(ankle);
+      return y - Math.sqrt(Math.max(0, (leg.a + leg.b) ** 2 - x * x - z * z));
+    }));
+    if (lower > 0) {
+      const pelvis = rig.pelvis.b, point = pelvis.getWorldPosition(new Vector3()).addScaledVector(up, -lower);
+      pelvis.position.copy(pelvis.parent.worldToLocal(point));
+      pelvis.updateWorldMatrix(false, true);
+    }
+  }
+  for (const { leg, ankle, yaw } of marks) {
+    const hip = leg.hip.b.getWorldPosition(new Vector3());
+    poseLeg(leg, { hip, ankle, yaw, pitch: 0, toeBend: 0 }, targetYaw);
   }
 }
 // How far the neck turns against the chest, in radians. The eyes do the rest.
@@ -258,7 +274,6 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     if (shift) {
       root.x += shift.x * Math.cos(root.yaw);
       root.z -= shift.x * Math.sin(root.yaw);
-      root.y = -.18 * Math.abs(shift.x);
     }
     const from = Math.max(0, track.walks.indexOf(walk) - early);
     const seen = walking && glance(track, people, t), wait = waitAt({ waits }, t), peek = peekAt(track, t);
@@ -271,7 +286,7 @@ export function createMeetingActor(human, track, { seed = track.person.seed ?? 0
     if (peek) leanOut(human.bones, peek, root.yaw);
     if (shift) leanOut(human.bones, { turn: 0, tilt: shift.tilt }, root.yaw);
     if (bag && !walking) stoop(human, track, t, plan.targetYaw);
-    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t));
+    if (!walking) standOn(human.skeleton, plan, ankles, stepAt(track, t), shift);
     if (held && !walking) aided = standAided(human, held[track.walks.indexOf(walk)], plan.targetYaw);
     if (walking) {
       if (held) aided = evaluateAided(human, held[track.walks.indexOf(walk)], time);
