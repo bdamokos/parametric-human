@@ -21,7 +21,7 @@ export const flush = melanin => {
 export const tearUniforms = () => ({
   tearPath: { value: Array.from({ length: TRACKS * POINTS }, () => new Vector4()) }, // places at even steps, then the width there
   tearRun: { value: Array.from({ length: TRACKS }, () => new Vector4()) },           // reach, width, size of the drop resting at the end, the whole length or 0
-  tearDrop: { value: Array.from({ length: TRACKS }, () => new Vector4()) },          // where the running drop is, and its size
+  tearDrop: { value: Array.from({ length: TRACKS }, () => new Vector4()) },          // where the running drop is, its size, how whole the film is, and where it starts
   tearEye: { value: new Vector4() },                                                 // centre of the left eye, then the redness
   tearNose: { value: new Vector3() },
   tearBlood: { value: new Vector3() },                                               // what the redness absorbs
@@ -69,10 +69,10 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   // A film without a bank: a hair wide here and two millimetres there, gone in places, whole behind a drop.
   float behind = next.x - s, fresh = next.y > 0.0001 ? smoothstep(-0.0004, 0.0004, behind) * exp(-max(0.0, behind) / 0.026) : 0.0;
   float swell = tearNoise(vec3(s * 210.0, seed, 3.0)), fray = tearNoise(p * 1300.0) - 0.5;
-  float w = mix(0.00030, 0.00100, swell * swell * (3.0 - 2.0 * swell)) * (0.6 + 0.4 * run.y) * mix(1.0, spread, 0.4) * (1.0 + 0.8 * exp(-s / 0.005));
-  w = mix(w, max(w, 0.6 * next.y), fresh * fresh);
-  float there = smoothstep(0.24, 0.48, tearNoise(vec3(s * 120.0, seed, 7.0)) + 0.2 * exp(-s / 0.03));
-  there = max(there, smoothstep(0.0, 0.6, fresh)) * smoothstep(0.0, 0.006, run.x - s + 0.006 * fresh);
+  float w = mix(0.00026, 0.00078, swell * swell * (3.0 - 2.0 * swell)) * (0.6 + 0.4 * run.y) * mix(1.0, spread, 0.4) * (1.0 + 0.8 * exp(-s / 0.005));
+  w = mix(w, max(w, 0.5 * next.y), fresh * fresh);
+  float there = smoothstep(0.24, 0.48, tearNoise(vec3(s * 120.0, seed, 7.0)) + 0.12 * (tearDrop[k].z - 0.7) + 0.2 * exp(-s / 0.03));
+  there = max(there, smoothstep(0.0, 0.6, fresh)) * (tearDrop[k].w > 0.0 ? smoothstep(0.0, 0.0025, s - tearDrop[k].w) : 1.0) * smoothstep(0.0, 0.006, run.x - s + 0.006 * fresh);
   float film = there * (1.0 - smoothstep(0.35, 1.25, d / w + 0.9 * fray));
   if (film > 0.0) {
     // It lies on the grain of the skin and wrinkles with it, so each spot of light on it is small.
@@ -117,7 +117,7 @@ const colour = /* glsl */`
       tearTrack(side, p, px, py, pixel);
     }
     // Alike in all colours, or it would look like a stain.
-    diffuseColor.rgb *= 1.0 - 0.13 * tearWet * (1.0 - tearDeep) - 0.30 * tearShade - 0.10 * tearDeep;
+    diffuseColor.rgb *= 1.0 - 0.11 * tearWet * (1.0 - tearDeep) - 0.30 * tearShade - 0.10 * tearDeep;
     diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.45 * tearGlow), max(diffuseColor.rgb, vec3(0.92)));
   }
 }

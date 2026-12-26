@@ -3,20 +3,20 @@
 // measure them, so speech and smiles meet the new row.
 import { BufferAttribute, Color, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
-import { ownPoints } from '../geometry.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { createRandom, mixSeed } from '../population/math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { arrange, axesOf } from './dentition/arrange.mjs';
 import { readCrowns, shareAt } from './dentition/crowns.mjs';
+import { darknessOf, dressGums } from './dentition/dress.mjs';
 import { crownAttributes, paintEnamel } from './dentition/enamel.mjs';
-import { fitGums, normalsOf, samePlace, smooth, zoneAt } from './dentition/gums.mjs';
+import { smooth } from './dentition/gums.mjs';
 import { readDentition } from './dentition/options.mjs';
-import { refineCrowns, refineGums } from './dentition/refine.mjs';
+import { refineCrowns } from './dentition/refine.mjs';
 import { addRetainer } from './dentition/retainer.mjs';
 import { shadeOf } from './dentition/shade.mjs';
 import { toneOf, yearsOf } from './dentition/shades.mjs';
-import { evenRow, fitted } from './fitted.mjs';
+import { evenRow, fitted, ownColour, ownMesh, write } from './fitted.mjs';
 
 const { asset } = contract, MM = .001;
 // How much of an incisor's height the years take, in mm at 80.
@@ -40,28 +40,11 @@ export function dentition(options) {
       const age = given.age ?? recipe.age ?? null, years = toned && age !== null ? yearsOf(age) : 0;
       const tones = new Map(), matrices = new Map();
       // How dark the skin is. Dark lips and cheeks throw less light on the teeth.
-      const skin = figure.skinHex ? new Color(figure.skinHex) : null, dark = skin ? 1 - smooth(.03, .22, .2126 * skin.r + .7152 * skin.g + .0722 * skin.b) : 0;
+      const dark = darknessOf(figure);
       let crowns = [];
 
-      const makeOwn = mesh => {
-        const { geometry } = mesh;
-        ownPoints(mesh, back);
-        back(() => { mesh.geometry = geometry; });
-      };
-      // Write fitted points back as points of the base, which its identity targets then move.
-      const write = (mesh, points, before) => {
-        const { position } = mesh.geometry.attributes;
-        for (let i = 0; i < points.length; i++) position.array[i] += points[i] - before[i];
-        position.needsUpdate = true;
-      };
-      const ownColour = mesh => {
-        const { color } = mesh.geometry.attributes, copy = new BufferAttribute(new Float32Array(color.count * 3), 3);
-        for (let i = 0; i < color.count; i++) for (let k = 0; k < 3; k++) copy.setComponent(i, k, color.getComponent(i, k));
-        return mesh.geometry.attributes.color = copy;
-      };
-
       if (teeth) {
-        makeOwn(teeth);
+        ownMesh(teeth, back);
         const plain = readCrowns(teeth, fitted(teeth, names)), placed = moved ? arrange(plain, given, tilt) : new Map();
         refineCrowns(teeth.geometry, plain);
         const before = fitted(teeth, names), points = before.slice();
@@ -113,28 +96,7 @@ export function dentition(options) {
         }
       }
 
-      const recession = 2 * years ** 1.5;
-      if (gums && teeth) {
-        makeOwn(gums);
-        refineGums(gums.geometry);
-        const before = fitted(gums, names), points = before.slice(), head = figure.skeleton.bones.indexOf(figure.bones.head);
-        const { geometry } = gums, { uv, normal, skinIndex } = geometry.attributes, same = samePlace(before);
-        const { ridge, rim } = fitGums(points, uv, crowns, matrices, i => skinIndex.getX(i) === head, { gone, recession, years, tilt });
-        write(gums, points, before);
-        evenRow.set(gums, before);
-        // Turn the normals of the base by as much as the surface has turned.
-        const [was, is] = [before, points].map(list => normalsOf(list, geometry.index, same));
-        for (let i = 0; i < normal.count; i++) {
-          const thin = Math.hypot(rim[3 * i], rim[3 * i + 1], rim[3 * i + 2]);
-          const n = [0, 1, 2].map(k => ((normal.getComponent(i, k) - was[3 * i + k]) * (1 - ridge[i]) + is[3 * i + k]) * (1 - thin) + rim[3 * i + k]), length = Math.hypot(...n) || 1;
-          normal.setXYZ(i, ...n.map(value => value / length));
-        }
-        // Gums hold the pigment of the skin around them, though less of it.
-        const color = ownColour(gums), pigment = .75 * dark;
-        // The dark of the pocket round a neck would draw a line on the enamel, and goes with a lost tooth.
-        for (let i = 0; i < color.count; i++) if (Math.abs(zoneAt(uv, i) - .5) < .1) for (let k = 0; k < 3; k++) color.setComponent(i, k, Math.max(color.getComponent(i, k), .9 + .08 * ridge[i]));
-        if (pigment) for (let i = 0; i < color.count; i++) [.62, .70, .72].forEach((share, k) => color.setComponent(i, k, color.getComponent(i, k) * (1 - pigment * share)));
-      }
+      if (gums && teeth) dressGums(figure, meta, { teeth, gums, crowns, matrices, gone, years }, back);
 
       if (retainer && teeth) {
         const now = readCrowns(teeth, fitted(teeth, names)), white = new Color(1, 1, 1);
@@ -146,7 +108,7 @@ export function dentition(options) {
       // The plain mouth of the second level takes the same shade, places and spaces.
       function far(mesh) {
         const before = fitted(mesh, names), points = before.slice(), { up } = axesOf(tilt), p = new Vector3(), q = new Vector3();
-        makeOwn(mesh);
+        ownMesh(mesh, back);
         const color = ownColour(mesh), { normal, skinIndex } = mesh.geometry.attributes, jaw = figure.skeleton.bones.indexOf(figure.bones.jaw), turn = new Matrix3();
         const middle = toneOf({ ...given, age, years }, { kind: 'lateral' }, () => .5)(.3);
         for (let i = 0; i < color.count; i++) {

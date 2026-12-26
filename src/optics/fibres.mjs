@@ -147,23 +147,26 @@ function tapered(root, tone) {
 // are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
 const LID = .028;                   // length of a margin, near enough to space the roots
-// Lashes fan out over the round eye, so to meet they lean in by `drawn` times the way their roots are apart.
-// Wet lashes stick together, a few or many of them, in points with bare lid between.
-function gather(strands, sizes, drawn) {
-  for (let i = 0, k = 0; i < strands.length; k++) {
-    const group = strands.slice(i, i + sizes[k % sizes.length]), mean = read => group.reduce((sum, lash) => sum + read(lash), 0) / group.length;
-    const long = 1.12 * Math.max(...group.map(({ form }) => form.length)), root = ({ at, spread }) => at * LID + spread;
-    const clump = { length: long, start: mean(({ form }) => form.start), bend: mean(({ form }) => form.bend) };
-    for (const lash of group) lash.clump = { ...clump, aside: drawn * (mean(root) - root(lash)), lean: long * mean(({ form }) => form.lean) };
-    i += group.length;
+// Wet lashes stick together in fine points of two to five, with single ones left dry between them.
+// They fan out over the round eye, so to meet they lean in by `drawn` times the way their roots are apart.
+function gather(strands) {
+  const random = randomSource(2203), root = ({ at, spread }) => at * LID + spread;
+  for (let i = 0; i < strands.length;) {
+    let size = random() < .3 ? 1 : 2 + Math.floor(4 * random() ** .9);
+    while (strands[i + size - 1]?.row !== strands[i].row) size--;
+    const group = strands.slice(i, i + size), mean = read => group.reduce((sum, lash) => sum + read(lash), 0) / size;
+    const form = Object.fromEntries(['length', 'start', 'bend', 'lean'].map(name => [name, mean(lash => lash.form[name])])), drawn = (strands[i].row % 2 ? 1.75 : 2.3) * (.78 + .3 * random());
+    form.lean += .24 * (random() - .5);
+    if (size > 1) for (const lash of group) lash.clump = { ...form, length: lerp(form.length, lash.form.length, .45), aside: drawn * (mean(root) - root(lash)) };
+    i += size;
   }
 }
 function soak({ form, clump }, t, p, wet) {
-  const start = lerp(form.start, clump.start, wet), bend = lerp(form.bend, clump.bend, wet), length = lerp(form.length, clump.length, wet), a = start + bend * t;
+  const start = lerp(form.start, clump.start, .8 * wet), bend = lerp(form.bend, clump.bend, .8 * wet), length = lerp(form.length, clump.length, wet), a = start + bend * t;
   const dry = form.length * (form.lean * t * (1.25 - .25 * t) - form.pull * t * (1.7 - .7 * t));
-  // They meet halfway up and are one from there on.
-  const side = lerp(dry, clump.lean * t + clump.aside * (1 - (1 - min(1, 1.6 * t)) ** 2), wet);
-  return p.set(side, length * (cos(start) - cos(a)) / bend, length * (1 - .18 * form.lean * form.lean * (1 - wet)) * (sin(a) - sin(start)) / bend);
+  // They leave the lid side by side and meet in the upper half.
+  const side = lerp(dry, clump.lean * length * t * (1.25 - .25 * t) + clump.aside * smoothstep(t, 0, .85), wet);
+  return p.set(side, length * (cos(start) - cos(a)) / bend, length * (1 - .18 * form.lean * form.lean) * (sin(a) - sin(start)) / bend);
 }
 export function lashes(upper, random, density) {
   const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
@@ -185,7 +188,6 @@ export function lashes(upper, random, density) {
         at, spread, depth: (random() - .5) * .00016,
         tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
         form: { start: (upper ? -.34 : .10) + tilt, bend, lean, pull, length },
-        // Wet lashes stick together, so the whole tuft ends in one point.
         path(t, p, wet = 0) {
           if (wet && this.clump) return soak(this, t, p, wet);
           // Closed form of a curve whose rise turns steadily from root to tip.
@@ -193,13 +195,12 @@ export function lashes(upper, random, density) {
           // seen from the front too.
           const start = (upper ? -.34 : .10) + tilt, a = start + bend * t;
           const forwards = (sin(a) - sin(start)) / bend, rise = (cos(start) - cos(a)) / bend;
-          const side = lean * t * (1.25 - .25 * t) - lerp(pull, .94 * spread / length + lean - fan, wet) * t * (1.7 - .7 * t);
+          const side = lean * t * (1.25 - .25 * t) - pull * t * (1.7 - .7 * t);
           return p.set(length * side, length * rise, length * forwards * (1 - .18 * lean * lean));
         },
       });
     }
   }
-  gather(strands, ...upper ? [[7, 10, 5, 9, 12, 6], 2.4] : [[5, 7, 4, 6], 2]);
   return strands;
 }
 
@@ -213,7 +214,7 @@ export function plant(add, material, strands, steps, sides, frame) {
   const points = Array.from({ length: steps + 1 }, () => new Vector3()), tangent = new Vector3(), x = new Vector3(), y = new Vector3();
   // `wet` is how far tears draw the lashes together.
   const grow = (wet, first) => strands.forEach((lash, i) => plantOne(lash, i, wet, first));
-  let soaked = 0;
+  let soaked = 0, gathered = false;
   function plantOne(lash, i, wet, begin) {
     const { sign, shade: [red, green, blue] = plain } = lash, first = i * stride;
     for (let k = 0; k <= steps; k++) lash.path(k / steps, points[k], wet);
@@ -221,7 +222,7 @@ export function plant(add, material, strands, steps, sides, frame) {
       tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
       x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
       y.crossVectors(tangent, x);
-      const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7) * (1 + .55 * wet), tone = lash.tone * (.8 + .5 * t);
+      const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7) * (1 + .15 * wet), tone = lash.tone * (.8 + .5 * t);
       for (let j = 0; j < sides; j++) {
         const b = 2 * PI * j / sides, id = first + k * sides + j, next = first + k * sides + (j + 1) % sides;
         for (const [m, axis] of ['x', 'y', 'z'].entries()) {
@@ -246,6 +247,8 @@ export function plant(add, material, strands, steps, sides, frame) {
   const axes = new Float64Array(12), p = position.array, q = normal.array;
   // `moved` tells which eyes have new lids.
   return { mesh, trace(moved, wet = 0) {
+    // Dry lashes never need to know which of them would stick together.
+    if (wet && !gathered) gather(strands), gathered = true;
     if (wet !== soaked) grow(soaked = wet);
     for (let i = 0; i < strands.length; i++) {
       if (!moved[strands[i].e]) continue;
