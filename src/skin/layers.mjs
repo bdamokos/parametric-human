@@ -10,6 +10,7 @@ import { BLOOD } from './tone.mjs';
 
 const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
 export const PARTS = 12;    // most parts of the map that one figure can use
+export const BLOODY = 3, VEINY = 2;  // most blood, and most of a vein, that a texel adds or takes away
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
 const SLOPE = .8, STEEPEST = 3;
@@ -175,6 +176,8 @@ export function vertexPaint({ points, normals }, items, colour, tint, filter) {
 }
 
 const code = (x, span) => round(127.5 + 127.5 * max(-1, min(1, x / span)));
+// Fine steps for a faint flush and wide ones for a wound. The shader squares it.
+const root = (x, span) => code(Math.sign(x) * sqrt(abs(x) / span), 1);
 
 /**
  * The picture for the shader: colour and gloss in the even layers, slopes and lost
@@ -185,7 +188,7 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
   const texels = width * width, data = new Uint8Array(8 * texels * windows.length), height = new Float32Array(texels), rise = new Float32Array(2 * texels), seen = new Uint8Array(texels);
   const slopes = windows.map((window, part) => {
     const first = 8 * texels * part, second = first + 4 * texels, step = 2 * window.size / width;
-    for (let i = 0; i < 4 * texels; i++) data[first + i] = i % 4 === 2 ? 0 : 128;
+    for (let i = 0; i < 4 * texels; i++) data[first + i] = 128;
     for (let i = 0; i < 4 * texels; i++) data[second + i] = i % 4 < 2 ? 128 : 0;
     height.fill(0);
     seen.fill(0);
@@ -195,8 +198,8 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       if (bare) return;
       const o = first + 4 * i;
       data[o] = code(out[0], PIGMENT);
-      data[o + 1] = code(out[1], 1);
-      data[o + 2] = round(255 * max(0, min(1, .5 * out[2])));
+      data[o + 1] = root(out[1], BLOODY);
+      data[o + 2] = root(out[2], VEINY);
       data[o + 3] = code(out[4], 1);
       data[second + 4 * i + 2] = round(255 * max(0, min(1, out[5])));
       height[i] = raise * out[3];

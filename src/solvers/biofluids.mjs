@@ -32,7 +32,7 @@ const at = (x, t) => typeof x === 'function' ? x(t) : x;
  */
 export const FLUIDS = Object.freeze({
   water: { density: 998, colour: [1, 1, 1], cloud: .02, tension: .072, relax: 0, angle: [75, 25], flow: { consistency: .00095, index: 1, yield: 0, least: 0 } },
-  juice: { density: 1045, colour: [.9, .27, .012], cloud: 1.7, tension: .058, relax: 0, angle: [65, 15], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
+  juice: { density: 1045, colour: [1, .27, 0], cloud: 2, tension: .058, relax: 0, angle: [65, 15], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
   tears: { density: 1005, colour: [1, 1, 1], cloud: .02, tension: .044, relax: 0, angle: [50, 8], flow: { consistency: .0047, index: .75, yield: 0, least: .0011 } },
   saliva: { density: 1004, colour: [.95, .96, .97], cloud: .09, tension: .053, relax: .03, angle: [55, 10], flow: { consistency: .011, index: .65, yield: 0, least: .0012 } },
   mucus: { density: 1008, colour: [.78, .8, .66], cloud: .4, tension: .05, relax: .12, angle: [60, 5], flow: { consistency: .32, index: .35, yield: .12, least: .002 } },
@@ -107,7 +107,7 @@ const cap = ({ angle: [a, b] }) => {
   return { slope: t / 2, share: PI / 48 * t * (3 + t * t), holds: cos(b * PI / 180) - cos(a * PI / 180) };
 };
 
-const FIELDS = ['fluid', 'at', 'direction', 'diameter', 'speed', 'flow', 'drops', 'start', 'duration', 'cone', 'jitter', 'gravity', 'air', 'surfaces', 'seed', 'most', 'settle', 'clear', 'seep', 'splash', 'cues', 'mist'];
+const FIELDS = ['fluid', 'at', 'direction', 'diameter', 'speed', 'flow', 'drops', 'start', 'duration', 'cone', 'jitter', 'gravity', 'air', 'surfaces', 'seed', 'most', 'settle', 'clear', 'seep', 'splash', 'cues', 'mist', 'calm'];
 const STEP = 1 / 240;
 
 /**
@@ -116,13 +116,14 @@ const STEP = 1 / 240;
  * `at`, `direction`, `speed` (m/s) and `flow` (m³/s) are values or functions of the seconds since `start`.
  * Without a `flow` the opening of `diameter` runs full. `drops: { median, spread }` makes a spray of drops of
  * those diameters instead of a jet, `cone` opens it by that many degrees to each side. `seep: true` lets the liquid well out of a surface at `at` instead of flying.
- * `mist: true` marks drops too fine to be seen one by one, which are drawn as haze.
+ * `mist` from 0 to 1 marks drops too fine to be seen one by one, which are drawn as a haze that thick.
+ * `calm` is how smooth the jet leaves: its first ripples are e^-calm of its radius, 12 from a clean opening and 3 from lips.
  * `air(point, seconds)` is the wind. `cues` are further events, `{ t, kind, ... }`.
  */
 export function planFluid(options) {
   expectOptions(options, FIELDS, 'option of planFluid');
-  const { at: from, direction = [0, 0, 1], diameter = .002, speed = 0, flow, drops, start = 0, duration = 1, cone = 0, jitter = .015, gravity = GRAVITY, air, surfaces = [], seed = 1, most = 400, settle = 3, clear = .006, seep = false, splash = true, cues = [], mist = false } = options;
-  expectNumbers({ diameter, start, duration, cone, jitter, most, settle, clear }, 'planFluid');
+  const { at: from, direction = [0, 0, 1], diameter = .002, speed = 0, flow, drops, start = 0, duration = 1, cone = 0, jitter = .015, gravity = GRAVITY, air, surfaces = [], seed = 1, most = 400, settle = 3, clear = .006, seep = false, splash = true, cues = [], mist = 0, calm = 12 } = options;
+  expectNumbers({ diameter, start, duration, cone, jitter, most, settle, clear, calm, mist: +mist }, 'planFluid');
   if (!from) throw new TypeError('Expected `at`, the place where the liquid comes out');
   if (!(diameter > 0) || !(duration >= 0) || !(most >= 1) || !(settle >= 0)) throw new RangeError('Expected a diameter above zero, at least one drop and no negative time');
   const fluid = readFluid(options.fluid), random = keyOf(seed, 71), area = PI * diameter * diameter / 4, end = start + duration + settle;
@@ -179,8 +180,8 @@ export function planFluid(options) {
         continue;
       }
       // The opening need not run full.
-      const thick = min(diameter, sqrt(4 * q / (PI * v))), wave = merge * jet.wave * (1 + .4 * bellish()), step = wave / v;
-      launch(start + t, q * step, v, cbrt(1.5 * thick * thick * wave / merge), { thick, wave, speed: v, intact: jet.intact * (1 + .16 * bellish()), growth: jet.growth, merge });
+      const thick = min(diameter, sqrt(4 * q / (PI * v))), wave = merge * jet.wave * max(.4, 1 + (fluid.relax > .002 ? .6 : .4) * bellish()), step = wave / v;
+      launch(start + t, q * step, v, cbrt(1.5 * thick * thick * wave / merge), { thick, wave, speed: v, intact: jet.intact * calm / 12 * (1 + .16 * bellish()), growth: jet.growth, merge });
       t += step;
     }
   }
@@ -235,12 +236,12 @@ export function planFluid(options) {
       if (parcels.length < 4 * most) for (let i = 0; i < thrown; i++) {
         const side = unit([bellish(), bellish(), bellish()]), flat = unit(add(side, hit.normal, -dot(side, hit.normal)));
         const u = [0, 1, 2].map(k => .7 * away[k] + speed * (.12 + .16 * next()) * flat[k] + speed * (.06 + .16 * next()) * hit.normal[k]);
-        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * (.14 + .2 * next()), volume: share * parcel.volume / thrown, jet: null, level: parcel.level + 1 });
+        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * (.07 + .32 * next() ** 2), volume: share * parcel.volume / thrown, jet: null, level: parcel.level + 1 });
       }
     }
     const along = add(v, hit.normal, -dot(v, hit.normal)), wide = parcel.d * now.spread * min(1.7, many ** .25);
     const level = dot(hit.normal, down) < -.985;
-    if (hit.surface.plane && level) return pour(hit, t, stays, wide, along, kept(now.long));
+    if (hit.surface.plane && level) return pour(hit, t, stays, wide, along, kept(now.long), now.weber);
     stains.push({ t, surface: hit.surface, point: hit.point, normal: hit.normal, along: hypot(...along) > 1e-6 ? unit(along) : null, radius: wide / 2, long: kept(now.long), volume: stays, height: min(1.4 * stays / (PI / 4 * wide * wide * kept(now.long)), .5 * parcel.d), face: hit.face, weights: hit.weights });
     // Enough of it in one place begins to run.
     const cell = spot(hit.point), had = wet.get(cell) ?? 0, slope = hypot(...add(down, hit.normal, -dot(down, hit.normal)));
@@ -258,12 +259,14 @@ export function planFluid(options) {
   const breadth = volume => max(cbrt(volume / shape.share) / 2, sqrt(volume / (PI * flat)));
   // The height of a stream that carries `q` down a slope (Towell and Rothfeld 1966, AIChE J 12:972).
   const streamHeight = (q, stiff, steep) => q > 0 ? (12 * stiff * viscosityAt(fluid, 20) * q * shape.slope / (fluid.density * pull * max(.1, steep))) ** .25 : 0;
-  function pour(hit, t, volume, wide, along, long) {
+  function pour(hit, t, volume, wide, along, long, weber) {
     const near = pools.find(pool => pool.surface === hit.surface && hypot(...add(pool.point, hit.point, -1)) < breadth(pool.volume) + .3 * wide);
     if (near) {
       near.volume += volume;
-      near.grows.push([t, near.volume]);
-    } else pools.push({ t, surface: hit.surface, point: hit.point, normal: hit.normal, along: hypot(...along) > 1e-6 ? unit(along) : null, long, radius: wide / 2, volume, grows: [[t, volume]] });
+      // It spreads from where most of it lands.
+      near.centre = add(near.centre, add(hit.point, near.centre, -1), min(1, 1.5 * volume / near.volume));
+      near.grows.push([t, near.volume, near.centre]);
+    } else pools.push({ t, surface: hit.surface, point: hit.point, normal: hit.normal, along: hypot(...along) > 1e-6 ? unit(along) : null, long, weber, radius: wide / 2, volume, centre: hit.point, grows: [[t, volume, hit.point]] });
   }
 
   const lanes = keyOf(seed, 900), grain = p => {
@@ -276,14 +279,15 @@ export function planFluid(options) {
     return 1.6 * sum;
   };
   // A fold, such as the one between the lips, draws some of it to both sides.
-  function creep(on, way, t, wide) {
+  function creep(on, way, t, wide, out) {
     const { surface } = runs.at(-1), side = [on.normal[1] * way[2] - on.normal[2] * way[1], on.normal[2] * way[0] - on.normal[0] * way[2], on.normal[0] * way[1] - on.normal[1] * way[0]];
     for (const turn of [-1, 1]) {
-      const long = .003 + .005 * next(), found = { surface, feed: null, begins: t, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
+      const long = .004 + .007 * next(), found = { surface, feed: null, begins: t, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
       for (let s = 0, p = on.point; s < long; s += 8e-4) {
-        const here = surface.closest(add(p, side, turn * 8e-4), .002);
+        // It keeps to the bottom of the fold.
+        const near = [-7e-4, 0, 7e-4].map(k => surface.closest(add(add(p, side, turn * 8e-4), way, k), .002)).filter(hit => hit && dot(hit.normal, out) > .25), here = near.sort((a, b) => dot(a.point, out) - dot(b.point, out))[0];
         if (!here) break;
-        const w = min(wide, .0016) * (1 - .75 * s / long);
+        const w = min(wide, .003) * (1 - .7 * s / long);
         p = here.point;
         found.points.push(p);
         found.normals.push(here.normal);
@@ -295,31 +299,44 @@ export function planFluid(options) {
       }
       if (found.points.length > 1) creeps.push(found);
     }
+    return creeps.at(-1);
+  }
+  // Whether the surface goes on facing down for the next 2 cm of the way, as below a chin. Below a lip it soon turns out again.
+  function edge(surface, point, normal) {
+    for (let i = 0; i < 20; i++) {
+      if (dot(normal, down) < (i ? .3 : .72)) return false;
+      const slope = add(down, normal, -dot(down, normal)), next = surface.closest(add(point, unit(slope), .001), .003);
+      if (!next) return true;
+      ({ point, normal } = next);
+    }
+    return true;
   }
   // Down the surface ---------------------------------------------------------
   // The front of a run holds a drop. Gravity draws it on against its own
   // viscosity, and it pays out a thin film behind it (Landau and Levich 1942;
   // Podgorski et al. 2001, Phys Rev Lett 87:036102).
-  function run(contact, volume, feed, begins) {
+  function run(contact, volume, feed, begins, branch = false) {
     if (runs.length > 60) return;
     const found = { surface: contact.surface, feed, begins, points: [], normals: [], times: [], widths: [], heights: [], faces: [], weights: [] };
-    let { point, normal } = contact, t = begins, went = 0, way = null, over = 0, outward = contact.normal;
+    let { point, normal } = contact, t = begins, went = 0, way = null, over = 0, folded = 0, outward = contact.normal;
     const note = (w, h) => {
       found.points.push(point);
       found.normals.push(normal);
       found.times.push(t);
       // Pores and fine folds hold it wider here and narrower there.
-      found.widths.push(w * (1 + 1.7 * grain(point.map(x => 1.7 * x + 1))));
+      found.widths.push(w * max(.55, 1 + 1.9 * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
     };
     runs.push(found);
     for (let i = 0; i < 900 && t < end; i++) {
-      const slope = add(down, normal, -dot(down, normal)), steep = hypot(...slope), limit = holds(steep);
+      const slope = add(down, normal, -dot(down, normal)), steep = hypot(...slope), under = edge(contact.surface, point, normal);
+      // Under an edge the front hangs and waits until it is heavy enough to fall.
       // Blood that has begun to clot is thicker.
       const stiff = fluid.thicken?.(t - begins) ?? 1;
       let w = cbrt(volume / shape.share), h = w * shape.slope;
+      const limit = under ? max(holds(steep), 1.01 * hanging * w) : holds(steep);
       if (volume <= limit) {
         if (!feed || t - start > duration) {
           note(w, h);
@@ -333,7 +350,7 @@ export function planFluid(options) {
         i--;
         continue;
       }
-      if (dot(normal, down) > .5 && volume > hanging * w) {
+      if ((under || dot(normal, down) > .5) && volume > hanging * w) {
         // It hangs under an edge and falls.
         const falls = hanging * w * 1.05;
         volume -= falls;
@@ -374,7 +391,17 @@ export function planFluid(options) {
       let on = contact.surface.cast(add(ahead, outward, .003), add(ahead, outward, -.0022)) ?? (over ? null : contact.surface.closest(ahead, .0022));
       if (on && dot(on.normal, outward) < .1) on = null;
       // A film spans a narrow gap, such as the one between the lips.
-      if (on && over) creep(on, way, t, w);
+      // So does any other deep fold that it crosses. Some of it runs on from there, beside the first.
+      const old = found.normals[max(0, found.normals.length - 4)], fold = on && (over || dot(add(on.normal, old, -1), way) < -.9);
+      if (fold && !folded) {
+        const tip = creep(on, way, t, w, unit(add(on.normal, old))), last = (tip?.points.length ?? 0) - 1;
+        if (feed && !branch && last > 3) {
+          const share = .15 + .15 * next(), whole = feed;
+          run({ surface: tip.surface, point: tip.points[last], normal: tip.normals[last], face: tip.faces[last], weights: tip.weights[last] }, 1e-12, s => share * whole(s), tip.times[last], true);
+          feed = s => (1 - share) * whole(s);
+        }
+      }
+      folded = fold ? 12 : max(0, folded - 1);
       over = on ? 0 : over + 1;
       if (over > 6) break;
       on ??= { ...contact, point: ahead, normal: outward };
@@ -415,17 +442,21 @@ export function flightAt(parcel, t) {
   return { point: [p(0), p(1), p(2)], velocity: [0, 1, 2].map(k => (path[3 * i + 3 + k] - path[3 * i + k]) / (STEP * max(short, 1e-6))) };
 }
 
+// How far the front of a run faces the ground, from 0 to 1.
+const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) - .55) / .25)) : 0;
+
 /**
  * What flies at a second: loose `drops` with their `point`, `velocity` and
  * `diameter`, and `threads`, the parts of a jet that still hang together, as lists of `{ point, radius }`.
+ * `hanging` are the drops under an edge, such as a chin.
  * On a thread the waves of its breakup grow, and a liquid that stretches keeps its beads strung together for a while.
  */
 export function sampleFluid(plan, t) {
-  const drops = [], threads = [];
+  const drops = [], threads = [], own = keyOf(5, 78);
   let thread = null, before = null, ahead = null;
   const close = () => {
     // A thread that stretches is taut and pulls its beads into line.
-    if (plan.fluid.relax > .002) for (let pass = 0; pass < 12; pass++) thread?.forEach((bead, i) => {
+    if (plan.fluid.relax > .002) for (let pass = 0; pass < 8; pass++) thread?.forEach((bead, i) => {
       if (i && i < thread.length - 1) bead.point = bead.point.map((x, k) => .5 * x + .25 * (thread[i - 1].point[k] + thread[i + 1].point[k]));
     });
     if (thread?.length > 1) threads.push(thread);
@@ -461,11 +492,15 @@ export function sampleFluid(plan, t) {
       // A bead that has caught up with the one ahead has run into it.
       if (-dot(gap, unit(now.velocity)) < .25 * jet.wave) continue;
       // Parcels too far apart were never one thread.
-      if (far > 2.2 * full) close();
+      if (far > 3 * full) close();
       else {
         const neck = max(.5 * jet.thick * (1 - wave), .3 * jet.thick * pulled * (wave > .97 ? 1 : 0)), thin = min(1, sqrt(jet.wave * jet.merge / max(far, 1e-6)));
         if (neck * thin < 2e-5) close();
-        else thread.push({ point: add(before.point, gap, .5), radius: neck * thin, age });
+        else {
+          // A stretched thread carries small beads of its own between the large ones.
+          const small = plan.fluid.relax > .002 && wave > .97 && draw(own, parcel.index) < .45 ? (.15 + .3 * draw(own, parcel.index, 1)) * bead : 0;
+          thread.push({ point: add(before.point, gap, small ? .35 + .3 * draw(own, parcel.index, 2) : .5), radius: max(small, neck * thin), neck: neck * thin, age });
+        }
       }
     }
     thread ??= [];
@@ -473,7 +508,13 @@ export function sampleFluid(plan, t) {
     before = now;
   }
   close();
-  return { drops, threads };
+  // Under an edge the front of a run hangs as a round drop.
+  const hanging = [];
+  for (const { points, times, widths, normals, begins } of plan.runs) {
+    const head = times.findLastIndex(when => when <= t), under = hangs(plan, normals[head]);
+    if (under > .1) hanging.push({ point: add(points[head], plan.down, .3 * widths[head] * under), diameter: min(min(1, .45 + .6 * under) * widths[head], 2 * plan.thickest), age: t - begins });
+  }
+  return { drops, threads, hanging };
 }
 
 /**
@@ -488,22 +529,33 @@ export function sampleFilm(plan, t) {
   }
   const lying = [];
   for (const pool of plan.pools) if (t >= pool.t) {
-    let volume = 0, since = pool.t;
-    for (const [when, much] of pool.grows) if (when <= t) [volume, since] = [much, when];
+    let volume = 0, since = pool.t, middle = pool.point;
+    for (const [when, much, where] of pool.grows) if (when <= t) [volume, since, middle] = [much, when, where];
     const radius = max(pool.radius, plan.breadth(volume));
     // A pool that has grown over a smaller one has taken it in.
-    if (lying.some(big => big.surface === pool.surface && big.radius > radius && hypot(...add(big.point, pool.point, -1)) < .9 * big.radius)) continue;
-    lying.push({ surface: pool.surface, point: pool.point, radius });
-    const half = volume === pool.grows[0][1] && pool.along ? pool.radius * (pool.long - 1) : 0;
-    pieces.push({ surface: pool.surface, from: half ? add(pool.point, pool.along, -.4 * half) : pool.point, to: half ? add(pool.point, pool.along, 1.6 * half) : pool.point, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 0, pool: true });
+    if (lying.some(big => big.surface === pool.surface && big.radius > radius && hypot(...add(big.point, middle, -1)) < .9 * big.radius)) continue;
+    lying.push({ surface: pool.surface, point: middle, radius });
+    const half = pool.along ? pool.radius * (pool.long - 1) * min(1, pool.radius / radius) ** 2 : 0;
+    // A drop that skids leaves a thin tail beyond its round stain.
+    if (pool.grows.length === 1 && pool.long > 1.5 && half) {
+      const tip = add(middle, pool.along, 1.6 * half + .8 * radius);
+      pieces.push({ surface: pool.surface, from: tip, to: add(tip, pool.along, .9 * half), normal: pool.normal, radius: .3 * radius, height: .3 * min(plan.flat, volume / (radius * radius)), age: t - since, oval: true, pool: true });
+    }
+    // What still falls into it stirs it.
+    const stirred = pool.grows.length > 2 && volume < pool.volume ? 1 : 0;
+    pieces.push({ surface: pool.surface, from: half ? add(middle, pool.along, -.4 * half) : middle, to: half ? add(middle, pool.along, 1.6 * half) : middle, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 1e-5, pool: true, rays: min(.14, pool.weber / 9000), waves: stirred });
   }
-  const beads = keyOf(3, 77);
+  // Blood hardly draws back and leaves a thin stain beside its way where it once stood wider.
+  const beads = keyOf(3, 77), stains = fluid.angle[1] < 7;
   for (const run of plan.runs) {
     const { points, times, widths, heights, normals, feed, begins } = run;
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
-    // From below a chin the front hangs as a rounder drop.
-    const hangs = head < 0 ? 0 : max(0, dot(normals[head], plan.down)), front = (widths[head] ?? 0) * (1 - .35 * hangs);
+    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .4 * under);
+    if (stains) for (let i = 0; i < head; i++) {
+      const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
+      pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 4e-6 + 1.1e-5 * vary(9), age: t - times[i], run: true, soft: true });
+    }
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.
       const back = min(1, (head - i) * 8e-4 / max(front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
@@ -511,13 +563,13 @@ export function sampleFilm(plan, t) {
       const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
       const to = points[min(head, i + 1)];
       // What still flows is a cord on top of the wet track.
-      if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min(widths[i], flows / shape.slope), height: flows, age: min(t - times[i], times[i] - begins), run: true });
+      if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min(widths[i], max(.62 * widths[i], flows / shape.slope)), height: flows, age: min(t - times[i], times[i] - begins), run: true });
       // A liquid that lets go of the skin leaves small drops on the track.
       else if (fluid.angle[1] > 10 && i < head && draw(beads, i) < .09) {
-        const small = (.05 + .2 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .7 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
+        const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * min(full * (1 + hangs), plan.thickest * (1 + .4 * hangs))), age: q ? min(t - times[i], times[i] - begins) : t - times[i], hangs: hangs * k, run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * (1 - .5 * under) * min(full, plan.thickest)), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;
