@@ -379,8 +379,9 @@ const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_ba
 for (const [k, file] of files.entries()) {
   test(file + ' hair in motion clears the capsules and settles clear of the skin', async () => {
     const base = await loadHuman(join(folder, file));
-    // Long hair on both bodies, the other shapes on one each.
-    for (const id of ['long', ...fitted.filter((id, i) => id !== 'long' && i % files.length === k)]) {
+    // Test both straight and curled lengths on each body. A wide curl can
+    // clip the scalp on just one side as the head turns under it.
+    for (const id of fitted.filter((id, i) => id === 'long' || id === 'long_curls' || i % files.length === k)) {
       const { human, physics, solver } = withPhysics(base, { hair: id, level: 'live', wardrobe: ['basic_top'] });
       const rest = segments(solver);
       for (const [dt, pose] of motion()) {
@@ -389,7 +390,9 @@ for (const [k, file] of files.entries()) {
         assert.ok(stretch(solver, rest.map(length => length * solver.scale)) < 1.03, id + ' stretches');
         clearance(human, physics, .004);
       }
-      for (const pose of [{}, head(45), head(0, 25)]) {
+      const poses = [{}, head(45), head(0, 25)];
+      if (id === 'long_curls') poses.push(head(-45));
+      for (const pose of poses) {
         human.setPose(pose);
         physics.settle();
         for (const meshes of human.lod) {

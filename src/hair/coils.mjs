@@ -637,9 +637,11 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   behindEars(hair, fit, body, low, random);
   yield;
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
-  // Give the inside of a loop room over the dressed shoulder before
-  // the first frame of motion, just as along the jaw of a shorter cut.
-  lift(body, hair, 10, body.chin + 40, 4);
+  // The wide live cards on long curls can cut inside a turn as they
+  // swing past the ear. Give them room up to the temple as well as over
+  // the jaw and dressed shoulder.
+  const pastShoulders = tip(PI) < body.shoulder;
+  lift(body, hair, 10, pastShoulders && plain(hair) && !low ? body.top - 95 : body.chin + 40, 4);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
