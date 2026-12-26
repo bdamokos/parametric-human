@@ -190,7 +190,7 @@ For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the
 
 ### Baby hairs
 
-`babyHairs()` adds fine single hairs in front of the hairline, on the forehead and the temples, to any style that draws cards. Under hair that is tied back, longer ones in the colour of the hair run into the combed mass.
+`babyHairs()` adds fine single hairs in front of the hairline, on the forehead and the temples, to any style that draws cards. Under hair that is tied back, longer ones run into the combed mass, the roots stand closer together, and they take the place of the wisps that the style lets fall over the forehead. At the temples of a short cut the closed layer under the strands ends further back, so that the hair thins out towards the skin.
 
 ```js
 import { babyHairs } from 'parametric-human/hair/hairline';
@@ -204,7 +204,7 @@ assembleHuman(base, { level: 'live', hair: { id: 'ponytail', color: '#6d4630' } 
 | `length` | 0.4 to 2. At 1 they are 4 to 15 mm long | 1 |
 | `curl` | 0 to 1, from nearly straight to a full bend | 0 |
 | `comb` | `'down'`, `'side'` or `'back'` | `'back'` for tied hair, else `'side'` |
-| `color` | `#rrggbb` | The colour of the hair, a little lighter |
+| `color` | `#rrggbb` | The colour of the hair |
 | `seed` | Any number. Another one gives other hairs | 1 |
 
 They root in the skin and move with the brow. They turn grey with [`age`](ageing.md) and thin out with it, and [hair loss](#hair-loss) takes them too. A shaved head, a wig and hair that is fully covered have none, and only the finest level of detail draws them.
