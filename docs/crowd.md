@@ -27,7 +27,9 @@ HUMAN_BASES=build node scripts/ladder/bake-crowd.mjs people.json people.bin 2 cl
 
 Run the same command after an interruption. Completed people are saved individually, and damaged or missing entries are baked again. The final file is replaced after every person is ready, in input order. Use a new checkpoint directory when the input list, bases, bake settings or source changes. The worker count can change between runs. Remove the checkpoint directory once you have the final file and no longer need to resume.
 
-Lists from the population sampler can supply `person` (adult measurements) and `look` in place of a fitted `recipe`. Use `--recipes fitted.json` to save the resulting recipes for assembling the same people as full figures. Add `--more-clips` for two more ways to stand and a talking gesture. People with an `aid: { "type": "wheelchair" }` entry bake one moving clip with the chair. Prams, rollators, sticks, crutches and walkers also go along with the moving clip.
+Lists from the population sampler can supply `person` (adult measurements) and `look` in place of a fitted `recipe`. Use `--recipes fitted.json` to save the resulting recipes for assembling the same people as full figures. Add `--more-clips` for two more ways to stand and a talking gesture for people without aids.
+
+An `aid` entry such as `"aid": { "type": "wheelchair" }` includes the chair in both `walk` and `stand`. The rider waits seated. People with prams, rollators, sticks or crutches keep their hands on the support while they wait.
 
 For your own motion, bake in code:
 

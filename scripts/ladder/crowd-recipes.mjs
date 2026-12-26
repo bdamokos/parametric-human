@@ -1,4 +1,5 @@
 // Motion and body fitting for both fitted recipes and population draws.
+import { Vector3 } from 'three';
 import { assembleHuman } from '../../src/index.mjs';
 import { bakePerson, packPeople, standClip, walkClip } from '../../src/crowd/index.mjs';
 import { gesture } from '../../src/export/index.mjs';
@@ -8,9 +9,26 @@ import { evaluateAided, evaluatePropel, evaluatePush, planAided, planPropel, pla
 
 export const aidTypes = ['wheelchair', 'pram', 'rollator', 'stick', 'crutches', 'axillary_crutches', 'walker'];
 const route = [[0, 0], [0, 9]];
-function aidedClip(human, type, things) {
+
+export function aidedStandClip({ root, bones: { pelvis } }, things, rest) {
+  const centre = new Vector3(), shift = new Vector3();
+  return {
+    duration: 2, frames: 16, settle: .5, steps: 10,
+    pose() {
+      rest();
+      // The bake centres stationary clips on the root and moving clips on the hips.
+      pelvis.getWorldPosition(centre);
+      root.getWorldPosition(shift);
+      shift.subVectors(centre, shift).setY(0);
+      pelvis.position.copy(pelvis.parent.worldToLocal(centre.sub(shift)));
+      for (const thing of things) thing.position.sub(shift);
+    },
+  };
+}
+
+function aidedClips(human, type, things) {
   human.setPose({ surfaceY: 0 });
-  let plan, move;
+  let plan, move, rest;
   if (type === 'wheelchair') {
     plan = planPropel({ rider: human, chair: type, route });
     const thing = createAid(type);
@@ -31,9 +49,16 @@ function aidedClip(human, type, things) {
       const { aids } = evaluateAided(human, plan, t);
       plan.holding.forEach((side, i) => moveAid(things[i], aids[side]));
     };
+    rest = () => {
+      human.setPose({ surfaceY: 0 });
+      move(0);
+    };
   }
   const { start, duration } = steadyCycle(plan);
-  return { duration, frames: 24, settle: Math.min(1, start), pose: (_, t) => move(start + t) };
+  return {
+    walk: { duration, frames: 24, settle: Math.min(1, start), pose: (_, t) => move(start + t) },
+    stand: aidedStandClip(human, things, rest ?? (() => move(0))),
+  };
 }
 
 const talkClip = human => {
@@ -49,7 +74,7 @@ export function bakeRecipe(source, row, id, { levels, more }) {
   const human = assembleHuman(source, { ...recipe, name, level: 'live' }), things = [];
   try {
     const walk = person ? human => walkClip(human, { manner: name, walker: { age: Math.max(16, person.age), sex: base, spread: 1, seed: id + 1 } }) : walkClip;
-    const clips = aid ? { walk: aidedClip(human, aid.type, things) } : {
+    const clips = aid ? aidedClips(human, aid.type, things) : {
       walk, stand: standClip, ...more && { wait1: waitClip(1), wait2: waitClip(2), talk: talkClip },
     };
     const baked = bakePerson(human, { name, levels, clips, things, cloth, ...met && { extra: 28 } });

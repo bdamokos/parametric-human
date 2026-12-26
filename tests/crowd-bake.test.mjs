@@ -6,11 +6,43 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { Group, Vector3 } from 'three';
 import { packPeople, unpackPeople } from 'parametric-human/crowd';
 import { checkpoint, publish, signature, writePart } from '../scripts/ladder/crowd-checkpoint.mjs';
+import { aidedStandClip } from '../scripts/ladder/crowd-recipes.mjs';
 
 const script = fileURLToPath(new URL('../scripts/ladder/bake-crowd.mjs', import.meta.url));
 const run = promisify(execFile);
+
+test('a waiting pose centres the pelvis with the hand still on its grounded aid', () => {
+  const root = new Group(), carrier = new Group(), pelvis = new Group(), hand = new Group(), aid = new Group(), grip = new Group();
+  root.add(carrier);
+  carrier.add(pelvis);
+  pelvis.add(hand);
+  aid.add(grip);
+  root.position.set(1, .2, -2);
+  carrier.rotation.set(.2, .7, -.1);
+  carrier.scale.setScalar(.9);
+  hand.position.set(.4, .45, .2);
+  const at = part => part.getWorldPosition(new Vector3());
+  const move = t => {
+    pelvis.position.set(.26, .8, -.3 + t);
+    const { x, y, z } = at(hand);
+    aid.position.set(x, 0, z);
+    grip.position.y = y;
+  };
+  const human = { root, bones: { pelvis } }, stand = aidedStandClip(human, [aid], () => move(0));
+  move(0);
+  const height = at(pelvis).y;
+
+  for (const t of [0, stand.duration * .8, -.25]) {
+    move(3);
+    stand.pose(human, t);
+    assert.ok(at(pelvis).distanceTo(new Vector3(root.position.x, height, root.position.z)) < 1e-9);
+    assert.ok(at(hand).distanceTo(at(grip)) < 1e-9);
+    assert.equal(aid.position.y, 0);
+  }
+});
 
 test('crowd bake resumes in list order and publishes only a complete file', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'crowd-bake-'));
