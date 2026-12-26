@@ -1,6 +1,9 @@
 // What wind does to cloth that hangs. Only runs with a weather.
 import { Vector3 } from 'three';
 
+// Drops of 2 mm, the usual ones of steady rain, fall at 6.5 m/s (Gunn & Kinzer 1949).
+export const DROP_SPEED = 6.5;
+
 // The push of air on cloth of about 300 g/m² that it meets square on, as an
 // acceleration: 1/2 · 1.2 kg/m³ · 1.1 / .3 kg/m² ≈ 2.2 per metre. Clothes
 // on a body meet much of it at a slant or in the lee.

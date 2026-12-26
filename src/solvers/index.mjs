@@ -84,3 +84,5 @@ export { planDrive, readVehicle, sampleDrive, samplePath } from './drive.mjs';
 export { fitDriver, poseDriver, evaluateDrive, checkDriver } from './drive-body.mjs';
 export { findWay } from './drive-route.mjs';
 export { bodyCapsules } from './body-capsules.mjs';
+export { createWeather, createWetLook, createRainfall } from './weather.mjs';
+export { createUmbrellaHold } from './rain.mjs';

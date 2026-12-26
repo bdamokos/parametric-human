@@ -4,12 +4,10 @@
 import { Vector3 } from 'three';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { expectOptions } from '../shared/options.mjs';
+import { DROP_SPEED } from './garment-air.mjs';
 
 export { createRainfall } from './rainfall.mjs';
 export { createWetLook } from './weather-look.mjs';
-
-// Drops of 2 mm, the usual ones of steady rain, fall at 6.5 m/s (Gunn & Kinzer 1949).
-export const DROP_SPEED = 6.5;
 
 // Eddies 40 m to 1.1 m long that the mean wind carries along unchanged (Taylor
 // 1938). Their speeds fall with the cube root of their size, as in the inertial

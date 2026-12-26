@@ -31,12 +31,14 @@ export function scarfMotion(figure, mesh, data, moving) {
       if (frame.air) load.addScaledVector(gust.copy(frame.air), 1.25 * (1 - .4 * frame.wet));
       load.applyMatrix3(turn);
       load.y = Math.max(0, load.y);
+      // The chest holds against what presses the end on it.
+      const pressed = load.dot(out) < 0;
+      if (pressed) load.addScaledVector(out, -load.dot(out));
       const push = load.length(), far = Math.min(.92, push / Math.hypot(push, 9.81));
-      // The chest is in the way: what is left of a push into it is along it.
       target.copy(load).multiplyScalar(far * length / (push || 1));
       const at = swing(frame, target);
       if (frame.hidden) continue;
-      const depth = at.dot(out), wave = frame.air ? Math.min(.03, .003 * frame.wind) * (1 - .7 * frame.wet) : 0;
+      const depth = at.dot(out), wave = frame.air ? Math.min(.03, .003 * frame.wind) * (1 - .7 * frame.wet) * (pressed ? .3 : 1) : 0;
       side.copy(at).addScaledVector(out, -depth);
       const into = depth < 0 ? depth : 0;
       for (let i = 0; i < ids.length; i++) {

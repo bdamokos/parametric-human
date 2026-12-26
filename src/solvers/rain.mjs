@@ -7,13 +7,14 @@ import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { bendTrunk } from './aided.mjs';
+import { DROP_SPEED } from './garment-air.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { holdTarget } from './hand-holds.mjs';
 import { X, Y, Z, face, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
 import { measureArms } from './push-plan.mjs';
 
 const v = (x = 0, y = 0, z = 0) => new Vector3(x, y, z);
-const DROPS = 6.5, STEEPEST = 38 * degree;
+const STEEPEST = 38 * degree;
 // The hand answers the slow part of the gusts, over the last .8 s.
 const HEEDS = [0, .2, .4, .6, .8];
 
@@ -80,14 +81,14 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
   function shelter(shoulder, headFrame, drops, ahead, aside) {
     const skull = points.map(p => p.clone().applyMatrix4(headFrame)), middle = skull.reduce((sum, p) => sum.add(p), v()).divideScalar(skull.length);
     const against = drops.clone().negate().normalize(), tilt = against.angleTo(Y);
-    if (tilt > STEEPEST) against.copy(Y).applyQuaternion(rotation(Y.clone().cross(against).normalize(), STEEPEST));
+    if (tilt > STEEPEST) against.applyQuaternion(rotation(against.clone().cross(Y).normalize(), tilt - STEEPEST));
     const height = state.crown, at = shoulder.clone().addScaledVector(ahead, .4 * long).addScaledVector(aside, .015 * k + .3 * against.dot(aside)).addScaledVector(Y, -.2 * long), axis = v(), off = v();
     const fits = () => {
       // The crown would best be where the rain to the head comes from.
       const from = middle.clone().sub(at), b = from.dot(against), c = from.lengthSq() - height * height, far = -b + Math.sqrt(Math.max(0, b * b - c));
-      axis.copy(from.addScaledVector(against, far)).normalize().lerp(against, .25).normalize();
+      axis.copy(from.addScaledVector(against, far)).normalize().lerp(against, plumb).normalize();
     };
-    let room = 0;
+    let room = 0, plumb = .25;
     for (let round = 0; round < 16; round++) {
       fits();
       let low = Infinity, near = Infinity;
@@ -103,7 +104,12 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
       room = low;
       const lift = Math.max(0, clearance - low), out = Math.max(0, .036 - near);
       if (lift + out < 5e-4 || round === 15) break;
+      // Wide hair leaves less room to lean the shaft over it.
+      plumb = Math.min(.8, plumb + 3 * out);
       at.addScaledVector(axis, 1.25 * lift).addScaledVector(push, 1.1 * out);
+      // An elbow folds only so far.
+      const away = at.clone().sub(shoulder), least = .62 * long;
+      if (away.length() < least) at.addScaledVector(ahead, -away.dot(ahead) + Math.sqrt(Math.max(0, away.dot(ahead) ** 2 + least * least - away.lengthSq())));
     }
     return { at, axis, room };
   }
@@ -136,7 +142,7 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
     girdle.settle(other, shrug(other));
     girdle.settle(hand, shrug(hand));
 
-    const shoulder = place('upperarm_' + hand[0]), drops = wind.clone().setY(wind.y - DROPS), radius = grip.radius;
+    const shoulder = place('upperarm_' + hand[0]), drops = wind.clone().setY(wind.y - DROP_SPEED), radius = grip.radius;
     const { at, axis, room } = shelter(shoulder, bones.head.matrixWorld, drops, ahead, across);
     const reach = at.clone().sub(shoulder), most = .97 * long + .5 * arms.palm;
     if (reach.length() > most) at.copy(shoulder).add(reach.setLength(most));

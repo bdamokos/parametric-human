@@ -43,7 +43,8 @@ export function createRainfall(weather, { size = [5, 3.4, 5], position = [0, 1.7
         p.xy += vec2( - along.y, along.x ) * position.x * drawn;
         vAcross = position.x;
         vAlong = position.y;
-        vClear = wide / drawn;
+        // None hangs right in front of the lens.
+        vClear = wide / drawn * smoothstep( .5, 1.8, - low.z );
         // What the canopy keeps out.
         float lean = - dot( way, axis ), over = dot( canopy.xyz - at, axis ) / lean;
         if ( canopy.w > 0.0 && lean > 0.0 && over > 0.0 && distance( at - way * over, canopy.xyz ) < canopy.w ) vClear = 0.0;

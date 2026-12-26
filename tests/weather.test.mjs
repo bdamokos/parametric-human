@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ShaderLib, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { createUmbrella } from 'parametric-human/props/umbrella';
+import { createGarmentMotion, createHairPhysics } from 'parametric-human/solvers';
+import { createWeather, createWetLook } from 'parametric-human/solvers/weather';
+import { motionPanels } from '../src/shared/cloth.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+test('gusts repeat, vary as much as asked and travel with the wind', () => {
+  const options = { velocity: [3, 0, -4], turbulence: .25, seed: 9 }, [a, b] = [createWeather(options), createWeather(options)];
+  let sum = 0, square = 0;
+  const count = 40000, along = new Vector3(3, 0, -4).normalize();
+  for (let i = 0; i < count; i++) {
+    a.step(1 / 30);
+    const u = a.at(.2, 1.4, .1).dot(along);
+    sum += u;
+    square += u * u;
+  }
+  const mean = sum / count, varies = Math.sqrt(square / count - mean * mean);
+  assert.ok(Math.abs(mean - 5) < .15, 'mean ' + mean);
+  assert.ok(Math.abs(varies - 1.25) < .25, 'standard deviation ' + varies);
+  b.seek(count / 30);
+  assert.ok(a.at(1, 1, 1).distanceTo(b.at(1, 1, 1)) < 1e-4, 'the same moment, however it is reached');
+  const gust = b.at(0, 1.4, 0);
+  b.step(.5);
+  assert.ok(gust.distanceTo(b.at(1.5, 1.4, -2)) < 1e-6, 'a gust is half a second further downwind');
+});
+
+test('rain soaks clothes within minutes, and they dry within hours', () => {
+  const weather = createWeather({ rain: 6 }), once = createWeather({ rain: 6 });
+  for (let i = 0; i < 600; i++) weather.step(1);
+  once.step(600);
+  assert.ok(weather.wetness > .8 && weather.wetness < 1);
+  assert.ok(Math.abs(weather.wetness - once.wetness) < 1e-9, 'whatever the frame rate');
+  weather.rain = 0;
+  weather.step(2 * 3600);
+  assert.ok(weather.wetness < .1);
+  for (const wrong of [{ turbulence: 2 }, { rain: -1 }, { wetness: 1.5 }, { velocity: [NaN, 0, 0] }, { gusts: 1 }]) assert.throws(() => createWeather(wrong), RangeError);
+});
+
+// Where every part that hangs goes in a side wind, in metres across.
+function blown(across, options = {}) {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'a_line_skirt', 'peacoat'], hair: 'long_layers', accessories: ['knit_scarf'], level: 'live' });
+  human.setPose({});
+  human.root.updateMatrixWorld(true);
+  const weather = across === null ? undefined : createWeather({ velocity: [across, 0, 0], turbulence: 0, ...options }), clothes = createGarmentMotion(human, { weather }), hair = createHairPhysics(human, { weather });
+  clothes.settle();
+  hair.settle();
+  const panels = Object.fromEntries(['skirt', 'tails', 'scarf'].map(kind => {
+    const { mesh } = motionPanels(human).find(p => p.kind === kind && p.mesh.visible && human.lod[0].includes(p.mesh)), { position } = mesh.geometry.attributes;
+    return [kind, position.array.slice()];
+  }));
+  const { positions } = hair.solver, lock = positions.slice();
+  human.dispose();
+  return { ...panels, hair: lock };
+}
+const reach = (a, b) => a.reduce((most, x, i) => i % 3 ? most : Math.abs(x - b[i]) > Math.abs(most) ? x - b[i] : most, 0);
+
+test('one breeze moves hair, scarf, coat and skirt the same way, and less when they are wet', () => {
+  const calm = blown(null), [left, right, wet] = [blown(7), blown(-7), blown(7, { wetness: 1 })];
+  for (const part of ['hair', 'scarf', 'tails', 'skirt']) {
+    const [l, r, w] = [left, right, wet].map(state => reach(state[part], calm[part]));
+    assert.ok(l > .015 && r < -.015, `${part} goes ${l} and ${r}`);
+    assert.ok(w > 0 && w < l, `${part} goes ${w} when wet and ${l} dry`);
+  }
+  const still = blown(0);
+  for (const part of ['scarf', 'tails', 'skirt']) assert.deepEqual(still[part], calm[part], part + ' hangs as in a room');
+});
+
+test('the wet look adds no attributes or textures, and goes without a trace', () => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: ['oxford_shirt', 'jeans', 'shoes'], hair: 'long_layers', accessories: ['knit_scarf'], level: 'live' }), umbrella = createUmbrella();
+  const hair = createHairPhysics(human), meshes = [...human.lod.flat()], materials = [...new Set([...meshes.flatMap(m => m.material), umbrella.userData.materials.canopy])];
+  const compile = material => {
+    const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { vertexShader, fragmentShader, uniforms: {}, defines: {} };
+    material.onBeforeCompile(shader, null);
+    return shader;
+  };
+  const count = ({ vertexShader, fragmentShader }) => [/^\s*attribute /gm, /uniform (?:\w+ )?sampler\w+ /g].map(what => ((vertexShader + fragmentShader).match(what) ?? []).length);
+  const before = materials.filter(m => m.isMeshStandardMaterial).map(material => ({ material, key: material.customProgramCacheKey(), shader: compile(material), own: Object.hasOwn(material, 'onBeforeCompile') }));
+  const weather = createWeather({ velocity: [0, 0, -4], rain: 4, wetness: .7 }), look = createWetLook(human, weather, { umbrella });
+  look.update();
+  const kinds = new Set();
+  for (const { material, key, shader } of before) {
+    const now = compile(material);
+    assert.deepEqual(count(now), count(shader), material.name);
+    if (material.customProgramCacheKey() === key) continue;
+    kinds.add(material.customProgramCacheKey().split(' ').at(-1));
+    assert.ok(now.fragmentShader.includes('wetHere') && now.vertexShader.includes('vWetPlace = position'), material.name);
+    if (material.userData.hair) assert.ok(now.fragmentShader.includes('hairWidth = hairWidthDry') && now.vertexShader.includes('hairMiddle, .5 * wetAmount') && now.vertexShader.includes('.016 * wetAmount'), 'wet hair clumps');
+    assert.equal(now.uniforms.wetAmount.value, .7);
+  }
+  assert.deepEqual([...kinds].sort(), ['cloth', 'hair', 'sheds', 'skin']);
+  look.dispose();
+  for (const { material, key, shader, own } of before) {
+    assert.equal(material.customProgramCacheKey(), key);
+    assert.equal(Object.hasOwn(material, 'onBeforeCompile'), own);
+    assert.equal(compile(material).fragmentShader, shader.fragmentShader);
+  }
+  hair.dispose();
+  human.dispose();
+  umbrella.userData.dispose();
+});

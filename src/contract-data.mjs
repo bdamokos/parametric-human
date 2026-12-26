@@ -1097,7 +1097,11 @@ export default {
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "createWeather",
+      "createWetLook",
+      "createRainfall",
+      "createUmbrellaHold"
     ],
     "./node": [
       "parseGLB",
@@ -1173,6 +1177,18 @@ export default {
       "wearAid",
       "moveAid",
       "strapIn"
+    ],
+    "./props/umbrella": [
+      "createUmbrella",
+      "umbrellas"
+    ],
+    "./solvers/weather": [
+      "createWeather",
+      "createWetLook",
+      "createRainfall"
+    ],
+    "./solvers/rain": [
+      "createUmbrellaHold"
     ],
     "./props/luggage": [
       "createTravelPack",
