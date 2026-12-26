@@ -185,7 +185,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     if (p.y < neck.y - 300 || p.y > neck.y + 54 || r > 248) return null;
     const c = cos(slope(a)), s = sin(slope(a));
     return [a * 120, r * s - p.y * c, r * c + p.y * s];
-  }, [-120 * PI, 120 * PI, 0, 490], tucked ? 3 : 4, 120 * tau);
+  }, [-120 * PI, 120 * PI, 0, 490], 4, 120 * tau);
   const panels = seam.map((p, j) => {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
@@ -237,7 +237,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const curl = .9 * bell((t - .947) / .037) + tuck * 6 * bell((t - .9) / .061);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
-    const rest = max(height + 4.5, loose - (tucked ? 12 : 7) * (1 - collar));
+    const rest = max(height + 4.5, loose - (7 + 5 * tuck) * (1 - collar));
     const h = lerp(loose, rest, smoothstep(t, .72, 1) * (tucked ? 1 : smoothstep(abs(front), .61, .94))) + curl;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
