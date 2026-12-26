@@ -33,7 +33,7 @@ export function createRainfall(weather, { size = [5, 3.4, 5], position = [0, 1.7
       uniform float exposure, time;
       varying float vAcross, vAlong, vClear;
       void main() {
-        float number = float( gl_InstanceID ), wide = mix( .0006, .0014, drop.w ), bright = mix( .3, 1.0, fract( drop.w * 7.31 ) ), shown = 1.0;
+        float number = float( gl_InstanceID ), wide = mix( .0006, .0014, drop.w ), bright = mix( .4, 1.0, fract( drop.w * 7.31 ) ), shown = 1.0;
         vec3 way, at;
         if ( number < kinds.x ) {
           // It gathers at the end of a rib, lets go and speeds up.

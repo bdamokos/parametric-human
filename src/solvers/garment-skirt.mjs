@@ -320,7 +320,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const lee = far && (side * gust.x + front * gust.z) / far;
       // Folds run down from the hips where it flies, and in front of the wind it
       // sinks in between the legs.
-      const flap = far && off * wave * ripple(frame.beat, d, side + 2 * front) + taut * (.03 * smoothstep(lee, -.6, .5) * furrows(Math.atan2(side, front), frame.beat, d)
+      const flap = far && off * wave * ripple(frame.beat, d, side + 2 * front) + taut * (.045 * smoothstep(lee, -.6, .5) * furrows(Math.atan2(side, front), frame.beat, d)
         - .055 * smoothstep(-lee, .2, .9) * abs(front) * (1 - smoothstep(abs(x), .01, .085)));
       const sx = dx + angle * z + (out + flap) * side + (far && off * gust.x);
       const sz = dz - angle * x + (out + flap) * front + (far && off * gust.z) + clamp(lag, -.4, .4) * .16 * side;

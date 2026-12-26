@@ -4,28 +4,42 @@
 import { Matrix3, Matrix4, Vector3 } from 'three';
 import { airSpring, ripple } from './garment-air.mjs';
 
-// How far each point of an end can go back before it lies on what is worn
-// under it, by the foremost points of that in cells of 15 mm.
-function slackBehind(figure, mesh, { ids }) {
-  const { array } = mesh.geometry.attributes.position, cell = .015, front = new Map(), key = (x, y) => Math.round(x / cell) * 4096 + Math.round(y / cell), box = [Infinity, -Infinity, Infinity, -Infinity];
-  for (const id of ids) {
-    const x = array[3 * id], y = array[3 * id + 1];
-    box[0] = Math.min(box[0], x); box[1] = Math.max(box[1], x); box[2] = Math.min(box[2], y); box[3] = Math.max(box[3], y);
+// How far forward what is worn under an end reaches, on a smooth grid of 12 mm
+// round all the places where the end can swing.
+function chestUnder(figure, mesh, { ids, length }) {
+  const { array } = mesh.geometry.attributes.position, cell = .012, low = [Infinity, Infinity], high = [-Infinity, -Infinity];
+  for (const id of ids) for (const e of [0, 1]) {
+    low[e] = Math.min(low[e], array[3 * id + e]);
+    high[e] = Math.max(high[e], array[3 * id + e]);
   }
+  low[0] -= length;
+  high[0] += length;
+  high[1] += .06;
+  low[1] -= .06;
+  const wide = Math.ceil((high[0] - low[0]) / cell) + 1, tall = Math.ceil((high[1] - low[1]) / cell) + 1;
+  let front = new Float32Array(wide * tall).fill(-1);
   for (const other of figure.lod[0]) {
     if (other === mesh || !other.isSkinnedMesh || other.material.userData?.hair || other.material.name === mesh.material.name) continue;
     const { array: p } = other.geometry.attributes.position;
     for (let i = 0; i < p.length; i += 3) {
-      if (p[i] < box[0] - .03 || p[i] > box[1] + .03 || p[i + 1] < box[2] - .03 || p[i + 1] > box[3] + .03) continue;
-      const k = key(p[i], p[i + 1]);
-      if (!(front.get(k) >= p[i + 2])) front.set(k, p[i + 2]);
+      const x = Math.round((p[i] - low[0]) / cell), y = Math.round((p[i + 1] - low[1]) / cell);
+      if (x >= 0 && y >= 0 && x < wide && y < tall) front[y * wide + x] = Math.max(front[y * wide + x], p[i + 2]);
     }
   }
-  return Float32Array.from(ids, id => {
-    let z = -Infinity;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) z = Math.max(z, front.get(key(array[3 * id] + i * cell, array[3 * id + 1] + j * cell)) ?? -Infinity);
-    return Number.isFinite(z) ? Math.max(.004, Math.min(.12, array[3 * id + 2] - z - .01)) : .004;
+  // The foremost of the neighbours closes the gaps between points, and a mean rounds it.
+  for (const blend of [false, false, true, true]) front = front.map((_, i) => {
+    let most = -1, sum = 0;
+    for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+      const x = Math.min(wide - 1, Math.max(0, i % wide + u)), y = Math.min(tall - 1, Math.max(0, Math.floor(i / wide) + v)), z = front[y * wide + x];
+      most = Math.max(most, z);
+      sum += z / 9;
+    }
+    return blend ? sum : most;
   });
+  return (x, y) => {
+    const u = Math.min(wide - 1.001, Math.max(0, (x - low[0]) / cell)), v = Math.min(tall - 1.001, Math.max(0, (y - low[1]) / cell)), i = Math.floor(u), j = Math.floor(v), k = j * wide + i;
+    return (front[k] * (1 - u + i) + front[k + 1] * (u - i)) * (1 - v + j) + (front[k + wide] * (1 - u + i) + front[k + wide + 1] * (u - i)) * (v - j);
+  };
 }
 
 // `data` holds one entry for every end: `ids` and, for each, how far down it
@@ -44,7 +58,7 @@ export function scarfMotion(figure, mesh, data, moving) {
       square += over[i] ** 2;
     });
     // The joints that carry the root of the end give the frame it swings in.
-    return { ids, down, over, length, half: half / (square || 1), out: new Vector3(...out), root: ids[down.indexOf(Math.min(...down))], swing: airSpring(omega, .3), target: new Vector3(), slack: null };
+    return { ids, down, over, length, half: half / (square || 1), out: new Vector3(...out), root: ids[down.indexOf(Math.min(...down))], swing: airSpring(omega, .3), target: new Vector3(), chest: null, room: null };
   });
   return frame => {
     for (const end of ends) {
@@ -69,14 +83,17 @@ export function scarfMotion(figure, mesh, data, moving) {
       target.copy(load).multiplyScalar(far * length / (push || 1));
       const at = swing(frame, target);
       if (frame.hidden) continue;
-      if (frame.air) end.slack ??= slackBehind(figure, mesh, end);
+      if (frame.air && !end.chest) {
+        end.chest = chestUnder(figure, mesh, end);
+        end.room = ids.map(id => Math.min(.008, positions[3 * id + 2] - end.chest(positions[3 * id], positions[3 * id + 1])));
+      }
       const depth = at.dot(out), wave = frame.air ? Math.min(.035, .0035 * frame.wind) * (1 - .7 * frame.wet) * (pressed ? .25 : 1) : 0;
       side.copy(at).addScaledVector(out, -depth);
       const into = Math.min(0, depth), off = depth - into, bend = Math.min(1, at.length() / length), sway = frame.air ? .5 * bend * Math.sin(.31 * frame.beat + 2 * half * 40) : 0;
       for (let i = 0; i < ids.length; i++) {
         const k = 3 * ids[i], t = Math.min(1.25, down[i] / length), free = t * Math.sqrt(t);
         const flap = wave ? Math.max(0, t * wave * (1 + ripple(frame.beat, down[i], .3 * over[i]))) : 0;
-        const away = free * (off + .15 * side.length()) + Math.max(-(end.slack?.[i] ?? .004), free * into) + flap;
+        const away = free * (off + .15 * side.length()) + Math.max(frame.air ? -.1 : -.004, free * into) + flap;
         const x = free * side.x + away * out.x, y = free * side.y + away * out.y, z = free * side.z + away * out.z;
         // It keeps its length, so its tip rises as it swings out.
         const flat = Math.min(.96 * down[i], Math.hypot(x, z));
@@ -89,6 +106,7 @@ export function scarfMotion(figure, mesh, data, moving) {
         positions[k] += wide * (Math.sqrt(1 - slope * slope) - 1);
         positions[k + 1] += wide * (slope + twist * (1 - Math.abs(slope)));
         positions[k + 2] += Math.max(0, wide * twist * .5);
+        if (frame.air) positions[k + 2] = Math.max(positions[k + 2], end.chest(positions[k], positions[k + 1]) + end.room[i]);
       }
     }
   };

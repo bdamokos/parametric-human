@@ -198,7 +198,7 @@ export function createUmbrella(options = {}) {
         } else {
           // Slack cloth hangs in folds between the ribs.
           const slack = sqrt(max(0, wide * wide - chord * chord));
-          const deep = slack * (1 - abs(u) ** 1.5) * (1 - 2 * smoothstep(open, .42, .72)) * (1 - .45 * smoothstep(open, .22, .4)) + slack * .17 * (1 - taut) * smoothstep(open, .22, .34) * sin(3 * PI * u + 1.1 * sin(3 * j)) * (1 - u ** 4) - .016 * taut * chord * 2 * arch * sin(PI * min(1, share * 1.05));
+          const deep = slack * (1 - abs(u) ** 1.5) * (1 - 2 * smoothstep(open, .42, .72)) * (1 - .45 * smoothstep(open, .22, .4)) + slack * .13 * (1 - taut) * smoothstep(open, .22, .34) * (sin(2 * PI * u + 1.9 * sin(3 * j)) + .5 * sin(4.4 * PI * u + 5 * sin(2 * j))) * (1 - u ** 4) - .016 * taut * chord * 2 * arch * sin(PI * min(1, share * 1.05));
           const out = at.r * cos(WEDGE) + deep * sin(at.a), side = u * chord;
           x = hypot(out, side);
           turn = middle + Math.atan2(side, out);
