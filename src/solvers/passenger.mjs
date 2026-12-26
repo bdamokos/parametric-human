@@ -28,17 +28,19 @@ const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clon
 // how far a shoulder sinks when the body leans or steps. `GIVE` is how
 // far the knees let it down to a low handle, and `BENT` the reach to it at rest.
 const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
-// The heel of a foot comes up when the hips would sink below the share `from` of
+// A foot in the air may be off the floor by this share of the leg more than its
+// path says. The heel of a foot comes up when the hips would sink below the share `from` of
 // the leg, all the way, in radians, when they would sink by the share `over` more.
-const HEEL = { from: .93, over: .3, most: .75 };
+const SWING = .3, HEEL = { from: .93, over: .3, most: .75 };
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .92;
 // How far the knees let the body down while the hands take load, as a share of the
-// leg. An arm that hangs on a strap straightens with it.
-const BRACE = .035;
+// leg. An arm that hangs on a strap straightens with it, all the way at the
+// share `soon` of its force.
+const BRACE = .035, HANG = { down: .06, soon: .5 };
 // In a push that is hard to stand through people crouch, by these shares of the leg,
-// and bend the hips by so many radians.
-const CROUCH = { down: .05, bend: .16 };
+// and bend the hips by so many radians, of which a share `stays` after the step.
+const CROUCH = { down: .025, bend: .28, stays: .25 };
 // Radians by which the trunk leans into a push that is about to come, for each m/s².
 const READY = .022;
 // The hips answer a push at once, and the trunk follows with this share of the lean.
@@ -188,7 +190,7 @@ const busy = ({ balance, steps, releases, life }, t) => { const { lean, x, z } =
 function tornAt(still, plan) {
   for (let t = 0; t < plan.duration; t += 1 / 60) if (graspAt(plan.releases, t).held && busy(plan, t)) {
     const { positionError, clearance } = holdOn(still, plan, still.pose(plan, t).now, t).hand;
-    if (positionError > .002 || clearance < -BRUSH) { if (process.env.DBG) console.log("tear", t.toFixed(3), positionError.toFixed(4), clearance.toFixed(3), "swivel", plan.elbow.swivel(t).toFixed(2), plan.elbow.out(t).toFixed(2)); return t; }
+    if (positionError > .002 || clearance < -BRUSH) return t;
   }
   return null;
 }
@@ -207,8 +209,8 @@ function checkHold(human, plan) {
 // and how high the legs let it stand.
 function legs(plan, rig, t) {
   const now = { ...plan.balance.sample(t), busy: stepping(plan.steps, t) }, feet = plan.balance.feet(t);
-  const { height } = plan.balance, L = rig.legLength, own = plan.life.stand(t), low = plan.life.crouch(t), wide = 1 + smooth((Math.hypot(feet.left.x - feet.right.x, feet.left.z - feet.right.z) / L - .4) / .35), idle = { x: wide * own.x, z: own.z };
-  const { base: under } = now, lean = { x: now.lean.x, z: now.lean.z + CROUCH.bend * low };
+  const { height } = plan.balance, L = rig.legLength, own = plan.life.stand(t), wide = 1 + smooth((Math.hypot(feet.left.x - feet.right.x, feet.left.z - feet.right.z) / L - .4) / .35), idle = { x: wide * own.x, z: own.z };
+  const { base: under } = now, into = readyAt(plan, t), lean = { x: now.lean.x + into.x, z: now.lean.z + into.z + bentAt(plan, t) };
   // The hips go the other way when the trunk bends, and keep the centre where
   // the balance has it.
   const shift = key => idle[key] + under[key] + (now[key] - under[key] - .244 * height * lean[key]) / .84, orient = tip(lean, plan.manner.pelvis).multiply(rotation(Z, own.drop)), pelvis = new Vector3(shift('x'), 0, shift('z')), body = {};
@@ -233,7 +235,8 @@ function legs(plan, rig, t) {
       ankle.add(ball.clone().sub(ball.clone().applyQuaternion(rotation(X, rise))).applyQuaternion(face(f.yaw)));
       Object.assign(body[side], { pitch: -rise, toeBend: rise, planted: false });
     }
-    return up();
+    // A foot in the air can come up while it is far from the body, but not when it lands.
+    return up() + (f.planted || f.back ? 0 : SWING * L * Math.sin(Math.PI * clamp(f.swing / .9)) ** 2);
   });
   // Soft knees, softer round a step.
   const w = .008 + .03 * now.busy;
@@ -246,7 +249,7 @@ function settle(plan, rig) {
   const step = 1 / 60, near = 10, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
   // Who holds on goes down against the push, by the share that the hands take of
   // what they can.
-  const most = plan.holds.reduce((sum, h) => sum + h.most.x, 0), down = lows.map((_, i) => !most ? 0 : BRACE * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most));
+  const hangs = plan.hold?.type === 'strap', most = plan.holds.reduce((sum, h) => sum + h.most.x, 0) * (hangs ? HANG.soon : 1), down = lows.map((_, i) => !most ? 0 : (hangs ? HANG.down : BRACE) * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most));
   const around = (list, i, each) => { for (let k = -near; k <= near; k++) each(list[clamp(i + k, 0, count - 1)], k); };
   const least = lows.map((_, i) => { let low = Infinity; around(lows, i, x => { low = Math.min(low, x); }); return low; });
   const { life, releases, stood } = plan, spare = Math.min(...plan.holds.map(h => h.spare)), own = lows.map((_, i) => {
@@ -260,19 +263,26 @@ function settle(plan, rig) {
 }
 
 function stand(plan, rig, t) {
+  const feet = plan.balance.feet(t);
   const { now, feet: body, orient, base, middle } = legs(plan, rig, t), L = rig.legLength, low = plan.low(t);
   const y = low - .002 * L - .015 * L * smooth(Math.hypot(now.turn.x, now.turn.z) / .3) + clamp(now.dip, -.03, .002);
-  for (const side of sides) body[side].hip.y += y;
+  for (const side of sides) {
+    const { hip, ankle, planted } = body[side], most = .998 * (rig[side].a + rig[side].b);
+    hip.y += y;
+    const far = ankle.distanceTo(hip), over = far - most;
+    if (!feet[side].planted && !planted && over > -.01) ankle.lerp(hip, .5 * (over + .01) ** 2 / Math.max(.02, over + .01) / far + Math.max(0, .5 * over / far));
+  }
   return { now, feet: body, orient, lean: backAt(plan, t), pelvis: base.setY(y).sub(middle.clone().applyQuaternion(orient)) };
 }
 
 // How far the trunk leans at time t: with the balance, against the shaking floor,
 // into a push that comes, and forward in a crouch.
 function backAt(plan, t) {
-  const { x, z } = trunkAt(plan, t), { life } = plan, shaken = life.trunk(t), coming = life.coming(t), ready = READY * life.brace(t);
-  const into = a => .09 * Math.tanh(ready * a / .09);
-  return { x: x + shaken.x + into(coming.x), z: z + shaken.z + into(coming.z) + CROUCH.bend * life.crouch(t) };
+  const { x, z } = trunkAt(plan, t), shaken = plan.life.trunk(t), into = readyAt(plan, Math.max(0, t - plan.manner.trunk));
+  return { x: x + shaken.x + into.x, z: z + shaken.z + into.z + bentAt(plan, t) };
 }
+const readyAt = ({ life }, t) => { const { x, z } = life.coming(t), ready = READY * life.brace(t), into = a => .09 * Math.tanh(ready * a / .09); return { x: into(x), z: into(z) }; };
+const bentAt = ({ life, steps }, t) => CROUCH.bend * life.crouch(t) * (CROUCH.stays + (1 - CROUCH.stays) * stepping(steps, t));
 
 // How far the balance alone bends it.
 const trunkAt = ({ balance, manner }, t) => { const { x, z } = balance.sample(Math.max(0, t - manner.trunk)).lean; return { x: TRUNK * x, z: TRUNK * z }; };
@@ -409,7 +419,8 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   const into = p => p.applyQuaternion(quaternion).add(position);
   if (hold) {
     const { point, swing, hand, held } = holdOn(still, plan, now, time);
-    if (held) hands[hold.hand] = hand;
+    // A free hand misses nothing.
+    hands[hold.hand] = held ? { ...hand, held } : { held, positionError: 0, wristDeviation: 0, shoulder: at(rig[hold.hand].arm.b), elbow: at(rig[hold.hand].forearm.b) };
     result.hold = { point: into(point), position, quaternion, swing, held };
   }
   if (stood) {
