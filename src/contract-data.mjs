@@ -865,6 +865,7 @@ export default {
       "ageAmounts",
       "ageingTraits",
       "breathVapor",
+      "nursingHold",
       "supportHeights",
       "restingHeight",
       "rebind",

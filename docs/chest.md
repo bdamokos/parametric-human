@@ -68,6 +68,23 @@ assembleHuman(base, recipe, { plugins: [dot] });
 
 Paint can add `melanin` and `blood`, the two pigments, `vein`, `height` in millimetres, `gloss`, and `plain` from 0 to 1 for skin without pores. The same amount suits every skin colour. No material is copied: patches lie in the picture that also holds marks and veins, become real displacement [offline](offline.md), and are in [exports](exports.md) and crowds. A body too coarse for that picture shows patches with a `reach` of 15 mm or more.
 
+## After birth
+
+On either adult base, `postpartum: { weeks: 2, striae: 0.8 }` rounds the lower abdomen and adds fullness to the chest before fitting clothes. From week 0 to 52, both return to the figure's own shape. The abdominal stretch marks change from reddish or violet to pale and slightly glossy. The skin seed sets their pattern, and age and skin tone affect their contrast. Set `striae` to 0 to omit them. These curves are visual estimates.
+
+Use `nursingHold` on a clothed adult with or without the recovery setting. Both features reject ages under 18.
+
+```js
+import { nursingHold } from 'parametric-human';
+
+const parent = assembleHuman(base, {
+  age: 31, postpartum: { weeks: 2 }, wardrobe: ['basic_top', 'jeans'],
+});
+const { anchor } = nursingHold(parent, { hold: 'cross_cradle', side: 'left' });
+```
+
+The function poses the adult and returns `{ hold, side, pose, anchor }`. Choose `cradle` (default), `cross_cradle`, `football` or `side_lying`. The side supporting the head is `left` (default) or `right`. Use the anchor's world `position` and `quaternion` to place a swaddled bundle, centred with local +X towards the head and +Y up. The suggested `length` and `radius` are in metres. The caller supplies the covered bundle.
+
 ## Adults only
 
 The bases of children have no `chest`, no apex, and take neither the field nor a plugin.
@@ -78,3 +95,5 @@ The bases of children have no `chest`, no apex, and take neither the field nor a
 - Coltman et al. (2022). [Breast size and shape of female soldiers](https://pmc.ncbi.nlm.nih.gov/articles/PMC8959632/).
 - Cheong et al. (2019). [Natural symmetry of the breasts](https://pmc.ncbi.nlm.nih.gov/articles/PMC6952140/). Plast Reconstr Surg Glob Open.
 - Arámbula-Sánchez et al. (2025). [Reference values for the male thorax](https://pmc.ncbi.nlm.nih.gov/articles/PMC12399017/).
+- [Postpartum care](https://www.ncbi.nlm.nih.gov/books/NBK615369/), for the early phase of involution.
+- [Risk factors for the development of striae gravidarum](https://pmc.ncbi.nlm.nih.gov/articles/PMC1913631/), for variation with age.
