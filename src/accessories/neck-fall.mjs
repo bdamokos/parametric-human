@@ -90,6 +90,19 @@ export function fall(surface, neck, { length, radius, load = 0, bar = 0, others 
 // middle, bends it sharply. `free(p, i)` tells whether a point is clear of skin and cloth, and `gap`
 // is the distance between two points.
 export function swell(surface, line, gap, free, pendant) {
+  if (pendant) return draw(surface, line, gap, free, true, 0);
+  // The front of a bare chain is as wide a bend as a narrow neckline needs. A wider
+  // one would stand off the chest.
+  const over = Math.round(7 / gap), a = new Vector3(), b = new Vector3();
+  let best = line;
+  for (const bend of [0, 15, 30, 45, 60]) {
+    best = draw(surface, line.map(q => q.clone()), gap, free, false, bend);
+    if (best.every((q, i) => !best[i - over] || !best[i + over] || a.subVectors(q, best[i - over]).angleTo(b.subVectors(best[i + over], q)) < 15 * Math.PI / 180)) break;
+  }
+  line.forEach((q, i) => q.copy(best[i]));
+  return line;
+}
+function draw(surface, line, gap, free, pendant, bend) {
   const n = line.length, middle = (n - 1) / 2, p = new Vector3(), ways = line.map(() => new Vector3());
   function smooth(list, reach, stop) {
     return list.map((_, i) => {
@@ -108,8 +121,7 @@ export function swell(surface, line, gap, free, pendant) {
     const [x, y, z] = axes.map(axis => smooth(points.map(q => q.getComponent(axis)), reach, stop));
     points.forEach((q, i) => q.set(x[i], y[i], z[i]));
   };
-  // In a narrow neckline the front of a bare chain is a wide bend.
-  const near = Math.round((pendant ? 24 : 18) / gap), wide = Math.round(24 / gap), front = i => wide + (pendant ? 0 : Math.round(60 / gap * MathUtils.smoothstep(1 - Math.abs(i - middle) * gap / 100, 0, 1)));
+  const wide = Math.round(24 / gap), front = i => wide + Math.round(bend / gap * MathUtils.smoothstep(1 - Math.abs(i - middle) * gap / (40 + bend), 0, 1));
   for (let round = 0; round < 5; round++) {
     spread(line, front, pendant);
     line.forEach((q, i) => ways[i].copy(surface(q).way));
@@ -117,13 +129,10 @@ export function swell(surface, line, gap, free, pendant) {
     const need = line.map((q, i) => {
       let up = 0;
       ways[i].normalize();
-      const clear = up => free(p.copy(q).addScaledVector(ways[i], up), i);
-      // A bare chain, drawn smooth, floats where the chest slopes. Let it down.
-      if (!clear(0)) while (up < 6 && !clear(up)) up += .2;
-      else if (!pendant) while (up > -8 && clear(up - .2)) up -= .2;
+      while (up < 6 && !free(p.copy(q).addScaledVector(ways[i], up), i)) up += .2;
       return up;
     });
-    const raised = smooth(need.map((_, i) => Math.max(...need.slice(Math.max(0, i - near), i + near + 1))), near);
+    const raised = smooth(need.map((_, i) => Math.max(...need.slice(Math.max(0, i - wide), i + wide + 1))), wide);
     line.forEach((q, i) => q.addScaledVector(ways[i], raised[i]));
   }
   return line;
