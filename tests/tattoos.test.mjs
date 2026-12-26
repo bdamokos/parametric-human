@@ -242,7 +242,11 @@ if (folder) for (const family of ['female', 'male']) test('tattoos on the ' + fa
   });
   await t.test('nobody below 18 has one', async () => {
     assert.throws(() => build({ tattoos: [{ art: 'rose' }] }, { age: 17 }), /18/);
-    const child = await loadChild(join(folder, 'child_10.glb'));
-    assert.throws(() => assembleChild(child, { skin: { tattoos: [{ art: 'rose' }] } }), { name: 'RangeError', message: /adult/ });
+    const young = readdirSync(folder).filter(file => /^child_1[07]/.test(file));
+    assert.ok(young.length);
+    for (const file of young) {
+      const child = await loadChild(join(folder, file));
+      assert.throws(() => assembleChild(child, { skin: { tattoos: [{ art: 'rose' }] } }), { name: 'RangeError', message: /adult/ }, file);
+    }
   });
 });

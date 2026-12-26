@@ -2,8 +2,8 @@
 // in millimetres, from the two sides that face it most, so pores keep their
 // size and spacing on every body and the UV layout doesn't show.
 //
-// `grain`: slopes of the pores (red, green) and of the fine furrows that divide
-// skin into cells (blue, alpha).
+// `grain`: slopes of the pores (red, green) and of short, fine grooves
+// (blue, alpha).
 // `pits`: how deep a point lies in a pore (red) or a furrow (green).
 // `marks`: freckles (red) and moles (green), each stored with its rank so that
 // a threshold shows as many as wanted, then uneven pigment (blue) and uneven
@@ -39,39 +39,6 @@ function* clouds(size, cells, seed) {
   return out;
 }
 
-// Furrows are the borders between the nearest two cell centres. Each cell lies a
-// little askew, by `tilt` widths of a cell, which breaks a highlight into grains.
-function* cells(size, count, seed, width, tilt) {
-  const points = scatter(count, seed, next => ({ lift: next(), a: 2 * next() - 1, b: 2 * next() - 1 })), grid = Array.from({ length: count * count }, () => []);
-  // Places in units of a grid cell. Copies beyond the edge make the patch wrap.
-  for (const { x, y, lift, a, b } of points) for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) {
-    const px = (x + u) * count, py = (y + v) * count;
-    for (let q = floor(py) - 2; q <= floor(py) + 2; q++) for (let p = floor(px) - 2; p <= floor(px) + 2; p++) {
-      if (q >= 0 && q < count && p >= 0 && p < count) grid[q * count + p].push(px, py, lift, a, b);
-    }
-  }
-  const out = new Float32Array(size * size);
-  yield* rows(size, j => {
-    for (let i = 0; i < size; i++) {
-      const x = (i + .5) / size * count, y = (j + .5) / size * count, near = grid[floor(y) * count + floor(x)];
-      let first = 99, second = 99, lift = 0, lean = 0;
-      for (let k = 0; k < near.length; k += 5) {
-        const dx = near[k] - x, dy = near[k + 1] - y, d = dx * dx + dy * dy;
-        if (d < first) {
-          second = first;
-          first = d;
-          lift = near[k + 2];
-          lean = -dx * near[k + 3] - dy * near[k + 4];
-        } else if (d < second) second = d;
-      }
-      const border = sqrt(second) - sqrt(first);
-      out[j * size + i] = (border < 3 * width ? -exp(-((border / width) ** 2)) : 0) + (.25 * lift + tilt * lean) * smooth(0, .5, border);
-    }
-  }, 2 * size);
-  yield;
-  return out;
-}
-
 function stamp(out, size, { x, y }, radius, value, combine) {
   const r = Math.ceil(radius * size), cx = x * size, cy = y * size;
   for (let j = floor(cy) - r; j <= floor(cy) + r; j++) for (let i = floor(cx) - r; i <= floor(cx) + r; i++) {
@@ -82,31 +49,51 @@ function stamp(out, size, { x, y }, radius, value, combine) {
   }
 }
 
-/** Heights in metres: pores, and furrows of both sizes. */
+/** Heights in metres: follicle openings, then the fine lines between them. */
 export const grainHeights = size => finish(measuredGrain(size));
 function* measuredGrain(size = 512) {
-  const pores = new Float32Array(size * size), mm = .001 / GRAIN;
-  const soft = yield* clouds(size, 60, 5), rough = yield* clouds(size, 150, 6);
-  // Few pores are deep. They crowd in places, and most are hardly there.
-  const crowd = yield* clouds(size, 6, 7);
-  for (const p of scatter(30, 3, next => ({ r: (.07 + .27 * next() ** 2.4) * mm, deep: .12 + .88 * next() ** 1.7, turn: PI * next() }))) {
-    const c = cos(p.turn), s = sin(p.turn), near = (floor(p.y * size) + size) % size * size + (floor(p.x * size) + size) % size;
-    const deep = p.deep * (1 + .35 * crowd[near]);
-    // A pit, a little longer than wide.
-    stamp(pores, size, p, 1.9 * p.r, (d, dx, dy) => {
-      const e = hypot(dx * c + dy * s, 1.35 * (dy * c - dx * s)) / p.r;
-      return -deep * exp(-1.4 * e * e);
-    }, (a, b) => a + b);
+  const pores = new Float32Array(size * size), lines = new Float32Array(size * size), mm = .001 / GRAIN;
+  const crowd = yield* clouds(size, 6, 7), flow = yield* clouds(size, 9, 8);
+  const near = p => floor(p.y * size) * size + floor(p.x * size) % size;
+  // A few deep openings among many shallow ones. The smallest have less
+  // depth too, so they don't flash white when a lamp catches their rim.
+  for (const [count, scale] of [[30, 1], [51, .55]]) {
+    for (const p of scatter(count, count, next => ({ r: (.12 + .22 * next() ** 2) * scale * mm, deep: .2 + .8 * next() ** 2, turn: PI * next() }))) {
+      const c = cos(p.turn), s = sin(p.turn), depth = .21 * p.r * GRAIN * p.deep * (1 + .45 * crowd[near(p)]);
+      stamp(pores, size, p, 1.9 * p.r, (_, dx, dy) => {
+        const u = (dx * c + dy * s) / p.r, v = 1.35 * (dy * c - dx * s) / p.r, d = u * u + v * v;
+        return depth * (.88 * d - 1) * exp(-1.65 * d);
+      }, (a, b) => a + b);
+    }
+    yield;
   }
-  yield;
-  // Furrows fade in and out, so no cell is closed all round.
-  const wide = yield* cells(size, 24, 8, .2, 1.1), fine = yield* cells(size, 60, 9, .26, 1.8), fade = yield* clouds(size, 34, 10);
-  const a = new Float32Array(size * size), b = new Float32Array(size * size);
-  for (let o = 0; o < a.length; o++) {
-    a[o] = 6.5e-5 * pores[o] + 7e-6 * soft[o] + 3.5e-6 * rough[o];
-    b[o] = 4e-5 * wide[o] * max(.15, .8 + .7 * fade[o] + .25 * soft[o]) + 1.3e-5 * fine[o] * max(.4, .9 + .5 * soft[o]);
+  // Short, tapering grooves. Nearby strokes tend to run together or across
+  // one another, but bend independently and die away before forming a net.
+  let strokes = 0;
+  for (const [count, scale] of [[30, 1], [58, .5]]) {
+    for (const p of scatter(count, count + 1, next => ({
+      length: (.32 + .75 * next()) * scale * mm, width: (.07 + .06 * next()) * sqrt(scale) * mm,
+      turn: (next() < .4 ? 1.25 : 0) + next() - .5, bow: 4 * next() - 2, deep: .25 + .75 * next(),
+    }))) {
+      const turn = p.turn + 2.5 * flow[near(p)], c = cos(turn), s = sin(turn);
+      const depth = 2.4e-5 * scale * p.deep * (1 - .5 * crowd[near(p)]);
+      stamp(lines, size, p, p.length, (d, dx, dy) => {
+        const u = (dx * c + dy * s) / p.length, v = (dy * c - dx * s) / p.width - p.bow * u * u;
+        return -depth * (1 - d * d) ** 2 * exp(-v * v);
+      }, min);
+      if (++strokes % 128 === 0) yield;
+    }
+    yield;
   }
-  return [a, b];
+  // Soft rises between grooves catch a broader highlight. Overlap them so
+  // the skin still rolls gently where no pore or line catches the light.
+  for (const p of scatter(41, 12, next => ({ r: (.28 + .36 * next()) * mm, rise: 2.1e-5 * (2 * next() - 1) }))) {
+    stamp(lines, size, p, p.r, d => p.rise * (1 - d * d) ** 3, (a, b) => a + b);
+    if (++strokes % 256 === 0) yield;
+  }
+  const soft = yield* clouds(size, 67, 5), rough = yield* clouds(size, 159, 6);
+  for (let i = 0; i < lines.length; i++) lines[i] += 9e-6 * soft[i] + 5e-6 * rough[i];
+  return [pores, lines];
 }
 
 /** Freckles, moles and unevenness, each from 0 to 1. */

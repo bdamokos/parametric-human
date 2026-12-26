@@ -148,7 +148,9 @@ function brightest({ windows, scan }, tone, tint) {
  * colour of the skin is `map.userData.factor` times the map.
  */
 export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false, ink = null } = {}) {
-  const { attributes, index } = mesh.geometry, { uv } = attributes;
+  // Cloth can settle away from the cut and texture filters reach past it.
+  // Paint through the hem on the full mesh, including its refined edges.
+  const { attributes, index, userData } = mesh.geometry, { uv } = attributes;
   const source = readTexture(mesh.material.map), size = source.channels.length, data = new Uint8Array(4 * width * width);
   const { skinBlood: { value: blood }, skinLook: { value: look }, skinSeed: { value: seed }, skinShow: { value: show } } = uniforms;
   const linear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
@@ -176,7 +178,7 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     const turn = .37 * Math.sign(q[3 + axis]);
     addMarks(tile, q[(axis + 1) % 3] + turn, q[(axis + 2) % 3] + turn, share);
   };
-  raster(uv, index.array, { u: 0, v: 0, size: 1 }, width, (at, t, w) => {
+  raster(uv, (userData.fullIndex ?? index).array, { u: 0, v: 0, size: 1 }, width, (at, t, w) => {
     for (let k = 0; k < V; k++) q[k] = w[0] * vertex[V * t[0] + k] + w[1] * vertex[V * t[1] + k] + w[2] * vertex[V * t[2] + k];
     // The two sides that face the surface most, as in the shader.
     const x = abs(q[3]), y = abs(q[4]), z = abs(q[5]), length = Math.sqrt(x * x + y * y + z * z) || 1;

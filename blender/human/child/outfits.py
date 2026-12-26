@@ -19,6 +19,10 @@ OUTFITS = {
 }
 
 
+def unit_rows(v):
+    return v/np.linalg.norm(v, axis=1, keepdims=True)
+
+
 def chest_depth(d):
     """Half depth of the chest. The tape of the girth runs over the shoulder
     blades and bridges the spine, so an outline of that girth would be too deep."""
@@ -28,10 +32,18 @@ def chest_depth(d):
 class Tailor:
     """Shared measurements of one child: girths, heights and joints in metres."""
 
-    def __init__(self, d, h, joints, neck):
+    def __init__(self, d, h, joints, neck, sex=None):
         self.d, self.h, self.j = d, h, {k: v['head'] for k, v in joints.items()}
+        self.sex = sex
         self.neck = neck        # skin of the neck, which the collar goes round
-        self.size = d['stature']/1.2
+        self.size = self.fine = self.foot = d['stature']/1.2
+        if sex:
+            # Cords, laces, padding and soles hardly grow any more after 13 years, and the
+            # height of a shoe goes with the length of the foot.
+            self.fine = 1.288+.4*(self.size-1.288)
+            self.foot = .955*d['footLength']/.189
+        # A teenager's collar fits closer around the neck.
+        self.close = .5 if sex else 1
         self.parts = []
 
     # --- Shapes ---------------------------------------------------------------
@@ -56,8 +68,8 @@ class Tailor:
                 for (z, a, b, y), e in zip(rows, ease)]
         top, (y, wide, deep) = self.collar_height(), self.neck_section(self.collar_height())
         rows.append((lerp(line, top, .42), lerp(shoulder[0], wide, .62)+.004*self.size, lerp(.74*chest[1], deep, .55)+.004*self.size, .5*y+.003*self.size))
-        rows.append((top-.004*self.size, wide+.012*self.size, deep+.012*self.size, y))
-        rows.append((top+.010*self.size, wide+.006*self.size, deep+.006*self.size, y))
+        rows.append((top-.004*self.size, wide+.012*self.close*self.size, deep+.012*self.close*self.size, y))
+        rows.append((top+.010*self.size, wide+.006*self.close*self.size, deep+.006*self.close*self.size, y))
         if flare:
             # A skirt widens in a straight line from the hip to its hem.
             hem, wide, deep = flare
@@ -108,6 +120,50 @@ class Tailor:
             wide = .5*wide+.25*(np.roll(wide, 1)+np.roll(wide, -1))
         return out*wide[:, None]
 
+    def slack(self, ring, gap):
+        """How far a closed ring stands off the neck beyond this gap, as a move towards it in x and y."""
+        k, middle = self.size, np.array([0, ring[:, 1].mean()])
+        out = ring[:, :2]-middle
+        far = np.linalg.norm(out, axis=1)
+        out /= far[:, None]
+        flat, room = self.neck[:, :2]-middle, np.full(len(ring), np.nan)
+        for i, (way, r, z) in enumerate(zip(out, far, ring[:, 2])):
+            along = flat @ way
+            near = (abs(self.neck[:, 2]-z) < .010*k) & (abs(flat @ [-way[1], way[0]]) < .10*r+.003*k) & (along > 0)
+            if near.any():
+                room[i] = max(0, r-along[near].max()-gap)
+        known = np.flatnonzero(~np.isnan(room))
+        room = np.interp(np.arange(len(ring)), known, room[known], period=len(ring))
+        room = np.min([np.roll(room, j) for j in range(-2, 3)], axis=0)
+        for _ in range(10):
+            room = .5*room+.25*(np.roll(room, 1)+np.roll(room, -1))
+        return -out*room[:, None]
+
+    def clear_neck(self, s, gap):
+        """Lift the cloth round the seam of the collar off the root of the neck."""
+        k, p, top = self.size, np.array(s.p), self.collar_height()
+        middle = np.array([0, self.neck_section(top)[0]])
+        flat, need = self.neck[:, :2]-middle, np.zeros(len(p))
+        for i in np.flatnonzero((p[:, 2] > top-.075*k) & (p[:, 2] < top+.010*k) & (np.hypot(*(p[:, :2]-middle).T) < .09*k)):
+            r = np.linalg.norm(p[i, :2]-middle)
+            way = (p[i, :2]-middle)/r
+            near = (abs(self.neck[:, 2]-p[i, 2]) < .009*k) & (abs(flat @ [-way[1], way[0]]) < .10*r+.003*k)
+            need[i] = max(0, (flat[near] @ way).max()+gap-r) if near.any() else 0
+        a, b = np.array(s.edges()).T
+        most = need.copy()
+        for _ in range(2):
+            np.maximum.at(most, a, most[b])
+            np.maximum.at(most, b, most[a])
+        count = np.bincount(np.concatenate((a, b)), minlength=len(p)).clip(1)
+        for _ in range(6):
+            total = np.bincount(a, most[b], len(p))+np.bincount(b, most[a], len(p))
+            most = .5*most+.5*total/count
+        most = np.maximum(most, need)
+        most[s.rings['neck']] = 0
+        away = p[:, :2]-middle
+        p[:, :2] += away/np.linalg.norm(away, axis=1, keepdims=True).clip(1e-9)*most[:, None]
+        s.p = list(p)
+
     def under_chin(self, ring, way, length):
         """Share of its height that a collar on this ring can have before it meets the chin."""
         k, middle = self.size, np.array([0, ring[:, 1].mean()])
@@ -128,7 +184,7 @@ class Tailor:
         k, sign = self.size, 1 if side == 'l' else -1
         y, wide, _ = self.neck_section(self.collar_height())
         point = .5*self.d['biacromialBreadth']-.036*k
-        near = np.array([sign*(wide+.012*k), .7*y+.004*k, self.h['tip']+.021*k])
+        near = np.array([sign*(wide+.012*self.close*k), .7*y+.004*k, self.h['tip']+.021*k])
         far = np.array([sign*point, self.j['upperarm_l'][1]+.002*k, self.h['tip']-.010*k])
         return Tube([near, far], [(0, .020*k+ease, .024*k+ease), (1, .026*k+ease, .034*k+ease)])
 
@@ -151,7 +207,7 @@ class Tailor:
         d = self.d
         a, b, c = (self.j[n+side] for n in ('thigh_', 'calf_', 'foot_'))
         thigh, calf, ankle = (d[n+'Circumference']/(2*np.pi) for n in ('thigh', 'calf', 'ankle'))
-        c = c-end*unit(c-b)
+        c = c-(end-.08*(self.size-self.foot))*unit(c-b)        # down to a lower shoe
         total = np.linalg.norm(b-a)+np.linalg.norm(c-b)
         bend = np.linalg.norm(b-a)/total
         knee = .5*(.72*thigh+1.08*calf)
@@ -180,20 +236,21 @@ class Tailor:
         for x in (1, -1):
             # Drawstrings hang from the seam of the hood.
             path = np.column_stack((x*(.030+.004*np.linspace(0, 1, 9))*k, np.zeros(9), self.collar_height()-(.020+.085*np.linspace(0, 1, 9))*k))
-            self.cord(s, weights, path, .0022*k, .0022*k, 'trim')
+            self.cord(s, weights, path, .0022*self.fine, .0022*self.fine, 'trim')
         # A pouch pocket: its opening edges run down from the waist to the hem.
         low, high = self.h['hip']+.012*k, self.h['hip']+.125*k
         for x in (1, -1):
             t = np.linspace(0, 1, 10)
-            self.cord(s, weights, np.column_stack((x*lerp(.088, .055, t)*k, 0*t, lerp(low+.036*k, high, t))), .0040*k, .0016*k, 'top')
+            self.cord(s, weights, np.column_stack((x*lerp(.088, .055, t)*k, 0*t, lerp(low+.036*k, high, t))), .0040*self.fine, .0016*self.fine, 'top')
         t = np.linspace(-1, 1, 14)
-        self.cord(s, weights, np.column_stack((t*.055*k, 0*t, high+0*t)), .0030*k, .0014*k, 'top')
+        self.cord(s, weights, np.column_stack((t*.055*k, 0*t, high+0*t)), .0030*self.fine, .0014*self.fine, 'top')
 
     def dress(self):
         k = self.size
         hem = self.j['calf_l'][2]+.030*k
         self.upper(ease=(.012, .012, (.009, .022), (.004, .018), (.003, .016), .004), sleeve=(.005, .007, .006), hem=hem,
-                   flare=(.050, .062), collar=.010, cuffs='plain', seed=81, rows=(38, 11, 9))
+                   flare=(.050, .062), collar=.010, cuffs='plain', seed=81, rows=(38, 11, 9),
+                   gap=.013 if self.sex == 'male' else .010)     # room for a broader neck
 
     def jacket(self):
         k = self.size
@@ -202,7 +259,7 @@ class Tailor:
         p = np.array(s.p)
         front = p[(abs(p[:, 0]) < .012*k) & (p[:, 1] < self.neck_section(self.collar_height())[0]), 2].max()
         z = np.linspace(self.h['hip']-.045*k, min(front-.003*k, self.collar_height()+.014*k), 64)
-        self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*k, .0020*k, 'trim')
+        self.cord(s, weights, np.column_stack((0*z, 0*z, z)), .0055*self.fine, .0020*self.fine, 'trim')
 
     def upper(self, *, ease=(.027, .025, (.012, .027), (.003, .020), (.002, .017), .004), sleeve=(.003, .008, .009), hem=None, flare=None,
               quilt=0., collar=.015, cuffs='rib', gap=.010, seed=3, rows=(22, 11, 9)):
@@ -213,7 +270,7 @@ class Tailor:
         trunk = self.sections(scaled, flare and (hem-.004*k, *(k*v for v in flare)))
         tubes = {x: self.sleeve(x, tuple(k*v for v in sleeve), end=-.012*k) for x in 'lr'}
         shape = dict(trunk=trunk, sleeves=tubes, hem=hem, armpit=self.h['armpit']-.010*k,
-                     tip=self.h['tip']+.010*k, neck=self.neckline(gap*k, .016*k, .006*k))
+                     tip=self.h['tip']+.010*k, neck=self.neckline(gap*self.close*k, .016*k, .006*k))
         s = shirt(shape, rows=rows)
         s.fixed = set(s.rings['neck'])
         s.settle(join([join([trunk, self.yoke('l', k*sleeve[0]), self.yoke('r', k*sleeve[0])], .030*k), tubes['l'], tubes['r']], .026*k), 46)
@@ -224,6 +281,8 @@ class Tailor:
             s.relax(smooth(.07*k, .025*k, away)*smooth(-.03*k, .015*k, height), passes=24)
         # Next to the seam of the collar the cloth runs smoothly from the shoulder up to it.
         s.relax(smooth(1-14/sum(rows), 1-5/sum(rows), s.field('v')))
+        if self.sex:
+            self.clear_neck(s, .008*k)
         p = np.array(s.p)
         n = normals(p, s.quads)
         arm, v, side = s.field('s'), s.field('v'), s.field('side')
@@ -241,12 +300,12 @@ class Tailor:
         if quilt:
             # The padding ends at the seam of the sleeve.
             pitch, seam = .052*k, smooth(0, .035*k, graph_distance(p, s.edges(), s.rings['armhole_l']+s.rings['armhole_r']))
-            full += body*seam*quilt*k*(abs(np.sin(np.pi*(p[:, 2]-hem)/pitch))**.7-.6)
+            full += body*seam*quilt*self.fine*(abs(np.sin(np.pi*(p[:, 2]-hem)/pitch))**.7-.6)
         for x, sign in (('l', 1), ('r', -1)):
             on = side*sign > 0
             if quilt:
                 along = arm*tubes[x].start[-1]
-                full += on*smooth(.0, .1, arm)*quilt*.8*k*(abs(np.sin(np.pi*along/pitch))**.7-.6)
+                full += on*smooth(.0, .1, arm)*quilt*.8*self.fine*(abs(np.sin(np.pi*along/pitch))**.7-.6)
                 continue
             full += on*.0045*k*np.exp(-((arm-.92)/.07)**2)*(cuffs != 'plain')
             full += on*self.creases(p, tubes[x], .52, .16, .0038*k, seed+18+sign)
@@ -256,9 +315,11 @@ class Tailor:
             self.rib(s, 'hem', .010*k, inwards=.0010*k, slot='top')
         else:
             self.rib(s, 'hem', (.036 if cuffs == 'rib' else .022)*k, inwards=.006*k, slot='trim')
+        # Leave room for the wrist inside the short band of a teenager's jacket.
+        inset = .0015 if cuffs == 'plain' else .0055 if self.sex and cuffs == 'band' else .0070
         for x in 'lr':
             self.rib(s, 'cuff_'+x, (.012 if cuffs == 'plain' else .032 if cuffs == 'rib' else .020)*k,
-                     inwards=(.0015 if cuffs == 'plain' else .0070)*k, slot='top' if cuffs == 'plain' else 'trim')
+                     inwards=inset*k, slot='top' if cuffs == 'plain' else 'trim')
         self.rib(s, 'neck', collar*k, inwards=.003*k, slot='top' if quilt else 'trim')
         weights = self.top_weights(s, skirt=.84 if flare else 0)
         if flare:
@@ -269,13 +330,13 @@ class Tailor:
 
     def hood(self, s, around=56, section=12):
         """A hood that lies folded on the shoulders behind the neck."""
-        k = self.size
+        k, fine = self.size, self.fine
         t = 2*np.pi*np.arange(around)/around
         back = .5-.5*np.cos(t)
-        seam = self.neckline(.012*k, .014*k, .004*k)(t)
+        seam = self.neckline(.012*self.close*k, .014*k, .004*k)(t)
         out = np.column_stack((np.sin(t), -np.cos(t), 0*t))
-        thick = lerp(.0085, .030, smooth(.15, .95, back))*k
-        tall = lerp(.0115, .034, smooth(.2, .95, back))*k
+        thick = lerp(.0085, .030, smooth(.15, .95, back))*fine
+        tall = lerp(.0115, .034, smooth(.2, .95, back))*fine
         middle = seam+out*(thick*.92)[:, None]
         middle[:, 2] += lerp(.006, -.010, back)*k
         ripple = noise(np.column_stack((np.cos(t), np.sin(t), 0*t)), 7, .9)
@@ -364,18 +425,26 @@ class Tailor:
             even = .5*even+.25*(np.roll(even, 1, axis=0)+np.roll(even, -1, axis=0))
         away = even/np.linalg.norm(even, axis=1, keepdims=True)
         fields = {name: s.field(name)[ids] for name in ('s', 'side', 'v')}
-        tall, room = 1, np.zeros((len(ids), 2))
+        tall, room, lean = 1, np.zeros((len(ids), 2)), np.zeros((len(ids), 2))
         if ring == 'neck':
             # One width for the whole band, so that its rim stands straight.
             tall = self.under_chin(edge, way, length)
             rows = [centre+even+np.outer(level, way)+t*length*tall*way-inwards*away for t in (.45, .9)]
             room = max((self.round_neck(row, .002*self.size, .007*self.size) for row in rows), key=lambda push: np.linalg.norm(push, axis=1).sum())
+            if self.sex:
+                # The knitted band leans in with the neck. A padded collar stands.
+                rows.append(centre+even+np.outer(level, way)+length*tall*way-1.25*inwards*away)
+                room = np.max([np.linalg.norm(self.round_neck(row, .004*self.size, .010*self.size), axis=1) for row in rows], axis=0)
+                room = room[:, None]*unit_rows(rows[1][:, :2]-rows[1][:, :2].mean(axis=0))
+                rim = rows[1].copy()
+                rim[:, :2] += room
+                lean = (.35 if slot == 'top' else 1)*self.slack(rim, .004*self.size)
         previous, flip = ids, self.outward(s, ring)
         for t, inn in ((.04, .5), (.12, .9), (.45, 1.), (.88, 1.), (1., 1.25), (1., 1.7), (.8, 2.), (0., 2.), (-.2 if ring == 'hem' else -.9, 2.)):
             mix = min(1, 3*t) if inn < 1 else 1
             base = centre+lerp(radial, even, mix)+np.outer(level, way)
             band = base+t*length*tall*way-inn*inwards*away
-            band[:, :2] += np.clip(2*t, 0, 1)*room
+            band[:, :2] += np.clip(2*t, 0, 1)*room+np.clip(t, 0, 1)*lean
             new = s.add(band, **fields)
             s.strip(previous, new, slot, flip=not flip, panel='rib_'+ring)
             previous = new
@@ -429,7 +498,7 @@ class Tailor:
     def boots(self):
         """Lined winter boots that come up over the ankle."""
         for side, sign in (('l', 1), ('r', -1)):
-            self.add(self.shoe(side, sign, shaft=.042*self.size, full=.004*self.size), 'feet', self.foot_weights(side))
+            self.add(self.shoe(side, sign, shaft=.042*self.foot, full=.004*self.fine), 'feet', self.foot_weights(side))
 
     def trainers(self):
         """Low shoes with a rubber sole, laced over the instep."""
@@ -439,7 +508,7 @@ class Tailor:
     def shoe(self, side, sign, shaft=0., full=0., columns=44):
         """A last from the survey length and breadth: a sole, an upper that closes
         over the instep, a padded collar, a tongue and laces."""
-        d, k = self.d, self.size
+        d, k, fine = self.d, self.foot, self.fine
         ankle, ball = self.j['foot_'+side], self.j['ball_'+side]
         long, wide = d['footLength']*1.09, d['footBreadth']*1.12
         forward = unit((ball-ankle)*[1, 1, 0])
@@ -458,7 +527,7 @@ class Tailor:
         normal *= np.sign((normal*np.column_stack((bx-.5*long, by))).sum(axis=1))[:, None]
         normal /= np.linalg.norm(normal, axis=1, keepdims=True)
         spring = .010*k*smooth(.74, 1, u)**1.4
-        sole = .021*k
+        sole = .021*min(k, fine)
         rows = []
 
         def outline(grow, z, slot):
@@ -511,11 +580,11 @@ class Tailor:
             reach = (4, 4, 5, 5)[j]
             path = np.array([row[(front+m) % columns] for m in range(-reach, reach+1)])
             up = unit(np.array([0, 0, 1.])+.35*forward)
-            path = path+up*.0016*k
+            path = path+up*.0016*min(k, fine)
             for m, point in enumerate(path):
                 along = unit(path[min(m+1, len(path)-1)]-path[max(m-1, 0)])
                 side_axis = np.cross(up, along)
-                line.append([point+side_axis*np.cos(w)*.0034*k+up*np.sin(w)*.0016*k for w in 2*np.pi*np.arange(6)/6])
+                line.append([point+side_axis*np.cos(w)*.0034*min(k, fine)+up*np.sin(w)*.0016*min(k, fine) for w in 2*np.pi*np.arange(6)/6])
             rings = [s.add(np.array(points)) for points in line]
             for a, b in zip(rings, rings[1:]):
                 s.strip(a, b, 'sole', flip=True)
@@ -537,19 +606,25 @@ class Tailor:
             turn = np.array([[1, 0, 0], [0, c, s], [0, -s, c]])
             return np.column_stack((turn, (pivot if to is None else to)-turn @ pivot))
 
+        def lean(a, b):
+            return np.arctan2(a[1]-b[1], a[2]-b[2])
+
         moves = {}
         for side in 'lr':
-            hip, knee = self.j['thigh_'+side], self.j['calf_'+side]
-            moves['thigh_'+side], moves['thigh_half_'+side] = bend(np.pi/2, hip), bend(np.pi/4, hip)
+            hip, knee, ankle = (self.j[name+side] for name in ('thigh_', 'calf_', 'foot_'))
+            # The thighs of the rest pose lean forward and its shins back. Seated, a teenager's
+            # thighs lie level and the shins stand upright, so the whole seat comes down flat.
+            thigh, shin = (np.pi/2-lean(hip, knee), -lean(knee, ankle)) if self.sex else (np.pi/2, 0)
+            moves['thigh_'+side], moves['thigh_half_'+side] = bend(thigh, hip), bend(thigh/2, hip)
             there = moves['thigh_'+side] @ [*knee, 1]
-            moves['calf_half_'+side], moves['calf_'+side] = bend(np.pi/4, knee, there), bend(0, knee, there)
+            moves['calf_half_'+side], moves['calf_'+side] = bend((thigh+shin)/2, knee, there), bend(shin, knee, there)
         still = np.eye(3, 4)
         still = np.array([moves.get(name, still) for name in names])
         matrix = np.einsum('ij,jkl->ikl', weights, still)
         posed = np.einsum('ikl,il->ik', matrix, np.column_stack((points, np.ones(len(points)))))
         there = posed.copy()
         level = self.d['stature']-self.d['sittingHeight']
-        soft = .012*self.size
+        soft = (.005 if self.sex else .012)*self.size
         on = np.ones(len(points))
         for i, name in enumerate(names):
             if name.startswith(('calf', 'foot', 'ball')):
@@ -690,8 +765,52 @@ class Tailor:
         self.parts = []
         for garment in OUTFITS[outfit].values():
             getattr(self, garment)()
+        if self.sex:
+            self.over_shoes()
         self.tuck()
         return self.merged()
+
+    def over_shoes(self):
+        """The leg of the trousers rests on the instep: its hem rises in front as far as the shoe needs."""
+        cloth = next(part for part in self.parts if (part['slot'] == 'bottom').any())
+        shoes = [part for part in self.parts if (part['slot'] == 'feet').any()]
+        k, p = self.size, cloth['p']
+        turns = 2*np.pi*np.arange(72)/72
+        for side, shoe in zip('lr', shoes):
+            knee, ankle = self.j['calf_'+side], self.j['foot_'+side]
+            line = (knee-ankle)/(knee-ankle)[2]
+            polar = lambda v: (np.hypot(*(v-ankle-np.outer(v[:, 2]-ankle[2], line))[:, :2].T),
+                               np.arctan2(*(v-ankle-np.outer(v[:, 2]-ankle[2], line))[:, :2].T) % (2*np.pi))
+            apart = lambda a, b: abs((a-b+np.pi) % (2*np.pi)-np.pi)
+            far, facing = polar(shoe['p'])
+            low = shoe['p'][:, 2]
+            ids = np.flatnonzero((p[:, 0]*ankle[0] > 0) & (p[:, 2] < lerp(ankle[2], knee[2], .5)))
+            out, turn = polar(p[ids])
+            # How high the shoe comes at the distance of the hem, in every direction.
+            bottom = p[ids, 2].min()
+            hem = p[ids, 2] < bottom+.030*k
+            need, room = np.zeros(len(turns)), np.zeros(len(turns))
+            for i, at in enumerate(turns):
+                rim = hem & (apart(turn, at) < .10)
+                near = apart(facing, at) < .14
+                if not rim.any() or not near.any():
+                    continue
+                edge = p[ids[rim], 2].min()
+                # The opening of the shoe pushes the cloth out. What slopes away below it lifts the hem.
+                shaft = near & (low > low[near].max()-.005*k)
+                room[i] = max(0, far[shaft].max()+.011*k-out[rim].min())
+                over = near & (far > out[rim].min()+room[i]-.003*k)
+                need[i] = max(0, low[over].max()+.002*k-edge) if over.any() else 0
+            for table in (need, room):
+                table[:] = np.max([np.roll(table, j) for j in range(-2, 3)], axis=0)
+                for _ in range(8):
+                    table[:] = .5*table+.25*(np.roll(table, 1)+np.roll(table, -1))
+            around = lambda table: np.interp(turn, [*turns, 2*np.pi], [*table, table[0]])
+            # The cloth above it gathers over half the shin.
+            share = smooth(bottom+.13*k, bottom+.025*k, p[ids, 2])
+            away = p[ids]-ankle-np.outer(p[ids, 2]-ankle[2], line)
+            away /= np.linalg.norm(away, axis=1, keepdims=True).clip(1e-9)
+            p[ids] += np.outer(around(need)*share, line)+away*(around(room)*share)[:, None]
 
     def tuck(self):
         """What a top covers of the trousers stays under it and moves with it."""

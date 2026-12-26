@@ -8,6 +8,7 @@ import test from 'node:test';
 import { parse } from 'acorn';
 import * as three from 'three';
 import * as main from 'parametric-human';
+import * as babies from 'parametric-human/babies';
 import * as children from 'parametric-human/children';
 import * as crowd from 'parametric-human/crowd';
 import * as offline from 'parametric-human/export';
@@ -88,15 +89,16 @@ test('every link leads to a file and a heading in it, and the README links every
 const assembleHuman = (base, recipe, options) => main.assembleHuman(base, { ...recipe, level: 'crowd' }, options);
 const assembleChild = (base, options) => children.assembleChild(base, { ...options, level: 'crowd' });
 const fitPerson = () => ({ recipe: {}, measured: {}, residuals: {}, beyond: [] });
+const assembleBaby = (base, baby, options) => babies.assembleBaby(base, { ...baby, level: 'crowd' }, options);
 const bakePerson = (human, options) => crowd.bakePerson(assembleHuman(syntheticHuman()), { ...options, levels: [{ triangles: 300, texels: 64, reach: .06, samples: 1 }], size: .06 });
 const bakeClip = (human, rig, motion, options) => formats.bakeClip(human, rig, motion, { ...options, fps: 5 });
 const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 });
 const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(human, { ...options, uses: Array.isArray(uses) ? uses : 0 });
-const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path)));
-const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
+const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path))), loadBaby = () => node.loadBaby(babyBase);
+const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/babies': { ...babies, assembleBaby }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo,
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
-  'parametric-human/node': { ...node, loadHuman, loadChild }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
+  'parametric-human/node': { ...node, loadHuman, loadChild, loadBaby }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
   'parametric-human/signs/bsl': { default: bsl } };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
@@ -107,16 +109,19 @@ const given = { seconds: .5, t: .5, dt: 1 / 60, delta: 1 / 60, exertion: .2, fac
   expressions: {}, movingPoint: [.3, 1.6, 1], pose: { surfaceY: 0 }, carrier: new three.Group(), camera: new three.PerspectiveCamera() };
 
 const folder = process.env.HUMAN_BASES && resolve(process.env.HUMAN_BASES), home = process.cwd(), work = fs.mkdtempSync(join(tmpdir(), 'human-docs-'));
+// The baby base lies beside the adult bases, or where BABY_BASE says.
+const babyBase = [folder && join(folder, 'baby.glb'), process.env.BABY_BASE && resolve(process.env.BABY_BASE)].find(file => file && fs.existsSync(file));
 process.chdir(work);
 // Not in `after`, which Node may call before the page when a pattern leaves out the others.
 process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: true }); });
 
 for (const page of pages) {
   const blocks = examples(await read(page));
-  // Ages, faces, piercings, fingers, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
-  const built = /README|accessories|ageing|drape|hands|signing|touch|anthropometry|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  // Ages, chests, faces, piercings, fingers, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
+  const built = /README|accessories|ageing|chest|drape|hands|signing|touch|anthropometry|babies|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
-  if (blocks.length) test(page + ' runs as it is written', { skip }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
+  const unborn = page === 'docs/babies.md' && !babyBase && 'set HUMAN_BASES to a folder with baby.glb, or BABY_BASE';
+  if (blocks.length) test(page + ' runs as it is written', { skip: skip || unborn }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
 }
 
 async function run(page, blocks, built) {

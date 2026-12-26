@@ -233,7 +233,7 @@ export function necklineFit(ctx) {
 export function crossover(ctx) {
   const { geometry, inset, belt, neck, shoulder, main, trim } = ctx;
   const tip = opening(ctx), knot = fastening(ctx), length = tip - belt;
-  const pos = geometry.attributes.position, fromCut = collarLine(ctx);
+  const pos = geometry.attributes.position, fromCut = collarLine(ctx), full = min(1, ctx.full / .75);
   const distance = inset.map((_, i) => {
     const x = pos.getX(i), y = pos.getY(i), t = (tip - y) / length;
     // Carry the sweep of the neckline right through the point of the V,
@@ -260,12 +260,15 @@ export function crossover(ctx) {
     // The inside facing continues behind the top one. Let it unwind
     // over a longer distance towards the side, without a ledge across
     // the chest where the two lips meet.
-    const facing = smoothstep(tip - y, -.002, .010 + .032 * smoothstep(abs(d), 0, .036));
+    const facing = smoothstep(tip - y, -.002, .032 + .010 * smoothstep(abs(d), 0, .036) + .05 * full * smoothstep(d, -.004, .03));
     const returnFold = smoothstep(tip - y, -.002, .027);
     const turn = surplice(d), relief = front * free;
-    const gather = gathers(x, h, knot, d) * smoothstep(inset[i], .005, .045);
+    // A full chest draws the tucks flat. They keep their depth near the tie.
+    const gather = gathers(x, h, knot, d) * smoothstep(inset[i], .005, .045) * (1 - full * lerp(.3, 1, smoothstep(h, .05, .13)));
     const stand = 1 - smoothstep(z - neck.z, .024, .142);
-    const rim = facing < 1 ? roll(fromCut(x, y, z)) * (1 - facing) : 0;
+    // It also draws the roll flat where the fronts meet, or that would stand up as a knob.
+    const taut = 1 - full * (.4 + .4 * bell((y - tip) / .06)) * (1 - smoothstep(y - tip, .05, .12));
+    const rim = facing < 1 ? roll(fromCut(x, y, z)) * (1 - facing) * taut : 0;
     const bias = 1 - .26 * smoothstep(x, -.012, .031);
     const shade = lerp(1, turn.dye, relief * returnFold);
     color.setXYZ(i, color.getX(i) * shade, color.getY(i) * shade, color.getZ(i) * shade);
@@ -273,7 +276,7 @@ export function crossover(ctx) {
     // corners and all their skin influences remain pinned to the skirt.
     const dart = .048 * bell((h - .067) / .066) * free;
     position.setXYZ(i, x * (1 - dart) + relief * turn.shift * returnFold,
-      y + .12 * rim * stand, z + rim * (1 - stand) * bias + relief * (gather + turn.lift * facing));
+      y + .12 * rim * stand, z + rim * (1 - stand) * bias + relief * (gather + turn.lift * facing * taut));
   }
   geometry.computeVertexNormals();
 }

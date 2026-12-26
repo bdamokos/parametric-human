@@ -44,8 +44,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
 | `parametric-human/solvers/phone-interaction` | `createPhoneInteraction`, `samplePhoneGesture` |
 | `parametric-human/crowd` | `bakePerson`, `packPeople`, `unpackPeople`, `createCrowd`, `walkClip`, `standClip`, `crowdLevels`, `closeLevel`, `towards`, `glance`, `followTrack`, `personClips`. See [Crowds](docs/crowd.md) |
-| `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
-| `parametric-human/children/sample` | `childAges`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
+| `parametric-human/children` | `assembleChild`, `prepareChild`, `childOutfits`, `childHair`, `childGait`, `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`, `survey`, `pressButton`, `measureChild`. See [Children](docs/children.md) |
+| `parametric-human/children/sample` | `childAges`, `teenBases`, `childBase`, `drawChild`, `childRecipe`, `childStature`, `childRegion`, `statureRegions`. No Three.js |
+| `parametric-human/babies` | `assembleBaby`, `prepareBaby`, `babyOutfits`, `babyExpressions`, `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `BABY_MODES`, `BABY_MONTHS`, `survey`, `fitBabyInPram`, `evaluateBabyInPram`, `fitBabyInPushchair`, `planBabyHold`, `evaluateBabyHold`, `planBabySling`, `createCarrier`, `wearCarrier`, `evaluateBabySling`. Dressed babies from 3 to 12 months |
+| `parametric-human/babies/sample` | `drawBaby`, `babyRecipe`, `babyLength`, `babyWeight`, `weightAt`, `checkMonths`, `BABY_MODES`, `BABY_MONTHS`. No Three.js |
 | `parametric-human/solvers/hand-holding` | `planHandInHand`, `evaluateHandInHand`, `claspHands`. See [Hand in hand](docs/children.md#hand-in-hand) |
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
@@ -65,7 +67,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
 | `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
-| `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
+| `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `loadBaby(path)`, `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
 
@@ -179,7 +181,7 @@ human.dispose();
 
 The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
-`base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures).
+`base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume and apex points.
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -191,13 +193,14 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
+| `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1 |
 | `skin` | [Freckles, moles, oil, veins, the colour of the lips, conditions, scars and other marks](docs/skin.md#traits-of-a-person) |
 | `restingHands` | Whole number. Gives the person [resting hands of their own](docs/hands.md#resting-hands), the same for the same number. Default: the mean hand |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
 | `nails` | [Length, shape, polish, pictures and wear](docs/hands.md#nails) of the fingernails, for all or by name: `{ length: 4, color: { all: '#e8c9bd', ring: '#7d1f2d' }, chips: .3 }` |
 | `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
-| `asymmetry` | `{ seed, face, shoulders, head, smile, stance }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
+| `asymmetry` | `{ seed, face, shoulders, head, smile, stance, chest }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
 | `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed, months }` |
@@ -276,7 +279,7 @@ Read asset metadata from `scene.userData.parametricHuman`.
 
 See [build verification](docs/building.md#verification) for skin, material and pigment checks.
 
-Child bases (`child_02.glb` to `child_13.glb`) carry `kind: 'child'`, `age`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
+Child bases (`child_02.glb` to `child_13.glb`, and `child_15_female.glb` to `child_17_male.glb`) carry `kind: 'child'`, `age`, on the teenage ones `sex`, `outfits`, `survey` and `back`. `loadChild` and `assembleChild` read them, `loadHuman` and `assembleHuman` refuse them.
 
 ## Families
 
@@ -364,7 +367,7 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 | --- | --- |
 | [Wardrobe](docs/wardrobe.md) | `basic_top`, `basic_shorts`, `long_sleeve`, `trousers`, `jacket`, `shoes`, `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton`, `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey`, `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket`, `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts`, `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt`, `wrap_dress`, `shirt_dress`, `shift_dress`, `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel`, `dinner_jacket`, `dinner_trousers`, `oxford_shoes`, `evening_pump` |
 | [Hair](docs/hair.md#styles) | `short`, `bob`, `ponytail`, `braid`, `bun`, `long`, `buzz`, `shaved`, `textured_crop`, `fade`, `side_part`, `pixie`, `french_bob`, `wavy_bob`, `lob`, `shag`, `shoulder_layers`, `curtain_bangs`, `long_straight`, `long_waves`, `long_layers`, `half_up`, `long_fringe`, `afro`, `short_curls`, `twist_out`, `curly_bob`, `long_curls`, `locs`, `low_ponytail`, `chignon`, `pigtails`, `twin_braids`, `side_braid` |
-| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant` |
+| [Accessories](docs/accessories.md#catalog) | `glasses`, `round_wire`, `rectangle_acetate`, `cat_eye`, `aviator`, `browline`, `bold_acetate`, `rimless`, `glasses_chain`, `beanie`, `baseball_cap`, `fedora`, `sun_hat`, `bucket_hat`, `flat_cap`, `headscarf`, `headband`, `barrette`, `snap_clips`, `hair_pins`, `bandana`, `stud`, `hoop_large`, `huggie`, `pearl_drop`, `ear_cuff`, `ear_climber`, `collar`, `chain`, `pendant`, `locket`, `pearl_strand`, `choker`, `layered_chains`, `bar_necklace`, `bracelet`, `tennis_bracelet`, `chain_bracelet`, `cuff_bracelet`, `beaded_bracelet`, `dress_watch`, `watch`, `gmt_watch`, `saxon_watch`, `snow_dial_watch`, `mountain_dial_watch`, `digital_watch`, `steel_digital_watch`, `rugged_digital_watch`, `multisport_watch`, `running_watch`, `smart_watch`, `round_smart_watch`, `fitness_band`, `ring`, `signet_ring`, `solitaire_ring`, `eternity_band`, `cocktail_ring`, `dome_ring`, `knit_scarf`, `neckerchief`, `belt`, `brooch`, `lapel_pin`, `crossbody_bag`, `messenger_bag`, `document_bag`, `backpack`, `earbuds_stem`, `earbuds_pro`, `earbuds_pebble`, `headphones_aluminum`, `headphones_vintage`, `headphones_travel`, `headphones_everyday`, `hearing_aid`, `hearing_aid_classic`, `cochlear_implant` |
 
 ### Sockets
 
@@ -403,12 +406,15 @@ export const hat = definePlugin({
       dispose() {},
     };
   },
+  skin({ figure, recipe, meta }) { return []; }, // patches of paint and relief on the skin of an adult
 });
 ```
 
 `install` runs in declaration order after `rebind` and before the first pose. `update`, `afterPose` and `setLOD` follow the same order. `dispose` runs in reverse. Register disposable resources with `own(resource)`.
 
 Figures of one base share the targets of their skin in graphics memory. The skin meshes need their `onBeforeRender`, `onAfterRender`, `onBeforeShadow` and `onAfterShadow` for that, so call the previous function from yours. Change the skin material in `install`. A material that you assign later, or give to several figures, is drawn correctly but takes about 90 MB more per figure.
+
+`skin` returns [patches that lie in the skin](docs/chest.md#paint-and-relief-from-a-plugin): pigment, blood, relief and gloss around a named place, in the pictures that marks and veins use. It needs no material of its own.
 
 Use `addMesh(mesh, { lod, bone, space, socket })` to attach geometry.
 

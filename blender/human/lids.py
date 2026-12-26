@@ -33,6 +33,11 @@ ALMOND = (0, .33, .53, .77, .94, 1, .99, .91, .73, .44, 0)
 SLING = (0, .12, .22, .38, .64, .88, 1, .95, .75, .43, 0)
 
 
+def breadth():
+    """The globe against an adult's."""
+    return RADIUS/.012
+
+
 def reach(cosine):
     """Distance from the centre to the outer eye, by angle from the optical axis."""
     k = CORNEA*RADIUS
@@ -102,16 +107,17 @@ def edge(p, body, x, z, sign):
     return q[near, 1].min()
 
 
-def hug(source, p, centre, gap):
+def hug(source, p, centre, gap, corners=(.0072, .0040)):
     """How far each lid stands from its place in front of the globe, by x.
 
     Returns {lid: (x, forward shift, height of the rim)}. The rim follows the
     curve of the globe one lid thickness in front of it. Past the edge of the
-    globe it runs straight to the corner of the eye.
+    globe it runs straight to the corner of the eye. `corners` are the depths of
+    the inner and the outer corner before the centre of the globe.
     """
     axis, seen = gap
     xs = axis[seen.any(axis=1)]
-    columns, turn = np.linspace(xs[0], xs[-1], 21), .0094
+    columns, turn = np.linspace(xs[0], xs[-1], 21), .0094*breadth()
     q = (p-centre)[source.body]
     shifts = {}
     for sign in (1, -1):
@@ -134,7 +140,7 @@ def hug(source, p, centre, gap):
             d = np.sqrt(reach(d/np.hypot(d, side))**2-side**2)
         d += MARGIN*(1-.3*smooth(.004, .010, rho))
         # Straight on to the corner once the globe falls away.
-        for corner, depth in ((0, .0072), (-1, .0040)):
+        for corner, depth in zip((0, -1), corners):
             out = (columns < 0) if corner == 0 else (columns > 0)
             share = np.clip((rho-turn)/(abs(columns[corner])-turn), 0, 1)
             d = np.where(out & (rho > turn), d+(depth-d)*share**.8, d)
@@ -216,7 +222,7 @@ def seat(source, rest, targets, family):
     first = draw(base)
     # Curve both lids round the globe, from corner to corner.
     level = opening(source, first*side, centre)
-    lids = hug(source, first*side, centre, level)
+    lids = hug(source, first*side, centre, level, *([aim['depths']] if 'depths' in aim else []))
     ends = lids[1][0][[0, -1]]
 
     def fit(p):
@@ -252,7 +258,7 @@ def seat(source, rest, targets, family):
             bound = reach(-ahead[:, 1]/size)+CONTACT
             ahead[:, 1] = -np.sqrt(np.maximum(bound**2-rho**2, 0))
         radial = q*(limit/r.clip(1e-9))[:, None]
-        share = smooth(.0105, .0085, rho)[:, None]
+        share = smooth(.0105*breadth(), .0085*breadth(), rho)[:, None]
         q[inside] = (radial+share*(ahead-radial))[inside]
         # The way between two points of the globe passes under its surface.
         r = np.linalg.norm(q, axis=1).clip(1e-9)

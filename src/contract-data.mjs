@@ -1,7 +1,7 @@
 // Generated from contract.json by scripts/make-contract.mjs. Do not edit.
 export default {
   "name": "parametric-human",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "schema": 3,
   "parts": {
     "body": {
@@ -860,6 +860,7 @@ export default {
     "skin",
     "proportions",
     "face",
+    "chest",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -1148,6 +1149,7 @@ export default {
       "parseGLB",
       "loadHuman",
       "loadChild",
+      "loadBaby",
       "verifyAsset",
       "writeFigure"
     ],
@@ -1396,6 +1398,7 @@ export default {
       "survey",
       "statureRegions",
       "childAges",
+      "teenBases",
       "childOutfits",
       "childHair",
       "childStature",
@@ -1411,12 +1414,45 @@ export default {
     ],
     "./children/sample": [
       "childAges",
+      "teenBases",
       "childBase",
       "childRecipe",
       "childRegion",
       "childStature",
       "drawChild",
       "statureRegions"
+    ],
+    "./babies": [
+      "BABY_MODES",
+      "BABY_MONTHS",
+      "babyLength",
+      "babyRecipe",
+      "babyWeight",
+      "drawBaby",
+      "evaluateBabyInPram",
+      "fitBabyInPram",
+      "fitBabyInPushchair",
+      "evaluateBabyHold",
+      "planBabyHold",
+      "createCarrier",
+      "evaluateBabySling",
+      "planBabySling",
+      "wearCarrier",
+      "survey",
+      "babyOutfits",
+      "babyExpressions",
+      "assembleBaby",
+      "prepareBaby"
+    ],
+    "./babies/sample": [
+      "BABY_MODES",
+      "BABY_MONTHS",
+      "babyLength",
+      "babyRecipe",
+      "babyWeight",
+      "checkMonths",
+      "drawBaby",
+      "weightAt"
     ],
     "./solvers/hand-holding": [
       "claspHands",
@@ -1715,11 +1751,30 @@ export default {
       "brow_slant"
     ]
   },
+  "chest": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "size",
+      "droop",
+      "fullness",
+      "projection",
+      "spacing",
+      "splay",
+      "pectoral"
+    ]
+  },
   "asymmetry": {
     "ranges": {
       "face": [
         0,
         2
+      ],
+      "chest": [
+        -1,
+        1
       ],
       "shoulders": [
         -1,
