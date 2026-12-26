@@ -1,7 +1,7 @@
 // Wrapped cloth, measured in millimetres in the head socket.
-import { Color, DoubleSide, Float32BufferAttribute, MathUtils } from 'three';
+import { Color, DoubleSide, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial } from 'three';
 import { registerCover } from '../hair/cover.mjs';
-import { measureScalp } from '../hair/kit.mjs';
+import { generatedHair, measureScalp } from '../hair/kit.mjs';
 import { generator } from '../strands.mjs';
 import { catalog as eyewear } from './eyewear.mjs';
 import { dressedSurfaces, part, point, tau } from './kit.mjs';
@@ -38,9 +38,34 @@ const rim = a => {
 const room = 4;
 registerCover('turban', { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' });
 
+// Keep a short taper below the rim. The fine ends farther down the nape
+// would stand away from the neck as it turns under the head.
+function trimNape(figure, { centre, radii }) {
+  const d = point();
+  for (const mesh of generatedHair(figure)) {
+    const { geometry } = mesh, { position, uv } = geometry.attributes;
+    if (mesh.isSkinnedMesh || !uv) continue;
+    const cut = new Uint8Array(position.count);
+    for (let i = 0; i < position.count; i++) {
+      if (position.getZ(i) > -.024 || position.getY(i) * 1000 > centre.y - 20) continue;
+      d.fromBufferAttribute(position, i).multiplyScalar(1000).sub(centre).divide(radii).normalize();
+      const a = Math.atan2(d.x, d.z);
+      const taper = .038 + .025 * smoothstep(abs(d.x), .13, .45);
+      if (d.y < rim(a) + taper - .012 * sin(21 * a)) cut[i] = 1;
+    }
+    const faces = geometry.index.array, kept = [];
+    for (let k = 0; k < faces.length; k += 3) {
+      const a = faces[k], b = faces[k + 1], c = faces[k + 2];
+      if (!cut[a] && !cut[b] && !cut[c]) kept.push(a, b, c);
+    }
+    if (kept.length < faces.length) geometry.setIndex(kept);
+  }
+}
+
 function* turban({ figure, options: { color = '#365675', volume = .55 }, finish }) {
   if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Expected turban volume from 0 to 1');
   const fit = yield* measureScalp(figure), fine = figure.atLeast('trim', 'fitted');
+  trimNape(figure, fit);
   const around = fine ? 96 : 56, rows = fine ? 29 : 19, edge = a => Math.asin(rim(a));
   const place = (a, h, out) => {
     const d = direction(a, h), side = abs(d.x), lift = smoothstep(d.y, -.2, .95);
@@ -172,7 +197,8 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const ear = max(0, radii.x + 10 - radiiAt[i][j]) * sin(a) ** 4 * bell((y - eye + 12) / 66);
     const brow = 3.2 * bell((i - top) / (.21 * face)) * smoothstep(depth, .25, .75);
     const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + brow + 1.6 * gather * sin(PI * v);
-    return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
+    const close = gather * smoothstep(v, .77, 1);
+    return point(wide * r * sin(a), min(centre.y, y) + high * r + 1.8 * close, depth * r - close);
   }));
 }
 
@@ -190,8 +216,12 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const a = tau * j / around, c = cos(slope(a)), s = sin(slope(a)), r = Math.hypot(p.x, p.z);
     const front = cos(a), left = sin(a);
     const drop = max(0, cos(a + .23)) ** 3;
-    const fall = tucked ? 52 - 6 * max(0, front) ** 2 : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
-    const radius = tucked ? 87 : 148 + 12 * sin(a + .5);
+    // At a neckline the ends disappear into a shallow, off-centre scoop.
+    const side = smoothstep(front, .06, .52) * (1 - smoothstep(front, .63, .99));
+    const scoop = 18 * smoothstep(front, .04, .91) + 6 * side + 5 * sin(4 * a) * max(0, front);
+    const shoulder = bell((front + .42) / .35);
+    const fall = tucked ? 52 - scoop + 20 * shoulder : 56 + 126 * drop + 56 * max(0, -front) ** 3 + 10 * sin(3 * a);
+    const radius = tucked ? 87 + 9 * side + 31 * shoulder : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
     const x = (a > PI ? a - tau : a) * 120, half = 60 * tau / around;
@@ -199,9 +229,12 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
       // A drawstring can run between two columns all the way down the chest.
       let height = support(x, along);
-      if (front > .73) height = max(height, support(x - half, along), support(x + half, along));
+      if (front > .73) {
+        height = max(height, support(x - half, along), support(x + half, along));
+        if (!tucked) height = max(height, support(x - 2 * half, along), support(x + 2 * half, along));
+      }
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
-      const pull = tucked ? .95 + .48 * smoothstep(t, .5, 1) : .49;
+      const pull = tucked ? .95 + .86 * smoothstep(t, .5, 1) : .49;
       const slack = lerp(1, pull, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);
       return { along, height, rest: i ? rest : from };
@@ -234,11 +267,17 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // Let the last few centimetres settle on the clothes. Keep enough
     // tension across small hollows, then roll the edge back in.
     const tuck = tucked ? smoothstep(front, .38, .67) : 0;
-    const curl = .9 * bell((t - .947) / .037) + tuck * 6 * bell((t - .9) / .061);
+    const chest = tucked ? 0 : smoothstep(front, .34, .68);
+    const crease = .88 + .043 * sin(3 * a + .68) - .028 * sin(5 * a);
+    const end = (7 + 2.8 * cos(8 * a + .9)) * bell((t - crease) / .066) +
+      4.7 * bell((t - crease + .17 - .046 * sin(6 * a)) / .064);
+    const curl = tucked ? tuck * end : 1.6 * bell((t - .966) / .031);
     // On a thick collar the back still needs slack when the head turns.
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
-    const rest = max(height + 4.5, loose - (7 + 5 * tuck) * (1 - collar));
-    const h = lerp(loose, rest, smoothstep(t, .72, 1) * (tucked ? 1 : smoothstep(abs(front), .61, .94))) + curl;
+    const rest = max(height + 4.5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
+    const press = tucked ? 1 : max(chest, smoothstep(-front, .61, .94));
+    const roll = tucked ? 0 : 1.8 * (1 - smoothstep(abs(front), .48, .74)) * smoothstep(t, .79, 1);
+    const h = lerp(loose, rest, smoothstep(t, .72 - .15 * chest, 1) * press) + curl + roll;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
@@ -259,12 +298,18 @@ function pleats(grid, fit, chin, top, join, around) {
     const sweep = bell((fan - .72) / .084) + .68 * bell((fan - .9) / .055);
     const crease = bell((fan - .278) / .037) + .67 * bell((fan - .6) / .055) + .82 * bell((fan - .825) / .038);
     const rise = lift * (3.8 * narrow + 4.7 * wide + 4.1 * sweep - 1.6 * crease);
-    const back = smoothstep(-p.z, 42, 94) * smoothstep(centre - p.y, -40, 65) *
-      (1 - smoothstep(i, join, grid.length - 1));
-    const flute = .5 + .5 * sin(13 * turn - 1.4 * sin(5 * turn) + p.y / 72 + .65 * sin(p.y / 26 + 3 * turn));
+    // The folds draw together at the nape, then spread over the shoulders.
+    // Each has a narrow shadow on the side where the cloth doubles back.
+    const fall = (i - join) / (grid.length - 1 - join);
+    const gather = smoothstep(-p.z, 40, 90) * smoothstep(centre - p.y, -24, 74) * (1 - smoothstep(fall, .65, 1));
+    const spread = 1 + .5 * smoothstep(fall, 0, .9) + .36 * smoothstep(-fall, 0, .85);
+    const a = (turn - PI + .09 * sin(4.6 * fall + .6) + .04 * sin(3 * turn + 7 * fall)) / spread;
+    const fold = 7 * bell((a + .48) / .094) + 10 * bell((a + .13) / .082) +
+      6 * bell((a - .12) / .074) + 8.5 * bell((a - .42) / .087);
+    const pinch = bell((a + .37) / .064) + bell((a + .035) / .058) + bell((a - .31) / .071);
     const n = point(p.x, max(0, p.y - centre), p.z).normalize();
-    p.addScaledVector(n, rise + back * 8 * flute ** 2);
-    return 1 - .16 * crease * lift - .18 * back * (1 - flute) - .12 * bell((i - join) / 6);
+    p.addScaledVector(n, rise + gather * fold);
+    return 1 - .16 * crease * lift - .29 * gather * pinch - .1 * bell((i - join) / 6);
   }));
 }
 
@@ -309,7 +354,15 @@ function* hijab(context) {
   brow.forEach((p, j) => { grid[top + abs(j - width)][j < width ? around : 0] = p; });
   grid[top][around] = grid[top][0];
   grid[0].fill(grid[0][0]);
-  const cloth = softParts(context, 'hijab');
+  // A low specular response keeps the dark folds the colour of the yarn,
+  // including when a turn brings them nearly edge-on to the light.
+  const cloth = softParts({ ...context, own(value) {
+    if (!fine || !value.isMeshStandardMaterial) return context.own(value);
+    const { name, color, side, vertexColors, map, bumpMap, bumpScale } = value;
+    return context.own(new MeshPhysicalMaterial({
+      name, color, side, vertexColors, map, bumpMap, bumpScale, roughness: .93, specularIntensity: .1,
+    }));
+  } }, 'hijab');
   const anchors = cloth.anchors({ rows: 3, columns: 16, closeColumns: true, smooth: 0,
     at: (t, u) => t === 0 ? point(0, fit.centre.y + fit.radii.y, 0) : grid[join + Math.round(t * rows)][Math.round(u * around)],
   });
@@ -330,34 +383,42 @@ function* hijab(context) {
     k => locate(Math.floor(k / (around + 1)), k % (around + 1)));
 
   // Turn a narrow hem back inside the opening and along the lower edge.
-  function hem(count, at) {
-    const profile = [[0, 0], [-.65, .38], [-.8, 1.05], [-.2, 1.6], [3, 1.96]];
+  function hem(count, at, rolled = false) {
+    const profile = rolled ? [[0, 0], [-1, -.26], [-1.8, .03], [-2.2, .75], [-2, 1.52], [-1.35, 2.01], [0, 2.16], [3, 1.96]] :
+      [[0, 0], [-.65, .38], [-.8, 1.05], [-.2, 1.6], [3, 1.96]];
     const shape = sheet(profile.length, count, (i, j) => {
       const [row, col, dr, dc] = at(j), p = grid[row][col], [along, inset] = profile[i];
       const tangent = grid[row + dr][col + dc].clone().sub(p).normalize();
       const n = point().fromBufferAttribute(main.attributes.normal, row * (around + 1) + col);
       return p.clone().addScaledVector(tangent, along).addScaledVector(n, -inset);
     }, (i, j) => [j * .33, i * .06]);
-    cloth.add('cloth', shade(shape, k => 1 - .13 * Math.floor(k / count)), anchors, k => locate(...at(k % count)));
+    cloth.add('cloth', shade(shape, k => 1 - .48 * Math.floor(k / count) / (profile.length - 1)), anchors, k => locate(...at(k % count)));
   }
-  hem(around + 1, j => [end, j, -1, 0]);
+  hem(around + 1, j => [end, j, -1, 0], !tucked);
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
 
-  // Turn the fabric in under the jaw so a nod cannot open a view of the collar.
-  const half = Math.round(face * .27), across = 2 * half + 1;
-  const facing = sheet(6, across, (i, j) => {
+  // Follow the underside of the jaw in cross sections from chin to cheek.
+  // The sides of the facing reach back past the chin to hide the collar.
+  const axis = chin + 65;
+  const jaw = relief(skin, p => p.y < chin - 9 || p.y > axis || p.z < 19 ? null :
+    [70 * Math.atan2(p.x, axis - p.y), p.z, Math.hypot(p.x, axis - p.y)], [-130, 130, 20, 116], 2);
+  const half = Math.round(face * .44), across = 2 * half + 1, depth = fine ? 12 : 7;
+  const facing = sheet(depth, across, (i, j) => {
     const p = grid[join - abs(j - half)][j < half ? around : 0];
-    const t = (i / 5) * (1 - smoothstep(abs(j - half) / half, .64, 1));
-    const y = chin - 4.5 + .005 * p.x * p.x;
-    return point(p.x, lerp(p.y, y, t) - 1.7 * sin(t * PI), lerp(p.z, .79 * eye.z, t));
+    const a = Math.atan2(p.x, axis - p.y);
+    const t = i / (depth - 1) * (1 - smoothstep(abs(j - half) / half, .78, 1));
+    const z = lerp(p.z, .73 * eye.z - 23 * smoothstep(abs(a), .5, .99), t);
+    const radius = Math.hypot(p.x, axis - p.y);
+    const r = t ? max(radius - 7 * t, jaw(70 * a, z) + 2.5) : radius;
+    return point(r * sin(a), axis - r * cos(a), z);
   }, (i, j) => [j * .33, i * .29], { flip: true });
-  cloth.add('cloth', shade(facing, k => .86 - .08 * Math.floor(k / across)), anchors, () => [0, 0]);
+  cloth.add('cloth', shade(facing, k => .72 - .4 * Math.floor(k / across) / (depth - 1)), anchors, () => [0, 0]);
 
   // Bring one end over the other. The top edge doubles back under itself.
   // The folds spread over the chest and narrow to a pinch on the shoulder.
   if (!tucked) {
     const span = Math.round(around * .28), count = 2 * span + 1;
-    const profile = fine ? [0, 0, .008, .02, .04, .08, .14, .2, .27, .35, .43, .52, .61, .69, .77, .85, .92, .97, .99, 1, 1] :
+    const profile = fine ? [0, 0, .008, .02, .04, .08, .14, .2, .27, .35, .43, .52, .61, .69, .77, .85, .92, .96, .987, 1, 1.004, .995] :
       [0, .015, .055, .15, .26, .4, .55, .7, .85, .97, 1];
     const places = [];
     const end = sheet(profile.length, count, (i, j) => {
@@ -369,8 +430,9 @@ function* hijab(context) {
       const p = grid[k][col].clone().lerp(grid[k + 1][col], row - k);
       const side = sin(a), up = .33 + .89 * side ** 4;
       const fan = 4 * sin(10 * u + .7 * sin(2 * a)) + 2.4 * cos(19 * u + 2 * a);
-      const lift = 3.1 + (1 - smoothstep(u, .7, 1)) * (2 + width * (7 + fan)) + 1.8 * bell((u - .058) / .068);
-      const fold = i === 0 || i === profile.length - 1 ? 2 : 0;
+      const soft = bell((u - .958) / .04) + 1.8 * bell((u - .058) / .068);
+      const lift = 2.8 + (1 - smoothstep(u, .64, .97)) * (2 + width * (7 + fan)) + soft;
+      const fold = i === 0 || i === profile.length - 1 ? 2 : fine && i === profile.length - 2 ? .93 : 0;
       const pin = smoothstep(j / span, 0, .26) * smoothstep(2 - j / span, 0, .2);
       return p.addScaledVector(point(side * cos(up), sin(up), cos(a) * cos(up)), lerp(-2, lift - fold, pin));
     }, (i, j) => [j * .43, profile[i] * 6]);
