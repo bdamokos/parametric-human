@@ -1,8 +1,10 @@
 // The ends of a scarf hang from the knot or the roll at the neck. Each is one
 // pendulum that bends along its length. Wind from the front presses it on the
-// chest, and never into it.
-import { Matrix3, Matrix4, Vector3 } from 'three';
+// chest, never into it, and sweeps the free part of both ends to one side.
+import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { airSpring, ripple } from './garment-air.mjs';
+
+const { smoothstep } = MathUtils;
 
 // How far forward what is worn under an end reaches, on a smooth grid of 12 mm
 // round all the places where the end can swing.
@@ -49,6 +51,9 @@ function chestUnder(figure, mesh, { ids, length }) {
   };
 }
 
+// The share of the wind on the chest that goes round it.
+const SIDEWAYS = .45;
+
 // `data` holds one entry for every end: `ids` and, for each, how far down it
 // is in metres (`down`) and across from -1 to 1 (`over`), the `length` of the
 // end and `out`, the way off the chest in pattern space.
@@ -85,7 +90,14 @@ export function scarfMotion(figure, mesh, data, moving) {
       load.y = Math.max(0, load.y);
       // What presses the end on the chest doesn't slide it up.
       const pressed = load.dot(out) < 0;
-      if (pressed) load.y = 0;
+      if (pressed) {
+        load.y = 0;
+        // The air that the chest stops flows off sideways: to where the wind
+        // has a slant, or else to the wearer's left.
+        side.set(out.z, 0, -out.x).normalize();
+        const into = -load.dot(out), slant = load.dot(side) + .25 * into;
+        load.addScaledVector(out, SIDEWAYS * into).addScaledVector(side, SIDEWAYS * into * slant / Math.hypot(slant, .15 * into));
+      }
       const push = load.length(), far = Math.min(.92, push / Math.hypot(push, 9.81));
       target.copy(load).multiplyScalar(far * length / (push || 1));
       const at = swing(frame, target);
@@ -97,12 +109,12 @@ export function scarfMotion(figure, mesh, data, moving) {
         ids.forEach((id, i) => backs.set(place(i), Math.min(backs.get(place(i)) ?? Infinity, positions[3 * id + 2])));
         end.room = ids.map((id, i) => Math.min(.012 + positions[3 * id + 2] - backs.get(place(i)), positions[3 * id + 2] - end.chest(positions[3 * id], positions[3 * id + 1])));
       }
-      const depth = at.dot(out), wave = frame.air ? Math.min(.035, .0035 * frame.wind) * (1 - .7 * frame.wet) * (pressed ? .25 : 1) : 0;
+      const depth = at.dot(out), wave = frame.air ? Math.min(.035, .0035 * frame.wind) * (1 - .7 * frame.wet) : 0;
       side.copy(at).addScaledVector(out, -depth);
-      const into = Math.min(0, depth), off = depth - into, bend = Math.min(1, at.length() / length), sway = frame.air ? .5 * bend * Math.sin(.31 * frame.beat + 2 * half * 40) : 0;
+      const into = Math.min(0, depth), off = depth - into, bend = Math.min(1, at.length() / length), sway = frame.air ? .5 * bend * Math.sin(.31 * frame.beat + 25 * length) : 0;
       for (let i = 0; i < ids.length; i++) {
         const k = 3 * ids[i], t = Math.min(1.25, down[i] / length), free = t * Math.sqrt(t);
-        const flap = wave ? Math.max(0, t * wave * (1 + ripple(frame.beat, down[i], .3 * over[i]))) : 0;
+        const flap = wave ? Math.max(0, t * wave * (pressed ? .2 + .5 * smoothstep(t, .5, .95) : 1) * (1 + ripple(frame.beat, down[i], .3 * over[i]))) : 0;
         const away = free * (off + .15 * side.length()) + Math.max(frame.air ? -.1 : -.004, free * into) + flap;
         const x = free * side.x + away * out.x, y = free * side.y + away * out.y, z = free * side.z + away * out.z;
         // It keeps its length, so its tip rises as it swings out.

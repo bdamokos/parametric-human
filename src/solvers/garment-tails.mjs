@@ -67,10 +67,12 @@ export function tailMotion(figure, mesh, data, moving) {
         // The wind presses the side it meets on the body and lifts the lee side
         // off it. Cloth along the sides trails downwind.
         const lee = (side * gust.x + face * gust.z) / far, off = smoothstep(lee, -.25, .75), hold = t * free[i + 1] ** -.3;
-        const flap = hold * off * (wave * ripple(frame.beat, length * Math.sqrt(free[i + 1]), side + face) + .042 * taut * furrows(Math.atan2(side, face), frame.beat, free[i + 1]));
-        const x = hold * off * gust.x + flap * side, z = hold * off * gust.z + flap * face;
+        const flap = hold * off * (wave * ripple(frame.beat, length * Math.sqrt(free[i + 1]), side + face) + .036 * taut * furrows(Math.atan2(side, face), frame.beat, free[i + 1]));
+        // Over a skirt it has room to go in, down to where the skirt lies.
+        const press = hold * smoothstep(-lee, .1, .8) * taut * (support ? .035 : .004);
+        const x = hold * off * gust.x + flap * side - press * side, z = hold * off * gust.z + flap * face - press * face;
         positions[k] += x;
-        positions[k + 1] += .5 * (x * x + z * z) / length;
+        positions[k + 1] += .5 * (hold * off * far) ** 2 / length;
         positions[k + 2] += z;
       }
       if (walk && hangs) {

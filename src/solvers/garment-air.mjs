@@ -42,5 +42,6 @@ export const swung = push => Math.sin(Math.atan(push / 9.81));
 export const ripple = (beat, down, place) => .6 * Math.sin(17 * down - 1.9 * beat + 4.1 * place) + .4 * Math.sin(29 * down - 3.1 * beat + 7.3 * place + 1.7);
 
 // Folds that stand in cloth pulled tight by the wind, round a body: `turn` is the
-// angle about it, and `beat` lets them wander. From -1 to 1.
-export const furrows = (turn, beat, down) => .55 * Math.sin(9 * turn + 1.4 * Math.sin(.11 * beat) + 1.5 * down) + .45 * Math.sin(14 * turn - 1.1 * Math.sin(.17 * beat + 2) - 2.5 * down);
+// angle about it, and `beat` lets them wander. From -1 to 1. More folds than
+// these would fall between the 7.5° columns that a skirt moves on.
+export const furrows = (turn, beat, down) => .55 * Math.sin(5 * turn + 1.4 * Math.sin(.11 * beat) + 1.5 * down) + .45 * Math.sin(7 * turn - 1.1 * Math.sin(.17 * beat + 2) - 2.5 * down);
