@@ -84,6 +84,8 @@ for (const family of ['male', 'female']) {
       assert.ok(Math.abs(tip.y) < .003, 'tip misses floor by ' + tip.y + ' at ' + step.land);
       assert.ok(tip.clone().sub(now.pelvis).dot(l) * (step.side === 'left' ? -1 : 1) > .19, 'tap is across from leading foot');
       assert.ok(tip.clone().sub(now.feet[step.side].ankle).dot(f) > .23, 'tap reaches ahead of the lead foot');
+      near(tip, frame(step.land - .002), .0005, 'tip decelerates into the tap');
+      near(tip, frame(step.land + .002), .0005, 'tip lifts off from the tap');
 
       if (i > 0) {
         const middle = frame((strikes[i - 1].land + step.land) / 2);

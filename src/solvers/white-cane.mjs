@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { caneDimensions, createWhiteCane } from '../props/white-cane.mjs';
-import { clamp, left, sign } from './footstep-plan.mjs';
+import { left, sign, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps, sampleHips } from './footstep-pose.mjs';
 import { face, rigFor, Y } from './locomotion-rig.mjs';
 import { lend } from './loan.mjs';
@@ -13,7 +13,7 @@ const at = bone => bone.getWorldPosition(new Vector3());
 function strokes(plan) {
   const { steps, duration } = plan;
   const taps = steps.filter(step => step.kind === 'walk' && step.strike > 0)
-    .map(step => ({ time: step.land, side: sign(step.side) * -1, lead: step.side }));
+    .map(step => ({ time: step.land, side: -sign(step.side), lead: step.side }));
   if (!taps.length) return { taps, marks: [] };
   const first = steps.find(step => step.land === taps[0].time);
   const last = steps.findIndex(step => step.land === taps.at(-1).time);
@@ -33,7 +33,11 @@ function sweep(marks, time) {
   const wave = Math.sin(Math.PI * phase), u = (1 - Math.cos(Math.PI * phase)) / 2;
   const side = a.side * (1 - u) + b.side * u;
   const lift = .026 * wave ** 2 + standby * ((a.side === 0 ? 1 - u : 0) + (b.side === 0 ? u : 0));
-  return { side, lift, tap: time === b.time ? b.lead : undefined };
+  // Hold the endpoint in world space just long enough for the tip to touch
+  // without dragging. Blend back into the moving arc after each tap.
+  const end = phase < .5 ? a : b;
+  const planted = 1 - smooth(Math.min(phase, 1 - phase) / .16);
+  return { side, lift, anchor: end.point, planted, tap: time === b.time ? b.lead : undefined };
 }
 
 function putCane(prop, { position, quaternion }) {
@@ -51,7 +55,8 @@ function putCane(prop, { position, quaternion }) {
 
 // World-space, seekable mobility cane walk for an assembled adult.
 export function createCaneWalk(human, { side = 'right', length, armSwing = true, ...options } = {}) {
-  if (!human?.skeleton || human.disposed) throw new TypeError('Expected an assembled adult');
+  if (!human?.skeleton || human.meta?.stage !== 'adult' || human.disposed)
+    throw new TypeError('Expected an assembled adult');
   if (side !== 'left' && side !== 'right') throw new RangeError('Expected left or right hand');
   const { skeleton } = human, k = sign(side), key = side[0];
   const rig = rigFor(skeleton), { scale, legLength: leg } = rig;
@@ -60,6 +65,10 @@ export function createCaneWalk(human, { side = 'right', length, armSwing = true,
   const { arm, forearm, hand } = rig[side];
   const bind = bone => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().invert());
   const shoulderRise = scale * bind(arm.b).sub(bind(rig.pelvis.b)).y;
+  const halfShoulders = .5 * scale * bind(rig.left.arm.b).distanceTo(bind(rig.right.arm.b));
+  const width = Math.max(.34 * leg, halfShoulders + .09 * leg);
+  const tipAt = (position, yaw, side) => position.clone().addScaledVector(left(yaw), side * width)
+    .addScaledVector(forwardAt(yaw), (.99 + .055 * (1 - side ** 2)) * leg);
   const armLength = scale * (forearm.b.position.length() + hand.b.position.length());
   const start = sampleHips(skeleton, plan, 0, true).position;
   const rise = start.y - floor(start.x, start.z) + shoulderRise - .62 * armLength;
@@ -71,6 +80,11 @@ export function createCaneWalk(human, { side = 'right', length, armSwing = true,
   const grip = caneGrip(skeleton, side, scale, gripRadius);
   const prop = createWhiteCane({ length });
   const { reach } = prop.userData, { marks, taps } = strokes(plan);
+  for (const tap of taps) {
+    const { position, yaw } = sampleHips(skeleton, plan, tap.time);
+    tap.point = tipAt(position, yaw, tap.side);
+    tap.point.y = floor(tap.point.x, tap.point.z);
+  }
   const borrowed = [];
   skeleton.getBoneByName('clavicle_' + key).traverse(bone => { if (bone.isBone) borrowed.push(bone); });
   let disposed = false;
@@ -79,10 +93,8 @@ export function createCaneWalk(human, { side = 'right', length, armSwing = true,
     if (disposed) throw new Error('The cane walk has been disposed');
     const body = evaluateLocomotionPose(skeleton, plan, seconds);
     const free = borrowed.map(bone => bone.quaternion.clone());
-    const sw = sweep(marks, body.time), across = left(body.yaw), ahead = forwardAt(body.yaw);
-    const width = Math.max(.34 * leg, .5 * at(rig.left.arm.b).distanceTo(at(rig.right.arm.b)) + .09 * leg);
-    const tip = body.pelvis.clone().addScaledVector(across, sw.side * width)
-      .addScaledVector(ahead, (.99 + .055 * (1 - sw.side ** 2)) * leg);
+    const sw = sweep(marks, body.time), tip = tipAt(body.pelvis, body.yaw, sw.side);
+    if (sw.anchor) tip.lerp(sw.anchor, sw.planted);
     tip.y = floor(tip.x, tip.z) + tipRadius + sw.lift;
     const held = body.pelvis.clone().addScaledVector(left(body.chestYaw), (.115 * k + .072 * sw.side) * leg)
       .addScaledVector(forwardAt(body.chestYaw), .37 * leg);

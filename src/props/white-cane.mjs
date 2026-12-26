@@ -1,7 +1,7 @@
 // MIT code · original procedural geometry dedicated to the public domain (CC0 1.0).
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three';
 
-export const caneDimensions = { gripTop: .082, gripRadius: .014, tipRadius: .014 };
+export const caneDimensions = Object.freeze({ gripTop: .082, gripRadius: .014, tipRadius: .014 });
 
 // Metres. The origin is at the centre of the grip. The shaft points down -Y.
 export function createWhiteCane({ length = 1.26 } = {}) {
@@ -33,14 +33,14 @@ export function createWhiteCane({ length = 1.26 } = {}) {
       material, (top + bottom) / 2);
   }
 
-  tube('Rubber grip', -.070, gripTop, gripRadius, gripRadius, rubber);
+  tube('Rubber grip', -.070, .071, gripRadius, gripRadius, rubber);
   tube('Grip end cap', .070, gripTop, .0127, .0144, rubber);
   for (let i = 0; i < 15; i++) {
     const y = -.064 + i * .009;
     tube('Grip rib', y, y + .0013, .01415, .01415, texture);
   }
   const joint = -.070 - .44 * (reach - .070);
-  tube('Grain-coated upper shaft', joint, -.070, .0066, .0066, enamel);
+  tube('White upper shaft', joint, -.070, .0066, .0066, enamel);
   tube('Anodised telescoping collar', joint - .010, joint + .011, .0081, .0076, metal);
   tube('Lower shaft', -reach + .015, joint, .0049, .0049, enamel);
   tube('Red visibility band', -reach + .022, -reach + .160, .00505, .00505, reflector);
