@@ -20,7 +20,7 @@ test('the wraps gather long hair and use lighter cloth at crowd detail', () => {
       const pieces = wraps(human.lod[0]);
       assert.equal(pieces[0].material.color.getHexString(), '936827');
       assert.equal(Boolean(pieces[0].material.map), level === 'live');
-      assert.ok(human.lod.flat().every(m => !m.material.name.startsWith('Hair_')), id + ' leaves loose hair');
+      assert.ok(human.lod.flat().every(m => !/^(Hair_|Human_scalp)/.test(m.material.name)), id + ' leaves loose hair');
       const count = pieces.reduce((n, m) => n + m.geometry.index.count / 3, 0);
       human.dispose();
       return count;
@@ -51,13 +51,18 @@ const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_ba
 const nod = { joints: { ...poses.neutral.joints, head: { pitch: 20 } } };
 for (const file of bases) test(file + ' the face stays open and the wraps clear the collar and glasses', async () => {
   const base = await loadHuman(join(folder, file));
+  const faults = [];
   for (const [piece, top, identity, hair] of [
     [{ id: 'hijab' }, 'hoodie', identities[1], 'long'],
     [{ id: 'hijab', style: 'tucked' }, 'long_sleeve', identities[2], 'braid'],
     [{ id: 'turban', volume: 0 }, 'jacket', identities[0], 'afro'],
     [{ id: 'turban', volume: 1 }, 'basic_top', identities[2], 'ponytail'],
   ]) {
-    const human = assembleHuman(base, { ...identity, wardrobe: [top, 'trousers'], hair, accessories: [piece, 'glasses', 'hearing_aid'] });
+    const accessories = [piece, 'glasses', 'hearing_aid'];
+    if (top === 'hoodie') accessories.push('pendant');
+    const facialHair = piece.id === 'turban' && file === 'male_base.glb' ? 'full_beard' : null;
+    const human = assembleHuman(base, { ...identity, wardrobe: [top, 'trousers'], hair, facialHair, accessories });
+    if (facialHair) assert.ok(human.lod[0].some(m => m.material.name === 'Facial_hair'));
     for (const [pose, entry] of Object.entries({ neutral: poses.neutral, turn: poses.turn, nod })) {
       human.setPose(entry);
       human.root.updateMatrixWorld(true);
@@ -65,10 +70,14 @@ for (const file of bases) test(file + ' the face stays open and the wraps clear 
         human.setLOD(level);
         const cloth = wraps(meshes);
         face(human, cloth);
-        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Accessory_glasses_|Accessory_hearing_aid_)/.test(m.material.name)), cloth);
-        if (hit) assert.fail([hit.meshB.name, 'crosses', hit.meshA.name, top, 'LOD' + level, pose, hit.point.toArray()].join(' '));
+        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Facial_hair|Accessory_(glasses|hearing_aid|pendant)_)/.test(m.material.name)), cloth);
+        if (hit) {
+          const at = human.socket('head').worldToLocal(hit.point).multiplyScalar(1000).toArray().map(Math.round);
+          faults.push([hit.meshB.name, 'crosses', hit.meshA.material.name, top, 'LOD' + level, pose, at].join(' '));
+        }
       }
     }
     human.dispose();
   }
+  assert.equal(faults.length, 0, faults.join('\n'));
 });
