@@ -52,7 +52,8 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
           const waistband = under?.length ? bump(figure, { ease: .005, fall: .8, over: under, around: 1 }) : null;
           const sleeve = armTest(figure, { geometry }), p = new Vector3();
           for (let i = 0; i < position.count; i++) if (!sleeve(i)) {
-            const share = MathUtils.smoothstep(inset[i], 0, .03), over = hangs?.(p.fromBufferAttribute(position, i)) ?? 0, out = over && Math.sqrt(over) * hangs.over(p);
+            p.fromBufferAttribute(position, i);
+            const share = MathUtils.smoothstep(inset[i], 0, .03), over = hangs?.(p) ?? 0, out = over && Math.sqrt(over) * hangs.over(p);
             belly.clear(p, out, Math.max(share, over));
             if (slot === 'top' && worn !== 'none') {
               const loose = worn === 'relaxed' ? .008 : 0, gather = worn === 'ruched' ? ruche(belly.angle(p), p.y) : 0;
