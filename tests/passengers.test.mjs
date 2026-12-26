@@ -12,6 +12,8 @@ import { syntheticHuman } from './support/synthetic.mjs';
 const at = b => b.getWorldPosition(new Vector3()), smooth = x => { const u = Math.min(1, Math.max(0, x)); return u * u * (3 - 2 * u); };
 // The floor speeds up at `size` m/s² from 1 s to 4 s, ahead or to the left.
 const push = (size, way = 'z', duration = 8) => ({ duration, at: t => ({ x: 0, y: 0, z: 0, [way]: size * (smooth((t - 1) / .6) - smooth((t - 4) / .6)) }) });
+// Towards `turn` degrees to the left of ahead for so many seconds: a jolt, or a push that lasts.
+const slanted = (size, turn, seconds) => { const up = seconds > 1 ? .4 : .15; return { duration: seconds + 6.6, at: t => { const a = size * (smooth((t - 1) / up) - smooth((t - 1 - seconds) / up)); return { x: a * Math.sin(turn * Math.PI / 180), z: a * Math.cos(turn * Math.PI / 180) }; } }; };
 const human = assembleHuman(syntheticHuman()), holds = ['pole', 'rail', 'strap'];
 
 test('a ride gets to its speeds and comes to a stop', () => {
@@ -154,6 +156,75 @@ test('in a push from the side the arm on a strap straightens and the knees give'
   });
   assert.ok(pushed.bend < quiet.bend - 12, `the elbow bends ${pushed.bend}°, and ${quiet.bend}° at rest`);
   assert.ok(pushed.height < quiet.height - .012, `the pelvis goes down by ${quiet.height - pushed.height} m`);
+});
+
+// Catches an elbow that snaps from one side of the arm to the other within a frame
+// or two while the hand stays where it is.
+test('on every hold the elbow goes evenly through hard pushes from all sides, read in any order', () => {
+  const { lowerarm_r, upperarm_r, hand_r } = human.bones;
+  for (const hold of holds) for (const [size, turn] of [[2.4, 90], [2.4, 180], [2.8, 45], [2.8, 270], [3.2, 0], [3.2, 135]]) {
+    const plan = planPassenger({ human, motion: slanted(size, turn, 2.4), hold }), what = `${hold}, ${size} m/s² at ${turn}°, `, joints = [];
+    for (let i = 0; i <= 330; i++) { evaluatePassenger(human, plan, i / 60); joints.push([lowerarm_r, upperarm_r, hand_r].map(at)); }
+    joints.forEach(([elbow, ...ends], i) => {
+      if (i < 2) return;
+      const [last, before] = [joints[i - 1], joints[i - 2]], own = elbow.distanceTo(last[0]) - Math.max(...ends.map((p, k) => p.distanceTo(last[k + 1])));
+      assert.ok(own < .025, what + `the elbow goes ${own} m further than the arm at ${i / 60} s`);
+      const jerk = elbow.clone().addScaledVector(last[0], -2).add(before[0]).length();
+      assert.ok(jerk < .014, what + `the elbow jumps by ${jerk} m at ${i / 60} s`);
+    });
+    for (const i of [250, 100, 160]) { evaluatePassenger(human, plan, i / 60); assert.ok(at(lowerarm_r).distanceTo(joints[i][0]) < 1e-9, what + 'another elbow when read again'); }
+  }
+});
+
+// Catches a rider who is refused, frozen on the hold, or stays without it after a jolt
+// that people get through with a step or two.
+test('a hard jolt is lived through with a step, and a hand that is torn off takes hold again', () => {
+  for (const hold of [...holds, null]) for (const turn of [0, 90, 180, 315]) {
+    const { steps } = planPassenger({ human, motion: slanted(4, turn, .35), hold });
+    assert.ok(steps.filter(s => !s.back).length < 4, `${steps.length} steps on ${hold} at ${turn}°`);
+  }
+  const motion = slanted(-3.2, 0, 2.4), plan = planPassenger({ human, motion, hold: 'strap' }), [{ lift, reach, hold }] = plan.releases;
+  assert.ok(lift > 1 && lift < 2 && reach > 3.4 && hold - reach >= .5 && hold - reach <= .8 && hold < 9, `off at ${lift} s, back from ${reach} to ${hold} s`);
+  const { head, hand_r, middle_03_r, thigh_l, calf_l, foot_l, thigh_r, calf_r, foot_r } = human.bones, bent = joints => { const [a, b, c] = joints.map(at); return 180 - a.sub(b).angleTo(c.sub(b)) * 180 / Math.PI; };
+  let low = Infinity, tall, knees = 0, last, open = 0;
+  for (let i = 0; i <= motion.duration * 60; i++) {
+    const t = i / 60, o = evaluatePassenger(human, plan, t), held = !(t > lift && t < hold), palm = at(hand_r);
+    assert.equal(o.hold.held, held);
+    assert.equal(o.hands.right.held, held);
+    if (held) assert.ok(o.hands.right.positionError < .002 && palm.distanceTo(o.hold.point) < .13, `the hand is off its hold at ${t} s`);
+    else open = Math.max(open, palm.distanceTo(at(middle_03_r)));
+    if (last) assert.ok(palm.distanceTo(last) < .12, `the hand jumps by ${palm.distanceTo(last)} m at ${t} s`);
+    last = palm;
+    tall ??= at(head).y; low = Math.min(low, at(head).y);
+    if (t > 1.4 && t < 2.2) knees = Math.max(knees, bent([thigh_l, calf_l, foot_l]), bent([thigh_r, calf_r, foot_r]));
+  }
+  evaluatePassenger(human, plan, 0);
+  assert.ok(open > at(hand_r).distanceTo(at(middle_03_r)) + .01, 'the fingers stay closed');
+  assert.ok(low < tall - .08 && knees > 50, `the head goes down by ${tall - low} m, and a knee bends ${knees}°`);
+  assert.throws(() => planPassenger({ human, motion, hold: 'strap', letGo: false }), /tears the hand off its hold|even with a hold/);
+});
+
+// Catches a rider who stands like a statue as long as no push comes, and one whom a
+// brake finds with stiff knees.
+test('in a steady vehicle people keep moving a little over planted feet, and get ready for a brake', () => {
+  const bus = vehicleMotion('bus', { legs: [{ speed: 8, seconds: 30 }] }), steady = { duration: 12, at: t => bus.at(t + 12) };
+  const { head, pelvis, hand_l, foot_l, foot_r } = human.bones, moving = { head, pelvis, hand_l };
+  for (const hold of ['strap', null]) {
+    const plan = planPassenger({ human, motion: steady, hold, seed: 2 }), paths = { head: [], pelvis: [], hand_l: [], foot_l: [], foot_r: [] };
+    for (let i = 0; i <= 720; i++) { evaluatePassenger(human, plan, i / 60); for (const name in paths) paths[name].push(at(human.bones[name])); }
+    for (const name in moving) for (let from = 0; from < 720; from += 120) {
+      const part = paths[name].slice(from, from + 120), far = Math.max(...part.map(p => p.distanceTo(part[0])));
+      assert.ok(far > .003 && far < .09, `the ${name} moves ${far} m from ${from / 60} s on`);
+    }
+    for (const foot of ['foot_l', 'foot_r']) assert.ok(Math.max(...paths[foot].map(p => p.distanceTo(paths[foot][0]))) < 1e-6, 'a planted foot moves');
+  }
+  const early = [0, 1, 2, 3].map(seed => {
+    const plan = planPassenger({ human, motion: { duration: 5, at: t => ({ z: -2 * smooth((t - 2) / .5) }) }, hold: 'pole', seed }), height = t => { evaluatePassenger(human, plan, t); return at(pelvis).y; }, tall = height(1);
+    assert.ok(tall - height(2.05) > .006 && tall - height(2.05) < .04, `the hips go down by ${tall - height(2.05)} m before the brake`);
+    let t = 1.2; while (tall - height(t) < .004) t += 1 / 60;
+    return t;
+  });
+  assert.ok(Math.max(...early) - Math.min(...early) > .04, 'all get ready at the same moment: ' + early);
 });
 
 // Catches a row of people who sway in step, a trunk that goes with the hips like a
