@@ -43,13 +43,14 @@ const MOST = .7;
 // `past` the place where the body would come to rest, and never leaves the feet
 // further apart than `apart`. In a push beyond `pushed` it does not come closer to
 // the other one. After `rest` quiet seconds people keep their feet where they
-// are, unless they are `wide` or `long` apart, or the share `still` of that when nothing pushes. While a push up to `lasting` goes on
+// are, unless they are `wide` or `long` apart, or `still` metres further from each
+// other than at first when nothing pushes. While a push up to `lasting` goes on
 // evenly, one foot comes closer by the share `closer` of the way.
-const STEP = { ready: .28, air: .2, longer: .08, rest: 1, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .5, long: .45, still: .84, lasting: 1.4, closer: .6, strong: [2, 3.2], stretch: [.1, .3, .3, .3], widen: .14, under: .38, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
+const STEP = { ready: .28, air: .2, longer: .08, rest: 1, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .5, long: .45, still: .24, lasting: 1.4, closer: .6, strong: [2, 3.2], stretch: [.1, .3, .3, .3], widen: .14, under: .38, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
 // Seconds in which the body goes over to where it stands from then on.
 const OVER = { step: .12, back: .5, walk: .12 };
 // Seconds in which an arm on a hold gets used to a new place.
-const USED = 1;
+const USED = { rest: 1, back: .3 };
 // Nobody without a hold stands through a push beyond this, in m/s².
 const WILD = 4.5;
 // Seconds by which a step can come later, and metres by which it can go further.
@@ -248,9 +249,10 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], manne
       if ((j || !off) && !taut(h.arm, shoulder(h, [c[0] - start[0], c[1] - start[1]], turn, base), shoulder(h, v, spin), force)) holding = false;
       return force;
     });
-    // In a quiet vehicle an arm gets used to where the person stands.
+    // In a quiet vehicle an arm gets used to where the person stands, and goes along
+    // when the weight goes over for a step back.
     const quiet = 1 - smooth(Math.hypot(...felt) / .4);
-    if (quiet) holds.forEach((h, j) => { if (j || !off) for (const k of [0, 1]) ease[j][k] += (base[k] + (c[k] - start[k] - lean[k] - base[k]) * h.height / height + turn[k] * h.above - ease[j][k]) * quiet * dt / USED; });
+    if (quiet) holds.forEach((h, j) => { if (j || !off) for (const k of [0, 1]) ease[j][k] += (base[k] + (c[k] - start[k] - lean[k] - base[k]) * h.height / height + turn[k] * h.above - ease[j][k]) * quiet * dt / (move?.back ? USED.back : USED.rest); });
     // What the hands do to the body's centre.
     const pushed = [0, 1].map(k => forces.reduce((sum, f, j) => sum + f[k] * holds[j].height, 0) / (mass * height));
     // Who walks stays between the feet, rather over the one on the floor.
@@ -297,7 +299,7 @@ function balance({ motion, duration, feet, shoe, height, mass, holds = [], manne
         move = null; calm = t;
       }
       // A new push puts off the way back.
-      else if (move.back && !move.walk && t < move.lift && out.gap > -.03) { steps.pop(); move = null; goal = middle(now); calm = t; }
+      else if (move.back && !move.walk && t < move.lift && out.gap > (Math.hypot(...felt) < .5 ? -.01 : -.03)) { steps.pop(); move = null; goal = middle(now); calm = t; }
       // Who has caught the balance meanwhile stays put.
       else if (t >= move.lift && !move.to && out.gap < -STEP.late) { steps.pop(); move = null; }
       else if (t >= move.lift && !move.to) {
@@ -397,8 +399,8 @@ function catching(now, side, { x, v, floor, pushed, rate, inside, shoe, room, fu
 // one with less weight comes a part of the way. `p` is where the weight is then,
 // and such a step is quicker.
 function giveBack(now, feet, t, p) {
-  const most = p ? 1 : STEP.still;
-  if (Math.abs(now.left.x - now.right.x) < most * STEP.wide && Math.abs(now.left.z - now.right.z) < most * STEP.long) return null;
+  const apart = key => now.left[key] - now.right[key], more = key => apart(key) - feet.left[key] + feet.right[key];
+  if (p ? Math.abs(apart('x')) < STEP.wide && Math.abs(apart('z')) < STEP.long : Math.hypot(more('x'), more('z')) < STEP.still) return null;
   const ways = ['left', 'right'].map(side => {
     const other = side === 'left' ? 'right' : 'left', back = p ? STEP.closer : 1, to = { yaw: feet[side].yaw };
     for (const key of ['x', 'z']) to[key] = now[side][key] + back * (now[other][key] + feet[side][key] - feet[other][key] - now[side][key]);

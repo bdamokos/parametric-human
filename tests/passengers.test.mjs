@@ -206,7 +206,7 @@ test('a hard jolt is lived through with a step, and a hand that is torn off take
   assert.throws(() => planPassenger({ human, motion, hold: 'strap', letGo: false }), /tears the hand off its hold|even with a hold/);
 });
 
-// Catches a lunge down to the floor, and a shin that folds over a flat shoe.
+// Catches a lunge down to the floor, a shin that folds over a flat shoe, and feet that stay apart.
 test('in a hard jolt the hips stay up, and the heel comes up before the ankle bends too far', () => {
   const { thigh_l, thigh_r } = human.bones, up = () => Math.min(at(thigh_l).y, at(thigh_r).y);
   human.setPose({ surfaceY: 0 }); human.root.position.set(0, 0, 0); human.root.quaternion.identity(); human.root.updateMatrixWorld(true);
@@ -222,6 +222,9 @@ test('in a hard jolt the hips stay up, and the heel comes up before the ankle be
     }
     assert.ok(low > .7 * tall, `${hold} at ${turn}°: the hips go down to ${low} of ${tall} m`);
     assert.ok(most < 101, `${hold} at ${turn}°: an ankle bends to ${most}°`);
+    // Nobody waits astride for the next jolt.
+    const [now, first] = [6, 0].map(t => { evaluatePassenger(human, plan, t); return at(human.bones.foot_l).sub(at(human.bones.foot_r)); });
+    assert.ok(now.distanceTo(first) < .26, `${hold} at ${turn}°: the feet stay ${now.distanceTo(first)} m further apart`);
   }
 });
 
