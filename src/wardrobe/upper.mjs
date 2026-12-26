@@ -100,7 +100,8 @@ export function upper(cut) {
         }
         levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
-        const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
+        // One worn up lies close, and the skin under it ends below the crook.
+        const reserve = i => spec.up ? .026 : watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
         yield;
         restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
@@ -113,7 +114,7 @@ export function upper(cut) {
             : level && long && arm(i) ? .028 : .015),
         }));
         // A sleeve worn up is close all round, and one looks into its end.
-        if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .03 : 0) : 0);
+        if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .015 : 0) : 0);
       }
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
