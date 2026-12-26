@@ -3,7 +3,6 @@
 // what does not, and lies as a film on skin. Hair darkens and clumps. The
 // shaders gain uniforms and one varying, no attributes and no textures.
 import { Vector3, Vector4 } from 'three';
-import { contract } from '../contract.mjs';
 
 // Cloth that sheds water. Everything else that is woven or knitted soaks it up.
 const SHEDS = new Set(['nylon', 'leather', 'calfskin']);
@@ -109,7 +108,7 @@ const looks = {
 const kindOf = material => {
   const { name = '', userData: { textile, finish, hair } } = material;
   if (hair) return 'hair';
-  if (name === contract.asset.materials.skin) return 'skin';
+  if (name === 'Human_skin') return 'skin';
   if (name === 'Thing_canopy' || SHEDS.has(textile)) return 'sheds';
   if (name === 'Garment_feet') return 'sheds';
   if (name.startsWith('Garment_') && !/metal|button/i.test(name) || finish === 'knit' || finish === 'cloth') return 'cloth';
