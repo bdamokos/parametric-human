@@ -65,8 +65,9 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
     for (let i = out.length - columns - 1; i >= 0; i--) out[i] = max(out[i], out[i + columns] - .2 * tall);
     return out;
   };
-  const soften = grid => {
-    for (const step of [1, columns, 1, columns, 1, columns]) {
+  const soften = (grid, times = 3) => {
+    for (let k = 0; k < 2 * times; k++) {
+      const step = k % 2 ? columns : 1;
       const from = grid, count = step === 1 ? columns : rows;
       grid = from.map((v, i) => {
         const at = step === 1 ? i % columns : i / columns | 0;
@@ -77,7 +78,7 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
   };
   // All as smooth as each other, or the sharp fold below the chest would show in the cloth.
   const spans = fill(stands), was = soften(stands), room = soften(spans.map((v, i) => v - stands[i]));
-  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map(grid => { const all = fill(grid); return soften(all.map((v, i) => v - spans[i])); });
+  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map(grid => { const all = fill(grid); return soften(all.map((v, i) => v - spans[i]), 14); });
   // The change under each load at a point of the cloth, and the way out from the trunk there.
   return (x, y, z, out) => {
     const turn = atan2(x, z - axis), share = smoothstep(y, low - .05, low + .02), hangs = smoothstep(y, low - .15, low + .1) * (1 - smoothstep(y, high - .09, high - .02)), top = (1 - smoothstep(y, high - .01, high + .03)) * (1 - smoothstep(abs(turn), most - .25, most));

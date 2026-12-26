@@ -90,7 +90,7 @@ if (folder) test('veins and marks on a real base', async t => {
     for (const { points } of one) for (let i = 1; i < points.length; i++) assert.ok(points[i].distanceTo(points[i - 1]) < .025);
   });
   await t.test('everything at once fits the shader and stays in range', () => {
-    const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
+    const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin, apex: side => ({ point: human.chest.middle(side), down: 60 }) }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
     const { windows, scan } = skinLayers(surface, items, skin.melanin);
     assert.ok(windows.length <= 12);
     const low = Array(6).fill(Infinity), high = Array(6).fill(-Infinity);

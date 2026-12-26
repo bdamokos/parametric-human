@@ -61,14 +61,14 @@ const arch = (half, sag, rise, low) => (x, y) => {
 const stem = long => (x, y) => [x, abs(2 * y / long - 1), y];
 
 // A long cut that closed: at first a red and raised line, later pale and flat, on dark
-// skin with a darker rim, and a little wider where the skin pulls most.
+// skin with a darker rim, and a little wider where the skin pulls most and when it is long.
 const cut = ({ strength, seed, skin, months, ...form }, course) => {
-  const red = redness(months), pale = paleness(months), dark = skin.melanin / (1 + skin.melanin), lines = course(form);
+  const red = redness(months), pale = paleness(months), dark = skin.melanin / (1 + skin.melanin), lines = course(form), broad = max(1, form.size / 220);
   return { stretch: 1.25, reach: .56 * form.size + 14, paint(x, y, out) {
     for (const [k, line] of lines.entries()) {
       const [off, t, along] = line(x, y);
       if (abs(off) > 12 || t > 1.05) continue;
-      const wander = .5 * noise(along / 17, k + 3, seed) + .22 * noise(along / 5, k + 9, seed), end = smooth(1.02, .9, t), wide = (1.05 + .75 * (1 - t * t)) * (.8 + .3 * noise(along / 13, k, seed + 2)) * sqrt(end), d = abs(off - wander) / max(.3, wide);
+      const wander = .5 * noise(along / 17, k + 3, seed) + .22 * noise(along / 5, k + 9, seed), end = smooth(1.02, .9, t), wide = broad * (1.7 + .8 * (1 - t * t)) * (.85 + .3 * noise(along / 13, k, seed + 2)), d = abs(off - wander) / wide;
       const core = strength * end * smooth(1.45, .45, d), rim = strength * end * smooth(3, 1.2, d) * (1 - core);
       put(out, core, { blood: (.85 - .35 * dark) * red + .05 * (1 - dark), melanin: .3 * dark * red - (.12 + .3 * skin.melanin) * pale, gloss: .4, plain: 1, height: .5 * red - .16 * pale + .05 * noise(along / 2.5, off, seed + 3) });
       put(out, rim, { blood: .32 * red * (1 - .5 * dark), melanin: (.05 + .16 * pale) * dark + .12 * dark * red, plain: .4 });
@@ -253,10 +253,10 @@ const KINDS = {
   // the skin that `course` returns, healed like any closed cut.
   mastectomy_scar: { size: 150, on: 'chest', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.045 * size, .11 * size * way, 0)]) },
   chest_masculinisation_scar: { size: 155, on: 'chest', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.12 * size, .05 * size * way, -.17 * size)]) },
-  inframammary_scar: { size: 48, on: 'fold', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.05 * size, .02 * size * way, 0)]) },
+  inframammary_scar: { size: 48, on: 'fold', make: mark => cut(mark, ({ size, way }) => [arch(.5 * size, -.05 * size, .02 * size * way, .05 * size)]) },
   // A line down to the fold and one along it. The ring at the upper end follows the
   // areola, which the core doesn't draw, so it is left to the plugin that does.
-  anchor_scar: { size: 150, on: 'fold', make: mark => cut(mark, ({ size, way, down }) => [arch(.5 * size, -.16 * size, .02 * size * way, 0), stem(down)]) },
+  anchor_scar: { size: 150, on: 'fold', make: mark => cut(mark, ({ size, way, down }) => [arch(.5 * size, -.16 * size, .02 * size * way, .16 * size), stem(down)]) },
   lollipop_scar: { size: 60, on: 'fold', make: mark => cut(mark, ({ down }) => [stem(down)]) },
   // From hip to hip, low on the belly, after an abdominoplasty or when tissue went to the breast.
   abdominal_scar: { size: 400, on: 'belly', low: .3, make: mark => cut(mark, ({ size }) => [arch(.5 * size, -.12 * size, 0, 0)]) },
