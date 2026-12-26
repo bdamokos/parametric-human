@@ -1,4 +1,8 @@
 import { Color, MathUtils } from 'three';
+import { buttonBand } from './button-band.mjs';
+import { tails } from './coat-tails.mjs';
+import { collar, neckline, opening } from './shirt-collars.mjs';
+import { upper } from './upper.mjs';
 import { pantsPattern } from './pants.mjs';
 import { patchBag } from './pants-trim.mjs';
 
@@ -50,7 +54,24 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
   }
 }
 
+// The overlap runs all the way to the front hem. The magnets sit
+// between its layers, so even the dressed-up version needs no slits.
+function band(ctx, top, bottom, count) {
+  buttonBand(ctx, { top, bottom, count, dye: ctx.main, width: .033, magnetic: true });
+}
+
 export const adaptive = {
+  magnetic_shirt: upper({
+    magnetic: true, collared: true, color: '#91bfb9', trim: '#74a59f', weave: 'cotton',
+    long: true, sleeve: .93, ease: .019, neck: -.017, vee: .036,
+    extend: tails('magnetic', {
+      trim(ctx) { band(ctx, ctx.belt, ctx.belt - ctx.length + .003, 0); },
+    }),
+    decorate(ctx) {
+      band(ctx, opening(ctx) - .002, ctx.belt, 6);
+      collar(ctx, neckline(ctx), { dye: ctx.trim, start: .16, spread: .45, length: .063 });
+    },
+  }),
   seated_trousers: pantsPattern({
     style: 'seated', weave: 'twill', color: '#35495b', trim: '#917459',
     waist: .044, cuff: .023, knee: .081, opening: .071, ease: .016,

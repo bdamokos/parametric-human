@@ -50,6 +50,10 @@ export function buttonBand(ctx, options) {
       ctx.button(at(0, 0, .0017), radius, shade(dye, 2.8), .76);
       continue;
     }
+    if (options.magnetic) {
+      if (ctx.options.buttons) sewButton(ctx, at, radius, kind, i * .742 + side * .17);
+      continue;
+    }
     const slit = knit
       ? (u, v, lift) => at(side * (u - .004), v, lift)
       : (u, v, lift) => at(v, u, lift);

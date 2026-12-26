@@ -26,10 +26,13 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
-    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
+    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : spec.magnetic ? ['buttons'] : []],
     * install({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
+      }
+      if (spec.magnetic && options.buttons !== undefined && typeof options.buttons !== 'boolean') {
+        throw new TypeError('Expected a boolean for magnetic_shirt.buttons');
       }
       if (slot === 'top' && coversTop(recipe)) return;
       const simple = !figure.atLeast('cloth', 'woven');
