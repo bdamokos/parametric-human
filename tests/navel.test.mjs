@@ -113,7 +113,7 @@ for (const sex of folder ? ['female', 'male'] : []) test(`navels of every kind o
   const base = await loadHuman(join(folder, sex + '_base.glb')), make = (navel, more) => assembleHuman(base, { family: sex, wardrobe, navel, ...more }), middle = middleOf(base, make), around = human => look(human, middle);
   await t.test('holds at the ends of every trait and on every build', () => {
     const ends = Object.entries(ranges).flatMap(([name, range]) => range.filter(Boolean).map(v => ({ [name]: v })));
-    const bodies = [{}, { morphs: { weight: 1, body_fat_soft: 1 }, age: 80 }, { morphs: { weight: -1, muscle: 1 } }];
+    const bodies = [{}, { morphs: { weight: 1, body_fat_soft: 1 }, age: 80 }, { morphs: { weight: -1, muscle: 1 } }, { pregnancy: 38, age: 30 }];
     const cases = [...ends.map(navel => [navel, {}]), ...bodies.flatMap(body => [{}, { aspect: 1, hood: 1, bar: 1, size: 1 }, { aspect: -1, hood: 1, depth: 1, height: -1 }, { button: 1, size: 1, height: 1 }].map(navel => [navel, body]))];
     for (const [navel, more] of cases) {
       const human = make(navel, more), { mesh, turned, longest, depth, near } = around(human), name = JSON.stringify([navel, more]);

@@ -5,6 +5,7 @@
 - Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.
 - Dressed baby figure of 3 to 12 months (`baby.glb`, `parametric-human/babies`), opt-in, carried in an open-top pram, a sling or carrier, or an adult's arms. `samplePeople({ babies })` draws babies along with adults.
 - Chest of adults on either base from flat to full (`chest`: size, droop, fullness, projection, spacing, splay, muscle). Age lowers it, `asymmetry.chest` makes one side larger, `samplePeople` draws it, and `human.chest` tells the volume and tracks the apex. See [chest](docs/chest.md).
+- Adults have a [navel](docs/navel.md) that varies by person, build and age. Shape it with `navel` or set `navel: false` for a smooth belly.
 - Adult figures support `pregnancy` from 0 to 40 weeks with adapted stance, gait, sitting, belly touch and [maternity wardrobe fitting](docs/wardrobe.md#over-a-pregnant-belly).
 - Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook, at a named place, a landmark or a frame of their own, with a shine that can change.
 - Tops hang from the chest to the hem in one smooth fall, with fewer wrinkles over the stomach.
