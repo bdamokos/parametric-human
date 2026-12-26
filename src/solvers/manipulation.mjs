@@ -100,7 +100,7 @@ function reachLimit(arm, target) {
 // closing on a different diagonal before giving up on the placement.
 function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
-  const tips = handle.style === 'lateral' ? [15, 27, 38, 45, 0]
+  const tips = handle.style === 'lateral' ? [15, 11, 18, 27, 38, 45, 0]
     : handle.style === 'press' ? [15, 30, 45, 0]
     : motion.type === 'sip' ? [-10, -18, -26, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
@@ -457,6 +457,8 @@ export function planManipulation(human, object, options = {}) {
     return { origin, move, p, entry, walking, t, stroke };
   }
   const checks = [reach, ...path.checkpoints.map(t => t + work), end];
+  if (lateral && object.motion.type === 'turn')
+    checks.push(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
   let facing;
   while (!writing) {
     const result = choosePurchase(human, fits, checks, prepare, path.parts, closeRail, overLid);
@@ -619,7 +621,23 @@ export function planManipulation(human, object, options = {}) {
   function sample(seconds) {
     frame = aim(seconds);
     const { origin, move, p, entry, walking, t, hands, targets } = frame;
-    const arms = motion.solve(t);
+    let arms = motion.solve(t);
+    if (lateral) {
+      // When the wrist gives a little on the turn, the narrow pinch can
+      // shift across the bow's thickness even with the wrist in place.
+      // Centre the pinch along the bow's normal and leave the key in its lock.
+      const { spec } = fits[0], target = targets[hand], actual = arms[hand];
+      const centre = vec(spec.part.center ?? [0, 0, 0]).applyQuaternion(move.rotation).add(p);
+      const normal = new Vector3(0, 1, 0).applyQuaternion(move.rotation);
+      const carried = centre.clone().sub(target.position).applyQuaternion(target.quaternion.clone().invert())
+        .applyQuaternion(actual.quaternion).add(actual.position);
+      const correction = clamp(centre.sub(carried).dot(normal), -.002, .002)
+        * target.contact * ease(1 - hands[hand].open / .18);
+      if (Math.abs(correction) > .00003) {
+        target.position.addScaledVector(normal, correction);
+        arms = motion.solve(t);
+      }
+    }
     for (const side of Object.keys(targets)) arms[side].orientationError /= DEG;
     // Keep the planned elbow path even at a wrist limit. In free space
     // the tool, vessel or loose lid follows the grip. At the table its

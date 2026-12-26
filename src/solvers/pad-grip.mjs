@@ -28,7 +28,7 @@ function seat(ctx, held, frame, centre, radius, height, level, over) {
   let low = null;
   if (over !== undefined) for (const i of ctx.skin.members[DIGITS.length]) {
     p.fromArray(ctx.skin.posed, 3 * i).applyQuaternion(frame.turn).multiplyScalar(ctx.scale).add(frame.wrist).sub(centre);
-    if (Math.hypot(p.x, p.z) < radius - .003 && (!low || p.y < low.y)) low = p.clone();
+    if (Math.hypot(p.x, p.z) < radius && (!low || p.y < low.y)) low = p.clone();
   }
   const place = x => {
     about.set(x[3], 0, x[4]);
@@ -40,7 +40,7 @@ function seat(ctx, held, frame, centre, radius, height, level, over) {
     place(x);
     q.copy(palm).applyQuaternion(tip);
     const slant = [q.x * level, q.z * level];
-    if (low) slant.push((p.copy(low).sub(pivot).applyQuaternion(tip).add(pivot).add(shift).y - over) / .001);
+    if (low) slant.push((p.copy(low).sub(pivot).applyQuaternion(tip).add(pivot).add(shift).y - over) / .00035);
     return slant.concat(pads.flatMap(({ at, facing }, i) => {
       p.copy(at).sub(pivot).applyQuaternion(tip).add(pivot).add(shift);
       q.copy(facing).applyQuaternion(tip);
