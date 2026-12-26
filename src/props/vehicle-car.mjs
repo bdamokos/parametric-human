@@ -18,7 +18,7 @@ const looks = {
   panel: { color: '#6f6d69', roughness: .95, grain: 'Thing_fabric' },
   carpet: { color: '#232427', roughness: 1, grain: 'Thing_fabric' },
   stitch: { color: '#c9b48f', roughness: .8 },
-  section: { color: '#9d9c98', roughness: .75 },
+  section: { color: '#8f9397', roughness: .75 },
   seal: { color: '#141517', roughness: .85 },
   gloss: { color: '#0b0c0e', roughness: .16, metalness: .1 },
   metal: { color: '#b4b7ba', roughness: .32, metalness: .9 },
@@ -247,7 +247,7 @@ function lines(car) {
   const bulge = x => .13 * (1 - ((x - middle) / .8) ** 2);
   // The windscreen lies `off` outside the line of its pillar.
   const [a, b] = [from(3), from(4)], long = Math.hypot(b[0] - a[0], b[1] - a[1]), way = [(b[0] - a[0]) / long, (b[1] - a[1]) / long], out = [-way[1], way[0]];
-  const screen = (x, d, off = .068) => v(x, a[1] + d * way[1] + off * out[1], a[0] + d * way[0] + off * out[0] + bulge(x));
+  const screen = (x, d, off = .068) => v(x, a[1] + d * way[1] + off * out[1] + .17 * bulge(x) * (1 - clamp(d / long, 0, 1)), a[0] + d * way[0] + off * out[0] + bulge(x));
   const roof = x => top + .072 + (car.roof - top - .072) * (1 - ((x - middle) / .73) ** 2);
   // Every panel of the flank bends at the same heights.
   const heights = [.52, .62, .68, .72, .76, .785, .8, .82, .85, .88, .905, .93].map(y => (y - sill.top) / (waist - sill.top));
@@ -310,7 +310,7 @@ function bodywork(f, L, open) {
   if (!open) f.block({ out: 'body', s0: 'section', t1: 'section' }, (s, t, u) => { const x = lerp(cut, flank(waist) - .104, s), z = lerp(.852 + L.bulge(x), nose, t); return v(x, deck(x, z) - .008 * ease(x, .1, .36) - .016 * (1 - u), z); }, { n: [f.pick(3, 8, 16), 2], round: .005 });
   if (!open) f.block({ out: 'seal', s0: 'section' }, (s, t, u) => { const x = lerp(cut, half - .01, s), z = lerp(.76, .87, t) + L.bulge(x); return v(x, Math.min(deck(x, z) - .014, .925) - .02 * (1 - u), z); }, { n: [f.pick(2, 6, 12), 1] });
   // The seal round the opening.
-  const bead = open ? [opening.at(-1), opening[0], opening[1]] : [...opening].reverse(), r = .0065, path = rim(bead, .05, f.pick(1, 4, 8), !open);
+  const bead = open ? [opening[1], opening[0], opening.at(-1)] : [...opening].reverse(), r = .0065, path = rim(bead, .05, f.pick(1, 4, 8), !open);
   if (f.q) f.tube('seal', path.map(([z, y, nz, ny]) => v(lerp(half, upper(y) - .06, ease(y, waist, top)) - .005, y - ny * r, z - nz * r)), r, { closed: !open, fillet: 0, sides: f.pick(4, 6, 10) });
   if (open) return;
   // The rail over the door and the windscreen pillar are one bow.
@@ -328,7 +328,7 @@ function bodywork(f, L, open) {
     f.block({ out: 'body', in: 'section', ...cuts }, (s, t, u) => { const x = lerp(x0, x1, s), z = lerp(z0(x), z1(x), t); return v(x, sheet(x, z) - .006 * (1 - u), z); }, { n });
     f.block({ out: 'light', ...cuts }, (s, t, u) => { const x = lerp(x0, x1, s), z = lerp(z0(x), z1(x), t); return v(x, sheet(x, z) - .0055 - .024 * u, z); }, { n });
   };
-  const header = x => edge(x) - .085;
+  const header = x => edge(x) - .13;
   cover(strip, side + .004, () => back, header, { s0: 'section', t0: 'section', t1: null }, [f.pick(1, 3, 6), f.pick(1, 2, 3)]);
   cover(cut, side + .004, header, edge, { s0: 'section', t0: 'section', t1: 'seal' }, [f.pick(4, 12, 24), f.pick(1, 3, 5)]);
   // The windscreen in its black border, down to the deck.
@@ -432,6 +432,7 @@ function middle(f, L) {
       });
     }
   });
+  f.within(facing([mid, y - .001, (z1 + .64) / 2 + .025], Y, v(0, 0, 1)), () => f.tile('light', wide - .03, .1, .02, .004, .001));
   // A tray under the middle of the dashboard, and the stack with its knobs.
   f.within(facing([mid, y - .006, .545], Y, v(0, 0, 1)), () => f.tile('seal', wide - .02, .14, .01, .012, .001));
   const stack = [[.648, .84], [.632, .7], [.622, .6], [.63, y - .02]];
@@ -624,7 +625,7 @@ function leaf(f, L) {
     for (const [x, material] of [[flank(waist) - .004, 'gloss'], [skin - thick + .02, 'seal']]) f.block({ out: material }, (s, t, u) => v(x + lerp(-.007, .005, t), waist + lerp(-.006, .009, u), lerp(a(waist) + .004, c(waist) - .006, s)), { round: .003 });
   }
   // The frame of the window with its glass.
-  const wide = car.door.frame, high2 = [opening[1], opening[2], opening[3], opening[4]], bow = rim([[rear(waist - .03), waist - .03], ...high2.slice(1), [front(waist - .03), waist - .03]], .07, f.pick(1, 4, 8));
+  const wide = car.door.frame, bow = rim([[rear(waist), waist - .003], opening[2], opening[3], [front(waist), waist - .003]], .07, f.pick(1, 4, 8));
   const section = soften([[-gap, -.004], [-wide, -.006], [-wide, -.016], [-wide + .004, -.052], [-gap - .004, -.056], [-gap, -.03]], .004, f.pick(1, 2, 3));
   f.skin('gloss', bow.map(([pz, y, nz, ny]) => section.map(([d, x]) => v(upper(y) + x, y + d * ny, pz + d * nz))));
   f.block({ out: 'glass' }, (s, t, u) => { const y = lerp(waist - .01, top - .02, t); return v(upper(y) - .014 - .004 * (1 - u), y, lerp(rear(y) + .02, front(y) - .025, s)); }, { n: [1, f.pick(1, 4, 8)] });

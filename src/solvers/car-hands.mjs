@@ -16,7 +16,7 @@ const TIPS = [-55, -15, 25].map(a => a * degree);
 const blend = (a, b, u) => ({ position: a.position.clone().lerp(b.position, u), turn: a.turn.clone().slerp(b.turn, u), values: Float64Array.from(a.values, (v, i) => mix(v, b.values[i], u)) });
 
 // The hours, from the top clockwise as the driver sees them, that a hand is asked for.
-const HOURS = { from: -210, to: 210, step: 10 };
+const HOURS = { from: -180, to: 180, step: 15 };
 
 export function fitHands(driver) {
   const { human, car, setting } = driver, { skeleton } = human, { radius, grip } = car.wheel;
@@ -39,33 +39,42 @@ export function fitHands(driver) {
   return driver;
 }
 
-// How the palm lies on the rim and where the elbow hangs at every hour, so that
-// the wrist has the easiest time and nothing jumps on the way round.
+// Where the elbow is for an arm from shoulder to wrist that has swung out by
+// `swing` from hanging straight down, 0. A point for `elbowPole`.
+export function elbowAt(shoulder, wrist, swing, k) {
+  const axis = wrist.clone().sub(shoulder), middle = axis.clone().multiplyScalar(.5).add(shoulder);
+  axis.normalize();
+  const down = new Vector3(0, -1, 0).addScaledVector(axis, axis.y).normalize(), out = axis.cross(down).multiplyScalar(k);
+  return middle.addScaledVector(down, .3 * Math.cos(swing)).addScaledVector(out, .3 * Math.sin(swing));
+}
+
+// How the palm lies on the rim and how far the elbow swings out at every hour, so
+// that the wrist has the easiest time and nothing jumps on the way round.
 function easiest({ human, car, k }, own) {
-  const { skeleton, bones } = human, { side, k: s } = own, n = Math.round((HOURS.to - HOURS.from) / HOURS.step), tips = Array.from({ length: 9 }, (_, i) => (-55 + 10 * i) * degree), rows = [];
-  const shoulder = at(bones['upperarm_' + side[0]]);
+  const { skeleton, bones } = human, { side, k: s } = own, n = Math.round((HOURS.to - HOURS.from) / HOURS.step), rows = [];
+  const states = [-45, -28, -10, 8, 25].flatMap(tip => [6, 26, 46, 66].map(swing => ({ tip: tip * degree, swing: swing * degree }))), shoulder = at(bones['upperarm_' + side[0]]);
   for (let i = 0; i <= n; i++) {
-    const hour = (HOURS.from + i * HOURS.step) * degree;
-    rows.push(tips.map(tip => {
-      const goal = own.at(hour, { tip }), arm = solveHandChain(skeleton, side, { position: goal.position, quaternion: goal.quaternion }, { spine: false });
-      const wide = Math.max(0, s * k * arm.elbow.x - (car.half - .05)), high = Math.max(0, arm.elbow.y - shoulder.y + .12);
-      return { elbow: arm.elbow, cost: 40 * arm.orientationError + 300 * arm.positionError + arm.wristDeviation ** 2 * 2 + .5 * arm.wristFlex ** 2 + (s === k ? 200 * wide ** 2 : 0) + 20 * high ** 2 + .15 * tip * tip, miss: arm.orientationError, far: arm.positionError };
+    const hour = (HOURS.from + i * HOURS.step) * degree, goals = new Map();
+    rows.push(states.map(({ tip, swing }) => {
+      if (!goals.has(tip)) goals.set(tip, own.at(hour, { tip }));
+      const goal = goals.get(tip), arm = solveHandChain(skeleton, side, { position: goal.position, quaternion: goal.quaternion, elbowPole: elbowAt(shoulder, goal.position, swing, s), elbowFixed: true }, { spine: false });
+      const wide = Math.max(0, s * k * arm.elbow.x - (car.half - .05)), miss = arm.orientationError;
+      return { cost: 30 * miss + 60 * miss ** 2 + 300 * arm.positionError + 2 * arm.wristDeviation ** 2 + .5 * arm.wristFlex ** 2 + (s === k ? 200 * wide ** 2 : 0) + .6 * (swing - .35) ** 2 + .15 * tip * tip, miss };
     }));
   }
-  // The cheapest way through the hours, a few degrees of the palm at a time.
+  // The cheapest way through the hours, a few degrees at a time.
   const total = rows.map(row => row.map(c => ({ sum: c.cost, from: -1 })));
-  for (let i = 1; i <= n; i++) tips.forEach((tip, j) => {
+  for (let i = 1; i <= n; i++) states.forEach((state, j) => {
     let best = Infinity, from = 0;
-    tips.forEach((before, m) => { const c = total[i - 1][m].sum + 3 * (tip - before) ** 2 + 4 * rows[i][j].elbow.distanceToSquared(rows[i - 1][m].elbow); if (c < best) { best = c; from = m; } });
+    states.forEach((before, m) => { const c = total[i - 1][m].sum + 5 * (state.tip - before.tip) ** 2 + 5 * (state.swing - before.swing) ** 2; if (c < best) { best = c; from = m; } });
     total[i][j] = { sum: rows[i][j].cost + best, from };
   });
   let j = 0;
   total[n].forEach((c, m) => { if (c.sum < total[n][j].sum) j = m; });
   const path = [];
   for (let i = n; i >= 0; i--) { path[i] = j; j = total[i][j].from; }
-  const read = values => { const f = table(blur(values, 1), HOURS.step * degree); return hour => f(clamp(hour, HOURS.from * degree, HOURS.to * degree) - HOURS.from * degree); };
-  const elbow = ['x', 'y', 'z'].map(a => read(path.map((m, i) => rows[i][m].elbow[a] - shoulder[a])));
-  return { tip: read(path.map(m => tips[m])), elbow: hour => new Vector3(...elbow.map(f => f(hour))), misses: path.map((m, i) => ({ hour: HOURS.from + i * HOURS.step, miss: rows[i][m].miss / degree, far: rows[i][m].far, tip: tips[m] / degree })) };
+  const read = name => { const f = table(blur(path.map(m => states[m][name]), 2), HOURS.step * degree); return hour => f(clamp(hour, HOURS.from * degree, HOURS.to * degree) - HOURS.from * degree); };
+  return { tip: read('tip'), swing: read('swing'), misses: path.map((m, i) => ({ hour: HOURS.from + i * HOURS.step, miss: rows[i][m].miss / degree, tip: states[m].tip / degree, swing: states[m].swing / degree })) };
 }
 
 // The hand over the knob of the gear lever, in the frame of the knob: the palm on
