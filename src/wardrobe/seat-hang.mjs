@@ -2,12 +2,14 @@
 // buttocks, and falls from their fullest line down the thigh instead of going into
 // the crease below them. As a hip bends, the cloth below is drawn over the skin again,
 // the valley stays spanned, and what lies on a seat is pressed flat.
-// The front hangs in the same way from the belly down, and lies flat on a sitter's lap.
+// The front hangs in the same way from the belly down, and lies flat on a sitter's lap. Under a pregnant belly it
+// goes back to the thighs, as the band and the cut have it.
 import { MathUtils } from 'three';
 import { worldPoint } from '../math.mjs';
 import { lapEase } from '../body-fat/apron.mjs';
 import { RAMP, sitterOf } from '../body-fat/sitting.mjs';
 import { before } from '../body-fat/steps.mjs';
+import { clings } from './maternity.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
 const { abs, max, min } = Math, { lerp, smoothstep } = MathUtils;
@@ -51,6 +53,12 @@ function fallOf(figure, geometry, inset, way) {
   const lowest = seen.findIndex(d => !Number.isNaN(d)) / COLUMNS | 0;
   for (let at = COLUMNS * max(Math.round((-.135 - LOW) / dv), lowest + Math.round(.05 / dv)); at--;) if (!(seen[at] >= seen[at + COLUMNS] - .045 * size)) seen[at] = NaN;
   const middle = COLUMNS >> 1, level = v => (v - LOW) / dv;
+  // Nor is the inside of the back above a band that dips below a pregnant belly.
+  if (figure.pregnancy > 0) for (let i = 0; i < COLUMNS; i++) for (let j = Math.round(level(0)), last = -Infinity; j < ROWS; j++) {
+    const at = j * COLUMNS + i;
+    if (seen[at] < last - .045 * size) seen[at] = NaN;
+    else if (!Number.isNaN(seen[at])) last = seen[at];
+  }
   // The legs part where the middle has no cloth at the back any more.
   let fork = Math.round(level(-.02));
   while (fork > 0 && !Number.isNaN(seen[(fork - 1) * COLUMNS + middle]) && seen[(fork - 1) * COLUMNS + middle] > way * hip.z + (way < 0 ? -.02 : .03)) fork--;
@@ -109,13 +117,13 @@ function fallOf(figure, geometry, inset, way) {
     }
     return all > .05 ? sum / all : NaN;
   };
-  const ids = [], moves = [], bent = [], sides = [], ease = way < 0 ? () => 0 : lapEase(figure.root);
+  const ids = [], moves = [], bent = [], sides = [], ease = way < 0 ? () => 0 : lapEase(figure.root), amount = way < 0 ? 1 : 1 - clings(figure);
   for (let i = 0; i < count; i++) {
     const a = u(i), b = v(i);
     if (a < 0 || a > COLUMNS - 1 || b < 0 || b > ROWS - 1) continue;
     const by = read(fill, a, b), deep = read(seen, a, b) - back(i), spare = ease(position.getX(i), position.getY(i) - hip.y) * before((position.getZ(i) - hip.z) / size);
     if (!(by > 1e-4 || spare > 1e-4)) continue;
-    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .010, .045), short ? 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05) : 0), share = max(0, by || 0) * near;
+    const near = (1 - smoothstep(deep || 0, .012 * size, .055 * size)) * max(smoothstep(inset[i], .010, .045), short ? 1 - smoothstep(position.getY(i) - hip.y, -.1, -.05) : 0), share = amount * max(0, by || 0) * near;
     // It starts below the band and its seam, which stay as they are.
     // What is left on a bent hip: less than nothing where a lap takes some back.
     const kept = span ? max(0, read(span, a, b) || 0) * near : -spare;

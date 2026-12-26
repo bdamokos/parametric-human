@@ -64,7 +64,7 @@ Three fields describe a person, and each is set by itself:
 | Field | Values | Decides |
 | --- | --- | --- |
 | `sex` | `'female'`, `'male'` | Which body, and which survey its dimensions, face, walk and skin come from |
-| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag and fingernails, and how often they shave their body |
+| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag, fingernails and toenails, and how often they shave their body |
 | `hormone` | `'estrogen'`, `'testosterone'` | Which course [ageing](ageing.md#hormones) takes in the face, its lines and the hair, whether facial hair grows, and how much [body hair](#body-hair-and-shaving) |
 
 Without the last two, a female body has a feminine presentation and ages with estrogen, and a male body has a masculine one and ages with testosterone.
@@ -299,7 +299,7 @@ const { bodyHair, ...smooth } = unshaved;
 | `feet.toes` | The second toe is longest in 40% (`greek`) | [Habib et al. 2026](https://doi.org/10.12688/f1000research.180137.3), 2,636 feet. The split of the rest into 45% `egyptian` and 15% `roman` is our estimate |
 | `feet.bunion` | 26.3% of women and 8.5% of men, 36% and 16% over 65. Most are mild, and 70% have one on both feet | [Nix et al. 2010](https://doi.org/10.1186/1757-1146-3-21), 76 surveys. How strong they are and on which feet is our estimate |
 | `feet.swelling` | 1% of slim people of 50, 12% at 85, more often in heavy people | Our estimate |
-| `toenails` | Short and plain. Polish on 36% of women at 30 and 20% from 75 | Our estimate |
+| `toenails` | Short and plain. Polish on 36% of women at 30 and 20% from 75, and by the [presentation](#sex-and-gender) as on fingers | Our estimate |
 | `skin.cellulite` | 85% of women, most of them mildly, and 2 to 8% of men, more with body mass | 80 to 90% of women ([Friedmann et al. 2017](https://doi.org/10.2147/CCID.S95830)). The share of men and the strength are our estimates |
 
 ### Vaccination scars

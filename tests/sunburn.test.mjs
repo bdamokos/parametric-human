@@ -120,6 +120,28 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
   plain.dispose();
 });
 
+// Points of the strips with the vertex of the skin next to each, and how far it is.
+function placed(body, strips) {
+  const p = new Vector3(), q = new Vector3(), size = .012, id = v => v.toArray().map(x => Math.floor(x / size)).join(), cells = new Map(), out = [];
+  for (let i = 0; i < body.geometry.attributes.position.count; i++) {
+    const v = body.getVertexPosition(i, new Vector3()).clone(), key = id(v);
+    cells.set(key, [...cells.get(key) ?? [], [i, v]]);
+  }
+  for (const strip of strips) for (let i = 0; i < strip.geometry.attributes.position.count; i += 3) {
+    strip.getVertexPosition(i, p);
+    let least = .005, best = -1;
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const [k, o] of cells.get(id(q.set(x, y, z).multiplyScalar(size).add(p))) ?? []) if (o.distanceTo(p) < least) [least, best] = [o.distanceTo(p), k];
+    if (best >= 0) out.push([strip, i, best, least]);
+  }
+  return out;
+}
+/** For the points over skin that the targets `names` move by more than 3 mm: how much further from it they are now, in order. */
+function offSkin(body, seats, names) {
+  const { morphTargetDictionary: at, morphTargetInfluences: by, geometry: { morphAttributes: { position } } } = body, p = new Vector3(), q = new Vector3();
+  return seats.filter(([, , k]) => names.reduce((sum, name) => sum + by[at[name]] * q.fromBufferAttribute(position[at[name]], k).length(), 0) > .003)
+    .map(([strip, i, k, was]) => Math.abs(strip.getVertexPosition(i, p).distanceTo(body.getVertexPosition(k, q)) - was)).sort((a, b) => a - b);
+}
+
 test('a burn goes with a chest that gives way and with sweat, whichever comes first', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
   const base = await loadHuman(join(folder, 'female_base.glb')), recipe = { level: 'preview', skinHex: '#eac4ac', chest: { size: 1 }, wardrobe: ['basic_top', 'trousers'] };
   const human = assembleHuman(base, recipe, { plugins: [sunburn({ clothing: ['tank', 'shorts'] }), sweating()] }), body = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
@@ -131,25 +153,13 @@ test('a burn goes with a chest that gives way and with sweat, whichever comes fi
   };
   const lean = { spine: { lean: 40 } }, burn = days => ({ dose: 24, days });
   human.setPose({ sunburn: burn(7) });
-  const upright = points(), p = new Vector3(), q = new Vector3(), size = .012, id = v => v.toArray().map(x => Math.floor(x / size)).join();
-  // The vertex of the skin next to points of the strips, and how far it is.
-  const cells = new Map(), seats = [];
-  for (let i = 0; i < body.geometry.attributes.position.count; i++) {
-    const v = body.getVertexPosition(i, new Vector3()).clone(), key = id(v);
-    cells.set(key, [...cells.get(key) ?? [], [i, v]]);
-  }
-  for (const strip of flakes()) for (let i = 0; i < strip.geometry.attributes.position.count; i += 3) {
-    strip.getVertexPosition(i, p);
-    let least = .005, best = -1;
-    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const [k, o] of cells.get(id(q.set(x, y, z).multiplyScalar(size).add(p))) ?? []) if (o.distanceTo(p) < least) [least, best] = [o.distanceTo(p), k];
-    if (best >= 0) seats.push([strip, i, best, least]);
-  }
+  const upright = points();
+  const seats = placed(body, flakes());
   // The strips stay on the skin when the chest hangs forward, and come back with it.
   human.setPose({ sunburn: burn(7), joints: lean });
-  const { chest_forward } = body.morphTargetDictionary, way = body.geometry.morphAttributes.position[chest_forward], pulled = seats.filter(([, , k]) => q.fromBufferAttribute(way, k).length() * body.morphTargetInfluences[chest_forward] > .003);
-  const off = pulled.map(([strip, i, k, was]) => Math.abs(strip.getVertexPosition(i, p).distanceTo(body.getVertexPosition(k, q)) - was));
-  assert.ok(pulled.length > 20, pulled.length + ' flakes lie where the chest hangs forward');
-  assert.ok(Math.max(...off) < .002, 'flakes come ' + (1000 * Math.max(...off)).toFixed(1) + ' mm off the skin');
+  const off = offSkin(body, seats, ['chest_forward']);
+  assert.ok(off.length > 20, off.length + ' flakes lie where the chest hangs forward');
+  assert.ok(off.at(-1) < .002, 'flakes come ' + (1000 * off.at(-1)).toFixed(1) + ' mm off the skin');
   human.setPose({ sunburn: burn(7) });
   points().forEach((now, s) => now.forEach((v, i) => assert.ok(Math.abs(v - upright[s][i]) < 1e-6)));
 
@@ -163,5 +173,17 @@ test('a burn goes with a chest that gives way and with sweat, whichever comes fi
     assert.ok(key.includes('+sunburn') === !!pose.sunburn && fragment.includes('vSkinSun') === !!pose.sunburn, key);
     for (const mesh of human.lod.flat()) if (mesh.material.name === 'Human_skin') assert.equal(mesh.geometry.morphAttributes.position.length, Object.keys(mesh.morphTargetDictionary).length);
   }
+  human.dispose();
+});
+
+test('flakes stay on the skin of a sitter', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), human = assembleHuman(base, { level: 'preview', skinHex: '#eac4ac', glutes: { fullness: .5 } }, { plugins: [sunburn({ clothing: ['tee'] })] });
+  const body = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), burn = { dose: 24, days: 7 };
+  human.setPose({ sunburn: burn });
+  const seats = placed(body, human.lod[0].filter(mesh => mesh.material.name === 'Skin_flakes'));
+  human.setPose({ sunburn: burn, joints: Object.fromEntries(['l', 'r'].flatMap(side => [['hip_' + side, { raise: 90 }], ['knee_' + side, { flex: 90 }]])) });
+  const off = offSkin(body, seats, ['seat_l', 'seat_r']), at = share => off[Math.floor(share * off.length)];
+  assert.ok(off.length > 200, off.length + ' flakes lie where the seat is pressed');
+  assert.ok(at(.5) < .001 && at(.9) < .003, `half of the flakes are ${(1000 * at(.5)).toFixed(1)} mm off the skin and a tenth ${(1000 * at(.9)).toFixed(1)} mm`);
   human.dispose();
 });

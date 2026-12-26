@@ -47,16 +47,19 @@ export function* followHips(figure, { fullness, lift, width, fold, cleft }, age,
       for (let k = 0; share && k < 3; k++) out[k] = share * by[3 * i + k];
     }, own, { rest: false });
   }
+  let shaped = false;
   const bends = hipBends(skeleton), set = weights => {
     for (const mesh of all) for (const side in SIDES) mesh.morphTargetInfluences[mesh.morphTargetDictionary[SIDES[side]]] = weights[side];
   };
   return {
     // Contact with a seat is found on the figure as it stands.
     update() { set({ l: 0, r: 0 }); },
-    /** Once the joints have their place, before anything is laid over the skin. */
+    /** Once the joints have their place, before anything is laid over the skin. True when the skin there is shaped, or was. */
     posed() {
-      const { l, r } = bends();
-      set({ l: smoothstep(l, ...RAMP), r: smoothstep(r, ...RAMP) });
+      const { l, r } = bends(), weights = { l: smoothstep(l, ...RAMP), r: smoothstep(r, ...RAMP) }, before = shaped;
+      set(weights);
+      shaped = weights.l + weights.r > 0;
+      return shaped || before;
     },
   };
 }

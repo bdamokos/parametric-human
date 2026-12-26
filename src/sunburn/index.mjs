@@ -3,7 +3,6 @@
 // what it was before.
 import { BufferAttribute, Color, Vector3, Vector4 } from 'three';
 import { contract } from '../contract.mjs';
-import { chestLoads } from '../chest-loads.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
@@ -14,7 +13,7 @@ import { cloud } from '../skin/noise.mjs';
 import { pigments, shift } from '../skin/tone.mjs';
 import { CLOTHING, openTo, wearer } from './clothing.mjs';
 import { erythemaDose, peelsFrom, phototypeOf, skinAfterSun } from './course.mjs';
-import { flakes, rimsOf } from './flakes.mjs';
+import { bodyShapes, flakes, rimsOf } from './flakes.mjs';
 import { grown, holesIn, peelPicture } from './peeling.mjs';
 import { burnShader } from './shader.mjs';
 import { layLegs, lowerArms, sunShare } from './sky.mjs';
@@ -39,10 +38,10 @@ export function readSunburn(given = {}) {
 const shows = melanin => exp(-melanin) / (exp(-melanin) + .2);
 const ARM = /^(upperarm|lowerarm|hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, HAND = /^(hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, FOOT = /^(foot|ball)/, LEG = /^(thigh|calf|foot|ball)/;
 
-/** The body at rest, without the expression and the weight of the moment, with all that clothes may hide. */
+/** The body at rest, without the expression, the weight and the seat of the moment, with all that clothes may hide. */
 function atRest(mesh, expressions) {
   const { geometry } = mesh, rest = [...mesh.morphTargetInfluences ?? []];
-  for (const [name, m] of Object.entries(mesh.morphTargetDictionary ?? {})) if (expressions.has(name) || chestLoads.includes(name)) rest[m] = 0;
+  for (const [name, m] of Object.entries(mesh.morphTargetDictionary ?? {})) if (expressions.has(name) || bodyShapes.includes(name)) rest[m] = 0;
   const { attributes, morphAttributes, morphTargetsRelative, userData } = geometry;
   return { geometry: { attributes, morphAttributes, morphTargetsRelative, userData, index: userData.fullIndex ?? geometry.index }, morphTargetInfluences: rest, bindMatrix: mesh.bindMatrix };
 }
@@ -225,7 +224,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
           }
           for (const strip of strips) strip.follow();
         },
-        // The chest gives way to its weight after the pose, and to a jolt without one.
+        // The chest gives way to its weight after the pose, and to a jolt without one. The buttocks go with the hips.
         follow() { for (const strip of strips) strip.hang(); },
         dispose() {
           clear();

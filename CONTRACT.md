@@ -419,7 +419,7 @@ export const hat = definePlugin({
     return {
       update(entry) {},      // each pose, before contact is measured. May return state.
       afterPose(state, entry) {}, // each pose, after the skeleton is final
-      follow() {},                // the chest has moved under the skeleton, after a pose or between two
+      follow() {},                // the chest or the seat has changed under the skeleton, after a pose or between two
       setLOD(level) {},
       dispose() {},
     };

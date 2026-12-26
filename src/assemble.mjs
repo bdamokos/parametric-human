@@ -316,7 +316,12 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     return mouth ? mouth.pose(frame, entry.tongue, entry.mouth) : frame;
   };
   // For whoever turns the joints after a pose, as between two clips.
-  figure.followJoints = () => { for (const hook of installed) hook.posed?.(); };
+  figure.followJoints = () => {
+    let moved = false;
+    for (const hook of installed) if (hook.posed?.()) moved = true;
+    // What lies on the skin comes along.
+    if (moved) for (const hook of installed) hook.follow?.();
+  };
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
