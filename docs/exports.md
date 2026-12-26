@@ -30,6 +30,7 @@ What the files leave out:
 
 - Hair, skirts and coats don't swing. They follow the joints, and clothes take the shapes they settle into. VRM avatars have no spring bones.
 - Hair looks slightly darker than in the live figure, because its fine sheen has no counterpart in the formats.
+- In an exported GLB at portrait distance, the hairline ends in a hard edge, and lashes and brows look coarser than in the live figure.
 - The eyes are a picture of the live ones from the front, on the same bulging globe, with the pupil they had when you made the rig. They have no tears. `film: true` gives them a clear cornea over a real iris, for programs that trace light.
 - Skin has its colour, freckles, moles and the blood of the pose painted into a map of its own. Pores, oil, down and the [folds of an expression](skin.md#folds) stay behind.
 - In a VRM the lids don't follow the gaze up or down, so they cover more of the iris when the avatar looks far up.

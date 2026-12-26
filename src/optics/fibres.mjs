@@ -147,12 +147,13 @@ function tapered(root, tone) {
 // are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
 const LID = .028;                   // length of a margin, near enough to space the roots
-export function lashes(upper, random, density) {
+// `fine` makes all of them shorter and thinner, as an infant's are.
+export function lashes(upper, random, density, fine = 1) {
   const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
   for (let i = 0; i < count;) {
     const members = min(count - i, upper ? 2 + Math.floor(7 * random() ** 1.3) : 1 + Math.floor(4 * random() ** 1.4)), at = from + step * (i + .5 * members);
     const envelope = (.42 + .58 * smoothstep(at, .05, .6)) * (1 - .25 * smoothstep(at, .84, 1));
-    const reach = (upper ? .0092 : .0052) * envelope * (.76 + .30 * random());
+    const reach = fine * (upper ? .0092 : .0052) * envelope * (.76 + .30 * random());
     const fan = lerp(-.34, .86, smoothstep(at, 0, 1.05)) + .34 * (random() - .5), lift = .26 * (random() - .5);
     const curl = upper ? 1.02 + .62 * random() : -.45 - .65 * random(), draw = .55 + .5 * random();
     for (let k = 0; k < members; k++, i++) {
@@ -165,7 +166,7 @@ export function lashes(upper, random, density) {
         // Share of the way along the lid, set by the caller from `spread` metres.
         // The roots scatter over the edge, but none stands clear of the skin.
         at, spread, depth: (random() - .5) * .00016,
-        tone: .6 + .75 * random(), root: (upper ? .000052 : .000031) * (.75 + .45 * random()),
+        tone: .6 + .75 * random(), root: fine * (upper ? .000052 : .000031) * (.75 + .45 * random()),
         path(t, p) {
           // Closed form of a curve whose rise turns steadily from root to tip.
           // It sets out sideways first and turns up later, which bends it as

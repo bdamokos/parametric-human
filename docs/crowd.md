@@ -79,7 +79,7 @@ const pull = human => {
 const eve = bakePerson(human, { things: [trolley], clips: { walk: pull } });
 ```
 
-Each thing keeps a joint of its own, so it stays where `pose` puts it. The bake leaves the figure and the things as they were.
+Each thing keeps a joint of its own so it stays where `pose` puts it, and parts inside it that turn or slide (such as pram wheels) get their own joints found from the clip. The bake leaves the figure and the things as they were.
 
 A double has the folds of the pose it was baked in, `reference`, which is standing with arms and legs a little apart. A long skirt on somebody who sits therefore bends without new folds.
 

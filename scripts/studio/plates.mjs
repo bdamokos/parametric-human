@@ -1,6 +1,6 @@
 // Typeset the Cycles frames at native resolution. ImageMagick 7, DejaVu Sans.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { contract } from 'parametric-human';
 
@@ -14,6 +14,8 @@ function magick(args) {
 const text = (value, size, color, x, font = 'DejaVu-Sans') => [
   '-font', font, '-fill', color, '-pointsize', String(size), '-gravity', 'West', '-annotate', '+' + x + '+0', value,
 ];
+const labels = { mei: 'Wrap dress', sam: 'Hoodie', ruth: 'Peacoat', ada: 'Blazer' };
+const outfits = { ...labels, idris: 'Dinner jacket', lena: 'Cable sweater', omar: 'Field jacket' };
 const tile = (key, title, size = 39) => ({ keys: [key], title, size });
 
 // Keep the chin in view as the jaw drops or the head nods. Each offset
@@ -46,16 +48,16 @@ function plate(id, rows, { width, footer = 103, format = 'webp' } = {}) {
     magick([...args, '+append', ...width ? ['-resize', width + 'x'] : [], line]);
     lines.push(line);
   }
-  magick([...lines, '-append', '-strip', '-quality', '96', '-define', 'webp:method=6', join(out, id + '.' + format)]);
+  // As fine as fits in 400 kB, so that the page loads quickly.
+  const path = join(out, id + '.' + format);
+  for (const quality of [94, 90, 86, 82, 78, 74, 70, 64, 58]) {
+    magick([...lines, '-append', '-strip', '-quality', String(quality), '-define', 'webp:method=6', path]);
+    if (statSync(path).size < 4e5) break;
+  }
 }
 
-plate('studio', [[tile('cover', 'Bun   /   Glasses   /   Studs', 47), tile('turn-a', 'Track jacket', 47),
-  tile('turn-b', 'Rear view', 47), tile('turn-c', 'Walking stride', 47)]], { footer: 128 });
-
-const styles = ['short', 'bob', 'ponytail', 'braid', 'bun', 'long'];
-plate('wardrobe', [styles.map(key => ({
-  keys: ['hair-' + key, 'wear-' + key], title: key[0].toUpperCase() + key.slice(1), size: 44,
-}))]);
+plate('studio', [['mei', 'sam', 'ruth', 'ada'].map(name => tile(name + '-waist', labels[name], 44))], { width: 3000, footer: 128 });
+plate('wardrobe', [['idris', 'lena', 'omar', 'mei', 'ruth', 'sam', 'ada'].map(name => tile(name + '-full', outfits[name], 34))], { width: 3200, footer: 112 });
 plate('sockets', [[tile('frames', 'Glasses + stud', 50), tile('pendant', 'Collar', 50),
   tile('time', 'Watch', 50), tile('cuff', 'Bracelet', 50), tile('band', 'Ring', 50)]], { footer: 134, width: 3600 });
 
@@ -75,7 +77,8 @@ plate('builds', [
 plate('stature', [[tile('stature-short', '25 years  /  1.58 m', 32), tile('stature-average', '50 years  /  1.745 m', 32),
   tile('stature-tall', '75 years  /  1.91 m', 32)]]);
 
-const expressions = ['neutral', ...contract.targets.expression, 'gaze'];
+// Lip seal and laugh change little on their own, so they are left out.
+const expressions = ['neutral', ...contract.targets.expression.filter(id => !['expr_lip_seal', 'expr_laugh'].includes(id)), 'gaze'];
 const tiles = expressions.map(key => {
   const name = key.replace('expr_smile_duchenne', 'Duchenne smile').replace(/^expr_/, '').replaceAll('_', ' ').replace(/ [lr]$/, s => s.toUpperCase());
   return tile('face-' + key, key === 'gaze' ? 'Gaze   /   0.00° error' : name[0].toUpperCase() + name.slice(1), 30);
@@ -90,3 +93,4 @@ plate('expressions', Array.from({ length: Math.ceil(tiles.length / 7) }, (_, i) 
 plate('plugins', [[tile('clean', 'Base', 49), tile('trim', 'Facial hair', 49), tile('ink', 'Forearm ink', 49)]],
   { footer: 118 });
 plate('optics', [[22, 45, 72].map(size => tile('iris-' + size, 'Pupil / iris    ' + size + '%', 46))], { footer: 116 });
+plate('signing', [[...'hand'].map(letter => tile('sign-' + letter, letter.toUpperCase(), 46))], { width: 2400, footer: 112 });

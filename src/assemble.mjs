@@ -4,6 +4,7 @@ import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { BODY_FAT, applyBodyFat, checkBodyFat, followHips } from './body-fat/index.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
+import { CHEST, applyChest, createChest } from './chest.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
@@ -34,6 +35,7 @@ import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
+import { askPatches } from './skin/extra.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { setRestingHands } from './shared/hand-library.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
@@ -102,6 +104,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult';
+  if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
   checkBodyFat(r, adult);
   checkFeet(r, adult);
   const loss = readHairLoss(r.hairLoss);
@@ -113,6 +116,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
   if (meta.mouth) for (const name of HALVES) allowed.expression.add(name);
   selectPatterns(r, library.wardrobe);
+  if (!adult && all.some(plugin => plugin.skin)) throw new RangeError('Plugins that paint the skin are for adult figures');
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
   if (r.family !== meta.family || r.variant !== meta.variant) {
@@ -186,6 +190,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
+  const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest }, release => cleanup.push(release)));
+  yield;
+  if (formed) [meta, identity[CHEST]] = [formed.meta, 1];
   const fatter = adult && (yield* applyBodyFat({ root, bones, meshes }, meta, identity, r, years, release => cleanup.push(release)));
   yield;
   if (fatter) [meta, identity[BODY_FAT]] = [fatter, 1];
@@ -208,6 +215,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
+  if (adult) figure.chest = createChest(figure, scene, formed?.volume);
   // A hook that brings clothes takes up the pose before the others.
   const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
@@ -310,7 +318,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   let done = false;
   try {
-    const surface = yield* installSkin(figure, { traits, identity, years });
+    const patches = askPatches(all.filter(plugin => plugin.skin), { figure, recipe: r, meta });
+    const surface = yield* installSkin(figure, { traits, identity, years, patches });
     yield;
     if (surface) {
       figure.skin = surface;

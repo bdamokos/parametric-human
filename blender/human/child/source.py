@@ -1,4 +1,4 @@
-"""Heads and hands of children, read vertex by vertex from the MakeHuman data.
+"""Heads and hands of children and teenagers, read vertex by vertex from the MakeHuman data.
 
 A child figure is a dressed figure: a head, a neck and two hands that reach into
 a collar and two cuffs. Only those vertices are ever read. Every other entry of
@@ -25,6 +25,8 @@ HELPERS = ('helper-l-eye', 'helper-r-eye', 'helper-upper-teeth', 'helper-lower-t
            *(f'helper-{s}-eyelashes-{k}' for s in 'lr' for k in (1, 2)))
 MARKERS = ('joint-head', 'joint-neck', 'joint-jaw', 'joint-mouth', 'joint-tongue', 'joint-{s}-eye', 'joint-{s}-hand',
            'joint-{s}-finger', 'joint-{s}-upperlid', 'joint-{s}-lowerlid')
+# Which age to read for a teenager: the face matures faster than before 13 years, and most between 15 and 17.
+TEENS = (13, 15, 17), (10.36, 14.2, 20.5)
 ADULT_HEAD = .555        # head circumference that the shared face code expects
 
 
@@ -39,9 +41,9 @@ def stages(age):
 class ChildSource(Source):
     """Stands in for Source in the code that builds eyes, lips, teeth and hands."""
 
-    def __init__(self, age, size, look):
+    def __init__(self, age, size, heights, look, sex=None):
         self.services, self.path = mpfb()
-        self.age, self.size = age, size
+        self.age, self.size, self.sex = age, size, sex
         self.skin = 'young_caucasian_female'
         self.macro = {'gender': look['gender'], 'age': 0}
         self.height, self.scale, self.lift = 1.745, 1., {}
@@ -68,7 +70,7 @@ class ChildSource(Source):
             self.rest += weight*self.target(name)
         # MPFB stores a tenth of a metre. Give the head its survey size.
         self._groups(head, hand)
-        self._fit(head, hand, look)
+        self._fit(head, hand, heights)
         whole = [np.array(f) for f, _ in polygons]
         inside = self.head | self.hand
         chosen = [k for k, f in enumerate(whole) if inside[f].all()]
@@ -107,8 +109,8 @@ class ChildSource(Source):
         Between its stages the source looks older than its label, so read it a
         little younger."""
         sexes = {'female': 1-look['gender'], 'male': look['gender']}
-        result = {}
-        for stage, part in stages(1+.78*(self.age-1)).items():
+        result, age = {}, 1+.78*(self.age-1) if self.sex is None else float(np.interp(self.age, *TEENS))
+        for stage, part in stages(age).items():
             for sex, share in sexes.items():
                 for origin, mix in look['origin'].items():
                     result[f'macrodetails/{origin}-{sex}-{stage}'] = part*share*mix
@@ -134,7 +136,7 @@ class ChildSource(Source):
             ids = np.array(sorted(table[name]))
             self.groups[name] = ids[self.keep[ids]]
 
-    def _fit(self, head, hand, look):
+    def _fit(self, head, hand, heights):
         """Scale head, neck and hands to the survey and set the head upright at the origin."""
         d, k = self.size, 1/self.shrink
         p = self.rest
@@ -156,10 +158,11 @@ class ChildSource(Source):
         # the face below gets shorter and the forehead above taller.
         top = d['headHeight']*k
         eye = q[self.groups['helper-l-eye'], 2].mean()
-        aim = (d['headHeight']-(d['sittingHeight']-d['eyeHeightSitting'])+.002)*k
+        aim = (d['headHeight']-heights['eye_top']+.002)*k
         # The neck reaches down into the collar, to the notch of the breastbone.
         low = q[head, 2].min()
-        base = min(low, -(d['stature']-d['headHeight']-d['suprasternaleHeight']+.012)*k)
+        neck = heights['chin']-heights['notch']
+        base = min(low, -(neck+.012)*k)
         knots, levels = np.array([low-1, low, 0, eye, top, top+1]), np.array([base-1, base, 0, aim, top, top+1])
         level = lambda z: monotone(knots, levels, z)
         slope = np.where(abs(q[:, 2]-.5*top) < .75*top, (level(q[:, 2]+.002)-level(q[:, 2]-.002))/.004, 1)
@@ -172,13 +175,25 @@ class ChildSource(Source):
         girth = np.pi*(3*(a+b)-np.sqrt((3*a+b)*(a+3*b)))
         slim = 1+down*(d['neckCircumference']*k/girth-1)
         # Below the seam of a collar it draws in, so that it stays under the cloth.
-        seam = d['suprasternaleHeight']+.0153*d['stature']-(d['stature']-d['headHeight'])
-        slim *= 1-.30*smooth((seam+.002)*k, (seam-.018)*k, q[:, 2])
-        q[:, 0] *= slim
+        seam = heights['notch']+.0153*d['stature']-heights['chin']
+        if self.sex:
+            # A teenager's collar lies close, so the neck keeps its width down past the rim and
+            # spreads there as a grown one does. Then it draws in, clear of a sinking shoulder.
+            wide = 1+.10*smooth(.45*base, (seam-.004)*k, q[:, 2])
+            ahead = (middle[1]-q[:, 1])/np.hypot(q[:, 0], q[:, 1]-middle[1]).clip(1e-9)
+            rim = (seam+.020-.020*(.5+.5*ahead)**1.4)*k          # the neckline is lower in front
+            slim *= 1-.42*smooth(0, .020*k, rim-q[:, 2])
+        else:
+            wide = 1
+            slim *= 1-.30*smooth((seam+.002)*k, (seam-.018)*k, q[:, 2])
+        q[:, 0] *= slim*wide
         q[:, 1] = middle[1]+(q[:, 1]-middle[1])*slim
         self.neck = np.array([0, middle[1], -.045])
         self.linear = np.where(near[:, None], factor*np.column_stack((slope**0, slope**0, slope)), 1.)
         p[near] = q[near]
+        if self.sex:
+            # Under the collar, end the neck 57 mm below its joint.
+            self.head = head & (q[:, 2] > -(.47*neck+.057)*k)
         # Hands keep their shape. Length and breadth follow the survey.
         self.hands = {side: self.keep & palm & (np.sign(p[:, 0]) == sign) for side, sign in (('l', 1), ('r', -1))}
         for side, ids in self.hands.items():

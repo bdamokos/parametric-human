@@ -64,7 +64,7 @@ const plan = planConversation({
   }],
 });
 
-const mixer = createChannelMixer();
+const mixer = createChannelMixer({ layers: { speech: { priority: 2, undertone: .2 } } });
 const idle = createIdleLife({
   seed: 14, seekable: true, legs: measureLegs(human.skeleton),
   lean: t => sampleConversation(plan, 'mira', t).balance,
@@ -81,7 +81,7 @@ For a pair, measure both figures, pass their `eye` points into `participants`, a
 
 `claimConversation(mixer, plan, id, { rig, quiet: [{ from: 12, to: 15, hands: ['r'] }] })` keeps gestures out of a stretch in which the hand does something else. The hand is down before it and rises again after it. `handSpans(plan, id)` lists the stretches in which each hand is away from rest, as `{ hand, from, to }`.
 
-The solver leaves the mouth available for [lip-sync](speech.md#mood-head-and-hands) and the legs available for support, locomotion or seating. Pass `face: false` to `claimSpeech` beside it, since the conversation already moves the brows and blinks.
+The solver leaves the mouth available for [lip-sync](speech.md#mood-head-and-hands) and the legs available for support, locomotion or seating. Claim the speech on the same mixer and pass its `frame` as `layers.speech` in the object from `claimConversation`. Pass `face: false` to `claimSpeech` beside it, since the conversation already moves the brows and blinks.
 
 Give the pair `mark: { x, z }` values to plan their orientation before measuring the rigs. Apply each planned participant's `root` to their base pose, then measure the eyes and pass the measured positions to `claimConversation` as `eyes: { mira: [x, y, z], sam: [x, y, z] }`. The default `opening: 110` degrees keeps each body angled toward the other while leaving a shared space between them. `front` is the direction that space opens toward, in radians. An explicit `mark.yaw` sets the person's facing. The `balance` sample describes their proposed weight shift in metres in the body's frame, with +X left and +Z forward. Feed it to a planted-foot solver to move the hips over their support. [Cristani and colleagues](https://doi.org/10.1371/journal.pone.0123783).
 
@@ -97,7 +97,7 @@ Set `rest: 'hanging'` for hands that start apart, or `'clasped'` for hands that 
 
 ## Timing and sources
 
-- Stroke apices fall 8–41 ms before the supplied accent, with different preparations and holds. Studies found manual and head prominence near prosodic prominence. The small lead used here is an animation choice based on the greater perceptual sensitivity to late beats measured by Leonard and Cummins. [Leonard and Cummins](https://doi.org/10.1080/01690965.2010.500218), [Esteve-Gibert and Prieto](https://doi.org/10.1044/1092-4388(2012/12-0049)), [Loehr](https://doi.org/10.1515/jlp-2012-0006).
+- Stroke apices fall 8–41 ms before the supplied accent, with different preparations and holds. Studies found manual and head prominence near prosodic prominence. The small lead used here is an animation choice based on the greater perceptual sensitivity to late beats measured by Leonard and Cummins. [Leonard and Cummins](https://doi.org/10.1080/01690965.2010.500218), [Esteve-Gibert and Prieto](https://doi.org/10.1044/1092-4388(2012/12-0049)), [Loehr](https://doi.org/10.1515/lp-2012-0006).
 - Quiet gaps leave room for feedback. Late-utterance low pitch is one of several documented listener cues. Pause-based animation is a timing heuristic. The look back at the addressee and preparation breath use patterns reported in dyadic conversation. [Ward and Tsukahara](https://doi.org/10.1016/S0378-2166(99)00109-5), [Ho, Foulsham and Kingstone](https://doi.org/10.1371/journal.pone.0136905), [Torreira and colleagues](https://doi.org/10.3389/fpsyg.2015.00284).
 - A nod can signal that a listener is following along or that they agree. Context, gaze and the form of the movement distinguish the two. The small early nod and larger closing cue are animation choices based on those distinctions. [Poggi and colleagues](https://aclanthology.org/L10-1407/).
 - Strokes follow each other without a return to rest. In 226 minutes of one speaker, 38 strokes a minute took 40% of the time, holds 25% and preparations 19%. There were 8,655 strokes and 409 full retractions. Preparations averaged 0.45 seconds, strokes 0.62 and holds 0.66. Viewers find connected gestures more natural than single ones. [Ferstl, Neff and McDonnell, Table 1](https://par.nsf.gov/servlets/purl/10205508), [Kipp and colleagues](https://doi.org/10.1007/978-3-540-74997-4_2).

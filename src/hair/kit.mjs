@@ -327,9 +327,12 @@ let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
 // How much further down than an adult's it runs there.
 export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
+// Teenagers have the grown line. The locks and the fine hairs of the brow are laid
+// out for it, and a lower one would show the backing under them as a dark band.
+const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
-  const line = given.figure.meta.kind === 'child' ? young : grown, work = install(given);
+  const line = lineOf(given.figure.meta), work = install(given);
   for (let step; ; yield step.value) {
     current = line;
     step = work.next();

@@ -1,10 +1,12 @@
 // The form of sampled bodies, and the dimples and stripes of the skin that go with it.
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { ShaderLib } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
-import { loadChild, loadHuman } from 'parametric-human/node';
+import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
+import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild } from 'parametric-human/children';
 import { childRecipe } from 'parametric-human/children/sample';
 import { samplePeople } from 'parametric-human/population';
@@ -186,3 +188,13 @@ if (folder) test('the material of a dressed figure holds old and fresh stretch m
   // On a larger window the thin bands break into dots.
   for (const { largest } of [old, fresh]) assert.ok(largest < .36, largest);
 });
+
+// Every base that isn't an adult, up to the oldest teenager and down to the baby.
+for (const [file, load, assemble] of [['child_15_female', loadChild, assembleChild], ['child_17_male', loadChild, assembleChild], ['baby', loadBaby, assembleBaby]]) {
+  const path = folder && join(folder, file + '.glb');
+  test(file + ' rejects the forms of adult bodies', { skip: !(path && existsSync(path)) && 'HUMAN_BASES has no ' + file + '.glb' }, async () => {
+    const base = await load(path);
+    for (const field of [{ bodyFat: { distribution: .5 } }, { glutes: { fullness: .5 } }, { feet: { bunion: .5 } }, { toenails: {} }]) assert.throws(() => assemble(base, field), /adult|Unknown/, JSON.stringify(field));
+    assert.throws(() => assemble(base, { skin: { cellulite: .5 } }));
+  });
+}

@@ -62,6 +62,8 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.05 * ramp(age, 42, 82) * more('sag'),
     hood: 1.35 * ramp(age, 30, 80) * more('sag'), bags: 1.5 * ramp(age, 28, 70) * more('sag', .8),
     hollow: loss, sag,
+    // Breasts sink with age. Their size doesn't change with it (Coltman et al. 2017).
+    chest: (male ? .3 : .85) * ramp(age, 25, 85) * more('sag'),
     // Skin of the seat and the upper arms gives way to its weight (Gonzalez 2006 for the seat). The amounts are estimates.
     skin: { seat: (male ? .35 : .6) * ramp(age, 35, 85) * more('sag'), arms: (male ? .25 : .5) * ramp(age, 45, 85) * more('sag') },
     // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each

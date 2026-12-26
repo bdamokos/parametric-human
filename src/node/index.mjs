@@ -106,11 +106,13 @@ export async function loadHuman(path, options) {
   return parseGLB(bytes);
 }
 
-// A child base is a figure of its own, dressed and with other metadata.
-export async function loadChild(path) {
+// The bases of children and babies are figures of their own, dressed and with other metadata.
+async function loadDressed(path, kind) {
   const bytes = await readFile(path), { json, binary } = chunks(bytes);
   const meta = json.scenes[json.scene ?? 0].extras?.[contract.asset.userDataKey];
-  if (meta?.schema !== contract.schema || meta.kind !== 'child') throw new Error('Missing or unsupported child metadata. Rebuild with the current builder.');
+  if (meta?.schema !== contract.schema || meta.kind !== kind) throw new Error('Missing or unsupported ' + kind + ' metadata. Rebuild with the current builder.');
   if (meta.dataHash !== createHash('sha256').update(binary).digest('hex')) throw new Error('Binary data does not match its hash');
   return parseGLB(bytes);
 }
+export const loadChild = path => loadDressed(path, 'child');
+export const loadBaby = path => loadDressed(path, 'baby');
