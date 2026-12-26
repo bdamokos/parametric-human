@@ -167,7 +167,7 @@ A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 
 
 ## Extending the library
 
-[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 20 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
+[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 35 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
 
 ## Licences
 

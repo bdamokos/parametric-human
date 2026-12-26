@@ -8,7 +8,7 @@
 - [Facial hair](docs/facial-hair.md) fits both bases and can be thin or patchy, and `wisps` are a few long soft hairs.
 - Sampled adults have body hair and shaving habits by sex, hormone, presentation, age and looks.
 - Earrings, necklaces, chains for glasses and charms on bags hang by gravity in every pose and swing in motion. `hangs` does the same for a piece of your own. See [accessories](docs/accessories.md#what-hangs-loose).
-- Piercings for adults at 13 places on the ears, face and navel, with hardware that stays in the skin as it moves. `pierces` puts one anywhere on an adult figure.
+- 13 piercings for the ears, face and navel of adults, with hardware that stays in the skin as it moves. `pierces` puts one anywhere on an adult figure.
 - Tattoos for adults lie under the skin: six drawings or your own, with age and laser removal. See [skin](docs/skin.md#tattoos).
 - `samplePeople` takes `piercings` and `tattoos` to give adults as many as surveys found.
 - Long hair in motion rests on the body of a figure near term too.
