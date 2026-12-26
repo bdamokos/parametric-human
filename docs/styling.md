@@ -16,7 +16,7 @@ const human = assembleHuman(await loadHuman('build/male_base.glb'), {
 
 | `sleeves` | Where the sleeve ends |
 | --- | --- |
-| left out | At the wrist, as cut |
+| left out | Where the pattern ends, at the wrist on most tops |
 | `'forearm'` | A little past the middle of the forearm |
 | `'elbow'` | Just below the crease of the elbow |
 
