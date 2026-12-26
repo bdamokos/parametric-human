@@ -99,12 +99,21 @@ export function createFloorMotion(human, options = {}) {
       // of the bent knee, keeping the elbow soft as the wrist passes the thigh.
       const forward = stance === 'kneel' ? .61 : stance === 'stoop' ? .54 : .535;
       const balance = local(s * .444 * L, (stance === 'stoop' ? .54 : .675) * L, forward * L);
+      // In an upright half-kneel let the trailing arm hang and bring the
+      // other hand over the forward knee.
+      if (stance === 'kneel' && !hold) balance.copy(name === side
+        ? local(s * .36 * L, .60 * L, .12 * L)
+        : local(s * .31 * L, .75 * L, .53 * L));
       const position = atSide.lerp(balance, depth);
       const pole = local(s * .56 * L, (1.19 - .46 * depth) * L, (-.26 + .31 * depth) * L);
       if (!hold || name !== side) {
-        arms[name] = arm(human, name, { position, elbowPole: pole, elbowFixed: true,
-          fingerDir: new Vector3(-s * .08, -1, .2 + .65 * depth).applyQuaternion(facing),
-          palmNormal: new Vector3(-s, -.4 * depth, -.26).applyQuaternion(facing) });
+        pole.y -= .14 * L * depth;
+        // A loose hand follows the forearm with only a small downward bend.
+        const target = { position, elbowPole: pole, elbowFixed: true };
+        const free = arm(human, name, target);
+        const fingerDir = free.position.clone().sub(free.elbow).normalize().lerp(new Vector3(0, -1, 0), .2);
+        arms[name] = arm(human, name, { ...target, fingerDir,
+          palmNormal: new Vector3(-s, -.45 * depth, -.22 * (1 - depth)).applyQuaternion(facing) });
         model.apply(rest);
         continue;
       }

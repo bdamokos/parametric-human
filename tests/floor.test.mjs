@@ -54,6 +54,11 @@ for (const [family, build, stature, stance, heels, side, bottomId, pickup] of [
   const skin = select('Human_skin'), cloth = select('Garment_bottom'), shoes = select('Garment_feet');
   assert.ok(skin.length && cloth.length && shoes.length);
   for (const [name, foot] of Object.entries(middle.feet)) {
+    if (!pickup || name !== side) {
+      const arm = middle.arms[name];
+      const forearm = arm.position.clone().sub(arm.elbow);
+      assert.ok(forearm.angleTo(arm.fingerDir) < .32, 'unsupported hand folds at the wrist');
+    }
     const ankle = point(human.bones['foot_' + name[0]]);
     assert.ok(ankle.distanceTo(foot.ankle) < .0001, 'overextended leg ' + name);
     const gap = bottom(shoes, ankle) - position.y;
