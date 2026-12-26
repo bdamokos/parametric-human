@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Raycaster, Vector3 } from 'three';
+import { Box3, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessorySuite, identities, poses, shortHeavy, tallSlim } from './support/catalog.mjs';
@@ -29,6 +29,22 @@ test('the wraps gather long hair and use lighter cloth at crowd detail', () => {
     });
     assert.ok(counts[0] <= 25000 && counts[0] > counts[1] && counts[1] > 0, id + ' triangles ' + counts);
   }
+});
+
+test('tucking shortens the scarf and a fuller turban has a higher crown', () => {
+  const base = syntheticHuman();
+  function bounds(piece) {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'], accessories: [piece] });
+    human.root.updateMatrixWorld(true);
+    const box = new Box3();
+    for (const mesh of wraps(human.lod[0])) box.expandByObject(mesh, true);
+    human.dispose();
+    return box;
+  }
+  const draped = bounds('hijab'), tucked = bounds({ id: 'hijab', style: 'tucked' });
+  assert.ok(draped.min.y < tucked.min.y && draped.max.x > tucked.max.x);
+  const low = bounds({ id: 'turban', volume: 0 }), high = bounds({ id: 'turban', volume: 1 });
+  assert.ok(high.max.y > low.max.y && high.max.x > low.max.x);
 });
 
 // From the front of the posed head, nothing should come between the cloth
