@@ -173,7 +173,8 @@ export function breathVapor(figure, options = {}) {
   figure.root.parent?.updateWorldMatrix(true, false);
   figure.root.updateMatrixWorld(true);
   const [upper, lower] = lipPair(uv).map(i => skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld));
-  const head = figure.socket('head').matrixWorld;
+  const { bones, skeleton } = figure;
+  const head = bones.head.matrixWorld.clone().multiply(skeleton.boneInverses[skeleton.bones.indexOf(bones.head)]);
   return { emission, position: upper.lerp(lower, .5), direction: new Vector3(0, 0, 1).transformDirection(head),
     up: new Vector3(0, 1, 0).transformDirection(head), openingMm: max(0, figure.mouth.opening) };
 }
