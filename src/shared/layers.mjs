@@ -1191,7 +1191,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     seated = 0;
     mount(joints);
     const lying = solved.at[3] === undefined ? null : { shape: now.slice(), shares: lap.lying(shape, solved.at),
-      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] ? 1 : -1, raise: solved.at[0] };
+      back: limbs.map((_, n) => new Matrix4().fromArray(e4(n)).invert()), stands: solved.at[3] > 1 ? 2 : solved.at[3] ? 1 : -1, raise: solved.at[0] };
     const moved = buffer();
     for (let n = 0; n < laid.length; n++) {
       const o = laid[n], m = meshOf[o], v = o - offsets[m], q = 3 * o, t = 9 * o, k = 3 * v, fade = smoothstep(lapped[o], 0, .6);

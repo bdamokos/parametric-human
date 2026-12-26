@@ -18,11 +18,13 @@ human.setPose(pose);
 
 `cross` is the leg on top, `'left'` or `'right'`. Without it the seed picks one. A seed never crosses legs by itself: they come from `legs` only.
 
-The lower foot stays flat on the floor. The upper leg comes down until its skin or its shoe rests on what the lower leg wears, so the legs touch on any build and in any trousers. Skirts and dresses are laid for legs side by side, so in `knee_over_knee` the shins show through their front.
+The lower foot stays flat on the floor. The upper leg comes down until its skin or its shoe rests on what the lower leg wears, so the legs touch on any build and in any trousers. In `knee_over_knee` a skirt or a dress lies over both thighs and hangs down beside the lower leg.
 
 In an ankle over knee the ankle lies just above the other knee, and the shank is nearly level. With age and weight the hip turns out less, and the upper knee stays higher.
 
 The hands hang over the legs: one over the upper knee and the other one on its back, or on the shin that lies across. Every finger bends until it touches the cloth. Who can't reach folds the hands, unless you ask for `hands: 'thighs'`. `hands` takes `clasp`, `crossed` and `armrests` as well. `lap` and `between` give the same as `thighs`.
+
+Crossed legs take a few seconds to plan, several times as long as other ways to sit, because legs and fingers settle on the clothes. Plan them while the scene loads and keep the pose: to show it costs no more than any other pose.
 
 ## Work at a desk
 

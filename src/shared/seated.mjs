@@ -16,6 +16,12 @@ export const limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
 const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 112, 135], lean: [0, 20, 40] };
 // A skirt goes round both legs, so one raised by itself has a grid of its own.
 const alone = { raise: [20, 45, 60, 77, 95, 120], flex: [15, 50, 80, 105, 130] };
+// Knee over knee, in degrees in the frame of the pelvis: the thigh on top is
+// raised, comes across and turns so that its shank hangs aside. The lower one is
+// raised less by `below`. A sitter with crossed legs leans back a little. The
+// cloth of this one pose follows the legs of others: between two of them it would
+// lie on neither.
+const crossed = { raise: 86, over: { inward: 35, turn: 24, flex: 75 }, under: { inward: 5, turn: 1, flex: 68 }, below: 31, lean: -16 };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
 // A skirt goes on hanging from one leg to the other in a walk, and longer still
@@ -42,14 +48,21 @@ function legsOf({ skeleton, bones }) {
   const straighten = Object.fromEntries(sides.map(s => [s, [['thigh_', 'calf_'], ['calf_', 'foot_']]
     .map(([a, b]) => new Quaternion().setFromUnitVectors(along(rest[a + s], rest[b + s]), DOWN))]));
   const half = (from, to) => new Quaternion().slerp(new Quaternion().setFromUnitVectors(from, to), .5);
-  // With one leg given, the other one stands.
+  // A leg on top of the other one, or beneath it. `inside` is the way to the other side.
+  function crossing(raise, top, inside) {
+    const { inward, turn, flex } = top ? crossed.over : crossed.under, a = degToRad(top ? raise : raise - crossed.below), b = degToRad(inward);
+    const y = new Vector3(-inside * Math.sin(b), Math.cos(a) * Math.cos(b), -Math.sin(a) * Math.cos(b)), x = X.clone().addScaledVector(y, -y.x).normalize().applyAxisAngle(y, -inside * degToRad(turn));
+    return { swing: new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, y, x.clone().cross(y))), flex };
+  }
+  // With one leg given, the other one stands. 2 and 3 are the left and the right one over the other.
   function frames(raise, flex, one, share = 1) {
     const out = { pelvis: new Matrix4() };
     sides.forEach((s, i) => {
       const up = one === undefined || one === i ? share : 0;
       const hip = rest['thigh_' + s], knee = rest['calf_' + s], ankle = rest['foot_' + s];
-      const swing = new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(up * apart)).multiply(turn(-up * raise));
-      const upper = swing.clone().multiply(straighten[s][0]), lower = swing.clone().multiply(turn(up * flex)).multiply(straighten[s][1]);
+      const cross = one > 1 && crossing(raise, one - 2 === i, i ? 1 : -1);
+      const swing = cross ? cross.swing : new Quaternion().setFromAxisAngle(new Vector3(0, 0, i ? -1 : 1), degToRad(up * apart)).multiply(turn(-up * raise));
+      const upper = swing.clone().multiply(straighten[s][0]), lower = swing.clone().multiply(turn(cross ? cross.flex : up * flex)).multiply(straighten[s][1]);
       const thigh = out['thigh_' + s] = about(upper, hip), a = along(hip, knee), b = along(knee, ankle);
       out['calf_' + s] = out['foot_' + s] = about(lower, knee, knee.clone().applyMatrix4(thigh));
       out['thigh_half_' + s] = about(half(a, a.clone().applyQuaternion(upper)), hip);
@@ -297,8 +310,8 @@ function* drape(net, tubes, bent, frames, [raise, flex, , one], scene, begin) {
     if (k % 8 === 7) yield;
   }
   const { ring, pattern, free, slide, lead, wefts, cols, close } = net, { ends, links } = one === undefined ? net.links : net.wide;
-  const cloth = { ring, pattern, free, ...net.carriers[one ?? 'both'], slide, lead, wefts, cols, close, ends, links };
-  const task = { ...scene, tubes: packed(tubes), bent: packed(bent), limbs: matrices, places, raise: degToRad(raise), flex: degToRad(flex), begin };
+  const cloth = { ring, pattern, free, ...net.carriers[one < 2 ? one : 'both'], slide, lead, wefts, cols, close, ends, links };
+  const task = { ...scene, tubes: packed(tubes), bent: packed(bent), limbs: matrices, places, raise: degToRad(raise), flex: degToRad(flex), begin, whole: one > 1 };
   // A worker does it as long as nobody waits for it.
   const laid = yield* lapCrew.ask({ net: cloth, task });
   if (laid) return laid;
@@ -373,10 +386,10 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
   // lowest place under them and ends short of the knee. A skirt has enough cloth
   // to fall over the side of a narrow seat and into it again on another pose, so
   // its seat is as wide as the cloth.
-  function seatFor(tubes, set, raise, flex, lean) {
+  function seatFor(tubes, set, raise, flex, lean, under = 'l') {
     if (Math.abs(raise - lean - 90) > 35 || flex < 40) return null;
     const tilt = degToRad(lean), up = [0, Math.cos(tilt), -Math.sin(tilt)], ahead = [0, Math.sin(tilt), Math.cos(tilt)], p = new Vector3();
-    const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], calf = rest.calf_l.clone().applyMatrix4(set.thigh_l);
+    const dot = (a, b) => a.x * b[0] + a.y * b[1] + a.z * b[2], calf = rest['calf_' + under].clone().applyMatrix4(set['thigh_' + under]);
     let height = Infinity, wide = 0, hips = 0, edge = dot(calf, ahead) - .09;
     const around = (limb, visit) => {
       for (const { name, origin, axis, side, front, rows: long, reach } of tubes) if (limb.test(name)) for (let t = 0; t < long; t++) for (let c = 0; c < turns; c++) {
@@ -416,8 +429,51 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     if (flex !== middle) return [raise, next(alone.flex, flex, flex > middle ? -1 : 1), 0, one];
     return raise > low && [next(alone.raise, raise, -1), flex, 0, one];
   }
+  // A sleeve around both legs as they are crossed, as wide as the cloth or as
+  // the legs need, from the waist down to the hem.
+  function wrapped(set, tubes, { skin }) {
+    const at = name => rest[name].clone().applyMatrix4(set[name]), middle = (a, b) => a.clone().add(b).multiplyScalar(.5);
+    const joints = sides.map(s => [at('thigh_' + s), at('calf_' + s), rest['foot_' + s].clone().applyMatrix4(set['calf_' + s])]), line = [0, 1, 2].map(k => middle(joints[0][k], joints[1][k]));
+    const span = [hip.distanceTo(knee), knee.distanceTo(rest.foot_l)];
+    // How far down the legs a height of the pattern is, and the round bend at the knees.
+    const place = down => down < span[0] ? line[0].clone().lerp(line[1], down / span[0]) : line[1].clone().lerp(line[2], (down - span[0]) / span[1]);
+    const centre = down => [-.09, -.045, 0, .045, .09].reduce((sum, d) => sum.addScaledVector(place(down + d), .2), new Vector3());
+    const discs = tubes.filter(({ name }) => /^(thigh|calf)_[lr]$/.test(name)).flatMap(tube => Array.from({ length: Math.ceil(tube.long / .01) + 1 }, (_, k) => {
+      const t = Math.min(tube.long, .01 * k), row = Math.min(tube.rows - 1, Math.round(t / step)) * turns;
+      return { p: tube.origin.clone().addScaledVector(tube.axis, t).applyMatrix4(set[tube.name]), r: Math.max(...tube.reach.subarray(row, row + turns)) + gap };
+    }));
+    const out = moved(pattern, { pelvis: new Matrix4(), ...Object.fromEntries(limbs.slice(1).map(name => [name, new Matrix4()])) }, set, { skin }), p = new Vector3(), way = new Vector3();
+    for (let r = 0; r <= rows; r++) {
+      const height = pattern.subarray(3 * r * cols, 3 * (r + 1) * cols), down = hip.y - height.filter((_, k) => k % 3 === 1).reduce((sum, y) => sum + y / cols, 0), share = smoothstep(down, -.04, .1);
+      if (!share) continue;
+      const c = centre(down), axis = centre(down + .02).sub(centre(down - .02)).normalize(), side = X.clone().addScaledVector(axis, -axis.x).normalize(), front = axis.clone().cross(side);
+      const near = discs.flatMap(({ p: q, r }) => { way.copy(q).sub(c); const off = Math.abs(way.dot(axis)); return off < .03 ? [[way.dot(side), way.dot(front), r]] : []; }).concat([[0, 0, .06]]);
+      // The hull of what lies across, by the way it faces, and how far out it is by turn.
+      const faces = Array.from({ length: 72 }, (_, k) => { const a = k * Math.PI / 36, u = Math.sin(a), v = Math.cos(a); return [u, v, Math.max(...near.map(([x, y, r]) => u * x + v * y + r))]; });
+      const ring = Array.from({ length: cols }, (_, k) => { const x = height[3 * k], z = height[3 * k + 2] - hip.z, l = Math.hypot(x, z); return [x / l, z / l]; });
+      const reach = more => ring.map(([a, b]) => Math.min(...faces.map(([u, v, far]) => { const cos = a * u + b * v; return cos > .05 ? (far + more) / cos : Infinity; })));
+      const round = far => far.reduce((sum, d, k) => { const n = (k + 1) % cols; return sum + Math.hypot(d * ring[k][0] - far[n] * ring[n][0], d * ring[k][1] - far[n] * ring[n][1]); }, 0);
+      const cloth = height.reduce((sum, _, k) => k % 3 ? sum : sum + Math.hypot(...[0, 1, 2].map(a => height[k + a] - height[(k + 3) % (3 * cols) + a])), 0);
+      const far = reach(Math.max(0, (cloth - round(reach(0))) / (2 * Math.PI)));
+      for (let k = 0; k < cols; k++) {
+        const i = 3 * (r * cols + k);
+        p.copy(c).addScaledVector(side, far[k] * ring[k][0]).addScaledVector(front, far[k] * ring[k][1]);
+        for (const [a, v] of [p.x, p.y, p.z].entries()) out[i + a] = lerp(out[i + a], v, share);
+      }
+    }
+    return out;
+  }
+  function* overKnee(at) {
+    const [raise, flex, lean, one] = at, set = frames(raise, flex, one), tilt = degToRad(lean), pose = joints(set), points = beneath.pose(pose, raise, flex);
+    yield;
+    const legs = yield* tubesOf(rest, { ...beneath, points }, set, tubes, { pad });
+    yield;
+    const sat = raise - crossed.below, scene = { gravity: [0, -Math.cos(tilt), Math.sin(tilt)], ahead: [0, -Math.cos(degToRad(sat)), Math.sin(degToRad(sat))], seat: seatFor(legs, set, sat, flex, lean, sides[3 - one]) };
+    return { shape: yield* drape(cloth, tubes, legs, frames, at, scene, wrapped(set, legs, cloth.carriers.both)), joints: pose, at };
+  }
   function* solve(at) {
     const [raise, flex, lean, one] = at;
+    if (one > 1) return yield* overKnee(at);
     if (raise === knots.raise[0]) return {};
     // What lies on top comes first.
     if (over) yield* over.ready([raise, flex, lean]);
@@ -435,7 +491,8 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
     return { shape, joints: pose, at };
   }
 
-  // The angles of the live skeleton, whichever solver moved it.
+  // The angles of the live skeleton, whichever solver moved it, and where its
+  // knees are, in centimetres.
   const { skeleton, bones } = figure, inverse = new Matrix4(), v = Object.fromEntries(['hip', 'knee', 'ankle', 'down'].map(n => [n, new Vector3()]));
   const bind = skeleton.boneInverses[skeleton.bones.indexOf(bones.pelvis)];
   function angles() {
@@ -446,8 +503,9 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       v.hip.setFromMatrixPosition(bones['thigh_' + s].matrixWorld).applyMatrix4(inverse);
       v.knee.setFromMatrixPosition(bones['calf_' + s].matrixWorld).applyMatrix4(inverse);
       v.ankle.setFromMatrixPosition(bones['foot_' + s].matrixWorld).applyMatrix4(inverse).sub(v.knee);
+      const [x, y] = [100 * v.knee.x, 100 * v.knee.y];
       v.knee.sub(v.hip);
-      return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean];
+      return [radToDeg(Math.atan2(v.knee.z, -v.knee.y)), radToDeg(v.knee.angleTo(v.ankle)), lean, x, y];
     });
   }
   // A corner solved for one level of detail serves the other.
@@ -461,6 +519,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
   // them from the middle of the pelvis: how much a place on the skirt has left,
   // and which way is out.
   function beneathRoof(at) {
+    if (at[3] > 1) return () => Infinity;
     const [raise, flex, , one] = at, over = roofOver(at), set = frames(raise, flex, one), { points, faces } = over;
     const frame = (o, end) => {
       const axis = end.clone().sub(o), length = axis.length(), side = new Vector3(1, 0, 0);
@@ -534,6 +593,13 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
         return { moved: bake(solved), shares: [0, 0] };
       }, { snap: .04 });
       const grid = gridOf([knots.raise, knots.flex, knots.lean]), ones = round && sides.map((_, i) => gridOf([alone.raise, alone.flex], i));
+      const knees = round && sides.map((_, i) => poseGrid([[crossed.raise]], function* ([raise]) {
+        const solved = yield* settled([raise, crossed.over.flex, crossed.lean, 2 + i]);
+        yield;
+        return { moved: bake(solved), shares: [0, 0] };
+      }));
+      // How far one knee is past the other one and above it.
+      const past = ([left, right]) => (1 - smoothstep(left[3] - right[3], -20 * hip.x, 80 * hip.x)) * smoothstep(Math.abs(left[4] - right[4]), 2, 6);
       const collect = visit => {
         const used = new Set();
         visit((corner, left, right) => {
@@ -550,10 +616,13 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
       const live = (all = angles()) => collect(take => {
         const high = +(all[1][0] > all[0][0]), [most, least] = [all[high][0], all[1 - high][0]].map(raise => clamp((raise - lapOnset[0]) / (90 - lapOnset[0]), 0, 1));
         if (!most) return;
+        const top = +(all[1][4] > all[0][4]), over = knees ? past(all) * smoothstep(all[top][0], 45, 65) : 0;
+        if (over) knees[top].around([all[top][0]], (corner, weight) => take(corner, over * weight, over * weight));
+        if (over === 1) return;
         const share = ones ? Math.max(smoothstep(least / most, 0, .8), 1 - smoothstep(all[high][0] - all[1 - high][0], 4, 12)) : 1;
-        if (share) pair(all, take, share);
+        if (share) pair(all, take, (1 - over) * share);
         if (share === 1) return;
-        const [raise] = all[high], rest = (1 - share) * skirtOnset(raise, all[1 - high][0]) / ramp(raise, lapOnset);
+        const [raise] = all[high], rest = (1 - over) * (1 - share) * skirtOnset(raise, all[1 - high][0]) / ramp(raise, lapOnset);
         if (rest) ones[high].around(all[high].slice(0, 2), (corner, weight) => take(corner, rest * weight, rest * weight));
       });
       // Ask for the shapes that a pose needs. A single leg can need one for a few

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { planSitting } from 'parametric-human/solvers';
@@ -131,6 +131,26 @@ for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford
     }
   });
 }
+
+real('a skirt lies over both thighs of crossed legs, right side out', async t => {
+  for (const [family, skirt, cross] of [['female', 'a_line_skirt', 'left'], ['male', 'pencil_skirt', 'right']]) {
+    const human = await figure(t, family, { wardrobe: ['basic_top', skirt] }), ray = new Raycaster(), meshes = [];
+    show(human, planSitting(human, { seed: 1, seat: .45, legs: 'knee_over_knee', cross }).pose);
+    human.root.traverse(mesh => { if (mesh.isSkinnedMesh && mesh.visible && (skin(mesh.material.name) || cloth(mesh.material.name))) meshes.push(mesh); });
+    let bare = 0, inside = 0, all = 0;
+    for (const s of ['l', 'r']) for (const share of [.35, .5, .65, .8, .95]) for (const from of [[0, 1, .15], [0, .8, .6], [.5, .8, .3], [-.5, .8, .3]]) {
+      const way = new Vector3(...from).normalize().negate(), aim = at(human, 'thigh_' + s).lerp(at(human, 'calf_' + s), share);
+      ray.set(aim.addScaledVector(way, -.4), way);
+      // The hands lie on the knee, so they don't count.
+      const hit = ray.intersectObjects(meshes, false).find(({ object, face }) => cloth(object.material.name) || /^(thigh|calf)/.test(human.skeleton.bones[object.geometry.attributes.skinIndex.getX(face.a)].name));
+      assert.ok(hit, `${skirt}: nothing over the ${s} thigh`);
+      all++;
+      if (skin(hit.object.material.name)) bare++;
+      else if (hit.face.normal.dot(way) > 0) inside++;
+    }
+    assert.ok(bare <= .05 * all && inside <= .05 * all, `${skirt} on ${family}: of ${all} places on the thighs ${bare} are bare and ${inside} show the inside of the cloth`);
+  }
+});
 
 real('fingertips go down on the keys that are struck, and the forearms stay clear of the desk', async t => {
   const human = await figure(t, 'female', {}), desk = createDesk(), { layout } = desk, work = planDeskWork(human, { ...layout, seed: 2 });
