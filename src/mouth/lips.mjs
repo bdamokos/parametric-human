@@ -11,7 +11,7 @@ import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
 import { measureSlack, smile, smileOf, tightness } from './smile.mjs';
 
-const { abs, cos, max, min, sqrt, PI } = Math;
+const { abs, cos, max, min, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
@@ -329,9 +329,9 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
   const tall = max(0, gapAt(level, middle) + level.fit[middle]), reach = .18 + .03 * tall, half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
-  // An adult's opening has the outline of an ellipse. Straight sides would come to a
-  // point in the middle of the lower lip.
-  const ellipse = x => sqrt(max(0, 1 - ((x - centre) / half) ** 2)), oval = j => ellipse(profile[slot(0, j, SEAM)]);
+  // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
+  // Straight sides would come to a point in the middle of the lower lip.
+  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** .65, oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.

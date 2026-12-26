@@ -89,7 +89,7 @@ export function* createMouth(figure) {
   }
   yield;
   filmMouth(lod[0]);
-  const light = lightMouth(figure, toMouth, levels);
+  const light = lightMouth(figure, toMouth, levels, meta.kind === 'child');
   yield;
   const tongue = createTongue({
     figure, rests, posed, toMouth, frame, maps, fitted: mesh => fitted(mesh, identity),
