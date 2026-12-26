@@ -1,7 +1,7 @@
 // Generated from contract.json by scripts/make-contract.mjs. Do not edit.
 export default {
   "name": "parametric-human",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "schema": 3,
   "parts": {
     "body": {
@@ -817,6 +817,7 @@ export default {
     "face",
     "chest",
     "navel",
+    "underlayer",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -1000,6 +1001,7 @@ export default {
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion",
       "HAIR_STRUCTURES",
       "createChainSolver",
@@ -1231,6 +1233,7 @@ export default {
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion"
     ],
     "./solvers/hair-physics": [
@@ -1737,7 +1740,25 @@ export default {
       "spacing",
       "splay",
       "pectoral"
-    ]
+    ],
+    "sides": [
+      "left",
+      "right",
+      "both"
+    ],
+    "surgery": [
+      "mastectomy",
+      "implant",
+      "flap"
+    ],
+    "underlayers": [
+      "none",
+      "bralette",
+      "everyday",
+      "sports",
+      "binder"
+    ],
+    "adultFrom": 18
   },
   "navel": {
     "ranges": {

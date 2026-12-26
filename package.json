@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Generate realistic 3D adults for Three.js and Blender: any age and build, dressed, with lip-sync, walking, everyday movement, crowds and Cycles renders.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/bdamokos/parametric-human.git" },

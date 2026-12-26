@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (26 December 2026)
 
 - Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.
 - Dressed baby figure of 3 to 12 months (`baby.glb`, `parametric-human/babies`), opt-in, carried in an open-top pram, a sling or carrier, or an adult's arms. `samplePeople({ babies })` draws babies along with adults.
@@ -8,6 +8,8 @@
 - Adults have a [navel](docs/navel.md) that varies by person, build and age. Shape it with `navel` or set `navel: false` for a smooth belly.
 - Adult figures support `pregnancy` from 0 to 40 weeks with adapted stance, gait, sitting, belly touch and [maternity wardrobe fitting](docs/wardrobe.md#over-a-pregnant-belly).
 - Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook, at a named place, a landmark or a frame of their own, with a shine that can change.
+- `underlayer` supports the chest of an adult (`bralette`, `everyday`, `sports`, `binder`). The chest gives way to gravity when the figure leans or lies down, with the clothes over it, and `solveChestMotion` lets it swing in motion.
+- Mastectomy, implants and flaps on either side of an adult's `chest`, and seven scars of operations. `samplePeople({ surgery: true })` draws them.
 - Tops hang from the chest to the hem in one smooth fall, with fewer wrinkles over the stomach.
 - Skin up close has scattered pores and short, tapering lines, and highlights spread evenly as the camera moves away.
 - Exported skin is painted under the clothes too, so no unpainted edge shows at a bare waist.

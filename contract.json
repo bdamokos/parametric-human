@@ -1,6 +1,6 @@
 {
   "name": "parametric-human",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "schema": 3,
   "parts": {
     "body": {
@@ -813,6 +813,7 @@
     "face",
     "chest",
     "navel",
+    "underlayer",
     "asymmetry",
     "speaking",
     "restingHands",
@@ -996,6 +997,7 @@
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion",
       "HAIR_STRUCTURES",
       "createChainSolver",
@@ -1227,6 +1229,7 @@
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion"
     ],
     "./solvers/hair-physics": [
@@ -1713,7 +1716,25 @@
       "spacing",
       "splay",
       "pectoral"
-    ]
+    ],
+    "sides": [
+      "left",
+      "right",
+      "both"
+    ],
+    "surgery": [
+      "mastectomy",
+      "implant",
+      "flap"
+    ],
+    "underlayers": [
+      "none",
+      "bralette",
+      "everyday",
+      "sports",
+      "binder"
+    ],
+    "adultFrom": 18
   },
   "navel": {
     "ranges": {

@@ -127,9 +127,25 @@ const human = assembleHuman(base, {
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
-| `months` | Age of a surgical, wide or burn scar. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `months` | Age of a surgical, wide or burn scar, or of one from an operation. It begins red and raised and is pale and flat after about two years. 48 by default |
 | `days` | Age of a bruise, 3 by default |
 | `seed` | Another shape of the same mark |
+
+### Scars of operations
+
+For adult figures, each on its usual course over the skin. They follow every shape of the [chest](chest.md), so a scar along the fold stays there. Those of the chest are on both sides unless you name a `side`. They take the other fields, but no `at`.
+
+| `id` | Size | Course |
+| --- | --- | --- |
+| `mastectomy_scar` | 150 mm | Across a flat side, rising to the arm |
+| `chest_masculinisation_scar` | 155 mm | Along the lower edge of the chest muscle, bowed downwards |
+| `inframammary_scar` | 48 mm | Short, in the fold: implants |
+| `anchor_scar` | 150 mm | Down the middle to the fold and along it: a reduction or a lift |
+| `lollipop_scar` | 60 mm | Down the middle to the fold |
+| `abdominal_scar` | 400 mm | From hip to hip, low on the belly: an abdominoplasty, or tissue taken for the breast |
+| `caesarean_scar` | 130 mm | Low across the belly |
+
+They are red and raised at first, more brown or purple on dark skin, and pale and flat after about two years, on dark skin with a darker rim.
 
 ### Places
 

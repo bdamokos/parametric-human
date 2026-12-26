@@ -22,7 +22,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/touch` | `createTouch` |
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
-| `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `createTissueMotion` |
+| `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders` |
 | `parametric-human/solvers/idle-life` | `createIdleLife` |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
@@ -181,7 +181,7 @@ human.dispose();
 
 The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
-`base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume and apex points.
+`base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume, its apex points and `settle`, which lets it give way to gravity or a jolt.
 
 | Recipe field | Meaning |
 | --- | --- |
@@ -190,11 +190,12 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `age` | [Years](docs/ageing.md), from 18 to 95. Without it the figure keeps the face of its base |
 | `ageing` | How the person [differs from others of that age](docs/ageing.md): `volume`, `sag`, `lines`, `sun`, `grey`, `thinning`, `stoop` and `hands`, each from −1 to 1. `hormone`, `'estrogen'` or `'testosterone'`, sets [which course](docs/ageing.md#hormones) the face, its lines and hair loss take. The default follows the base |
 | `pregnancy` | Weeks of pregnancy, from 0 to 40 (default 0), on either adult base. Changes belly, stance and, on the female base, the breasts. Refused for children and for an `age` under 18. Read `human.pregnancy`, or `pregnancyOf(skeleton)`. Clothes make room for it, and [`maternity`](docs/wardrobe.md#over-a-pregnant-belly) on a garment chooses how |
+| `underlayer` | [What supports the chest](docs/chest.md#support) of an adult: `none`, `bralette`, `everyday`, `sports` or `binder`. It shapes the chest and draws no garment |
 | `heightScale` | Positive uniform multiplier applied after the stature preset. Without a preset, use `metres / nativeHeight` for a nominal height in metres. |
 | `morphs` | Identity and resting expression weights. Per-frame `morphs` play on top of a resting expression |
 | `skinHex`, `irisHex` | `#rrggbb`. Textured bases retain the underlying variation. A `skinHex` that no measured face has [moves to the nearest one that people have](docs/skin.md#traits-of-a-person), and a lighter swatch always gives a lighter person. `figure.skinHex` tells which colour is drawn. Pass your own `skinHex`, not that one, to make the same person again |
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
-| `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1 |
+| `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1, and `mastectomy`, `implant` or `flap` with `left`, `right` or `both` |
 | `skin` | [Freckles, moles, oil, veins, the colour of the lips, conditions, scars and other marks](docs/skin.md#traits-of-a-person) |
 | `navel` | [Shape of an adult navel](docs/navel.md) with `size`, `aspect`, `depth`, `button`, `hood`, `bar`, `height` and `turn`. See `contract.navel` for ranges. Omit for the default shape or use `false` for a smooth belly |
 | `restingHands` | Whole number. Gives the person [resting hands of their own](docs/hands.md#resting-hands), the same for the same number. Default: the mean hand |
