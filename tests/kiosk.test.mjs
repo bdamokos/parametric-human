@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { Vector3 } from 'three';
+import { assembleHuman } from '../src/index.mjs';
+import { loadHuman } from '../src/node/index.mjs';
+import { createKioskReach } from '../src/solvers/kiosk.mjs';
+
+const folder = process.env.HUMAN_BASES;
+const p = new Vector3();
+
+function drawnTip(human, suffix, plane, normal) {
+  const mesh = human.lod[0].find(o => o.material.name === 'Human_skin');
+  const { skinWeight, skinIndex } = mesh.geometry.attributes;
+  let gap = Infinity;
+  for (let i = 0; i < skinIndex.count; i++) {
+    let bone = 0;
+    for (let k = 1; k < 4; k++)
+      if (skinWeight.getComponent(i, k) > skinWeight.getComponent(i, bone)) bone = k;
+    const name = mesh.skeleton.bones[skinIndex.getComponent(i, bone)].name;
+    if (name !== 'index_03_' + suffix) continue;
+    const d = mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).sub(plane).dot(normal);
+    gap = Math.min(d, gap);
+  }
+  return gap;
+}
+
+function drawnDevice(device, plane, normal) {
+  let gap = Infinity;
+  device.traverse(o => {
+    const vertices = o.geometry?.attributes.position;
+    if (!vertices) return;
+    for (let i = 0; i < vertices.count; i++)
+      gap = Math.min(gap, p.fromBufferAttribute(vertices, i).applyMatrix4(o.matrixWorld).sub(plane).dot(normal));
+  });
+  return gap;
+}
+
+for (const family of ['female', 'male']) {
+  test(family + ' standing and seated kiosk reach uses drawn surfaces and seeks', { skip: !folder && 'set HUMAN_BASES' }, async () => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')));
+    try {
+      for (const stance of ['standing', 'wheelchair']) for (const mode of ['button', 'card', 'phone', 'watch']) {
+        const hand = (mode === 'phone' || mode === 'button') === (family === 'female') ? 'left' : 'right';
+        const motion = createKioskReach(human, { stance, mode, hand, mounting: mode === 'button' ? 'wall' : 'pedestal',
+          yaw: family === 'male' ? .31 : 0, origin: [.17, 0, .13] });
+        try {
+          const label = [family, stance, mode, hand].join(' ');
+          const at = part => motion.sample(motion.duration * part);
+          const rest = at(0);
+          const foot = human.bones.foot_l.getWorldPosition(new Vector3());
+          const contact = at(.50);
+          assert.equal(motion.chair !== null, stance === 'wheelchair');
+          assert.ok(!rest.active && !rest.contact);
+          assert.ok(contact.active && !contact.unreachable,
+            label + ' gap ' + contact.gap + ', hand gap ' + contact.handGap + ', point ' + contact.point.toArray()
+              + ', reader ' + contact.plane.toArray() + ', wrist error ' + contact.arm.positionError + ', rotation error ' + contact.arm.orientationError);
+          const { plane, normal } = contact;
+          const gap = motion.device ? drawnDevice(motion.device, plane, normal) : drawnTip(human, hand[0], plane, normal);
+          assert.ok(gap >= -.00008 && Math.abs(gap - contact.gap) < .00004, label + ' independently measured gap ' + gap);
+          assert.ok(contact.handGap > -.0011, label + ' hand passes through face');
+          assert.ok(human.bones.foot_l.getWorldPosition(new Vector3()).distanceTo(foot) < .001, label + ' foot slides during reach');
+          const eyeward = plane.clone().sub(human.bones.eye_r.getWorldPosition(new Vector3())).normalize();
+          const face = new Vector3(0, 0, 1).applyAxisAngle(new Vector3(0, 1, 0), family === 'male' ? .31 : 0);
+          assert.ok(eyeward.dot(face) > .3, label + ' reader in front of figure');
+          at(.28);
+          assert.ok(!at(.82).active);
+          const again = at(.50);
+          assert.ok(again.point.distanceTo(contact.point) < 1e-7, label + ' pose depends on sample order');
+          assert.ok(again.arm.elbow.distanceTo(contact.arm.elbow) < 1e-7, label + ' elbow depends on sample order');
+          if (mode === 'button') {
+            assert.equal(contact.travel, 1);
+            assert.equal(at(.40).travel, 0);
+          }
+        } finally {
+          motion.dispose();
+          motion.dispose();
+          assert.throws(() => motion.sample(0), /disposed/);
+        }
+      }
+
+      const tooFar = createKioskReach(human, { mode: 'button', height: 2.45, lateral: -.32, forward: 1.4 });
+      try {
+        const missed = tooFar.sample(tooFar.duration / 2);
+        assert.ok(missed.unreachable && !missed.contact && !missed.active && !missed.travel);
+        assert.ok(missed.gap > .3);
+      } finally {
+        tooFar.dispose();
+      }
+    } finally {
+      human.dispose();
+    }
+  });
+}
