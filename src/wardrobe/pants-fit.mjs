@@ -119,7 +119,7 @@ function bendRegions(fit, waist, rim, stitches) {
   const regions = [];
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
-    const lap = smoothstep(z, .008, .076) * smoothstep(d, .029, .085) * (1 - smoothstep(d, .259, .445));
+    const lap = smoothstep(z, .008, .076) * smoothstep(d, fit.band ?? .029, fit.band ? .102 : .085) * (1 - smoothstep(d, .259, .445));
     const inner = shorts ? 0 : smoothstep(-z, .008, .091) * (1 - smoothstep(abs(s), .076, .218)) * min(.094, -.82 * z);
     const hike = fit.hike * smoothstep(-z, -.004, .064) * smoothstep(d - rise, .135, .245);
     const separate = shorts ? 0 : smoothstep(d, .244, .367) * (1 - smoothstep(s, 0, .130))

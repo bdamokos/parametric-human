@@ -181,7 +181,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       const yokeZ = .5 * (f + b + (f - b) * cos(a));
       x = lerp(yokeX, x, crotch);
       z = lerp(yokeZ, z, crotch);
-      if (d < .087) {
+      if (d < (fit.release ?? .087)) {
         anchor = rim.sample(sign * a);
         anchor.p.y -= d;
         anchor.p.x += sign * ((w - rim.width) * sin(a) + lift * sin(a));

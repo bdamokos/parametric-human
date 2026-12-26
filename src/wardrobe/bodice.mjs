@@ -147,6 +147,10 @@ export function* bodice(ctx, cover) {
     v.p.y = belt;
     return { a, ...v };
   }) : hem;
+  if (ctx.rise) for (const v of waist) {
+    v.p.y = belt + ctx.rise(v.p.z);
+    v.skin = spine[0];
+  }
   for (const v of waist) v.id = vertex(v.p, v.skin, 0);
   let row = waist;
   const lower = 24;
@@ -173,6 +177,7 @@ export function* bodice(ctx, cover) {
         p.lerp(seam.p.setY(h + belt), 1 - free);
         skin = mix(seam.skin, skin, free);
       }
+      if (ctx.rise) p.y += ctx.rise(p.z) * (1 - smoothstep(h, 0, .18));
       next.push({ a, ...stitch(p, skin, h) });
     }
     join(row, next, indices);

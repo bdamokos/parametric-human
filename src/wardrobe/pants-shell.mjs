@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
-import { armTest } from './patterns.mjs';
+import { armTest, has } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
 import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock, frontPocket } from './pants-trim.mjs';
@@ -24,8 +24,9 @@ function waistband(edge, band, indices) {
 export function* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired }) {
   // A soft facing above the dipped front meets even a tucked top.
   const rise = spec.riseAt && (z => spec.riseAt(z - fit.legs[0].hip.z));
-  const edgeRise = rise && paired ? z => Math.max(0, rise(z)) : rise;
-  const rim = yield* waistEdge(figure, body, fit.belt, edgeRise);
+  const tucked = rise && has(figure.recipe, 'western_shirt', 'pintuck_blouse');
+  const edgeRise = tucked ? undefined : rise && paired ? z => Math.max(0, rise(z)) : rise;
+  const rim = yield* waistEdge(figure, body, fit.belt, edgeRise, tucked);
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
@@ -44,10 +45,11 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     }
     return id;
   }
+  if (tucked) for (const { p } of rim.edge) p.y = fit.belt + rise(p.z);
   const edge = rim.edge.map(v => ({
     a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
-  if (spec.band && paired) spec.band(rim.edge, rise, figure.recipe);
+  if (spec.band && paired && !tucked) spec.band(rim.edge, rise, figure.recipe);
   function quad(a, b, c, d, reverse) {
     if (reverse) indices.push(a, c, b, c, d, b);
     else indices.push(a, b, c, c, b, d);

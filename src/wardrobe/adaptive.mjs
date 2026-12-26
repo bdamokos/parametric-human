@@ -9,17 +9,17 @@ import { sew } from './notions.mjs';
 import { opening } from './shirt-collars.mjs';
 import { has } from './patterns.mjs';
 import { upper } from './upper.mjs';
+import { seatedRise } from './pants-block.mjs';
 import { pantsPattern } from './pants.mjs';
 import { patchBag } from './pants-trim.mjs';
 
 const { sin, cos, PI } = Math;
-const { smoothstep } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 
 // Carry the band over a tucked hem. The first course folds back to
 // the skin edge so the top can run down inside without leaving a gap.
 function seatedBand(edge, rise, recipe) {
-  const tucked = has(recipe, 'western_shirt', 'pintuck_blouse');
-  const room = tucked ? .024 : has(recipe, 'basic_top', 'long_sleeve', 'jacket') ? .012 : 0;
+  const room = has(recipe, 'basic_top', 'long_sleeve', 'jacket') ? .012 : 0;
   for (const { p, a } of edge) {
     const height = rise(p.z), turn = .30 + .70 * smoothstep(height, -.015, .048);
     p.y += Math.min(0, height);
@@ -31,7 +31,7 @@ function seatedBand(edge, rise, recipe) {
 function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, light, dark, coarse }) {
   // Turn both edges of the tape under. The ends lie flat beneath
   // two bar tacks and the middle lifts just clear of the waistband.
-  const width = .014 / ((fit.front - fit.back) * PI / 6);
+  const width = .0135 / ((fit.front - fit.back) * PI / 6);
   const loop = (u, v, lift, dye) => at(.735 + width * (u - .5), .004 + (waist - .008) * v,
     .0047 + .005 * sin(PI * v) ** 2 + lift, dye);
   panel(8, 16, (u, v) => loop(u, v, .0005 * sin(PI * u), !u || u === 1 ? edge : main));
@@ -51,11 +51,16 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
     // The zip opens through the waistband. A folded strap hangs from
     // the slider so it can be pulled without pinching the metal.
     const nickel = new Color('#937e61');
-    const zip = (u, v, lift, dye, metal) => at(.90 + .067 * u, .003 + (fit.fork - .020) * v, .004 + lift, dye, metal);
-    panel(6, 26, (u, v) => zip(u, v, .0012 * sin(PI * u), u === .5 ? dark : main));
-    panel(6, 4, (u, v) => zip(.06 + .88 * u, .023 + .060 * v, .003 + .001 * sin(PI * u), nickel, .70));
-    panel(6, 17, (u, v) => at(.905 + .05 * u - .07 * v, .014 + .059 * v,
-      .009 + .004 * sin(PI * v) + .001 * sin(PI * u), !u || u === 1 || v === 1 ? edge : trim));
+    const depth = fit.fork - .020;
+    const zip = (u, d, lift, dye, metal) => at(.945 + .055 * u, d,
+      .0006 + .003 * (1 - smoothstep(d, waist, waist + .004)) + lift, dye, metal);
+    panel(6, 32, (u, v) => zip(u, .003 + depth * v, .0005 * sin(PI * u), u === .5 ? dark : main));
+    panel(6, 4, (u, v) => zip(u, .006 + .012 * v, .002 + .0007 * sin(PI * u), nickel, .70));
+    const tab = (u, v, lift) => zip(u - 1.8 * v, .013 + .053 * v,
+      .0026 + .0025 * sin(PI * v) + .0007 * sin(PI * u) + lift, trim);
+    panel(6, 18, (u, v) => tab(u, v, 0));
+    for (const x of [0, 1]) panel(2, 18, (u, v) => tab(x, v, -.0017 * (x ? u : 1 - u)));
+    panel(6, 2, (u, v) => tab(u, 1, -.0017 * v));
     return;
   }
 
@@ -63,15 +68,15 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
   // so the bag stops short of the darts.
   const top = fit.fork + .041, height = .57 * (fit.cap - top);
   const pocket = (u, v, lift, dye, front = true, drop = 0) => {
-    const corner = smoothstep(v, .76, 1), across = smoothstep(Math.min(u, 1 - u), 0, .22);
+    const corner = smoothstep(v, .77, 1), across = smoothstep(Math.min(u, 1 - u), 0, .22);
     const gap = across * (.002 + .0045 * (1 - v) ** 4) * smoothstep(1 - v, 0, .19);
-    return at(.17 + (.81 - .11 * corner) * (u - .5), top + height * v - .006 * u - .008 * corner * (1 - across) + drop,
+    return at(.17 + (.81 - .11 * corner) * (u - .5), top + height * v - .006 * u - .006 * corner * (1 - across) + drop,
       .0013 + lift + (front ? gap : 0), dye);
   };
   patchBag({ panel, pocket, cols: coarse ? 18 : 32, rows: coarse ? 16 : 26, main, edge });
   for (const x of [.036, .964]) {
-    stitch(height, (u, v, dye, lift) => pocket(x + .007 * u, v, lift, dye), true);
-    stitch(.123, (u, v, dye, lift) => pocket(v, x + .007 * u, lift, dye));
+    stitch(height, (u, v, dye, lift) => pocket(x + .007 * u, v * .95, lift, dye), true);
+    stitch(.123, (u, v, dye, lift) => pocket(.04 + .92 * v, x + .007 * u, lift, dye));
   }
 }
 
@@ -94,15 +99,27 @@ export const adaptive = {
       const top = opening(ctx) - .002;
       band(ctx, top, belt + .0005, 6);
       // A low point on the chest gives a soft fall to the closed collar.
-      const cut = { at, sx, face, hand: overlapSide(ctx), tipHeight: .398,
-        stand: oxfordStand(ctx, at, .423) };
+      const cut = { at, sx, face, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
+        tip: side => face(side * .075, .398, .0035),
+        settle(p, a, w, h) {
+          // Give the free edge a little clearance over the shoulder
+          // and let the soft front fall back against the shirt.
+          p.y += .0035 * smoothstep(a, .85, 1.48) * (1 - smoothstep(a, 1.85, 2.45)) * w;
+          if (a >= 1.1 || w < .18) return;
+          const chest = ctx.front(p.x, p.y, .0035 + h + .003 * (1 - w), true);
+          if (chest && chest.z > ctx.neck.z) {
+            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .46, 1.1));
+            p.z = lerp(p.z, chest.z, fall);
+          }
+        },
+      };
       yield* turndown(ctx, cut, trim, trim, true, make => sew(ctx, make));
     },
   }),
   seated_trousers: pantsPattern({
     style: 'seated', weave: 'twill', color: '#35495b', tone: 1,
     waist: .044, cuff: .023, knee: .081, opening: .071, ease: .016,
-    riseAt: z => .049 - .066 * smoothstep(z, -.100, .118),
+    riseAt: seatedRise,
     band: seatedBand, finish: seatedTrim,
   }),
 };

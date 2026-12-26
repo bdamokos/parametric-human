@@ -36,7 +36,7 @@ function bandPattern(ctx, { stand, hand }, s, closed) {
   };
   // The collar is stitched at the last full row below the top of
   // the band. Reuse its tab displacement even with the neck open.
-  const start = abs(angle(closed ? .001 : -.005, .966));
+  const start = ctx.spec.magnetic ? 0 : abs(angle(closed ? .001 : -.005, .966));
   const join = a => at(a * radius - gap(.966), .966);
   const band = (a, v, h) => at(a * radius - gap(v), v, h);
   return { at, over, length, lip, start, join, band, closed, s };
@@ -92,8 +92,8 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   const roll = cut.rolls?.get(s);
   const reach = MathUtils.clamp(sx, .94, 1.07);
   const point = (closed ? .081 : .085) * reach;
-  const drop = cut.tipHeight ?? (closed ? .437 : over ? .420 : .418);
-  const tip = face(s * point / sx, drop, roll ? .003 : .0065);
+  const drop = closed ? .437 : over ? .420 : .418;
+  const tip = cut.tip ? cut.tip(s) : face(s * point / sx, drop, roll ? .003 : .0065);
   const side = at(s * 1.63, .026, .004);
   const shoulder = side.clone();
   const single = ctx.figure.meta.family === 'female';
@@ -155,6 +155,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
       const seat = cut.rolls ? smoothstep(v, lerp(.02, .34, smoothstep(a, 1.35, 1.95)), .56) : smoothstep(v, -.35, 0);
       if (press > 0) p.addScaledVector(out, press * seat * smoothstep(a, .78, 1.12));
     }
+    cut.settle?.(p, a, w, h);
     return p;
   }
   grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
