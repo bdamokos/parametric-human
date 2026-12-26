@@ -5,7 +5,7 @@ import test from 'node:test';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
-import { appearanceOf } from 'parametric-human/population/bodies';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
 
 const id = part => part.id ?? part, folder = process.env.HUMAN_BASES;
 const glasses = /wire|acetate|cat_eye|browline|rimless|glasses/, bags = /bag|backpack/;
@@ -74,7 +74,84 @@ test('a fold of the eyes changes nobody but in the face and the colour of hair a
   assert.deepEqual(worn, usual);
 });
 
+const crowd = samplePeople({ count: 200, seed: 12, women: .5, look: { tones: [1, 1, 1, 1, 1] } }), shoes = /boot|loafer|sneaker|derby|runner|high_top|heel/;
+
+test('without a presentation or a hormone everybody has the usual one of the body', () => {
+  for (const person of crowd) {
+    const { ageing: { hormone, ...ageing }, ...look } = appearanceOf({ ...person, ...person.sex === 'female' ? { presentation: 'feminine', hormone: 'estrogen' } : { hormone: 'testosterone', ...!appearanceOf(person).facialHair && { presentation: 'masculine' } } });
+    assert.deepEqual({ ...look, ageing }, { ...appearanceOf(person) });
+  }
+});
+
+test('the same person with another presentation keeps everything but clothes, hairstyle, frames, bag and nails', () => {
+  const kept = ({ wardrobe, hair, accessories, nails, facialHair, ...look }) => ({ ...look, color: hair?.color, parting: hair?.mirror, glasses: accessories.some(part => glasses.test(id(part))), watch: accessories.find(part => /watch/.test(id(part))) });
+  let changed = 0;
+  for (const person of crowd) {
+    const usual = appearanceOf(person), other = person.sex === 'female' ? 'masculine' : 'feminine';
+    for (const presentation of [other, 'neutral']) {
+      const look = appearanceOf({ ...person, presentation }), expected = kept(usual), found = kept(look);
+      // A shaved head without a shadow has no hair to take a colour from.
+      if (!usual.hair) delete expected.color, delete expected.parting, delete found.color, delete found.parting;
+      assert.deepEqual(found, expected);
+      assert.deepEqual(look.facialHair, presentation === 'feminine' ? undefined : usual.facialHair);
+      if (presentation === 'feminine') assert.ok(look.hair && look.hair.id !== 'shaved');
+      for (const part of look.wardrobe) assert.equal(part.cut, presentation === 'neutral' || shoes.test(part.id) ? undefined : presentation === 'feminine' ? 'fitted' : 'straight', part.id);
+      changed += look.wardrobe.map(id).join() !== usual.wardrobe.map(id).join();
+    }
+  }
+  assert.ok(changed > 300, 'clothes changed for ' + changed + ' of 400');
+  assert.throws(() => appearanceOf({ ...crowd[0], presentation: 'plain' }), /feminine, masculine, neutral/);
+});
+
+test('clothes of the caller keep a cut of their own', () => {
+  const pieces = ['oxford_shirt', { id: 'jeans', cut: 'straight' }, { id: 'my_coat' }, 'runner'];
+  const { wardrobe } = appearanceOf({ sex: 'male', age: 30, presentation: 'feminine' }, { outfits: { female: [[1, pieces]], male: [[1, ['jeans']]] } });
+  assert.deepEqual(wardrobe, [{ id: 'oxford_shirt', cut: 'fitted' }, ...pieces.slice(1)]);
+});
+
+test('women and men who share a presentation are not dressed alike', () => {
+  for (let seed = 0; seed < 20; seed++) for (const presentation of ['feminine', 'neutral', 'masculine']) {
+    const group = samplePeople({ count: 8, seed, women: .5, presentation }).map(person => appearanceOf(person, { seed }).wardrobe.map(id).join());
+    assert.ok(new Set(group).size >= 7, `${presentation}, seed ${seed}: ${new Set(group).size} outfits for 8`);
+  }
+});
+
+test('testosterone brings facial hair and hair loss to a female body, estrogen neither to a male one', () => {
+  const women = samplePeople({ count: 900, seed: 8, sex: 'female', age: [40, 60], aids: false }), share = (person, has) => women.filter(one => has(appearanceOf({ ...one, ...person }))).length / women.length;
+  const bearded = look => look.facialHair, shaven = look => !look.hair || look.hair.id === 'shaved';
+  const beards = share({ hormone: 'testosterone' }, bearded), men = share({ sex: 'male' }, bearded);
+  assert.ok(Math.abs(beards - men) < .06, beards + ' with a beard, ' + men + ' of men');
+  assert.ok(share({ hormone: 'testosterone' }, shaven) > .05);
+  assert.equal(share({ hormone: 'testosterone', presentation: 'feminine' }, look => bearded(look) || shaven(look)), 0);
+  assert.equal(share({ presentation: 'masculine' }, look => bearded(look) || shaven(look)), 0);
+  assert.equal(share({ sex: 'male', hormone: 'estrogen' }, bearded), 0);
+  assert.ok(share({ sex: 'male', hormone: 'estrogen' }, shaven) < share({ sex: 'male' }, shaven));
+  const rest = ({ hair, facialHair, brows, ageing: { hormone, ...ageing }, ...look }) => ({ ...look, ageing, brow: brows.color });
+  for (const person of crowd) assert.deepEqual(rest(appearanceOf({ ...person, hormone: person.sex === 'female' ? 'testosterone' : 'estrogen' })), rest(appearanceOf(person)));
+  assert.throws(() => appearanceOf({ ...crowd[0], hormone: 'none' }), /estrogen or testosterone/);
+});
+
+test('a group takes its presentations in the given shares and stays the same people', () => {
+  const options = { count: 600, seed: 4, children: .2 }, plain = samplePeople(options), mixed = samplePeople({ ...options, presentation: { feminine: 5, neutral: 2, masculine: 3 } });
+  assert.deepEqual(mixed.map(({ presentation, ...person }) => person), plain);
+  const adults = mixed.filter(person => person.age >= 18), share = name => adults.filter(person => person.presentation === name).length / adults.length;
+  assert.ok(mixed.length > adults.length && mixed.every(person => person.age < 18 === !person.presentation), 'a child with a presentation');
+  for (const [name, expected] of [['feminine', .5], ['neutral', .2], ['masculine', .3]]) assert.ok(Math.abs(share(name) - expected) < .06, name + ' ' + share(name));
+  assert.ok(samplePeople({ count: 9, presentation: 'neutral' }).every(person => person.presentation === 'neutral'));
+  assert.equal(samplePeople({ count: 3, presentation: 'neutral', accept: person => person.presentation === 'neutral' }).length, 3);
+  for (const presentation of ['plain', { femme: 1 }, null]) assert.throws(() => samplePeople({ presentation }), { name: 'RangeError', message: /feminine, masculine, neutral/ });
+  for (const presentation of [{ neutral: -1 }, { neutral: 0 }, {}]) assert.throws(() => samplePeople({ presentation }), /shares of feminine/);
+});
+
 const options = { skip: !folder && 'Set HUMAN_BASES to a folder with the adult bases' };
+
+test('people with another presentation can wear all they are given', options, async () => {
+  const base = { female: await loadHuman(join(folder, 'female_base.glb')), male: await loadHuman(join(folder, 'male_base.glb')) };
+  for (const person of samplePeople({ count: 2, seed: 3, women: .5 })) for (const presentation of ['neutral', person.sex === 'female' ? 'masculine' : 'feminine']) {
+    const { recipe } = fitPerson(base[person.sex], person, { recipe: appearanceOf({ ...person, presentation }) });
+    assembleHuman(base[person.sex], recipe).dispose();
+  }
+});
 
 test('a beard turns white before the head, and the brows after it', options, async () => {
   const base = await loadHuman(join(folder, 'male_base.glb'));

@@ -270,13 +270,14 @@ export const knits = {
   }),
   cardigan: layered({
     color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, worn: { depth: .012 }, neck: -.016, vee: .111,
+    opens: { top: .66, gap: .044, more: .03 },
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
     fastening: { line: (y, hand) => -cardiganEdge * hand * smoothstep(y, -.06, 0) },
     // Its bands then run up to the collarbones.
   }, { ease: .015, vee: 0 }),
   hoodie: layered({
     color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, worn: { depth: .018 }, neck: -.022,
-    ease: .013, extend: tails('hoodie', { trim(ctx) { pouch(ctx); if (ctx.open) hemZip(ctx); } }), finishDetails: fitHood,
+    ease: .013, snug: true, extend: tails('hoodie', { trim(ctx) { pouch(ctx); if (ctx.open) hemZip(ctx); } }), finishDetails: fitHood,
     // Undone, it is one with a zip.
     decorate(ctx) { hoodie(ctx); pouch(ctx); if (ctx.open) frontZip(ctx, opening(ctx)); }, fastening: { line: () => 0 },
   }, { ease: .015 }),

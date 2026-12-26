@@ -212,10 +212,10 @@ export function patternPieces(pattern, fit, level, main, trim) {
     const side = sin(a), facing = cos(a);
     // Keep the side folds pressed down beside the palms, then release
     // their full depth between the fingertips and the knee.
-    const pressed = smoothstep(abs(side), .66, .96) * (1 - smoothstep(d, .244, .352));
+    const pressed = smoothstep(abs(side), .66, .96) * (1 - smoothstep(d - fit.lift, .244, .352));
     lift += fold * (1 - .72 * pressed) + .002 * smoothstep(d, band, .091);
     d += fold * .29 * t * t;
-    const taper = cut === 'pencil' ? min(.017, width - leg - .017) * smoothstep(t, .44, .99) : 0;
+    const taper = cut === 'pencil' ? min(pattern.taper ?? .017, width - leg - .017) * smoothstep(t, .44, .99) : 0;
     const x = side * (width + flare - taper + lift - pressed * max(0, width + flare - fit.clearance));
     // A broad section spans both thighs with rounded corners. The flare
     // contributes more to the circumference than to the depth of the skirt.

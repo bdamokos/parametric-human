@@ -4,8 +4,10 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { armTest, headTest, coversTop, hasCoat, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
+import { readCut } from './cut.mjs';
+import { jersey } from './foundation.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
@@ -16,12 +18,14 @@ import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
-import { openFront, within } from './worn-open.mjs';
+import { hangOpen, within } from './worn-open.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { overlapSide } from './coat-details.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { bump, dipBelow, gathered, maternity } from './maternity.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
+import { openFront, slit } from './open-front.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
 import { opening as neckOpening } from './shirt-collars.mjs';
@@ -32,13 +36,24 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(cut) {
   const { slot = 'top' } = cut;
   return {
-    slots: [slot], options: ['color', 'trim', ...cut.weave === 'oxford' ? ['buttoned'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
-    * install({ figure, recipe, options, own }) {
+    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
+    install: Object.assign(function* ({ figure, recipe, options, own }) {
       const spec = tucked(wornUp(cut, options), options), { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
+      readCut(options);
+      const asked = maternity(figure, slot, options.maternity, { usual: spec.waistRise ? 'empire' : jersey(spec) || !spec.extend ? 'ruched' : 'relaxed', opens: Boolean(spec.opens) });
+      // `open` says itself how far the fronts part, with the real top beneath.
+      const worn = asked === 'open' && options.open != null ? 'relaxed' : asked;
+      if (spec.half && worn !== 'none') throw new RangeError("Expected tuck 'in' or 'out' over a pregnant belly");
+      const parts = worn === 'open' && spec.opens;
       if (slot === 'top' && coversTop(recipe)) return;
+      // A tucked top ends at the skin, one that hangs out goes over the waistband.
+      const hung = Boolean(spec.extend), loose = worn === 'relaxed' || worn === 'open' ? .006 : 0;
+      // A ribbed hem draws in below the belly.
+      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? gathered(figure) : spec.snug ? .75 : worn === 'relaxed' ? .3 : .55 });
+      const dip = hung || spec.waistRise ? null : dipBelow(figure, recipe);
       const simple = !figure.atLeast('cloth', 'woven');
       const open = Number(options.open ?? 0);
       if (!(open >= 0 && open <= 1)) throw new RangeError('Expected `open` as true, false or a share from 0 to 1');
@@ -73,9 +88,9 @@ export function upper(cut) {
           // The sides of a V are steep: the same way under the cloth is a longer way down.
           const steep = plunge > 0 ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
-          return Math.min(p.y - belt, collar);
+          return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
-        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, open };
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, open, worn, belly, dip, parts: Boolean(parts) };
         const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
@@ -90,7 +105,8 @@ export function upper(cut) {
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
         yield;
-        const interior = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
         if (open && !level) parted = { top: neckOpening({ geometry, inset: interior, neck }), rim: collarEdge({ geometry, inset: interior, neck }) };
@@ -100,6 +116,7 @@ export function upper(cut) {
         yield;
         const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
         if (details) yield* made(spec.finishDetails?.(details, ctx));
+        if (parts) yield* openFront({ ...ctx, mesh, inset: interior }, { mesh, details, tail: tail && { mesh: tail.mesh, ...tail.front } }, { ...parts, top: belt + parts.top * (shoulder.y - belt) });
         if (details) trimPockets(figure, slot, level, details);
         yield;
         yield* layGrain(figure, mesh, 'bodice');
@@ -128,7 +145,7 @@ export function upper(cut) {
         // A sleeve worn up is close all round, and one looks into its end.
         if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .015 : 0) : 0);
       }
-      if (open) restore.push(...wearOpen(figure, levels, { open, spec, belt, neck, shoulder, ...parted }));
+      if (open) restore.push(...wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, ...parted }));
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
       const sleeves = {
@@ -155,12 +172,13 @@ export function upper(cut) {
         if (!panels) return;
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
-        // The shell of the first level sets one drape for all layers.
+        // The shell of the first level sets one drape for all layers. The sleeves
+        // of a top under an open coat are not drawn at all.
         const drapes = {};
-        for (const arm of motion) {
+        for (const arm of slot === 'top' && hasCoat(recipe) ? [] : motion) {
           const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
           yield;
           if (profile && spec.up) thicken(profile, arm, spec.up);
@@ -212,7 +230,7 @@ export function upper(cut) {
         ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
-    },
+    }, { dye: cut.color }),
   };
 }
 
@@ -222,16 +240,16 @@ export function layered(spec, over) {
   const alone = upper(spec), open = upper({ ...spec, ...over, slot: 'outerwear' });
   return {
     ...open, slots: alone.slots, worn: ({ open }) => [Number(open ?? 0) ? 'outerwear' : 'top'],
-    install: context => (Number(context.options.open ?? 0) ? open : alone).install(context),
+    install: Object.assign(context => (Number(context.options.open ?? 0) ? open : alone).install(context), { dye: spec.color }),
   };
 }
 
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
-function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }) {
+function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
   const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
   const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, room, press, hem } = openFront(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure })), edge: edge && (y => sx * edge((y - belt) / sy)),
+  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
   const p = new Vector3(), undo = [];
   for (const level of [0, 1]) for (const mesh of beneath(level)) {

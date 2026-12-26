@@ -820,7 +820,8 @@ export default {
     "speaking",
     "restingHands",
     "level",
-    "pupilSize"
+    "pupilSize",
+    "pregnancy"
   ],
   "options": [
     "plugins",
@@ -884,7 +885,11 @@ export default {
       "definePart",
       "measureDevice",
       "nailTemplate",
-      "planLevel"
+      "planLevel",
+      "PREGNANT",
+      "readPregnancy",
+      "pregnancyAmounts",
+      "pregnancyOf"
     ],
     "./solvers": [
       "solveArmClearance",
@@ -1102,6 +1107,7 @@ export default {
       "parseGLB",
       "loadHuman",
       "loadChild",
+      "loadBaby",
       "verifyAsset",
       "writeFigure"
     ],
@@ -1385,6 +1391,38 @@ export default {
       "drawChild",
       "statureRegions"
     ],
+    "./babies": [
+      "BABY_MODES",
+      "BABY_MONTHS",
+      "babyLength",
+      "babyRecipe",
+      "babyWeight",
+      "drawBaby",
+      "evaluateBabyInPram",
+      "fitBabyInPram",
+      "fitBabyInPushchair",
+      "evaluateBabyHold",
+      "planBabyHold",
+      "createCarrier",
+      "evaluateBabySling",
+      "planBabySling",
+      "wearCarrier",
+      "survey",
+      "babyOutfits",
+      "babyExpressions",
+      "assembleBaby",
+      "prepareBaby"
+    ],
+    "./babies/sample": [
+      "BABY_MODES",
+      "BABY_MONTHS",
+      "babyLength",
+      "babyRecipe",
+      "babyWeight",
+      "checkMonths",
+      "drawBaby",
+      "weightAt"
+    ],
     "./solvers/hand-holding": [
       "claspHands",
       "planHandInHand",
@@ -1600,6 +1638,17 @@ export default {
       }
     }
   },
+  "pregnancy": {
+    "weeks": [
+      0,
+      40
+    ],
+    "minAge": 18,
+    "families": [
+      "female",
+      "male"
+    ]
+  },
   "ageing": {
     "age": [
       18,
@@ -1618,6 +1667,10 @@ export default {
       "thinning",
       "stoop",
       "hands"
+    ],
+    "hormones": [
+      "estrogen",
+      "testosterone"
     ]
   },
   "face": {

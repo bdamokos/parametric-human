@@ -88,8 +88,10 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
           }),
         }));
       };
-      // A coat worn open is fitted over the clothes that its gap shows.
-      const worn = list(recipe.wardrobe, 'wardrobe').sort((a, b) => Boolean(a.options.open) - Boolean(b.options.open));
+      // Over a belly the top is laid on the waistband, so what has one goes on
+      // before it. A coat worn open is fitted over the clothes that its gap shows.
+      const late = ({ id, options }) => options.open ? 2 : +(recipe.pregnancy > 0 && library.wardrobe.get(id).slots.join() !== 'bottom');
+      const worn = [...list(recipe.wardrobe, 'wardrobe')].sort((a, b) => late(a) - late(b));
       for (const { id, options } of worn) {
         const part = library.wardrobe.get(id);
         for (const slot of part.worn?.(options) ?? part.slots) {

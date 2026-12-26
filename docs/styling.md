@@ -38,6 +38,8 @@ The roll is fitted to the arm of the figure and moves with the forearm. The skin
 | `western_shirt`, `pintuck_blouse` | `'in'`, `'front'`, `'out'` | Inside the waistband, pulled smooth |
 | `cable_sweater`, `rib_turtleneck`, `varsity_sweatshirt` | `'front'`, `'out'` | `'out'` |
 
+Over a pregnant belly a top is worn in or out. `'front'` throws a `RangeError` there.
+
 Any other value, or an option on a garment that does not take it, throws a `RangeError`.
 
 ## The simulated Oxford

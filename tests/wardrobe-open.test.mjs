@@ -48,6 +48,7 @@ const raised = { joints: { shoulder_l: { raise: 80, abduct: 12 }, elbow_l: { fle
 for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], ['male', 'denim_jacket', 'oxford_shirt'], ['female', 'puffer_jacket', 'breton'], ['male', 'bomber_jacket', 'camp_shirt'], ['female', 'cardigan', 'basic_top'], ['male', 'hoodie', 'henley'], ['female', 'track_top', 'basic_top'], ['female', 'peacoat', 'breton']]) {
   test(`a ${coat} worn open hangs from the shoulders over a ${top}`, { skip: !folder }, async () => {
     const figure = await dress(family, [{ id: coat, open: 1 }, top, 'jeans']), motion = createGarmentMotion(figure);
+    for (const mesh of figure.lod.flat()) assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite), mesh.material.name + ' has a point without a place');
     for (const [name, pose] of Object.entries({ standing: {}, 'with raised arms': raised, seated })) {
       figure.setPose(pose);
       motion.reset();

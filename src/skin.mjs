@@ -16,7 +16,7 @@ import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
 import { pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
-import { anyLarge, paintPatches } from './skin/extra.mjs';
+import { anyLarge, paintPatches, sheenUniforms } from './skin/extra.mjs';
 import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
@@ -94,7 +94,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure.chest?.middle)];
+  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure)];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);
@@ -167,7 +167,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', uneven: years?.uneven, folds: years?.lines, eyes });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', infant: meta.stage === 'baby', uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && far) stain(mesh, fields.tone);
     yield;
@@ -202,9 +202,11 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
     const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin));
+    let sheens = null;
     bald ??= body && hairTest(body, items, position, 'bald');
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
+      sheens = sheenUniforms(items);
       const size = fine ? 512 : 256, parts = layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
       // Painted when the figure is first drawn. The slopes have a scale of their own in each part.
       let picture;
@@ -214,17 +216,17 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
         slopes.forEach((slope, i) => { parts[i].w = slope; });
         return picture = texture;
       };
-      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return painted() && parts; } }, skinOwn: { get value() { return painted(); } } });
+      Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return painted() && parts; } }, skinOwn: { get value() { return painted(); } } }, sheens);
       cleanup.push(() => picture?.dispose());
     }
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
     material.onBeforeCompile = shader => skinShader(shader, own, fine);
-    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '');
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '') + (sheens ? '-sheen' + sheens.skinSheenAt.value.length : '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, scale: meta.stage === 'baby' ? .77 : 1 }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
   const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
@@ -293,7 +295,8 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
         colour = blood.clone();
         const map = paintedSkin(mesh, uniforms, layers, traits.tone);
         paint = { base_color: { map, value: map.userData.factor },
-          subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
+          // Light spreads less far in the small face of an infant.
+          subsurface_radius: .0015 * traits.scale / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

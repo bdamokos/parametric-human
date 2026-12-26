@@ -1008,7 +1008,7 @@ def joined(parts):
     out, garments = [], {}
     for part in parts:
         mesh, spec, shape, _ = part
-        key = str([mesh.get('garment'), mesh.get('casts_shadow'), spec['name'], spec.get('extras', {}).get('textile'), *(spec.get(name) for name in ('flat', 'overlay', 'role')), spec['alpha']['mode']])
+        key = str([mesh.get('garment'), mesh.get('beneath'), mesh.get('casts_shadow'), spec['name'], spec.get('extras', {}).get('textile'), *(spec.get(name) for name in ('flat', 'overlay', 'role')), spec['alpha']['mode']])
         shape['pieces'], count = [(mesh, spec)], len(shape['position'])
         if not mesh.get('garment'):
             out.append(part)
@@ -1052,7 +1052,7 @@ def hang(parts, folder, fine):
             refine(shape, Sight(fine), .3, 1.6)
             # One pattern can bring two garments, such as a blazer with its shirt.
             textile = spec.get('extras', {}).get('textile')
-            worn.append(dict(garment=mesh['garment']+' '+str(textile), structured=mesh.get('structured'), textile=textile, shape=shape,
+            worn.append(dict(garment=mesh['garment']+' '+str(textile), structured=mesh.get('structured'), beneath=mesh.get('beneath'), textile=textile, shape=shape,
                              position=shape['position'], normal=shape['normal'], faces=shape['faces'], cut=shape['layers']['rest'],
                              # What no joint bends, such as a badge, follows no arm or leg.
                              limb=shape['layers'].get('limb', np.zeros((len(shape['position']), 1)))[:, 0]))

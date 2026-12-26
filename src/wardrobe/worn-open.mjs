@@ -128,7 +128,7 @@ const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
 // `edge` tells where the cloth of a front begins, out from that line. Where it
 // begins on the other side of it, that lap has to be sewn on.
-export function openFront(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
+export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));

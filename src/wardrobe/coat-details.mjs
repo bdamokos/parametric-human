@@ -1,11 +1,12 @@
 import { MathUtils } from 'three';
+import { isFitted } from './cut.mjs';
 import { patchPocket } from './pockets.mjs';
 
 const { lerp } = MathUtils;
 export const shade = (dye, light) => dye.clone().multiplyScalar(light);
 // Positive X is the wearer's left. The buttonhole is worked into
 // the forepart crossing over the centre, opposite the button bearer.
-export const overlapSide = ({ figure }) => figure.meta.family === 'female' ? -1 : 1;
+export const overlapSide = ctx => isFitted(ctx) ? -1 : 1;
 
 // Offset from the turned edge and height above the underlap, in metres.
 // The chest and the cutaway share this section at the waist seam.
@@ -48,7 +49,7 @@ export function pressStud({ grid, level, simple }, at, radius, dye, metalness = 
 
 // Draft in metres on a .36 m shoulder span, .47 m waist-to-neck block.
 // Grade the cut with the wearer, keeping the depth of folds and hardware.
-export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure }) {
+export function details({ shoulder, neck, belt, level, simple, front, back, grid, band, main, trim, on, open = 0, figure, options }) {
   const fine = !level && !simple, sx = shoulder.x / .18, sy = (neck.y - belt) / .47;
   const face = (x, y, z) => front(x * sx, belt + y * sy, z);
   const reverse = (x, y, z) => back(x * sx, belt + y * sy, z);
@@ -127,7 +128,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
     const dx = X - x, dy = Y - y, length = Math.hypot(dx, dy), rows = Math.ceil(length / (fine ? .00225 : .007));
     const at = (across, up, lift) => face(x + (dx * up + dy * across) / length, y + (dy * up - dx * across) / length, lift);
     for (const side of [-1, 1]) on(side, () => {
-      const inner = side === (overlapSide({ figure }));
+      const inner = side === overlapSide({ figure, options });
       const phase = v => (Math.round(v * rows) % 2 ? 1 : -1) * side;
       const width = [-.0004, .0028, .0033, .0040, .0100];
       grid(4, rows, (u, v) => {
@@ -152,7 +153,7 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
   // The edges of an undone button front. The overlap turns in to a facing. The
   // other front carries on beneath it as far as its buttons need.
   function undone(edge, reach, [low, top], dye) {
-    const hand = overlapSide({ figure });
+    const hand = overlapSide({ figure, options });
     const run = (outline, dyes) => grid(outline.length - 1, steps((top - low) * sy), (u, v) => {
       const [x, h] = outline[Math.round(u * (outline.length - 1))];
       return face(hand * (x - edge), lerp(low, top, v), h);

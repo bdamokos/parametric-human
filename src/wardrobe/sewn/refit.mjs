@@ -9,6 +9,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { contract } from '../../contract.mjs';
 import { fittedPositions } from '../../garment.mjs';
+import { bump, hemDrop } from '../maternity.mjs';
 
 const { smoothstep, clamp, mapLinear } = MathUtils;
 const { min, max, abs, sqrt, hypot, floor, ceil, round, sin, cos, PI } = Math;
@@ -103,7 +104,7 @@ function tube(before, after, low, pitch, rows) {
 // A shirt is cut as wide as the chest from the armpits to the waist, and widens
 // to the hips where they are wider. So a belly takes up room in the cloth and
 // does not make it wider. Measured standing, as the pattern was.
-const ease = { chest: .12, hips: .07, cuff: .036, least: .006 };
+const ease = { chest: .12, hips: .07, cuff: .036, least: .006, belly: .05 };
 function measure(standing, ids, { upperarm_l: shoulder, pelvis, spine_01: loins }) {
   const points = [], low = pelvis.y - .2, rows = floor((shoulder.y - .07 - low) / pitch);
   for (const i of ids) points.push(standing[3 * i], standing[3 * i + 2], standing[3 * i + 1]);
@@ -119,8 +120,9 @@ function measure(standing, ids, { upperarm_l: shoulder, pelvis, spine_01: loins 
   return { body, chest, hips, hem: max(body, hips + ease.hips), long: shoulder.y - pelvis.y, hole: hypot(body / 4 - abs(shoulder.x) - .012, .15) };
 }
 
-// The trunk. Heights follow the spine.
-function trunk({ trunk: ids, was, now }, joints, cut) {
+// The trunk. Heights follow the spine. `drop` is the extra length of the front
+// of a shirt cut for a belly, which also gets as wide as the belly is.
+function trunk({ trunk: ids, was, now }, joints, cut, drop) {
   const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'clavicle_l'].map(name => [joints.was[name].y, joints.now[name].y - joints.was[name].y]);
   const rise = y => {
     const k = spine.findIndex(([height]) => y < height);
@@ -150,9 +152,19 @@ function trunk({ trunk: ids, was, now }, joints, cut) {
     }
   }
   const width = ({ body, hem }, y) => body + (hem - body) * (1 - smoothstep(y, joints.was.pelvis.y - .05, joints.was.spine_02.y + .04));
+  // Over a belly the cloth widens with it and falls almost straight from there.
+  const belly = new Float64Array(rows);
+  if (drop) for (let r = rows - 1; r >= 0; r--) {
+    const y = low + r * pitch, far = 1 - smoothstep(y, joints.was.spine_03.y - .02, top - .05);
+    belly[r] = max(far * (2 * PI * radius(after, r) + ease.belly - width(cut.now, y)), (belly[r + 1] ?? 0) - .5 * pitch, 0);
+  }
+  const wider = y => {
+    const f = clamp((y - low) / pitch, 0, rows - 1.001), r = floor(f);
+    return width(cut.now, y) + MathUtils.lerp(belly[r], belly[r + 1], f - r);
+  };
   // Below the chest the cloth gets wider by as much as the pattern does.
   for (let r = 0; r < rows; r++) {
-    const y = low + r * pitch, old = width(cut.was, y) / (2 * PI), wide = width(cut.now, y) / (2 * PI), body = radius(after, r), room = max(ease.least, old - radius(before, r));
+    const y = low + r * pitch, old = width(cut.was, y) / (2 * PI), wide = wider(y) / (2 * PI), body = radius(after, r), room = max(ease.least, old - radius(before, r));
     const more = (1 - smoothstep(y, top - .12, top - .05)) * (max(wide - old + radius(before, r), body + ease.least - room) - body);
     for (let k = r * turns; k < (r + 1) * turns; k++) after[k] += more;
   }
@@ -162,12 +174,12 @@ function trunk({ trunk: ids, was, now }, joints, cut) {
   const hips = cut.now.hips - cut.was.hips, bust = cut.now.chest - cut.was.chest, waist = joints.was.spine_02.y + .06, hip = joints.was.pelvis.y - .02, middle = joints.was.pelvis.z;
   const lift = (y, z) => {
     const front = smoothstep(z - middle, -.08, .12);
-    return (1 - smoothstep(y, hip, waist)) * (.17 * hips + front * (.2 * bust - .08 * hips));
+    return (1 - smoothstep(y, hip, waist)) * (.17 * hips + front * (.2 * bust - .08 * hips - drop));
   };
   const aside = tube(before, after, low, pitch, rows);
   return {
     lift,
-    girth: y => width(cut.now, y) / width(cut.was, y),
+    girth: y => wider(y) / width(cut.was, y),
     move(x, y, z) {
       const [u, w] = aside(x, z, y);
       return [u, rise(y) + lift(y, z), w];
@@ -411,14 +423,14 @@ function regions({ skeleton: { bones } }, { skinIndex, skinWeight }, points, nap
 }
 
 // The garment as it would hang on this figure: `rest` and `restNormal` anew.
-// Goes on step by step, as the figure is dressed.
-export function* refit(figure, garment) {
+// Goes on step by step, as the figure is dressed. `roomy` cuts it for a belly.
+export function* refit(figure, garment, roomy) {
   const { rest: position, restNormal: normal, inset, index, seam, parts, cloth } = garment;
   const body = figure.lod[0].find(m => m.material.name === contract.asset.materials.skin), { geometry: { attributes, userData } } = body, joints = jointsOf(figure, body);
   const was = (userData.fullPosition ?? attributes.position).array, skin = { was, now: fittedPositions(body), ...regions(figure, attributes, was, joints.was.neck_01) };
   const cut = Object.fromEntries(['was', 'now'].map(when => [when, measure(standing(skin[when], skin.trunk, joints[when], figure, attributes), skin.trunk, joints[when])]));
   yield;
-  const chest = trunk(skin, joints, cut), arms = [null, limb(skin, joints, 'l'), limb(skin, joints, 'r')], hole = cut.now.hole / cut.was.hole, long = cut.now.long / cut.was.long;
+  const chest = trunk(skin, joints, cut, roomy ? hemDrop(figure) : 0), arms = [null, limb(skin, joints, 'l'), limb(skin, joints, 'r')], hole = cut.now.hole / cut.was.hole, long = cut.now.long / cut.was.long;
 
   const left = joints.was.upperarm_l.x > 0, count = position.length / 3, sides = Uint8Array.from(seam, (s, i) => s <= 0 ? 0 : position[3 * i] > 0 === left ? 1 : 2);
   const [{ start, count: length }] = parts, triangles = index.subarray(start, start + length);
@@ -473,6 +485,12 @@ export function* refit(figure, garment) {
     });
     if (!total) total = 1;
     moved[q] = x + u / total; moved[q + 1] = y + v / total; moved[q + 2] = z + w / total;
+  }
+  // The net is too coarse for the roundest places of a belly.
+  // Nor does it know the loops and the waistband of the trousers.
+  const under = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom'), p = new Vector3();
+  for (const layer of [bump(figure, { ease: .007, fall: .35 }), bump(figure, { ease: .005, fall: .35, over: under })]) {
+    if (layer) for (let i = 0; i < count; i++) if (!sides[i]) layer.clear(p.fromArray(moved, 3 * i), garment.lift[i]).toArray(moved, 3 * i);
   }
   return { ...garment, rest: moved, restNormal: turned(position, moved, index, normal) };
 }
