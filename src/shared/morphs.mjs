@@ -64,10 +64,10 @@ function dense(moves, tilts, count) {
   return { data, height };
 }
 
-// Tables by their first target. Each has a texture while a figure uses it.
+// Tables by their last target. Each has a texture while a figure uses it.
 const tables = new WeakMap();
 function take(fill, position, normal) {
-  const [key] = position;
+  const key = position.at(-1);
   if (!tables.has(key)) {
     const make = () => fill(position.map(a => a.array), normal?.map(a => a.array), key.count);
     let made = make();

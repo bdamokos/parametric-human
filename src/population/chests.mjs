@@ -28,3 +28,61 @@ export function chestOf(sex, age, bmi = 25, random) {
   return { chest: { size, droop: limit(.35 * soft + .12 * b, .7), fullness: limit(.3 * c), projection: limit(-.1 + .25 * d), spacing: limit(.03 * heavy + .3 * e), splay: limit(.2 * f), pectoral: limit(.1 - .009 * (age - 30) - .02 * Math.max(heavy, 0) + .33 * g) },
     uneven: limit(.04 + .3 * normal()) };
 }
+
+// Shares of adults in the United States with a trace of an operation, by age. They are
+// rounded and rough: 4.3 million people live with a history of breast cancer (American
+// Cancer Society, 2025) and about a third of 32 % of births by caesarean (CDC, 2024)
+// carries over to women with one. Which share had a mastectomy, implants or a tuck is an estimate.
+const between = (x, a, b) => Math.min(Math.max((x - a) / (b - a), 0), 1);
+const SURGERY = {
+  // Past breast cancer: hardly anybody at 35, about one woman in twelve at 80.
+  cancer: age => .085 * between(age, 35, 80) ** 1.6,
+  mastectomy: .38, bothSides: .3, rebuilt: .45, fromBelly: .25,
+  // Implants for looks.
+  implants: age => .035 * between(age, 20, 34) * (1 - .6 * between(age, 55, 75)),
+  reduction: age => .012 * between(age, 20, 45),
+  caesarean: age => .27 * between(age, 20, 42),
+  tuck: age => .012 * between(age, 28, 48),
+  // Chest masculinisation, by age: a matter of the young.
+  masculinised: age => .004 * (1 - between(age, 30, 60)),
+};
+
+/**
+ * Operations on the chest and the belly, drawn on demand. `share` multiplies how
+ * common they are. Returns what goes into `recipe.chest` and `recipe.skin.marks`.
+ */
+export function surgeryOf(sex, age, random, share = 1) {
+  const u = Array.from({ length: 12 }, random), chest = {}, marks = [], rare = p => Math.min(1, share * p), side = u[0] < .5 ? 'left' : 'right', months = Math.round(6 + 200 * u[1] ** 1.5), scar = (id, more) => marks.push({ id, months, ...more });
+  if (sex !== 'female') {
+    if (u[2] < rare(SURGERY.masculinised(age))) {
+      chest.mastectomy = 'both';
+      scar('chest_masculinisation_scar');
+    }
+    return { chest, marks };
+  }
+  if (u[2] < rare(SURGERY.cancer(age)) && u[3] < SURGERY.mastectomy) {
+    const both = u[4] < SURGERY.bothSides, where = both ? 'both' : side, on = both ? {} : { side };
+    if (u[5] < SURGERY.rebuilt * (1 - .6 * between(age, 60, 80))) {
+      const flap = u[6] < SURGERY.fromBelly;
+      chest[flap ? 'flap' : 'implant'] = where;
+      if (flap) scar('abdominal_scar');
+    } else chest.mastectomy = where;
+    scar('mastectomy_scar', on);
+  } else if (u[7] < rare(SURGERY.implants(age))) {
+    chest.implant = 'both';
+    scar('inframammary_scar');
+  } else if (u[7] > 1 - rare(SURGERY.reduction(age))) scar(u[8] < .7 ? 'anchor_scar' : 'lollipop_scar');
+  if (!marks.some(({ id }) => id === 'abdominal_scar')) {
+    if (u[9] < rare(SURGERY.tuck(age))) scar('abdominal_scar');
+    else if (u[10] < rare(SURGERY.caesarean(age))) scar('caesarean_scar');
+  }
+  return { chest, marks };
+}
+
+/** What an adult wears next to the skin, drawn on demand. The shares are estimates. */
+export function underlayerOf(sex, age, { size = 0, mastectomy } = {}, random) {
+  const u = random();
+  if (sex !== 'female' || mastectomy === 'both') return 'none';
+  const none = .22 - .16 * between(size, -.3, .4), bralette = .24 - .16 * between(age, 25, 55), sports = .16 - .1 * between(age, 30, 65);
+  return u < none ? 'none' : u < none + bralette ? 'bralette' : u < none + bralette + sports ? 'sports' : 'everyday';
+}
