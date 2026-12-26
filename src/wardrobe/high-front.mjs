@@ -28,7 +28,7 @@ export function* highFront(figure, recipe, body, level, material, dye, own) {
   const { position, normal } = geometry.attributes, uv = [], color = [];
   for (let i = 0; i < position.count; i++) {
     const p = [position.getX(i), position.getY(i), position.getZ(i)], n = [normal.getX(i), normal.getY(i), normal.getZ(i)];
-    const inward = deeper * smoothstep(p[1], belt - .04, belt - .015) / Math.hypot(p[0], p[2]);
+    const inward = Math.min(.7, deeper / Math.hypot(p[0], p[2])) * smoothstep(p[1], belt - .04, belt - .015);
     const [x, y, z] = p.map((v, k) => v - sunk * n[k] - (k === 1 ? 0 : inward * v));
     position.setXYZ(i, x, y, z);
     uv.push((x + .68 * z) / .064, (y - .37 * z) / .064);
