@@ -49,18 +49,6 @@ function shaded(shape, at, front, high) {
   shape.setAttribute('color', new Float32BufferAttribute(color, 3));
   return shape;
 }
-// A polished ball shows the `skin` that it lies on in the half towards it, darker near the foot. Below
-// it is more skin, on the side of `down`.
-function mirrored(shape, at, front, r, { color: skin, down }) {
-  const { position, normal } = shape.attributes, color = new Float32Array(3 * position.count), p = point(0, 0, 0), n = point(0, 0, 0);
-  for (let i = 0; i < position.count; i++) {
-    const low = Math.max(smooth(.95, .5, n.fromBufferAttribute(normal, i).dot(front)), .85 * smooth(0, .6, n.dot(down))), dim = 1 - .55 * smooth(.9 * r, .1 * r, p.fromBufferAttribute(position, i).sub(at).dot(front));
-    for (let c = 0; c < 3; c++) color[3 * i + c] = dim * (1 + low * (skin[c] - 1));
-  }
-  shape.setAttribute('color', new Float32BufferAttribute(color, 3));
-  return shape;
-}
-
 // A clear stone in the round brilliant cut: a flat table, eight kites round it, and small
 // facets between them down to the girdle, which has radius 1 at height 0. Nearly all of them
 // send light back. Through the table shows the lower half, in soft pieces that lean a little.
@@ -101,10 +89,14 @@ export const isClear = gem => {
 
 // A stone in a low bezel with four claws, or a ball, with its foot at `at`,
 // facing `front`. A ball goes into the skin by `pressed` of its radius.
-function head({ metal, stones, feet, skin, clear }, at, front, d, gem, pressed = PRESSED) {
+function head({ metal, stones, feet, clear, balls }, at, front, d, gem, pressed = PRESSED) {
   feet.push(d / 2);
   const r = d / 2, foot = at.clone().addScaledVector(front, -SUNK), above = Math.abs(front.y) > .9 ? out : up;
-  if (!gem) return void metal.push(mirrored(ball(at.clone().addScaledVector(front, r * (1 - pressed)), r, 48), at, front, r, skin));
+  if (!gem) {
+    const middle = at.clone().addScaledVector(front, r * (1 - pressed));
+    balls.push({ at: middle, front, radius: r });
+    return void metal.push(ball(middle, r, 48));
+  }
   const inner = r * .84, girdle = inner * .62 + .12, across = front.clone().cross(above).normalize(), other = front.clone().cross(across), claw = (angle, out, high) => foot.clone().addScaledVector(across, out * Math.cos(angle)).addScaledVector(other, out * Math.sin(angle)).addScaledVector(front, high);
   // The claws bend in over the edge of the stone.
   for (let k = 0; k < 4; k++) {
@@ -121,14 +113,15 @@ function head({ metal, stones, feet, skin, clear }, at, front, d, gem, pressed =
 export const ringBalls = ({ kind, balls }, loop) => kind !== 'horseshoe' ? [] : [GAP, -GAP].map(angle => ({ at: onRing(loop, angle), radius: balls[0] / 2 }));
 
 /**
- * The shapes of a piece as { metal, stones, feet, clear }: `feet` are the radii of what lies
- * on each hole and `clear` the frames of the stones. `skin` is { color, down }: its linear colour, and the way down. `first` and `second` are the holes as { at, normal }, `towards` is the side
+ * The shapes of a piece as { metal, stones, feet, clear, balls }: `feet` are the radii of what
+ * lies on each hole, `clear` the frames of the stones and `balls` those on the skin, as
+ * { at, front, radius }. `first` and `second` are the holes as { at, normal }, `towards` is the side
  * that a bend or a ring goes to. A ring brings its `loop` and the
  * `path` of its wire, and gives back that `wire`. In a navel the lower end in the `hollow`
  * { at, normal, under } and the bar goes there by way of `under`.
  */
-export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, gem }, { first, second, towards, loop, path, hollow, skin }) {
-  const parts = { metal: [], stones: [], feet: [], clear: [], skin }, { metal } = parts;
+export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, gem }, { first, second, towards, loop, path, hollow }) {
+  const parts = { metal: [], stones: [], feet: [], clear: [], balls: [] }, { metal } = parts;
   if (loop) {
     const { points, holes, count } = path;
     if (kind === 'horseshoe') {

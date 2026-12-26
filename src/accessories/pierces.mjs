@@ -5,6 +5,7 @@ import { attachMesh } from '../attach.mjs';
 import { contract } from '../contract.mjs';
 import { holdOn } from '../shared/held.mjs';
 import { clearLight } from './clear-stone.mjs';
+import { mirrorSkin } from './polished.mjs';
 import { isClear, readHardware, ringBalls, shapesOf } from './piercing-hardware.mjs';
 import { markOf } from './piercing-marks.mjs';
 import { ringFrom, ringPath, ringThrough, skinField, wireAlong } from './ring-path.mjs';
@@ -104,8 +105,11 @@ function holesOf({ near }, { position, normal, tangent, bite, edge }, single = f
   return { faces, holes, across: false, frame: new Matrix4().makeBasis(x, z.clone().cross(x), z).setPosition(middle), ends: first.found && second.found ? holes : null };
 }
 
-// The linear colour of the skin on average, as the metal reflects it.
-const toneOf = ({ meta }, { material: { color, map } }) => color.clone().multiplyScalar(map ? meta.appearance?.albedoReference ?? 1 : 1).toArray();
+// The linear colour of the skin on a face, without the fine marks of its picture.
+function toneOf({ meta }, { geometry, material: { color, map } }, face) {
+  const { color: tint } = geometry.attributes, scale = map ? meta.appearance?.albedoReference ?? 1 : 1;
+  return color.toArray().map((c, k) => c * scale * (tint && face ? face.ids.reduce((sum, i) => sum + tint.getComponent(i, k) / 3, 0) : 1));
+}
 // From the unposed skin to a joint in its bind pose.
 function toJoint({ skeleton, bones, lod }, bone) {
   return skeleton.boneInverses[skeleton.bones.indexOf(bones[bone])].clone().multiply(lod[0].find(mesh => mesh.material.name === skin).bindMatrix);
@@ -243,9 +247,10 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       }
       yield;
       const hollow = at.hollow && { at: inside(at.hollow.position), normal: turned(at.hollow.normal), under: inside(at.hollow.under) };
-      const shapes = shapesOf(wanted, { first, second, towards, loop, path, hollow, skin: { color: toneOf(figure, surfaces[0].mesh), down: turned(new Vector3(0, -1, 0)) } });
+      const shapes = shapesOf(wanted, { first, second, towards, loop, path, hollow });
       wire = shapes.wire;
       const metal = mesh('metal', shapes.metal, { color: wanted.color, metalness: 1, roughness: wanted.roughness });
+      mirrorSkin(metal.material, shapes.balls.map(({ at, front, radius }) => ({ at: at.clone().multiplyScalar(mm), front, radius: radius * mm })), { color: toneOf(figure, surfaces[0].mesh, first.face), down: turned(new Vector3(0, -1, 0)) });
       if (shapes.stones.length) {
         const clear = isClear(wanted.gem), stone = mesh('stone', shapes.stones, { color: wanted.gem, metalness: clear ? .6 : .5, roughness: .03 }, clear ? null : 'gem');
         if (clear) clearLight(stone.material, new Matrix4().makeScale(mm, mm, mm).multiply(shapes.clear[0]));

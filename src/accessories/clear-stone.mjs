@@ -79,17 +79,19 @@ vec3 stoneLight(vec3 gloss) {
 }
 `;
 
+/** The source of a shader with `text` in place of a chunk. */
+export function insert(source, chunk, text) {
+  if (!source.includes(chunk)) throw new Error('The shader of a piercing does not fit this version of three.js: ' + chunk);
+  return source.replace(chunk, () => text);
+}
+
 /** Let a material show the light in a stone. `frame` is where the stone is in the shape: its middle, axes and radius. */
 export function clearLight(material, frame) {
   const from = new Matrix4().copy(frame).invert();
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, { stoneFrom: { value: from }, stonePlanes: { value: PLANES } });
-    const add = (source, chunk, text) => {
-      if (!source.includes(chunk)) throw new Error('The shader of the clear stone does not fit this version of three.js: ' + chunk);
-      return source.replace(chunk, () => text);
-    };
-    shader.vertexShader = add(add(shader.vertexShader, '#include <common>', '#include <common>' + vertex), '#include <begin_vertex>', '#include <begin_vertex>' + place);
-    shader.fragmentShader = add(add(shader.fragmentShader, 'void main() {', fragment + 'void main() {'), '#include <opaque_fragment>', 'outgoingLight = stoneLight(totalSpecular);\n#include <opaque_fragment>');
+    shader.vertexShader = insert(insert(shader.vertexShader, '#include <common>', '#include <common>' + vertex), '#include <begin_vertex>', '#include <begin_vertex>' + place);
+    shader.fragmentShader = insert(insert(shader.fragmentShader, 'void main() {', fragment + 'void main() {'), '#include <opaque_fragment>', 'outgoingLight = stoneLight(totalSpecular);\n#include <opaque_fragment>');
   };
   material.customProgramCacheKey = () => 'clear-stone';
   return material;
