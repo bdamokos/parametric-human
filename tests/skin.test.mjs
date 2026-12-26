@@ -10,11 +10,31 @@ import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
 import { ageAmounts } from '../src/ageing/amounts.mjs';
 import { creaseHeights, isFirm, lasting } from '../src/skin/creases.mjs';
+import { GRAIN, grainHeights } from '../src/skin/patterns.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
+
+test('pore rims break up highlights without a field of steep cracks between them', () => {
+  const size = 512, [pores, lines] = grainHeights(size);
+  // Measure the same centred differences the texture passes to the shader.
+  // A flat tile also removes cracks, but loses the texture of the highlight.
+  function slopes(h) {
+    let energy = 0, steep = 0;
+    const at = (x, y) => h[(y + size) % size * size + (x + size) % size];
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const slope = Math.hypot(at(x + 1, y) - at(x - 1, y), at(x, y + 1) - at(x, y - 1)) * size / (2 * GRAIN);
+      energy += slope * slope;
+      if (slope > .2) steep++;
+    }
+    return { rms: Math.sqrt(energy / h.length), steep: steep / h.length };
+  }
+  const pits = slopes(pores), grooves = slopes(lines);
+  assert.ok(pits.rms > .03 && pits.rms < .09 && pits.steep > .005, JSON.stringify(pits));
+  assert.ok(grooves.rms > .03 && grooves.rms < .09 && grooves.steep < .01, JSON.stringify(grooves));
+});
 
 test('skin traits and blood reject what they cannot draw', () => {
   assert.throws(() => skinTraits({ freckle: 1 }), /Unknown skin trait/);
