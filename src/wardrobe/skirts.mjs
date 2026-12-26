@@ -16,18 +16,18 @@ const ivory = new Color('#f1debb');
 
 function chambray(ctx) {
   const { belt, main, trim } = ctx;
-  const at = neckline(ctx), start = opening(ctx) - .006;
+  const at = neckline(ctx, true), start = opening(ctx) - .006;
   buttonBand(ctx, { dye: main, width: .026, top: start, bottom: belt + .001, count: 6 });
   collar(ctx, at, { dye: main, start: .16, spread: .42, length: .067, tipping: trim });
 }
 
 function shift(ctx) {
   const { grid, level, main, trim } = ctx;
-  const at = neckline(ctx);
+  const at = neckline(ctx, true);
   binding(ctx, at, .017, ivory);
   grid(level ? 36 : 64, 5, (u, v) => {
     const a = (2 * u - 1) * PI;
-    const drop = .017 + v * (.018 + .026 * (1 - Math.cos(2 * a)) / 2);
+    const drop = .017 + v * (.018 + .008 * (1 - Math.cos(2 * a)) / 2);
     return at(a, drop, .002 + .0015 * sin(PI * v));
   }, (_, v) => v === 1 ? main : trim);
 }
