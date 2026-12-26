@@ -204,7 +204,7 @@ export function createSites(figure, surface) {
     helix(side, { ring }, middle) {
       const e = ear(side, middle), y = .78 * e.top, rim = e.measured.edge(y);
       const tangent = e.measured.edge(y + 2.5).sub(e.measured.edge(y - 2.5)).normalize();
-      const site = onEar('the helix', e, side, y, rim.z + (ring ? 3.4 : 4), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
+      const site = onEar('the helix', e, side, y, rim.z + (ring ? 3.4 : 5), out => V(side * tangent.x, tangent.y, tangent.z).cross(out).multiplyScalar(side).normalize());
       if (!ring) return site;
       // The ring sinks along the rim.
       const down = V(side * tangent.x, tangent.y, tangent.z), { tangent: out } = site;

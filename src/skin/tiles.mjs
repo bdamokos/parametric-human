@@ -7,8 +7,8 @@ import { raster } from './raster.mjs';
 
 const { ceil, hypot, max, min, sqrt } = Math;
 // Texels along a tile, tiles beside each other in a picture that has nothing else, and how many
-// tiles a figure can have. Altogether they take 2 MB at most.
-const WIDE = 96, SIDE = 3, MOST = 27;
+// pairs of layers they fill at most, which takes 2 MB. When there are more they get smaller.
+const WIDE = 96, SIDE = 3, SHEETS = 3;
 // A tile that isn't in use lies off the map.
 const away = () => new Vector4(9, 9, 1, 0);
 
@@ -20,8 +20,8 @@ const away = () => new Vector4(9, 9, 1, 0);
 export function planTiles(items, width = 0) {
   const small = items.filter(item => item.small), spots = small.reduce((sum, item) => sum + item.spots.length, 0);
   if (!spots) return null;
-  const count = min(MOST, ceil(1.5 * spots)), side = width ? Math.floor(width / 85) : min(SIDE, ceil(sqrt(count)));
-  return { small, count, side, sheets: ceil(count / side ** 2), width: width || WIDE * side, parts: Array.from({ length: count }, away) };
+  const wanted = ceil(1.5 * spots), usual = width ? Math.floor(width / 85) : min(SIDE, ceil(sqrt(wanted))), side = usual + (wanted > SHEETS * usual ** 2 ? 1 : 0), count = min(wanted, SHEETS * side ** 2);
+  return { small, count, side, sheets: ceil(count / side ** 2), width: width || WIDE * usual, parts: Array.from({ length: count }, away) };
 }
 
 // The windows round one hole: one for each piece of the map that it lies on.

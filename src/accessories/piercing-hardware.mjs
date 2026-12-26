@@ -141,7 +141,7 @@ export function shapesOf({ kind, gauge, balls: [top, low], length, flat, back, g
     } else head(parts, from, normal, top, gem);
     const start = from.clone().addScaledVector(normal, .2), end = back ? second.at.clone().addScaledVector(second.normal, .2) : from.clone().addScaledVector(normal, -(length ?? 2));
     // The flat disc that holds it from behind.
-    if (back) metal.push(shaded(place(turned([[0, -SUNK], [1.75, -SUNK], [1.85, 0], [1.85, .35], [1.75, .47], [1.55, .55], [.9, .62], [0, .64]], 48), second.at, second.normal, Math.abs(second.normal.y) > .9 ? out : up), second.at, second.normal, .4));
+    if (back) metal.push(shaded(place(turned([[0, -SUNK], [1.4, -SUNK], [1.5, 0], [1.5, .3], [1.4, .42], [1.2, .5], [.7, .56], [0, .58]], 48), second.at, second.normal, Math.abs(second.normal.y) > .9 ? out : up), second.at, second.normal, .4));
     metal.push(tube([start, start.clone().lerp(end, .5), end], gauge / 2));
     return parts;
   }
