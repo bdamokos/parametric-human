@@ -316,7 +316,7 @@ The smartwatches are `smart_watch` and `round_smart_watch`. The `orbit` face sho
 
 Hats and headphones press the [hair](hair.md) below them to within about 4 mm of the scalp, so a full style such as `afro` fits under a beanie. Hair below the rim keeps its shape. Only the first hat or pair of headphones in `accessories` does this, so wear one at a time.
 
-The hijab and turban gather built-in hairstyles entirely inside the wrap. The figure omits the hidden hair and keeps facial hair.
+The hijab covers all the hair. The turban leaves short cuts visible at the temples and nape and gathers longer styles inside. Both keep facial hair.
 
 Headbands, clips, pins and the bandana are laid on the styled hair and press only the strands under and around them. The band of a pair of headphones also runs over the hair.
 

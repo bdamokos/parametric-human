@@ -795,7 +795,7 @@ export function defineStyle(id, build, {
     install: inLine(function* ({ figure, options, addMesh, own }) {
       const cover = coverFor(figure.recipe);
       // Hair gathered entirely under a wrap needs no strands or scalp layer.
-      if (cover?.gather) return;
+      if (cover?.gather?.(id)) return;
       const fit = yield* measureScalp(figure), meshes = [];
       const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');

@@ -1,6 +1,7 @@
 // Wrapped cloth, measured in millimetres in the head socket.
 import { DoubleSide, Float32BufferAttribute, MathUtils } from 'three';
 import { registerCover } from '../hair/cover.mjs';
+import { hairCatalog } from '../hair/index.mjs';
 import { measureScalp } from '../hair/kit.mjs';
 import { generator } from '../strands.mjs';
 import { catalog as eyewear } from './eyewear.mjs';
@@ -32,7 +33,10 @@ function shade(shape, at) {
 // of the ears, then down around the hair gathered at the back.
 const rim = a => -.091 + .30 * cos(a) - .047 * cos(2 * a);
 const room = 4;
-registerCover('turban', { rim, room, gather: true });
+registerCover('turban', {
+  rim: a => rim(a) - .065, room, blend: .05,
+  gather: id => !hairCatalog.some(cut => cut.id === id && cut.group === 'short'),
+});
 
 function* turban({ figure, options: { color = '#365675', volume = .55 }, finish }) {
   if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Expected turban volume from 0 to 1');
@@ -98,7 +102,7 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
 
 // The face opening starts on the forehead and closes below the chin. Farther
 // round, the same rows climb away from the shoulders at the back.
-registerCover('hijab', { rim: () => -1, room, gather: true });
+registerCover('hijab', { rim: () => -1, room, gather: () => true });
 
 function chinOf(skin, eye) {
   let chin = eye.y - 80;
