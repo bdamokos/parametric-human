@@ -63,6 +63,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
+| `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
@@ -206,6 +207,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance, chest }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
+| `bodyHair`, `shaving` | [Hair on the body and what a razor leaves of it](docs/body-hair.md), for adults |
 | `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed, months }` |
 | `brows` | `{ color, density }` of the [eyebrows](docs/optics.md#brows) |
 | `pose`, `name` | First pose entry and root name |
@@ -406,6 +408,7 @@ export const hat = definePlugin({
     return {
       update(entry) {},      // each pose, before contact is measured. May return state.
       afterPose(state, entry) {}, // each pose, after the skeleton is final
+      follow() {},                // the chest has moved under the skeleton, after a pose or between two
       setLOD(level) {},
       dispose() {},
     };

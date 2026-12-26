@@ -60,7 +60,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 | Part | Included | Example IDs |
 | --- | --- | --- |
 | [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
-| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
+| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) and [body hair](docs/body-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
 | [Accessories](docs/accessories.md) | 79 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)

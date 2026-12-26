@@ -64,8 +64,8 @@ Three fields describe a person, and each is set by itself:
 | Field | Values | Decides |
 | --- | --- | --- |
 | `sex` | `'female'`, `'male'` | Which body, and which survey its dimensions, face, walk and skin come from |
-| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag and fingernails |
-| `hormone` | `'estrogen'`, `'testosterone'` | Which course [ageing](ageing.md#hormones) takes in the face, its lines and the hair, and whether facial hair grows |
+| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag and fingernails, and how often they shave their body |
+| `hormone` | `'estrogen'`, `'testosterone'` | Which course [ageing](ageing.md#hormones) takes in the face, its lines and the hair, whether facial hair grows, and how much [body hair](#body-hair-and-shaving) |
 
 Without the last two, a female body has a feminine presentation and ages with estrogen, and a male body has a masculine one and ages with testosterone.
 
@@ -82,7 +82,8 @@ appearanceOf({ ...person, presentation: other, hormone: person.sex === 'male' ? 
 - **The same person** with another presentation keeps their dimensions, face, skin, eyes, hair colour and ageing.
 - **Cut.** Where the presentation is not the usual one of the body, clothes come with [`cut`](wardrobe.md): `'fitted'` for feminine and `'straight'` for masculine.
 - **Neutral** draws from the feminine and the masculine lists alike.
-- **Facial hair and shaved heads** never go with a feminine presentation. On a female body they come with testosterone, as often as men of that age have them. On a male body estrogen leaves out facial hair.
+- **Beards and shaved heads** never go with a feminine presentation. On a female body they come with testosterone, as often as men of that age have them. On a male body estrogen leaves out the beard.
+- **Body hair** grows by the hormone, with the amounts of men or of women in the [table below](#body-hair-and-shaving). Shaving goes by the presentation, and somebody with testosterone and no beard shaves the face. This is our simplification: hair that has grown for years thins only in part when the hormone changes.
 
 A group takes one presentation or shares, of which only the ratio counts. The people in it stay the same whichever you choose:
 
@@ -229,7 +230,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and the [sex, presentation and hormone](#sex-and-gender). Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men with one presentation all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, [body hair](#body-hair-and-shaving), colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and the [sex, presentation and hormone](#sex-and-gender). Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men with one presentation all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -258,6 +259,31 @@ Beards, glasses and bags are as common as people were counted with them, and pai
 | Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
 | Polish or gel on the fingernails | 34% of women at 25, 20% from 70, 1% of men | Our estimate, as surveys ask who uses polish and not who has it on |
+
+### Body hair and shaving
+
+`appearanceOf` gives every adult `bodyHair` from 0 to 1 for each area and, for most, `shaving` with the days since the last shave. Nobody under 18 gets either. One factor per person drives all areas together, and each area has a part of its own.
+
+| | Share or amount | From |
+| --- | --- | --- |
+| Men without hair on the chest | 10% at 18 to 24, 6% at 17 to 71 | 3,896 soldiers in [Danforth and Trotter 1922](https://zenodo.org/records/1423453), 1,400 white men in [Setty 1965](https://pmc.ncbi.nlm.nih.gov/articles/PMC2610947/), as [summarised here](https://en.wikipedia.org/wiki/Chest_hair) |
+| Women with terminal hair on the face, chest, belly and upper back | 26%, 17%, 35% and 3% | McKnight 1964, in [Yildiz et al. 2010](https://doi.org/10.1093/humupd/dmp024). Few leave the hair on their face, which is our estimate |
+| Look | Less with `folded` or `broad`, more with tone 2 or 3, less with `fair` | Terminal hair on the trunk of 25% of fair and 51% of dark-haired students (Danforth and Trotter). Scores of women in eight countries ([Bizuneh et al. 2025](https://doi.org/10.1093/ejendo/lvaf030)) and in Korea ([Kim et al. 2011](https://doi.org/10.1093/humrep/deq303)). Black and white women in one US city score alike ([DeUgarte et al. 2006](https://doi.org/10.1210/jc.2004-2301)). The sizes, and all of it in men, are our estimates |
+| Age | Chest and back of men fill in until 35 and 45. Underarms and legs thin from about 50, more in women | One man in six and half of the women past 60 have lost most of the hair under their arms (Melick and Taft 1959, J Clin Endocrinol Metab 19:1597). Women lose hair on the trunk between 20 and 45 ([Zhao et al. 2011](https://doi.org/10.1016/j.fertnstert.2011.06.040)). The curves are our estimates |
+| Men whose beard does not close | Many until 26, and more with `folded` or `broad` | Our estimate. They get a `density` and `patchy` |
+| White hairs | Head, face, arms, legs and trunk, underarms last | Chest and underarms keep their colour longest ([Poonia and Bhalla 2024](https://doi.org/10.4103/idoj.idoj_807_23)). The pace is our estimate, as we found no count |
+| Women who shave | Legs 86% until 40 and 76% at 55, underarms 90% and 84% | 678 women in Britain ([Toerien et al. 2005](https://doi.org/10.1007/s11199-005-2682-5)), and five European countries in 2024 ([YouGov for Galaxus](https://www.galaxus.de/en/page/galaxus-survey-which-european-country-is-most-bothered-by-body-hair-33134)). The shares by age are our estimate |
+| Men who shave below the neck | Legs 8% at 45, underarms 20% and chest 13% at 40 | Legs from the same YouGov survey. The rest is our estimate |
+| Days since the last shave | Face 0 to 2, underarms 0 to 3, legs 0 to 20 | 59% of US men who shave do so daily ([Mintel](https://www.mintel.com/press-centre/razors-down-41-of-us-men-dont-shave-daily-with-one-quarter-agreeing-beards-are-fashionable)). British women shave underarms three times a week and legs twice a month ([BABTAC 2015](https://www.cosmeticsbusiness.com/average-uk-woman-shaves-her-legs-just-twice-a-month-110870)) |
+| Ingrown hairs after shaving the face | 45% of men with coiled hair, 3% of others | 45 to 83% of Black recruits and soldiers in the US Army who had to shave ([Ogunbiyi 2019](https://doi.org/10.2147/CCID.S149250)). The 3% is our estimate |
+| Missed hairs, sore skin, small cuts | 7%, 5% and 3.5% of shaved areas | Our estimate |
+
+The shaving surveys cover Western Europe and the United States, and all populations take their shares. To give a sampled person unshaved legs, or none of this, change the recipe:
+
+```js
+const [visitor] = samplePeople({ sex: 'female', count: 1 }), { shaving, ...unshaved } = appearanceOf(visitor);
+const { bodyHair, ...smooth } = unshaved;
+```
 
 ### Vaccination scars
 
