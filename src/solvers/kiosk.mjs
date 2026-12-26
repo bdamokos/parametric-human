@@ -50,8 +50,8 @@ function wristCandidates(mode, model, grip, override) {
       wristRotation(model, { fingerDir: [-side * .10, y, 1], palmNormal: [-side, palmY, .1] })));
   }
   if (mode === 'watch') {
-    return [[-.74, .66, .05], [-.91, .36, .12], [-.56, .83, .06], [-.75, .40, -.16], [-.60, .12, .48]]
-      .map(([x, y, z]) => wristRotation(model, { fingerDir: [x * side, y, z], palmNormal: [0, .1, -1] }));
+    return [-.75, -.56, -.92].flatMap(x => [.64, .36, .82].flatMap(y =>
+      [.05, -.18, .24].map(z => wristRotation(model, { fingerDir: [x * side, y, z], palmNormal: [0, .1, -1] }))));
   }
   const inverse = grip.quaternion.clone().invert();
   if (mode === 'phone') {
@@ -106,7 +106,7 @@ export function createKioskReach(human, options = {}) {
   };
   human.setPose(stancePose);
   const shoulder = bones['upperarm_' + side], forearm = bones['lowerarm_' + side];
-  const distance = mode === 'watch' ? (seated ? .53 : .42) : mode === 'phone' ? (seated ? .60 : .48) : seated ? .65 : .55;
+  const distance = mode === 'watch' ? (seated ? .465 : .42) : mode === 'phone' ? (seated ? .60 : .48) : seated ? .65 : .55;
   const height = number(options.height ?? at(shoulder).y - base.y - (mode === 'watch' ? .19 : .115), 'height');
   const lateral = number(options.lateral ?? model.sign * (mode === 'watch' ? .13 : .21), 'lateral');
   const forward = number(options.forward ?? distance, 'forward');
@@ -219,20 +219,31 @@ export function createKioskReach(human, options = {}) {
       const wall = reader.clone().addScaledVector(toward, .013).dot(toward);
       const command = target.clone().addScaledVector(faceNormal, reach * travelDepth);
       const axial = desired.dot(toward);
-      let arm;
+      const handLimit = button ? Math.min(wall, plane.dot(toward) + .001) : plane.dot(toward) - handClearance;
+      const read = (position, orientation, elbow, digits) => {
+        const arm = place(position, orientation, elbow, digits);
+        return { arm, ...clearances(desired) };
+      };
+      let measured;
       for (let i = 0; i < 5; i++) {
-        arm = place(command, quaternion, elbowPole, values);
-        const { own, farthest } = clearances(desired);
+        measured = read(command, quaternion, elbowPole, values);
+        const { arm, own, farthest } = measured;
         // Keep the entire device in front of the reader and the wrist and
         // fingers clear. On approach correct only toward the person.
-        const allowed = button ? Math.min(wall, plane.dot(toward) + .001) : plane.dot(toward) - handClearance;
-        const blocked = Math.max(0, farthest.depth - allowed);
+        const blocked = Math.max(0, farthest.depth - handLimit);
         const error = contactPhase ? axial - own.depth : Math.min(0, axial - own.depth);
         const correction = blocked ? Math.min(error, -blocked) : error;
         if (Math.abs(correction) < SKIN_GAP || arm.positionError > .002 && correction > 0) break;
         if (i < 4) command.addScaledVector(toward, correction - SKIN_GAP / 2);
       }
-      const { own, farthest } = clearances(desired);
+      // At a wrist limit, backing the joint straight out can make a finger
+      // swing into the plate. Withdraw the presentation along with the arm.
+      for (const share of [.84, .64, .42, .20, 0]) {
+        if (measured.farthest.depth <= handLimit + SKIN_GAP && measured.own.depth <= axial + SKIN_GAP) break;
+        measured = read(restingWrist.clone().lerp(command, share), restingTurn.clone().slerp(quaternion, share),
+          restingElbow.clone().lerp(elbowPole, share), button ? restDigits.map((angle, i) => lerp(angle, values[i], share)) : values);
+      }
+      const { arm, own, farthest } = measured;
       const gap = plane.dot(toward) - own.depth;
       const handGap = plane.dot(toward) - farthest.depth;
       const radial = own.point.clone().sub(plane).projectOnPlane(toward);
