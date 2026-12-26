@@ -174,10 +174,11 @@ function crisp(points, indices, limit = .5) {
 }
 
 // Put a shape that faces +Z at `origin`, facing `front`.
-export function place(shape, origin, front, above = up) {
+export function framed(origin, front, above = up) {
   const x = above.clone().cross(front).normalize(), y = front.clone().cross(x);
-  return shape.applyMatrix4(new Matrix4().makeBasis(x, y, front).setPosition(origin));
+  return new Matrix4().makeBasis(x, y, front).setPosition(origin);
 }
+export const place = (shape, origin, front, above) => shape.applyMatrix4(framed(origin, front, above));
 export const ball = (p, r, n = 18) => new SphereGeometry(r, n, Math.ceil(n * .7)).translate(p.x, p.y, p.z);
 // Turned parts: [radius, height] pairs from the foot to the top, along +Z.
 export function turned(outline, n = 40) {

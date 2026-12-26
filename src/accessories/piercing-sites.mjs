@@ -169,7 +169,7 @@ export function createSites(figure, surface) {
         // The rim is where the skin over the hollow steps out most, as seen from the front.
         let edge = from + 1;
         for (let i = from + 1; i < (over < 0 ? line.length : over + 1); i++) if (line[i].z - line[i - 1].z > line[edge].z - line[edge - 1].z) edge = i;
-        const rim = line[Math.min(edge, line.length - 1)], low = line[Math.max(0, below)], hit = front(rim.y + 4.8 * mm);
+        const rim = line[Math.min(edge, line.length - 1)], low = line[Math.max(0, below)], hit = front(rim.y + 3.4 * mm);
         const y = Math.max(low.y + 2.2 * mm, rim.y - 2.4 * mm), wall = front(Math.min(y, floor.y + .4 * (rim.y - floor.y)));
         // The gem lies in the mouth of the hollow, with its upper edge under the rim, and on the
         // lower lip where that comes near.
