@@ -19,9 +19,9 @@ const { smoothstep } = MathUtils;
 // the skin edge so the top can run down inside without leaving a gap.
 function seatedBand(edge, rise, recipe) {
   const tucked = has(recipe, 'western_shirt', 'pintuck_blouse');
-  const room = tucked ? .026 : has(recipe, 'basic_top', 'long_sleeve', 'jacket') ? .012 : 0;
+  const room = tucked ? .024 : has(recipe, 'basic_top', 'long_sleeve', 'jacket') ? .012 : 0;
   for (const { p, a } of edge) {
-    const height = rise(p.z), turn = smoothstep(height, 0, .032);
+    const height = rise(p.z), turn = .30 + .70 * smoothstep(height, -.015, .048);
     p.y += Math.min(0, height);
     p.x += room * sin(a) * turn;
     p.z += room * cos(a) * turn;
@@ -29,18 +29,20 @@ function seatedBand(edge, rise, recipe) {
 }
 
 function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, light, dark, coarse }) {
-  // A finger fits under the middle of the tape. Bar tacks hold both
-  // ends to the band, a little forward of the side seam.
-  const loop = (u, v, lift, dye) => at(.69 + .088 * u, .005 + (waist - .009) * v,
-    .004 + .014 * sin(PI * v) ** 2 + lift, dye);
-  panel(6, 14, (u, v) => loop(u, v, .001 * sin(PI * u), !u || u === 1 ? edge : main));
-  for (const end of [.02, .92]) panel(6, 2, (u, v) => loop(u, end + .06 * v, .0014, light));
+  // Turn both edges of the tape under. The ends lie flat beneath
+  // two bar tacks and the middle lifts just clear of the waistband.
+  const width = .014 / ((fit.front - fit.back) * PI / 6);
+  const loop = (u, v, lift, dye) => at(.735 + width * (u - .5), .004 + (waist - .008) * v,
+    .0047 + .005 * sin(PI * v) ** 2 + lift, dye);
+  panel(8, 16, (u, v) => loop(u, v, .0005 * sin(PI * u), !u || u === 1 ? edge : main));
+  for (const x of [0, 1]) panel(2, 16, (u, v) => loop(x, v, -.0015 * (x ? u : 1 - u), edge));
+  for (const end of [.04, .91]) panel(8, 2, (u, v) => loop(u, end + .05 * v, .0008, light));
 
   // Short darts take up cloth at the outseam and release it over the kneecap.
   for (const sign of [-1, 1]) {
-    const dart = (u, v, lift, dye) => at(1 - .77 * v,
+    const dart = (u, v, lift, dye) => at(.974 - .74 * v,
       fit.cap + sign * (.060 - .032 * v) + .007 * (u - .5) * (1 - .9 * v),
-      .0009 + .0021 * sin(PI * u) * (1 - v) + lift, dye);
+      (.0007 + .0013 * sin(PI * u) * (1 - v) + lift) * smoothstep(v, 0, .15), dye);
     panel(4, 18, (u, v) => dart(u, v, 0, u === 1 ? edge : main));
     if (!coarse) stitch(.108, (u, v, dye, lift) => dart(.42 + .14 * u, v, lift, dye), leg.sign > 0);
   }
@@ -61,12 +63,12 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
   // so the bag stops short of the darts.
   const top = fit.fork + .041, height = .57 * (fit.cap - top);
   const pocket = (u, v, lift, dye, front = true, drop = 0) => {
-    const corner = smoothstep(v, .84, 1), across = smoothstep(Math.min(u, 1 - u), 0, .13);
-    const gap = across * (.003 + .007 * (1 - v) ** 5) * smoothstep(1 - v, 0, .11);
-    return at(.17 + (.81 - .17 * corner) * (u - .5), top + height * v - .009 * u + drop,
+    const corner = smoothstep(v, .76, 1), across = smoothstep(Math.min(u, 1 - u), 0, .22);
+    const gap = across * (.002 + .0045 * (1 - v) ** 4) * smoothstep(1 - v, 0, .19);
+    return at(.17 + (.81 - .11 * corner) * (u - .5), top + height * v - .006 * u - .008 * corner * (1 - across) + drop,
       .0013 + lift + (front ? gap : 0), dye);
   };
-  patchBag({ panel, pocket, cols: coarse ? 12 : 22, rows: coarse ? 10 : 18, main, edge });
+  patchBag({ panel, pocket, cols: coarse ? 18 : 32, rows: coarse ? 16 : 26, main, edge });
   for (const x of [.036, .964]) {
     stitch(height, (u, v, dye, lift) => pocket(x + .007 * u, v, lift, dye), true);
     stitch(.123, (u, v, dye, lift) => pocket(v, x + .007 * u, lift, dye));
@@ -100,7 +102,7 @@ export const adaptive = {
   seated_trousers: pantsPattern({
     style: 'seated', weave: 'twill', color: '#35495b', tone: 1,
     waist: .044, cuff: .023, knee: .081, opening: .071, ease: .016,
-    riseAt: z => .049 * smoothstep(-z, -.026, .090) - .017 * smoothstep(z, .008, .089),
+    riseAt: z => .049 - .066 * smoothstep(z, -.100, .118),
     band: seatedBand, finish: seatedTrim,
   }),
 };
