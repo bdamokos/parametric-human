@@ -167,7 +167,7 @@ function forge(level, base) {
       }
     },
     // A tube through points with rounded corners and ends. `r` may be a function of the way along.
-    tube(material, points, r, { fillet = .03, closed = false, sides = f.pick(5, 8, 14), flat = 1, up = null, bend = f.pick(2, 4, 8) } = {}) {
+    tube(material, points, r, { fillet = .03, closed = false, sides = f.pick(4, 8, 14), flat = 1, up = null, bend = f.pick(2, 4, 8) } = {}) {
       const path = [], count = points.length, list = points.map(p => p.isVector3 ? p : v(...p));
       list.forEach((p, i) => {
         const a = list[closed ? (i + count - 1) % count : i - 1], c = list[closed ? (i + 1) % count : i + 1];
@@ -520,7 +520,7 @@ function backrest(f, car, hip) {
     f.block({ out: 'trim' }, (s, t, u) => { const y = lerp(-.06, h - .035, t), half = through([[0, w - .05], [.5, w - .03], [1, w - .085]], t); return v(lerp(half, -half, s), y, -.07 - .042 * u * (1 - .25 * Math.abs(2 * s - 1) ** 3)); }, { n: [f.pick(1, 6, 10), f.pick(2, 5, 10)], round: .016 });
     if (f.q) f.block({ out: 'seal' }, (s, t, u) => v(lerp(.13, -.13, s), lerp(.08, .33, t), -.108 - .008 * u), { round: .004 });
     for (const k of [-1, 1]) { f.tube('metal', [v(k * .055, h - .03, -.045), v(k * .055, h + .08, -.03)], .0065); if (f.q) f.within(new Matrix4().makeBasis(X, v(0, 0, -1), Y).setPosition(k * .055, h - .002, -.043), () => f.turned('trim', [[-.01, 0], [-.01, .015], [.004, .015], [.007, .011], [.007, 0]], f.pick(6, 12, 20))); }
-    const rows = f.pick(5, 9, 18), across = f.pick(10, 24, 44);
+    const rows = f.pick(4, 9, 18), across = f.pick(8, 24, 44);
     f.skin((j, i) => 'seat', steps(-1, 1, rows).map(s => {
       const e = Math.sqrt(Math.max(0, 1 - Math.abs(s) ** 3.4)), y = h + .118 + .088 * s;
       return Array.from({ length: across }, (_, j) => { const a = 2 * Math.PI * j / across, c = Math.cos(a), o = Math.sin(a), hw = (.137 - .012 * s) * (.8 + .2 * e), x = hw * Math.sign(c) * Math.abs(c) ** .62; return v(x, y, .008 + .046 * Math.sign(o) * Math.abs(o) ** .7 * e + .012 * (x / .137) ** 2 + .01 * s); });
@@ -541,7 +541,7 @@ function column(f) {
 }
 
 function steering(f, car) {
-  const { radius: R, grip: r } = car.wheel, count = f.pick(18, 44, 96), sides = f.pick(6, 10, 18);
+  const { radius: R, grip: r } = car.wheel, count = f.pick(16, 44, 96), sides = f.pick(5, 10, 18);
   f.skin('trim', Array.from({ length: count }, (_, i) => { const a = 2 * Math.PI * i / count; return Array.from({ length: sides }, (_, j) => { const o = 2 * Math.PI * j / sides, q = R + r * Math.cos(o); return v(q * Math.sin(a), q * Math.cos(a), r * Math.sin(o)); }); }), { loop: true });
   // The seam of the leather on the inside of the rim, but for the spokes.
   if (f.q) for (const [from, to] of [[-78, 78], [113, 168], [192, 247]]) f.stitch(steps(from, to, f.pick(1, 12, 40)).map(a => v((R - r - .0002) * Math.sin(a * degree), (R - r - .0002) * Math.cos(a * degree), .001)), .001);

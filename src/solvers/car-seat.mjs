@@ -47,7 +47,7 @@ export function seated(driver, { lean = 0, side = 0, twist = 0, head = {}, rise 
 }
 
 // The points of a shoe that meet a floor and a pad: under the heel and the ball.
-function shoe(leg) {
+export function shoe(leg) {
   const { ball, height, sole, heel } = leg, under = sole?.points.filter(p => Math.abs(p.z - ball.z) < .04 && Math.abs(p.x - ball.x) < .045);
   return { heel: heel.clone(), ball: new Vector3(ball.x, (under?.length ? Math.min(...under.map(p => p.r)) : 0) - height, ball.z) };
 }
@@ -111,7 +111,7 @@ export function sitIn(human, options, given = {}) {
 
 // --- Feet -----------------------------------------------------------------
 // A foot as { ankle, pitch, yaw, toeBend }, toes up and outwards positive.
-const placed = (soles, side, pitch, yaw, point, on) => {
+export const placed = (soles, side, pitch, yaw, point, on) => {
   const q = rotation(Y, -yaw).multiply(rotation(X, -pitch));
   return { ankle: on.clone().sub(soles[side][point].clone().applyQuaternion(q)), pitch, yaw, toeBend: 0 };
 };
@@ -140,6 +140,26 @@ export function feetFor(driver, { gas = 0, brake = 0, clutch = 0, right = 0, lef
   const on = heeled(driver, 'right', 'gas', gas, -7 * degree), stop = right > 0 && heeled(driver, 'right', 'brake', brake, -3 * degree);
   const rest = heeled(driver, 'left', 'rest', 0, 8 * degree);
   return { right: right <= 0 ? on : right >= 1 ? stop : lift(on, stop, right, .035), left: left <= 0 ? rest : left >= 1 ? clutchFoot(driver, clutch) : lift(rest, clutchFoot(driver, clutch), left, .05) };
+}
+
+// The angles of the legs from the middle of the hips to their feet, near enough for
+// the clothes to fold by.
+export function legsTo({ rig }, hips, yaw, feet) {
+  const joints = {}, up = new Vector3(0, 1, 0);
+  for (const side of sides) {
+    const leg = rig[side], from = leg.offset.clone().setY(0).applyAxisAngle(up, yaw * degree).add(hips), way = feet[side].ankle.clone().sub(from).applyAxisAngle(up, -yaw * degree), d = clamp(way.length(), .1, leg.a + leg.b - 1e-4);
+    const bend = Math.acos(clamp((d * d - leg.a ** 2 - leg.b ** 2) / (2 * leg.a * leg.b), -1, 1)), knee = Math.asin(clamp(leg.b * Math.sin(bend) / d, -1, 1));
+    joints['hip_' + side[0]] = { raise: clamp((Math.atan2(way.z, -way.y) + knee) / degree, -20, 115), abduct: clamp(sign(side) * Math.atan2(way.x, Math.hypot(way.y, way.z)) / degree, -15, 40) };
+    joints['knee_' + side[0]] = { flex: clamp(bend / degree, 0, 140) };
+  }
+  return joints;
+}
+
+// Poses a figure with the middle of its hips at a point.
+export function hipsAt({ human }, hips, entry) {
+  human.setPose({ ...entry, root: { x: hips.x, y: 0, z: hips.z, ...entry.root } });
+  human.root.position.add(hips.clone().sub(at(human.bones.thigh_l).add(at(human.bones.thigh_r)).multiplyScalar(.5)));
+  human.root.updateMatrixWorld(true);
 }
 
 // Bends both legs to their feet in the pose that the trunk has now.

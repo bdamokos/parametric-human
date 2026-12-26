@@ -39,14 +39,14 @@ export const CAR = freeze({
   sill: { top: .4, deep: .115 },
   // The hinge as [x, z]. The leaf has the outline of the opening and swings by up to `open`.
   door: { hinge: [.475, .69], thick: .11, open: 64, waist: .955, pull: [.33, .74], frame: .03 },
-  mirrors: { left: [.63, 1, .64], right: [-1.37, 1, .64], inside: [-.37, 1.29, .5] },
+  mirrors: { left: [.63, 1, .64], right: [-1.37, 1, .64], inside: [-.37, 1.29, .4] },
   // The guide on the rear pillar, the lower end beside the seat, and the buckle.
   belt: { guide: [.335, 1.17, -.3], rise: [-.04, .04], anchor: [.285, .4, -.17], buckle: [-.235, .5, -.1], width: .047, thick: .0014 },
 });
 
 // The origin is on the road below the middle of the deck.
 export const E_SCOOTER = freeze({
-  deck: { top: .165, thick: .055, width: .165, from: -.29, to: .25 },
+  deck: { top: .155, thick: .05, width: .165, from: -.29, to: .25 },
   wheels: { front: .47, rear: -.41, radius: .11, width: .052 },
   // The stem turns about a line that leans back by `rake`, through `at` on it.
   stem: { at: [0, .19, .41], rake: 10, turn: 60 },
