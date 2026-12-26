@@ -242,7 +242,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       else if (/^spine_03/.test(name)) chest += w;
     }
     const side = p.x > 0 ? 'l' : 'r', throat = neck + head;
-    const trunk = { blood: -.03 - .05 * light, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
+    const trunk = { blood: -.03 - .05 * light, pores: plain.pores + .2 * fore, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
