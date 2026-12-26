@@ -154,8 +154,8 @@ const folder = process.env.HUMAN_BASES;
 if (folder) for (const family of ['male', 'female']) {
   test(family + ' skin stays inside the seated outfit on both levels', async () => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
-    for (const [build, shoe] of [['lean', 'shoes'], ['broad', 'chelsea_boot'], ['soft', 'derby']]) {
-      const wardrobe = [{ id: 'magnetic_shirt', buttons: build === 'soft' }, 'seated_trousers', shoe];
+    for (const [build, shoe, cut] of [['lean', 'shoes', 'straight'], ['broad', 'chelsea_boot', 'fitted'], ['soft', 'derby']]) {
+      const wardrobe = [{ id: 'magnetic_shirt', buttons: build === 'soft', cut }, { id: 'seated_trousers', cut }, shoe];
       const figure = assembleHuman(base, { wardrobe, build, level: 'live' });
       try {
         for (const pose of [standing, seated]) for (const level of [0, 1]) {
@@ -164,6 +164,24 @@ if (folder) for (const family of ['male', 'female']) {
           const meshes = figure.lod[level], skin = meshes.find(m => m.material.name === 'Human_skin');
           const hit = firstCrossing([skin], meshes.filter(m => /^Garment_(top|bottom)$/.test(m.material.name)));
           if (hit) assert.fail([build, pose.seat ? 'seated' : 'standing', level, hit.meshB.material.name, hit.point.toArray()].join(' '));
+          // The shoulder can swallow part of the collar even when
+          // both points and the roll at the back look clear.
+          const shirt = meshes.find(m => m.material.name === 'Garment_top' && !m.userData.coatInsert);
+          const leaf = meshes.find(m => m.userData.shirtPart === 'fall');
+          assert.ok(!firstCrossing([leaf], [shirt]), 'collar cuts into the shoulder');
+          if (!pose.seat) continue;
+          // Check well ahead of the sitting bones. An arched thigh
+          // leaves daylight here even with a perfectly level seat.
+          const pants = meshes.find(m => m.material.name === 'Garment_bottom');
+          for (const side of ['l', 'r']) {
+            const hip = at(figure.bones['thigh_' + side]);
+            let low = Infinity;
+            for (let i = 0; i < pants.geometry.attributes.position.count; i++) {
+              const p = point(pants, i);
+              if (Math.abs(p.x - hip.x) < .064 && Math.abs(p.z - hip.z - .18) < .025) low = Math.min(low, p.y);
+            }
+            assert.ok(Math.abs(low - seated.surfaceY) < .015, side + ' thigh over seat by ' + (low - seated.surfaceY));
+          }
         }
       } finally { figure.dispose(); }
     }
