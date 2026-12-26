@@ -1,12 +1,15 @@
 // Clothes that reach the floor lie on it. What of a trouser hem or a coat would
 // hang below comes up on to the floor, pressed as thin as cloth is, in the order
-// in which it hung. The cut comes back before the next pose.
+// in which it hung. A skirt is moved over the legs from standing on, and worn as
+// it was then. The cut comes back before the next pose.
 import { Matrix3, Matrix4, Vector3 } from 'three';
-import { motionStates, wornLevels } from '../shared/cloth.mjs';
+import { drapes, motionStates, wornLevels } from '../shared/cloth.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
+import { createFloorSkirt } from './floor-skirt.mjs';
 
-// The height within which cloth lies on the floor, in metres.
-const THICK = .006;
+// The height within which cloth lies on the floor, in metres, and how often a
+// skirt is looked at, in a second.
+const THICK = .006, RATE = 20;
 const p = new Vector3(), blend = new Matrix4(), joint = new Matrix4(), turn = new Matrix3();
 
 // The skin matrix of a vertex, without its place.
@@ -21,10 +24,11 @@ function skinOf(mesh, id) {
   return turn.setFromMatrix4(blend.multiply(mesh.bindMatrix));
 }
 
-export function createFloorCloth(human, floorY, skip = () => false) {
-  const state = motionStates.get(human), worn = wornLevels.get(human.skeleton);
-  let kept = [];
+export function createFloorCloth(human, floorY) {
+  const state = motionStates.get(human), worn = wornLevels.get(human.skeleton), skirt = createFloorSkirt(human, floorY);
+  let kept = [], shots = [];
   function undo() {
+    skirt?.undo();
     if (!kept.length) return;
     worn.quietly(() => {
       for (const { position, ids, from } of kept) {
@@ -34,13 +38,42 @@ export function createFloorCloth(human, floorY, skip = () => false) {
     });
     kept = [];
   }
+  // Move the skirt along with the legs. `pose` puts them where they are at a
+  // moment of a movement which ends on both feet. On the `down` way it begins
+  // there and may `rest` some seconds at last. Otherwise the skirt first comes
+  // down to the floor and settles.
+  function follow(pose, duration, down, rest = 0) {
+    if (!skirt) return;
+    const count = Math.ceil(duration * RATE), step = duration / count, go = (t, seconds) => { pose(t); skirt.follow(seconds); };
+    state?.floor?.undo();
+    pose(duration);
+    drapes.get(human.skeleton)?.lay();
+    skirt.begin();
+    shots = Array(count + 1);
+    if (!down) {
+      for (let n = count; n > 0; n -= 2) go(Math.max(0, n - 2) * step, step);
+      for (let n = 0; n < .7 * RATE; n++) go(0, step);
+    }
+    for (let n = 0; n <= count; n++) {
+      const i = down ? count - n : n;
+      if (n) go(i * step, step);
+      shots[i] = skirt.take();
+    }
+    for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE);
+    if (rest) shots[0] = skirt.take();
+  }
   // The sleeves are up, the arms in place: now what is left goes to the floor.
-  function lay(level = state?.level() ?? 0) {
+  // `at` is how far along the movement is, from 0 to 1.
+  function lay(at, level = state?.level() ?? 0) {
     undo();
     if (state) state.floor = own;
+    if (skirt && shots.length) {
+      const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now));
+      skirt.wear(shots[i], shots[i + 1], now - i, level);
+    }
     worn.quietly(() => {
       for (const mesh of human.lod[level]) {
-        if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^Garment_(?!feet)/.test(mesh.material.name) || skip(mesh)) continue;
+        if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^Garment_(?!feet)/.test(mesh.material.name) || skirt?.meshes.has(mesh)) continue;
         const { position } = mesh.geometry.attributes, low = [];
         visitLowest(mesh, () => floorY + THICK, id => {
           mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld);
@@ -62,6 +95,6 @@ export function createFloorCloth(human, floorY, skip = () => false) {
       }
     });
   }
-  const own = { lay, undo, dispose() { undo(); if (state?.floor === own) state.floor = null; } };
+  const own = { skirt: Boolean(skirt), follow, lay, undo, dispose() { undo(); if (state?.floor === own) state.floor = null; } };
   return own;
 }

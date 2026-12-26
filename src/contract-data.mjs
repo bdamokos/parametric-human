@@ -1256,6 +1256,15 @@ export default {
       "planSitToStand",
       "evaluateSitToStandPose"
     ],
+    "./solvers/floor-postures": [
+      "FLOOR_POSTURES",
+      "FLOOR_SUPPORTS",
+      "KNEEL_TASKS",
+      "FLOOR_LIMITS",
+      "createFloorPosture",
+      "floorToStand",
+      "standToFloor"
+    ],
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
       "samplePhoneGesture"

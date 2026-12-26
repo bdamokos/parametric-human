@@ -41,8 +41,8 @@ function sideOf(hip, { knee, ankle, ahead }) {
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
 // place, then has `moves` as { to, start, end, lift, ahead }. A leg whose knee
 // or foot stays down through a move has `stays`. `sits` is a list of spans in
-// which the seat bears weight.
-export function createFloorMotion(body, { stops, near, far, sits = [], hands, duration }) {
+// which the seat bears weight. A `rough` movement is not measured on the floor.
+export function createFloorMotion(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
   const tracks = { near, far }, times = stops.map(s => s.at);
   const axes = Object.keys(stops[0].trunk), curves = Object.fromEntries(axes.map(axis => [axis, curve(times, stops.map(s => s.trunk[axis]))]));
 
@@ -113,7 +113,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
   const count = Math.max(2, Math.ceil(24 * duration)), fixes = [];
   for (let n = 0; n <= count; n++) {
     const t = n / count * duration, fix = structuredClone(fixes.at(-1) ?? none());
-    for (let pass = 0; pass < 5; pass++) {
+    for (let pass = 0; pass < (rough ? 0 : 5); pass++) {
       const { stance, legs } = stanceAt(t, fix);
       body.pose(stance);
       let worst = 0;
@@ -131,7 +131,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         if (own.knee) set(fix[leg], 'knee', low, true);
         set(fix[leg], 'ankle', own.knee ? foot : Math.min(foot, low + .002) - (stays ? 0 : CLEAR * bump(own.u)), stays && !(own.from.on || own.to.on));
       }
-      if (worst < 3e-5) break;
+      if (worst < 1e-4) break;
     }
     fixes.push(fix);
   }

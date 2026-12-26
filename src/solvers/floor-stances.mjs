@@ -140,9 +140,9 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
   // What the hands do on one knee, and how far the trunk comes down for it.
   const doing = {
     // Both hands on the bow of the front shoe.
-    shoelace: { trunk: { lean: 40, bend: 82, nod: 66, side: 9, twist: 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
+    shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: 9, twist: 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
       { kind: 'at', at: at(.235 + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
-    pick_up: { trunk: { lean: 28, bend: 60, nod: 46, side: -8, twist: -4 }, hands: { near: { kind: 'thigh', along: .74 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
+    pick_up: { trunk: { lean: 16, bend: 56, nod: 46, side: -12, twist: -4 }, hands: { near: { kind: 'thigh', along: .8, out: .5 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
     // Upright, the head level with somebody on a chair.
     speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: -35, out: .1 } } },
   }[task];
@@ -168,7 +168,7 @@ export function pushOff({ knee = [-.105, 0], turn = 0, reach = .5, foot }) {
 export function squat({ heels = 'flat', depth = 1, spread = .1 }) {
   const raised = heels === 'raised', wide = .127 + spread;
   return { name: 'deep_squat',
-    trunk: { y: mix(.6, raised ? .36 : .375, depth), z: raised ? -.10 : -.2, lean: raised ? 18 : 30, bend: raised ? 24 : 46, nod: raised ? 6 : 14 },
+    trunk: { y: mix(.6, raised ? .36 : .375, depth), z: raised ? -.09 : -.18, lean: raised ? 2 : 10, bend: raised ? 24 : 48, nod: raised ? 6 : 14 },
     near: { kind: 'sole', x: wide, z: 0, turn: 20, out: 30, lift: raised ? 34 : 0 }, far: { kind: 'sole', x: -wide, z: 0, turn: -20, out: -30, lift: raised ? 34 : 0 },
     hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
 }
