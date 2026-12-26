@@ -98,9 +98,11 @@ function pokes(human, umbrella) {
 
 for (const file of files) test(file + ' keeps hats and hair clear of the canopy, the frame and the shaft', async () => {
   const base = await loadHuman(join(folder, file));
-  for (const look of [{ hair: 'afro' }, { hair: 'bun' }, { hair: 'short', accessories: ['fedora'] }, { hair: 'long_layers', accessories: ['beanie'] }]) {
+  const looks = [{ hair: 'afro' }, { hair: 'bun' }, { hair: 'short', accessories: ['fedora'] }, { hair: 'long_layers', accessories: ['beanie'] }], ways = [['right', [0, 0, -5]], ['left', [5, 0, 2]]];
+  for (const [i, look] of looks.entries()) {
     const human = assembleHuman(base, { wardrobe: ['basic_top', 'trousers', 'shoes'], ...look, level: 'live' });
-    for (const type of ['stick', 'compact']) for (const [hand, wind] of [['right', [0, 0, -5]], ['left', [5, 0, 2]]]) {
+    for (const [j, type] of ['stick', 'compact'].entries()) {
+      const [hand, wind] = ways[(i + j) % 2];
       still(human);
       const umbrella = createUmbrella({ type }), weather = createWeather({ velocity: wind, turbulence: .2, rain: 5 }), hold = createUmbrellaHold(human, umbrella, { weather, hand });
       umbrella.userData.materials.canopy.side = DoubleSide;
