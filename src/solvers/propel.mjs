@@ -31,6 +31,8 @@ const HAT = { mass: .678, height: .31, shoulder: .5 };
 const READY = [11 * degree, 18 * degree], STEEPER = 4.6, DIP = 13 * degree, LEAD = .06;
 // Seconds by which the chest follows the hips.
 const LATER = .09;
+// Seconds to settle into the first uphill stroke, starting as the hands reach.
+const RAMP_START = .9;
 // Power that a rider can keep up on a ramp, in watts.
 const POWER = 50;
 // Share of the arm that a hand on the rim may use.
@@ -210,7 +212,8 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
     const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * gravity * chair.wheels.rolling : 0;
     force.push(held ? mass * ((b - a) * HZ * way + drag + (piece.kind === 'pivot' ? 0 : gravity * Math.sin(piece.slope))) : 0);
   }
-  const active = blur(force.map((_, i) => i > .42 * HZ && i < upright * HZ ? 1 : 0), 20), posture = blur(force.map((_, i) => { const { piece } = moment(plan, i / HZ); return i / HZ >= seated[pieces.indexOf(piece)] ? 0 : leanFor(reach, piece.slope); }), 20);
+  const uphillStart = pieces[0].slope > 2 * degree;
+  const active = blur(force.map((_, i) => (uphillStart || i > .42 * HZ) && i < upright * HZ ? 1 : 0), 20), posture = blur(force.map((_, i) => { const { piece } = moment(plan, i / HZ); return i / HZ >= seated[pieces.indexOf(piece)] ? 0 : leanFor(reach, piece.slope); }), 20);
   // The trunk goes along with the hands against the force, dips with every push,
   // and is back when they take hold again. A chair that brakes leaves it behind for a moment.
   const sway = blur(force.map((_, i) => {
@@ -219,9 +222,10 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
     return piece.kind === 'pivot' ? .3 * against(held, pusher) : against(state.phase === 'brake' ? Math.max(held, -.35 * held) : held, pusher) + .02 * clamp(angle, -.4, 1);
   }), 8);
   for (let i = 0; i < n; i++) {
-    const { piece } = moment(plan, i / HZ);
-    steady.push(active[i] * (posture[i] - reach.rest));
-    lean.push(steady[i] + active[i] * (sway[i] + piece.dip * dipAt(piece.pushes, i / HZ - piece.start)));
+    const t = i / HZ, { piece } = moment(plan, t);
+    const engaged = active[i] * (uphillStart ? smooth(t / RAMP_START) : 1);
+    steady.push(engaged * (posture[i] - reach.rest));
+    lean.push(steady[i] + engaged * (sway[i] + piece.dip * dipAt(piece.pushes, t - piece.start)));
   }
   plan.lean = table(lean, 1 / HZ);
   plan.steady = table(steady, 1 / HZ);

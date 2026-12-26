@@ -150,6 +150,17 @@ test('a ramp takes more force, more lean, a slower pace and quicker strokes, and
   assert.ok(mid.phase === 'slide' && mid.force.left < -20);
 });
 
+test('the first uphill reach leads into the steady lean over nine tenths of a second', () => {
+  const p = plan({ ground: groundSlope({ pitch: 4.8, start: -3 }) });
+  const full = p.steady(.9);
+  assert.ok(full > 20 * degree);
+  assert.equal(p.steady(0), 0);
+  assert.ok(p.steady(.2) > 0);
+  assert.ok(p.steady(.5) < .7 * full);
+  assert.ok(p.steady(.8) > .9 * full);
+  assert.ok(Math.abs(full - p.steady(1.2)) < degree);
+});
+
 // Catches a driver who stays bent forward while the chair stands before a turn,
 // shoulders that keep still in it, and a figure that freezes at the end.
 test('the trunk comes up before a turn, the shoulders turn with the hands, and life goes on after the end', () => {
