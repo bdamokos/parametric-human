@@ -301,6 +301,16 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   // where it was, like a bag in the hand.
   restore();
   partClothes(soup, rays, glance(human, things, clips));
+  // The chair's caster hubs share a material with the frame. Splitting them
+  // from their tyres leaves rings small enough to be discarded as stray
+  // pieces. Keep both wheels on one surface, separate from the swivelling forks.
+  for (const thing of things) if (thing.userData.aid?.model === 'wheelchair') {
+    const casters = ['caster_left', 'caster_right'].map(name => thing.getObjectByName(name)).filter(Boolean);
+    if (!casters.length) continue;
+    const wheels = new Set(casters.flatMap(meshesOf)), belongs = soup.parts.map(({ mesh }) => wheels.has(mesh));
+    const layer = 1 + soup.layer.reduce((most, value) => Math.max(most, value), 1);
+    soup.part.forEach((part, t) => { if (belongs[part]) soup.layer[t] = layer; });
+  }
   human.setPose(reference);
   restore();
   soup.base = baseOf(soup, bones);

@@ -226,6 +226,19 @@ test('a chair, a rollator and a pram stay in one piece while their wheels turn',
     thing.position.set(0, 0, 0);
     thing.quaternion.identity();
     box.setFromObject(thing).expandByScalar(.01);
+    // Both tyres must survive the cut to crowd size. A rotating hub alone
+    // passes the joint checks below but leaves the chair floating on its forks.
+    if (kind === 'wheelchair') {
+      const { x, z, trail, r } = thing.userData.aid.wheels.casters;
+      for (const side of [-1, 1]) {
+        let low = Infinity;
+        for (let i = 0; i < level.position.length; i += 3) {
+          w.fromArray(level.position, i).applyMatrix4(inThing);
+          if (Math.abs(w.x - side * x) < r / 2 && Math.abs(w.z - (z - trail)) < r / 2) low = Math.min(low, w.y);
+        }
+        assert.ok(Math.abs(low) < r / 3, `caster at x=${side * x} ends ${low} m above ground`);
+      }
+    }
     // A turn that the clip doesn't finish must not flatten a wheel where the round closes.
     for (let f = 0; f < frames; f++) joints.forEach((name, j) => { if (/^(thing|part)_/.test(name)) assert.ok(at(j, f).determinant() > .8, `${kind}: ${name} shrinks to ${matrix.determinant()} in frame ${f}`); });
     let above = 0, off = 0;
