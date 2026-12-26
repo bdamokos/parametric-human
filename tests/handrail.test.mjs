@@ -105,9 +105,13 @@ test('a short fixed grip on descending treads survives the landing trim', t => {
   // Asking for another tread must not cost the last part of the first grip.
   const opposite = points.map(([x, y, z]) => [-x, y, z]);
   const holds = to => planHandrail({ skeleton, route, points: opposite, rail: { from: 3, to }, grip: 'hold', seed: 1 }).holds;
-  const single = holds(3), longer = holds(4);
-  assert.ok(single.length && longer.length);
-  assert.ok(longer.at(-1).until >= single.at(-1).until);
+  const [single] = holds(3);
+  for (const to of [4, flight.length]) {
+    const [first, ...later] = holds(to);
+    assert.equal(first.from, single.from, `through tread ${to}, the original pickup was lost`);
+    if (!later.length) assert.ok(first.until >= single.until, `through tread ${to}, no regrip justified an earlier release`);
+    assert.ok(later.every(h => h.until - h.from >= .25));
+  }
 });
 
 test('one rail can serve the second of two flights or a level walk', t => {

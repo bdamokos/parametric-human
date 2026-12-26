@@ -273,7 +273,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   let i = use === 'off' ? n : Math.max(MOVE, pickup), s = null;
   // Take hold as soon as the body has come close enough.
   for (; i < n; i++) if ((s = ahead(i)) !== null && !passed(i, s)) break;
-  const bounded = finish < Infinity, reachable = i < n && i < finish;
+  const bounded = finish < Infinity, partial = bounded || pickup > 0, reachable = i < n && i < finish;
   let free = 0;
   // Up a stair a hand reaches ahead and holds while the body comes after it.
   // Elsewhere a loose hand runs along, pausing inside the reachable, low-elbow
@@ -384,7 +384,7 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
     if (s === null) { s = ahead(++i); continue; }
     const { slant, roll, wing, end, s: at } = take(i, s);
     // A hold too short to be one: reach again a little later.
-    if (end < n - 1 && end - i < (bounded ? shortestHold : 5)) { s = ahead(i += 2); continue; }
+    if (end < n - 1 && end - i < (partial ? shortestHold : 5)) { s = ahead(i += 2); continue; }
     const span = onwards(i, end, at);
     let [out, on] = span ?? [end, end + Math.round(moving(at, end * STEP + .4) / STEP)];
     // Work back from the requested last tread if the usual regrip would
@@ -408,19 +408,19 @@ export function planHandrail({ skeleton, route, points, radius = .02, side, grip
   // Skip a brief extra hold on the landing unless it still helps with
   // the last riser. Keep that tread covered when the hand can reach it.
   for (let final; (final = plan.holds.at(-1)) && final.slant !== undefined && final.until < Infinity; plan.holds.pop()) {
-    // A fixed contact in a short window already ends at the earlier of
-    // the reach limit and the requested tread. Landing trim can erase it.
-    if (bounded) break;
+    // A fixed grip after a late pickup can be the only reachable contact.
+    // Use its reach limit and let the requested end cut it short if needed.
+    if (partial) break;
     final.until = STEP * leaving(Math.round(final.from / STEP), Math.round(final.until / STEP), final.s);
     if (lastRiser && final.from < lastRiser.land && plan.holds.at(-2)?.until < lastRiser.lift) break;
     if (!climbs || !sure || plan.holds.length < 2 || final.s < rail.length - .1 || final.until - final.from > (HOLD + .5) * STEP) break;
   }
   // No first or last touch that would end as soon as it began.
-  if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < (bounded ? .25 : lead ? .26 : .3)) {
+  if (plan.holds.length > 1 && plan.holds[0].until - plan.holds[0].from < (partial ? .25 : lead ? .26 : .3)) {
     plan.holds.shift();
     plan.holds[0].move = Math.min(plan.holds[0].touch, REACH * STEP);
   }
-  if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < (bounded ? .25 : .3)) plan.holds.pop();
+  if (plan.holds.length > 1 && Math.min(plan.holds.at(-1).until, route.duration) - plan.holds.at(-1).from < (partial ? .25 : .3)) plan.holds.pop();
   if (bounded && plan.holds.length) {
     const end = plan.holds.at(-1);
     end.until = Math.min(end.until, finish * STEP);
