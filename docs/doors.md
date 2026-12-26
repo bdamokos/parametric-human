@@ -30,29 +30,29 @@ Everything is told from the side of the person who starts. They go through the o
 | `opens` | `'push'` goes away from the person, `'pull'` comes towards them | `'push'` |
 | `maxAngle` | Degrees, 60 to 180 | 90 |
 | `handle.type` | `'lever'`, `'knob'`, or `'pull_bar'` with a push plate on the other face | `'lever'` |
-| `handle.height`, `handle.backset`, `handle.turn` | Height, distance from the edge, degrees until the latch is free | 1, .06, 38 or 55 |
+| `handle.height`, `handle.backset`, `handle.turn` | Centre height, distance from the edge, degrees until the latch is free | Height 1 m for a lever or knob, 1.1 m for a pull bar. Backset .06 m. Lever 38°, knob 55°, pull bar 0°. |
 
 `doorAt(door, { angle, handle })` returns where the leaf and the handle are, each as `{ position, quaternion }` in the world. `createDoor(door, { colors })` returns `{ root, leaf, handle, set, dispose }`.
 
 ## The person
 
-`planDoor(human, options)` takes:
+Pass the door and any of these options to `planDoor(human, options)`.
 
 - `door`, as above
-- `start`: `{ distance }` in metres before the place where the person stops, or `{ x, z, yaw }` in the world
-- `through`: how far past the middle of the wall the walk ends, 1.4 by default
-- `hand`: `'auto'`, `'left'` or `'right'`. `'auto'` takes the hand beside the handle: on the latch side for a push, and for a pull on the hinge side, because the person then stands beside the latch. The other hand often works for a push, seldom for a pull.
-- `close: 'behind'` lets the leaf fall shut by itself, as with a closer, once the body is out of its way
+- `start` sets `{ distance }` in metres before the place where the person stops, or `{ x, z, yaw }` in the world.
+- `through` sets how far past the middle of the wall the walk ends, 1.4 m by default.
+- `hand` takes `'auto'`, `'left'` or `'right'` and selects the hand on the hardware. With `'auto'`, a push starts with the latch-side hand. A pull starts with the hinge-side hand because the person approaches from beside the latch. The planner can try the other hand if the first route fails. On a push the hinge-side hand takes over on the leaf.
+- On a narrow pull door, try the hinge-side hand if the latch-side hand cannot follow the leaf.
+- `close: 'behind'` lets the leaf close by itself once the body clears its swing.
 - `speed`, `walker` and `seed`, as in [walking](walking.md)
 
-The plan has `duration`, `hand`, `stance`, `door(t)` and `events` in seconds: `reach`, `arrive`, `grasp`, `unlatch`, `open`, `swap`, `onLeaf`, `release` and `pass`, then `close` and `shut` if the door closes. `evaluateDoor(human, plan, t)` poses any moment in any order and returns `{ angle, handle }` in degrees. A door that this person cannot pass without touching it throws a `RangeError` that says what to change.
+The plan has `duration`, `hand`, `leafHand`, `stance`, `door(t)` and `events` in seconds: `reach`, `arrive`, `grasp`, `unlatch`, `open`, `swap`, `onLeaf`, `release` and `pass`, then `close` and `shut` if the door closes. `leafHand` gives the side taking over at `onLeaf`. `evaluateDoor(human, plan, t)` poses any moment in any order and returns `{ angle, handle }` in degrees. When the planner finds too little clearance to pass or the handle is out of reach, it throws a `RangeError` that says what to change.
 
 ## How it moves
 
-- The hand sets off before the last step lands. It opens on the way, closes round the handle, and is fixed to it until it lets go.
-- For a push the person stands in front of the handle and follows the leaf. For a pull they stand beside the latch, clear of the swing, and go round the edge.
-- The walk through begins while the leaf still turns. The planner tries times from the quickest on, until trunk, legs and the free arm stay 2 cm clear of the leaf and the frame, or 7 mm where a door is too narrow for that.
-- Once the leaf is a little open the hand goes over from the handle to the leaf (`swap` to `onLeaf`): flat on its face for a push, round its edge to the back for a pull. It stays there until the leaf is 57 to 75 degrees open for a push, 47 to 75 for a pull, and less where the arm does not reach. The leaf slows down by itself.
+- The person looks at the handle before reaching and then looks through the opening. The hand closes on the hardware before the leaf moves and stays with the handle as it turns. A hand on a push door comes straight on to the leaf and goes straight off it before it moves back to the body. When the palm presses the leaf, the fingers give against the surface and keep their spacing.
+- On a push the person takes one step into the opening as the handle moves. The walk nearly stops while the other hand comes up to the panel at the height of the breastbone. Then the person walks on with the leaf, with the elbow bent and pointing down. On a pull they step back to make room beside the latch and turn around the free edge, on a line nearer the hinges than the middle of the opening. The planner checks clearance from the leaf and frame and can keep the hand close to the waist as the person passes.
+- The leaf pauses from `swap` to `onLeaf` while the hand changes holds. On a push the palm lands on the near face. On a pull the hand can keep the handle, take the free edge, or press the far face beside it. If the hand keeps the handle throughout, `swap` and `onLeaf` coincide with `release`. After `release` the leaf slows to a stop within 14 more degrees on a push and 20 on a pull.
 
 The leaf's angle is a minimum-jerk curve, the shape that [Flash and Hogan (1985)](https://doi.org/10.1523/JNEUROSCI.05-07-01688.1985) found for reaching. The timing, the lean of the trunk and the size of the hardware are choices.
 

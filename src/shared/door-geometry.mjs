@@ -11,7 +11,7 @@ const FIELDS = ['width', 'height', 'thickness', 'hinge', 'position', 'yaw', 'hin
 const HANDLE = ['type', 'height', 'backset', 'turn'];
 
 // The hardware, from the middle of the leaf's face outwards.
-export const LEVER = { radius: .0095, length: .12, out: .055 };
+export const LEVER = { radius: .0095, length: .12, out: .055, bend: .019, grip: .073 };
 export const KNOB = { radius: .027, out: .048 };
 export const PULL_BAR = { radius: .0125, length: .36, out: .06 };
 export const PUSH_PLATE = { width: .1, height: .4, up: .12, thick: .002 };

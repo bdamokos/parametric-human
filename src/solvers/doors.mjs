@@ -4,89 +4,277 @@
 //
 // The walk is two plans of footsteps, to the handle and on through the opening.
 // The second begins while the first still settles, and the leaf turns while the
-// body already moves: nobody waits for a door to be fully open. Between grasp
-// and release the hand is fixed to the handle, so it cannot slide. Times are
-// tried from the quickest on, until the leaf keeps clear of the body. Metres,
+// body already moves. The hand holds the hardware, then the panel, and gives
+// the leaf its motion. Times are tried until the leaf keeps clear of the body. Metres,
 // seconds, and degrees for what a caller sees. Sources: docs/doors.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { KNOB, LEVER, PULL_BAR, PUSH_PLATE, handleIn, leafIn, readDoor, signsOf } from '../shared/door-geometry.mjs';
+import { drawnHandSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
+import { FINGERS, namedAngles } from '../shared/hand-model.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { bodyCapsules } from './body-capsules.mjs';
+import { block, closeHand, handTurn, rod } from './control-grip.mjs';
 import { evaluateLocomotionPose, planFootsteps } from './footstep-pose.mjs';
-import { solveHandChain } from './hand-ik.mjs';
+import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 import { holdTarget, shoulderHeight } from './hand-holds.mjs';
 import { rigFor, setWorld } from './locomotion-rig.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { measureArms } from './push-plan.mjs';
 
-const degree = Math.PI / 180, Y = new Vector3(0, 1, 0), STEP = 1 / 15;
+const degree = Math.PI / 180, X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), STEP = 1 / 15;
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
 const sign = side => side === 'left' ? 1 : -1;
 const OPTIONS = ['door', 'start', 'through', 'hand', 'close', 'speed', 'seed', 'walker'];
 // Seconds. The hand sets off for the handle before the last foot lands, and is
 // there soon after. All of these are choices, made by eye.
-const REACH = .62, LAND = .1, CLOSE = .16, TURN = .34, LEAVE = .5, COAST = .05, MERGE = .55;
+const REACH = .62, LAND = .1, CLOSE = .16, LEAVE = .5, MERGE = .55;
 // How near the body may come to the leaf and the frame, clothes included.
-const CLEAR = .02, CLOTH = .012;
-// Shoulder to wrist in arm lengths. The trunk leans after the hand for the last bit.
-const FAR = 1.17;
-// Once the leaf is this far open the hand goes over from the handle to the leaf:
-// to its face for a push, round its edge to the back for a pull. It stays there
-// up to `most` degrees. A plan below `least` is the last resort.
-const LEAF = { push: { from: 9, least: 57, most: 74 }, pull: { from: 27, least: 47, most: 74 } }, SWAP = { push: .3, pull: .38 };
+const CLEAR = .02, CLOTH = .012, CLOSE_ROOM = .002, SPARE = .004;
+// After unlatching, the palm takes over on the panel.
+const LEAF = { push: { from: 18, least: 55, most: 80, transfer: .42, firstShare: .3, coast: 14 }, pull: { from: 29, least: 47, most: 84, transfer: .80, firstShare: .36, coast: 20 } };
 const lent = bone => [bone, bone.position.clone(), bone.quaternion.clone()];
 const restore = saved => { for (const [bone, p, q] of saved) { bone.position.copy(p); bone.quaternion.copy(q); } saved[0][0].updateWorldMatrix(true, true); };
 
 // Where the hand is on the closed door, in the frame of the opening, for a
 // shoulder that stands there.
-function takeHandle(door, hand, shoulder, arms) {
-  const { h, s } = signsOf(door), { type, height, backset } = door.handle, x = -h * (door.width / 2 - backset);
-  const face = leafIn(door, 0).elements[14] - s * door.thickness / 2 - door.thickness / 2, palm = arms.palm;
-  if (type === 'lever') return holdTarget({ type: 'rail', hand, radius: LEVER.radius }, new Vector3(x + h * .072, height, face - LEVER.out), new Vector3(1, 0, 0), shoulder, arms);
-  if (type === 'pull_bar' && door.opens === 'pull') return holdTarget({ type: 'pole', hand, radius: PULL_BAR.radius }, new Vector3(x, height, face - PULL_BAR.out), new Vector3(0, 1, 0), shoulder, arms);
+function takeHandle(door, hand, centre, shoulder, arms) {
+  const { h } = signsOf(door), { type } = door.handle, palm = arms.palm;
+  if (type === 'lever') {
+    const rail = holdTarget({ type: 'rail', hand, radius: LEVER.radius }, centre, X, shoulder, arms);
+    const { y, z } = rail.palmNormal;
+    // Load the bar from above. The fingers come around it from that side.
+    if (y < -.67) return rail;
+    const roll = (Math.atan2(.25, -1) - Math.atan2(z, y)) / degree;
+    return vary(rail, centre, X, roll);
+  }
+  if (type === 'pull_bar' && door.opens === 'pull') return holdTarget({ type: 'pole', hand, radius: PULL_BAR.radius }, centre, Y, shoulder, arms);
   const elbowPole = shoulder.clone().add(new Vector3(.45 * sign(hand), -1, -.35));
   if (type === 'pull_bar') {
     // The ball of the hand and the fingers on the plate, the heel a little off
     // it: a wrist does not bend back far enough for a flat palm this low.
     const off = 24, dir = new Vector3(-.1 * sign(hand) * Math.cos(off * degree), Math.cos(off * degree), Math.sin(off * degree)).normalize(), normal = new Vector3(0, 0, 1);
     normal.addScaledVector(dir, -normal.dot(dir)).normalize();
-    const straight = { mcp: -off, pip: 4, dip: 2 };
-    return { position: new Vector3(x + h * .025, height + .2, face - PUSH_PLATE.thick).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'angles', angles: { index: straight, middle: straight, ring: straight, pinky: straight } }, elbowPole };
+    return { position: centre.clone().add(new Vector3(h * .025, .2, 0)).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'flat_palm' }, elbowPole };
   }
-  // A knob lies between the fingers on top and the thumb below, with the hand
-  // in line with the forearm, so that turning it turns the forearm.
-  const slope = 14 * degree, centre = new Vector3(x, height, face - KNOB.out), ahead = centre.clone().sub(shoulder).setY(0).normalize().applyAxisAngle(Y, 10 * degree * sign(hand));
-  const dir = ahead.clone().multiplyScalar(Math.cos(slope)).addScaledVector(Y, -Math.sin(slope)), normal = ahead.clone().multiplyScalar(-Math.sin(slope)).addScaledVector(Y, -Math.cos(slope));
-  // The bar that the fingers close on runs along the spindle.
-  return vary({ position: centre.clone().addScaledVector(dir, -1.1 * palm).addScaledVector(normal, -KNOB.radius - .01), fingerDir: dir, palmNormal: normal,
-    grasp: { type: 'cylinder', radius: KNOB.radius, bar: {} }, elbowPole }, centre, new Vector3(0, 0, 1), 0, 0);
+  // A hand comes to a knob from the room. The palm is over the front of the
+  // ball and looks at the leaf and down, the fingers reach round it, and the
+  // thumb closes from the other side. The ball stays a little off the palm.
+  const ahead = centre.clone().sub(shoulder).setY(0).normalize(), up = 24 * degree;
+  const dir = ahead.clone().multiplyScalar(Math.cos(up)).addScaledVector(Y, Math.sin(up)), normal = ahead.multiplyScalar(Math.sin(up)).addScaledVector(Y, -Math.cos(up));
+  return { position: centre.clone().addScaledVector(dir, -.98 * palm).addScaledVector(normal, -KNOB.radius - .012), fingerDir: dir, palmNormal: normal,
+    grasp: { type: 'cylinder', radius: KNOB.radius }, elbowPole };
 }
 
 // A hand flat on the leaf near its edge, in the frame of the opening with the
 // door closed. The fingers point up, `roll` degrees to the side of the hinges,
 // and the heel of the hand is `off` degrees from the leaf.
-function onLeaf(door, y, roll, off, palm) {
+function onLeaf(door, y, inset, roll, off, palm) {
   const { h, s } = signsOf(door), front = leafIn(door, 0).elements[14] - (s + 1) * door.thickness / 2, a = roll * degree, b = off * degree;
   const into = new Vector3(0, 0, s), dir = new Vector3(h * Math.sin(a), Math.cos(a), 0).multiplyScalar(Math.cos(b)).addScaledVector(into, Math.sin(b)), normal = into.clone().addScaledVector(dir, -into.dot(dir)).normalize();
-  const straight = { mcp: -Math.min(off, 24), pip: 4, dip: 2 }, x = -h * (door.width / 2 - (s > 0 ? .13 : .1));
-  return { position: new Vector3(x, y, front + (s > 0 ? 0 : door.thickness)).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'angles', angles: { index: straight, middle: straight, ring: straight, pinky: straight } } };
+  const x = -h * (door.width / 2 - inset);
+  return { position: new Vector3(x, y, front + (s > 0 ? 0 : door.thickness)).addScaledVector(dir, -palm).addScaledVector(normal, -.014), fingerDir: dir, palmNormal: normal, grasp: { type: 'flat_palm' } };
 }
 const basis = ({ fingerDir, palmNormal }) => new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(palmNormal.clone().cross(fingerDir), palmNormal, fingerDir));
 
 // The same hold with the hand rolled round the bar and lying more or less
 // aslant on it, in degrees. A palm on a plate and a hand on a knob only spin.
-function vary({ position, fingerDir, palmNormal, grasp, ...rest }, centre, axis, roll, slant) {
+function vary({ position, fingerDir, palmNormal, ...rest }, centre, axis, roll, slant = 0) {
   const hand = [position.clone().sub(centre), fingerDir.clone(), palmNormal.clone()];
   for (const p of hand) p.applyAxisAngle(palmNormal, slant * degree);
   for (const p of hand) p.applyAxisAngle(axis, roll * degree);
-  const [from, dir, normal] = hand, out = { ...rest, position: from.add(centre), fingerDir: dir, palmNormal: normal, grasp };
-  if (grasp.bar) {
-    const across = dir.clone().cross(normal), own = p => [p.dot(across), p.dot(normal), p.dot(dir)];
-    out.grasp = { ...grasp, bar: { at: own(centre.clone().sub(out.position)), axis: own(axis) } };
+  const [from, dir, normal] = hand;
+  return { ...rest, position: from.add(centre), fingerDir: dir, palmNormal: normal };
+}
+
+function fitGrip(skin, scale, hold, grip, solids, palm = .7, { lever, knob } = {}) {
+  const { model } = skin;
+  solveFingerGrasp(model.skeleton, model.side, { type: 'cylinder', radius: hold.grasp.radius });
+  const values = model.measure(), turn = handTurn(model, hold.fingerDir, hold.palmNormal);
+  const touches = FINGERS.map(digit => ({ patch: digit + '.pad', solid: grip, face: .12, weight: lever ? .86 : digit === 'pinky' && !palm ? .1 : .65 }));
+  if (lever) {
+    poseSkin(skin, values);
+    for (const touch of touches) {
+      const pad = patchPoint(skin, patch(skin, touch.patch)).multiplyScalar(scale).applyQuaternion(turn).add(hold.position);
+      // The wrist and palm rest above the shaft, the soft pads wrap below it.
+      touch.at = pad.setY(lever.y - .009).setZ(lever.z - .005);
+      touch.slide = .008;
+    }
   }
-  return out;
+  touches.push({ patch: 'thumb.pad', solid: grip, face: .18, weight: .8 });
+  if (palm) touches.push({ patch: 'palm@.86,0', solid: grip, face: lever ? .16 : 0, weight: palm });
+  const task = { position: hold.position, turn, values, scale, solids, touches, hold: { shift: .012, turn: .18 } };
+  let fit = closeHand(skin, task);
+  if (fit.deep > .0015) {
+    const easy = touches.map(t => ({ ...t, weight: .4 * t.weight }));
+    const again = closeHand(skin, { ...task, position: fit.position, turn: fit.turn, values: fit.values, touches: easy, hold: 0, steps: 28 });
+    if (again.deep < fit.deep) fit = again;
+    if (fit.deep > .003) {
+      const position = fit.position.clone().addScaledVector(hold.palmNormal, -.006);
+      const away = closeHand(skin, { ...task, position, turn: fit.turn, values: fit.values, touches: easy, hold: { shift: .006, turn: .18 }, steps: 32 });
+      if (away.deep < fit.deep) fit = away;
+    }
+    if (!palm && fit.deep > .002) {
+      const { position, turn, values } = fit;
+      const points = poseSkin(skin, values), point = new Vector3(), normal = new Vector3();
+      const depth = Math.max(...Array.from({ length: skin.count }, (_, i) => -grip(point.fromArray(points, 3 * i).multiplyScalar(scale).applyQuaternion(turn).add(position), normal)));
+      const settled = closeHand(skin, { position, turn, values, solids: [grip], touches: [], hold: 0, scale, steps: 38 });
+      if (settled.deep < depth) fit = { ...settled, contacts: fit.contacts };
+    }
+  }
+  if (!palm) {
+    // Keep the thumb in opposition after letting the other pads clear the ball.
+    const thumbed = closeHand(skin, { ...fit, solids: [grip], touches: [touches[4]], loose: ['thumb'], hold: 0, scale, steps: 24 });
+    if (thumbed.deep < .004 && Math.abs(thumbed.contacts[0].gap) < .003) {
+      fit = { ...thumbed, contacts: [...fit.contacts.filter(touch => touch.patch !== 'thumb.pad'), ...thumbed.contacts] };
+    }
+  }
+  let opposition = 0;
+  if (knob) {
+    const directions = seated => {
+      poseSkin(skin, seated.values);
+      const direction = digit => patchPoint(skin, patch(skin, digit + '.pad')).multiplyScalar(scale).applyQuaternion(seated.turn).add(seated.position).sub(knob).normalize();
+      return { against: direction('index').add(direction('middle')).normalize(), thumb: direction('thumb') };
+    };
+    const { against, thumb } = directions(fit);
+    let across = against.dot(thumb);
+    if (across > -.55) {
+      // The thumb lies on the far side of the ball from the first two pads.
+      const at = thumb.multiplyScalar(.24).addScaledVector(against, -.76).setLength(KNOB.radius + .0013).add(knob);
+      const opposed = closeHand(skin, { ...fit, solids: [grip], touches: [{ ...touches[4], at, slide: .007 }], loose: ['thumb'], hold: 0, scale, steps: 28 });
+      const after = directions(opposed), score = after.against.dot(after.thumb);
+      if (opposed.deep < .003 && Math.abs(opposed.contacts[0].gap) < .003 && score < across) {
+        across = score;
+        fit = { ...opposed, contacts: [...fit.contacts.filter(touch => touch.patch !== 'thumb.pad'), ...opposed.contacts] };
+      }
+    }
+    opposition = .009 * Math.max(0, across + .55);
+  }
+  return { ...hold, position: fit.position, fingerDir: model.palm.along.clone().applyQuaternion(fit.turn), palmNormal: model.palm.normal.clone().applyQuaternion(fit.turn),
+    grasp: { type: 'angles', angles: namedAngles(model, fit.values) }, fit: fit.contacts.reduce((sum, contact) => sum + Math.abs(contact.gap), 3 * fit.deep + opposition), depth: fit.deep };
+}
+
+// Settle the library's wrap on the actual metal. Fitting in the closed door's
+// frame means the same fingers stay on the same spots as the handle turns.
+function handleFitter(skin, scale, door, centre) {
+  const { h, s } = signsOf(door), { width, wall, thickness, handle } = door;
+  const face = s * wall / 2 - (s + 1) * thickness / 2;
+  const plane = (point, normal) => { normal.set(0, 0, -1); return face - point.z; };
+  const pivot = new Vector3(-h * (width / 2 - handle.backset), handle.height, face);
+  const shifted = (axis, by) => centre.clone().addScaledVector(axis, by);
+  const rail = handle.type === 'lever';
+  const air = .0013; // room for the wrist to yield under load
+  const grip = rail ? rod(shifted(new Vector3(h, 0, 0), LEVER.bend - LEVER.grip), shifted(new Vector3(h, 0, 0), LEVER.length - LEVER.radius - LEVER.grip), LEVER.radius + air)
+    : handle.type === 'knob' ? rod(centre, centre, KNOB.radius + air) : rod(shifted(Y, -PULL_BAR.length / 2), shifted(Y, PULL_BAR.length / 2), PULL_BAR.radius + air);
+  const solids = handle.type === 'knob' ? [rod(centre, centre, KNOB.radius + .0026), plane] : [grip, plane];
+  if (handle.type !== 'pull_bar') solids.push(rod(pivot, pivot.clone().lerp(centre, handle.type === 'knob' ? .64 : .1), .011));
+  const knob = handle.type === 'knob';
+  return hold => fitGrip(skin, scale, hold, grip, solids, rail ? 1.25 : knob ? 0 : .7, { lever: rail ? centre : undefined, knob: knob ? centre : undefined });
+}
+
+// Seat the palm at the heel on the door, or at the ball on a low push plate.
+// The fingers give where they meet the plane.
+function flatFitter(skin, scale, into, plane, pressing = false) {
+  const { model } = skin, saved = model.measure();
+  solveFingerGrasp(model.skeleton, model.side, 'relaxed');
+  const relaxed = model.measure();
+  solveFingerGrasp(model.skeleton, model.side, 'flat_palm');
+  const flat = model.measure().map((value, i) => model.angles[i].digit === 'thumb' ? value + .75 * (relaxed[i] - value) : value);
+  model.apply(saved);
+  const surface = (point, normal) => { normal.set(0, 0, -into); return into * (plane - point.z); };
+  const fits = new Map(), vertex = new Vector3();
+  const heel = pressing ? ['palm@.32,-.45', 'palm@.32,.45'].map(name => patch(skin, name)) : [];
+  const tips = FINGERS.map((_, i) => skin.members[i + 1].filter(id => model.hinges[skin.link[id]].name.endsWith('_03')));
+  const spread = FINGERS.map(digit => model.find[digit + '.spread']);
+  const tipRoom = [.001, .002, .001];
+  // The flat preset supplies the fan. Adjust it slightly to suit the drawn
+  // hand. The two longest fingers need the most room along their sides.
+  const room = values => {
+    for (let pass = 0; pass < 5; pass++) {
+      const points = poseSkin(skin, values);
+      const limits = tips.map(ids => {
+        const across = ids.map(i => scale * vertex.fromArray(points, 3 * i).dot(model.palm.radial));
+        return [Math.min(...across), Math.max(...across)];
+      });
+      const shift = [0, 0, 0, 0];
+      for (let i = 0; i < 3; i++) {
+        const gap = limits[i][0] - limits[i + 1][1];
+        shift[i + 1] = shift[i] - clamp((tipRoom[i] - gap) * 12, -.10, .10);
+      }
+      const centre = shift[1];
+      spread.forEach(({ index, low, high }, i) => { values[index] = clamp(values[index] + shift[i] - centre, low, high); });
+    }
+  };
+  room(flat);
+  return hold => {
+    // Positions along the face and rotations in its plane leave the fit intact.
+    const key = Math.round(1000 * hold.fingerDir.z);
+    if (!fits.has(key)) {
+      const turn = handTurn(model, hold.fingerDir, hold.palmNormal);
+      const points = poseSkin(skin, flat);
+      const depth = point => into * point.multiplyScalar(scale).applyQuaternion(turn).z;
+      const pads = heel.map(place => depth(patchPoint(skin, place, vertex)));
+      const palm = Math.max(...(pressing ? pads : skin.members.at(-1).map(i => depth(vertex.fromArray(points, 3 * i)))));
+      const touches = ['index', 'middle', 'ring', 'pinky'].map(digit => ({ patch: digit + '.pad', solid: surface, face: .25, weight: .6 }));
+      const position = new Vector3(0, 0, plane - into * (palm - .0005));
+      const { values: seated } = closeHand(skin, { position, turn, values: flat, touches, solids: [surface], hold: 0, scale, steps: 24 });
+      // Seating the pads can bend the fingers, while their lateral spacing
+      // stays as it was in the flat hand. The thumb can give against the leaf.
+      const values = flat.map((value, i) => {
+        const { digit, control } = model.angles[i];
+        if (digit === 'thumb') return seated[i];
+        if (control === 'spread' || control === 'cup') return value;
+        if (pressing && control === 'mcp') return seated[i];
+        return clamp(seated[i], value - 18 * degree, value + 18 * degree);
+      });
+      const posed = poseSkin(skin, values);
+      let give = 0;
+      for (let i = 0; i < skin.count; i++) {
+        const penetration = into * (position.z - plane) + depth(vertex.fromArray(posed, 3 * i));
+        give = Math.max(give, penetration - .0018);
+      }
+      fits.set(key, { z: position.z - into * give, grasp: { type: 'angles', angles: namedAngles(model, values) }, give });
+    }
+    const { z, grasp, give } = fits.get(key);
+    return { ...hold, position: hold.position.clone().setZ(z), grasp, fit: give, heelGap: pressing ? give : 0 };
+  };
+}
+
+// Grip the free edge from outside its sweep. The hand can pull on the edge
+// while the forearm stays outside the slab.
+function edgeHolds(door, hand, shoulder, arms, height) {
+  const { h } = signsOf(door), x = -h * door.width / 2, z = -door.wall / 2, radius = door.thickness / 2;
+  const section = span(x, x + h * .22), edge = block([section[0], 0, z], [section[1], door.height, z + door.thickness], .003);
+  const holds = [height, height - .14, height + .07].flatMap(y => {
+    const centre = new Vector3(x + h * .004, y, z + radius), seed = holdTarget({ type: 'pole', hand, radius }, centre, Y, shoulder, arms);
+    return [[0, 0], [-32, 0], [32, 0], [-62, 0], [62, 0], [0, -30], [0, 30]].map(([roll, slant]) =>
+      ({ hold: vary(seed, centre, Y, roll, slant), bent: (Math.abs(roll) + Math.abs(slant)) / 550 }));
+  });
+  return { holds, edge };
+}
+
+// Motion pauses while the grip changes. Once released, a damped leaf travels
+// at most `coast` more degrees, from the angular velocity it had in the hand.
+function opening(swing, { from, transfer, firstShare, coast }, { open, span }, turnTime) {
+  const first = transfer ? Math.max(turnTime + .025, span * firstShare) : span;
+  const swap = open + first, onLeaf = swap + transfer;
+  const angle = t => t < swap ? from * ease((t - open) / first) : transfer ? from + (swing - from) * ease((t - onLeaf) / (span - first)) : swing;
+  const loose = release => {
+    const change = angle(release), rate = (angle(release + .001) - angle(release - .001)) / .002;
+    const time = Math.min(.3, Math.min(coast, swing - change) / Math.max(rate, .001));
+    return t => t <= release || time <= 0 ? angle(t) : change + rate * time * -Math.expm1(-(t - release) / time);
+  };
+  const at = sought => {
+    let a = open, b = onLeaf + span - first;
+    for (let i = 0; i < 13; i++) {
+      const t = (a + b) / 2;
+      if (angle(t) < sought) a = t;
+      else b = t;
+    }
+    return b;
+  };
+  return { swap, onLeaf, angle, loose, at };
 }
 
 // The gap between a capsule and a box on the floor plan: the leaf and the walls
@@ -104,32 +292,44 @@ function gapTo(capsule, inverse, [x0, x1], [z0, z1]) {
 }
 const span = (a, b) => a < b ? [a, b] : [b, a];
 const ARM = /^(upper_arm|forearm|hand|thumb|index|middle|ring|pinky)/;
+// The arms without the hands. Where a palm lies on the leaf, the sleeve next to
+// it does so too.
+const armOf = (capsules, sides, flat) => capsules.filter(c => sides.includes(c.side) && /^(upper_arm|forearm)$/.test(c.part))
+  .map(c => flat && c.part === 'forearm' ? { ...c, b: c.b.map((x, i) => x + (c.a[i] - x) * .38) } : c);
 // How far a body in the frame of the opening is from the leaf and the walls.
 // An arm that is busy at the handle does not count.
 function clearance(door, capsules, angle, busy) {
   const { h, s } = signsOf(door), inverse = leafIn(door, angle).invert(), wide = span(0, -h * door.width), thick = span(0, -s * door.thickness), half = door.width / 2, deep = door.wall / 2 + .012;
-  let leaf = Infinity, frame = Infinity;
+  let leaf = Infinity, frame = Infinity, nearest;
   for (const c of capsules) {
-    if (busy && c.side === busy && ARM.test(c.part)) continue;
-    leaf = Math.min(leaf, gapTo(c, inverse, wide, thick));
+    if (busy?.includes(c.side) && ARM.test(c.part)) continue;
+    const gap = gapTo(c, inverse, wide, thick);
+    if (gap < leaf) { leaf = gap; nearest = c; }
     if (Math.min(c.a[2], c.b[2]) - c.radius < deep && Math.max(c.a[2], c.b[2]) + c.radius > -deep) frame = Math.min(frame, gapTo(c, null, [half, 9], [-deep, deep]), gapTo(c, null, [-9, -half], [-deep, deep]));
   }
-  return { leaf, frame };
+  return { leaf, frame, nearest };
 }
 
+// How far to the side of the latch a push goes through. The hand on the leaf is
+// then straight ahead of its shoulder, and the body still clears the jamb.
+const passing = (door, round) => clamp(door.width / 2 - round - .085, 0, .12);
 // Where to stand. The shoulder comes about an arm's length from the handle. For
 // a leaf that comes towards the person, the body is out of its way as well.
-function placeFor(door, hand, grip, arms, tall, round, toes) {
-  const { h, s } = signsOf(door), k = sign(hand), drop = grip.y - tall + .03, far = (door.opens === 'push' ? .98 : 1.02) * (arms.upper + arms.fore) + .55 * arms.palm, flat = Math.sqrt(Math.max(.12, far * far - drop * drop));
+function placeFor(door, hand, grip, arms, tall, round, toes, near, shifted = 0) {
+  const { h, s } = signsOf(door), k = sign(hand), drop = grip.y - tall + .03, far = ((s > 0 ? .98 : .9) - near) * (arms.upper + arms.fore) + .55 * arms.palm;
+  const apart = near < 0, room = Math.max(0, near), flat = Math.sqrt(Math.max(apart ? .12 : .06, far * far - drop * drop));
+  const acrossLatch = h * k < 0, beside = apart ? .08 : .17;
   const pivot = new Vector3(h * door.width / 2, 0, s * door.wall / 2);
   let best;
-  for (let yaw = -30; yaw <= 30; yaw += 5) for (let x = -1.4; x <= 1.4; x += .02) for (let z = -1.3; z < -.25; z += .02) {
+  const turn = s < 0 ? 75 : 0;
+  for (let yaw = -turn; yaw <= turn; yaw += 5) for (let x = -1.4; x <= 1.4; x += .02) for (let z = -1.3; z < -.25; z += .02) {
     const c = Math.cos(yaw * degree), n = Math.sin(yaw * degree), shoulder = new Vector3(x + k * arms.half * c, 0, z - k * arms.half * n), dx = grip.x - shoulder.x, dz = grip.z - shoulder.z;
     const ahead = dx * n + dz * c, aside = dx * c - dz * n; // from the shoulder
     let cost = 8 * (Math.hypot(dx, dz) - flat) ** 2 + 2.5 * (aside + .04 * k) ** 2 + (yaw * degree) ** 2 * .3 + 10 * Math.max(0, .12 - ahead) ** 2;
-    if (door.opens === 'pull') cost += 1.5 * (x + h * (door.width / 2 + .1)) ** 2 + 200 * Math.max(0, door.width + round + .045 - Math.hypot(x - pivot.x, z - pivot.z)) ** 2
-      + 200 * Math.max(0, door.width + .09 - Math.hypot(x + h * .1 * c + toes * n - pivot.x, z - h * .1 * n + toes * c - pivot.z)) ** 2;
-    else cost += .2 * x * x + 200 * Math.max(0, Math.abs(x) + round + (k * h > 0 ? .17 : .075) - door.width / 2) ** 2;
+    if (door.opens === 'pull') cost += (apart ? 1.5 : 6) * (x + h * (door.width / 2 + beside)) ** 2
+      + 95 * Math.max(0, door.width + round * (acrossLatch ? .7 : 1) - .55 * room - Math.hypot(x - pivot.x, z - pivot.z)) ** 2
+      + 120 * Math.max(0, door.width + .055 - .45 * room - Math.hypot(x + h * .1 * c + toes * n - pivot.x, z - h * .1 * n + toes * c - pivot.z)) ** 2;
+    else cost += 12 * (x + h * (passing(door, round) + .03 - shifted)) ** 2 + 200 * Math.max(0, Math.abs(x) + round + (k * h > 0 ? .17 : .03) - door.width / 2) ** 2;
     cost += 500 * Math.max(0, toes + (s > 0 ? .02 : door.wall / 2) + z) ** 2;
     if (!best || cost < best.cost) best = { cost, x, z, yaw };
   }
@@ -147,46 +347,66 @@ function attend(rig, lean, twist, look, point) {
   if (!look && !lean && !twist) return;
   const facing = new Vector3(0, 0, 1).applyQuaternion(own[1].clone().multiply(head.q.clone().invert())), eye = at(head.b).add(new Vector3(0, .07, 0)), to = point.clone().sub(eye).normalize();
   const yaw = v => Math.atan2(v.dot(across), v.dot(way)), up = v => Math.asin(clamp(v.y, -1, 1));
-  const side = look * clamp(yaw(to) - yaw(facing), -.6, .6), nod = look * clamp(up(to) - up(facing), -.42, .3) * .8;
+  const side = look * clamp(yaw(to) - yaw(facing), -.78, .78), nod = look * clamp(up(to) - up(facing), -.52, .3) * .85;
   const turn = share => new Quaternion().setFromAxisAngle(Y, side * share).multiply(new Quaternion().setFromAxisAngle(across, -nod * share));
   [neck, head].forEach((l, i) => { l.b.parent.updateWorldMatrix(true, false); setWorld(l, turn([.45, 1][i]).multiply(own[i]).multiply(l.q.clone().invert())); });
 }
 
+function effort(t, e, lean) {
+  const near = ease((t - e.reach) / REACH) * (1 - ease((t - e.release) / .55));
+  const back = ease((t - e.open) / .66);
+  return { lean: near * (lean[0] + (lean[1] - lean[0]) * back), near, back };
+}
+
 // The figure without its working arm: the walk to the door, then through it.
 function poseBody(plan, t) {
-  const { skeleton, rig, approach, passage, leaves, saved } = plan, mix = ease((t - leaves) / MERGE);
+  const { skeleton, rig, approach, passage, leaves, saved } = plan, mix = ease((t - leaves) / plan.merge);
   for (const [bone, , q] of saved) bone.quaternion.copy(q);
   if (mix < 1) evaluateLocomotionPose(skeleton, approach, t);
   if (mix > 0) {
     const from = mix < 1 && skeleton.bones.map(lent);
-    evaluateLocomotionPose(skeleton, passage, Math.max(0, t - leaves));
+    plan.walkOn(passage, Math.max(0, t - leaves));
     if (from) {
       for (const [bone, p, q] of from) { bone.position.lerp(p, 1 - mix); bone.quaternion.slerp(q, 1 - mix); }
       skeleton.bones[0].updateWorldMatrix(true, true);
     }
   }
   if (!plan.look) return;
-  const { events: e, lean } = plan;
-  // Towards the handle to reach it, and back again with a leaf that is pulled.
-  const near = ease((t - e.reach) / REACH) * (1 - ease((t - e.release + .1) / .6)), back = ease((t - e.open - .1) / .5);
-  const look = ease((t - e.reach + .55) / .45) * (1 - ease((t - e.open - .05) / .6));
-  attend(rig, near * (lean[0] + (lean[1] - lean[0]) * back), near * back * plan.twist, look, plan.look);
+  const { events: e } = plan, push = plan.door.opens === 'push', stress = effort(t, e, plan.lean), ahead = ease((t - e.open - .12) / .78);
+  const point = plan.look.clone().lerp(plan.through, ahead);
+  const look = ease((t - e.reach + .48) / .42) * (1 - ease((t - e.release) / .7));
+  const follow = push ? stress.near * ease(plan.leaf(t).angle / 16) : 0;
+  const turn = push ? plan.twist * follow * (1 - .6 * ease((t - e.onLeaf + .15) / .5)) : stress.near * (plan.twist * stress.back + plan.reachTurn * (1 - ease((t - e.swap + .07) / .23)));
+  attend(rig, stress.lean, turn, look, point);
 }
 
 // Thrown where another way to stand may still help.
 class Tight extends RangeError {}
 export function planDoor(human, options = {}) {
   let first;
-  for (const last of [false, true]) for (const more of [0, 8, -6, 14]) try {
-    return planWith(human, options, more, last);
+  const pull = options?.door?.opens === 'pull', type = options?.door?.handle?.type ?? 'lever';
+  const tries = [[0]];
+  if (pull && type !== 'pull_bar') tries.push([0, false, false, 29], [0, false, false, 24], [0, false, false, 20]);
+  tries.push([8], [-6]);
+  // Last for a push: a line nearer the hinges, for broad shoulders.
+  if (!pull) tries.push([0, false, false, undefined, .04], [8, false, false, undefined, .05], [-6, false, false, undefined, .08]);
+  if (pull) tries.push([0, false, true]);
+  if (options?.hand === undefined || options.hand === 'auto') tries.push([0, true]);
+  if (pull && type === 'pull_bar') tries.push([14]);
+  for (const [more, other, keepHandle, spring, aside] of tries) try {
+    return planWith(human, options, more, other, keepHandle, spring, aside);
   } catch (error) {
     if (!(error instanceof Tight)) throw error;
-    first ??= error;
+    if (!first || (error.cause?.angle ?? -1) > (first.cause?.angle ?? -1)) first = error;
   }
-  throw new RangeError(first.message);
+  const door = readDoor(options.door);
+  if (pull && door.width < .9 && options.hand && options.hand !== 'auto' && options.hand !== door.hingeSide) {
+    throw new RangeError(`Cannot clear this narrow pull door with the ${options.hand} hand. Try the ${door.hingeSide} hinge-side hand or a wider door`, { cause: first.cause });
+  }
+  throw new RangeError(first.message, { cause: first.cause });
 }
 
-function planWith(human, options, more, last) {
+function planWith(human, options, more, other, keepHandle, spring, aside = 0) {
   if (!human?.skeleton) throw new TypeError('Expected a human from assembleHuman');
   checkObjectOptions(options, OPTIONS);
   const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker } = options, door = readDoor(options.door), { h, s } = signsOf(door), start = options.start ?? { distance: 2 };
@@ -202,6 +422,7 @@ function planWith(human, options, more, last) {
   const { skeleton } = human;
   human.setPose({});
   const rig = rigFor(skeleton), arms = measureArms(skeleton, rig), tall = shoulderHeight(rig, arms), saved = skeleton.bones.map(lent);
+  const upright = { spineWeight: .24 };
   const world = new Matrix4().makeRotationAxis(Y, door.yaw * degree).setPosition(door.position.x, 0, door.position.z), inward = world.clone().invert();
   const out = (x, z) => new Vector3(x, 0, z).applyMatrix4(world), heading = yaw => -(door.yaw + yaw) * degree;
   // Half the breadth of the trunk, and how far the hanging arms stick out.
@@ -213,182 +434,596 @@ function planWith(human, options, more, last) {
 
   // The hand on the side of the handle, from where each one stands: straight in
   // front of a leaf that goes away, beside the latch for one that comes closer.
-  const latch = h > 0 ? 'right' : 'left', hand = wish !== 'auto' ? wish : door.opens === 'push' ? latch : door.hingeSide, k = sign(hand);
-  const { type, height, backset } = door.handle, spindle = new Vector3(-h * (door.width / 2 - backset) + (type === 'lever' ? h * .072 : 0), height, s * (door.wall / 2) - (s + 1) * door.thickness / 2 - (type === 'pull_bar' && s > 0 ? 0 : .055));
+  const latch = h > 0 ? 'right' : 'left', firstHand = door.opens === 'push' ? latch : door.hingeSide;
+  const hand = wish !== 'auto' ? wish : other ? (firstHand === 'left' ? 'right' : 'left') : firstHand, k = sign(hand);
+  const leafHand = s > 0 ? door.hingeSide : hand, split = leafHand !== hand;
+  const working = split ? [hand, leafHand] : [hand];
+  const narrowCross = s < 0 && k !== h && door.width < .9;
+  const { type, height, backset } = door.handle;
+  const face = s * door.wall / 2 - (s + 1) * door.thickness / 2;
+  const spindle = new Vector3(-h * (door.width / 2 - backset) + (type === 'lever' ? h * LEVER.grip : 0), height,
+    face - { lever: LEVER.out, knob: KNOB.out, pull_bar: s < 0 ? PULL_BAR.out : PUSH_PLATE.thick }[type]);
+  const grip = spindle.clone();
+  // The hand can take a tall bar higher up, with less downward reach.
+  if (s < 0 && type === 'pull_bar' && more >= 0) grip.y += clamp((tall - height - .3) * .55, -.08, .1);
   // How far the trunk leans to the handle, in degrees: more for a low one.
-  const flat = Math.sqrt(Math.max(0, (arms.upper + arms.fore + .4 * arms.palm) ** 2 - (tall - spindle.y) ** 2));
-  const bow = clamp(Math.asin(clamp((.46 - flat) / .5)) / degree, 8, 24) + more;
-  // The trunk leans towards the handle while the hand has it.
-  const tipped = y => Math.max(0, y - .95 * rig.legLength) * Math.sin((s > 0 ? bow : bow - 8) * degree), lean = c => ({ ...c, a: [c.a[0], c.a[1], c.a[2] + tipped(c.a[1])], b: [c.b[0], c.b[1], c.b[2] + tipped(c.b[1])] });
+  const flat = Math.sqrt(Math.max(0, (arms.upper + arms.fore + .4 * arms.palm) ** 2 - (tall - grip.y) ** 2));
+  const bow = clamp(Math.asin(clamp((.46 - flat) / .5)) / degree, 4, 8);
+  // The step moves the torso. It stays over the feet as the arm works.
+  const lean = (s > 0 ? [bow, 4] : [bow + 1, 4]).map(a => a * degree);
+  const tipped = (y, a) => Math.max(0, y - .95 * rig.legLength) * Math.sin(a);
   const depth = c => reachOf(standing.filter(p => p.part === c), 'z');
-  const stance = placeFor(door, hand, spindle, arms, tall, Math.max(.2, breadth), Math.max(depth('foot'), depth('chest') + tipped(tall - .08)) + CLOTH + CLEAR + .03);
+  const closeIn = (s > 0 ? .24 : 0) + (more > 0 ? .13 : 0) + (s < 0 && k !== h && more >= 0 ? .13 : 0);
+  const stance = placeFor(door, hand, grip, arms, tall, Math.max(.2, breadth), Math.max(depth('foot'), depth('chest') + tipped(tall - .08, lean[0])) + CLOTH + CLEAR + .03,
+    s < 0 && more < 0 ? -.12 : closeIn, aside);
   const stop = out(stance.x, stance.z);
   const from = start.distance !== undefined ? out(stance.x * .6, stance.z - start.distance) : new Vector3(start.x, 0, start.z);
   const startYaw = start.distance !== undefined ? heading(start.yaw ?? 0) : -(start.yaw ?? door.yaw) * degree;
-  const approach = planFootsteps({ skeleton, startPos: from, startYaw, targetPos: stop, targetYaw: heading(stance.yaw), seed, ...speed !== undefined && { speed }, ...walker && { walker } });
+  const approach = planFootsteps({ ...s > 0 && { weightBias: 1e-6 * h }, skeleton, startPos: from, startYaw, targetPos: stop, targetYaw: heading(stance.yaw), seed, ...speed !== undefined && { speed }, ...walker && { walker } });
   if (!approach.steps.length) throw new RangeError('Expected a start away from the door');
   const feet = side => ({ position: approach.feet[side].position, yaw: approach.feet[side].yaw });
-  const swing = Math.min(door.maxAngle, 88), free = -h * ((door.thickness + door.width * Math.cos(swing * degree)) / 2 + .01);
-  const onwards = by => planFootsteps({ skeleton, startPos: stop, startYaw: heading(stance.yaw), leftFoot: feet('left'), rightFoot: feet('right'), targetPos: out(free, through),
-    waypoints: door.opens === 'pull' ? [out(free + h * by, -.38), out(free, .08)] : [], targetYaw: heading(0), seed: seed + 1, speed: Math.min(speed ?? 9, approach.speed ?? 9, door.opens === 'pull' ? .95 : 1.15), ...walker && { walker } });
+  const swing = Math.min(door.maxAngle, 88), free = -h * ((door.thickness + door.width * Math.cos(swing * degree)) / 2 + .025);
+  const guarded = new WeakSet();
+  // A push: one short step carries the weight on to the front foot. There the
+  // walk nearly stops for `pause` seconds while the hands change over, and then
+  // the other foot swings through.
+  const follow = (by, pause) => {
+    // A little to the side of the latch, where the leaf has already left room.
+    const x = stance.x - h * .008;
+    const plan = most => planFootsteps({ skeleton, startPos: stop, startYaw: heading(stance.yaw), leftFoot: feet('left'), rightFoot: feet('right'), targetPos: out(x, through),
+      waypoints: [out(-h * Math.max(0, passing(door, breadth) - .07) + h * by, 0)], enableApa: false, weightBias: .02 * h, targetYaw: heading(0), seed: seed + 2,
+      speed: Math.min(speed ?? 9, approach.speed ?? 9, .75), ...walker && { walker }, load: s => ({ maxStep: s < most ? most : 9 }) });
+    // The shoe lands short of the leaf as it stands while the hands change. Near
+    // the hinges it has moved less.
+    const room = ({ steps: [{ side }] }) => clamp((side === door.hingeSide ? .035 : .135) - depth('foot') - stance.z, .18, .32);
+    const lead = ({ steps: [{ from, to }] }) => from.position.distanceTo(to.position);
+    let most = .4, walk = plan(most);
+    for (let i = 0; i < 3 && Math.abs(lead(walk) - room(walk)) > .01; i++) walk = plan(most = clamp(most * room(walk) / lead(walk), .2, .7));
+    const [one, two] = walk.steps, slow = one.land + .9 * (two.lift - one.land) - .3, lost = x => x <= 0 ? 0 : x >= 1 ? x - .5 : x * x * x - x ** 4 / 2;
+    const time = t => t - .88 * .3 * (lost((t - slow) / .3) - lost((t - slow - pause) / .3));
+    return { walk, time, duration: walk.duration + .88 * pause };
+  };
+  // A pull: a step back from the leaf, round its edge and through. `sill` is how
+  // far to the side of the hinges the path meets the wall, clear of both jambs.
+  const onwards = (by, retreat, sideways, offset = 0, tuck = false, sill = 0) => {
+    const turnAt = Math.min(-.40, stance.z - retreat), edgeX = free + h * by, atSill = free * .47 + h * (sill - offset);
+    const yaw = heading(stance.yaw), backX = stance.x - h * .075, starts = { leftFoot: feet('left'), rightFoot: feet('right') };
+    const back = retreat >= .16;
+    const stepAt = back ? out(backX, turnAt) : out(edgeX, -.15), shift = stepAt.clone().sub(stop), ahead = new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
+    const steppedFoot = side => {
+      const { position, yaw } = feet(side);
+      return { position: position.clone().add(shift).addScaledVector(ahead, .105 * sign(side) * h), yaw };
+    };
+    const prepared = back ? planFootsteps({ skeleton, startPos: stop, startYaw: yaw, targetPos: stepAt, targetYaw: yaw,
+      ...starts, seed: seed + 1, speed: Math.min(speed ?? .82, .82), enableApa: false, weightBias: .35 * h,
+      standing: { plants: { left: steppedFoot('left'), right: steppedFoot('right') }, mark: { x: stepAt.x, z: stepAt.z, yaw: -yaw }, habit: -h }, ...walker && { walker } }) : null;
+    const waypoints = [out(edgeX, turnAt + (back ? .10 : 0)), out(atSill, .17)];
+    const dogleg = back ? Math.hypot(backX - edgeX, .10) : Math.hypot(stance.x - edgeX, stance.z - turnAt);
+    const toSill = dogleg + Math.hypot(edgeX - atSill, turnAt - .17) * turnAt / (turnAt - .17);
+    // Turn the shoulders as the feet cross a gap left by a partly open leaf.
+    const load = distance => {
+      const turn = ease((distance - toSill + .55) / .42) * (1 - ease((distance - toSill - .15) / .42));
+      return { face: k * sideways * degree * turn, swing: 1 - (offset ? .75 * turn : 0) };
+    };
+    const walk = planFootsteps({ skeleton, startPos: prepared ? stepAt : stop, startYaw: yaw,
+      ...(prepared ? { leftFoot: prepared.feet.left, rightFoot: prepared.feet.right } : starts), targetPos: out(free, through), waypoints, enableApa: false,
+      targetYaw: heading(0), seed: seed + 2, speed: Math.min(speed ?? 9, approach.speed ?? 9, retreat < 0 ? 1.02 : .95), ...walker && { walker }, ...sideways && { load } });
+    const preparedFor = prepared?.duration;
+    const route = prepared ? { prepared, preparedFor, walk, duration: preparedFor + walk.duration } : walk;
+    if (tuck) guarded.add(route);
+    return route;
+  };
 
   // The body at every fifteenth of a second, in the frame of the opening.
   const landed = approach.steps.at(-1).land, grasp = landed + LAND, reach = grasp - REACH, unlatch = grasp + CLOSE - .06;
   const inside = capsules => capsules.map(c => ({ ...c, a: new Vector3(...c.a).applyMatrix4(inward).toArray(), b: new Vector3(...c.b).applyMatrix4(inward).toArray(), radius: c.radius + CLOTH }));
-  const shoulderBone = skeleton.getBoneByName('upperarm_' + hand[0]), sampled = (route, t) => {
-    evaluateLocomotionPose(skeleton, route, t);
-    return { capsules: inside(bodyCapsules(human).filter(c => !/_\d/.test(c.part))), shoulder: at(shoulderBone).applyMatrix4(inward) };
+  const bone = (name, side) => skeleton.getBoneByName(name + '_' + side[0]);
+  const shoulderBone = bone('upperarm', hand), wristBone = bone('hand', hand), panelShoulder = bone('upperarm', leafHand);
+  const leftFoot = bone('foot', 'left'), rightFoot = bone('foot', 'right');
+  const walkOn = (route, t) => {
+    if (route.time) evaluateLocomotionPose(skeleton, route.walk, route.time(t));
+    else if (!route.prepared) evaluateLocomotionPose(skeleton, route, t);
+    else {
+      const { prepared, preparedFor, walk } = route;
+      const onward = t - preparedFor;
+      if (onward <= 0) evaluateLocomotionPose(skeleton, prepared, t);
+      else if (onward >= .18) evaluateLocomotionPose(skeleton, walk, onward);
+      else {
+        evaluateLocomotionPose(skeleton, prepared, preparedFor);
+        const from = skeleton.bones.map(lent), mix = 1 - ease(onward / .18);
+        evaluateLocomotionPose(skeleton, walk, onward);
+        for (const [bone, p, q] of from) { bone.position.lerp(p, mix); bone.quaternion.slerp(q, mix); }
+        skeleton.bones[0].updateWorldMatrix(true, true);
+      }
+    }
+    if (!guarded.has(route)) return;
+    // Keep the hand that just let go close to the waist until it is past the
+    // leaf. A full walking swing can carry it back into the open door.
+    const hips = at(rig.pelvis.b), z = hips.clone().applyMatrix4(inward).z;
+    const tuck = ease(t / .52) * (1 - ease((z - .25) / .64));
+    if (!(tuck > 0)) return;
+    const chest = turned(rig.spine[2].b).multiply(rig.spine[2].q.clone().invert());
+    const position = at(wristBone).lerp(hips.add(new Vector3(-k * .04, .13, .16).applyQuaternion(chest)), tuck);
+    const elbowPole = at(shoulderBone).add(new Vector3(k * .24, -.55, -.22).applyQuaternion(chest));
+    solveHandChain(skeleton, hand, { position, elbowPole }, { spine: false });
+  };
+  const sampled = (route, t) => {
+    walkOn(route, t);
+    const chest = rig.spine[2], forward = new Vector3(0, 0, 1).applyQuaternion(turned(chest.b).multiply(chest.q.clone().invert())).transformDirection(inward).setY(0).normalize();
+    const foot = [at(leftFoot).applyMatrix4(inward), at(rightFoot).applyMatrix4(inward)];
+    return { capsules: inside(bodyCapsules(human).filter(c => !/_\d/.test(c.part))), shoulder: at(shoulderBone).applyMatrix4(inward), panel: at(panelShoulder).applyMatrix4(inward), forward, foot };
   };
   const track = route => Array.from({ length: Math.ceil(route.duration / STEP) + 1 }, (_, i) => sampled(route, Math.min(route.duration, i * STEP)));
   const one = track(approach);
+  const merge = s > 0 ? .42 : MERGE;
   let passage, two;
   const mixed = (i, n) => {
-    const a = one[Math.min(i, one.length - 1)], b = two[clamp(i - n, 0, two.length - 1)], w = ease((i - n) * STEP / MERGE);
+    const a = one[Math.min(i, one.length - 1)], b = two[clamp(i - n, 0, two.length - 1)], w = ease((i - n) * STEP / merge);
     if (w === 0) return a;
     if (w === 1) return b;
     const lerp = (p, q) => p.map((x, j) => x + (q[j] - x) * w);
-    return { shoulder: a.shoulder.clone().lerp(b.shoulder, w), capsules: a.capsules.map((c, j) => ({ ...c, a: lerp(c.a, b.capsules[j].a), b: lerp(c.b, b.capsules[j].b) })) };
+    return { shoulder: a.shoulder.clone().lerp(b.shoulder, w), panel: a.panel.clone().lerp(b.panel, w), forward: a.forward.clone().lerp(b.forward, w), foot: a.foot.map((p, j) => p.clone().lerp(b.foot[j], w)),
+      capsules: a.capsules.map((c, j) => ({ ...c, a: lerp(c.a, b.capsules[j].a), b: lerp(c.b, b.capsules[j].b) })) };
   };
 
   // How the hand holds, found where it takes hold and then fixed to the handle.
-  const natural = takeHandle(door, hand, one[Math.min(one.length - 1, Math.round(grasp / STEP))].shoulder, arms), toHandle = handleIn(door, 0).invert();
+  const shoulderAtHold = one[Math.min(one.length - 1, Math.round(grasp / STEP))].shoulder;
+  const natural = takeHandle(door, hand, grip, shoulderAtHold, arms), toHandle = handleIn(door, 0).invert();
+  const skin = drawnHandSkin(skeleton, hand), scale = wristBone.getWorldScale(new Vector3()).x;
+  const panelSkin = split ? drawnHandSkin(skeleton, leafHand) : skin, panelScale = split ? bone('hand', leafHand).getWorldScale(new Vector3()).x : scale;
+  const leafFace = face + (s < 0 ? door.thickness : 0);
+  const fitFlat = panelSkin ? flatFitter(panelSkin, panelScale, s, leafFace, s > 0) : hold => hold;
   // A knob turns the way in which the palm comes to look up.
   const sense = type === 'knob' ? k * h : 1;
   // And on the leaf: heights, ways to point the fingers, heel near or far.
-  const limits = LEAF[door.opens], swapping = SWAP[door.opens], high = clamp(tall - .3, .9, 1.4);
-  const flats = [high, clamp(height + .16, .8, 1.4)].flatMap(y => [0, -30, 30, -60, 60, -90, 90].flatMap(roll => [14, 38].map(off => ({ hold: onLeaf(door, y, roll, off, arms.palm), bent: Math.abs(roll) / 400 }))));
-  const touch = new Vector3(flats[0].hold.position.x, high - .5 * arms.palm, flats[0].hold.position.z);
-  let held = natural, flatly = flats[0].hold;
+  const pullFrom = k !== h ? 8 : spring || (more > 0 ? 18 : more < 0 ? 24 : LEAF.pull.from);
+  // On a push the handle goes away from the person, who stands still for the
+  // change of hands. How far the arm follows it depends on how low it is.
+  const along = Math.sqrt(Math.max(0, (.93 * (arms.upper + arms.fore)) ** 2 - (tall - grip.y - .04) ** 2));
+  const handOver = clamp(Math.asin(clamp((along - .12) / door.width)) / degree, 10, LEAF.push.from);
+  const limits = keepHandle ? { ...LEAF.pull, from: swing, transfer: 0 }
+    : s < 0 ? { ...LEAF.pull, from: pullFrom }
+    // A plate is so near the edge that the forearm would soon meet the jamb.
+    : { ...LEAF.push, from: Math.max(10, handOver - (type === 'pull_bar' ? 5 : 0) + clamp(-more, -4, 5)) };
+  // The palm at the height of the breastbone and well inside the latch edge. The
+  // elbow stays bent and hangs, so the forearm rises to the leaf. With the
+  // fingers turned a little inward the wrist can lay the whole palm on it.
+  const handleHeight = grip.y;
+  const patches = [[.08, .26], [.14, .26], [.08, .32], [.14, .32]].map(([below, fromHinge]) => [tall - below, door.width - fromHinge]);
+  const alignAt = limits.from + (more >= 14 ? 20 : 0);
+  const fromEdge = shoulderAtHold.clone().applyMatrix4(leafIn(door, 0).multiply(leafIn(door, alignAt).invert()));
+  const edge = s < 0 ? edgeHolds(door, hand, fromEdge, arms, handleHeight + .025) : null;
+  const panel = (points, rolls, pitch = [4, 14, 28], best = 0) => points.flatMap(([y, inset]) => rolls.flatMap(roll => pitch.map(off =>
+    ({ hold: onLeaf(door, y, inset, roll, off, arms.palm), bent: Math.abs(roll - best) / (s > 0 ? 250 : 450) + (off / 62) ** 2 }))));
+  // On a pull, the palm can also press the far face near the latch edge, with
+  // the wrist outside the slab. This keeps the elbow free as the body turns.
+  const flats = edge ? [...edge.holds, ...panel([[handleHeight + .055, .055], [handleHeight - .025, .085]], [54, 75, 96, 114])]
+    : panel(patches, [-44, -32, -56, -20], [-5], -36);
+  const touch = flats[0].hold;
+  let held = natural, flatly = touch;
   const carry = (matrix, hold = held) => {
     const m = matrix.multiply(toHandle), turn = p => p.clone().transformDirection(m);
     return { position: hold.position.clone().applyMatrix4(m), fingerDir: turn(hold.fingerDir), palmNormal: turn(hold.palmNormal) };
   };
-  // Between the two the hand comes off the leaf, for a pull past its edge.
+  // Lift clear of the handle, going round the latch edge for a pull.
   const goOver = (matrix, u) => {
-    const w = ease(u), out = Math.sin(Math.PI * clamp(u)) ** 2, q = basis(held).slerp(basis(flatly), w), z = s > 0 ? -.03 : 0, x = s > 0 ? 0 : -h * .2;
-    return carry(matrix, { position: held.position.clone().lerp(flatly.position, w).add(new Vector3(x * out, 0, z * out)), fingerDir: new Vector3(0, 0, 1).applyQuaternion(q), palmNormal: Y.clone().applyQuaternion(q) });
+    const w = ease(u), q = basis(held).slerp(basis(flatly), w);
+    const position = held.position.clone().lerp(flatly.position, w);
+    if (s > 0) position.z -= .055 * Math.sin(Math.PI * clamp(u)) ** 2;
+    else {
+      // Move outside the latch before crossing to the other face.
+      const outside = -h * (door.width / 2 + plan.around);
+      const beyond = plan.around > .24 ? .78 : plan.around > .18 ? .68 : .58;
+      const round = ease(u / .42) * (1 - ease((u - beyond) / (1 - beyond)));
+      position.x += (outside - position.x) * round;
+      position.z = held.position.z + (flatly.position.z - held.position.z) * ease((u - .27) / (plan.around > .24 ? .37 : .46));
+    }
+    return carry(matrix, { position, fingerDir: new Vector3(0, 0, 1).applyQuaternion(q), palmNormal: Y.clone().applyQuaternion(q) });
   };
 
-  // The leaf over time: it speeds up and slows down once.
-  const latched = type === 'pull_bar' ? grasp + CLOSE : unlatch + .72 * TURN;
-  const length = arms.upper + arms.fore, search = room => {
+  const turnTime = Math.max(.34, door.handle.turn * 1.875 / 188);
+  const latched = type === 'pull_bar' ? grasp + CLOSE : unlatch + turnTime;
+  const curve = choice => opening(swing, limits, choice, turnTime);
+  const bodyGap = (i, n, t, e, a, details = false) => {
+    const body = mixed(i, n), bend = effort(t, e, lean).lean, { x, z } = body.forward;
+    const tip = p => { const by = tipped(p[1], bend); return [p[0] + x * by, p[1], p[2] + z * by]; };
+    const leaned = bend ? body.capsules.map(c => ({ ...c, a: tip(c.a), b: tip(c.b) })) : body.capsules;
+    const { leaf, frame, nearest } = clearance(door, leaned, a, t < e.release + .4 ? working : null);
+    if (details) {
+      const mm = n => Math.round(n * 1000);
+      return { angle: Math.round(a), leafMm: mm(leaf), frameMm: mm(frame), nearest: nearest?.part, side: nearest?.side, seconds: t.toFixed(2) };
+    }
+    return Math.min(leaf, frame);
+  };
+  const length = arms.upper + arms.fore, search = (room, advance) => {
     const found = [];
-    for (let wait = 0; wait < 6; wait++) for (let n = Math.ceil(landed / STEP); n < Math.ceil(landed / STEP) + 30; n++) for (let span = door.opens === 'pull' ? 2.7 : 1.2; span < (door.opens === 'pull' ? 4.3 : 3.4); span += .15) {
-      const open = latched + wait * .15, angle = t => swing * ease((t - open) / span), end = n + two.length;
-      let least = Infinity, release = null, swap = null, strain = 0;
-      for (let i = Math.floor(open / STEP); i <= end; i++) {
-        const t = i * STEP, body = mixed(i, n), a = angle(t);
-        if (release === null) {
-          if (swap === null && a >= limits.from) swap = t;
-          const flat = swap !== null && t > swap + swapping / 2, wrist = carry(handleIn(door, a), flat ? { ...flatly, position: touch } : held).position, away = Math.hypot(wrist.x - body.shoulder.x, wrist.y - body.shoulder.y, wrist.z - body.shoulder.z - tipped(tall)) / length;
-          if (away > (flat ? t < swap + swapping ? 1.35 : 1.18 : type === 'knob' ? 1.24 : FAR) || a > limits.most) release = t;
-          else strain += STEP * (Math.max(0, away - 1) * 4 + Math.max(0, .42 - away) * 4);
-          if (release !== null && angle(release) < (last ? 10 : limits.least)) { least = -1; break; }
+    const first = Math.ceil(landed / STEP) - (s > 0 ? 3 : advance ? 2 : 0);
+    const waits = s < 0 ? [0, .14, .28, .42] : [0, .16, .32];
+    for (const wait of waits) for (let n = first; n < first + 40; n += s > 0 ? 1 : 2) for (let span = s < 0 ? 1.9 : 2.2; span < (s < 0 ? 4.2 : 4); span += s < 0 ? .23 : .3) {
+      const open = latched + wait, { angle, loose, swap, onLeaf, at: angleAtTime } = curve({ open, span }), end = n + two.length;
+      const e = { reach, open, release: Infinity };
+      let least = Infinity, angleAt = angle, strain = 0;
+      for (let i = Math.floor(Math.min(open / STEP, n)); i <= end; i += s > 0 ? 1 : 2) {
+        const t = i * STEP, a = angleAt(t);
+        if (e.release === Infinity) {
+          const flat = t > onLeaf, turning = s < 0 && !keepHandle && t > swap && t < onLeaf;
+          const body = mixed(i, n), frame = handleIn(door, a);
+          const wrist = (turning ? goOver(frame, (t - swap) / limits.transfer) : carry(frame, flat ? touch : held)).position;
+          const shoulder = (flat ? body.panel : body.shoulder).clone().addScaledVector(body.forward, tipped(tall, effort(t, e, lean).lean));
+          const away = wrist.distanceTo(shoulder) / length;
+          if (a > Math.min(limits.most, swing - 1)) {
+            e.release = Math.max(onLeaf, angleAtTime(Math.min(limits.most, swing - 1)));
+            angleAt = loose(e.release);
+          } else if (turning) strain += 2 * STEP * 36 * Math.max(0, .45 - away) ** 2;
+          else if (t >= open && (t < swap || flat && a < limits.least + 8)) {
+            // A palm pushes with a bent elbow. That takes room between the
+            // shoulder and the leaf, or the forearm would lie along it.
+            const [most, reachCost] = s < 0 ? [.94, 32] : flat ? [.8, 150] : [.94, 150];
+            // The trunk keeps up with the leaf, so that the hand stays in front
+            // of the shoulder and does not trail towards the latch.
+            let off = 1, aside = 0;
+            if (flat && s > 0) {
+              const leaf = leafIn(door, a).invert(), palmX = wrist.applyMatrix4(leaf).x;
+              shoulder.applyMatrix4(leaf);
+              off = (-door.thickness - shoulder.z) / length;
+              aside = Math.max(0, h * (shoulder.x - palmX) - .10) / length;
+            }
+            strain += STEP * 500 * aside ** 2;
+            strain += (s > 0 ? 1 : 2) * STEP * (Math.max(0, away - most) ** 2 * reachCost + Math.max(0, .45 - away) * 4 + Math.max(0, .55 - off) * 12);
+          }
         }
-        const { leaf, frame } = clearance(door, release === null ? body.capsules.map(lean) : body.capsules, a, release === null || t < release + .4 ? hand : null);
-        least = Math.min(least, leaf, frame);
-        if (least < room) break;
+        least = Math.min(least, bodyGap(i, n, t, e, a));
+        if (least < room - SPARE) break;
       }
-      if (least >= room) found.push({ cost: n * STEP - landed + 1.1 * wait * .15 + .35 * span + strain + .08 * Math.max(0, limits.least + 5 - angle(release)), leaves: n * STEP, open, span, swap: swap ?? release, release });
+      if (least >= room - SPARE && Number.isFinite(e.release)) {
+        const leaves = n * STEP, shift = Math.abs(leaves - open + (s > 0 ? .61 : type === 'pull_bar' ? .42 : .26));
+        const [l, r] = mixed(Math.round(angleAtTime(47) / STEP), n).foot;
+        const lead = s > 0 ? Math.abs(l.z - r.z) : h * (l.z - r.z);
+        const bearing = s > 0 ? l.z > r.z ? l : r : h > 0 ? r : l;
+        const planted = Math.max(0, bearing.y - (bearing === l ? rig.left.height : rig.right.height) - .014);
+        const step = 3.2 * (Math.max(0, .15 - lead) + Math.max(0, lead - .30)) + 6 * planted;
+        found.push({ cost: (s > 0 ? .3 : .64) * shift + 1.1 * wait + .23 * span + strain + step, leaves, open, span, swap, onLeaf, release: e.release, room });
+      }
     }
     return found;
   };
-  // First with air to spare, then as close as people do in a narrow door.
-  let found = [];
-  for (const [by, room] of [[-.05, CLEAR], [.05, CLEAR], [-.05, CLEAR / 3], [.05, CLEAR / 3]]) {
-    if (found.length || door.opens === 'push' && by > 0) continue;
-    passage = onwards(by);
-    two = track(passage);
-    found = search(room);
-  }
-  if (!found.length) { restore(saved); throw new Tight('No way through this door without touching it. Give a wider door, a larger maxAngle or the other hand'); }
-  found.sort((a, b) => a.cost - b.cost);
-
-  const plan = { retreat: 1, leave: LEAVE * (door.opens === 'pull' ? .8 : 1), door, hand, stance: { x: stop.x, z: stop.z, yaw: door.yaw + stance.yaw }, approach, passage, skeleton, rig, saved, lean: (door.opens === 'push' ? [bow, bow + 5] : [bow, bow - 18]).map(a => a * degree), twist: s < 0 ? h * 16 * degree : 0, world };
-  const setTimes = ({ leaves, open, span, swap, release }) => {
+  const twist = h * (s > 0 ? 27 : 9) * degree, reachTurn = s < 0 && more > 0 ? -k * 8 * degree : 0;
+  const elbowBone = bone('lowerarm', hand), fingerBone = bone('middle_01', hand);
+  const plan = { retreat: 1, around: .15, leave: s < 0 ? .78 : LEAVE, door, hand, leafHand, stance: { x: stop.x, z: stop.z, yaw: door.yaw + stance.yaw }, approach, walkOn, skeleton, rig, saved, lean, twist, reachTurn, world, merge, through: out(free, through).setY(tall + .12) };
+  let elbowGuide;
+  // During the handover and the release the wrist can give towards its
+  // forearm, before the next hold needs to fix its direction again.
+  plan.wrist = t => {
+    const { grasp, swap, onLeaf, release } = plan.events;
+    if (split && t > onLeaf - .1) return layFlat(t);
+    const free = 1 - ease((t - grasp + .14) / .14) + ease((t - swap) / .055) * (1 - ease((t - onLeaf + .055) / .055)) + ease((t - release) / .09);
+    const edge = s < 0 && !keepHandle ? ease((t - onLeaf + .055) / .055) * (1 - ease((t - release) / .09)) : 0;
+    if (!free && !edge) return null;
+    const wrist = at(wristBone), fingers = at(fingerBone).sub(wrist), fore = wrist.sub(at(elbowBone));
+    const bend = fingers.angleTo(fore);
+    const give = Math.max(free * Math.max(0, bend - 92 * degree), edge * clamp(bend - 94 * degree, 0, 4 * degree));
+    if (!(give > 0)) return null;
+    const axis = fingers.cross(fore).normalize(), q = new Quaternion().setFromAxisAngle(axis, give);
+    axis.applyQuaternion(turned(wristBone.parent).invert());
+    wristBone.quaternion.premultiply(new Quaternion().setFromAxisAngle(axis, give));
+    wristBone.updateWorldMatrix(false, true);
+    return { side: hand, q };
+  };
+  // The forearm turns and the hand pivots on the leaf as it opens. The palm
+  // keeps lying on it: the last few degrees come from the wrist.
+  const layFlat = t => {
+    if (!panelSkin) return null;
+    const share = ease((t - plan.events.onLeaf + .1) / .1) * (1 - ease((t - plan.events.release) / .12)), wrist = bone('hand', leafHand);
+    if (!(share > 0)) return null;
+    const leaf = world.clone().multiply(leafIn(door, plan.leaf(t).angle)), normal = new Vector3(0, 0, 1).transformDirection(leaf);
+    // The hold as it was fitted, turned about the normal of the leaf to where
+    // the arm has the fingers now.
+    const { palm } = panelSkin.model, now = basis({ fingerDir: palm.along.clone().applyQuaternion(turned(wrist)), palmNormal: palm.normal.clone().applyQuaternion(turned(wrist)) });
+    const wish = basis(carry(world.clone().multiply(handleIn(door, plan.leaf(t).angle)), flatly)), off = now.clone().multiply(wish.clone().invert());
+    const spin = new Quaternion().setFromAxisAngle(normal, 2 * Math.atan2(off.x * normal.x + off.y * normal.y + off.z * normal.z, off.w));
+    const q = new Quaternion().slerp(spin.multiply(wish).multiply(now.invert()), share), up = turned(wrist.parent);
+    const turn = by => {
+      wrist.quaternion.premultiply(up.clone().invert().multiply(by).multiply(up));
+      wrist.updateWorldMatrix(false, true);
+    };
+    turn(q);
+    // Where the wrist would bend back too far, the hand pivots on the leaf and
+    // its fingers turn upwards, in line with the forearm.
+    const heel = at(wrist), fingers = at(bone('middle_01', leafHand)).sub(heel).normalize(), fore = heel.sub(at(wrist.parent)).normalize();
+    const over = fingers.angleTo(fore) / degree - 89, give = over < 0 ? 0 : over < 4 ? over * over / 8 : over - 2;
+    if (give) {
+      const out = fingers.dot(normal), into = fore.dot(normal), flatFingers = fingers.clone().addScaledVector(normal, -out), flatFore = fore.clone().addScaledVector(normal, -into);
+      const size = flatFingers.length() * flatFore.length(), between = flatFingers.angleTo(flatFore);
+      const goal = Math.acos(clamp((Math.cos((over + 89 - give) * degree) - out * into) / size, -1, 1));
+      const axis = flatFingers.cross(flatFore).normalize(), pivot = new Quaternion().setFromAxisAngle(axis, share * clamp(between - goal, 0, 50 * degree));
+      turn(pivot);
+      q.premultiply(pivot);
+    }
+    return { side: leafHand, q };
+  };
+  const setTimes = choice => {
+    const { leaves, open, swap, onLeaf, release } = choice;
     // The handle is level again when the hand leaves it.
-    const back = clamp(swap - unlatch - TURN, .12, .3), angleAt = t => swing * ease((t - open) / span), turnAt = t => sense * door.handle.turn * ease((t - unlatch) / TURN) * (1 - ease((t - swap + back) / back));
-    Object.assign(plan, { leaves, events: { reach, arrive: landed, grasp, unlatch, open, swap: Math.min(swap, release), onLeaf: Math.min(swap + swapping, release), release, pass: 0 } });
+    const angleAt = curve(choice).loose(release);
+    const returnFrom = Math.min(swap - turnTime, release, s < 0 && type === 'lever' && (more > 0 || spring) ? open + .10 : Infinity);
+    const turnAt = t => sense * door.handle.turn * ease((t - unlatch) / turnTime) * (1 - ease((t - returnFrom) / turnTime));
+    Object.assign(plan, { leaves, events: { reach, arrive: landed, grasp, unlatch, open, swap: Math.min(swap, release), onLeaf: Math.min(onLeaf, release), release, pass: 0 } });
     plan.leaf = t => ({ angle: angleAt(t), handle: turnAt(t) });
     plan.look = at({ matrixWorld: world.clone().multiply(handleIn(door, 0)) });
     // The hand comes from in front of the handle, a little higher, and opens
     // before it lands. It leaves the same way.
     plan.targets = t => {
-      const weight = ease((t - reach) / (REACH - .08)) * (1 - ease((t - release - .06) / plan.leave));
+      const weight = ease((t - reach) / (REACH - .08)) * (1 - ease((t - release - (split ? .04 : 0)) / plan.leave));
       if (!(weight > 0)) return {};
       const { angle, handle } = plan.leaf(t);
-      const after = Math.max(0, t - release), rate = (angleAt(release + 1e-3) - angleAt(release - 1e-3)) / 2e-3;
-      // A hand that lets go moves on with the handle, and soon stops turning with it.
-      const turnedBy = after ? angleAt(release) + rate * COAST * (1 - Math.exp(-after / COAST)) : angle;
-      const over = (Math.min(t, release) - swap) / swapping, matrix = world.clone().multiply(handleIn(door, turnedBy, over > 0 ? 0 : handle));
+      const leaf = new Matrix4().extractRotation(world.clone().multiply(leafIn(door, angle)));
+      const arrive = new Vector3(0, .024, -.075).multiplyScalar(1 - ease((t - grasp + .3) / .3));
+      if (split) {
+        // The latch hand lets go near its own side. The hinge hand comes up
+        // from below to take the panel while it waits.
+        // Both first and last move straight off the leaf and on to it. The old
+        // hand goes down to the body only once its fingers are clear.
+        const change = (t - swap) / limits.transfer, touch = ease((change + .12) / 1);
+        const gone = t - swap, off = ease(gone / .2), aside = ease((gone - .04) / .28), down = ease((gone - .12) / .45), letGo = ease((gone - .26) / .5);
+        const old = carry(world.clone().multiply(handleIn(door, angle, handle)));
+        old.position.add(arrive.addScaledVector(new Vector3(0, 0, -.06), off).addScaledVector(new Vector3(h * .15, 0, 0), aside).addScaledVector(new Vector3(0, -.2, -.17 * plan.retreat), down).applyMatrix4(leaf));
+        const next = carry(world.clone().multiply(handleIn(door, angle)), flatly);
+        const back = ease((t - release) / .22), sink = ease((t - release - .08) / .45);
+        // While the arm comes up, leave room for the forearm on this side
+        // of the stopped leaf. Only the heel of the palm meets it at the end.
+        next.position.add(new Vector3(-h * .055, -.11, -.11 - .55 * plan.around).multiplyScalar(1 - touch)
+          .addScaledVector(new Vector3(0, 0, -.07), back).addScaledVector(new Vector3(0, -.2, -.03 * plan.retreat), sink).applyMatrix4(leaf));
+        const protract = (position, shoulder, share) => ({ protract: 13 * share * ease((position.distanceTo(at(shoulder)) / length - .83) / .17) });
+        return {
+          [hand]: { ...old, weight: weight * (1 - letGo), shoulder: protract(old.position, shoulderBone, weight * (1 - letGo)), grasp: { ...held.grasp, amount: ease((t - grasp + .07) / (CLOSE + .07)) * (1 - down) },
+            elbowPole: plan.elbow(t, old), contact: 1 - ease(change / .15), holdOrientation: true },
+          [leafHand]: { ...next, weight: weight * touch, shoulder: protract(next.position, panelShoulder, weight * touch), grasp: { ...flatly.grasp, amount: touch * (1 - sink) },
+            elbowPole: plan.elbow(t, next, leafHand), contact: ease((change - .86) / .14), holdOrientation: true },
+        };
+      }
+      // It arrives a little early, so that it lies still when the leaf moves on.
+      const over = keepHandle ? -1 : Math.min(1, (Math.min(t, release) - swap) / (.94 * limits.transfer)), matrix = world.clone().multiply(handleIn(door, angle, over > 0 ? 0 : handle));
       const goal = over > 0 ? goOver(matrix, over) : carry(matrix), on = over > .5, hold = on ? flatly : held;
-      if (after) goal.position.add(at({ matrixWorld: world.clone().multiply(handleIn(door, angle)) })).sub(at({ matrixWorld: world.clone().multiply(handleIn(door, turnedBy)) }));
-      const off = (1 - ease((t - grasp + .3) / .3)) + plan.retreat * ease((t - release) / .3);
-      const away = on ? new Vector3(0, 0, -s).transformDirection(world.clone().multiply(leafIn(door, angle))).multiplyScalar(off * .075) : new Vector3(0, type === 'lever' ? .045 : type === 'knob' ? .02 : 0, -.06).transformDirection(world.clone().multiply(leafIn(door, angle))).multiplyScalar(off * .075);
-      return { [hand]: { position: goal.position.add(away), fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, weight, contact: 1, grasp: { ...hold.grasp, amount: ease((t - grasp + .06) / (CLOSE + .06)) * (1 - ease((t - release + .06) / .16)) * ease(Math.abs(t - swap - swapping / 2) / .26) },
-        elbowPole: plan.elbow(t) } };
+      const withdraw = s < 0 ? new Vector3(-h * .10, -.02, .02) : new Vector3(0, 0, -.075);
+      arrive.addScaledVector(withdraw, plan.retreat * ease((t - release) / (s < 0 ? .55 : .3))).applyMatrix4(leaf);
+      const fingers = on ? ease((over - .52) / .48) : ease((t - grasp + .07) / (CLOSE + .07)) * (1 - ease(over / .46));
+      const contact = 1 - ease(over / .15) + ease((over - .85) / .15);
+      const position = goal.position.add(arrive);
+      const reaches = s < 0 && (door.width < .9 || type === 'lever' || more >= 14);
+      const shoulder = reaches ? { protract: (type === 'lever' ? 13 : 8) * weight * ease((position.distanceTo(at(shoulderBone)) / length - .83) / .17) } : undefined;
+      return { [hand]: { position, fingerDir: goal.fingerDir, palmNormal: goal.palmNormal, shoulder, weight, grasp: { ...hold.grasp, amount: fingers * (1 - ease((t - release) / (s < 0 ? .35 : .16))) },
+        elbowPole: plan.elbow(t, goal), contact, holdOrientation: true } };
     };
-    plan.elbow = t => {
+    plan.elbow = (t, { position }, side = hand) => {
       // The elbow goes out and back as the leaf comes closer.
       const back = ease((t - open - .1) / .5);
-      const shoulder = at(shoulderBone), chest = turned(rig.spine[2].b).multiply(rig.spine[2].q.clone().invert());
-      return shoulder.add(new Vector3(...(s < 0 ? [k * (1 - .3 * back), -.7 + .2 * back, -.5 - .8 * back] : [-.1 * k, -1, -.45])).applyQuaternion(chest));
+      const shoulder = at(side === hand ? shoulderBone : panelShoulder), chest = turned(rig.spine[2].b).multiply(rig.spine[2].q.clone().invert());
+      const elbow = s < 0 ? new Vector3(k * (.38 - .11 * back), -.85, -.36 - .65 * back)
+        : new Vector3((side === leafHand ? .34 : .05) * sign(side), -.85, -.35);
+      const natural = shoulder.add(elbow.applyQuaternion(chest));
+      if (s < 0 && !keepHandle && t > swap - .16) {
+        const side = -.055 + .08 * ease((t - swap) / limits.transfer) - (more > 0 ? .14 : 0);
+        const around = new Vector3(-h * (door.width + .20), position.y - .22, side).applyMatrix4(world.clone().multiply(leafIn(door, angleAt(t))));
+        natural.lerp(around, ease((t - swap + .16) / .20) * (1 - ease((t - release) / .6)));
+      }
+      if (elbowGuide && t >= elbowGuide.from && t <= elbowGuide.to) {
+        const x = (t - elbowGuide.from) / elbowGuide.step, i = Math.floor(x), { points, from, to } = elbowGuide;
+        const guide = points[i].clone().lerp(points[Math.min(i + 1, points.length - 1)], x - i);
+        natural.lerp(guide, ease((t - from) / .12) * (1 - ease((t - to + .3) / .3)));
+      }
+      return natural;
     };
   };
   // A wrist cannot always follow the leaf as far as the arm could. Try how the
   // hand can lie on the handle, and let go when no way is left.
-  const bar = type === 'lever' || type === 'pull_bar' && s < 0, axis = type === 'lever' ? new Vector3(1, 0, 0) : bar ? Y : new Vector3(0, 0, 1);
-  const centre = type === 'lever' || bar ? spindle : natural.position.clone().addScaledVector(natural.fingerDir, arms.palm);
-  if (type === 'knob') centre.set(spindle.x, spindle.y, spindle.z + .055 - KNOB.out);
-  // A knob is round: the fingers close on it alike from every side.
-  const holds = [0, -20, 20, -40, 40].flatMap(roll => (bar ? [0, -18, 18, -36, 36, -54, 54, -72] : type === 'knob' ? [0, -18, 18, -36, 36] : [0]).map(slant => [roll, slant]))
-    .map(([roll, slant]) => ({ hold: { ...vary(natural, centre, axis, roll, slant), ...type === 'knob' && { grasp: natural.grasp } }, bent: (Math.abs(roll) + Math.abs(slant)) / 400 }));
+  const plate = type === 'pull_bar' && s > 0, bar = !plate && type !== 'knob';
+  const axis = type === 'lever' ? X : bar ? Y : new Vector3(0, 0, 1);
+  const slants = plate ? [0] : bar ? [0, -28, 28, -50, 50] : [0, -18, 18];
+  const shift = type === 'lever' ? .016 : .083;
+  const shifts = bar ? [-shift, Math.min(shift, type === 'pull_bar' ? .125 + height - grip.y : shift)] : [];
+  const seeds = [...slants.map(slant => [slant, 0]), ...shifts.map(slide => [0, slide])];
+  const rolls = plate ? [0, -16, 16, -30, 30] : type === 'lever' ? [0, -16, 16, -32, 32, -52, 52, -68, 68] : [0, -24, 24, -50, 50, -76, 76];
+  const holds = seeds.flatMap(([slant, slide]) => {
+    const seed = vary({ ...natural, position: natural.position.clone().addScaledVector(axis, slide) }, grip, axis, 0, slant);
+    return rolls.map(roll => {
+      const hold = vary(seed, grip, axis, roll);
+      const load = type === 'lever' ? .42 * Math.max(0, hold.palmNormal.y + .58) : 0;
+      return { hold, seed, roll, bent: (Math.abs(roll) + Math.abs(slant)) / (type === 'knob' ? 160 : 480) + load };
+    });
+  });
+  const metalFit = skin && !plate ? handleFitter(skin, scale, door, spindle) : hold => hold;
+  const plateFit = skin && plate ? flatFitter(skin, scale, 1, spindle.z) : metalFit;
+  const leafFit = hold => skin && edge && hold.grasp.type !== 'flat_palm' ? fitGrip(skin, scale, hold, edge.edge, [edge.edge], .32) : fitFlat(hold);
+  const fitted = new WeakMap(), fittedSeeds = new WeakMap();
+  const fitWay = (way, fit) => {
+    if (!fitted.has(way.hold)) {
+      let hold;
+      if (way.seed) {
+        if (!fittedSeeds.has(way.seed)) fittedSeeds.set(way.seed, fit(way.seed));
+        hold = vary(fittedSeeds.get(way.seed), grip, axis, way.roll);
+      } else hold = fit(way.hold);
+      fitted.set(way.hold, { hold, bent: way.bent + 6 * (hold.fit ?? 0) + 16 * (hold.heelGap ?? 0) + 35 * Math.max(0, (hold.depth ?? 0) - .0025) });
+    }
+    return fitted.get(way.hold);
+  };
   // How long each way to hold lasts, from one moment to another.
-  const lasting = (list, from, to, slack, put) => {
+  const lasting = (list, from, to, slack, put, side, coarse) => {
     const ways = list.map(way => ({ ...way, until: to, worst: 0 }));
-    for (let t = from; t < to + STEP / 2; t += STEP / 2) {
+    const step = coarse ? 3 * STEP : s > 0 ? STEP / 3 : STEP / 2, count = Math.ceil((to - from) / step);
+    for (let i = 0; i <= count; i++) {
+      if (!ways.some(way => way.until === to)) break;
+      const t = Math.min(to, from + i * step);
       poseBody(plan, t);
       const back = skeleton.bones.map(lent);
       for (const way of ways) {
         if (way.until < to) continue;
         put(way.hold);
-        const done = solveHandChain(skeleton, hand, { ...plan.targets(t)[hand], grasp: undefined, weight: 1 });
-        const arm = inside(bodyCapsules(human).filter(c => c.side === hand && /^(upper_arm|forearm)$/.test(c.part))), air = clearance(door, arm, plan.leaf(t).angle, null);
+        const target = plan.targets(t)[side];
+        const done = solveHandChain(skeleton, side, { ...target, grasp: undefined, weight: 1 }, upright);
+        const parts = bodyCapsules(human), angle = plan.leaf(t).angle, panel = s > 0 && from === plan.events.onLeaf;
+        const arm = inside(armOf(parts, [side], panel)), air = clearance(door, arm, angle, null);
+        const { positionError, orientationError, wristFlex, wristDeviation } = done;
+        const tilt = panel ? done.palmNormal.angleTo(target.palmNormal) : 0;
+        const give = coarse ? .018 : 0;
+        // A forearm that lies along the leaf cannot push it, and its sleeve goes in.
+        const toLeaf = panel && world.clone().multiply(leafIn(door, angle)).invert();
+        const along = panel ? Math.max(0, .64 + done.elbow.clone().sub(done.position).transformDirection(toLeaf).z) : 0;
+        const moves = s < 0 && t > plan.events.open;
+        const canTurn = coarse ? .29 : !moves ? (t > plan.events.open ? .16 : .1)
+          : type === 'lever' ? .245 : .13;
+        const straight = (panel || s < 0 && t > plan.events.open + .1) && target.position.distanceTo(done.shoulder) > (panel ? .97 : .978) * length;
+        const condition = straight || positionError > .002 + give ? 'reach' : (panel ? orientationError > .8 || tilt > .56 : orientationError > canTurn) ? 'wrist angle' : air.leaf + slack + give < 0 || along > .2 + give ? 'leaf clearance' : air.frame + CLOTH + give < 0 ? 'frame clearance' : null;
+        if (condition) {
+          const reach = target.position.distanceTo(done.shoulder), pelvis = at(rig.pelvis.b).applyMatrix4(inward);
+          const trunk = clearance(door, inside(parts.filter(c => c.side === null)), angle, null);
+          const mm = n => Math.round(n * 1000);
+          Object.assign(way, { until: t - step, failure: { condition, side, holding: from === grasp ? 'hardware' : 'leaf', angle: Math.round(angle), shoulderToHoldMm: mm(reach), reachLeftMm: mm(length - reach),
+            wristErrorDeg: Math.round(orientationError / degree), pelvisInOpeningMm: [mm(pelvis.x), mm(pelvis.z)], trunkToLeafMm: mm(trunk.leaf), armToLeafMm: mm(air.leaf), armToFrameMm: mm(air.frame),
+            seconds: t.toFixed(2), startedStep: plan.leaves.toFixed(2), stanceInOpeningMm: [mm(stance.x), mm(stance.z)] } });
+        } else {
+          const raised = Math.max(0, done.elbow.y - done.shoulder.y + (panel ? .19 : .05));
+          const knob = type === 'knob' && from === grasp ? .24 * Math.hypot(wristFlex, wristDeviation) : 0;
+          const heldBend = panel ? done.fingerDir.angleTo(done.position.clone().sub(done.elbow)) / degree : 50;
+          const extension = .012 * Math.max(0, 40 - heldBend, heldBend - 62);
+          way.worst = Math.max(way.worst, positionError * 8 + (panel ? tilt + .3 * orientationError : orientationError) + (panel ? 4 : 2.5) * raised + knob + extension + 3 * along);
+        }
         restore(back);
-        const { positionError, orientationError } = done;
-        // Beyond some 160 degrees at the elbow nothing is left for the sway of the body.
-        if (Math.min(air.leaf + slack, air.frame + .009) < 0 || positionError > .002 || orientationError > .1 || t > from + .5 && done.elbowFlex < .28) way.until = Math.min(t, to) - STEP / 2;
-        else way.worst = Math.max(way.worst, orientationError);
       }
     }
-    return ways.reduce((a, b) => b.until - b.bent - b.worst > a.until - a.bent - a.worst ? b : a);
+    return ways.sort((a, b) => b.until - a.until || a.bent + a.worst - b.bent - b.worst);
+  };
+  const shortlist = (list, from, to, slack, put, fit, minimum, side) => {
+    const panel = s > 0 && from === plan.events.onLeaf;
+    if (panel) {
+      // Start with the shaped hand. A long reach with air under the heel
+      // cannot push a door, even if the wrist gets to the right part of it.
+      const shaped = list.map(way => fitWay(way, fit));
+      const contact = shaped.filter(way => (way.hold.heelGap ?? 0) <= .004);
+      const rough = lasting(contact.length ? contact : shaped, from, to, slack, put, side, true);
+      const options = rough.filter(way => way.until >= minimum - 3 * STEP).slice(0, 12);
+      const checked = lasting(options.length ? options : rough.slice(0, 4), from, to, slack, put, side, false);
+      const score = way => way.bent + way.worst + .22 * (to - way.until);
+      return checked.filter(way => way.until >= minimum).sort((a, b) => score(a) - score(b))[0] ?? checked[0];
+    }
+    const rough = lasting(list, from, to, slack, put, side, true);
+    const finalists = rough.filter(way => way.until >= minimum - 3 * STEP).slice(0, 5);
+    const tried = lasting((finalists.length ? finalists : rough.slice(0, 2)).map(way => fitWay(way, fit)), from, to, slack, put, side, false)[0];
+    if (tried.until >= minimum || !list[0].seed) return tried;
+    const shaped = lasting(list.map(way => fitWay(way, fit)), from, to, slack, put, side, true).slice(0, 5);
+    const again = lasting(shaped, from, to, slack, put, side, false)[0];
+    return again.until >= tried.until ? again : tried;
   };
   const wrists = choice => {
+    if (!keepHandle && choice.release <= choice.onLeaf) return null;
     setTimes(choice);
-    const one = lasting(holds, grasp, choice.swap, type === 'pull_bar' && s > 0 ? CLEAR : 0, hold => { held = hold; });
+    const end = Math.min(choice.swap, choice.release);
+    const angleAt = curve(choice).angle;
+    let minimum = keepHandle ? choice.open : choice.onLeaf;
+    while (minimum < choice.release && angleAt(minimum) < limits.least) minimum += STEP;
+    const one = shortlist(holds, grasp, end, plate ? CLEAR : CLOTH / 2, hold => { held = hold; }, plateFit, keepHandle ? minimum : end, hand);
     held = one.hold;
-    if (one.until < choice.swap) return { ...choice, hold: one.hold, flat: flatly, release: one.until, swap: one.until };
-    const two = lasting(flats, choice.swap + swapping, choice.release, CLOTH, hold => { flatly = hold; });
-    return { ...choice, hold: one.hold, flat: two.hold, release: Math.max(two.until, choice.swap) };
+    if (keepHandle) return { ...choice, hold: one.hold, flat: touch, release: one.until, failure: one.failure };
+    if (one.until < choice.swap) return { ...choice, release: one.until, failure: one.failure };
+    const two = shortlist(flats, choice.onLeaf, choice.release, CLOTH, hold => { flatly = hold; }, leafFit, minimum, leafHand);
+    flatly = two.hold;
+    return { ...choice, hold: one.hold, flat: two.hold, release: two.until, failure: two.failure };
   };
-  let best;
-  for (const choice of found.filter((_, i) => i % 7 === 0).slice(0, 8)) {
-    const now = wrists(choice), turned = swing * ease((now.release - now.open) / now.span);
-    if (!best || turned > best.turned) best = { ...now, turned };
-    if (turned >= limits.least) break;
+  // A different line through the opening also changes how long the wrist can follow.
+  const routes = s > 0 ? [[0, .5, CLEAR], [0, .7, CLEAR], [.04, .8, .012], [-.04, .8, .012], [0, .9, .012]]
+    : [[-.10, .21, CLEAR, 28], [-.16, .29, .012, 35], [-.14, .16, CLEAR / 3, 24], [-.12, .09, CLEAR, 23], [-.19, .10, .012], [-.10, 0, CLEAR / 3], [.02, .10, CLEAR / 3, 37]];
+  if (narrowCross) routes.push([-.07, -.12, .012, 35], [-.04, -.05, CLEAR / 3, 43]);
+  if (s < 0 && type === 'pull_bar') {
+    routes.unshift([-.13, .32, .012, 28], [-.16, .38, CLEAR / 3, 35]);
+    routes.push([-.10, .04, CLEAR / 3, 52, .08], [-.17, .09, CLEAR / 3, -40, .11], [-.12, .02, .012, 0, 0, true], [-.12, .04, CLEAR / 3, 35, .07, true]);
   }
-  if (best.turned < (last ? 8 : limits.least)) { restore(saved); throw new Tight('This hand cannot keep hold of the handle while the door opens. Try the other hand or another handle height'); }
-  flatly = best.flat;
-  held = best.hold;
+  if (s < 0 && more >= 14) routes.push([-.07, -.10, .012, 35], [-.08, .14, CLEAR / 3, -43]);
+  // Leave enough distance between shoulder and wrist to round the latch
+  // without folding the elbow against itself. This selects the walking line.
+  const folded = Math.hypot(arms.upper - arms.fore, 2 * Math.sqrt(arms.upper * arms.fore) * Math.cos(144 * degree / 2));
+  const canTurn = choice => {
+    if (s > 0 || keepHandle) return true;
+    setTimes(choice);
+    for (let t = choice.swap; t <= choice.onLeaf; t += STEP / 2) {
+      poseBody(plan, t);
+      if (plan.targets(t)[hand].position.distanceTo(at(shoulderBone)) < folded) return false;
+    }
+    return true;
+  };
+  let best, closePassage, gotRoom = false, reached = 0, limiting;
+  // Several pushes compete at a time, since the length of the pause decides how
+  // well the body follows the leaf. A pull takes the first line that works.
+  const groups = s > 0 ? [routes.slice(0, 2), routes.slice(2)] : routes.flatMap(([by, retreat, room, turn = 0, offset = 0, tuck = false]) => [.08, .03].map(sill => [[by, retreat, room, turn, offset, tuck, sill]]));
+  for (const group of groups) {
+    const found = group.flatMap(([by, retreat, room, sideways, offset, tuck, sill]) => {
+      held = natural;
+      flatly = touch;
+      passage = plan.passage = s > 0 ? follow(by + aside, retreat) : onwards(by, retreat, sideways, offset, tuck, sill);
+      two = track(passage);
+      const line = { passage, two, pause: retreat, across: STEP * two.findIndex(({ capsules }) => capsules.every(c => Math.min(c.a[2], c.b[2]) - c.radius > door.wall / 2)) };
+      return search(room, retreat < 0).map(choice => ({ ...choice, ...line }));
+    }).sort((a, b) => a.cost - b.cost), tried = new Set();
+    gotRoom ||= !!found.length;
+    for (const choice of found) {
+      ({ passage, two } = choice);
+      plan.passage = passage;
+      const { across } = choice, timing = `${choice.pause} ${Math.round((choice.leaves - choice.open) / .16)} ${Math.round(choice.span / .32)}`;
+      if (tried.has(timing)) continue;
+      if (tried.size === (s > 0 ? 8 : 4)) break;
+      tried.add(timing);
+      const now = wrists({ ...choice, release: Math.min(choice.release, choice.leaves + across - STEP) });
+      if (!now) continue;
+      const angleAt = curve(now).loose(now.release), turned = angleAt(now.release);
+      if (turned >= reached) { reached = turned; limiting = now.failure; }
+      if (turned < limits.least || best && turned <= best.turned) continue;
+      if (!canTurn(now)) {
+        if (turned === reached) limiting = { condition: 'room to bend the elbow', angle: Math.round(turned) };
+        continue;
+      }
+      const n = Math.round(now.leaves / STEP), e = { reach, open: now.open, release: now.release };
+      let minimumGap = Infinity;
+      for (let i = Math.floor(now.open / STEP); i < n + two.length; i++) {
+        const t = i * STEP;
+        const a = angleAt(t), gap = bodyGap(i, n, t, e, a);
+        if (gap < minimumGap && gap < now.room && turned === reached && limiting) limiting.passage = bodyGap(i, n, t, e, a, true);
+        minimumGap = Math.min(gap, minimumGap);
+        if (minimumGap < (s < 0 ? CLOSE_ROOM : CLEAR / 3 - SPARE)) break;
+      }
+      if (minimumGap >= now.room - SPARE) best = { ...now, turned };
+      else if (s < 0 && minimumGap >= CLOSE_ROOM && (!closePassage || turned > closePassage.turned)) {
+        closePassage = { ...now, turned, minimumGap };
+      }
+      if (best?.turned >= limits.least + 8) break;
+    }
+    if (best) break;
+  }
+  best ??= closePassage;
+  if (!best) {
+    restore(saved);
+    if (!gotRoom) throw new Tight('No way through this door without touching it. Give a wider door, a larger maxAngle or the other hand');
+    throw new Tight(`The hand follows to ${Math.round(reached)}°${limiting ? ' before it runs out of ' + limiting.condition : ''}. Try the other hand, another handle height or a wider door`, { cause: limiting });
+  }
+  ({ passage, two, flat: flatly, hold: held } = best);
+  plan.passage = passage;
   setTimes(best);
-  const { events } = plan, end = Math.max(plan.leaves + passage.duration, events.open + best.span);
+  const { events } = plan, end = Math.max(plan.leaves + passage.duration, events.release + .65);
+  if (best.minimumGap !== undefined) {
+    // At a close pass check the actual pose, including its turn and lean.
+    for (let t = events.open; t <= end; t += STEP / 2) {
+      poseBody(plan, t);
+      const { leaf, frame } = clearance(door, inside(bodyCapsules(human)), plan.leaf(t).angle, t < events.release + .4 ? working : null);
+      if (Math.min(leaf, frame) < 0) {
+        restore(saved);
+        throw new Tight('There is too little space to turn around the free edge. Try a wider door', { cause: { condition: 'body clearance', angle: Math.round(best.turned), mm: Math.round(1000 * Math.min(leaf, frame)) } });
+      }
+    }
+  }
   // When the whole body is past the opening.
   events.pass = plan.leaves + STEP * two.findIndex(({ capsules }) => capsules.every(c => Math.min(c.a[2], c.b[2]) - c.radius > door.wall / 2));
   plan.duration = end;
   if (close === 'behind') {
     // The leaf falls shut by itself, as with a closer, once it meets nobody.
-    const shut = 2.6, clear = from => { for (let t = from; t <= from + shut; t += STEP) if (clearance(door, mixed(Math.round(t / STEP), Math.round(plan.leaves / STEP)).capsules, swing * (1 - ease((t - from) / shut))).leaf < .06) return false; return true; };
-    let from = Math.max(events.open + best.span, events.release + .3);
+    const shut = 2.6, clear = from => { for (let t = from; t <= from + shut; t += STEP) if (clearance(door, mixed(Math.round(t / STEP), Math.round(plan.leaves / STEP)).capsules, plan.leaf(t).angle * (1 - ease((t - from) / shut))).leaf < .06) return false; return true; };
+    let from = events.release + .65;
     while (from < end + STEP && !clear(from)) from += STEP;
     if (from >= end + STEP) { restore(saved); throw new RangeError('The door cannot close: walk further through'); }
     const opening = plan.leaf;
@@ -399,25 +1034,80 @@ function planWith(human, options, more, last) {
   // Then the arm goes back to its swing. Where the leaf or the frame would catch
   // it, the hand first draws back further from the handle.
   const late = Math.min(plan.duration, events.release + plan.leave + .25);
+  // The arm goes round the latch edge, including the elbow. Sample its path
+  // with the leaf as an obstacle, then give that path to the continuous arm.
+  const guideElbow = () => {
+    if (s > 0) return;
+    const from = door.width < .9 ? events.grasp : Math.max(events.grasp, events.swap - .17);
+    const to = Math.min(late, Math.max(events.onLeaf + .30, events.release + .35));
+    const n = Math.ceil((to - from) / (STEP / 2)), step = (to - from) / n;
+    const points = Array.from({ length: n + 1 }, (_, i) => {
+      const t = from + i * step;
+      poseBody(plan, t);
+      const matrix = world.clone().multiply(leafIn(door, plan.leaf(t).angle));
+      const capsules = Array.from({ length: 10 }, (_, j) => {
+        const x = -h * (door.width - .04 * j), a = new Vector3(x, 0, door.thickness / 2).applyMatrix4(matrix);
+        return { a, end: a.clone().addScaledVector(Y, door.height), radius: door.thickness / 2 };
+      });
+      return solveHandChain(skeleton, hand, { ...plan.targets(t)[hand], grasp: undefined, weight: 1 }, { ...upright, capsules }).elbow;
+    });
+    elbowGuide = { from, to, step, points };
+  };
   let kept;
-  for (const retreat of door.opens === 'pull' ? [2, 3.2, 1, 4.5] : [1, 2, 3.2, 0]) {
-    plan.retreat = retreat;
-    const arm = planArmMotion(skeleton, plan.targets, { from: Math.max(0, reach - .1), to: late, pose: t => poseBody(plan, t) });
-    let air = Infinity;
+  for (const [retreat, around] of s < 0 ? [[1.5, .15], [1.5, .23], [2.6, .19], [1, .10], [3.5, .26], [1.5, .30]]
+    : [[1, .10], [1.7, .17], [2.7, .24], [1.3, .055], [3.6, .10], [.4, .10]]) {
+    Object.assign(plan, { retreat, around });
+    elbowGuide = undefined;
+    if (kept) guideElbow();
+    const arm = planArmMotion(skeleton, plan.targets, { ...upright, from: Math.max(0, reach - .1), to: late, pose: t => poseBody(plan, t) });
+    let air = Infinity, drift = 0, hurry = 0, highElbow = 0, thinAt, nearest, before;
     for (let t = reach; t < late + .4; t += STEP / 2) {
       poseBody(plan, t);
-      if (t < late) arm.solve(t);
-      const { leaf, frame } = clearance(door, inside(bodyCapsules(human).filter(c => c.side === hand && /^(upper_arm|forearm)$/.test(c.part))), plan.leaf(t).angle, null);
-      air = Math.min(air, frame, leaf + (type === 'pull_bar' && s > 0 && t < events.release + .3 ? CLEAR : 0));
+      if (t < late) {
+        const result = arm.solve(t);
+        const holding = t > grasp + CLOSE && t < events.swap - .02 ? hand : t > events.onLeaf + .02 && t < events.release - .02 ? leafHand : null;
+        if (holding && result[holding]) {
+          const { positionError, elbow, shoulder } = result[holding];
+          drift = Math.max(drift, positionError);
+          if (t >= events.open) highElbow = Math.max(highElbow, elbow.y - shoulder.y + .05);
+        }
+        plan.wrist(t);
+        if (type === 'lever' && s < 0 && t >= events.swap && t <= events.onLeaf + STEP) {
+          const knuckle = at(fingerBone);
+          if (before) hurry = Math.max(hurry, 2 * before.distanceTo(knuckle) / STEP);
+          before = knuckle;
+        }
+      }
+      const arms = armOf(bodyCapsules(human), working, s > 0 && t > events.swap);
+      const { leaf, frame, nearest: piece } = clearance(door, inside(arms), plan.leaf(t).angle, null);
+      const gap = Math.min(frame + .001, leaf + (s > 0 && t > events.onLeaf ? .005 : 0) + (type === 'pull_bar' && s > 0 && t < events.release + .3 ? CLEAR : 0));
+      if (gap < air) { air = gap; thinAt = t; nearest = frame < leaf ? 'frame' : `${piece?.side} ${piece?.part}`; }
     }
-    if (!kept || air > kept.air + .002) kept = { arm, retreat, air };
-    if (air > 0) break;
+    const cost = Math.max(0, -air - .006) + 2 * Math.max(0, drift - .002) + .01 * Math.max(0, hurry - 5.6) + .13 * highElbow;
+    if (!kept || cost < kept.cost) kept = { arm, retreat, around, air, thinAt, nearest, elbowGuide, drift, hurry, cost };
+    if (cost === 0) break;
+  }
+  if (kept.air < -CLOTH - .002) {
+    restore(saved);
+    throw new Tight('The arm cannot go round the edge without touching the leaf or frame', { cause: { condition: 'arm clearance', nearest: kept.nearest, angle: Math.round(best.turned), mm: Math.round(1000 * (kept.air + CLOTH)), time: kept.thinAt.toFixed(2), swap: events.swap.toFixed(2), onLeaf: events.onLeaf.toFixed(2) } });
+  }
+  if (kept.drift > .006) {
+    restore(saved);
+    throw new Tight('The hand cannot keep its hold while the body turns through the opening', { cause: { condition: 'slip', angle: Math.round(best.turned), mm: Math.round(1000 * kept.drift) } });
+  }
+  if (kept.hurry > 6) {
+    restore(saved);
+    throw new Tight('The hand needs more time to go round the edge', { cause: { condition: 'handover speed', angle: Math.round(best.turned), metresPerSecond: +kept.hurry.toFixed(2) } });
   }
   plan.arm = kept.arm;
   plan.retreat = kept.retreat;
+  plan.around = kept.around;
+  elbowGuide = kept.elbowGuide;
+  plan.gripDepth = held.depth;
+  plan.palmFitGap = flatly.heelGap;
   restore(saved);
   plan.help = createHelperDriver(human);
-  return { duration: plan.duration, events, hand, stance: plan.stance, door: t => plan.leaf(clamp(t, 0, plan.duration)), spec: door, own: plan };
+  return { duration: plan.duration, events, hand, leafHand, stance: plan.stance, door: t => plan.leaf(clamp(t, 0, plan.duration)), spec: door, own: plan };
 }
 
 // Pose the figure at `t` seconds. Returns how far the leaf is open and the handle
@@ -429,6 +1119,10 @@ export function evaluateDoor(human, { own }, t) {
   poseBody(own, time);
   const { from, to } = own.arm;
   const hand = time > from && time < to ? own.arm.solve(time) : null;
+  if (hand) {
+    const given = own.wrist(time), goal = given && hand[given.side];
+    if (goal) goal.quaternion.premultiply(given.q);
+  }
   own.help();
   human.root.updateMatrixWorld(true);
   return { ...own.leaf(time), hand };

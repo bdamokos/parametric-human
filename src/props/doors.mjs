@@ -5,7 +5,7 @@
 // walk along `yaw` (0 is +Z, positive turns left), `hingeSide` is on their left
 // or right, and the leaf goes away from them ('push') or comes towards them
 // ('pull'). Sizes of the hardware are common ones and a choice. See docs/doors.md.
-import { BoxGeometry, CatmullRomCurve3, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry, TubeGeometry, Vector2, Vector3 } from 'three';
+import { BoxGeometry, CurvePath, CylinderGeometry, Group, LineCurve3, Matrix4, Mesh, MeshStandardMaterial, QuadraticBezierCurve3, SphereGeometry, TubeGeometry, Vector3 } from 'three';
 import { KNOB, LEVER, PULL_BAR, PUSH_PLATE, doorAt, finite, frameOf, leafIn, readDoor, signsOf, within } from '../shared/door-geometry.mjs';
 import { expectOptions } from '../shared/options.mjs';
 
@@ -26,18 +26,20 @@ const block = (material, size, p) => { const m = new Mesh(new BoxGeometry(...siz
 function furniture(door, f, metal) {
   const { h, s } = signsOf(door), { type } = door.handle, face = f * door.thickness / 2, turning = [], fixed = [];
   if (type === 'lever') {
-    const { radius, length, out } = LEVER, points = [[0, 0, face], [0, 0, face + f * (out - .016)], [h * .005, 0, face + f * (out - .005)], [h * .016, 0, face + f * out], [h * (length - radius), 0, face + f * out]];
-    const line = new CatmullRomCurve3(points.map(p => new Vector3(...p)), false, 'catmullrom', .15);
-    turning.push(new Mesh(new TubeGeometry(line, 36, radius, 16), metal), sphere(metal, radius, points.at(-1)));
+    const { radius, length, out, bend } = LEVER;
+    const start = new Vector3(0, 0, face), neck = new Vector3(0, 0, face + f * (out - bend));
+    const elbow = new Vector3(h * bend, 0, face + f * out), end = new Vector3(h * (length - radius), 0, elbow.z);
+    const line = new CurvePath();
+    line.add(new LineCurve3(start, neck));
+    line.add(new QuadraticBezierCurve3(neck, new Vector3(0, 0, elbow.z), elbow));
+    line.add(new LineCurve3(elbow, end));
+    turning.push(new Mesh(new TubeGeometry(line, 40, radius, 20), metal), sphere(metal, radius, end.toArray()));
     fixed.push(rod(metal, .026, .008, [0, 0, face + f * .004], 'z'));
   } else if (type === 'knob') {
-    const { radius: r, out } = KNOB, end = out + .62 * r;
-    const profile = [[.0001, end], [.35 * r, end - .002], [.72 * r, end - .008], [.95 * r, out + .22 * r], [r, out], [.92 * r, out - .3 * r], [.62 * r, out - .62 * r], [.42 * r, out - .85 * r], [.4 * r, 0]].reverse();
-    const m = new Mesh(new LatheGeometry(new CatmullRomCurve3(profile.map(([x, y]) => new Vector3(x, y, 0))).getPoints(36).map(p => new Vector2(Math.max(0, p.x), p.y)), 32), metal);
-    m.rotation.x = f * Math.PI / 2;
-    m.position.z = face;
-    // A small slot shows how far it is turned.
-    turning.push(m, block(metal, [.012, .002, .003], [0, 0, face + f * end]));
+    const { radius, out } = KNOB;
+    turning.push(sphere(metal, radius, [0, 0, face + f * out]),
+      rod(metal, .011, out, [0, 0, face + f * out / 2], 'z'),
+      block(metal, [.01, .0015, .001], [0, 0, face + f * (out + radius)]));
     fixed.push(rod(metal, .031, .007, [0, 0, face + f * .0035], 'z'));
   } else if (f === s) {
     const { radius, length, out } = PULL_BAR;
