@@ -88,7 +88,7 @@ test('the wet look adds no attributes or textures, and goes without a trace', ()
     if (material.customProgramCacheKey() === key) continue;
     kinds.add(material.customProgramCacheKey().split(' ').at(-1));
     assert.ok(now.fragmentShader.includes('wetHere') && now.vertexShader.includes('vWetPlace = position'), material.name);
-    if (material.userData.hair) assert.ok(now.fragmentShader.includes('hairWidth = hairWidthDry') && now.vertexShader.includes('hairMiddle, .5 * wetAmount') && now.vertexShader.includes('.016 * wetAmount'), 'wet hair clumps');
+    if (material.userData.hair) assert.ok(now.fragmentShader.includes('hairWidth = hairWidthDry') && now.vertexShader.includes('hairMiddle, .7 * wetAmount') && now.vertexShader.includes('.016 * wetAmount'), 'wet hair clumps');
     assert.equal(now.uniforms.wetAmount.value, .7);
   }
   assert.deepEqual([...kinds].sort(), ['cloth', 'hair', 'sheds', 'skin']);

@@ -56,6 +56,26 @@ vec3 wetTilt( vec3 n, float height ) {
   vec3 slope = sign( det ) * ( dFdx( height ) * r1 + dFdy( height ) * r2 );
   return normalize( max( abs( det ), 1e-12 ) * n - slope );
 }
+// Creases of cloth that clings, in metres: they hang down, fork and fade.
+float wetCrease( vec3 p ) {
+  p += .03 * vec3( wetNoise( p * 11.0 ), 0.0, wetNoise( p * 11.0 + 23.0 ) );
+  float ridge = 1.0 - abs( 2.0 * wetNoise( p * vec3( 30.0, 7.0, 30.0 ) ) - 1.0 );
+  return .009 * ridge * ridge * smoothstep( .3, .7, wetNoise( p * vec3( 9.0, 5.0, 9.0 ) + 11.0 ) );
+}
+// Drops that have run down, seen along one axis: a head and the thin trail that
+// it left above. Its height in metres.
+float wetRun( float across, float down, float share ) {
+  const float cell = .0085, fall = .05;
+  float i = floor( across / cell );
+  vec3 h = wetHash( vec3( i, 5.0, 3.0 ) );
+  float j = floor( down / fall + h.x ), t = down / fall + h.x - j;
+  vec3 g = wetHash( vec3( i, j, 11.0 ) );
+  if ( g.x > share ) return 0.0;
+  float low = .1 + .3 * g.y, above = ( t - low ) * fall, x = across - ( i + .35 + .3 * g.z ) * cell - .0007 * sin( down * 170.0 + 6.0 * h.y );
+  float bulb = .0016 * .0016 - x * x - above * above * ( above > 0.0 ? .25 : 1.0 );
+  float thin = .0007 * smoothstep( 1.0, low, t ) * step( 0.0, above );
+  return sqrt( max( 0.0, max( bulb, thin * thin - x * x ) ) );
+}
 // Light that water throws back into a wet surface is absorbed there again
 // (Lekner & Dorf 1988). About .47 of it goes back at an index of 1.33, and
 // fibres in water also scatter less of it out in the first place.
@@ -80,15 +100,21 @@ const looks = {
   cloth: `${start}
   // Every drop marks a spot, more and more of them, and the patches join.
   float wetPatch = wetNoise( vWetPlace * 9.0 ) * .6 + wetNoise( vWetPlace * 31.0 ) * .4;
-  float wetSoaked = smoothstep( .1, .58, wetHere + .3 * ( wetPatch - .5 ) );
+  // What faces the sky, such as the shoulders, is soaked first.
+  float wetSky = mix( 1.0 + .7 * max( 0.0, ( wetOut * mat3( viewMatrix ) ).y ), 1.0, smoothstep( .55, 1.0, wetAmount ) );
+  float wetSoaked = smoothstep( .2, .64, wetHere * wetSky + .6 * ( wetPatch - .5 ) );
   // Yarns draw the water out, so that a spot has a frayed edge and is darkest in the middle.
   vec3 wetFray = .0011 * ( vec3( wetNoise( vWetPlace * 900.0 ), wetNoise( vWetPlace * 900.0 + 31.0 ), wetNoise( vWetPlace * 900.0 + 67.0 ) ) - .5 );
-  float wetSpots = max( wetDrop( vWetPlace + wetFray, .017, 5.0 * wetHere, .3 ), wetDrop( vWetPlace + wetFray + .53, .0105, 4.0 * wetHere, .34 ) );
+  float wetMarks = 6.0 * wetHere / ( 1.0 + 5.0 * wetHere );
+  float wetSpots = max( wetDrop( vWetPlace + wetFray, .017, wetMarks, .3 ), wetDrop( vWetPlace + wetFray + .53, .0105, .8 * wetMarks, .34 ) );
   float wetEven = smoothstep( .0022, .007, wetPixel );
-  float wetIn = max( wetSoaked, mix( ( .25 * smoothstep( 0.0, .0009, wetSpots ) + .7 * smoothstep( .0004, .0036, wetSpots ) ), min( 1.0, .9 * wetHere ), wetEven ) * smoothstep( 0.0, .02, wetHere ) );
+  float wetIn = max( wetSoaked, mix( ( .25 * smoothstep( 0.0, .0009, wetSpots ) + .7 * smoothstep( .0004, .0036, wetSpots ) ), .7 * wetHere, wetEven ) * smoothstep( 0.0, .02, wetHere ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .62 ), wetIn );
-  // Water fills the valleys between the yarns.
-  roughnessFactor = mix( roughnessFactor, .36, .72 * wetIn * smoothstep( .35, 1.0, wetHere ) );
+  // Water fills the valleys between the yarns, but the yarns still scatter light.
+  roughnessFactor = mix( roughnessFactor, .66, .6 * wetIn );
+  // Heavy with water, it clings, and creases stand up in between.
+  float wetCling = wetIn * smoothstep( .3, .95, wetHere ) * ( 1.0 - smoothstep( .003, .009, wetPixel ) );
+  if ( wetCling > 0.0 ) normal = normalize( mix( normal, wetTilt( normal, wetCrease( vWetPlace ) ), wetCling ) );
 `,
   sheds: `${start}${beads('.0085', '.0048', '.85', '.8')}
   float wetFilm = smoothstep( .1, .8, wetHere );
@@ -99,14 +125,15 @@ const looks = {
   skin: `${start}
   float wetNear = 1.0 - smoothstep( .0009, .0028, wetPixel ), wetBead = 0.0;
   if ( wetNear > 0.0 ) {
-    vec3 wetLow = vWetPlace + vec3( .0016 * sin( vWetPlace.y * 160.0 + 40.0 * vWetPlace.x ), 0.0, 0.0 );
-    wetBead = max( wetDrop( vWetPlace, .0105, .24 * wetHere, .2 ), wetDrop( vWetPlace + .37, .0052, .3 * wetHere, .24 ) );
-    wetBead = max( wetBead, .55 * wetDrop( wetLow * vec3( 1.0, .1, 1.0 ) + .81, .0068, .16 * smoothstep( .4, .9, wetHere ), .24 ) );
+    vec3 wetFace = abs( normalize( cross( dFdx( vWetPlace ), dFdy( vWetPlace ) ) ) );
+    float wetRuns = .3 * smoothstep( .4, .9, wetHere );
+    wetBead = max( wetDrop( vWetPlace, .013, .26 * wetHere, .22 ), wetDrop( vWetPlace + .37, .0066, .24 * wetHere, .24 ) );
+    wetBead = max( wetBead, max( wetRun( vWetPlace.x, vWetPlace.y, wetRuns ) * smoothstep( .5, .7, wetFace.z ), wetRun( vWetPlace.z + .7, vWetPlace.y, wetRuns ) * smoothstep( .5, .7, wetFace.x ) ) );
     // A drop is a lens: its glint faces the light, and the light that it lets
     // through gathers on the far side.
     vec3 wetFlat = normal;
     normal = normalize( mix( normal, wetTilt( normal, wetBead ), .6 * wetNear ) );
-    diffuseColor.rgb *= clamp( 1.0 - 1.3 * dot( normal - wetFlat, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), .45, 1.5 );
+    diffuseColor.rgb *= clamp( 1.0 - 1.3 * dot( normal - wetFlat, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ), .82, 1.4 );
   }
   float wetOn = wetNear * smoothstep( 0.0, .0004, wetBead );
   float wetFilm = smoothstep( .04, .55, wetHere );
@@ -138,7 +165,7 @@ function patch(shader, kind, uniforms) {
     // Wet strands cling: every lock draws in to its middle, and the hair on the
     // head sinks by up to two fifths of its height.
     shader.vertexShader = shader.vertexShader
-      .replace('transformed = hairMoved( transformed, hairMiddle );', 'transformed = hairMoved( mix( transformed, hairMiddle, .5 * wetAmount ), hairMiddle );')
+      .replace('transformed = hairMoved( transformed, hairMiddle );', 'transformed = hairMoved( mix( transformed, hairMiddle, .7 * wetAmount ), hairMiddle );')
       .replace('float hairNear( vec3 world', 'uniform float wetAmount;\nfloat hairNear( vec3 world')
       .replace('    world += u - out_ * min( 0.0, dot( u, out_ ) );', '    world += u - out_ * min( 0.0, dot( u, out_ ) ) - out_ * ( .016 * wetAmount * min( 1.0, hairMove.y ) * hairSize );');
     if (shader.vertexShader.split('uniform float wetAmount;').length > 2) shader.vertexShader = shader.vertexShader.replace('varying vec3 vWetPlace;\nuniform float wetAmount;\n', 'varying vec3 vWetPlace;\n');
