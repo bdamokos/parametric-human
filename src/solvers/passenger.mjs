@@ -152,7 +152,14 @@ function checkHold(human, plan) {
 // far or moves away, or keeps it only where the arm would brush past the head.
 function checkRide(human, plan) {
   const hand = handAt(human, { ...plan, strict: true }), far = ({ lean, x, z }) => Math.hypot(lean.x, lean.z) > .2 || Math.hypot(x, z) > .1;
-  for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t))) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+  let last;
+  for (let t = 0; t < plan.duration; t += 1 / 60) {
+    const nearStep = plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6);
+    if (!nearStep && !far(plan.balance.sample(t))) { last = null; continue; }
+    const { elbow, positionError } = hand(t);
+    if (positionError > .002 || last && elbow.distanceTo(last) > .06) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+    last = elbow.clone();
+  }
   return plan;
 }
 

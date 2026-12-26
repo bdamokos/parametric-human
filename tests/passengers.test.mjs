@@ -203,7 +203,6 @@ test('people sway each in their own way, the trunk after the hips, and once past
   }
 });
 
-// Catches a person who stands astride for as long as a push lasts.
 test('only an automatically placed rail can move closer before a hard push', () => {
   const options = { human, motion: push(-2.4, 'x', 3), hand: 'left' };
   const fixed = standHold(human, 'rail', { hand: options.hand });
@@ -213,6 +212,7 @@ test('only an automatically placed rail can move closer before a hard push', () 
   for (let t = 0; t < 3; t += 1 / 30) assert.ok(evaluatePassenger(human, plan, t).hands.left.positionError < .002);
 });
 
+// Catches a person who stands astride for as long as a push lasts.
 test('after a wide step one foot comes closer while an even push lasts', () => {
   for (const size of [1.2, -1.2]) {
     const motion = { duration: 7, at: t => ({ x: t < 1.6 ? 2 * Math.sign(size) * smooth((t - 1) / .2) : 2 * Math.sign(size) + (size - 2 * Math.sign(size)) * smooth((t - 1.6) / .4) }) };
@@ -293,6 +293,25 @@ test('a strap hangs in the hand, in a vehicle that stands anywhere', () => {
   const bar = strap.getObjectByName('strap').localToWorld(new Vector3(0, -plan.hold.length, 0));
   assert.ok(bar.distanceTo(o.hold.point) < 1e-6);
   strap.userData.dispose();
+});
+
+// A diagonal jolt used to move the elbow 10 cm in one frame even
+// though the hand never let go. A firmer initial grip keeps this ride.
+if (process.env.HUMAN_BASES) test('a tall rider can keep a strap through a diagonal jolt without an elbow jump', async t => {
+  const rider = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'male_base.glb')), { level: 'crowd', heightScale: 1.1 });
+  t.after(() => rider.dispose());
+  const motion = { duration: 4.3, at(seconds) {
+    const force = 2.6 * (smooth((seconds - 1) / .2) - smooth((seconds - 1.5) / .2)) / Math.SQRT2;
+    return { x: -force, z: force };
+  } };
+  const plan = planPassenger({ human: rider, motion, hold: 'strap', hand: 'right' });
+  let last;
+  for (let i = 60; i <= 150; i++) {
+    const { elbow, positionError } = evaluatePassenger(rider, plan, i / 60).hands.right;
+    assert.ok(positionError < .002);
+    if (last) assert.ok(elbow.distanceTo(last) < .06, `elbow jump at frame ${i}`);
+    last = elbow.clone();
+  }
 });
 
 if (process.env.HUMAN_BASES) test('on a dressed person a hand rests on top of a coat and behind a joystick, and shoes step on the floor', async () => {
