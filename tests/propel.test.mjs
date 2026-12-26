@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createIdleLife, evaluatePropel, groundSlope, handPoint, MANUAL_RIM, planPropel, pushCycle, PUSH_DEFAULTS, RECOVERY, samplePropelled } from 'parametric-human/solvers';
-import { readAid } from 'parametric-human/props/aids';
+import { createAid, moveAid, readAid } from 'parametric-human/props/aids';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const degree = Math.PI / 180, N = 6000, chair = readAid('wheelchair');
@@ -238,9 +238,47 @@ test('a fitted manual chair lets its rider catch behind the hub at a steady walk
   const grasp = cycle.sample((t0 + .001) / cycle.duration).L.angle / degree;
   assert.ok(grasp >= -25 && grasp <= -15, `grasp begins at ${grasp.toFixed(1)}°`);
   assert.ok(speed > .9 && speed < 1.15, `steady speed ${speed.toFixed(2)} m/s`);
-  for (let t = 0; t < p.duration; t += 1 / 60) for (const { positionError } of Object.values(evaluatePropel(rider, p, t).hands)) {
-    assert.ok(positionError < .002, `a hand is off by ${positionError} m at ${t.toFixed(2)} s`);
+  for (let t = 0; t < p.duration; t += 1 / 60) {
+    for (const { positionError } of Object.values(evaluatePropel(rider, p, t).hands)) {
+      assert.ok(positionError < .002, `a hand is off by ${positionError} m at ${t.toFixed(2)} s`);
+    }
   }
+  const model = createAid(fitted, { level: 'crowd' }), wheels = ['left', 'right'].map(side => model.getObjectByName(`fixed_${side}`));
+  const skin = [];
+  rider.root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh) return;
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    if (!skinIndex || !skinWeight) return;
+    const sides = mesh.skeleton.bones.map(b => /^(thumb|index|middle|ring|pinky|hand|lowerarm)_.*([lr])$/.exec(b.name)?.[2]);
+    for (let i = 0; i < skinIndex.count; i++) {
+      for (let j = 0; j < 4; j++) {
+        const side = sides[skinIndex.getComponent(i, j)];
+        if (side && skinWeight.getComponent(i, j) > .2) {
+          skin.push([mesh, i, side === 'l' ? 0 : 1]);
+          break;
+        }
+      }
+    }
+  });
+  assert.ok(skin.length > 0);
+  const vertex = new Vector3(), hubs = wheels.map(() => new Vector3()), width = .0185, radius = fitted.wheels.fixed.r - width;
+  for (const recovery of cycle.phases.filter(phase => phase.kind === 'recovery')) {
+    for (const fraction of [.1, .2, .4, .6, .8, .9]) {
+      const { thing } = evaluatePropel(rider, p, recovery.start + fraction * recovery.duration);
+      moveAid(model, thing);
+      model.updateMatrixWorld(true);
+      const inverse = thing.quaternion.clone().invert();
+      wheels.forEach((wheel, i) => wheel.getWorldPosition(hubs[i]));
+      let clearance = Infinity;
+      // Conservative circular section through the tyre sidewall and crown.
+      for (const [mesh, i, side] of skin) {
+        mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld).sub(hubs[side]).applyQuaternion(inverse);
+        clearance = Math.min(clearance, Math.hypot(vertex.x, Math.hypot(vertex.y, vertex.z) - radius) - width);
+      }
+      assert.ok(clearance > .003, `the hand comes within ${(clearance * 1000).toFixed(1)} mm of the tyre during recovery`);
+    }
+  }
+  model.userData.dispose();
   rider.dispose();
 });
 

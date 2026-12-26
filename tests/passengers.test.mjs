@@ -162,7 +162,7 @@ test('knees straighten again on a pole during a steady push', () => {
   assert.ok(plan.low(5) > early + .005, 'the knees stay bent throughout the push');
 });
 
-test('a seated rider looks into a sustained lean after the trunk has started to move', () => {
+test('a seated rider’s head follows a sustained lean after the trunk', () => {
   const plan = planPassenger({ human, seat: 'power_chair', board: true, motion: push(1.1, 'x') });
   const { head, neck_01 } = human.bones, angle = b => b.getWorldQuaternion(new Quaternion());
   evaluatePassenger(human, plan, 0);
@@ -171,7 +171,7 @@ test('a seated rider looks into a sustained lean after the trunk has started to 
     evaluatePassenger(human, plan, t);
     return [angle(head).angleTo(rest), angle(neck_01.parent).angleTo(upright)];
   };
-  const [headEarly, trunkEarly] = measure(1.25), [headLate, trunkLate] = measure(3);
+  const [headEarly, trunkEarly] = measure(1.25), [headLate, trunkLate] = measure(2.4);
   assert.ok(trunkEarly > 0 && headLate > .01 && trunkLate > .02);
   assert.ok(headEarly < trunkEarly && headLate / trunkLate > headEarly / trunkEarly, `${headEarly}/${trunkEarly} at onset, ${headLate}/${trunkLate} under steady load`);
 });

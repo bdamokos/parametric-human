@@ -48,7 +48,7 @@ export const PUSH_DEFAULTS = Object.freeze({
   drop: 0.07,             // m, depth below the rim of 'semicircular' and 'double-loop'
   skim: 0.02,             // m, height of an 'arc' over the rim
   rise: 0.12,             // m, height of a loop over the rim
-  outboard: 0.045,        // m, lateral clearance of the recovery path
+  outboard: 0.045,        // m, scale of the lateral clearance on recovery
   hop: 0.015,             // m, clearance when re-placing a hand on a stopped wheel
   hold: false,            // re-place one hand at a time, as on a slope
   follows: false,         // the hands are already where the first push begins
@@ -76,11 +76,14 @@ const S5 = t => t * t * t * (t * (6 * t - 15) + 10);        // smootherstep
 const dS5 = t => 30 * t * t * (t - 1) * (t - 1);
 // 0 -> 1 -> 0 with zero slope and curvature at both ends (no acceleration step at release or catch).
 const bump = t => 64 * (t * (1 - t)) ** 3;
-// Let the fingers pass around the outside of the tyre on the way to the catch.
-// Keep the same smooth arrival on the rim as at release.
-export const recoveryOut = (t, outboard) => outboard * bump(t) * (1 + .6 * S5(t));
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
+// Clear the sidewall early and stay outside it as the fingers close again.
+// The lateral path has zero speed and acceleration at both contacts.
+export const recoveryOut = (t, outboard) => {
+  const clear = S5(clamp(t / .31, 0, 1)) * S5(clamp((1 - t) / .31, 0, 1));
+  return outboard * (.35 * bump(t) + .85 * clear);
+};
 
 function finite(x, name) {
   if (!Number.isFinite(x)) throw new TypeError(`${name} must be a finite number`);

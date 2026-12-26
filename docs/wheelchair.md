@@ -42,7 +42,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 - `chair`: `'wheelchair'` or a record.
 - `route`: the points that the middle of the big wheels passes, as `[x, z]`. `startYaw` starts it with a turn.
 - `ground`: a height function, such as `groundSlope({ pitch: 4 })`. Give a route point where the slope changes.
-- `speed`: requested cruise speed, 1.07 m/s by default. The chair slows between strokes and where the rider needs a shorter stroke or has less room to brake. A climb also limits speed by the rider's power.
+- `speed`: requested cruise speed, 1.07 m/s on level ground and 0.9 m/s on a slope by default. The chair slows between strokes and where the rider needs a shorter stroke or has less room to brake. A climb also limits speed by the rider's power.
 - `recovery`: [the way back of the hands](#four-ways-back).
 - `person`: `{ mass, strength }`, and `load` for luggage in kilograms.
 - `seed`: a number that varies the strokes in time, reach and speed, and between left and right, with a longer glide after every few of them. `null` makes them all alike.

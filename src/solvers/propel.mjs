@@ -33,6 +33,8 @@ const READY = [11 * degree, 18 * degree], STEEPER = 4.6, DIP = 13 * degree, LEAD
 const LATER = .09;
 // Seconds to settle into the first uphill stroke, starting as the hands reach.
 const RAMP_START = .9;
+// Faster level strokes rely on the arms more than on the dip of the trunk.
+const LEVEL_DIP = .74;
 // Power that a rider can keep up on a ramp, in watts.
 const POWER = 50;
 // Share of the arm that a hand on the rim may use.
@@ -162,9 +164,9 @@ function swingCasters({ wheels: { casters, fixed } }, forward, right, begin) {
   return out;
 }
 
-export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = 1.07, recovery, person, load = 0, stroke = {}, back, seed = 1 }) {
+export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed, recovery, person, load = 0, stroke = {}, back, seed = 1 }) {
   const chair = readAid(given, 'rims', 'seat');
-  if (!(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
+  if (speed !== undefined && !(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
   if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
   const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person), mass = chair.mass + pusher.mass + load;
@@ -187,8 +189,9 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   // where the next one begins.
   for (let i = legs.length - 1; i >= 0; i--) {
     const { kind, forward, right, slope } = legs[i], segment = { kind, signedLength: forward, dyaw: -right }, runs = ({ slope }) => slope < -chair.wheels.rolling;
-    legs[i].cycle = runs(legs[i]) ? descend(chair, segment, slope, Math.min(speed, 1), reach.limits(leanFor(reach, slope), leanFor(reach, slope)))
-      : pushCycle(chair, segment, strokes({ chair, slope, mass, speed, pusher, recovery, reach, turn: kind === 'pivot', options: { seed: seed === null ? null : `${seed} ${i}`, follows: i > 0 && !runs(legs[i - 1]), leads: next, ...stroke } }));
+    const cruise = speed ?? (slope ? .9 : 1.07);
+    legs[i].cycle = runs(legs[i]) ? descend(chair, segment, slope, Math.min(cruise, 1), reach.limits(leanFor(reach, slope), leanFor(reach, slope)))
+      : pushCycle(chair, segment, strokes({ chair, slope, mass, speed: cruise, pusher, recovery, reach, turn: kind === 'pivot', options: { seed: seed === null ? null : `${seed} ${i}`, follows: i > 0 && !runs(legs[i - 1]), leads: next, ...stroke } }));
     next = legs[i].cycle.begins ?? null;
   }
   for (const { kind, from, forward, right, slope, cycle } of legs) {
@@ -225,8 +228,9 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   for (let i = 0; i < n; i++) {
     const t = i / HZ, { piece } = moment(plan, t);
     const engaged = active[i] * (uphillStart ? smooth(t / RAMP_START) : 1);
+    const dip = piece.kind === 'straight' && !piece.slope ? LEVEL_DIP : 1;
     steady.push(engaged * (posture[i] - reach.rest));
-    lean.push(steady[i] + engaged * (sway[i] + piece.dip * dipAt(piece.pushes, t - piece.start)));
+    lean.push(steady[i] + engaged * dip * (sway[i] + piece.dip * dipAt(piece.pushes, t - piece.start)));
   }
   plan.lean = table(lean, 1 / HZ);
   plan.steady = table(steady, 1 / HZ);
@@ -331,10 +335,24 @@ export function leanOver(fit, lean, yaw, reach, steady = lean, chest = lean) {
     head: more(j.head, { pitch: -.85 * j.spine.lean - up, yaw: -.75 * yaw + reach }) } };
 }
 
+// The open hand can shorten its loop if it runs out of arm. Shorten in the
+// wheel's plane so the fingers keep their clearance from the sidewall.
+function shortenRecovery(wrist, shoulder, arms, { lift, out }) {
+  const way = wrist.clone().sub(shoulder), reach = .997 * (arms.upper + arms.fore);
+  const length = Math.hypot(way.y, way.z), long = Math.sqrt(Math.max(0, reach ** 2 - way.x ** 2)), ease = .012;
+  const past = length - long + ease;
+  if (!length || past <= 0) return;
+  const limited = ease * clamp(past / (2 * ease)) ** 2 + Math.max(0, past - 2 * ease);
+  const part = smooth(Math.hypot(lift, out) / .008) * limited / length;
+  wrist.y -= part * way.y;
+  wrist.z -= part * way.z;
+}
+
 // Targets for both hands on the rims, in the frame of the chair, for a rider
 // who sits as posed.
 export const rimTargets = (chair, arms, state) => ({ bones }) => Object.fromEntries(sides.map(([side, S, k]) => {
   const shoulder = at(bones['upperarm_' + side[0]]), hand = rimHand(chair, state[S], side, shoulder, leanOf(bones), arms);
+  if (state[S].phase === 'recovery') shortenRecovery(hand.wrist, shoulder, arms, state[S]);
   return [side, { position: hand.wrist, palmNormal: hand.normal, fingerDir: hand.dir, grasp: rimGrasp(side, state[S].grip, hand.turned),
     elbowPole: shoulder.clone().add(new Vector3(hand.elbow[0] * k, hand.elbow[1], hand.elbow[2]).multiplyScalar(.5)) }];
 }));
