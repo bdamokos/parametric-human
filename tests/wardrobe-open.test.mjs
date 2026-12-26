@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { createGarmentMotion } from 'parametric-human/solvers';
+
+const folder = process.env.HUMAN_BASES, step = .004, size = 480;
+const dress = async (family, wardrobe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level: 'live' });
+
+// How much of the top comes through the coat, in cm², seen from `turn` degrees
+// to the wearer's left: where it is in front and the outer side of the coat
+// follows close behind.
+function through(figure, level, turn) {
+  const a = turn * Math.PI / 180, p = new Vector3(), layers = {};
+  for (const name of ['Garment_outerwear', 'Garment_top']) layers[name] = new Float64Array(size * size).fill(-Infinity);
+  figure.root.updateMatrixWorld(true);
+  for (const mesh of figure.lod[level]) {
+    const depth = layers[mesh.material.name];
+    if (!depth) continue;
+    const { index, attributes: { position } } = mesh.geometry, flat = new Float64Array(3 * position.count);
+    for (let i = 0; i < position.count; i++) {
+      mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+      flat[3 * i] = (p.x * Math.cos(a) - p.z * Math.sin(a)) / step + size / 2;
+      flat[3 * i + 1] = p.y / step;
+      flat[3 * i + 2] = p.x * Math.sin(a) + p.z * Math.cos(a);
+    }
+    for (let k = 0; k < index.count; k += 3) {
+      const [i, j, l] = [0, 1, 2].map(n => 3 * index.getX(k + n)), X = [flat[i], flat[j], flat[l]], Y = [flat[i + 1], flat[j + 1], flat[l + 1]];
+      const area = (X[1] - X[0]) * (Y[2] - Y[0]) - (X[2] - X[0]) * (Y[1] - Y[0]);
+      if (area <= 0) continue;
+      for (let y = Math.max(0, Math.ceil(Math.min(...Y))); y <= Math.min(size - 1, Math.max(...Y)); y++) for (let x = Math.max(0, Math.ceil(Math.min(...X))); x <= Math.min(size - 1, Math.max(...X)); x++) {
+        const u = ((X[1] - x) * (Y[2] - y) - (X[2] - x) * (Y[1] - y)) / area, v = ((X[2] - x) * (Y[0] - y) - (X[0] - x) * (Y[2] - y)) / area;
+        if (u >= 0 && v >= 0 && u + v <= 1) depth[y * size + x] = Math.max(depth[y * size + x], u * flat[i + 2] + v * flat[j + 2] + (1 - u - v) * flat[l + 2]);
+      }
+    }
+  }
+  const { Garment_outerwear: coat, Garment_top: top } = layers;
+  return top.reduce((sum, z, at) => sum + (z > coat[at] && z < coat[at] + .03), 0) * step * step * 1e4;
+}
+
+const seated = { joints: Object.fromEntries(['l', 'r'].flatMap(s => [['hip_' + s, { raise: 88 }], ['knee_' + s, { flex: 88 }]])) };
+const raised = { joints: { shoulder_l: { raise: 80, abduct: 12 }, elbow_l: { flex: 30 }, shoulder_r: { abduct: 60 }, elbow_r: { flex: 60 } } };
+
+// Were the coat to lie on the shirt without room, the shirt would come through
+// it in patches, and an unstable net leaves the hems at different heights.
+for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], ['male', 'denim_jacket', 'oxford_shirt'], ['female', 'puffer_jacket', 'breton'], ['male', 'bomber_jacket', 'camp_shirt'], ['female', 'cardigan', 'basic_top'], ['male', 'hoodie', 'henley'], ['female', 'track_top', 'basic_top']]) {
+  test(`a ${coat} worn open hangs from the shoulders over a ${top}`, { skip: !folder }, async () => {
+    const figure = await dress(family, [{ id: coat, open: 1 }, top, 'jeans']), motion = createGarmentMotion(figure);
+    for (const [name, pose] of Object.entries({ standing: {}, 'with raised arms': raised, seated })) {
+      figure.setPose(pose);
+      motion.reset();
+      motion.settle();
+      for (const level of [0, 1]) {
+        figure.setLOD(level);
+        for (const turn of [0, -40, 40]) {
+          const area = through(figure, level, turn);
+          assert.ok(area < 3, `${name}, level ${level}, from ${turn}°: ${area.toFixed(1)} cm² of the ${top} comes through`);
+        }
+      }
+      figure.setLOD(0);
+    }
+    figure.dispose();
+  });
+}
+
+test('a front opened part of the way is shut below the slider', { skip: !folder }, async () => {
+  for (const [family, coat] of [['male', 'bomber_jacket'], ['female', 'field_jacket'], ['female', 'hoodie']]) {
+    const gap = async open => {
+      const figure = await dress(family, [{ id: coat, open }, 'basic_top', 'jeans']), p = new Vector3(), width = {};
+      figure.setPose({});
+      const outer = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_outerwear');
+      const box = outer.flatMap(mesh => Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, p).clone())).filter(v => v.z > 0 && Math.abs(v.x) < .12);
+      const top = Math.max(...box.map(v => v.y)), low = top - .42;
+      for (const [name, y] of [['throat', top - .06], ['belly', low + .06]]) {
+        const near = box.filter(v => Math.abs(v.y - y) < .02);
+        width[name] = Math.min(...near.filter(v => v.x >= 0).map(v => v.x)) + Math.min(...near.filter(v => v.x < 0).map(v => -v.x));
+      }
+      figure.dispose();
+      return width;
+    };
+    const part = await gap(.45), whole = await gap(1);
+    assert.ok(part.throat > .015, `${coat}: open at the throat, ${part.throat.toFixed(3)} m`);
+    assert.ok(part.belly < .02, `${coat}: shut at the waist, ${part.belly.toFixed(3)} m`);
+    assert.ok(whole.belly > .04, `${coat}: wide open at the waist, ${whole.belly.toFixed(3)} m`);
+  }
+});
+
+test('an open front needs a garment that opens and a top beneath it', { skip: !folder }, async () => {
+  await assert.rejects(dress('female', [{ id: 'basic_top', open: 1 }, 'jeans']), /open/);
+  await assert.rejects(dress('female', [{ id: 'cardigan', open: 1 }, 'jeans']), /top/);
+  await assert.rejects(dress('female', [{ id: 'bomber_jacket', open: 2 }, 'basic_top', 'jeans']), /open/);
+});

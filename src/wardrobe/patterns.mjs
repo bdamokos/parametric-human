@@ -294,8 +294,12 @@ export function includePatterns(parts) {
   }
   return parts;
 }
-export const coversTop = recipe => has(recipe, ...coats);
-export const hasTop = recipe => coversTop(recipe) || has(recipe, ...tops);
+const openly = (recipe, id) => Number(selected(recipe, id)?.open) > 0;
+// A coat hides the whole top unless it is worn open.
+export const coversTop = recipe => coats.some(id => has(recipe, id) && !openly(recipe, id));
+export const hasTop = recipe => has(recipe, ...coats, ...tops);
+// Anything over the top, open or closed.
+export const hasCoat = recipe => has(recipe, ...coats) || tops.some(id => openly(recipe, id));
 
 export function ankleShare(recipe) {
   if (has(recipe, 'chelsea_boot')) return .72;

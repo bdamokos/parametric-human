@@ -248,7 +248,7 @@ function triangleField(faces, points) {
 // shell, its lining, a placket and a pocket all move as one thickness. A shirt
 // front sewn into a coat rides along behind it, but gives it no shape.
 const slots = 9;
-function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], undone = closed && !closed.fastened) {
+function* net(meshes, riders, belt, isArm, cut, closed, apart, top = belt + blend[1], undone = closed && !closed.fastened) {
   const parts = [...meshes, ...riders].map(mesh => {
     const array = cut.get(mesh), ids = [];
     for (let i = 0; i < array.length / 3; i++) if (array[3 * i + 1] < top && !isArm(mesh, i)) ids.push(i);
@@ -365,7 +365,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
     return c;
   };
   // Its rows stay level with those of the fronts, however they curve away.
-  if (closed) for (const step of [1, -1]) for (let n = 0; n < 2 * cols; n++) {
+  if (apart) for (const step of [1, -1]) for (let n = 0; n < 2 * cols; n++) {
     const c = (step * n + 2 * cols) % cols;
     hems[c] = Math.max(hems[c], hems[(c - step + cols) % cols] - 4);
   }
@@ -383,7 +383,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) {
     if (r % 16 === 15 && !c) yield;
     const y = Math.round(hem[c] * r / rows), found = [];
-    if (closed) {
+    if (apart) {
       const at = beside(c, k => depth[k * levels + y] > 0) * levels + y;
       if (depth[at] > 0) found.push(at);
     }
@@ -477,7 +477,7 @@ function* net(meshes, riders, belt, isArm, cut, closed, top = belt + blend[1], u
   // Nothing is sewn across an open front.
   const parted = j => {
     const k = j % cols === cols - 1 ? j + 1 - cols : j + 1;
-    return closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * k + a] - pattern[3 * j + a])) > .045;
+    return apart && Math.hypot(...[0, 1, 2].map(a => pattern[3 * k + a] - pattern[3 * j + a])) > .045;
   };
   const at = (r, c) => r * cols + (c + cols) % cols, edges = [], shears = [], hinges = [], cells = [], ring = [];
   for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) {
@@ -611,8 +611,9 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
     return sum > .5;
   };
   if (!inner.length || !top.length) return null;
+  const apart = closed || !skirt && top.some(m => m.userData.open);
   // A tucked top ends at the waistband and has nothing beneath it.
-  const cloth = yield* net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, skirt ? belt - .02 : undefined);
+  const cloth = yield* net(top, skirt || undone ? [] : garments.filter(m => shirts.has(m)), belt, isArm, cut, closed, apart, skirt ? belt - .02 : undefined);
   if (!cloth) return null;
   yield;
   const { parts, count, faced: sewn, faces, rest, trims, near, share, tucked, bodice, samples, outward, corners, mix, pattern, cols, straight, edges, ring, cells } = cloth;
@@ -639,7 +640,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   const legwear = fine?.lap ? null : limbsOf(yield* innerSurface([...new Set([...worn, ...figure.lod[level].filter(m => isSkin(m) || m.material.name === 'Garment_feet')])], cloth.bottom - .46, belt + blend[1], cut, isArm, { whole: true }), cut, skeleton);
   yield;
   const lap = fine?.lap ?? (yield* seatedCloth(figure, { cols, rows: cloth.rows, pattern, free, tuck: !!skirt, round: skirt && 1.5, give: skirt ? (skirt.data.tails.length ? 1.14 : 1.05) * fullness(skirt.data.cloth, cols) : 1.04, pad: beneathSkirt ? outside === 'outerwear' ? .018 : .010 : 0, stiff: outside === 'outerwear' && !skirt ? .8 : .3,
-    parted: j => closed && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
+    parted: j => apart && Math.hypot(...[0, 1, 2].map(a => pattern[3 * (j % cols === cols - 1 ? j + 1 - cols : j + 1) + a] - pattern[3 * j + a])) > .045 },
   legwear, above?.over));
   yield;
   // Both nets have the same columns, and their rows divide the same lengths.
@@ -709,7 +710,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
       out[k] *= scale; out[k + 1] *= scale; out[k + 2] *= scale;
     }
     // The opening takes the face of the nearest edge.
-    if (closed) for (let j = 0; j < size; j++) for (let step = 1; !out[3 * j] && !out[3 * j + 1] && !out[3 * j + 2] && step < cols / 2; step++) {
+    if (apart) for (let j = 0; j < size; j++) for (let step = 1; !out[3 * j] && !out[3 * j + 1] && !out[3 * j + 2] && step < cols / 2; step++) {
       const row = j - j % cols, c = j % cols;
       for (const k of [row + (c - step + cols) % cols, row + (c + step) % cols]) if (out[3 * k] || out[3 * k + 1] || out[3 * k + 2]) {
         out.copyWithin(3 * j, 3 * k, 3 * k + 3);

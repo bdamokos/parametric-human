@@ -155,7 +155,7 @@ function* panel(ctx, style, extras) {
   const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
-  const metals = [], quarters = [], seam = [], laid = [], edges = [];
+  const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [];
   const opens = tailored && style === 'blazer';
   const edge = shade(main, .55), thread = shade(main, 1.14);
   const rib = main.clone().lerp(trim, .6);
@@ -266,6 +266,8 @@ function* panel(ctx, style, extras) {
   }
   for (let j = 1; j < outside.length; j++) {
     const a = outside[j - 1], b = outside[j];
+    // Between open fronts there is only what is worn beneath.
+    if (ctx.open === 1 && min(abs(a.a), abs(b.a)) < .9) continue;
     indices.push(a.tuck, b.tuck, a.fold, b.tuck, b.fold, a.fold,
       a.fold, b.fold, a.lining, b.fold, b.lining, a.lining);
   }
@@ -291,6 +293,8 @@ function* panel(ctx, style, extras) {
       const id = stitch({ a, d, lift }, color);
       const v = { a, id };
       if (opens && !a) v.flap = sign;
+      const lipOf = ctx.open === 1 && split && !vent.a && sign;
+      if (lipOf) sides[id] = lipOf;
       if (opens && abs(a) < 1.12) {
         const shift = spreadFront(a, d, sign);
         quarters.push(id, shift, 0, 0);
@@ -309,6 +313,7 @@ function* panel(ctx, style, extras) {
         const underlap = sign === 1 && (style === 'peacoat' || style === 'blazer') && vent.a !== 0;
         v.inside = stitch({ a: a + sign * .004, d, lift: -.003 }, edge);
         v.facing = stitch({ a: a + (underlap ? -.13 : sign * .033), d, lift: -.006 }, shade(main, .74));
+        if (lipOf) sides[v.inside] = sides[v.facing] = lipOf;
         if (v.shift) quarters.push(v.inside, v.shift, 0, 0, v.facing, v.shift, 0, 0);
         const last = prev[current.length];
         const b = last.inside ?? last.id, c = last.facing ?? last.id;
@@ -347,7 +352,12 @@ function* panel(ctx, style, extras) {
     return { first: start, cols, rows };
   }
   const shellFaces = indices.length, pieces = [];
-  const forepart = yield* finish(ctx, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
+  function on(side, work) {
+    const start = points.length / 3;
+    work();
+    for (let i = start; i < points.length / 3; i++) sides[i] = side;
+  }
+  const forepart = yield* finish({ ...ctx, on }, style, fit, grid, rows, pattern.vents?.find(v => !v.a),
     (s, t, arc) => cut(style, pattern.vents, { a: s * arc, sign: s }, t), extras?.trim);
   if (opens) {
     const { first, cols, rows } = forepart, hand = figure.meta.family === 'female' ? -1 : 1;
@@ -404,13 +414,23 @@ function* panel(ctx, style, extras) {
   }
   const parting = pattern.vents?.find(v => !v.a);
   yield;
-  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting), joined: parting && !opens ? parting.start * length : 0, quarters });
+  hangOver(figure, { level, mesh: cloth, faces: shellFaces, belt, length, centre: fit.hip.z, open: Boolean(parting || ctx.open === 1), joined: parting && !opens ? parting.start * length : 0, quarters });
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
-  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
-    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
-  return legs;
+  const data = { free: new Float32Array(free), softness: pattern.softness,
+    level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang };
+  motionPanel(figure, cloth, 'tails', data);
+  return { ...legs, sides, parted(cuts) {
+    legs.parted(cuts);
+    const count = points.length / 3, loose = new Map();
+    for (let k = 0; k < free.length; k += 4) loose.set(free[k] / 3, free.slice(k + 1, k + 4));
+    cuts.forEach(([a, b, t], n) => {
+      const from = loose.get(a), to = loose.get(b);
+      if (from && to) free.push(3 * (count + n), ...from.map((v, j) => lerp(v, to[j], t)));
+    });
+    data.free = new Float32Array(free);
+  } };
 }
 
 export const tails = (style, extras) => ctx => panel(ctx, style, extras);

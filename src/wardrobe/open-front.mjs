@@ -1,0 +1,276 @@
+// A coat worn open. The closed shell is cut along its fastening, and the two
+// fronts hang from the collar over whatever is worn beneath. One net of cloth
+// sets the fall of both levels and of everything sewn to them.
+import { BufferAttribute, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { fittedPositions, skinBlender } from '../garment.mjs';
+import { clothSystem } from '../shared/cloth.mjs';
+import { hangingOf } from '../shared/pocket-aside.mjs';
+import { pocketsOf } from '../shared/pocket-cloth.mjs';
+
+const { smoothstep, clamp, lerp } = MathUtils;
+const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
+const cols = 72;
+const isArm = ({ name }) => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(name);
+
+function sleeves({ skeleton }, { attributes: { position, skinIndex, skinWeight } }) {
+  const arm = skeleton.bones.map(isArm);
+  return Float32Array.from({ length: position.count }, (_, i) => [0, 1, 2, 3].reduce((sum, j) => sum + (arm[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0));
+}
+
+// Give every vertex a side, the wearer's left as 1 and right as -1. Triangles
+// that cross the front line are cut there, with both lips as new vertices.
+function part(geometry, line, axis, tags) {
+  const { position, skinIndex } = geometry.attributes, { count } = position;
+  const away = i => position.getX(i) - (position.getZ(i) > axis ? line(position.getY(i)) : 0);
+  const side = Array.from({ length: count }, (_, i) => tags?.[i] || (away(i) < 0 ? -1 : 1));
+  const cuts = [], made = new Map(), index = [];
+  function lip(a, b, s) {
+    const [low, high] = a < b ? [a, b] : [b, a], key = `${low}_${high}_${s}`;
+    if (!made.has(key)) {
+      const from = away(low), to = away(high);
+      made.set(key, count + cuts.length);
+      cuts.push([low, high, clamp(from / (from - to), 0, 1)]);
+      side.push(s);
+    }
+    return made.get(key);
+  }
+  const { array } = geometry.index, grown = [0];
+  for (let k = 0; k < array.length; k += 3) {
+    if (k) grown.push(index.length);
+    const ids = [array[k], array[k + 1], array[k + 2]], odd = ids.findIndex((i, j) => side[i] !== side[ids[(j + 1) % 3]] && side[i] !== side[ids[(j + 2) % 3]]);
+    if (odd < 0 || ids.some(i => position.getZ(i) < axis || tags?.[i])) { index.push(...ids); continue; }
+    const [a, b, c] = [0, 1, 2].map(j => ids[(odd + j) % 3]), s = side[a];
+    index.push(a, lip(a, b, s), lip(a, c, s), b, c, lip(a, c, -s), b, lip(a, c, -s), lip(a, b, -s));
+  }
+  const blend = skinBlender(geometry.attributes);
+  for (const [name, attribute] of Object.entries(geometry.attributes)) {
+    if (name.startsWith('skin')) continue;
+    const { itemSize } = attribute, out = new attribute.array.constructor((count + cuts.length) * itemSize);
+    out.set(attribute.array.subarray(0, count * itemSize));
+    cuts.forEach(([a, b, t], n) => {
+      for (let j = 0; j < itemSize; j++) out[(count + n) * itemSize + j] = lerp(attribute.array[a * itemSize + j], attribute.array[b * itemSize + j], t);
+    });
+    geometry.setAttribute(name, new BufferAttribute(out, itemSize, attribute.normalized));
+  }
+  const joints = new skinIndex.array.constructor(4 * (count + cuts.length)), weights = new Float32Array(4 * (count + cuts.length));
+  for (let i = 0; i < count; i++) for (let j = 0; j < 4; j++) {
+    joints[4 * i + j] = skinIndex.getComponent(i, j);
+    weights[4 * i + j] = geometry.attributes.skinWeight.getComponent(i, j);
+  }
+  cuts.forEach(([a, b, t], n) => blend([[a, 1 - t], [b, t]]).forEach(([joint, w], j) => {
+    joints[4 * (count + n) + j] = joint;
+    weights[4 * (count + n) + j] = w;
+  }));
+  geometry.setAttribute('skinIndex', new BufferAttribute(joints, 4));
+  geometry.setAttribute('skinWeight', new BufferAttribute(weights, 4));
+  geometry.setIndex(index);
+  grown.push(index.length);
+  return { side, cuts, grow: faces => grown[faces / 3] };
+}
+
+// How far a layer reaches at each turn about the axis and height. Turns run
+// from the front over the wearer's left and back to the front.
+function reach(parts, { top, rows, pitch, axis, pick }) {
+  const grid = Array.from({ length: rows + 1 }, () => new Float64Array(cols));
+  for (const { points, arms } of parts) for (let i = 0; i < points.length / 3; i++) {
+    if (arms[i] > .3) continue;
+    const r = round((top - points[3 * i + 1]) / pitch);
+    if (r < 0 || r > rows) continue;
+    const x = points[3 * i], z = points[3 * i + 2] - axis, c = (round(atan2(x, z) / (2 * PI) * cols) + cols) % cols;
+    grid[r][c] = max(grid[r][c], hypot(x, z));
+  }
+  const full = grid.map((row, r) => row.filter(Boolean).length > 8 ? r : -1).filter(r => r >= 0);
+  for (const r of full) {
+    const row = grid[r].slice();
+    for (let c = 0; c < cols; c++) if (!row[c]) {
+      let a = 1, b = 1;
+      while (!row[(c - a + cols) % cols]) a++;
+      while (!row[(c + b) % cols]) b++;
+      grid[r][c] = lerp(row[(c - a + cols) % cols], row[(c + b) % cols], a / (a + b));
+    }
+  }
+  for (let r = 0; r <= rows; r++) if (!full.includes(r)) grid[r].set(grid[full.reduce((m, f) => abs(f - r) < abs(m - r) ? f : m, full[0])]);
+  for (let pass = 0; pass < pick; pass++) {
+    const old = grid.map(row => row.slice());
+    for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) grid[r][c] = .5 * old[r][c]
+      + .125 * (old[max(0, r - 1)][c] + old[min(rows, r + 1)][c] + old[r][(c + 1) % cols] + old[r][(c + cols - 1) % cols]);
+  }
+  return (turn, y) => {
+    const u = (turn / (2 * PI) * cols % cols + cols) % cols, v = clamp((top - y) / pitch, 0, rows);
+    const c = floor(u), r = min(rows - 1, floor(v)), s = u - c, t = v - r, d = (c + 1) % cols;
+    return lerp(lerp(grid[r][c], grid[r][d], s), lerp(grid[r + 1][c], grid[r + 1][d], s), t);
+  };
+}
+
+// Frame of the net at each node: along a course, outwards and down a wale.
+function frames(points, rows) {
+  const at = (r, c) => points[clamp(r, 0, rows) * (cols + 1) + clamp(c, 0, cols)];
+  return points.map((_, n) => {
+    const r = floor(n / (cols + 1)), c = n % (cols + 1);
+    const along = at(r, c + 1).clone().sub(at(r, c - 1)).normalize(), down = at(r + 1, c).clone().sub(at(r - 1, c));
+    const out = down.clone().cross(along).normalize();
+    return new Matrix4().makeBasis(along, out, new Vector3().crossVectors(along, out));
+  });
+}
+
+// Half the width of the gap at a share of the way from the hem to the throat.
+const spread = t => lerp(.080, .020, t ** .8);
+// The same this far above the foot of a front that is undone from the throat to there.
+const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
+
+export function openFront(figure, levels, { foot = null, line = () => 0, top, belt, shoulder, beneath, stiff = 1 }) {
+  const [fine] = levels, scale = shoulder.x / .18;
+  let depth = 0, inside = 0, hem = top;
+  const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
+  shell.forEach(({ points, arms }, piece) => arms.forEach((arm, i) => {
+    const y = points[3 * i + 1];
+    if (arm > .3 || y > top) return;
+    hem = min(hem, y);
+    // The upright axis goes through the middle of the chest.
+    if (!piece) {
+      depth += points[3 * i + 2];
+      inside++;
+    }
+  }));
+  const axis = depth / inside, rows = round((top - hem) / .015), pitch = (top - hem) / rows, place = { top, rows, pitch, axis };
+  const cloth = reach(shell, { ...place, pick: 2 });
+  const wall = reach(beneath.map(mesh => ({ points: fittedPositions(mesh), arms: sleeves(figure, mesh.geometry) })), { ...place, pick: 1 });
+
+  // Each front swings aside like a door, all of it bending a little, until its
+  // edge is where it belongs. From there the cloth falls.
+  function swing(r, s) {
+    const at = c => r * (cols + 1) + (s > 0 ? c : cols - c);
+    let last = 1;
+    while (last < cols / 4 && held[at(last)] < .5) last++;
+    const lay = turn => {
+      let { x, z } = rest[at(last)];
+      for (let c = last - 1; c >= 0; c--) {
+        const a = turn * (1 - smoothstep(c, 0, last)), u = rest[at(c)].x - rest[at(c + 1)].x, v = rest[at(c)].z - rest[at(c + 1)].z;
+        x += u * cos(a) + s * v * sin(a);
+        z += v * cos(a) - s * u * sin(a);
+        points[at(c)].x = x;
+        points[at(c)].z = z;
+      }
+      return s * (goal(r, s) - x);
+    };
+    let low = 0, high = PI / 2;
+    for (let k = 0; k < 24; k++) if (lay((low + high) / 2) > 0) low = (low + high) / 2; else high = (low + high) / 2;
+  }
+
+  const height = r => top - r * pitch, share = y => clamp((y - hem) / (top - hem), 0, 1);
+  const rest = [], held = [];
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+    const turn = 2 * PI * c / cols, y = height(r), d = cloth(turn, y), x = d * sin(turn), z = axis + d * cos(turn);
+    rest.push(new Vector3(x, y, z));
+    // Sewn to the sleeves and the yoke. Below the armhole it hangs freely.
+    const chest = smoothstep(y, shoulder.y - .20, shoulder.y - .12), front = smoothstep(z, axis - .01, axis + .03);
+    // The collar rests on the shoulders beside the neck.
+    const yoke = smoothstep(y, top - .07, top - .01) * smoothstep(abs(x) / shoulder.x, .34, .66);
+    // Below the foot of a short opening everything stays as it is fastened.
+    const shut = foot === null ? 0 : 1 - smoothstep(y, foot - .05, foot + .03);
+    held.push(max(chest * (1 - front * (1 - smoothstep(abs(x) / shoulder.x, .54, .92))), yoke, shut));
+  }
+  const points = rest.map(p => p.clone()), index = [];
+  for (let r = 1; r <= rows; r++) for (let c = 1; c <= cols; c++) {
+    const d = r * (cols + 1) + c, a = d - cols - 2;
+    if (r + c & 1) index.push(a, d - 1, d, a, d, a + 1); else index.push(a, d - 1, a + 1, a + 1, d - 1, d);
+  }
+  // Both fronts reach as far past the middle, one with its edge and the other
+  // with its button stand.
+  const goal = (r, s) => {
+    const y = height(r), apart = foot === null ? 1 : smoothstep(y, foot, foot + .04);
+    return s * (scale * (foot === null ? spread(share(y)) : notch(y - foot)) + apart * abs(line(y)));
+  };
+  const steps = 90, bend = 4000 / stiff, edge = 40;
+  const system = clothSystem(points, index, { pins: held.flatMap((h, n) => h > .98 ? [n] : []), density: .35, gravity: [0, -3, 0], stretchCompliance: 2e-5, bendCompliance: bend,
+    creaseMemory: .8, drag: 14, dt: 1 / 120, iterations: 6 }, ({ p, n }) => {
+    p.lerp(rest[n], .35 * held[n]);
+    const c = n % (cols + 1);
+    if (!c || c === cols) {
+      p.x += .5 * (goal(floor(n / (cols + 1)), c ? -1 : 1) - p.x);
+    }
+    // Nor does it fold back over itself.
+    if (c < 9 || c > cols - 9) {
+      const s = c < 9 ? 1 : -1, q = system.particles[n + s].p, short = .35 * abs(rest[n + s].x - rest[n].x) - s * (q.x - p.x);
+      if (short > 0) {
+        p.x -= .5 * s * short;
+        q.x += .5 * s * short;
+      }
+    }
+    const z = p.z - axis, d = hypot(p.x, z), least = wall(atan2(p.x, z), p.y) + .006;
+    if (d < least) { p.x *= least / d; p.z = axis + z * least / d; }
+  });
+  system.particles.forEach((q, n) => { q.n = n; });
+  // The turned edge and the seam of the collar don't roll up.
+  const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
+  for (const h of system.hinges) h.alpha = bend / (1 + edge * max(firm(h.edge.a), firm(h.edge.b))) * 120 ** 2;
+  for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
+  for (let now = 0; now < steps; now++) system.step(now);
+
+  const before = frames(rest, rows), after = frames(points, rows), turned = before.map((m, n) => {
+    const turn = new Matrix4().copy(m).transpose();
+    return new Quaternion().setFromRotationMatrix(turn.premultiply(after[n]));
+  });
+  const shells = [...pocketsOf(figure).flatMap(p => p.shells), ...hangingOf(figure)];
+  const spline = t => [.5 * (.5 - t) ** 2, .75 - t * t, .5 * (.5 + t) ** 2];
+  const from = new Vector3(), to = new Vector3(), p = new Vector3(), q = new Vector3(), n = new Vector3(), turn = new Quaternion(), still = new Quaternion();
+  const gaps = Array.from({ length: rows + 1 }, (_, r) => [points[r * (cols + 1)].x, points[r * (cols + 1) + cols].x]);
+  function hang(geometry, tags) {
+    const { side, cuts, grow } = part(geometry, line, axis, tags), { position, normal } = geometry.attributes, arms = sleeves(figure, geometry);
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const high = smoothstep(p.y, top, top + .075), w = (1 - smoothstep(arms[i], 0, .3)) * (1 - high);
+      if (!w) continue;
+      let angle = atan2(p.x - (p.z > axis ? line(p.y) : 0), p.z - axis);
+      if (side[i] < 0) angle = angle > PI / 2 ? angle : min(0, angle);
+      else angle = angle < -PI / 2 ? angle : max(0, angle);
+      const u = side[i] < 0 && angle <= 0 ? cols + angle / (2 * PI) * cols : (angle < 0 ? angle + 2 * PI : angle) / (2 * PI) * cols;
+      const v = clamp((top - p.y) / pitch, 0, rows), c = round(u), r = round(v), a = spline(u - c), b = spline(v - r);
+      from.setScalar(0); to.setScalar(0); turn.set(0, 0, 0, 0);
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) {
+        const j = clamp(r + y - 1, 0, rows) * (cols + 1) + clamp(c + x - 1, 0, cols), w = a[x] * b[y], t = turned[j], s = t.w < 0 ? -w : w;
+        from.addScaledVector(rest[j], w); to.addScaledVector(points[j], w);
+        turn.set(turn.x + s * t.x, turn.y + s * t.y, turn.z + s * t.z, turn.w + s * t.w);
+      }
+      turn.normalize();
+      if (w < 1) turn.slerp(still, 1 - w);
+      q.copy(to).sub(from).multiplyScalar(w);
+      p.sub(from).applyQuaternion(turn).add(from).add(q);
+      position.setXYZ(i, p.x, p.y, p.z);
+      n.fromBufferAttribute(normal, i).applyQuaternion(turn);
+      normal.setXYZ(i, n.x, n.y, n.z);
+    }
+    for (const shell of shells) if (shell.mesh.geometry === geometry) shell.faces = grow(shell.faces);
+    return cuts;
+  }
+  for (const { mesh, details, tail } of levels) {
+    hang(mesh.geometry);
+    if (details) hang(details.geometry, details.userData.sides);
+    if (foot !== null) continue;
+    if (tail) tail.parted(hang(tail.mesh.geometry, tail.sides));
+    mesh.userData.open = true;
+  }
+  // The coat as it hangs now, for whatever is worn beneath.
+  const face = points.flatMap((p, n) => n % (cols + 1) === cols ? [] : [0, .25, .5, .75].flatMap(t => p.clone().lerp(points[n + 1], t).toArray()));
+  const shape = reach([{ points: face, arms: new Uint8Array(face.length / 3) }], { ...place, pick: 0 });
+  return {
+    hem,
+    // How far a point lies inside the coat from the edges of the gap.
+    inside({ x, y, z }) {
+      if (z < axis) return .2;
+      const [left, right] = gaps[clamp(round((top - y) / pitch), 0, rows)];
+      return x > 0 ? x - left : right - x;
+    },
+    // How far the coat stands off a point beneath it.
+    room: ({ x, y, z }) => shape(atan2(x, z - axis), y) - hypot(x, z - axis),
+    // Draw a point in to within this distance of the coat over it.
+    press(p, room, share) {
+      const z = p.z - axis, d = hypot(p.x, z), to = lerp(d, within(d, shape(atan2(p.x, z), p.y) - room), share) / d;
+      p.set(p.x * to, p.y, axis + z * to);
+    },
+  };
+}
+
+// Whatever would reach past a limit is squeezed into the last bit of cloth
+// before it, and keeps its order.
+export const within = (d, limit, soft = .012) => d < limit - soft ? d : limit - soft * Math.exp((limit - soft - d) / soft);

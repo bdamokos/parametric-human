@@ -82,7 +82,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     sewn = [made.first, made.first + (cols + 1) * (rows + 1)];
     return made;
   };
-  const { strip, fold, stud, pocket, face } = details({ ...ctx, front, grid: counted, button });
+  const { strip, fold, stud, pocket, face, undone } = details({ ...ctx, front, grid: counted, button });
   const seam = (a, start, end, dye = dark) => grid(4, rows, (u, v) =>
     ({ a: a + (u - .5) * .021, d: lerp(start, end, v), lift: .00035 + .0007 * sin(PI * u) }),
     u => u === .5 ? dye : u < .5 ? main : shade(main, 1.05));
@@ -129,15 +129,15 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     }
     for (const sign of sides) {
       if (knit) {
-        grid(8, rows, (u, t) => {
+        ctx.on(ctx.open === 1 && sign, () => grid(8, rows, (u, t) => {
           const top = sign === over;
-          const closed = Math.max(0, 1 - (t / vent.start) ** 2);
+          const closed = ctx.open === 1 ? 0 : Math.max(0, 1 - (t / vent.start) ** 2);
           const span = .037 * u * (top ? 1 : 1 - .5 * closed);
           const d = length * t, { width } = section(fit, d);
           const { a, shorten } = edge(sign, t, span / width);
           const lift = .003 + .0015 * sin(PI * u) - (top ? 0 : .0022 * closed);
           return { a: a - (top ? sign * .0185 * closed / width : 0), d: d - shorten, lift };
-        }, u => u ? trim : shade(trim, .67));
+        }, u => u ? trim : shade(trim, .67)));
         patchPocket({ grid, face, main, trim, fine }, {
           x: sign * .100, top: -.036, width: .096, height: .124, style: 'knit', thread: shade(main, .86),
         });
@@ -178,9 +178,12 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     }
   } else if (style === 'field') {
     for (const sign of sides) pocket(sign, .092, -.034, .110, .137, trim, snap, true);
-    strip([0, 0], [0, -end + .004], .044, dark);
-    strip([over * .002, 0], [over * .002, -end + .004], .04, shade(main, 1.1), .006);
-    for (const y of [-.055, -.155]) stud(0, y, .0075, snap, .011);
+    if (ctx.open === 1) undone(.0185, .036, [-end + .002, .012], main); else strip([0, 0], [0, -end + .004], .044, dark);
+    ctx.on(over, () => strip([over * .002, 0], [over * .002, -end + .004], .04, shade(main, 1.1), .006));
+    for (const y of [-.055, -.155]) {
+      ctx.on(over, () => stud(0, y, .0075, snap, .011));
+      if (ctx.open === 1) ctx.on(-over, () => stud(0, y, .0062, snap, .0045));
+    }
   } else if (style === 'oxford' || style === 'camp') {
     const camp = style === 'camp', width = camp ? .026 : .030;
     const seam = shade(main, .61);
@@ -191,6 +194,6 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     }
   }
   yield;
-  yield* made(trimming?.({ ...ctx, front, grid, length }));
+  yield* made(trimming?.({ ...ctx, front, grid, length, button }));
   return facing;
 }

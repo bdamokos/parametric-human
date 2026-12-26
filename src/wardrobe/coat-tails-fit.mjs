@@ -166,7 +166,8 @@ function hipSwings({ bones, boneInverses }) {
 }
 
 export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
-  const { geometry } = mesh, { position, normal } = geometry.attributes;
+  const { geometry } = mesh;
+  let { position, normal } = geometry.attributes;
   // Both pieces are cut from the same cloth. Preserve a continuous
   // shading normal even when the lap turns away from the bodice.
   function matchSeam() {
@@ -174,7 +175,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     for (const { id, i } of fit.rim) normal.copyAt(id, top, i);
   }
   matchSeam();
-  const base = position.array.slice(), normals = normal.array.slice();
+  let base = position.array.slice(), normals = normal.array.slice(), lips = [];
   let active = false, grainMatched = false;
   const { rise, skirt, belt } = fit;
   // The thumb rests lower on the longer-armed block. Grade the vent
@@ -185,7 +186,8 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     pull: bridge * .58, lap: smoothstep(face, -.82, .78), h: max(0, d - rise), reach: .092 * smoothstep(d, .015, .18),
     climb: .112 * smoothstep(d, .024, .226), flare: max(0, d - .048), corner: side ** 6,
     open: smoothstep(d, .083, .161), below: smoothstep(d, thumb + .005, thumb + .033) }));
-  const shade = shader(geometry, stitches.map(({ i }) => i)), swings = hipSwings(mesh.skeleton);
+  const moving = stitches.map(({ i }) => i), swings = hipSwings(mesh.skeleton);
+  let shade = shader(geometry, moving);
   // Fold the cut for two thighs that swing by these angles, in degrees.
   function hang(p, [{ raise: left, abduct: outL }, { raise: right, abduct: outR }]) {
     const bend = max(left, right), least = min(left, right);
@@ -241,10 +243,25 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       p[k + 1] = lerp(y + wrap * hem * .91, base[k + 1], given);
       p[k + 2] = lerp(Z, z, given);
     }
+    // Along the cut edges of an open front.
+    for (const [i, a, b, t] of lips) for (let j = 0; j < 3; j++) {
+      p[i + j] = base[i + j] + lerp(p[a + j] - base[a + j], p[b + j] - base[b + j], t);
+    }
   }
   return {
     mesh,
     hang,
+    // Start from the cloth as it hangs with its front cut open, with new
+    // stitches at the end of the list, each between two old ones.
+    parted(cuts) {
+      ({ position, normal } = geometry.attributes);
+      const count = position.count - cuts.length;
+      lips = cuts.map(([a, b, t], n) => [3 * (count + n), 3 * a, 3 * b, t]);
+      matchSeam();
+      base = position.array.slice();
+      normals = normal.array.slice();
+      shade = shader(geometry, [...moving, ...cuts.map((_, n) => count + n)]);
+    },
     update() {
       // The bodice grain is assigned after the extension is installed.
       if (!grainMatched) {

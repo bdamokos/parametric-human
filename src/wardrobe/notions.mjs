@@ -182,8 +182,17 @@ export function* sew(ctx, decorate) {
     }, dye, { metalness });
   }
 
+  // A piece that stays with one of the fronts when they part, 1 for the
+  // wearer's left. All others go with the side they lie on.
+  const sides = [];
+  function on(side, work) {
+    const start = positions.length / 3;
+    work();
+    for (let i = start; i < positions.length / 3; i++) sides[i] = side;
+  }
+
   const panels = [];
-  yield* made(decorate({ ...ctx, front: point(1), back: point(-1), grid, band, button,
+  yield* made(decorate({ ...ctx, on, front: point(1), back: point(-1), grid, band, button,
     vertexCount: () => positions.length / 3,
     vertexAt: i => new Vector3().fromArray(positions, 3 * i),
     lower: (i, d) => { positions[3 * i + 2] -= d; },
@@ -205,6 +214,7 @@ export function* sew(ctx, decorate) {
   yield;
   const sewn = bindGarment(figure, trim, mesh.material, { lod: level });
   sewn.userData.coatInsert = mesh.uuid;
+  if (ctx.open) sewn.userData.sides = sides;
   for (const { kind, data } of panels) motionPanel(figure, sewn, kind, data);
   if (cords.length) motionPanel(figure, sewn, 'cords', cords);
   return sewn;

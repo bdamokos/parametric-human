@@ -61,9 +61,10 @@ function list(value, name) {
 
 export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, accessories = {} } = {}) {
   const library = {
-    wardrobe: createRegistry('garment', ({ slots, ...rest }, label) => {
+    // `worn` tells which slots a garment takes with these options, if not always the same.
+    wardrobe: createRegistry('garment', ({ slots, worn, ...rest }, label) => {
       only(rest, [], label);
-      return { slots: subset(slots, wardrobeSlots, label + ' slots') };
+      return { slots: subset(slots, wardrobeSlots, label + ' slots'), worn };
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
     facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
@@ -87,9 +88,11 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
           }),
         }));
       };
-      for (const { id, options } of list(recipe.wardrobe, 'wardrobe')) {
+      // A coat worn open is fitted over the clothes that its gap shows.
+      const worn = list(recipe.wardrobe, 'wardrobe').sort((a, b) => Boolean(a.options.open) - Boolean(b.options.open));
+      for (const { id, options } of worn) {
         const part = library.wardrobe.get(id);
-        for (const slot of part.slots) {
+        for (const slot of part.worn?.(options) ?? part.slots) {
           if (taken.has(slot)) throw new RangeError('Garments ' + taken.get(slot) + ' and ' + id + ' both use slot ' + slot);
           taken.set(slot, id);
         }

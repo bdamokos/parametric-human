@@ -9,7 +9,7 @@ const { lerp } = MathUtils;
 const { sin, PI } = Math;
 
 export function buttonBand(ctx, options) {
-  const { top, bottom, count, dye, width = .030, knit = false, half = false, kind = 'pearl' } = options;
+  const { top, bottom, count, dye, width = .030, knit = false, half = false, kind = 'pearl', slits = true, buttons = true } = options;
   const { figure, front, grid, level, simple } = ctx;
   const side = figure.meta.family === 'female' ? 1 : -1;
   const fine = !level && !simple, rise = knit ? .0045 : .0034;
@@ -53,7 +53,7 @@ export function buttonBand(ctx, options) {
     const slit = knit
       ? (u, v, lift) => at(side * (u - .004), v, lift)
       : (u, v, lift) => at(v, u, lift);
-    buttonhole(ctx, slit, dye, 2 * radius + .002, knit ? .0029 : .0019);
-    sewButton(ctx, (x, y, z) => at(x, y, z + .001), radius, kind, i * .742 + side * .17);
+    if (slits) buttonhole(ctx, slit, dye, 2 * radius + .002, knit ? .0029 : .0019);
+    if (buttons) sewButton(ctx, (x, y, z) => at(x, y, z + .001), radius, kind, i * .742 + side * .17);
   }
 }

@@ -1,5 +1,5 @@
 import { layGrain } from './grain.mjs';
-import { Color, MathUtils } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
@@ -14,11 +14,15 @@ import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
+import { openFront, within } from './open-front.mjs';
+import { collarEdge } from './coat-lapel.mjs';
+import { overlapSide } from './coat-details.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
+import { opening as neckOpening } from './shirt-collars.mjs';
 import { textileInSteps } from './textiles.mjs';
 
 // The shell keeps the same sewn waist as the foundation pieces. Each
@@ -26,13 +30,16 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
-    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : []],
+    slots: [slot], options: ['color', 'trim', ...spec.weave === 'oxford' ? ['buttoned'] : [], ...spec.fastening ? ['open'] : []],
     * install({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
       if (slot === 'top' && coversTop(recipe)) return;
       const simple = !figure.atLeast('cloth', 'woven');
+      const open = Number(options.open ?? 0);
+      if (!(open >= 0 && open <= 1)) throw new RangeError('Expected `open` as true, false or a share from 0 to 1');
+      if (open && !figure.lod[0].some(m => m.material.name === 'Garment_top')) throw new RangeError('Expected a garment for the top slot to wear under an open coat');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
       // Ribs and turned edges of the same yarn are a tone of its colour.
@@ -47,11 +54,11 @@ export function upper(spec) {
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
-      let web, trunk, net;
+      let web, trunk, net, parted;
       const watches = watchedWrists(recipe);
       for (const level of [0, 1]) {
         yield;
-        const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = body.geometry.index.array.slice();
+        const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin), whole = (open && body.geometry.userData.fullIndex || body.geometry.index).array.slice();
         const arm = armTest(figure, body), chin = headTest(figure, body), atNeck = new Uint8Array(body.geometry.attributes.position.count);
         function cover(p, i) {
           if (arm(i)) return length(p);
@@ -64,7 +71,7 @@ export function upper(spec) {
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
           return Math.min(p.y - belt, collar);
         }
-        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, open };
         const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
@@ -82,6 +89,7 @@ export function upper(spec) {
         const interior = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
+        if (open && !level) parted = { top: neckOpening({ geometry, inset: interior, neck }), rim: collarEdge({ geometry, inset: interior, neck }) };
         yield;
         const tail = yield* made(spec.extend?.({ ...ctx, mesh, inset: interior }));
         if (tail) fits[level].push(tail);
@@ -95,12 +103,15 @@ export function upper(spec) {
           motionPanel(figure, mesh, 'sleeve', motion);
           if (details) motionPanel(figure, details, 'sleeve', motion);
         }
-        levels.push({ mesh, body, details, skin: fittedPositions(body), whole });
+        levels.push({ mesh, tail, body, details, skin: fittedPositions(body), whole });
         // One can look a long way into a cuff. A watch draws it back further.
         const reserve = i => watches.has(body.geometry.attributes.position.getX(i) > 0 ? 'wrist_l' : 'wrist_r')
           ? bared + .060 : bared;
+        // What the gap of an open coat shows is left to the clothes beneath.
+        const { position } = body.geometry.attributes;
+        const bare = i => open && position.getZ(i) > neck.z && Math.abs(position.getX(i)) < .7 * shoulder.x && !arm(i);
         yield;
-        restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i], {
+        restore.push(hideCovered(body, i => depth[i] > (long && arm(i) ? reserve(i) : 0) && !atNeck[i] && !bare(i), {
           beneath: i => atNeck[i] === 2,
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
@@ -111,6 +122,7 @@ export function upper(spec) {
         }));
         if (long) slim(body, i => arm(i) ? depth[i] : 0);
       }
+      if (open) restore.push(...wearOpen(figure, levels, { open, spec, belt, neck, shoulder, ...parted }));
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
       const sleeves = {
@@ -195,4 +207,54 @@ export function upper(spec) {
       };
     },
   };
+}
+
+// A knit that is worn on its own while it is fastened, and over another top when
+// its front is undone.
+export function layered(spec, over) {
+  const alone = upper(spec), open = upper({ ...spec, ...over, slot: 'outerwear' });
+  return {
+    ...open, slots: alone.slots, worn: ({ open }) => [Number(open ?? 0) ? 'outerwear' : 'top'],
+    install: context => (Number(context.options.open ?? 0) ? open : alone).install(context),
+  };
+}
+
+// Part the fronts over the top beneath, press that flat under them and leave
+// out what they keep covered.
+function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }) {
+  const { line } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
+  const { inside, room, press, hem } = openFront(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure })),
+    beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
+  const p = new Vector3(), undo = [];
+  for (const level of [0, 1]) for (const mesh of beneath(level)) {
+    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
+    undo.push(hideCovered(mesh, i => {
+      if (arm(i)) return true;
+      p.fromBufferAttribute(position, i);
+      // One can look further in where the coat stands off.
+      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > .022 + 1.3 * Math.max(0, room(p));
+      const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
+      return p.y < seam.y && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .02;
+    }));
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const share = MathUtils.smoothstep(inside(p), -.012, .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
+      if (!share || arm(i)) continue;
+      const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
+      if (above < 1) press(p, .010, share * (1 - above));
+      if (above) {
+        // Around the neck it stays inside the collar of the coat.
+        // From there the coat runs down the chest or out to the shoulder.
+        const z = p.z - neck.z, d = Math.hypot(p.x, z), turn = Math.atan2(p.x, z), seam = rim(turn, 0, 0);
+        const slope = MathUtils.lerp(.3, 1.6, MathUtils.smoothstep(Math.abs(turn), .4, 1.2));
+        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 + slope * Math.max(0, seam.y - .008 - p.y);
+        const to = MathUtils.lerp(d, within(d, limit), share * above * (1 - MathUtils.smoothstep(p.y, seam.y + .022, seam.y + .045))) / d;
+        p.x *= to;
+        p.z = neck.z + z * to;
+      }
+      position.setXYZ(i, p.x, p.y, p.z);
+    }
+  }
+  return undo;
 }
