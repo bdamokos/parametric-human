@@ -11,7 +11,7 @@ import { generator, strandCards } from '../strands.mjs';
 import { measureLine, measureSkin, scalpOf, settle } from './short.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, measureScalp, tau, v } from './kit.mjs';
-import { compress, under } from './cover.mjs';
+import { compress, pressures, under } from './cover.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
@@ -317,8 +317,19 @@ function* clearScalp({ cards }, figure, fit, gap) {
 
 // Takes away what no hair holds: pieces past the hairline that stand off the
 // skin, and those that hang in the air away from all others.
-function* dropLoose(cards, figure, fit) {
-  const { positions, triangles } = cards;
+function* dropLoose(cards, figure, fit, low) {
+  const { triangles } = cards;
+  // A tuft can lose contact with the rest of the hair as the crown flattens.
+  // Check its neighbours in the shape it will have under the hat, keeping
+  // the original positions for the groom's common shading and fitting pass.
+  let { positions } = cards;
+  if (fit.cover) {
+    const pressure = pressures(cards, fit, fit.cover), point = v();
+    positions = positions.slice();
+    for (let i = 0; i < pressure.length; i++) {
+      compress(point.fromArray(positions, 3 * i), fit, fit.cover, low ? 1.2 : 0, pressure[i]).toArray(positions, 3 * i);
+    }
+  }
   const { at, inside } = yield* measureSkin(figure, fit), cell = 3, cells = new Map(), key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
   const corner = Array.from({ length: positions.length / 3 }, (_, i) => i), find = (links, i) => {
     while (links[i] !== i) i = links[i] = links[links[i]];
@@ -386,7 +397,7 @@ function* dropLoose(cards, figure, fit) {
 
 function* finishCoils(crown, figure, fit, low) {
   yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
-  if (crown.cards) yield* dropLoose(crown.cards, figure, fit);
+  if (crown.cards) yield* dropLoose(crown.cards, figure, fit, low);
 }
 
 // The edge of coily hair: small tufts on the measured scalp, a bare nap at the

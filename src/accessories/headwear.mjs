@@ -88,12 +88,14 @@ function measure(figure, surfaces, rim) {
     for (let k = 0; k < table.length; k += stride) table[k] = table[k + stride - 1] = Math.max(table[k], table[k + stride - 1]);
     table.fill(Math.max(...table.subarray(0, 2 * stride)), 0, stride);
   }
-  // Slope the steps down, as a stiff band bridges the hollow next to an ear.
+  // Give the lining full clearance on both sides of a sparse lock. On the
+  // coarser groom a single card can span several cells. Beyond it slope
+  // the steps down, as a stiff band bridges the hollow next to an ear.
   for (const table of [lift, loose]) for (let pass = 0; pass < 4; pass++) {
-    const last = table.slice();
+    const last = table.slice(), slope = table === lift && pass < 2 ? .92 : .62;
     for (let i = 1; i < steps; i++) for (let j = 0; j < stride; j++) {
       const k = i * stride + j, west = i * stride + (j + 2 * steps - 1) % (2 * steps), east = i * stride + (j + 1) % (2 * steps);
-      table[k] = Math.max(last[k], .62 * Math.max(last[west], last[east], last[k - stride], last[k + stride]));
+      table[k] = Math.max(last[k], slope * Math.max(last[west], last[east], last[k - stride], last[k + stride]));
     }
   }
   function over(turn, polar, distance = 0, target = v()) {
