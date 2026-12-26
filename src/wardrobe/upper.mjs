@@ -235,10 +235,10 @@ function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }
       p.fromBufferAttribute(position, i);
       // One can look further in where the coat stands off. It lies close on the
       // upper chest, where a raised arm draws the one layer through the other.
-      const look = MathUtils.lerp(.022 + 1.3 * Math.max(0, room(p)), .012, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
+      const look = MathUtils.lerp((edge ? .050 : .022) + 1.3 * Math.max(0, room(p)), .026, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
       if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > look;
       const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
-      return p.y < seam.y && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
+      return p.y < seam.y && inside(p) > .030 && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
     }));
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
@@ -247,7 +247,7 @@ function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.
       const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
-      if (above < 1) press(p, (edge ? .019 : .013) + deep, share * (1 - above));
+      if (above < 1) press(p, (edge ? .019 : .017) + deep, share * (1 - above));
       if (above) {
         // Around the neck it stays inside the collar of the coat.
         // From there the coat runs down the chest or out to the shoulder.
