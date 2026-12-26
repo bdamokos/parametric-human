@@ -1,6 +1,6 @@
 // Fixed contacts for carried objects. Fit the skin in the object's frame
 // once, then follow that frame with the shoulder, elbow and wrist.
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { handSkin } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { closeHand, handTurn, rod } from './control-grip.mjs';
@@ -18,7 +18,10 @@ export function dimensions(skeleton) {
   const rest = link => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(link.b)].clone().invert()).multiplyScalar(rig.scale);
   const shoulder = rest(rig.left.arm), hip = rest(rig.left.hip);
   const arm = Math.min(...sides.map(side => (rig[side].forearm.b.position.length() + rig[side].hand.b.position.length()) * rig.scale));
-  return { rig, arm, span: Math.abs(shoulder.x), trunk: shoulder.y - hip.y, length: rig.legLength };
+  const chest = rig.spine[2];
+  const offset = shoulder.clone().sub(rest(chest)).setX(0).applyQuaternion(chest.q.clone().invert());
+  const shoulders = () => at(chest.b).add(offset.clone().applyQuaternion(chest.b.getWorldQuaternion(new Quaternion())));
+  return { rig, arm, shoulders, span: Math.abs(shoulder.x), trunk: shoulder.y - hip.y, length: rig.legLength };
 }
 
 export function checkTime(skeleton, plan, seconds) {
