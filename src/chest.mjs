@@ -361,7 +361,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
   for (const mesh of bodies) {
     const P = mesh === finest ? points : now(mesh), moved = yield* movedBy(mesh, P, frame, move);
     yield;
-    const turned = turnedNormals(mesh, P, moved, identity);
+    const [turned] = turnedNormals(mesh, P, [moved], identity);
     addIdentity(mesh, CHEST, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(turned, 3), own);
     yield;
   }

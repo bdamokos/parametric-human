@@ -41,26 +41,27 @@ function sharesOf({ x, y, z }, on) {
   return out;
 }
 
-// Cloth doesn't slide along with the skin. It moves out or in by what the outline of
-// the body gains or loses at its place. Cloth that lies on the skin keeps its distance
-// from it. Cloth that spans the hollow between the breasts or hangs from them goes by
-// `spans`, the outline with its hollows filled. In between it does some of both.
+// Cloth doesn't slide along with the skin. It moves out or in as the outline of the
+// body does at its place, with the hollows filled: it spans the one between the breasts
+// and hangs from where they stand out furthest. Cloth that lies in a hollow or is
+// held in at the waist goes less far, and none goes further in than the skin.
 function drape(stands, loaded, frame, { columns, rows, turn: most }) {
   const { low, high, axis } = frame, tall = (high - low) / (rows - 1);
-  const spread = (from, pick, by, step, bow = 0) => {
+  // The most (`way` 1) or the least (-1) within `by` steps, less a bow.
+  const spread = (from, way, by, step, bow = 0) => {
     const out = new Float64Array(from.length), count = step === 1 ? columns : rows;
     for (let i = 0; i < from.length; i++) {
-      const at = step === 1 ? i % columns : i / columns | 0;
-      let v = from[i];
-      for (let k = max(-by, -at); k <= min(by, count - 1 - at); k++) v = pick(v, from[i + k * step] + bow * k * k);
-      out[i] = v;
+      const at = step === 1 ? i % columns : i / columns | 0, last = min(by, count - 1 - at);
+      let v = way * from[i];
+      for (let k = max(-by, -at); k <= last; k++) v = max(v, way * from[i + k * step] - bow * k * k);
+      out[i] = way * v;
     }
     return out;
   };
   // Straight across from side to side, in a wide bow over the hollow below, and falling from what stands out furthest.
   const down = .11 / tall | 0, bow = tall * tall / .6;
   const fill = grid => {
-    const out = spread(spread(spread(spread(grid, max, 12, 1), min, 12, 1), max, down, columns, -bow), min, down, columns, bow);
+    const out = spread(spread(spread(spread(grid, 1, 12, 1), -1, 12, 1), 1, down, columns, bow), -1, down, columns, bow);
     for (let i = out.length - columns - 1; i >= 0; i--) out[i] = max(out[i], out[i + columns] - .2 * tall);
     return out;
   };
@@ -74,16 +75,21 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
     }
     return grid;
   };
-  const spans = fill(stands), room = soften(spans.map((v, i) => v - stands[i]));
+  // All as smooth as each other, or the sharp fold below the chest would show in the cloth.
+  const spans = fill(stands), was = soften(stands), room = soften(spans.map((v, i) => v - stands[i]));
   const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map(grid => { const all = fill(grid); return soften(all.map((v, i) => v - spans[i])); });
   // The change under each load at a point of the cloth, and the way out from the trunk there.
   return (x, y, z, out) => {
-    const turn = atan2(x, z - axis), share = smoothstep(y, low - .05, low + .02), hangs = smoothstep(y, low - .15, low + .1), top = (1 - smoothstep(y, high - .01, high + .03)) * (1 - smoothstep(abs(turn), most - .25, most));
-    if (!hangs || !top) return 0;
+    const turn = atan2(x, z - axis), share = smoothstep(y, low - .05, low + .02), hangs = smoothstep(y, low - .15, low + .1) * (1 - smoothstep(y, high - .09, high - .02)), top = (1 - smoothstep(y, high - .01, high + .03)) * (1 - smoothstep(abs(turn), most - .25, most));
+    if (!top || y < low - .15) return 0;
     const u = clamp((turn + most) / (2 * most) * (columns - 1), 0, columns - 1.001), v = clamp((y - low) / (high - low) * (rows - 1), 0, rows - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, at = j * columns + i;
     const of = grid => (1 - b) * ((1 - a) * grid[at] + a * grid[at + 1]) + b * ((1 - a) * grid[at + columns] + a * grid[at + columns + 1]);
-    const far = hypot(x, z - axis), deep = of(room), t = 1 - smoothstep(deep, .004, .02) * (1 - clamp((far - of(stands)) / (deep + .001), 0, 1));
-    skin.forEach((grid, k) => { out[k] = top * (share * (1 - t) * of(grid) + hangs * t * of(wide[k])); });
+    const far = hypot(x, z - axis), off = far - of(was), deep = of(room), t = 1 - smoothstep(deep, .004, .02) * (1 - clamp(off / (deep + .001), 0, 1));
+    skin.forEach((grid, k) => {
+      const by = hangs * of(wide[k]), goes = by > 0 ? t * by : by, gives = of(grid), least = share * (gives + .12 * abs(gives)) - .88 * max(0, off - .004);
+      // The larger of the two, round where one takes over from the other. Layers that land keep a little of their distance.
+      out[k] = top * .5 * (goes + least + hypot(goes - least, .004) - .004);
+    });
     return far;
   };
 }
@@ -96,7 +102,7 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
 export function createChestLoads(figure, { shapes, sourceOf, release }) {
   const { skeleton } = figure, made = new Map(), isSkin = mesh => mesh.material.name === contract.asset.materials.skin;
   let form, follow, state = null;
-  const meshes = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && (isSkin(mesh) || mesh.material.name?.startsWith('Garment_')) && mesh.geometry.attributes.skinIndex);
+  const meshes = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && (isSkin(mesh) || /^Garment_(top|outerwear)/.test(mesh.material.name)) && mesh.geometry.attributes.skinIndex);
   // The most that one g moves the tissue, before anything is made.
   function prepare() {
     if (form !== undefined) return form;
@@ -110,8 +116,8 @@ export function createChestLoads(figure, { shapes, sourceOf, release }) {
     return out;
   };
   const targets = (mesh, points, moves) => {
-    const now = Object.fromEntries(Object.entries(mesh.morphTargetDictionary ?? {}).map(([name, k]) => [name, mesh.morphTargetInfluences[k]]));
-    return names.map((name, n) => ({ name, move: new Float32BufferAttribute(moves[n], 3), tilt: new Float32BufferAttribute(turnedNormals(mesh, points, moves[n], now), 3) }));
+    const now = Object.fromEntries(Object.entries(mesh.morphTargetDictionary ?? {}).map(([name, k]) => [name, mesh.morphTargetInfluences[k]])), tilts = turnedNormals(mesh, points, moves, now);
+    return names.map((name, n) => ({ name, move: new Float32BufferAttribute(moves[n], 3), tilt: new Float32BufferAttribute(tilts[n], 3) }));
   };
   // Without its weight the tissue rises, and every other load comes on top of that.
   function skinMoves(mesh) {
@@ -142,7 +148,7 @@ export function createChestLoads(figure, { shapes, sourceOf, release }) {
           const by = own * (out[n] - (n === lighter ? 0 : out[lighter])) / far;
           move[i] = by * x;
           move[i + 2] = by * z;
-          any ||= abs(by * far) > 1e-4;
+          any ||= abs(by * far) > 5e-4;
         });
       }
       made.set(mesh, any ? targets(mesh, points, moves) : null);
