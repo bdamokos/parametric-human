@@ -98,3 +98,33 @@ export function faceOf(crown, across, high) {
   if (normal.dot(crown.out) < 0) normal.negate();
   return { point, normal };
 }
+
+/**
+ * The side of a crown towards the lip as heights over the plane through its
+ * middle: `(x, y)` in lengths along and up from the centre gives the length out.
+ * Beyond the sides and the ends it stays at the last value.
+ */
+export function reliefOf(crown, columns = 48, rows = 48) {
+  const { centre, along, up, out, width } = crown, q = new Vector3(), lines = [];
+  for (let r = 0; r <= rows; r++) {
+    const ring = ringAt(crown, .03 + 1.07 * r / rows), half = ring.slice(0, (ring.length >> 1) + 1).map(p => [along, up, out].map(axis => q.copy(p).sub(centre).dot(axis)));
+    half.sort((a, b) => a[0] - b[0]);
+    let k = 1;
+    lines.push(Array.from({ length: columns + 1 }, (_, c) => {
+      const x = width * (c / columns - .5);
+      while (k < half.length - 1 && half[k][0] < x) k++;
+      const [a, b] = [half[k - 1], half[k]], t = Math.min(1, Math.max(0, (x - a[0]) / (b[0] - a[0] || 1)));
+      return [a[1] + t * (b[1] - a[1]), a[2] + t * (b[2] - a[2])];
+    }));
+  }
+  const column = (c, y) => {
+    let r = 1;
+    while (r < rows && lines[r][c][0] < y) r++;
+    const [a, b] = [lines[r - 1][c], lines[r][c]], t = Math.min(1, Math.max(0, (y - a[0]) / (b[0] - a[0] || 1)));
+    return a[1] + t * (b[1] - a[1]);
+  };
+  return (x, y) => {
+    const u = Math.min(columns, Math.max(0, (x / width + .5) * columns)), c = Math.min(columns - 1, Math.floor(u)), near = column(c, y);
+    return near + (u - c) * (column(c + 1, y) - near);
+  };
+}
