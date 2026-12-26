@@ -83,7 +83,7 @@ Every walk varies a little from step to step. On stairs the time on each tread v
 `mood` lets a walk show how somebody feels. It takes a name, or how much of each from 0 to 1.
 
 ```js
-const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 8 }, mood: { tired: .7, cold: .4 } });
+const home = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 8 }, mood: { tired: .7, cold: .4 } });
 ```
 
 | Mood | Pace | Body |
