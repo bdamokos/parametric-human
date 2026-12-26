@@ -10,6 +10,7 @@ import { finite } from './math.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
+import { paintTiles, planTiles, sheetParts, tileShader } from './skin/tiles.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
 import { skinShader } from './skin/shader.mjs';
@@ -212,10 +213,13 @@ export function* installSkin(figure, { traits: given, identity, years, paint = (
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
     yield;
-    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin)), parts = layers?.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0));
+    const layers = body && (yield* layering(body, [...items, ...vessels], tone.melanin)), size = fine ? 512 : 256, tiles = layers && planTiles(items, layers.windows.length && size);
+    let share = 0;
+    const parts = layers && [...layers.windows.map(({ u, v, size }) => new Vector4(u, v, 1 / size, 0)), ...sheetParts(tiles)];
     // The slopes have a scale of their own in each part.
     const painted = width => {
-      const { texture, slopes } = layerTexture(layers, width, fine ? 1 : 1.8);
+      const raise = fine ? 1 : 1.8, { texture, slopes, ...more } = tiles ? paintTiles(layers, tiles, width, raise) : layerTexture(layers, width, raise);
+      ({ share } = more);
       slopes.forEach((slope, i) => { parts[i].w = slope; });
       return texture;
     };
@@ -223,9 +227,8 @@ export function* installSkin(figure, { traits: given, identity, years, paint = (
     white ??= body && hairTest(body, items, position, 'white');
     if (layers) {
       let plain = null;
-      const fewer = layers.windows.every(({ size }) => size < .03) && items.length === holes.length && !vessels.length, size = fewer ? 160 : fine ? 512 : 256;
       // Painted when the figure is first drawn. Marks and ink of one person share a picture.
-      const picture = () => ink ? ink.picture() : plain ??= painted(size);
+      const picture = () => ink ? ink.picture() : plain ??= painted(tiles?.width ?? size);
       Object.assign(own, { skinVein: { value: new Vector3(...tint) }, skinFilter: { value: new Vector3(...tone.filter) }, skinParts: { get value() { return picture() && parts; } }, skinOwn: { get value() { return picture(); } } });
       cleanup.push(() => plain?.dispose());
     }
@@ -234,9 +237,10 @@ export function* installSkin(figure, { traits: given, identity, years, paint = (
     material.side = FrontSide;
     material.onBeforeCompile = shader => {
       skinShader(shader, own, fine);
+      if (tiles) tileShader(shader, tiles, () => own.skinOwn.value && share);
       ink?.shade(shader);
     };
-    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + layers.windows.length : '') + (ink?.key ?? '');
+    material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (layers ? '-' + parts.length : '') + (tiles ? '-tiles' + tiles.count + '-' + tiles.sheets : '') + (ink?.key ?? '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers, ink });
     yield;
