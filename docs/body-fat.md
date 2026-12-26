@@ -44,7 +44,7 @@ Each trait of `glutes` runs from -1 to 1.
 
 | Trait | -1 | 1 |
 | --- | --- | --- |
-| `fullness` | Flat, 22 mm less | Round, about 40 mm more in women and 35 mm in men |
+| `fullness` | Flat, 22 mm less | Round, about 40 mm more in women and 30 mm in men |
 | `lift` | Sunk by about 25 mm, flat above and full below | High and firm |
 | `width` | Narrow hips with a hollow side, 25 mm less | Wide hips with a soft side, 25 mm more |
 | `fold` | No crease below the buttock | A clear crease, longest at the inner side |

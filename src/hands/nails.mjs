@@ -69,12 +69,13 @@ export function* nailEdges(body, seats) {
     return !!nails?.some(({ bed, unit, toHand, outside }) => {
       ends.forEach((i, k) => p[k].fromBufferAttribute(position, i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p));
       const long = p[0].distanceTo(p[1]);
-      if (long < (bed.onto ? .3 : .55) || p.some(q => q.dot(bed.z) < bed.height(0, .5) - (bed.onto ? 20 : 6))) return false;
+      if (!bed.onto && long < .55 || p.some(q => q.dot(bed.z) < bed.height(0, .5) - (bed.onto ? 20 : 6))) return false;
       const [a, b] = p.map(q => outside(q.dot(bed.x), q.dot(bed.y)));
       if (min(p[0].dot(bed.y), p[1].dot(bed.y)) > bed.edge + (bed.onto ? 12 : 1)) return false;
       // The end of a toe is round everywhere, finest where the skin meets the plate.
       const least = min(a, b), most = max(a, b);
-      return bed.onto ? long > .36 && least < 1.4 && most > -1.3 || long > .6 && least < 2.6 && most > -2 || long > 1 && least < 4 || long > 1.7 && least < 12 : least < 1.6 && most > -.8;
+      const mm = 1e3 * unit * long, top = p.every(q => q.dot(bed.z) > bed.height(0, .5) - 5);
+      return bed.onto ? top && mm > .7 && least < 1.2 && most > -.6 || top && mm > 1.4 && least < 2.6 && most > -1.2 || mm > 2.6 && least < 12 : least < 1.6 && most > -.8;
     });
   };
 }
