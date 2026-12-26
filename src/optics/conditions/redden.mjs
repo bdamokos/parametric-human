@@ -64,7 +64,7 @@ function redRims(figure, value) {
     shader.uniforms.eyeRed = value;
     shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vEyeSide;\nvoid main() {\nvEyeSide = position.x;');
     shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vEyeSide;\nuniform vec2 eyeRed;\nvoid main() {')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * vec3( 0.0, 0.50, 0.44 ) );');
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= exp( - ( vEyeSide > 0.0 ? eyeRed.x : eyeRed.y ) * vec3( 0.0, 0.66, 0.58 ) );');
   };
   material.customProgramCacheKey = () => 'human-waterline+red';
   material.needsUpdate = true;
