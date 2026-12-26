@@ -342,19 +342,19 @@ function hook({ skin, size, spec, parts }) {
   const normal = new Vector3(-model.sign, 0, 0);
   const along = new Vector3(0, -Math.sin(spec.pitch), Math.cos(spec.pitch));
   const turn = handFrame(model, along, normal);
-  const wrist = vec(part.center).addScaledVector(along, -.965 * size).addScaledVector(normal, -part.half[0] - .31 * size);
+  const wrist = vec(part.center).addScaledVector(along, -.965 * size).addScaledVector(normal, -part.half[0] - .35 * size);
   wrist.y += .003;
   const wish = anglesOf(model, {
     thumb: { abduct: 11, flex: -22, roll: 19, mcp: 8, ip: 8 },
-    index: { mcp: 32, pip: 84, dip: 61, spread: 3 }, middle: { mcp: 36, pip: 80, dip: 66 },
+    index: { mcp: 32, pip: 86, dip: 61, spread: 3 }, middle: { mcp: 36, pip: 88, dip: 66 },
     ring: { mcp: 36, pip: 91, dip: 52, spread: -3 }, pinky: { mcp: 33, pip: 83, dip: 44, spread: -5 },
   });
   const top = vec(rail.center).addScaledVector(normal, -.009);
   top.y += rail.half[1] - .002;
   const spots = [{ place: 'thumb.pad', point: top, normal: new Vector3(0, 1, 0) }];
   for (const [d, height] of [['index', .27], ['middle', .04], ['ring', -.17]]) {
-    const point = vec(part.center).addScaledVector(normal, part.half[0] + .013);
-    point.z -= part.half[2] + (d === 'middle' ? .003 : 0);
+    const point = vec(part.center).addScaledVector(normal, part.half[0] + (d === 'middle' ? .016 : .013));
+    point.z -= part.half[2];
     point.y += height * size;
     // Keep the longer middle finger curling back through the opening.
     // It can touch the post on the far face while still outside the loop.
