@@ -50,7 +50,7 @@ const STRETCH = .9;
 // leg. An arm that hangs on a strap straightens with it, all the way at the
 // share `soon` of its force.
 // Once the push is steady the knees keep the share `stays` of it.
-const BRACE = .035, HANG = { down: .06, soon: .5 }, STAYS = .15;
+const BRACE = .035, HANG = { down: .06, soon: .5 }, STAYS = .05;
 // In a push that is hard to stand through people crouch, by these shares of the leg,
 // and bend the hips by so many radians, of which a share `stays` after the step.
 const CROUCH = { down: .025, bend: .28, stays: .25 };
@@ -293,7 +293,7 @@ function legs(plan, rig, t) {
     return up() + (f.planted || f.back ? 0 : SWING * L * Math.sin(Math.PI * clamp(f.swing / .9)) ** 2);
   });
   // Soft knees, softer round a step.
-  const w = .008 + .03 * now.busy;
+  const w = .004 + .03 * now.busy;
   return { now, feet: body, orient, base, middle, low: -w * Math.log(heights.reduce((sum, h) => sum + Math.exp(-h / w), 0)) };
 }
 

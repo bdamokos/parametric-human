@@ -24,7 +24,7 @@ const LOOK = { yaw: 6, pitch: 2.4, slot: 4.8, often: .8, near: 20, far: 44 };
 const GIVE = { steady: .5, from: .2, full: .95, after: .3 };
 // How far the hips go over the leg with more weight, as a share of the leg, how many degrees
 // they drop on the other side, and how often the legs take turns.
-const WEIGHT = { shift: .036, drop: 4.4, turns: 4.2 };
+const WEIGHT = { shift: .036, drop: 7, turns: 4.2 };
 // A free hand comes up now and then, once in `slot` seconds at most.
 const HANDY = { slot: 4.6, often: .75 };
 
@@ -92,7 +92,7 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
     // The centre of the body and the hips: metres to the left and ahead, and how
     // far the hips drop on the side with less weight, in radians, left side up.
     stand(t) {
-      const sway = samplePosturalSway(t, { seed: key, amount: size, fastest: 1.7 }), { load } = sampleStance(t, { seed: key, restlessness: WEIGHT.turns }), quiet = 1 - .7 * give(t);
+      const sway = samplePosturalSway(t, { seed: key, amount: size, fastest: 1.7 }), { load } = sampleStance(t, { seed: key, restlessness: WEIGHT.turns }), quiet = 1 - .5 * give(t);
       return { x: sway.x + size * quiet * leg * WEIGHT.shift * legLength * load, z: sway.z, drop: size * quiet * leg * WEIGHT.drop * degree * load, down: .02 * legLength * deep * give(t) };
     },
     trunk: t => ({ x: size * shaken.x.trunk(t), z: size * shaken.z.trunk(t) }),
