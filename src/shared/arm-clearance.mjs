@@ -31,7 +31,9 @@ const contact = { stiffness: 1100, onset: .016, palm: .014 }, thin = { gap: -.00
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
 const armhole = .6, strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
-const knits = new Set(['knit', 'rib', 'cashmere', 'fleece', 'wool']);
+// Only the sweater yarns compress at the ribs. The hoodie has a second
+// layer at the pouch and needs its full clearance as the elbow comes in.
+const knits = new Set(['knit', 'rib', 'wool']);
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
