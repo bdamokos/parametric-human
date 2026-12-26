@@ -27,7 +27,7 @@ export function planCycling(options) {
   const soles = pair(side => forefoot(rig[side]));
   // Leave knee flexion at the bottom of the stroke. Set the saddle back
   // behind the axle by about the distance from the ankle to the ball.
-  const height = Math.min(...sides.map(s => .96 * (rig[s].a + rig[s].b) - soles[s].y)) - crankLength;
+  const height = Math.min(...sides.map(s => .975 * (rig[s].a + rig[s].b) - soles[s].y)) - crankLength;
   const hip = new Vector3(0, height, -.19 * L), pitch = lean * degree;
   const shoulder = hip.clone().add(new Vector3(0, trunk, 0).applyAxisAngle(X, .88 * pitch));
   const wheelRadius = .395 * L, axle = .33 * L;
@@ -55,14 +55,25 @@ export function evaluateCycling(skeleton, plan, seconds) {
   const pedals = {}, feet = {}, hands = {};
   for (const side of sides) {
     const k = sign(side), leg = rig[side], phase = angle + (k === 1 ? 0 : Math.PI);
-    const pitch = (-7 + 7 * Math.cos(phase) + 4 * Math.sin(phase)) * degree;
     const pedal = pedals[side] = new Vector3(k * bike.pedalOffset, bike.crankLength * Math.cos(phase), bike.crankLength * Math.sin(phase));
-    const ankle = world(pedal.clone().sub(soles[side].clone().applyAxisAngle(X, -pitch)));
     const hip = leg.offset.clone().applyQuaternion(turn).add(pelvis);
-    if (hip.distanceTo(ankle) > leg.a + leg.b) throw RangeError('Pedal beyond leg reach');
-    const foot = feet[side] = { hip, ankle, pitch, yaw, toeBend: 0 };
-    // Knees track a little outside the centre tube, over the second toe.
-    poseLeg(leg, foot, yaw - k * .16);
+    const foot = feet[side] = { hip, yaw, toeBend: 0 };
+    // The heel rises on recovery and drops on the power stroke. At the
+    // top the shank inclines sharply. Let the heel rise a little further
+    // if needed, pivoting about the same spot on the pedal.
+    let pitch = (-15 - 3 * Math.cos(phase) + 10 * Math.sin(phase)) * degree;
+    for (let pass = 0; pass < 5; pass++) {
+      const ankle = world(pedal.clone().sub(soles[side].clone().applyAxisAngle(X, -pitch)));
+      if (hip.distanceTo(ankle) > leg.a + leg.b) throw RangeError('Pedal beyond leg reach');
+      foot.ankle = ankle;
+      foot.pitch = pitch;
+      // Knees track a little outside the centre tube, over the second toe.
+      poseLeg(leg, foot, yaw - k * .16);
+      const forefoot = leg.ball.clone().applyAxisAngle(X, -pitch).applyQuaternion(orientation);
+      const bend = ankle.clone().sub(foot.knee).angleTo(forefoot);
+      if (bend <= 97 * degree) break;
+      pitch -= bend - 97 * degree;
+    }
   }
   for (const side of sides) {
     const grip = bike.grips[side], pole = grip.clone().add(new Vector3(sign(side) * .17, -.08, -.4));
