@@ -31,7 +31,7 @@ float wetNoise( vec3 p ) {
 // on the surface, round at its foot and up to \`size\` cells wide.
 float wetDrop( vec3 p, float cell, float share, float size ) {
   // Turned and bent, so that no rows of the grid show.
-  p = mat3( .64, .36, .68, -.77, .29, .57, .01, -.89, .46 ) * p + .8 * cell * sin( p.zxy * ( .9 / cell ) + 1.7 );
+  p = mat3( .64, .36, .68, -.77, .29, .57, .01, -.89, .46 ) * p + .3 * cell * sin( p.zxy * ( .9 / cell ) + 1.7 );
   vec3 i = floor( p / cell ), h = wetHash( i + 7.0 );
   if ( h.x > share ) return 0.0;
   float r = cell * size * ( .45 + .55 * h.y );

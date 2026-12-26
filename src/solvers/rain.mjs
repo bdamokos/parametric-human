@@ -88,7 +88,7 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
       axis.copy(from.addScaledVector(against, far)).normalize().lerp(against, .25).normalize();
     };
     let room = 0;
-    for (let round = 0; round < 7; round++) {
+    for (let round = 0; round < 16; round++) {
       fits();
       let low = Infinity, near = Infinity;
       const push = v();
@@ -102,8 +102,8 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
       }
       room = low;
       const lift = Math.max(0, clearance - low), out = Math.max(0, .036 - near);
-      if (lift + out < 5e-4) break;
-      at.addScaledVector(axis, lift).addScaledVector(push, 1.1 * out);
+      if (lift + out < 5e-4 || round === 15) break;
+      at.addScaledVector(axis, 1.25 * lift).addScaledVector(push, 1.1 * out);
     }
     return { at, axis, room };
   }

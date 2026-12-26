@@ -44,7 +44,7 @@ export function tailMotion(figure, mesh, data, moving) {
     const { air } = frame;
     if (air) {
       // The hem swings as far as weight and stiffness let it.
-      const push = Math.hypot(air.x, air.z), far = .8 * length * swung(push * (1 - .4 * frame.wet));
+      const push = Math.hypot(air.x, air.z), far = .58 * length * swung(push * (1 - .4 * frame.wet));
       lift.set(air.x, 0, air.z).multiplyScalar(far / (push || 1));
     }
     const gust = air && blown(frame, lift);
@@ -66,7 +66,7 @@ export function tailMotion(figure, mesh, data, moving) {
       if (far > 1e-5) {
         // The wind presses the side it meets on the body and lifts the lee side
         // off it. Cloth along the sides trails downwind.
-        const lee = (side * gust.x + face * gust.z) / far, off = smoothstep(lee, -.25, .75), hold = t;
+        const lee = (side * gust.x + face * gust.z) / far, off = smoothstep(lee, -.25, .75), hold = t * free[i + 1] ** -.3;
         const flap = hold * off * wave * ripple(frame.beat, length * Math.sqrt(free[i + 1]), side + face);
         const x = hold * off * gust.x + flap * side, z = hold * off * gust.z + flap * face;
         positions[k] += x;

@@ -1,7 +1,7 @@
 // Falling rain to draw round a figure, one instanced quad per drop in a single
 // draw. Where each drop is follows from the time alone, so any moment can be
 // drawn again.
-import { BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Color, Mesh, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
+import { BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry, Color, DoubleSide, Mesh, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { draw, keyOf } from '../shared/seeded.mjs';
 
 /**
@@ -22,7 +22,7 @@ export function createRainfall(weather, { size = [5, 3.4, 5], position = [0, 1.7
   const uniforms = { gone: { value: new Vector3() }, fall: { value: new Vector3() }, box: { value: new Vector3(...size) }, middle: { value: new Vector3(...position) }, exposure: { value: exposure },
     canopy: { value: new Vector4() }, axis: { value: new Vector3(0, 1, 0) }, view: { value: new Vector2(1, 1) }, tint: { value: new Color(color) }, opacity: { value: opacity } };
   const material = new ShaderMaterial({
-    uniforms, transparent: true, depthWrite: false,
+    uniforms, transparent: true, depthWrite: false, side: DoubleSide,
     vertexShader: `
       attribute vec4 drop;
       uniform vec3 gone, fall, box, middle, axis;
