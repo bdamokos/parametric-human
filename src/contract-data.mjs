@@ -1185,6 +1185,11 @@ export default {
       "writeVRM",
       "writeVRMA"
     ],
+    "./orthotics": [
+      "orthotics",
+      "registerOrthotics",
+      "fitOrthotics"
+    ],
     "./sweat": [
       "sweating",
       "readSweat",

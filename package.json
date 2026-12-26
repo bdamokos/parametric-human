@@ -35,6 +35,7 @@
     "./export/formats": "./src/export/index.mjs",
     "./sweat": "./src/sweat/index.mjs",
     "./crowd": "./src/crowd/index.mjs",
+    "./orthotics": "./src/orthotics/index.mjs",
     "./body-hair": "./src/body-hair/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./contract.json": "./contract.json",
