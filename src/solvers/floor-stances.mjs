@@ -155,7 +155,7 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
 
 // Off the seat and over the knee that stays down, on a hand and that knee.
 export function rollOver({ knee, turn }) {
-  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 30, bend: 50, side: 12, roll: 2, look: 6, nod: 26 };
+  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 15, bend: 58, side: 12, roll: 2, look: 6, nod: 26 };
 }
 
 // On the way up from one knee: the weight goes over the front foot, the hips
@@ -168,7 +168,7 @@ export function pushOff({ knee = [-.105, 0], turn = 0, reach = .5, foot }) {
 export function squat({ heels = 'flat', depth = 1, spread = .1 }) {
   const raised = heels === 'raised', wide = .127 + spread;
   return { name: 'deep_squat',
-    trunk: { y: mix(.6, raised ? .36 : .375, depth), z: raised ? -.09 : -.18, lean: raised ? 2 : 10, bend: raised ? 24 : 48, nod: raised ? 6 : 14 },
+    trunk: { y: mix(.6, raised ? .36 : .375, depth), z: raised ? -.09 : -.18, lean: raised ? -4 : 8, bend: raised ? 24 : 48, nod: raised ? 6 : 14 },
     near: { kind: 'sole', x: wide, z: 0, turn: 20, out: 30, lift: raised ? 34 : 0 }, far: { kind: 'sole', x: -wide, z: 0, turn: -20, out: -30, lift: raised ? 34 : 0 },
     hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
 }

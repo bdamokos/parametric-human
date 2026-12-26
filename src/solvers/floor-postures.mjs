@@ -51,8 +51,12 @@ function stage(human, set) {
   const body = createFloorBody(human, set), hands = createFloorHands(body);
   function fit(spec) {
     for (let pass = 0; ; pass++) {
-      const stance = fitStance(body, spec), frames = body.pose(stance);
+      let stance = fitStance(body, spec), frames = body.pose(stance);
       body.worn?.lay();
+      if (!pass && body.press(stance) > .001) {
+        frames = body.pose(stance = fitStance(body, spec));
+        body.worn?.lay();
+      }
       stance.holds = {};
       for (const hand of ['near', 'far']) stance.holds[hand] = hands.find(hand, spec.hands?.[hand], stance, frames);
       // Where an arm is too short for the floor, the trunk comes down to it.
@@ -159,10 +163,10 @@ function routeUp(from, set, { body, fit }, support) {
     stop(start.trunk);
     if (start !== seat) {
       stop(seat.trunk, 1.2);
-      move(far, seat.far, .10 * t, .92 * t, { lift: .10, ahead: .32 });
+      move(far, seat.far, .10 * t, .92 * t, { lift: .05, ahead: .64 });
       move(near, seat.near, .25 * t, .85 * t, { lift: .02 });
       move(hold.near, seat.holds.near, 0, .55 * t, { lift: .06, free: true, sure: t });
-      move(hold.far, seat.holds.far, .1 * t, .9 * t, { lift: .05, free: true });
+      move(hold.far, seat.holds.far, .1 * t, .9 * t, { lift: .05 });
     }
     kneel = fit({ ...halfKneel({ knee, turn, lean: 12, bend: 22, nod: 12 }), hands });
     const sat = t, over = stop(trunk(rollOver({ knee, turn })), .72);

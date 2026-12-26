@@ -2,7 +2,7 @@
 // radians: where the hips are, how the trunk goes, and where each knee and
 // ankle lie. +Z is forward, +Y up. Across, plus is the side that leans on a hand.
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { drapes, wornLevels } from '../shared/cloth.mjs';
+import { drapes, motionPanels, wornLevels } from '../shared/cloth.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
 import { X, Y, Z, rotation, face, rigFor, setWorld } from './locomotion-rig.mjs';
@@ -103,18 +103,20 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
   }
 
   // The lowest place of a part over the floor, in leg lengths. The skin under
-  // the clothes counts with the cloth on it, and shoes as they are.
+  // the clothes counts with the cloth on it, and shoes as they are. Flesh that
+  // bears weight gives way, in `give`, until the trousers over it lie on the floor.
+  const give = { seat: 0, near: 0, far: 0 }, skirts = new Set(motionPanels(human).filter(({ kind }) => kind === 'skirt').map(({ mesh }) => mesh));
   const bones = skeleton.bones.map(b => b.name), flags = {};
   const p = V();
-  function low(part, leg, near) {
+  function low(part, leg, near, drawn = false) {
     const s = leg && legs[leg].s, key = part + (s ?? ''), mine = flags[key] ??= Uint8Array.from(bones, name => PARTS[part].test(name) && (!s || name.endsWith('_' + s)));
     let least = Infinity;
     const from = near && point(near.at), within = near && (near.within * L) ** 2;
     wornLevels.get(skeleton).quietly(() => {
       for (const mesh of human.lod[0]) {
         const skin = mesh.material.name === 'Human_skin', shoe = mesh.material.name === 'Garment_feet';
-        if (!mesh.isSkinnedMesh || !(skin || shoe && part === 'foot')) continue;
-        const lead = leading(mesh), over = skin && part !== 'hand' ? CLOTH : 0;
+        if (!mesh.isSkinnedMesh || !(skin || (drawn ? !shoe && /^Garment_/.test(mesh.material.name) && !skirts.has(mesh) : shoe && part === 'foot'))) continue;
+        const lead = leading(mesh), over = skin && !drawn && part !== 'hand' ? CLOTH : 0;
         const visit = i => {
           if (!mine[lead[i]]) return;
           mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
@@ -122,10 +124,21 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
           if (p.y - over < least) least = p.y - over;
         };
         visitLowest(mesh, () => least + over, visit, mine);
-        if (skin) hidden(mesh, visit, mine, lead);
+        if (skin && !drawn) hidden(mesh, visit, mine, lead);
       }
     });
-    return Number.isFinite(least) ? (least - origin.y) / L : Infinity;
+    return Number.isFinite(least) ? (least - origin.y) / L + (drawn ? 0 : part === 'seat' ? give.seat : part === 'leg' ? give[leg] : 0) : Infinity;
+  }
+  // Let what bears weight in a stance give way as far as the drawn clothes hover.
+  function press(stance) {
+    let worst = 0;
+    if (!skirts.size) for (const part of ['seat', 'near', 'far']) {
+      if (!(part === 'seat' ? stance.sits : stance[part].down)) continue;
+      const gap = part === 'seat' ? low('seat', undefined, undefined, true) : low('leg', part, { at: stance[part].knee, within: .24 }, true), before = give[part];
+      if (gap < .06) give[part] = Math.min(.04, Math.max(before, before + gap));
+      worst = Math.max(worst, give[part] - before);
+    }
+    return worst;
   }
 
   // Skin that the clothes hide has no faces left, but it is what bears the weight.
@@ -148,5 +161,5 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
     origin.copy(to).sub(V(k * from.x, 0, from.z).multiplyScalar(L).applyQuaternion(facing));
   }
 
-  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, sole, pose, low, worn: drapes.get(skeleton) };
+  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, sole, pose, low, press, worn: drapes.get(skeleton) };
 }

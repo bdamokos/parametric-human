@@ -4,10 +4,11 @@
 // which the clothed body touches the floor are measured along the way, once.
 import { holdKnees } from './floor-stances.mjs';
 import { V, mix } from './floor-body.mjs';
+import { X, rotation } from './locomotion-rig.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'], CLEAR = .03, bump = u => Math.sin(Math.PI * u) ** 2;
+const LEGS = ['near', 'far'], CLEAR = .03, POINT = .7, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -36,6 +37,12 @@ function sideOf(hip, { knee, ankle, ahead }) {
   const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), out = knee.clone().sub(hip).projectOnPlane(axis), bent = clamp((out.length() - .02) / .08);
   out.addScaledVector(ahead.clone().projectOnPlane(axis), .3 * (1 - bent * bent * (3 - 2 * bent)));
   return Math.atan2(out.dot(y), out.dot(x));
+}
+
+// A foot in the air points no further down than an ankle lets it.
+function hung(foot, k, { x, y, z }) {
+  const shin = V(k * x, y, z), up = V(0, 1, 0).applyQuaternion(foot), toes = V(0, 0, 1).applyQuaternion(foot), bend = Math.atan2(shin.dot(toes), shin.dot(up)), over = -bend - POINT;
+  return over > 0 ? foot.multiply(rotation(X, -over + .2 * Math.tanh(over / .2))) : foot;
 }
 
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
@@ -73,7 +80,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         const lift = move && !move.stays ? (move.lift ?? .08) * bump(u) : 0;
         own.ankle = from.ankle.clone().lerp(to.ankle, u);
         own.ankle.y += lift + raise.ankle;
-        own.ankle.z += (move?.ahead ?? 0) * bump(u);
+        own.ankle.z += (move?.ahead ?? 0) * Math.sin(Math.PI * u);
         own.foot = from.foot.clone().slerp(to.foot, u);
         own.toe = mix(from.toe, to.toe, u);
       }
@@ -103,6 +110,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
       if (far.length() > most) ankle.copy(hip).add(far.setLength(most));
       const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), angle = mix(sideOf(hip, from), sideOf(hip, to), u); // Always by way of up and ahead.
       stance[leg].knee = body.kneeOf(body.legs[leg], hip, ankle, x.multiplyScalar(Math.cos(angle)).addScaledVector(y, Math.sin(angle)));
+      if (!legs[leg].rolls) stance[leg].foot = hung(foot, body.k, stance[leg].knee.clone().sub(ankle));
     }
     return { stance, legs };
   }
@@ -129,7 +137,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         if (own.rolls) continue;
         const foot = body.low('foot', leg);
         if (own.knee) set(fix[leg], 'knee', low, true);
-        set(fix[leg], 'ankle', own.knee ? foot : Math.min(foot, low + .002) - (stays ? 0 : CLEAR * bump(own.u)), stays && !(own.from.on || own.to.on));
+        set(fix[leg], 'ankle', own.knee ? foot : Math.min(foot - (stays ? 0 : CLEAR * bump(own.u)), low + .002), stays && !(own.from.on || own.to.on));
       }
       if (worst < 1e-4) break;
     }
@@ -183,16 +191,12 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
       }
       if (!need.some(Boolean)) continue;
       // An even course over the highest of its neighbours.
-      const near = (list, n) => [-2, -1, 0, 1, 2].map(i => list[clamp(n + i, 0, count)]);
-      const high = need.map((v, n) => Math.max(...near(need, n)));
-      move.raise = high.map((v, n) => n && n < count ? Math.max(need[n], near(high, n).reduce((a, b) => a + b) / 5 * Math.min(1, n / 3, (count - n) / 3)) : 0);
+      const near = (list, n, wide) => Array.from({ length: 2 * wide + 1 }, (_, i) => list[clamp(n + i - wide, 0, count)]), mean = wide => (_, n, list) => near(list, n, wide).reduce((a, b) => a + b) / (2 * wide + 1);
+      const high = need.map((_, n) => Math.max(...near(need, n, 4))).map(mean(2)).map(mean(2));
+      move.raise = curve(high.map((_, n) => n / count), high.map((v, n) => n && n < count ? Math.max(need[n], v * ease(Math.min(n, count - n) / 5)) : 0));
     }
   }
-  function raised({ raise, start, end }, t) {
-    if (!raise) return 0;
-    const now = clamp((t - start) / (end - start)) * (raise.length - 1), i = Math.min(raise.length - 2, Math.floor(now));
-    return mix(raise[i], raise[i + 1], now - i);
-  }
+  const raised = ({ raise, start, end }, t) => raise ? raise(clamp((t - start) / (end - start))) : 0;
   // Legs and trunk at a moment.
   function pose(t) {
     const { stance, legs } = stanceAt(t, fixAt(t));

@@ -99,16 +99,19 @@ function jointBends({ bones, boneInverses }, legs) {
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
-    const angles = [], flex = [];
+    const angles = [], flex = [], open = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
       knee.sub(at(upper, hip)).normalize();
-      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
-      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
+      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2), wide = Math.abs(knee.x);
+      // A thigh that opens to the side, as in a cross-legged seat, rises past
+      // the hip without swinging over to the front.
+      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : lerp(-across, wide - knee.y, smoothstep(wide, .3, .45))));
+      open.push(1 - smoothstep(wide, .4, .6));
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
-    return { toPelvis, angles, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    return { toPelvis, angles, flex, open, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -163,8 +166,9 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     active = false;
   }
   function bendAll() {
-    const { toPelvis, angles, flex, lean } = bendsOf();
-    const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
+    const { toPelvis, angles, flex, open, lean } = bendsOf();
+    // There is no lap between thighs that lie open.
+    const lift = angles.map((a, i) => open[i] * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map(a => smoothstep(a, 46, 103));
     if (!max(...lift, ...bend)) return false;
     active = position.needsUpdate = true;

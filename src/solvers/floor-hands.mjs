@@ -132,7 +132,7 @@ export function createFloorHands(body) {
   // Whether a hand still reaches its hold with the wrist it has.
   function holds(hand, hold) {
     const goal = reachOf(hand, hold), { position, orientationError = 0 } = set(hand, goal);
-    return position.distanceTo(goal.wrist) < .0008 && orientationError < .03;
+    return position.distanceTo(goal.wrist) < .0008 && orientationError < .01;
   }
   // What `find` finds, with the same place in the room.
   const keep = (hand, ...rest) => ({ ...find(hand, ...rest), still: read(hand, 'floor') });
