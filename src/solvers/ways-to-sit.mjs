@@ -96,8 +96,8 @@ export function foldHands(human, pose, way, { over, raised = 0, scale, length })
 export const planSitting = (human, options) => sitDown(human, options);
 
 // `upright` is for somebody who is busy with their hands: they sit up, against
-// the backrest if there is one, and the arms are left to the caller.
-export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, cross, root = {}, ...unknown } = {}, upright = false) {
+// the backrest if it says 'back', and the arms are left to the caller.
+export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, cross, root = {}, ...unknown } = {}, upright = null) {
   checkObjectOptions(unknown, ['seed', 'seat', 'backrest', 'armrests', 'hands', 'legs', 'cross', 'root']);
   if (!(seat > .2 && seat < .9)) throw new RangeError('Expected a seat height from 0.2 to 0.9 m');
   for (const [given, known, what] of [[hands, Object.keys(HANDS), 'hands'], [legs, [...Object.keys(LEGS), ...CROSSED], 'legs']]) if (given != null && !known.includes(given)) throw new RangeError(`Unknown ${what} ${given}. Expected ${known.join(', ')}`);
@@ -109,7 +109,7 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   const ids = [...human.recipe.wardrobe ?? []].map(item => item.id ?? item), skirt = ids.some(id => /skirt|dress/.test(id)), rails = Object.keys(armrests).filter(side => armrests[side]);
   if (backrest && !(backrest.lean >= 0 && backrest.lean < 45 && Number.isFinite(backrest.behind))) throw new RangeError('Expected backrest as { lean, behind }: degrees from 0 to 45 and metres');
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use knee_over_knee, or dress the figure in trousers');
-  const rests = Boolean(backrest) && hands !== 'between' && (upright || chance(31) < .78);
+  const rests = Boolean(backrest) && hands !== 'between' && (upright ? upright === 'back' : chance(31) < .78);
   const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests || crossed) || back && !rests ? 0 : likely]));
   const use = upright ? 'thighs' : hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
@@ -132,7 +132,7 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   // The upper hip comes forward and up, so that its knee gets past the other one.
   if (legsOver) {
     const sign = legsOver.under === 'left' ? 1 : -1;
-    joints.pelvis = { lean: joints.pelvis.lean - 4, twist: joints.pelvis.twist + 8 * sign, side: 4 * sign };
+    joints.pelvis = { lean: joints.pelvis.lean - 9, twist: joints.pelvis.twist + 8 * sign, side: 4 * sign };
   }
   let high = seat + .09 * scale - ankle;
   // Both legs, for hips that are `high` above the ankles.
@@ -183,12 +183,11 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   if (['between', 'crossed', 'clasp'].includes(use)) return together(use);
   let handRest;
   if (legsOver) {
-    // One hand lies on the thigh of the upper leg. The other one goes on its back,
+    // One hand lies on the thigh of the upper leg. The other one goes on its knee,
     // or on the shin that lies across.
-    const { over: upper, under: lower } = legsOver, wrap = (point, ahead) => [point.x, point.y, point.z + ahead * scale];
-    handRest = { [upper]: { along: use === 'thighs' ? vary(23, .6, .04, .52, .68) : vary(19, .5, .04, .44, .56), turn: vary(25, 18, 8, 4, 32) }, [lower]: legs === 'ankle_over_knee' ? { rail: wrap(topOf('calf', .72), .05) } : { along: .45, turn: vary(22, 40, 8, 26, 54), on: upper } };
+    const { over: upper, under: lower } = legsOver, across = legs === 'ankle_over_knee', near = topOf(...across ? ['calf', .72] : ['thigh', vary(26, .84, .03, .78, .9)]);
+    handRest = { [upper]: { along: across ? vary(23, .74, .03, .68, .8) : vary(23, .4, .03, .35, .46), turn: vary(25, 12, 6, 0, 24) }, [lower]: { rail: [near.x, near.y, near.z + .05 * scale] } };
     if (use === 'armrests') for (const side of rails) handRest[side] = { rail: armrests[side] };
-    if (handRest[upper].rail && handRest[lower].on) handRest[lower] = { rail: wrap(topOf('thigh', .7), .05) };
   } else if (use === 'lap') {
     const gap = Math.abs(at('thigh_l').x - at('thigh_r').x) / 2 + .4 * thigh * Math.sin(spread[under] / degrees);
     handRest = { [under]: { along: vary(19, .5, .05, .42, .6), inward: gap * vary(20, .5, .15, .2, .8), turn: vary(21, 52, 8, 36, 66) }, [over]: { along: .45, turn: vary(22, 50, 8, 34, 64), on: under } };

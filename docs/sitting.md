@@ -1,0 +1,94 @@
+# Crossed legs, desks and sofas
+
+Three ways to sit that need more than a chair: one leg over the other, work at a desk, and slouching on a sofa. The [ordinary ways to sit](life.md#ordinary-ways-to-sit) are the start for all of them. Metres and degrees, +Y up. A figure at rest faces +Z, and +X is to its left.
+
+## Crossed legs
+
+```js
+import { planSitting } from 'parametric-human/solvers';
+
+const { pose } = planSitting(human, { seat: .45, legs: 'knee_over_knee', cross: 'left' });
+human.setPose(pose);
+```
+
+| `legs` | |
+| --- | --- |
+| `knee_over_knee` | The upper thigh lies on the lower one just behind its knee, the shank hangs beside it and the foot is relaxed |
+| `ankle_over_knee` | The shank lies across the other thigh and the knee falls out to the side. Not with a skirt or a dress |
+
+`cross` is the leg on top, `'left'` or `'right'`. Without it the seed picks one. A seed never crosses legs by itself: they come from `legs` only.
+
+The lower foot stays flat on the floor. The upper leg comes down until its skin or its shoe rests on what the lower leg wears, so the legs touch on any build and in any trousers. With age and weight the hip turns out less, and the knee of an ankle over knee stays higher.
+
+One hand lies on the upper thigh and the other one on its knee, or on the shin that lies across. `hands` takes `clasp`, `crossed` and `armrests` as well. `lap` and `between` give the same as `thighs`.
+
+## Work at a desk
+
+```js
+import { createDesk } from 'parametric-human/props/desk.mjs';
+import { planDeskWork } from 'parametric-human/solvers/desk-work.mjs';
+
+const desk = createDesk({ height: .73, edge: .3 });
+scene.add(desk);
+const work = planDeskWork(human, { ...desk.layout, seat: .45, task: 'typing', seed: 4 });
+
+function draw(seconds) {
+  human.setPose(work.pose(seconds));
+  desk.show(work.props(seconds));
+}
+```
+
+`pose` and `props` take any second in any order. The work begins again after `work.duration` seconds without a jump.
+
+| `task` | |
+| --- | --- |
+| `typing` | Both hands over the home row. Every finger strikes the keys of touch typing, and the hand goes along by a key or two. `text` is what is typed, in lower case |
+| `mouse` | The palm on the mouse, a finger on each button. It moves, stops and clicks, and the other hand is over the keys |
+| `reading` | The eyes go along lines on the screen, with a turn of the wheel in between |
+
+`hand` holds the mouse. `backrest` is `{ lean, behind }` as in `planSitting`. Who can't reach the desk from there sits up without it. The elbows hang near the body and go out as far as the edge of a high desk makes them. If the arms don't reach, the forearms can't clear the desk or the knees don't fit under it, `planDeskWork` throws a `RangeError` with the measures.
+
+`createDesk` lays out a desk, a keyboard, a mouse and a monitor. `edge` is how far ahead of the hips the desk begins. For a desk of your own, pass the same numbers:
+
+| Option | |
+| --- | --- |
+| `desk` | `{ height, edge, depth, thickness }` |
+| `keyboard` | `{ keys, travel }`: for each key by name `{ at, width }`, `at` in the middle of its top, and how far keys go down |
+| `mouse` | `{ position, size, round }`: the middle of its base, half its width, its height and half its length, and how boxy it is: 2 is an ellipsoid |
+| `monitor` | `{ position, width, height }` |
+
+## On a sofa
+
+```js
+import { planLounging } from 'parametric-human/solvers/lounging.mjs';
+
+const { pose } = planLounging(human, {
+  sofa: { seat: .43, depth: .56, lean: 14, give: .06, height: .42 },
+  legs: 'stretched', arms: 'backrest', seed: 3,
+});
+```
+
+The hips slide forward, the pelvis rolls back and the shoulders rest on the backrest. `root` is the middle of the line where the seat meets the backrest. `seat` is the height of the seat with nobody on it, and the figure sinks into it by `give`: your cushion has to give way there. `height` is that of the backrest above the seat.
+
+| `legs` | |
+| --- | --- |
+| `stretched` | Both out in front on their heels |
+| `ankles` | One ankle across the other |
+| `ankle_over_knee` | As above |
+| `bent` | Both soles on the floor |
+
+| `arms` | |
+| --- | --- |
+| `backrest` | One arm along the top of the backrest, the other hand on the thigh |
+| `armrest` | One hand on `sofa.armrests`, `{ left: [x, y, z], right }` |
+| `belly` | Hands folded on the belly |
+| `thighs` | One on each thigh |
+
+What you leave out comes from the seed. `side` picks the arm on the backrest or the armrest, and the leg on top. `look: 'down'` bends the head to something in the hands.
+
+## Where the numbers come from
+
+- ISO 9241-5 describes sitting at a screen: forearms about level, wrists straight, shoulders relaxed, feet supported. Keys are 19 mm apart (ISO 9241-410).
+- The rhythm of typing follows Dhakal et al. (2018), *Observations on typing from 136 million keystrokes*: about 52 words a minute on average.
+- The American Academy of Orthopaedic Surgeons gives about 45° for how far a hip turns out and about 45° for how far it moves to the side.
+- How far the trunk slides on a sofa, how the legs give where they meet and how much people differ are estimates, set by eye.

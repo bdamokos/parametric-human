@@ -47,7 +47,7 @@ export function legsOf(human) {
   const meshes = [];
   human.root.traverse(mesh => {
     const { name = '' } = mesh.material ?? {};
-    if (mesh.isSkinnedMesh && mesh.visible && mesh.userData.contact !== false && !mesh.userData.hangs && (name === 'Human_skin' || name.startsWith('Garment_') || name.startsWith('Footwear'))) meshes.push(mesh);
+    if (mesh.isSkinnedMesh && mesh.visible && mesh.userData.contact !== false && !mesh.userData.hangs && (name === 'Human_skin' || name.startsWith('Garment_'))) meshes.push(mesh);
   });
   const all = meshes.map(mesh => {
     const { geometry, skeleton: { bones } } = mesh, { skinIndex, skinWeight, position } = geometry.attributes, count = position.count;
@@ -64,17 +64,18 @@ export function legsOf(human) {
       if (best && most > .5) of[i] = best;
     }
     of.forEach((part, i) => part && (parts.has(part) ? parts.get(part) : parts.set(part, []).get(part)).push(i));
-    const index = geometry.index?.array ?? Uint32Array.from({ length: count }, (_, i) => i), faces = { l: [], r: [] };
+    // Skin under clothes has lost its faces, but not its points.
+    const index = (geometry.userData.fullIndex ?? geometry.index)?.array ?? Uint32Array.from({ length: count }, (_, i) => i), faces = { l: [], r: [] };
     for (let i = 0; i < index.length; i += 3) {
       const side = of[index[i]]?.at(-1);
       if (side && of[index[i + 1]]?.at(-1) === side && of[index[i + 2]]?.at(-1) === side) faces[side].push(index[i], index[i + 1], index[i + 2]);
     }
-    return { arms: bones.some(({ name }) => name.startsWith('upperarm')), reader: { mesh, geometry, count, joints, weights, bones, points: new Float64Array(3 * count) }, parts, faces: { l: Uint32Array.from(faces.l), r: Uint32Array.from(faces.r) } };
+    return { reader: { mesh, geometry, count, joints, weights, bones, points: new Float64Array(3 * count) }, parts, faces: { l: Uint32Array.from(faces.l), r: Uint32Array.from(faces.r) } };
   });
   // Loose cloth of the upper leg gives way, so its skin and its shoe come to rest
   // on what the lower leg wears. The hem of a top in the lap does not count.
-  const reaches = ({ parts }) => parts.has('calf_l') && parts.has('thigh_l'), skin = ({ reader: { mesh } }) => mesh.material.name === 'Human_skin', shoe = ({ reader: { mesh } }) => mesh.material.name.startsWith('Footwear');
-  const covered = all.some(r => !skin(r) && reaches(r)), upper = all.filter(r => skin(r) || shoe(r)), lower = all.filter(r => skin(r) ? !covered : reaches(r) || !r.arms);
+  const reaches = ({ parts }) => parts.has('calf_l') && parts.has('thigh_l'), skin = ({ reader: { mesh } }) => mesh.material.name === 'Human_skin', shoe = ({ reader: { mesh } }) => mesh.material.name === 'Garment_feet';
+  const covered = all.some(r => !skin(r) && reaches(r)), upper = all.filter(r => skin(r) || shoe(r)), lower = all.filter(r => shoe(r) || reaches(r) && skin(r) !== covered);
   // Every few millimetres of a fine mesh is enough.
   for (const { parts } of upper) for (const [part, list] of parts) parts.set(part, list.filter((_, k) => k % Math.ceil(list.length / 1200) === 0));
   const still = new Matrix4();

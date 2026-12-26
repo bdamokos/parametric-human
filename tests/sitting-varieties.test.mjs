@@ -30,7 +30,7 @@ function drawn(human, accept, visit) {
     }
   });
 }
-const skin = name => name === 'Human_skin', cloth = name => name.startsWith('Garment_');
+const skin = name => name === 'Human_skin', cloth = name => name === 'Garment_bottom';
 
 test('legs cross to the side that was asked for, over a foot that stays flat', () => {
   const human = assembleHuman(syntheticHuman());
@@ -79,10 +79,10 @@ const figure = async (t, sex, recipe) => {
 // The least height of the upper leg over the lower thigh, column by column. `part`
 // picks the points of the upper leg.
 function between(human, lower, part, worn) {
-  const top = new Map(), cell = p => Math.round(p.x / .008) + ',' + Math.round(p.z / .008), hip = at(human, 'thigh_' + lower), knee = at(human, 'calf_' + lower), ends = [];
+  const top = new Map(), cell = p => Math.round(p.x / .014) + ',' + Math.round(p.z / .014), hip = at(human, 'thigh_' + lower), knee = at(human, 'calf_' + lower), ends = [];
   const beside = p => { const u = (p.z - hip.z) / (knee.z - hip.z); return u > .3 && u < 1.1 && Math.abs(p.x - hip.x - u * (knee.x - hip.x)) < .035; };
   drawn(human, worn, (p, bone) => { if (bone.startsWith('thigh') && bone.endsWith('_' + lower) && beside(p)) top.set(cell(p), Math.max(top.get(cell(p)) ?? -1, p.y)); });
-  drawn(human, name => skin(name) || name.startsWith('Footwear'), (p, bone) => { if (bone.endsWith(lower === 'l' ? '_r' : '_l') && part(p, bone) && top.has(cell(p))) ends.push(p.y - top.get(cell(p))); });
+  drawn(human, name => skin(name) || name === 'Garment_feet', (p, bone) => { if (bone.endsWith(lower === 'l' ? '_r' : '_l') && part(p, bone) && top.has(cell(p))) ends.push(p.y - top.get(cell(p))); });
   assert.ok(ends.length > 5, 'the upper leg is not over the lower one');
   return Math.min(...ends);
 }

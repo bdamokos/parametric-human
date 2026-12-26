@@ -17,6 +17,7 @@ import { restOnTable } from './writing.mjs';
 
 const { abs, cos, hypot, max, min, sign, sin, tanh, PI } = Math, degrees = 180 / PI;
 const clamp = (x, low, high) => min(high, max(low, x)), v = (...a) => new Vector3(...a), other = side => side === 'left' ? 'right' : 'left';
+class OutOfReach extends RangeError {}
 const signOf = side => side === 'left' ? 1 : -1;
 const ease = x => { const u = clamp(x, 0, 1); return u * u * u * (10 + u * (6 * u - 15)); };
 
@@ -80,8 +81,7 @@ function reachWith(hand, values, digit, goal, at) {
     const x = [0, 1, 2].map(k => det(...A.map((row, i) => row.map((a, j) => j === k ? b[i] : a))) / whole);
     x.forEach((d, k) => set(k, out[free[k].index] + clamp(d, -.3, .3)));
   }
-  const left = read().length();
-  return { values: out, left };
+  return { values: out, miss: read() };
 }
 
 // A hand over the home row: palm down, the wrist just above the desk, and the hand
@@ -90,9 +90,10 @@ function overKeys(hand, keys, desk) {
   const { side, skin, model, scale } = hand, s = signOf(side), base = anglesOf(model, READY), home = Object.fromEntries(FINGERS.map(digit => [digit, v(...keys[REACH[side][digit][0]].at)]));
   poseSkin(skin, base);
   const at = pitch => {
-    const dir = v(-s * .2, Math.tan(pitch), 1).normalize(), turn = handFrame(model, dir, v(-s * .12, -1, 0).addScaledVector(dir, -dir.dot(v(-s * .12, -1, 0))).normalize()), wrist = v();
-    for (const digit of FINGERS) wrist.add(home[digit]).sub(hand.tip(digit, { wrist: v(), turn }));
-    wrist.divideScalar(4).y += HOVER;
+    const dir = v(-s * .36, Math.tan(pitch), 1).normalize(), turn = handFrame(model, dir, v(-s * .12, -1, 0).addScaledVector(dir, -dir.dot(v(-s * .12, -1, 0))).normalize()), wrist = v();
+    // The little finger is the shortest, so the hand goes by it more than by the others.
+    for (const digit of FINGERS) wrist.addScaledVector(home[digit].clone().sub(hand.tip(digit, { wrist: v(), turn })), digit === 'pinky' ? .4 : .2);
+    wrist.y += HOVER;
     return { wrist, turn };
   };
   let low = -.3, high = .75;
@@ -151,7 +152,7 @@ function armOver(human, { side, show, goal, range: [wide, deep], desk, lean }) {
     const target = goal(x * wide, z * deep), shoulder = at('upperarm');
     const elbowPole = shoulder.clone().lerp(target.position, .5).add(v(sg * sin(swing), -cos(swing), -.25).multiplyScalar(.3));
     const arm = solveHandChain(skeleton, side, { ...target, elbowPole, elbowFixed: true }, { spine: false });
-    if (arm.positionError > .004) throw new RangeError(`The ${side} hand misses its place on the desk by ${Math.round(1000 * arm.positionError)} mm. It is ${shoulder.distanceTo(target.position).toFixed(2)} m from the shoulder, the arm is ${(arm.shoulder.distanceTo(arm.elbow) + arm.elbow.distanceTo(arm.position)).toFixed(2)} m long. Move the chair nearer to the desk`);
+    if (arm.positionError > .004) throw new OutOfReach(`The ${side} hand misses its place on the desk by ${Math.round(1000 * arm.positionError)} mm. It is ${shoulder.distanceTo(target.position).toFixed(2)} m from the shoulder, the arm is ${(arm.shoulder.distanceTo(arm.elbow) + arm.elbow.distanceTo(arm.position)).toFixed(2)} m long. Move the chair nearer to the desk`);
   };
   // The elbow hangs as near to the body as the edge of the desk allows. On a high desk it goes out to the side.
   show(0);
@@ -232,9 +233,18 @@ const jumping = stops => t => {
 // runs, along X. `keyboard` is { keys, travel }, each key { at } with the middle of its
 // top, `mouse` { side, position, size, round } and `monitor` { position, width, height }.
 // The layout of createDesk has all of them. `hand` holds the mouse.
+// Who cannot reach the desk from the backrest sits up without it.
 // Returns `duration`, after which it begins again, `pose(t)` for setPose, and
 // `props(t)`: the keys that are down and the place of the mouse.
-export function planDeskWork(human, { seat = .45, root = {}, backrest, legs, desk, keyboard, mouse, monitor, task = 'typing', hand = mouse?.side ?? 'right', text, seed = 0, ...unknown } = {}) {
+export function planDeskWork(human, options = {}) {
+  if (!options.backrest) return plan(human, options, 'free');
+  try { return plan(human, options, 'back'); } catch (error) {
+    if (!(error instanceof OutOfReach)) throw error;
+    return plan(human, options, 'free');
+  }
+}
+
+function plan(human, { seat = .45, root = {}, backrest, legs, desk, keyboard, mouse, monitor, task = 'typing', hand = mouse?.side ?? 'right', text, seed = 0, ...unknown }, sits) {
   checkObjectOptions(unknown, ['seat', 'root', 'backrest', 'legs', 'desk', 'keyboard', 'mouse', 'monitor', 'task', 'hand', 'text', 'seed']);
   if (!['typing', 'mouse', 'reading'].includes(task)) throw new RangeError(`Unknown task ${task}. Expected typing, mouse, reading`);
   if (hand !== 'left' && hand !== 'right') throw new RangeError('Expected hand as left or right');
@@ -244,7 +254,7 @@ export function planDeskWork(human, { seat = .45, root = {}, backrest, legs, des
   if (text != null && task !== 'typing') throw new RangeError('Expected text only for typing');
   desk = { depth: .7, thickness: .025, ...desk };
   const noise = channel => sampleMotorNoise(0, { seed: 'desk ' + seed, channel }).value, chance = keyOf('desk ' + seed, 27), pick = (slot, low, high) => low + (high - low) * draw(chance, slot);
-  const { pose: sitting, legs: manner } = sitDown(human, { seed, seat, root, backrest, legs: legs ?? (draw(chance, 0) < .5 ? 'even' : 'split') }, true);
+  const { pose: sitting, legs: manner } = sitDown(human, { seed, seat, root, backrest, legs: legs ?? (draw(chance, 0) < .5 ? 'even' : 'split') }, sits);
   const at = name => human.bones[name].getWorldPosition(v()), knee = max(at('calf_l').y, at('calf_r').y) + .06, room = desk.height - desk.thickness;
   if (knee > room) throw new RangeError(`The knees come up to ${knee.toFixed(2)} m and the desk leaves ${room.toFixed(2)} m. Raise the desk or lower the seat`);
 
@@ -260,17 +270,26 @@ export function planDeskWork(human, { seat = .45, root = {}, backrest, legs, des
   const fixed = (side, { wrist, turn, values }) => ({ arm: armOver(human, { side, show, desk, lean: LEAN, range: [.01, .01], goal: (x, z) => ({ position: wrist.clone().add(v(x, 0, z)), quaternion: turn }) }), move: still, fingers: () => values });
 
   function typing(side, strokes) {
-    const h = prepare(side), { keys, travel = .0025 } = keyboard, { model } = h, ready = overKeys(h, keys, desk), known = new Map();
-    // The hand goes part of the way to a key and the finger the rest.
-    const shift = (digit, name) => digit === 'thumb' ? [0, 0] : [.5 * (keys[name].at[0] - ready.home[digit].x), .68 * (keys[name].at[2] - ready.home[digit].z)];
+    const h = prepare(side), { keys, travel = .0025 } = keyboard, { model } = h, ready = overKeys(h, keys, desk), known = new Map(), extra = new Map();
+    // The hand goes part of the way to a key and the finger the rest, or as far as it gets.
+    const shift = (digit, name) => { const [x, z] = extra.get(digit + name) ?? [0, 0]; return digit === 'thumb' ? [x, z] : [x + .6 * (keys[name].at[0] - ready.home[digit].x), z + .68 * (keys[name].at[2] - ready.home[digit].z)]; };
     const solve = (digit, name, over) => {
       const id = digit + name + over;
       if (!known.has(id)) {
-        const [dx, dz] = shift(digit, name), goal = v(...keys[name].at);
+        // The stroke tells how far the hand goes along.
+        if (over > 0 && over !== HOVER) solve(digit, name, -travel);
+        const goal = v(...keys[name].at);
         // The thumb comes down on the bar where it is.
         if (digit === 'thumb') { poseSkin(h.skin, ready.base); const own = h.tip('thumb', ready).x; goal.x += clamp(own - goal.x, .012 - keys[name].width / 2, keys[name].width / 2 - .012); }
         goal.y += over;
-        const placed = { turn: ready.turn, wrist: ready.wrist.clone().add(v(dx, 0, dz)) }, found = reachWith(h, ready.base, digit, goal, placed);
+        let found;
+        for (let pass = 0; pass < 4; pass++) {
+          const [dx, dz] = over === HOVER ? [0, 0] : shift(digit, name);
+          found = reachWith(h, ready.base, digit, goal, { turn: ready.turn, wrist: ready.wrist.clone().add(v(dx, 0, dz)) });
+          if (over > 0 || found.miss.length() < .001) break;
+          const [x, z] = extra.get(digit + name) ?? [0, 0];
+          extra.set(digit + name, [x - .8 * found.miss.x, z - .8 * found.miss.z + (found.miss.y > .001 ? .5 * found.miss.y : 0)]);
+        }
         known.set(id, model.angles.filter(a => a.digit === digit).map(a => found.values[a.index]));
       }
       return known.get(id);
@@ -295,7 +314,7 @@ export function planDeskWork(human, { seat = .45, root = {}, backrest, legs, des
     });
     way.push({ t: way.at(-1).t + .5, at: [0, 0] });
     const slots = DIGITS.map(digit => model.angles.filter(a => a.digit === digit).map(a => a.index));
-    return { arm: armOver(human, { side, show, desk, lean: LEAN, range: [.03, .045], goal: (x, z) => ({ position: ready.wrist.clone().add(v(x, 0, z)), quaternion: ready.turn }) }), move: through(way.filter((stop, i) => !i || stop.t > way[i - 1].t)),
+    return { arm: armOver(human, { side, show, desk, lean: LEAN, range: [.035, .05], goal: (x, z) => ({ position: ready.wrist.clone().add(v(x, 0, z)), quaternion: ready.turn }) }), move: through(way.filter((stop, i) => !i || stop.t > way[i - 1].t)),
       fingers: t => { const values = Float64Array.from(ready.base); tracks.forEach((track, d) => track(t).forEach((x, i) => { values[slots[d][i]] = x; })); return values; } };
   }
 
