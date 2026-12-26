@@ -33,6 +33,7 @@ import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
+import { tattooing } from './skin/ink.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { askPatches } from './skin/extra.mjs';
@@ -44,6 +45,8 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { createHeld } from './shared/held.mjs';
+import { restHanging } from './shared/hung.mjs';
 import { readSpeaking } from './shared/speaking.mjs';
 
 const { asset } = contract;
@@ -106,6 +109,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult';
   if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
+  if (!adult && (r.bodyHair !== undefined || r.shaving !== undefined)) throw new RangeError('Body hair and shaving are for adult figures');
   adultsOnly(r, adult, isAdultMark);
   const support = readUnderlayer(r.underlayer);
   const loss = readHairLoss(r.hairLoss);
@@ -132,6 +136,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
   const traits = skinTraits(r.skin, person), lost = loss?.lost ?? {};
+  tattooing.adults(traits.tattoos, meta.stage, r.age);
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
   const brows = readBrows(r.brows);
@@ -218,7 +223,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
-  if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume }, release => cleanup.push(release));
+  if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume, moved() { for (const hook of installed) hook.follow?.(); } }, release => cleanup.push(release));
   // A hook that brings clothes takes up the pose before the others.
   const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
@@ -320,7 +325,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   let done = false;
   try {
     const patches = askPatches(all.filter(plugin => plugin.skin), { figure, recipe: r, meta });
-    const surface = yield* installSkin(figure, { traits, identity, years, patches });
+    const surface = yield* installSkin(figure, { traits, identity, years, patches, paint: tone => all.flatMap(plugin => plugin.paint?.({ figure, recipe: r, tone }) ?? []) });
     yield;
     if (surface) {
       figure.skin = surface;
@@ -338,6 +343,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      for (const hook of installed) hook.follow?.();
       dents.get(figure)?.press();
       return state;
     };
@@ -389,6 +395,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         geometry.userData.reshaped = own;
       }
     };
+    const held = createHeld(figure);
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
       yield;
@@ -407,6 +414,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       }
       figure.plugins.set(plugin.id, hook);
     }
+    installed.push(held);
     yield;
     yield* refine();
     yield;
@@ -448,6 +456,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
           pose.settleArms(() => {});
           motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
+          restHanging(figure);
           return figure.state;
         }
         motion.quietly(() => {
@@ -477,6 +486,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // Hands go into pockets from the finished pose, on the level in view.
       motion.reach(entry.pockets);
       figure.chest?.settle();
+      // What hangs loose comes to rest on the final shape.
+      restHanging(figure);
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));

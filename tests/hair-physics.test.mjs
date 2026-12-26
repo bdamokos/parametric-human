@@ -376,6 +376,19 @@ test('the classic styles record guides for all their free hair', () => {
 
 const folder = process.env.HUMAN_BASES;
 const files = folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : [];
+test('the body is solid for hair to the front of a belly at term', { skip: !files.includes('female_base.glb') }, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { pregnancy: 40 }), surface = createHairSurface(human), found = [0, 0, 0, 0], p = new Vector3(), front = new Vector3(0, 0, -1);
+  human.root.updateMatrixWorld(true);
+  const skin = human.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
+  for (let i = 0; i < skin.geometry.attributes.position.count; i++) if (skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld).z > front.z && Math.abs(p.x) < .05) front.copy(p);
+  surface.update();
+  for (const inside of [.02, .06, .1]) {
+    const at = surface.toRest(front.x, front.y, front.z - inside, [0, 0, 0]);
+    assert.ok(surface.sample(...at, found)[3] < 0, inside + ' m behind the front of the belly counts as free air');
+  }
+  surface.dispose();
+  human.dispose();
+});
 for (const [k, file] of files.entries()) {
   test(file + ' hair in motion clears the capsules and settles clear of the skin', async () => {
     const base = await loadHuman(join(folder, file));

@@ -20,13 +20,16 @@ import { lining, palmar, shift } from './tone.mjs';
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
 
+/** How far a place on the face map is below the border of the red of an adult's lower lip. */
+export const underLip = (s, y) => y - .582 - .036 * max(0, 1 - (s / .072) ** 2) ** .6;
+
 function face(s, y, light, melanin, red, young, eyeTone, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   // The border of the red, which narrows to the corners faster than an ellipse.
   // On the upper lip it has two peaks, with the bow between them. A child's is lower and flat.
   const along = max(0, 1 - (d / .072) ** 2), lips = young ? smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d)
-    : (y < .582 ? smooth(.006, -.0045, .582 - .043 * along ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012) - y) : smooth(.008, -.006, y - .582 - .036 * along ** .6)) * smooth(.076, .066, d);
+    : (y < .582 ? smooth(.006, -.0045, .582 - .043 * along ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012) - y) : smooth(.008, -.006, underLip(d, y))) * smooth(.076, .066, d);
   // On dark skin extend the mask over the baked vermilion so the upper lip stays darker
   // and the lower lip stays warm rose without dipping into beige putty.
   const span = max(0, 1 - (d / .078) ** 2), wideMouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);

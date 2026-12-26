@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.2 (26 December 2026)
+
+- [Body hair](docs/body-hair.md) on adults through `bodyHair`: chest, belly, back, shoulders, arms, hands, underarms, legs and feet, with fine down in between, as single hairs in one draw.
+- `shaving` leaves stubble by the day, skipped spots, razor burn, ingrown hairs and small cuts on any skin tone.
+- `growHair` puts hair of a plugin on the skin of an adult.
+- [Facial hair](docs/facial-hair.md) fits both bases and can be thin or patchy, and `wisps` are a few long soft hairs.
+- Sampled adults have body hair and shaving habits by sex, hormone, presentation, age and looks.
+- Earrings, necklaces, chains for glasses and charms on bags hang by gravity in every pose and swing in motion. `hangs` does the same for a piece of your own. See [accessories](docs/accessories.md#what-hangs-loose).
+- Piercings for adults at 13 places on the ears, face and navel, with hardware that stays in the skin as it moves. `pierces` puts one anywhere on an adult figure.
+- Tattoos for adults lie under the skin: six drawings or your own, with age and laser removal. See [skin](docs/skin.md#tattoos).
+- `samplePeople` takes `piercings` and `tattoos` to give adults as many as surveys found.
+- Long hair in motion rests on the body of a figure near term too.
+
 ## 0.2.1 (26 December 2026)
 
 - Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.

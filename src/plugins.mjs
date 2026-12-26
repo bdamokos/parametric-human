@@ -1,6 +1,6 @@
 import { contract } from './contract.mjs';
 
-const hooks = ['recipe', 'install', 'skin', 'refineEdges'];
+const hooks = ['recipe', 'paint', 'install', 'skin', 'refineEdges'];
 const core = new Set([...contract.targets.identity, ...contract.targets.expression]);
 
 export function definePlugin({ id, families = null, targets = {}, ...rest }) {

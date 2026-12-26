@@ -60,8 +60,8 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 | Part | Included | Example IDs |
 | --- | --- | --- |
 | [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
-| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
-| [Accessories](docs/accessories.md) | 79 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) and [body hair](docs/body-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
+| [Accessories](docs/accessories.md) | 92 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
@@ -71,7 +71,7 @@ Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in y
 
 ![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
 
-Set a beard with `facialHair` in the recipe; [tattoos](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
+Set a beard with `facialHair` and [tattoos](docs/skin.md#tattoos) with `skin.tattoos` in the recipe; a [tattoo plugin](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
 ![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)
 
@@ -151,7 +151,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
-A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up (untextured `low` bases: 16,000, 112,000 and 187,000).
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 170,000 at `live` and 280,000 from `preview` up (untextured `low` bases: 16,000, 118,000 and 193,000).
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 

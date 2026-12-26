@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Triangle, Vector3 } from 'three';
+import { Quaternion, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { hangingOf } from '../src/shared/hung.mjs';
 import { accessorySuite, poses } from './support/catalog.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -62,6 +63,35 @@ for (const file of bases) test(file + ' necklaces rest on the body instead of fl
       // Only the band around a collar that reaches the jaw stands off further.
       assert.ok(gaps[34] < 7 && gaps[39] < 10, [id, 'over', wardrobe[0] ?? 'skin', 'stands off by', gaps[34].toFixed(1), 'to', gaps[39].toFixed(1), 'mm'].join(' '));
     }
+    human.dispose();
+  }
+});
+
+// A chain is taut under its own weight, so it lies in one smooth curve. Only a
+// pendant bends it sharply, at the middle. The nodes are 7 mm apart, two links or more
+// of most chains.
+const adults = bases.filter(file => !file.startsWith('child'));
+for (const file of adults) test(file + ' necklaces have no corners', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const top of ['basic_top', 'long_sleeve', 'contrast_v_neck', 'oxford_shirt']) {
+    const human = assembleHuman(base, { wardrobe: [top, 'trousers'], accessories: ['chain', 'pendant', 'locket', 'layered_chains'] });
+    for (const { rest, loaded } of hangingOf(human).solver.chains()) for (let i = 1; i < rest.length - 1; i++) {
+      if (loaded && i === rest.length / 2) continue;
+      const turn = rest[i + 1].clone().sub(rest[i]).angleTo(rest[i].clone().sub(rest[i - 1])) * 180 / Math.PI;
+      assert.ok(turn < 16, [top, 'turns', turn.toFixed(0), 'degrees at', i, 'of', rest.length].join(' '));
+    }
+    human.dispose();
+  }
+});
+
+// The solver may tip it a little where cloth moves, but it is not built askew.
+for (const file of adults) test(file + ' the stone of a ribbon collar rests upright where it was built', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const wardrobe of [[], ['basic_top'], ['oxford_shirt'], ['contrast_v_neck']]) {
+    const human = assembleHuman(base, { wardrobe, accessories: ['collar'] });
+    const stone = human.lod[0].find(mesh => mesh.name.startsWith('Accessory_collar_stone'));
+    const turn = stone.quaternion.angleTo(new Quaternion()) * 180 / Math.PI;
+    assert.ok(turn < 3, [wardrobe[0] ?? 'skin', 'turns it', turn.toFixed(1), 'degrees'].join(' '));
     human.dispose();
   }
 });

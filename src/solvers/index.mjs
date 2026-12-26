@@ -87,3 +87,5 @@ export { bodyCapsules } from './body-capsules.mjs';
 export { HABITS, planHabit } from './habits.mjs';
 export { planDeskWork } from './desk-work.mjs';
 export { planLounging } from './lounging.mjs';
+export { createHangingSolver } from '../shared/hanging.mjs';
+export { createHangingMotion, settleHanging } from './hanging-motion.mjs';

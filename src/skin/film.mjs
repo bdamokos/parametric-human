@@ -147,7 +147,7 @@ function brightest({ windows, scan }, tone, tint) {
  * tone of each region, for programs that can't read vertex colours. Without, the
  * colour of the skin is `map.userData.factor` times the map.
  */
-export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false } = {}) {
+export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false, ink = null } = {}) {
   // Cloth can settle away from the cut and texture filters reach past it.
   // Paint through the hem on the full mesh, including its refined edges.
   const { attributes, index, userData } = mesh.geometry, { uv } = attributes;
@@ -168,6 +168,11 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
       n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i)], V * i);
     if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 10);
   }
+  // Cover and light of the ink, as square roots because most of it is dark.
+  const inked = ink && new Uint8Array(4 * width * width), over = ink?.over;
+  ink?.scan({ u: 0, v: 0, size: 1 }, width, (at, out) => {
+    for (let c = 0; c < 4; c++) inked[4 * at + c] = round(255 * Math.sqrt(max(0, min(1, out[c]))));
+  });
   const q = new Float64Array(V), tile = new Float64Array(4);
   const project = (axis, share) => {
     const turn = .37 * Math.sign(q[3 + axis]);
@@ -186,7 +191,12 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
     const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
     const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
-    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[10 + c] : 1));
+    const cover = inked ? (inked[4 * at + 3] / 255) ** 2 : 0;
+    for (let c = 0, k = from(at); c < 3; c++) {
+      let light = linear[source.data[k + c]] * (whole ? q[10 + c] : 1);
+      if (cover) light = light * (1 - cover) + over[c] * (inked[4 * at + c] / 255) ** 2 / max(colour[c], .002);
+      data[4 * at + c] = encode(light * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c]);
+    }
   });
   // The scan passes some texels twice, first beside a triangle and then inside the next.
   const under = layers && data.slice();
@@ -202,9 +212,10 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
 
 /**
  * Down: short fair hairs that lie along the skin. They stand on the unposed
- * mesh and follow it. `arms` tells the vertices of the forearms from the head.
+ * mesh and follow it. `arms` tells the vertices of the forearms from the head,
+ * and `downy` says that body hair brings the down of the forearms.
  */
-export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
+export function vellus(mesh, { amount, melanin, seed, bald }, arms, downy = false) {
   const { attributes: { position, normal, skinZone }, index } = mesh.geometry, next = random(seed ^ 0x5eed), points = [], counts = [], radius = [];
   const [a, b, c, n, at, way, q] = Array.from({ length: 7 }, () => new Vector3());
   for (let f = 0; f < index.count; f += 3) {
@@ -213,7 +224,7 @@ export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
     if (thick < .02) continue;
     [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, t[k]));
     const square = 5e3 * q.crossVectors(b.clone().sub(a), c.clone().sub(a)).length(); // square centimetres
-    const arm = arms ? arms(t[0]) : 0, wanted = 2 * amount * thick * square * (arm > .5 ? 9 : 55);
+    const arm = arms ? arms(t[0]) : 0, wanted = downy && arm > .5 ? 0 : 2 * amount * thick * square * (arm > .5 ? 9 : 55);
     for (let k = floor(wanted) + (next() < wanted % 1 ? 1 : 0); k > 0; k--) {
       let u = next(), v = next();
       if (u + v > 1) [u, v] = [1 - u, 1 - v];

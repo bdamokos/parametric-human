@@ -338,13 +338,15 @@ function likelihood({ mean, covariance }, pinned) {
 //   look         { tones, fair, coiled }, in place of the population's own
 //   presentation 'feminine', 'masculine' or 'neutral' for everybody, or shares:
 //                { feminine: .5, neutral: .2, masculine: .3 }
+//   piercings, tattoos   true lets `appearanceOf` give them to these adults, as
+//                often as surveys found them. The people stay the same
 //   accept       person => boolean, for any other rule
 // The limits enter the draw itself: each sex and age counts by its share within
 // them, as if the others had been sent away. Person i depends on the options, the
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, pregnancy = false, look, presentation, surgery = false, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, pregnancy = false, look, presentation, surgery = false, piercings = false, tattoos = false, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
@@ -460,6 +462,8 @@ export function samplePeople({
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
       if (+surgery) drawn.surgery = +surgery;
       if (presentations) drawn.presentation = drawPresentation(presentations, style());
+      if (piercings) drawn.piercings = true;
+      if (tattoos) drawn.tattoos = true;
       // Babies draw their own numbers too, and take the colouring of their adult.
       if (parents && !drawn.aid) {
         const infant = createRandom(mixSeed(mixSeed(seed, 8), id));

@@ -1,7 +1,7 @@
 // Generated from contract.json by scripts/make-contract.mjs. Do not edit.
 export default {
   "name": "parametric-human",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "schema": 3,
   "parts": {
     "body": {
@@ -779,6 +779,51 @@ export default {
     },
     "shoulder_r": {
       "bone": "scapula_r"
+    },
+    "helix_l": {
+      "bone": "head"
+    },
+    "helix_r": {
+      "bone": "head"
+    },
+    "tragus_l": {
+      "bone": "head"
+    },
+    "tragus_r": {
+      "bone": "head"
+    },
+    "conch_l": {
+      "bone": "head"
+    },
+    "conch_r": {
+      "bone": "head"
+    },
+    "nostril_l": {
+      "bone": "head"
+    },
+    "nostril_r": {
+      "bone": "head"
+    },
+    "eyebrow_l": {
+      "bone": "head"
+    },
+    "eyebrow_r": {
+      "bone": "head"
+    },
+    "lip_l": {
+      "bone": "head"
+    },
+    "lip_r": {
+      "bone": "head"
+    },
+    "septum": {
+      "bone": "head"
+    },
+    "lip": {
+      "bone": "head"
+    },
+    "navel": {
+      "bone": "spine_01"
     }
   },
   "library": {
@@ -805,6 +850,8 @@ export default {
     "hair",
     "hairLoss",
     "facialHair",
+    "bodyHair",
+    "shaving",
     "brows",
     "accessories",
     "build",
@@ -882,6 +929,9 @@ export default {
       "createLibrary",
       "library",
       "setWatchTime",
+      "hangs",
+      "pierces",
+      "figureContact",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -894,6 +944,9 @@ export default {
       "pregnancyOf"
     ],
     "./solvers": [
+      "createHangingSolver",
+      "createHangingMotion",
+      "settleHanging",
       "solveArmClearance",
       "planArmMotion",
       "prepareArmMotion",
@@ -1148,6 +1201,13 @@ export default {
       "unpackPeople",
       "walkClip"
     ],
+    "./body-hair": [
+      "growHair",
+      "bodyHair",
+      "hairAreas",
+      "shavingAreas",
+      "expectAdult"
+    ],
     "./examples/tattoo": [
       "tattoo"
     ],
@@ -1360,6 +1420,8 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf",
+      "piercingRates",
+      "piercingsOf",
       "vaccineCountries",
       "vaccineScarRates"
     ],

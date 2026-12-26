@@ -97,9 +97,9 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
 /**
  * The loads on the chest of a figure. `shapes` makes the shape of its skin under each
  * of them, from the same description that shapes it upright, and `sourceOf` tells which
- * geometry of the base a mesh came with.
+ * geometry of the base a mesh came with. `moved` is told when the skin has another shape.
  */
-export function createChestLoads(figure, { shapes, sourceOf, release }) {
+export function createChestLoads(figure, { shapes, sourceOf, moved = () => {}, release }) {
   const { skeleton } = figure, made = new Map(), isSkin = mesh => mesh.material.name === contract.asset.materials.skin;
   let form, follow, state = null;
   const meshes = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.isSkinnedMesh && (isSkin(mesh) || /^Garment_(top|outerwear)/.test(mesh.material.name)) && mesh.geometry.attributes.skinIndex);
@@ -162,6 +162,7 @@ export function createChestLoads(figure, { shapes, sourceOf, release }) {
       if (some) attachTargets(mesh, targets, sourceOf(mesh), release);
       for (const name of names) if (name in mesh.morphTargetDictionary) mesh.morphTargetInfluences[mesh.morphTargetDictionary[name]] = shares[name.slice(6)];
     }
+    moved();
   }
   const none = Object.fromEntries(names.map(name => [name.slice(6), 0]));
   return {
