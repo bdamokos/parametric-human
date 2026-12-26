@@ -218,7 +218,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
   }
   yield;
   const hood = figure.years?.hood ?? 0;
-  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), hood);
+  const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), hood, infant ? shape.radius / .012 : 1);
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
   // gaze driver works.

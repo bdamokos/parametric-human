@@ -32,10 +32,10 @@ MONTHS = 6
 LOOK = child.LOOK
 SKIN = (.60, .39, .30)
 CLOTH = {'main': (.40, .54, .52), 'trim': (.80, .76, .68), 'cap': (.70, .56, .40)}
-CALM_LIDS = 0.     # share of a blink in the open eye
 JAW = .36           # share of an adult's jaw opening
 LIPS = .55          # red of the lips against an adult's
-SMILE = .12         # share of a polite smile in the face at rest
+SMILE = .04         # share of a polite smile in the face at rest
+LEVEL = .4          # share of the curve of the source's lips that the resting mouth keeps
 LIGHT = {'body': 5000, 'suit': 5500, 'cap': 1600}      # triangles at LOD1
 
 
@@ -144,7 +144,7 @@ def build(out, *, assets, quality):
     frown.draw(source, ctx.rest, ctx.eyes, ctx.expression)
     smile.lift(source, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.behind(ctx))
     spread(source, ctx.rest, ctx.lips, ctx.expression, smile.SHARE, 1.)
-    ctx.rest = lids.rest(smile.start(ctx.rest, ctx.lowered, ctx.expression), ctx.expression, CALM_LIDS)
+    ctx.rest = smile.start(ctx.rest, LEVEL*ctx.lowered, ctx.expression)
     face.rest_lips(ctx)
     print('lining moved back', round(lips.clear(ctx), 2), 'mm')
     turns = whole.draw(source, ctx.rest, ctx.rest, ctx.eyes, ctx.lips, ctx.expression, oral.bite(ctx), partial(oral.carry, ctx), ctx.oral.scale, source.shrink)
@@ -180,7 +180,7 @@ def build(out, *, assets, quality):
     balls = [eyes.build(ctx.eyes, 'LOD0_eyes', 32), eyes.build(ctx.eyes, 'LOD1_eyes', 16)]
     if quality != 'low':
         eyes.texture(balls, ctx.eyes, white, assets)
-    low, low_offsets = mesh.reduce(figure, 'LOD1_body', {**offsets, 'chart': chart}, LIGHT['body'])
+    low, low_offsets = mesh.reduce(figure, 'LOD1_body', {**offsets, 'chart': chart}, LIGHT['body'], face.lidded(ctx))
     flat = low_offsets.pop('chart')
     corners = smooth(.09, .05, np.linalg.norm(np.abs(flat)-[.25, 0, 0], axis=1))*smooth(1, 1.03, 4*np.hypot(*flat[:, :2].T))
     mesh.relax(low, {name: low_offsets[name] for name in ctx.expression if 'smile' in name}, corners)

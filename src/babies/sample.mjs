@@ -36,13 +36,14 @@ export const babyWeight = (months, options) => median(months, 'weight', options)
 // How much a baby weighs who is longer or shorter than the median of its age.
 export const weightAt = (months, length, options) => babyWeight(months, options) * (length / babyLength(months, options)) ** 2;
 
-// Colouring for skin tones 1 (light) to 5 (dark), and clothes. Our own choices.
+// Colouring for skin tones 1 (light) to 5 (dark), and clothes, none of them in a
+// colour of skin. Our own choices.
 const SKIN = [['#ecc0a6', '#e9bca0', '#e3b498'], ['#ddab88', '#d49e7a', '#d9a886'], ['#c6926b', '#bd8a66', '#b07d58'], ['#9c6a46', '#936548', '#815439'], ['#6d4730', '#64412e', '#523525']];
 const IRIS = [['#6f8796', '#5f7480', '#6b5138'], ['#5a4330', '#4c3826'], ['#4c3826', '#3a2a1e'], ['#35261b', '#2c2019'], ['#2c2019', '#261b15']];
 const COLORS = {
-  sleepsuit: [['#dfe6e2', '#9fb4a8'], ['#e9dcc6', '#c8a878'], ['#a9c1cf', '#7f9fb2'], ['#d9b3a4', '#b98876'], ['#c9ceb2', '#97a077'], ['#e7e2d8', '#b5a893']],
-  snowsuit: [['#c86b45', '#7d3f2a'], ['#3f6d86', '#28495c'], ['#d3a545', '#8d6a24'], ['#6b8461', '#44583d'], ['#9a5468', '#653443'], ['#cfc6b6', '#8f8574']],
-  swaddle: [['#d9ccb4', '#bfae92'], ['#cfdad6', '#a5b7b0'], ['#e3cbbd', '#c4a18f'], ['#d5d9c4', '#aab190']],
+  sleepsuit: [['#dfe6e2', '#9fb4a8'], ['#e9dcc6', '#c8a878'], ['#a9c1cf', '#7f9fb2'], ['#d9b44a', '#a07c26'], ['#bccbb0', '#8ba077'], ['#e7e2d8', '#b5a893']],
+  snowsuit: [['#b8402f', '#74271c'], ['#3f6d86', '#28495c'], ['#d3a545', '#8d6a24'], ['#6b8461', '#44583d'], ['#7d3f5c', '#522439'], ['#c4c9cc', '#858e94']],
+  swaddle: [['#dcd8c8', '#b3ab93'], ['#cfdad6', '#a5b7b0'], ['#b9c7d3', '#8a9dae'], ['#d5d9c4', '#aab190']],
 };
 const fields = ['months', 'sex', 'look', 'modes'];
 

@@ -10,8 +10,8 @@ import { V, at, bothSides, checkFigure, checkSeed, checkTime, chestFrame, cloudO
 export const HOLD_STYLES = Object.freeze(['cradle', 'shoulder']);
 const sides = ['left', 'right'], digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 // Room between the clothes of both, and between a hand or a sleeve and the baby.
-// Hands that carry press closer, and a head sinks a little into the sleeve.
-const ROOM = .0055, TOUCH = .004, PRESSED = .0015, SINK = .004;
+// Hands that carry press closer, and a head sinks into the sleeve that it lies on.
+const ROOM = .0055, TOUCH = .004, PRESSED = .0015, SINK = .012;
 // How far a finger curls round a baby at most. A hand that holds one stays open.
 const OPEN = .62;
 
@@ -31,11 +31,14 @@ export function reachRound(adult, frame, chest, targets) {
   return { [side]: solveHandChain(adult.skeleton, side, goal(targets[side]), options) };
 }
 
-// Fingers from flat, at 0, to well curled, at 1. They lie side by side.
-const curled = c => Object.fromEntries(digits.map((digit, i) => [digit, digit === 'thumb' ? { abduct: -16 + 22 * c.thumb, flex: -8 + 14 * c.thumb, roll: 6 + 14 * c.thumb, mcp: 2 + 14 * c.thumb, ip: 4 + 22 * c.thumb }
-  : { mcp: 58 * c[digit], pip: 4 + 54 * c[digit], dip: 2 + 28 * c[digit], spread: [2, 0, -3, -8][i - 1] }]));
+// Fingers from flat, at 0, to well curled, at 1. They lie side by side, or
+// `apart` degrees from each other.
+const curled = (c, apart = 0) => Object.fromEntries(digits.map((digit, i) => [digit, digit === 'thumb' ? { abduct: -16 + 22 * c.thumb, flex: -8 + 14 * c.thumb, roll: 6 + 14 * c.thumb, mcp: 2 + 14 * c.thumb, ip: 4 + 22 * c.thumb }
+  : { mcp: 58 * c[digit], pip: 4 + 54 * c[digit], dip: 2 + 28 * c[digit], spread: [2, 0, -3, -8][i - 1] + apart * (2 - i) }]));
 
 const EASY = Object.fromEntries(digits.map(digit => [digit, .3]));
+// The least curl of a hand at rest on a baby, more towards the little finger.
+const RELAXED = { thumb: .10, index: .10, middle: .13, ring: .17, pinky: .22 };
 
 // The skin of one hand of an adult and the way that its arm reaches a target.
 function handOf(adult, side, frame, chest, gapOf, arms) {
@@ -47,7 +50,7 @@ function handOf(adult, side, frame, chest, gapOf, arms) {
     const [a, b] = part === 'lower' ? [at(fore), at(wrist)] : [at(adult.bones['upperarm_' + s]), at(fore)];
     return shares.reduce((most, t) => Math.min(most, wide(a.clone().lerp(b, t)) - thickness(arms[s][part], t) * chest.scale - .006), Infinity);
   };
-  const reach = (target, curl) => reachRound(adult, frame, chest, { [side]: { ...target, fingers: curled(curl) } })[side];
+  const reach = (target, curl) => reachRound(adult, frame, chest, { [side]: { ...target, fingers: curled(curl, target.apart) } })[side];
   const palm = () => byKind.hand.length ? least(byKind.hand) : gapOf(at(wrist)) - .02;
   return { hand, byKind, least, sleeve, reach, palm };
 }
@@ -56,8 +59,8 @@ function handOf(adult, side, frame, chest, gapOf, arms) {
 // until it touches, then closes each finger as far as it goes. `gap` is how far
 // the palm and the fingers stay off on average, and `flat` the palm alone.
 function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest, touching) {
-  const target = { ...first, position: first.position.clone() }, out = target.palmNormal.clone().negate(), curl = Object.fromEntries(digits.map(digit => [digit, 0]));
-  // The flat hand comes in until any of it touches.
+  const target = { ...first, position: first.position.clone() }, out = target.palmNormal.clone().negate(), curl = Object.fromEntries(digits.map(digit => [digit, first.relaxed ? RELAXED[digit] : 0]));
+  // The open hand comes in until any of it touches.
   let found;
   for (let pass = 0; pass < 8; pass++) {
     found = reach(target, curl);
@@ -68,7 +71,7 @@ function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest, 
   for (const digit of digits) {
     const points = byKind[digit];
     if (!points.length) continue;
-    let [low, high] = [0, digit === 'thumb' ? .4 : OPEN];
+    let [low, high] = [curl[digit], digit === 'thumb' ? .4 : OPEN];
     for (let pass = 0; pass < 6; pass++) {
       curl[digit] = (low + high) / 2;
       reach(target, curl);
@@ -79,12 +82,13 @@ function settleHand({ hand, byKind, least, sleeve, reach, palm }, first, chest, 
   found = reach(target, curl);
   const gap = (2 * palm() + digits.reduce((sum, digit) => sum + (byKind[digit].length ? least(byKind[digit]) : 0), 0)) / 7;
   // From now on the elbow stays where it was found.
-  return { gap, flat: palm(), least: Math.min(palm(), least(hand)), skin: posed(hand), target: { ...target, fingers: curled(curl), pole: target.pole ?? into(chest, found.elbow) } };
+  return { gap, flat: palm(), least: Math.min(palm(), least(hand)), skin: posed(hand), target: { ...target, fingers: curled(curl, target.apart), pole: target.pole ?? into(chest, found.elbow) } };
 }
 
 // Of many ways to put one hand to the baby, the one with room for the forearm,
 // the least strain in the wrist and the most of the hand on the baby. Each way
-// may have a `strain` of its own and a place in the world for its `elbow`.
+// may have a `strain` of its own and a place in the world for its `elbow`. The
+// fingers of a `relaxed` hand never lie quite flat, and may lie `apart`.
 // `gapOf(p)` is the distance of a point from what the hand lies on, `other` the
 // skin of a hand to keep away from and `room` what stays below the hand.
 // Returns { target, skin }.
@@ -119,7 +123,7 @@ export function* seatWays(gapOf, { frame, chest, hip, neck, side, shoulder }) {
     const under = world(0, -Math.cos(tilt * deg), Math.sin(tilt * deg)), along = world(-k * Math.cos(turn * deg), .04, Math.sin(turn * deg));
     along.addScaledVector(under, -along.dot(under)).normalize();
     const { fingers, back } = bent(along, under, bend), position = surface(gapOf, hip.clone().lerp(neck, mid), under, .026).addScaledVector(fingers, -.075 * chest.scale);
-    yield { position: into(frame, position), palmNormal: way(back.negate()), fingerDir: way(fingers), strain: .002 * Math.abs(turn + 16) + .005 * Math.abs(tilt - 50), ...wide && { pole: shoulder.clone().add(V(k * wide, -.26, ahead)) } };
+    yield { position: into(frame, position), palmNormal: way(back.negate()), fingerDir: way(fingers), relaxed: true, strain: .002 * Math.abs(turn + 16) + .005 * Math.abs(tilt - 50), ...wide && { pole: shoulder.clone().add(V(k * wide, -.26, ahead)) } };
   }
 }
 
@@ -276,7 +280,7 @@ function cradle(adult, baby, options) {
     out.addScaledVector(y, -out.dot(y)).normalize();
     along.addScaledVector(out, -along.dot(out)).normalize();
     const { fingers, back } = bent(along, out, bend);
-    cups.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .028).addScaledVector(fingers, -palm)), palmNormal: way(back.negate()), fingerDir: way(fingers), pole, elbow, strain: .004 * Math.abs(bend) + .01 * Math.abs(turn - 48) });
+    cups.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .028).addScaledVector(fingers, -palm)), palmNormal: way(back.negate()), fingerDir: way(fingers), relaxed: true, pole, elbow, strain: .004 * Math.abs(bend) + .01 * Math.abs(turn - 48) });
   }
   const targets = { [side]: cups };
   // The other forearm crosses below the thighs, palm up, so that the baby lies
@@ -287,7 +291,7 @@ function cradle(adult, baby, options) {
     under.addScaledVector(y, -under.dot(y)).normalize();
     across.addScaledVector(under, -across.dot(under)).normalize();
     const { fingers, back } = bent(across, under, bend), spot = surface(gapOf, middle('thigh', 'calf', down), under, .024).addScaledVector(fingers, -palm);
-    ways.push({ position: home(spot), palmNormal: way(back.negate()), fingerDir: way(fingers), strain: .002 * Math.abs(tilt) });
+    ways.push({ position: home(spot), palmNormal: way(back.negate()), fingerDir: way(fingers), relaxed: true, strain: .002 * Math.abs(tilt) });
   }
   targets[other] = ways;
   return finishPlan(adult, baby, kit, placed, gapOf, targets, options);
@@ -302,7 +306,7 @@ function upright(adult, baby, options) {
   const few = part.bulk.filter((_, i) => i % 4 === 0), least = points => gaps(body, read, posed(points))[0].gap;
   // The outline of a body fills the hollow between the neck and the shoulder,
   // where the cheek lies, so the head feels the clothes themselves.
-  const soft = surfaceOf(adult, .008, kind => kind !== 'leg').filter(({ p }) => p.distanceTo(outOf(chest, joint)) < .2), skin = nearTo(soft, () => 1, .008, false, .04), rest = () => posed(part.head).reduce((most, p) => Math.min(most, skin(p)), Infinity);
+  const soft = surfaceOf(adult, .008, kind => kind !== 'leg').filter(({ p }) => p.distanceTo(outOf(chest, joint)) < .3), skin = nearTo(soft, () => 1, .008, false, .04), rest = () => posed(part.head).reduce((most, p) => Math.min(most, skin(p)), Infinity);
   // The largest angle from `low` to `high` that leaves room.
   const settle = (room, low, high, set) => {
     for (let pass = 0; pass < 7; pass++) {
@@ -323,11 +327,11 @@ function upright(adult, baby, options) {
   };
   // The trunk leans on the chest so far that the knees touch as well.
   let lying = null;
-  for (const lean of wrapped ? [12, 16, 20] : [20, 25, 30]) for (const splay of wrapped ? [0] : [44, 52]) for (const rise of wrapped ? [0] : [26, 34]) {
+  for (const lean of wrapped ? [12, 16, 20] : [14, 19, 25]) for (const splay of wrapped ? [0] : [48, 56, 64]) for (const rise of wrapped ? [0] : [26, 34]) {
     const shape = { splay, rise }, quaternion = own(basis(V(k * .08, Math.cos(lean * deg), -Math.sin(lean * deg)), V(0, -Math.sin(lean * deg), -Math.cos(lean * deg))));
     wear(shape, quaternion);
-    come(.97, .10);
-    const cost = 25 * least(part.trunk) + .004 * Math.abs(lean - 25) - .002 * rise;
+    come(.70, .16);
+    const cost = 25 * least(part.trunk) + .004 * Math.abs(lean - 20) - .002 * rise;
     if (!lying || cost < lying.cost) lying = { cost, shape, quaternion };
   }
   // The cheek comes down on the shoulder. The neck turns about one axis, so
@@ -335,9 +339,9 @@ function upright(adult, baby, options) {
   const { shape, quaternion } = lying, neckline = [baby.bones.neck_01, baby.bones.head], [raised, bowed] = [-20, 50].map(pitch => { wear({ ...shape, pitch }, quaternion); return neckline.map(bone => bone.quaternion.clone()); });
   const bow = pitch => { neckline.forEach((bone, i) => bone.quaternion.slerpQuaternions(raised[i], bowed[i], (pitch + 20) / 70)); baby.root.updateMatrixWorld(true); };
   let best = null;
-  for (const aside of [1.04, 1.14, 1.24]) for (const high of [.07, .10, .13]) {
+  for (const aside of [.66, .75, .84, .93]) for (const high of [.13, .16, .19]) {
     come(aside, high);
-    const pitch = settle(rest, -20, 50, bow), room = rest(), cost = .02 * Math.abs(pitch - 6) + 20 * Math.max(0, room - 2 * ROOM) + 40 * Math.max(0, -room);
+    const pitch = settle(rest, -20, 50, bow), room = rest(), cost = .02 * Math.abs(pitch - 6) + 20 * Math.max(0, room - 2 * ROOM) + 40 * Math.max(0, -room) + 25 * least(part.trunk) + aside;
     if (!best || cost < best.cost) best = { cost, aside, high };
   }
   come(best.aside, best.high, part.bulk);
@@ -346,18 +350,21 @@ function upright(adult, baby, options) {
   wear(shape, quaternion, position);
   if (!wrapped) for (const [name, s] of [['near', k > 0 ? 'l' : 'r'], ['far', k > 0 ? 'r' : 'l']]) settle(() => least(part[s]), -40, 60, angle => wear(Object.assign(shape, { [name]: angle }), quaternion, position));
   // Between them the nearest places of head and clothes tell how the cheek lies.
-  const cheek = posed(part.head).map((p, i) => ({ p, own: part.head[i], gap: skin(p) })).sort((a, b) => a.gap - b.gap).slice(0, 24)
-    .map(({ p, own }) => ({ own, cloth: soft.reduce((a, b) => b.p.distanceToSquared(p) < a.p.distanceToSquared(p) ? b : a) }));
+  // Only clothes that face ahead count, as the baby gives way in that direction.
+  const lap = soft.filter(({ kind, way }) => kind !== 'head' && way.dot(out) > .3), over = nearTo(lap, () => 1, .008, false, .04);
+  const cheek = posed(part.head).map((p, i) => ({ p, own: part.head[i], gap: over(p) })).filter(({ gap }) => gap < .04).sort((a, b) => a.gap - b.gap).slice(0, 24)
+    .map(({ p, own }) => ({ p, own, cloth: lap.reduce((a, b) => b.p.distanceToSquared(p) < a.p.distanceToSquared(p) ? b : a) })).filter(({ p, cloth }) => p.clone().sub(cloth.p).dot(cloth.way) > 0).map(({ own, cloth }) => ({ own, cloth }));
   const points = cloud.filter(({ kind }) => kind !== 'head'), placed = { position, quaternion, list: posed(points), cheek };
   const gapOf = touch(baby), home = q => into(frame, q), way = d => d.clone().applyQuaternion(frame.quaternion.clone().invert()), world = (x, y, z) => V(x, y, z).applyQuaternion(chest.quaternion).normalize();
   const neck = at(baby.bones.neck_01), hip = at(baby.bones.pelvis), palm = .075 * chest.scale;
-  // The other hand lies spread on the back, between the shoulders.
+  // The other hand lies spread on the nape and the back of the head, with the
+  // forearm across the back and an elbow that hangs.
   const ways = [], back = V(0, 0, -1).applyQuaternion(quaternion);
-  for (const up of [.52, .64, .76]) for (const rise of [.1, .35, .6, .85]) for (const aside of [-.25, 0, .25, .5]) for (const short of [0, .03]) for (const bend of [0, 15, 30]) {
+  for (const up of [.78, .90, 1.02]) for (const [wide, ahead] of [[.04, .12], [.10, .22], [0, .3]]) for (const rise of [.35, .7, 1.1]) for (const aside of [-.25, .05, .35]) for (const bend of [0, 15, 30]) {
     const out = world(-k * aside, 0, 0).multiplyScalar(Math.abs(aside)).add(back).normalize(), along = world(k, rise, 0);
     along.addScaledVector(out, -along.dot(out)).normalize();
     const { fingers, back: top } = bent(along, out, bend);
-    ways.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up).addScaledVector(along, -short), out, .024).addScaledVector(fingers, -palm)), palmNormal: way(top.negate()), fingerDir: way(fingers), strain: .3 * Math.abs(up - .64) });
+    ways.push({ position: home(surface(gapOf, hip.clone().lerp(neck, up), out, .024).addScaledVector(fingers, -palm)), palmNormal: way(top.negate()), fingerDir: way(fingers), relaxed: true, apart: 4, pole: shoulder[other].clone().add(V(-k * wide, -.30, ahead)), strain: .3 * Math.abs(up - .90) });
   }
   const targets = { [side]: seatWays(gapOf, { frame, chest, hip, neck, side, shoulder: joint }), [other]: ways };
   return finishPlan(adult, baby, { ...kit, points }, placed, gapOf, targets, options);

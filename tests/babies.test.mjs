@@ -37,6 +37,9 @@ test('a drawn baby repeats and keeps to the growth standards', () => {
     assert.ok(Math.abs(drawn.dimensions.length / babyLength(drawn.ageMonths) - 1) < .12);
     assert.ok(drawn.mode !== 'sling' || drawn.baby.outfit !== 'swaddle');
     assert.equal(babyRecipe(drawn).length, drawn.dimensions.length);
+    // Clothes in the colour of the skin would look like no clothes from afar.
+    const [cloth, skin] = [drawn.baby.colors.main, drawn.baby.skinHex].map(hex => [1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)));
+    assert.ok(Math.hypot(...cloth.map((value, i) => value - skin[i])) > 40, drawn.baby.colors.main + ' on ' + drawn.baby.skinHex);
   }
 });
 
@@ -94,6 +97,8 @@ test('there is no body under the clothes, and no way to take them off', { skip: 
     const figure = assembleBaby(base, { outfit, ageMonths: 3, cap: outfit === 'swaddle', expression: 'sleeping' });
     assert.ok(worn(figure).some(name => name.includes('outfit_' + outfit)));
     assert.equal(worn(figure).some(name => name.endsWith('_cap')), outfit === 'swaddle');
+    // The wet margins of the lids are drawn from the solved lids of a small eye.
+    figure.root.traverse(({ name, geometry }) => assert.ok(!geometry || geometry.attributes.position.array.every(Number.isFinite), name));
     // A blanket takes the hands in, whatever the pose and the face do.
     figure.setExpression('smile');
     figure.setPose({});

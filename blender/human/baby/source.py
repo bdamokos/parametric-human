@@ -127,18 +127,19 @@ class BabySource(ChildSource):
         chin = back[(x < .004) & (abs(z) < .004)].min()
         bump = lambda value, middle, reach: np.exp(-((value-middle)/reach)**2)
         cheek = bump(x, .034, .017)*bump(z, .030, .016)*smooth(.014, .028, x)*smooth(.045, .020, back)
-        under = bump(x, .030, .014)*bump(z, .049, .007)*smooth(.016, .026, x)*smooth(.040, .018, back)
+        under = bump(x, .030, .016)*bump(z, .048, .012)*smooth(.016, .026, x)*smooth(.040, .018, back)
         nose = smooth(.014, .003, x)*smooth(.040, .048, z)*smooth(-.004, -.012, back)
         tip = nose*smooth(eye-.004, .052, z)
         low = smooth(.026, .004, x)*smooth(-.009, .001, z)*smooth(.017, .006, z)*smooth(chin+.018, chin+.006, back)
         fold = smooth(.030, .006, x)*bump(back, chin+.014, .008)*smooth(.008, -.002, z)
         q[:, 0] += .0020*np.sign(q[:, 0])*cheek
-        q[:, 1] += -.0028*cheek-.0014*under+.0012*nose*smooth(eye+.008, eye-.004, z)+.0014*tip+.0024*low-.0008*fold
+        q[:, 1] += -.0028*cheek-.0010*under+.0014*tip+.0024*low-.0008*fold
         q[:, 2] += .0012*tip+.0016*low-.0018*fold
         # The lids lie in a shallow socket under a flat brow.
         brow = smooth(eye+.003, eye+.017, z)*smooth(eye+.050, eye+.014, z)*smooth(.048, .026, x)
         brow = brow+.4*bump(x, .010, .006)*bump(z, eye+.009, .006)
-        q[:, 1] += .0036*brow*smooth(.030, .012, back)
+        # The soft, low bridge of the nose stays in front of it.
+        q[:, 1] += .0036*brow*(1-smooth(.013, .004, x)*smooth(eye+.022, eye+.009, z))*smooth(.030, .012, back)
         # From the ears the cheeks run down to the chin in one round line.
         jowl = bump(z, .026, .017)*smooth(.022, .042, x)*smooth(.075, .045, back)
         temple = bump(z, eye+.012, .012)*smooth(.040, .052, x)*smooth(.062, .040, back)
@@ -155,7 +156,7 @@ class BabySource(ChildSource):
         free = near*smooth(.008, .020, z)*smooth(eye+.030, eye+.012, z)*smooth(.055, .035, back)
         free = free*(1-smooth(.024, .016, np.hypot(x-.0217, 1.25*(z-eye-.001))))
         free = free*(1-smooth(.021, .013, x)*smooth(.066, .058, z)*smooth(.018, .026, z))
-        free = free*(1-smooth(.026, .018, np.hypot(x, 1.4*(z-MOUTH-.001))))*(1-smooth(.017, .010, np.hypot(x, z-.050)))
+        free = free*(1-smooth(.022, .015, np.hypot(x, 1.6*(z-MOUTH-.001))))*(1-smooth(.015, .010, np.hypot(x, z-.050)))
         ears = np.zeros(len(p))
         ears[self.groups['ears']] = 1
         a, b = self._edges[near[self._edges].all(axis=1)].T

@@ -3,6 +3,7 @@
 // outfit is always worn and nothing lies beneath it.
 import { Color } from 'three';
 import { assembling } from '../assemble.mjs';
+import { CALM, applyCalm } from '../children/face.mjs';
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
 import { finish } from '../shared/pose-grid.mjs';
@@ -96,7 +97,16 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   // piece that are already fitted to each other.
   dressed.userData = { ...dressed.userData, [key]: { ...meta, kind: 'child' } };
 
-  const registry = { variant: () => meta.variant, get: () => ({ stage: meta.stage }) }, library = { wardrobe: [], resolve: () => [] };
+  const registry = { variant: () => meta.variant, get: () => ({ stage: meta.stage }) }, library = {
+    wardrobe: [], resolve: () => [],
+    // The lips meet up to the corners of the mouth, as in the youngest child.
+    * settle(parts, meta, identity, release) {
+      if (!parts.meshes.some(({ geometry }) => geometry.attributes.uv1)) return null;
+      const settled = yield* applyCalm(parts, { ...meta, age: ageMonths / 12 }, identity, release);
+      identity[CALM] = 1;
+      return settled;
+    },
+  };
   const recipe = { skinHex, irisHex, level, name, skin: youngSkin, brows: brow(skinHex ?? '#d9a98c'), heightScale: length / meta.nativeHeight };
   const figure = yield* assembling('child', dressed, Object.fromEntries(Object.entries(recipe).filter(([, value]) => value !== undefined)), { ...options, registry, library });
   figure.meta = { ...figure.meta, kind: 'baby' };
