@@ -71,11 +71,11 @@ Set how far the sideburns reach with `hair: { id: 'short', sideburn: 'long' }`: 
 
 | ID | Style | Motion | `cards` LOD0 | `dense` LOD0 | Cards LOD1 | `solid` LOD0 | `solid` LOD1 |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `afro` | Rounded afro | – | 44,700 | 74,900 | 14,500 | 16,000 | 5,600 |
+| `afro` | Rounded afro | – | 44,700 | 75,000 | 14,500 | 16,000 | 5,600 |
 | `short_curls` | Short tapered curls | – | 43,600 | 100,500 | 13,300 | 15,700 | 5,500 |
 | `twist_out` | Twist-out | – | 38,300 | 84,700 | 11,900 | 16,000 | 5,600 |
-| `curly_bob` | Curly bob | `curly` | 22,400 | 76,700 | 9,000 | 30,600 | 11,400 |
-| `long_curls` | Long ringlets | `curly` | 37,700 | 153,000 | 12,500 | 65,100 | 18,800 |
+| `curly_bob` | Curly bob | `curly` | 22,800 | 78,300 | 9,100 | 30,600 | 11,400 |
+| `long_curls` | Long ringlets | `curly` | 37,300 | 148,800 | 12,800 | 65,100 | 18,800 |
 | `locs` | Shoulder-length locs | `coily` | 50,200 | 148,400 | 15,500 | 25,800 | 9,900 |
 
 ### Updos, tails and braids
