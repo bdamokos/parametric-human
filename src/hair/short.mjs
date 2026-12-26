@@ -299,7 +299,7 @@ function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, b
   function rim(angle) {
     // On a solid crop there are no wisps to fill the sideburns below
     // the backing. Fit the last rows to the hairline around the ear.
-    if (temples) return clamp(field.outline(angle) + .015, -.95, .95);
+    if (temples) return clamp(field.outline(angle) + .015 - .055 * field.beside(angle), -.95, .95);
     let sum = 0;
     for (let k = -3; k <= 3; k++) sum += (field.outline(angle + .06 * k) + edge(angle + .06 * k)) / 7;
     return clamp(max(sum, field.shelf(angle)), -.95, .95);
@@ -594,15 +594,16 @@ const crop = cut({
 
 // A side-swept fringe as free locks: from the left of the crown across the
 // brow, three groups that can swing on their own guides.
-const sweptFringe = (hair, field, low) => tufts(hair, field, low, 8, i => {
-  const x = .42 - .1 * i, h = field.outline(abs(x)), reach = .085 + .009 * i + .048 * sin(4 * i) + .022 * sin(9.7 * i + 1);
+const sweptFringe = (hair, field, low) => tufts(hair, field, low, hair.cards ? 8 : 12, i => {
+  const slot = hair.cards ? i : i * 7 / 11;
+  const x = .42 - .1 * slot, h = field.outline(abs(x)), reach = .085 + .009 * slot + .048 * sin(4 * i) + .022 * sin(9.7 * i + 1);
   return [
     [v(x + .12, h + .3, .7), 9],
     [v(x, h + .1, .9), 10],
     [v(x - .13 + .035 * cos(i * 3), h - .4 * reach, 1), 7 + sin(5 * i)],
     [v(x - .31 + .065 * sin(2 * i), h - reach, 1), 4.5],
   ];
-}, t => [6 * (1 - .72 * smoothstep(t, .35, 1)), 1.8 * (1 - .5 * t)], i => Math.floor(i / 3), 4);
+}, t => [6 * (1 - .72 * smoothstep(t, .35, 1)), 1.8 * (1 - .5 * t)], i => Math.floor(i / (hair.cards ? 3 : 4)), 4);
 
 // A soft crop combed forward from the whorl, fuller at the crown, with
 // wisps in front of the ears and over the nape.

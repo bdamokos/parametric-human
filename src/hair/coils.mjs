@@ -83,7 +83,8 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
   const turns = length / pitch * wound[samples];
-  const steps = trail ? low ? 9 : solid || plain(hair) ? 11 : 17 : low ? 5 : plain(hair) ? min(facets, 6) : facets;
+  const spiral = solid ? (low ? 8 : 9) : low ? 9 : plain(hair) ? 11 : 17;
+  const steps = trail ? spiral : low ? 5 : plain(hair) ? min(facets, 6) : facets;
   const n = max(4, Math.ceil(turns * steps));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
   for (let i = 0; i <= n; i++) {
@@ -99,7 +100,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const ahead = t => wander ? 1.35 * sin(wander[2] + length * t / 31) * smoothstep(t, 0, .2) : 0;
   const girth = t => (stretch ? open(t) : smoothstep(t, -.08, .14)) * (1 - .3 * smoothstep(t, .8, 1)) * uneven(t);
   const half = t => .5 * band * (low ? 1.45 : 1) * smoothstep(t, -.1, .08) *
-    (trail ? 1 - .82 * smoothstep(t, .72, 1) : 1 - .55 * smoothstep(t, .65, 1));
+    (trail ? 1 - (solid ? .55 : .82) * smoothstep(t, .72, 1) : 1 - .55 * smoothstep(t, .65, 1));
   function wind(k) {
     const count = solid || low ? 1 : bands, stray = trail ? min(k, 2) : 0;
     const behind = trail ? [0, .48, 1.65][stray] : tau * k / count, slim = [broad, .85, .6][stray];
@@ -647,8 +648,10 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
 // Around the front of the parting short curls spring up from the scalp, where
 // the long ones still lie flat. They turn with the head.
 function* springs(crown, figure, fit, low, random, radius) {
-  if (!crown.cards) return;
-  for (let i = 0, n = low ? 5 : 26; i < n; i++) {
+  // Without the fine strands between locks, keep a row of smaller loops
+  // over the parting even in the lighter mesh.
+  const n = crown.cards ? low ? 5 : 26 : low ? 10 : 16;
+  for (let i = 0; i < n; i++) {
     const turn = 2.1 * ((i + random()) / n - .5), t = .97 - .5 * random() ** 1.3, aside = turn + Math.sign(turn) * (.35 + .4 * random()), size = radius * (.55 + .35 * random()) * (low ? 1.25 : 1);
     const points = [0, .3, .65, 1].map(s => place(fit, lerp(turn, aside, s), t - .12 * sin(PI * s) - .06 * s, lerp(.6 * size + 2.5, size + 5 + 7 * (1 - abs(turn)), smoothstep(s, 0, .3))));
     const curve = new CatmullRomCurve3(points);
@@ -1057,7 +1060,7 @@ const twistOut = defineStyle('twist_out', function* ({ crown, fit, low, figure }
 
 const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low, figure }) {
   const body = yield* settled(figure, fit);
-  yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
+  yield* cap(crown, fit, { solidLoft: 2, edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
   yield* ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
@@ -1069,7 +1072,7 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
 
 const longCurls = defineStyle('long_curls', function* ({ crown, lengths, fit, low, figure }) {
   const body = yield* settled(figure, fit);
-  yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
+  yield* cap(crown, fit, { solidLoft: 2, edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   lengths.weight = drape(body);
   underlay(crown, fit, low);
   yield* ringlets(lengths, fit, low, generator(233), body, {
