@@ -111,7 +111,7 @@ function courses(style, pattern, length, fine) {
 function cut(style, vents = [], column, t) {
   let a = column.a, shorten = 0;
   if (style === 'oxford') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
-  if (style === 'magnetic') shorten = -.028 * smoothstep(-cos(a), -.15, .95);
+  if (style === 'magnetic') shorten = -.046 * smoothstep(-cos(a), -.15, .95);
   if (style === 'field') shorten = -.009 * (1 - cos(a));
   for (const vent of vents) {
     const distance = Math.atan2(sin(column.a - vent.a), cos(column.a - vent.a));
