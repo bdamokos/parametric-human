@@ -3,6 +3,7 @@
 import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
 import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
+import { pregnancyOf } from '../shared/pregnancy.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
@@ -36,13 +37,14 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'profile', 'standing'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
   if (!options.targetPos) throw new TypeError('Expected targetPos, the place to walk to');
   const rig = options.skeleton && rigFor(options.skeleton);
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
+    pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton),
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
 }
 

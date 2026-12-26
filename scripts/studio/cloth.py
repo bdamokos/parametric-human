@@ -195,6 +195,7 @@ def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
     root = islands(len(first), place[part['faces']])[place]
     was, now = height(worn, before, faces, .03), part['position'].astype(np.float64)
     tree = BVHTree.FromPolygons(after.tolist(), faces.tolist())
+    corner, outside = before[faces[:, 0]], frames(before[faces].astype(np.float64))[:, 2]
     for piece in np.unique(root):
         piece = np.flatnonzero(root == piece)
         near = was[piece]
@@ -204,8 +205,10 @@ def keep(part, worn, before, after, faces, loose, gap=.003, reach=.04):
             for i, side in zip(piece, near):
                 # Straight back through the sheet. The points on the edge of a
                 # pocket look sideways and would never meet it that way.
-                at, out, _, _ = tree.find_nearest(now[i].tolist(), reach)
-                if at is None:
+                at, out, face, _ = tree.find_nearest(now[i].tolist(), reach)
+                # What was well in front of this triangle before never lay under it.
+                # The turned edge of an open coat looks across the opening.
+                if at is None or (worn[i]-corner[face]) @ outside[face] > gap:
                     continue
                 off, out = now[i]-np.array(at), np.array(out)
                 above = off @ out
@@ -306,8 +309,9 @@ def hang(parts, body, solids=(), shoes=(), straps=(), floor=None, steps=60, **op
     Each part has a `garment` it belongs to, a `textile`, `position`, `normal`,
     `faces`, `cut`, the same vertices on the figure before any joint turned,
     and `limb`, how far each follows an arm or a leg. A garment with canvas or
-    padding inside is `structured` and folds along those only. `body` is the skin under
-    the clothes as (positions, faces), `solids` are more of the same, such as
+    padding inside is `structured` and folds along those only. What is `beneath`,
+    the strip of a top seen between the fronts of an open coat, stays as it was
+    laid. `body` is the skin under the clothes as (positions, faces), `solids` are more of the same, such as
     a chair, and so are `shoes` and `straps`. Cloth falls over shoes and stays
     put where a bag or a belt lies on it. Positions change in place."""
     scene, before = bpy.context.scene, set(bpy.data.objects)
@@ -387,6 +391,9 @@ def garment(parts, body, straps, options):
     # Canvas or padding inside keeps its shape where it follows no arm or leg.
     if any(part.get('structured') for part in parts):
         hold = np.maximum(hold, np.clip(1.3-1.6*limb[first][ids], 0, 1))
+    # A strip of a top has no more cloth above, below or beside it to hang from.
+    strip = np.concatenate([np.full(len(part['position']), bool(part.get('beneath'))) for part in parts])[first][ids]
+    hold = np.maximum(hold, strip)
     # Where two parts of the body or a strap press on it, cloth stays as it is
     # and nothing moves it out.
     tight, still = pinched(x[ids], n[ids], body, options.get('pinch', .012)), np.zeros(len(ids))
@@ -416,9 +423,11 @@ def outwards(sheets, reach=.05):
         return sum(trees[other].ray_cast((p-.002*n).tolist(), n.tolist(), reach)[0] is not None for p, n in zip(xyz[some], normal[some]))/len(xyz[some])
 
     left, out = list(sheets), []
+    over = {(name, other): covered(other, name)-covered(name, other) for name in left for other in left if other != name}
     while left:
-        # Next is the one that covers the rest the least.
-        out.append(min(left, key=lambda name: sum(covered(other, name)-covered(name, other) for other in left if other != name)))
+        # Next is the one that covers the rest the least. Nothing goes before
+        # what it lies on, however much of it an outer garment hides in turn.
+        out.append(min(left, key=lambda name: (any(over[name, other] > .02 for other in left if other != name), sum(over[name, other] for other in left if other != name))))
         left.remove(out[-1])
     return out
 

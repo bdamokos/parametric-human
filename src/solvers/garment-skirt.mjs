@@ -57,8 +57,8 @@ function beltTail({ start, rows, cols, length }, positions, map) {
 
 // Spend more samples across the bridge, where the skin weights switch
 // sides. Each grid point tracks a real stitch, including the lap correction.
-const top = .213;
-function lattice(cloth, length, moving, flared) {
+const hips = .213;
+function lattice(cloth, length, moving, flared, top) {
   const around = flared ? 48 : 36;
   const rows = Math.ceil((length - top) / (flared ? .037 : .062));
   const nodes = Array.from({ length: (rows + 1) * around }, () => ({ score: Infinity, trough: Infinity }));
@@ -247,9 +247,9 @@ function paddle(figure, side) {
 }
 
 export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, moving) {
-  const { length, hip, thigh, rise } = fit;
+  const { length, hip, thigh, rise, lift: seam = 0 } = fit, top = hips + seam;
   const positions = mesh.geometry.attributes.position.array;
-  const { nodes, offsets, apply, around } = lattice(cloth, length, moving, flared);
+  const { nodes, offsets, apply, around } = lattice(cloth, length, moving, flared, top);
   const map = skin(mesh), left = leg(figure, 'l', fit), right = leg(figure, 'r', fit);
   const hands = [paddle(figure, 'l'), paddle(figure, 'r')];
   const ties = tails.map(tail => beltTail(tail, positions, map));
@@ -268,7 +268,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     node.front = cos(a);
     node.round = .72 * smoothstep(node.front, -.28, .62);
     node.drop = freedom * clamp((d - top) / (length - top), 0, 1);
-    node.release = smoothstep(d, top, min(.5, length));
+    node.release = smoothstep(d, top, min(.5 + seam, length));
     node.support = 1 - .63 * smoothstep(d - rise - thigh, .02, .26);
     node.reach = .055 + max(0, d - rise - thigh);
     node.depth = node.stitch.lift - node.trough;
@@ -326,7 +326,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
         const yr = right.hip.y + a * right.thigh.y + b * right.shin.y;
         const span = zl - zr, turn = span / sqrt(.16 ** 2 + span ** 2);
         const share = .5 + .5 * (.41 * side + .90 * turn * front);
-        const weight = drape * smoothstep(d, top, .43);
+        const weight = drape * smoothstep(d, top, .43 + seam);
         const taut = turn * turn;
         const sag = .055 * taut * side ** 2 * release;
         const trail = .011 * taut * front * release;
