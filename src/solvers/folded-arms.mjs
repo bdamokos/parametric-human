@@ -27,10 +27,13 @@ const starts = [[-.2, .78, .01, -.28, .7, -1.1, -.05, .8, .38, .01, .44, -.06], 
 // well. `sleeveRise` gives the hands room above a bulky crook. Returns the elbows, the hands
 // as goals and how far, in metres, the outer hand is from the arm it holds.
 export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, sleeveRise, scale: k, holds = true }) {
-  const [inner, outer] = shoulders;
+  const [inner, outer] = shoulders, bulkyTuck = !holds && sleeveRise > 0;
   const build = x => {
     const limb = (shoulder, side, i) => {
-      const elbow = shoulder.clone().addScaledVector(v(side * x[i], -.9, x[i + 1]).normalize(), upper), wrist = elbow.clone().addScaledVector(v(-side, x[i + 2], x[i + 3]).normalize(), lower);
+      // Move the hands up the sleeves. Raising the elbows with them would
+      // bring the whole fold up into the chest.
+      const down = bulkyTuck ? Math.max(.9, Math.hypot(x[i], x[i + 1]) / .94) : .9;
+      const elbow = shoulder.clone().addScaledVector(v(side * x[i], -down, x[i + 1]).normalize(), upper), wrist = elbow.clone().addScaledVector(v(-side, x[i + 2], x[i + 3]).normalize(), lower);
       return { shoulder, elbow, wrist, knuckle: wrist.clone().addScaledVector(v(-side, x[i + 4], x[i + 5]).normalize(), palm) };
     };
     return [limb(inner, 1, 0), limb(outer, -1, 6)];
@@ -76,7 +79,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, slee
     clear(parts[0].hand, lowerOut);
     clear(parts[0].hand, upperOut);
     clear(parts[1].fore, upperIn);
-    if (!holds && sleeveRise) clear(parts[1].hand, upperIn);
+    if (bulkyTuck) clear(parts[1].hand, upperIn);
     let near = Infinity, behind = 0;
     for (const { p } of parts[0].fore) for (const { p: q } of parts[1].fore) {
       const d = Math.hypot(p.x - q.x, p.y - q.y);
@@ -133,7 +136,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, slee
   // This forearm stays as it is between palm up and palm down.
   const tucked = (arm, other) => {
     const hand = goal(arm, gap(arm.knuckle).out.clone().negate().setY(0));
-    if (!holds && sleeveRise) {
+    if (bulkyTuck) {
       const axis = other.shoulder.clone().sub(other.elbow).normalize();
       const height = arm.knuckle.clone().sub(other.elbow).dot(axis);
       hand.position = hand.position.clone().addScaledVector(axis, clamp(.42 * upper + sleeveRise - height, 0, sleeveRise));
