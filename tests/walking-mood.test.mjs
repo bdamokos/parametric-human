@@ -17,23 +17,27 @@ const plan = (mood, more) => planFootsteps({ skeleton, targetPos, variability: 0
 // One stride from the middle of the walk.
 function gait(route, { skeleton, bones } = human) {
   const { land } = route.steps[4], stride = route.steps[6].land - land, out = { speed: route.speed, step: route.steps[5].advance, cadence: 60 / route.steps[5].duration };
-  const arms = [], heads = [], shoulders = [], elbows = [];
+  const arms = [], heads = [], shoulders = [], elbows = [], trunks = [];
   for (let i = 0; i < 24; i++) {
     evaluateLocomotionPose(skeleton, route, land + stride * i / 24);
     const elbow = at(bones.lowerarm_l), upper = elbow.clone().sub(at(bones.upperarm_l)), lower = at(bones.hand_l).sub(elbow);
     arms.push(Math.atan2(upper.z, -upper.y) * deg);
     elbows.push(upper.angleTo(lower) * deg);
     heads.push(-Math.asin(new Vector3(0, 0, -1).applyQuaternion(bones.head.getWorldQuaternion(new Quaternion())).y) * deg);
+    const back = at(bones.neck_01 ?? bones.head).sub(at(bones.pelvis));
+    trunks.push(Math.atan2(back.z, back.y) * deg);
     shoulders.push(at(bones.upperarm_l).y - at(bones.spine_03).y);
   }
   const mean = list => list.reduce((a, b) => a + b) / list.length;
-  return { ...out, swing: Math.max(...arms) - Math.min(...arms), elbow: mean(elbows), head: mean(heads), shoulder: mean(shoulders) };
+  return { ...out, swing: Math.max(...arms) - Math.min(...arms), elbow: mean(elbows), head: mean(heads), shoulder: mean(shoulders), trunk: mean(trunks) };
 }
 
 test('each mood walks in its own way', () => {
   const plain = gait(plan()), of = Object.fromEntries(Object.keys(WALKING_MOODS).map(name => [name, gait(plan(name))]));
   const { tired, hurried, cold, relaxed, confident, sad } = of;
-  for (const slow of [tired, sad]) assert.ok(slow.speed < .85 * plain.speed && slow.swing < .7 * plain.swing && slow.head > plain.head + 10);
+  for (const slow of [tired, sad]) assert.ok(slow.speed < .85 * plain.speed && slow.swing < .8 * plain.swing && slow.head > plain.head + 7);
+  assert.ok(tired.trunk > sad.trunk + 4 && sad.head > tired.head + 10 && sad.swing < .5 * tired.swing, 'the tired hang forward, the sad look down and keep their arms still');
+  assert.ok(relaxed.trunk < plain.trunk - 2 && confident.trunk < plain.trunk - 2 && hurried.trunk > plain.trunk + 4);
   assert.ok(hurried.speed > 1.25 * plain.speed && hurried.cadence > 1.1 * plain.cadence && hurried.elbow > plain.elbow + 20);
   assert.ok(cold.step < .9 * plain.step && cold.cadence > 1.15 * plain.cadence, 'short quick steps in the cold');
   assert.ok(cold.shoulder > plain.shoulder + .015 && cold.elbow > plain.elbow + 45 && cold.swing < .5 * plain.swing);
@@ -82,7 +86,7 @@ test('the feet stay where they land in every mood, for any walker and on stairs'
 test('a mood adds to age and a weaker leg instead of replacing them', () => {
   const old = { age: 82, balance: .5 };
   const young = gait(plan('tired')), aged = gait(plan('tired', { walker: old })), rested = gait(plan(undefined, { walker: old }));
-  assert.ok(aged.speed < young.speed && aged.speed < rested.speed && aged.head > rested.head + 10);
+  assert.ok(aged.speed < young.speed && aged.speed < rested.speed && aged.head > rested.head + 5);
   const limp = plan('hurried', { walker: { weaker: { side: 'left', strength: .4 } } }), even = plan('hurried');
   const uneven = ({ steps }) => Math.abs(steps[5].duration / steps[4].duration - 1);
   assert.ok(uneven(limp) > uneven(even) + .02);

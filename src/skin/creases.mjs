@@ -42,7 +42,7 @@ const PULLS = [
  * darkest in the crease and fades slowly up the cheek, quickly towards the lip.
  */
 export function foldShade(s, y) {
-  return [[SMILE, [.6, 1, .9, .8, .68, .52, .26, 0]], [CORNER, [.3, 1, .8, 0]]].map(([path, deep]) => {
+  return [[SMILE, [.6, 1, .92, .86, .8, .66, .34, 0]], [CORNER, [.3, 1, .8, 0]]].map(([path, deep]) => {
     let near = Infinity, shade = 0;
     for (let i = 0; i + 1 < path.length; i++) {
       const [[a, b], [c, d]] = [path[i], path[i + 1]], x = abs(s) - a, z = y - b, t = max(0, min(1, (x * (c - a) + z * (d - b)) / ((c - a) ** 2 + (d - b) ** 2)));
@@ -134,7 +134,7 @@ function anatomy(firm) {
   // smile or laugh. It stands open as far as its end and gets shallower on the way.
   if (!firm) {
     line(down, .62, 1.5, SMILE, { wander: .55, step: 4, course: [.55, 1, .97, .93, .9, .87, .84, .8, .73, .62, .44, .2, 0] });
-    line(down, .55, 1.4, CORNER, { ends: [.4, .55], wander: .5, step: 2.4 });
+    line(down, .5, 1.9, CORNER, { ends: [.5, .6], wander: .5, step: 2.4 });
   }
   // Fine lines standing round the lips.
   const next = random(47);
@@ -398,7 +398,7 @@ export function lasting(s, y, age, own = () => 1) {
   const outer = smooth(.146, .164, d) * smooth(.25, .22, d) * bell(y, .35, .06);
   const front = smooth(.27, .24, y) * smooth(.09, .12, y);
   const frown = smooth(.06, .03, d) * smooth(.21, .24, y) * smooth(.34, .32, y);
-  const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.12, .1, d) * smooth(.592, .61, y) * smooth(.73, .68, y);
+  const around = smooth(.09, .06, d) * max(bell(y, .522, .022), bell(y, .634, .015)), bracket = smooth(.06, .072, d) * smooth(.108, .098, d) * smooth(.592, .61, y) * smooth(.73, .68, y);
   // One fold is as deep in a person at its end as at its beginning.
   const beside = smile && own(.108 * side, .53), below = bracket && own(.088 * side, .64);
   // The deeper lines have places of their own.

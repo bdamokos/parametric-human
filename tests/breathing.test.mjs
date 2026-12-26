@@ -82,6 +82,9 @@ test('after an effort breath and heart settle quickly at first and then slowly',
   assert.ok(most('lift', 0) > 1.5 * most('lift', 150) && most('lift', 150) > most('lift', 700));
   const jaw = f => f.morphs.expr_jaw_drop;
   assert.ok(most('', 0, jaw) > .2 && most('', 700, f => f.sigh ? 0 : jaw(f)) === 0);
+  // A spent body hangs forward, less with every breath in, and stands up again.
+  const slumps = Array.from({ length: 60 }, (_, i) => at(i / 10).slump);
+  assert.ok(Math.max(...slumps) > .8 && Math.min(...slumps) < .7 && at(200).slump < .15 && at(600).slump === 0, slumps.map(x => x.toFixed(2)).join());
 });
 
 test('recovery is the same from any second, without a step in a breath', () => {

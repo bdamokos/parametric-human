@@ -88,12 +88,12 @@ const home = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 8 }
 
 | Mood | Pace | Body |
 | --- | --- | --- |
-| `tired` | 32 % slower, uneven, feet hardly lifted at the heel and toe | Trunk and head sink forward, shoulders hang, arms barely swing, knees stay soft |
-| `hurried` | 36 % faster, mostly in quicker steps | Trunk forward, elbows bent, arms swing far |
-| `cold` | Short, quick steps | Shoulders up and forward, chin down, forearms folded in front of the belly |
-| `relaxed` | 14 % slower | Upright, loose hips and shoulders, arms swing freely |
-| `confident` | 10 % faster, long steps | Chest open, head high, wide arm swing |
-| `sad` | 24 % slower | Head bowed, back rounded, more sway from side to side, arms hang almost still |
+| `tired` | 34 % slower, uneven, feet hardly lifted at the heel and toe | Trunk hangs forward, shoulders sink, arms dangle, knees stay soft |
+| `hurried` | 36 % faster, mostly in quicker steps | Trunk forward, eyes ahead, elbows bent, fists loosely closed, arms swing far |
+| `cold` | Short, quick steps | Shoulders up and forward, chin down, forearms folded in front of the belly, fists closed |
+| `relaxed` | 16 % slower | Leans back a little, loose hips and shoulders, arms swing freely |
+| `confident` | 10 % faster, long steps | Chest open, head high, elbows out, wide arm swing |
+| `sad` | 26 % slower, short steps | Head bowed low, back rounded, more sway from side to side, arms hang almost still |
 
 Moods add up, need not sum to 1 and change smoothly with their amounts. They change the pace and posture that `walker` gives, so an old, weak or limping person can be tired or in a hurry too, and stairs and slopes are walked as usual. The feet stay planted. `speed` in m/s overrides the pace of the mood. The figure takes up the posture in the first 0.8 s and lets go of it in the last 0.9 s, so the walk still joins any stance at both ends. `WALKING_MOODS` lists the values.
 

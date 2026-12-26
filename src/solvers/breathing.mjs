@@ -130,6 +130,8 @@ export function sampleRecovery({ exertion, at, slower, breaths, end }, t) {
   const out = frame({ breathsPerMinute, beatsPerMinute: 64 + 62 * exertion * left(HEART, now, slower), effort }, phase, wrap(beats(now)), undefined, breath.size, before.size);
   // Above a third of the most, air goes through the mouth too: wider on the way in.
   const open = ease((work - .22) / .5), sigh = breath.sigh ? 1 : 0, way = out.inflation;
-  return { ...out, exertion: work, sigh: Boolean(sigh),
+  // Somebody spent hangs forward and straightens a little with every breath in.
+  const slump = ease((work - .2) / .7) * (1 - .45 * way);
+  return { ...out, exertion: work, slump, sigh: Boolean(sigh),
     morphs: { expr_jaw_drop: open * (.1 + .16 * way) + sigh * (1 - open) * .1 * way, expr_nostril_flare: .45 * ease(work / .5) * way } };
 }

@@ -6,6 +6,8 @@ import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
+import { restingHand } from '../shared/hand-contact.mjs';
+import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
@@ -564,8 +566,17 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
+    if (p.gait.grip) closeHand(skeleton, side, .01 * p.gait.grip * wary);
   }
   return chestYaw;
+}
+
+// Fingers curled into a loose fist, with the thumb across the index finger.
+const FIST = { index: { mcp: 50, pip: 74, dip: 34, spread: 0 }, middle: { mcp: 56, pip: 80, dip: 38, spread: 0 }, ring: { cup: 3, mcp: 60, pip: 82, dip: 40, spread: 1 },
+  pinky: { cup: 7, mcp: 62, pip: 82, dip: 40, spread: 3 }, thumb: { abduct: 12, flex: 20, roll: 14, mcp: 16, ip: 28 } };
+function closeHand(skeleton, side, share) {
+  const model = handModel(skeleton, side), open = restingHand(model), fist = anglesOf(model, FIST);
+  model.apply(open.map((angle, i) => angle + share * (fist[i] - angle)));
 }
 
 // Legs of ordinary proportions, for a plan without a figure.

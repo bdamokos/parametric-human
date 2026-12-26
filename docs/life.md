@@ -396,7 +396,7 @@ function catchBreath(seconds) {
 - `exertion` from 0 to 1 is how hard it was. Up to second `at` the figure goes on breathing at that rate.
 - `fitness` from 0 to 1 is how quickly somebody recovers. 0.5 is ordinary, 1 takes half as long and 0 half as long again.
 - Now and then a deep breath with a long way out comes between the others, less often as the breath calms. `sighs` scales how many, up to 3, and 0 leaves them out. `seed` picks the breaths.
-- `sampleRecovery` returns the outputs [above](#timing-and-units), `exertion`, what is left of the effort, for [`sampleBloodFlow`](skin.md#blood), and `sigh`, true during a deep breath. Its `morphs` open the mouth while the nose is not enough. The shoulders and the upper chest work hard at first and hand over to the belly.
+- `sampleRecovery` returns the outputs [above](#timing-and-units), `exertion`, what is left of the effort, for [`sampleBloodFlow`](skin.md#blood), `slump` from 0 to 1, how far a spent body hangs forward, which `createIdleLife` adds to the trunk and shoulders, and `sigh`, true during a deep breath. Its `morphs` open the mouth while the nose is not enough. The shoulders and the upper chest work hard at first and hand over to the belly.
 - `recovery.end` is the second from which the breath is at rest. The plan is plain data.
 
 After hard exercise adults were down to 1/e of the extra ventilation in 125 ± 37 s ([Armon and others 1991](https://doi.org/10.1203/00006450-199104000-00007)) and of the extra heartbeats in 66 ± 12 s, best described by two exponentials with 44 and 120 s ([Joseph and others 2023](https://ijpp.com/exponential-modelling-of-heart-rate-recovery-after-a-maximal-exercise/)). The figure takes 124 and 66 s. The size and number of the deep breaths are animation choices.

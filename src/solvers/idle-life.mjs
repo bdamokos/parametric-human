@@ -294,16 +294,16 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       }
     }
     // Every burst of a laugh tosses the shoulders and bends the trunk forward.
-    const jolt = finite(breath.jolt ?? 0);
+    const jolt = finite(breath.jolt ?? 0), slump = rides * finite(breath.slump ?? 0);
     for (const [side, sign] of [['l', 1], ['r', -1]]) {
       const collar = joints['clavicle_' + side];
       joints['clavicle_' + side] = { ...collar, lift: (collar?.lift ?? 0) + 380 * (rides * finite(breath.lift) + jolt) + sign * trunk.shrug + 5 * chest.up[side] + (mood ? minds * mood.lift : 0),
-        ...mood && { protract: (collar?.protract ?? 0) + minds * mood.protract } };
+        ...(mood || slump) && { protract: (collar?.protract ?? 0) + (mood ? minds * mood.protract : 0) + 9 * slump } };
     }
     const spine = joints.spine ?? {};
     joints.spine = { ...spine, side: (spine.side ?? 0) + sway + trunk.side + away,
       lean: (spine.lean ?? 0) + (mood ? minds * mood.lean : 0) + usual * (standing?.spine ?? 0) + .3 * gain * vary(94, .05, 1.6) + 60 * (lean.z - centre) - 120 * chest.z
-        - 120 * rides * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt,
+        - 120 * rides * finite(breath.lift) - 35 * finite(breath.abdomen) + 250 * jolt + 11 * slump,
       ...trunk.bend && { bend: (spine.bend ?? 0) + trunk.bend }, twist: (spine.twist ?? 0) + .5 * gain * vary(95, .05, .8) + trunk.twist + turn };
     // An explicit world target must retain automatic head aim. Even an
     // empty head entry would disable it in the pose bridge.
@@ -318,7 +318,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     if (base.gaze == null) {
       const head = joints.head ?? {};
       joints.head = { ...head, yaw: (head.yaw ?? 0) + usual * (standing?.head.yaw ?? 0) + 1.7 * scan - .8 * (trunk.twist + turn) + attending * (view.head.yaw + (mood ? strays * mood.yaw : 0)),
-        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) + attending * (view.head.pitch + (mood ? strays * mood.pitch : 0)),
+        pitch: (head.pitch ?? 0) + usual * (standing?.head.pitch ?? 0) + (face.headNodDeg ?? 0) + .25 * spontaneous * vary(97, .1, 1.6) - 3 * slump + attending * (view.head.pitch + (mood ? strays * mood.pitch : 0)),
         tilt: (head.tilt ?? 0) + usual * (standing?.head.tilt ?? 0) + (face.headTiltDeg ?? 0) - .55 * (sway + trunk.side + away) + attending * view.head.tilt };
     }
     if (!manual) {

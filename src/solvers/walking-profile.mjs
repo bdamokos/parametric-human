@@ -51,7 +51,7 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult' }
     // Lean of the trunk over a leg that is spared, filled in per step.
     limp: 0,
     // Share of the usual sway, and what a mood adds. See walking-mood.mjs.
-    sway: 1, head: 0, lift: 0, round: 0, bend: 0, fold: 0, tuck: 0, tip: 0,
+    sway: 1, head: 0, lift: 0, round: 0, bend: 0, fold: 0, tuck: 0, tip: 0, grip: 0,
   };
 }
 

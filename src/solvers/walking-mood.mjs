@@ -15,21 +15,23 @@
 //   bend     elbows bent                  fold    forearms turned in over the front of the body
 //   tuck     upper arms held to the ribs  soft    knees kept bent
 //   yield    knee as the weight comes on  tip     top of the pelvis back
+// Added, in per cent:
+//   grip     fingers closed towards a loose fist
 const SHARES = ['speed', 'step', 'swing', 'turn', 'strike', 'sway', 'uneven'];
-const ANGLES = ['lean', 'head', 'lift', 'round', 'bend', 'fold', 'tuck', 'soft', 'yield', 'tip'];
+const ANGLES = ['lean', 'head', 'lift', 'round', 'bend', 'fold', 'tuck', 'soft', 'yield', 'tip', 'grip'];
 const define = values => Object.freeze({ ...Object.fromEntries(SHARES.map(key => [key, 1])), ...Object.fromEntries(ANGLES.map(key => [key, 0])), ...values });
 
 export const WALKING_MOODS = Object.freeze({
-  tired: define({ speed: .68, step: .97, swing: .55, turn: .7, strike: .72, sway: 1.25, uneven: 1.5, lean: 8, head: 17, lift: -3, round: 12, bend: -4, soft: 6, yield: 3, tip: 5 }),
-  hurried: define({ speed: 1.36, step: .97, swing: 1.2, turn: 1.15, lean: 6, head: 1, lift: 1.5, bend: 30, yield: 1 }),
-  cold: define({ speed: 1.08, step: .82, swing: .22, turn: .5, strike: .8, sway: .85, lean: 5, head: 11, lift: 15, round: 13, bend: 86, fold: 36, soft: 4, tip: 2 }),
-  relaxed: define({ speed: .86, step: 1.01, swing: 1.15, turn: 1.25, sway: 1.15, uneven: 1.2, lean: -2, head: -1, lift: -2, bend: -2, tip: 2 }),
-  confident: define({ speed: 1.1, step: 1.07, swing: 1.35, turn: 1.3, strike: 1.05, lean: -4, head: -5, lift: -1, round: -11, bend: 3, yield: 1.5, tip: -1 }),
-  sad: define({ speed: .76, step: .99, swing: .4, turn: .55, strike: .82, sway: 1.3, lean: 5, head: 18, lift: -2, round: 10, bend: -3, soft: 2, yield: -2, tip: 3 }),
+  tired: define({ speed: .66, step: .93, swing: 0.65, turn: .8, strike: .6, sway: 1.35, uneven: 1.5, lean: 19, head: 8, lift: -4, round: 15, bend: -5, soft: 10, yield: 4, tip: 6 }),
+  hurried: define({ speed: 1.36, step: .97, swing: 1.1, turn: 1.15, lean: 15, head: -5, lift: 1.5, bend: 42, yield: 1, grip: 85 }),
+  cold: define({ speed: 1.08, step: .82, swing: .22, turn: .5, strike: .8, sway: .85, lean: 8, head: 11, lift: 15, round: 13, bend: 86, fold: 36, soft: 4, tip: 2, grip: 100 }),
+  relaxed: define({ speed: .84, step: 1.03, swing: 1.35, turn: 1.45, sway: 1.35, uneven: 1.2, lean: -7, head: 1, lift: -3, round: -3, bend: -5, soft: 2, tip: 5 }),
+  confident: define({ speed: 1.1, step: 1.1, swing: 1.45, turn: 1.35, strike: 1.05, lean: -8, head: -8, lift: 1, round: -14, bend: 5, tuck: -6, yield: 1.5, tip: -2, grip: 30 }),
+  sad: define({ speed: .74, step: .86, swing: .2, turn: .45, strike: .8, sway: 1.2, lean: 6, head: 25, lift: 2, round: 15, bend: 2, tuck: 3, yield: -2, tip: 1 }),
 });
 // However moods add up, a body goes no further than this.
 const MOST = { speed: [.5, 1.6], step: [.7, 1.12], swing: [0, 1.6], turn: [.2, 1.6], strike: [.5, 1.1], sway: [.7, 1.5], uneven: [.5, 2.5],
-  lean: [-5, 14], head: [-8, 28], lift: [-5, 18], round: [-12, 18], bend: [-8, 95], fold: [0, 50], tuck: [0, 8], soft: [0, 10], yield: [-3, 6], tip: [-3, 7] };
+  lean: [-9, 22], head: [-8, 30], lift: [-5, 18], round: [-14, 20], bend: [-8, 95], fold: [0, 50], tuck: [-8, 8], soft: [0, 10], yield: [-3, 6], tip: [-3, 7], grip: [0, 100] };
 
 // 'cold', or how much of each: { tired: .6, cold: .4 }. Amounts run from 0 to
 // 1 each and need not add up to one: somebody can be both at once. Returns
@@ -67,6 +69,6 @@ export function moodyGait(gait, mood) {
     shoulder: gait.shoulder * mood.swing, elbow: gait.elbow * mood.swing,
     loading: gait.loading + mood.yield + mood.soft, soft: gait.soft + mood.soft,
     lean: gait.lean + mood.lean, sway: gait.sway * mood.sway,
-    head: mood.head, lift: mood.lift, round: mood.round, bend: mood.bend, fold: mood.fold, tuck: mood.tuck, tip: mood.tip,
+    head: mood.head, lift: mood.lift, round: mood.round, bend: mood.bend, fold: mood.fold, tuck: mood.tuck, tip: mood.tip, grip: mood.grip,
   };
 }
