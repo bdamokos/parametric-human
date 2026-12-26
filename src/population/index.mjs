@@ -326,6 +326,8 @@ function likelihood({ mean, covariance }, pinned) {
 //   children     share of children among them, for street scenes, or
 //                { share, ages: [4, 12] }. Off by default. The rest of the
 //                options is for adults
+//   surgery      true for operations of the chest and the belly as common as they
+//                are, or a factor. Off by default. `appearanceOf` draws them
 //   babies       share of the adults who have a baby with them, as `baby`, or
 //                { share, months: [3, 12], modes: ['pram', 'held', 'sling'] }.
 //                Off by default. Nobody with a walking aid gets one
@@ -344,12 +346,13 @@ function likelihood({ mean, covariance }, pinned) {
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, pregnancy = false, look, presentation, piercings = false, tattoos = false, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, pregnancy = false, look, presentation, surgery = false, piercings = false, tattoos = false, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const { share: young, ...childhood } = typeof children === 'object' ? children : { share: children };
   if (!(young >= 0 && young <= 1)) throw new RangeError('Expected children as a share from 0 to 1, or { share, ages }');
+  if (!(+surgery >= 0)) throw new RangeError('Expected surgery as true, false or a factor from 0');
   const { share: parents, ...infancy } = typeof babies === 'object' ? babies : { share: babies };
   if (!(parents >= 0 && parents <= 1)) throw new RangeError('Expected babies as a share from 0 to 1, or { share, months, modes }');
   // A wrong option shows even when no baby happens to be drawn.
@@ -457,6 +460,7 @@ export function samplePeople({
       const weeks = fate ? drawPregnancy(years, s, () => fate[k++], pregnancy) : 0;
       if (weeks) drawn.pregnancy = weeks;
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
+      if (+surgery) drawn.surgery = +surgery;
       if (presentations) drawn.presentation = drawPresentation(presentations, style());
       if (piercings) drawn.piercings = true;
       if (tattoos) drawn.tattoos = true;

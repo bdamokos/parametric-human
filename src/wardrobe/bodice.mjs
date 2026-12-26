@@ -137,11 +137,12 @@ export function* bodice(ctx, cover) {
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
   const spine = [1, 2, 3].map(i => [[joint('spine_0' + i), 1]]);
-  // Above a seam lifted to the bust it goes with the chest.
-  const lifted = (ctx.spec.lifted ?? 0) * (ctx.spec.waistRise ?? 0);
+  // Over a raised belt the front starts higher up the ribs, and bends with them as the skin
+  // does. Above a seam lifted to the bust it goes with the chest.
+  const { lifted = 0, waistRise = 0 } = ctx.spec, reach = (own, raised) => waistRise ? own.map((v, i) => lerp(raised[i], v, lifted)) : own;
+  const ribs = reach([.069, .214], [-.04, .2]), loins = reach([.014, .146], [-.06, .1]);
   function rib(above) {
-    const h = above + lifted;
-    const high = smoothstep(h, .069, .214), low = smoothstep(h, .014, .146);
+    const h = above + lifted * waistRise, high = smoothstep(h, ...ribs), low = smoothstep(h, ...loins);
     return mix(mix(spine[0], spine[1], low), spine[2], high);
   }
   function stitch(p, skin, d) {

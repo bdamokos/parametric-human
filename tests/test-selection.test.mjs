@@ -111,7 +111,7 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     const test = "import test from 'node:test';\n";
     for (const [name, text] of Object.entries({
       'package.json': '{ "name": "sample", "type": "module", "exports": { ".": "./src/children/sample.mjs" } }', 'package-lock.json': '{}', 'contract.json': '{ "families": { "female": {} } }',
-      'src/children/sample.mjs': 'export const childAges = [7];', 'bases/female_base.glb': 'figure',
+      'src/children/sample.mjs': 'export const childAges = [7], teenBases = ["15_female"];', 'bases/female_base.glb': 'figure',
       'tests/skips.test.mjs': test + "test('fine', () => {}); test('rendered', { skip: 'no renderer' }, () => {});",
       'tests/releases.test.mjs': test + `import { setFlagsFromString } from 'node:v8'; import { runInNewContext } from 'node:vm';
         let figure; test('disposes', t => { const h = { dispose() {} }; figure = new WeakRef(h); t.after(() => h.dispose()); });
@@ -124,12 +124,12 @@ test('a full run fails for a killed test, a hung one and a missing figure, says 
     };
     const short = run();
     assert.equal(short.status, 1, short.stdout);
-    for (const words of [/1 skipped: no renderer/, /has no child_07\.glb/, /skips\.test\.mjs › lost/, /incomplete, no failures: 3 tests passed/]) assert.match(short.stdout, words);
+    for (const words of [/1 skipped: no renderer/, /has no child_07\.glb, child_15_female\.glb, baby\.glb/, /skips\.test\.mjs › lost/, /incomplete, no failures: 3 tests passed/]) assert.match(short.stdout, words);
     // A shard that brings nothing back leaves the recorded times alone.
     const before = readFileSync(at('tests/timings.json'), 'utf8'), gone = run({}, '--fresh', '--shards', '2', '--via', 'false', '--record');
     assert.match(gone.stdout, /no result came back/);
     assert.equal(readFileSync(at('tests/timings.json'), 'utf8'), before);
-    writeFileSync(at('bases/child_07.glb'), 'figure');
+    for (const name of ['child_07', 'child_15_female', 'baby']) writeFileSync(at(`bases/${name}.glb`), 'figure');
     // Shards that run elsewhere come together again. What brought no result runs here, what failed does not.
     writeFileSync(at('tests/fails.test.mjs'), test + `import { appendFileSync } from 'node:fs'; test('fails', () => { appendFileSync(${JSON.stringify(at('tries'))}, 'x'); throw new Error('torn'); });`);
     const shards = ['--fresh', '--shards', '2'];
