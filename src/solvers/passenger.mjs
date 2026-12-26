@@ -177,8 +177,11 @@ function arrange(still, plan, motion) {
     target: out => aimHand(still.rig, plan, body.now, out).target });
   const whole = { ...plan, elbow };
   for (const r of releases) {
-    const { swing } = holdOn(still, whole, still.pose(whole, r.lift).now, r.lift);
-    r.arm = readArm(still.skeleton, hold.hand);
+    const { swing, bends } = holdOn(still, whole, still.pose(whole, r.lift).now, r.lift);
+    r.bends = bends;
+    const lost = readArm(still.skeleton, hold.hand), step = 1 / 120;
+    holdOn(still, whole, still.pose(whole, r.lift - step).now, r.lift - step);
+    r.arm = { lost, before: readArm(still.skeleton, hold.hand), step };
     if (swing) r.from = new Vector3(0, -hold.length, 0).applyQuaternion(swing);
   }
   return { elbow, swing: hold.type === 'strap' && releases.length ? swingStrap(hold, motion, duration, releases) : null };
@@ -247,9 +250,9 @@ function legs(plan, rig, t) {
 }
 
 // The body comes down in good time for a long step: it is as low as it has to be
-// within a sixth of a second, and that changes evenly.
+// within a quarter of a second, and that changes evenly.
 function settle(plan, rig) {
-  const step = 1 / 60, near = 10, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
+  const step = 1 / 60, near = 14, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
   // Who holds on goes down against the push, by the share that the hands take of
   // what they can.
   const hangs = plan.hold?.type === 'strap', most = plan.holds.reduce((sum, h) => sum + h.most.x, 0) * (hangs ? HANG.soon : 1), down = lows.map((_, i) => !most ? 0 : (hangs ? HANG.down : BRACE) * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most));
@@ -355,16 +358,22 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
 }
 
 // The trunk goes along with an arm that is stretched out, by the `share` of it.
-function pullTrunk({ spine, ...rig }, plan, now, share) {
-  const { hold, arms } = plan, { b } = rig[hold.hand].arm, arm = arms.upper + arms.fore;
+// Returns how it bent.
+function pullTrunk(rig, plan, now, share) {
+  const { hold, arms } = plan, { spine } = rig, { b } = rig[hold.hand].arm, arm = arms.upper + arms.fore, bends = [];
   for (let pass = 0; pass < 4; pass++) {
     const shoulder = at(b), { point, axis } = holdNow(plan, now.forces[0], shoulder, ASIDE), way = holdTarget(hold, point, axis, shoulder, arms).position.sub(shoulder), far = way.length(), short = far / arm - STRETCH, over = share * (short > 0 ? short * short / (short + .01) : 0);
     if (over < 1e-4) break;
-    const angle = Math.min(.3, over * arm / (shoulder.y - at(spine[0].b).y)), bend = { x: angle * way.x / far, z: angle * way.z / far };
-    const turned = spine.map(aim);
-    spine.forEach((link, i) => setWorld(link, tip(bend, (i + 1) / spine.length).multiply(turned[i])));
-    spine[0].b.updateWorldMatrix(false, true);
+    const angle = Math.min(.3, over * arm / (shoulder.y - at(spine[0].b).y));
+    bends.push({ x: angle * way.x / far, z: angle * way.z / far });
+    bendTrunk(rig, bends.at(-1), 1);
   }
+  return bends;
+}
+function bendTrunk({ spine }, bend, share) {
+  const turned = spine.map(aim);
+  spine.forEach((link, i) => setWorld(link, tip(bend, share * (i + 1) / spine.length).multiply(turned[i])));
+  spine[0].b.updateWorldMatrix(false, true);
 }
 
 // Where the hand goes with its hold so far `out`, as a share of the arm.
@@ -378,24 +387,26 @@ function holdOn({ skeleton, rig }, plan, now, t) {
   const { hold, arms, elbow, releases } = plan, side = hold.hand, grasp = graspAt(releases, t);
   if (!elbow) { pullTrunk(rig, plan, now, 1); const { point, swing, target } = aimHand(rig, plan, now, 0); return { point, swing, held: true, hand: solveHandChain(skeleton, side, target, { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) }) }; }
   const free = !grasp.held && readArm(skeleton, side);
-  let point, swing, target, hand;
-  if (grasp.arm > 0 || grasp.live > 0) {
-    pullTrunk(rig, plan, now, grasp.trunk);
+  let point, swing, target, hand, bends;
+  // Without the hold the trunk goes back to its own way.
+  if (!grasp.held) for (const bend of grasp.from.bends) bendTrunk(rig, bend, 1 - smooth(grasp.gone / .35));
+  if (grasp.arm > 0) {
+    bends = pullTrunk(rig, plan, now, grasp.trunk);
     ({ point, swing, target } = aimHand(rig, plan, now, elbow.out(t)));
     // The hand comes to the bar from its near side.
     if (grasp.way > 0) target.position.addScaledVector(target.palmNormal, -.07 * (1 - grasp.way));
     // The shoulder goes up with the pull.
     const { x, z } = now.forces[0], pull = Math.hypot(x, z);
     hand = solveHandChain(skeleton, side, { ...target, swivel: elbow.swivel(t), force: new Vector3(x, hold.type === 'pole' ? 0 : 1.6 * pull, z) }, { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) });
-  } else if (grasp.trunk) pullTrunk(rig, plan, now, grasp.trunk);
+  }
   if (free) blendArm(skeleton, side, free, grasp.from.arm, grasp);
   if (!grasp.held && hold.type === 'strap') {
     // The strap swings by itself until the hand is there.
     const top = new Vector3(...hold.at).add(new Vector3(0, hold.length, 0)), hang = plan.swing(t), down = hang.setY(-Math.sqrt(hold.length ** 2 - hang.x ** 2 - hang.z ** 2)).normalize();
-    if (point) down.lerp(point.clone().sub(top).normalize(), Math.max(grasp.live, smooth((grasp.way - .7) / .3))).normalize();
+    if (point) down.lerp(point.clone().sub(top).normalize(), smooth((grasp.way - .7) / .3)).normalize();
     point = top.addScaledVector(down, hold.length); swing = new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), down);
   }
-  return { point: point ?? new Vector3(...hold.at), swing, hand, held: grasp.held };
+  return { point: point ?? new Vector3(...hold.at), swing, hand, held: grasp.held, bends };
 }
 
 // Poses the figure at time t. `pose` is an entry for all that the ride leaves
