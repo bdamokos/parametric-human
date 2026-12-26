@@ -185,8 +185,10 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   if (legsOver) {
     // One hand lies on the thigh of the upper leg. The other one goes on its knee,
     // or on the shin that lies across.
-    const { over: upper, under: lower } = legsOver, across = legs === 'ankle_over_knee', near = topOf(...across ? ['calf', .72] : ['thigh', vary(26, .84, .03, .78, .9)]);
-    handRest = { [upper]: { along: across ? vary(23, .74, .03, .68, .8) : vary(23, .4, .03, .35, .46), turn: vary(25, 12, 6, 0, 24) }, [lower]: { rail: [near.x, near.y, near.z + .05 * scale] } };
+    // A knee that falls out is too steep to lie along, so that hand goes over the top as well.
+    const { over: upper, under: lower } = legsOver, across = legs === 'ankle_over_knee', onto = (part, share) => { const p = topOf(part, share); return { rail: [p.x, p.y, p.z + .05 * scale] }; };
+    handRest = across ? { [upper]: onto('thigh', vary(23, .86, .03, .8, .92)), [lower]: onto('calf', .72) }
+      : { [upper]: { along: vary(23, .4, .03, .35, .46), turn: vary(25, 12, 6, 0, 24) }, [lower]: onto('thigh', vary(26, .84, .03, .78, .9)) };
     if (use === 'armrests') for (const side of rails) handRest[side] = { rail: armrests[side] };
   } else if (use === 'lap') {
     const gap = Math.abs(at('thigh_l').x - at('thigh_r').x) / 2 + .4 * thigh * Math.sin(spread[under] / degrees);

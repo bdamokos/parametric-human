@@ -118,12 +118,13 @@ function hullOf({ size: [a, b, c], round: n }) {
 // The palm on the back of the mouse, a finger on each button, and the others at its sides.
 function onMouse(hand, mouse) {
   const { side, skin, model, scale } = hand, s = signOf(side), { size: [a, b, c], position } = mouse, hull = hullOf(mouse), centre = v(...position);
-  const base = anglesOf(model, { index: { mcp: 14, pip: 24, dip: 8, spread: 4 }, middle: { mcp: 14, pip: 26, dip: 9, spread: -1 }, ring: { mcp: 24, pip: 40, dip: 16, spread: -4 }, pinky: { mcp: 28, pip: 40, dip: 16, spread: -8 }, thumb: { abduct: 0, flex: 2, roll: 14, mcp: 10, ip: 10 } });
-  const dir = v(-s * .1, .16, 1).normalize(), down = v(-s * .14, -1, 0), turn = handFrame(model, dir, down.addScaledVector(dir, -dir.dot(down)).normalize());
+  const base = anglesOf(model, { index: { mcp: 14, pip: 24, dip: 8, spread: 4 }, middle: { mcp: 14, pip: 26, dip: 9, spread: -1 }, ring: { mcp: 24, pip: 40, dip: 16, spread: -4 }, pinky: { mcp: 28, pip: 40, dip: 16, spread: -8 }, thumb: { abduct: 2, flex: -13, roll: 14, mcp: 6, ip: 8 } });
+  const dir = v(-s * .02, .16, 1).normalize(), down = v(-s * .14, -1, 0), turn = handFrame(model, dir, down.addScaledVector(dir, -dir.dot(down)).normalize());
   poseSkin(skin, base);
+  const pad = digit => hand.place(patchPoint(skin, patch(skin, digit + '.distal.pad')), { wrist: v(), turn });
   const on = (x, z) => v(x * a, hull.over(x * a, z * c), z * c), wrist = v();
   const spots = { index: on(-s * .42, .66), middle: on(s * .38, .7) };
-  for (const digit of ['index', 'middle']) wrist.add(spots[digit]).sub(hand.tip(digit, { wrist: v(), turn }));
+  for (const digit of ['index', 'middle']) wrist.add(spots[digit]).sub(pad(digit));
   wrist.divideScalar(2);
   const palm = Array.from({ length: skin.count }, (_, i) => i).filter(i => skin.region[i] === 5), p = v();
   const gap = y => palm.reduce((least, i) => min(least, hull.distance(p.fromArray(skin.posed, 3 * i).multiplyScalar(scale).applyQuaternion(turn).add(wrist).setY(p.y - wrist.y + y).toArray()).gap), Infinity);
@@ -139,7 +140,7 @@ function onMouse(hand, mouse) {
   const flank = (x, y, z) => { const wide = a * max(0, 1 - y ** mouse.round - abs(z) ** mouse.round) ** (1 / mouse.round); return v(x * wide, y * b, z * c); };
   const values = Float64Array.from(base);
   relax(skin, values, base.slice(), [], { steps: 34, stride: .08, loose: 1.7, object: { distance, held: [0, 1, 2, 3, 4], spots: [
-    spot('index.distal.pad', spots.index, 1), spot('middle.distal.pad', spots.middle, 1), spot('thumb.distal.pad', flank(-s, .42, .12), 2), spot('ring.distal.pad', flank(s, .42, .42), 2), spot('pinky.distal.pad', flank(s, .3, .08), 2)] } });
+    spot('index.distal.pad', spots.index, 1), spot('middle.distal.pad', spots.middle, 1), spot('thumb.distal.pad', flank(-s, .4, 0), 1), spot('ring.distal.pad', flank(s, .42, .42), 2), spot('pinky.distal.pad', flank(s, .3, .08), 2)] } });
   return { wrist: wrist.add(centre), turn, values, centre };
 }
 
