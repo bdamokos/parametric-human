@@ -1,6 +1,6 @@
 import { layGrain } from './grain.mjs';
 import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
-import { bindGarment, cutting, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
+import { bindGarment, cutting, clothedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { bump, dip, panelSeam } from './maternity.mjs';
@@ -216,7 +216,7 @@ const patternMain = rows => rows.flat().find(v => v.color)?.color ?? new Color('
 const highest = points => points.reduce((y, v, k) => k % 3 === 1 && v > y ? v : y, -Infinity);
 
 export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0, worn = 'none', raised = 0, raise = 0) {
-  const points = fittedPositions(body), arm = armTest(figure, body);
+  const points = clothedPositions(body), arm = armTest(figure, body);
   const fit = measure(figure, points, arm, pattern, waistRise, raised * waistRise), { belt, length, yoke } = fit;
   yield;
   const loose = pattern.loose && pattern.shape < 0 && points, pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis);

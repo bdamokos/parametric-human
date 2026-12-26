@@ -165,9 +165,10 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const MELANIN = 0, BLOOD = 1, VEIN = 2, RELIEF = 3, condition = name => total(paintConditions(surface, { [name]: 1 }, { seed: 3, skin }));
     const scar = months => total(paintMarks(surface, skinTraits({ marks: [{ id: 'surgical_scar', at: 'cheek', side: 'left', size: 60, months }] }).marks, { seed: 3, skin }));
     const veins = clear => total(paintVeins(surface, { amount: .8, seed: 3, raise: .6, clear }));
+    // Few vertices lie on the thin bands of stretch marks.
     for (const [name, sum, channel, low, high] of [
       ['acne', condition('acne'), BLOOD, 5, 1e3], ['acne scars', condition('acne_scars'), RELIEF, 1, 1e3], ['rosacea', condition('rosacea'), BLOOD, 40, 1e3], ['eczema', condition('eczema'), BLOOD, 20, 1e4],
-      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .1, 1e4],
+      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .02, 1e4],
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
   });

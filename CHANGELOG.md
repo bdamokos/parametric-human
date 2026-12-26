@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5 (27 December 2026)
+
+- Adults differ in [where they carry fat](docs/body-fat.md), from hips to belly at the same weight, in the form of their buttocks and in loose skin at the arms, belly and neck (`bodyFat`, `glutes`). Sampled people follow their age, sex and body mass, and clothes fit over it, standing and seated.
+- [Bare feet](docs/feet.md) stand with every toe on the floor and have low or high arches, three orders of toes, bunions and swelling (`feet`). `toenails` adds plates with polish and wear. Shoes are cut on the shaped foot.
+- `skin.cellulite` for adults, and clearer [stretch marks](docs/skin.md) in more places.
+- Plain trousers and shorts hang from the fullest line of the seat and no longer follow every hollow below it.
+
 ## 0.2.4 (26 December 2026)
 
 - [Sunburn, tan and peeling](docs/sunburn.md) (`sunburn`): what a dose of sun does to each phototype over days and weeks, with pale skin where clothes, a watch or sunglasses were, and dead skin that comes off in thin, curled sheets.

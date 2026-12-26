@@ -19,6 +19,7 @@ import { knits } from './wardrobe/knits.mjs';
 import { readCut } from './wardrobe/cut.mjs';
 import { straighten } from './wardrobe/cut-basics.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
+import { closeFork, hangSeat } from './wardrobe/seat-hang.mjs';
 import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
@@ -65,8 +66,11 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
           geometry.computeVertexNormals();
         }
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
+        if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
+        const hung = slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
+        fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
@@ -77,6 +81,8 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       }
       return {
         update() { for (const fit of fits.flat()) fit.update(); },
+        // The seat is measured on the detailed level.
+        sit() { for (const fit of fits[0]) fit.sit?.(); },
         drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
         sleeves: {
           hang(level) { for (const fit of arms[level]) fit.afterPose(); },
@@ -158,8 +164,10 @@ function top(full, jacket = false) {
     // Keep 6 mm of fitted skin under the neckline. Otherwise a coarse
     // triangle can end above the fabric when the neck turns.
     const atCollar = new Uint8Array(body.geometry.attributes.position.count);
+    // Loose skin hangs far outside of that cut all along the arm. There the way along the arm alone decides.
+    const loose = (recipe.bodyFat?.loose_arms ?? 0) + (figure.years?.skin.arms ?? 0) > .1;
     function cover(p, i) {
-      if (onArm(i) && !cap) return length(p);
+      if (onArm(i) && (!cap || loose)) return length(p);
       const end = cap ? Math.max(length(p), 20 * (cap(p) - girth)) : Infinity;
       if (onArm(i)) return end;
       let depth = collar(p);

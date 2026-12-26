@@ -208,6 +208,10 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |
 | `nails` | [Length, shape, polish, pictures and wear](docs/hands.md#nails) of the fingernails, for all or by name: `{ length: 4, color: { all: '#e8c9bd', ring: '#7d1f2d' }, chips: .3 }` |
+| `toenails` | [Length, polish and wear](docs/feet.md#toenails) of the toenails, for all or by name: `{ color: '#a3122e', length: { big: 1 } }`. Adults only |
+| `feet` | [Arch, order of the toes, bunions and swelling](docs/feet.md), such as `{ arch: .3, toes: 'greek', bunion: { r: .4 } }`. Even `{}` lets the toes rest on the floor. Adults only |
+| `bodyFat` | [Where the body carries its fat, and loose skin](docs/body-fat.md): `{ distribution, loose_arms, belly_fold, neck }`. Adults only |
+| `glutes` | [Form of the buttocks](docs/body-fat.md#the-buttocks): `{ fullness, lift, width, fold, cleft }`, each from −1 to 1. Adults only |
 | `face` | [Traits of the face](docs/anthropometry.md#hair-skin-and-faces) from −1 to 1, such as `{ nose_length: .4, jaw_width: -.3 }` |
 | `asymmetry` | `{ seed, face, shoulders, head, smile, stance, chest }`, how the left side differs from the right. Ranges in `contract.asymmetry`. Default: none |
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |

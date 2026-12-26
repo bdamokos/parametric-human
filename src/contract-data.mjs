@@ -859,8 +859,12 @@ export default {
     "ageing",
     "stature",
     "nails",
+    "toenails",
     "skin",
     "proportions",
+    "bodyFat",
+    "glutes",
+    "feet",
     "face",
     "chest",
     "navel",
@@ -1802,6 +1806,71 @@ export default {
       "skull_length",
       "skull_fullness",
       "brow_slant"
+    ]
+  },
+  "bodyFat": {
+    "ranges": {
+      "distribution": [
+        -1,
+        1
+      ],
+      "loose_arms": [
+        0,
+        1
+      ],
+      "belly_fold": [
+        0,
+        1
+      ],
+      "neck": [
+        0,
+        1
+      ]
+    }
+  },
+  "glutes": {
+    "ranges": {
+      "fullness": [
+        -1,
+        1
+      ],
+      "lift": [
+        -1,
+        1
+      ],
+      "width": [
+        -1,
+        1
+      ],
+      "fold": [
+        -1,
+        1
+      ],
+      "cleft": [
+        -1,
+        1
+      ]
+    }
+  },
+  "feet": {
+    "ranges": {
+      "arch": [
+        -1,
+        1
+      ],
+      "bunion": [
+        0,
+        1
+      ],
+      "swelling": [
+        0,
+        1
+      ]
+    },
+    "toes": [
+      "egyptian",
+      "greek",
+      "roman"
     ]
   },
   "chest": {

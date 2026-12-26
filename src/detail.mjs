@@ -85,10 +85,10 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least 
     const asked = often?.(now);
     return (a, b) => hands(a) && hands(b) || !!asked?.(a, b);
   });
-  // The head comes out the same whatever is worn.
+  // The head comes out the same whatever is worn, and after two passes only `also` counts.
   for (let pass = 0; pass < passes; pass++) rounds.push(now => {
-    const bends = bent(now), asked = also?.(now), always = often?.(now);
-    return (a, b) => bends(a, b) || !!asked?.(a, b) || !!always?.(a, b);
+    const bends = pass < 2 && bent(now), asked = also?.(now, pass), always = pass < 2 && often?.(now);
+    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || always && !!always(a, b);
   });
   if (often) rounds.push(often);
   const { geometry, edges } = yield* divide(source, eyes, rounds);

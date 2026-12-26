@@ -73,6 +73,8 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     hollow: loss, sag,
     // Breasts sink with age. Their size doesn't change with it (Coltman et al. 2017).
     chest: (male ? .3 : .85) * ramp(age, 25, 85) * more('sag'),
+    // Skin of the seat and the upper arms gives way to its weight (Gonzalez 2006 for the seat). The amounts are estimates.
+    skin: { seat: (male ? .35 : .6) * ramp(age, 35, 85) * more('sag'), arms: (male ? .25 : .5) * ramp(age, 45, 85) * more('sag') },
     // Winn et al. 1994: at one light level, pupils lose about .03 mm of 5 each
     // year. The cornea gets a pale ring and the white turns yellow.
     eyes: { pupil: .35 * ramp(age, 25, 85), arcus: .75 * from25(age, 68, 8), yellow: from25(age, 62, 11) },
