@@ -423,6 +423,12 @@ export function planFluid(options) {
     if (!found) throw new RangeError('A fluid that seeps needs a surface within 3 cm of `at`');
     run(found, 1e-12, rate, start);
   } else release();
+  // Its own surface tension rounds off every corner of its way.
+  for (const { points } of runs) for (let pass = 0; pass < 12; pass++) for (let i = 1, last = points[0]; i < points.length - 1; i++) {
+    const own = points[i];
+    points[i] = own.map((x, k) => .5 * x + .25 * (last[k] + points[i + 1][k]));
+    last = own;
+  }
   runs.push(...creeps);
   // Surface tension draws the sides of a run smooth.
   for (const found of runs) found.widths = found.widths.map((_, i, all) => {
@@ -475,7 +481,7 @@ export function sampleFluid(plan, t) {
         before = { point: parcel.rest };
         // It widens where it runs out into what lies there.
         const thin = .5 * jet.thick * sqrt(jet.speed / max(jet.speed, parcel.lands)), back = unit(add(parcel.path, parcel.rest, -1));
-        thread = [{ point: parcel.rest, radius: 2.6 * thin, age: 0 }, { point: add(parcel.rest, back, 1.8 * thin), radius: 1.5 * thin, age: 0 }, { point: add(parcel.rest, back, 4.5 * thin), radius: 1.08 * thin, age: 0 }];
+        thread = [{ point: add(parcel.rest, back, -.8 * thin), radius: 1.5 * thin, age: 0 }, { point: add(parcel.rest, back, 1.2 * thin), radius: 1.2 * thin, age: 0 }, { point: add(parcel.rest, back, 4.5 * thin), radius: 1.02 * thin, age: 0 }];
         before = { point: thread[2].point };
       }
       continue;
@@ -544,7 +550,7 @@ export function sampleFilm(plan, t) {
     }
     // What still falls into it stirs it.
     const stirred = pool.grows.length > 2 && volume < pool.volume ? 1 : 0;
-    pieces.push({ surface: pool.surface, from: half ? add(middle, pool.along, -.4 * half) : middle, to: half ? add(middle, pool.along, 1.6 * half) : middle, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, .25 * radius, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 1e-5, pool: true, rays: min(.2, pool.weber / 6500) / (pool.grows.length > 2 ? 2.5 : 1), waves: stirred });
+    pieces.push({ surface: pool.surface, from: half ? add(middle, pool.along, -.4 * half) : middle, to: half ? add(middle, pool.along, 1.6 * half) : middle, normal: pool.normal, radius: radius * min(1, .3 + (t - pool.t) / .004), height: min(plan.flat, .25 * radius, 1.5 * volume / (PI * radius * radius)), age: t - since, oval: half > 1e-5, pool: true, rays: min(.2, pool.weber / 6500) / (pool.grows.length > 2 ? 7 : 1), waves: stirred });
   }
   // Blood hardly draws back and leaves a thin stain beside its way where it once stood wider.
   const beads = keyOf(3, 77), stains = fluid.angle[1] < 7;
