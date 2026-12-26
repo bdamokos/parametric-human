@@ -8,7 +8,7 @@ import { Vector3 } from 'three';
 import { ageAmounts, ageingTraits, assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { besideLine, lineOn } from '../src/ageing/face.mjs';
-import { chartAt, onHead } from '../src/skin/chart.mjs';
+import { WINDOW, chartAt, onHead, uvAt } from '../src/skin/chart.mjs';
 import { CORNER, SMILE } from '../src/skin/creases.mjs';
 import { carries, lids, lips } from './support/face.mjs';
 import { frontView } from './support/front.mjs';
@@ -110,6 +110,27 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
     const [before, behind] = [sums.before, sums.behind].map(([sum, n]) => sum / n);
     assert.ok(behind > 1 && before < .35 * behind, `skin moves ${before.toFixed(2)} mm before the line and ${behind.toFixed(2)} mm behind it`);
+    human.dispose();
+  });
+
+  // The maps of a film take half a minute, and the path is the same for everyone.
+  if (file.startsWith('male')) test(file + ' carries the smile fold round the corner of the mouth in a film too', () => {
+    const human = assembleHuman(base, { age: 74, level: 'still' });
+    human.setPose({ morphs: { smile: 1 } });
+    const { map } = [body(human).userData.film.displacement].flat().find(({ map }) => map.name === 'Skin_folds'), { data, width } = map.image;
+    const [upper, beside, below] = [[.5, .53], [.57, .6], [.61, .63]].map(([top, end]) => {
+      const depths = [];
+      for (let y = top; y <= end; y += .002) {
+        const k = SMILE.findIndex(([, to]) => y < to), [[a, from], [b, to]] = [SMILE[k - 1], SMILE[k]], s = a + (b - a) * (y - from) / (to - from), heights = [];
+        for (let off = -.008; off <= .008; off += .0005) {
+          const [u, v] = uvAt(s + off, y);
+          heights.push(data[Math.floor((v - WINDOW.v) / WINDOW.size * width) * width + Math.floor((u - WINDOW.u) / WINDOW.size * width)]);
+        }
+        depths.push(-1000 * min(...heights));
+      }
+      return depths.reduce((sum, d) => sum + d, 0) / depths.length;
+    });
+    assert.ok(upper > .2 && beside > .5 * upper && below > .3 * upper, `the fold is ${[upper, beside, below].map(d => d.toFixed(2)).join(', ')} mm deep above, beside and below the corner`);
     human.dispose();
   });
 
