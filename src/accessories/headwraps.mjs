@@ -1,5 +1,5 @@
 // Wrapped cloth, measured in millimetres in the head socket.
-import { Color, DoubleSide, Float32BufferAttribute, MathUtils } from 'three';
+import { Color, DoubleSide, Float32BufferAttribute, MathUtils, MeshPhysicalMaterial } from 'three';
 import { registerCover } from '../hair/cover.mjs';
 import { generatedHair, measureScalp } from '../hair/kit.mjs';
 import { generator } from '../strands.mjs';
@@ -50,7 +50,8 @@ function trimNape(figure, { centre, radii }) {
       if (position.getZ(i) > -.024 || position.getY(i) * 1000 > centre.y - 20) continue;
       d.fromBufferAttribute(position, i).multiplyScalar(1000).sub(centre).divide(radii).normalize();
       const a = Math.atan2(d.x, d.z);
-      if (d.y < rim(a) - .105 - .018 * sin(21 * a)) cut[i] = 1;
+      const taper = .115 * (1 - smoothstep(abs(d.x), .2, .53));
+      if (d.y < rim(a) - taper - .012 * sin(21 * a)) cut[i] = 1;
     }
     const faces = geometry.index.array, kept = [];
     for (let k = 0; k < faces.length; k += 3) {
@@ -352,7 +353,15 @@ function* hijab(context) {
   brow.forEach((p, j) => { grid[top + abs(j - width)][j < width ? around : 0] = p; });
   grid[top][around] = grid[top][0];
   grid[0].fill(grid[0][0]);
-  const cloth = softParts(context, 'hijab');
+  // A low specular response keeps the dark folds the colour of the yarn,
+  // including when a turn brings them nearly edge-on to the light.
+  const cloth = softParts({ ...context, own(value) {
+    if (!fine || !value.isMeshStandardMaterial) return context.own(value);
+    const { name, color, side, vertexColors, map, bumpMap, bumpScale } = value;
+    return context.own(new MeshPhysicalMaterial({
+      name, color, side, vertexColors, map, bumpMap, bumpScale, roughness: .93, specularIntensity: .1,
+    }));
+  } }, 'hijab');
   const anchors = cloth.anchors({ rows: 3, columns: 16, closeColumns: true, smooth: 0,
     at: (t, u) => t === 0 ? point(0, fit.centre.y + fit.radii.y, 0) : grid[join + Math.round(t * rows)][Math.round(u * around)],
   });
