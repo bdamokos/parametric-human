@@ -116,7 +116,7 @@ export function crossLegs(human, { way, over, measured: { thigh, shank }, scale,
   // how far it is past it, and how far the upper shank hangs out to the side.
   const state = { rise: (knees ? .15 : .12) * scale, out: 16, beyond: (knees ? .06 : .04) * scale };
   const swing = vary(43, 15, 5, 5, 26), along = vary(44, .88, .02, .84, .92);
-  const point = vary(45, knees ? 24 : 10, 6, knees ? 12 : 2, 36), slope = 5 + 17 * (1 - limber) + vary(46, 0, 2.5, -4, 5);
+  const point = vary(45, knees ? 24 : 10, 6, knees ? 12 : 2, 36), slope = 17 * (1 - limber) + vary(46, 0, 2, -3, 3);
   return {
     under, over, state,
     // The angles of both legs for hips at { l, r }, which are as high over the ankles

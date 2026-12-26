@@ -132,6 +132,21 @@ for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford
   });
 }
 
+real('both hips stay on the seat under crossed legs', async t => {
+  for (const [family, cross] of [['female', 'left'], ['male', 'right']]) {
+    const human = await figure(t, family, {}), seat = .45;
+    for (const legs of ['knee_over_knee', 'ankle_over_knee']) {
+      show(human, planSitting(human, { seed: 2, seat, legs, cross, hands: 'clasp' }).pose);
+      for (const s of ['l', 'r']) {
+        const hip = at(human, 'thigh_' + s);
+        let low = Infinity;
+        drawn(human, cloth, p => { if (Math.hypot(p.x - hip.x, p.z - hip.z) < .06) low = Math.min(low, p.y - seat); });
+        assert.ok(low > -.005 && low < .04, `${legs} on ${family}: the ${s} hip is ${mm(low)} over the seat`);
+      }
+    }
+  }
+});
+
 real('a skirt lies over both thighs of crossed legs, right side out', async t => {
   for (const [family, skirt, cross] of [['female', 'a_line_skirt', 'left'], ['male', 'pencil_skirt', 'right']]) {
     const human = await figure(t, family, { wardrobe: ['basic_top', skirt] }), ray = new Raycaster(), meshes = [];

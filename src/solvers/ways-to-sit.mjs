@@ -130,10 +130,11 @@ export function sitDown(human, { seed = 0, seat = .45, backrest, armrests = {}, 
   };
   const pose = { seat: true, surfaceY: seat, root: { ...root }, joints };
   const legsOver = crossed && crossLegs(human, { way: legs, over: cross ?? (chance(40) < .5 ? 'left' : 'right'), measured, scale, vary });
-  // The upper hip comes forward and up, so that its knee gets past the other one.
+  // The upper hip comes forward, so that its knee gets past the other one, and
+  // down, so that its buttock stays on the seat.
   if (legsOver) {
     const sign = legsOver.under === 'left' ? 1 : -1;
-    joints.pelvis = { lean: joints.pelvis.lean - (across ? 13 : 9), twist: joints.pelvis.twist + 8 * sign, side: 4 * sign };
+    joints.pelvis = { lean: joints.pelvis.lean - (across ? 13 : 9), twist: joints.pelvis.twist + 8 * sign, side: -3 * sign };
   }
   let high = seat + .09 * scale - ankle;
   // Both legs, for hips that are `high` above the ankles.

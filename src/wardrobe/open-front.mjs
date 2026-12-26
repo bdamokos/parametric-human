@@ -257,11 +257,45 @@ export function openFront(figure, levels, { foot = null, line = () => 0, edge = 
     for (const shell of shells) if (shell.mesh.geometry === geometry) shell.faces = grow(shell.faces);
     return cuts;
   }
+  // Where the front edge of a piece is on one side, by height. Past the cut some
+  // points are left without a face.
+  function edgeOf({ index, attributes: { position } }, s, high, low, pitch = .015) {
+    const rows = max(1, round((high - low) / pitch)), at = new Float64Array(rows + 1).fill(Infinity);
+    for (const i of index.array) {
+      const r = round((high - position.getY(i)) / pitch), x = s * position.getX(i);
+      if (r >= 0 && r <= rows && position.getZ(i) > axis && x > 0) at[r] = min(at[r], x);
+    }
+    return y => {
+      const v = clamp((high - y) / pitch, 0, rows), a = floor(v), b = min(rows, a + 1);
+      return isFinite(at[a]) && isFinite(at[b]) ? lerp(at[a], at[b], v - a) : NaN;
+    };
+  }
+  // A band that is sewn on reaches past the cloth of the front. The skirt of the
+  // coat begins where that band ends and runs out into its own line from there.
+  let onward = null;
+  function join({ details, tail }) {
+    if (!line(belt) || !details || !tail) return;
+    const { position } = tail.mesh.geometry.attributes, long = .11 * scale;
+    onward ??= [1, -1].map(s => {
+      const band = edgeOf(details.geometry, s, belt + .05, belt, .05)(belt), own = edgeOf(tail.mesh.geometry, s, belt, belt - long), end = own(belt - long);
+      return y => [lerp(end, band, smoothstep(y, belt - long, belt)), own(y)];
+    });
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), s = x < 0 ? -1 : 1;
+      if (y < belt - long || position.getZ(i) < axis) continue;
+      const [to, from] = onward[s < 0 ? 1 : 0](y);
+      if (isFinite(to - from)) position.setX(i, s * max(to, s * x + (to - from) * (1 - smoothstep(s * x - from, .03, .10))));
+    }
+  }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
     if (details) hang(details.geometry, details.userData.sides);
     if (foot !== null) continue;
-    if (tail) tail.parted(hang(tail.mesh.geometry, tail.sides));
+    if (tail) {
+      const cuts = hang(tail.mesh.geometry, tail.sides);
+      join({ details, tail });
+      tail.parted(cuts);
+    }
     mesh.userData.open = true;
   }
   // The coat as it hangs now, for whatever is worn beneath.
