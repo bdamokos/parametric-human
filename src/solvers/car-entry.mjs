@@ -198,9 +198,10 @@ function hold(plan, side, { is, hour }, open) {
   if (is === 'rim') { const h = k * hour * degree; return { ...own.at(h), swing: own.swing(h) }; }
   const grip = grips[side][is];
   if (is === 'thigh') {
-    // The elbow points out and back.
+    // The elbow points out and back, or only back where the rear pillar is in the way.
     const { bones } = driver.human, goal = onBar(grip, grip.thigh.localToWorld(grip.spot.clone()), grip.thigh.getWorldQuaternion(new Quaternion()).multiply(grip.turn)), shoulder = at(bones['upperarm_' + side[0]]), out = shoulder.clone().sub(at(bones['upperarm_' + (side === 'left' ? 'r' : 'l')])).normalize(), back = at(grip.thigh).sub(at(bones['calf_' + side[0]])).normalize();
-    return { ...goal, values: grip.held.values, open: grip.open, elbow: shoulder.lerp(goal.position, .5).addScaledVector(out, .17).addScaledVector(back, .2) };
+    const w = Math.abs(out.x);
+    return { ...goal, values: grip.held.values, open: grip.open, elbow: shoulder.lerp(goal.position, .5).addScaledVector(out, mix(.06, .17, w)).addScaledVector(back, mix(.25, .2, w)) };
   }
   const pull = is === 'pull', [along, y] = pull ? car.door.pull : [side === plan.inner ? .5 : .66, Math.max(...car.opening.map(p => p[1])) - .022], inward = car.door.thick + (pull ? .035 : 0), spot = vec(onDoor(car, open, [along, y, inward]));
   const f = vec(onDoor(car, open, [along, y, 0])).sub(spot).normalize(), palm = pull ? new Vector3(0, -.62, 0).addScaledVector(f, .78) : new Vector3(0, -1, 0).addScaledVector(f, .1), turn = barTurn(new Vector3(0, 1, 0).cross(f), palm);
