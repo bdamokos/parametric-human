@@ -211,21 +211,23 @@ function* underneath(ctx, { mesh, tail, radius, low, top }) {
   const { figure, recipe, belly, belt, own, level, simple, dip, spec } = ctx, { color, trim, shirt } = coverBeneath(recipe, spec);
   const dye = new Color(color), z = belly.middle, fine = !level && !simple, wide = 1.05, high = top + .045;
   const bottom = tail ? max(low + .035 + (shirt ? .017 : .008), belt - .11) : belt + .0004;
-  // The hem hangs lowest in front.
+  // The hem hangs lowest in front. Further up the coat is all but closed, and its
+  // sides lie close to a full chest.
   const curve = tail ? shirt ? .034 : .016 : 0, hem = a => bottom - curve * (cos(a) ** 2 - .5);
   const point = (a, y, lift = 0) => {
     const down = tail ? 0 : dip?.({ x: sin(a), z: z + cos(a) }) ?? 0;
     const Y = y - down * (1 - smoothstep(y - belt, 0, .2));
     // Half-way between the coat and the skin where the coat lies close.
-    const r = radius(a, y), skin = belly.skin(a, Y), room = max(.002, r - skin), tuck = .006 * smoothstep(y, top - .02, high);
-    const out = max(skin + .002, r - min(.013, .45 * room) - tuck) + lift;
+    const r = radius(a, y), skin = belly.skin(a, Y), room = max(.002, r - skin), tuck = .006 * smoothstep(y, top - .02, high) + .01 * smoothstep(abs(a), .45, 1);
+    // Never outside the coat. The skin itself is left out below it.
+    const out = min(max(skin + .002, r - min(.013, .45 * room) - tuck), r - .003) + lift;
     return new Vector3(out * sin(a), Y, z + out * cos(a));
   };
   const insert = yield* sew(ctx, make => {
     const cols = fine ? 40 : 22, rows = ceil((high - bottom) / (fine ? .012 : .022));
     // A turned hem at the lower edge.
     make.grid(cols, rows + 2, (u, v) => {
-      const j = Math.round(v * (rows + 2)), t = max(0, j - 2) / rows, a = wide * (2 * u - 1);
+      const j = Math.round(v * (rows + 2)), t = max(0, j - 2) / rows, a = (2 * u - 1) * lerp(wide, .5, smoothstep(t, .45, .85));
       return point(a, lerp(hem(a), high, t), j === 0 ? -.0025 : 0);
     }, (_, v) => shade(dye, v * (rows + 2) < 1.5 ? .72 : 1));
     if (!shirt) return;

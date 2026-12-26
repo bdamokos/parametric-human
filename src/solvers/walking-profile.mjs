@@ -1,7 +1,7 @@
 // How a person walks at a given speed. Shape parameters use dimensionless
 // speed, geometry uses metres. Keep these choices out of the leg solver.
 import { pregnancyAmounts } from '../shared/pregnancy.mjs';
-import { naturalSpeed } from './walker.mjs';
+import { grownShare, naturalSpeed } from './walker.mjs';
 
 export { naturalSpeed };
 
@@ -16,10 +16,11 @@ function childStep(length) {
 }
 
 // `caution` from 0 to 1 is the careful walk of ice, darkness or poor balance:
-// shorter steps, a flatter foot, longer on both feet. `pregnancy` in weeks keeps
+// shorter steps, a flatter foot, longer on both feet. A `profile` between 0, a
+// child, and 1, an adult, is the walk of a teenager. `pregnancy` in weeks keeps
 // both feet down longer and turns pelvis and chest less.
 export function walkingProfile(length, speed, { caution = 0, profile = 'adult', pregnancy = 0 } = {}) {
-  if (profile !== 'adult' && profile !== 'child') throw RangeError("Expected the profile 'adult' or 'child'");
+  const grown = grownShare(profile), ownStep = grown === 1 ? .78 : grown === 0 ? childStep(length) : childStep(length) + (.78 - childStep(length)) * grown;
   const ratio = speed / naturalSpeed(length, profile);
   const pace = Math.min(1.4, Math.max(.35, ratio));
   const stepScale = Math.min(1.14, Math.max(.52, Math.sqrt(ratio)));
@@ -29,7 +30,7 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult', 
     // Share of a step on each side of the double-support midpoint: longer
     // on both feet the slower the walk.
     transfer: .13 + .08 * (1 - pace) + .04 * caution + (carried?.transferAdd ?? 0),
-    stepLength: (profile === 'child' ? childStep(length) : .78) * length * stepScale,
+    stepLength: ownStep * length * stepScale,
     stepScale,
     // Short steps delay heel rise and need less push at toe-off.
     pushExponent: 2.4 / stepScale ** .8 * (1 - .25 * caution),

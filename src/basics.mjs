@@ -17,7 +17,7 @@ import { pants } from './wardrobe/pants.mjs';
 import { shirts } from './wardrobe/shirts.mjs';
 import { knits } from './wardrobe/knits.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
-import { ankleShare, armTest, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
+import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
@@ -41,7 +41,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease });
-        if (slot !== 'bottom') drapeFront(figure, geometry, inset, slot === 'outerwear' ? 1 : .88, slot === 'top' ? clings(figure) : 0);
+        if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe), slot === 'top' ? clings(figure) : 0);
         if (slot !== 'bottom' && figure.pregnancy > 0) {
           // Smoothing also draws the flanks in. Lay them back on the belly.
           const belly = bump(figure, { ease: slot === 'outerwear' ? .018 : .006, fall: slot === 'outerwear' ? .6 : .8 }), { position } = geometry.attributes;
@@ -103,13 +103,20 @@ function bottom(full) {
     function cover(p, i) {
       if (onArm(i)) return -1;
       const edge = low ? belt - low(p) : belt;
-      if (paired && Math.abs(edge - p.y) < .08) underBelt[i] = 1;
+      if (Math.abs(edge - p.y) < .08) underBelt[i] = 1;
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);
       return Math.min(edge - p.y, length(p) + drop);
     }
-    return { cover, underBelt, settle: full, panel: panelCut(figure, worn, full ? .030 : .016) };
+    const panel = panelCut(figure, worn, full ? .030 : .016);
+    // At a bare waist a long triangle can straddle the belt. Tucking its
+    // lower corner immediately dents the belly above the cloth, and rounding
+    // the open edge can leave a gap. Keep a row of skin inside the band.
+    if (!paired && figure.atLeast('skin', 'mapped')) {
+      return { cover, reserve: i => underBelt[i] ? .03 : 0, settle: full, panel };
+    }
+    return { cover, underBelt: paired ? underBelt : null, settle: full, panel };
   };
 }
 

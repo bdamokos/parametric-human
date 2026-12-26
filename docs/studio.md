@@ -1,6 +1,13 @@
 # Rebuilding the gallery
 
-To rebuild the 10 WebP sheets from 83 Cycles frames, follow the [builder setup](building.md) and set `MPFB_ASSETS_DIR`. Install ImageMagick 7 with WebP support, DejaVu Sans and DejaVu Sans Mono. Run the commands from the repository root.
+Follow the [builder setup](building.md) and set `MPFB_ASSETS_DIR`. Install ImageMagick 7 with WebP support, DejaVu Sans and DejaVu Sans Mono. Run all commands from the repository root.
+
+The gallery uses two render routes:
+
+1. **People and close-ups of things** (`studio`, `wardrobe`, `motion`, `sockets`, `stature`, `signing`): [`people.mjs`](../scripts/studio/people.mjs) and [`capture.mjs`](../scripts/studio/capture.mjs) `… film` write each figure as a folder for [`film.py`](../scripts/studio/film.py) ([offline rendering](offline.md)), which draws individual hairs, hanging cloth, woven yarn and glass. Each folder holds a `views.txt` with one picture per line: its name and camera arguments.
+2. **Studies** (`expressions`, `builds`, `plugins`, `optics`, `topology`): `capture.mjs` freezes the triangles as JSON and [`render.py`](../scripts/studio/render.py) renders them.
+
+[`plates.mjs`](../scripts/studio/plates.mjs) lays both kinds out as WebP sheets in `docs/media/`, labels the tiles and picks the finest quality under 400 kB.
 
 ```bash
 npm ci
@@ -8,34 +15,50 @@ frames=$(mktemp -d)
 blender -b --disable-autoexec --python-exit-code 1 --python blender/build_base.py -- \
   --out "$frames/bases" --quality studio
 blender -b --disable-autoexec --python-exit-code 1 --python blender/verify_base.py -- "$frames/bases"
-HUMAN_BASES="$frames/bases" node scripts/studio/capture.mjs "$frames"
-PLATE_SAMPLES=72 blender -b --factory-startup --python-exit-code 1 \
-  --python scripts/studio/render.py -- "$frames" '^(?!(face-|acting-|iris-))'
+export HUMAN_BASES="$frames/bases"
+
+# People and things, with film.py
+node scripts/studio/people.mjs "$frames/film"
+node scripts/studio/capture.mjs "$frames/film" \
+  '^(grasp|reach|seat|step|frames|pendant|time|cuff|band|stature-.*|sign-.*)$' film
+for figure in "$frames"/film/*/; do
+  while read -r name view; do
+    blender -b --factory-startup --python-exit-code 1 --python scripts/studio/film.py -- \
+      "$figure" --level still --samples 128 $view --out "$frames/$name.png" < /dev/null
+  done < "$figure/views.txt"
+done
+
+# Studies, with render.py
+studies='^(face-|acting-|iris-|build-|elbow$|knee$|heel$|clean$|trim$|ink$|flow-|knuckles$|patella$|deltoid$|pivot$)'
+node scripts/studio/capture.mjs "$frames" "$studies"
 PLATE_SAMPLES=88 blender -b --factory-startup --python-exit-code 1 \
-  --python scripts/studio/render.py -- "$frames" '^(face-|acting-|iris-)'
+  --python scripts/studio/render.py -- "$frames" "$studies"
 node scripts/studio/plates.mjs "$frames"
 ```
 
-`plates.mjs` writes the selected WebP sheets to `docs/media/`, replacing files with the same names. Reuse `$frames` for partial renders. It contains the bases, posed meshes, textures, PNGs and layouts. Keep intermediate meshes local because they include geometry outside the crop and under clothing.
+Four other sheets (`crowd`, `levels`, `children` and `aids`) are drawn outside the commands above. `crowd` renders 300 people from `samplePeople` in WebGL after baking them with `bakePerson` ([crowds](crowd.md)), and `levels` compares one person across every level using WebGL for `crowd`, `live` and `preview` and `film.py` for `still` and `film`. `children` and `aids` are multi-figure scenes drawn with Cycles.
 
-Pass a regular expression after the directory to select frames in `capture.mjs` and `render.py` (e.g. `^iris-` or `^(grasp|reach|seat|step)$`). `plates.mjs` selects sheets (e.g. `^motion$`) and requires every PNG for the selected sheets.
+`plates.mjs` writes the selected sheets into `docs/media/`, replacing files with the same names. Reuse `$frames` for partial renders; it holds the bases, exported figure folders, posed meshes, textures, PNGs and layouts. Keep intermediate meshes local because they include geometry outside the crop and under clothing.
+
+Pass a regular expression after the directory to select frames in `capture.mjs` and `render.py` (for example `^iris-` or `^(grasp|reach|seat|step)$`). `plates.mjs` selects sheets by name (for example `^motion$`) and requires every PNG for the selected sheets.
 
 ## From recipe to pixels
 
-1. [Capture](../scripts/studio/capture.mjs) applies the recipe, LOD, pose and solvers, then calls `refinePaused` on subdivided bodies. It stores triangles, posed positions, colours, UVs and materials with Blender Z up. Identical textures share a file in `maps/`.
-2. [Rendering](../scripts/studio/render.py) uses a curved backdrop, warm key, cool fill, rim and background lights. Close-ups use a 100 mm lens and an eyelight, full-length views 85 mm. Stature and wireframe panels use orthographic projection.
-3. [Layout](../scripts/studio/plates.mjs) crops portraits, labels frames, scales rows to a common width and strips metadata.
+1. **Export and capture.** For people and close-ups, [`people.mjs`](../scripts/studio/people.mjs) and [`capture.mjs`](../scripts/studio/capture.mjs) `… film` assemble, pose and export each figure folder with its `views.txt`. For studies, `capture.mjs` freezes triangles, posed positions, colours, UVs and materials with Blender Z up, sharing identical textures in `maps/`.
+2. **Rendering.** [`film.py`](../scripts/studio/film.py) renders figures at `still` with hanging cloth, single hairs, woven yarn and glass. The first picture of a figure takes about ten minutes while its clothes settle into folds; the folder keeps those folds, so each further picture of the same figure takes one to two minutes on a graphics card. [`render.py`](../scripts/studio/render.py) renders study frames on a curved backdrop with warm key, cool fill, rim and background lights, using a 100 mm lens for close-ups, 85 mm for full-length views and orthographic projection for wireframes.
+3. **Layout.** [`plates.mjs`](../scripts/studio/plates.mjs) crops portraits, labels frames, scales rows to a common width, strips metadata and picks the highest WebP quality that fits under 400 kB.
 
-Cycles defaults to CPU and 72 samples. Set `PLATE_DEVICE` to a backend such as `ONEAPI` or `OPTIX` and `PLATE_SAMPLES` to the sample limit. Use `PLATE_SCALE=0.5` to test framing and full size for final labels. The gallery uses Blender 5.2.6, AgX, adaptive sampling and OpenImageDenoise.
+Cycles defaults to CPU. Set `PLATE_DEVICE` to a backend such as `ONEAPI` or `OPTIX` for both renderers. `PLATE_SAMPLES` (default 72) and `PLATE_SCALE` (for example `0.5` for framing checks) apply to `render.py`; `--samples` and `--size` apply to `film.py`. Both renderers use Blender 5.2.6 and OpenImageDenoise.
 
 ## Reading the comparisons
 
-- **Motion.** The grip target is a hidden cylinder of radius 26 mm. Seated and walking poses align the lowest outsole with the floor. The seat moves with the figure.
-- **Expression.** In panel 30, each eye’s local +Y axis must point within 0.005° of `[0.42, 1.77, 0.92]` metres. The label rounds to two decimals. The last five panels sample [expression scores](facial-expression.md).
-- **Optics.** Only `pupilSize` changes across the three close-ups. The ratio is the one seen through the cornea.
+- **Motion.** The hand closes on a visible rod of 26 mm radius. The seat is 45 cm high, and the figure sits on it in a posture of its own. Seated and walking figures place the lowest outsole on the floor.
+- **Expression.** In the gaze panel, each eye’s line of sight points within 0.005° of `[0.42, 1.77, 0.92]` metres (label rounded to two decimals). The last five panels sample [expression scores](facial-expression.md).
+- **Optics.** Only `pupilSize` changes across the three close-ups. The ratio is as seen through the cornea.
 - **Build.** Camera, clothing and pose stay fixed. Joint studies use the original triangles, neutral shading and raking light. Coincident skin vertices share normals across UV seams.
-- **Stature.** Projection scale stays fixed while stature, age and hair tint vary together. Age changes the face, skin, hair and stance.
-- **Level.** Dressed scenes use `preview`.
+- **Stature.** Drawn by `film.py` with one fixed camera while stature, age and hair tint vary together. Age changes the face, skin, hair and stance.
+- **Signing.** Spells H, A, N, D in the German manual alphabet, each letter at the middle of its beat.
+- **Level.** People and close-ups are drawn at `still`.
 
 ## Style sheets
 

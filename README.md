@@ -1,29 +1,35 @@
 # parametric-human
 
-Build, dress and pose adult figures in Three.js. Generate the `female` and `male` bases once in Blender, then reuse each GLB for different body shapes, outfits and animations in the browser or Node.
+Generate realistic 3D adults for Three.js and Blender: dressed, of any age and build, with speech, expressions and everyday movement.
 
-![A figure in a teal track jacket with a bun, glasses and studs, front and rear jacket views, and a second figure walking in sportswear](docs/media/studio.webp)
+Build two base bodies (`female` and `male`) once from MakeHuman assets, then assemble and pose figures in the browser or Node.
 
-[Quickstart](#quickstart) · [API contract](CONTRACT.md) · [Solvers](docs/solvers.md) · [Rendering the gallery](docs/studio.md) · [Licences](#licences)
+![Four adults of different ages from head to hip in a grey studio, wearing a wrap dress, hoodie, peacoat and blazer](docs/media/studio.webp)
 
-Both bases share a 106-joint rig, 12 body and face controls, 36 expression targets and 20 attachment sockets. The assembler fits clothes and accessories to each body shape.
+[Quickstart](#quickstart) · [Appearance](#appearance) · [Movement](#movement) · [Faces and speech](#faces-and-speech) · [Levels and crowds](#from-a-crowd-to-a-film-frame) · [Exports](#exports) · [API contract](CONTRACT.md)
 
 ## Quickstart
 
-Use Node 24 or newer and Blender 5.2 with MPFB enabled. The [builder](docs/building.md) expects `blender` on your path. For the default textured build, set `MPFB_ASSETS_DIR` to the extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) directory containing `packs`, `skins` and `hair`.
+Requires Node 24+. Clone and install first:
 
 ```bash
 git clone https://github.com/bdamokos/parametric-human.git
 cd parametric-human
 npm ci
+```
+
+Then get the two bases:
+
+- **Without Blender:** [run the workflow in a fork](docs/building.md#without-blender) (a few minutes) and unpack the download into `build/`. No Blender, MPFB or `MPFB_ASSETS_DIR`.
+- **Locally:** Blender 5.2 with MPFB ([setup](docs/building.md)) and `MPFB_ASSETS_DIR` set to extracted [MakeHuman system assets](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) (`packs`, `skins`, `hair`):
+
+```bash
 export MPFB_ASSETS_DIR=/path/to/system-assets
 npm run build:bases
 npm run verify:bases
 ```
 
-The default quality has 2K skin maps. `npm run build:bases -- --quality studio` makes them 4K, and `--quality low` has vertex colours only and needs no asset download.
-
-Save this as `demo.mjs` in the repository root and run `node demo.mjs`. It writes a dressed, rigged figure to `ada.glb`, which opens in Blender and in any other program that reads glTF.
+Save as `demo.mjs` in the repository root and run `node demo.mjs` to write a dressed, rigged `ada.glb` for Blender or any glTF viewer. The second argument to `assembleHuman` is the recipe.
 
 ```js
 import { writeFile } from 'node:fs/promises';
@@ -35,7 +41,7 @@ const base = await loadHuman('build/female_base.glb');
 const human = assembleHuman(base, {
   build: 'athletic', age: 48, stature: 'average',
   hair: { id: 'bun', color: '#382321' },
-  wardrobe: [{ id: 'jacket', color: '#157e80', trim: '#133b49' }, 'trousers', 'shoes'],
+  wardrobe: [{ id: 'blazer', color: '#1f5f63' }, 'oxford_shirt', 'pleated_trousers', 'penny_loafer'],
   accessories: ['glasses', 'stud', { id: 'stud', socket: 'ear_r' }, 'watch'],
 });
 human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne: 0.5 } });
@@ -43,57 +49,54 @@ human.setPose({ surfaceY: 0, gaze: [0.4, 1.7, 2], morphs: { expr_smile_duchenne:
 await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 ```
 
-In a neighbouring project, install the checkout and its Three.js peer with `npm install ../parametric-human three@^0.187.0`. In a browser, import `GLTFLoader` from `three/addons/loaders/GLTFLoader.js`. Pass the result of `await new GLTFLoader().loadAsync(url)`, with the URL of a base, to `assembleHuman` and add `human.root` to the scene. Call `human.dispose()` to release the figure while keeping the base available for reuse. On a page that is already drawing, use `await prepareHuman(base, recipe)`: it makes the same figure between frames.
+**In a browser:** load a base with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`), pass it to `assembleHuman` and add `human.root`. While rendering, `await prepareHuman(base, recipe)` builds across frames; `human.dispose()` frees a figure and keeps the base.
 
-## From a crowd to a film frame
+**In another project:** run `npm install three@^0.187.0 "$(npm pack -s ../parametric-human)"` to pack the checkout into a `.tgz` and keep one copy of Three.js. Copy the `.glb` bases from `build/` to where your project reads or serves them.
 
-![The same figure at every level, from crowd to film](docs/media/levels.webp)
+## Appearance
 
-```js
-assembleHuman(base, { ...recipe, level: 'live' });    // the default
-assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8 ms per frame
-```
+![Seven dressed adults full length in a grey studio wearing a dinner jacket, cable sweater, field jacket, wrap dress, peacoat, hoodie and blazer](docs/media/wardrobe.webp)
 
-| [Level](docs/levels.md) | Drawn with |
-| --- | --- |
-| `crowd` | WebGL. [Bake](docs/crowd.md) people to draw 300 different ones in about 4 ms |
-| `live` | WebGL, every frame |
-| `preview` | WebGL stills, or Cycles in seconds |
-| `still`, `film` | [Cycles](docs/offline.md), minutes to hours |
-
-Offline, a figure can [stand in a real place](docs/offline.md#stand-in-a-real-place), lit by its panorama and dressed in clothes that fall as cloth.
-
-![Three hundred different people on a square](docs/media/crowd.webp)
-
-A bare figure has about 29,000 triangles at `crowd`, 121,000 at `live` and 223,000 from `preview` up. `human.setLOD(1)` switches to a [mesh of 16,000](docs/building.md) for the distance, and `human.refinePaused()` sharpens a WebGL still after the last pose or solver update.
-
-![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
-
-## Clothing, hair and accessories
-
-![Short, bob, ponytail, braid, bun and long hairstyles paired with six different outfits on the same base](docs/media/wardrobe.webp)
-
-| Registry | Recipe IDs |
-| --- | --- |
-| [Wardrobe](docs/wardrobe.md) | Shirts, knits, outerwear, trousers, shorts, skirts, dresses, evening wear and footwear, such as `basic_top` · `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
-| [Hair](docs/hair.md) | Crops, bobs, long cuts, curls, coils, locs, updos and braids, such as `short` · `pixie` · `lob` · `long_waves` · `afro` · `locs` · `chignon` · `twin_braids` |
-| [Accessories](docs/accessories.md) | Eyewear, hats, hair accessories, jewellery, watches that tell the time, headphones, scarves, belt, pins and bags, such as `glasses` · `fedora` · `pendant` · `gmt_watch` · `headphones_travel` · `knit_scarf` · `backpack` |
-
-The guides list every ID, and `library.wardrobe.ids()`, `library.hair.ids()` and `library.accessories.ids()` return them in code. There are also four [phones](docs/phones.md) with scriptable displays, and hands that hold and use them.
+| Part | Included | Example IDs |
+| --- | --- | --- |
+| [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
+| [Accessories](docs/accessories.md) | 79 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-### Optional plugins
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it.
 
-![A clean-shaven head, the same head with a short beard, and a geometric forearm tattoo](docs/media/plugins.webp)
+![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
-[Tattoos](docs/tattoo.md) and a coordinated [jewellery set](docs/accessories.md#jewellery-set) are plugins, as are [your own](CONTRACT.md#plugins). Pass them as the third argument: `assembleHuman(base, recipe, { plugins: [tattoo()] })`. [Facial hair](docs/facial-hair.md) is a field of the recipe: `facialHair: 'full_beard'`.
+![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
 
-## Posing and motion
+Set a beard with `facialHair` in the recipe; [tattoos](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
-![A hand in a cylindrical grip, an overhead reach, a seated figure and a walking stride](docs/media/motion.webp)
+![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)
 
-Pose the joints in degrees, then let a solver finish the job. Here a hand closes on a cylinder with a radius of 26 mm:
+### Populations and children
+
+[`samplePeople`](docs/anthropometry.md) draws adult groups with correlated height, build, widths and reach across 199 countries by age and percentile; `fitPerson` shapes a base and `appearanceOf` picks face, skin and hair.
+
+```js
+import { samplePeople } from 'parametric-human/population';
+import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
+
+const bases = { female: base, male: await loadHuman('build/male_base.glb') };
+const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
+const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
+```
+
+Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately.
+
+![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
+
+## Movement
+
+![Four studio panels showing a hand gripping a steel rod, an overhead reach in a polo shirt, a seated woman and a walking stride](docs/media/motion.webp)
+
+Pose joints in degrees, then let a [solver](docs/solvers.md) handle contacts. Here a hand closes on a 26 mm radius cylinder:
 
 ```js
 import { solveFingerGrasp } from 'parametric-human/solvers';
@@ -102,67 +105,68 @@ human.setPose({ surfaceY: 0, joints: { shoulder_l: { raise: 25, abduct: 23 }, el
 solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
-- **Arms and hands.** [Shoulders](docs/shoulder.md) move as collarbone, blade and arm together, with shrugs, loads and long reaches. [Hands](docs/hands.md) fold and spread like measured adult hands. [`createTouch`](docs/touch.md) lays one on a face, a coat or the other hand. They [spell words](docs/signing.md) in British, German and French Sign Language.
-- **Moving objects.** [`solveGrip`](docs/solvers.md#grips-and-loads) fits opposing fingers to panels, rails and corners. `assessLoad` checks the force and torque against adult grip strength.
-- **Using objects.** [Manipulation](docs/manipulation.md) covers turning a key, opening a jar, pouring and writing. [Dining](docs/dining.md) covers drinking, cutting food and taking a bite.
-- **Whole-body motion.** [`planFootsteps`](docs/walking.md) walks on floors, stairs, slopes and soft ground, with a hand on the rail if you like, `planSitToStand` handles chair transfers, and `solveWholeBodyReach` recruits the spine and legs when arms fall short.
-- **People who talk.** [`planGroup`](docs/groups.md) has two to eight stand together, look at each other, make room for whoever comes and take leave.
-- **Mobility aids.** Wheelchairs, scooters, sticks, crutches, walkers and rollators in use, pushed or on a bus: [walking aids](docs/walking-aids.md), [wheelchair](docs/wheelchair.md), [driving](docs/driving.md), [pushing](docs/pushing.md), [passengers](docs/passengers.md), [records and models](docs/aids.md).
-- **Queues and corridors.** [People wait in line](docs/meeting.md), move up and pass each other without touching, with prams, wheelchairs, cases, sticks and children.
-- **Clothes and hair.** Free arms clear the body and the clothes, trousers break over shoes, and sleeves crease at the elbow. [`createHairPhysics`](docs/hair-physics.md) and [`createGarmentMotion`](docs/drape.md) let hair and loose clothes swing.
-- **Motion of your own.** After custom limb solvers, call `createHelperDriver(human)()`.
+- **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks and weight shifts; `planSitToStand` sits and stands.
+- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground.
+- **Groups and queues.** People [talk in groups](docs/groups.md), make room for newcomers, and [queue or pass](docs/meeting.md) without touching.
+- **Meals and objects.** [Meals](docs/dining.md) cover biting, chewing and sipping; [manipulation](docs/manipulation.md) covers keys, jars, pens and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
+- **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.
+- **Cloth and hair.** Clothes [swing](docs/drape.md) and hair [falls over shoulders](docs/hair-physics.md).
 
-## Body proportions
+![Four portraits of a woman spelling H, A, N and D with one hand in the German manual alphabet](docs/media/signing.webp)
 
-![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
+![Three adults on a street: a woman pushing wheelchair rims, an older woman with a walking frame and a man driving a mobility scooter](docs/media/aids.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and the [`age`](docs/ageing.md) in years independently. The five builds are artistic variations. Arm lengths and shoulders follow [de Leva and ANSUR II](docs/anthropometry.md), and `asymmetry` gives a figure an uneven face, a higher shoulder, a tilted head, a crooked smile and a favourite leg.
+**Mobility aids.** Push [wheelchairs](docs/wheelchair.md) by their rims, drive [power chairs and scooters](docs/driving.md) by joystick or tiller, use [sticks, crutches and walkers](docs/walking-aids.md), push [prams, rollators and chairs](docs/pushing.md) over slopes and kerbs, or ride [on a bus or train](docs/passengers.md). [Describe custom aids](docs/aids.md) as plain records.
 
-![Three dressed figures at a fixed camera scale showing nominal statures of 1.58, 1.745 and 1.91 metres](docs/media/stature.webp)
-
-For a realistic group, [`samplePeople`](docs/anthropometry.md) draws adults whose stature, build, widths and reach go together as they do in measured populations, by country, age and percentile. `fitPerson` gives each of them a body with those dimensions.
-
-```js
-import { samplePeople } from 'parametric-human/population';
-import { appearanceOf, fitPerson } from 'parametric-human/population/bodies';
-
-const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipReach: [5, 95] }, seed: 3 });
-const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
-```
-
-**[Children](docs/children.md)**, dressed, of about 2, 4, 7, 10 and 13 years, for street scenes and for studies of reach and sightlines. They have bases of their own and are off until you load one.
-
-![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
-
-## Exports
-
-Take a figure and its motion into Blender, a Three.js scene, a USD pipeline or an avatar app: [exports](docs/exports.md) as GLB, VRM 1.0, USDZ and BVH, with walking, sitting down, phone use and gestures baked in.
-
-## Expression and gaze
+## Faces and speech
 
 ![Neutral face, isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
 
-The [expression engine](docs/facial-expression.md) blends FACS-inspired channels with appraisal and social masking. The last two panels above show a transition from worry to a polite smile.
+- **Speech.** Pass [IPA](docs/speech.md) in any language, plain text (English, French, Hungarian or Vietnamese) or a recording with its text or IPA; lips, jaw and tongue [form sounds](docs/mouth.md) on the teeth.
+- **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow speech stress and pauses.
+- **Expressions.** The [expression engine](docs/facial-expression.md) blends emotions over time, such as worry behind a polite smile above.
+- **Gaze.** [Eyes and head](docs/ocular-gaze.md) shift, read and track targets; [pupils](docs/optics.md) react to light.
 
-- **Speech.** [Mouth and tongue](docs/mouth.md) shape 15 speech sounds that blend with emotion, and lips close on the real teeth of each face. [Lip-sync](docs/speech.md) plays speech from common voices, aligners, text and recordings.
-- **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow the stress and pauses of what people say, standing or seated, with one hand free or both.
-- **Gaze.** [Eyes and head](docs/ocular-gaze.md) move together, track moving targets and stay steady while walking or reclining, with reading scans, gaze-evoked blinks and pupils that react to light. [`pupilSize`](docs/optics.md) sets how much of the visible iris the pupil fills.
-- **Idle life.** [`createIdleLife`](docs/life.md) layers breathing, blinks, weight shifts and soft-tissue motion.
-- **Skin.** [Living skin](docs/skin.md) folds with the expression, blushes and pales, and has freckles, moles and pores of its own.
+![The same eye with the pupil at 22, 45 and 72 per cent of the visible iris](docs/media/optics.webp)
 
-![The same eye with the pupil at 22, 45 and 72 percent of the visible iris](docs/media/optics.webp)
+## From a crowd to a film frame
+
+![The same figure at every level, from crowd to film](docs/media/levels.webp)
+
+Pick a named level or a millisecond budget (laptop integrated graphics):
+
+```js
+assembleHuman(base, { ...recipe, level: 'live' });    // the default
+assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8 ms per frame
+```
+
+| [Level](docs/levels.md) | Drawn with |
+| --- | --- |
+| `crowd` | WebGL. [Bake](docs/crowd.md) once; draw 300 different people in ~4 ms graphics time/frame (1920 × 1080, laptop integrated graphics) |
+| `live` | WebGL, every frame (default) |
+| `preview` | WebGL stills, or Cycles in seconds |
+| `still`, `film` | [Cycles](docs/offline.md), minutes to hours, in a studio or [a real place](docs/offline.md#stand-in-a-real-place) |
+
+![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
+
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up (untextured `low` bases: 16,000, 112,000 and 187,000).
+
+![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
+
+## Exports
+
+[Export](docs/exports.md) figures and motion as GLB, VRM 1.0, VRM animation, USDZ or BVH, with walking, sitting down, phone use and gestures baked in.
 
 ## Limits
 
-- Seated jackets and skirts can still clip or bunch, and stepping multiple garment layers is slow ([#52](https://github.com/bdamokos/parametric-human/issues/52)).
-- Hands can touch clothing during chair transfers ([#52](https://github.com/bdamokos/parametric-human/issues/52), [#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- In close-ups, skin looks waxy and cloth too smooth, including in Cycles. Figures look best from the chest up or wider.
+- Seated trousers have fewer folds than real ones, and a pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Sweater and coat sleeves barely crease in a sharply bent elbow ([#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- No deaf signer has reviewed the [three manual alphabets](docs/signing.md) yet.
 
 ## Extending the library
 
-[Register custom parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets](docs/building.md#extensions). [`contract.json`](contract.json) lists joint parents, target names, presets and sockets.
-
-`npm test` takes under a minute and needs no generated models. `npm run test:changed -- --bases build` runs what your edit can break. [Testing](docs/testing.md) explains the full run.
+[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 20 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
 
 ## Licences
 
-Source code uses the [MIT licence](LICENSE). Bence Damokos dedicates the generated models, procedural geometry and textures, and gallery renders to the public domain under [CC0 1.0 Universal](LICENSE-CC0). See [sources and licences](LICENSE-ASSETS.md) for the asset IDs, tools and measurement datasets.
+Source code uses the [MIT licence](LICENSE). Bence Damokos dedicates generated models, procedural geometry and textures, and gallery renders to the public domain under [CC0 1.0 Universal](LICENSE-CC0). See [sources and licences](LICENSE-ASSETS.md) for asset IDs, tools and measurement datasets.

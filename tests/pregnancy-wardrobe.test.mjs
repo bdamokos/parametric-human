@@ -37,25 +37,30 @@ function outline(points, index, z, low, rows, skip = () => false) {
 }
 
 // The least room between skin and clothes over the front of the belly, in metres,
-// and the share of it without any cloth.
+// and the share of it without any cloth. `bust` is the least room from there up to
+// the neckline.
 export function room(human, level = 0) {
   const at = name => human.bones[name].getWorldPosition(human.bones[name].position.clone());
-  const hip = at('thigh_l'), low = hip.y + .01, rows = ceil((at('spine_03').y - low) / step), skinName = contract.asset.materials.skin;
+  const hip = at('thigh_l'), low = hip.y + .01, belly = ceil((at('spine_03').y - low) / step), rows = ceil((at('neck_01').y - .12 - low) / step), skinName = contract.asset.materials.skin;
   const meshes = human.lod[level], body = meshes.find(mesh => mesh.material.name === skinName), arm = armTest(human, body);
   const skin = outline(fittedPositions(body), (body.geometry.userData.fullIndex ?? body.geometry.index).array, hip.z, low, rows, arm);
   const cloth = new Float64Array(rows * turns);
   for (const mesh of meshes) if (/^Garment_(top|bottom|outerwear)/.test(mesh.material.name)) {
     outline(fittedPositions(mesh), mesh.geometry.index.array, hip.z, low, rows, armTest(human, mesh)).forEach((r, i) => { cloth[i] = max(cloth[i], r); });
   }
-  let least = Infinity, bare = 0, all = 0, where;
+  let least = Infinity, bust = Infinity, bare = 0, all = 0, where;
   for (let j = 0; j < rows; j++) for (let i = -13; i <= 13; i++) {
     const cell = j * turns + (i + turns) % turns;
     if (!skin[cell]) continue;
+    if (j >= belly) {
+      if (cloth[cell]) bust = min(bust, cloth[cell] - skin[cell]);
+      continue;
+    }
     all++;
     if (!cloth[cell]) bare++;
     else if (cloth[cell] - skin[cell] < least) { least = cloth[cell] - skin[cell]; where = [i * 5, low + j * step - hip.y]; }
   }
-  return { least, bare: bare / all, where, cloth, low, rows, z: hip.z };
+  return { least, bust, bare: bare / all, where, cloth, low, rows, z: hip.z };
 }
 
 const light = { level: 'crowd' };
@@ -77,6 +82,37 @@ if (folder) for (const [family, weeks, builds] of [['female', 38, women], ['male
     for (const { least, bare } of found) assert.ok(least > 0 && bare < .01, found.map(({ least, bare, where }) => [least, bare, where].join(' ')).join(', '));
   });
 }
+
+// Cloth that hangs from a full chest meets the belly further out, and from a small
+// one the belly holds it up alone.
+if (folder) for (const wardrobe of [['basic_top', 'jeans'], ['oxford_shirt', 'chinos'], ['wrap_dress'], ['shift_dress'], ['peacoat', 'oxford_shirt', 'jeans']]) {
+  test(`a small and a full chest at 38 weeks in ${wardrobe.join(' and ')}`, async t => {
+    const base = await loadHuman(join(folder, 'female_base.glb'));
+    for (const size of [-.7, 1]) {
+      const human = assembleHuman(base, { level: 'live', pregnancy: 38, age: 30, chest: { size }, wardrobe }), found = [0, 1].map(level => room(human, level));
+      human.dispose();
+      for (const [level, { least, bust, bare, where }] of found.entries()) {
+        const seen = `size ${size}, LOD${level}: belly ${(1000 * least).toFixed(1)} mm at ${where}, bust ${(1000 * bust).toFixed(1)} mm, bare ${(100 * bare).toFixed(1)} %`;
+        t.diagnostic(seen);
+        assert.ok(least > 0 && bust > 0 && bare < .01, seen);
+      }
+    }
+  });
+}
+
+// The same tissue lies on a small breast and on a full one, where it spreads.
+if (folder) test('breasts grow less far out on a full chest, and a flat male chest not at all', async () => {
+  const grown = async (family, chest) => {
+    const base = await loadHuman(join(folder, family + '_base.glb')), [before, after] = [0, 38].map(pregnancy => {
+      const human = assembleHuman(base, { ...light, pregnancy, age: 30, chest }), [apex, rib] = [human.chest.middle('l'), human.bones.spine_03.getWorldPosition(new Vector3())];
+      human.dispose();
+      return apex.z - rib.z;
+    });
+    return after - before;
+  };
+  const [small, full, male] = [await grown('female', { size: -.7 }), await grown('female', { size: 1 }), await grown('male', { size: 0 })];
+  assert.ok(small > full + .003 && full > male + .003, [small, full, male].join());
+});
 
 // The shirt that comes sewn with the base is laid anew for every body.
 const sewnShirt = human => human.lod[0].find(mesh => mesh.userData.sewn);

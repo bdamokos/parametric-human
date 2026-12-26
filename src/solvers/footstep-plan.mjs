@@ -7,7 +7,7 @@ import { planArrival } from './walk-arrival.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 import { plainSole, readGround, restSole } from './ground.mjs';
 import { findFootholds, lastStep, standingShift, surveyRoute } from './footstep-route.mjs';
-import { legOf, typicalWalker } from './walker.mjs';
+import { grownShare, legOf, typicalWalker } from './walker.mjs';
 
 export const degree = Math.PI / 180;
 export const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
@@ -343,7 +343,10 @@ function lastFeet({ legs, feet, plants, mark }, goal, facing, ground) {
 }
 
 // Least widths of an adult stance shrink with the legs of a child.
-const girth = (legLength, profile) => profile === 'child' ? Math.min(1, legLength / REFERENCE_LEG) : 1;
+const girth = (legLength, profile) => {
+  const grown = grownShare(profile), small = Math.min(1, legLength / REFERENCE_LEG);
+  return grown === 1 ? 1 : small + (1 - small) * grown;
+};
 
 export function buildPlan({
   legLength, targetPos, startPos = { x: 0, z: 0 }, startYaw = 0, targetYaw,
@@ -360,7 +363,7 @@ export function buildPlan({
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
-  const walker = typicalWalker({ legLength, seed, ...profile === 'child' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
+  const walker = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
   speed ??= walker.speed * (carried?.speedFactor ?? 1);
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   const load = readLoad(burden), ground = readGround(surface), caution = 1 - walker.balance;

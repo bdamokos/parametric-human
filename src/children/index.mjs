@@ -9,15 +9,16 @@ import { finite } from '../math.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { inTurn } from '../shared/spare-time.mjs';
+import { teenGait } from '../solvers/walker.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { CALM, applyCalm } from './face.mjs';
 import { childStature } from './sample.mjs';
 import survey from './survey-data.mjs';
 import { loses, loseTooth, toothPlaces } from './teeth.mjs';
-import { youngFace } from './traits.mjs';
+import { youngBrows, youngFace } from './traits.mjs';
 
 export { measureChild, pressButton } from './reach.mjs';
-export { childAges, childBase, childRecipe, childRegion, childStature, drawChild, statureRegions } from './sample.mjs';
+export { childAges, childBase, childRecipe, childRegion, childStature, drawChild, statureRegions, teenBases } from './sample.mjs';
 export { survey };
 
 const key = contract.asset.userDataKey;
@@ -39,16 +40,23 @@ export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', '
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
 
 // A child's skin has finer pores and less shine than an adult's, and round cheeks fold without a sharp line.
-const youngSkin = age => ({ oil: .15, pores: .4, creases: .05 + .1 * MathUtils.smoothstep(age, 3, 14), moles: .1 });
+// From 13 it turns into the skin of a young adult.
+function youngSkin(age) {
+  const { smoothstep } = MathUtils, grown = smoothstep(age, 13, 18);
+  return { oil: .15 + .18 * grown, pores: .4 + .32 * grown, creases: .05 + .1 * smoothstep(age, 3, 14) + .05 * smoothstep(age, 14, 18), moles: .1 + .15 * grown };
+}
+// The wide eyes of a child narrow to those of an adult.
+const youngEyes = age => age > 13 ? { eye_opening: youngFace.eye_opening * (1 - MathUtils.smoothstep(age, 13, 17)) } : {};
 
 const own = (table, name) => Object.hasOwn(table, name);
-const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale', 'pregnancy'];
+const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale', 'chest', 'pregnancy'];
 const fields = ['outfit', 'colors', 'lostTooth', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary
 // more from one to the next than an adult's, most in the youngest.
 export function childGait(age) {
-  return { profile: 'child', variability: finite(age, 'age') < 9 ? 3 : 2.5 };
+  if (finite(age, 'age') > 13.5) return teenGait(age);
+  return { profile: 'child', variability: age < 9 ? 3 : 2.5 };
 }
 
 function childMeta(base) {
@@ -80,7 +88,7 @@ function* assemblingChild(base, child = {}, fit = {}) {
   const style = typeof hair === 'string' ? hair : hair?.id;
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
   // The toddler's base stands for two and a half years.
-  const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5)), 'stature');
+  const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5), meta.sex && { sex: meta.sex === 'female' ? 'girls' : 'boys' }), 'stature');
   if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');
 
   if (lostTooth !== null && !toothPlaces.includes(lostTooth)) throw new RangeError('Expected lostTooth as one of ' + toothPlaces.join(', '));
@@ -110,7 +118,8 @@ function* assemblingChild(base, child = {}, fit = {}) {
       return calm;
     },
   };
-  const figure = yield* assembling('child', dressed, { ...recipe, hair, face: { ...youngFace, ...face }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
+  const brows = youngBrows(meta.age, meta.sex);
+  const figure = yield* assembling('child', dressed, { ...recipe, hair, face: { ...youngFace, ...youngEyes(meta.age), ...meta.sex && { brow_thickness: brows.thickness }, ...face }, ...meta.sex && { brows: { density: brows.density, ...recipe.brows } }, skin: { ...youngSkin(meta.age), ...skin }, heightScale: height / mean }, { ...fit, registry, library });
   const simple = !figure.atLeast('cloth', 'woven');
   const materials = {};
   for (const mesh of new Set(figure.lod.flat())) {
@@ -140,5 +149,5 @@ function* assemblingChild(base, child = {}, fit = {}) {
     return setPose(entry, level);
   };
   if (recipe.pose?.seat) figure.setPose(recipe.pose);
-  return Object.assign(figure, { age: meta.age, outfit });
+  return Object.assign(figure, { age: meta.age, outfit, ...meta.sex && { sex: meta.sex } });
 }

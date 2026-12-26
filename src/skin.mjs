@@ -16,6 +16,7 @@ import { skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
 import { pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
+import { anyLarge, paintPatches } from './skin/extra.mjs';
 import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
@@ -76,23 +77,24 @@ export function bloodFlow(given = {}) {
  * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
  * each region in their vertex colours.
  */
-export function* installSkin(figure, { traits: given, identity, years }) {
+export function* installSkin(figure, { traits: given, identity, years, patches = [] }) {
   // Severe patchy loss also takes a part of the beard and of one brow.
   const { hairLoss: loss } = figure, traits = { ...given, fuzz: given.fuzz * (1 - (loss?.lost.down ?? 0)) };
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
-  const mapped = reaches(detail, 'skin', 'mapped'), marked = traits.marks.length || skinConditions.some(name => traits[name]);
+  const mapped = reaches(detail, 'skin', 'mapped'), marked = patches.length || traits.marks.length || skinConditions.some(name => traits[name]);
   // The skin over the veins of the hands gets thinner with age.
   const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
   const covers = traits.marks.some(({ id }) => id === 'plaster');
-  if (!mapped && !visibleFar(traits) && !traits.tan_lines && !covers) return null;
+  const far = visibleFar(traits) || anyLarge(patches);
+  if (!mapped && !far && !traits.tan_lines && !covers) return null;
   const reference = meta.appearance?.albedoReference ?? 1, lines = years?.lines ?? 0, firm = isFirm(years?.lines);
   const age = years ? (lines.front + lines.outer + lines.smile + lines.mouth) / 4 : 0, dry = years?.dry ?? 0, sheen = 2 * traits.oil - .5 * dry;
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone })];
+  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure.chest?.middle)];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);
@@ -126,7 +128,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     for (const mesh of bodies) {
       const { position, color } = mesh.geometry.attributes, colour = color ? Float32Array.from({ length: 3 * position.count }, (_, i) => color.getComponent(i / 3 | 0, i % 3)) : new Float32Array(3 * position.count).fill(1);
       if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, colour);
-      if (visibleFar(traits)) stain(mesh, colour);
+      if (far) stain(mesh, colour);
       recolour(mesh, colour);
     }
     return { traits, tone, uniforms: {}, strain: () => [], update(entry) {
@@ -167,7 +169,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     const { position, uv } = mesh.geometry.attributes;
     const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
-    if (!lod[0].includes(mesh) && visibleFar(traits)) stain(mesh, fields.tone);
+    if (!lod[0].includes(mesh) && far) stain(mesh, fields.tone);
     yield;
     const geometry = recolour(mesh, fields.tone);
     if (!lod[0].includes(mesh)) continue;
@@ -176,7 +178,7 @@ export function* installSkin(figure, { traits: given, identity, years }) {
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
-      // Older skin divides into coarser cells and gives less oil.
+      // Older skin has deeper fine lines and gives less oil.
       fields.zone[4 * i + 1] *= 1 + 1.3 * dry;
       fields.zone[4 * i + 2] -= .25 * dry;
     }

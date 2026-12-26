@@ -51,15 +51,18 @@ test('amounts change from day to day without a jump, and the belly drops before 
 
 // Only the metadata of a child's file: the refusal comes before anything is built.
 const folder = process.env.HUMAN_BASES, files = folder ? await readdir(folder) : [];
-for (const file of files.filter(name => /^child_\d+\.glb$/.test(name))) test(file + ' is never pregnant', async () => {
+for (const file of files.filter(name => /^(child_|baby)/.test(name) && name.endsWith('.glb'))) test(file + ' is never pregnant', async () => {
   const bytes = await readFile(join(folder, file)), json = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const scene = { isObject3D: true, userData: json.scenes[json.scene ?? 0].extras };
-  assert.equal(scene.userData[key].kind, 'child');
-  assert.throws(() => assembleChild(scene, { pregnancy: 20 }), /Unknown pregnancy in the recipe of a child/);
-  await assert.rejects(async () => prepareChild(scene, { pregnancy: 20 }), /Unknown pregnancy in the recipe of a child/);
+  // Teenagers of 15 and 17 are children here, whatever their sex.
+  const { kind, stage } = scene.userData[key], refused = kind === 'child' ? /Unknown pregnancy in the recipe of a child/ : /Expected a decoded child base/;
+  assert.equal(kind, file.startsWith('baby') ? 'baby' : 'child');
+  assert.notEqual(stage, 'adult');
+  assert.throws(() => assembleChild(scene, { pregnancy: 20 }), refused);
+  await assert.rejects(async () => prepareChild(scene, { pregnancy: 20 }), refused);
   assert.throws(() => assembleHuman(scene, { pregnancy: 20 }), /Expected a decoded parametric human base/);
   // Past the front door as well.
-  assert.throws(() => finish(assembling('child', scene, { pregnancy: 20 })), /Only an adult can be pregnant/);
+  assert.throws(() => finish(assembling(kind, scene, { pregnancy: 20 })), /Only an adult can be pregnant/);
 });
 
 // The bare body in its bind pose, without the rest of a figure.

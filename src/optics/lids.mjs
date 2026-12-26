@@ -278,7 +278,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
           releaseShared(own, source);
         });
       }
-      arch = yield* fitBrows(browCard, body, meta.family, brow, dense, tools, figure.skin ?? undefined, bare);
+      arch = yield* fitBrows(browCard, body, meta.sex ?? meta.family, brow, dense, tools, figure.skin ?? undefined, bare);
       // Far away the card is the brow. The coarser skin may rise through it.
       lod[1].push(browCard);
       Object.assign(browCard.material, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 });

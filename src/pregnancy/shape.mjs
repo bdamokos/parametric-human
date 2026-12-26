@@ -3,6 +3,7 @@
 // one identity target, measured from the figure's own joints and skin, so that
 // every build and both levels of detail get the same shape.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
+import { placeOf } from '../chest.mjs';
 import { contract } from '../contract.mjs';
 import { plain } from '../geometry.mjs';
 import { DEG } from '../math.mjs';
@@ -54,22 +55,31 @@ function breastAt(points, free, low, high) {
   return Number.isFinite(best.z) ? best : null;
 }
 
+// What the base has on each side, in cubic metres.
+const OWN_BREAST = 3.6e-4;
 const bell = (d, width) => exp(-((d / width) ** 2));
 // The part of a value above zero, with its corner rounded off. One stays one.
 const above = (v, round) => (v + sqrt(v * v + round)) / (1 + sqrt(1 + round));
 
 // How far the skin at a point moves. Every part fades out smoothly, so a normal
 // can follow from its slope.
-function field(amounts, at, points, free) {
-  const pelvis = at('pelvis'), chest = at('spine_03'), hip = at('thigh_l'), neck = at('neck_01'), tall = chest.y - pelvis.y, unit = (neck.y - pelvis.y) / .57;
+function field(amounts, at, points, free, chest) {
+  const pelvis = at('pelvis'), ribcage = at('spine_03'), hip = at('thigh_l'), neck = at('neck_01'), tall = ribcage.y - pelvis.y, unit = (neck.y - pelvis.y) / .57;
   const apex = pelvis.y + amounts.fundus * tall, top = pelvis.y + (amounts.top + .16 * amounts.belly) * tall, bottom = hip.y - .035 * amounts.belly * unit;
-  const spine = y => lerp(pelvis.z, chest.z, clamp((y - pelvis.y) / tall, 0, 1));
+  const spine = y => lerp(pelvis.z, ribcage.z, clamp((y - pelvis.y) / tall, 0, 1));
   // A flat belly shows all of the womb. A soft one already stands out and hides a part.
   const waist = pelvis.y + .45 * tall, front = frontAt(points, free, waist), depth = Number.isFinite(front) ? (front - spine(waist)) / unit : .135;
   const forward = amounts.projection * unit * clamp(1 - 5 * (depth - .135), .82, 1.06), axis = spine(waist) + .25 * depth * unit;
   // The skin of the belly rides up with the womb, and sinks with it before birth.
   const carried = .8 * amounts.belly * (apex - waist), middle = apex - carried;
-  const breast = amounts.breastFullness && breastAt(points, free, neck.y - .26 * unit, neck.y - .12 * unit);
+  // The same tissue is added to a small breast and to a full one. There it spreads
+  // over a wider and deeper breast, so it stands out less.
+  const found = amounts.breastFullness && !chest && breastAt(points, free, neck.y - .26 * unit, neck.y - .12 * unit);
+  const breastOf = side => {
+    const p = chest ? placeOf(points, chest.apex[side]) : found;
+    return p && { x: abs(p.x), y: p.y, z: p.z, more: amounts.breastFullness * (chest ? Math.min(1, OWN_BREAST / Math.max(chest.volume[side], 1e-6)) ** .55 : 1) };
+  };
+  const breasts = amounts.breastFullness ? { l: breastOf('l'), r: breastOf('r') } : {};
   const ribs = neck.y - .27 * unit;
   return (x, y, z, out) => {
     out.set(0, 0, 0);
@@ -90,8 +100,9 @@ function field(amounts, at, points, free) {
     out.x += flare * aside;
     out.z += .4 * flare * ahead;
     out.x += amounts.hipFullness * unit * bell(y - hip.y, .085 * unit) * tanh(x / .07) * smoothstep(abs(x), .02, .12);
+    const breast = breasts[x < 0 ? 'r' : 'l'];
     if (breast) {
-      const side = abs(x), share = amounts.breastFullness * bell(hypot(side - breast.x, 1.05 * (y - breast.y + .008)), .062) * smoothstep(z, breast.z - .13, breast.z - .03);
+      const side = abs(x), share = breast.more * bell(hypot(side - breast.x, 1.05 * (y - breast.y + .008)), .062) * smoothstep(z, breast.z - .13, breast.z - .03);
       out.z += share;
       out.x += Math.sign(x) * share * .35 * clamp((side - breast.x) / .05, -1, 1) * smoothstep(side, 0, .03);
       out.y += share * .3 * clamp((y - breast.y) / .05, -1, 1);
@@ -103,9 +114,9 @@ function field(amounts, at, points, free) {
 /**
  * Give a figure in its bind pose the body of a number of weeks. Returns the
  * metadata with one more identity target, whose weight is one, or null without a
- * pregnancy.
+ * pregnancy. `chest` is what `applyChest` made of the breasts, if anything.
  */
-export function* applyPregnancy(parts, meta, identity, weeks, own) {
+export function* applyPregnancy(parts, meta, identity, weeks, own, chest) {
   const amounts = pregnancyAmounts(weeks, meta);
   if (!amounts) return null;
   const { bones, meshes, root } = parts, joints = {};
@@ -143,7 +154,7 @@ export function* applyPregnancy(parts, meta, identity, weeks, own) {
   }
   const detailed = bodies.find(({ mesh }) => !/^LOD1_/.test(mesh.name) && !/^LOD1_/.test(mesh.parent?.name ?? '')) ?? bodies[0];
   if (!detailed) return next;
-  const move = field(amounts, name => joints[name].clone(), detailed.points, detailed.free);
+  const move = field(amounts, name => joints[name].clone(), detailed.points, detailed.free, chest);
 
   const d = new Vector3(), n = new Vector3(), step = 1e-4, along = new Vector3(), across = new Vector3(), ahead = new Vector3();
   for (const { mesh, free, points, normals } of bodies) {

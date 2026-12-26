@@ -413,8 +413,9 @@ export function samplePeople({
         return { id, ...home, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
       }
     }
-    // Its own stream as well, and the same numbers for whoever `accept` sees.
-    const carried = carrying && createRandom(mixSeed(mixSeed(seed, 6), id)), fate = carried && [carried(), carried()];
+    // Its own stream as well, clear of those that `appearanceOf` draws from, and
+    // the same numbers for whoever `accept` sees.
+    const carried = carrying && createRandom(mixSeed(mixSeed(seed, 9), id)), fate = carried && [carried(), carried()];
     let chosen;
     for (let attempt = 0; ; attempt++) {
       chosen = attempt ? pick(random(), women === undefined ? undefined : chosen.sex) : pick(evenly(seed, id, who));

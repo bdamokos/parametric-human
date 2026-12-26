@@ -17,7 +17,7 @@ import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
-import { bump, dipBelow, maternity } from './maternity.mjs';
+import { bump, dipBelow, gathered, maternity } from './maternity.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
 import { openFront, slit } from './open-front.mjs';
 import { trimColor } from '../shared/trim.mjs';
@@ -40,7 +40,7 @@ export function upper(spec) {
       // A tucked top ends at the skin, one that hangs out goes over the waistband.
       const hung = Boolean(spec.extend), loose = worn === 'relaxed' || worn === 'open' ? .006 : 0;
       // A ribbed hem draws in below the belly.
-      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? .15 : spec.snug ? .75 : worn === 'relaxed' ? .3 : .55 });
+      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? gathered(figure) : spec.snug ? .75 : worn === 'relaxed' ? .3 : .55 });
       const dip = hung || spec.waistRise ? null : dipBelow(figure, recipe);
       const simple = !figure.atLeast('cloth', 'woven');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
@@ -75,10 +75,10 @@ export function upper(spec) {
           return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
         const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, worn, belly, dip, parts: Boolean(parts) };
-        const { geometry, depth, inset, seam } = yield* bodice(ctx, cover);
+        const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
-        Object.assign(ctx, { geometry, inset });
+        Object.assign(ctx, { geometry, inset, full });
         if (spec.shape) {
           spec.shape(ctx);
           geometry.computeVertexNormals();
@@ -116,7 +116,10 @@ export function upper(spec) {
           beneath: i => atNeck[i] === 2,
           // A coarse triangle at the wrist can reach all the way to
           // the crook. Tuck its covered end deeper under a long sleeve.
-          tuck: i => Math.min(depth[i] * .5, level && long && arm(i) ? .028 : .015),
+          // Skin that runs on under a neckline as far as a full upper chest
+          // or a broad shoulder would come through the cloth there.
+          tuck: i => Math.min(depth[i] * .5, atNeck[i] === 2 || !arm(i) && body.geometry.attributes.position.getY(i) > shoulder.y - .12 ? .04
+            : level && long && arm(i) ? .028 : .015),
         }));
         if (long) slim(body, i => arm(i) ? depth[i] : 0);
       }

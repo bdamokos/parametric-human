@@ -182,11 +182,17 @@ export function panelCut(figure, mode, band) {
 }
 /** The share of the front in what goes round the body, by a point of it. */
 export const ahead = (figure, p) => max(0, cos(atan2(p.x, p.z - form(figure).z))) ** 2;
-/** From the first weeks to the middle of a pregnancy the waist of a dress moves up, from `rise` to right below the bust. */
+/**
+ * From the first weeks to the middle of a pregnancy the waist of a dress moves up, from `rise` to right
+ * below the bust. A full chest reaches further down and needs room to fall to the seam without a ledge.
+ */
 export const empire = (figure, rise = 0) => {
-  const share = smoothstep(figure.pregnancy ?? 0, 8, 24);
-  return { rise: lerp(rise, max(rise, .19), share), share };
+  const share = smoothstep(figure.pregnancy ?? 0, 8, 24), { l = 0, r = 0 } = share ? figure.chest?.volume ?? {} : {};
+  const hangs = max(l, r) > .4 ? max(0, waist(figure) + .24 - figure.chest.middle('l').y) : 0, under = .19 - .05 * smoothstep(max(l, r), .4, 1.1) - hangs;
+  return { rise: lerp(rise, max(rise, under), share), share };
 };
+/** How fast the bodice of such a dress comes back in to its seam: from a full chest it must in a short way. */
+export const gathered = ({ chest }) => max(.15, 1.3 * smoothstep(max(chest?.volume?.l ?? 0, chest?.volume?.r ?? 0), .3, .8));
 /** How much soft jersey clings to the shape above a belly, from 0 to 1. */
 export const clings = figure => smoothstep(figure.pregnancy ?? 0, 6, 18);
 /** Extra length of a front hem over the bump. */
