@@ -155,8 +155,9 @@ export function earField(v, { back, out, head, flap }) {
     // The rim starts with a clear edge on the cheek.
     const start = z0 - flap + 2.4 - .1 * (y - 30), before = span(y, 29, 42, 6) * smoothstep(x, -9, -4);
     dx += before * (.7 * bell(start + 1, 1.8) - 1.2 * bell(start - 2.8, 2.2));
-    // Every ear has the fold and its two branches, some more than others.
-    const fold = .65 + .35 * v.antihelix;
+    // Every ear has the fold and its two branches, some more than others. On one that
+    // stands out it stays behind the rim.
+    const fold = (.65 + .35 * v.antihelix) * (1 - .6 * v.prominence * span(y, 14, 32, 6));
     {
       const front = () => smoothstep(x - q[0], -4, -1.2);
       let d = near(FOLD, x, y, z, 0, q);
@@ -225,6 +226,8 @@ export function earField(v, { back, out, head, flap }) {
       // The groove between it and the head goes on up to the top.
       const root = v.prominence * crease(over, y, z);
       dx -= 2.6 * root; dz += 3.4 * root;
+      // The rim is one curve from the top to the lobe.
+      dx += 2.3 * v.prominence * bell(near(RIM, x, y, z, 1, q), 3) * span(y, 19, 32, 7);
       // Seen from behind the top is an arch, not a corner.
       const top = v.prominence * own * smoothstep(y, 40, 48);
       dy += top * (3 * bell(x - 3.5, 2.4) - 1.5 * smoothstep(x, 6, 9));

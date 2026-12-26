@@ -342,7 +342,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       }
     };
     // Plugins may ask for finer skin: `edges(base)` picks the edges to divide, like
-    // those of the knuckles, `again(base)` picks some of what that leaves, and
+    // those of the knuckles, the rounds in `again` pick some of what that leaves, and
     // `shape(mesh)` moves the points once they are there.
     const refine = function* () {
       if (refined) return;
@@ -363,11 +363,11 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
-      const last = figure.finer.filter(({ again }) => again).map(({ again }) => again(base));
-      const more = last.length ? attributes => {
-        const each = last.map(ask => ask(attributes));
+      const last = figure.finer.filter(({ again }) => again).map(({ again }) => again.map(round => round(base)));
+      const more = Array.from({ length: Math.max(0, ...last.map(rounds => rounds.length)) }, (_, k) => attributes => {
+        const each = last.flatMap(rounds => rounds[k]?.(attributes) ?? []);
         return (a, b) => each.some(ask => ask(a, b));
-      } : undefined;
+      });
       const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also, more });
       if (reaches(detail, 'body', 'round')) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
