@@ -17,7 +17,7 @@ const figures = people.map(person => {
 
 These four people have the statures and builds of Europeans of that age. Their reach is a model: nobody over 58 was measured for it. It loses 3 to 4% between 58 and 90, as sitting height and shoulders do in the surveys that include old people. If your design depends on the reach of old people, leave room for that or check it with a survey of them.
 
-A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
+A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. [`presentation` and `hormone`](#sex-and-gender) are optional. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
@@ -37,6 +37,7 @@ A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in me
 | `limits` | | `{ stature: [1.5, 1.9] }` |
 | `given` | | `{ stature: 1.7, bmi: 24 }`, the same for everybody |
 | `look` | the population’s | [Shares of skin tones and hair](#hair-skin-and-faces) |
+| `presentation` | the usual one of the body | [How they dress and wear their hair](#sex-and-gender): one value for all, or shares |
 | `aids` | the population’s | [Who has a stick, a wheelchair or a pram](#aids-and-prams). `false` for nobody |
 | `accept` | | `person => boolean`, for any other rule |
 
@@ -54,6 +55,42 @@ typicalPerson({ sex: 'female', age: 72, given: { stature: 1.55, bmi: 29 } });  /
 ```
 
 `countries` holds 199 countries and territories by ISO code.
+
+## Sex and gender
+
+Three fields describe a person, and each is set by itself:
+
+| Field | Values | Decides |
+| --- | --- | --- |
+| `sex` | `'female'`, `'male'` | Which body, and which survey its dimensions, face, walk and skin come from |
+| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag and fingernails |
+| `hormone` | `'estrogen'`, `'testosterone'` | Which course [ageing](ageing.md#hormones) takes in the face, its lines and the hair, and whether facial hair grows |
+
+Without the last two, a female body has a feminine presentation and ages with estrogen, and a male body has a masculine one and ages with testosterone.
+
+```js
+const [person] = samplePeople({ sex: 'male', age: 34, seed: 5 });          // or 'female'
+const other = person.sex === 'male' ? 'feminine' : 'masculine';
+const look = appearanceOf({ ...person, presentation: other });
+const { recipe } = fitPerson(bases[person.sex], person, { recipe: look }); // the same body and face
+assembleHuman(bases[person.sex], recipe);
+
+appearanceOf({ ...person, presentation: other, hormone: person.sex === 'male' ? 'estrogen' : 'testosterone' });
+```
+
+- **The same person** with another presentation keeps their dimensions, face, skin, eyes, hair colour and ageing.
+- **Cut.** Where the presentation is not the usual one of the body, clothes come with [`cut`](wardrobe.md): `'fitted'` for feminine and `'straight'` for masculine.
+- **Neutral** draws from the feminine and the masculine lists alike.
+- **Facial hair and shaved heads** never go with a feminine presentation. On a female body they come with testosterone, as often as men of that age have them. On a male body estrogen leaves out facial hair.
+
+A group takes one presentation or shares, of which only the ratio counts. The people in it stay the same whichever you choose:
+
+```js
+samplePeople({ count: 40, presentation: { feminine: .5, neutral: .2, masculine: .3 } });
+samplePeople({ count: 40, presentation: 'neutral' });
+```
+
+Which clothes and hairstyles stand in the feminine and the masculine list is our choice, not the result of a survey.
 
 ## Dimensions
 
@@ -191,7 +228,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and the [sex, presentation and hormone](#sex-and-gender). Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men with one presentation all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -211,7 +248,7 @@ definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } 
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. A field you leave out takes the share of the whole world.
 
-Beards, glasses and bags are as common as people were counted with them, and painted nails as common as we think:
+Beards, glasses and bags are as common as people were counted with them, and painted nails as common as we think. Bags and nails follow the presentation, beards the hormone:
 
 | | Share | From |
 | --- | --- | --- |
@@ -249,7 +286,7 @@ vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody count
 | Smallpox vaccination: last year and share | [Taube et al. 2023](https://doi.org/10.1016/S1473-3099(22)00664-8), only where a country was counted itself |
 | Share of the vaccinated who keep a scar | 80% for both. BCG leaves one on 91% of infants after a year ([Jensen et al. 2021](https://doi.org/10.1016/j.heliyon.2020.e05757)) and 76% of adults ([Villanueva et al. 2023](https://doi.org/10.1016/j.heliyon.2023.e15241)). For smallpox it is our estimate |
 
-The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
+The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, with estrogen more than with testosterone. These are our estimates.
 
 `face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep under a plainer lid, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). A `folded` eye is a little shorter and its lid plainer still. The amounts for these two are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
 

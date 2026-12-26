@@ -13,6 +13,7 @@ import numpy as np
 from .source import smooth
 
 SPAN = 60.  # Millimetres of skin per unit of radius in the exported chart.
+AWAY = 0., 0., 9.  # Where the chart puts skin that is out of reach of the mouth.
 DROOP = .7  # Millimetres from the middle of resting lips down to the corners.
 WAVE = .75  # How far the line between resting lips swings up and down, in millimetres.
 BOW, KNOB, PAD, TUCK = .5, .6, .6, .9  # Height of the cupid's bow, and how far the knob, the pads and the corners stand out or back.
@@ -169,7 +170,7 @@ class Chart:
 
     def plane(self, count):
         """Chart coordinates about the middle of the mouth, for every source vertex."""
-        out = np.tile([0., 0, 9], (count, 1))
+        out = np.tile(AWAY, (count, 1))
         ok = self.known
         radius = 1+np.maximum(self.d[ok], -.9*SPAN)/SPAN
         out[self.ids[ok]] = np.column_stack((.25*self.wave[ok]*radius[:, None], np.zeros(ok.sum())))

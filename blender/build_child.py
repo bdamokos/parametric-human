@@ -141,8 +141,8 @@ def build(key, out, *, assets, quality, outfits):
     years, _, sex = key.partition('_')
     age, sex = float(years), sex or None
     teen = age if sex else None
-    body, heights = skeleton.body(d, teen)
-    source = ChildSource(age, d, {**LOOK, 'gender': GENDER.get(key, LOOK['gender'])}, sex)
+    body, heights = skeleton.body(d, teen, sex)
+    source = ChildSource(age, d, heights, {**LOOK, 'gender': GENDER.get(key, LOOK['gender'])}, sex)
     work = 1/source.shrink
     family = 'child_'+key
     face.register(family, age, source.shrink, sex)

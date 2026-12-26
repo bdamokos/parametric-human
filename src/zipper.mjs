@@ -40,10 +40,11 @@ export function addZip({ vertices, palette, paint, level }) {
   if (!level) for (let i = 0, y = bottom + .003; y < top - .015; i++, y += .0028) {
     block(i % 2 ? .0008 : -.0008, y, .0005, .0036, .0017, .0019, i % 2 ? dark : light);
   }
-  // The lifting tab has a real opening and stands proud of the slider.
-  block(0, top - .008, .002, .010, .013, .005, dark);
-  block(0, top - .007, .005, .006, .008, .003, light);
-  for (const sign of [-1, 1]) block(sign * .0035, top - .018, .006, .0021, .018, .002, 3);
-  block(0, top - .009, .006, .009, .003, .002, 3);
-  block(0, top - .028, .006, .009, .005, .002, 3);
+  // The lifting tab has a real opening. It hangs flat over the slider and the
+  // teeth, so that a necklace can pass over it.
+  block(0, top - .008, .0015, .010, .013, .005, dark);
+  block(0, top - .007, .004, .006, .008, .003, light);
+  for (const sign of [-1, 1]) block(sign * .0035, top - .018, .004, .0021, .018, .002, 3);
+  block(0, top - .009, .005, .009, .003, .002, 3);
+  block(0, top - .028, .004, .009, .005, .002, 3);
 }

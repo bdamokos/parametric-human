@@ -15,6 +15,7 @@ import { handSkin, patch, patchPoint } from '../src/shared/hand-contact.mjs';
 import { finish } from '../src/shared/pose-grid.mjs';
 import { comparedInBranches } from './support/branches.mjs';
 import { digitDepth } from './support/digits.mjs';
+import { release } from './support/release.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
@@ -23,9 +24,9 @@ const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   // Catches a knuckle whose middle points stay on the chord of the bend, and
   // skin that keeps the shape of the last pose.
-  test(file + ' keeps the skin round over a bent joint and brings it back', async t => {
+  test(file + ' keeps the skin round over a bent joint and brings it back', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
-    t.after(() => human.dispose());
+    release(human);
     const mesh = skinOf(human), { sourceEdges, sourceVertexCount, rounded } = mesh.geometry.userData, { position, normal } = mesh.geometry.attributes;
     const pose = shape => { solveHandshape(human.skeleton, 'left', shape); human.root.updateMatrixWorld(true); };
     pose('flat');
@@ -87,10 +88,10 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   // Catches a hand that searches its own skin for contact in every frame while it
   // closes, which takes up to half a second each time. Counts the steps of the
   // work, because its time depends on the machine.
-  test(file + ' closes a hand in a few steps per frame', async t => {
+  test(file + ' closes a hand in a few steps per frame', async () => {
     const base = await loadHuman(join(folder, file)), most = (level, first) => {
       const human = assembleHuman(base, { level });
-      t.after(() => human.dispose());
+      release(human);
       const shape = finish(roundHands(human, skinOf(human), () => false)), close = planHandTransition(human.skeleton, 'right', 'open', 'fist');
       let steps = 0;
       for (let frame = first; frame <= 30; frame++) {
@@ -107,9 +108,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
 
   // Catches fingers that end in the air beside a bar that lies aslant in the
   // hand, or inside it, and an index finger in the side of the strap's handle.
-  test(file + ' closes the fingers round a pole and a strap', async t => {
+  test(file + ' closes the fingers round a pole and a strap', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
-    t.after(() => human.dispose());
+    release(human);
     const mesh = skinOf(human), { position, skinIndex, skinWeight } = mesh.geometry.attributes, p = new Vector3();
     const part = Array.from({ length: position.count }, (_, i) => [0, 1, 2, 3].reduce((most, k) => skinWeight.getComponent(i, k) > skinWeight.getComponent(i, most) ? k : most, 0)).map((k, i) => human.skeleton.bones[skinIndex.getComponent(i, k)].name);
     for (const hold of ['pole', 'strap']) {
@@ -127,9 +128,10 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
-  test(file + ' carries ten nail plates on the beds of the skin', async t => {
+  test(file + ' carries ten nail plates on the beds of the skin', async () => {
     const base = await loadHuman(join(folder, file)), human = assembleHuman(base), long = assembleHuman(base, { nails: { length: 6, color: '#8c1c2c' } });
-    t.after(() => { human.dispose(); long.dispose(); });
+    release(human);
+    release(long);
     const mesh = nailsOf(human), { position, skinIndex } = mesh.geometry.attributes, count = position.count / 10;
     assert.equal(count % 1, 0);
     const bones = Array.from({ length: 10 }, (_, k) => human.skeleton.bones[skinIndex.getX(k * count)].name);
@@ -182,9 +184,10 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     assert.ok(reach(long) - reach(human) > .004 && reach(long) - reach(human) < .007);
   });
 
-  test(file + ' folds its skin with the joints and shares one relief', async t => {
+  test(file + ' folds its skin with the joints and shares one relief', async () => {
     const base = await loadHuman(join(folder, file)), a = assembleHuman(base), b = assembleHuman(base);
-    t.after(() => { a.dispose(); b.dispose(); });
+    release(a);
+    release(b);
     const { bend } = skinOf(a).material.userData.hands, { handSkin } = skinOf(a).geometry.attributes, still = bend.slice();
     a.setPose({ joints: { elbow_l: { flex: 60 } } });
     a.setPose({});
@@ -231,12 +234,12 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   // Catches black points round the wrist: a pixel of the hand beside one of the
   // arm, compared inside a branch that only the hand takes, has no slope to go by
   // on some graphics cards.
-  test(file + ' compares no neighbouring pixels inside a branch of a shader', async t => {
+  test(file + ' compares no neighbouring pixels inside a branch of a shader', async () => {
     assert.equal(comparedInBranches('float f(float x) { return fwidth(x); } void main() { if (a > 0.) { b = f(a); } else b = dFdx(a); float c = dFdx(a); }').length, 2);
     const base = await loadHuman(join(folder, file)), male = file.startsWith('male');
     for (const skin of ['mapped', 'layered']) {
       const human = assembleHuman(base, { level: { name: 'live', skin }, age: 70, hair: 'short', ...male && { facialHair: 'stubble' } });
-      t.after(() => human.dispose());
+      release(human);
       const materials = new Set(human.lod.flat().flatMap(mesh => mesh.material));
       for (const material of materials) {
         const made = { ...ShaderLib[material.isMeshDepthMaterial ? 'depth' : 'physical'], uniforms: {} };
@@ -248,9 +251,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
 
   // Catches folds that are read when a pose is set, but not when a solver bends
   // the fingers after it.
-  test(file + ' draws the folds that every solver leaves and seats the hands with room between the fingers', async t => {
+  test(file + ' draws the folds that every solver leaves and seats the hands with room between the fingers', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
-    t.after(() => human.dispose());
+    release(human);
     const { material } = skinOf(human), made = { ...ShaderLib.physical, uniforms: {} }, camera = new PerspectiveCamera();
     material.onBeforeCompile(made);
     const drawn = () => {
@@ -258,7 +261,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       return made.uniforms.handBend.value.slice();
     };
     const { skeleton } = human, phone = createPhone('smartphone_pro'), change = planHandTransition(skeleton, 'left', 'fist', 'relaxed');
-    t.after(() => phone.dispose());
+    release(phone);
     human.setPose({});
     const rest = drawn(), far = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
     for (const [name, bend] of Object.entries({
@@ -287,11 +290,11 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
   });
 
   // Catches a hand that hangs in the angles found on another body.
-  test(file + ' keeps the fingers of other bodies apart', async t => {
+  test(file + ' keeps the fingers of other bodies apart', async () => {
     const base = await loadHuman(join(folder, file));
     for (const recipe of [{ morphs: { weight: -1 } }, { build: 'soft' }]) {
       const human = assembleHuman(base, recipe);
-      t.after(() => human.dispose());
+      release(human);
       for (const grasp of [null, { type: 'cylinder', radius: .0125 }, 'pinch']) {
         if (grasp) solveFingerGrasp(human.skeleton, 'left', grasp);
         human.root.updateMatrixWorld(true);
@@ -304,9 +307,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 
-  test(file + ' raises the knuckles of a fist', async t => {
+  test(file + ' raises the knuckles of a fist', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)));
-    t.after(() => human.dispose());
+    release(human);
     const { bones, skeleton, root } = human, half = bones.middle_01_half_l, limb = bones.middle_01_l;
     const off = () => half.position.distanceTo(limb.position);
     assert.ok(off() < 1e-4);
@@ -318,9 +321,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     assert.ok(bones.middle_01_pad_l.position.z - bones.middle_02_l.position.z > .005, 'flesh of the first link bulges');
   });
 
-  test(file + ' drops the plates where hands are far away', async t => {
+  test(file + ' drops the plates where hands are far away', async () => {
     const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'crowd' });
-    t.after(() => human.dispose());
+    release(human);
     assert.equal(nailsOf(human), undefined);
     assert.equal(skinOf(human).material.userData.hands, undefined);
   });

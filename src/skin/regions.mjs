@@ -156,12 +156,12 @@ function patches(next) {
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
  * and `seed` places its patches. The red of `young` lips stays inside their
- * border. `uneven` is the share of older skin in the patches. Only `rich`
+ * border, and the lids of an `infant` are as pale as the cheeks. `uneven` is the share of older skin in the patches. Only `rich`
  * meshes shade their hollows. `folds` is how far the folds of the `neck`, of
  * the `smile` and below the corners of the `mouth` stand open, and `eyes`
  * lists the middle of each eye where the mesh was modelled.
  */
-export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, uneven = 0, folds = {}, eyes = [] }) {
+export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, infant = false, uneven = 0, folds = {}, eyes = [] }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
@@ -205,7 +205,8 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
   const next = random(seed), tan = patches(next), flush = patches(next);
   // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
   // and varies naturally from person to person.
-  const eyeTone = young ? 1 : min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
+  // An infant has next to none.
+  const eyeTone = infant ? .1 : young ? 1 : min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
   const foldSide = .35 * (random((seed ^ 0x51c3) >>> 0)() - .5);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
@@ -242,7 +243,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       else if (/^spine_03/.test(name)) chest += w;
     }
     const side = p.x > 0 ? 'l' : 'r', throat = neck + head;
-    const trunk = { blood: -.03 - .05 * light, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
+    const trunk = { blood: -.03 - .05 * light, pores: plain.pores + .2 * fore, lines: .4 + (.25 + .35 * (folds.neck ?? 0)) * throat, fuzz: .25 + .45 * fore + .3 * throat + .15 * upper,
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
@@ -340,7 +341,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm, max(hollow(i), crease)], 3 * i);
+    marks.set([r.mole, r.palm, (infant ? .35 : 1) * max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
     for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
   }

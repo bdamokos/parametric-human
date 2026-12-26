@@ -119,7 +119,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
   // the hip instead of letting the hem flare out beyond the knee.
   const ease = linen ? .006 : 0;
   const width = fit.width - ease, front = fit.front - ease, back = fit.back + ease;
-  const kneeWidth = linen ? MathUtils.clamp(.395 * width, .083, .090) : fit.kneeWidth;
+  const kneeWidth = linen ? MathUtils.clamp(.395 * width, .083, .090) - .010 * fit.shape : fit.kneeWidth;
   const opening = linen ? kneeWidth - .003 : fit.opening;
   const hemDepth = linen ? opening + .009 + fit.advance : fit.depth;
   const bind = rigBlock(figure, fit);

@@ -12,6 +12,7 @@ export -f build
 {
   [ "$which" = children ] || printf '%s\n' "blender/build_base.py -- --out $out --quality $quality --family "{female,male}
   [ "$which" = adults ] || printf '%s\n' "blender/build_child.py -- --out $out --quality $quality --age "{2,4,7,10,13,{15,17}_{female,male}}
+  [ "$which" = adults ] || echo "blender/build_baby.py -- --out $out --quality $quality"
   [ "$which" != all ] || echo "blender/build_aids.py -- --out $out/aids"
 } | xargs -P 3 -I{} bash -c 'build {}'
 ls -l "$out"
