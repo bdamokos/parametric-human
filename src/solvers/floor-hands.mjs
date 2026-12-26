@@ -69,7 +69,7 @@ export function createFloorHands(body) {
     const turn = (want.turn ?? 0) * Math.PI / 180, room = v => V(k * v.x, v.y, v.z).applyQuaternion(body.facing);
     if (want.kind === 'floor') {
       const along = room(V(sign * Math.sin(turn), 0, Math.cos(turn)));
-      let high = .05, lift = 0;
+      let high = .05, lift = (want.tips ?? 0) * Math.PI / 180;
       const lay = () => {
         const to = V(want.at[0], high, want.at[1]);
         return solveHandChain(skeleton, name, { position: point(to), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),

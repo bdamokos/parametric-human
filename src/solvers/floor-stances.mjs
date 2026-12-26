@@ -8,7 +8,7 @@ import { V, mix } from './floor-body.mjs';
 const DEG = Math.PI / 180, clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const TRUNK = { x: 0, y: 0, z: 0, turn: 0, roll: 0, lean: 0, twist: 0, side: 0, bend: 0, look: 0, tilt: 0, nod: 0 };
 const angles = ['turn', 'roll', 'lean', 'twist', 'side', 'bend', 'look', 'tilt', 'nod'];
-const trunk = given => Object.fromEntries(Object.entries({ ...TRUNK, ...given }).map(([key, v]) => [key, angles.includes(key) ? v * DEG : v]));
+export const trunk = given => Object.fromEntries(Object.entries({ ...TRUNK, ...given }).map(([key, v]) => [key, angles.includes(key) ? v * DEG : v]));
 
 // Move the hips as little as possible until every knee that stays down is one
 // thigh away from its hip, and no planted foot is out of reach.
@@ -72,7 +72,7 @@ export function fitStance(body, spec) {
       const want = spec[leg], sign = body.legs[leg].sign, h = up[leg];
       if (want.kind === 'sole') {
         const { ankle, foot, toe } = fixed[leg], out = (want.out ?? want.turn) * DEG;
-        stance[leg] = { ankle, foot, toe, knee: body.kneeOf(body.legs[leg], hips[leg], ankle, V(Math.sin(out), want.raise ?? .2, Math.cos(out))) };
+        stance[leg] = { ankle, foot, toe, on: { x: want.x, z: want.z, turn: want.turn * DEG, lift: (want.lift ?? 0) * DEG }, knee: body.kneeOf(body.legs[leg], hips[leg], ankle, V(Math.sin(out), want.raise ?? .2, Math.cos(out))) };
         continue;
       }
       let ankle, knee;
@@ -84,12 +84,12 @@ export function fitStance(body, spec) {
       if (want.kind === 'shin' && want.toes === 'under') {
         const turn = (want.to + 180 + (want.heel ?? 0)) * DEG, lift = (want.lift ?? 76) * DEG, { ankle: high, foot, toe } = body.sole(leg, { x: 0, z: 0, turn, lift });
         up[leg].ankle = high.y;
-        stance[leg] = { ankle, knee, foot, toe };
+        stance[leg] = { ankle, knee, foot, toe, down: true, on: { x: ankle.x - high.x, z: ankle.z - high.z, turn, lift } };
         continue;
       }
       const shin = calfTurn(hips[leg], knee, ankle), calf = body.frameOf(shin);
       const foot = calf.multiply(rotation(X, (want.point ?? 45) * DEG)).multiply(rotation(Z, -body.k * sign * (want.invert ?? 0) * DEG));
-      stance[leg] = { ankle, knee, foot, toe: (want.toe ?? 0) * DEG };
+      stance[leg] = { ankle, knee, foot, toe: (want.toe ?? 0) * DEG, down: want.kind === 'shin' || Boolean(want.rests) };
     }
     body.pose(stance);
     let worst = 0;
@@ -132,9 +132,21 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
   const [fx, fz] = on(.235, reach), [hx, hz] = on(.105, forward);
   return { name: 'half_kneel',
     trunk: { x: hx, z: hz, y: .56, turn, lean, bend, nod },
-    near: { kind: 'sole', x: fx, z: fz, turn: turn + 6, out: turn + 7 },
+    near: { kind: 'sole', x: fx, z: fz, turn: turn + 7, out: turn + 7 },
     far: { kind: 'shin', knee, to: turn + 180 + 3, toes },
     hands: { near: { kind: 'thigh', along: .85 }, far: { kind: 'hang' } } };
+}
+
+// Off the seat and over the knee that stays down, on a hand and that knee.
+export function rollOver({ knee, turn }) {
+  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 30, bend: 50, side: 12, roll: 2, look: 6, nod: 26 };
+}
+
+// On the way up from one knee: the weight goes over the front foot, the hips
+// follow, and the back foot pushes off its toes.
+export function pushOff({ knee = [-.105, 0], turn = 0, reach = .5, foot }) {
+  const low = halfKneel({ knee, turn, reach, forward: .30, lean: 26, bend: 40, nod: 16 });
+  return { ...low, name: 'push_off', trunk: { ...low.trunk, y: .80 }, far: { kind: 'sole', ...foot, lift: 58, out: turn - 4 } };
 }
 
 export function squat({ heels = 'flat', depth = 1, spread = .1 }) {
@@ -145,8 +157,8 @@ export function squat({ heels = 'flat', depth = 1, spread = .1 }) {
     hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand, { kind: 'at', at: [s * .1, .55, .5], fingers: [-s * .45, -.5, .7], palm: [-s * .5, -.8, -.1], elbow: [s * .4, .72, .25] }])) };
 }
 
-export function standing({ x = 0, z = 0, turn = 0 } = {}) {
+export function standing({ x = 0, z = 0, turn = 0, feet } = {}) {
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG);
   const foot = (side, out) => ({ kind: 'sole', x: x + side * .135 * c, z: z - side * .135 * s, turn: turn + out, out: turn + out });
-  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7), far: foot(-1, -7) };
+  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7), far: foot(-1, -7), ...feet };
 }

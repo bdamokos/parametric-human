@@ -1,0 +1,227 @@
+// Sitting, kneeling and squatting on the floor, and the way between there and
+// standing. Metres, seconds, radians, +Y up. See docs/floor-postures.md.
+import { Vector3 } from 'three';
+import { createFloorBody, V } from './floor-body.mjs';
+import { createFloorCloth } from './floor-cloth.mjs';
+import { createFloorHands } from './floor-hands.mjs';
+import { createFloorMotion } from './floor-motion.mjs';
+import { crossLegged, fitStance, halfKneel, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
+import { clamp, finite, handSide, known, positive } from './vectors.mjs';
+
+const DEG = 180 / Math.PI;
+export const FLOOR_POSTURES = ['cross_legged', 'side_sit', 'one_knee', 'deep_squat'];
+export const FLOOR_SUPPORTS = ['auto', 'none', 'knee', 'floor'];
+export const KNEEL_TASKS = ['rest', 'shoelace', 'pick_up', 'speak'];
+// How far joints go in these postures, in degrees. Sources: docs/floor-postures.md.
+export const FLOOR_LIMITS = { hipFlexion: 125, kneeFlexion: 150, ankleDorsiflexion: 42 };
+
+const settings = ['side', 'variant', 'heels', 'task', 'age', 'strength', 'flexibility', 'position', 'yaw'];
+
+function read(human, options, extra) {
+  known(options, [...settings, ...extra], 'A floor posture');
+  if (human?.meta?.stage !== 'adult' || human.disposed) throw TypeError('Floor postures take an assembled adult');
+  const { side = 'right', variant = 'symmetric', heels = 'auto', task = 'rest', age = 35, strength, flexibility, position = {}, yaw = 0 } = options;
+  handSide(side);
+  if (!['symmetric', 'relaxed'].includes(variant)) throw RangeError('Expected variant symmetric or relaxed');
+  if (!['auto', 'flat', 'raised'].includes(heels)) throw RangeError('Expected heels auto, flat or raised');
+  if (!KNEEL_TASKS.includes(task)) throw RangeError('Expected task ' + KNEEL_TASKS.join(', '));
+  if (!(finite(age, 'age') >= 18)) throw RangeError('Floor postures take an adult age');
+  // Strength of the legs and suppleness both go down with the years.
+  const old = clamp((age - 35) / 50, 0, 1), power = strength ?? 1 - .7 * old, ease = flexibility ?? .75 - .55 * old;
+  for (const [name, value] of [['strength', power], ['flexibility', ease]]) if (!(finite(value, name) >= 0 && value <= 1)) throw RangeError(`Expected ${name} from 0 to 1`);
+  known(position, ['x', 'y', 'z'], 'A floor position');
+  const { x = 0, y = 0, z = 0 } = position;
+  return { side, variant, heels, task, age, power, ease, old, origin: new Vector3(finite(x, 'x'), finite(y, 'y'), finite(z, 'z')), yaw: finite(yaw, 'yaw') };
+}
+
+// Somebody with stiff ankles squats on the balls of the feet.
+const heelsOf = ({ heels, ease }) => heels === 'auto' ? ease < .45 ? 'raised' : 'flat' : heels;
+
+function specOf(posture, set) {
+  if (posture === 'cross_legged') return crossLegged({ ease: set.ease, relaxed: set.variant === 'relaxed' });
+  if (posture === 'side_sit') return sideSit({ ease: set.ease });
+  if (posture === 'one_knee') return halfKneel({ task: set.task });
+  if (posture === 'deep_squat') return squat({ heels: heelsOf(set), depth: .7 + .3 * set.ease });
+  throw RangeError('Expected posture ' + FLOOR_POSTURES.join(', '));
+}
+
+// Every stance is fitted once, and the hands find their places in it.
+function stage(human, set, yaw = set.yaw, origin = set.origin) {
+  human.setPose({ surfaceY: origin.y });
+  const body = createFloorBody(human, { origin, yaw, side: set.side }), hands = createFloorHands(body);
+  function fit(spec) {
+    const stance = fitStance(body, spec), frames = body.pose(stance);
+    body.worn?.lay();
+    stance.holds = {};
+    for (const hand of spec.order ?? ['near', 'far']) stance.holds[hand] = hands.find(hand, spec.hands?.[hand], stance, frames);
+    return stance;
+  }
+  return { body, hands, fit };
+}
+
+function flexOf(body, stance) {
+  const hips = body.hipsOf(stance.trunk), angles = {};
+  for (const leg of ['near', 'far']) {
+    const { knee, ankle, foot } = stance[leg], shin = knee.clone().sub(ankle), up = V(0, 1, 0).applyQuaternion(foot), room = V(body.k * shin.x, shin.y, shin.z).applyQuaternion(body.facing);
+    const toes = V(0, 0, 1).applyQuaternion(foot);
+    angles[body.names[leg]] = { knee: knee.clone().sub(hips[leg]).angleTo(ankle.clone().sub(knee)), ankle: Math.atan2(room.dot(toes), room.dot(up)) };
+  }
+  return angles;
+}
+
+// Draw one moment: legs and trunk, the clothes over them, the arms, the sleeves
+// and at last whatever reaches the floor.
+function show({ human, body, hands, cloth, motion }, t) {
+  const { stance, legs, feet } = motion.pose(t);
+  body.worn?.lay();
+  const arms = motion.reach(hands, t);
+  human.root.updateMatrixWorld(true);
+  body.worn?.sleeves();
+  cloth.lay();
+  const out = { time: t, seated: motion.seated(t), hips: body.point(V(stance.trunk.x, stance.trunk.y, stance.trunk.z)), feet: {}, hands: {} }, flex = flexOf(body, stance);
+  for (const leg of ['near', 'far']) {
+    const { move, from, to, rolls, knee } = legs[leg], name = body.names[leg];
+    out.feet[name] = { ...feet[name], kneeFlexion: flex[name].knee, ankleDorsiflexion: flex[name].ankle, kneeDown: Boolean(knee), planted: rolls || !move || Boolean(move.stays) };
+    const arm = arms[leg];
+    out.hands[name] = { position: arm.position, contact: arm.on === 'floor' ? 'floor' : arm.on === 'near' || arm.on === 'far' ? 'thigh' : null };
+  }
+  return out;
+}
+
+function controller(set, scene, duration, extra) {
+  let disposed = false;
+  return { duration, ...extra,
+    sample(seconds) {
+      if (disposed || scene.human.disposed) throw Error('This floor motion is disposed');
+      return show(scene, clamp(finite(seconds, 'seconds'), 0, duration));
+    },
+    dispose() { disposed = true; scene.cloth.dispose(); } };
+}
+
+// A posture on the floor. `pose()` puts the figure in it.
+export function createFloorPosture(human, options = {}) {
+  const { posture = 'cross_legged', ...given } = options, set = read(human, given, []);
+  const { body, hands, fit } = stage(human, set), stance = fit(specOf(posture, set));
+  const still = at => ({ at, trunk: stance.trunk }), keep = part => ({ first: part, moves: [] });
+  const motion = createFloorMotion(body, { stops: [still(0), still(1)], near: keep(stance.near), far: keep(stance.far), sits: stance.sits ? [[0, 1]] : [], duration: 1,
+    hands: { near: keep(stance.holds.near), far: keep(stance.holds.far) } });
+  const scene = { human, body, hands, motion, cloth: createFloorCloth(human, set.origin.y) };
+  const { sample, dispose } = controller(set, scene, 1);
+  return { posture, pose: () => sample(0), dispose };
+}
+
+const heading = (stance, x = 0, z = 0) => ({ turn: stance.trunk.turn, x: stance.trunk.x, z: stance.trunk.z });
+
+// The stops on the way up, seconds apart, with what each leg and hand does.
+function routeUp(from, set, { fit }, support) {
+  const slow = 1 + .9 * set.old + .5 * (1 - set.power) * (1 - set.old), stops = [], near = [], far = [], sits = [], hold = { near: [], far: [] };
+  let t = 0;
+  const stop = (trunk, after = 0) => { t += after * slow; stops.push({ at: t, trunk }); return t; };
+  const move = (list, to, a, b, how = {}) => list.push({ to, start: a, end: b, ...how });
+  const first = {};
+
+  if (from === 'deep_squat') {
+    const spec = specOf(from, set), low = fit(spec), high = fit(standing({ feet: Object.fromEntries(['near', 'far'].map(leg => [leg, { ...spec[leg], lift: 0 }])) }));
+    Object.assign(first, low);
+    stop(low.trunk);
+    const middle = { ...low.trunk, y: .5 * (low.trunk.y + high.trunk.y), z: .72 * low.trunk.z, lean: low.trunk.lean + .16, bend: low.trunk.bend + .1 };
+    stop(middle, .62);
+    stop(high.trunk, .75);
+    for (const [list, leg] of [[near, 'near'], [far, 'far']]) { move(list, high[leg], 0, .7 * t); move(hold[leg], high.holds[leg], .12 * t, .8 * t, { lift: .02 }); }
+    return finish(high);
+  }
+
+  // On one knee: where it is on the floor, and which way it faces.
+  let knee = [-.105, 0], turn = 0, kneel;
+  const pushes = support !== 'none', reaches = support === 'floor';
+  const hands = { near: pushes ? { kind: 'thigh', along: .8 } : { kind: 'hang' }, far: { kind: 'hang' } };
+  if (from !== 'one_knee') {
+    const seat = fit(specOf('side_sit', set)), start = from === 'side_sit' ? seat : fit(specOf(from, set));
+    Object.assign(first, start);
+    const shin = seat.far.ankle.clone().sub(seat.far.knee);
+    knee = [seat.far.knee.x, seat.far.knee.z];
+    turn = Math.atan2(-shin.x, -shin.z) * DEG;
+    stop(start.trunk);
+    if (start !== seat) {
+      stop(seat.trunk, .95);
+      move(far, seat.far, .10 * t, .92 * t, { lift: .10, over: [0, .5, .1] });
+      move(near, seat.near, .25 * t, .85 * t, { lift: .02 });
+      move(hold.near, seat.holds.near, 0, .55 * t, { lift: .06 });
+      move(hold.far, seat.holds.far, .1 * t, .9 * t, { lift: .05 });
+    }
+    kneel = fit({ ...halfKneel({ knee, turn, lean: 12, bend: 22, nod: 12 }), hands });
+    const sat = t, over = stop(trunk(rollOver({ knee, turn })), .72);
+    sits.push([0, sat + .12 * (over - sat)]);
+    const up = stop(kneel.trunk, .68);
+    move(far, kneel.far, sat + .1 * (over - sat), up, { stays: true });
+    move(near, kneel.near, sat + .35 * (over - sat), up - .12 * (up - over), { lift: .07, over: [.1, .25, .1] });
+    move(hold.near, kneel.holds.near, over - .1 * (over - sat), up + .02, { lift: .05 });
+    move(hold.far, kneel.holds.far, sat + .3 * (over - sat), up, { lift: .05 });
+  } else {
+    kneel = fit(specOf(from, set));
+    Object.assign(first, kneel);
+    stop(kneel.trunk);
+  }
+  const loaded = fit({ ...halfKneel({ knee, turn, forward: .13, lean: reaches ? 40 : pushes ? 24 : 20, bend: reaches ? 68 : pushes ? 38 : 32, nod: reaches ? 34 : 18 }),
+    hands: { near: hands.near, far: reaches ? { kind: 'floor', at: beside(knee, turn, -.10, .42), turn: -turn, tips: 25 } : hands.far } });
+  const before = t, load = stop(loaded.trunk, reaches ? .75 : .5);
+  move(near, loaded.near, before, load, { stays: true });
+  move(far, loaded.far, before, load, { stays: true });
+  move(hold.near, loaded.holds.near, before, load, { lift: .02 });
+  move(hold.far, loaded.holds.far, before, load, { lift: .02 });
+  const { x, z, turn: back } = loaded.far.on, push = fit({ ...pushOff({ knee, turn, foot: { x, z, turn: back * DEG } }), hands });
+  const pushed = stop(push.trunk, .55);
+  move(near, push.near, load, pushed, { stays: true });
+  move(far, push.far, load, pushed);
+  move(hold.near, push.holds.near, load, pushed, { lift: 0 });
+  move(hold.far, push.holds.far, load + .15 * (pushed - load), pushed + .1, { lift: .02 });
+  const [cx, cz] = beside(knee, turn, .10, .5), high = fit(standing({ x: cx, z: cz, turn }));
+  const end = stop(high.trunk, .85);
+  move(near, high.near, pushed, end, { stays: true });
+  move(far, high.far, pushed + .08 * (end - pushed), pushed + .8 * (end - pushed), { lift: .05, over: [0, .1, .5] });
+  move(hold.near, high.holds.near, pushed + .1 * (end - pushed), end, { lift: .02 });
+  move(hold.far, high.holds.far, pushed + .12, end, { lift: 0 });
+  return finish(high);
+
+  function finish(high) {
+    return { stops, near: { first: first.near, moves: near }, far: { first: first.far, moves: far }, sits, duration: t, high, first,
+      hands: { near: { first: first.holds.near, moves: hold.near }, far: { first: first.holds.far, moves: hold.far } } };
+  }
+}
+// A point beside the knee that is down: across towards the other one, and ahead.
+const beside = (knee, turn, across, ahead) => {
+  const s = Math.sin(turn / DEG), c = Math.cos(turn / DEG);
+  return [knee[0] + across * c + ahead * s, knee[1] - across * s + ahead * c];
+};
+
+function supportOf(support, { power, old }) {
+  if (!FLOOR_SUPPORTS.includes(support)) throw RangeError('Expected support ' + FLOOR_SUPPORTS.join(', '));
+  return support !== 'auto' ? support : power < .45 ? 'floor' : power < .85 || old > .2 ? 'knee' : 'none';
+}
+
+// From the floor to standing. `position` and `yaw` are those of the posture on
+// the floor, `end` tells where the figure stands afterwards.
+export function floorToStand(human, options = {}) {
+  const { from = 'cross_legged', support = 'auto', duration: wished, ...given } = options, set = read(human, given, []);
+  return travel(human, set, from, supportOf(support, set), wished, false);
+}
+
+function travel(human, set, posture, support, wished, down) {
+  if (!FLOOR_POSTURES.includes(posture)) throw RangeError('Expected posture ' + FLOOR_POSTURES.join(', '));
+  if (wished !== undefined) positive(wished, 'duration');
+  const built = stage(human, set), route = routeUp(posture, set, built, support), { body, hands } = built;
+  const motion = createFloorMotion(body, route), scene = { human, body, hands, motion, cloth: createFloorCloth(human, set.origin.y) };
+  const own = route.duration, duration = wished ?? own * (down ? 1.1 : 1), { x, z, turn } = route.high.trunk, at = body.point(V(x, 0, z));
+  const stand = { position: { x: at.x, y: at.y, z: at.z }, yaw: set.yaw - body.k * turn };
+  const { sample, dispose } = controller(set, scene, own);
+  return { posture, support, duration, stand, sample: seconds => {
+    const t = clamp(finite(seconds, 'seconds') / duration, 0, 1);
+    return { ...sample((down ? 1 - t : t) * own), time: t * duration };
+  }, dispose };
+}
+
+// The way down. The figure starts on its feet at `position`, facing `yaw`.
+export function standToFloor(human, options = {}) {
+  const { to = 'cross_legged', support = 'auto', duration, ...given } = options, set = read(human, given, []);
+  return travel(human, set, to, supportOf(support, set), duration, true);
+}
