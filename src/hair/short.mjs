@@ -93,7 +93,8 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
     const line = lerp(y, next, smoothstep(a, start, end));
     const cut = max(line, foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
     // Let the hair below a wrap follow the nape past the arch of the ear.
-    return wrapped ? lerp(cut, line, smoothstep(a, back + .1, back + .65)) : cut;
+    // Leave room between the ends of the fine hairs and the moving neck.
+    return wrapped ? lerp(cut, max(line, -.62), smoothstep(a, back + .1, back + .65)) : cut;
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
