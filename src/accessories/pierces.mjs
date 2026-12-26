@@ -4,6 +4,7 @@ import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshStandardMate
 import { attachMesh } from '../attach.mjs';
 import { contract } from '../contract.mjs';
 import { holdOn } from '../shared/held.mjs';
+import { clearLight } from './clear-stone.mjs';
 import { isClear, readHardware, ringBalls, shapesOf } from './piercing-hardware.mjs';
 import { markOf } from './piercing-marks.mjs';
 import { ringFrom, ringPath, ringThrough, skinField, wireAlong } from './ring-path.mjs';
@@ -247,6 +248,7 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
       const metal = mesh('metal', shapes.metal, { color: wanted.color, metalness: 1, roughness: wanted.roughness });
       if (shapes.stones.length) {
         const clear = isClear(wanted.gem), stone = mesh('stone', shapes.stones, { color: wanted.gem, metalness: clear ? .6 : .5, roughness: .03 }, clear ? null : 'gem');
+        if (clear) clearLight(stone.material, new Matrix4().makeScale(mm, mm, mm).multiply(shapes.clear[0]));
       }
       if (loop && !hug) hanging = hangRing(figure, { joint: figure.bones[at.bone], bind: toJoint(figure, at.bone), frame, anchor: anchor.object, surface: surfaces[0], meshes: made, ring: loop, line: path.points, holes: path.holes, thick: gauge, balls: loop.balls, along: swing[0], across: swing[1] });
       metal.userData.ring = handle.rings[0];
