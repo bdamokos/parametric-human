@@ -1,4 +1,5 @@
 import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Quaternion, Vector3 } from 'three';
+import { trunkLoad } from '../chest-loads.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { upload } from '../shared/upload.mjs';
 
@@ -115,6 +116,27 @@ export function solveSoftTissue(skeleton, {
   const offset = error.addScaledVector(slope, dt).multiplyScalar(decay).add(target);
   const velocity = previous.velocity.clone().addScaledVector(slope, -omega * dt).multiplyScalar(decay);
   return { offset, velocity };
+}
+
+// The chest of an adult swings on the ribs: a mass on a damped spring in each axis
+// of the trunk. `human.chest.swing` says how fast and how long, by its tissue and
+// by what holds it. The result is the load that `human.chest.settle({ motion })`
+// shows: gravity when all is still, and more or less of it after a jolt.
+export function solveChestMotion(skeleton, { swing, acceleration = [0, 0, 0], previous } = {}, dt = 0) {
+  if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
+  const { frequency, damping } = swing ?? {};
+  if (!(finite(frequency) > 0) || !(finite(damping) > 0)) throw RangeError('Expected swing with a frequency and a damping above 0');
+  const target = trunkLoad(skeleton, 'spine_03', acceleration).clampLength(0, 5);
+  if (!previous || dt === 0 || dt > 2) return { load: target, velocity: new Vector3() };
+  finite(previous.load.lengthSq());
+  finite(previous.velocity.lengthSq());
+  // In closed form over a constant load, so that long steps stay stable.
+  const omega = 2 * Math.PI * frequency, share = Math.min(damping, .98), slow = share * omega, turn = omega * Math.sqrt(1 - share * share);
+  const decay = Math.exp(-slow * dt), c = Math.cos(turn * dt), s = Math.sin(turn * dt);
+  const error = previous.load.clone().sub(target), slope = previous.velocity.clone().addScaledVector(error, slow).divideScalar(turn);
+  const load = error.clone().multiplyScalar(c).addScaledVector(slope, s).multiplyScalar(decay);
+  const velocity = slope.multiplyScalar(c).addScaledVector(error, -s).multiplyScalar(turn * decay).addScaledVector(load, -slow);
+  return { load: load.add(target), velocity };
 }
 
 // Precompute a sparse displacement field. Only positions need a separate

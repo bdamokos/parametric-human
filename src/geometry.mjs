@@ -31,3 +31,83 @@ export function ownPoints(mesh, own) {
 // The numbers of an attribute, one after the other, for loops over all of them.
 export const plain = attribute => !attribute.normalized && !attribute.isInterleavedBufferAttribute ? attribute.array
   : Float64Array.from({ length: attribute.itemSize * attribute.count }, (_, k) => attribute.getComponent(Math.floor(k / attribute.itemSize), k % attribute.itemSize));
+
+// How the normals of a mesh turn when its points move, read from its triangles, for
+// each of the `moves`.
+export function turnedNormals({ geometry, morphTargetDictionary }, points, moves, identity) {
+  const { attributes: { normal }, index } = geometry, count = points.length / 3, corners = index ? plain(index) : null, total = index?.count ?? count;
+  // Only the triangles that something moves count.
+  const stirred = new Uint8Array(count), faces = [], known = new Map(), own = new Int32Array(count).fill(-1), some = [];
+  for (const moved of moves) for (let i = 0; i < count; i++) if (moved[3 * i] || moved[3 * i + 1] || moved[3 * i + 2]) stirred[i] = 1;
+  const weld = i => {
+    if (own[i] >= 0) return;
+    const key = Math.round(1e6 * points[3 * i]) + ',' + Math.round(1e6 * points[3 * i + 1]) + ',' + Math.round(1e6 * points[3 * i + 2]);
+    if (!known.has(key)) known.set(key, known.size);
+    own[i] = known.get(key);
+    some.push(i);
+  };
+  for (let f = 0; f < total; f += 3) {
+    const a = corners ? corners[f] : f, b = corners ? corners[f + 1] : f + 1, c = corners ? corners[f + 2] : f + 2;
+    if (!stirred[a] && !stirred[b] && !stirred[c]) continue;
+    faces.push(a, b, c);
+    weld(a), weld(b), weld(c);
+  }
+  // The sums of the triangles round each point.
+  const around = moved => {
+    const sum = new Float64Array(3 * known.size), at = (i, k) => points[3 * i + k] + (moved ? moved[3 * i + k] : 0);
+    for (let f = 0; f < faces.length; f += 3) {
+      const a = faces[f], b = faces[f + 1], c = faces[f + 2], x = at(a, 0), y = at(a, 1), z = at(a, 2);
+      const px = at(b, 0) - x, py = at(b, 1) - y, pz = at(b, 2) - z, qx = at(c, 0) - x, qy = at(c, 1) - y, qz = at(c, 2) - z;
+      const nx = py * qz - pz * qy, ny = pz * qx - px * qz, nz = px * qy - py * qx;
+      for (let k = 0; k < 3; k++) {
+        const o = 3 * own[faces[f + k]];
+        sum[o] += nx;
+        sum[o + 1] += ny;
+        sum[o + 2] += nz;
+      }
+    }
+    for (let o = 0; o < sum.length; o += 3) {
+      const long = Math.hypot(sum[o], sum[o + 1], sum[o + 2]);
+      for (let k = 0; k < 3; k++) sum[o + k] /= long;
+    }
+    return sum;
+  };
+  const targets = Object.entries(morphTargetDictionary ?? {}).filter(([name, k]) => identity[name] && geometry.morphAttributes.normal?.[k]).map(([name, k]) => [plain(geometry.morphAttributes.normal[k]), identity[name]]);
+  const had = Float64Array.from(plain(normal)), before = around();
+  for (const [tilt, share] of targets) for (const i of some) for (let k = 3 * i; k < 3 * i + 3; k++) had[k] += share * tilt[k];
+  return moves.map(moved => {
+    const after = around(moved), out = new Float32Array(3 * count);
+    for (const i of some) {
+      const o = 3 * own[i], at = 3 * i, x = had[at], y = had[at + 1], z = had[at + 2], long = Math.hypot(x, y, z);
+      const tx = x + long * (after[o] - before[o]), ty = y + long * (after[o + 1] - before[o + 1]), tz = z + long * (after[o + 2] - before[o + 2]), size = Math.hypot(tx, ty, tz) || 1;
+      // A triangle without an area has no way to turn.
+      if (Number.isNaN(tx + ty + tz)) continue;
+      out[at] = tx * long / size - x;
+      out[at + 1] = ty * long / size - y;
+      out[at + 2] = tz * long / size - z;
+    }
+    return out;
+  });
+}
+
+// Give a mesh more targets while it is in use, without a new geometry for those who
+// hold on to this one. Only one that `source` still owns is copied first.
+export function attachTargets(mesh, targets, source, own) {
+  if (mesh.geometry === source) {
+    const copy = mesh.geometry = shareGeometry(source);
+    own(() => releaseShared(copy, source));
+  }
+  const { geometry } = mesh, { position = [], normal = [] } = geometry.morphAttributes, names = mesh.morphTargetDictionary ??= {}, last = targets.at(-1);
+  if (position[names[last.name]] === last.move) return;
+  if (!given.has(mesh)) given.set(mesh, position.length);
+  const from = names[targets[0].name] ?? position.length, influences = mesh.morphTargetInfluences ??= [];
+  // Several meshes and a later version of this geometry may share the lists.
+  const next = { ...geometry.morphAttributes, position: [...position.slice(0, from), ...targets.map(({ move }) => move)] };
+  if (normal.length === position.length) next.normal = [...normal.slice(0, from), ...targets.map(({ tilt }) => tilt)];
+  targets.forEach(({ name }, k) => {
+    names[name] = from + k;
+    influences[from + k] ??= 0;
+  });
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes = next;
+}
