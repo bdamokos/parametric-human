@@ -83,7 +83,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
   const turns = length / pitch * wound[samples];
-  const steps = trail ? low ? 8 : solid || plain(hair) ? 11 : 17 : low ? 5 : plain(hair) ? min(facets, 6) : facets;
+  const steps = trail ? low ? 9 : solid || plain(hair) ? 11 : 17 : low ? 5 : plain(hair) ? min(facets, 6) : facets;
   const n = max(4, Math.ceil(turns * steps));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
   for (let i = 0; i <= n; i++) {
@@ -170,16 +170,23 @@ const behindEar = a => smoothstep(a, 1.59, 1.96) * (1 - smoothstep(a, 2.33, 2.53
 // between the coils.
 function shingles(hair, fit, low, random, depth) {
   const columns = low ? 30 : 44, rings = low ? 4 : 6;
+  const stops = low ? [0, .2, .4, .6, .8, 1] : [0, .33, .67, 1];
   for (let k = 0; k < rings; k++) for (let i = 0; i < columns; i++) {
     const top = .9 * k / rings, from = max(.02, top - .05 * random()), to = min(.9, top + .9 / rings + .05 + .05 * random());
     // Fewer meet at the crown.
     if (i % 3 && k === 0 || i % 2 && k === 1) continue;
     const share = k === 0 ? 3 : k === 1 ? 2 : 1, turn = (i + .5 * (k % 2) + .3 * (random() - .5)) / columns * tau - PI, half = 1.5 * share * PI / columns, lean = 1.3 * (random() - .5);
     const at = (s, side) => {
-      const t = lerp(from, to, s), a = turn + lean * s + side * half;
+      const t = lerp(from, to, s), a = turn + (low ? .4 : 1) * lean * s + side * half;
       return place(fit, a, t, max(3, depth(a, t)) + 1 + 2.5 * s);
     };
-    strip(hair.cards, random, k % 3 === 2 ? 1 : 0, [0, .33, .67, 1].map(s => ({ centre: at(s, 0), across: at(s, .5).sub(at(s, -.5)) })));
+    strip(hair.cards, random, k % 3 === 2 ? 1 : 0, stops.map(s => {
+      if (!low) return { centre: at(s, 0), across: at(s, .5).sub(at(s, -.5)) };
+      // The broad cards cross the steep taper above an ear. Both edges
+      // follow that surface, or a tangent can stick out past the tufts.
+      const left = at(s, -1), right = at(s, 1);
+      return { centre: left.clone().lerp(right, .5), across: right.sub(left).multiplyScalar(.5) };
+    }));
   }
 }
 
@@ -189,6 +196,7 @@ function shingles(hair, fit, low, random, depth) {
 function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false, mixed = 0, shade = .2, bed = 1 }) {
   if (!hair.cards) {
     // Without cards the body is the hair. Rounded clumps break its outline.
+    hair.round = .35;
     mass(hair, fit, low, (turn, t) => .86 * depth(turn, t), .7, .1);
     const n = low ? 110 : 260;
     for (let i = 0; i < n; i++) {
@@ -601,10 +609,10 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
     for (const stray of index++ % 3 || low || under ? [0] : [0, 1]) {
       const size = radius * scale * (stray ? .55 : .7 + .6 * random());
       // Locks from the temples lie closer, against the cheek and the neck.
-      const close = under ? .72 : !low && abs(fall) < 1.45 ? .6 : 1;
+      const close = under ? .72 : abs(fall) < 1.45 ? low ? .8 : .6 : 1;
       const { path, length, facing } = hang(fit, body, random, {
         turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare,
-        volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray) * (low ? 1.3 : 1), clear: close * (16 + 1.3 * size), rest: 1.3 * size + (low ? 12 : 5),
+        volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray), clear: close * (16 + 1.3 * size), rest: 1.3 * size + (low ? 7 : 5),
       });
       ringlet(hair, low, random, path, {
         length, radius: size, pitch: 4.9 * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
