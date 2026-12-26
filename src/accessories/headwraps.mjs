@@ -155,7 +155,7 @@ function hood(skin, fit, chin, glasses, around, top, face) {
     const fold = (1.3 + 2.8 * cheek) * (.5 + .5 * cos(23 * line + 1.5 * sin(6 * line))) ** 1.4;
     const jaw = 4.2 * bell((along - .08 - .12 * (1 - v)) / .048) * smoothstep(v, .34, .91);
     const puff = (9 + 12 * smoothstep(v, .1, 1)) * smoothstep(-depth, -.48, .8);
-    const ear = max(0, radii.x + 7 - radiiAt[i][j]) * sin(a) ** 4 * bell((y - eye + 12) / 61);
+    const ear = max(0, radii.x + 10 - radiiAt[i][j]) * sin(a) ** 4 * bell((y - eye + 12) / 66);
     const r = radiiAt[i][j] + room + 2 + puff + ear + fold + jaw + 1.6 * gather * sin(PI * v);
     return point(wide * r * sin(a), min(centre.y, y) + high * r, depth * r);
   }));
@@ -224,18 +224,20 @@ function pleats(grid, fit, chin, top, join, around) {
   return grid.flatMap((row, i) => row.map((p, j) => {
     const turn = tau * j / around;
     const fan = Math.atan2(106 - p.z, p.y - chin + 12) + .043 * sin(p.x / 47) + .024 * sin(p.y / 31 + p.x / 50);
-    const open = i < top ? 1 : smoothstep(min(j, around - j) / around, 0, .06);
+    const edge = smoothstep(min(j, around - j) / around, 0, .06);
+    const open = lerp(1, edge, smoothstep(i / top, .82, 1.15));
     const full = smoothstep(p.y - chin, 0, 66) * smoothstep(p.z, -98, -45);
     const lift = open * full;
     const narrow = bell((fan - .19) / .046), wide = bell((fan - .41) / .088);
     const sweep = bell((fan - .72) / .084) + .68 * bell((fan - .9) / .055);
     const crease = bell((fan - .278) / .037) + .67 * bell((fan - .6) / .055) + .82 * bell((fan - .825) / .038);
     const rise = lift * (3.8 * narrow + 4.7 * wide + 4.1 * sweep - 1.6 * crease);
-    const back = smoothstep(-p.z, 42, 94) * smoothstep(centre - p.y, -40, 65);
-    const flute = .5 + .5 * sin(11 * turn - 1.3 * sin(4 * turn) + p.y / 55);
+    const back = smoothstep(-p.z, 42, 94) * smoothstep(centre - p.y, -40, 65) *
+      (1 - smoothstep(i, join, grid.length - 1));
+    const flute = .5 + .5 * sin(13 * turn - 1.4 * sin(5 * turn) + p.y / 72 + .65 * sin(p.y / 26 + 3 * turn));
     const n = point(p.x, max(0, p.y - centre), p.z).normalize();
-    p.addScaledVector(n, rise + back * 6 * flute ** 1.9);
-    return 1 - .16 * crease * lift - .11 * back * (1 - flute) - .12 * bell((i - join) / 6);
+    p.addScaledVector(n, rise + back * 8 * flute ** 2);
+    return 1 - .16 * crease * lift - .18 * back * (1 - flute) - .12 * bell((i - join) / 6);
   }));
 }
 
@@ -306,7 +308,7 @@ function* hijab(context) {
   hem(face * 2 + 1, j => [top + abs(j - face), j < face ? around : 0, 0, j < face ? -1 : 1]);
 
   // Turn the fabric in under the jaw so a nod cannot open a view of the collar.
-  const half = Math.round(face * .23), across = 2 * half + 1;
+  const half = Math.round(face * .27), across = 2 * half + 1;
   const facing = sheet(6, across, (i, j) => {
     const p = grid[join - abs(j - half)][j < half ? around : 0];
     const t = (i / 5) * (1 - smoothstep(abs(j - half) / half, .64, 1));
