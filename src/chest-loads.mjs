@@ -41,6 +41,10 @@ function sharesOf({ x, y, z }, on) {
   return out;
 }
 
+// Cloth bridges the hollow between the breasts. On someone who lies on a side it sinks into it:
+// across so many columns of the grid it still spans.
+const SINKS = { left: 4, right: 4 };
+
 // Cloth doesn't slide along with the skin. It moves out or in as the outline of the
 // body does at its place, with the hollows filled: it spans the one between the breasts
 // and hangs from where they stand out furthest. Cloth that lies in a hollow or is
@@ -60,8 +64,8 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
   };
   // Straight across from side to side, in a wide bow over the hollow below, and falling from what stands out furthest.
   const down = .11 / tall | 0, bow = tall * tall / .6;
-  const fill = grid => {
-    const out = spread(spread(spread(spread(grid, 1, 12, 1), -1, 12, 1), 1, down, columns, bow), -1, down, columns, bow);
+  const fill = (grid, across = 12) => {
+    const out = spread(spread(spread(spread(grid, 1, across, 1), -1, across, 1), 1, down, columns, bow), -1, down, columns, bow);
     for (let i = out.length - columns - 1; i >= 0; i--) out[i] = max(out[i], out[i + columns] - .2 * tall);
     return out;
   };
@@ -78,7 +82,7 @@ function drape(stands, loaded, frame, { columns, rows, turn: most }) {
   };
   // All as smooth as each other, or the sharp fold below the chest would show in the cloth.
   const spans = fill(stands), was = soften(stands), room = soften(spans.map((v, i) => v - stands[i]));
-  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map(grid => { const all = fill(grid); return soften(all.map((v, i) => v - spans[i]), 14); });
+  const skin = loaded.map(grid => soften(grid.map((v, i) => v - stands[i]))), wide = loaded.map((grid, k) => { const all = fill(grid, SINKS[names[k].slice(6)]); return soften(all.map((v, i) => v - spans[i]), 14); });
   // The change under each load at a point of the cloth, and the way out from the trunk there.
   return (x, y, z, out) => {
     const turn = atan2(x, z - axis), share = smoothstep(y, low - .05, low + .02), hangs = smoothstep(y, low - .15, low + .1) * (1 - smoothstep(y, high - .09, high - .02)), top = (1 - smoothstep(y, high - .01, high + .03)) * (1 - smoothstep(abs(turn), most - .25, most));

@@ -242,14 +242,15 @@ export const chestVolume = {
 
 // What a load does to the shape without a change of its volume: how much wider the
 // tissue lies on the ribs, how much rounder its slopes are, how it leans to the arm,
-// how much of the sag from standing upright is gone, and how it slips to one side.
+// how much of the sag from standing upright is gone, and how it slips to one side and
+// how much of its height the ground leaves.
 const LOADED = {
   none: { light: 1 },
   forward: { light: 1, spread: -.17, plump: .16, lean: -.06 },
   back: { light: 1, spread: .44, plump: .24, lean: .42 },
   left: { light: 1, slip: 1 },
   right: { light: 1, slip: -1 },
-  pressed: { light: 1, spread: .5, plump: .4, lean: .18 },
+  pressed: { light: 1, spread: .72, plump: .5, lean: .2, flat: .5 },
 };
 
 // The shape of both sides as a function that moves a point of the skin, the volume
@@ -269,7 +270,7 @@ function shaper({ frame, middles, wall, front, volumes }, { value, droop = 0, un
     const narrow = exp(-.11 * t.projection), wide = clamp(grow, soft ? .84 : 1, 1.45) * narrow * (1 + by('spread')), full = min(1.2, t.fullness + by('round')), spaced = t.spacing - by('gather');
     // What a load does to it: how soft the tissue is, how much of it there is and what holds it.
     const free = support?.free ?? [1, 1, 1], give = loose * min(1.25, .55 + goal / (1.1e-3 * size ** 3)) * worn * (soft ? 1 : clamp(1 - 2.3e-4 * size ** 3 / max(goal, 1e-9), .08, 1));
-    const [across, along, ahead] = free.map(share => share * give), { spread: apart = 0, plump = 0, lean: aslant = 0, light = 0, slip = 0 } = LOADED[load] ?? {}, broad = 1 + apart * ahead;
+    const [across, along, ahead] = free.map(share => share * give), { spread: apart = 0, plump = 0, lean: aslant = 0, light = 0, slip = 0, flat: left_ = 0 } = LOADED[load] ?? {}, broad = 1 + apart * ahead;
     gives[side] = give * max(...free);
     const next = reach({ in: usual.in * wide * (1 - .1 * spaced) * broad, out: usual.out * wide * broad ** 1.2, up: usual.up * wide ** .7 * (1 + .1 * full) * broad ** .6, down: usual.down * wide ** .8 * broad ** .6 });
     // Weight alone lowers a large breast.
@@ -279,14 +280,15 @@ function shaper({ frame, middles, wall, front, volumes }, { value, droop = 0, un
     const muscle = plate(size), firm = size * (soft ? t.pectoral < 0 ? .006 : .012 : t.pectoral < 0 ? 0 : .015) * t.pectoral;
     // Shift the whole along the ribs. Skin within its reach goes along and evens out beyond.
     const aside = .013 * size * spaced + way * slip * .02 * size * across, lower = -.004 * size * way * uneven + size * by('raise');
-    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) - .25 * by('gather') + aslant * ahead + way * slip * .55 * across };
+    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) - .25 * by('gather') + aslant * ahead + way * slip * .55 * across,
+      ground: left_ && cos(far / radius) * wall(way * far / radius, middle.y) + high * lerp(1, left_, min(1, ahead)) };
     volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size)) + goal * by('press');
   }
 
   const far_ = (load ? .19 : .15) * size;
   // Where a point of the skin goes: along the ribs, off them, and down.
   const move = (x, y, z, out) => {
-    const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay } = shape[turn < 0 ? 'r' : 'l'];
+    const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay, ground } = shape[turn < 0 ? 'r' : 'l'];
     const u = way * turn * radius - far, v = y - middle.y, r = hypot(x, z - axis), near = 1 - smoothstep(roundOf(u, v, { in: 1.05 * far, out: far_, up: .16 * size, down: .13 * size }), .2, 1);
     if (!near) return out.set(0, 0, 0);
     const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had - before * a) * smoothstep(near, .1, .6));
@@ -298,6 +300,11 @@ function shaper({ frame, middles, wall, front, volumes }, { value, droop = 0, un
     const room = .7 * max(1e-4, far + u), out_ = load && wish < 0 ? room * (exp(wish / room) - 1) : wish;
     const to = way * max(0, far + u + out_ * smoothstep(far + u, 0, .03)) / radius, down = y - fall + lower * near;
     const s = wall(to, down) + deep + stands - off;
+    if (ground) {
+      // What would go through the ground stops there, with a round edge.
+      const round = min(.01 * size, .3 * top), over = near * round * Math.log1p(exp(min(40, (s * cos(to) - ground) / round)));
+      return out.set(s * sin(to) - x, down - y, s * cos(to) - over + axis - z);
+    }
     return out.set(s * sin(to) - x, down - y, s * cos(to) + axis - z);
   };
   return { move, volume, gives };

@@ -133,8 +133,10 @@ export function* bodice(ctx, cover) {
   const across = (ctx.spec.waistRise ? 3 : 2) * (fine ? 16 : 8);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
   const spine = [1, 2, 3].map(i => [[joint('spine_0' + i), 1]]);
+  // Over a raised belt the front starts higher up the ribs, and bends with them as the skin does.
+  const [ribs, loins] = ctx.spec.waistRise ? [[-.04, .2], [-.06, .1]] : [[.069, .214], [.014, .146]];
   function rib(h) {
-    const high = smoothstep(h, .069, .214), low = smoothstep(h, .014, .146);
+    const high = smoothstep(h, ...ribs), low = smoothstep(h, ...loins);
     return mix(mix(spine[0], spine[1], low), spine[2], high);
   }
   function stitch(p, skin, d) {

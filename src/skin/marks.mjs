@@ -64,11 +64,11 @@ const stem = long => (x, y) => [x, abs(2 * y / long - 1), y];
 // skin with a darker rim, and a little wider where the skin pulls most and when it is long.
 const cut = ({ strength, seed, skin, months, ...form }, course) => {
   const red = redness(months), pale = paleness(months), dark = skin.melanin / (1 + skin.melanin), lines = course(form), broad = max(1, form.size / 220);
-  return { stretch: 1.25, reach: .56 * form.size + 14, paint(x, y, out) {
+  return { stretch: 1.25, reach: .56 * form.size + 14, paint(x, y, out, texel) {
     for (const [k, line] of lines.entries()) {
       const [off, t, along] = line(x, y);
       if (abs(off) > 12 || t > 1.05) continue;
-      const wander = .5 * noise(along / 17, k + 3, seed) + .22 * noise(along / 5, k + 9, seed), end = smooth(1.02, .9, t), wide = broad * (1.7 + .8 * (1 - t * t)) * (.85 + .3 * noise(along / 13, k, seed + 2)), d = abs(off - wander) / wide;
+      const wander = .5 * noise(along / 17, k + 3, seed) + .22 * noise(along / 5, k + 9, seed), end = smooth(1.02, .9, t), wide = broad * (1.7 + .8 * (1 - t * t)) * (.85 + .3 * noise(along / 13, k, seed + 2)), d = abs(off - wander) / max(wide, 1.1 * texel);
       const core = strength * end * smooth(1.45, .45, d), rim = strength * end * smooth(3, 1.2, d) * (1 - core);
       put(out, core, { blood: (.85 - .35 * dark) * red + .05 * (1 - dark), melanin: .3 * dark * red - (.12 + .3 * skin.melanin) * pale, gloss: .4, plain: 1, height: .5 * red - .16 * pale + .05 * noise(along / 2.5, off, seed + 3) });
       put(out, rim, { blood: .32 * red * (1 - .5 * dark), melanin: (.05 + .16 * pale) * dark + .12 * dark * red, plain: .4 });
@@ -323,10 +323,10 @@ export function flatten({ point, n, x, y }, p, normal, facing, reach, stretch = 
 export const item = (frame, { reach, paint, stretch }) => ({
   point: frame.point, n: frame.n,
   spots: [[frame.point.x, frame.point.y, frame.point.z, .001 * reach]],
-  paint(p, normal, out) {
+  paint(p, normal, out, near, texel = 0) {
     // The other side of a finger or an arm is another place.
     const flat = flatten(frame, p, normal, reach < 30 ? .15 : -.3, 1.05 * reach, stretch);
-    if (flat) paint(flat[0], flat[1], out);
+    if (flat) paint(flat[0], flat[1], out, texel);
   },
 });
 
