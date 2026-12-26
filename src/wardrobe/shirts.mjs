@@ -148,7 +148,7 @@ export const shirts = {
     decorate(ctx) {
       const at = neckline(ctx, true);
       placket(ctx, { dye: ctx.main, count: 5, long: true, buttons: horn, width: .026 });
-      collar(ctx, at, { dye: ctx.main, start: .36, spread: .48, length: .053, camp: true });
+      collar(ctx, at, { dye: ctx.main, start: .28, spread: .46, length: .072, camp: true });
       pocket(ctx, 1);
     },
   }),

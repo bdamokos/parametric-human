@@ -93,27 +93,23 @@ export function collar(ctx, at, { dye, start, spread, length, tipping, buttonDow
   const { grid, level, main, trim, button } = ctx;
   const edge = dye.clone().multiplyScalar(.69);
   const rows = level ? 6 : 10, cols = level ? 16 : 28;
+  // Both parts of a camp collar start inside the cut edge, so no slit opens between them.
+  const tuck = v => .006 * Math.max(0, 1 - v);
   for (const side of [-1, 1]) {
     const leaf = (t, v, lift = 0) => {
       // Concentrate the subdivisions where the point turns back up.
       const u = t * (.45 + .55 * t);
       const angle = MathUtils.lerp(start, PI, u) + spread * v * (1 - u) ** 3;
-      const drop = MathUtils.lerp(.033, length, (1 - u) ** 8);
-      const roll = .003 + .009 * sin(PI * v ** .7);
-      const point = at(side * angle, drop * v, roll + lift);
-      // The deep camp notch exposes more of the stand when the
-      // shoulders roll forward. Spread the leaf over the clavicle.
-      if (camp) {
-        const stand = sin(angle) ** 2 * MathUtils.smoothstep(u, .02, .23);
-        point.x += side * .012 * stand;
-        point.y += .005 * stand;
-      }
-      return point;
+      // A camp collar lies flat and wide, and its roll starts low at the notch.
+      const drop = MathUtils.lerp(camp ? .040 : .033, length, (1 - u) ** (camp ? 5 : 8));
+      const turn = camp ? MathUtils.lerp(.35, 1, MathUtils.smoothstep(u, 0, .12)) : 1;
+      const roll = .003 + .009 * turn * sin(PI * v ** .7) + (camp ? .002 * v - tuck(8 * v) : 0);
+      return at(side * angle, drop * v, roll + lift);
     };
     if (camp) {
       // Revere below the notch, with the upper leaf turned over it.
       grid(8, 5, (u, v) => at(side * (.036 + .35 * u + (.035 + .29 * u) * v),
-        .003 + (.017 + .047 * u) * v, .003 + .003 * sin(PI * v)),
+        (.017 + .047 * u) * v, .003 + .003 * sin(PI * v) - tuck(5 * v)),
       (u, v) => v === 1 || u === 1 ? trim : main);
     }
     grid(cols, rows, leaf, (u, v) => v === 1 || u === 0 ? edge : dye);
