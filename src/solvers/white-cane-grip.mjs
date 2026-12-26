@@ -2,7 +2,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { handSkin } from '../shared/hand-contact.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
-import { solveHandChain } from './hand-ik.mjs';
+import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
 
 // The handle lies diagonally across the roots of the fingers, with its cap
 // on the thumb side. The same cylinder stays in the same part of the palm.
@@ -37,7 +37,13 @@ export function caneGrip(skeleton, side, scale, radius) {
     const fingerDir = inPlane.clone().multiplyScalar(alongAxis).addScaledVector(up, -downPalm);
     const palmNormal = inPlane.cross(up).multiplyScalar(sign);
     const wrist = grip.clone().addScaledVector(fingerDir, -along).addScaledVector(palmNormal, -depth);
-    const arm = solveHandChain(skeleton, side, { position: wrist, fingerDir, palmNormal, elbowPole, elbowFixed: true, grasp }, { spine: false });
+    const target = { position: wrist, fingerDir, palmNormal, elbowPole };
+    const options = { spine: false };
+    // Keep the preferred elbow throughout the sweep unless a joint limit
+    // would move the grip. Then let the elbow swivel to clear the limit.
+    let arm = solveHandChain(skeleton, side, { ...target, elbowFixed: true }, options);
+    if (!arm.reached) arm = solveHandChain(skeleton, side, target, options);
+    solveFingerGrasp(skeleton, side, grasp);
     girdle.drive(side);
     const held = hand.localToWorld(offset.clone()), shaft = axis.clone().applyQuaternion(arm.quaternion);
     const roll = arm.palmNormal;

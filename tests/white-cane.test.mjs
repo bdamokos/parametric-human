@@ -102,12 +102,12 @@ for (const family of ['male', 'female']) {
     }
     const moment = strikes[2].land + .07;
     const reference = frame(moment);
-    const pose = human.skeleton.bones.map(b => b.quaternion.clone());
+    const pose = human.skeleton.bones.map(b => b.quaternion.clone().normalize());
     frame(walk.duration);
     frame(0);
     near(frame(moment), reference, 1e-6, 'tip when seeking backward and forward');
     for (const [i, b] of human.skeleton.bones.entries()) {
-      assert.ok(b.quaternion.angleTo(pose[i]) < 1e-6, 'pose when seeking: ' + b.name);
+      assert.ok(b.quaternion.clone().normalize().angleTo(pose[i]) < 1e-6, 'pose when seeking: ' + b.name);
     }
     near(frame(walk.duration), final, 1e-6, 'duration clamps');
     walk.dispose();
