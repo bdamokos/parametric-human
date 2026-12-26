@@ -262,7 +262,7 @@ export function pierces(figure, { site, hardware, rest = 'hang', swing = [15, 15
         const { place, spots } = handle.mark, outside = p => p.clone().multiplyScalar(mm).applyMatrix4(frame);
         // A wire leaves its mark where it goes through the skin that is drawn.
         const wide = !!at.ring.sink, all = path && !hug ? path.holes.map(({ at, out, face, dark }) => ({ point: outside(at), normal: out.clone().transformDirection(frame), face, dark, wide })) : shown;
-        const known = all.map(({ face, ...hole }, i) => ({ ...hole, foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0 })), { near, mesh } = surfaces[0];
+        const known = all.map(({ face, ...hole }, i) => ({ ...hole, fold: !!hollow, foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0 })), { near, mesh } = surfaces[0];
         handle.mark.settle(known, near, mesh.geometry.attributes.uv, wanted.kind === 'curved_barbell' && !hollow);
         const mine = all.map(({ point, normal, face, dark = false, wide = false }, i) => ({ point, normal, ...face && place(surfaces[0].flat(face, point)), foot: path ? 0 : shapes.feet[i] ?? 0, wire: path || !shapes.feet[i] ? gauge : 0, dark, wide }));
         const painted = mine.filter(({ point, foot }) => spots.some(([x, y, z, reach]) => Math.hypot(point.x - x, point.y - y, point.z - z) < reach - .001 * (foot + 2.4)));

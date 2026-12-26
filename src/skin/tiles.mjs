@@ -53,11 +53,11 @@ function windowsOf({ point, reach, faces }) {
 /**
  * The picture of `layers` with the tiles of `plan` behind it. Each small item has `close`, a list of
  * { point, reach, faces, paint }: the faces of the finished skin round a hole, as { ids, corners,
- * normal, flat }. What else is on the skin there goes into the tile too.
+ * normal, flat }. `raised` lists more places like that, which have no hole. What else is on the skin there goes into the tile too.
  */
 export function paintTiles(layers, plan, width, raise) {
   const { side, sheets, parts } = plan, under = layers.windows.length ? layerTexture(layers, width, raise) : null, tile = Math.floor(width / side);
-  const close = plan.small.flatMap(item => item.close ?? []).map(({ faces, ...hole }) => {
+  const close = plan.small.flatMap(item => [...item.close ?? [], ...item.raised ?? []]).map(({ faces, ...hole }) => {
     const flat = faces.flatMap(face => face.flat);
     return { ...hole, faces, uv: { getX: i => flat[i][0], getY: i => flat[i][1] }, index: flat.map((_, i) => i) };
   });

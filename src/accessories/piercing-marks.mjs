@@ -10,16 +10,16 @@ const REACH = .009;
 
 /**
  * An item of paint for the holes near `points`. Set `holes` on it, as
- * { point, normal, foot, wire, dark, wide }: the place on the skin in metres, the radius of what
+ * { point, normal, foot, wire, dark, wide, fold }: the place on the skin in metres, the radius of what
  * lies on it in millimetres, or 0 for a hole with a `wire` of that thickness in it. A `dark`
  * one is inside a nostril, where the end of the wire is lost in the shade. A `wide` one is in
- * gristle, which stands open a little round the wire.
+ * gristle, which stands open a little round the wire. One with `fold` is on the edge of a fold.
  */
 export function markOf(points, { melanin }, reach = REACH) {
   // The same shade needs more pigment on dark skin.
   const shade = 1 + .5 * melanin;
   const press = (holes, p, n, out) => {
-    for (const { point, normal, foot, wire = 1, dark = false, wide = false } of holes) {
+    for (const { point, normal, foot, wire = 1, dark = false, wide = false, fold = false } of holes) {
       const x = p[0] - point.x, y = p[1] - point.y, z = p[2] - point.z;
       if (foot) {
         // What light a ball keeps off: darkest where it touches the skin, and more of it below,
@@ -27,9 +27,12 @@ export function markOf(points, { melanin }, reach = REACH) {
         const r = 1000 * hypot(x, y, z), here = smooth(-1.3 * foot, -.6 * foot, 1000 * (x * normal.x + y * normal.y + z * normal.z));
         if (r > 2 * foot || !here) continue;
         const far = r + .15 * max(-foot, min(foot, 1000 * y)), shadow = here * max(0, 1 - max(0, far - .6 * foot) / (1.1 * foot)) ** 1.5;
-        out[0] += 1.05 * shade * shadow;
-        out[1] += .5 * shadow;
-        // It presses the skin in, which rises a little round it.
+        // Pigment and blood alone would leave it orange. The tint of veins takes the red out.
+        out[0] += .65 * shade * shadow;
+        out[1] += .22 * shadow;
+        out[2] += .9 * shadow;
+        // It presses the skin in, which rises a little round it. A sharp fold gives way as a whole.
+        if (fold) continue;
         out[3] += here * (.00003 * exp(-(((r - 1.35 * foot) / (.4 * foot)) ** 2)) - .00013 * smooth(1.3 * foot, .5 * foot, r));
         continue;
       }
@@ -52,7 +55,7 @@ export function markOf(points, { melanin }, reach = REACH) {
     out[3] += .0004 * exp(-((off / 1.5) ** 2)) * smooth(0, .3, on) * smooth(1, .7, on);
   };
   const item = {
-    small: true, holes: [], close: [], spots: points.map(p => [p.x, p.y, p.z, reach]),
+    small: true, holes: [], close: [], raised: [], spots: points.map(p => [p.x, p.y, p.z, reach]),
     paint(p, n, out) { press(item.holes, p, n, out); },
     /**
      * The same `holes` on the finished skin, whose faces `near(point, reach)` finds and `uv` lays
@@ -65,7 +68,7 @@ export function markOf(points, { melanin }, reach = REACH) {
         return close(point, .001 * (foot ? 2 * foot : max(.65 * wire + (wide ? 1 : .3), dark ? 1.4 : 0)), (p, n, out) => press([hole], p, n, out));
       });
       const ends = holes.map(hole => hole.point);
-      if (bar && ends.length === 2) item.close.push(close(ends[0].clone().lerp(ends[1], .5), .6 * ends[0].distanceTo(ends[1]), (p, n, out) => lift(ends, p, out)));
+      item.raised = bar && ends.length === 2 ? [close(ends[0].clone().lerp(ends[1], .5), .6 * ends[0].distanceTo(ends[1]), (p, n, out) => lift(ends, p, out))] : [];
     },
   };
   return item;
