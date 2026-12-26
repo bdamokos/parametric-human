@@ -233,10 +233,12 @@ export function planFluid(options) {
       events.push({ ...event, kind: 'splash', drops: thrown });
       stays *= 1 - share;
       const away = add(v, hit.normal, -dot(v, hit.normal));
-      if (parcels.length < 4 * most) for (let i = 0; i < thrown; i++) {
+      // Most of what flies up is in the largest of them.
+      const sizes = Array.from({ length: thrown }, () => .05 + .5 * next() ** 3), whole = sizes.reduce((sum, d) => sum + d ** 3, 0);
+      if (parcels.length < 4 * most) for (const size of sizes) {
         const side = unit([bellish(), bellish(), bellish()]), flat = unit(add(side, hit.normal, -dot(side, hit.normal)));
         const u = [0, 1, 2].map(k => .7 * away[k] + speed * (.12 + .16 * next()) * flat[k] + speed * (.06 + .16 * next()) * hit.normal[k]);
-        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * (.05 + .5 * next() ** 3), volume: share * parcel.volume / thrown, jet: null, level: parcel.level + 1 });
+        fly({ born: t, p: add(hit.point, hit.normal, 3e-4), v: u, d: parcel.d * size, volume: share * parcel.volume * size ** 3 / whole, jet: null, level: parcel.level + 1 });
       }
     }
     const along = add(v, hit.normal, -dot(v, hit.normal)), wide = parcel.d * now.spread * min(1.7, many ** .25);
@@ -325,7 +327,7 @@ export function planFluid(options) {
       found.normals.push(normal);
       found.times.push(t);
       // Pores and fine folds hold it wider here and narrower there.
-      found.widths.push(w * max(.55, 1 + (pins > .5 ? 1.8 : .9) * grain(point.map(x => 1.7 * x + 1))));
+      found.widths.push(w * max(.55, 1 + (pins > .5 ? 1.8 : 1.5) * grain(point.map(x => 1.7 * x + 1))));
       found.heights.push(h);
       found.faces.push(contact.face);
       found.weights.push(contact.weights);
@@ -451,7 +453,6 @@ const hangs = (plan, normal) => normal ? min(1, max(0, (dot(normal, plan.down) -
 /**
  * What flies at a second: loose `drops` with their `point`, `velocity` and
  * `diameter`, and `threads`, the parts of a jet that still hang together, as lists of `{ point, radius }`.
- * `hanging` are the drops under an edge, such as a chin.
  * On a thread the waves of its breakup grow, and a liquid that stretches keeps its beads strung together for a while.
  */
 export function sampleFluid(plan, t) {
@@ -511,22 +512,12 @@ export function sampleFluid(plan, t) {
     before = now;
   }
   close();
-  // Under an edge the front of a run hangs as a round drop.
-  const hanging = [];
-  for (const { points, times, widths, normals, begins } of plan.runs) {
-    const head = times.findLastIndex(when => when <= t), under = hangs(plan, normals[head]);
-    if (under > .1 && !(times[head + 1] - times[head] < .1)) {
-      // It fills while more comes after it.
-      const d = min(min(1, .55 + .5 * under) * widths[head], 1.9 * plan.thickest) * (.8 + .2 * min(1, (t - times[head]) / 2));
-      hanging.push({ point: add(points[head], plan.down, .32 * d), diameter: d, age: t - begins });
-    }
-  }
-  return { drops, threads, hanging };
+  return { drops, threads };
 }
 
 /**
  * The wet film on the surfaces at a second, as pieces with a `radius` across and a
- * `height`: `{ surface, from, to, normal, radius, height, age, oval }`. An `oval` piece narrows towards `to`. Neighbours overlap into one film.
+ * `height`: `{ surface, from, to, normal, radius, height, age, oval }`. An `oval` piece narrows towards `to`, and one that `sags`, from 0 to 1, hangs under an edge. Neighbours overlap into one film.
  */
 export function sampleFilm(plan, t) {
   const pieces = [], { fluid, shape } = plan;
@@ -554,29 +545,34 @@ export function sampleFilm(plan, t) {
   }
   // Blood hardly draws back and leaves a thin stain beside its way where it once stood wider.
   const beads = keyOf(3, 77), stains = fluid.angle[1] < 7;
+  // A thin stream runs in swells that travel faster than the rest of it (Kapitza 1948).
+  const roll = i => {
+    const x = i / 7 - 11 * t, b = Math.floor(x), f = x - b, k = f * f * (3 - 2 * f);
+    return stains ? 1 : .55 + .9 * (draw(beads, b, 11) * (1 - k) + draw(beads, b + 1, 11) * k);
+  };
   for (const run of plan.runs) {
     const { points, times, widths, heights, normals, feed, begins } = run;
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
-    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .55 * under);
+    const under = hangs(plan, normals[head]), front = widths[head] ?? 0;
     if (stains) for (let i = 0; i < head; i++) {
       const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
       pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 4e-6 + 1.1e-5 * vary(9), age: t - times[i], run: true, soft: true });
     }
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.
-      const back = min(1, (head - i) * 8e-4 / max(front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
-      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7), lies = heights[i], full = widths[i] * shape.slope, k = sqrt(max(0, 1 - back * back));
-      const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
+      const back = min(1, (head - i) * 8e-4 / max(3.2 * front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
+      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7) * roll(i), lies = heights[i], full = widths[i] * shape.slope, k = max(0, 1 - back * back) ** 1.5;
+      const trail = max(.42 * widths[i], min((stains ? 1 : .72 * roll(i)) * widths[i], flows / shape.slope)) * (stains ? 1 : 1 + .8 * exp(-i / 4));
       const to = points[min(head, i + 1)];
       // What still flows is a cord on top of the wet track.
-      if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min(widths[i], max((stains ? .62 : .4) * widths[i], flows / shape.slope)), height: flows, age: min(t - times[i], times[i] - begins), run: true });
+      if (flows > heights[i]) pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * min((stains ? 1 : .8 * roll(i)) * widths[i], max((stains ? .62 : .4 * roll(i)) * widths[i], flows / shape.slope)), height: flows, age: min(t - times[i], times[i] - begins), run: true });
       // A liquid that lets go of the skin leaves small drops on the track.
       else if (fluid.angle[1] > 10 && i < head && draw(beads, i) < .09) {
         const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * (1 - .75 * under) * min(full, plan.thickest)), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * min(full * (1 + .5 * under), plan.thickest)), sags: k * under, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;

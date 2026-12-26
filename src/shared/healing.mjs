@@ -11,7 +11,7 @@ const smooth = (a, b, x) => {
 // is quick, so green is brief and lies between blue and yellow. No yellow shows
 // before 18 hours (Langlois and Gresham 1991, Forensic Sci Int 50:227; Randeberg
 // et al. 2006, Lasers Surg Med 38:277; Stam et al. 2010, Med Biol Eng Comput 48:849).
-const RATE = [.14, .9, .25];
+const RATE = [.16, .5, .28];
 
 /**
  * What the blood of a bruise has become after some days, as shares of the blood

@@ -248,9 +248,9 @@ const KINDS = {
       const bend = .05 * size * noise(y / (.6 * size), 3, seed) + .2 * noise(y / 2.5, 7, seed + 1), along = smooth(.5 * size, .36 * size, abs(y)), d = abs(x - bend), wide = (.25 + .5 * along) * (.6 + .5 * strength) * (1 + .25 * noise(y / 1.7, 2, seed + 4)), slit = along * smooth(wide, .45 * wide, d);
       put(out, strength * along * smooth(4.5, .5, d) * sore, { ...flush(.55, skin), height: .05 });
       put(out, slit * wet, { blood: 1.6, melanin: .6, gloss: .1, plain: 1, height: -.12 });
-      const scab = crust * along * smooth(.95 * wide, .5 * wide, d + .22 * wide * noise(y / 1.1, 9, seed + 12)) * smooth(shrink - .1, shrink + .05, .5 + .5 * noise(y / 3, 5, seed + 9) + .2);
+      const scab = crust * along * smooth(.95 * wide, .5 * wide, d + .22 * wide * noise(y / 1.1, 9, seed + 12)) * smooth(shrink - .12, shrink + .12, .7 + .35 * noise(y / 3, 5, seed + 9) + .3 * noise(x / .5, y / .8, seed + 10));
       put(out, scab, { vein: 1.2, blood: 1.6, melanin: 1.2 + .5 * noise(x / .6, y / .9, seed + 5), gloss: -.1, plain: 1, height: .2 + .12 * noise(x / .7, y / 1.3, seed + 6) });
-      put(out, along * smooth(2.2 * wide, wide, d) * (1 - scab) * pink, { blood: .55 * (1 - .7 * dusk), melanin: .5 * dusk, gloss: .3 * (1 - dusk), plain: .8 });
+      put(out, along ** 1.5 * smooth(1.35 * wide, .3 * wide, d) * (.75 + .3 * noise(y / 1.8, x, seed + 13)) * (1 - scab) * pink, { blood: .55 * (1 - .7 * dusk), melanin: .5 * dusk, gloss: .3 * (1 - dusk), plain: .8 });
     } };
   } },
   // Cloth on the skin, made by plaster.mjs.

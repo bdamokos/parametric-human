@@ -52,7 +52,7 @@ function spill(seconds) {
 
 A slow flow drips. A faster one leaves as a jet on which waves grow until it breaks into drops; faster still, the air tears it up. Stretchy liquids such as saliva stay strung together for a while. Drops slow down in air, splash if they land hard and leave a longer stain the flatter they come in. What gathers on a slope runs once it is too heavy to cling, leaves a film behind, spans the gap between the lips and falls from the chin. On a level floor it pools.
 
-`sampleFluid(plan, t)` returns the `drops` and `threads` in the air and the drops `hanging` under an edge such as the chin, `sampleFilm(plan, t)` the wet pieces on the surfaces, for a renderer of your own. `describeJet` and `describeImpact` give the regime, the Reynolds, Weber and Ohnesorge numbers, the size of the drops and the stain. `sampleStrand` is a single thread of drool that sinks, thins and tears.
+`sampleFluid(plan, t)` returns the `drops` and `threads` in the air, `sampleFilm(plan, t)` the wet pieces on the surfaces, for a renderer of your own. `describeJet` and `describeImpact` give the regime, the Reynolds, Weber and Ohnesorge numbers, the size of the drops and the stain. `sampleStrand` is a single thread of drool that sinks, thins and tears.
 
 `createFluidMesh(plan, options)` takes `detail` (smallest triangle, 0.5 mm), `shutter` (seconds of exposure, for drops as streaks), `least` (smallest width a drop is drawn with), `relief` and `most` (triangles).
 
