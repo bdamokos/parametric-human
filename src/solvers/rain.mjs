@@ -81,7 +81,7 @@ export function createUmbrellaHold(human, umbrella, options = {}) {
     const skull = points.map(p => p.clone().applyMatrix4(headFrame)), middle = skull.reduce((sum, p) => sum.add(p), v()).divideScalar(skull.length);
     const against = drops.clone().negate().normalize(), tilt = against.angleTo(Y);
     if (tilt > STEEPEST) against.copy(Y).applyQuaternion(rotation(Y.clone().cross(against).normalize(), STEEPEST));
-    const height = state.crown, at = shoulder.clone().addScaledVector(ahead, .4 * long).addScaledVector(aside, -.05 * k + .3 * against.dot(aside)).addScaledVector(Y, -.2 * long), axis = v(), off = v();
+    const height = state.crown, at = shoulder.clone().addScaledVector(ahead, .4 * long).addScaledVector(aside, .015 * k + .3 * against.dot(aside)).addScaledVector(Y, -.2 * long), axis = v(), off = v();
     const fits = () => {
       // The crown would best be where the rain to the head comes from.
       const from = middle.clone().sub(at), b = from.dot(against), c = from.lengthSq() - height * height, far = -b + Math.sqrt(Math.max(0, b * b - c));

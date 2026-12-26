@@ -30,6 +30,8 @@ float wetNoise( vec3 p ) {
 // One drop in some of the cells of a grid: its height in metres where it stands
 // on the surface, round at its foot and up to \`size\` cells wide.
 float wetDrop( vec3 p, float cell, float share, float size ) {
+  // Turned and bent, so that no rows of the grid show.
+  p = mat3( .64, .36, .68, -.77, .29, .57, .01, -.89, .46 ) * p + .8 * cell * sin( p.zxy * ( .9 / cell ) + 1.7 );
   vec3 i = floor( p / cell ), h = wetHash( i + 7.0 );
   if ( h.x > share ) return 0.0;
   float r = cell * size * ( .45 + .55 * h.y );
@@ -55,8 +57,9 @@ vec3 wetTilt( vec3 n, float height ) {
   return normalize( max( abs( det ), 1e-12 ) * n - slope );
 }
 // Light that water throws back into a wet surface is absorbed there again
-// (Lekner & Dorf 1988). About .47 of it goes back at an index of 1.33.
-vec3 wetDark( vec3 dry ) { return dry * .53 / ( 1.0 - .47 * dry ); }
+// (Lekner & Dorf 1988). About .47 of it goes back at an index of 1.33, and
+// fibres in water also scatter less of it out in the first place.
+vec3 wetDark( vec3 dry, float back ) { return dry * ( 1.0 - back ) / ( 1.0 - back * dry ); }
 `;
 
 const start = `
@@ -65,11 +68,11 @@ const start = `
   float wetPixel = length( fwidth( vWetPlace ) );
 `;
 // The beads are too small to see from further off, where they only add shine.
-const beads = (coarse, fine) => `
+const beads = (coarse, fine, most, tall) => `
   float wetNear = 1.0 - smoothstep( .0009, .0028, wetPixel );
-  float wetShare = min( .85, 1.6 * wetHere );
+  float wetShare = min( ${most}, 1.6 * wetHere );
   float wetBead = wetNear > 0.0 ? max( wetDrop( vWetPlace, ${coarse}, wetShare, .34 ), wetDrop( vWetPlace + .37, ${fine}, wetShare, .4 ) ) : 0.0;
-  if ( wetNear > 0.0 ) normal = normalize( mix( normal, wetTilt( normal, wetBead ), .8 * wetNear ) );
+  if ( wetNear > 0.0 ) normal = normalize( mix( normal, wetTilt( normal, wetBead ), ${tall} * wetNear ) );
   float wetOn = wetNear * smoothstep( 0.0, .0006, wetBead );
 `;
 
@@ -81,23 +84,23 @@ const looks = {
   float wetSpots = max( wetDrop( vWetPlace, .017, 5.0 * wetHere, .3 ), wetDrop( vWetPlace + .53, .0105, 4.0 * wetHere, .34 ) );
   float wetEven = smoothstep( .003, .009, wetPixel );
   float wetIn = max( wetSoaked, mix( smoothstep( 0.0, .0014, wetSpots ), min( 1.0, .6 * wetHere ), wetEven ) * smoothstep( 0.0, .02, wetHere ) );
-  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb ), .92 * wetIn );
+  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .62 ), wetIn );
   // Water fills the valleys between the yarns.
   roughnessFactor = mix( roughnessFactor, .5, .62 * wetIn * smoothstep( .3, 1.0, wetHere ) );
 `,
-  sheds: `${start}${beads('.0085', '.0048')}
+  sheds: `${start}${beads('.0085', '.0048', '.85', '.8')}
   float wetFilm = smoothstep( .1, .8, wetHere );
-  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb ), .3 * wetFilm + .25 * wetOn );
+  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .47 ), .3 * wetFilm + .25 * wetOn );
   roughnessFactor = mix( mix( roughnessFactor, min( roughnessFactor, .34 ), .75 * wetFilm ), .07, wetOn );
 `,
-  skin: `${start}${beads('.0075', '.0042')}
+  skin: `${start}${beads('.0092', '.0044', '.42', '.55')}
   float wetFilm = smoothstep( .04, .55, wetHere );
   diffuseColor.rgb *= 1.0 - .07 * wetFilm;
   roughnessFactor = mix( mix( roughnessFactor, .3, .78 * wetFilm ), .08, wetOn );
 `,
   hair: `${start}
   float wetFilm = smoothstep( .05, .7, wetHere );
-  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb ), wetFilm );
+  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .47 ), wetFilm );
   hairWidth = hairWidthDry * mix( 1.0, .62, wetFilm );
 `,
 };

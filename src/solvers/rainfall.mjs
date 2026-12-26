@@ -9,7 +9,7 @@ import { draw, keyOf } from '../shared/seeded.mjs';
  * shutter time in seconds that turns a drop into a streak. Nothing falls through
  * the open canopy of `umbrella`. Call `update(camera)` before drawing.
  */
-export function createRainfall(weather, { size = [5, 3.4, 5], position = [0, 1.7, 0], exposure = 1 / 70, count, umbrella, color = '#dfe8ee', opacity = .5, seed = 0 } = {}) {
+export function createRainfall(weather, { size = [5, 3.4, 5], position = [0, 1.7, 0], exposure = 1 / 70, count, umbrella, color = '#dfe8ee', opacity = .75, seed = 0 } = {}) {
   // Some 90 drops above 1 mm hang in a cubic metre of steady rain of 4 mm per
   // hour, and their number grows with about the square root of it (Marshall & Palmer 1948).
   const number = Math.round(count ?? 90 * size[0] * size[1] * size[2] * Math.sqrt(weather.rain / 4)), key = keyOf(seed, 41);
@@ -39,7 +39,7 @@ export function createRainfall(weather, { size = [5, 3.4, 5], position = [0, 1.7
         vec2 along = normalize( high.xy / - high.z - low.xy / - low.z + 1e-7 );
         vec4 p = mix( low, high, position.y );
         // A streak thinner than a pixel gets fainter instead.
-        float wide = mix( .0004, .0010, drop.w ), pixel = - p.z * view.x, drawn = max( wide, .6 * pixel );
+        float wide = mix( .0006, .0014, drop.w ), pixel = - p.z * view.x, drawn = max( wide, .7 * pixel );
         p.xy += vec2( - along.y, along.x ) * position.x * drawn;
         vAcross = position.x;
         vAlong = position.y;
