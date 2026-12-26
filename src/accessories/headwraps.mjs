@@ -60,15 +60,15 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
       const [dh, out] = inside[i - rows - 1];
       return place(a, start + dh, out);
     }
-    const h = lerp(PI / 2, start, i / rows), d = direction(a, h);
+    const h = lerp(PI / 2, start, (i / rows) ** 1.15), d = direction(a, h);
     // The last end passes over the crown and tucks under the high turn at
     // the back. Its pleats narrow as they run into the tuck.
     const x = d.x - .27 * d.z - .065 * sin(d.z * 5 + d.x);
-    const across = (x + .046) / (.30 + .16 * d.z);
-    const crease = 2.6 * cos(8 * across + .83 * sin(d.z * 7)) + 1.15 * sin(13 * across - 3 * d.z);
-    const tuck = smoothstep(d.z + .09 * x, -.73, -.48) * (1 - smoothstep(d.z, .16, .45));
-    const flap = (1 - smoothstep(abs(across), .72, 1.08)) * (5.8 + crease) + 2.6 * bell((across - .76) / .2);
-    const pulls = (1.68 * cos(15 * x) + .87 * sin(28 * x + 1.4) + tuck * flap) * smoothstep(h, .76, 1.26);
+    const across = (x + .046) / (.35 + .11 * d.z);
+    const crease = 2.35 * cos(7.5 * across + .85 * sin(d.z * 7)) + .66 * sin(13 * across - 3 * d.z);
+    const tuck = smoothstep(d.z + .09 * x, -.79, -.58) * (1 - smoothstep(d.z, .14, .44));
+    const flap = (1 - smoothstep(abs(across), .72, 1.08)) * (5.2 + crease) + 3.2 * bell((across - .76) / .18);
+    const pulls = (1.5 * cos(15 * x) + .72 * sin(28 * x + 1.4) + tuck * flap) * smoothstep(h, .65, 1.04);
     const brow = bell((h - start - .13) / .16) * smoothstep(d.z, .16, .66);
     return place(a, h, pulls + brow * (.8 * sin(34 * h + 4 * x) + .5 * cos(58 * h - 7 * x)));
   }, (i, j) => [j * 40 / around, i * 12 / rows], { closeColumns: true });
