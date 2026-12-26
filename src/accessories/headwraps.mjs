@@ -193,9 +193,12 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const radius = tucked ? 87 : 148 + 12 * sin(a + .5);
     const start = s * r - c * p.y, end = s * radius - c * (neck.y - fall);
     const from = c * r + s * p.y;
+    const x = (a > PI ? a - tau : a) * 120, half = 60 * tau / around;
     const line = run(rows + 1, i => {
       const t = i / rows, along = lerp(start, max(start + 36, end), t);
-      const height = support((a > PI ? a - tau : a) * 120, along);
+      // A drawstring can run between two columns all the way down the chest.
+      let height = support(x, along);
+      if (front > .73) height = max(height, support(x - half, along), support(x + half, along));
       const gap = lerp(17, 5, smoothstep(t, .35, 1)) + 6 * smoothstep(front, .46, .95) * (1 - t);
       const slack = lerp(1, tucked ? .95 : .49, smoothstep(front, .4, .94)) + (tucked ? 4.5 : 2.4) * left ** 4;
       const rest = max(height + gap, from - (along - start) * slack);
