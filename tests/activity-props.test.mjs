@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { Box3, Quaternion, Vector3 } from 'three';
+import { createCarryBox, createDogLeash } from '../src/props/activities.mjs';
+
+const x = new Vector3(1, 0, 0), y = new Vector3(0, 1, 0);
+const near = (a, b, tolerance = 1e-6) => assert.ok(a.distanceTo(b) < tolerance, `${a.toArray()} differs from ${b.toArray()}`);
+
+test('the box follows the frame by its shell centre, including when tilted', () => {
+  const size = new Vector3(.42, .32, .30);
+  const box = createCarryBox({ size });
+  near(new Box3().setFromObject(box.group).getSize(new Vector3()), size, .002);
+  const corner = size.clone().multiplyScalar(.5);
+  const orientation = new Quaternion().setFromAxisAngle(x, -.38);
+  const center = new Vector3(1, .83, 2);
+  box.update({ center, orientation });
+  near(box.group.localToWorld(corner.clone()), corner.applyQuaternion(orientation).add(center));
+  const resting = new Vector3(0, size.y / 2, 0);
+  box.update({ center: resting, orientation: new Quaternion() });
+  assert.ok(Math.abs(new Box3().setFromObject(box.group).min.y) < 1e-6);
+  box.dispose();
+});
+
+test('the leash follows the hand and collar without replacing or retaining the old rope', () => {
+  const leash = createDogLeash({ gripRadius: .017, side: 'left' });
+  const rope = leash.group.getObjectByName('leash-rope');
+  const clip = leash.group.getObjectByName('leash-clip');
+  const geometry = rope.geometry;
+  const radius = .0043;
+  const ring = (i) => {
+    const pos = geometry.getAttribute('position'), center = new Vector3();
+    for (let j = 0; j < 8; j++) center.add(new Vector3().fromBufferAttribute(pos, i * 8 + j));
+    return rope.localToWorld(center.multiplyScalar(1 / 8));
+  };
+  for (const turn of [.45, -1.35]) {
+    const gripTurn = new Quaternion().setFromAxisAngle(y, turn);
+    const handle = new Vector3(.42, .89, turn);
+    const junction = new Vector3(0, 0, .105).applyQuaternion(gripTurn).add(handle);
+    const anchor = new Vector3(.74, .45, turn + 1);
+    const line = Array.from({ length: 25 }, (_, i) => {
+      const t = i / 24;
+      const p = junction.clone().lerp(anchor, t);
+      p.y -= .16 * Math.sin(Math.PI * t);
+      return p;
+    });
+    leash.update({ handle, gripTurn, anchor, line });
+    assert.equal(rope.geometry, geometry);
+    near(leash.group.getWorldPosition(new Vector3()), handle);
+    near(clip.getWorldPosition(new Vector3()), anchor);
+    for (const i of [0, 12, 24]) near(ring(i), line[i]);
+    const edge = rope.localToWorld(new Vector3().fromBufferAttribute(geometry.getAttribute('position'), 12 * 8));
+    assert.ok(Math.abs(edge.distanceTo(line[12]) - radius) < 1e-6);
+  }
+  const resources = new Set();
+  leash.group.traverse(object => { if (object.isMesh) resources.add(object.geometry).add(object.material); });
+  let releases = 0;
+  for (const resource of resources) resource.addEventListener('dispose', () => releases++);
+  leash.dispose();
+  leash.dispose();
+  assert.equal(releases, resources.size);
+});
