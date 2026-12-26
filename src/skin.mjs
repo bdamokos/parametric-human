@@ -7,6 +7,8 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { fine } from './face-features.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
+import { pressureAmounts } from './physiology/pressure.mjs';
+import { striaePaint } from './physiology/postpartum.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
@@ -83,7 +85,8 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
-  const mapped = reaches(detail, 'skin', 'mapped'), marked = patches.length || traits.marks.length || skinConditions.some(name => traits[name]);
+  const mapped = reaches(detail, 'skin', 'mapped'), recovery = figure.postpartum;
+  const marked = patches.length || recovery?.striae || traits.marks.some(mark => mark.minutesSinceRelease === undefined || pressureAmounts(mark).depth) || skinConditions.some(name => traits[name]);
   // The skin over the veins of the hands gets thinner with age.
   const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
   const covers = traits.marks.some(({ id }) => id === 'plaster');
@@ -94,7 +97,12 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   const bodies = [...new Set(lod.flat())].filter(mesh => mesh.material.name === asset.materials.skin && (mesh.material.map || !mapped) && mesh.geometry.attributes.uv);
   if (!bodies.length) return null;
   const tone = pigments(bodies[0].material.color.clone().multiplyScalar(bodies[0].material.map ? reference : 1).toArray()), tint = veinTint(tone.melanin);
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }), ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }), ...paintPatches(surface, patches, figure.chest?.middle)];
+  const itemsOn = surface => [
+    ...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone }),
+    ...paintConditions(surface, traits, { seed: traits.seed, skin: tone }),
+    ...paintPatches(surface, patches, figure.chest?.middle),
+    ...(recovery?.striae ? striaePaint(surface, recovery, traits.seed, tone) : []),
+  ];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {
     const surface = skinSurface(mesh, skeleton);

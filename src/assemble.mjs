@@ -27,6 +27,7 @@ import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { resolveTargets } from './plugins.mjs';
 import { createPoseBridge, restingHands } from './pose-bridge.mjs';
+import { POSTPARTUM, applyPostpartum, readPostpartum } from './physiology/postpartum.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
@@ -101,6 +102,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult';
+  const recovery = r.postpartum === undefined ? null : readPostpartum(r.postpartum, native, r.age);
   if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
@@ -185,9 +187,13 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
-  const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest }, release => cleanup.push(release)));
+  let formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest }, release => cleanup.push(release)));
   yield;
   if (formed) [meta, identity[CHEST]] = [formed.meta, 1];
+  if (recovery?.abdomen) {
+    formed = yield* applyPostpartum({ root, bones, meshes }, meta, identity, recovery, formed?.volume, release => cleanup.push(release));
+    [meta, identity[POSTPARTUM]] = [formed.meta, 1];
+  }
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
@@ -200,6 +206,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
   const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  if (recovery) figure.postpartum = recovery;
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());

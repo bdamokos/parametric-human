@@ -375,7 +375,7 @@ export function createChest(figure, template, volume) {
 }
 
 // How the normals of a mesh turn when its points move, read from its triangles.
-function turnedNormals({ geometry, morphTargetDictionary }, points, moved, identity) {
+export function turnedNormals({ geometry, morphTargetDictionary }, points, moved, identity) {
   const { index, attributes: { normal } } = geometry, count = points.length / 3, own = new Int32Array(count), known = new Map(), touched = new Uint8Array(count);
   for (let i = 0; i < count; i++) {
     const key = Math.round(1e6 * points[3 * i]) + ',' + Math.round(1e6 * points[3 * i + 1]) + ',' + Math.round(1e6 * points[3 * i + 2]);

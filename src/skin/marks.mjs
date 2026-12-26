@@ -3,6 +3,7 @@
 // millimetres: `x` to the right and `y` up as an onlooker sees it. It adds to
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
+import { paintPressure, pressureIds, readPressure, sebum } from '../physiology/pressure.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { bell, random, smooth } from './chart.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
@@ -236,14 +237,15 @@ const KINDS = {
 };
 
 /** Kinds of marks that a recipe can place. */
-export const skinMarkIds = Object.freeze(Object.keys(KINDS));
-// Scars and bruises alone change with time, and cloth has no strength.
+export const skinMarkIds = Object.freeze([...Object.keys(KINDS), ...pressureIds]);
+// Contact marks have their own fields. Scars use months and bruises use days.
 const takes = (id, key) => ({ months: /^(surgical|wide|burn)_scar$/, days: /^bruise$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };
 /** Complete one entry of `skin.marks`. */
 export function skinMark(given, number) {
   const name = 'skin.marks[' + number + ']';
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
+  if (pressureIds.includes(given.id)) return readPressure(given);
   if (!Object.hasOwn(KINDS, given.id)) throw new RangeError(name + '.id is ' + given.id + ', not one of ' + skinMarkIds.join(', '));
   const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 }, fields = ['at', 'side', 'shift', ...Object.keys(RANGE), 'color'].filter(key => takes(mark.id, key));
   expectOptions(given, ['id', ...fields], 'field of a ' + mark.id);
@@ -330,7 +332,8 @@ export const plasters = (surface, marks, seed) => marks.map((mark, i) => mark.id
 
 /** One item of paint per mark, for `skinLayers`. */
 export function paintMarks(surface, marks, { seed, skin }) {
-  return marks.map((mark, i) => {
+  return marks.flatMap((mark, i) => {
+    if (pressureIds.includes(mark.id)) return paintPressure(surface, mark, (seed + 7919 * (i + 1)) >>> 0, skin);
     const kind = KINDS[mark.id], { own, frame } = kind.make ? settle(surface, mark, i, seed) : {};
     return frame && Object.assign(item(frame, kind.make({ ...mark, seed: own, skin })), { large: mark.size >= LARGE, bald: /_scar$|keloid/.test(mark.id) });
   }).filter(Boolean);
@@ -437,6 +440,7 @@ const SPREAD = {
     }
     return list;
   },
+  sebum,
 };
 export const skinConditions = Object.freeze(Object.keys(SPREAD));
 
