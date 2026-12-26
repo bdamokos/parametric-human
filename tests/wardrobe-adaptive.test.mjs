@@ -169,3 +169,34 @@ if (folder) for (const family of ['male', 'female']) {
     }
   });
 }
+
+// A horizontal shirt hem can poke out under the raised back or part
+// from it when the arms lift. Trace the entire join on the fitted body.
+if (folder) test('a tucked shirt follows the waistband over both hips as the wearer sits', async () => {
+  for (const [family, build, top] of [['female', 'soft', 'pintuck_blouse'], ['male', 'broad', 'western_shirt']]) {
+    const base = await loadHuman(join(folder, family + '_base.glb'));
+    const figure = assembleHuman(base, { build, level: 'live', wardrobe: [top, 'seated_trousers', 'derby'] });
+    try {
+      for (const pose of [standing, seated]) for (const level of [0, 1]) {
+        figure.setLOD(level);
+        figure.setPose({ ...pose, joints: { ...pose.joints, ...both('shoulder', { abduct: 66 }) } });
+        const meshes = figure.lod[level];
+        const shirt = meshes.find(m => m.material.name === 'Garment_top' && !m.userData.coatInsert);
+        const pants = meshes.find(m => m.material.name === 'Garment_bottom');
+        const { uv } = pants.geometry.attributes, belt = at(figure.bones.spine_01).y;
+        const hem = [];
+        for (let i = 0; i < shirt.geometry.attributes.position.count; i++) {
+          const p = point(shirt, i);
+          if (Math.abs(p.y - belt) < .10) hem.push(p);
+        }
+        let count = 0;
+        for (let i = 0; i < uv.count; i++) if (uv.getY(i) === 0) {
+          const p = point(pants, i);
+          assert.ok(hem.some(q => q.distanceToSquared(p) < 1e-6), top + ' parted at ' + p.toArray());
+          count++;
+        }
+        assert.ok(count > 12);
+      }
+    } finally { figure.dispose(); }
+  }
+});
