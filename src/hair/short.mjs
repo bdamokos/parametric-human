@@ -94,7 +94,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
     const cut = max(line, foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
     // Let the hair below a wrap follow the nape past the arch of the ear.
     // Leave room between the ends of the fine hairs and the moving neck.
-    return wrapped ? lerp(cut, max(line, -.67), smoothstep(a, back + .1, back + .65)) : cut;
+    return wrapped ? lerp(cut, max(line, -.62), smoothstep(a, back + .1, back + .65)) : cut;
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -102,7 +102,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
   // smaller ones break up the clipper line in groups of a few follicles.
   const random = generator(seed), phase = [0, 0, 0, 0].map(() => tau * random());
   const field = {
-    centre, radii, ear,
+    centre, radii, ear, wrapped,
     // How far a direction lies inside the hairline, as a difference in elevation.
     // No hairline is the same on both sides. The clippers keep an even
     // distance from an ear.
@@ -368,7 +368,19 @@ function cut({ field: reshape = field => field, ...spec }) {
     yield;
     if (spec.stubble) yield* coat(crown, field, low, studio, spec.stubble);
     yield* coat(crown, field, low, studio, { lane: (d, rim, i) => lanes(rim, i, soft + taper * nape(d), length(d, rim) > 20), ...spec, count: spec.count * (live ? 1.3 : 1), volume, density: spare, fine });
-    if (low) return spec.free?.(lengths, field, low);
+    if (low) {
+      // The coarse cut omits the fine hairs. Keep a little of the taper
+      // where the nape is all that shows below a wrap.
+      if (field.wrapped && !spec.bare) yield* coat(crown, field, low, studio, {
+        ...spec, count: 420, seed: spec.seed + 4, volume, lane: () => 2,
+        roots: (i, total, field, height, angle) => {
+          const a = (i % 2 ? 1 : -1) * lerp(field.ear.back + .22, PI, angle);
+          return [a, field.outline(a) + .24 * height];
+        },
+        density: (d, rim) => smoothstep(rim, 0, .13),
+      });
+      return spec.free?.(lengths, field, low);
+    }
     // No backing lies under the sideburns and round the ears, so the hair is
     // denser there.
     const { front, back, lower } = field.ear;
