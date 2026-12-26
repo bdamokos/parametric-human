@@ -26,6 +26,8 @@ const LONG = { phone: [14, 40], hands: [8, 24] }, LEAST = 3.2;
 const WATCH = 3.6, PEEK = 2.8;
 // How far the shoulders turn and the trunk leans for a look past the line.
 const TURN = .24, TILT = .17;
+// How far the hips go to that side too, in metres, for somebody with `leans`.
+const ASIDE = .04;
 
 /**
  * Where both hands are in a stance, in metres from the middle of the hips,
@@ -48,15 +50,16 @@ export function handsOf(kind, side, { trunk, hips, arm, forearm }, alone) {
 // their bag down or to take it up.
 export function standing({ walks, from, until }, i, duration) {
   const { start, plan, late, sets } = walks[i], next = walks[i + 1];
-  return [start === -Infinity ? Math.max(0, from) : start + plan.duration + (late?.(Infinity) ?? 0) + (sets ? HANDLING : 0), Math.min(next ? next.start - (next.bag === 'carry' ? HANDLING : 0) : duration, until)];
+  return [start === -Infinity ? Math.max(0, from) : start + plan.duration + (late?.(Infinity) ?? 0) + (sets ? HANDLING : 0), Math.min(next ? next.start - (next.bag === 'carry' || next.sets ? HANDLING : 0) : duration, until)];
 }
 
-// The times at which somebody stands, with short steps in between.
+// The times at which somebody stands, with short steps in between. Whoever takes
+// a bag up for a step needs a hand for it, and lets go with both.
 function stands(track, duration) {
   const list = [];
   track.walks.forEach(({ plan }, i) => {
     const [a, b] = standing(track, i, duration), { x, z } = plan.targetPos, last = list.at(-1);
-    if (last && Math.hypot(x - last.x, z - last.z) < SHORT) Object.assign(last, { b, x, z });
+    if (last && !track.person.lifts && Math.hypot(x - last.x, z - last.z) < SHORT) Object.assign(last, { b, x, z });
     else if (b > a) list.push({ a, b, x, z });
   });
   return list;
@@ -136,7 +139,7 @@ export function planWaits(tracks, duration, to) {
     planHands();
     planPeeks(track, near, duration, to, seed);
     function planHands() {
-      const busy = support?.hand ?? (outline.things?.some(({ trail }) => trail) ? hand : null);
+      const busy = support?.hand ?? (person.place || outline.things?.some(({ trail }) => trail) ? hand : null);
       if (outline.rides || outline.grips || allowed && !allowed.length) return;
       const { trunk, hips } = outline, back = trunk.z - trunk.r < hips.z - hips.r - .06 || outline.things?.some(({ boxes }) => boxes.some(([low]) => low[2] < -.2));
       // A bag gets lifted with one hand, so the other one has the phone.
@@ -170,19 +173,20 @@ export function planWaits(tracks, duration, to) {
   });
 }
 
-// The stance at a second, with how far the hands are in it, or null.
+// The stance at a second, with how far the hands are in it, or null. Hands that
+// `leave` it early take so many seconds for that.
 export function waitAt({ waits }, t) {
   const wait = waits?.find(({ from, until }) => t > from && t < until);
-  return wait ? { ...wait, weight: Math.min(ease((t - wait.from) / TAKE), ease((wait.until - t) / TAKE)) } : null;
+  return wait ? { ...wait, weight: Math.min(ease((t - wait.from) / TAKE), ease((wait.until - t) / (wait.leave ?? TAKE))) } : null;
 }
 
 // The look past the line at a second, with how far they lean out for it, as
-// turn and tilt to the right in radians, or null.
-export function peekAt({ peeks }, t) {
+// turn and tilt to the right in radians and metres to the left, or null.
+export function peekAt({ peeks, person }, t) {
   const peek = peeks?.find(({ from, until }) => t > from && t < until);
   if (!peek) return null;
   const weight = Math.min(ease((t - peek.from) / TAKE), ease((peek.until - t) / TAKE)), k = peek.side === 'right' ? weight : -weight;
-  return { ...peek, weight, turn: TURN * k, tilt: TILT * k };
+  return { ...peek, weight, turn: TURN * k, tilt: TILT * (person?.leans ?? 1) * k, aside: -ASIDE * (person?.leans ?? 0) * k };
 }
 
 // Seconds that a small step on the spot takes, and in which the weight goes to

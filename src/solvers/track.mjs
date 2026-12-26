@@ -103,8 +103,12 @@ export function trackAt(track, t) {
     state.head = state.chest ?? state.yaw;
     state.chest = state.head + peek.turn;
     state.tilt = peek.tilt;
+    state.x += peek.aside * Math.cos(state.yaw);
+    state.z += peek.aside * Math.sin(state.yaw);
   }
-  if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? bagAt(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
+  if (things?.some(({ trail, loose }) => trail || loose)) state.trails = things.map((thing, i) => thing.loose ? (track.person.place ?? bagAt)(track, t) : thing.trail && trailAt(track, track.walks.indexOf(walk), thing, i, time));
+  // Whoever is taken by surprise moves otherwise than planned for a moment.
+  track.react?.(state, t);
   if (track.person.bag) state.lean = Math.max(state.lean ?? 0, STOOP * bent(bagAt(track, t)));
   return state;
 }
@@ -171,7 +175,7 @@ export const mayMeet = (a, b, gap) => Math.hypot(a.x - b.x, a.z - b.z) < a.far +
 
 // Add a walk, and forget what was placed after its start.
 export function append(track, walk) {
-  for (const k of track.placed.keys()) if (k * TICK > walk.start - (track.person.bag ? HANDLING : 0)) track.placed.delete(k);
+  for (const k of track.placed.keys()) if (k * TICK > walk.start - (track.person.bag || track.person.place ? HANDLING : 0)) track.placed.delete(k);
   track.walks.push(walk);
 }
 

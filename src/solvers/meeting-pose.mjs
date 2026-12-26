@@ -80,7 +80,7 @@ const ease = x => {
 };
 
 // Turn a bone and all it carries, about the vertical to the right.
-function turn(bone, angle, axis = up) {
+export function turn(bone, angle, axis = up) {
   bone.parent.getWorldQuaternion(p);
   bone.getWorldQuaternion(q).premultiply(new Quaternion().setFromAxisAngle(axis, -angle));
   bone.quaternion.copy(p.invert()).multiply(q).normalize();
@@ -172,12 +172,14 @@ function wander({ head: { high } }, { x, z, yaw }, held, wait, peek, look, rest,
 }
 
 // Turn the face from where it is towards a point in the world, and then the eyes.
-// `ahead` is the way of the face in the frame of the head bone.
+// `ahead` is the way of the face in the frame of the head bone. What lies behind
+// is looked at over the shoulder nearer to it, or over the left one with 1 as
+// `around` and the right one with -1.
 const FACE = { yaw: 1.1, pitch: .6, neck: .4 };
-function lookTo(human, ahead, entry, target, weight, share) {
+export function lookTo(human, ahead, entry, target, weight, share, around = 0) {
   const { neck_01: neck, head, eye_l, eye_r } = human.bones, eyes = eye_l ? eye_l.getWorldPosition(new Vector3()).lerp(eye_r.getWorldPosition(new Vector3()), .5) : head.getWorldPosition(new Vector3());
-  const face = ahead.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())).normalize(), way = target.clone().sub(eyes).normalize(), off = Math.atan2(way.x, way.z) - Math.atan2(face.x, face.z), part = weight * share;
-  const yaw = MathUtils.clamp(Math.atan2(Math.sin(off), Math.cos(off)), -FACE.yaw, FACE.yaw) * part, pitch = MathUtils.clamp(Math.asin(way.y) - Math.asin(face.y), -FACE.pitch, FACE.pitch) * part;
+  const face = ahead.clone().applyQuaternion(head.getWorldQuaternion(new Quaternion())).normalize(), way = target.clone().sub(eyes).normalize(), off = Math.atan2(way.x, way.z) - Math.atan2(face.x, face.z), part = weight * share, short = Math.atan2(Math.sin(off), Math.cos(off));
+  const yaw = MathUtils.clamp(short * around < -1 ? short + 2 * Math.PI * around : short, -FACE.yaw, FACE.yaw) * part, pitch = MathUtils.clamp(Math.asin(way.y) - Math.asin(face.y), -FACE.pitch, FACE.pitch) * part;
   for (const [bone, own] of [[neck, FACE.neck], [head, 1 - FACE.neck]]) turn(bone, -own * yaw);
   const across = new Vector3(-Math.cos(Math.atan2(face.x, face.z) + yaw), 0, Math.sin(Math.atan2(face.x, face.z) + yaw));
   for (const [bone, own] of [[neck, FACE.neck], [head, 1 - FACE.neck]]) turn(bone, -own * pitch, across);

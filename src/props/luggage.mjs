@@ -1,22 +1,23 @@
 // MIT code · CC0 1.0 procedural geometry. Light models of a cabin case on two
 // wheels, with its handle pulled out, and of a backpack. Metres.
-import { travelPack, trolleyCase } from '../shared/luggage.mjs';
+import { spinnerCase, travelPack, trolleyCase } from '../shared/luggage.mjs';
 import { builder, DETAIL, dress, outline, v } from './parts.mjs';
 
-export { travelPack, trolleyCase };
+export { spinnerCase, travelPack, trolleyCase };
 export { moveAid } from './aids.mjs';
 
 /**
  * The origin is on the floor under the wheels, +Y along the handle and +Z the
- * side of whoever pulls it, as it stands upright. `moveAid` puts it where a solver says and turns
- * the wheels.
+ * side of whoever pulls it, as it stands upright. With `spinnerCase` as the
+ * `record` it stands on four casters, with +Z ahead and the origin under its
+ * middle. `moveAid` puts it where a solver says and turns the wheels.
  */
 export function createTrolleyCase({ record = trolleyCase, level = 'live', colors = {} } = {}) {
   const detail = DETAIL[level];
   if (!detail) throw RangeError('Unknown level ' + level);
-  const { size: [w, h, d], wheels: { fixed }, pull } = record, b = builder(detail), low = fixed.r * 1.3, high = low + h, round = 2 * detail.round;
+  const { size: [w, h, d], wheels: { fixed, casters }, pull } = record, b = builder(detail), low = fixed ? fixed.r * 1.3 : 2 * casters.r + .014, high = low + h, round = 2 * detail.round;
   // The shell, rounded at every edge, behind the wheels.
-  const middle = fixed.z - d / 2, ring = (y, a, c) => outline(round, a, c, 5, (x, z) => v(x, y, middle + z)), edge = .035;
+  const middle = fixed ? fixed.z - d / 2 : 0, ring = (y, a, c) => outline(round, a, c, 5, (x, z) => v(x, y, middle + z)), edge = .035;
   const steps = detail.bend, end = up => Array.from({ length: steps + 1 }, (_, i) => {
     const t = Math.PI / 2 * i / steps, inset = edge * (1 - (up ? Math.cos(t) : Math.sin(t))), y = up ? high - edge + edge * Math.sin(t) : low + edge - edge * Math.cos(t);
     return ring(y, w / 2 - inset, d / 2 - inset);
@@ -35,14 +36,28 @@ export function createTrolleyCase({ record = trolleyCase, level = 'live', colors
   }
   b.tube('grip', [[-side, pull.length - .03, back], [-side, pull.length, back], [side, pull.length, back], [side, pull.length - .03, back]], pull.radius, { fillet: .02 });
   b.tube('plastic', [[-.07, high, middle], [-.06, high + .025, middle], [.06, high + .025, middle], [.07, high, middle]], .007, { fillet: .02 });
-  for (const k of [-1, 1]) b.rod('plastic', [k * fixed.x, fixed.r * 1.9, fixed.z + .02], [k * fixed.x, fixed.r, fixed.z], .016);
-  for (const k of [-1, 1]) b.rod('plastic', [k * fixed.x, 0, middle - d / 2 + .035], [k * fixed.x, low + .01, middle - d / 2 + .035], .011, .015);
+  if (fixed) for (const k of [-1, 1]) b.rod('plastic', [k * fixed.x, fixed.r * 1.9, fixed.z + .02], [k * fixed.x, fixed.r, fixed.z], .016);
+  if (fixed) for (const k of [-1, 1]) b.rod('plastic', [k * fixed.x, 0, middle - d / 2 + .035], [k * fixed.x, low + .01, middle - d / 2 + .035], .011, .015);
   const materials = dress(colors, { shell: { color: '#2f4858', roughness: .45 } }), root = b.group(materials, 'case');
-  for (const [name, k] of [['fixed_left', 1], ['fixed_right', -1]]) {
-    const wheel = builder(detail), t = .011;
-    wheel.lathe('tyre', [[-t, .4 * fixed.r], [-t, .86 * fixed.r], [-.6 * t, fixed.r], [.6 * t, fixed.r], [t, .86 * fixed.r], [t, .4 * fixed.r]]);
-    wheel.lathe('mark', [[-t * 1.1, 0], [-t * 1.1, .42 * fixed.r], [t * 1.1, .42 * fixed.r], [t * 1.1, 0]]);
-    const group = wheel.group(materials, name);
+  const roll = (name, r, t) => {
+    const wheel = builder(detail);
+    wheel.lathe('tyre', [[-t, .4 * r], [-t, .86 * r], [-.6 * t, r], [.6 * t, r], [t, .86 * r], [t, .4 * r]]);
+    wheel.lathe('mark', [[-t * 1.1, 0], [-t * 1.1, .42 * r], [t * 1.1, .42 * r], [t * 1.1, 0]]);
+    return wheel.group(materials, name);
+  };
+  // Each caster turns in its fork about an upright pin, and its wheel in the fork.
+  if (casters) for (const [name, ahead] of [['caster', 1], ['rear', -1]]) for (const [side, k] of [['left', 1], ['right', -1]]) {
+    const { x, z, r, trail } = casters, arm = builder(detail);
+    arm.rod('plastic', [0, 2 * r + .003, 0], [0, low + .012, 0], .017);
+    for (const s of [-1, 1]) arm.rod('plastic', [s * .0125, 2 * r + .004, -.1 * trail], [s * .0125, r, -trail], .0045, .009);
+    const fork = arm.group(materials, `${name}_${side}_fork`), wheel = roll(`${name}_${side}`, r, .008);
+    fork.position.set(k * x, 0, ahead * z);
+    wheel.position.set(0, r, -trail);
+    fork.add(wheel);
+    root.add(fork);
+  }
+  if (fixed) for (const [name, k] of [['fixed_left', 1], ['fixed_right', -1]]) {
+    const group = roll(name, fixed.r, .011);
     group.position.set(k * (fixed.x + .02), fixed.r, fixed.z);
     root.add(group);
   }

@@ -1240,6 +1240,7 @@ export default {
     "./props/luggage": [
       "createTravelPack",
       "createTrolleyCase",
+      "spinnerCase",
       "travelPack",
       "trolleyCase",
       "moveAid"
@@ -1259,6 +1260,13 @@ export default {
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
       "samplePhoneGesture"
+    ],
+    "./solvers/queue": [
+      "closestPair",
+      "createQueueActor",
+      "describeQueuer",
+      "planClip",
+      "planQueue"
     ],
     "./solvers/scapulohumeral": [
       "shoulderYield",
