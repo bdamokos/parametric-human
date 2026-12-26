@@ -34,7 +34,7 @@ const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
 // `within` so many seconds after it has landed.
 const SWING = .3, HEEL = { from: .93, over: .3, most: .75, within: .2 };
 // Share of its length at which an arm takes the trunk along.
-const STRETCH = .92;
+const STRETCH = .9;
 // How far the knees let the body down while the hands take load, as a share of the
 // leg. An arm that hangs on a strap straightens with it, all the way at the
 // share `soon` of its force.
@@ -364,7 +364,7 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
 function pullTrunk(rig, plan, now, share) {
   const { hold, arms } = plan, { spine } = rig, { b } = rig[hold.hand].arm, arm = arms.upper + arms.fore, bends = [];
   for (let pass = 0; pass < 4; pass++) {
-    const shoulder = at(b), { point, axis } = holdNow(plan, now.forces[0], shoulder, ASIDE), way = holdTarget(hold, point, axis, shoulder, arms).position.sub(shoulder), far = way.length(), short = far / arm - STRETCH, over = share * (short > 0 ? short * short / (short + .01) : 0);
+    const shoulder = at(b), { point, axis } = holdNow(plan, now.forces[0], shoulder, ASIDE), way = holdTarget(hold, point, axis, shoulder, arms).position.sub(shoulder), far = way.length(), short = far / arm - STRETCH, over = share * (short > 0 ? short * short / (short + .035) : 0);
     if (over < 1e-4) break;
     const angle = Math.min(.3, over * arm / (shoulder.y - at(spine[0].b).y));
     bends.push({ x: angle * way.x / far, z: angle * way.z / far });
