@@ -1098,7 +1098,17 @@ export default {
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "evaluateCarEntry",
+      "planCarEntry",
+      "checkSeatbelt",
+      "fitSeatbelt",
+      "fitCarDriver",
+      "planDriving",
+      "evaluateDriving",
+      "fitScooterRider",
+      "planScooterRide",
+      "evaluateScooterRide"
     ],
     "./node": [
       "parseGLB",
@@ -1292,6 +1302,32 @@ export default {
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
+    ],
+    "./props/vehicle": [
+      "CAR",
+      "E_SCOOTER",
+      "readCar",
+      "readEScooter",
+      "createCar",
+      "moveCar",
+      "createEScooter",
+      "moveEScooter",
+      "createSeatbelt",
+      "moveSeatbelt"
+    ],
+    "./solvers/driving": [
+      "evaluateCarEntry",
+      "planCarEntry",
+      "checkSeatbelt",
+      "fitSeatbelt",
+      "fitCarDriver",
+      "planDriving",
+      "evaluateDriving"
+    ],
+    "./solvers/scooter": [
+      "fitScooterRider",
+      "planScooterRide",
+      "evaluateScooterRide"
     ],
     "./examples/jewellery": [
       "jewellery"
