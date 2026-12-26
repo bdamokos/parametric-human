@@ -4,10 +4,10 @@ import { layEye, liveEyes } from './layer.mjs';
 
 const { exp, max, min } = Math;
 
-// A red eye has more vessels in view, not another white. The map of the calm eye
-// is read again upside down and turned, so new vessels cross the old ones and run
-// further in, and from a coarser size, so the old ones fill. They start in the
-// corners and under the lids and fade towards the cornea. Between them the lining turns pink.
+// A red eye is above all a blurred wash of blood, uneven, strongest in the corners
+// and under the lids, with some vessels on it. Those come from the map of the calm
+// eye, which branches as vessels do: drawn in towards the iris, and read again
+// upside down and turned, sharp or blurred, so that they cross and differ in width.
 const head = /* glsl */`
 uniform vec2 eyeRed;
 float redHash( vec2 p ) {
@@ -20,40 +20,27 @@ float redNoise( vec2 p ) {
   f *= f * ( 3.0 - 2.0 * f );
   return mix( mix( redHash( i ), redHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( redHash( i + vec2( 0.0, 1.0 ) ), redHash( i + 1.0 ), f.x ), f.y );
 }
-// Winding lines, with half their width and the size of a pixel in millimetres. They
-// break off where the noise is flat, for there they would run out into blots.
-float redLines( vec2 p, float wide, float pixel ) {
-  float n = redNoise( p ), slope = length( vec2( dFdx( n ), dFdy( n ) ) ) / pixel, drawn = max( wide, 0.6 * pixel );
-  return wide / drawn * ( 1.0 - smoothstep( 0.4, 1.4, abs( n - 0.5 ) / max( slope, 0.05 ) / drawn ) ) * smoothstep( 0.12, 0.40, slope );
-}
 `;
 const white = /* glsl */`
 {
   float red = eyeSide == 0 ? eyeRed.x : eyeRed.y;
-  vec4 full = texture2D( eyeWhite, 0.5 + 0.5 * flat2, 1.4 );
-  float crossing = texture2D( eyeWhite, 0.5 + 0.5 * 1.34 * vec2( flat2.x, - flat2.y ) ).r;
-  float turned = texture2D( eyeWhite, 0.5 + 0.5 * 1.20 * vec2( 0.92 * flat2.x + 0.39 * flat2.y, 0.92 * flat2.y - 0.39 * flat2.x ) ).r;
-  float other = texture2D( eyeWhite, 0.5 + 0.5 * 1.42 * vec2( 0.95 * flat2.x + 0.31 * flat2.y, 0.31 * flat2.x - 0.95 * flat2.y ) ).r;
-  // From above and below, out of the folds behind the lids.
-  float folds = texture2D( eyeWhite, 0.5 + 0.5 * 1.38 * vec2( 0.26 * flat2.x + 0.97 * flat2.y, 0.97 * flat2.x - 0.26 * flat2.y ) ).r;
-  float far = smoothstep( eyeRim.z + 0.03, eyeRim.z + 0.42, angle );
-  // Some stand out and others hardly show, in patches a few millimetres across.
-  float uneven = 0.55 + 0.9 * smoothstep( 0.25, 0.75, 0.5 + 0.25 * sin( 9.0 * flat2.y + 4.0 * flat2.x ) + 0.25 * sin( 13.0 * flat2.y - 7.0 * flat2.x + 2.0 ) );
-  float reach = 0.75 * red * ( 0.7 + 0.3 * far ) * smoothstep( eyeRim.z - 0.02, eyeRim.z + 0.34, angle );
-  float vessels = reach * ( uneven * ( 1.7 * full.r + 1.5 * crossing ) + smoothstep( 0.15, 0.6, red ) * ( 1.2 * turned + 2.0 * folds ) + smoothstep( 0.4, 1.0, red ) * ( 2.05 - uneven ) * 1.1 * other );
-  // Fine vessels wander over the rest of the white, in millimetres on it. They run in
-  // from the corners, thin out towards the iris, and each one comes and goes.
+  // Millimetres on the white, other ones for each eye.
   vec2 mm = 12.0 * angle * dir.xy / max( length( dir.xy ), 1e-4 ) + vec2( eyeSide == 0 ? 0.0 : 31.0, 7.0 );
-  vec2 bent = mm + 1.5 * vec2( redNoise( 0.55 * mm ), redNoise( 0.55 * mm + 19.0 ) ) + 0.4 * vec2( redNoise( 2.1 * mm ), redNoise( 2.1 * mm + 5.0 ) );
-  float near = smoothstep( eyeRim.z + 0.01, eyeRim.z + 0.40, angle ), wide = mix( 0.034, 0.050, near ), pixel = max( 1e-4, length( vec2( length( dFdx( mm ) ), length( dFdy( mm ) ) ) ) * 0.7 );
-  float wander = redLines( bent * vec2( 0.30, 0.95 ), wide, pixel ) * smoothstep( 0.12, 0.50, redNoise( 0.5 * mm + 3.0 ) );
-  wander += 0.8 * redLines( ( bent + vec2( 0.35 * bent.y, 4.0 ) ) * vec2( 0.52, 1.35 ), wide, pixel ) * smoothstep( 0.18, 0.52, redNoise( 0.6 * mm + 11.0 ) );
-  wander += 0.6 * redLines( ( bent + vec2( - 0.6 * bent.y, 9.0 ) ) * vec2( 0.95, 1.9 ), wide, pixel ) * smoothstep( 0.22, 0.55, redNoise( 0.8 * mm + 23.0 ) );
-  // Each reaches in as far as it likes, so they end nowhere in one line.
-  float tip = 0.24 * redNoise( 0.9 * mm + 41.0 ) - 0.06;
-  vessels += red * smoothstep( eyeRim.z + tip - 0.06, eyeRim.z + tip + 0.12, angle ) * mix( 1.2, 1.35, near ) * wander;
-  float pink = red * ( 0.80 + 0.10 * far * ( 0.4 + full.g ) );
-  eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) );
+  float far = smoothstep( eyeRim.z, eyeRim.z + 0.45, angle );
+  // The map leaves a bare ring round the iris. Reading further out than here closes it.
+  vec2 drawn = flat2 * ( 1.0 + ( 1.0 - smoothstep( eyeRim.z, eyeRim.z + 0.95, angle ) ) * ( 0.22 + 0.32 * redNoise( 0.45 * mm + 41.0 ) ) / max( angle, 0.1 ) );
+  drawn += 0.012 * ( vec2( redNoise( 0.8 * mm ), redNoise( 0.8 * mm + 19.0 ) ) - 0.5 );
+  vec2 over = vec2( drawn.x, - drawn.y ) * 1.16, askew = vec2( 0.93 * drawn.x + 0.37 * drawn.y, 0.93 * drawn.y - 0.37 * drawn.x ) * 1.08;
+  float thick = texture2D( eyeWhite, 0.5 + 0.5 * drawn, 1.6 ).r, thin = texture2D( eyeWhite, 0.5 + 0.5 * drawn ).r;
+  float crossing = texture2D( eyeWhite, 0.5 + 0.5 * over, 0.6 ).r, deep = texture2D( eyeWhite, 0.5 + 0.5 * askew, 2.4 ).r;
+  float haze = texture2D( eyeWhite, 0.5 + 0.5 * drawn, 5.0 ).r + texture2D( eyeWhite, 0.5 + 0.5 * over, 5.0 ).r;
+  // Some stand out and others hardly show, in patches a few millimetres across.
+  float some = smoothstep( 0.25, 0.70, redNoise( 0.42 * mm + 3.0 ) ), others = smoothstep( 0.35, 0.75, redNoise( 0.5 * mm + 23.0 ) );
+  float vessels = red * ( 0.55 + 0.45 * far ) * ( ( 0.5 + 1.1 * some ) * ( 0.9 * thin + 1.3 * thick ) + 1.5 * others * crossing + 1.2 * ( 1.0 - 0.6 * some ) * deep );
+  float blotch = 0.6 * smoothstep( 0.2, 0.8, redNoise( 0.38 * mm + 11.0 ) ) + 0.4 * redNoise( 1.0 * mm + 5.0 );
+  float corner = exp( - min( depth.x, depth.y ) / 0.0045 ), under = exp( - min( s.x, s.y ) / 0.0016 );
+  float pink = red * ( 0.12 + 0.62 * blotch + 1.5 * haze + 0.26 * corner + 0.26 * under );
+  eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) - red * ( 1.0 - far ) * vec3( 0.0, 0.05, 0.16 ) );
 }
 `;
 
@@ -62,7 +49,7 @@ const paint = value => ({
   key: () => value.toArray().join(),
   white(side, { vessel, flush, angle, limbus }) {
     const red = side ? value.y : value.x, t = max(0, min(1, (angle - limbus) / .6)), far = t * t * (3 - 2 * t);
-    const vessels = red * (.42 + .58 * far) * 3 * vessel, pink = red * (.8 + .1 * far * (.4 + flush));
+    const vessels = red * (.42 + .58 * far) * 3 * vessel, pink = red * (.36 + .15 * far + .3 * flush);
     return [[.13, .08], [1.15, .72], [1.02, .66]].map(([v, p]) => exp(-vessels * v - pink * p));
   },
 });
