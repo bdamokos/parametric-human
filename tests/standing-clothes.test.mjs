@@ -5,6 +5,8 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createIdleLife, planStanding } from 'parametric-human/solvers';
+import { sampleStance } from '../src/solvers/motor-variability.mjs';
+import { settled } from '../src/solvers/standing.mjs';
 import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { release } from './support/release.mjs';
 import { sinking } from './support/sinking.mjs';
@@ -27,8 +29,9 @@ for (const [wardrobe, seed] of [
 ]) test(`clasped hands and forearms clear the drawn ${wardrobe.at(-2)}`, { skip: !bases }, async () => {
   const human = await dress('female', wardrobe);
   const standing = planStanding(human, { seed, uses: ['clasp'] });
+  const usual = settled(sampleStance(0, { seed, habit: standing.habit, restlessness: 0 }).load);
   for (const load of [-.65, 0, .65]) {
-    const life = createIdleLife({ seed, standing, way: 1, lean: () => ({ load }) });
+    const life = createIdleLife({ seed, standing, way: 1, restlessness: 0, lean: () => ({ load: load - usual }) });
     human.setPose(life.sample(8, { pose: { surfaceY: 0 } }).pose);
     const { hands, sleeves } = sinking(human);
     assert.ok(hands < .009 && sleeves < .009, `load ${load}: hands ${mm(hands)} mm and sleeves ${mm(sleeves)} mm into cloth`);

@@ -315,7 +315,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // Clothes take their time to pose, so go back to a pose instead of asking for
   // it twice. The shoulders go back to what that pose asked of them as well.
   const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, girdle = shoulderGirdle(skeleton), { controls } = girdle;
-  const readLap = plan.lap && !seated && human.lod[0].some(lapGarment) ? drawnLap(human) : null;
+  const skirt = (human.recipe?.wardrobe ?? []).some(item => /skirt|dress/.test(item.id ?? item));
+  const readLap = plan.lap && !seated && (use === 'clasp' || skirt) && human.lod[0].some(lapGarment) ? drawnLap(human) : null;
+  const fitClasp = use === 'clasp' && readLap;
   for (let above = root; above; above = above.parent) joints.push(above);
   function recall(load, bent) {
     const key = load + ' ' + bent;
@@ -379,7 +381,10 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   const lean = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(line, ahead.clone().cross(line), ahead)), level = lean.clone().invert(), upright = p => p.applyQuaternion(level), leaned = p => p.applyQuaternion(lean);
   // A hand lies on the whole sleeve, which stands off a little where the arm bends.
   const full = plan.folds && radii(o, 1.1).upper, held = full && thickness(full, .6);
-  const sleeveRise = plan.folds && [o, s].map(a => clamp(2 * (thickness(radii(a, 1).upper, .6) - thickness(radii(a, 0).upper, .6) - .006 * scale), 0, .025 * scale));
+  // The cut radius alone misses the rolls of wool that collect in a bent
+  // peacoat sleeve. Filled sleeves have the same problem when they bunch.
+  const winterCoat = plan.folds && human.lod[0].some(mesh => mesh.userData.garment === 'peacoat' || mesh.userData.padding >= .009);
+  const sleeveRise = winterCoat ? .02 * scale : 0;
   const brought = i => upright(body.shoulders[i].clone()).add(v(i ? -.012 : .012, 0, .048).multiplyScalar(scale));
   const lay = holds => foldArms({ shoulders: [brought(0), brought(1)], upper: long, lower, palm: point('hand_' + s).distanceTo(point('middle_01_' + s)), scale, radii: [radii(o), radii(s)], held, sleeveRise, holds,
     gap: p => { const { gap, out } = across(leaned(p.clone())); return { gap, out: upright(out.setX(sign * out.x)) }; } });
@@ -467,8 +472,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // How quick the hands are at each step against the chest, or their fingertips,
   // which may go faster.
   const moving = under ? [s, o] : [s];
-  const armBones = names => names.map(a => ['upperarm_', 'lowerarm_', 'hand_'].map(name => bone(name + a)));
-  const resting = readLap && armBones(moving);
+  const resting = fitClasp && moving.map(a => ['upperarm_', 'lowerarm_', 'hand_'].map(name => bone(name + a)));
   function fitLap(load, flat) {
     const { gap, sleeves } = recall(load, false).lap;
     const shapes = moving.map((a, i) => {
@@ -476,7 +480,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       return skin && poseSkin(skin, i ? flat ?? loose : wrap);
     });
     const hands = resting.map(arm => ({ at: worldPoint(arm[2]), turn: worldRotation(arm[2]) }));
-    const p = v(), guard = .003 * scale;
+    // Breathing and the small lean that follows the arms change the drawn lap
+    // by a few millimetres between the poses used to plan the hold.
+    const p = v(), guard = .009 * scale;
     const depth = (points, matrix) => {
       let most = -Infinity;
       for (let i = 0; i < points.length; i += 3) {
@@ -495,9 +501,9 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
     // The elbows swing just enough to pass alongside the cloth.
     let advance = 0;
     for (let pass = 0; pass < 3; pass++) {
-      resting.forEach((arm, i) => clearOf(arm, hands[i].turn, () => Math.max(0, foreDepth(i) - .002 * scale), 9));
+      resting.forEach((arm, i) => clearOf(arm, hands[i].turn, () => Math.max(0, foreDepth(i) + guard / 2), 5));
       const need = Math.max(...resting.map((_, i) => Math.max(handDepth(i), foreDepth(i))));
-      if (need <= .002 * scale || advance >= .065 * scale) break;
+      if (need <= -guard / 2 || advance >= .065 * scale) break;
       advance = Math.min(.065 * scale, advance + need + guard);
       resting.forEach((arm, i) => reach(arm, hands[i].at.clone().add(v(0, 0, advance)), hands[i].turn));
     }
@@ -568,7 +574,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
         reach(arm, goal, hand);
         clearOf(arm, hand, () => alongArm(moving[i]).reduce((sum, p, j) => sum + Math.max(0, near[i][j] - .002 - now(p).gap), 0));
       });
-      if (readLap && load) fitLap(load, flat);
+      if (fitClasp && load) fitLap(load, flat);
     };
   }
   // Points on an arm that may meet the trunk.
@@ -585,7 +591,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // First let the fingers open onto the cloth. Then fit both hands and their
   // sleeves together, so the clasp itself keeps its shape.
   const flat = under && plan.flat ? laidFlat(skeleton, other, outline) : null;
-  if (readLap) fitLap(0, flat);
+  if (fitClasp) fitLap(0, flat);
   const now = unwind([path.at(-1), { ...read(s), ...under && read(o) }])[1], settled = blend([now, path.at(-1)], [1, -1]), carry = carrying(flat);
   path.forEach((joints, i) => { path[i] = blend([joints, settled], [1, ease((i / (path.length - 1) - .25) / .75)]); });
   if (holds) wrap = laidRound(skeleton, side, wrap, loose);
