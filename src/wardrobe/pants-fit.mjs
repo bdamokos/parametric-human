@@ -108,7 +108,7 @@ function jointBends({ bones, boneInverses }, legs) {
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
       // The folds below are cut for thighs and shanks that point ahead. Crossed
       // over the other one, a leg keeps the cloth as its joints blend it.
-      ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .5, .75)));
+      ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .75, .9)));
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
     return { toPelvis, angles, flex, ahead, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
