@@ -1,7 +1,5 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 
-import { createPhone } from '../props/phones.mjs';
-import { CARD_SIZE, createTapCard, createTapWatch } from '../props/kiosk.mjs';
 import { handSkin, patch, patchNormal, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf } from '../shared/hand-model.mjs';
 import { handFrame } from './object-grasp.mjs';
@@ -22,11 +20,11 @@ export function buttonFingers(model, rest) {
   }, rest);
 }
 
-function cardGrip(model, scale) {
-  const skin = handSkin(model.skeleton, model.side), card = createTapCard();
+function cardGrip(model, scale, card) {
+  const skin = handSkin(model.skeleton, model.side);
   const { values } = planHandshape(model.skeleton, model.side, 'key_pinch');
   const a = 'thumb.pad', b = 'index.middle.radial', thumb = patch(skin, a), index = patch(skin, b);
-  const gap = (CARD_SIZE.depth + .0002) / scale;
+  const gap = (card.depth + .0002) / scale;
   relax(skin, values, values.slice(), [{ a, b, gap, slide: .35 }], { steps: 24, loose: 2, stride: .055 });
   poseSkin(skin, values);
   const face = patchNormal(skin, index).sub(patchNormal(skin, thumb)).normalize();
@@ -34,12 +32,11 @@ function cardGrip(model, scale) {
   // Fit the near edge in the pinch. The reader meets the exposed end, where
   // neither the thumb nor the bent knuckle is between card and antenna.
   const position = patchPoint(skin, thumb).lerp(patchPoint(skin, index), .5)
-    .addScaledVector(along, (CARD_SIZE.length / 2 - .007) / scale);
+    .addScaledVector(along, (card.length / 2 - .007) / scale);
   return { ...card, values, position, quaternion: basis(along.clone().cross(face), along, face) };
 }
 
-function phoneGrip(model, scale) {
-  const phone = createPhone('smartphone');
+function phoneGrip(model, scale, phone) {
   const half = [phone.width, phone.height, phone.depth].map(m => m / 2);
   const sign = -model.sign;
   const raised = phone.raised.map(([x, y, w, h, rise]) => ({
@@ -53,7 +50,7 @@ function phoneGrip(model, scale) {
   return { ...phone, values: hold.values, quaternion, position: unmirror(hold.wrist).negate().applyQuaternion(quaternion).divideScalar(scale) };
 }
 
-function watchGrip(model, scale, points, rest) {
+function watchGrip(model, scale, points, rest, fitWatch) {
   const { hand, palm } = model, face = palm.normal.clone().negate(), along = palm.along;
   const across = along.clone().cross(face), centre = -.021 / scale, p = v();
   const inverse = hand.matrixWorld.clone().invert();
@@ -66,7 +63,7 @@ function watchGrip(model, scale, points, rest) {
     wide = Math.max(wide, Math.abs(p.dot(across)));
   }
   const position = along.clone().multiplyScalar(centre).addScaledVector(face, top + .006 / scale);
-  const watch = createTapWatch(wide * scale + .002, (top - bottom) * scale / 2 + .002);
+  const watch = fitWatch(wide * scale + .002, (top - bottom) * scale / 2 + .002);
   const values = anglesOf(model, {
     index: { mcp: 28, pip: 42, dip: 28 }, middle: { mcp: 34, pip: 52, dip: 29 },
     ring: { mcp: 42, pip: 56, dip: 32 }, pinky: { mcp: 49, pip: 58, dip: 34 },
@@ -74,8 +71,8 @@ function watchGrip(model, scale, points, rest) {
   return { ...watch, position, values, quaternion: basis(across, along, face) };
 }
 
-export function kioskGrip(mode, model, scale, points, rest) {
-  if (mode === 'card') return cardGrip(model, scale);
-  if (mode === 'phone') return phoneGrip(model, scale);
-  return watchGrip(model, scale, points, rest);
+export function kioskGrip(props, model, scale, points, rest) {
+  if (props.mode === 'card') return cardGrip(model, scale, props.device);
+  if (props.mode === 'phone') return phoneGrip(model, scale, props.device);
+  return watchGrip(model, scale, points, rest, props.fitWatch);
 }

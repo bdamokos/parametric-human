@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from '../src/index.mjs';
 import { loadHuman } from '../src/node/index.mjs';
+import { createKioskProps } from '../src/props/kiosk.mjs';
 import { createKioskReach } from '../src/solvers/kiosk.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -43,7 +44,8 @@ for (const family of ['female', 'male']) {
     try {
       for (const stance of ['standing', 'wheelchair']) for (const mode of ['button', 'card', 'phone', 'watch']) {
         const hand = (mode === 'phone' || mode === 'button') === (family === 'female') ? 'left' : 'right';
-        const motion = createKioskReach(human, { stance, mode, hand, mounting: mode === 'button' ? 'wall' : 'pedestal',
+        const props = createKioskProps({ stance, mode, mounting: mode === 'button' ? 'wall' : 'pedestal' });
+        const motion = createKioskReach(human, { props, hand,
           yaw: family === 'male' ? .31 : 0, origin: [.17, 0, .13] });
         try {
           const label = [family, stance, mode, hand].join(' ');
@@ -80,7 +82,7 @@ for (const family of ['female', 'male']) {
         }
       }
 
-      const tooFar = createKioskReach(human, { mode: 'button', height: 2.45, lateral: -.32, forward: 1.4 });
+      const tooFar = createKioskReach(human, { props: createKioskProps(), height: 2.45, lateral: -.32, forward: 1.4 });
       try {
         const missed = tooFar.sample(tooFar.duration / 2);
         assert.ok(missed.unreachable && !missed.contact && !missed.active && !missed.travel);

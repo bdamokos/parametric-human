@@ -1,6 +1,9 @@
 import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, TorusGeometry } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
+import { createAid } from './aids.mjs';
+import { createPhone } from './phones.mjs';
+
 function parts(name) {
   const root = new Group();
   root.name = name;
@@ -26,15 +29,20 @@ function parts(name) {
   return { root, add, box, dispose };
 }
 
-export const CARD_SIZE = Object.freeze({ width: .05398, length: .0856, depth: .00076 });
+const CARD_SIZE = Object.freeze({ width: .05398, length: .0856, depth: .00076 });
 
 // Front faces the person along −Z. At full travel the button face is at z=0.
-export function createKiosk({ mode, mounting, height }) {
+function createKiosk({ mode, mounting }) {
   const { root, add, box, dispose } = parts('kiosk');
   const button = mode === 'button';
-  if (mounting === 'pedestal') {
-    box('base', .31, .035, .25, .011, '#27343b', 0, -height + .0175, .156);
-    box('post', .12, height, .10, .016, '#687a84', 0, -height / 2, .14);
+  const pedestal = mounting === 'pedestal';
+  const foot = pedestal && box('base', .31, .035, .25, .011, '#27343b', 0, 0, .156);
+  const post = pedestal && box('post', .12, 1, .10, .016, '#687a84', 0, 0, .14);
+  function setHeight(height) {
+    if (!pedestal) return;
+    foot.position.y = -height + .0175;
+    post.position.y = -height / 2;
+    post.scale.y = height;
   }
   box(mounting === 'wall' ? 'wall plate' : 'terminal', button ? .155 : .182, button ? .165 : .234, .076, .015, '#243942', 0, 0, .051);
   let cap, indicator;
@@ -60,21 +68,21 @@ export function createKiosk({ mode, mounting, height }) {
     }
     indicator?.material.emissive.set(active ? '#32e7a5' : '#000000');
   }
-  return { root, radius, stroke, update, dispose };
+  return { root, radius, stroke, update, setHeight, dispose };
 }
 
-export function createTapCard() {
+function createTapCard() {
   const { root, box, dispose } = parts('contactless card');
   const { width, length, depth } = CARD_SIZE;
   box('card', width, length, depth, depth / 2, '#247ca2');
   box('stripe', width - .001, .009, .00004, 0, '#183845', 0, -.021, -depth / 2);
   box('chip', .012, .010, .00005, 0, '#d8b56e', .009, .023, depth / 2);
   for (const x of [.006, .012]) box('chip contact', .00045, .009, .000012, 0, '#907446', x, .023, depth / 2 + .000031);
-  return { root, dispose };
+  return { root, dispose, ...CARD_SIZE };
 }
 
 // X is across the strap, Y follows the forearm, +Z is the watch glass.
-export function createTapWatch(width, depth) {
+function createTapWatch(width, depth) {
   const { root, add, box, dispose } = parts('smartwatch');
   const strap = new TorusGeometry(1, .10, 10, 32);
   strap.rotateX(Math.PI / 2).scale(width, .062, depth);
@@ -83,4 +91,26 @@ export function createTapWatch(width, depth) {
   box('watch glass', .033, .039, .0013, .00065, '#11171e', 0, 0, .0062);
   box('watch face', .021, .0015, .00015, 0, '#93d3cb', 0, -.006, .0069);
   return { root, dispose };
+}
+
+// A controller places these parts and owns them until it is disposed.
+export function createKioskProps({ mode = 'button', stance = 'standing', mounting = 'pedestal' } = {}) {
+  if (!['button', 'card', 'phone', 'watch'].includes(mode)) throw RangeError('Unknown kiosk action ' + mode);
+  if (!['standing', 'wheelchair'].includes(stance)) throw RangeError('Expected standing or wheelchair');
+  if (!['pedestal', 'wall'].includes(mounting)) throw RangeError('Expected pedestal or wall mounting');
+  const kiosk = createKiosk({ mode, mounting });
+  const chair = stance === 'wheelchair' ? createAid('wheelchair') : null;
+  let device = mode === 'card' ? createTapCard() : mode === 'phone' ? createPhone('smartphone') : null;
+  return { mode, stance, kiosk, chair, get device() { return device; },
+    fitWatch: mode === 'watch' ? (width, depth) => (device = createTapWatch(width, depth)) : undefined,
+    dispose() {
+      kiosk.dispose();
+      device?.root.removeFromParent();
+      device?.dispose();
+      if (chair) {
+        chair.removeFromParent();
+        chair.userData.dispose();
+      }
+    },
+  };
 }

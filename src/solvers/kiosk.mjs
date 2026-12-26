@@ -1,7 +1,5 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 
-import { createAid } from '../props/aids.mjs';
-import { createKiosk } from '../props/kiosk.mjs';
 import { readAid } from '../shared/aids.mjs';
 import { handModel } from '../shared/hand-model.mjs';
 import { turnFolds } from '../shared/hinge-fold.mjs';
@@ -74,12 +72,12 @@ function turnTarget(target, quaternion, elbowPole) {
  * held in the hand throughout. Each sample starts from an absolute body pose.
  */
 export function createKioskReach(human, options = {}) {
-  const { mode = 'button', stance = 'standing', hand = 'right', mounting = 'pedestal',
-    yaw = 0, origin = [0, 0, 0], duration = 2.45, wrist, gaze = 1 } = options;
+  const { props, hand = 'right', yaw = 0, origin = [0, 0, 0], duration = 2.45, wrist, gaze = 1 } = options;
+  if (!props?.kiosk?.root?.isObject3D) throw TypeError('Expected kiosk props from createKioskProps');
+  const { mode, stance, kiosk, chair } = props;
   if (!MODES.includes(mode)) throw RangeError('Unknown kiosk action ' + mode);
   if (!['standing', 'wheelchair'].includes(stance)) throw RangeError('Expected standing or wheelchair');
   if (!['left', 'right'].includes(hand)) throw RangeError('Expected left or right hand');
-  if (!['pedestal', 'wall'].includes(mounting)) throw RangeError('Expected pedestal or wall mounting');
   if (!(number(duration, 'duration') > 0) || number(gaze, 'gaze') < 0 || gaze > 1)
     throw RangeError('Expected positive duration and gaze in [0, 1]');
 
@@ -120,13 +118,12 @@ export function createKioskReach(human, options = {}) {
   const reader = world(v(lateral, height, forward)), faceNormal = toward.clone().negate();
   const skin = contactSkin(human, side), restDigits = model.measure();
   const scale = handBone.getWorldScale(v()).x;
-  const grip = button ? null : kioskGrip(mode, model, scale, skin.hand(), restDigits);
+  const grip = button ? null : kioskGrip(props, model, scale, skin.hand(), restDigits);
   const fingers = button ? buttonFingers(model, restDigits) : grip.values;
 
-  const kiosk = createKiosk({ mode, mounting, height });
+  kiosk.setHeight(height);
   kiosk.root.position.copy(reader);
   kiosk.root.quaternion.copy(facing);
-  const chair = seated ? createAid(chairSpec) : null;
   if (chair) {
     chair.position.copy(base);
     chair.quaternion.copy(facing);
@@ -261,13 +258,7 @@ export function createKioskReach(human, options = {}) {
   function dispose() {
     if (disposed) return;
     disposed = true;
-    kiosk.dispose();
-    device?.removeFromParent();
-    grip?.dispose();
-    if (chair) {
-      chair.removeFromParent();
-      chair.userData.dispose();
-    }
+    props.dispose();
   }
 
   return { sample, duration, dispose, kiosk: kiosk.root, chair, device, props: [kiosk.root, ...(chair ? [chair] : [])] };

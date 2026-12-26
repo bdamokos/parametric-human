@@ -1,6 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
 
-import { skinner } from '../shared/posed-points.mjs';
 import { longNails } from '../shared/nail-reach.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 
@@ -44,18 +43,16 @@ export function contactSkin({ lod, bones, skeleton }, side) {
   const nails = DIGITS.flatMap(d => longNails(skeleton, d, side).map(vertices => ({
     vertices, bone: bones[d + '_03_' + side], index: d === 'index',
   })));
-  const handSkin = skinner(mesh, all), tipSkin = skinner(mesh, tip);
-  function points(skin, isTip) {
-    const skinPoints = skin.pose();
-    if (!nails.length) return skinPoints;
-    const out = [...skinPoints];
+  function points(ids, isTip) {
+    const out = [];
+    for (const id of ids) out.push(...mesh.getVertexPosition(id, p).applyMatrix4(mesh.matrixWorld).toArray());
     for (const { vertices, bone, index } of nails) {
       if (isTip && !index) continue;
       for (let i = 0; i < vertices.length; i += 3) out.push(...p.fromArray(vertices, i).applyMatrix4(bone.matrixWorld).toArray());
     }
     return out;
   }
-  return { hand: () => points(handSkin, false), tip: () => points(tipSkin, true) };
+  return { hand: () => points(all, false), tip: () => points(tip, true) };
 }
 
 export function meshPoints(root) {
