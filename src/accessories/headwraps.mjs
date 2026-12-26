@@ -408,7 +408,8 @@ function* hijab(context) {
     const t = i / (depth - 1) * (1 - smoothstep(abs(j - half) / half, .78, 1));
     const z = lerp(p.z, .82 * eye.z - 31 * smoothstep(abs(a), .5, .99), t);
     const radius = Math.hypot(p.x, axis - p.y);
-    const r = t ? max(radius - 3.5 * t, jaw(70 * a, z) + 3.2) : radius;
+    const lip = 10 * smoothstep(t, .7, 1) * (1 - smoothstep(abs(a), .18, .71));
+    const r = t ? max(radius - 3.5 * t + lip, jaw(70 * a, z) + 3.2) : radius;
     return point(r * sin(a), axis - r * cos(a), z);
   }, (i, j) => [j * .33, i * .29], { flip: true });
   cloth.add('cloth', shade(facing, k => .72 - .4 * Math.floor(k / across) / (depth - 1)), anchors, () => [0, 0]);
