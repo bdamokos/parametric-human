@@ -26,6 +26,8 @@ const NOD = 15, LATE = .09;
 // Furthest that the heel of the foot behind comes up further than in the walk, in
 // radians, before the hips have to come down.
 const HEEL = 24 * degree;
+// How far the shin goes ahead over a flat foot before the heel has to come up.
+const ANKLE = 27 * degree;
 
 const TYPES = { trip: ['type', 'at', 'way'], slip: ['type', 'at', 'friction'], push: ['type', 'at', 'force', 'seconds', 'height'] };
 function readEvent(event, L) {
@@ -64,7 +66,7 @@ export function planRecovery(options) {
     foot: (side, t) => flat(frameOfWalk(skeleton, route, t).feet[side].ankle) };
   const { out, ...found } = planCatch({ walk, events: events.map(event => readEvent(event, L)), height, leg: L, mass: readPusher(L, person).mass, balance: route.walker.balance, seed });
   const read = list => table(list, 1 / HZ), nest = o => Object.fromEntries(Object.entries(o).map(([key, v]) => [key, Array.isArray(v) ? read(v) : nest(v)]));
-  const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), flat: found.flat, worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
+  const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
   const first = Math.min(...found.events.map(e => e.t));
   plan.from = first;
   settle(plan, skeleton, rig);
@@ -92,9 +94,11 @@ function placeOf(plan, skeleton, rig, t) {
   const middle = center.clone(), tilted = tip(lean, HIPS).multiply(orient);
   for (const key of ['x', 'z']) middle[key] += e[key] - AWAY * height * turn[key];
   for (const side of sides) {
-    const leg = rig[side], foot = feet[side], landing = foot.planted ? route.steps.findLastIndex(s => s.side === side && s.land <= clock + 1e-9) : route.steps.findIndex(s => s.side === side && s.land > clock);
-    // A foot that comes down short or to the side lands flatter.
-    const pitch = foot.pitch > 0 && landing >= 0 ? foot.pitch * plan.flat[landing] : foot.pitch - (foot.planted && plan.heel ? plan.heel[side](t) : 0), bend = foot.planted && pitch < foot.pitch ? foot.toeBend + (foot.pitch - pitch) * .9 : foot.toeBend;
+    const leg = rig[side], foot = feet[side];
+    // A foot that comes down short or to the side lands flatter. The toes stay down
+    // under a heel that comes up.
+    const heel = foot.planted && foot.pitch <= 0 && plan.heel ? plan.heel[side](t) * begun(plan, t) : 0;
+    const pitch = foot.pitch > 0 ? foot.pitch * read[side].flat(t) : foot.pitch - heel, bend = foot.toeBend + .9 * heel;
     const ankle = foot.ankle.clone();
     if (pitch !== foot.pitch) {
       const a = rolled(leg, foot.pitch, foot.toeBend), b = rolled(leg, pitch, bend);
@@ -141,7 +145,23 @@ function settle(plan, skeleton, rig) {
   plan.heel = Object.fromEntries(sides.map(side => [side, table(calm(heels[side], 4), step)]));
   const need = Array.from({ length: count }, (_, i) => { if (i < from) return 0; const { feet } = placeOf(plan, skeleton, rig, i * step); return Math.max(...sides.map(side => more(rig[side], feet[side]))); });
   plan.drop = table(calm(widest(need)), step);
+  // With the hips that low the shin leans further than an ankle bends, so the
+  // heel comes up some more.
+  for (const side of sides) {
+    const { a, b } = rig[side], bent = Array.from({ length: count }, (_, i) => {
+      if (i < from) return 0;
+      const t = i * step, { hip, ankle, planted, pitch, yaw } = placeOf(plan, skeleton, rig, t).feet[side];
+      if (!planted) return 0;
+      const up = hip.y - ankle.y - plan.drop(t) - GIVE * rig.legLength * plan.read.low(t), ahead = (hip.x - ankle.x) * -Math.sin(yaw) + (hip.z - ankle.z) * Math.cos(yaw), far = Math.min(a + b - 1e-4, Math.hypot(up, ahead));
+      const shin = Math.atan2(ahead, up) + Math.acos(clamp((b * b + far * far - a * a) / (2 * b * far), -1, 1));
+      return heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(ahead / (.15 * rig.legLength) + 1);
+    });
+    plan.heel[side] = table(calm(bent.map((x, i) => Math.max(x, heels[side][i])), 4), step);
+  }
 }
+
+// Nothing gives way before it happens.
+const begun = (plan, t) => smooth((t - plan.from) / .12);
 
 // Where the walk is at time t, without posing anything: `clock`, the second of
 // the route, `alarm`, 0 to 1, how badly the balance is lost, for a face or a cry,
@@ -160,7 +180,7 @@ export function evaluateRecovery(skeleton, plan, t) {
   const walked = poseWalk(skeleton, route, read.clock(time)), told = sampleRecovery(plan, time);
   if (time <= plan.from) return { ...walked, ...told };
   const now = placeOf(plan, skeleton, rig, time), { p, feet, center, lean, alarm } = now, { pelvis, spine, neck, head } = rig, links = [...spine, neck, head].filter(Boolean), before = links.map(aim);
-  const down = plan.drop(time) + GIVE * rig.legLength * read.low(time);
+  const down = plan.drop(time) * begun(plan, time) + GIVE * rig.legLength * read.low(time);
   center.y -= down;
   pelvis.b.position.copy(center).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, tip(lean, HIPS).multiply(aim(pelvis)));

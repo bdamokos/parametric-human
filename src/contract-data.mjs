@@ -1373,6 +1373,11 @@ export default {
       "planHandInHand",
       "evaluateHandInHand"
     ],
+    "./solvers/recovery": [
+      "planRecovery",
+      "sampleRecovery",
+      "evaluateRecovery"
+    ],
     "./solvers/speech": [
       "planSpeech",
       "sampleViseme",

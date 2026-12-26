@@ -13,6 +13,7 @@ import { followTrack, glance, towards } from 'parametric-human/crowd';
 import { loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
+import { evaluateRecovery, planRecovery, sampleRecovery } from 'parametric-human/solvers/recovery';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
@@ -53,6 +54,16 @@ for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over
   'onto ice': { height: () => 0, friction: (x, z) => z > 1.5 ? .1 : .8 }, 'up a kerb': groundStairs({ rise: .14, run: 5, count: 1, start: 1 }) })) test('a walk ' + name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 3 }, ground });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
+});
+
+test('a trip, a slip and a shove are caught without jumps', () => {
+  const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, seed: 3 });
+  for (const event of [{ type: 'trip', way: 'over' }, { type: 'trip', at: 2.46 }, { type: 'slip' }, { type: 'push', force: { x: 120 } }, { type: 'push', force: { z: -120 } }]) {
+    const plan = planRecovery({ skeleton, route, events: [{ at: 2.2, ...event }] }), name = JSON.stringify(event), from = 2, to = Math.min(5, plan.duration);
+    // A foot that catches the balance and an arm thrown out are quicker than in a walk.
+    smooth(name, posed(t => evaluateRecovery(skeleton, plan, t)), { from, to, step: 1 / 30, fastest: 8 });
+    smooth(name, t => { const { clock, alarm, away, turn } = sampleRecovery(plan, t); return { clock, alarm, away: [away.x, away.z], turn: [turn.x, turn.z] }; }, { from, to, fastest: { away: 2, clock: 2.5 } });
+  }
 });
 
 for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuous with every support', () => {
