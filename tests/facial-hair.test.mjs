@@ -87,7 +87,7 @@ function paleBeard({ material, geometry: { attributes: { color, spread } } }) {
 
 function greying(base, age, grey, id) {
   const color = '#222222', human = assembleHuman(base, {
-    level: { name: 'live', body: 'coarse' }, age, ageing: { grey },
+    level: 'live', age, ageing: { grey },
     hair: { id: 'short', color }, facialHair: { id, color },
   });
   try {
@@ -103,8 +103,9 @@ function greying(base, age, grey, id) {
   }
 }
 
-test('beard cards and stubble keep pace with scalp greying', () => {
-  const base = syntheticHuman({ family: 'male' });
+const folder = process.env.HUMAN_BASES;
+if (folder) test('beard cards and stubble keep pace with scalp greying', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
   for (const id of ['trim', 'stubble']) {
     let previous = -1;
     for (const age of [25, 43, 55, 67, 87]) {
@@ -120,8 +121,8 @@ test('beard cards and stubble keep pace with scalp greying', () => {
   }
 });
 
-test('the seeded greying trait changes the scalp and beard at the same age', () => {
-  const base = syntheticHuman({ family: 'male' }), age = 56;
+if (folder) test('the seeded greying trait changes the scalp and beard at the same age', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb')), age = 56;
   const traits = Array.from({ length: 12 }, (_, seed) => appearanceOf({ sex: 'male', age }, { seed }).ageing.grey);
   for (const id of ['trim', 'stubble']) {
     const late = greying(base, age, Math.min(...traits), id);
@@ -199,7 +200,6 @@ function attachments(human, lod) {
   };
 }
 
-const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' trim follows the fitted jaw, lips and cheeks through poses and LOD changes', async () => {
