@@ -140,11 +140,11 @@ function cardigan(ctx) {
 const steel = new Color('#adbcc3');
 function frontZip(ctx, top) {
   const { belt, neck } = ctx, sy = (neck.y - belt) / .47;
-  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45) }).closure([0, .002], [0, (top - belt) / sy], steel);
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45) }).closure([0, .007], [0, (top - belt) / sy], steel);
 }
 function hemZip(ctx) {
   const { belt, neck, length } = ctx, sy = (neck.y - belt) / .47;
-  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45), open: Math.floor(ctx.open) }).closure([0, (.003 - length) / sy], [0, .002], steel);
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45), open: Math.floor(ctx.open) }).closure([0, (.003 - length) / sy], [0, .007], steel);
 }
 
 // Dye the raglan panels up to the seam cut by tailor. Use the existing
@@ -265,7 +265,8 @@ export const knits = {
     color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
     fastening: { line: (y, hand) => -cardiganEdge * hand * smoothstep(y, -.06, 0) },
-  }, { ease: .015 }),
+    // Its bands then run up to the collarbones.
+  }, { ease: .015, vee: 0 }),
   hoodie: layered({
     color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
     ease: .013, extend: tails('hoodie', { trim(ctx) { pouch(ctx); if (ctx.open) hemZip(ctx); } }), finishDetails: fitHood,

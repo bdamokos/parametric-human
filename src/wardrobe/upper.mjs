@@ -246,7 +246,7 @@ function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }
       if (!share || arm(i)) continue;
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.
-      const deep = .016 * MathUtils.smoothstep(inside(p), .004, .035);
+      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
       if (above < 1) press(p, (edge ? .019 : .013) + deep, share * (1 - above));
       if (above) {
         // Around the neck it stays inside the collar of the coat.

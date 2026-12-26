@@ -7,7 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 480;
-const dress = async (family, wardrobe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level: 'live' });
+const dress = async (family, wardrobe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level: 'preview' });
 
 // How much of the top comes through the coat, in cm², seen from `turn` degrees
 // to the wearer's left: where it is in front and the outer side of the coat
