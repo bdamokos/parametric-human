@@ -74,7 +74,7 @@ const plain = ({ cards }) => !!cards && !cards.studio;
 // instead of separate coils: a second close behind the first and thinner
 // strays after it. With a `key` it swings on a guide chain. `core` is the
 // share of the radius filled by a dark strand that closes the spiral.
-function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = 0, lane = 0, facets = 6 }) {
+function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = 0, coreEnd = .9, lane = 0, facets = 6 }) {
   // Without the fine detail one broad band stands for all the strands of a curl.
   const broad = bands > 1 && !low && plain(hair) ? trail ? 1.5 : 1.25 : 1;
   if (broad > 1) bands = trail ? 1 : bands - 1;
@@ -128,7 +128,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   if (!core) return;
   const m = max(2, Math.ceil(n / (low || !plain(hair) ? 6 : 7)));
   for (let j = 0; j <= m; j++) {
-    const { t, p, normal, binormal } = frames[Math.round(.9 * n * j / m)], end = j === 0 || j === m;
+    const { t, p, normal, binormal } = frames[Math.round(coreEnd * n * j / m)], end = j === 0 || j === m;
     const r = core * radius * girth(t);
     hair.follow(guide, t);
     hair.row(end ? 1 : 3, angle => end ? p
@@ -614,9 +614,12 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
         turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare,
         volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray) * (low ? 1.3 : 1), clear: close * (16 + 1.3 * size), rest: 1.3 * size + (low ? 12 : 5),
       });
+      // When the cuff flattens the first turn the spiral opens up below
+      // it. Keep the solid backing at the roots, out of the free ends.
       ringlet(hair, low, random, path, {
         length, radius: size, pitch: 2.3 * size * (.75 + .6 * random()), band: (stray ? 1.2 : 1.02) * size,
-        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : fit.cover && !low ? .2 : .42, lane: 2 * stray,
+        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : .42,
+        coreEnd: fit.cover && !low ? .38 : .9, lane: 2 * stray,
       });
     }
   }
