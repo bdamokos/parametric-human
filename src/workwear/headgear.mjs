@@ -91,7 +91,10 @@ export function slab(corners, depth, r, place, base = 0) {
   const rows = !r ? [[Infinity, base], [0, base], [0, depth], [Infinity, depth]] : [[Infinity, base], [.3 * r, base], [0, base + .7 * r], [0, depth - r],
     [.3 * r, depth - .3 * r], [r, depth], [r + .3, depth], [Infinity, depth]];
   // A wide block needs a ring half way in, to bend with the part under it.
-  if (r && max(...outline.map(([x, y]) => hypot(x - cx, y - cy))) > 20) rows.splice(1, 0, [null, base]), rows.splice(-1, 0, [null, depth]);
+  if (r && max(...outline.map(([x, y]) => hypot(x - cx, y - cy))) > 20) {
+    rows.splice(1, 0, [null, base]);
+    rows.splice(-1, 0, [null, depth]);
+  }
   return shell(n, rows.length, (i, k) => {
     const [inset, z] = rows[k];
     if (inset === null) return place(lerp(cx, outline[i][0], .55), lerp(cy, outline[i][1], .55), z);
@@ -153,7 +156,7 @@ function measureHead({ figure, surfaces, local, recipe }) {
   const fit = scalp(figure), { centre } = fit, skin = surfaces.filter(s => s.material === 'Human_skin').flatMap(s => s.vertices);
   const hair = surfaces.filter(s => s.material.startsWith('Hair_')).flatMap(s => s.vertices);
   const beard = beards[recipe.facialHair?.id ?? recipe.facialHair] ?? 0;
-  const arms = (recipe.accessories ?? []).some(entry => /glasses/.test(entry?.id ?? entry)) ? 5 : 0;
+  const arms = (recipe.accessories ?? []).some(entry => /glasses/.test(entry?.id ?? entry)) ? 10 : 0;
   const eye = local('eye_l'), front = fit.offset(v(0, .3, 1), 0).z, back = fit.offset(v(0, .1, -1), 0).z;
   const top = fit.offset(v(0, 1, 0), 0).y, side = fit.radii.x;
   const brow = surfaces.filter(s => s.material === 'Human_brows').flatMap(s => s.vertices).reduce((y, p) => max(y, p.y), eye.y + 15);
@@ -377,8 +380,9 @@ function wallShape(walls, from, to, { rounded = false, step = 0 } = {}) {
 // --- Straps -------------------------------------------------------------
 
 // Webbing drawn tight from `a` to `b` over whatever stands out between them
-// towards `out`. Returns frames for a strip.
-function taut({ skin }, a, b, out, { half = 8, clearance = 1.6, limit = 60, step = 5 } = {}) {
+// towards `out`, and `over` something that thick on the first part of the way.
+// Returns frames for a strip.
+function taut({ skin }, a, b, out, { half = 8, clearance = 1.6, over = 0, limit = 60, step = 5 } = {}) {
   const e = b.clone().sub(a), length = e.length();
   e.normalize();
   const o = out.clone().addScaledVector(e, -out.dot(e)).normalize(), across = e.clone().cross(o), n = Math.ceil(length / step);
@@ -390,7 +394,7 @@ function taut({ skin }, a, b, out, { half = 8, clearance = 1.6, limit = 60, step
     const s = q.dot(e) / length * n;
     for (let k = max(0, Math.floor(s) - 1); k <= min(n, Math.ceil(s) + 1); k++) bare[k] = max(bare[k], h);
   }
-  const need = bare.map((h, i) => i && i < n ? max(0, h + clearance) : 0);
+  const need = bare.map((h, i) => i && i < n ? max(0, h + clearance + (i < .7 * n ? over : 0)) : 0);
   need.forEach((h, i) => {
     while (hull.length > 1) {
       const [[x, y], [z, w]] = hull.slice(-2);
@@ -421,7 +425,7 @@ function harness(head, anchors, width) {
   const chin = skin.filter(p => abs(p.x) < 12 && p.y < eye.y - 75 && p.y > eye.y - 135 && p.z > eye.z - 30), tip = chin.reduce((z, p) => max(z, p.z), -Infinity);
   const under = chin.filter(p => p.z > tip - 16).reduce((y, p) => min(y, p.y), Infinity);
   const joints = [1, -1].map(side => {
-    const y = ear.low - 13, z = ear.front - 9;
+    const y = ear.low - 20, z = ear.front - 11;
     // As far out as the skin under the slider and, on a full face, the jaw
     // that the strap goes round next.
     const x = skin.filter(p => p.x * side > 0 && p.x * side < 90 && p.y < ear.low - 1 && ((abs(p.y - y) < 13 && abs(p.z - z) < 13) || abs(p.y - y + .8 * (p.z - z)) < 9 && p.z > z && p.z < z + 45))
@@ -431,8 +435,8 @@ function harness(head, anchors, width) {
   joints.forEach((joint, i) => {
     const side = i ? -1 : 1, up = v(0, 1, -.1);
     for (const [k, anchor] of anchors(side).entries()) {
-      const foot = joint.clone().add(v(0, 5, k ? -3.5 : 3.5));
-      tape.push(strip(taut(head, anchor, foot, v(side, 0, k ? -.25 : .12), { half: width / 2 - 2, limit: 40, clearance: 2.4 + .3 * beard + arms }), width, 1.3));
+      const foot = joint.clone().add(v(0, 5, k ? -5 : 3.5));
+      tape.push(strip(taut(head, anchor, foot, v(side, 0, k ? -.25 : .12), { half: width / 2, limit: 40, clearance: 2.4 + .3 * beard, over: arms }), width, 1.3));
     }
     const place = mount(joint, up, v(side, -.1, .12));
     fittings.push(slab(roundedBox(21, width + 9, 4), 4.2, 1.2, place, -1.4));
@@ -658,7 +662,7 @@ const bikeHelmet = part('bike_helmet', ['head'], function* (context) {
   yield;
 
   // Pads round the brow and along the crown.
-  const brim = turn => rimAt(turn) + 2.5, cushion = edges(head, brim, () => 15), pads = [bandShape(cushion.lowLine, cushion.highLine, 6.5, { from: -1.25, to: 1.25, steps: 56, bulge: 1, inner: .5 })];
+  const brim = turn => rimAt(turn) + 2.5, cushion = edges(head, brim, () => 15), pads = [bandShape(cushion.lowLine, cushion.highLine, 6.5, { from: -1.25, to: 1.25, steps: 42, bulge: 1, inner: .5 })];
   for (const [side, along, w, l] of [[.12, .1, 11, 60], [-.12, .1, 11, 60], [.38, -.1, 11, 60], [-.38, -.1, 11, 60]]) {
     pads.push(slab(roundedBox(w, l, 5), 5, 1.2, (x, y, z) => {
       const q = form.base(side + x / 145, along + y / 140);
@@ -673,7 +677,7 @@ const bikeHelmet = part('bike_helmet', ['head'], function* (context) {
   const cage = [bandShape(lowLine, highLine, 2.2, { from: 1.1, to: tau - 1.1, steps: 80, inner: .7 })];
   const seat = lowLine(PI, 2.6).lerp(highLine(PI, 2.6), .5);
   for (const s of [-1, 1]) {
-    const from = lowLine(PI + s * .32, 2).lerp(highLine(PI + s * .32, 2), .5), up = form.base(s * .16, -1.02).p, frames = range(0, 1, 10).map(t => ({ p: mix(from, up, t) }));
+    const from = lowLine(PI + s * .32, 2.6).lerp(highLine(PI + s * .32, 2.6), .5), up = form.base(s * .16, -1.02).p, frames = range(0, 1, 10).map(t => ({ p: mix(from, up, t).add(v(0, 0, -7 * sin(PI * t))) }));
     for (const f of frames) Object.assign(f, { across: v(1, 0, 0), out: up.clone().sub(from).cross(v(1, 0, 0)).normalize() });
     cage.push(strip(frames, 9, 2));
   }

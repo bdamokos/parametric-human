@@ -4,7 +4,6 @@
 import { Color, Matrix4, MeshStandardMaterial, Vector3 } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { Cloth, columns, hang, smooth, vec } from './form.mjs';
-import { along } from './sew.mjs';
 import { at, frame, plate, rings, rounded, turned } from './notions.mjs';
 
 const { abs, atan2, max, min } = Math;
@@ -78,28 +77,58 @@ export function* belt({ figure, form, work, options, own }) {
   });
   return function fit() {
     const { body, belt: row } = form;
-    const map = hang(body, { ease: .0015, fall: .2, soft: 3, clear: .0012 }), low = Math.floor(row - 4), high = Math.ceil(row + 4);
-    // Stiff webbing stands straight over the height of the belt.
-    const band = new Float32Array(columns);
-    for (let u = 0; u < columns; u++) for (let v = low; v <= high; v++) band[u] = max(band[u], map[v * columns + u]);
-    for (let v = low - 2; v <= high + 2; v++) map.set(band, v * columns);
+    const map = hang(body, { ease: .0015, fall: .2, soft: 3, clear: .0012 }), under = new Cloth(body, map);
+    // Stiff webbing stands straight over the height of the belt. The rows lie
+    // close together where a seated wearer bends.
+    const low = new Float32Array(columns), high = new Float32Array(columns), band = new Float32Array(columns);
+    for (let u = 0; u < columns; u++) {
+      low[u] = min(row - 4, under.below(u, row, -.026));
+      high[u] = max(row + 4, under.below(u, row, .026));
+      for (let v = Math.floor(low[u]); v <= high[u]; v++) band[u] = max(band[u], map[v * columns + u]);
+    }
+    for (let u = 0; u < columns; u++) for (let v = Math.floor(low[u]) - 2; v <= high[u] + 2; v++) map[v * columns + u] = band[u];
     const cloth = new Cloth(body, map), tilt = u => row + 1.2 * Math.cos(u / columns * 2 * Math.PI);
-    ring.lay(along(cloth, Array.from({ length: 121 }, (_, i) => [i / 120 * columns, tilt(i / 120 * columns)]), .025, .0004));
-    loose.lay(along(cloth, Array.from({ length: 12 }, (_, i) => { const u = -.4 - i * .95; return [u, tilt(u) + .012 * i * i / 12]; }), .0246, .0042));
-    const basis = (u, out) => {
-      const p = cloth.point(u, tilt(u)), n = cloth.normal(u, tilt(u)), x = cloth.point(u + 2, tilt(u)).sub(cloth.point(u - 2, tilt(u))).normalize(), y = n.clone().cross(x).normalize();
-      x.crossVectors(y, n);
-      return [x, y, n, p.addScaledVector(n, out)];
+    // Straight across too, leaning no more than the hips do from the plane of
+    // the ring, and as far out as what it goes over needs.
+    const ringed = Array.from({ length: columns }, (_, u) => cloth.point(u, tilt(u))), up = vec(), q = new Vector3(), r = vec();
+    ringed.forEach((p, u) => up.add(r.crossVectors(p, ringed[(u + 1) % columns])));
+    up.normalize();
+    if (up.dot(body.up) < 0) up.negate();
+    const stand = u => {
+      const n = cloth.normal(u, tilt(u)), x = cloth.point(u + 2, tilt(u)).sub(cloth.point(u - 2, tilt(u))).normalize(), y = n.clone().cross(x).normalize();
+      const lean = y.clone().addScaledVector(up, -y.dot(up));
+      lean.setLength(min(.26, lean.length()));
+      y.copy(up).multiplyScalar(Math.sqrt(1 - lean.lengthSq())).add(lean);
+      return [x, y, n.crossVectors(x, y).normalize(), cloth.point(u, tilt(u))];
     };
-    const place = (list, u, out, swing = 0) => {
-      const [x, y, n, p] = basis(u, out), m = new Matrix4().makeBasis(x, y, n);
+    const need = Array.from({ length: columns }, (_, u) => {
+      const [, y, n, p] = stand(u);
+      let most = 0;
+      for (let v = Math.floor(low[u]) - 1; v <= high[u] + 1; v++) if (abs(cloth.point(u, v, q).sub(p).dot(y)) < .027) most = max(most, q.dot(n));
+      return most;
+    });
+    const near = (list, u, f) => f(...Array.from({ length: 7 }, (_, k) => list[(u + k - 3 + columns) % columns]));
+    const widest = need.map((_, u) => near(need, u, max)), out = need.map((_, u) => near(widest, u, (...all) => all.reduce((a, b) => a + b) / 7));
+    const rise = u => { const k = ((u % columns) + columns) % columns, a = Math.floor(k); return out[a] + (k - a) * (out[(a + 1) % columns] - out[a]); };
+    const basis = (u, lift) => {
+      const [x, y, n, p] = stand(u);
+      return [x, y, n, p.addScaledVector(n, lift + rise(u))];
+    };
+    const webbing = (piece, count, from, to, half, lift) => piece.lay(Array.from({ length: count }, (_, i) => {
+      const way = Math.sign(to - from), [x, y, n, p] = basis(from + (to - from) * i / (count - 1), lift);
+      return { p, half, across: y.multiplyScalar(-way), along: x.multiplyScalar(way), out: n };
+    }));
+    webbing(ring, 121, 0, columns, .025, .0008);
+    webbing(loose, 12, -.4, -10.85, .0246, .0046);
+    const place = (list, u, lift, swing = 0) => {
+      const [x, y, n, p] = basis(u, lift), m = new Matrix4().makeBasis(x, y, n);
       if (swing) m.multiply(new Matrix4().makeRotationX(-swing));
       m.setPosition(p);
       for (const piece of list) piece.lay(m);
     };
     place(buckle, 0, .0042);
     // The clothes below the belt, for the bags to rest on.
-    const lap = new Cloth(body, hang(body, { ease: .001, fall: .6, soft: 2, close: false })), q = new Vector3(), r = vec();
+    const lap = new Cloth(body, hang(body, { ease: .001, fall: .6, soft: 2, close: false }));
     for (const { turn, wide, tall, pieces } of things) {
       const u = turn * columns, [x, y, n, p] = basis(u, .004);
       let swing = 0;
@@ -113,7 +142,7 @@ export function* belt({ figure, form, work, options, own }) {
       }
       place(pieces, u, .004, min(1.45, swing));
     }
-    form.cover({ map: map.map(r => r + .004) }, (u, v) => v > low && v < high, 0);
+    form.cover({ map: map.map((r, k) => r + .004 + out[k % columns]) }, (u, v) => v > low[u] && v < high[u], 0);
   };
 }
 // A tapering oval handle between two heights.

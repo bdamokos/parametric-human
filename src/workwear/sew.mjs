@@ -320,13 +320,13 @@ export const place = (cloth, u, v, lift, p, n) => {
 export function along(cloth, places, half, lift = 0) {
   const points = places.map(([u, v]) => cloth.point(u, v));
   return places.map(([u, v], i) => {
-    const h = typeof half === 'function' ? half(i / (places.length - 1)) : half, n = cloth.normal(u, v);
+    const s = i / (places.length - 1), h = typeof half === 'function' ? half(s) : half, high = typeof lift === 'function' ? lift(s) : lift, n = cloth.normal(u, v);
     const t = points[min(points.length - 1, i + 1)].clone().sub(points[max(0, i - 1)]).normalize(), side = t.clone().cross(n).normalize();
     // How far a step across the tape goes in columns and rows.
     const du = cloth.point(u + 1, v).sub(cloth.point(u - 1, v)).multiplyScalar(.5), dv = cloth.point(u, min(cloth.rows - 1, v + 1)).sub(cloth.point(u, max(0, v - 1))).multiplyScalar(.5);
     const uu = du.lengthSq(), vv = dv.lengthSq(), uv = du.dot(dv), su = side.dot(du), sv = side.dot(dv), det = max(1e-12, uu * vv - uv * uv);
     const most = 3 / step, gu = clamp((su * vv - sv * uv) / det, -most, most), gv = clamp((sv * uu - su * uv) / det, -most, most);
-    return { half: h, across: side, out: n, p: points[i], along: t, cross: (x, p, q) => place(cloth, u + gu * x * h, v + gv * x * h, lift, p, q) };
+    return { half: h, across: side, out: n, p: points[i], along: t, cross: (x, p, q) => place(cloth, u + gu * x * h, v + gv * x * h, high, p, q) };
   });
 }
 // Pull a strap straight between the places where the cloth holds it out.

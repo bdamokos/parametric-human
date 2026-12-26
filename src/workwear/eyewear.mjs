@@ -110,7 +110,7 @@ const safetyGlasses = part('safety_glasses', ['head'], function* ({ local, surfa
   const ears = skin[0].vertices.filter(p => p.z < 26 && p.z > -45 && p.y < y0 + 28 && p.y > y0 - 50 && abs(p.x) > skull(p.z, p.y) + 2.5);
   const top = min(y0 + 24, ears.reduce((y, p) => max(y, p.y), y0 + 6)), back = ears.reduce((z, p) => min(z, p.z), -16);
   const start = plan(.93, hinge - 3, thick + .9), level = top + 2.6, corner = min(-14, back + 4);
-  const way = [start, v(0, lerp(start.y, level, .5), lerp(start.z, corner, .4)), v(0, level, lerp(start.z, corner, .78)), v(0, level - .8, corner + 3), v(0, level - 9, corner - 8), v(0, level - 32, corner - 22)];
+  const way = [start, v(0, lerp(start.y, level, .5), lerp(start.z, corner, .4)), v(0, level, lerp(start.z, corner, .78)), v(0, level - .8, corner + 3), v(0, level - 9, corner - 8), v(0, level - 27, corner - 18)];
   const drawn = new CatmullRomCurve3(way, false, 'centripetal'), stations = range(0, 1, 40).map(t => drawn.getPoint(t));
   const half = t => lerp(6.4, 2.5, smoothstep(t, .02, .62)) + 1.1 * smoothstep(t, .8, .95), gauge = t => lerp(1.7, 1.25, smoothstep(t, 0, .6));
   let side = stations.map((p, i) => max(...[-1, 0, 1].map(k => skull(p.z, p.y + k * half(i / 40)))) + gauge(i / 40) + .7);
@@ -118,7 +118,7 @@ const safetyGlasses = part('safety_glasses', ['head'], function* ({ local, surfa
   // Straight from the hinge past the widest place, then along the skull.
   const splay = max(0, ...side.slice(4, 26).map((x, i) => (x - start.x) / (i + 4)));
   side = side.map((x, i) => i <= 26 ? max(start.x + splay * i, i > 20 ? x : 0) : x);
-  for (let i = 27; i <= 40; i++) side[i] = max(side[i], side[i - 1] - .8);
+  for (let i = 27; i <= 40; i++) side[i] = max(side[i], side[i - 1] - 1.8);
   stations.forEach((p, i) => { p.x = i ? side[i] : start.x; });
   const arms = [], pins = [];
   for (const s of [-1, 1]) {
