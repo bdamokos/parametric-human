@@ -868,6 +868,7 @@ export function defineStyle(id, build, {
         yield;
         for (const part of spare) {
           unbury(part);
+          if (part.afterTrim) yield* part.afterTrim(part, figure, fit);
           yield;
         }
         if (regrown !== color) for (const part of parts) growOut(part, lengths.guides, new Color(color), new Color(regrown));

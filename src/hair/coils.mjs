@@ -13,6 +13,7 @@ import { made } from '../shared/pose-grid.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
+import { keep } from './thin.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
 const open = { brow: fringeBands.brow, sideburn: fringeBands.sideburn };
@@ -267,11 +268,8 @@ function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, spl
     const p = place(fit, turn, t, height), normal = p.clone().sub(fit.centre).normalize();
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(cos(tilt)).addScaledVector(normal, sin(tilt));
-    // At the high points a fine tuft can stand clear of its neighbours.
-    // Extend its root into the underlying coils without lowering its tip.
-    const sink = max(0, height - .42 * size * sin(tilt) - (body + .06) * reach);
     strip(hair.cards, random, lane, [0, .34, .67, 1].map(s => ({
-      centre: p.clone().addScaledVector(axis, size * (s - .42)).addScaledVector(normal, .24 * size * sin(PI * s) - sink * (1 - s) ** 3)
+      centre: p.clone().addScaledVector(axis, size * (s - .42)).addScaledVector(normal, .24 * size * sin(PI * s))
         .addScaledVector(side, .15 * size * sin(spin + tau * s)),
       across: side.clone().multiplyScalar((.54 - .36 * s * s) * size),
     })));
@@ -379,27 +377,19 @@ function* dropLoose(cards, figure, fit) {
     const own = pieces.get(find(corner, i));
     return !own || own.past || sizes.get(group(find(corner, i))) < .1 * most;
   };
-  const gone = corner.map((_, i) => loose(i)), place = [], kept = [0];
-  let count = 0, n = 0;
-  for (let i = 0; i < gone.length; i++) {
-    place.push(gone[i] ? -1 : count++);
-    kept.push(count);
-  }
-  // The ranges of the fine hairs move along.
-  if (cards.fine) for (const [name, i] of Object.entries(cards.fine)) cards.fine[name] = Array.isArray(i) ? i.map(k => kept[k]) : kept[i];
-  for (const [name, size] of Object.entries({ positions: 3, colors: 3, uv: 2, strand: 4, bind: 2 })) {
-    const list = cards[name];
-    if (!list?.length) continue;
-    place.forEach((to, i) => { if (to >= 0) for (let j = 0; j < size; j++) list[size * to + j] = list[size * i + j]; });
-    list.length = size * count;
-  }
-  for (const i of triangles) if (!gone[i]) triangles[n++] = place[i];
-  triangles.length = n;
+  const kept = [], gone = corner.map((_, i) => loose(i));
+  for (let i = 0; i < gone.length; i++) if (!gone[i]) kept.push(i);
+  const before = keep(cards, kept);
+  cards.triangles = triangles.filter(i => !gone[i]).map(i => before[i]);
 }
 
 function* finishCoils(crown, figure, fit, low) {
   yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
-  if (crown.cards) yield* dropLoose(crown.cards, figure, fit);
+  if (!crown.cards) return;
+  // A tuft can lose its only neighbour when the hidden cards go.
+  // Check connectivity on the pieces the live mesh actually keeps.
+  if (!low && plain(crown)) crown.cards.afterTrim = dropLoose;
+  else yield* dropLoose(crown.cards, figure, fit);
 }
 
 // The edge of coily hair: small tufts on the measured scalp, a bare nap at the
