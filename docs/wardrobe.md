@@ -65,6 +65,18 @@ Jeans and cargo trousers close left over right in both cuts. The foundation piec
 
 Leave `cut` out for the usual shape of a piece. The blazer, the jerseys and the side on which a front closes then follow the base: fitted on the female one, straight on the male one. An `oxford_shirt` with a `cut` is tailored on the figure and not [the one sewn for the body](#the-shirt-sewn-for-the-body). [`presentation`](anthropometry.md#sex-and-gender) sets the cut for sampled people.
 
+### Over a pregnant belly
+
+With [`pregnancy`](../CONTRACT.md) in the recipe, clothes get room for the belly by themselves. Set `maternity` on a garment to choose how it is worn. Without a pregnancy it changes nothing.
+
+| Garments | `maternity` | By default |
+| --- | --- | --- |
+| Trousers, shorts and skirts | `'under_bump'` dips the waistband below the belly, `'over_bump'` adds a knitted panel over it | `'under_bump'`, from 22 weeks `'over_bump'` |
+| Tops and dresses | `'ruched'` gathers the side seams, `'relaxed'` falls looser, `'empire'` falls from above the belly | Depends on the cut |
+| Outerwear and `cardigan` | `'open'` parts the fronts over the belly and shows the top beneath, `'relaxed'` keeps them closed with more room | `'relaxed'`, from 24 weeks `'open'` |
+
+`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. An open coat takes the colour of the top or dress in the recipe for what it shows. From 18 weeks the waist seam of `shift_dress` lies above the belly. The [sewn `oxford_shirt`](#the-shirt-sewn-for-the-body) is laid over the belly with more width and a longer front. With `'ruched'` or `'empire'` the figure wears the shirt drawn on the body instead.
+
 ### Foundation pieces
 
 | ID | Slot | Cut and options |

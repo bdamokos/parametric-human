@@ -32,6 +32,7 @@ A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in me
 | `women` | as they come | Share of women, or give `sex: 'female'` or `'male'` |
 | `age` | `[18, 95]` | A band or one age. Inside a band the ages follow the population |
 | `children` | 0 | Share of [children](children.md#a-mixed-crowd) among them, for street scenes. All other options are for adults |
+| `pregnancy` | `false` | `true` for the usual share of women from 18 to 44, a share of them, or `{ share, includeMale }`. Adds `pregnancy` in weeks. The dimensions are those from before it |
 | `percentiles` | | `{ thumbTipReach: [5, 95] }`, counted within the group you ask for |
 | `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
 | `limits` | | `{ stature: [1.5, 1.9] }` |

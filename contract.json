@@ -816,7 +816,8 @@
     "speaking",
     "restingHands",
     "level",
-    "pupilSize"
+    "pupilSize",
+    "pregnancy"
   ],
   "options": [
     "plugins",
@@ -880,7 +881,11 @@
       "definePart",
       "measureDevice",
       "nailTemplate",
-      "planLevel"
+      "planLevel",
+      "PREGNANT",
+      "readPregnancy",
+      "pregnancyAmounts",
+      "pregnancyOf"
     ],
     "./solvers": [
       "solveArmClearance",
@@ -1615,6 +1620,11 @@
         "axes": []
       }
     }
+  },
+  "pregnancy": {
+    "weeks": [0, 40],
+    "minAge": 18,
+    "families": ["female", "male"]
   },
   "ageing": {
     "age": [18, 95],

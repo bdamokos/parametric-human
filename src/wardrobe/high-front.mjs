@@ -10,11 +10,12 @@ const height = .068, below = .04, sunk = .012, deeper = .062;
 // A coat comes away from the belly over a low seat, and from the front one looks
 // in under it, past the waistband. There the front of the trousers or the skirt
 // goes on up behind the coat. The zipped jacket ends at the waistband itself.
+// Over a pregnant belly the coat hangs open or lies on it.
 // It lies below the skin, which is hidden there, so that no coat touches it.
 // From the waistband up it lies deeper, behind the strip of lining that is
 // sewn in there and swings out with a leg.
 export function* highFront(figure, recipe, body, level, material, dye, own) {
-  if (!coversTop(recipe) || has(recipe, 'jacket') || !figure.atLeast('cloth', 'woven')) return;
+  if (!coversTop(recipe) || has(recipe, 'jacket') || figure.pregnancy > 0 || !figure.atLeast('cloth', 'woven')) return;
   const belt = waist(figure), arm = armTest(figure, body), points = fittedPositions(body), out = new Map();
   // A body put together from parts has surfaces inside as well. Take the outer one.
   const place = (x, y, z) => [32 * Math.round(y / .03) + Math.round(4 * Math.atan2(x, z)), Math.hypot(x, z)];

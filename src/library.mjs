@@ -87,7 +87,10 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
           }),
         }));
       };
-      for (const { id, options } of list(recipe.wardrobe, 'wardrobe')) {
+      // Over a belly the top is laid on the waistband, so what has one goes on before it.
+      const worn = [...list(recipe.wardrobe, 'wardrobe')], late = ({ id }) => +(library.wardrobe.get(id).slots.join() !== 'bottom');
+      if (recipe.pregnancy > 0) worn.sort((a, b) => late(a) - late(b));
+      for (const { id, options } of worn) {
         const part = library.wardrobe.get(id);
         for (const slot of part.slots) {
           if (taken.has(slot)) throw new RangeError('Garments ' + taken.get(slot) + ' and ' + id + ' both use slot ' + slot);
