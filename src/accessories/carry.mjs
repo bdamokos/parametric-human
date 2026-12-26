@@ -692,13 +692,18 @@ function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper
   return frames;
 }
 
-// A loose end that hangs from a frame of a strap, close to the body.
+// A loose end that hangs from a frame of a strap, close to the body. On a round
+// flank its two edges would go in where its middle just clears.
 function dangle(map, from, length, { count = 14, half, thick }) {
-  const p = from.p.clone(), at = [0, 0, 0], ray = point(), fall = from.along.clone();
+  const p = from.p.clone(), at = [0, 0, 0], ray = point(), side = point(), fall = from.along.clone(), across = from.across;
   const points = Array.from({ length: count }, (_, i) => {
     if (i) p.addScaledVector(fall.lerp(point(0, -1, 0), .35).normalize(), length / (count - 1));
+    let sink = 0;
+    for (const [k, room] of [[-1, .003], [0, .01], [1, .003]]) {
+      map.locate(side.copy(p).addScaledVector(across, k * half), at);
+      sink = Math.max(sink, (map.read(at[0], at[1]) + room - at[2]) / (k ? Math.max(.3, map.ray(at[0], at[1], ray).dot(from.out)) : 1));
+    }
     map.locate(p, at);
-    const sink = map.read(at[0], at[1]) + .01 - at[2];
     if (sink > 0) p.addScaledVector(map.ray(at[0], at[1], ray), sink);
     return p.clone();
   });
