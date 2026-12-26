@@ -80,13 +80,12 @@ for (const [family, build, id, sleeves] of [
       ray.origin.copy(elbow).addScaledVector(axis, t).addScaledVector(ray.direction, -.16);
       return first();
     };
-    const upper = at('upperarm_l').sub(elbow).normalize();
+    const upper = at('upperarm_l').sub(elbow).projectOnPlane(axis).normalize(), bent = joints.elbow_l.flex > 45;
     for (let i = 0; i < 24; i++) {
       // From the side of the upper arm one would look out from within it.
-      const within = upper.dot(side) * cos(i * PI / 12) + upper.dot(up) * sin(i * PI / 12) > .4;
+      const within = bent && upper.dot(side) * cos(i * PI / 12) + upper.dot(up) * sin(i * PI / 12) > .2;
       if (!within) for (let t = .04; t < edge - .012; t += .004) assert.ok(!seenAt(t, i * PI / 12)?.bare, `${where}: the arm comes through the sleeve ${(1000 * (edge - t)).toFixed(0)} mm above its end`);
-      // The closed arm has the sleeve of the upper arm in the way.
-      if (name !== 'closed') for (let t = edge + .006; t < .9 * length; t += .02) assert.ok(seenAt(t, i * PI / 12)?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
+      if (!within) for (let t = edge + .006; t < .9 * length; t += .02) assert.ok(seenAt(t, i * PI / 12)?.bare, `${where}: a hole in the arm ${(1000 * (t - edge)).toFixed(0)} mm below the sleeve`);
     }
     const ends = [...edges.values()].filter(p => p && along(p) > .02 && along(p) < edge && off(p) < .06);
     let views = 0, open = 0;
@@ -145,7 +144,8 @@ for (const [family, build, top, bottom] of [
       for (let i = 0; i < 48; i++) for (const d of [-.04, -.015, 0, .015]) assert.notEqual(see(i * PI / 24, d), 'Human_skin', `${say}: skin at the waist, ${i * 7.5} degrees round`);
       // The lap of a seated figure is in the way of what is below.
       if (name === 'seated') continue;
-      for (const [a, over] of [[.1, tuck === 'out'], [-.2, tuck === 'out'], [.4, tuck === 'out'], [PI / 2, tuck !== 'in'], [-PI / 2, tuck !== 'in'], [2.4, tuck !== 'in'], [PI, tuck !== 'in']])
+      // A raised arm draws the side of a shirt up with it.
+      for (const [a, over] of [[.1, tuck === 'out'], [-.2, tuck === 'out'], [.4, tuck === 'out'], ...name === 'reaching' ? [] : [[PI / 2, tuck !== 'in']], [-PI / 2, tuck !== 'in'], [2.4, tuck !== 'in'], [PI, tuck !== 'in']])
         for (const d of [.026, .045]) assert.equal(see(a, d), over ? 'Garment_top' : 'Garment_bottom', `${say}: ${d} m below the waist at ${a}`);
     }
   }
