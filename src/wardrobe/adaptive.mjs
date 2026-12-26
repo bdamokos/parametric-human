@@ -1,7 +1,7 @@
-import { Color, MathUtils } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
-import { details, overlapSide } from './coat-details.mjs';
+import { details, overlapSide, shade } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { oxfordStand } from './coat-lapel-shirt.mjs';
 import { turndown } from './coat-lapel-oxford.mjs';
@@ -86,7 +86,62 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
 // The overlap runs all the way to the front hem. The magnets sit
 // between its layers, so even the dressed-up version needs no slits.
 function band(ctx, top, bottom, count) {
-  buttonBand(ctx, { top, bottom, count, dye: ctx.main, width: .033, magnetic: true });
+  const first = top - .015, last = bottom + .030;
+  const hand = -overlapSide(ctx);
+  function front(x, y, h) {
+    if (!count) {
+      // Press the overlap into the last course before turning the hem.
+      h *= smoothstep(y - bottom, 0, .012);
+    } else if (!ctx.options.buttons && y < first && y > last) {
+      // The fixed edge lies flat. Only the free fold springs out
+      // between the six pairs of magnets inside the placket.
+      const gap = sin(PI * (count - 1) * (y - last) / (first - last)) ** 2;
+      const loose = gap * smoothstep(hand * x, -.010, .0165);
+      h += .0028 * loose * smoothstep(h, .0005, .002);
+      x += hand * .0011 * loose;
+    }
+    return ctx.front(x, y, h);
+  }
+  buttonBand({ ...ctx, front }, { top, bottom, count, dye: ctx.main, width: .033, magnetic: true });
+}
+
+// Turn the two faces around a rounded edge. Follow the cross grain
+// out of the leaf and the lengthwise grain at each leading edge.
+function rollCollar(ctx) {
+  const rim = [];
+  function turn({ grid, leaf, cols, rows, depth, dye }) {
+    function roll(n, at, inside) {
+      const curve = [];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, top = at(t, 0), bottom = at(t, -depth);
+        const across = top.clone().sub(inside(t)).normalize();
+        curve.push({ top, bottom, across });
+        rim.push(bottom);
+      }
+      grid(n, 6, (t, v) => {
+        const { top, bottom, across } = curve[Math.round(t * n)];
+        return top.clone().lerp(bottom, .5 - .5 * cos(PI * v))
+          .addScaledVector(across, .5 * depth * sin(PI * v) * smoothstep(t, 0, .05) * smoothstep(1 - t, 0, .05));
+      }, (_, v) => shade(dye, 1.04 - .38 * v));
+    }
+    roll(cols, (u, h) => leaf(u, 1, h), u => leaf(u, .92));
+    roll(rows, (v, h) => leaf(0, v, h), v => leaf(.04, v));
+  }
+
+  // The leaf screens the cloth below it from ambient light. Fade
+  // that shade into the chest and shoulders over a stitch's width.
+  function shadow() {
+    const { position, color } = ctx.geometry.attributes, p = new Vector3();
+    for (let i = 0; i < position.count; i++) {
+      if (position.getY(i) < ctx.neck.y - .15 || Math.abs(position.getX(i)) > .16) continue;
+      p.fromBufferAttribute(position, i);
+      let gap = Infinity;
+      for (const q of rim) gap = Math.min(gap, p.distanceToSquared(q));
+      const light = .55 + .45 * smoothstep(Math.sqrt(gap), .004, .018);
+      color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+    }
+  }
+  return { turn, shadow };
 }
 
 export const adaptive = {
@@ -102,14 +157,15 @@ export const adaptive = {
       const top = opening(ctx) - .002;
       band(ctx, top, belt + .0005, 6);
       // A low point on the chest gives a soft fall to the closed collar.
-      const cut = { at, sx, face, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
-        tip: side => face(side * .075, .398, .0035),
+      const { turn, shadow } = rollCollar(ctx);
+      const cut = { at, sx, face, turn, thickness: .0022, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
+        tip: side => face(side * .075, .398, .006),
         settle(p, a, w, h) {
           // Give the free edge a little clearance over the shoulder
           // and let the soft front fall back against the shirt.
-          p.y += .0035 * smoothstep(a, .85, 1.48) * (1 - smoothstep(a, 1.85, 2.45)) * w;
+          p.y += (.003 + .0035 * (1 - smoothstep(a, 1.85, 2.45))) * smoothstep(a, .58, 1.35) * w;
           if (a >= 1.1 || w < .18) return;
-          const chest = ctx.front(p.x, p.y, .0035 + h + .003 * (1 - w), true);
+          const chest = ctx.front(p.x, p.y, .006 + h + .003 * (1 - w), true);
           if (chest && chest.z > ctx.neck.z) {
             const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .46, 1.1));
             p.z = lerp(p.z, chest.z, fall);
@@ -117,6 +173,7 @@ export const adaptive = {
         },
       };
       yield* turndown(ctx, cut, trim, trim, true, make => sew(ctx, make));
+      shadow();
     },
   }),
   seated_trousers: pantsPattern({
