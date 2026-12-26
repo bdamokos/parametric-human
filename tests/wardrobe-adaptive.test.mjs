@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { join } from 'node:path';
-import { Ray, Vector3 } from 'three';
+import { Ray, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
@@ -113,8 +113,24 @@ test('the magnetic placket stays closed with or without decorative buttons', () 
       const trim = shirt.find(m => m.userData.coatInsert && !m.userData.shirtPart);
       const stand = shirt.find(m => m.userData.shirtPart === 'stand');
       const leaf = shirt.find(m => m.userData.shirtPart === 'fall');
-      assert.ok(stand && leaf);
       assert.ok(!stand.geometry.attributes.metalness, 'fastener exposed on the stand');
+      const fromFront = (x, y) => new Raycaster(new Vector3(x, y, .4), new Vector3(0, 0, -1));
+      // A single sheet can look like a folded collar head on. Check
+      // the turn of both leaves and the unbroken cloth at the throat.
+      const throat = at(figure.bones.neck_01).y;
+      assert.ok(fromFront(.003, throat - .005).intersectObject(stand, false).length);
+      for (const sign of [-1, 1]) {
+        const [outside, inside] = fromFront(sign * .054, throat - .026).intersectObject(leaf, false);
+        assert.ok(inside && inside.distance - outside.distance > .001, 'thin or missing collar point');
+      }
+      // The folded strip must stay proud of the cloth across the
+      // join. A strip drawn back inside there leaves a dark bar.
+      const waist = at(figure.bones.spine_01).y + .012;
+      for (const h of [-.006, -.001, .002, .006]) {
+        const [band, shell] = fromFront(.003, waist + h).intersectObjects(shirt, false);
+        assert.ok(shell && shell.distance - band.distance > .001 && shell.distance - band.distance < .006,
+          'placket lost at the waist');
+      }
       assert.equal(Boolean(trim.geometry.attributes.metalness?.array.some(v => v > 0)), buttons);
       for (const pose of [standing, seated]) {
         figure.setPose(pose);
