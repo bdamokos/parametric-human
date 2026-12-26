@@ -242,7 +242,7 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // Let the last few centimetres settle on the clothes. Keep enough
     // tension across small hollows, then roll the edge back in.
     const tuck = tucked ? smoothstep(front, .38, .67) : 0;
-    const chest = tucked ? 0 : smoothstep(front, .35, .76);
+    const chest = tucked ? 0 : smoothstep(front, .54, .79);
     const crease = .88 + .043 * sin(3 * a + .68) - .028 * sin(5 * a);
     const end = (7 + 2.8 * cos(8 * a + .9)) * bell((t - crease) / .066) +
       4.7 * bell((t - crease + .17 - .046 * sin(6 * a)) / .064);
@@ -251,7 +251,8 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
     const rest = max(height + 4.5, loose - (7 + 5 * tuck + 10 * chest) * (1 - collar));
     const press = tucked ? 1 : max(chest, smoothstep(-front, .61, .94));
-    const h = lerp(loose, rest, smoothstep(t, .72 - .15 * chest, 1) * press) + curl;
+    const roll = tucked ? 0 : 1.8 * (1 - smoothstep(abs(front), .48, .74)) * smoothstep(t, .79, 1);
+    const h = lerp(loose, rest, smoothstep(t, .72 - .15 * chest, 1) * press) + curl + roll;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
   }));
