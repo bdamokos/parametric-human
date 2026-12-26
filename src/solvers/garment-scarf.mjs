@@ -20,10 +20,16 @@ function chestUnder(figure, mesh, { ids, length }) {
   let front = new Float32Array(wide * tall).fill(-1);
   for (const other of figure.lod[0]) {
     if (other === mesh || !other.isSkinnedMesh || other.material.userData?.hair || other.material.name === mesh.material.name) continue;
-    const { array: p } = other.geometry.attributes.position;
-    for (let i = 0; i < p.length; i += 3) {
-      const x = Math.round((p[i] - low[0]) / cell), y = Math.round((p[i + 1] - low[1]) / cell);
-      if (x >= 0 && y >= 0 && x < wide && y < tall) front[y * wide + x] = Math.max(front[y * wide + x], p[i + 2]);
+    const { index: { array: corners }, attributes: { position: { array: p } } } = other.geometry;
+    for (let i = 0; i < corners.length; i += 3) {
+      const [a, b, c] = [3 * corners[i], 3 * corners[i + 1], 3 * corners[i + 2]], left = Math.min(p[a], p[b], p[c]), right = Math.max(p[a], p[b], p[c]), under = Math.min(p[a + 1], p[b + 1], p[c + 1]), over = Math.max(p[a + 1], p[b + 1], p[c + 1]);
+      if (right < low[0] || left > high[0] || over < low[1] || under > high[1]) continue;
+      // Points on the triangle no further apart than the cells.
+      const n = Math.min(24, Math.ceil(Math.max(right - left, over - under) / cell) + 1);
+      for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+        const f = u / n, g = v / n, h = 1 - f - g, x = Math.round((f * p[a] + g * p[b] + h * p[c] - low[0]) / cell), y = Math.round((f * p[a + 1] + g * p[b + 1] + h * p[c + 1] - low[1]) / cell);
+        if (x >= 0 && y >= 0 && x < wide && y < tall) front[y * wide + x] = Math.max(front[y * wide + x], f * p[a + 2] + g * p[b + 2] + h * p[c + 2]);
+      }
     }
   }
   // The foremost of the neighbours closes the gaps between points, and a mean rounds it.
@@ -85,7 +91,10 @@ export function scarfMotion(figure, mesh, data, moving) {
       if (frame.hidden) continue;
       if (frame.air && !end.chest) {
         end.chest = chestUnder(figure, mesh, end);
-        end.room = ids.map(id => Math.min(.008, positions[3 * id + 2] - end.chest(positions[3 * id], positions[3 * id + 1])));
+        // Its face stays in front of its back by the thickness of the knit.
+        const backs = new Map(), place = i => Math.round(down[i] / .012) * 64 + Math.round(4 * over[i]);
+        ids.forEach((id, i) => backs.set(place(i), Math.min(backs.get(place(i)) ?? Infinity, positions[3 * id + 2])));
+        end.room = ids.map((id, i) => Math.min(.007 + positions[3 * id + 2] - backs.get(place(i)), positions[3 * id + 2] - end.chest(positions[3 * id], positions[3 * id + 1])));
       }
       const depth = at.dot(out), wave = frame.air ? Math.min(.035, .0035 * frame.wind) * (1 - .7 * frame.wet) * (pressed ? .25 : 1) : 0;
       side.copy(at).addScaledVector(out, -depth);
