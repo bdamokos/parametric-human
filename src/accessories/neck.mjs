@@ -11,7 +11,7 @@ import { worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
 import { hangs } from './hang.mjs';
 import { closedSurface, fall, swell } from './neck-fall.mjs';
-import { trunkContact } from './trunk.mjs';
+import { napeContact, trunkContact } from './trunk.mjs';
 import { dressedSurfaces, ink, part, point, section, silver, tau } from './kit.mjs';
 
 const { lerp, smoothstep } = MathUtils;
@@ -938,7 +938,7 @@ function necklace(id, make, { socket = 'chest', options, loose: free = true } = 
         meshes.push(mesh);
         return context.addMesh(mesh, settings);
       } });
-      const { figure } = context, loose = free && figure.meta.stage === 'adult' ? hangs(figure, { socket, contact: 'trunk', ...loosen(figure, socket, meshes) }) : null;
+      const { figure } = context, loose = free && figure.meta.stage === 'adult' ? hangs(figure, { socket, contact: 'trunk', contacts: [napeContact(figure)], ...loosen(figure, socket, meshes) }) : null;
       const facing = bone => new Vector3(0, 0, 1).transformDirection(bone.matrixWorld);
       const rest = facing(bones.head).angleTo(facing(bones.spine_03));
       return {

@@ -310,7 +310,9 @@ export function createChain(spec, { gravity, step }) {
     if (beads.length) weigh();
   }
   // How near the neighbours of a node may come, never more than as it was built.
-  const folds = rest.map((_, i) => Math.min((.6 + .38 * stiffness) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
+  const foldsOf = share => rest.map((_, i) => Math.min((.6 + .38 * share) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
+  // A bead pulls it to a point.
+  const folds = foldsOf(stiffness), pointed = foldsOf(Math.min(stiffness, .3));
   // Where the nodes were built, now and a step ago, and how firmly they are held there.
   const seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
   function sit(t) {
@@ -346,7 +348,7 @@ export function createChain(spec, { gravity, step }) {
       // Links turn only so far against one another.
       for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {
         const p = before(i);
-        apart(p, after(i), folds[i] * size);
+        apart(p, after(i), (beads.some(({ u }) => Math.abs(u - i) < 1.5) ? pointed : folds)[i] * size);
       }
       if (contacts.length) touch(t, true);
       if (beside.length) part();
