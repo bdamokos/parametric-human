@@ -99,8 +99,8 @@ const figure = assembleHuman(base, { irisHex: '#5b7f9c' }, {
 | `heterochromia: { eye, irisHex, sector }` | One iris in another colour. With `sector: { at, width }` only a part of it, in degrees clockwise from the top as you face the figure. Its border follows the fibres |
 | `strabismus: { eye, yaw, pitch }` | One eye turned away by up to 25° sideways and 15° up or down. Yaw is positive to the figure's left and pitch downwards, as for every gaze. The other eye still meets its target |
 | `ptosis: { eye, amount }` | An upper lid that hangs lower, by 5 mm at 1. The brow above it lifts a little. The lid still blinks shut |
-| `cataract: { l, r }` | A clouded lens behind the pupil: a yellowish haze with a few wedges at 0.3, milky at 1. One number clouds both |
-| `bloodshot` | Red eyes, as one number or `{ l, r }`: more and fuller vessels, densest in the corners, and redder rims |
+| `cataract: { l, r }` | A clouded lens behind the pupil: a dull brown haze in the depth at 0.3, a grey-white cloud at 1. One number clouds both |
+| `bloodshot` | Red eyes, as one number or `{ l, r }`: an uneven pink wash with more and fuller vessels, strongest in the corners, redder rims and lids that are pink and a little swollen |
 | `circles` | Dark skin under both eyes, strongest beside the nose. Violet on fair skin, brown on dark skin |
 
 Every amount runs from 0 to 1. The left eye turns in towards the nose with a negative yaw, the right eye with a positive one.
