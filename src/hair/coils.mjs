@@ -601,7 +601,7 @@ function behindEars(hair, fit, body, low, random) {
 
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
-function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4, room = 5 }) {
+function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
   const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.5;
   let index = 0;
   for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]))) {
@@ -626,7 +626,9 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   behindEars(hair, fit, body, low, random);
   yield;
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
-  lift(body, hair, room, body.chin + 40, 4);
+  // Give the inside of a loop room over the dressed shoulder before
+  // the first frame of motion, just as along the jaw of a shorter cut.
+  lift(body, hair, 10, body.chin + 40, 4);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
@@ -1049,7 +1051,7 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
   underlay(crown, fit, low);
   yield* ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
-    tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5, room: 10,
+    tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5,
   });
   yield* springs(crown, figure, fit, low, generator(241), 10.5);
   // Beside the face it turns with the jaw.
