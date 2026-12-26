@@ -147,6 +147,13 @@ function writeAims(pose, { eye, head }, eyes, steady, line) {
 // What two hand targets ask of a shoulder beyond its rhythm.
 const mixShoulders = (a, b, u) => ({ lift: mix(a?.lift ?? 0, b?.lift ?? 0, u), protract: mix(a?.protract ?? 0, b?.protract ?? 0, u) });
 
+// Fingers held at angles go from the one shape to the other with the wrist.
+function mixGrasp(a, b, u) {
+  if (a?.type !== 'angles' || b?.type !== 'angles') return b;
+  return { type: 'angles', angles: Object.fromEntries([...new Set([...Object.keys(a.angles), ...Object.keys(b.angles)])].map(digit =>
+    [digit, mixControls(a.angles[digit], b.angles[digit], u)])) };
+}
+
 // A wrist target fades in over whatever the arm was doing, so it carries its
 // own weight. Two targets blend with each other first.
 function mixHand(below, above, w) {
@@ -161,8 +168,9 @@ function mixHand(below, above, w) {
   }
   const weight = mixShare(below.weight, top.weight, w), u = weight > 0 ? Math.min(1, w * top.weight / weight) : 1;
   // Only the arm solver knows how two joints stand to each other.
-  if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below } : { ...below, weight };
+  if (below.over || (below.frame ?? null) !== (top.frame ?? null)) return u === 1 ? { ...top, weight } : u ? { ...top, weight, share: u, over: below, ...top.grasp && { grasp: mixGrasp(below.grasp, top.grasp, u) } } : { ...below, weight };
   const out = { ...(u < .5 ? below : top), weight, position: mixPoints(list(below.position), list(top.position), u) };
+  if (below.grasp?.type === 'angles' && top.grasp?.type === 'angles') out.grasp = mixGrasp(below.grasp, top.grasp, u);
   if (below.quaternion && top.quaternion) out.quaternion = mixTurns(list(below.quaternion), list(top.quaternion), u);
   if (top.digits) out.digits = mixPoints(below.digits, top.digits, u);
   for (const key of ['palmNormal', 'fingerDir', 'elbowPole']) {

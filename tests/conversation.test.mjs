@@ -282,6 +282,29 @@ test('the chest turns back from a target without a snap when the talk goes on', 
   }
 });
 
+test('the hand on the side of a target points to it, whichever way the mark faces', () => {
+  for (const yaw of [0, 2]) for (const [angle, hand] of [[70, 'l'], [-70, 'r']]) {
+    const way = yaw + angle * Math.PI / 180, eye = [1, 1.6, 2];
+    const { gestures } = planConversation({ seed: 3, participants: [{ id: 'a', eye, mark: { x: 1, z: 2, yaw } }], turns: [{ speaker: 'a', words,
+      cues: [{ kind: 'point', t: .43, target: [eye[0] + 2 * Math.sin(way), 1.2, eye[2] + 2 * Math.cos(way)] }] }] }).participants.a;
+    assert.equal(gestures.find(({ kind }) => kind === 'point').hand, hand);
+  }
+});
+
+test('a hand points at something close without reaching past it, and at the feet from in front of the body', () => {
+  const arm = x => ({ shoulder: [x, 1.4, 0], length: .54, upper: .28 });
+  const rig = { eye: [0, 1.6, .08], forward: [0, 0, 1], left: [1, 0, 0], seated: false, arms: { l: arm(.18), r: arm(-.18) } };
+  for (const seated of [false, true]) for (const hand of ['l', 'r']) for (const target of [[0, 1.3, .45], [0, 1.25, .33], [.1, 1.05, .45], [0, 0, .3], [0, .4, .8], [-1.5, 1.3, 2]]) {
+    const plan = planConversation({ seed: 4, participants: [{ id: 'a', eye: rig.eye }], turns: [{ speaker: 'a', words, cues: [{ kind: 'point', t: 1.7, target, hand }] }] });
+    const point = plan.participants.a.gestures.find(({ kind }) => kind === 'point');
+    const goal = claimConversation(createChannelMixer(), plan, 'a', { rig: { ...rig, seated } })['conversation:hands'](point.apex).hands['hand_' + hand];
+    const wrist = new Vector3(...goal.position), way = new Vector3(...target).sub(wrist);
+    assert.ok(way.length() > .2, 'the hand fits in front of the target');
+    assert.ok(way.angleTo(new Vector3(...goal.fingerDir)) < .3, hand + ' points at ' + target);
+    if (target[1] < .5) assert.ok(wrist.z > .14 && wrist.y > (seated ? 1.12 : 1), hand + ' stays off the thigh: ' + goal.position);
+  }
+});
+
 // Two targets for the same hand, `gap` seconds apart and `angle` degrees to the left.
 function pointTwice(seed, rig, gap, angles) {
   const count = Math.round((6 + gap) / .42), [first, second] = angles.map(angle => new Vector3(...rig.forward)
@@ -311,11 +334,30 @@ test('the goal of a wrist passes from one target to the next without a jump', ()
   }
 });
 
-test('the wrist itself swings from one target to the next', t => {
+test('one hand can go to its target while the other one still points', () => {
+  const eye = [0, 1.6, 0], cue = (t, hand, target) => ({ kind: 'point', t, hand, target }), left = [1.3, 1.3, 1.6], right = [-1.3, 1.3, 1.6];
+  const people = occupied => [{ id: 'a', eye, occupied }];
+  const line = Array.from({ length: 16 }, (_, i) => ({ word: 'other', start: i * .42, end: i * .42 + .36 }));
+  const plan = (gap, seed, occupied = []) => planConversation({ seed, participants: people(occupied), turns: [{ speaker: 'a', words: line,
+    cues: [cue(3, 'r', right), cue(3 + gap, 'l', left)] }] }).participants.a;
+  for (const gap of [.25, .5, 1]) for (let seed = 0; seed < 20; seed++) {
+    const [first, then] = plan(gap, seed).gestures.filter(({ kind }) => kind === 'point');
+    assert.ok(then.apex - then.from > .55, seed + ': the second hand takes ' + (then.apex - then.from).toFixed(2) + ' s');
+    assert.ok(then.lookFrom >= first.apex && first.release > first.apex);
+  }
+  // The cues, not the seed, decide whether there is time enough.
+  for (let seed = 0; seed < 20; seed++) assert.throws(() => plan(.2, seed), /3\.00 s and the point at 3\.20 s/);
+  // With both hands full the eyes and the chest still go there.
+  const full = plan(1, 0, ['l', 'r']);
+  assert.deepEqual(full.gestures.map(({ hand }) => hand), [null, null]);
+  assert.deepEqual(full.looks.filter(look => look.target).map(({ target }) => target), [right, left]);
+});
+
+test('the wrist itself swings to a target far aside and from one target to the next', t => {
   const human = assembleHuman(syntheticHuman(), { level: 'live' }), rig = measureConversationRig(human), fps = 60;
   t.after(() => human.dispose());
-  for (const gap of [1, 1.5, 3]) {
-    const plan = pointTwice(2, rig, gap, [-60, 60]), mixer = createChannelMixer(), layers = claimConversation(mixer, plan, 'a', { rig });
+  for (const [gap, angles, most] of [[1, [-60, 60], 2.6], [1.5, [-60, 60], 1.9], [3, [-90, 0], 1.9]]) {
+    const plan = pointTwice(2, rig, gap, angles), mixer = createChannelMixer(), layers = claimConversation(mixer, plan, 'a', { rig });
     const frame = t => mixer.mix(t, { surfaceY: 0 }, layers), show = t => human.setPose(frame(t)), from = 2, to = 3.3 + gap;
     const arm = planArmMotion(human.skeleton, t => frame(t).hands, { from, to, pose: show, spine: false });
     let before = null, fastest = 0;
@@ -327,7 +369,7 @@ test('the wrist itself swings from one target to the next', t => {
       if (before) fastest = Math.max(fastest, now.distanceTo(before) * fps);
       before = now;
     }
-    assert.ok(fastest > .8 && fastest < 4, fastest.toFixed(2) + ' m/s with ' + gap + ' s between the targets');
+    assert.ok(fastest > .8 && fastest < most, fastest.toFixed(2) + ' m/s with ' + gap + ' s between the targets');
   }
 });
 
@@ -547,9 +589,10 @@ test('hands of two people who stand close stay on their own side of the middle',
   }
 });
 
-test('wrists and elbows of a figure keep to that speed, standing and seated', t => {
+test('wrists, elbows and fingers of a figure keep to that speed, standing and seated', t => {
   const human = assembleHuman(syntheticHuman(), { level: 'live' }), fps = 60;
   t.after(() => human.dispose());
+  const joints = Object.keys(human.bones).filter(name => /^(thumb|index|pinky)_0[1-3]_[lr]$/.test(name));
   const legs = { hip_l: { raise: 91 }, hip_r: { raise: 90 }, knee_l: { flex: 92 }, knee_r: { flex: 89 } };
   for (const pose of [{ surfaceY: 0 }, { seat: true, surfaceY: .47, joints: legs }]) {
     human.setPose(pose);
@@ -570,6 +613,12 @@ test('wrists and elbows of a figure keep to that speed, standing and seated', t 
         assert.ok(speed < limit, name + ' at ' + speed.toFixed(2) + ' m/s after ' + t.toFixed(2) + ' s');
         last[name] = now;
       }
+      // Above all where a hand leaves its rest and comes back.
+      for (const name of joints) {
+        const now = human.bones[name].quaternion.clone(), turn = last[name] ? now.angleTo(last[name]) * fps * 180 / Math.PI : 0;
+        assert.ok(turn < 600, name + ' at ' + turn.toFixed(0) + ' degrees a second after ' + t.toFixed(2) + ' s');
+        last[name] = now;
+      }
     }
   }
 });
@@ -587,6 +636,42 @@ test('no stroke comes back within a minute', () => {
     }
     assert.ok(new Set(gestures.map(g => g.kind)).size >= 5);
   }
+});
+
+test('the fingers of one speaker take many shapes, and seldom the same twice in a row', () => {
+  // Reach of the thumb and the fingers and the pinch, told apart from this far on.
+  const other = (a, b) => Math.hypot(...[6, 7, 8, 9, 10, 12].map(k => a[k] - b[k])) > .55;
+  let strokes = 0, same = 0, long = 0;
+  for (const seed of seeds) {
+    const plan = monologue(seed), ends = plan.participants.a.gestures.filter(g => !g.again).map(g => sampleConversation(plan, 'a', g.apex).hands[g.hand].pose);
+    const kinds = [];
+    for (const end of ends) if (kinds.every(kind => other(kind, end))) kinds.push(end);
+    assert.ok(kinds.length >= 5, seed + ': ' + kinds.length + ' shapes');
+    ends.forEach((end, i) => {
+      if (!i) return;
+      strokes++;
+      same += !other(end, ends[i - 1]);
+      long += i > 1 && !other(end, ends[i - 1]) && !other(ends[i - 1], ends[i - 2]);
+    });
+  }
+  assert.ok(same < .3 * strokes, same + ' of ' + strokes + ' keep the shape');
+  assert.ok(long < .08 * strokes, long + ' of ' + strokes + ' keep it twice');
+});
+
+test('a nod stands out from how the listener moves otherwise', () => {
+  let answers = 0;
+  for (const seed of seeds) for (const reactions of [{}, { b: 'agree' }]) {
+    const plan = planConversation({ seed, participants: [{ id: 'a' }, { id: 'b', responsive: 1 }], turns: [{ speaker: 'a', words: minute, reactions }] });
+    const { responses } = plan.participants.b, at = t => sampleConversation(plan, 'b', t).head.pitch;
+    for (const r of responses) if (r.swing && r.kind === 'agree') {
+      answers++;
+      const track = Array.from({ length: 80 }, (_, i) => at(r.from + (r.to - r.from) * i / 79)), low = track.indexOf(Math.max(...track));
+      const down = track[low] - Math.min(...track.slice(0, low + 1)), up = track[low] - Math.min(...track.slice(low));
+      const least = reactions.b ? 10 : 6.5;
+      assert.ok(down > least && up > .75 * least, seed + ': ' + down.toFixed(1) + ' degrees down and ' + up.toFixed(1) + ' up at ' + r.from.toFixed(1) + ' s');
+    }
+  }
+  assert.ok(answers > 5 * seeds.length, answers + ' nods');
 });
 
 test('the gaze leaves the listener for a second or two and blinks keep no beat', () => {
@@ -634,6 +719,7 @@ test('misspelled fields throw', () => {
     { turns: [{ ...turns[0], cues: [{ kind: 'beat', t: .4, side: 'l' }] }] }]) {
     assert.throws(() => planConversation({ participants: people, turns, ...change }), /^RangeError: Unknown /);
   }
+  assert.throws(() => planConversation({ participants: people, turns: [{ ...turns[0], cues: [{ kind: 'present', t: .4, target: [0, 1, 2] }] }] }), /A present has no target/);
   const plan = planConversation({ participants: people, turns });
   assert.throws(() => claimConversation(createChannelMixer(), plan, 'a', { rigg: {} }), /^RangeError: Unknown /);
 });
