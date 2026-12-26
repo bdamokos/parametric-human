@@ -793,13 +793,15 @@ export function defineStyle(id, build, {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
     install: inLine(function* ({ figure, options, addMesh, own }) {
+      const cover = coverFor(figure.recipe);
+      // Hair gathered entirely under a wrap needs no strands or scalp layer.
+      if (cover?.gather) return;
       const fit = yield* measureScalp(figure), meshes = [];
       const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');
       const material = bodyMaterial(id, color, own, roughness, detailed);
       const fibres = detailed && strands && (yield* made(strands(id, color, studio, own)));
       yield;
-      const cover = coverFor(figure.recipe);
       const groom = { structure, centre: fit.centre.clone().multiplyScalar(.001).add(fit.origin), radii: fit.radii.clone().multiplyScalar(.001) };
       const { grey, thinning } = figure.years ?? {}, male = figure.meta.family === 'male', gone = options.wig ? null : scalpLoss(figure.hairLoss, hairlineHeight);
       const aged = !options.wig && (grey > .01 || thinning > .01 || gone) && ageHair({ grey, thinning, male, gone }, { fit, tint: color, hairline: hairlineHeight, skin: yield* measureReach(fit), alone: !detailed, scalp: figure.skinHex });
