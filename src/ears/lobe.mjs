@@ -27,21 +27,21 @@ function lobeOf({ ear, measures }) {
   const hole = ear.hole / 2, far = smoothstep(ear.hole, 5, 25), slope = LEVEL.slope - lobeTurn(ear), axis = new Vector3(cos(slope), 0, sin(slope)), along = new Vector3(-sin(slope), 0, cos(slope));
   // The front of the ear above, before anything makes room for the new lobe.
   const front = [LEVEL.at[0] + measures.level * cos(LEVEL.slope), LEVEL.at[1], LEVEL.at[2] + measures.level * sin(LEVEL.slope)], [x, , z] = earField({ ...ear, hole: 0, lobe: 0 }, measures)(...front, [0, 0, 0]);
-  // Skin with nothing in it sags: the hole gets narrower and longer, and its edge thinner below.
-  const empty = ear.plug === 'open', across = hole * (empty ? lerp(.88, .78, far) : 1), tall = hole * (empty ? lerp(1.14, 1.26, far) : 1);
+  // Skin with nothing in it sags: the hole closes to a long drop, and its edge gets thinner below.
+  const empty = ear.plug === 'open', across = hole * (empty ? lerp(.62, .5, far) : 1), tall = hole * (empty ? lerp(1.22, 1.32, far) : 1);
   const shift = lerp(-.6, .6, far), form = { empty, hole, across, tall, axis, along, up: new Vector3(0, 1, 0), centre: new Vector3(front[0] + x, 0, front[2] + z).addScaledVector(along, shift) };
   form.centre.y = lerp(7, 6, far) - tall;
   // Half the width of the band above, beside and below the hole. It gets thinner
   // the further it is drawn out, and is thinnest below.
-  const bands = [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far) * (empty ? .66 : 1)], low = form.centre.y - tall - 2 * bands[2];
+  const bands = [3.3, max(lerp(2.7, 1.9, far), (9.6 - hole) / 2), lerp(2.1, 1.25, far) * (empty ? .55 : 1)], low = form.centre.y - tall - 2 * bands[2];
   Object.assign(form, { bands, thick: lerp(2.3, 1.55, far), join: 1.15 * JOIN, reach: max(9.6, tall + 5.4) });
   form.pad = { y: 7.5, shift, front: 7.5, back: 10, above: 7, below: min(14.5, 7.5 - low) };
   return form;
 }
 // How far the edge of the hole is from its middle at an angle. An oval is a little wider below.
-// The skin round an empty one is slack: its edge is uneven, and puckers into wrinkles that fade outwards.
-const holeAt = ({ empty, across, tall }, angle) => across * tall / hypot(tall * cos(angle), across * sin(angle)) * (1 - .3 * (tall / across - 1) * sin(angle) * cos(angle) ** 2 + (empty ? slack(angle) : 0));
-const slack = a => .022 * sin(2 * a + .7) + .018 * sin(3 * a + 2.1) + (.015 * sin(11 * a + 2 * sin(a)) + .012 * sin(17 * a + 1.5 * sin(2 * a + 1))) * (.55 + .45 * sin(a + .9));
+// The skin round an empty one is slack, and its edge a little uneven.
+const holeAt = ({ empty, across, tall }, angle) => across * tall / hypot(tall * cos(angle), across * sin(angle)) * (1 - .13 * (tall / across - 1) * sin(angle) * cos(angle) ** 2 + (empty ? slack(angle) : 0));
+const slack = a => .03 * sin(2 * a + .7) + .02 * sin(3 * a + 2.1);
 // Half the width of the band at an angle, from the table in `form.wide`.
 function bandAt({ wide }, angle) {
   const at = (angle / (2 * PI) + 2) % 1 * wide.length, i = Math.floor(at);
@@ -53,7 +53,7 @@ const thickAt = ({ thick }, angle) => lerp(thick, max(thick, 2.6), smoothstep(si
 function outline(form) {
   const { centre, pad, bands: [above, beside, below] } = form, steps = 180;
   let far = Array.from({ length: steps }, (_, i) => {
-    const angle = 2 * PI * i / steps, rise = sin(angle), ring = holeAt(form, angle) + 2 * lerp(beside, rise > 0 ? above : below, rise * rise);
+    const angle = 2 * PI * i / steps, rise = sin(angle), root = form.empty ? 1 + .3 * cos(angle) : 1, ring = holeAt(form, angle) + 2 * root * lerp(beside, rise > 0 ? above : below, rise * rise);
     let near = 0, most = 40;
     for (let k = 0; k < 20; k++) {
       const r = (near + most) / 2, y = r * rise + centre.y - pad.y, v = r * cos(angle) + pad.shift + lean(y);
