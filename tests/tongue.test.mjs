@@ -91,6 +91,17 @@ function read(human, side) {
 }
 
 for (const family of ['female', 'male']) {
+  test(family + ' the blade crosses the incisors above the crowns on a recessed mouth', { skip: !folder }, async t => {
+    const face = { mouth_width: .82, mouth_projection: -.55, lips: -.76, jaw_width: .83, chin_projection: -.72 };
+    const h = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { face });
+    t.after(() => h.dispose());
+    const { clear } = read(h, 'r'), motion = createTongueMotion(h);
+    for (const protrusion of [.1, .2, .25, .3, .35, .4, .45, .55, .65]) {
+      motion.pose({ protrusion });
+      clear('protrusion ' + protrusion);
+    }
+  });
+
   test(family + ' tongue gestures clear both arches and return control to the resting mouth', { skip: !folder }, async t => {
     const base = await loadHuman(join(folder, family + '_base.glb'));
     const face = { mouth_width: -.75, lips: .8, jaw_width: -.65, mouth_projection: .6, chin_projection: .45 };
@@ -151,7 +162,7 @@ for (const family of ['female', 'male']) {
         assert.equal(intersects(palm, readout.face()), false, label + ' hand in face');
         if (phase < .4 || phase > .6) continue;
         const d = gap(target, blade);
-        if (!item.root) assert.equal(intersects(blade, palm), false, label + " through fingertip");
+        if (!item.root) assert.equal(intersects(blade, palm), false, label + ' through fingertip');
         assert.ok(d < .8, label + ' misses tongue by ' + d + ' mm');
         if (item.root) {
           const sweet = meshPart(item.root.children.find(m => ['Candy', 'Scoop'].includes(m.name)))();

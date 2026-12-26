@@ -69,6 +69,34 @@ function opening(body) {
   };
 }
 
+// On withdrawal, the blade must lift over the lower crowns before sinking
+// behind them. Track their leading edge on this jaw as it opens. The loose
+// sides draw in behind the canines while the mouth is nearly closed.
+function dentalArch({ lod, skeleton, bones }) {
+  const teeth = lod[0].find(m => m.material.name === 'Human_teeth'), ids = [];
+  if (teeth) {
+    const jaw = skeleton.bones.indexOf(bones.jaw), { skinIndex } = teeth.geometry.attributes;
+    for (let i = 0; i < skinIndex.count; i++) if (skinIndex.getX(i) === jaw) ids.push(i);
+  }
+  return (local, open, amount) => {
+    let height = -Infinity, depth = 0;
+    const q = vec();
+    if (amount < 1) for (const i of ids) {
+      teeth.getVertexPosition(i, q).applyMatrix4(teeth.matrixWorld).applyMatrix4(local);
+      if (Math.abs(q.x) < 14 && q.y < 20 && q.z > height) { height = q.z; depth = q.y; }
+    }
+    return p => {
+      if (height > -Infinity && p.z < height + .6) {
+        const lift = ease(11, 6, Math.abs(p.y - depth)) * ease(.4, .91, open) * ease(1, .62, amount);
+        p.z += lift * (height + .6 - p.z);
+      }
+      const side = ease(8, 12, Math.abs(p.x)) * ease(10, 17, p.y) * ease(31, 23, p.y);
+      p.x *= 1 - .14 * side * (1 - open);
+      return p;
+    };
+  };
+}
+
 function freePath(line, end, curl, amount, lips, contact) {
   const start = line[2], tip = line[4], along = tip.clone().sub(start), length = along.length();
   along.normalize();
@@ -158,7 +186,7 @@ export function createTongueMotion(figure) {
   const body = figure.lod[0].find(m => m.material.name === 'Human_skin');
   const { skeleton, bones } = figure, inverse = skeleton.boneInverses[skeleton.bones.indexOf(bones.head)];
   const toHead = inverse.clone().multiply(body.material.userData.mouth.toMouth.clone().invert());
-  const meshes = blades(figure), read = opening(body);
+  const meshes = blades(figure), read = opening(body), arch = dentalArch(figure);
 
   function pose(controls = {}, entry = {}) {
     known(controls, ['protrusion', 'sweep', 'elevation', 'curl', 'lip', 'target'], 'Tongue');
@@ -178,7 +206,8 @@ export function createTongueMotion(figure) {
     if (normal?.lengthSq() === 0) throw RangeError('Expected a nonzero normal');
     const world = bones.head.matrixWorld.clone().multiply(toHead), local = world.clone().invert();
     const line = figure.mouth.points.map(([y, z]) => vec(0, y, z));
-    let path = line.map(p => p.clone().applyMatrix4(world)), goal = aim;
+    const clear = arch(local, open, amount);
+    let deform = clear, goal = aim;
     if (amount) {
       const lips = read(local);
       // Extend centrally through the incisors before following a target. In
@@ -196,9 +225,10 @@ export function createTongueMotion(figure) {
         end.lerp(vec(clamp(p.x, -15, 15), clamp(p.y, -34, -9), clamp(p.z, -23, 3)), follow);
         if (normal && normal.transformDirection(local).y > .5 && p.y < -8 && p.distanceTo(end) < 6) contact = { point: p, normal };
       }
-      const deform = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact);
-      path = bendTongue(figure, meshes, world, local, deform, line);
+      const bend = freePath(line, end, lip ? (lip === 'upper' ? 1 : -1) : curl, amount, lips, contact);
+      deform = p => clear(bend(p));
     }
+    const path = bendTongue(figure, meshes, world, local, deform, line);
     return { active: true, path, tip: path[4], target: goal, error: goal ? goal.distanceTo(path[4]) : undefined };
   }
 
