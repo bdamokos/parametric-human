@@ -137,11 +137,11 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     const { hip, length } = legOf(i);
     p.fromArray(points, 3 * i).sub(hip);
     const raised = spec.elastic ? MathUtils.smoothstep(Math.abs(p.x), .058, .085)
-      * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * .028
-      : MathUtils.smoothstep(-p.z, -.016, .074) * .035;
+      * (1 - MathUtils.smoothstep(Math.abs(p.z - .015), .020, .068)) * (.028 + .028 * MathUtils.smoothstep(Math.abs(points[3 * i]), .05, .1))
+      : MathUtils.smoothstep(-p.z, -.016, .074) * .07;
     const pull = fit.hike * MathUtils.smoothstep(-p.z, -.015, .048);
     // The wide opening of a sitter shows the top and the outside of the thigh further up.
-    const [up, from] = spec.elastic ? [.035, .09] : [.065, .05];
+    const [up, from] = spec.elastic ? [.05, .08] : [.085, .04];
     const seen = up * MathUtils.smoothstep(p.z, -.05, .01) * MathUtils.smoothstep(Math.abs(points[3 * i]), from, from + .04);
     return length - .010 - raised - pull - seen - p.dot(axisOf(legOf(i)));
   };
