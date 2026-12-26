@@ -272,6 +272,17 @@ for (const file of folder ? await readdir(folder) : []) {
       }
     }
   });
+
+  // Fault: the front of very short shorts took the inside of the back for its own hem, and drew the hem into the thigh.
+  test(file + ' stays inside the shortest shorts', () => {
+    for (const leg of [.25, .3, .35]) {
+      const figure = make({ wardrobe: ['basic_top', { id: 'basic_shorts', leg }] }, 'live');
+      figure.setPose({});
+      figure.root.updateMatrixWorld(true);
+      const hits = crossings([skinOf(figure)], figure.lod[0].filter(mesh => mesh.material.name === 'Garment_bottom')).filter(({ depth }) => depth > .001);
+      assert.equal(hits.length, 0, `leg ${leg}`);
+    }
+  });
 }
 
 test('traits out of range or unknown are refused', async () => {

@@ -48,7 +48,8 @@ function fallOf(figure, geometry, inset, way) {
     }
   }
   // Below a hem the inside of the other half shows. That is not this cloth.
-  for (let at = COLUMNS * Math.round((-.135 - LOW) / dv); at--;) if (!(seen[at] >= seen[at + COLUMNS] - .045 * size)) seen[at] = NaN;
+  const lowest = seen.findIndex(d => !Number.isNaN(d)) / COLUMNS | 0;
+  for (let at = COLUMNS * max(Math.round((-.135 - LOW) / dv), lowest + Math.round(.05 / dv)); at--;) if (!(seen[at] >= seen[at + COLUMNS] - .045 * size)) seen[at] = NaN;
   const middle = COLUMNS >> 1, level = v => (v - LOW) / dv;
   // The legs part where the middle has no cloth at the back any more.
   let fork = Math.round(level(-.02));
