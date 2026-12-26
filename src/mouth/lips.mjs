@@ -331,13 +331,15 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const tall = max(0, gapAt(level, middle) + level.fit[middle]), reach = .18 + .03 * tall, half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
   // An adult's opening has the outline of an ellipse. Straight sides would come to a
   // point in the middle of the lower lip.
-  const oval = j => sqrt(max(0, 1 - ((profile[slot(0, j, SEAM)] - centre) / half) ** 2));
+  const ellipse = x => sqrt(max(0, 1 - ((x - centre) / half) ** 2)), oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
+    // The rows of teeth hold the lips together at the sides of the ellipse.
+    if (!maps.spaced) left = max(left, pursed * (1 - min(1, tuck)) * (1 - min(1, seal)) * min(tall * oval(j), left + 1.8));
     const round = maps.spaced ? smooth(reach - .22, reach + .12, beside(j)) : left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
     const together = max(pursed * round, .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
     left = max(left - WEB * together, left * (1 - together));
@@ -373,8 +375,9 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     calmer.forEach((v, j) => { up[side][j] += loose * (v - line[j]); });
   }
   const spread = 1 + .07 * max(...calm.map(abs));
-  // Round a small opening the edge of a lip follows a curve through the columns, and what
-  // lies further out gives evenly. Or the lip would fold into a point in the middle.
+  // Round a small opening the edge of a lip follows a curve through the columns and the
+  // ellipse between them, and what lies further out gives evenly. Or the lip would fold
+  // into a point in the middle.
   const curved = maps.spaced ? 0 : pursed * (1 - min(1, tuck));
   let outer = up;
   if (curved) for (let pass = 0; pass < 4; pass++) outer = outer.map(list => list.map((v, j) => .25 * (list[j - 1] ?? v) + .5 * v + .25 * (list[j + 1] ?? v)));
@@ -391,7 +394,8 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       if (curved) {
         const bow = list => ((a, b, c, e) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))))(list[j - 1] ?? list[j], list[j], list[j + 1], list[j + 2] ?? list[j + 1]);
         const both = lists => (1 - w) * bow(lists[1]) + w * bow(lists[0]), far = smooth(1, 9, d[v]);
-        rise += curved * ((1 - far) * both(up) + far * both(outer) - rise);
+        const wider = max(0, open[middle] * ellipse(points[q]) - max(0, bow(open)));
+        rise += curved * ((1 - far) * (both(up) + (w - .7) * wider) + far * both(outer) - rise);
       }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
       shift[q + 2] = near * rise;
