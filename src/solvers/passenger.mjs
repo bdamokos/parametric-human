@@ -27,7 +27,8 @@ const aim = ({ b, q }) => b.getWorldQuaternion(new Quaternion()).multiply(q.clon
 // Height of the centre of the body, share of the arm that a hold may take, and
 // how far a shoulder sinks when the body leans or steps. `GIVE` is how
 // far the knees let it down to a low handle, and `BENT` the reach to it at rest.
-const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
+// The eyes lie `EYES` above the joint of the head.
+const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8, EYES = .08;
 // A foot in the air may be off the floor by this share of the leg more than its
 // path says. The heel of a foot comes up when the hips would sink below the share `from` of
 // the leg, all the way, in radians, when they would sink by the share `over` more,
@@ -35,13 +36,21 @@ const CENTRE = 1.13, REACH = .97, SINK = .04, GIVE = .1, BENT = .8;
 const SWING = .3, HEEL = { from: .93, over: .3, most: .75, within: .2 };
 // Feet further off than `from` of the leg draw the hips towards them by up to `most` of it,
 // evened out over so many frames before and after.
-const LUNGE = { from: .5, most: .2, near: 12 };
+const LUNGE = { from: .33, most: .45, near: 12 };
+// How far a shin leans over its shoe, in radians, before the heel comes up, and over how
+// much more of it that sets in: about 30 degrees in all. Evened out over `near` frames.
+const ANKLE = { from: 24 * degree, soft: .1, near: 5 };
+// Who takes hold again looks for the hold first: the eyes go there so many seconds before
+// the hand, then the head, by `share` of the way and up to so many degrees to the side and
+// up. The eyes do the rest, and both stay for `after` seconds.
+const SEEK = { eyes: .6, head: .52, turn: .36, share: .8, yaw: 52, up: 36, side: 24, roll: 20, after: .15, back: .6 };
 // Share of its length at which an arm takes the trunk along.
 const STRETCH = .9;
 // How far the knees let the body down while the hands take load, as a share of the
 // leg. An arm that hangs on a strap straightens with it, all the way at the
 // share `soon` of its force.
-const BRACE = .035, HANG = { down: .06, soon: .5 };
+// Once the push is steady the knees keep the share `stays` of it.
+const BRACE = .035, HANG = { down: .06, soon: .5 }, STAYS = .05;
 // In a push that is hard to stand through people crouch, by these shares of the leg,
 // and bend the hips by so many radians, of which a share `stays` after the step.
 const CROUCH = { down: .025, bend: .28, stays: .25 };
@@ -56,6 +65,9 @@ const TRUNK = .8;
 // lean that the neck and the head take back, less by `loose`. The arm on the side of
 // the step moves by the share `same` of the other one.
 const START = { out: 34, ahead: 22, bend: 32, nod: 9, eyes: 14, neck: .5, head: .88, loose: .45, same: .3 };
+// Degrees by which a free arm lifts, bends, goes in and turns the palm down, when the hand
+// comes up in front of the body for a moment.
+const HANDY = { ahead: 16, bend: 74, in: 24, turn: 45 };
 // What an arm does with each hold: newtons per metre, newton seconds per metre,
 // the most it gives, and the share of a push that it takes. A strap only pulls
 // back once it hangs aslant: `pull` is the weight that the hand puts on it.
@@ -66,8 +78,8 @@ const HOLDS = { pole: { stiffness: 420, damping: 60, most: 75, share: .55 }, rai
 // times the force.
 const FIRM = 1.7;
 // An arm is tight from this share of its length on, and lets go up to so many seconds
-// before it is straight.
-const TIGHT = { from: .955, within: .2 };
+// before it is straight, which is when the hand would miss its hold by STRAIGHT metres.
+const TIGHT = { from: .955, within: .2 }, STRAIGHT = .0003;
 // How deep an arm may brush past the head or the trunk, in metres.
 const BRUSH = .03;
 
@@ -130,7 +142,8 @@ export function planPassenger(options) {
     const balance = planBalance({ motion: t => motion(clamp(t - manner.late, 0, duration)), duration, feet, shoe, height, mass, holds, manner, steps, room, letGo: torn, near });
     const plan = { ...base, duration, balance, manner, life, shoe, hold: held, holds, arms, mass, steps: balance.steps, releases: balance.releases, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
     plan.drawn = draw(plan, rig);
-    return { ...plan, low: settle(plan, rig) };
+    plan.low = settle(plan, rig);
+    return { ...plan, heel: heels(plan, rig) };
   };
   if (!held) return ride(own, duration, holds);
   const still = stillFigure(human), calm = ride(() => ({}), .1, holds);
@@ -192,8 +205,26 @@ function arrange(still, plan, motion) {
     holdOn(still, whole, still.pose(whole, r.lift - step).now, r.lift - step);
     r.arm = { lost, before: readArm(still.skeleton, hold.hand), step };
     if (swing) r.from = new Vector3(0, -hold.length, 0).applyQuaternion(swing);
+    if (r.reach !== null) r.look = [r.reach, r.hold].map(t => {
+      still.pose(whole, t);
+      const way = new Vector3(...hold.at).sub(at(still.rig.head.b)).setY(hold.at[1] - at(still.rig.head.b).y - EYES * plan.legLength);
+      return { yaw: Math.atan2(way.x, way.z) / degree, pitch: -Math.atan2(way.y, Math.hypot(way.x, way.z)) / degree };
+    });
   }
   return { elbow, swing: hold.type === 'strap' && releases.length ? swingStrap(hold, motion, duration, releases) : null };
+}
+
+// Where the head goes at time t, and the eyes in it, in degrees: about as they like, and to
+// the hold before the hand takes it again.
+function lookAt({ life, releases }, t) {
+  const own = life.head(t), look = { tilt: own.tilt, yaw: own.yaw / degree, pitch: own.pitch / degree, eyes: { ...own.eyes } };
+  for (const { reach, hold, look: to } of releases) if (to && t > reach - SEEK.eyes && t < hold + SEEK.after + SEEK.back) {
+    const u = smooth((t - reach) / (hold - reach)), leave = 1 - smooth((t - hold - SEEK.after) / SEEK.back), [yaw, pitch] = ['yaw', 'pitch'].map(key => to[0][key] + (to[1][key] - to[0][key]) * u);
+    const turned = leave * smooth((t - reach + SEEK.head) / SEEK.turn), seen = leave * smooth((t - reach + SEEK.eyes) / .12);
+    look.yaw += turned * (clamp(SEEK.share * yaw, -SEEK.yaw, SEEK.yaw) - look.yaw); look.pitch += turned * (clamp(SEEK.share * pitch, -SEEK.up, SEEK.up) - look.pitch);
+    look.eyes.yaw += seen * (clamp(yaw - look.yaw, -SEEK.side, SEEK.side) - look.eyes.yaw); look.eyes.pitch += seen * (clamp(pitch - look.pitch, -SEEK.roll, SEEK.roll) - look.eyes.pitch);
+  }
+  return look;
 }
 
 // When the arm has to be looked at closely.
@@ -212,7 +243,7 @@ function tornAt(still, plan) {
     if (!held || !busy(plan, t)) { tight = 0; continue; }
     const { positionError, clearance, position, shoulder } = holdOn(still, plan, still.pose(plan, t).now, t).hand;
     tight = position.distanceTo(shoulder) > TIGHT.from * arm ? Math.min(tight + 1 / 60, TIGHT.within) : 0;
-    if (positionError > .002 || clearance < -BRUSH) return t - tight;
+    if (positionError > STRAIGHT || clearance < -BRUSH) return t - tight;
   }
   return null;
 }
@@ -262,7 +293,7 @@ function legs(plan, rig, t) {
     return up() + (f.planted || f.back ? 0 : SWING * L * Math.sin(Math.PI * clamp(f.swing / .9)) ** 2);
   });
   // Soft knees, softer round a step.
-  const w = .008 + .03 * now.busy;
+  const w = .004 + .03 * now.busy;
   return { now, feet: body, orient, base, middle, low: -w * Math.log(heights.reduce((sum, h) => sum + Math.exp(-h / w), 0)) };
 }
 
@@ -289,11 +320,11 @@ function settle(plan, rig) {
   const step = 1 / 60, near = 14, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
   // Who holds on goes down against the push, by the share that the hands take of
   // what they can.
-  const hangs = plan.hold?.type === 'strap', most = plan.holds.reduce((sum, h) => sum + h.most.x, 0) * (hangs ? HANG.soon : 1), down = lows.map((_, i) => !most ? 0 : (hangs ? HANG.down : BRACE) * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most));
+  const hangs = plan.hold?.type === 'strap', most = plan.holds.reduce((sum, h) => sum + h.most.x, 0) * (hangs ? HANG.soon : 1), down = lows.map((_, i) => !most ? 0 : (hangs ? HANG.down : BRACE) * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most) * (STAYS + (1 - STAYS) * plan.life.give(Math.min(plan.duration, i * step))));
   const around = (list, i, each) => { for (let k = -near; k <= near; k++) each(list[clamp(i + k, 0, count - 1)], k); };
   const least = lows.map((_, i) => { let low = Infinity; around(lows, i, x => { low = Math.min(low, x); }); return low; });
   const { life, releases, stood } = plan, spare = Math.min(...plan.holds.map(h => h.spare)), own = lows.map((_, i) => {
-    const t = Math.min(plan.duration, i * step), wish = down[i] + life.stand(t).down * (stood ? 1.6 : 1) + CROUCH.down * rig.legLength * life.crouch(t);
+    const t = Math.min(plan.duration, i * step), wish = down[i] + life.stand(t).down * (stood ? 1.6 : 1) + CROUCH.down * rig.legLength * life.crouch(t) * (STAYS + (1 - STAYS) * life.give(t));
     // A hand on a raised hold keeps the body up.
     if (spare === Infinity) return wish;
     const held = spare * Math.tanh(wish / spare), now = graspAt(releases, t);
@@ -355,23 +386,26 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
   const start = answer(plan.steps, time, 0, .8), low = life.crouch(time), wild = 1 + .5 * low;
   // The balance counts from the middle of the shoes, which lies ahead of the
   // ankles. An upright body stands over it.
-  const body = stand(plan, rig, time), lag = backAt(plan, Math.max(0, time - .1)), look = life.head(time), wander = pose.gaze ? 0 : 1;
+  const body = stand(plan, rig, time), lag = backAt(plan, Math.max(0, time - .1)), look = lookAt(plan, time), wander = pose.gaze ? 0 : 1;
   pelvis.b.position.copy(body.pelvis).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
   setWorld(pelvis, body.orient.clone().multiply(free));
-  for (const side of sides) poseLeg(rig[side], body.feet[side], 0);
+  const feet = body.feet;
+  body.feet = poseLegs(rig, plan, feet, time);
   spine.forEach((link, i) => setWorld(link, body.orient.clone().slerp(tip(body.lean, 1), (i + 1) / spine.length).multiply(before[i])));
   // Free arms hang down from a trunk that leans, the one on the lower side away
   // from it, swing with the floor, and one goes out when the person steps.
   for (const side of sides) if (!pose.joints?.['shoulder_' + side[0]] && (side === plan.hold?.hand ? !graspAt(plan.releases, time).held : !plan.holds.some(h => h.side === side))) {
-    const late = side === 'left' ? .16 : .08, up = wild * answer(plan.steps, time, late, .9, foot => foot === side ? START.same : 1), lean = trunkAt(plan, Math.max(0, time - late)), hang = life.arm(side, time);
+    const late = side === 'left' ? .16 : .08, up = wild * answer(plan.steps, time, late, .9, foot => foot === side ? START.same : 1), lean = trunkAt(plan, Math.max(0, time - late)), hang = life.arm(side, time), busy = life.hand(side, time);
     const out = sign(side) * (START.out * degree * up + Math.max(0, sign(side) * lean.x) + Math.max(-.05, sign(side) * hang.x));
-    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * lean.z - hang.z - START.ahead * degree * up)).multiply(aim(rig[side].arm)));
-    setWorld(rig[side].forearm, rotation(X, -START.bend * degree * up - .5 * Math.max(0, hang.z)).multiply(aim(rig[side].forearm)));
+    carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * lean.z - hang.z - (START.ahead * up + HANDY.ahead * busy) * degree)).multiply(aim(rig[side].arm)));
+    const fore = rotation(Y, -sign(side) * HANDY.in * degree * busy).multiply(rotation(X, -(START.bend * up + HANDY.bend * busy) * degree - .5 * Math.max(0, hang.z)));
+    if (busy > 0) fore.premultiply(new Quaternion().setFromAxisAngle(Y.clone().negate().applyQuaternion(fore), sign(side) * HANDY.turn * degree * busy));
+    setWorld(rig[side].forearm, fore.multiply(aim(rig[side].forearm)));
   }
   // The head stays level, a little late, and looks around. In a step it goes along
   // with the trunk and looks for the floor.
   if (neck && head) [[neck, START.neck, .4], [head, START.head, 1]].forEach(([link, share, nod], i) => {
-    const back = share * (1 - START.loose * start), turned = rotation(Y, wander * nod * look.yaw).multiply(rotation(X, wander * nod * look.pitch));
+    const back = share * (1 - START.loose * start), turned = rotation(Y, wander * nod * look.yaw * degree).multiply(rotation(X, wander * nod * look.pitch * degree));
     setWorld(link, tip({ x: body.lean.x - back * lag.x + nod * look.tilt.x, z: body.lean.z - back * lag.z + nod * (look.tilt.z + START.nod * degree * start) }, 1).multiply(turned).multiply(before[3 + i]));
   });
   pelvis.b.updateWorldMatrix(true, true);
@@ -385,10 +419,45 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
     body.pelvis.y -= down;
     pelvis.b.position.copy(body.pelvis).applyMatrix4(new Matrix4().copy(pelvis.b.parent.matrixWorld).invert());
     pelvis.b.updateWorldMatrix(false, true);
-    for (const side of sides) { body.feet[side].hip.y -= down; poseLeg(rig[side], body.feet[side], 0); }
+    for (const side of sides) feet[side].hip.y -= down;
+    body.feet = poseLegs(rig, plan, feet, time);
     pelvis.b.updateWorldMatrix(false, true);
   }
   return body;
+}
+
+// The foot with its heel `by` radians higher over the ball, which keeps its place. A `shod`
+// one stands on the bent sole.
+function onBall({ ball, sole }, foot, by, shod) {
+  if (by < 1e-5) return { ...foot };
+  const flat = face(foot.yaw), turned = pitch => ball.clone().applyQuaternion(rotation(X, -pitch)).applyQuaternion(flat), pitch = foot.pitch - by, toeBend = foot.toeBend + by;
+  const ankle = turned(foot.pitch).sub(turned(pitch)).add(foot.ankle);
+  if (shod && sole) ankle.y = foot.ankle.y + sole(pitch, toeBend).height - sole(foot.pitch, foot.toeBend).height;
+  return { ...foot, ankle, pitch, toeBend, planted: false };
+}
+const poseLegs = (rig, plan, feet, t) => Object.fromEntries(sides.map(side => { const foot = onBall(rig[side], feet[side], plan.heel[side](t), true); poseLeg(rig[side], foot, 0); return [side, foot]; }));
+
+// An ankle bends only so far under a shin that leans ahead. Beyond that the heel comes up.
+function heels(plan, rig) {
+  const step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, lists = { left: [], right: [] };
+  for (let i = 0; i < count; i++) { const { feet } = stand(plan, rig, Math.min(plan.duration, i * step)); for (const side of sides) lists[side].push(bentAnkle(rig[side], feet[side])); }
+  return Object.fromEntries(sides.map(side => [side, table(evened(lists[side], ANKLE.near), step)]));
+}
+function bentAnkle(leg, foot) {
+  const flat = face(foot.yaw), pole = Z.clone().applyQuaternion(face(.55 * foot.yaw)), rest = Math.atan2(leg.ball.z, -leg.ball.y);
+  // How much of `by` is needed, when the heel is that much higher.
+  const more = by => {
+    const { ankle, pitch } = onBall(leg, foot, by), axis = ankle.clone().sub(foot.hip), far = axis.length(), along = (far * far + leg.a ** 2 - leg.b ** 2) / (2 * far);
+    axis.divideScalar(far);
+    const knee = foot.hip.clone().addScaledVector(axis, along).addScaledVector(pole.clone().projectOnPlane(axis).normalize(), Math.sqrt(Math.max(0, leg.a ** 2 - along ** 2)));
+    const over = knee.negate().add(ankle).angleTo(leg.ball.clone().applyQuaternion(rotation(X, -pitch)).applyQuaternion(flat)) - rest + by - ANKLE.from;
+    return over > 0 ? over * over / (over + ANKLE.soft) : 0;
+  };
+  if (!more(0)) return 0;
+  // A heel that is higher takes the knee further ahead, so the angle has to be looked for.
+  let low = 0, high = 1;
+  for (let i = 0; i < 16; i++) { const by = (low + high) / 2; if (more(by) > by) low = by; else high = by; }
+  return low;
 }
 
 // The trunk goes along with an arm that is stretched out, by the `share` of it.
@@ -431,7 +500,7 @@ function holdOn({ skeleton, rig }, plan, now, t) {
     if (grasp.way > 0) target.position.addScaledVector(target.palmNormal, -.07 * (1 - grasp.way));
     // The shoulder goes up with the pull.
     const { x, z } = now.forces[0], pull = Math.hypot(x, z);
-    hand = solveHandChain(skeleton, side, { ...target, swivel: elbow.swivel(t), force: new Vector3(x, hold.type === 'pole' ? 0 : 1.6 * pull, z) }, { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) });
+    hand = solveHandChain(skeleton, side, { ...target, elbowPole: elbow.way(t).multiplyScalar(100), elbowFixed: true, force: new Vector3(x, hold.type === 'pole' ? 0 : 1.6 * pull, z) }, { spine: false, forearmRadius: .062 * (arms.upper + arms.fore) });
   }
   if (free) blendArm(skeleton, side, free, grasp.from.arm, grasp);
   if (!grasp.held && hold.type === 'strap') {
@@ -453,11 +522,11 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   const quaternion = face(-plan.place.yaw * degree), position = new Vector3(plan.place.x, 0, plan.place.z);
   if (vehicle) { quaternion.premultiply(vehicle.quaternion); position.applyQuaternion(vehicle.quaternion).add(vehicle.position); }
   if (plan.fit) return evaluateSeated(human, plan, clamp(t, 0, plan.duration), { position, quaternion, pose, life, clock: t });
-  const { skeleton, root } = human, { hold, stood, life: own } = plan, time = clamp(t, 0, plan.duration);
+  const { skeleton, root } = human, { hold, stood } = plan, time = clamp(t, 0, plan.duration);
   // Eyes that look at a point in the world need the person in their place.
   const ahead = Z.clone().applyQuaternion(quaternion), entry = { ...pose, surfaceY: 0, root: { x: position.x, z: position.z, yaw: Math.atan2(ahead.x, ahead.z) } };
   const start = answer(plan.steps, time, 0, .8);
-  if (!pose.gaze) { const { eyes } = own.head(time); entry.eyes = { ...pose.eyes, yaw: (pose.eyes?.yaw ?? 0) + eyes.yaw, pitch: (pose.eyes?.pitch ?? 0) + eyes.pitch + START.eyes * start }; }
+  if (!pose.gaze) { const { eyes } = lookAt(plan, time); entry.eyes = { ...pose.eyes, yaw: (pose.eyes?.yaw ?? 0) + eyes.yaw, pitch: (pose.eyes?.pitch ?? 0) + eyes.pitch + START.eyes * start }; }
   human.setPose(life ? life.sample(t, { pose: entry, stance: false }).pose : entry);
   const rig = rigFor(skeleton);
   if (Math.abs(plan.legLength - rig.legLength) > 1e-5) throw RangeError('Replan for this skeleton scale');

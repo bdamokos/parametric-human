@@ -149,13 +149,15 @@ test('pushed hard from the side the hand stays on its hold and the elbow follows
 // the strap stays bent and the knees stiff.
 test('in a push from the side the arm on a strap straightens and the knees give', () => {
   const plan = planPassenger({ human, motion: push(1.4, 'x'), hold: 'strap' }), { upperarm_r, lowerarm_r, hand_r, pelvis } = human.bones;
-  const [quiet, pushed] = [0, 3].map(t => {
+  // Once the push is steady the knees straighten again, and the arm bends a little with them.
+  const [quiet, pushed, steady] = [0, 1.6, 3.2].map(t => {
     evaluatePassenger(human, plan, t);
     const elbow = at(lowerarm_r);
     return { bend: 180 - at(upperarm_r).sub(elbow).angleTo(at(hand_r).sub(elbow)) * 180 / Math.PI, height: at(pelvis).y };
   });
-  assert.ok(pushed.bend < quiet.bend - 12, `the elbow bends ${pushed.bend}°, and ${quiet.bend}° at rest`);
+  assert.ok(pushed.bend < quiet.bend - 8, `the elbow bends ${pushed.bend}°, and ${quiet.bend}° at rest`);
   assert.ok(pushed.height < quiet.height - .012, `the pelvis goes down by ${quiet.height - pushed.height} m`);
+  assert.ok(steady.height > quiet.height - .4 * (quiet.height - pushed.height), `the pelvis stays down by ${quiet.height - steady.height} m`);
 });
 
 // Catches an elbow that snaps from one side of the arm to the other within a frame
@@ -204,17 +206,49 @@ test('a hard jolt is lived through with a step, and a hand that is torn off take
   assert.throws(() => planPassenger({ human, motion, hold: 'strap', letGo: false }), /tears the hand off its hold|even with a hold/);
 });
 
+// Catches a lunge down to the floor, a shin that folds over a flat shoe, and feet that stay apart.
+test('in a hard jolt the hips stay up, and the heel comes up before the ankle bends too far', () => {
+  const { thigh_l, thigh_r } = human.bones, up = () => Math.min(at(thigh_l).y, at(thigh_r).y);
+  human.setPose({ surfaceY: 0 }); human.root.position.set(0, 0, 0); human.root.quaternion.identity(); human.root.updateMatrixWorld(true);
+  const tall = up();
+  for (const hold of ['pole', 'strap', null]) for (const turn of [0, 60, 180, 300]) {
+    const motion = slanted(3.5, turn, .5), plan = planPassenger({ human, motion, hold });
+    let low = tall, most = 0;
+    for (let t = .8; t < 4; t += 1 / 60) {
+      evaluatePassenger(human, plan, t);
+      low = Math.min(low, up());
+      // A shin that stands upright over a flat foot makes 64 degrees with it, and an ankle bends by about 30.
+      for (const s of ['l', 'r']) { const [knee, ankle, ball] = ['calf_', 'foot_', 'ball_'].map(name => at(human.bones[name + s])); most = Math.max(most, ankle.clone().sub(knee).angleTo(ball.sub(ankle)) * 180 / Math.PI); }
+    }
+    assert.ok(low > .7 * tall, `${hold} at ${turn}°: the hips go down to ${low} of ${tall} m`);
+    assert.ok(most < 101, `${hold} at ${turn}°: an ankle bends to ${most}°`);
+    // Nobody waits astride for the next jolt.
+    const [now, first] = [6, 0].map(t => { evaluatePassenger(human, plan, t); return at(human.bones.foot_l).sub(at(human.bones.foot_r)); });
+    assert.ok(now.distanceTo(first) < .26, `${hold} at ${turn}°: the feet stay ${now.distanceTo(first)} m further apart`);
+  }
+});
+
+// Catches a hand that finds its hold again behind the person's back.
+test('the head turns to the hold before the hand goes back to it', () => {
+  const plan = planPassenger({ human, motion: slanted(-3.2, 0, 2.4), hold: 'strap' }), [{ reach, hold }] = plan.releases, { head } = human.bones, turned = () => head.getWorldQuaternion(new Quaternion());
+  human.setPose({ surfaceY: 0 }); human.root.quaternion.identity(); human.root.updateMatrixWorld(true);
+  const rest = turned().invert(), off = t => { const { hold: { point } } = evaluatePassenger(human, plan, t); return new Vector3(0, 0, 1).applyQuaternion(turned().multiply(rest)).angleTo(point.clone().sub(at(head))) * 180 / Math.PI; };
+  const before = off(reach - .7), then = [reach, (reach + hold) / 2, hold].map(off);
+  assert.ok(before > 45 && then.every(x => x < 32), `the hold is ${before}° off the face, and then ${then.map(Math.round)}°`);
+});
+
 // Catches a rider who stands like a statue as long as no push comes, and one whom a
 // brake finds with stiff knees.
 test('in a steady vehicle people keep moving a little over planted feet, and get ready for a brake', () => {
   const bus = vehicleMotion('bus', { legs: [{ speed: 8, seconds: 30 }] }), steady = { duration: 12, at: t => bus.at(t + 12) };
-  const { head, pelvis, hand_l, foot_l, foot_r } = human.bones, moving = { head, pelvis, hand_l };
+  const { head, pelvis, hand_l, foot_l, foot_r } = human.bones, moving = { head: .09, pelvis: .09, hand_l: .6 };
+  // A free hand comes up now and then.
   for (const hold of ['strap', null]) {
     const plan = planPassenger({ human, motion: steady, hold, seed: 2 }), paths = { head: [], pelvis: [], hand_l: [], foot_l: [], foot_r: [] };
     for (let i = 0; i <= 720; i++) { evaluatePassenger(human, plan, i / 60); for (const name in paths) paths[name].push(at(human.bones[name])); }
     for (const name in moving) for (let from = 0; from < 720; from += 120) {
       const part = paths[name].slice(from, from + 120), far = Math.max(...part.map(p => p.distanceTo(part[0])));
-      assert.ok(far > .003 && far < .09, `the ${name} moves ${far} m from ${from / 60} s on`);
+      assert.ok(far > .003 && far < moving[name], `the ${name} moves ${far} m from ${from / 60} s on`);
     }
     for (const foot of ['foot_l', 'foot_r']) assert.ok(Math.max(...paths[foot].map(p => p.distanceTo(paths[foot][0]))) < 1e-6, 'a planted foot moves');
   }
@@ -236,9 +270,10 @@ test('people sway each in their own way, the trunk after the hips, and once past
     let rest;
     for (let i = 0; i <= 480; i++) {
       evaluatePassenger(human, plan, i / 60);
+      // Ahead only: the hips also drop from side to side.
       const now = [pelvis, trunk].map(turned);
-      rest ??= now;
-      now.forEach((q, k) => tilt[k].push(q.angleTo(rest[k])));
+      rest ??= now.map(q => q.clone().invert());
+      now.forEach((q, k) => tilt[k].push(Math.abs(new Vector3(0, 1, 0).applyQuaternion(q.multiply(rest[k])).z)));
       heads.push(at(head).z);
     }
     // Both set off before the push has got to the body, to be ready for it.
