@@ -24,13 +24,13 @@ export function markOf(points, { melanin }, reach = REACH) {
       if (foot) {
         // What light a ball keeps off: darkest where it touches the skin, and more of it below,
         // since most light comes from above. Nothing on the far side of a thin fold.
-        const r = 1000 * hypot(x, y, z), here = smooth(-1.3 * foot, -.6 * foot, 1000 * (x * normal.x + y * normal.y + z * normal.z));
+        const r = 1000 * hypot(x, y, z), here = fold ? 1 : smooth(-1.3 * foot, -.6 * foot, 1000 * (x * normal.x + y * normal.y + z * normal.z));
         if (r > 2 * foot || !here) continue;
-        const far = r + .15 * max(-foot, min(foot, 1000 * y)), shadow = here * max(0, 1 - max(0, far - .6 * foot) / (1.1 * foot)) ** 1.5;
+        const far = r + .15 * max(-foot, min(foot, 1000 * y)), shadow = here * max(0, 1 - max(0, far - .6 * foot) / (1.1 * foot)) ** 1.3;
         // Pigment and blood alone would leave it orange. The tint of veins takes the red out.
-        out[0] += .65 * shade * shadow;
-        out[1] += .22 * shadow;
-        out[2] += .9 * shadow;
+        out[0] += 1.1 * shade * shadow;
+        out[1] += .35 * shadow;
+        out[2] += 1.6 * shadow;
         // It presses the skin in, which rises a little round it. A sharp fold gives way as a whole.
         if (fold) continue;
         out[3] += here * (.00003 * exp(-(((r - 1.35 * foot) / (.4 * foot)) ** 2)) - .00013 * smooth(1.3 * foot, .5 * foot, r));
@@ -62,7 +62,10 @@ export function markOf(points, { melanin }, reach = REACH) {
      * flat. With a `bar` just under the skin between two holes, it stands up there.
      */
     settle(holes, near, uv, bar = false) {
-      const close = (point, reach, paint) => ({ point, reach, paint, faces: near(point, reach + .004).map(face => ({ ...face, flat: face.ids.map(id => [uv.getX(id), uv.getY(id)]) })) });
+      // In a deep navel two layers of skin share a place of the flat map. The first to be painted
+      // counts there, so the nearest faces go first.
+      const far = ({ corners }, point) => min(...corners.map(corner => corner.distanceTo(point)));
+      const close = (point, reach, paint) => ({ point, reach, paint, faces: near(point, reach + .004).sort((a, b) => far(a, point) - far(b, point)).map(face => ({ ...face, flat: face.ids.map(id => [uv.getX(id), uv.getY(id)]) })) });
       item.close = holes.map(hole => {
         const { point, foot, wire, dark, wide } = hole;
         return close(point, .001 * (foot ? 2 * foot : max(.65 * wire + (wide ? 1 : .3), dark ? 1.4 : 0)), (p, n, out) => press([hole], p, n, out));
