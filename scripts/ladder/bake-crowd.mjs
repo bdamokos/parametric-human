@@ -1,7 +1,7 @@
 // Bake recipes into a crowd file, keeping only one person's packed data per worker.
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, linkSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
@@ -140,6 +140,11 @@ function outputPath(file) {
   return join(realpathSync(dirname(path)), basename(path));
 }
 
+function within(dir, file) {
+  const path = relative(dir, file);
+  return path !== '..' && !path.startsWith('..' + sep) && !isAbsolute(path);
+}
+
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true, options: { resume: { type: 'string' }, recipes: { type: 'string' }, 'more-clips': { type: 'boolean' }, help: { type: 'boolean' } },
@@ -157,7 +162,7 @@ async function main() {
   const dir = persistent ? realpathSync(values.resume) : mkdtempSync(join(dirname(to), '.crowd-'));
   const pool = [];
   try {
-    if (outputs.some(path => !relative(dir, path).startsWith('../'))) throw new Error('Keep the output files outside the checkpoint directory');
+    if (outputs.some(path => within(dir, path))) throw new Error('Keep the output files outside the checkpoint directory');
     if (persistent) checkpoint(dir, signature(input, folder, bases, { close, more }));
     const missing = [];
     list.forEach(({ name }, id) => {
