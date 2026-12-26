@@ -11,7 +11,7 @@ import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
 import { measureSlack, smile, smileOf, tightness } from './smile.mjs';
 
-const { abs, cos, max, min, PI } = Math;
+const { abs, cos, max, min, sqrt, PI } = Math;
 const COLUMNS = 17, ROWS = [-14, -11, -8.5, -6.5, -5, -3.5, -2.2, -1, 0, 1, 2.2, 3.5, 5, 6.5, 8.5, 11, 14], SEAM = ROWS.indexOf(0);
 const K = ROWS.length, REACH = 60, SPAN = 60;
 export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
@@ -328,14 +328,18 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // A lip that bites draws close to the upper one on both sides of the front teeth.
   const pursed = min(1, 1.6 * (weights.expr_lip_pucker ?? 0) + (weights.expr_lip_funnel ?? 0));
   const close = new Array(COLUMNS);
-  const reach = .18 + .03 * max(0, gapAt(level, middle) + level.fit[middle]);
+  const tall = max(0, gapAt(level, middle) + level.fit[middle]), reach = .18 + .03 * tall, half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
+  // An adult's opening has the outline of an ellipse. Straight sides would come to a
+  // point in the middle of the lower lip.
+  const oval = j => sqrt(max(0, 1 - ((profile[slot(0, j, SEAM)] - centre) / half) ** 2));
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
     let left = gap < 0 ? 0 : gap * smooth(.25 * CLING, CLING, gap) * max(smooth(0, .5 * CLING, met[j]), smooth(0, .2, tuck));
     // The opening shrinks evenly with the weight, or lips would snap shut.
     if (seal) left = max(left - seal * STRETCH, min(left, apart[j] * (1 - seal)));
-    const together = max(pursed * smooth(reach - .22, reach + .12, beside(j)), .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
+    const round = maps.spaced ? smooth(reach - .22, reach + .12, beside(j)) : left > 0 ? max(0, 1 - tall * oval(j) / left) : 0;
+    const together = max(pursed * round, .5 * min(1, tuck) * smooth(.4, .8, beside(j)));
     left = max(left - WEB * together, left * (1 - together));
     close[j] = gap - left + loose * max(0, overlapAt(level, j) - level.hidden[j]) * smooth(CLING, .25 * CLING, gap);
     // Beside the corners a child's lips are too short to hide the line between them.
@@ -369,6 +373,11 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     calmer.forEach((v, j) => { up[side][j] += loose * (v - line[j]); });
   }
   const spread = 1 + .07 * max(...calm.map(abs));
+  // Round a small opening the edge of a lip follows a curve through the columns, and what
+  // lies further out gives evenly. Or the lip would fold into a point in the middle.
+  const curved = maps.spaced ? 0 : pursed * (1 - min(1, tuck));
+  let outer = up;
+  if (curved) for (let pass = 0; pass < 4; pass++) outer = outer.map(list => list.map((v, j) => .25 * (list[j - 1] ?? v) + .5 * v + .25 * (list[j + 1] ?? v)));
   // A firm bite takes the lower lip under the edge of the teeth.
   const soft = 1 - .5 * smooth(.6, .9, tuck);
   for (let v = 0; v < n; v++) {
@@ -378,8 +387,14 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       const j = place[v] | 0, t = place[v] - j, w = top[v];
       const mix = list => (1 - w) * (list[1][j] * (1 - t) + list[1][j + 1] * t) + w * (list[0][j] * (1 - t) + list[0][j + 1] * t);
       const ahead = mix(forward);
+      let rise = mix(up);
+      if (curved) {
+        const bow = list => ((a, b, c, e) => b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - e + t * (3 * (b - c) + e - a))))(list[j - 1] ?? list[j], list[j], list[j + 1], list[j + 2] ?? list[j + 1]);
+        const both = lists => (1 - w) * bow(lists[1]) + w * bow(lists[0]), far = smooth(1, 9, d[v]);
+        rise += curved * ((1 - far) * both(up) + far * both(outer) - rise);
+      }
       shift[q + 1] = -near * (ahead - min(thin(d[v]) * ahead, slack[v]));
-      shift[q + 2] = near * mix(up);
+      shift[q + 2] = near * rise;
     }
     // What still touches a tooth or a gum is moved on its own.
     if (d[v] < 30 && d[v] > -26) {
