@@ -32,9 +32,10 @@ def heights(d):
     stature = d['stature']
     chin, rump = stature-d['headHeight'], stature-d['crownRump']
     notch = chin-d['neckLength']
-    knee = ANKLE+d['calfLength']*abs(unit(SHIN)[2])
+    knee, size = ANKLE+d['calfLength']*abs(unit(SHIN)[2]), measures(d)
     return dict(
-        top=stature, chin=chin, notch=notch, eye_top=.575*d['headHeight'], neck=notch+.53*(chin-notch), head=chin+.30*d['headHeight'],
+        top=stature, chin=chin, notch=notch, eye_top=size['sittingHeight']-size['eyeHeightSitting'],
+        neck=notch+.53*(chin-notch), head=chin+.30*d['headHeight'],
         shoulder=notch-.020*stature, tip=notch-.012*stature, armpit=notch-.38*d['upperArmCircumference'],
         waist=rump+.42*(notch-rump), hip=knee+d['thighLength']*abs(unit(THIGH)[2]), crotch=rump, knee=knee, ankle=ANKLE)
 
