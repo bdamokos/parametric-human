@@ -146,7 +146,7 @@ export const shirts = {
     extend: tails('camp'),
     collared: true, color: '#bf724f', trim: '#985236', weave: 'linen', sleeve: .77, ease: .016, neck: -.022, vee: .071,
     decorate(ctx) {
-      const at = neckline(ctx);
+      const at = neckline(ctx, true);
       placket(ctx, { dye: ctx.main, count: 5, long: true, buttons: horn, width: .026 });
       collar(ctx, at, { dye: ctx.main, start: .36, spread: .48, length: .053, camp: true });
       pocket(ctx, 1);

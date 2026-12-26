@@ -192,7 +192,8 @@ export function* bodice(ctx, cover) {
   yield;
   const skinBelow = nearestSkin(ctx.body, .06);
   const radius = shoulder.x + (fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
-  const top = span + (fitted ? .071 : tailored ? .062 : .050 + .006 * heavy);
+  // A female base has more of the shoulder inside the collar, in either cut.
+  const top = span + (fitted || tailored && ctx.figure.meta.family === 'female' ? .071 : tailored ? .062 : .050 + .006 * heavy);
   const last = section(pit);
   const split = .375;
   function edge(u, face) {

@@ -19,7 +19,9 @@ export function opening({ geometry, inset, neck }) {
   return Number.isFinite(low) ? low : neck.y - .14;
 }
 
-export function neckline({ geometry, inset, neck }) {
+// With `even`, small folds of the shirt at the cut edge are averaged out, for
+// a turned collar that would repeat each of them in its roll.
+export function neckline({ geometry, inset, neck }, even) {
   const { position, normal } = geometry.attributes, index = geometry.index.array;
   const rings = Array.from({ length: 9 }, () => []);
   const point = (attr, i) => new Vector3().fromBufferAttribute(attr, i);
@@ -36,6 +38,9 @@ export function neckline({ geometry, inset, neck }) {
   }
   for (const ring of rings) {
     ring.sort((a, b) => a.angle - b.angle);
+  }
+  if (even) smooth(rings);
+  for (const ring of rings) {
     const first = ring[0], last = ring.at(-1);
     ring.unshift({ ...last, angle: last.angle - 2 * PI });
     ring.push({ ...first, angle: first.angle + 2 * PI });
@@ -50,6 +55,29 @@ export function neckline({ geometry, inset, neck }) {
     const i = Math.floor(distance / step);
     return sample(rings[i], angle, lift).lerp(sample(rings[i + 1], angle, lift), distance / step - i);
   };
+}
+
+// Average each ring over a few degrees. The edge itself can turn under where
+// the neck meets the shoulder, so its normals come from the cloth farther out.
+function smooth(rings) {
+  const count = 96, reach = .16, flat = 3;
+  const even = rings.map(ring => Array.from({ length: count }, (_, k) => {
+    const angle = (2 * k / count - 1) * PI, p = new Vector3(), n = new Vector3();
+    let total = 0;
+    for (const s of ring) {
+      const d = Math.abs(MathUtils.euclideanModulo(s.angle - angle + PI, 2 * PI) - PI) / reach;
+      if (d >= 1) continue;
+      const w = (1 - d * d) ** 2;
+      p.addScaledVector(s.p, w);
+      n.addScaledVector(s.n, w);
+      total += w;
+    }
+    return total && { angle, p: p.divideScalar(total), n };
+  }).filter(Boolean));
+  even.forEach((ring, i) => {
+    if (i < flat) for (const s of ring) s.n = even[flat].reduce((a, b) => Math.abs(a.angle - s.angle) < Math.abs(b.angle - s.angle) ? a : b).n;
+    rings[i] = ring;
+  });
 }
 
 // A rolled binding sewn to the cut edge. The centre of the rib stands
