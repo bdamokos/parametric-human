@@ -110,8 +110,9 @@ function pokes(human, umbrella) {
     if (wide > .9 * state.radius) continue;
     if (i % 49) continue;
     const [hit] = ray.intersectObjects(solid, false);
-    if (!hit) above++;
-    else room = Math.min(room, hit.distance);
+    // Near the rim, a way up can lead out between two ribs, where the cloth curves in.
+    if (hit) room = Math.min(room, hit.distance);
+    else if (local.y > umbrella.userData.under(wide)) above++;
   }
   return { above, shaft, room };
 }
