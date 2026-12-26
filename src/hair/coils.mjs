@@ -166,10 +166,10 @@ function mass(hair, fit, low, depth, shade, relief, brow) {
       if (k < rows) return place(fit, a, t, max(room, depth(a, t) * (1 + relief * lumps(a, t))));
       const p = place(fit, a, t, room);
       if (!brow) return p;
-      // The scalp envelope bridges the temples. Close the last row
-      // under the sparse front curls against the actual curve of the brow.
-      const rim = Math.acos(min(.98, outline(a) + .075)) / Math.acos(hairlineHeight(a));
-      return p.lerp(brow.at(direction(a, rim), 1.1), smoothstep(cos(a), .28, .68));
+      // Hug the brow under the sparse front curls. Keep the solid edge
+      // above the drop into the sideburn, where the nap takes over.
+      const y = max(hairlineHeight(0) + .075, outline(a) + .04), r = sqrt(1 - y * y);
+      return p.lerp(brow.at(v(r * sin(a), y, r * cos(a)), .6), smoothstep(cos(a), .28, .68));
     }, false, angle => shade * (1 + .22 * lumps(tau - angle, at(angle))));
   }
 }
