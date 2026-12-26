@@ -24,12 +24,13 @@ export const tearUniforms = () => ({
   tearDrop: { value: Array.from({ length: TRACKS }, () => new Vector4()) },          // where the running drop is, its size, how whole the film is, and where it starts
   tearEye: { value: new Vector4() },                                                 // centre of the left eye, then the redness
   tearNose: { value: new Vector3() },
+  tearFair: { value: 1 },                                                            // 1 on fair skin, where a shine needs more to show, 0 on dark skin
   tearBlood: { value: new Vector3() },                                               // what the redness absorbs
 });
 
 const fragmentHead = /* glsl */`
-uniform vec4 tearPath[${TRACKS * POINTS}], tearRun[${TRACKS}], tearDrop[${TRACKS}], tearEye; uniform vec3 tearNose, tearBlood;
-float tearWet = 0.0, tearDeep = 0.0, tearShade = 0.0, tearGlow = 0.0; vec2 tearRise = vec2(0.0);
+uniform vec4 tearPath[${TRACKS * POINTS}], tearRun[${TRACKS}], tearDrop[${TRACKS}], tearEye; uniform vec3 tearNose, tearBlood; uniform float tearFair;
+float tearWet = 0.0, tearDeep = 0.0, tearShade = 0.0, tearDim = 0.0, tearGlow = 0.0; vec2 tearRise = vec2(0.0);
 float tearHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1130, 0.1370)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float tearNoise(vec3 p) {
   vec3 c = floor(p), f = p - c;
@@ -73,13 +74,16 @@ void tearTrack(int k, vec3 p, vec3 px, vec3 py, float pixel) {
   w = mix(w, max(w, 0.5 * next.y), fresh * fresh);
   float there = smoothstep(0.24, 0.48, tearNoise(vec3(s * 120.0, seed, 7.0)) + 0.12 * (tearDrop[k].z - 0.7) + 0.2 * exp(-s / 0.03));
   there = max(there, smoothstep(0.0, 0.6, fresh)) * (tearDrop[k].w > 0.0 ? smoothstep(0.0, 0.0025, s - tearDrop[k].w) : 1.0) * smoothstep(0.0, 0.006, run.x - s + 0.006 * fresh);
-  float film = there * (1.0 - smoothstep(0.35, 1.25, d / w + 0.9 * fray));
+  // The two that run far shine beyond the water that darkens the skin, so they widen where light falls and only there.
+  float bold = smoothstep(0.6, 0.9, tearDrop[k].z) * mix(0.45, 1.0, tearFair), broad = mix(w, clamp(2.3 * w, 0.00070, 0.00125), bold);
+  tearDim = max(tearDim, there * (1.0 - smoothstep(0.35, 1.25, d / w + 0.9 * fray)));
+  float film = there * (1.0 - smoothstep(0.35, 1.25, d / broad + 0.7 * fray));
   if (film > 0.0) {
     // It lies on the grain of the skin and wrinkles with it, so each spot of light on it is small.
     float fine = 1.0 - smoothstep(0.00012, 0.0005, pixel), coarse = 1.0 - smoothstep(0.0004, 0.0014, pixel);
     vec3 small = vec3(tearNoise(p * 3100.0), tearNoise(p * 3100.0 + 17.0), tearNoise(p * 3100.0 + 41.0)) - 0.5;
     vec3 large = vec3(tearNoise(p * 1150.0 + 5.0), tearNoise(p * 1150.0 + 23.0), tearNoise(p * 1150.0 + 59.0)) - 0.5;
-    vec3 slope = 1.7 * fine * small + 1.3 * coarse * large;
+    vec3 slope = mix(1.7, 1.0, bold) * fine * small + mix(1.3, 0.8, bold) * coarse * large - 0.45 * bold * min(1.0, d / broad) * away;
     tearRise = mix(tearRise, vec2(dot(slope, px), dot(slope, py)), film);
     tearWet = max(tearWet, film);
   }
@@ -117,7 +121,7 @@ const colour = /* glsl */`
       tearTrack(side, p, px, py, pixel);
     }
     // Alike in all colours, or it would look like a stain.
-    diffuseColor.rgb *= 1.0 - 0.11 * tearWet * (1.0 - tearDeep) - 0.30 * tearShade - 0.10 * tearDeep;
+    diffuseColor.rgb *= 1.0 - 0.11 * tearDim * (1.0 - tearDeep) - 0.30 * tearShade - 0.10 * tearDeep;
     diffuseColor.rgb = min(diffuseColor.rgb * (1.0 + 0.45 * tearGlow), max(diffuseColor.rgb, vec3(0.92)));
   }
 }
@@ -148,7 +152,7 @@ const light = /* glsl */`
 #ifdef USE_CLEARCOAT
   material.clearcoat = tearWet;
   material.clearcoatRoughness = min(1.0, mix(0.16, 0.08, tearDeep) + 0.5 * geometryRoughness);
-  material.clearcoatF0 = vec3(0.04); // water, n = 1.33, which mirrors on its inside as well.
+  material.clearcoatF0 = vec3(mix(mix(0.035, 0.075, tearFair), 0.04, tearDeep)); // water, n = 1.33, which mirrors on its inside as well.
   material.clearcoatF90 = 0.35; // Low waves hide each other at a flat angle, so no edge turns white.
   // Little is mirrored between water and skin, which bend light alike.
   material.specularColor *= 1.0 - 0.3 * tearWet; material.specularColorBlended *= 1.0 - 0.3 * tearWet; material.specularF90 *= 1.0 - 0.3 * tearWet;

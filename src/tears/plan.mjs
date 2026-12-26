@@ -34,9 +34,9 @@ export const dry = ({ pool, tracks, redness }) => !(pool || tracks || redness);
 // way it takes, `whole` how little its film breaks up, `start` the metres below the lid.
 const STREAMS = [
   { from: 0, far: .92, wide: 1, whole: 1, start: 0 },
-  { from: .24, far: .36, wide: .8, whole: .7, start: 0 },
-  { from: .44, far: .2, wide: 1.2, whole: .7, start: .003 },
-  { from: .1, far: .13, wide: 1.6, whole: 1, start: 0 },
+  { from: .24, far: .36, wide: .85, whole: .95, start: 0 },
+  { from: .44, far: .2, wide: 1.2, whole: .6, start: .003 },
+  { from: .1, far: .13, wide: 1.6, whole: .6, start: 0 },
 ];
 // Which stream each track is: left and right from the inner corner, left and right from the lid.
 const SHARES = [[1, 3, 2, 0], [2, 3, 0, 1], [3, 2, 1, 0], [0, 3, 2, 1]];
