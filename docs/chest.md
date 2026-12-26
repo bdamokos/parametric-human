@@ -118,7 +118,8 @@ const smear = definePlugin({
   id: 'smear',
   skin: () => [{ at: 'shoulder_l', reach: 25, sheen: cream, paint: (x, y) => ({ sheen: Math.max(0, 1 - Math.hypot(x, y) / 25) }) }],
 });
-setInterval(() => { cream.coat = Math.max(0, cream.coat - .01); }, 100);
+// In your render loop, with the seconds since the last picture.
+function dry(delta) { cream.coat = Math.max(0, cream.coat - .1 * delta); }
 ```
 
 `roughness`, from -1 to 1, is added to that of the skin. `coat`, from 0 to 1, lays a clear wet film on it. `paint` tells with `sheen`, from 0 to 1, how much of both a texel takes, and without it all that is painted does. A figure can have eight such patches. They show from level `live` up. [Offline](offline.md) pictures and exports keep to `gloss`, which stays as it was painted.
