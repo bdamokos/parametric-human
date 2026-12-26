@@ -7,7 +7,7 @@ import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, rigFor, rotation } from './locomotion-rig.mjs';
-import { PUSH_DEFAULTS, pushCycle } from './push-cycle.mjs';
+import { PUSH_DEFAULTS, pushCycle, recoveryOut } from './push-cycle.mjs';
 import { gravity, readPusher } from './push-force.mjs';
 import { blur, forearmTo, measureArms } from './push-plan.mjs';
 import { carryRider, fitRider } from './ride.mjs';
@@ -84,7 +84,7 @@ export function rimReach(human, fit, chair, arms) {
   // and the trunk still leans from the push.
   const { back, front } = limits(ready, ready), shares = [.2, .35, .5, .65, .8], deepest = drop => Math.max(...shares.map(t => {
     const w = (4 * t * (1 - t)) ** 3, u = smooth(t);
-    return share(front + (back - front) * u, ready + 7 * degree, -drop * w, .045 * w);
+    return share(front + (back - front) * u, ready + 7 * degree, -drop * w, recoveryOut(t, PUSH_DEFAULTS.outboard));
   }));
   let drop = PUSH_DEFAULTS.drop;
   while (drop > .02 && deepest(drop) > .996) drop -= .002;
@@ -118,7 +118,8 @@ function strokes({ chair, slope, mass, speed, pusher, recovery, reach, turn, opt
   const pace = Math.min(speed, POWER * pusher.strength / Math.max(1, mass * drag)), lean = leanFor(reach, slope), push = strokeLean(chair, mass, slope, pusher), dip = dipOf(push);
   const both = turn && reach.limits(0, 0), way = reach.limits(lean + .1 * dip + .25 * push, lean + .72 * dip + .4 * push);
   return { limits: turn ? { ...both, back: Math.min(both.back, -2 * degree) } : up ? { ...way, front: Math.min(way.front, 48 * degree) } : way, drop: reach.drop, speed: pace, coastDecel: Math.max(.08, drag), style: recovery ?? (up ? 'arc' : 'semicircular'),
-    ...turn && { outboard: .03 }, ...up && { recovery: clamp(.44 * pace / drag, .28, .5), maxGlide: .3 }, hold: slope !== 0, ...options };
+    ...turn && { outboard: .03 }, ...up && { recovery: clamp(.44 * pace / drag, .28, .5), maxGlide: .3 },
+    ...!turn && slope === 0 && { brakeDecel: 3.2 }, hold: slope !== 0, ...options };
 }
 
 // Down a ramp nobody strokes: the rims run through the hands, which brake.
@@ -161,7 +162,7 @@ function swingCasters({ wheels: { casters, fixed } }, forward, right, begin) {
   return out;
 }
 
-export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = .9, recovery, person, load = 0, stroke = {}, back, seed = 1 }) {
+export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed = 1.07, recovery, person, load = 0, stroke = {}, back, seed = 1 }) {
   const chair = readAid(given, 'rims', 'seat');
   if (!(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);

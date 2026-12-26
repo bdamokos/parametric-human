@@ -225,6 +225,25 @@ test('mistakes are named', () => {
 
 const folder = process.env.HUMAN_BASES;
 
+test('a fitted manual chair lets its rider catch behind the hub at a steady walking pace', { skip: !folder }, async () => {
+  const rider = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), { wardrobe: ['breton', 'chinos', 'court_sneaker'], level: 'crowd' });
+  const fitted = { ...chair, wheels: { ...chair.wheels, fixed: { ...chair.wheels.fixed, x: .249, z: -.135 } }, rims: { ...chair.rims, x: .2845 },
+    seat: { ...chair.seat, width: .4, arms: { ...chair.seat.arms, x: .234 } }, contacts: { ...chair.contacts, seat: [0, .45, 0], back: [0, .6, -.22] } };
+  const p = planPropel({ rider, chair: fitted, route: [[0, 0], [0, 10]] }), [{ cycle }] = p.pieces;
+  const pushes = cycle.phases.filter(phase => phase.kind === 'push');
+  const t0 = pushes[2].start, t1 = pushes.at(-1).start;
+  const speed = 10 * (cycle.sample(t1 / cycle.duration).progress - cycle.sample(t0 / cycle.duration).progress) / (t1 - t0);
+  const bend = p.reach.elbow / degree;
+  assert.ok(bend > 60 && bend < 80, `elbow bends ${bend.toFixed(1)}°`);
+  const grasp = cycle.sample((t0 + .001) / cycle.duration).L.angle / degree;
+  assert.ok(grasp >= -25 && grasp <= -15, `grasp begins at ${grasp.toFixed(1)}°`);
+  assert.ok(speed > .9 && speed < 1.15, `steady speed ${speed.toFixed(2)} m/s`);
+  for (let t = 0; t < p.duration; t += 1 / 60) for (const { positionError } of Object.values(evaluatePropel(rider, p, t).hands)) {
+    assert.ok(positionError < .002, `a hand is off by ${positionError} m at ${t.toFixed(2)} s`);
+  }
+  rider.dispose();
+});
+
 // Catches an elbow that snaps to the other side of the arm, which the hands on
 // the rims do not show, a trunk that stays upright on a ramp, and one that keeps
 // still on the level while the arms push.

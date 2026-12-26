@@ -156,6 +156,26 @@ test('in a push from the side the arm on a strap straightens and the knees give'
   assert.ok(pushed.height < quiet.height - .012, `the pelvis goes down by ${quiet.height - pushed.height} m`);
 });
 
+test('knees straighten again on a pole during a steady push', () => {
+  const plan = planPassenger({ human, motion: { ...push(1.3), at: t => ({ x: 1.3 * smooth((t - 1) / .6) }) }, hold: 'pole' });
+  const early = Math.min(...Array.from({ length: 60 }, (_, i) => plan.low(1 + i / 60)));
+  assert.ok(plan.low(5) > early + .005, 'the knees stay bent throughout the push');
+});
+
+test('a seated rider looks into a sustained lean after the trunk has started to move', () => {
+  const plan = planPassenger({ human, seat: 'power_chair', board: true, motion: push(1.1, 'x') });
+  const { head, neck_01 } = human.bones, angle = b => b.getWorldQuaternion(new Quaternion());
+  evaluatePassenger(human, plan, 0);
+  const [rest, upright] = [angle(head), angle(neck_01.parent)];
+  const measure = t => {
+    evaluatePassenger(human, plan, t);
+    return [angle(head).angleTo(rest), angle(neck_01.parent).angleTo(upright)];
+  };
+  const [headEarly, trunkEarly] = measure(1.25), [headLate, trunkLate] = measure(3);
+  assert.ok(trunkEarly > 0 && headLate > .01 && trunkLate > .02);
+  assert.ok(headEarly < trunkEarly && headLate / trunkLate > headEarly / trunkEarly, `${headEarly}/${trunkEarly} at onset, ${headLate}/${trunkLate} under steady load`);
+});
+
 // Catches a row of people who sway in step, a trunk that goes with the hips like a
 // plank, and a body that glides to rest without swinging past it.
 test('people sway each in their own way, the trunk after the hips, and once past the middle', () => {

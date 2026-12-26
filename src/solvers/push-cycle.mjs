@@ -76,6 +76,9 @@ const S5 = t => t * t * t * (t * (6 * t - 15) + 10);        // smootherstep
 const dS5 = t => 30 * t * t * (t - 1) * (t - 1);
 // 0 -> 1 -> 0 with zero slope and curvature at both ends (no acceleration step at release or catch).
 const bump = t => 64 * (t * (1 - t)) ** 3;
+// Let the fingers pass around the outside of the tyre on the way to the catch.
+// Keep the same smooth arrival on the rim as at release.
+export const recoveryOut = (t, outboard) => outboard * bump(t) * (1 + .6 * S5(t));
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -447,10 +450,9 @@ export function pushCycle(chair, segment, options = {}) {
       const v0 = ph.omega0 * T, v1 = ph.omega1 * T, from = ph.mA + ahead[side] + apart, to = ph.mB + ahead[side] + k * ph.nextApart;
       const { m: mm, dm } = T > 3 * FOLLOW ? waitingPath(from, ph.omega0, to, ph.omega1, T, tau * T)
         : { m: hermite5(from, v0, to, v1, tau), dm: hermite5d(from, v0, to, v1, tau) / T };
-      const b = bump(tau);
       const lift = ph.deep * RECOVERY[o.style](tau, o);
       const gr = tau < 0.3 ? lerp(0.5, 0, S3(tau / 0.3)) : tau > 0.7 ? lerp(0, 0.55, S3((tau - 0.7) / 0.3)) : 0;
-      return { m: mm, dm, lift, out: o.outboard * b, grip: gr, contact: false, phase: 'recovery' };
+      return { m: mm, dm, lift, out: recoveryOut(tau, o.outboard), grip: gr, contact: false, phase: 'recovery' };
     }
     // Stopped wheel: grasp, settle, rest (hand on rim) or reach/return (hand hops over the rim).
     const s5 = S5(tau);

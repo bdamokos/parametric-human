@@ -18,6 +18,8 @@ const SHARE = { pole: .5, rail: .4 }, UPPER = .55;
 // People lean into a push that lasts: after so many seconds the muscles of the
 // trunk hold this share of it.
 const LEAN = { after: .3, share: .55 }, HZ = 60;
+// Some of the trunk's lean reaches the head after the neck gives.
+const HEAD = { lag: .18, follow: .4 };
 
 export function planSeated({ human, own, duration, seat, hold = null, hand, hands, board = false, person, seed }) {
   const thing = readAid(seat, 'seat', 'wheels'), rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), { mass } = readPusher(rig.legLength, person);
@@ -39,6 +41,9 @@ export function planSeated({ human, own, duration, seat, hold = null, hand, hand
 export function evaluateSeated(human, plan, time, { position, quaternion, pose, life, clock }) {
   const { fit, ride, parked, hold, arms } = plan, rock = parked.lean(time), object = { position, quaternion: quaternion.clone().multiply(rotation(X, rock.z)).multiply(rotation(Z, -rock.x)) };
   const seated = ridePose(fit, ride, time), given = Object.entries(pose.joints ?? {}).filter(([name]) => !/^(hip|knee|ankle|pelvis|spine)/.test(name));
+  const head = seated.joints.head, late = time - HEAD.lag;
+  head.pitch += HEAD.follow * ride.lean(late) / degree;
+  head.tilt -= HEAD.follow * ride.side(late) / degree;
   const entry = { ...pose, ...seated, joints: { ...seated.joints, ...Object.fromEntries(given) } }, result = {};
   const targets = ({ bones }) => {
     const out = rideHands(fit, ride, time);
