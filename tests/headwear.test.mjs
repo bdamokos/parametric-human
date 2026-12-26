@@ -91,10 +91,11 @@ const looks = [
   ['bucket_hat', 'afro'], ['fedora', 'bob'], ['fedora', 'long'], ['sun_hat', 'short_curls'],
   // The frames lift some of these curls back into the lining after posing.
   [reverse, 'long', 0], [reverse, 'afro', 0], [cap, 'curly_bob', 0], ['fedora', 'afro', 0],
+  ['sun_hat', 'afro'], ['bucket_hat', 'ponytail'], ['beanie', 'curly_bob'],
 ];
 for (const file of folder ? (await readdir(folder)).filter(f => f.endsWith('_base.glb')) : []) {
   test(file + ' hats clear both hair meshes, the brow, ears and spectacles', async () => {
-    const base = await loadHuman(join(folder, file));
+    const base = await loadHuman(join(folder, file)), collisions = [];
     for (const [k, [hat, hair, wide = k % 2 ? -.65 : .7]] of looks.entries()) {
       const id = hat.id ?? hat;
       const human = assembleHuman(base, { level: 'live', hair, accessories: [hat, 'glasses'],
@@ -107,7 +108,10 @@ for (const file of folder ? (await readdir(folder)).filter(f => f.endsWith('_bas
         const locks = meshes(human, 'Hair_', lod), skin = meshes(human, 'Human_skin', lod);
         assert.ok(locks.length && skin.length);
         const hit = crossing([...skin, ...locks, ...glasses]);
-        if (hit) assert.fail([hit.meshA.name, 'crosses', hit.meshB.name, hair, lod, JSON.stringify(hat)].join(' '));
+        if (hit) {
+          const local = human.socket('head').worldToLocal(hit.point.clone()).multiplyScalar(1000);
+          collisions.push({ hat, hair, wide, lod, part: hit.meshA.name, other: hit.meshB.name, mm: local.toArray().map(Math.round) });
+        }
       }
       if (id === cap) {
         const bill = bounds(meshes(human, 'Accessory_baseball_cap_bill')[0]);
@@ -128,5 +132,6 @@ for (const file of folder ? (await readdir(folder)).filter(f => f.endsWith('_bas
       }
       human.dispose();
     }
+    assert.deepEqual(collisions, []);
   });
 }
