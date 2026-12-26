@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readdir } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Box3, Vector3 } from 'three';
@@ -7,6 +8,7 @@ import { assembleHuman, hairStrands, library } from 'parametric-human';
 import { catalog, fabrics, parts } from 'parametric-human/accessories/headwear';
 import { describeFigure } from 'parametric-human/export';
 import { loadHuman } from 'parametric-human/node';
+import { freeze } from '../scripts/studio/freeze.mjs';
 import { coverFor } from '../src/hair/cover.mjs';
 import { scalp } from '../src/hair/kit.mjs';
 import { poses } from './support/catalog.mjs';
@@ -100,6 +102,21 @@ test('individual offline curls stay tucked when the head turns', () => {
   }
   assert.ok(tested > 100 && highest < 5, tested + ' points, highest ' + highest + ' mm');
   human.dispose();
+});
+
+// Without a saved groom the studio combs the scalp cards a second time,
+// raising new flyaways through an otherwise clear crown.
+test('the studio frame carries fitted scalp fibres even without a moving tail', async t => {
+  const out = await mkdtemp(join(tmpdir(), 'hat-'));
+  t.after(() => rm(out, { recursive: true, force: true }));
+  const human = assembleHuman(syntheticHuman(), { level: 'live', hair: 'short_curls', accessories: ['bucket_hat'] });
+  t.after(() => human.dispose());
+  freeze(out, 'curls', human, {});
+  const frame = JSON.parse(await readFile(join(out, 'curls.json'), 'utf8'));
+  const { strands } = frame.meshes.find(m => m.material === 'Hair_short_curls_cards');
+  assert.ok(strands?.strands > 0 && strands.points > strands.strands);
+  // Packed x, y, z and radius per point, RGB and a count per strand.
+  assert.equal((await stat(join(out, strands.file))).size, 16 * (strands.points + strands.strands));
 });
 
 // Stray cards and coarse triangles can pass through the folded edge even
