@@ -175,7 +175,7 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const styles = from(STYLES, list => list[coiled ? 'coiled' : age < 55 ? 'young' : 'old']);
   const ageing = { ...ageingOf(years), ...hormone !== undefined && { hormone } }, { thinning } = ageAmounts({ age, sex, ageing }), testosterone = hormoneOf(sex, ageing) === 'testosterone';
   // On a female body the hormone draws from a stream of its own, to leave the rest of the person alone.
-  const added = sex === 'female' && testosterone && createRandom(mixSeed(hash, 7)), addedBeard = added && facialHairOf(age, added);
+  const added = sex === 'female' && testosterone && createRandom(mixSeed(hash, 19)), addedBeard = added && facialHairOf(age, added);
   // Men who lose their hair often shave what is left. Most keep a shadow of it.
   const shaves = (sex === 'male' ? random() : added ? added() : 1) < .03 + .4 * thinning;
   const shaved = shaves && presentation !== 'feminine', length = +(3 * years() ** 2).toFixed(1), bare = shaved && years() < .15;

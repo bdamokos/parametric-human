@@ -409,7 +409,7 @@ export function samplePeople({
   const dealt = { female: 0, male: 0 }, home = /^[A-Z]{3}$/.test(table.id) && { grewUpIn: table.id };
   return Array.from({ length: count }, (_, id) => {
     // Gait, aids, looks and presentations draw their own numbers, so they never change who is drawn.
-    const [random, steps, needs, paint, fold, style] = [0, 1, 2, 3, 5, 6].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
+    const [random, steps, needs, paint, fold, style] = [0, 1, 2, 3, 5, 19].map(stream => createRandom(mixSeed(mixSeed(seed, stream), id)));
     if (young) {
       const child = createRandom(mixSeed(mixSeed(seed, 4), id));
       if (child() < young) {
