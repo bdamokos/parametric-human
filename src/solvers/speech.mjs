@@ -227,7 +227,7 @@ function gestures(sounds, wanted, slow, attack, release, { room = () => Infinity
       continue;
     }
     const last = list.at(-1);
-    const before = i ? kind === 'seal' && past.tongue && !past.lips ? along(past) : room(past, vowelsFrom(sounds, i - 1, -1)) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1], vowelsFrom(sounds, i + 1, 1)) : Infinity;
+    const before = i ? kind === 'seal' && past.tongue && !past.lips ? along(past) : room(past, vowelsFrom(sounds, i - 1, -1)) : Infinity, after = i < sounds.length - 1 ? room(sounds[i + 1], vowelsFrom(sounds, i + 1, 1), true) : Infinity;
     const brief = kind === 'seal' && Boolean(past?.vowel) && sound.start - past.start <= BRIEF;
     // A hiss is loud to its end, and a short vowel needs all of its time.
     const hiss = before < Infinity && past.teeth, at = sound.start + (hiss ? 0 : brief ? .005 : -.01);
@@ -336,7 +336,7 @@ export function planSpeech(segments, { effort = 'normal', notation = 'ipa', spea
   // Clear speech blends less, but the lips don't move faster for it.
   const lips = gestures(sounds, s => s.lips && [s.lips, s.depth], max(1, chosen.slow), CLOSE, OPEN, { room: ({ lips, vowel, teeth, start, end }, run) => lips ? Infinity : vowel ? max(QUICK, run) : teeth ? along({ start, end }) : Infinity });
   const tongue = gestures(sounds, s => s.tongue && [s.tongue, s.lips ? 1 : s.depth], chosen.slow, .07, .06, { dips: true });
-  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .1, .07, { room: ({ vowel, start, end }) => vowel ? max(.05, SHUTS * (end - start)) : Infinity });
+  const teeth = gestures(sounds, s => s.teeth && ['teeth', s.teeth], chosen.slow, .1, .07, { room: ({ vowel, start, end }, run, opens) => vowel ? max(.05, (opens ? .5 : SHUTS) * (end - start)) : Infinity });
   const phrased = phrasing(sounds);
   return {
     start: sounds[0]?.start ?? 0, end: sounds.at(-1)?.end ?? 0,

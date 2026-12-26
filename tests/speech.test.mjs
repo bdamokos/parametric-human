@@ -99,6 +99,14 @@ test('lips come together along the consonant before them, not in one film frame'
   }
 });
 
+test('the jaw does not snap shut for an s in one film frame', () => {
+  for (const text of ['hˈæz mˈeɪd', 'pˈæs ɪt']) {
+    const plan = planSpeech(utter(text)), jaw = Array.from({ length: Math.ceil(plan.end * 240) }, (_, i) => sampleViseme(plan, i / 240).morphs.jaw_open ?? 0);
+    const share = Math.max(...jaw.map((x, i) => x - (jaw[i + 8] ?? 0))) / Math.max(...jaw);
+    assert.ok(share < .78, text + ': ' + share.toFixed(2) + ' of its way in 33 ms');
+  }
+});
+
 test('vowels open less when speech is fast or mumbled', () => {
   const open = (tempo, effort) => {
     const plan = planSpeech(utter('tatatatata', { tempo }), { effort }), { start, end } = plan.sounds[5];
