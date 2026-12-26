@@ -326,7 +326,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const sx = dx + angle * z + (out + flap) * side + (far && blow * gust.x);
       const sz = dz - angle * x + (out + flap) * front + (far && blow * gust.z) + clamp(lag, -.4, .4) * .16 * side;
       // It rises where it swings out, but not over a fold or against the legs.
-      const rx = sx - flap * side - (blow - off) * gust.x * (far && 1), rz = sz - flap * front - (blow - off) * gust.z * (far && 1);
+      const rx = far ? sx - flap * side - (blow - off) * gust.x : sx, rz = far ? sz - flap * front - (blow - off) * gust.z : sz;
       const up = dy + (rx * rx + rz * rz) / (2 * (length - top));
       delta.set(sx * swing, up * swing + ease * (hip.y - (d - rise) - p.y),
         sz * swing + ease * (hip.z + z - p.z));
