@@ -35,8 +35,9 @@ const BACK = { along: .03, across: .04 };
 // then goes over the thing, later it comes down before it.
 const TRIP = { held: .09, over: .68, down: .13, spin: 1.5, lift: .13 };
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
-// lands, and how hard the leg pulls it back once it answers.
-const SLIP = { needs: .3, speed: .15, answer: .19, pull: 2.3 };
+// lands, how hard the leg pulls it back once it answers, and how fast the trunk
+// turns back over a foot that runs away, in radians a second without any grip.
+const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.1 };
 // How much faster or slower still the first steps may be, tried in turn, and the
 // metres that the ankles may lack before the next one is tried.
 const HURRY = [1, 1.12, 1.25, 1.4, 1.55], LINGER = [1, .85, .7, .55], EASY = .45;
@@ -199,6 +200,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     const before = steps[now.k - 1];
     if (!before || before.kind !== 'walk' || now.last === now.k - 1 || now.clock > before.land + .3 * (step ? step.lift - before.land : .1)) return false;
     slips.push({ side: before.side, from: now.t + .015, v: SLIP.speed, way: ahead, grip: event.friction, answer: now.t + SLIP.answer + .08 * (1 - balance), k: now.k });
+    spins.push({ from: now.t + .04, till: now.t + .22, by: ahead.map(x => -x * SLIP.spin * (1 - event.friction / SLIP.needs)) });
     note(event, { t: now.t, side: before.side, way: null, clock: now.clock });
     now.blind = now.t + react + .03;
     now.last = now.k - 1;
@@ -301,17 +303,17 @@ function curve({ from, at, start: { p, v, a }, to }, t) {
 
 // Arms thrown out for balance, in radians away from how they hang: `out` to the
 // side, `ahead`, and `bend` of the elbow. They go up on the side away from the
-// fall, both ahead of a body that falls back, one ahead and one behind for a body
+// fall, one ahead and one wide out for a body that falls back, one ahead and one behind for a body
 // that falls ahead, and circle as long as the balance is lost.
-const ARM = { out: 1.05, most: .4, lead: .85, trail: -.5, back: 1.25, bend: .8, circle: [.4, .26], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74 };
+const ARM = { out: 1.05, most: .4, lead: .85, trail: -.5, back: 1, late: .3, wide: 1.4, bend: .8, circle: [.42, .28], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74 };
 function swing(arms, { t, alarm, fall: [along, across], startle, key }) {
   if (!startle) return;
   for (const [side, k, slot] of [['left', 1, 0], ['right', -1, 1]]) {
     const own = j => draw(key, 10 * slot + j) - .5, big = 1 + .35 * own(1), lead = startle.lead === side, late = lead ? 0 : .05 + .05 * (own(2) + .5);
     const share = alarm * smooth((t - startle.t - late) / .12), turn = 2 * Math.PI * (ARM.beat * (t - startle.t) + .3 * own(3) + (lead ? 0 : .35));
     const goal = {
-      out: ARM.out * big * (1 - ARM.most * k * across) + ARM.circle[1] * Math.cos(turn),
-      ahead: (along > 0 ? along * (lead ? ARM.lead : ARM.trail) : -along * ARM.back * (lead ? 1 : .72)) * big + ARM.circle[0] * Math.sin(turn),
+      out: ARM.out * big * mix(1, lead ? 1 : ARM.wide, clamp(-along)) * (1 - ARM.most * k * across) + ARM.circle[1] * Math.cos(turn),
+      ahead: (along > 0 ? along * (lead ? ARM.lead : ARM.trail) : -along * (lead ? ARM.back : ARM.late)) * big + ARM.circle[0] * Math.sin(turn),
       bend: ARM.bend * (1 + .5 * own(4)) * (along < 0 ? .75 : 1),
     };
     for (const name in goal) {
