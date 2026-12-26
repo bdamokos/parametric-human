@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Raycaster, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { accessorySuite, identities, poses } from './support/catalog.mjs';
+import { firstCrossing } from './support/clearance.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const wardrobes = ['basic_top', 'long_sleeve', 'jacket'].map(top => [top, 'trousers']);
+accessorySuite(['hijab', 'turban'].map(id => ({ id, wardrobes })), { inPoses: ['neutral', 'turn', 'seated'] });
+const wraps = meshes => meshes.filter(m => /^Accessory_(hijab|turban)_/.test(m.material.name));
+
+test('the wraps gather long hair and use lighter cloth at crowd detail', () => {
+  for (const id of ['hijab', 'turban']) {
+    const counts = ['live', 'crowd'].map(level => {
+      const human = assembleHuman(syntheticHuman(), { level, hair: 'long', accessories: [{ id, color: '#936827' }] });
+      const pieces = wraps(human.lod[0]);
+      assert.equal(pieces[0].material.color.getHexString(), '936827');
+      assert.equal(Boolean(pieces[0].material.map), level === 'live');
+      assert.ok(human.lod.flat().every(m => !m.material.name.startsWith('Hair_')), id + ' leaves loose hair');
+      const count = pieces.reduce((n, m) => n + m.geometry.index.count / 3, 0);
+      human.dispose();
+      return count;
+    });
+    assert.ok(counts[0] <= 25000 && counts[0] > counts[1] && counts[1] > 0, id + ' triangles ' + counts);
+  }
+});
+
+// From the front of the posed head, nothing should come between the cloth
+// opening and the brow, eyes, mouth or point of the chin.
+function face(human, cloth) {
+  const head = human.socket('head'), eye = head.worldToLocal(human.bones.eye_l.getWorldPosition(new Vector3()));
+  const forward = new Vector3(0, 0, 1).transformDirection(head.matrixWorld);
+  const ray = new Raycaster();
+  for (const [name, x, y] of [['brow', 1, .019], ['eye', 1, 0], ['mouth', .45, -.063], ['chin', 0, -.093]]) {
+    for (const side of [-1, 1]) {
+      const target = new Vector3(side * x * eye.x, eye.y + y, .04).applyMatrix4(head.matrixWorld);
+      ray.set(target.clone().addScaledVector(forward, .24), forward.clone().negate());
+      ray.far = .24;
+      const hit = ray.intersectObjects(cloth, false)[0];
+      if (hit) assert.fail(hit.object.name + ' covers the ' + name);
+    }
+  }
+}
+
+const folder = process.env.HUMAN_BASES;
+const bases = folder ? (await readdir(folder)).filter(file => file.endsWith('_base.glb')) : [];
+const nod = { joints: { ...poses.neutral.joints, head: { pitch: 20 } } };
+for (const file of bases) test(file + ' the face stays open and the wraps clear the collar and glasses', async () => {
+  const base = await loadHuman(join(folder, file));
+  for (const [piece, top, identity, hair] of [
+    [{ id: 'hijab' }, 'hoodie', identities[1], 'long'],
+    [{ id: 'hijab', style: 'tucked' }, 'long_sleeve', identities[2], 'braid'],
+    [{ id: 'turban', volume: 0 }, 'jacket', identities[0], 'afro'],
+    [{ id: 'turban', volume: 1 }, 'basic_top', identities[2], 'ponytail'],
+  ]) {
+    const human = assembleHuman(base, { ...identity, wardrobe: [top, 'trousers'], hair, accessories: [piece, 'glasses', 'hearing_aid'] });
+    for (const [pose, entry] of Object.entries({ neutral: poses.neutral, turn: poses.turn, nod })) {
+      human.setPose(entry);
+      human.root.updateMatrixWorld(true);
+      for (const [level, meshes] of human.lod.entries()) {
+        human.setLOD(level);
+        const cloth = wraps(meshes);
+        face(human, cloth);
+        const hit = firstCrossing(meshes.filter(m => /^(Human_skin|Garment_|Accessory_glasses_|Accessory_hearing_aid_)/.test(m.material.name)), cloth);
+        if (hit) assert.fail([hit.meshB.name, 'crosses', hit.meshA.name, top, 'LOD' + level, pose, hit.point.toArray()].join(' '));
+      }
+    }
+    human.dispose();
+  }
+});
