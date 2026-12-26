@@ -5,7 +5,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluatePassenger, planPassenger, standHold, vehicleMotion, vehicles } from 'parametric-human/solvers';
-import { aids } from 'parametric-human/props/aids';
+import { aids, createAid, moveAid } from 'parametric-human/props/aids';
 import { createHold, moveHold } from 'parametric-human/props/holds';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -242,6 +242,21 @@ test('with a pram, a rollator or a seat on wheels the hands stay on, and nothing
     assert.ok(miss < .002, `${who}: a hand is off by ${miss}`);
     assert.ok(sharpest < 75, `${who}: a joint jerks at ${sharpest} m/s²`);
   }
+});
+
+test('the parked pram lets its carrycot rock separately from the handle and wheels', () => {
+  const plan = planPassenger({ human, motion: push(1.2), thing: 'pram' });
+  const model = createAid(plan.thing, { level: 'crowd' }), cot = model.getObjectByName('carrycot'), wheel = model.getObjectByName('fixed_left');
+  const rest = wheel.quaternion.clone();
+  const peak = evaluatePassenger(human, plan, 2);
+  moveAid(model, peak.thing);
+  const swing = cot.quaternion.angleTo(new Quaternion()) * 180 / Math.PI;
+  assert.ok(swing > 0.6 && swing < 2, `the carrycot rocks by ${swing.toFixed(2)}°`);
+  assert.equal(wheel.quaternion.angleTo(rest), 0);
+  for (const { positionError } of Object.values(peak.hands)) assert.ok(positionError < .002);
+  moveAid(model, evaluatePassenger(human, plan, 0).thing);
+  assert.equal(cot.quaternion.angleTo(new Quaternion()), 0);
+  model.userData.dispose();
 });
 
 test('what stands with its brakes on slides and tips where its weight says', () => {

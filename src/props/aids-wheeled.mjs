@@ -382,7 +382,7 @@ function swivelFork(detail, r, trail, width, materials, name) {
 
 // Tyre widths by model, for the wheels that carry it and the ones that swivel.
 const widths = { rollator: [.026, .026], pram: [.042, .032], pushchair: [.042, .032], wheelchair: [.036, .03], power_chair: [.072, .044], scooter: [.09, .08] };
-const frames = { rollator: rollatorFrame, pram(b, thing) { chassis(b, thing); carrycot(b); }, pushchair(b, thing) { chassis(b, thing); childSeat(b, thing); }, ...bodies };
+const frames = { rollator: rollatorFrame, pram: chassis, pushchair(b, thing) { chassis(b, thing); childSeat(b, thing); }, ...bodies };
 
 // Pass the record of a plan, so that the handles stand at the height set for its user.
 export function createWheeledAid(thing, { detail, colors }) {
@@ -390,6 +390,16 @@ export function createWheeledAid(thing, { detail, colors }) {
   const b = builder(detail), [wide, narrow] = widths[name].map(w => thing.wheels.steered?.x === 0 ? w * .75 : w);
   frames[name](b, thing);
   const hard = ['rollator', 'wheelchair', 'power_chair'].includes(name), root = b.group(materials, name), { fixed, casters, rear, steered } = thing.wheels;
+  if (name === 'pram') {
+    const cot = builder(detail);
+    carrycot(cot);
+    const shell = cot.group(materials, 'carrycot_shell'), pivot = new Group();
+    pivot.name = 'carrycot';
+    pivot.position.set(0, .64, .02);
+    shell.position.copy(pivot.position).negate();
+    pivot.add(shell);
+    root.add(pivot);
+  }
   const sides = (x, add) => x ? [['_left', 1], ['_right', -1]].forEach(([side, k]) => add(side, k)) : add('', 0);
   sides(fixed.x, (side, k) => {
     const w = thing.rims ? spokedWheel(detail, fixed.r, k, thing, materials, 'fixed' + side) : wheel(detail, fixed.r, wide, materials, 'fixed' + side, name === 'rollator');

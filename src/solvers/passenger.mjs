@@ -321,7 +321,7 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   if (stood) {
     const object = { position: new Vector3(0, 0, stood.at), quaternion: tip(stood.parked.lean(time), 1) }, targets = handleTargets(rig, { ...stood, arms }, object);
     for (const side of stood.holding) hands[side] = solveHandChain(skeleton, side, targets[side], grip);
-    result.thing = { position: into(object.position), quaternion: quaternion.clone().multiply(object.quaternion) };
+    result.thing = { position: into(object.position), quaternion: quaternion.clone().multiply(object.quaternion), ...stood.parked.parts && { parts: stood.parked.parts(time) } };
   }
   // Into the vehicle, and along with it.
   root.quaternion.copy(quaternion); root.position.copy(position); root.updateMatrixWorld(true);
