@@ -362,7 +362,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         yield;
       };
       const hand = onHand(base), toe = toenails.seats && onToeEnds(base);
-      const divide = all => refineSkin(skin, meta.eyes, { all, hands: toe ? i => hand(i) || toe(i) : hand, also, passes: toe ? 4 : 2 });
+      const divide = all => refineSkin(skin, meta.eyes, { all, hands: toe ? i => hand(i) || toe(i) : hand, also, passes: toe ? 3 : 2 });
       if (reaches(detail, 'body', 'round')) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
         yield;
