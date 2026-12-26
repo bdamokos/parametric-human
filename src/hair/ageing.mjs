@@ -192,7 +192,10 @@ export function ageHair({ grey = 0, thinning = 0, male, seed = 1, gone = null },
       const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : max(flat, .78 * stubble)) * max(0, above - clearance * mm);
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
       const up = uv && above > -2.5 * mm ? clamp(.7 * clearance * mm - above, 0, .9 * mm) : 0;
-      if (down > 0 || up) p.multiplyScalar(1 + (up - down) / r).add(fit.centre).toArray(positions, 3 * i);
+      // The scalp envelope follows the highest neighbouring sample. Tuck
+      // the roots of the first hairs through it, leaving the tips free.
+      const inset = stubble ? 1.1 * stubble * mm * (1 - smoothstep(uv[2 * i + 1], .15, .75)) : 0;
+      if (down > 0 || up || inset) p.multiplyScalar(1 + (up - down - inset) / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(thin[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));

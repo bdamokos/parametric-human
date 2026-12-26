@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairAfter, hairLosses, readHairLoss, scalpLoss } from '../src/hair/loss.mjs';
 import { lostAt } from '../src/hair/ageing.mjs';
+import { pieces } from './support/loose.mjs';
 
 const hairline = () => .1;
 // Directions spread evenly over the scalp above that hairline.
@@ -180,6 +181,32 @@ if (folder) test('an adult scalp shows stubble returning before the brows', asyn
     [bare, first, stubble, later].map(({ cover }) => cover).join(', '));
   assert.equal(stubble.brows, bare.brows);
   assert.ok(later.brows > stubble.brows);
+});
+
+// A sparse crop can show a continuous strip of daylight between the skin
+// and the roots, even when the colour on the scalp is correct.
+if (folder) test('the first short hairs sit on the crown as they grow back', async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  const human = assembleHuman(base, { level: 'preview', age: 38, hair: 'pixie', hairLoss: { id: 'chemotherapy', months: 1.9 } });
+  human.root.updateMatrixWorld(true);
+  const hair = human.lod[0].find(mesh => mesh.material.name.startsWith('Hair_') && mesh.geometry.attributes.uv);
+  const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const y = hair.userData.groom.centre.y, nearest = new Vector3();
+  const crown = pieces(skin).flat().filter(face => face.some(p => p.y > y + .06)).map(face => new Triangle(...face));
+  const gaps = [];
+  for (const [i, faces] of pieces(hair).entries()) {
+    if (i % 31) continue;
+    const points = new Set(faces.flat());
+    if (faces.some(face => face.some(p => p.y < y + .065))) continue;
+    let gap = Infinity;
+    for (const p of points) for (const triangle of crown) gap = Math.min(gap, triangle.closestPointToPoint(p, nearest).distanceTo(p));
+    gaps.push(gap);
+  }
+  gaps.sort((a, b) => a - b);
+  assert.ok(gaps.length > 30, 'too few hairs at the crown');
+  const median = gaps[Math.floor(gaps.length / 2)];
+  assert.ok(median < .0006, 'median gap of ' + (median * 1000).toFixed(2) + ' mm under the stubble');
+  human.dispose();
 });
 
 if (folder) test('long hair thins out and stays long', async () => {
