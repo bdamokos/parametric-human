@@ -934,6 +934,10 @@ export default {
       "describeRider",
       "createRiderActor",
       "thingAt",
+      "createFloorMotion",
+      "createLean",
+      "createCaneWalk",
+      "createKioskReach",
       "planSitToStand",
       "evaluateSitToStandPose",
       "measureLegLength",
@@ -1186,6 +1190,24 @@ export default {
     "./solvers/sit-to-stand": [
       "planSitToStand",
       "evaluateSitToStandPose"
+    ],
+    "./solvers/floor": [
+      "createFloorMotion"
+    ],
+    "./solvers/lean": [
+      "createLean"
+    ],
+    "./solvers/white-cane": [
+      "createCaneWalk"
+    ],
+    "./props/white-cane": [
+      "createWhiteCane"
+    ],
+    "./solvers/kiosk": [
+      "createKioskReach"
+    ],
+    "./props/kiosk": [
+      "createKioskProps"
     ],
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
