@@ -59,8 +59,8 @@ export function courses({ fork, cap, hem }, { waist, cuff, turnup, elastic, styl
   run(fork, .010);
   if (!shorts) {
     run(fork + .104, .011);
-    run(cap - .084, .023);
-    run(cap + .092, .009);
+    run(cap - .084, style === 'seated' ? .012 : .023);
+    run(cap + .092, style === 'seated' ? .006 : .009);
     run(hem - cuff - .118, .020);
   }
   run(hem - cuff - .004, .008);
@@ -295,7 +295,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       // Take out the excess over the lap before folding the hip.
       fullness -= .015 * bell((d - fork - .035) / .094) * smoothstep(v, .34, .94);
       // The dart tips release the extra length over the kneecap.
-      fullness += .012 * bell(s / .069) * smoothstep(v, .04, .94);
+      fullness += .003 * bell(s / .069) * smoothstep(v, .04, .94);
     }
     const vamp = smoothstep(v, .21, .85);
     x += (left ? .003 * sin(1.3 + 6 * shin) : .004 * sin(9 * shin - .76)) * sin(PI * shin) ** 2;
@@ -324,6 +324,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
     const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
+    if (stitchData && spec.fold) stitchData.fold = spec.fold(fit, leg, t, d);
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };
