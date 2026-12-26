@@ -1,5 +1,4 @@
 import { Quaternion, Vector3 } from 'three';
-import { caneDimensions, createWhiteCane } from '../props/white-cane.mjs';
 import { left, sign, smooth } from './footstep-plan.mjs';
 import { evaluateLocomotionPose, planFootsteps, sampleHips } from './footstep-pose.mjs';
 import { face, rigFor, Y } from './locomotion-rig.mjs';
@@ -54,9 +53,10 @@ function putCane(prop, { position, quaternion }) {
 }
 
 // World-space, seekable mobility cane walk for an assembled adult.
-export function createCaneWalk(human, { side = 'right', length, armSwing = true, ...options } = {}) {
+export function createCaneWalk(human, { createProp, side = 'right', length, armSwing = true, ...options } = {}) {
   if (!human?.skeleton || human.meta?.stage !== 'adult' || human.disposed)
     throw new TypeError('Expected an assembled adult');
+  if (typeof createProp !== 'function') throw new TypeError('Expected createProp: createWhiteCane');
   if (side !== 'left' && side !== 'right') throw new RangeError('Expected left or right hand');
   const { skeleton } = human, k = sign(side), key = side[0];
   const rig = rigFor(skeleton), { scale, legLength: leg } = rig;
@@ -71,15 +71,11 @@ export function createCaneWalk(human, { side = 'right', length, armSwing = true,
     .addScaledVector(forwardAt(yaw), (.99 + .055 * (1 - side ** 2)) * leg);
   const armLength = scale * (forearm.b.position.length() + hand.b.position.length());
   const start = sampleHips(skeleton, plan, 0, true).position;
-  const rise = start.y - floor(start.x, start.z) + shoulderRise - .62 * armLength;
-  const { gripTop, gripRadius, tipRadius } = caneDimensions;
-  const fitted = Math.hypot(rise - tipRadius, .68 * leg) + gripTop + tipRadius;
-  length ??= fitted;
-  if (!Number.isFinite(length) || Math.abs(length - fitted) > .14 * leg)
-    throw new RangeError('White cane length is outside this adult’s fit range');
+  const height = start.y - floor(start.x, start.z) + shoulderRise - .62 * armLength;
+  const prop = createProp({ length, fit: { height, run: .68 * leg, adjustment: .14 * leg } });
+  const { reach, tipRadius, gripRadius } = prop.userData;
   const grip = caneGrip(skeleton, side, scale, gripRadius);
-  const prop = createWhiteCane({ length });
-  const { reach } = prop.userData, { marks, taps } = strokes(plan);
+  const { marks, taps } = strokes(plan);
   for (const tap of taps) {
     const { position, yaw } = sampleHips(skeleton, plan, tap.time);
     tap.point = tipAt(position, yaw, tap.side);

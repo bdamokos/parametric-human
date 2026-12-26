@@ -1,13 +1,18 @@
 // MIT code · original procedural geometry dedicated to the public domain (CC0 1.0).
 import { CylinderGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SphereGeometry } from 'three';
 
-export const caneDimensions = Object.freeze({ gripTop: .082, gripRadius: .014, tipRadius: .014 });
-
 // Metres. The origin is at the centre of the grip. The shaft points down -Y.
-export function createWhiteCane({ length = 1.26 } = {}) {
+export function createWhiteCane({ length, fit } = {}) {
+  const gripTop = .082, gripRadius = .014, tipRadius = .014;
+  if (fit) {
+    const fitted = Math.hypot(fit.height - tipRadius, fit.run) + gripTop + tipRadius;
+    length ??= fitted;
+    if (!Number.isFinite(length) || Math.abs(length - fitted) > fit.adjustment)
+      throw new RangeError('White cane length is outside this adult’s fit range');
+  }
+  length ??= 1.26;
   if (!Number.isFinite(length) || length < .75 || length > 1.85)
     throw new RangeError('Expected a white cane length between 0.75 and 1.85 m');
-  const { gripTop, gripRadius, tipRadius } = caneDimensions;
   const reach = length - gripTop - tipRadius;
   const cane = new Group();
   cane.name = 'White mobility cane';

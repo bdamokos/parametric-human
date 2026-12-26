@@ -38,8 +38,8 @@ for (const family of ['male', 'female']) {
       heightScale: straight ? 1.06 : .93 });
     t.after(() => human.dispose());
     const walk = createCaneWalk(human, straight
-      ? { side, targetPos: { x: 0, z: 4.1 }, speed: 1.08 }
-      : { side, waypoints: [{ x: 0, z: 1.2 }, { x: -.65, z: 2.35 }],
+      ? { createProp: createWhiteCane, side, targetPos: { x: 0, z: 4.1 }, speed: 1.08 }
+      : { createProp: createWhiteCane, side, waypoints: [{ x: 0, z: 1.2 }, { x: -.65, z: 2.35 }],
         targetPos: { x: -1.7, z: 2.95 }, targetYaw: 2.45, speed: .96 });
     t.after(() => walk.dispose());
     const stage = new Group();
