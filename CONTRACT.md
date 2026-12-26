@@ -196,6 +196,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `pupilSize` | [Resting share of the iris that the pupil fills](#head-aim-and-eye-gaze) |
 | `chest` | [Shape of the chest](docs/chest.md) of an adult, on either base from flat to full: `size`, `droop`, `fullness`, `projection`, `spacing`, `splay` and `pectoral`, each from −1 to 1 |
 | `skin` | [Freckles, moles, oil, veins, the colour of the lips, conditions, scars and other marks](docs/skin.md#traits-of-a-person) |
+| `navel` | [Shape of an adult navel](docs/navel.md) with `size`, `aspect`, `depth`, `button`, `hood`, `bar`, `height` and `turn`. See `contract.navel` for ranges. Omit for the default shape or use `false` for a smooth belly |
 | `restingHands` | Whole number. Gives the person [resting hands of their own](docs/hands.md#resting-hands), the same for the same number. Default: the mean hand |
 | `level` | A name or a budget, see [Levels](#levels). Default `live` |
 | `proportions` | Size of each [body segment](docs/anthropometry.md#segment-proportions) as a factor of the base, from 0.5 to 1.6: `{ thigh: { length: 1.06 }, hand: .95 }` |

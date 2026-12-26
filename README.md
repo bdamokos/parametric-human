@@ -65,7 +65,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly).
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. Adults have a [navel](docs/navel.md) that can be round, upright, folded across or raised. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly).
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
