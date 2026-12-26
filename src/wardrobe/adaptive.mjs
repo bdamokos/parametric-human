@@ -31,22 +31,25 @@ function seatedBand(edge, rise, recipe) {
 function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, light, dark, coarse }) {
   // Turn both edges of the tape under. The ends lie flat beneath
   // two bar tacks and the middle lifts just clear of the waistband.
-  const width = .0135 / ((fit.front - fit.back) * PI / 6);
-  const loop = (u, v, lift, dye) => at(.735 + width * (u - .5), .004 + (waist - .008) * v,
-    .0047 + .005 * sin(PI * v) ** 2 + lift, dye);
-  panel(8, 16, (u, v) => loop(u, v, .0005 * sin(PI * u), !u || u === 1 ? edge : main));
-  for (const x of [0, 1]) panel(2, 16, (u, v) => loop(x, v, -.0015 * (x ? u : 1 - u), edge));
+  const width = .015 / ((fit.front - fit.back) * PI / 6);
+  const loop = (u, v, lift, dye) => at(.735 + width * (u - .5), .003 + (waist - .006) * v,
+    .0042 + .010 * sin(PI * v) ** 2 + .0007 * sin(PI * u) + lift, dye);
+  panel(8, 20, (u, v) => loop(u, v, 0, !u || u === 1 ? edge : light));
+  panel(8, 20, (u, v) => loop(1 - u, v, -.002, edge));
+  for (const x of [0, 1]) panel(4, 20, (u, v) =>
+    loop(x + (x ? 1 : -1) * .05 * sin(PI * u), v, -.002 * (x ? u : 1 - u), u === .5 ? main : edge));
   for (const end of [.04, .91]) panel(8, 2, (u, v) => loop(u, end + .05 * v, .0008, light));
 
-  // Short darts take up cloth at the outseam and release it over the kneecap.
-  for (const sign of [-1, 1]) {
-    panel(6, coarse ? 18 : 32, (u, v) => {
-      const tuck = smoothstep(v, 0, .18) * (1 - smoothstep(v, .74, 1));
-      const lift = (.0015 * sin(PI * u) - .0005) * tuck;
-      return at(.966 - .74 * v, fit.cap + sign * (.060 - .032 * v) + .008 * (u - .5) * (1 - .84 * v),
-        lift, u === 5 / 6 ? edge : main);
-    });
-  }
+  // Take up a single short dart from the outseam. The eased side
+  // puckers a little along the stitches, dying away at the tip.
+  panel(12, coarse ? 18 : 32, (u, v) => {
+    const tuck = smoothstep(v, 0, .13) * (1 - smoothstep(v, .54, 1));
+    const wave = .00055 * sin(38 * v) * tuck;
+    const crest = (.0026 + wave) * sin(PI * u) ** 2;
+    const seam = .0013 * Math.exp(-(((u - .59) / .11) ** 2));
+    return at(.975 - .59 * v, fit.cap - .058 + .028 * v + .019 * (u - .5) * (1 - .68 * v) + wave,
+      (crest - seam) * tuck - .0004, u === 7 / 12 ? shade(main, .83) : main);
+  });
 
   if (leg.sign > 0) {
     // The zip opens through the waistband. A folded strap hangs from
@@ -70,16 +73,19 @@ function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, ligh
   const top = fit.fork + .041, height = .57 * (fit.cap - top);
   const pocket = (u, v, lift, dye, front = true, drop = 0) => {
     const corner = Math.max(0, (v - .83) / .17) ** 2, across = smoothstep(Math.min(u, 1 - u), 0, .22);
-    const gap = across * (.002 + .0045 * (1 - v) ** 4) * smoothstep(1 - v, 0, .19);
+    const fold = 1 - smoothstep(v, .055, .082);
+    const gap = across * (.0026 + .0055 * (1 - v) ** 4 + .0018 * fold) * smoothstep(1 - v, 0, .19);
     const d = top + height * v - .006 * u - .011 * corner * (1 - across);
     const turn = smoothstep(v, .95, 1);
     return at(.17 + (.81 - .12 * corner) * (u - .5), d + drop,
       .0013 + lift + (front ? gap : 0) - .0018 * turn, dye);
   };
   patchBag({ panel, pocket, cols: coarse ? 18 : 32, rows: coarse ? 22 : 36, main, edge, lining: edge });
+  // Fold a facing inside the opening and catch the lower edge with a topstitch.
+  panel(coarse ? 18 : 32, 6, (u, v) => pocket(u, .064 * v, .0011 * sin(PI * v), v === 1 ? edge : light));
   for (const x of [.036, .964]) {
     stitch(height, (u, v, dye, lift) => pocket(x + .007 * u, v * .95, lift, dye), true);
-    stitch(.123, (u, v, dye, lift) => pocket(.04 + .92 * v, x + .007 * u, lift, dye));
+    stitch(.123, (u, v, dye, lift) => pocket(.04 + .92 * v, (x < .5 ? .054 : x) + .007 * u, lift + (x < .5 ? .00065 : 0), dye));
   }
 }
 
