@@ -42,6 +42,8 @@ const BRACE = .035, HANG = { down: .06, soon: .5 };
 // In a push that is hard to stand through people crouch, by these shares of the leg,
 // and bend the hips by so many radians, of which a share `stays` after the step.
 const CROUCH = { down: .025, bend: .28, stays: .25 };
+// Who has a pram or a rollator draws up to it for a push, by this share of the leg.
+const DRAWN = .035;
 // Radians by which the trunk leans into a push that is about to come, for each m/s².
 const READY = .022;
 // The hips answer a push at once, and the trunk follows with this share of the lean.
@@ -214,7 +216,7 @@ function checkHold(human, plan) {
 // and how high the legs let it stand.
 function legs(plan, rig, t) {
   const now = { ...plan.balance.sample(t), busy: stepping(plan.steps, t) }, feet = plan.balance.feet(t);
-  const { height } = plan.balance, L = rig.legLength, own = plan.life.stand(t), wide = 1 + smooth((Math.hypot(feet.left.x - feet.right.x, feet.left.z - feet.right.z) / L - .4) / .35), idle = { x: wide * own.x, z: own.z };
+  const { height } = plan.balance, L = rig.legLength, own = plan.life.stand(t), wide = 1 + smooth((Math.hypot(feet.left.x - feet.right.x, feet.left.z - feet.right.z) / L - .4) / .35), idle = { x: wide * own.x, z: own.z + (plan.stood ? DRAWN * L * plan.life.brace(t) : 0) };
   const { base: under } = now, into = readyAt(plan, t), lean = { x: now.lean.x + into.x, z: now.lean.z + into.z + bentAt(plan, t) };
   // The hips go the other way when the trunk bends, and keep the centre where
   // the balance has it.
