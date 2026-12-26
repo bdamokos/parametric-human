@@ -26,7 +26,7 @@ export function aidedStandClip({ root, bones: { pelvis } }, things, rest) {
   };
 }
 
-function aidedClips(human, type, things) {
+export function aidedClips(human, type, things) {
   human.setPose({ surfaceY: 0 });
   let plan, move, rest;
   if (type === 'wheelchair') {
@@ -44,10 +44,12 @@ function aidedClips(human, type, things) {
     };
   } else {
     plan = planAided({ human, aid: type, route, variability: 0 });
-    for (const side of plan.holding) things.push(createAid(plan.aid, { side }));
+    // Both hands move one pickup walker. A pair of crutches moves separately.
+    const supports = plan.aid.support.hands === 2 ? ['frame'] : plan.holding;
+    for (const key of supports) things.push(createAid(plan.aid, key === 'frame' ? {} : { side: key }));
     move = t => {
       const { aids } = evaluateAided(human, plan, t);
-      plan.holding.forEach((side, i) => moveAid(things[i], aids[side]));
+      supports.forEach((key, i) => moveAid(things[i], aids[key]));
     };
     rest = () => {
       human.setPose({ surfaceY: 0 });

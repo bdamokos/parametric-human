@@ -29,7 +29,7 @@ Run the same command after an interruption. Completed people are saved individua
 
 Lists from the population sampler can supply `person` (adult measurements) and `look` in place of a fitted `recipe`. Use `--recipes fitted.json` to save the resulting recipes for assembling the same people as full figures. Add `--more-clips` for two more ways to stand and a talking gesture for people without aids.
 
-An `aid` entry such as `"aid": { "type": "wheelchair" }` includes the chair in both `walk` and `stand`. The rider waits seated. People with prams, rollators, sticks or crutches keep their hands on the support while they wait.
+An `aid` entry such as `"aid": { "type": "wheelchair" }` includes the chair in both `walk` and `stand`. The rider waits seated. People with prams, rollators, sticks, crutches or pickup walkers keep their hands on the support while they wait.
 
 For your own motion, bake in code:
 

@@ -7,12 +7,33 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { Group, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
 import { packPeople, unpackPeople } from 'parametric-human/crowd';
 import { checkpoint, publish, signature, writePart } from '../scripts/ladder/crowd-checkpoint.mjs';
-import { aidedStandClip } from '../scripts/ladder/crowd-recipes.mjs';
+import { aidedClips, aidedStandClip } from '../scripts/ladder/crowd-recipes.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
 const script = fileURLToPath(new URL('../scripts/ladder/bake-crowd.mjs', import.meta.url));
 const run = promisify(execFile);
+
+test('both hands follow the same pickup walker when walking and waiting', t => {
+  const human = assembleHuman(syntheticHuman()), things = [];
+  t.after(() => {
+    human.dispose();
+    for (const thing of things) thing.userData.dispose();
+  });
+  const { walk, stand } = aidedClips(human, 'walker', things);
+  assert.equal(things.length, 1);
+  const [frame] = things, { grip, length } = frame.userData.aid.support;
+  for (const clip of [walk, stand, walk]) {
+    clip.pose(human, clip.duration * .4);
+    for (const side of ['l', 'r']) {
+      const handle = frame.localToWorld(new Vector3(side === 'l' ? grip.x : -grip.x, length, 0));
+      const wrist = human.bones['hand_' + side].getWorldPosition(new Vector3());
+      assert.ok(wrist.distanceTo(handle) < .13);
+    }
+  }
+});
 
 test('a waiting pose centres the pelvis with the hand still on its grounded aid', () => {
   const root = new Group(), carrier = new Group(), pelvis = new Group(), hand = new Group(), aid = new Group(), grip = new Group();
