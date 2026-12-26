@@ -22,13 +22,21 @@ def unit(v):
     return np.asarray(v, float)/np.linalg.norm(v)
 
 
-def heights(d):
+def heights(d, age=None):
     """Heights above the floor that both the joints and the clothes use."""
     stature = d['stature']
     chin = stature-d['headHeight']
     notch = d['suprasternaleHeight']
+    eye_top = d['sittingHeight']-d['eyeHeightSitting']
+    if age is not None:
+        # Differences of independent survey means can stretch the neck and
+        # shorten the forehead. Fit the chin-to-notch distance as a share of
+        # stature, from 13 to the adult rig, and use the ear as a local guide
+        # to eye level (5–9 mm higher in the younger groups).
+        notch = chin-stature*float(np.interp(age, (13, 18), (.0543, .053)))
+        eye_top = max(eye_top, d['tragionToVertex']-.008)
     return dict(
-        top=stature, chin=chin, notch=notch,
+        top=stature, chin=chin, notch=notch, eye_top=eye_top,
         neck=notch+.53*(chin-notch), head=chin+.30*d['headHeight'],
         shoulder=notch-.020*stature, tip=notch-.013*stature,
         # The arm needs this much room between its joint and the armpit.
@@ -37,11 +45,11 @@ def heights(d):
         knee=.5*(1.025*d['tibialeHeight']+.888*d['kneeHeightSitting']), ankle=1.08*d['sphyrionHeight'])
 
 
-def body(d, age=None):
+def body(d, age=None, sex=None):
     """All joints but those of the hands and the face: {name: (head, tail, roll, parent)}.
 
-    Pass the age of a teenager, whose head comes forward to where an adult holds it."""
-    h, stature = heights(d), d['stature']
+    Pass the age and sex of a teenager, whose head comes forward to where an adult holds it."""
+    h, stature = heights(d, age), d['stature']
     deep = d['chestCircumference']/.95          # depth of the trunk against an adult's
     joints = {}
 
@@ -54,8 +62,12 @@ def body(d, age=None):
             'neck_01': (1., .0013)}
     at = {name: np.array([0, y*deep, level(share)]) for name, (share, y) in line.items()}
     # Children hold the head further back over the shoulders than adults.
-    back = -.034 if age is None else float(np.interp(age, (13, 17), (-.034, -.026)))
-    at['head'] = np.array([0, back*deep, h['head']])
+    back = -.034*deep
+    if age is not None:
+        # Forward distance from neck to head joint, as a share of stature.
+        adult = .0262 if sex == 'female' else .0206
+        back = at['neck_01'][1]-stature*float(np.interp(age, (13, 18), (.0183, adult)))
+    at['head'] = np.array([0, back, h['head']])
     add('Root', (0, 0, 0), (0, .1, 0))
     chain = ['pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'head']
     for name, parent in zip(chain, ['Root', *chain[:-1]]):

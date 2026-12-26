@@ -172,7 +172,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', uneven: years?.uneven, folds: years?.lines, eyes });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', infant: meta.stage === 'baby', uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && far) stain(mesh, fields.tone);
     yield;
@@ -183,7 +183,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     for (let i = 0; i < position.count; i++) {
       const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
-      // Older skin divides into coarser cells and gives less oil.
+      // Older skin has deeper fine lines and gives less oil.
       fields.zone[4 * i + 1] *= 1 + 1.3 * dry;
       fields.zone[4 * i + 2] -= .25 * dry;
     }
@@ -229,7 +229,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, layers });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, layers, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, scale: meta.stage === 'baby' ? .77 : 1 }));
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
   const { mesh: finest, layers } = rich[0] ?? {}, whole = {};
@@ -298,7 +298,8 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
         colour = blood.clone();
         const map = paintedSkin(mesh, uniforms, layers, traits.tone);
         paint = { base_color: { map, value: map.userData.factor },
-          subsurface_radius: .0015 / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
+          // Light spreads less far in the small face of an infant.
+          subsurface_radius: .0015 * traits.scale / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

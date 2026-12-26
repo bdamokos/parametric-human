@@ -4,8 +4,9 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman, contract, fittedPositions } from 'parametric-human';
+import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, childRecipe, drawChild } from 'parametric-human/children';
-import { loadChild, loadHuman } from 'parametric-human/node';
+import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { solveChestMotion } from 'parametric-human/solvers';
@@ -53,6 +54,15 @@ for (const file of files.filter(name => /^child_.*\.glb$/.test(name))) test(file
   child.setPose({ root: { pitch: 90 } });
   for (const mesh of child.lod.flat()) assert.ok(!Object.keys(mesh.morphTargetDictionary ?? {}).some(name => name.startsWith('chest')), 'no load');
   child.dispose();
+});
+
+if (files.includes('baby.glb')) test('baby.glb refuses support, operations and their scars', async () => {
+  const base = await loadBaby(join(folder, 'baby.glb'));
+  for (const recipe of [{ underlayer: 'none' }, { chest: { implant: 'both' } }, { skin: { marks: [{ id: 'mastectomy_scar' }] } }]) assert.throws(() => assembleBaby(base, recipe), /the recipe of a baby/);
+  const baby = assembleBaby(base);
+  assert.equal(baby.chest, undefined);
+  for (const mesh of baby.lod.flat()) assert.ok(!Object.keys(mesh.morphTargetDictionary ?? {}).some(name => name.startsWith('chest')), 'no load');
+  baby.dispose();
 });
 
 for (const file of files.filter(name => name.endsWith('_base.glb'))) {
