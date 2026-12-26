@@ -23,7 +23,7 @@ float mouthLight() {
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(mix(5.0, 3.0, under), 0.0, mouthPlane.z), mix(mix(30.0, 20.0, under), 6.0, mouthPlane.z)' : 'mix(2.0, 0.0, mouthPlane.z), mix(17.0, 9.0, mouthPlane.z)'}, back));
+  return (1.0 - 0.4 * mouthPlane.z) * mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(mix(5.0, 3.0, under), 0.0, mouthPlane.z), mix(mix(30.0, 20.0, under), 6.0, mouthPlane.z)' : 'mix(2.0, 0.0, mouthPlane.z), mix(17.0, 9.0, mouthPlane.z)'}, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels, child = false) {
@@ -84,7 +84,7 @@ export function lightMouth(figure, toMouth, levels, child = false) {
             reflectedLight.indirectSpecular *= kept;
             room *= kept;` : ''}
             // A little comes through the cheeks too, so no corner is black.
-            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * vec3(0.42, 0.15, 0.125);${throat ? `
+            vec3 glow = dot(room, vec3(0.333)) * (0.4 + 0.6 * near) * (1.0 - 0.6 * mouthPlane.z) * vec3(0.42, 0.15, 0.125);${throat ? `
             // Beside the back teeth the wall of the mouth shows, right behind the cheek.
             glow = mix(glow, room / max(diffuseColor.rgb, vec3(0.02)) * vec3(0.11, 0.033, 0.029), smoothstep(9.0, 20.0, abs(vMouth.x)));` : ''}
             reflectedLight.indirectDiffuse = room * around + ${lining ? 'smoothstep(-3.0, -8.0, vMouth.w) * ' : ''}(1.0 - seen) * glow;
