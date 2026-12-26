@@ -1,4 +1,4 @@
-import { Color, MathUtils, Vector3 } from 'three';
+import { Color, MathUtils, Triangle, Vector3 } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
@@ -26,6 +26,26 @@ function seatedBand(edge, rise, recipe) {
     p.x += room * sin(a) * turn;
     p.z += room * cos(a) * turn;
   }
+}
+
+// Draft the gathers in the flat so the pocket and dart fold with
+// the leg. The fitter applies them in proportion to each joint bend.
+const ridge = x => Math.exp(-x * x) - .56 * Math.exp(-((x - 1.53) ** 2));
+function seatedFold({ fork, cap }, { sign }, t, d) {
+  const h = d - fork, s = d - cap;
+  if (h < -.13 || s > .15) return;
+  const u = sin(t * PI / 2), front = cos(t * PI / 2), out = sign * u;
+  const support = h > -.1 && h < .015 && front < -.55;
+  const seat = smoothstep(-front, .22, .89) * smoothstep(h, -.02, .07) * (1 - smoothstep(s, -.17, -.075));
+  // Fan two shallow folds out from the hip, clear of the pocket mouth.
+  const hipFold = smoothstep(front, -.14, .77) * smoothstep(t, -.45, -.04)
+    * (.005 * ridge((h + .068 - .031 * u) / .016) + .004 * ridge((h + .019 + .014 * u) / .014));
+  // Short hollows behind the knee, a longer one above the cap.
+  const back = smoothstep(-front, -.48, .55), skew = .014 * u + .004 * sign;
+  const kneeFold = back * (.007 * ridge((s + .041 - skew) / .016) + .005 * ridge((s - .002 + skew) / .013)
+    + .006 * ridge((s - .047 - skew) / .015)) + (1 - back) *
+    (.0038 * ridge((s + .079 + skew) / .018) + .003 * ridge((s - .062 + skew) / .015));
+  return { support, seat, hipFold, kneeFold, out, front };
 }
 
 function seatedTrim({ leg, at, panel, stitch, fit, waist, main, trim, edge, light, dark, coarse }) {
@@ -114,7 +134,36 @@ function band(ctx, top, bottom, count) {
 // Turn the two faces around a rounded edge. Follow the cross grain
 // out of the leaf and the lengthwise grain at each leading edge.
 function rollCollar(ctx) {
-  const rim = [];
+  // The straight path from a point to the shoulder cuts into the
+  // clavicle. Find the outside of the finished shirt under each
+  // stitch and lay the return three millimetres above that surface.
+  const { index, attributes: { position, color } } = ctx.geometry;
+  const patches = [], stations = new Map(), rim = [];
+  const point = i => new Vector3().fromBufferAttribute(position, index.getX(i));
+  for (let i = 0; i < index.count; i += 3) {
+    const j = index.getX(i);
+    if (position.getY(j) > ctx.neck.y - .13 && Math.abs(position.getX(j)) < .15)
+      patches.push(new Triangle(point(i), point(i + 1), point(i + 2)));
+  }
+  function edge(hem, angle) {
+    const key = angle || Math.sign(hem.x) * .001;
+    if (!stations.has(key)) {
+      const probe = hem.clone(), near = new Vector3(), q = new Vector3();
+      probe.y += .021 * sin(Math.abs(angle) * .85 + .25);
+      probe.z += .021 * cos(angle);
+      let best = Infinity;
+      for (const patch of patches) {
+        if (Math.abs(patch.a.x - probe.x) > .06) continue;
+        const gap = patch.closestPointToPoint(probe, q).distanceToSquared(probe);
+        if (gap < best) { best = gap; near.copy(q); }
+      }
+      const normal = probe.sub(near).normalize();
+      stations.set(key, { p: near.addScaledVector(normal, .0052), normal });
+    }
+    const { p, normal } = stations.get(key);
+    hem.copy(p);
+    return normal;
+  }
   function turn({ grid, leaf, cols, rows, depth, dye }) {
     function roll(n, at, inside) {
       const curve = [];
@@ -137,7 +186,7 @@ function rollCollar(ctx) {
   // The leaf screens the cloth below it from ambient light. Fade
   // that shade into the chest and shoulders over a stitch's width.
   function shadow() {
-    const { position, color } = ctx.geometry.attributes, p = new Vector3();
+    const p = new Vector3();
     for (let i = 0; i < position.count; i++) {
       if (position.getY(i) < ctx.neck.y - .15 || Math.abs(position.getX(i)) > .16) continue;
       p.fromBufferAttribute(position, i);
@@ -147,7 +196,7 @@ function rollCollar(ctx) {
       color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
     }
   }
-  return { turn, shadow };
+  return { edge, turn, shadow };
 }
 
 export const adaptive = {
@@ -163,17 +212,14 @@ export const adaptive = {
       const top = opening(ctx) - .002;
       band(ctx, top, belt + .0005, 6);
       // A low point on the chest gives a soft fall to the closed collar.
-      const { turn, shadow } = rollCollar(ctx);
-      const cut = { at, sx, face, turn, thickness: .0022, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
+      const { edge, turn, shadow } = rollCollar(ctx);
+      const cut = { at, sx, face, edge, turn, thickness: .0022, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
         tip: side => face(side * .075, .398, .006),
         settle(p, a, w, h) {
-          // Give the free edge a little clearance over the shoulder
-          // and let the soft front fall back against the shirt.
-          p.y += (.003 + .0035 * (1 - smoothstep(a, 1.85, 2.45))) * smoothstep(a, .58, 1.35) * w;
-          if (a >= 1.1 || w < .18) return;
+          if (a >= .9 || w < .18 || w === 1) return;
           const chest = ctx.front(p.x, p.y, .006 + h + .003 * (1 - w), true);
           if (chest && chest.z > ctx.neck.z) {
-            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .46, 1.1));
+            const fall = smoothstep(w, .18, .64) * (1 - smoothstep(a, .34, .9)) * (1 - smoothstep(w, .74, 1));
             p.z = lerp(p.z, chest.z, fall);
           }
         },
@@ -184,8 +230,8 @@ export const adaptive = {
   }),
   seated_trousers: pantsPattern({
     style: 'seated', weave: 'twill', color: '#35495b', tone: 1,
-    waist: .044, cuff: .023, knee: .081, opening: .071, ease: .016,
+    waist: .044, cuff: .023, knee: .073, opening: .071, ease: .016,
     riseAt: seatedRise,
-    band: seatedBand, finish: seatedTrim,
+    band: seatedBand, finish: seatedTrim, fold: seatedFold,
   }),
 };

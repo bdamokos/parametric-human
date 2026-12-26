@@ -127,6 +127,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
       q.y += .002 * sin(PI * k);
       hem.lerp(q, 1 - smoothstep(k, .69, 1));
     }
+    const edge = cut.edge?.(hem, angle);
     const p = root.clone().lerp(hem, w);
     const spring = sin(PI * w);
     const front = 1 - smoothstep(a, start, .83);
@@ -134,6 +135,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
     p.y += .0028 * spring * (1 - 2 * w);
     const normal = dir.lerp(new Vector3(0, 0, 1), near * w);
     normal.lerp(new Vector3(0, 1, 0), (1 - near) * smoothstep(w, .34, 1)).normalize();
+    if (edge) normal.lerp(edge, smoothstep(w, .34, 1)).normalize();
     p.addScaledVector(normal, (.0026 + .0034 * front) * spring + h * w);
     // A broad curve across the outer leaf keeps the point clear of
     // the front without pulling it round every ridge of the shirt.
