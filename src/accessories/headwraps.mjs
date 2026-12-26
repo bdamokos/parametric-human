@@ -233,7 +233,9 @@ function mantle(surfaces, neck, seam, tucked, rows, around) {
     // Let the last few centimetres settle on the clothes. Keep enough
     // tension across small hollows, then roll the edge back in.
     const curl = .9 * bell((t - .947) / .037);
-    const rest = max(height + 4.1, loose - (tucked ? 6 : 7));
+    // On a thick collar the back still needs slack when the head turns.
+    const collar = smoothstep(-front, .55, .81) * smoothstep(c * loose + s * along, 148, 181);
+    const rest = max(height + 4.5, loose - (tucked ? 6 : 7) * (1 - collar));
     const h = lerp(loose, rest, smoothstep(t, .72, 1) * smoothstep(abs(front), .61, .94)) + curl;
     const r = c * h + s * along;
     return point(r * sin(a), s * h - c * along, r * cos(a));
