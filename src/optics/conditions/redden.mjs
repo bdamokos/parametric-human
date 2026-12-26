@@ -39,17 +39,19 @@ const white = /* glsl */`
   float far = smoothstep( eyeRim.z + 0.03, eyeRim.z + 0.42, angle );
   // Some stand out and others hardly show, in patches a few millimetres across.
   float uneven = 0.55 + 0.9 * smoothstep( 0.25, 0.75, 0.5 + 0.25 * sin( 9.0 * flat2.y + 4.0 * flat2.x ) + 0.25 * sin( 13.0 * flat2.y - 7.0 * flat2.x + 2.0 ) );
-  float reach = 0.75 * red * ( 0.7 + 0.3 * far ) * smoothstep( eyeRim.z - 0.02, eyeRim.z + 0.10, angle );
+  float reach = 0.75 * red * ( 0.7 + 0.3 * far ) * smoothstep( eyeRim.z - 0.02, eyeRim.z + 0.34, angle );
   float vessels = reach * ( uneven * ( 1.7 * full.r + 1.5 * crossing ) + smoothstep( 0.15, 0.6, red ) * ( 1.2 * turned + 2.0 * folds ) + smoothstep( 0.4, 1.0, red ) * ( 2.05 - uneven ) * 1.1 * other );
   // Fine vessels wander over the rest of the white, in millimetres on it. They run in
   // from the corners, thin out towards the iris, and each one comes and goes.
   vec2 mm = 12.0 * angle * dir.xy / max( length( dir.xy ), 1e-4 ) + vec2( eyeSide == 0 ? 0.0 : 31.0, 7.0 );
   vec2 bent = mm + 1.5 * vec2( redNoise( 0.55 * mm ), redNoise( 0.55 * mm + 19.0 ) ) + 0.4 * vec2( redNoise( 2.1 * mm ), redNoise( 2.1 * mm + 5.0 ) );
   float near = smoothstep( eyeRim.z + 0.01, eyeRim.z + 0.40, angle ), wide = mix( 0.034, 0.050, near ), pixel = max( 1e-4, length( vec2( length( dFdx( mm ) ), length( dFdy( mm ) ) ) ) * 0.7 );
-  float wander = redLines( bent * vec2( 0.30, 0.95 ), wide, pixel ) * smoothstep( 0.30, 0.62, redNoise( 0.5 * mm + 3.0 ) );
-  wander += 0.8 * redLines( ( bent + vec2( 0.35 * bent.y, 4.0 ) ) * vec2( 0.52, 1.35 ), wide, pixel ) * smoothstep( 0.35, 0.65, redNoise( 0.6 * mm + 11.0 ) );
-  wander += 0.6 * redLines( ( bent + vec2( - 0.6 * bent.y, 9.0 ) ) * vec2( 0.95, 1.9 ), wide, pixel ) * smoothstep( 0.35, 0.65, redNoise( 0.8 * mm + 23.0 ) );
-  vessels += red * smoothstep( eyeRim.z - 0.01, eyeRim.z + 0.07, angle ) * mix( 1.2, 1.35, near ) * wander;
+  float wander = redLines( bent * vec2( 0.30, 0.95 ), wide, pixel ) * smoothstep( 0.12, 0.50, redNoise( 0.5 * mm + 3.0 ) );
+  wander += 0.8 * redLines( ( bent + vec2( 0.35 * bent.y, 4.0 ) ) * vec2( 0.52, 1.35 ), wide, pixel ) * smoothstep( 0.18, 0.52, redNoise( 0.6 * mm + 11.0 ) );
+  wander += 0.6 * redLines( ( bent + vec2( - 0.6 * bent.y, 9.0 ) ) * vec2( 0.95, 1.9 ), wide, pixel ) * smoothstep( 0.22, 0.55, redNoise( 0.8 * mm + 23.0 ) );
+  // Each reaches in as far as it likes, so they end nowhere in one line.
+  float tip = 0.24 * redNoise( 0.9 * mm + 41.0 ) - 0.06;
+  vessels += red * smoothstep( eyeRim.z + tip - 0.06, eyeRim.z + tip + 0.12, angle ) * mix( 1.2, 1.35, near ) * wander;
   float pink = red * ( 0.80 + 0.10 * far * ( 0.4 + full.g ) );
   eyeWhiteColor *= exp( - vessels * vec3( 0.13, 1.15, 1.02 ) - pink * vec3( 0.08, 0.72, 0.66 ) );
 }
