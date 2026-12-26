@@ -38,7 +38,7 @@ export function planHabit(human, options, { pose, ...others } = {}) {
   const touch = createTouch(human), stands = pose ?? touch.bare(), under = typeof stands === 'function' ? stands : () => stands, before = human.state?.pose ?? {}, back = wearAll(human);
   try {
     const plan = kind.plan({ human, touch, under }, { hand: kind.hand ? kind.hand(human, hand) : hand ?? 'right', start, ...rest });
-    return { habit, show(t) { human.setPose(plan.pose(t)); wearAll(human); plan.carry?.(t); }, ...plan };
+    return { habit, show(t) { wearAll(human); human.setPose(plan.pose(t)); plan.carry?.(t); }, ...plan };
   } finally {
     human.setPose(before);
     back();

@@ -27,7 +27,7 @@ function gripOf(scene, hand, start) {
   const [low, high] = ends('y', worn), far = Math.max(...worn.map(p => s * p.x)), stem = high - low > .024;
   // The foot of the stem, or the dome a little in from its face where it is wider
   // than its outline further out.
-  const y = stem ? low + .18 * (high - low) : (low + high) / 2, slice = worn.filter(p => Math.abs(p.y - y) < .003 && (stem || s * p.x > far - .006)), [back, front] = ends('z', slice), [inner, outer] = ends('x', slice);
+  const y = stem ? low + .12 * (high - low) : (low + high) / 2, slice = worn.filter(p => Math.abs(p.y - y) < .003 && (stem || s * p.x > far - .006)), [back, front] = ends('z', slice), [inner, outer] = ends('x', slice);
   const point = vec(stem ? (inner + outer) / 2 : s * (far - .003), y, (back + front) / 2), { parts } = touch.resolve(touch.anchor('ear', side), side);
   const ways = [];
   // Across an upright stem, or anywhere round a rim.
@@ -36,7 +36,7 @@ function gripOf(scene, hand, start) {
     const across = vec(0, Math.sin(tilt * DEG), -Math.cos(tilt * DEG)), ahead = vec(-s, 0, 0).applyAxisAngle(across, s * turn * DEG);
     ways.push({ across, ahead, cost: (tilt / (stem ? 30 : 60)) ** 2 + ((turn - 25) / 40) ** 2 });
   }
-  const taken = takeHold(human, { side, frame: 'head', point, pinch: pinchOf(human, side, front - back + (stem ? -.0004 : .0016)), ways, parts });
+  const taken = takeHold(human, { side, frame: 'head', point, pinch: pinchOf(human, side, front - back + (stem ? .0006 : .0016)), ways, parts });
   const axis = vec(1, 0, 0), centre = vec(s * far, (stem ? high : y) - .009 * stem, (back + front) / 2);
   const path = (share, turned = share) => {
     const turn = new Quaternion().setFromAxisAngle(axis, -TURN * DEG * turned);

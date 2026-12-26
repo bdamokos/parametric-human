@@ -1,10 +1,10 @@
 // Tuck the hair at one side behind the ear. The tips of index and middle finger
 // take its front edge at the temple, lead it back over the top of the ear and
 // lay it down behind, as far as the lobe. The hair goes with them and stays.
-import { Quaternion } from 'three';
+import { Matrix4, Quaternion } from 'three';
 import { patch, patchNormal, patchPoint, poseSkin, handSkin } from '../shared/hand-contact.mjs';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
-import { clamp, DEG, ease, facing, vec } from './habit-body.mjs';
+import { clamp, DEG, ease, facing, mix, vec } from './habit-body.mjs';
 import { basis, freeOf, reachFor } from './habit-carry.mjs';
 import { planHandshape } from './handshapes.mjs';
 import { meetHand } from './touch.mjs';
@@ -17,6 +17,10 @@ const lead = { ...relaxed.angles, index: { mcp: 2, pip: 16, dip: 8, spread: 0 },
 // The head turns its ear to the hand. Degrees.
 const NOD = { pitch: 4, tilt: 6, eyes: 5 };
 const SWEEP = 1.1;
+
+// Everything two hands have in numbers, part of the way from one to the other.
+const blend = (a, b, t) => typeof a === 'number' && typeof b === 'number' ? mix(a, b, t) : Array.isArray(a) && a.length === b?.length ? a.map((x, i) => blend(x, b[i], t))
+  : a && b && typeof a === 'object' && !Array.isArray(a) ? Object.fromEntries(Object.keys(a).map(key => [key, blend(a[key], b[key], t)])) : t < 1 ? a : b;
 
 function fingersOf(human, side) {
   const name = side === 'l' ? 'left' : 'right', skin = handSkin(human.skeleton, name), { values } = planHandshape(human.skeleton, name, { angles: lead });
@@ -74,14 +78,20 @@ export function planTuck({ human, touch, under }, { hand, start, reach = .8, hol
   const way = out.clone().multiplyScalar(.8).add(vec(0, -.2, .5)).applyQuaternion(turnIn).toArray(), using = { patch: 'index.pad', approach: .03 };
   const come = touch.plan({ hand, place: { ...along(0), way, hair: false }, using, start, reach, hold: .1, leave, nod: false }, { pose: stands });
   const go = touch.plan({ hand, place: { ...along(1), way, hair: false }, using, start: laid - reach, reach, hold: release - laid, leave, nod: false }, { pose: stands });
-  const { dent } = come.tracks[0].keys[0], firm = plan => { const { dent, ...rest } = plan.tracks[0].keys[0]; return rest; }, first = firm(come);
+  const [{ dent, ...first }, { dent: _, ...then }] = [come, go].map(plan => plan.tracks[0].keys[0]);
+  // Where the chest sees the hand while the body stands as it does at a contact.
+  const seen = t => { human.setPose(stands(t)); return bones.spine_03.matrixWorld.clone().invert().multiply(bones.head.matrixWorld); }, views = [contact, laid].map(seen);
+  const still = ({ position, quaternion }, share) => blend(...views.map(view => { const p = vec(), q = new Quaternion(); new Matrix4().compose(vec(position), new Quaternion(...quaternion), vec(1, 1, 1)).premultiply(view).decompose(p, q, vec()); return { position: p.toArray(), quaternion: q.toArray() }; }), share);
   const share = t => ease(t, contact, laid);
   const tucked = t => ease(t, contact + .12, laid - .05) * (1 - ease(t, loose, loose + 1.2));
   return {
     duration: keep < Infinity ? loose + 1.2 : go.duration, tracks: [{ ...come.tracks[0], release: go.tracks[0].release, end: go.tracks[0].end }], tucked,
     pose(t, entry = under(t)) {
       const bow = bowed(t, entry), met = t < contact ? come.pose(t, bow) : t > laid ? go.pose(t, bow) : bow, hands = { ...met.hands }, hair = tuck.at(tucked(t));
-      if (t >= contact && t <= laid) hands[name] = { ...first, ...along(share(t)), weight: 1, ...(dent.length && t < contact + .15 && { dent: [{ parts: dent, share: 1 - ease(t, contact, contact + .15) }] }) };
+      if (t >= contact && t <= laid) {
+        const spot = along(share(t));
+        hands[name] = { ...blend(first, then, share(t)), ...spot, still: still(spot, share(t)), weight: 1, ...(dent.length && t < contact + .15 && { dent: [{ parts: dent, share: 1 - ease(t, contact, contact + .15) }] }) };
+      }
       if (hair) hands['hair_' + side] = hair;
       return met === entry && !hair ? entry : { ...met, hands };
     },

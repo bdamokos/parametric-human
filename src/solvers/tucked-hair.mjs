@@ -107,7 +107,7 @@ export function tuckHair(human, side) {
       offsets.push(...p.toArray().map(x => Math.round(x * 1e6) / 1e6));
     }
     const { attributes, userData } = mesh.geometry, { count } = attributes.position;
-    return { mesh: meshes.indexOf(mesh), count, source: userData.sourceVertexCount ?? count, hair: true, ids, offsets };
+    return { mesh: meshes.indexOf(mesh), count, source: userData.sourceVertexCount ?? count, plain: true, ids, offsets };
   }).filter(({ ids }) => ids.length));
   // The marks at a share of the way, for the `hands` of a pose entry.
   return { ear, share, front, at(t) {

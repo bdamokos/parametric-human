@@ -9,8 +9,9 @@ import { carried, pinchOf, pointsOf, takeHold } from './habit-carry.mjs';
 import { planTake } from './habit-take.mjs';
 
 // The glasses move this much further once their ends are past the face, in metres.
-const BEYOND = .03;
-const STEPS = 14;
+const BEYOND = .03, FLEX = .009;
+const STEPS = 14, SLIDE = .5;
+const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t); };
 const few = (points, count) => { const step = Math.max(1, Math.floor(points.length / count)); return points.filter((_, i) => i % step === 0); };
 
 export function glassesOn(human, touch) {
@@ -46,13 +47,17 @@ export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, 
   // turned about their bridge so that the ends rise by an angle.
   // First the ends rise behind the ears, then all goes forward.
   const skin = parts.filter(part => part.kind === 'skin'), bridge = vec(0, point.y, front), back = Math.min(...worn.map(p => p.z)), ends = few(worn.filter(p => p.z < front - .02), 260);
+  const spread = p => Math.sign(p.x) * clamp((front - .02 - p.z) / (front - .02 - back)) ** 2;
+  // The temples give outwards while their ends pass the ears and the head, which
+  // widens above them. Metres at the ends.
+  const opened = z => FLEX * smooth(z / .006) * (1 - smooth((z - .075) / .03));
   const nose = Math.max(...skin.flatMap(part => Array.from(part.vertices, i => part.points[3 * i + 2])));
   const far = nose - back - .02, p = vec(), turned = vec(1, 0, 0);
   const inside = (z, y, pitch) => {
     let sum = 0, most = 0;
     for (const q of ends) {
       p.copy(q).sub(bridge).applyAxisAngle(turned, pitch).add(bridge);
-      p.y += y; p.z += z;
+      p.x += opened(z) * spread(q); p.y += y; p.z += z;
       for (const part of skin) if (nearest(part, p.x, p.y, p.z, .012) && found.gap < 0) { sum -= found.gap; most = Math.max(most, -found.gap); }
     }
     return { sum, most };
@@ -84,10 +89,17 @@ export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, 
   };
 
   // The lids half close as the frame goes past the eyes.
+  const flex = shown.map(mesh => {
+    const { attributes: { position: { count } }, userData } = mesh.geometry, ids = [], offsets = [];
+    pointsOf(human, [mesh], 'head').forEach((p, i) => { const x = spread(p); if (x) { ids.push(i); offsets.push(x, 0, 0); } });
+    return { mesh: human.lod[0].indexOf(mesh), count, source: userData.sourceVertexCount ?? count, plain: true, ids, offsets };
+  }).filter(({ ids }) => ids.length);
   const soft = (u, entry) => {
-    const shut = .75 * (ease(u, -.06, .08) - ease(u, .2, .42));
-    return shut > 0 ? { ...entry, morphs: { ...entry.morphs, blink: Math.max(entry.morphs?.blink ?? 0, shut) } } : entry;
+    const shut = .75 * (ease(u, -.06, .08) - ease(u, .2, .42)), open = opened(along(ease(u, 0, SLIDE) * (1 + BEYOND / pace)).z), out = { ...entry };
+    if (shut > 0) out.morphs = { ...entry.morphs, blink: Math.max(entry.morphs?.blink ?? 0, shut) };
+    if (open > 0) out.hands = { ...entry.hands, temples: { frame: 'head', weight: 1, dent: [{ parts: flex, share: open }] } };
+    return out;
   };
-  const plan = planTake(scene, { off, hand, start, reach, hold, leave, slide: .5, carry: .75, beyond: BEYOND / pace, taken, path: moved, thing, shown, nod, way: [s * .8, -.1, .6], soft });
+  const plan = planTake(scene, { off, hand, start, reach, hold, leave, slide: SLIDE, carry: .75, beyond: BEYOND / pace, taken, path: moved, thing, shown, nod, way: [s * .8, -.1, .6], soft });
   return { ...plan, marks: { ...plan.marks, stations } };
 }
