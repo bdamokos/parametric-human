@@ -112,11 +112,14 @@ function freePath(line, end, curl, amount, lips, contact) {
     offset.subVectors(p, start);
     const t = clamp(offset.dot(along) / length, 0, 1);
     if (!t) return p;
-    const rise = offset.dot(up) - h * Math.min(t / bend, (1 - t) / (1 - bend));
+    // The part outside the lips is no longer compressed by the incisors.
+    // Restore some thickness there, keeping the very end on the same path.
+    const free = ease(.5, .92, t) * ease(-10, -18, end.y);
+    const rise = (offset.dot(up) - h * Math.min(t / bend, (1 - t) / (1 - bend))) * (1 + .42 * free);
     curve.getPoint(t, centre);
     curve.getTangent(t, tangent);
     const norm = Math.hypot(tangent.y, tangent.z) || 1;
-    const width = 1 - .18 * ease(0, 13, Math.abs(end.x));
+    const width = 1 + .18 * free - .18 * ease(0, 13, Math.abs(end.x));
     centre.x += p.x * width;
     centre.y += tangent.z * rise / norm;
     centre.z -= tangent.y * rise / norm;
@@ -241,9 +244,9 @@ export function createTongueMotion(figure) {
     range(phase, 'phase');
     const u = ease(.27, .73, phase), peak = ease(0, .28, phase) * ease(1, .72, phase);
     const expression = (name, w) => (entry.morphs?.[name] ?? 0) * (1 - peak) + w * peak;
-    if (name === 'playful') return pose({ protrusion: peak, curl: -.67 + .3 * u, sweep: .25 * (2 * u - 1) },
+    if (name === 'playful') return pose({ protrusion: peak, elevation: -.6, curl: -.67 + .3 * u, sweep: .25 * (2 * u - 1) },
       { ...entry, morphs: { ...entry.morphs, expr_smile_duchenne: expression('expr_smile_duchenne', .48), expr_brow_raise: expression('expr_brow_raise', .28) } });
-    if (name === 'concentration') return pose({ protrusion: .68 * peak, sweep: .92, curl: -.24 },
+    if (name === 'concentration') return pose({ protrusion: .64 * peak, sweep: .98, curl: -.58 },
       { ...entry, morphs: { ...entry.morphs, expr_brow_furrow: expression('expr_brow_furrow', .42), expr_lid_tighten: expression('expr_lid_tighten', .24) } });
     if (name === 'upper' || name === 'lower') return pose({ protrusion: peak, lip: name, sweep: 2 * u - 1 }, entry);
     throw RangeError('Expected playful, concentration, upper or lower');

@@ -76,7 +76,8 @@ export function prepareLick(figure, item, hand, toHead) {
     const spin = bare ? rotation((cut ? -.16 : -.29) + .08 * stroke, -.3 * sign, (cut ? .02 : -.21) * sign)
       : rotation(flat ? -.04 : -.18 + .12 * away, -1.63 * sign, (cone ? -.4 : -.61) * sign);
     const q = spin.clone().multiply(fit.turn), depth = bare ? 0 : item.depth;
-    const at = vec(sign * (.004 + .087 * away), -.011 - .15 * away - (cone ? .001 : 0) + (bare ? .002 * stroke : 0), .026 + depth + .097 * away);
+    const reach = cone ? .022 : bare ? .017 : .019;
+    const at = vec(sign * (.004 + .087 * away), -.011 - .15 * away - (cone ? .001 : 0) + (bare ? .002 * stroke : 0), reach + depth + .097 * away);
     const p = fit.wrist.clone().applyQuaternion(spin).add(at);
     const spec = { frame: 'head', weight: 1, digits: Array.from(fit.values),
       position: p.divideScalar(scale).applyMatrix4(frame).toArray(), quaternion: headTurn.clone().multiply(q).toArray() };
@@ -84,7 +85,8 @@ export function prepareLick(figure, item, hand, toHead) {
     const pitch = (cut ? 11 : 7) * near, tilt = (cut ? 8 : 4) * sign * near;
     const action = { ...entry, hands: { ...hands, [name]: spec }, joints: { ...joints,
       head: { ...joints?.head, pitch: (joints?.head?.pitch ?? 0) + pitch, tilt: (joints?.head?.tilt ?? 0) + tilt } },
-      eyes: { pitch: 16 + 6 * away, ...eyes }, morphs: { ...(cut ? { expr_brow_furrow: .55 * near, expr_inner_brow_raise: .26 * near } : {}), ...morphs } };
+      eyes: { pitch: 23 + 4 * away, ...eyes }, morphs: { expr_lid_tighten: (cut ? .42 : .16) * near,
+        ...(cut ? { expr_brow_furrow: .72 * near, expr_inner_brow_raise: .48 * near } : {}), ...morphs } };
     const target = () => {
       const turn = bone.getWorldQuaternion(new Quaternion()), wrist = bone.getWorldPosition(vec());
       if (bare) return fit.surface(turn);

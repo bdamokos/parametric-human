@@ -46,7 +46,7 @@ export function createLollipop({ flat = false, radius = flat ? .024 : .016, stic
   length(stickRadius, .0018, .004, 'stickRadius');
   const handle = { id: 'stick', type: 'cylinder', radius: stickRadius, height: stickLength, center: [0, -radius - stickLength / 2 + .002, 0] };
   const { item, add } = treat('lollipop', radius, flat ? radius * .32 : radius, handle);
-  const ball = new SphereGeometry(1, 128, 80), syrup = new Color(color), cream = new Color('#fff0bc');
+  const ball = new SphereGeometry(1, 160, 112), syrup = new Color(color), cream = new Color('#fff0bc');
   tint(ball, p => {
     const r = Math.hypot(p.x, p.y), line = Math.cos(3 * Math.atan2(p.y, p.x) + 10 * r);
     return syrup.clone().lerp(cream, Math.min(1, Math.max(0, 4 * (line - .55))) * Math.min(1, r * 9));
@@ -77,7 +77,9 @@ export function createIceCream({ radius = .034, coneHeight = .122, color = '#ffb
   }
   cone.computeVertexNormals();
   add('Waffle', cone.translate(0, handle.center[1], 0), { vertexColors: true });
-  add('Rolled rim', new TorusGeometry(top, .0017, 10, 64).rotateX(Math.PI / 2).translate(0, rim, 0), { color: '#e49b52' });
+  // The wafer extends into the scoop. Its rolled edge sits just below their
+  // intersection, covering the ends of the ribs.
+  add('Rolled rim', new TorusGeometry(top, .0023, 12, 72).rotateX(Math.PI / 2).translate(0, -.62 * radius, 0), { color: '#d58a45' });
   const scoop = new SphereGeometry(1, 96, 64), ice = new Color(color);
   tint(scoop, ({ x, y, z }) => ice.clone().multiplyScalar(1 + .065 * Math.sin(28 * y + 6 * Math.sin(8 * x + 5 * z)) + .07 * Math.cos(x * 91 + z * 72)));
   add('Scoop', scoop.scale(radius, radius, radius), { vertexColors: true, roughness: .86 });
