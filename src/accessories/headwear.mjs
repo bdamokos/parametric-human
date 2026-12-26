@@ -151,17 +151,18 @@ function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true, ac
       uvs[2 * at + 1] = rule ? rule(k) : length / pitch;
     }
   }
-  for (let k = 0; k < rows; k++) for (let i = 0; i < columns; i++) {
-    const a = k * width + i, b = a + 1, c = a + width, d = c + 1;
-    // At a closed pole there is just one triangle per sector.
-    if (!p.fromArray(positions, 3 * a).equals(q.fromArray(positions, 3 * b))) indices.push(a, c, b);
-    if (!p.fromArray(positions, 3 * c).equals(q.fromArray(positions, 3 * d))) indices.push(b, c, d);
-  }
-  for (let t = 0; t < indices.length; t += 3) {
-    const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
+  function face(a, b, c) {
     p.fromArray(positions, 3 * a);
     e.fromArray(positions, 3 * b).sub(p).cross(f.fromArray(positions, 3 * c).sub(p));
+    // Both a crown pole and a tapered bill end collapse one side of a quad.
+    if (!e.lengthSq()) return;
+    indices.push(a, b, c);
     for (const at of [a, b, c]) for (let x = 0; x < 3; x++) normals[3 * at + x] += e.getComponent(x);
+  }
+  for (let k = 0; k < rows; k++) for (let i = 0; i < columns; i++) {
+    const a = k * width + i, b = a + 1, c = a + width, d = c + 1;
+    face(a, c, b);
+    face(b, c, d);
   }
   for (let k = 0; k <= rows; k++) {
     // Share the normals across the seam of a loop and around a closed pole.
@@ -525,7 +526,9 @@ const fedora = hat('fedora', a => .045 + .17 * cos(a) - .025 * cos(2 * a), ({ ov
     const tip = .5 + .09 * (1 - cos(a)) + .3 * Math.exp(-((a / .5) ** 2));
     const dent = 17 * (1 - smoothstep(radius, tip - .32, tip));
     const waist = 1 - .17 * rise ** 1.3 - 9 / span * pinch(turn) * smoothstep(rise, .3, 1) * smoothstep(radius, .45, .95);
-    return target.addScaledVector(side, waist * radius - 1 + proud / span).addScaledVector(up, (108 - 2 * radius * cos(turn)) * rise - dent * (rise === 1 ? 1 : 0));
+    // Fade the uneven height of the seat towards one point at the centre.
+    return target.lerp(middle, 1 - radius).addScaledVector(side, (waist - 1) * radius + proud / span)
+      .addScaledVector(up, (108 - 2 * radius * cos(turn)) * rise - dent * (rise === 1 ? 1 : 0));
   }
   // From the middle of the top out to the ridge, round it and down the wall.
   const stations = [
@@ -611,8 +614,8 @@ const bucketHat = hat('bucket_hat', a => .04 + .2 * cos(a) - .04 * cos(2 * a) + 
     base(turn, target);
     side.copy(target).sub(middle).addScaledVector(up, -side.dot(up));
     const span = side.length(), sag = 5 * (1 - radius * radius) + soft(turn, rise + 1 - radius);
-    return target.addScaledVector(side, (1 - .19 * rise) * radius - 1 + (proud + (radius === 1 ? soft(turn, rise) : 0)) / span)
-      .addScaledVector(up, (84 + 3 * sin(turn + 1)) * rise + (rise === 1 ? sag : 0) + (radius < 1 ? proud : 0));
+    return target.lerp(middle, 1 - radius).addScaledVector(side, -.19 * rise * radius + (proud + (radius === 1 ? soft(turn, rise) : 0)) / span)
+      .addScaledVector(up, (84 + 3 * radius * sin(turn + 1)) * rise + (rise === 1 ? sag : 0) + (radius < 1 ? proud : 0));
   }
   const corner = [[1, .93], [.995, .965], [.975, .99]];
   const top = sheet(144, 13, (s, k, target) => clear(wall(tau * s, ...(k <= 10 ? [1, .88 * k / 10] : corner[k - 11]), 0, target), 1.8), { tiles: 44, pitch: 13 });

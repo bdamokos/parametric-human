@@ -25,6 +25,19 @@ test('the public hat patterns use the registered parts and carry their fabric in
     const [main, ...detail] = meshes(human, 'Accessory_' + id + '_');
     assert.equal(main.material.map.name, fabric);
     assert.ok(detail.some(m => m.material.color.getHexString() === trim.slice(1)), id);
+    // A row collapsing to a point still has separate UVs for its sectors.
+    // Exporting both halves of those quads would leave zero-area triangles.
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (const { geometry, name } of [main, ...detail]) {
+      const { index, attributes: { position, uv } } = geometry;
+      if (uv) assert.ok(uv.count === position.count && uv.array.every(Number.isFinite), name);
+      for (let i = 0; i < index.count; i += 3) {
+        a.fromBufferAttribute(position, index.getX(i));
+        b.fromBufferAttribute(position, index.getX(i + 1)).sub(a);
+        c.fromBufferAttribute(position, index.getX(i + 2)).sub(a);
+        assert.ok(b.cross(c).lengthSq() > 0, name + ' triangle ' + i / 3);
+      }
+    }
     const exported = describeFigure(human, { film: false });
     const saved = exported.meshes.find(m => m.name === main.name);
     const { surface } = exported.materials[saved.material];
