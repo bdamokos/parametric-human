@@ -8,6 +8,7 @@ import { adultsOnly } from '../shared/grown.mjs';
 import { fitBraces } from './braces/fit.mjs';
 import { readBraces } from './braces/options.mjs';
 import { readCrowns } from './dentition/crowns.mjs';
+import { dressEvenGums } from './dentition/dress.mjs';
 import { fitted } from './fitted.mjs';
 
 /** Stages of life whose detailed teeth braces fit. */
@@ -21,7 +22,7 @@ const SURFACES = {
   plain: { metalness: 0, roughness: .5, ior: 1.4, clearcoat: .3, clearcoatRoughness: .12 },
 };
 // The tooth shows through ceramic and clear rings.
-SURFACES.glass = { ...SURFACES.plain, ior: 1.5, transparent: true, opacity: .5, roughness: .42, clearcoat: .8, clearcoatRoughness: .16 };
+SURFACES.glass = { ...SURFACES.plain, ior: 1.5, transparent: true, opacity: .46, roughness: .3, clearcoat: 1, clearcoatRoughness: .05 };
 SURFACES.elastics = { ...SURFACES.plain, roughness: .5, clearcoat: .7 };
 // The same film for a path tracer.
 const film = { surface: { coat_weight: 1, coat_ior: 1.336, coat_roughness: .06 } };
@@ -53,11 +54,19 @@ const FACING = `#include <emissivemap_fragment>
     normal = normalize(normal + max(0.0, 0.25 - dot(normal, eye)) * eye);
     clearcoatNormal = normalize(clearcoatNormal + max(0.0, 0.25 - dot(clearcoatNormal, eye)) * eye);
   }`;
-function shadeParts(material, metal) {
+// Ceramic is clear where the eye looks straight into it and dark along its edges.
+const EDGES = `
+  {
+    float edge = 1.0 - smoothstep(0.25, 0.85, abs(dot(normal, normalize(vViewPosition))));
+    diffuseColor.rgb *= 1.0 - 0.55 * edge;
+    diffuseColor.a = mix(diffuseColor.a, 0.85, edge);
+  }`;
+function shadeParts(material, name) {
+  const metal = name === 'metal', facing = name === 'glass' ? '#include <emissivemap_fragment>' + EDGES + FACING.replace('#include <emissivemap_fragment>', '') : FACING;
   material.onBeforeCompile = shader => {
-    shader.fragmentShader = metal ? shader.fragmentShader.replace('#include <lights_fragment_maps>', MIRROR) : shader.fragmentShader.replace('#include <emissivemap_fragment>', FACING);
+    shader.fragmentShader = metal ? shader.fragmentShader.replace('#include <lights_fragment_maps>', MIRROR) : shader.fragmentShader.replace('#include <emissivemap_fragment>', facing);
   };
-  material.customProgramCacheKey = () => 'braces ' + metal;
+  material.customProgramCacheKey = () => 'braces ' + (metal || name === 'glass' ? name : 'plain');
 }
 
 /**
@@ -80,6 +89,8 @@ export const braces = options => {
       adultsOnly(figure, 'Braces', BRACES_STAGES);
       const teeth = figure.lod[0].find(mesh => mesh.material.name === 'Human_teeth');
       if (!teeth) return {};
+      const undo = [];
+      dressEvenGums(figure, meta, f => undo.push(f));
       const positions = fitted(teeth, meta.targets.identity).map(value => value / MM), joint = name => figure.skeleton.bones.indexOf(figure.bones[name]);
       // A tooth that is missing keeps its points and loses its faces.
       const drawn = new Set(teeth.geometry.index.array), crowns = readCrowns(teeth, positions).filter(({ first }) => drawn.has(first));
@@ -98,7 +109,7 @@ export const braces = options => {
           : new MeshPhysicalMaterial(SURFACES[name]));
         Object.assign(material, { name: 'Braces_' + name, vertexColors: true });
         if (!shadow) {
-          shadeParts(material, name === 'metal');
+          shadeParts(material, name);
           material.userData.mouthPart = 'teeth';
         }
         const geometry = own(part.geometry().scale(MM, MM, MM)), { color } = geometry.attributes;
@@ -114,7 +125,7 @@ export const braces = options => {
         Object.assign(mesh.userData, { contact: false, underLips: !['elastics', 'shadow'].includes(name) }, shadow ? {} : { film });
         meshes.push(addMesh(mesh, { lod: 0 }));
       }
-      return { meshes, dispose: () => meshes.forEach(mesh => mesh.removeFromParent()) };
+      return { meshes, dispose() { meshes.forEach(mesh => mesh.removeFromParent()); for (const f of undo.reverse()) f(); } };
     },
   });
 };

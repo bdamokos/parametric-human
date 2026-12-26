@@ -49,6 +49,11 @@ test('baby hairs stand on the skin through an expression and stay off the ears',
     assert.equal(named(bare, 'LOD0_baby_hairs'), undefined);
     bare.dispose();
   }
+  // Tied hair needs the most of them, and they stay cheap.
+  const tied = make(base, { id: 'low_ponytail', color: '#2c1d17' });
+  const triangles = named(tied, 'LOD0_baby_hairs').geometry.index.count / 3;
+  assert.ok(triangles > 20000 && triangles <= 55000, triangles + ' triangles');
+  tied.dispose();
   // Brows keep every hair until they are brushed or left to grow.
   const hairs = brows => {
     const h = assembleHuman(base, { level: 'preview', brows }), { position } = h.lod[0].find(mesh => mesh.material.name === 'Human_brow_fibres').geometry.attributes;
