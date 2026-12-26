@@ -786,7 +786,7 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // grown out under its dye, `grown` returns the colour of the first centimetres.
 // `haze` blends the loose hairs round the outline, where coils end in the air.
 export function defineStyle(id, build, {
-  families = ['female', 'male'], tint = '#4d3025', roughness = .86,
+  families = ['female', 'male'], tint = '#4d3025', roughness = .86, cropped = false,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
   follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
 } = {}) {
@@ -795,7 +795,7 @@ export function defineStyle(id, build, {
     install: inLine(function* ({ figure, options, addMesh, own }) {
       const cover = coverFor(figure.recipe);
       // Hair gathered entirely under a wrap needs no strands or scalp layer.
-      if (cover?.gather?.(id)) return;
+      if (cover?.gather === 'all' || (cover?.gather === 'long' && !cropped)) return;
       const fit = yield* measureScalp(figure), meshes = [];
       const color = options.color ?? tint, regrown = grown({ color, figure, options }), studio = figure.atLeast('hair', 'dense');
       const detailed = figure.atLeast('hair', 'cards');

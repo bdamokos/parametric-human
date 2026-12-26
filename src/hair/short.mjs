@@ -4,6 +4,7 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { generator } from '../strands.mjs';
+import { coverFor } from './cover.mjs';
 import { childFront, defineStyle, fringe, hairlineHeight, lock, lowered, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
@@ -83,12 +84,16 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
     ...figure.meta.kind === 'child' ? childFront.map(([at, y], i) => [i < 3 ? at : min(at, front - .4), y]) : [[0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42]], [front - .18, burn], [front - .06, burn - .04 * drop],
     [back + .07, level], [back + .3, lower - .1], [PI - .4, lower - .15], [PI, lower - .08],
   ];
+  const wrapped = coverFor(figure.recipe)?.gather === 'long';
   function hairline(angle) {
     const a = min(euclideanModulo(angle, tau), tau - euclideanModulo(angle, tau)), k = outline.findIndex(([end]) => a <= end);
     if (k < 1) return outline[k < 0 ? outline.length - 1 : 0][1];
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
     const foot = lerp(burn, level, smoothstep(a, front, back));
-    return max(lerp(y, next, smoothstep(a, start, end)), foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
+    const line = lerp(y, next, smoothstep(a, start, end));
+    const cut = max(line, foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
+    // Let the hair below a wrap follow the nape past the arch of the ear.
+    return wrapped ? lerp(cut, line, smoothstep(a, back + .1, back + .65)) : cut;
   }
   // A unit direction in the frame of the fit and a height over the skin.
   // Where the skin of the neck slides under a turning head, stand off it.
@@ -418,7 +423,7 @@ function cut({ field: reshape = field => field, ...spec }) {
 }
 // Short ends point every way, which spreads their highlights.
 const strands = (id, color, studio, own) => strandMaterial(id, color, studio, own, { width: .5 });
-const style = (id, { build, follicles, options }, look) => defineStyle(id, build, { strands, ...look, follicles, options });
+const style = (id, { build, follicles, options }, look) => defineStyle(id, build, { cropped: true, strands, ...look, follicles, options });
 
 const tapered = (rim, short, long, band = .42) => short + (long - short) * smoothstep(rim, 0, band);
 // The nape is graduated over a longer way, or the hair above would end over it in a hem.
