@@ -227,7 +227,7 @@ if (folder) test('marks and plasters show on the figure', async t => {
       const { data, width, height } = shader.uniforms.skinOwn.value.image, layer = 4 * width * height;
       let sum = 0;
       // The veins are in the third channel of every other layer, as roots around 128.
-      for (let i = 2; i < data.length; i += 4) if (floor(i / layer) % 2 === 0) sum += max(0, data[i] - 128) ** 2;
+      for (let i = 2; i < data.length; i += 4) if (Math.floor(i / layer) % 2 === 0) sum += Math.max(0, data[i] - 128) ** 2;
       figure.dispose();
       return sum;
     };

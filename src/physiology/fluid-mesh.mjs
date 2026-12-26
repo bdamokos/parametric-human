@@ -103,8 +103,8 @@ function material(wet, clear = false, haze = false, hung = false) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (wet ? BEND : '') + 'vec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .3 - dot(normal, eye)));')
       .replace('#include <opaque_fragment>', `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
         // A clear drop turns the room upside down: the bright upper half shows in its lower side.
-        float lens = ${clear && !wet ? '1. - smoothstep(-.85, .25, dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)))' : '0.'};
-        float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + (.35 * edge + ' + (hung ? '.14' : '.45') + ' * lens) * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
+        float lens = ${clear && !wet ? '1. - smoothstep(' + (hung ? '-.95, -.35' : '-.85, .25') + ', dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)))' : '0.'};
+        float body = ${wet ? 'diffuseColor.a' : 'min(1., diffuseColor.a + (.35 * edge + ' + (hung ? '.1' : '.45') + ' * lens) * mix(1., .25, step(.5, diffuseColor.a)))'}, present = ${wet ? 'inside' : '1.'};
         // A dry crust is too rough and cracked to shine.
         vec3 light = present * totalSpecular * (1. - .97 * smoothstep(.1, .3, vRough));
         ${clear ? 'light += 8. * max(light - .06, 0.);' : 'light = 1.1 * max(light - .05, 0.);'}
@@ -381,10 +381,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         continue;
       }
       const { rgb, cover, roughness, dry = 0 } = look(tone, age[i]);
-      // What dries leaves most at its edge and flakes in between (Deegan et al. 1997, Nature 389:827).
-      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.3 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / 1.7, y / 2.1, 41)));
-      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 + .4 * worn) * (1 - .3 * crack);
-      color.array[4 * i + 3] = min(1, cover * (1 - max(-1, worn)));
+      // What dries leaves most at its edge, is uneven in between and cracks (Deegan et al. 1997, Nature 389:827).
+      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.4 * smooth(.1, .7, noise(x / 1.4, y / 1.9, 21) + .4 * noise(x / .45, y / .45, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / 1.7, y / 2.1, 41)));
+      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 - worn) * (1 - .3 * crack);
+      color.array[4 * i + 3] = min(1, cover * (1 + max(0, worn)));
       rough.array[i] = roughness;
     }
     // The slope of the film on top of the round skin, without the facets of its triangles.

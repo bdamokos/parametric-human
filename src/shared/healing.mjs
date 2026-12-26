@@ -47,5 +47,5 @@ export function bruiseAbsorption(days, { amount = 1, deep = .6, pace = 1 } = {})
  */
 export function woundStage(days) {
   if (!(days >= 0)) throw new RangeError('Expected nonnegative days');
-  return { wet: 1 - smooth(.02, .5, days), crust: smooth(.08, .9, days) * (1 - smooth(9, 12, days)), shrink: smooth(2, 12, days), pink: smooth(2, 8, days) * (1 - .75 * smooth(11, 30, days)) * (1 - smooth(30, 60, days)), sore: 1 - smooth(1, 7, days), dark: smooth(6, 16, days) };
+  return { wet: 1 - smooth(.02, .5, days), crust: smooth(.08, .9, days) * (1 - smooth(9, 12, days)), shrink: smooth(.5, 12, days), pink: smooth(2, 8, days) * (1 - .75 * smooth(11, 30, days)) * (1 - smooth(30, 60, days)), sore: 1 - smooth(1, 7, days), dark: smooth(6, 16, days) };
 }

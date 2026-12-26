@@ -32,7 +32,7 @@ const at = (x, t) => typeof x === 'function' ? x(t) : x;
  */
 export const FLUIDS = Object.freeze({
   water: { density: 998, colour: [1, 1, 1], cloud: .02, tension: .072, relax: 0, angle: [75, 25], flow: { consistency: .00095, index: 1, yield: 0, least: 0 } },
-  juice: { density: 1045, colour: [1, .33, 0], cloud: 2, tension: .058, relax: 0, angle: [50, 14], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
+  juice: { density: 1045, colour: [.95, .23, 0], cloud: 2, tension: .058, relax: 0, angle: [50, 14], flow: { consistency: .002, index: 1, yield: 0, least: 0 } },
   tears: { density: 1005, colour: [1, 1, 1], cloud: .02, tension: .044, relax: 0, angle: [50, 8], flow: { consistency: .0047, index: .75, yield: 0, least: .0011 } },
   saliva: { density: 1004, colour: [.95, .96, .97], cloud: .09, tension: .053, relax: .03, angle: [55, 10], flow: { consistency: .011, index: .65, yield: 0, least: .0012 } },
   mucus: { density: 1008, colour: [.78, .8, .66], cloud: .4, tension: .05, relax: .12, angle: [60, 5], flow: { consistency: .32, index: .35, yield: .12, least: .002 } },
