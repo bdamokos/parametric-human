@@ -33,7 +33,8 @@ function shade(shape, at) {
 const rim = a => {
   const c = cos(a);
   const temple = smoothstep(c, -.15, .42) * (1 - smoothstep(c, .5, .89));
-  return -.172 + .318 * c - .08 * temple;
+  const behindEar = bell((c + .61) / .31);
+  return -.172 + .318 * c - .08 * temple - .182 * behindEar;
 };
 const room = 4;
 registerCover('turban', { rim: a => rim(a) - .065, room, blend: .05, gather: 'long' });
