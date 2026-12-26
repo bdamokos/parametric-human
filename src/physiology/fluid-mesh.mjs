@@ -131,7 +131,7 @@ function material(wet, clear = false, haze = false, dark = false) {
 }
 
 // How far round from its lowest point the skin holds a hanging drop, in radians.
-const HANG = 2;
+const HANG = 1.95;
 
 /** Colour, cover and roughness of a liquid at a height and age. Blood brings its own `look`. */
 function lookOf(fluid) {
@@ -274,7 +274,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   }
 
   function wet(own, pieces) {
-    const { base, height, age, out, uneven, rim, shore, left, since, sag } = own, bulk = own.bulk ??= new Float32Array(3 * own.height.length), count = height.length, beyond = 3.5 * detail, cell = .006, grid = new Map(), id = (i, j, k) => (i * 73856093 ^ j * 19349663 ^ k * 83492791) >>> 0;
+    const { base, height, age, out, uneven, rim, shore, left, since, sag } = own, bulk = own.bulk ??= new Float32Array(3 * own.height.length), round = own.round ??= new Float32Array(4 * own.height.length), count = height.length, beyond = 3.5 * detail, cell = .006, grid = new Map(), id = (i, j, k) => (i * 73856093 ^ j * 19349663 ^ k * 83492791) >>> 0;
     for (const piece of pieces) {
       const r = 1.2 * piece.radius + beyond, at = [0, 1, 2].map(k => [floor((min(piece.from[k], piece.to[k]) - r) / cell), floor((max(piece.from[k], piece.to[k]) + r) / cell)]);
       for (let i = at[0][0]; i <= at[0][1]; i++) for (let j = at[1][0]; j <= at[1][1]; j++) for (let k = at[2][0]; k <= at[2][1]; k++) {
@@ -323,10 +323,14 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         const blend = pool && rim[i] ? max(0, 5e-4 - abs(h - height[i])) ** 2 / 2e-3 : 0;
         if (!rim[i] || h > height[i]) {
           height[i] = h;
-          rim[i] = (plan.fluid.look ? .3 : clear ? .12 : .6) * full;
+          rim[i] = (plan.fluid.look ? .5 : clear ? .12 : .6) * full;
           sag[i] = sags;
           // A hanging drop is wider than the place it hangs from.
           const wider = sags && d < 1 && d > 1e-3 ? sags * (sin(HANG * d) / sin(HANG) / d - 1) : 0;
+          if (sags) {
+            const slant = min(1.45, HANG * d), side = sin(slant) / (d * radius + 1e-9);
+            round.set([side * (u - t * a), side * (v - t * b), side * (w - t * c), cos(slant)], 4 * i);
+          }
           bulk.set([wider * (u - t * a), wider * (v - t * b), wider * (w - t * c)], 3 * i);
           age[i] = old;
           out[i] = min(1, d);
@@ -435,17 +439,30 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     for (let i = 0; i < count; i++) {
       const a = 3 * i, n = [0, 1, 2].map(k => up[a + k] + (clear ? 2.4 : 1) * lean[a + k]), long = hypot(...n) || 1;
       for (let k = 0; k < 3; k++) normals.array[a + k] = n[k] / long;
+      // The mesh is too coarse for the small round belly of a hanging drop.
+      if (sag[i] > .02 && own.round) {
+        const share = smooth(.1, .5, sag[i]) * smooth(1, .8, out[i]), low = [0, 1, 2].map(k => up[a + k] + .7 * plan.down[k]), size = hypot(...low), m = [0, 1, 2].map(k => (1 - share) * normals.array[a + k] + share * (own.round[4 * i + k] + own.round[4 * i + 3] * low[k] / size)), whole = hypot(...m) || 1;
+        for (let k = 0; k < 3; k++) normals.array[a + k] = m[k] / whole;
+      }
       // A clear drop is a lens: it gathers the light from above at its lower edge and leaves the upper one dark.
       if (!clear || !rim[i]) continue;
       const lens = [.35, .9, .25].reduce((sum, x, k) => sum + x * (up[a + k] - normals.array[a + k]), 0), steep = 1 - [0, 1, 2].reduce((sum, k) => sum + up[a + k] * normals.array[a + k], 0);
       // Where hardly any is left the skin is only damp: a little darker, with a soft sheen.
-      const deep = smooth(2.5e-5, 1.6e-4, height[i]), bright = smooth(.02, .3, lens) * deep, dark = smooth(.05, .4, -lens) * deep, gain = 1 + .4 * bright - (.35 - .2 * sag[i]) * dark - .1 * exp(-age[i] / 20);
+      const deep = smooth(2.5e-5, 1.6e-4, height[i]), bright = smooth(.02, .3, lens) * deep, dark = smooth(.05, .4, -lens) * deep, gain = 1 + .4 * bright - (.22 - .1 * sag[i]) * dark - .1 * exp(-age[i] / 20);
       // Pores and fine hairs ruffle it, so that it glints.
-      for (let k = 0; k < 3; k++) normals.array[a + k] += .42 * deep * (1 - sag[i]) * noise(1000 * (base[a] + base[a + 2]) / 1.6 + 5 * k, 1000 * base[a + 1] / 3.2, 51 + k);
+      for (let k = 0; k < 3; k++) normals.array[a + k] += (k === 1 ? .8 : .42) * deep * (1 - sag[i]) * noise(1000 * (base[a] + base[a + 2]) / 1.6 + 5 * k, 1000 * base[a + 1] / 2.2, 51 + k);
       for (let k = 0; k < 3; k++) color.array[a + k + i] = gain;
       color.array[4 * i + 3] = 1 - exp(-1000 * plan.fluid.cloud * height[i]);
       depth.array[i] = max(0, height[i]) * (1 + 3 * sag[i]);
       rough.array[i] += .16 * (1 - deep);
+    }
+    // The stream runs into the drop without a crease.
+    if (!clear && sag.some(x => x)) {
+      even(own, normals.array, 4, i => sag[i] > .004, 3);
+      for (let i = 0; i < count; i++) if (sag[i] > .004) {
+        const n = [0, 1, 2].map(k => normals.array[3 * i + k]), long = hypot(...n) || 1;
+        for (let k = 0; k < 3; k++) normals.array[3 * i + k] = n[k] / long;
+      }
     }
     // Nothing is drawn below the ground.
     for (let i = 0; i < count; i++) if (rim[i]) {
