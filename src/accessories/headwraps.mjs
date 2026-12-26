@@ -31,7 +31,11 @@ function shade(shape, at) {
 
 // The first turn dips to a point at the brow. The cloth goes over the tops
 // of the ears, then down around the hair gathered at the back.
-const rim = a => -.091 + .30 * cos(a) - .047 * cos(2 * a);
+const rim = a => {
+  const c = cos(a);
+  const temple = smoothstep(c, -.15, .42) * (1 - smoothstep(c, .5, .89));
+  return -.208 + .396 * c - .08 * temple + .05 * bell((c - .86) / .083);
+};
 const room = 4;
 registerCover('turban', {
   rim: a => rim(a) - .065, room, blend: .05,
@@ -44,14 +48,16 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
   const around = fine ? 96 : 56, rows = fine ? 23 : 15, edge = a => Math.asin(rim(a));
   const place = (a, h, out) => {
     const d = direction(a, h), side = abs(d.x), lift = smoothstep(d.y, -.2, .95);
-    const depth = room + 1.5 + (6 + 4 * smoothstep(h - edge(a), 0, .36)) * side ** 6 + (8 + volume * 14) * smoothstep(h - edge(a), -.04, .69);
+    const height = h - edge(a);
+    const depth = room + 4 + (3 + 6 * smoothstep(height, 0, .38)) * side ** 6 +
+      (8 + volume * 14) * smoothstep(height, -.04, .76);
     const p = fit.offset(d, depth + out);
     p.y += (4 + 16 * volume) * lift + (5 + 6 * volume) * smoothstep(h, .89, 1.53);
     return p;
   };
   // Cloth stretched over the crown, drawn together in long creases. Turn
   // the lower edge back in towards the head above the ears.
-  const inside = [[-.01, -.4], [-.014, -1.35], [-.012, -2.5], [0, -3.1]];
+  const inside = [[-.01, -.4], [-.014, -1.18], [-.012, -1.9], [0, -2.15]];
   const cap = sheet(rows + 1 + inside.length, around, (i, j) => {
     const a = tau * j / around, start = edge(a);
     if (i > rows) {
@@ -64,7 +70,7 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
     const brow = bell((h - start - .13) / .16) * smoothstep(d.z, .16, .66);
     return place(a, h, pulls + brow * (.8 * sin(34 * h + 4 * x) + .5 * cos(58 * h - 7 * x)));
   }, (i, j) => [j * 40 / around, i * 12 / rows], { closeColumns: true });
-  const shapes = [shade(cap, k => lerp(.95, .53, smoothstep(k / (around + 1) / rows, .43, .95)))];
+  const shapes = [shade(cap, k => lerp(.95, .71, smoothstep(k / (around + 1) - rows, 0, 3)))];
   yield;
   // The crossing walks up the brow in a zigzag. As one edge rises,
   // the other slides under it. The two sides meet again behind the ear.
@@ -82,7 +88,8 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
       const temple = smoothstep(turn, .29, 1.67), fall = smoothstep(turn, .41, 2.19);
       const rise = slope * turn * (1 - fall) * (1 - .34 * smoothstep(turn, .31, .87));
       const drift = (.067 * sin(a * 2 + pair) + .038 * sin(3 * a + k)) * temple * (1 - smoothstep(turn, 1.68, 2.4));
-      const h = edge(a) + lerp(low, high, u) * (1 + .26 * temple) + rise + drift;
+      const band = lerp(low, high, u);
+      const h = edge(a) + band * (1 + .46 * temple) + (rise + drift) * (.17 + .83 * smoothstep(band, 0, .48));
       const tuck = smoothstep(turn - start, -.078, .019) * (1 - smoothstep(turn - back, 0, .091));
       const lip = smoothstep(u, 0, .049), under = smoothstep(u, .72, 1.09);
       const crease = .97 * sin(12 * u + 2.4 * sin(3 * a + k)) + .85 * cos(24 * u + 3.2 * sin(2 * a + k));
@@ -97,6 +104,20 @@ function* turban({ figure, options: { color = '#365675', volume = .55 }, finish 
     }));
     if (k % 2) yield;
   }
+  // Carry the last end over the crown. Its creases narrow as the end
+  // slips under the high turn at the back.
+  const along = fine ? 18 : 10, across = fine ? 34 : 18;
+  const tail = sheet(along + 1, across + 1, (i, j) => {
+    const t = i / along, u = j / across, x = 2 * u - 1;
+    const width = .54 - .29 * t + .052 * sin(5 * t);
+    const side = width * x + .21 - .43 * t + .038 * sin(t * 7);
+    const back = .56 - 1.43 * t + .11 * x + .055 * sin(4 * x + 3 * t);
+    const a = Math.atan2(side, back), h = Math.acos(min(1, Math.hypot(side, back)));
+    const fold = 2.4 * cos(10 * x + 1.8 * sin(3 * t)) + 1.4 * sin(17 * x + 4 * t);
+    const tuck = smoothstep(t, 0, .25) * (1 - smoothstep(t, .73, 1)) * (1 - smoothstep(abs(x), .81, 1));
+    return place(a, h, lerp(-2.8, 6 + fold + 1.8 * bell((x + .69) / .1), tuck));
+  }, (i, j) => [j / across * 6, i / along * 10]);
+  shapes.push(shade(tail, k => .68 + .34 * sin(PI * (k % (across + 1)) / across) ** .4));
   finish('cotton', color, shapes, 0, .9, { kind: 'fabric', uv: true, colors: true, side: DoubleSide, ...cotton(fine) });
 }
 
