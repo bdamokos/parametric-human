@@ -10,6 +10,8 @@ export { definePlugin } from './plugins.mjs';
 export { fittedPositions, transferSkin, bindGarment, cutGarment, hideCovered } from './garment.mjs';
 export { createLibrary, library } from './library.mjs';
 export { setWatchTime } from './accessories.mjs';
+export { hangs, figureContact } from './accessories/hang.mjs';
+export { pierces } from './accessories/pierces.mjs';
 export { createStudioLights } from './studio.mjs';
 export { definePart, plan as planLevel } from './ladder.mjs';
 export { measureDevice } from './device.mjs';

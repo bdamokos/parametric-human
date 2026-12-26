@@ -46,7 +46,9 @@ export function* readSurface(mesh, skeleton) {
     for (let f = 0; f < index.count; f += 3) if (inside[index.getX(f)] + inside[index.getX(f + 1)] + inside[index.getX(f + 2)] > 1) out.push(f);
     return out;
   };
-  return { points, normals, joints, held, uv, index, position };
+  /** Name and weight of the bones that carry a vertex. */
+  const bonesOf = i => [0, 1, 2, 3].filter(k => skinWeight.getComponent(i, k) > 0).map(k => [names[skinIndex.getComponent(i, k)], skinWeight.getComponent(i, k)]);
+  return { points, normals, joints, held, bonesOf, uv, index, position };
 }
 
 // A ray in the middle plane runs along the edges there and must not slip between two triangles.
@@ -76,9 +78,11 @@ export function exit({ points, index }, faces, from, way) {
 
 /**
  * Collect paint for a surface. Each item has `spots`, a list of `[x, y, z, reach]`
- * that cover it, and `paint(p, n, out, near, texel)`, which adds to `out`: melanin, blood,
- * vein, height in metres, gloss, lost pores and where a changing sheen lies. `near` lists the spots close to `p`, and
- * `texel` is the width of a texel there in millimetres: anything narrower turns into steps.
+ * that cover it, and `paint(p, n, out, near, texel, corners, weights)`, which adds to `out`:
+ * melanin, blood, vein, height in metres, gloss, lost pores and where a changing sheen lies. `near` lists the spots close
+ * to `p`, `texel` is the width of a texel there in millimetres: anything narrower turns into
+ * steps. `corners` and `weights` are the triangle under it.
+ * An item that is `small` gets no part of the map here: tiles.mjs has room for it.
  * Together they take away no more than the `melanin` that the skin has.
  */
 export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
@@ -95,15 +99,15 @@ export function* layering(surface, items, melanin = PIGMENT) {
       if (cell.get(k).at(-1) !== spot) cell.get(k).push(spot);
     }
   }));
-  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots, item: items[k] })));
+  for (const [key, found] of grid) grid.set(key, [...found].map(([k, spots]) => ({ paint: items[k].paint, spots, item: items[k], small: !!items[k].small })));
   const at = (x, y, z) => grid.get(id(floor(x / cell), floor(y / cell), floor(z / cell)));
   // Whether paint can reach a triangle. An item with a normal `n` leaves out skin that turns away
   // from it by more than `facing`, such as the back of a limb, which often lies elsewhere on the map.
-  const reached = (t, p, near) => near.some(({ spots, item: { n, facing, spots: all } }) => {
+  const reached = (t, p, { spots, item: { n, facing, spots: all } }) => {
     if (n && facing !== undefined && t.every(i => normals[3 * i] * n.x + normals[3 * i + 1] * n.y + normals[3 * i + 2] * n.z < facing)) return false;
     const edge = max(...p.map((a, k) => hypot(a[0] - p[(k + 1) % 3][0], a[1] - p[(k + 1) % 3][1], a[2] - p[(k + 1) % 3][2])));
     return spots.some(k => p.some(q => hypot(q[0] - all[k][0], q[1] - all[k][1], q[2] - all[k][2]) < 1.05 * all[k][3] + .004 + edge));
-  });
+  };
   // Triangles with something on them, joined where they share a vertex.
   const faces = [], parent = new Map(), root = i => {
     while (parent.get(i) !== i) i = parent.get(i);
@@ -112,9 +116,10 @@ export function* layering(surface, items, melanin = PIGMENT) {
   for (let f = 0; f < index.count; f += 3) {
     if (f % 24576 === 0) yield;
     const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)], p = t.map(i => points.subarray(3 * i, 3 * i + 3));
-    const found = [...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q)).filter(Boolean);
-    if (!found.length || !found.some(near => reached(t, p, near))) continue;
+    const near = new Set([...p, [0, 1, 2].map(k => (p[0][k] + p[1][k] + p[2][k]) / 3)].map(q => at(...q))), found = [...near].flatMap(items => items ?? []).filter(item => reached(t, p, item));
+    if (!found.length) continue;
     faces.push(...t);
+    if (found.every(({ small }) => small)) continue;
     t.forEach(i => parent.has(i) || parent.set(i, i));
     for (const i of t.slice(1)) parent.set(root(i), root(t[0]));
   }
@@ -152,7 +157,8 @@ export function* layering(surface, items, melanin = PIGMENT) {
     const flat = (uv.getX(b) - uv.getX(a)) * (uv.getY(c) - uv.getY(a)) - (uv.getX(c) - uv.getX(a)) * (uv.getY(b) - uv.getY(a));
     return 1000 * sqrt(hypot(ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]) / max(1e-12, abs(flat)));
   };
-  const scan = (window, width, visit) => {
+  // `large` leaves out the small items.
+  const scan = (window, width, visit, large = false) => {
     const last = [-1, -1, -1];
     let wide = 0;
     raster(uv, faces, window, width, (texel, t, w) => {
@@ -165,7 +171,7 @@ export function* layering(surface, items, melanin = PIGMENT) {
         wide = spread(t) * window.size / width;
         for (let k = 0; k < 3; k++) last[k] = t[k];
       }
-      for (const { paint, spots } of near) paint(p, n, out, spots, wide);
+      for (const { paint, spots, small } of near) if (!large || !small) paint(p, n, out, spots, wide, t, w);
       out[0] = max(out[0], -melanin);
       visit(texel, out, false);
     });

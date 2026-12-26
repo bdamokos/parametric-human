@@ -10,11 +10,14 @@ import { USDCParser } from 'three/addons/loaders/usd/USDCParser.js';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { rigFigure, writeGLB, writeUSDZ } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
+import { catalog } from '../src/accessories/piercings.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const { hair, wardrobe, accessories } = library;
 const figures = hair.ids().map(id => ({ hair: id, wardrobe: [], accessories: [] }));
-accessories.ids().forEach((id, i) => figures[i % figures.length].accessories.push(id));
+// Piercings are measured on a face and a belly, which only the built bases have.
+const piercings = catalog.map(({ id }) => id);
+accessories.ids().filter(id => !piercings.includes(id)).forEach((id, i) => figures[i % figures.length].accessories.push(id));
 for (const id of wardrobe.ids()) {
   const { slots } = wardrobe.get(id), free = figure => !figure.wardrobe.some(other => wardrobe.get(other).slots.some(slot => slots.includes(slot)));
   figures.filter(free).reduce((a, b) => b.wardrobe.length < a.wardrobe.length ? b : a).wardrobe.push(id);
@@ -40,6 +43,11 @@ async function writeAll(base, recipe) {
 }
 
 for (const figure of figures) test('exports ' + Object.values(figure).flat().join(', '), () => writeAll(syntheticHuman(), figure));
+
+for (const [i, sex] of ['female', 'male'].entries()) {
+  const worn = piercings.filter((id, k) => k % 2 === i), folder = process.env.HUMAN_BASES;
+  test('exports ' + worn.join(', ') + ' on the ' + sex + ' base', { skip: !folder }, async () => writeAll(await loadHuman(join(folder, sex + '_base.glb')), { accessories: worn }));
+}
 
 const bases = process.env.HUMAN_SWEEP && process.env.HUMAN_BASES;
 for (const sex of bases ? ['female', 'male'] : []) for (const figure of figures) {

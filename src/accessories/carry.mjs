@@ -9,6 +9,7 @@ import {
 import { bindGarment, fittedPositions } from '../garment.mjs';
 import { DEG, Y, worldPoint } from '../math.mjs';
 import { generator } from '../strands.mjs';
+import { hangCharm } from './charm.mjs';
 import { dressedSurfaces, gold, point, tau } from './kit.mjs';
 
 // ---- Materials --------------------------------------------------------------
@@ -858,17 +859,20 @@ function rest(body, { joint, rise, angle, side = 1, box: [w, h, d], ends = 20, s
 
 // ---- Parts ------------------------------------------------------------------
 
+// The bags that take a charm at the ring of their strap.
+const hung = ['crossbody_bag', 'messenger_bag'];
 const spine = ['pelvis', 'spine_01', 'spine_02', 'spine_03'];
 
 // A bag for the library. `design(kit)` adds solid groups and straps in short steps
 // and returns fit(body, map), which places them on the wearer in the current pose.
 function bag(id, sockets, design) {
   return {
-    sockets, options: ['color', ...id === 'backpack' ? [] : ['side']],
+    sockets, options: ['color', ...id === 'backpack' ? [] : ['side'], ...hung.includes(id) ? ['charm'] : []],
     * install({ figure, socket, options, own }) {
       const { skeleton } = figure, body = yield* wearer(figure), finishes = new Map(), groups = [], straps = [];
       const joints = Object.fromEntries([...spine, 'clavicle_l', 'clavicle_r'].map(name => [name, skeleton.bones.indexOf(figure.bones[name])]));
       const add = (finish, item) => finishes.get(finish).items.push(item);
+      let charm = null;
       const kit = {
         side: options.side ?? (socket.endsWith('_r') ? -1 : 1), color: options.color,
         finish(name, { swatch: weave, kind, ...settings }) {
@@ -894,6 +898,11 @@ function bag(id, sockets, design) {
           straps.push(strap);
           add(finish, { strap });
           return strap;
+        },
+        // Where a charm hangs, if one is asked for: a solid bag, the rings of
+        // its strap, the point of a ring and the size of the bag.
+        charm(bag, rings, at, box) {
+          if (options.charm !== undefined && options.charm !== null) charm = { bag, rings, at, box };
         },
       };
       if (![1, -1].includes(kit.side = { l: 1, r: -1 }[kit.side] ?? kit.side)) throw new RangeError('Expected side l or r');
@@ -946,6 +955,14 @@ function bag(id, sockets, design) {
         return { geometry, items };
       });
 
+      if (charm) {
+        const { bag, rings, at, box } = charm, { material: leather, tile } = finishes.get('leather');
+        // The ring that is further forward shows.
+        const ring = rings.reduce((a, b) => (b.matrix.elements[14] > a.matrix.elements[14] ? b : a)), bone = skeleton.bones[bag.joint];
+        const made = hangCharm(figure, { kind: options.charm, box, id, socket, own, tile, at, shapes: { plate, cord, outline, beads },
+          finishes: { leather, thread: finishes.get('thread').material, metal: finishes.get('metal').material } });
+        charm = { dispose: made.dispose, place: () => made.place(ring.matrix, bag.matrix, bone) };
+      }
       // Take the fitted shapes back through the skinning of the current pose.
       function write() {
         for (const { geometry, items } of meshes) {
@@ -974,10 +991,11 @@ function bag(id, sockets, design) {
           }
           position.needsUpdate = normals.needsUpdate = true;
         }
+        charm?.place();
       }
       yield;
       write();
-      return { contact: true, * afterPose() {
+      return { contact: true, dispose: () => charm?.dispose(), * afterPose() {
         body.pose();
         yield;
         const map = contour(body);
@@ -1085,7 +1103,7 @@ function ringSeat(frames, end) {
 
 // ---- Crossbody bag ----------------------------------------------------------
 
-function* crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
+function* crossbody({ side, color = '#5c2f1a', finish, solid, strap, charm }) {
   const [w, h, d] = [212, 150, 56];
   finish('leather', { swatch: 'leather', color });
   finish('strap', { swatch: 'leather', color });
@@ -1125,6 +1143,7 @@ function* crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
     metal: [frame(16.4, 15, 3, 2.6, { radius: 1.6, chamfer: .6, z: 1.4 }), cord([point(0, -9.6, 3.2), point(0, 0, 4.9), point(0, 10, 4.3)], 1.05)],
     leather: [plate(18.6, 7, 6, { radius: .8, chamfer: .7, y: 22, z: -.3 })],
   });
+  charm(bagShapes, rings, [0, -9.5, 3], [w + 8, h, d + 6]);
   return (body, map) => {
     const matrix = bagShapes.matrix = rest(body, { joint: 'spine_01', rise: .03, angle: 46 + 30 * body.beside, side, box: [w, h, d + 8], ends: 34, swing: -45, roll: 1.8 * side });
     const frames = sling(body, map, { side, matrix, ring: [w / 2 + 9, -15, d / 2], strap: belt, half: .0072, thick: .0024, lift: .004, trim: [.007, .007] });
@@ -1139,7 +1158,7 @@ function* crossbody({ side, color = '#5c2f1a', finish, solid, strap }) {
 
 // ---- Messenger bag ----------------------------------------------------------
 
-function* messenger({ side, color = '#4f533e', finish, solid, strap }) {
+function* messenger({ side, color = '#4f533e', finish, solid, strap, charm }) {
   const [w, h, d] = [345, 262, 84], hide = '#4a2b1b';
   finish('canvas', { swatch: 'canvas', color });
   finish('leather', { swatch: 'leather', color: hide });
@@ -1184,6 +1203,7 @@ function* messenger({ side, color = '#4f533e', finish, solid, strap }) {
     metal: [frame(42, 22, 4.2, 2.6, { radius: 1.5, chamfer: .7, z: 4.6 }), plate(44, 4.4, 2.2, { radius: 1, chamfer: .6, z: 5.2 })],
   });
   yield;
+  charm(body, rings, [0, -14, 4], [w + 10, h, d + 10]);
   return (wearer, map) => {
     const matrix = body.matrix = rest(wearer, { joint: 'spine_01', rise: .012, angle: 128, side, box: [w, h, d + 10], ends: 60, swing: 50, roll: -1.5 * side });
     const frames = sling(wearer, map, { side, matrix, ring: [w / 2 + 12, -14, d / 2], strap: belt, half: .0205, thick: .0026, trim: [.012, .012] });

@@ -61,7 +61,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 | --- | --- | --- |
 | [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
 | [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) and [body hair](docs/body-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
-| [Accessories](docs/accessories.md) | 79 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Accessories](docs/accessories.md) | 92 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
@@ -71,7 +71,7 @@ Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in y
 
 ![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
 
-Set a beard with `facialHair` in the recipe; [tattoos](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
+Set a beard with `facialHair` and [tattoos](docs/skin.md#tattoos) with `skin.tattoos` in the recipe; a [tattoo plugin](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
 ![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)
 

@@ -3,7 +3,7 @@
 // measured once, with the arms hanging, and then follows the joints. Hair
 // chains and, on the GPU, every vertex of the strand cards read the same field.
 import { ClampToEdgeWrapping, Data3DTexture, DataUtils, HalfFloatType, LinearFilter, Matrix4, Mesh, RGBAFormat, Vector3 } from 'three';
-import { restingPositions } from '../shared/hanging-arms.mjs';
+import { restingPositions } from './hanging-arms.mjs';
 
 const { abs, min, max, floor, ceil, sqrt, hypot } = Math;
 const clamp = (x, lo, hi) => min(hi, max(lo, x));
@@ -57,7 +57,7 @@ const bindOf = (skeleton, bone) => {
 
 // The triangles of a mesh with the arms hanging, in bind space, and the share
 // of each carrier in every vertex.
-function resting(figure, mesh, channel) {
+function resting(figure, mesh, channel, whole) {
   const { geometry } = mesh, index = (geometry.userData.fullIndex ?? geometry.index)?.array;
   if (mesh.isSkinnedMesh) {
     if (mesh.skeleton !== figure.skeleton) return null;
@@ -65,7 +65,7 @@ function resting(figure, mesh, channel) {
     for (let i = 0; i < points.length; i += 3) p.fromArray(points, i).applyMatrix4(mesh.bindMatrix).toArray(points, i);
     // The jaw turns with the head.
     const { skinIndex, skinWeight } = geometry.attributes, head = figure.skeleton.bones.indexOf(figure.bones.head);
-    if (mesh.material.name === SKIN) for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
+    if (mesh.material.name === SKIN && !whole) for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) {
       if (skinIndex.getComponent(i, k) === head && skinWeight.getComponent(i, k) > .6) points[3 * i] = NaN;
     }
     const channels = figure.skeleton.bones.map(channel);
@@ -113,7 +113,7 @@ function sweep(u, held, [nx, ny, nz], h) {
 // One solid from many thin sheets, whichever way they face: the space that a
 // ball of radius `closing` cannot reach from outside. That bridges the
 // openings of a collar, the edges of a strap and the gap under an arm.
-function bake(sheets, grid, closing, column) {
+function bake(sheets, grid, closing, column, whole) {
   const { origin, size, cell } = grid, [nx, ny, nz] = size, layer = nx * ny, count = layer * nz;
   const u = new Float32Array(count).fill(Infinity), held = new Uint8Array(count), seen = new Uint8Array(8 * count), spacing = .6 * cell;
   const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3(), e = new Vector3(), s = new Vector3();
@@ -148,14 +148,16 @@ function bake(sheets, grid, closing, column) {
     }
   }
   // The neck is open where the head begins. Fill it, or the outside runs in.
-  for (let i = 0; i < count; i++) {
+  if (!whole) for (let i = 0; i < count; i++) {
     const y = origin.y + (floor(i / nx) % ny) * cell;
     if (y > column.y && hypot(origin.x + (i % nx) * cell - column.x, origin.z + floor(i / layer) * cell - column.z - .018) < .053) u[i] = 0;
   }
   for (let i = 0; i < count; i++) held[i] = +(u[i] < 1.5 * cell);
   for (let i = 0; i < count; i++) if (!held[i]) u[i] = Infinity;
   sweep(u, held, size, cell);
-  // What the ball reaches from the front, the back, the sides and the top.
+  // What the ball reaches from the front, the back, the sides and the top. The
+  // sides may cut through the arms and the top through the head, which would let
+  // it into a whole body.
   const open = new Uint8Array(count), queue = [];
   const visit = i => {
     if (!open[i] && u[i] > closing) {
@@ -164,7 +166,7 @@ function bake(sheets, grid, closing, column) {
     }
   };
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
-    if (!x || !z || x === nx - 1 || y === ny - 1 || z === nz - 1) visit(x + nx * y + layer * z);
+    if (!z || z === nz - 1 || !whole && (!x || x === nx - 1 || y === ny - 1)) visit(x + nx * y + layer * z);
   }
   while (queue.length) {
     const i = queue.pop(), x = i % nx, y = floor(i / nx) % ny, z = floor(i / layer);
@@ -209,8 +211,11 @@ function bake(sheets, grid, closing, column) {
   return u;
 }
 
-// The field of a dressed figure: `extra` limits it to the clothes when false.
-export function createHairSurface(figure, { cell = .011, reach = .58, meshes } = {}) {
+// The field of a dressed figure, `reach` metres down from the neck and `side`
+// beyond the shoulders, `deep` from `behind` the neck or as far as the body stands
+// out. A ball of radius `closing` finds no way into it.
+// With `whole` it goes on up to the temples.
+export function createHairSurface(figure, { cell = .011, reach = .58, side = .15, behind = .36, deep = .64, closing: gap, whole = false, meshes } = {}) {
   const { skeleton } = figure, joints = surfaceJoints.filter(name => figure.bones[name]);
   const at = name => new Vector3().setFromMatrixPosition(bindOf(skeleton, figure.bones[name]));
   const neck = at('neck_01'), head = at('head'), shoulder = at('upperarm_l');
@@ -232,7 +237,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
       bags.push(mesh);
       continue;
     }
-    const sheet = resting(figure, mesh, channel);
+    const sheet = resting(figure, mesh, channel, whole);
     if (!sheet) continue;
     worn.push(sheet);
     if (wrap) wraps = true;
@@ -249,16 +254,22 @@ export function createHairSurface(figure, { cell = .011, reach = .58, meshes } =
     }
     return from;
   };
-  const half = abs(shoulder.x) + .15, bottom = neck.y - reach;
-  const top = min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + (hood || wraps ? .06 : .025));
-  const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil(.64 / cell) + 1];
-  const grid = { origin: new Vector3(-half, bottom, neck.z - .36), size, cell };
+  const half = abs(shoulder.x) + side, bottom = neck.y - reach;
+  const top = whole ? head.y + .1 : min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + (hood || wraps ? .06 : .025));
+  // The field has to begin in free air. The fullest chest and a belly near term
+  // stand out further than `deep`.
+  let front = neck.z - behind + deep - .02;
+  for (const { points } of worn) for (let i = 0; i < points.length; i += 3) {
+    if (points[i + 2] > front && points[i + 1] > bottom && abs(points[i]) < half) front = points[i + 2];
+  }
+  const size = [ceil(2 * half / cell) + 1, ceil((top - bottom) / cell) + 1, ceil((front + .02 - neck.z + behind) / cell) + 1];
+  const grid = { origin: new Vector3(-half, bottom, neck.z - behind), size, cell };
   const [nx, ny, nz] = size, layer = nx * ny;
-  const closing = hood ? .036 : .018;
+  const closing = gap ?? (hood ? .036 : .018);
   const { x: ox, y: oy, z: oz } = grid.origin;
   // What the styles are cut for, and with what lies on top.
-  const styled = bake(clothes, grid, closing, neck);
-  let distance = worn.length > clothes.length ? bake(worn, grid, closing, neck) : styled;
+  const styled = bake(clothes, grid, closing, neck, whole);
+  let distance = worn.length > clothes.length ? bake(worn, grid, closing, neck, whole) : styled;
   // Which joints carry the surface near a point of the bind pose, on a grid
   // twice as coarse: the shares of the vertices around, the outer ones first,
   // carried on into the air.

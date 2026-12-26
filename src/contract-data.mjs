@@ -779,6 +779,51 @@ export default {
     },
     "shoulder_r": {
       "bone": "scapula_r"
+    },
+    "helix_l": {
+      "bone": "head"
+    },
+    "helix_r": {
+      "bone": "head"
+    },
+    "tragus_l": {
+      "bone": "head"
+    },
+    "tragus_r": {
+      "bone": "head"
+    },
+    "conch_l": {
+      "bone": "head"
+    },
+    "conch_r": {
+      "bone": "head"
+    },
+    "nostril_l": {
+      "bone": "head"
+    },
+    "nostril_r": {
+      "bone": "head"
+    },
+    "eyebrow_l": {
+      "bone": "head"
+    },
+    "eyebrow_r": {
+      "bone": "head"
+    },
+    "lip_l": {
+      "bone": "head"
+    },
+    "lip_r": {
+      "bone": "head"
+    },
+    "septum": {
+      "bone": "head"
+    },
+    "lip": {
+      "bone": "head"
+    },
+    "navel": {
+      "bone": "spine_01"
     }
   },
   "library": {
@@ -884,6 +929,9 @@ export default {
       "createLibrary",
       "library",
       "setWatchTime",
+      "hangs",
+      "pierces",
+      "figureContact",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -896,6 +944,9 @@ export default {
       "pregnancyOf"
     ],
     "./solvers": [
+      "createHangingSolver",
+      "createHangingMotion",
+      "settleHanging",
       "solveArmClearance",
       "planArmMotion",
       "prepareArmMotion",
@@ -1352,6 +1403,8 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf",
+      "piercingRates",
+      "piercingsOf",
       "vaccineCountries",
       "vaccineScarRates"
     ],

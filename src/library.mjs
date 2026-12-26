@@ -69,9 +69,9 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
     facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
-    accessories: createRegistry('accessory', ({ sockets, ...rest }, label) => {
+    accessories: createRegistry('accessory', ({ sockets, paint, ...rest }, label) => {
       only(rest, [], label);
-      return { sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
+      return { paint, sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
     }),
     // The plugins for one recipe, in the order in which they go on.
     resolve(recipe) {
@@ -80,6 +80,8 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
         expectNames(options, extra.socket ? ['socket', ...part.options] : part.options, part.id);
         plugins.push(definePlugin({
           id, families: part.families, targets: part.targets,
+          // What it leaves on the skin, asked for while the skin is made.
+          ...part.paint && { paint: context => part.paint({ ...context, ...extra, options }) },
           install: context => part.install({
             ...context, ...extra, options,
             addMesh(mesh, settings = {}) {
@@ -111,7 +113,9 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
       for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
         const part = library.accessories.get(id), name = socket ?? part.sockets[0];
         if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
-        add('accessories/' + id + '@' + name, part, options, { socket: name }, { socket: name });
+        // A second hole beside the first is a place of its own.
+        const hole = part.options.includes('hole') ? '#' + (options.hole ?? 2) : '';
+        add('accessories/' + id + '@' + name + hole, part, options, { socket: name }, { socket: name });
       }
       for (const grown of [bodyHair(recipe), singleBeard(recipe)]) if (grown) plugins.push(grown);
       return plugins;
