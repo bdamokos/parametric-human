@@ -55,7 +55,7 @@ human.setPose({ sweat: { cloth: { zones: { upper_back: .2 }, reached: { upper_ba
 - **Surface.** Wet cloth loses its fuzz and shines a little. It moves up to 6 mm towards the skin, never onto it, and folds where it sticks. It hangs evenly over the chest.
 - **Fabric.** Cotton, knits and shirtings take up most, wool and tweed less, leather and rubber nothing. A thin pale shirt lets a trace of the skin below through, except over the chest. A jacket or coat stays dry until the shirt below is soaked.
 
-The same patches appear at every [level](levels.md), and they run on over seams. Dry clothes keep their own program and buffers. The first wet pose measures the garments once and adds 44 bytes to a vertex, about 1 MB for a T-shirt and trousers.
+The same patches appear at `crowd`, `live` and `preview` in WebGL, and they run on over seams. Cycles renders and [exported files](exports.md) show the skin and clothes dry; the flush of `blood` is painted into them. [Baked people](crowd.md) are dry as well. Dry clothes keep their own program and buffers. The first wet pose measures the garments once and adds 44 bytes to a vertex, about 1 MB for a T-shirt and trousers.
 
 ## Hours of work and rest
 
