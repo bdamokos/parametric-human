@@ -30,7 +30,7 @@ export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
 export { readSpeaking, SPEAKING } from '../shared/speaking.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
-export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
+export { breathingRate, planRecovery, sampleBreathing, sampleRecovery, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
