@@ -221,7 +221,7 @@ function rollCollar(ctx, at) {
       color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
     }
   }
-  return { edge, turn, shadow };
+  return { edge, turn, shadow, thickness: .0022 };
 }
 
 export const adaptive = {
@@ -237,8 +237,8 @@ export const adaptive = {
       const top = opening(ctx) - .002;
       band(ctx, top, belt + .0005, 6);
       // A low point on the chest gives a soft fall to the closed collar.
-      const { edge, turn, shadow } = rollCollar(ctx, at);
-      const cut = { at, sx, face, edge, turn, thickness: .0022, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
+      const rolled = rollCollar(ctx, at);
+      const cut = { at, sx, face, rolled, hand: overlapSide(ctx), stand: oxfordStand(ctx, at, .423),
         tip: side => face(side * .075, .398, .006),
         settle(p, a, w, h) {
           if (a >= .9 || w < .18) return;
@@ -250,7 +250,7 @@ export const adaptive = {
         },
       };
       yield* turndown(ctx, cut, trim, trim, true, make => sew(ctx, make));
-      shadow();
+      rolled.shadow();
     },
   }),
   seated_trousers: pantsPattern({

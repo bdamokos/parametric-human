@@ -100,7 +100,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   const single = isFitted(ctx);
   if (roll) shoulder.x = single ? s * max(.078, abs(side.x) * .89) : side.x * .83;
   else shoulder.x = s * max(.096 * reach, abs(side.x));
-  const depth = cut.thickness ?? .00145;
+  const depth = cut.rolled?.thickness ?? .00145;
   // Ease the folded edge over a much smaller radius under a coat.
   // Keep the entire turn inside the wool at the side of the neck.
   const inside = a => roll ? smoothstep(a, .34, 1.12) * (1 - smoothstep(a, 1.92, 2.92)) : 0;
@@ -127,7 +127,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
       q.y += .002 * sin(PI * k);
       hem.lerp(q, 1 - smoothstep(k, .69, 1));
     }
-    const edge = cut.edge?.(hem, angle);
+    const edge = cut.rolled?.edge(hem, angle);
     const p = root.clone().lerp(hem, w);
     const spring = sin(PI * w);
     const front = 1 - smoothstep(a, start, .83);
@@ -164,7 +164,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   grid(cols, rows, (u, v) => leaf(u, v), (u, v) =>
     fine && (v === .96 || (u === 2 / cols && v > .2)) ? shade(dye, .925) : dye);
   grid(cols, rows, (u, v) => leaf(u, v, -depth), shade(dye, .89), { under: true });
-  if (cut.turn) return cut.turn({ grid, leaf, cols, rows, depth, dye });
+  if (cut.rolled) return cut.rolled.turn({ grid, leaf, cols, rows, depth, dye });
   grid(cols, 3, (u, v) => leaf(u, 1, -depth * v), (_, v) => shade(dye, .98 - .30 * v));
   grid(3, rows, (u, v) => leaf(0, v, -depth * u), u => shade(dye, .98 - .30 * u));
 }
