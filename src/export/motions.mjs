@@ -38,11 +38,13 @@ export function walking(human, { name = 'walk', speed, walker, travel = false } 
 
 /**
  * Stand up from a seat, or sit down with `direction: 'sit'`. The options are
- * those of planSitToStand. `hold` seconds of stillness frame the move.
+ * those of planSitToStand, with `walker` by default somebody of the figure's
+ * age. `hold` seconds of stillness frame the move.
  */
-export function chairTransfer(human, { name, direction = 'rise', hold = .3, ...options } = {}) {
+export function chairTransfer(human, { name, direction = 'rise', hold = .3, walker, ...options } = {}) {
   human.setPose({ surfaceY: 0 });
-  const { skeleton } = human, helpers = createHelperDriver(human), plan = planSitToStand({ skeleton, direction, ...options });
+  const { skeleton, recipe: { age } } = human, able = age >= 14 ? { age, ...walker } : walker;
+  const helpers = createHelperDriver(human), plan = planSitToStand({ skeleton, direction, ...able && { walker: able }, ...options });
   return { name: name ?? (direction === 'rise' ? 'stand_up' : 'sit_down'), duration: plan.duration + 2 * hold, extras: { seat: plan.seat }, begin: () => human.setPose({ surfaceY: 0 }), pose(t) {
     evaluateSitToStandPose(skeleton, plan, Math.max(0, Math.min(plan.duration, t - hold)));
     helpers();

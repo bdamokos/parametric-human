@@ -14,7 +14,7 @@ const at = b => b.getWorldPosition(new Vector3());
 const down = new Vector3(0, -1, 0);
 const sign = side => side === 'left' ? 1 : -1;
 // Where a hand rests between the hip and the knee.
-const lapReach = .62;
+export const lapReach = .62;
 // How far back a wrist bends under load before the heel of the hand comes up.
 const wristBack = 72 * DEG;
 // How far a flat hand tips forward on a rail, so that the heel and the ball of
@@ -195,6 +195,9 @@ export function relaxFingers(skeleton, side) {
 // little finger, so that each lies beside the next.
 const railFan = [0, -.058, -.018, .09, .155], lapFan = [0, -.038, -.016, .055, .098];
 
+// How much further than its root each outer joint of a thumb closes on a lap, in radians.
+const hook = .4;
+
 // The palm and distal pads do not lie in a plane. Start with a relaxed
 // arch, then close each ray independently until the first skin contact.
 // The middle segment acts as a stop on a convex thigh. Where the root of a
@@ -235,7 +238,8 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front
   angles.forEach((angle, i) => { rests[i] = angle; });
   // Then the outer joints close on, between bounds. A bound that stays twice in a
   // row counts half, so that both close in.
-  const ends = DIGITS.map((_, i) => [lowest, top[i]]), gaps = DIGITS.map(() => [0, 0]), last = [];
+  // A thumb past the round of the thigh stays out there. It does not hook on to it.
+  const ends = DIGITS.map((_, i) => [lowest, i ? top[i] : Math.min(top[i], rests[i] + hook)]), gaps = DIGITS.map(() => [0, 0]), last = [];
   for (let k = 0, done; k < 9 && !done; k++) {
     point();
     done = true;
@@ -260,7 +264,7 @@ function drapeFingers(skeleton, side, surface, rail, correct, length, tip, front
   // on to it. Over an edge, such as the hem of a shirt, a pad is either clear or deep.
   // There it goes half as far as it is clear.
   const clear = DIGITS.map(() => 0), below = DIGITS.map(() => 0);
-  const deep = keys.map(([, middle]) => .8 * (1 - MathUtils.smoothstep(patchGap(skeleton, middle, surface), .001, .004)));
+  const deep = keys.map(([, middle], i) => (i ? .8 : hook) * (1 - MathUtils.smoothstep(patchGap(skeleton, middle, surface), .001, .004)));
   for (let k = 0; k <= 6; k++) {
     let done = true;
     DIGITS.forEach((_, i) => {

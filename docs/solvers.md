@@ -187,11 +187,34 @@ Set `position` to the floor point between the ankles, as `{ x, y, z }`. It defau
 
 - Lengths are in metres. The seat height above the floor defaults to 53% of leg length and accepts 38–72%. The default armrest height above the seat is 26.5% and the centre-to-centre armrest width is 64%. Set `seatHeight`, `armrestHeight` and `armrestWidth` to match the furniture.
 - `armrestFront` is how far the front ends of the armrests lie ahead of the middle of the seat. The hands then hold those ends with the fingers round the edge. Without it an armrest is taken as longer than the hand, which lies flat on it.
-- `lean`, from 25 to 60, is how far the trunk leans forward, in degrees. The default of 41 suits an adult who gets up easily. Older people often lean further.
+- `walker` says who gets up, with the fields of [the walker](walking.md#the-walker), such as `{ age: 78 }` or `{ strength: 1.1 }`. It chooses `assistance`, `lean`, `duration` and the place of the hands, as [below](#who-gets-up). Without it they are the same for everybody.
+- `lean`, from 25 to 60, is how far the trunk leans forward, in degrees. The default of 41 suits an adult who gets up easily.
 - The hands feel for the clothes at even steps of the movement, fifteen in a second, and go on smoothly from one to the next. A moment looks the same forwards, backwards and at any frame rate.
-- Duration defaults to 2 seconds for rising and 2.3 for sitting down at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
+- Without a `walker`, duration defaults to 2 seconds for rising and 2.3 for sitting down at a leg length of 0.82 m and scales with the square root of leg length. Replan after scaling the figure.
 - All three modes rest the hands on the thighs when seated. In `unassisted` (the default) the hands stay there until the hips are off the seat, and come back to the lap as the hips land. In `thigh_push` they press on until about 0.3 seconds after the hips have left, and take hold of the thighs well before they land. In `armrest_push` they do the same on the armrests, sliding up to 3% of leg length outwards to pass a wide coat.
 - On assembled figures the solver fits the seat, palms and individual fingers to the posed LOD0 surfaces, including trousers and the lap of a skirt or coat as it is draped in that pose. The seat bears trousers, pressed flat under the thighs, and the legs inside a skirt, not loose hems. Elbows turn out until the sleeves clear the trunk and the lap, a cuff too thick to lie flat lifts the wrist on to the knuckles, and a belly on the lap sends the hands towards the knees. Each hand reports its wrist `position`, measured palm `gap` in metres and `contact` ('thigh', 'armrest' or null). An unreachable support has no contact. Without surface geometry the solver estimates the pose and returns null for gap and contact.
+
+### Who gets up
+
+```js
+const chair = planSitToStand({ skeleton, walker: { age: 78, sex: 'female' }, seatHeight: .43 });
+console.log(chair.assistance, chair.effort); // 'thigh_push', about 0.8
+```
+
+The knees work harder the lower the seat is, and `effort` is the share of their strength that rising without hands takes. It is about a third for a young adult on a chair and close to 1 for somebody frail on a low sofa. Everything follows from it in even steps:
+
+| | Effort 0.35 | 0.6 | 1 |
+| --- | --- | --- | --- |
+| Lean of the trunk | 41° | 46° | 54° |
+| Time to rise, legs of 0.82 m | 2.0 s | 2.2 s | 2.8 s |
+| Hands that push on the thighs, from hip to knee | 62 % | 66 % | 74 % |
+
+- `assistance` is `'thigh_push'` from an effort of about 0.6, or `'armrest_push'` from about 0.5 when you give the size of an armrest. `seed` moves that point, because some use their hands long before they must. A weak person pushes for longer, and the hands slide back up the thighs as the trunk rises, so the arms never lock.
+- Age only fills in a typical strength. A strong 85-year-old gets up like a 25-year-old of the same strength.
+- A `weaker` leg raises the effort. The figure still rises evenly on both.
+- Anything you set yourself, such as `lean` or `assistance`, stays as it is.
+
+Weaker older adults lean further, and a seat at 80% of the usual height adds 4° of lean and 6% of time ([van Lummel et al. 2018](https://doi.org/10.3390/s18041235)). Impaired older people needed 97% of their knee strength on the lowest seat they could leave ([Hughes et al. 1996](https://pubmed.ncbi.nlm.nih.gov/8945648/)). A high stool more than halves the load on the knees ([Arborelius et al. 1992](https://doi.org/10.1080/00140139208967399)). The curves between those findings, and the points where the hands come in, are choices for animation.
 
 The four phases follow [Schenkman et al. (1990)](https://doi.org/10.1093/ptj/70.10.638). During `flexion_momentum` the trunk leans over the feet. `momentum_transfer` starts at seat-off and ends at maximum ankle dorsiflexion. `extension` brings the hips and knees upright, then `stabilization` settles the posture. Sitting down goes through them in reverse order. The return value includes `phase`, `seated`, `trunkLean` and `ankleDorsiflexion`. The phase timing and angles approximate an adult transfer for animation. Assistance changes the arm motion and support targets without estimating muscle forces.
 

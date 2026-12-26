@@ -1,6 +1,6 @@
 // How deep the hands and the sleeves lie under the visible clothes and skin of
 // the trunk and the legs. The way out is the shortest of several directions, and
-// sheets of cloth that follow each other closely count as one.
+// sheets of cloth that follow each other closely count as one. `thumbs` are part of the hands.
 import { Vector3 } from 'three';
 import { eachFace } from './clearance.mjs';
 
@@ -21,6 +21,8 @@ export function sinking(human, level = 0, { upper = false } = {}) {
     if (!mesh.isSkinnedMesh || !/^(Human_skin|Garment_(?!feet))/.test(name)) continue;
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
     const parts = mesh.skeleton.bones.map(b => arm.exec(b.name)?.[2] ?? (joint.test(b.name) ? 'joint' : 'trunk'));
+    const thumb = mesh.skeleton.bones.map(b => b.name.startsWith('thumb'));
+    const ofThumb = i => [0, 1, 2, 3].some(k => thumb[skinIndex.getComponent(i, k)] && skinWeight.getComponent(i, k) > .5);
     const kinds = Array.from({ length: skinIndex.count }, (_, i) => {
       const sum = { l: 0, r: 0, joint: 0, trunk: 0 };
       for (let k = 0; k < 4; k++) sum[parts[skinIndex.getComponent(i, k)]] += skinWeight.getComponent(i, k);
@@ -29,7 +31,7 @@ export function sinking(human, level = 0, { upper = false } = {}) {
     eachFace(mesh, (face, box, ids) => {
       if (ids.every(i => kinds[i] === 'trunk')) faces.push(face);
       else ids.forEach((id, k) => {
-        if (kinds[id].length === 1) points.set(mesh.uuid + id, { p: face[k], side: kinds[id], hand: name === 'Human_skin', depth: Infinity });
+        if (kinds[id].length === 1) points.set(mesh.uuid + id, { p: face[k], side: kinds[id], hand: name === 'Human_skin', thumb: ofThumb(id), depth: Infinity });
       });
     });
   }
@@ -68,6 +70,6 @@ export function sinking(human, level = 0, { upper = false } = {}) {
       point.depth = Math.min(point.depth, depth);
     }
   }
-  const deepest = hand => Math.max(0, ...[...points.values()].filter(p => p.hand === hand).map(p => p.depth));
-  return { hands: deepest(true), sleeves: deepest(false) };
+  const deepest = which => Math.max(0, ...[...points.values()].filter(which).map(p => p.depth));
+  return { hands: deepest(p => p.hand), thumbs: deepest(p => p.hand && p.thumb), sleeves: deepest(p => !p.hand) };
 }
