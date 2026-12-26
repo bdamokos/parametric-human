@@ -216,17 +216,19 @@ real('the hand stays on the mouse as it moves', async t => {
 });
 
 real('nobody floats over a sofa or goes through its backrest', async t => {
-  const human = await figure(t, 'male', {}), sofa = { seat: .43, depth: .56, lean: 14, give: .06, height: .42 }, slope = Math.tan(14 * Math.PI / 180);
-  for (const [legs, arms] of [['stretched', 'backrest'], ['ankles', 'belly'], ['ankle_over_knee', 'thighs']]) {
-    show(human, planLounging(human, { sofa, legs, arms, seed: 1 }).pose);
-    let low = Infinity, back = Infinity, floor = Infinity;
+  const people = { 'a man': await figure(t, 'male', {}), 'a small woman': await figure(t, 'female', { age: 55, heightScale: .93 }) }, sofa = { seat: .43, depth: .56, lean: 14, give: .06, height: .42 }, slope = Math.tan(14 * Math.PI / 180);
+  for (const [who, human] of Object.entries(people)) for (const [way, arms] of [['stretched', 'backrest'], ['ankles', 'belly'], ['ankle_over_knee', 'thighs']]) {
+    const what = `${who}, ${way}`;
+    show(human, planLounging(human, { sofa, legs: way, arms, seed: 1 }).pose);
+    let low = Infinity, back = Infinity, floor = { l: Infinity, r: Infinity };
     drawn(human, () => true, (p, bone) => {
       if (/^(pelvis|thigh)/.test(bone) && p.z < .4) low = Math.min(low, p.y);
       if (/^spine/.test(bone) && p.y < sofa.seat + sofa.height) back = Math.min(back, p.z + (p.y - sofa.seat) * slope);
-      if (/^(foot|ball)/.test(bone)) floor = Math.min(floor, p.y);
+      if (/^(foot|ball)/.test(bone)) floor[bone.at(-1)] = Math.min(floor[bone.at(-1)], p.y);
     });
-    assert.ok(low > sofa.seat - 1.4 * sofa.give && low < sofa.seat - .5 * sofa.give, `${legs}: the seat is pressed down by ${mm(sofa.seat - low)}`);
-    assert.ok(back > -.045 && back < .005, `${legs}: the back is ${mm(back)} off the backrest`);
-    assert.ok(Math.abs(floor) < .008, `${legs}: the feet are ${mm(floor)} off the floor`);
+    assert.ok(low > sofa.seat - 1.4 * sofa.give && low < sofa.seat - .5 * sofa.give, `${what}: the seat is pressed down by ${mm(sofa.seat - low)}`);
+    assert.ok(back > -.045 && back < .005, `${what}: the back is ${mm(back)} off the backrest`);
+    const [one, other] = Object.values(floor).sort((a, b) => a - b);
+    assert.ok(Math.abs(one) < .008 && (way === 'ankle_over_knee' || Math.abs(other) < .008), `${what}: the feet are ${mm(one)} and ${mm(other)} off the floor`);
   }
 });

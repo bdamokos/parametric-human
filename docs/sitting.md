@@ -77,7 +77,7 @@ The hips slide forward, the pelvis rolls back and the shoulders rest on the back
 | `legs` | |
 | --- | --- |
 | `stretched` | Both out in front on their heels |
-| `ankles` | One ankle across the other |
+| `ankles` | One ankle in front of the other. Throws a `RangeError` where the seat is too high for short legs to slope |
 | `ankle_over_knee` | As above |
 | `bent` | Both soles on the floor |
 

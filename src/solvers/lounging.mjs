@@ -6,7 +6,7 @@ import { holdLap } from '../shared/lap-hands.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
-import { GIVE, crossLegs, joint, legControls, legsOf } from './leg-cross.mjs';
+import { crossLegs, legControls, legsOf } from './leg-cross.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { createArmReader } from './standing-hands.mjs';
@@ -38,13 +38,17 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   const skirt = [...human.recipe.wardrobe ?? []].some(item => /skirt|dress/.test(item.id ?? item)), rails = Object.keys(armrests).filter(name => armrests[name]);
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use ankles, or dress the figure in trousers');
   if (arms === 'armrest' && !(side ? armrests[side] : rails.length)) throw new RangeError('Expected sofa.armrests as { left: [x, y, z], right }');
-  const manner = legs ?? pick(skirt ? ['ankles', 'bent'] : LEGS, chance(0)), use = arms ?? pick(ARMS.filter(name => name !== 'armrest' || rails.length), chance(1));
+  const use = arms ?? pick(ARMS.filter(name => name !== 'armrest' || rails.length), chance(1));
   const dear = side ?? (use === 'armrest' ? pick(rails, chance(2)) : chance(2) < .5 ? 'left' : 'right');
 
   const at = name => human.bones[name].getWorldPosition(v());
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const ankle = at('foot_l').y, measured = measureLegs(human.skeleton), { thigh, shank } = measured, scale = (thigh + shank) / .86, yaw = root.yaw ?? 0;
+  // Ankles cross where the shanks can slope. On a high seat short legs hang straight down.
+  const steep = (seat - give + .04 * scale - ankle) / shank > .93;
+  if (steep && legs === 'ankles') throw new RangeError(`The ankles do not cross on a seat of ${seat} m with legs this short. Use bent or stretched`);
+  const manner = legs ?? pick(LEGS.filter(name => !(steep && name === 'ankles') && !(skirt && !['ankles', 'bent'].includes(name))), chance(0));
   const facing = new Quaternion().setFromAxisAngle(v(0, 1, 0), yaw), back = facing.clone().invert(), origin = v(root.x ?? 0, 0, root.z ?? 0);
   const inRoom = p => p.applyQuaternion(facing).add(origin), inSofa = p => p.sub(origin).applyQuaternion(back);
   // From the hips to the shoulders the trunk lies this much flatter than the backrest.
@@ -56,34 +60,28 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   const show = () => { human.setPose(pose); human.root.updateMatrixWorld(true); };
 
   const crossed = manner === 'ankle_over_knee' && crossLegs(human, { way: manner, over: dear, measured, scale, vary });
-  const point = Object.fromEntries(sides.map(([name], i) => [name, vary(11 + i, 20, 5, 10, 32)])), wide = vary(13, .07, .03, .02, .14) * scale;
-  // How high the ankle joints are above where they stand, and one ankle above the other.
-  const lift = { left: .01, right: .01 }, state = { rise: .09 * scale };
+  const point = Object.fromEntries(sides.map(([name], i) => [name, vary(11 + i, 28, 5, 18, 38)])), wide = vary(13, .07, .03, .02, .14) * scale;
+  // How high the ankle joints are above where they stand.
+  const lift = { left: .01, right: .01 }, state = { apart: 0 };
   // The angles of the legs for the hips as they are. The feet are found from the floor.
   function putLegs() {
     const hips = Object.fromEntries(sides.map(([, name]) => [name, inSofa(at('thigh_' + name))]));
     for (const p of Object.values(hips)) p.y -= ankle;
     if (crossed) return Object.assign(joints, crossed.legs(hips));
     // The front of the seat holds the thighs up, so they fall only a little towards the knees.
-    const edge = max(.12, depth - (hips.l.z + hips.r.z) / 2), most = manner === 'bent' ? 0 : clamp(.045 * scale / edge, .05, .24), feet = {};
+    const edge = max(.12, depth - (hips.l.z + hips.r.z) / 2), most = manner === 'bent' ? 0 : clamp(.045 * scale / edge, .05, .24);
     const unit = (a, b) => b.clone().sub(a).normalize();
-    const one = ([side, name, sign], x, fall = most, out = .5 * (x - hips[name].x) / thigh + .05 * sign) => {
-      const hip = hips[name], knee = hip.clone().add(v(out, -sin(fall), sqrt(max(.1, 1 - out * out - sin(fall) ** 2))).multiplyScalar(thigh));
-      const drop = clamp(knee.y - (manner === 'bent' ? 0 : lift[side]), .2 * shank, .995 * shank), dx = x - knee.x, foot = v(x, knee.y - drop, knee.z + sqrt(max(0, shank * shank - drop * drop - dx * dx)));
-      const angle = manner === 'bent' ? 0 : max(0, acos(drop / shank) - point[side] / degrees);
-      feet[side] = { foot, knee };
+    // `share` of the shank goes down and the rest ahead, or back with `way` -1. Short
+    // legs press the front of the cushion down until their feet are on the floor.
+    const reach = (hip, up, least, share) => max(least, min(asin(clamp((hip.y - up - share * shank) / thigh, 0, .9)), Math.atan(max(0, hip.y + ankle - seat + give - .04 * scale) / edge)));
+    const one = ([side, name, sign], x, least = most, out = .5 * (x - hips[name].x) / thigh + .05 * sign, share = manner === 'bent' ? .99 : .95, way = 1) => {
+      const hip = hips[name], up = manner === 'bent' ? 0 : lift[side], fall = reach(hip, up, least, share), knee = hip.clone().add(v(out, -sin(fall), sqrt(max(.1, 1 - out * out - sin(fall) ** 2))).multiplyScalar(thigh));
+      const drop = clamp(knee.y - up, .2 * shank, .995 * shank), dx = x - knee.x, foot = v(x, knee.y - drop, knee.z + way * sqrt(max(0, shank * shank - drop * drop - dx * dx)));
+      const angle = manner === 'bent' || way < 0 ? 0 : max(0, acos(drop / shank) - point[side] / degrees);
       Object.assign(joints, legControls(name, sign, unit(hip, knee), unit(knee, foot), v(0, cos(angle), -sin(angle))));
     };
-    if (manner === 'ankles') {
-      const [lower] = sides.filter(([name]) => name !== dear), [upper] = sides.filter(([name]) => name === dear);
-      one(lower, -.1 * lower[2] * scale, .2 * most, .07 * lower[2]);
-      // The upper ankle lies on the shin just above the lower one.
-      const { foot, knee } = feet[lower[0]], hip = hips[upper[1]], shin = unit(foot, knee), front = v(0, 0, 1).addScaledVector(shin, -shin.z).normalize();
-      // The heel lies past the other shin, and the knee comes up as far as that takes.
-      const heel = foot.clone().lerp(knee, .14).add(v(lower[2] * .085 * scale, 0, 0)).addScaledVector(front, state.rise), bend = joint(hip, heel, thigh, shank, v(1.1 * upper[2], 1, 0));
-      const slope = asin(clamp((bend.y - heel.y) / shank, -1, 1)), angle = max(0, Math.PI / 2 - slope - (point[dear] + 6) / degrees);
-      Object.assign(joints, legControls(upper[1], upper[2], unit(hip, bend), unit(bend, heel), v(0, cos(angle), -sin(angle))));
-    }
+    // One ankle in front of the other, both past the middle.
+    if (manner === 'ankles') for (const s of sides) one(s, -.04 * s[2] * scale, .2 * most, -.02 * s[2], ...s[0] === dear ? [.92 - state.apart, 1] : [.96 - state.apart, -1]);
     // One leg is drawn up a little further than the other.
     else for (const s of sides) one(s, hips[s[1]].x + s[2] * wide * (s[0] === dear ? 1.3 : .8), (s[0] === dear ? .3 : 1) * most, manner === 'bent' ? .16 * s[2] : undefined);
   }
@@ -97,20 +95,15 @@ export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, loo
   settleBack(human, pose, { lean, behind: .2 * scale - give * tan(lean / degrees) + .4 * give, top: height + .02 }, true);
   show();
   const drawn = legsOf(human);
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < (manner === 'ankles' ? 6 : 3); pass++) {
     putLegs();
     show();
     if (crossed || manner === 'bent') break;
-    for (const [side, name] of sides) if (manner !== 'ankles' || side !== dear) lift[side] -= drawn.low('foot_' + name);
+    for (const [side, name] of sides) lift[side] -= drawn.low('foot_' + name);
+    // The feet go further apart until one shin is clear of the other.
+    if (manner === 'ankles') state.apart = clamp(state.apart - .8 * min(...drawn.gaps(['calf', 'foot'], other(dear)[0]).map(({ gap }) => gap)) / shank, 0, .2);
   }
   if (crossed) crossed.settle(() => { putLegs(); show(); });
-  if (manner === 'ankles') for (let pass = 0; pass < 6; pass++) {
-    const gap = min(...drawn.gaps(['calf', 'foot'], other(dear)[0]).map(found => found.gap)) + GIVE;
-    if (Math.abs(gap) < .0015) break;
-    state.rise -= clamp(gap, -.04, .04);
-    putLegs();
-    show();
-  }
   // The head comes forward, to look at what is ahead or in the hands.
   joints.head.pitch = (look === 'down' ? vary(15, 20, 4, 12, 28) : vary(15, 1, 3, -4, 6)) - .92 * joints.spine.lean;
   show();
