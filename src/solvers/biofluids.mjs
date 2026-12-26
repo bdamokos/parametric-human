@@ -552,7 +552,8 @@ export function sampleFilm(plan, t) {
     const { points, times, widths, heights, normals, feed, begins } = run;
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
-    const under = hangs(plan, normals[head]), front = widths[head] ?? 0;
+    // What hangs there loses its water and shrinks within hours.
+    const under = hangs(plan, normals[head]), front = (widths[head] ?? 0) * (1 - .35 * under * min(1, max(0, t - times[head]) / 7200));
     if (stains) for (let i = 0; i < head; i++) {
       const f = i % 6 / 6, b = i - i % 6, vary = lane => draw(beads, b, lane) * (1 - f) + draw(beads, b + 6, lane) * f, n = normals[i], way = unit(add(points[i + 1], points[i], -1)), aside = (vary(5) - .5) * .5 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
       pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[i + 1]), normal: n, radius: (.2 + .3 * vary(8)) * widths[i], height: 2e-6 + 6e-6 * vary(9), age: t - times[i], run: true, soft: true });
@@ -560,7 +561,7 @@ export function sampleFilm(plan, t) {
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.
       const back = min(1, (head - i) * 8e-4 / max(3.2 * front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
-      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7) * roll(i), lies = heights[i], full = widths[i] * shape.slope, k = max(0, 1 - back * back) ** 1.5, neck = .6 * under * max(0, 1 - (head - i) * 8e-4 / max(6 * front, 1e-4));
+      const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7) * roll(i), lies = heights[i], full = (i === head ? front : widths[i]) * shape.slope, k = max(0, 1 - back * back) ** 1.5, neck = .6 * under * max(0, 1 - (head - i) * 8e-4 / max(6 * front, 1e-4));
       const trail = max(.42 * widths[i], min((stains ? 1 : .72 * roll(i)) * widths[i], flows / shape.slope)) * (stains ? 1 : 1 + .8 * exp(-i / 4));
       const to = points[min(head, i + 1)];
       // What still flows is a cord on top of the wet track.
@@ -570,7 +571,7 @@ export function sampleFilm(plan, t) {
         const small = (.05 + .17 * draw(beads, i, 2) ** 2) * widths[i], tail = min(head, i + 1 + Math.floor(3 * draw(beads, i, 1))), n = normals[i], way = unit(add(to, points[i], -1)), aside = (draw(beads, i, 3) - .5) * .45 * widths[i], shift = p => add(p, [n[1] * way[2] - n[2] * way[1], n[2] * way[0] - n[0] * way[2], n[0] * way[1] - n[1] * way[0]], aside);
         pieces.push({ surface: run.surface, from: shift(points[i]), to: shift(points[tail]), normal: n, radius: small, height: 1.3 * small * shape.slope, age: t - times[i], run: true });
       }
-      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 : 1 - .4 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to, normal: normals[i], radius: .5 * (trail + max(0, front - trail) * max(k, neck)) * (i === head ? 1 : 1 - .25 * under * k), height: max(lies, k * min(full * (i === head ? 1 + .5 * under : 1), plan.thickest)), sags: i === head ? under : 0, age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;
