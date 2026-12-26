@@ -31,7 +31,7 @@ const contact = { stiffness: 1100, onset: .016, palm: .014 }, thin = { gap: -.00
 // surface is drawn flatter along its path.
 const round = { y: .06, still: .20, swinging: .90 }, soft = .003;
 const armhole = .6, strip = .012, ring = .02, passes = 4, steps = 30, relax = .8;
-const knits = /^(cable_sweater|rib_turtleneck|cardigan|hoodie|varsity_sweatshirt)$/;
+const knits = new Set(['knit', 'rib', 'cashmere', 'fleece', 'wool']);
 
 const segments = [['upperarm_'], ['upperarm_half_'], ['lowerarm_'], ['hand_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_']];
 function segmentOf(name) {
@@ -168,7 +168,8 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
   }
   // Batting of 13 mm fills a winter jacket.
   const padding = clamp(Math.max(0, ...surfaces.map(mesh => mesh.userData.padding ?? 0)) / .013, 0, 1);
-  const knit = surfaces.some(mesh => knits.test(mesh.userData.garment)) && !surfaces.some(mesh => mesh.material.name === 'Garment_outerwear');
+  const knit = surfaces.some(mesh => mesh.material.name === 'Garment_top' && knits.has(mesh.material.userData.textile))
+    && !surfaces.some(mesh => mesh.material.name === 'Garment_outerwear');
   const profile = { skeleton, segment, matrices: bones.map(() => new Matrix4()), length,
     gap: lerp(thin.gap, padded.gap, padding), sink: lerp(thin.sink, padded.sink, padding), sleeveGive: knit ? .009 : 0,
     inverse: boneInverses[bones.findIndex(b => b.name === 'spine_03')] };
@@ -447,7 +448,7 @@ function weigh(side, trunk, profile, turned, scale, swing, amount) {
       const pit = 1 - smoothstep(-y / length, .45, .95), palm = parts[o + 16];
       // Knit gives at the side of the chest and around the elbow, while the
       // lower sleeve and the hand keep their clearance.
-      const give = sleeveGive * (1 - swing) * (1 - smoothstep(-y / length, .85, 1.50)) * (1 - palm);
+      const give = sleeveGive && sleeveGive * (1 - swing) * (1 - smoothstep(-y / length, .85, 1.50)) * (1 - palm);
       const depth = gap - sink * pit - give + contact.palm * palm + edge[0] - x;
       const low = parts[o + 12] + palm, high = parts[o + 4] + .5 * parts[o + 8], slope = edge[1];
       if (depth < (pass ? -.07 : -.1) - .4 * low * Math.max(0, tilt - .15)) continue;
