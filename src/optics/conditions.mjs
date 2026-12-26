@@ -8,6 +8,7 @@ import { wholeGlint } from './conditions/glint.mjs';
 import { otherIris } from './conditions/iris.mjs';
 import { layEye, liveEyes } from './conditions/layer.mjs';
 import { cloudedLens, lensTone } from './conditions/lens.mjs';
+import { soreLids } from './conditions/lidskin.mjs';
 import { droop, foldLid, liftBrow } from './conditions/ptosis.mjs';
 import { redden } from './conditions/redden.mjs';
 import { irisTone } from './pigment.mjs';
@@ -94,6 +95,7 @@ export function eyeConditions(options) {
     install({ figure, recipe, own }) {
       adultsOnly(figure, 'eyeConditions');
       const undo = [], live = liveEyes(figure);
+      if (live && (heterochromia || strabismus || ptosis || cataract || bloodshot || circles)) undo.push(layEye(live.material, wholeGlint));
       if (heterochromia || cataract) {
         const other = heterochromia && otherIris(heterochromia), tone = irisTone(recipe.irisHex);
         if (live && other) undo.push(layEye(live.material, other.layer));
@@ -106,7 +108,6 @@ export function eyeConditions(options) {
       }
       if (strabismus) {
         figure.squint = { ...figure.squint, [strabismus.eye]: { yaw: strabismus.yaw, pitch: strabismus.pitch } };
-        if (live) undo.push(layEye(live.material, wholeGlint));
       }
       if (ptosis) {
         liftBrow(figure, ptosis, dispose => own({ dispose }));
@@ -116,6 +117,7 @@ export function eyeConditions(options) {
         const red = redden(figure);
         red.set(bloodshot.l, bloodshot.r);
         undo.push(red.dispose);
+        soreLids(figure, bloodshot);
       }
       if (circles) undo.push(darkCircles(figure, circles));
       return { dispose: () => undo.reverse().forEach(back => back()) };
