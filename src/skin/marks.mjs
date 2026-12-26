@@ -222,21 +222,25 @@ const KINDS = {
       put(out, strength * smooth(1.6, .9, r) * (1 - all), { blood: .22 });
     },
   }) },
-  // Skin that has thickened where a tool, a bar or a pen rubs every day: a flat
-  // cushion of dead skin, pale amber, dry and worn smooth on top, with an edge
-  // that can be seen and felt. The lines of the hand run weaker over it.
+  // Skin that has thickened where a tool, a bar or a pen rubs every day: dead skin,
+  // pale amber, dry and worn smooth on top. It piles up against the crease on its upper
+  // side, where its edge can be seen, and runs out into the palm on the other.
   callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
-    const tall = min(.85, .072 * size) * (.85 + .3 * random(seed)());
-    return { reach: 1.05 * size, paint(x, y, out) {
-      const r = hypot(x, 1.3 * y) / (.5 * size) + .1 * noise(x / (.55 * size) + .4, y / (.55 * size) + .6, seed) + .03 * noise(x / 1.1, y / 1.1, seed + 9), core = strength * smooth(1.12, .74, r);
-      // Thickest and most yellow in the middle, in uneven patches.
-      out[7] += core * (.5 + .5 * smooth(1, .15, r) + .2 * noise(x / 2.6, y / 2.6, seed + 3));
-      put(out, core, { blood: -.05, plain: .45, gloss: .6 + .2 * noise(x / 1.8, y / 1.8, seed + 5) });
-      put(out, strength * smooth(1.1, .56, r), { height: tall });
-      // The edge is dry, and peels here and there.
-      const rim = strength * bell(r, .98, .08);
+    const next = random(seed), half = .5 * size, tall = min(.8, .066 * size) * (.8 + .4 * next()), way = next() < .5 ? -1 : 1, lean = .25 * (next() - .5);
+    // A smaller second lobe beside the first, along the crease.
+    const lobe = [way * (.5 + .25 * next()), .1 + .2 * next(), .5 + .2 * next()];
+    return { reach: 1.25 * size, paint(x, y, out) {
+      const a = x / half, b = lean * a - y / half, wander = .15 * noise(1.3 * a + 7, 1.3 * b, seed) + .07 * noise(3.4 * a, 3.4 * b, seed + 2) + .04 * noise(x / 1.1, y / 1.1, seed + 9);
+      const one = hypot(a, 1.35 * b), two = hypot(a - lobe[0], 1.2 * (b - lobe[1])) + 1 - lobe[2], r = min(one, two) - .12 * exp(-(((one - two) / .3) ** 2)) + wander;
+      // The edge holds towards the crease, and even there not everywhere.
+      const firm = smooth(-.4, .5, b) * smooth(-.7, 0, noise(1.2 * a + 3, 1.2 * b, seed + 4)), core = strength * smooth(1.15, .2 + .68 * firm, r);
+      out[7] += core * (.6 + .55 * smooth(.9, .15, r)) * (1 + .22 * noise(x / 2.4, y / 2.4, seed + 3));
+      put(out, core, { blood: -.05, plain: .3, gloss: .5 + .25 * noise(x / 1.8, y / 1.8, seed + 5) });
+      put(out, strength * smooth(1.12, .2 + .3 * smooth(-.6, .8, b), r), { height: tall });
+      // Where it holds, the edge is dry and peels here and there.
+      const rim = strength * firm * bell(r, .95, .09);
       put(out, rim, { gloss: -.2 });
-      put(out, rim * smooth(.1, .4, noise(x / 1.2, y / 1.2, seed + 7)), { melanin: -.06 * skin.melanin, blood: -.06, height: .025 });
+      put(out, rim * smooth(.1, .4, noise(x / 1.2, y / 1.2, seed + 7)), { melanin: -.06 * skin.melanin, blood: -.05, height: .02 });
     } };
   } },
   // A joint with worn cartilage: the skin over the swelling is tight, smooth and

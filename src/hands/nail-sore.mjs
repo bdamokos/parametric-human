@@ -12,7 +12,7 @@ import { formOn, smooth } from './nail-forms.mjs';
 import { NAILS, readNails } from './nail-look.mjs';
 import { nailSeats, outline } from './nails.mjs';
 
-const { abs, cos, exp, floor, hypot, max, min, PI, sin } = Math;
+const { abs, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math;
 const p = new Vector3(), n = new Vector3();
 
 // Raise the skin past the edge of each short plate, and beside a bitten one.
@@ -59,25 +59,65 @@ export function closeFolds(figure) {
   const of = new Map(nails.map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }]));
   // Before anything else, while the fingers lie as the nails were measured.
   figure.reshape.unshift(function* (mesh) {
-    const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh), ways = new Map();
+    const { attributes: { skinIndex, skinWeight }, index } = mesh.geometry, points = fittedPositions(mesh), near = new Map();
     for (let i = 0; i < points.length / 3; i++) {
       let nail;
       for (let k = 0; k < 4 && !nail; k++) if (skinWeight.getComponent(i, k) > .5) nail = of.get(skinIndex.getComponent(i, k));
       if (!nail) continue;
-      const { bed, unit, toHand, back, form, outside } = nail;
+      const { bed, unit, toHand, form, outside } = nail;
       p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
       const x = p.dot(bed.x), y = p.dot(bed.y), out = outside(x, y);
       if (out < -.8 || out > 5) continue;
       const u = (x - bed.centre) / form.wide(y), c = max(-1, min(1, u)), over = p.dot(bed.z) - form.point(c, max(form.root(c), y))[1];
-      // Beside the plate the fold becomes a low dome that falls away into the side of
-      // the finger. Behind the root it only gets a little lower.
-      const side = smooth(.7, 1, abs(u)), along = smooth(bed.base - 2.5, bed.base + 1.5, y) * (1 - smooth(bed.tip - 2, bed.tip + 1, y));
-      const dome = .34 - .13 * max(0, out - .3) ** 2, high = max(0, over - (dome + (1 - side) * (.22 - dome)));
-      if (over > 3) continue;
-      const down = high * (.35 + .5 * side) * max(.4 * (1 - side), along) * (1 - smooth(2.4, 4.2, out));
-      if (down < .005) continue;
-      ways.set(i, n.copy(bed.z).negate().transformDirection(back).multiplyScalar(down * unit).clone());
+      if (over > -4 && over < 3) near.set(i, { nail, y, u, out, over, down: 0 });
     }
+    yield;
+    // How far out the finger turns over into its side, along each side of each nail.
+    const turns = new Map([...of.values()].map(({ bed }) => [bed, [[], []]]));
+    for (const { nail, y, u, out, over } of near.values()) if (abs(u) > 1 && out > .9 && over > -1 && over < .3) turns.get(nail.bed)[+(u > 0)].push([y, out]);
+    const width = (list, y) => {
+      let sum = 0, all = 0;
+      for (const [at, out] of list) {
+        const w = exp(-(((at - y) / 1.6) ** 2)) + 1e-9;
+        sum += w * out;
+        all += w;
+      }
+      return all ? sum / all : 2;
+    };
+    for (const at of near.values()) {
+      const { nail: { bed }, y, u, out, over } = at, side = smooth(.6, 1.05, abs(u)), along = smooth(bed.base - 3, bed.base + 2, y) * (1 - smooth(bed.tip - 3.5, bed.tip + 1, y));
+      // An arc from the plate to the side of the finger, which turns evenly all the way.
+      const wide = 1.2 * max(1.2, width(turns.get(bed)[+(u > 0)], y)), arc = .22 - .65 * wide * (1 - sqrt(max(0, 1 - (max(0, out) / wide) ** 2)));
+      const high = max(0, over - arc) * (1 - smooth(.8 * wide, 1.05 * wide, out));
+      at.down = max(.42 * high * side * along, .35 * max(0, over - .22) * (1 - side) * (1 - smooth(2, 5, out)));
+    }
+    yield;
+    // What one point gives way its neighbours follow, so that no crease is left.
+    // Points along a seam of the texture move together.
+    const place = i => [0, 1, 2].map(k => Math.round(1e6 * points[3 * i + k])).join(), spots = new Map(), spot = new Map();
+    for (const [i, { down, out }] of near) {
+      const key = place(i);
+      if (!spots.has(key)) spots.set(key, { down, out, round: new Set() });
+      spot.set(i, spots.get(key));
+    }
+    for (let k = 0; k < index.count; k += 3) {
+      const found = [0, 1, 2].map(j => spot.get(index.getX(k + j)));
+      for (const a of found) for (const b of found) if (a && b && a !== b) a.round.add(b);
+    }
+    yield;
+    for (let turn = 0; turn < 4; turn++) {
+      for (const at of spots.values()) {
+        let sum = 0, all = 0;
+        for (const { down, out } of at.round) if (out > -.1) {
+          sum += down;
+          all++;
+        }
+        at.next = all && at.out > .15 ? .5 * at.down + .5 * sum / all : at.down;
+      }
+      for (const at of spots.values()) at.down = at.next;
+    }
+    // Those that stay are here as well, because the light on them turns too.
+    const ways = new Map([...near].map(([i, { nail: { bed, unit, back } }]) => [i, new Vector3().copy(bed.z).negate().transformDirection(back).multiplyScalar(spot.get(i).down * unit)]));
     yield;
     yield* moveSkin(mesh, ways, points, false);
   });
