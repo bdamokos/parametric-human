@@ -4,12 +4,13 @@
 // follow the outline of the body below them. The ways are targets for the graphics card.
 // They are made when a figure first leans or lies down, and one that only stands or
 // sits upright has none.
-import { Float32BufferAttribute, MathUtils, Quaternion, Vector3 } from 'three';
+import { Float32BufferAttribute, MathUtils } from 'three';
 import { contract } from './contract.mjs';
 import { attachTargets, plain, turnedNormals } from './geometry.mjs';
 import { finite } from './math.mjs';
 import { asCut } from './shared/cloth.mjs';
 import { finish } from './shared/pose-grid.mjs';
+import { trunkLoad } from './shared/trunk-load.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils, { abs, atan2, hypot, max, min, tanh } = Math;
 const names = ['forward', 'back', 'left', 'right', 'lighter', 'pressed'].map(name => 'chest_' + name);
@@ -18,15 +19,6 @@ const X = 0, Y = 1, Z = 2;
 const CALM = .1;
 // A chest with less loose tissue than this, in cubic metres, stays as it is.
 const LEAST = 7e-5;
-
-/** Gravity less the acceleration of the body, in g and in the axes of the upright trunk. */
-export function trunkLoad(skeleton, name, acceleration = [0, 0, 0]) {
-  const at = skeleton.bones.findIndex(bone => bone.name === name), rest = new Quaternion();
-  if (at < 0) throw new RangeError('Missing tissue joint ' + name);
-  skeleton.boneInverses[at].clone().invert().decompose(new Vector3(), rest, new Vector3());
-  const [x, y, z] = acceleration, now = skeleton.bones[at].getWorldQuaternion(new Quaternion());
-  return new Vector3(-finite(x), -9.81 - finite(y), -finite(z)).applyQuaternion(rest.normalize().multiply(now.invert())).divideScalar(9.81);
-}
 
 // Skin that already carries the tissue gives less and less to a jolt.
 const stretch = v => v < 0 ? .7 * tanh(v / .7) : v < 1 ? v : 1 + .3 * tanh((v - 1) / .3);

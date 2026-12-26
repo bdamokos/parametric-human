@@ -1,6 +1,6 @@
 import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Quaternion, Vector3 } from 'three';
-import { trunkLoad } from '../chest-loads.mjs';
 import { dents } from '../shared/own-geometry.mjs';
+import { trunkLoad } from '../shared/trunk-load.mjs';
 import { upload } from '../shared/upload.mjs';
 
 // Approximate animation profiles. First two columns are layer depths in mm,
