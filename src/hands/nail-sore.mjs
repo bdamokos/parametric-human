@@ -29,20 +29,58 @@ export function* swellTips(mesh, nails) {
     const x = p.dot(bed.x), y = p.dot(bed.y), z = p.dot(bed.z), w = form.wide(y), u = (x - bed.centre) / w, c = max(-1, min(1, u)), [, level] = form.point(c, max(form.root(c), y));
     if (z < level - 3.5) continue;
     const past = y - form.rim(c), out = outside(x, y), high = 1 - smooth(1.2, 3.4, level - z);
-    // The bed that lay under the plate fills up to its edge and goes over into the round of the fingertip.
-    const ahead = smooth(-1.3, -.1, past) * (1 - smooth(bed.tip - 3.6, bed.tip + .4, y)) * (1 - smooth(.7, 1.45, abs(u)));
-    const front = ahead * (max(0, min(1.3, level - .07 - z)) + .3 * smooth(.2, 2.2, past));
-    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)) * (1 - smooth(-1.4, 2.4, past)), beside = .38 * smooth(-.5, .6, out) * flank;
-    const bared = look.broken * ahead * (1 - smooth(-.8, .4, y - form.natural(c))) * max(0, min(1.3, level - .16 - z)), rise = high * max(look.bitten * max(front, beside), bared);
+    // The bed that lay under the plate fills up, and before the edge the fingertip swells higher than the plate.
+    const ahead = smooth(-1.3, -.1, past) * (1 - smooth(bed.tip - 2.2, bed.tip + 1.4, y)) * (1 - smooth(.7, 1.45, abs(u)));
+    const front = ahead * (max(0, min(1.3, level - .07 - z)) + 1.35 * smooth(0, 1.6, past));
+    const flank = smooth(bed.base, bed.base + 3, y) * (1 - smooth(1.6, 3.6, out)) * (1 - smooth(-1.4, 2.4, past)), beside = .14 * smooth(-.5, .6, out) * flank;
+    const bared = look.broken * ahead * (1 - smooth(-.8, .4, y - form.natural(c))) * max(0, min(1.3, level - .3 - z)), rise = high * max(look.bitten * max(front, beside), bared);
     if (rise < .005) continue;
     // The folds beside the plate lean over it.
-    n.copy(bed.z).multiplyScalar(rise).addScaledVector(bed.x, -Math.sign(u) * .35 * look.bitten * high * smooth(-.4, .3, out) * flank);
+    n.copy(bed.z).multiplyScalar(rise).addScaledVector(bed.x, -Math.sign(u) * .25 * look.bitten * high * smooth(-.4, .3, out) * flank);
     const far = n.length() * unit;
     ways.set(i, n.clone().transformDirection(back).multiplyScalar(far));
   }
   yield;
   yield* moveSkin(mesh, ways, points, false);
 }
+
+// The nails of each figure as they were seated, and the figures whose folds are closed.
+const seated = new WeakMap(), closed = new WeakSet();
+export const keepSeats = (figure, nails) => seated.set(figure, nails);
+
+/**
+ * Lets the folds beside the plates lie down on them, for a figure whose nails are
+ * looked at closely. Beside an ordinary nail the fold stands a millimetre high.
+ */
+export function closeFolds(figure) {
+  const nails = seated.get(figure);
+  if (!nails || closed.has(figure) || Object.isFrozen(figure.reshape)) return;
+  closed.add(figure);
+  const of = new Map(nails.map(nail => [nail.bed.joint.hinge.index, { ...nail, outside: outline(nail.bed) }]));
+  // Before anything else, while the fingers lie as the nails were measured.
+  figure.reshape.unshift(function* (mesh) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPositions(mesh), ways = new Map();
+    for (let i = 0; i < points.length / 3; i++) {
+      let nail;
+      for (let k = 0; k < 4 && !nail; k++) if (skinWeight.getComponent(i, k) > .5) nail = of.get(skinIndex.getComponent(i, k));
+      if (!nail) continue;
+      const { bed, unit, toHand, back, form, outside } = nail;
+      p.fromArray(points, 3 * i).applyMatrix4(toHand).divideScalar(unit).sub(bed.joint.p);
+      const x = p.dot(bed.x), y = p.dot(bed.y), out = outside(x, y);
+      if (out < -.8 || out > 5) continue;
+      const u = (x - bed.centre) / form.wide(y), c = max(-1, min(1, u)), over = p.dot(bed.z) - form.point(c, max(form.root(c), y))[1];
+      if (over < LOW || over > 3) continue;
+      // Behind the root the fold stays rounder than at the sides.
+      const side = smooth(.7, 1, abs(u)), along = smooth(bed.base - 2.5, bed.base + 1.5, y) * (1 - smooth(bed.tip - 2, bed.tip + 1, y));
+      const down = (over - LOW) * (.35 + .45 * side) * max(.4 * (1 - side), along) * (1 - smooth(2, 5, out));
+      if (down < .005) continue;
+      ways.set(i, n.copy(bed.z).negate().transformDirection(back).multiplyScalar(down * unit).clone());
+    }
+    yield;
+    yield* moveSkin(mesh, ways, points, false);
+  });
+}
+const LOW = .22;
 
 /**
  * Paint for the skin round bitten and broken nails, as a function of the skin mesh
@@ -55,11 +93,11 @@ export function soreNails(options, person) {
     const { bitten, broken } = looks[k];
     if (!bitten && !broken) return [];
     const { bed, unit, toHand, back } = seat, own = mixSeed(seed, k), form = formOn(seat, looks[k], own), random = createRandom(mixSeed(own, 47)), outside = outline(bed);
-    // Torn places lie on the folds beside the plate and on the one behind it.
-    const tears = Array.from({ length: 1 + floor((1 + 2.6 * random()) * bitten) }, () => {
-      const way = random() < .5 ? -1 : 1, behind = random() < .35, y = behind ? bed.base - .5 : bed.base + 1.5 + .6 * (form.rim(way) - bed.base) * random(), x = bed.centre + (behind ? way * .7 * bed.half * random() : way * (form.wide(y) + .9 + .5 * random()));
-      const turn = behind ? .5 * PI + .5 * (random() - .5) : .35 * (random() - .5);
-      return { x, y, c: cos(turn), s: sin(turn), wide: .4 + .4 * random(), long: 1 + 1.3 * random(), deep: .55 + .45 * random() };
+    // Hangnails: thin strips torn off along the folds beside the plate.
+    const tears = Array.from({ length: floor(.4 + 2 * random() * bitten) }, () => {
+      const way = random() < .5 ? -1 : 1, y = bed.base + .8 + .5 * (form.rim(way) - bed.base) * random();
+      const turn = .3 * (random() - .5);
+      return { x: bed.centre + way * (form.wide(y) + .55 + .4 * random()), y, way, c: cos(turn), s: sin(turn), wide: .1 + .07 * random(), long: 1 + .7 * random(), deep: .5 + .5 * random() };
     });
     const point = bed.joint.p.clone().addScaledVector(bed.x, bed.centre).addScaledVector(bed.y, .5 * (bed.base + bed.edge)).addScaledVector(bed.z, bed.height(0, .5)).multiplyScalar(unit).applyMatrix4(back), grain = floor(1e6 * random());
     return [{ point, n: bed.z.clone().transformDirection(back), spots: [[...point.toArray(), .017]], paint(at, normal, out) {
@@ -77,16 +115,16 @@ export function soreNails(options, person) {
       if (!bitten) return;
       // Raw where the plate used to be, and inflamed round the folds.
       const bare = smooth(-.3, .5, past) * smooth(1, 0, far) * (1 - .6 * smooth(bed.edge - 1, bed.tip + .5, y)), round = exp(-((max(0, far - .3) / 2) ** 2)) * smooth(bed.base - 4, bed.base + 1, y) * (1 - smooth(bed.tip - 2, bed.tip + 2.5, y));
-      put(out, facing * bitten * max(.42 * bare, round * (.3 + .4 * patch)), { ...flush(.5, skin), gloss: .06 });
+      put(out, facing * bitten * max(.42 * bare, round * (.26 + .16 * patch)), { ...flush(.5, skin), gloss: .06 });
       put(out, facing * bitten * bare, { blood: .05, gloss: .1, plain: .85 });
-      // Dry shreds along the edge of the folds.
-      put(out, facing * bitten * exp(-(((far - .75) / .8) ** 2)) * smooth(.1, .5, fine + .5 * patch), { melanin: -.11 * skin.melanin - .05, blood: -.2, gloss: -.3, height: .05 });
       for (const tear of tears) {
-        const a = x - tear.x, b = y - tear.y, along = a * tear.s + b * tear.c, across = a * tear.c - b * tear.s, r = hypot(across / tear.wide, along / tear.long) + .75 * patch + .4 * fine + .25 * noise(x / .25, y / .4, grain + 9);
-        if (r > 2) continue;
-        put(out, facing * bitten * tear.deep * smooth(1.15, .6, r), { blood: .5, vein: .06, melanin: .06, gloss: .05, plain: .5, height: -.045 });
-        // Dry skin peels off all round in pale shreds.
-        put(out, facing * bitten * smooth(.45, .1, abs(r - 1.3)) * smooth(-.15, .25, fine), { blood: -.22, melanin: -.08 * skin.melanin - .04, gloss: -.3, height: .05 });
+        const a = x - tear.x, b = y - tear.y, t = (a * tear.s + b * tear.c) / tear.long, across = tear.way * (a * tear.c - b * tear.s) - .12 * t * t;
+        if (abs(t) > 1.2 || abs(across) > 1) continue;
+        // A narrow sore that runs out to a point, and beside it the pale strip that
+        // came off: it hangs on at the root and stands free towards the tip.
+        const wide = tear.wide * (1 - .75 * t) * smooth(-1.05, -.8, t), end = smooth(1.05, .7, t), strip = tear.wide * (.75 - .45 * t);
+        put(out, facing * bitten * tear.deep * end * smooth(wide + .1, wide - .06, abs(across)), { ...flush(.42, skin), gloss: .08, plain: .4, height: -.025 });
+        put(out, facing * bitten * tear.deep * smooth(-1.1, -.9, t) * smooth(.75, .45, t) * smooth(strip + .08, strip - .04, abs(across - tear.wide - .16)), { blood: -.08, melanin: -.05 * skin.melanin, gloss: -.12, height: .05 + .04 * t });
       }
     } }];
   });

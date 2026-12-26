@@ -12,6 +12,7 @@ import { skinSurface } from '../skin/layers.mjs';
 import { frameAt } from '../skin/places.mjs';
 import { handJoints, handUnit } from './landmarks.mjs';
 import { moveSkin } from './knuckles.mjs';
+import { closeFolds } from './nail-sore.mjs';
 
 const { abs, atan2, cos, exp, floor, max, min, PI } = Math;
 const smooth = (a, b, x) => {
@@ -77,7 +78,7 @@ const mark = (id, at, side, size, strength, seed, more) => ({ id, at, side: side
 const placeOf = digit => digit === 'thumb' ? digit : digit + '_finger';
 
 // Where a handle or a bar presses: hardest below the middle and the ring finger.
-const GRIP = { index: .75, middle: 1, ring: 1, pinky: .8 };
+const GRIP = { index: .85, middle: 1, ring: 1, pinky: .8 };
 function callusMarks({ palm, fingers, pen }, writes, seed) {
   const marks = [];
   SIDES.forEach((side, s) => {
@@ -254,6 +255,7 @@ export function handDetails({ arthritis = 0, calluses = 0, writes = 'right', see
         const surface = skinSurface(skin, skin.skeleton), spots = hard.map(({ at, side, shift, size, strength }) => ({ ...frameAt(surface, at + '_' + side[0], { shift }).point, reach: .0005 * size, much: strength }));
         figure.reshape.push(function* (mesh) { if (mesh === skin) wearLines(mesh, spots, fittedPositions(mesh)); });
       }
+      closeFolds(figure);
       if (!swollen) return {};
       const hands = SIDES.map(side => plan(figure.skeleton, side, worn, seed));
       figure.reshape.push(function* (mesh) {

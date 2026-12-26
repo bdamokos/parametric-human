@@ -4,6 +4,7 @@
 import { DataTexture, FloatType, LinearFilter, RedFormat, RGBAFormat, SRGBColorSpace, UnsignedByteType, Vector3 } from 'three';
 import { random, WINDOW } from './chart.mjs';
 import { creaseHeights, FULL, METRES, NARROW, SOFT } from './creases.mjs';
+import { HORN } from './layers.mjs';
 import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
@@ -190,8 +191,8 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   });
   // The scan passes some texels twice, first beside a triangle and then inside the next.
   const under = layers && data.slice();
-  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein]) => {
-    for (let c = 0; c < 3; c++) data[4 * at + c] = encode(linear[under[4 * at + c]] * exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c]));
+  layers?.scan({ u: 0, v: 0, size: 1 }, width, (at, [melanin, red, vein, , , , , horn]) => {
+    for (let c = 0; c < 3; c++) data[4 * at + c] = encode(linear[under[4 * at + c]] * exp(-melanin * tone.filter[c] - red * BLOOD[c] - vein * tint[c] - horn * HORN[c]));
   });
   const map = image(data, width, RGBAFormat, UnsignedByteType);
   map.name = 'Skin_painted';
