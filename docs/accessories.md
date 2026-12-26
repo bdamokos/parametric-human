@@ -56,6 +56,19 @@ Socket `head`.
 | `flat_cap` | Tweed flat cap | Tweed |
 | `headscarf` | Headscarf tied at the nape | Cotton |
 
+Set `fabric` to `twill`, `tweed`, `knit`, `felt` or `straw` for the main cloth. The seams, lining and hardware keep their own finishes. Use `trim` for the cap bill, beanie label, bucket brim or hat ribbon. The beanie takes `slouch` from 0 (fitted) to 1 (loose), with a default of 0.5.
+
+A high `ponytail` comes through the opening of a forward cap. Set `backward: true` to put the strap over the forehead and tie the hair below the bill.
+
+```js
+const skater = assembleHuman(base, {
+  hair: 'ponytail', wardrobe: ['basic_top', 'basic_shorts', 'shoes'],
+  accessories: [{ id: 'baseball_cap', backward: true, color: '#496980', trim: '#21384b', fabric: 'tweed' }, 'glasses'],
+});
+```
+
+For a picker, `parametric-human/accessories/headwear` exports the list of `fabrics`, the `catalog` of hats and their `parts` for a custom library.
+
 ### Hair accessories
 
 Socket `head`.

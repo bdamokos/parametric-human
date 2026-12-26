@@ -1138,6 +1138,11 @@ export default {
     "./examples/tattoo": [
       "tattoo"
     ],
+    "./accessories/headwear": [
+      "catalog",
+      "fabrics",
+      "parts"
+    ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",

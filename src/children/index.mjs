@@ -50,7 +50,7 @@ const youngEyes = age => age > 13 ? { eye_opening: youngFace.eye_opening * (1 - 
 
 const own = (table, name) => Object.hasOwn(table, name);
 const adult = ['wardrobe', 'morphs', 'build', 'age', 'accessories', 'heightScale', 'chest'];
-const fields = ['outfit', 'colors', 'lostTooth', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
+const fields = ['outfit', 'colors', 'lostTooth', 'headwear', ...contract.recipe.filter(name => !adult.includes(name))], options = ['fitSupports', 'floorY', 'seatBox'];
 
 // Options of planFootsteps for the walk of a child of this age. Strides vary
 // more from one to the next than an adult's, most in the youngest.
@@ -77,7 +77,7 @@ function* assemblingChild(base, child = {}, fit = {}) {
   const { scene, meta } = childMeta(base);
   expectNames(child, fields, 'the recipe of a child');
   expectNames(fit, options, 'the options of a child');
-  let { outfit, colors = {}, hair = 'textured_crop', stature, skin, face, lostTooth = null, ...recipe } = child;
+  let { outfit, colors = {}, hair = 'textured_crop', headwear, stature, skin, face, lostTooth = null, ...recipe } = child;
   outfit ??= meta.outfits[0];
   if (!meta.outfits.includes(outfit)) throw new RangeError('Unknown outfit ' + outfit + '. This base has ' + meta.outfits.join(', '));
   const cloth = childOutfits[outfit].cloth;
@@ -87,6 +87,13 @@ function* assemblingChild(base, child = {}, fit = {}) {
   }
   const style = typeof hair === 'string' ? hair : hair?.id;
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
+  // Only these shared parts fit the dressed bases. Keep the general accessory
+  // and plugin registries out of the recipe.
+  if (headwear != null) {
+    const id = typeof headwear === 'string' ? headwear : headwear.id;
+    if (!['baseball_cap', 'beanie', 'bucket_hat', 'sun_hat', 'fedora'].includes(id)) throw new RangeError('Unknown headwear for a child');
+    recipe.accessories = [headwear];
+  }
   // The toddler's base stands for two and a half years.
   const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5), meta.sex && { sex: meta.sex === 'female' ? 'girls' : 'boys' }), 'stature');
   if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');
@@ -111,7 +118,7 @@ function* assemblingChild(base, child = {}, fit = {}) {
   const registry = { variant: () => meta.variant, get: () => ({ stage: 'child' }) };
   const library = {
     wardrobe: people.wardrobe,
-    resolve: r => people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })),
+    resolve: r => people.resolve({ hair: r.hair, accessories: r.accessories }).map(plugin => ({ ...plugin, families: null })),
     * settle(parts, meta, identity, release) {
       const calm = yield* applyCalm(parts, meta, identity, release);
       identity[CALM] = 1;

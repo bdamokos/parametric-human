@@ -245,7 +245,7 @@ function stray(hair, chain, t0, span, start, away, bow, lane, half) {
 // A tied tail: many narrow locks packed around the centreline, pinched
 // under the tie, fullest just below it and thinning into staggered,
 // feathered tips, with loose hairs lifting off its surface.
-function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1.3, fine = 72, seed = 5 } = {}) {
+function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1.3, fine = 72, seed = 5, elastic = .022 } = {}) {
   const random = generator(seed), gathered = t => .34 + .66 * smoothstep(t, .035, .13);
   const strand = (phase, ring, reach) => t => {
     const { p, side, out } = frame(t * reach);
@@ -261,7 +261,7 @@ function tail(hair, low, frame, facing, key, { count = 15, girth = 15, twist = 1
     }, 12, 30, key);
   }
   const chain = hair.guide(key, t => frame(t).p);
-  band(hair, frame, chain, .022, .62 * girth);
+  band(hair, frame, chain, elastic, .62 * girth);
   if (!hair.cards || low) return;
   // Finer locks of uneven length fill the tail between the broad ones.
   for (let i = 0; i < fine; i++) {
@@ -799,17 +799,22 @@ export const styles = {
 
 // The three tied styles of the first release, on the same groom.
 export const classics = {
-  ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio }) {
-    const tie = behind(.32), skin = yield* body(figure, fit);
+  ponytail: defineStyle('ponytail', function* ({ crown, lengths, fit, low, figure, studio, cover }) {
+    // Gather the roots at the opening, or below a closed band. The elastic
+    // on a threaded tail sits just outside the binding.
+    const threaded = cover?.opening != null, lowTie = cover?.rim && !threaded;
+    const tie = behind(threaded ? cover.opening : lowTie ? Math.max(-.62, cover.rim(PI) - .17) : .32);
+    const skin = yield* body(figure, fit);
     yield* groom(crown, fit, low, [tie], skin, { seed: 17, studio });
     // The tail springs back off the crown before it falls.
     // Keep the cross-section facing up and back as the tail falls.
     // The nearest surface can switch to the inside of a raised collar,
     // where its reversed normal would twist the lock through a half-turn.
-    const frame = hang({ ...skin, clear: skin.behindNape, normal: () => v(0, 1, -1) }, fit.offset(tie, 9),
-      t => v(.03, lerp(.3, -1, smoothstep(t, 0, .18)), -lerp(1, .04, smoothstep(t, .03, .26))), 310,
+    const frame = hang({ ...skin, clear: skin.behindNape, normal: () => v(0, 1, -1) }, fit.offset(tie, threaded ? 3 : 9),
+      t => v(.03, lerp(lowTie ? -.55 : .3, -1, smoothstep(t, 0, .18)), -lerp(1, .04, smoothstep(t, .03, .26))), 310,
       t => 5 + 21 * smoothstep(t, 0, .15));
-    tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21 });
+    if (threaded) lengths.threaded = true;
+    tail(lengths, low, frame, () => v(0, .3, -1), 'tail', { seed: 21, elastic: threaded ? .05 : .022 });
   }, { structure: 'tail', weight: fall(-10, 115) }),
 
   braid: defineStyle('braid', function* ({ crown, lengths, fit, low, figure, studio }) {

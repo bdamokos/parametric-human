@@ -15,6 +15,7 @@
     "./solvers": "./src/solvers/index.mjs",
     "./children": "./src/children/index.mjs",
     "./children/sample": "./src/children/sample.mjs",
+    "./accessories/headwear": "./src/accessories/headwear.mjs",
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
     "./props/dining": "./src/props/dining.mjs",

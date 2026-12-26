@@ -68,7 +68,7 @@ function measure(figure, surfaces, rim) {
     for (const k of [0, 1, stride, stride + 1]) loose[i * stride + j + k] = Math.max(loose[i * stride + j + k], excess);
     // Hair that hangs out below the hat is not in the way of its crown, and
     // the cover has pressed the hair under it to within its room.
-    if (hair && u.y < rim(Math.atan2(u.x, u.z))) return;
+    if (hair && u.y < rim(Math.atan2(u.x, u.z)) - .12) return;
     const pressed = hair ? Math.min(excess, room) + fuzz : excess;
     for (const k of [0, 1, stride, stride + 1]) lift[i * stride + j + k] = Math.max(lift[i * stride + j + k], pressed);
   }
@@ -81,6 +81,12 @@ function measure(figure, surfaces, rim) {
       if (mesh.isSkinnedMesh) p.sub(fit.origin);
       raise(p.multiplyScalar(1000), true);
     }
+  }
+  // The seam and the pole are shared points, even when hair was sampled
+  // on only one side. A different radius there would split the crown.
+  for (const table of [lift, loose]) {
+    for (let k = 0; k < table.length; k += stride) table[k] = table[k + stride - 1] = Math.max(table[k], table[k + stride - 1]);
+    table.fill(Math.max(...table.subarray(0, 2 * stride)), 0, stride);
   }
   // Slope the steps down, as a stiff band bridges the hollow next to an ear.
   for (const table of [lift, loose]) for (let pass = 0; pass < 4; pass++) {
@@ -146,7 +152,9 @@ function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true } =
   }
   for (let k = 0; k < rows; k++) for (let i = 0; i < columns; i++) {
     const a = k * width + i, b = a + 1, c = a + width, d = c + 1;
-    indices.push(a, c, b, b, c, d);
+    // At a closed pole there is just one triangle per sector.
+    if (!p.fromArray(positions, 3 * a).equals(q.fromArray(positions, 3 * b))) indices.push(a, c, b);
+    if (!p.fromArray(positions, 3 * c).equals(q.fromArray(positions, 3 * d))) indices.push(b, c, d);
   }
   for (let t = 0; t < indices.length; t += 3) {
     const [a, b, c] = [indices[t], indices[t + 1], indices[t + 2]];
@@ -262,22 +270,39 @@ function cloth(name, bumpScale) {
   return { uv: true, map: map(SRGBColorSpace), bumpMap: map(NoColorSpace), bumpScale };
 }
 
+const relief = { knit: .0011, felt: .00035, straw: .0011, twill: .0005, tweed: .0008 };
+export const fabrics = Object.freeze(Object.keys(relief));
+function fabric(name) {
+  if (!fabrics.includes(name)) throw new RangeError('Expected a hat fabric from ' + fabrics.join(', '));
+  return { kind: name === 'felt' || name === 'knit' ? name : 'fabric', ...cloth(name, relief[name]) };
+}
+
 // A piece of headwear: its rim as an elevation around the head, the cover it
 // registers for the hair and the part that builds it on the measured head.
 // The cover starts `blend` below the edge of the hat, so the hair is flat by
 // the time it gets there and flares out again below it.
 // Behind the ears a brim that hangs down presses the hair `tuck` further.
-function hat(id, rim, make, { blend = .05, tuck = 0 } = {}) {
-  registerCover(id, { rim: angle => rim(angle) - blend - tuck * smoothstep(abs(angle), 2.15, 2.65), room, blend });
+function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options = [] } = {}) {
+  // The rolled edge hangs below the seat. A bill also presses on the
+  // temples at its corners, or behind the ears when worn backward.
+  const press = (seat, bill) => angle => seat(angle) - blend - .04
+    - tuck * smoothstep(abs(angle), 2.15, 2.65) - .18 * smoothstep(bill * cos(angle), .24, .52);
+  registerCover(id, { rim: press(rim, backward ? 1 : 0), room, blend, opening, backward: backward && press(backward, -1) });
   return part(id, ['head'], function* (context) {
-    const head = measure(context.figure, context.surfaces, rim);
+    const { backward: reversed = false } = context.options;
+    if (typeof reversed !== 'boolean') throw new TypeError('Expected backward to be a boolean');
+    const seat = reversed ? backward : rim, head = measure(context.figure, context.surfaces, seat);
     yield;
-    yield* made(make({ ...context, ...head, edge: turn => acos(rim(turn)) }));
-  });
+    // Rotate the pattern on the measured head, not the finished mesh. The
+    // brow and ears still belong to the same side of the scalp.
+    const orient = turn => reversed ? turn + PI : turn;
+    const over = (turn, ...args) => head.over(orient(turn), ...args);
+    yield* made(make({ ...context, ...head, over, edge: turn => acos(seat(orient(turn))) }));
+  }, { options: ['fabric', ...options] });
 }
 
 // A band of leather or tape inside the rim, where the hat meets the brow.
-const sweatband = (over, edge, depth = .3) => sheet(96, 4, (s, k, target) =>
+const sweatband = (over, edge, depth = .3, columns = 96) => sheet(columns, 4, (s, k, target) =>
   over(tau * s, edge(tau * s) * 1.003 - depth * k / 4, -.45, target), { tiles: 24, pitch: 20 });
 
 // A brim around the whole rim, from the top of its inner edge out, round the
@@ -341,7 +366,9 @@ function bow(place, length, height) {
 const ribs = 72;
 // It is pulled on a little to one side, as knitwear is, down to the tops of
 // the ears: hair pressed any lower would be pushed into them.
-const beanie = hat('beanie', a => -.04 + .275 * cos(a) - .065 * cos(2 * a) + .012 * sin(a + .4), ({ over, edge, color = '#b3a892', finish }) => {
+const beanie = hat('beanie', a => -.04 + .275 * cos(a) - .065 * cos(2 * a) + .012 * sin(a + .4), ({ over, edge, color = '#b3a892', options, finish }) => {
+  const { slouch = .5 } = options;
+  if (!Number.isFinite(slouch) || slouch < 0 || slouch > 1) throw new RangeError('Expected slouch from 0 to 1');
   const fold = .5, slack = v(.21, .76, -.61).normalize(), d = v();
   // Down the crown, out over the top of the cuff, down to its lower fold and
   // back up inside: [share of the way, distance, relief of the ribs].
@@ -359,22 +386,24 @@ const beanie = hat('beanie', a => -.04 + .275 * cos(a) - .065 * cos(2 * a) + .01
     over(turn, polar, distance + loose + 1.05 * relief * cos(tau * ribs * s), target);
     if (k > crown) return target;
     d.set(sin(polar) * sin(turn), cos(polar), sin(polar) * cos(turn));
-    return target.addScaledVector(slack, 15 * smoothstep(d.dot(slack), .45, 1) ** 1.6);
+    return target.addScaledVector(slack, 30 * slouch * smoothstep(d.dot(slack), .45, 1) ** 1.6);
   }, { tiles: ribs / 2, pitch: 15 });
-  finish('knit', color, [knit], 0, .95, { kind: 'knit', ...cloth('knit', .0011) });
+  finish('knit', color, [knit], 0, .95, fabric(options.fabric ?? 'knit'));
   // A small leather label sewn on the cuff.
   const patch = sheet(8, 6, (s, k, target) => {
     const rimmed = s === 0 || s === 1 || k === 0 || k === 6, turn = .62 + .26 * (s - .5);
     return over(turn, edge(turn) - fold * (.6 - .3 * k / 6), rimmed ? 8.9 : 9.8, target);
   }, { tiles: 2, pitch: 12, loop: false });
-  finish('label', '#3a271a', [patch], 0, .6, { kind: 'leather', ...cloth('felt', .0003) });
-});
+  finish('label', options.trim ?? '#3a271a', [patch], 0, .6, { kind: 'leather', ...cloth('felt', .0003) });
+}, { options: ['slouch', 'trim'] });
 
 // Six cotton panels with a button, a stitched bill and a strap at the back.
-const baseballCap = hat('baseball_cap', a => .02 + .23 * cos(a) - .05 * cos(2 * a), ({ over, clear, edge, color = '#111c30', finish }) => {
-  const gapWidth = .36, arch = turn => {
+const capRim = a => .02 + .23 * cos(a) - .05 * cos(2 * a);
+const archHeight = .52;
+const baseballCap = hat('baseball_cap', capRim, ({ over, clear, edge, color = '#111c30', options, finish }) => {
+  const gapWidth = tau / 18, arch = turn => {
     const x = abs(turn - PI) / gapWidth;
-    return x < 1 ? .34 * sqrt(1 - x * x) : 0;
+    return x < 1 ? archHeight * sqrt(1 - x * x) : 0;
   };
   const low = turn => edge(turn) - arch(turn);
   // The two front panels are stiffened and stand a little proud of the head.
@@ -408,10 +437,12 @@ const baseballCap = hat('baseball_cap', a => .02 + .23 * cos(a) - .05 * cos(2 * 
     const turn = PI + gapWidth * 1.02 * cos(PI * k / 32);
     return over(turn, low(turn) * 1.004, 1.7);
   }), 1.3, { flat: .7 });
-  finish('panels', color, [crown, button, ...eyelets, binding], 0, .9, { kind: 'fabric', ...cloth('twill', .0005) });
+  finish('panels', color, [crown, button, ...eyelets, binding], 0, .9, fabric(options.fabric ?? 'twill'));
   finish('seams', color, seams, 0, .9, { kind: 'fabric', ...cloth('seam', .0009) });
   finish('eyelets', '#0d1016', holes, 0, .95);
-  finish('sweatband', '#16181d', [sweatband(over, edge, .3)], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
+  // Follow the same mesh columns round the arch. A coarser inner band
+  // cuts across the curved corners, especially when worn over the brow.
+  finish('sweatband', '#16181d', [sweatband(over, low, .3, 144)], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
 
   // The bill: a stiff board curved across, wrapped in cloth and stitched in
   // rows that follow its edge.
@@ -420,25 +451,29 @@ const baseballCap = hat('baseball_cap', a => .02 + .23 * cos(a) - .05 * cos(2 * 
   const bill = sheet(64, ring.length - 1, (s, k, target) => {
     const side = 2 * s - 1, turn = span * side, [out, under] = ring[k];
     over(turn, edge(turn), .4, base);
-    forward.set(.4 * sin(turn), 0, .6 + .4 * cos(turn)).normalize();
+    const sign = options.backward ? -1 : 1;
+    forward.set(sign * .4 * sin(turn), 0, sign * (.6 + .4 * cos(turn))).normalize();
     const length = reach * (1 - abs(side) ** 3.2) ** .58 * out;
     target.copy(base).addScaledVector(forward, length);
-    target.y -= .17 * length + 16 * side * side * out ** 1.2 + thickness * under * Math.min(1, 8 * (1 - abs(side)) + .12);
+    const bend = 16 * side * side * (1 - side ** 12);
+    target.y -= (options.backward ? -.06 : .17) * length + bend * out ** 1.2 + thickness * under * Math.min(1, 8 * (1 - abs(side)) + .12);
     return clear(target, under ? .2 : 1);
   }, { tiles: 14, rule: k => ring[k][0] * 8 + ring[k][1], loop: false });
-  finish('bill', color, [bill], 0, .9, { kind: 'fabric', ...cloth('stitched', .0009) });
+  finish('bill', options.trim ?? color, [bill], 0, .9, { kind: 'fabric', ...cloth('stitched', .0009) });
 
   // A cloth strap across the opening, drawn through a metal slide.
   const strapRows = [[7, 2], [-7, 2], [-7, .8], [7, .8], [7, 2]];
   const strapAt = (turn, drop, distance, target) => {
-    over(turn, edge(turn) * .985, distance, target);
-    target.y += drop;
-    return target;
+    return over(turn, edge(turn) - .03 - drop / 96, distance, target);
   };
   const strap = sheet(24, 4, (s, k, target) => strapAt(PI + (gapWidth + .1) * (2 * s - 1), ...strapRows[k], target), { tiles: 10, pitch: 13, loop: false });
-  finish('strap', color, [strap], 0, .9, { kind: 'fabric', ...cloth('twill', .0005) });
+  finish('strap', color, [strap], 0, .9, fabric(options.fabric ?? 'twill'));
   const slide = [[-.05, -9], [-.05, 9], [.05, 9], [.05, -9]].map(([turn, drop]) => strapAt(PI + turn, drop, 2.7, v()));
   finish('slide', steel, [cord(slide, 1, { closed: true, sides: 6 }), cord([strapAt(PI, -9, 2.7, v()), strapAt(PI, 9, 2.7, v())], .9, { sides: 6 })], .9, .28);
+}, {
+  opening: cos(acos(capRim(PI)) - .58 * archHeight),
+  backward: a => .085 + .14 * cos(a) - .02 * cos(2 * a),
+  options: ['backward', 'trim'],
 });
 
 // The frame of a blocked hat: where the crown leaves the brim all round, the
@@ -472,7 +507,7 @@ function block(over, edge, distance, clear, taper = 0) {
 
 // Fur felt with a teardrop crown pinched at the front, a grosgrain band with
 // a bow on the left and a bound brim snapped down in front and up behind.
-const fedora = hat('fedora', a => .045 + .17 * cos(a) - .025 * cos(2 * a), ({ over, clear, rest, edge, color = '#8a6238', finish }) => {
+const fedora = hat('fedora', a => .045 + .17 * cos(a) - .025 * cos(2 * a), ({ over, clear, rest, edge, color = '#8a6238', options, finish }) => {
   const frame = block(over, edge, 2.4, clear, .17), { base, up, middle } = frame;
   const side = v();
   const wrap = turn => euclideanModulo(turn + PI, tau) - PI;
@@ -494,26 +529,25 @@ const fedora = hat('fedora', a => .045 + .17 * cos(a) - .025 * cos(2 * a), ({ ov
     ...Array.from({ length: 12 }, (_, k) => [.9 * (1 - k / 11), 1]),
   ];
   const crown = sheet(144, stations.length - 1, (s, k, target) => clear(wall(tau * s, ...stations[k], 0, target), 2.4), { tiles: 12, pitch: 48 });
-  const felt = () => ({ kind: 'felt', ...cloth('felt', .00035) });
   const [snap, binding] = brim(frame, {
     width: turn => 61 + 3 * cos(turn) + cos(2 * turn),
     lift: (turn, s) => (4.75 - 19.5 * cos(turn) + 1.75 * cos(2 * turn)) * s ** 1.5 + 2.5 * smoothstep(s, .8, 1),
     thickness: 2.6, bound: true, tiles: 16, pitch: 48, clear, rest,
   });
-  finish('felt', color, [crown, snap], 0, .92, felt());
+  finish('felt', color, [crown, snap], 0, .92, fabric(options.fabric ?? 'felt'));
   // The band: its face and the two folded edges, creased where they meet.
   const low = .012, high = .33, proud = .9;
   // The band lies on the crown wherever the head has pushed that out.
   const banded = (turn, rise, out, target) => clear(wall(turn, rise, 1, 0, target), 2.4).addScaledVector(side, out / side.length());
   const band = ribbon(low, high, proud, banded);
   const place = (x, y, z, target = v()) => banded(PI / 2 + x / 82, (low + high) / 2 + y / 108, proud + z, target);
-  finish('band', '#0b0a09', [...band, ...bow(place, 30, 31), binding], 0, .7, { kind: 'fabric', ...cloth('grosgrain', .00035) });
+  finish('band', options.trim ?? '#0b0a09', [...band, ...bow(place, 30, 31), binding], 0, .7, { kind: 'fabric', ...cloth('grosgrain', .00035) });
   finish('sweatband', '#4a3424', [sweatband(over, edge, .34)], 0, .55, { kind: 'leather', ...cloth('felt', .0002) });
-});
+}, { options: ['trim'] });
 
 // Braided straw sewn round and round, with a wide soft brim and a ribbon.
 // Each ring of the hat takes a whole number of braids.
-const sunHat = hat('sun_hat', a => .04 + .19 * cos(a) - .03 * cos(2 * a), ({ over, clear, rest, edge, color = '#b98f48', finish }) => {
+const sunHat = hat('sun_hat', a => .04 + .19 * cos(a) - .03 * cos(2 * a), ({ over, clear, rest, edge, color = '#b98f48', options, finish }) => {
   const frame = block(over, edge, 2.6), { base, up, middle } = frame, out = v();
   const wide = turn => 104 + 6 * cos(turn);
   const droop = (turn, s) => -(15 + 4 * cos(2 * turn + .7)) * s ** 1.5 + 5 * s * s * sin(3 * turn + 1) + 3 * s * s * sin(5 * turn);
@@ -546,7 +580,7 @@ const sunHat = hat('sun_hat', a => .04 + .19 * cos(a) - .03 * cos(2 * a), ({ ove
       return profile(tau * s, at, to === 2.012 ? .5 * end : from === 2.012 ? .5 + .5 * end : under, target);
     }, { tiles: Math.max(4, Math.round(round / 26)), rule: k => rows * k / steps / 4 });
   });
-  finish('straw', color, straw, 0, .82, { kind: 'fabric', ...cloth('straw', .0011) });
+  finish('straw', color, straw, 0, .82, fabric(options.fabric ?? 'straw'));
   const low = .012, high = .3, proud = .9;
   const ribbonAt = (turn, rise, out, target) => over(turn, edge(turn) * (1 - rise), 2.6 + 9 * smoothstep(1 - rise, .25, .6) * (1 - smoothstep(1 - rise, .6, 1)) + out, target);
   const band = ribbon(low, high, proud, ribbonAt);
@@ -558,13 +592,13 @@ const sunHat = hat('sun_hat', a => .04 + .19 * cos(a) - .03 * cos(2 * a), ({ ove
     if (q < 1) return ribbonAt(turn, 1 - q, proud + 1.2 - .6 * abs(2 * s - 1), target);
     return profile(turn, q, 0, target).addScaledVector(up, 1.6 + 1.5 * sin(PI * t) - .4 * abs(2 * s - 1) + 3 * (1 - smoothstep(q, 1, 1.08)));
   }, { tiles: 3, pitch: 8, loop: false }));
-  finish('ribbon', '#0f1a2c', [...band, ...bow(place, 30, 27), ...tails], 0, .7, { kind: 'fabric', ...cloth('grosgrain', .00035) });
+  finish('ribbon', options.trim ?? '#0f1a2c', [...band, ...bow(place, 30, 27), ...tails], 0, .7, { kind: 'fabric', ...cloth('grosgrain', .00035) });
   finish('sweatband', '#cdbf9f', [sweatband(over, edge, .3)], 0, .9, { kind: 'fabric', ...cloth('grosgrain', .0003) });
-}, { blend: .12, tuck: .08 });
+}, { blend: .12, tuck: .08, options: ['trim'] });
 
 // Washed cotton twill: a soft crown with a flat seamed top, brass eyelets
 // and a downturned brim stitched in rows.
-const bucketHat = hat('bucket_hat', a => .04 + .2 * cos(a) - .04 * cos(2 * a) + .01 * sin(a - .3), ({ over, clear, rest, edge, color = '#5f5d33', finish }) => {
+const bucketHat = hat('bucket_hat', a => .04 + .2 * cos(a) - .04 * cos(2 * a) + .01 * sin(a - .3), ({ over, clear, rest, edge, color = '#5f5d33', options, finish }) => {
   const frame = block(over, edge, 1.8, clear, .19), { base, up, middle } = frame, side = v();
   // Unlined cotton sags and creases a little, differently all the way round.
   const soft = (turn, t) => sin(PI * Math.min(1, t)) * (1.4 * sin(3 * turn + 5 * t + .8) + .9 * sin(7 * turn - 3 * t));
@@ -587,8 +621,8 @@ const bucketHat = hat('bucket_hat', a => .04 + .2 * cos(a) - .04 * cos(2 * a) + 
     lift: (turn, s) => -(32 + 4 * cos(turn - .4) + 3 * sin(3 * turn + 1)) * s ** 1.12 + 2.5 * s * sin(5 * turn + 2),
     thickness: 2.4, rows: 8, tiles: 40, rule: k => k <= 8 ? k * 7 / 8 : k >= 11 ? (19 - k) * 7 / 8 + .5 : 7, clear, rest,
   });
-  finish('cotton', color, [top, sides], 0, .93, { kind: 'fabric', ...cloth('twill', .0005) });
-  finish('stitching', color, [seam, fall], 0, .93, { kind: 'fabric', ...cloth('stitched', .0009) });
+  finish('cotton', color, [top, sides], 0, .93, fabric(options.fabric ?? 'twill'));
+  finish('stitching', options.trim ?? color, [seam, fall], 0, .93, { kind: 'fabric', ...cloth('stitched', .0009) });
   const eyelets = [], p = v(), facing = v();
   for (const half of [-1, 1]) for (const turn of [1.42, 1.74]) {
     wall(half * turn, .62, 1, .2, p);
@@ -597,11 +631,11 @@ const bucketHat = hat('bucket_hat', a => .04 + .2 * cos(a) - .04 * cos(2 * a) + 
   }
   finish('eyelets', '#b08d57', eyelets, .9, .3);
   finish('sweatband', color, [sweatband(over, edge, .26)], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
-}, { blend: .12, tuck: .22 });
+}, { blend: .12, tuck: .22, options: ['trim'] });
 
 // Herringbone tweed cut close to the head and pulled forward over a short,
 // stiff peak, with a seam over the top from front to back.
-const flatCap = hat('flat_cap', a => .02 + .21 * cos(a) - .05 * cos(2 * a), ({ over, clear, edge, color = '#4f4a42', finish }) => {
+const flatCap = hat('flat_cap', a => .02 + .21 * cos(a) - .05 * cos(2 * a), ({ over, clear, edge, color = '#4f4a42', options, finish }) => {
   const span = 1, reach = 50, base = v(), forward = v(), rim = v(), front = v();
   // The peak, as on the baseball cap but shorter and flatter.
   function peak(turn, along, under, target) {
@@ -628,7 +662,7 @@ const flatCap = hat('flat_cap', a => .02 + .21 * cos(a) - .05 * cos(2 * a), ({ o
   const rows = [...Array.from({ length: 25 }, (_, k) => [k / 24, 0]), [1.012, -1.2], [1.006, -2.2], [.96, -2.2]];
   const crown = sheet(144, rows.length - 1, (s, k, target) => body(tau * s, ...rows[k], target), { tiles: 20, pitch: 30 });
   const lining = sheet(96, 3, (s, k, target) => over(tau * s, edge(tau * s) * (1.004 - .09 * k), k ? 0 : .3, target), { tiles: 20, pitch: 30 });
-  finish('tweed', color, [crown, board, lining], 0, .95, { kind: 'fabric', ...cloth('tweed', .0008) });
+  finish('tweed', color, [crown, board, lining], 0, .95, fabric(options.fabric ?? 'tweed'));
   const seam = sheet(4, 48, (s, k, target) => {
     // From the front of the body over the top and down the back.
     const t = k / 24 - 1, across = (s - .5) * Math.min(.34, .1 / Math.max(.05, sin(abs(t) * edge(PI))));
@@ -639,7 +673,7 @@ const flatCap = hat('flat_cap', a => .02 + .21 * cos(a) - .05 * cos(2 * a), ({ o
 
 // A cotton square folded over the head and tied at the nape. It has no shape of
 // its own, so it follows the head closely, and its pleats run into the knot.
-const headscarf = hat('headscarf', a => -.035 + .305 * cos(a) - .06 * cos(2 * a), ({ over, free, edge, color = '#4b6f78', finish }) => {
+const headscarf = hat('headscarf', a => -.035 + .305 * cos(a) - .06 * cos(2 * a), ({ over, free, edge, color = '#4b6f78', options, finish }) => {
   const back = edge(PI) - .06, knot = v(0, cos(back), -sin(back)), up = v(0, sin(back), cos(back)), d = v();
   // How far a pleat stands up, in millimetres, `near` the knot more than at the brow.
   const pleats = (turn, polar) => {
@@ -680,7 +714,7 @@ const headscarf = hat('headscarf', a => -.035 + .305 * cos(a) - .06 * cos(2 * a)
       return target;
     }, { tiles: 4, pitch: 12 });
   });
-  finish('cotton', color, [wrap, tied, ...ends], 0, .88, { kind: 'fabric', ...cloth('twill', .0003) });
+  finish('cotton', color, [wrap, tied, ...ends], 0, .88, fabric(options.fabric ?? 'twill'));
 });
 
 export const parts = { beanie, baseball_cap: baseballCap, fedora, sun_hat: sunHat, bucket_hat: bucketHat, flat_cap: flatCap, headscarf };

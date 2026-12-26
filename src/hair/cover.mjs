@@ -13,16 +13,19 @@ const steps = 48, u = new Vector3(), d = new Vector3();
 // the transition at the rim, in the same units as the elevation. Headwear
 // that only touches part of the head gives `room(direction)` instead: the
 // millimetres it leaves in that direction, more the further it is away.
-export function registerCover(id, { rim, room = 5, blend = .07 }) {
+// A cap can have a different seat when reversed. An opening lets a tied
+// tail leave the crown at the given elevation while its roots stay pressed.
+export function registerCover(id, { rim, room = 5, blend = .07, opening, backward }) {
   if (typeof rim !== 'function' && typeof room !== 'function') throw new TypeError('Headwear ' + id + ' needs a rim');
-  covers.set(id, Object.freeze({ id, rim, room, blend }));
+  covers.set(id, Object.freeze({ id, rim, room, blend, opening,
+    backward: backward && Object.freeze({ id, rim: backward, room, blend }) }));
 }
 
 // The cover of the first piece of registered headwear in a recipe.
 export function coverFor(recipe) {
   for (const entry of recipe?.accessories ?? []) {
     const cover = covers.get(typeof entry === 'string' ? entry : entry?.id);
-    if (cover) return cover;
+    if (cover) return cover.backward && entry.backward === true ? cover.backward : cover;
   }
   return null;
 }
@@ -62,13 +65,32 @@ export function under(point, fit, cover) {
   return MathUtils.smoothstep(y - cover.rim(Math.atan2(x, z)), -2 * cover.blend, 0);
 }
 
+function pressure(point, fit, cover) {
+  direction(point, fit, d);
+  return cover.rim ? MathUtils.smoothstep(d.y - cover.rim(Math.atan2(d.x, d.z)), -cover.blend, cover.blend) : 1;
+}
+
+// A card can run from a pressed root to a loose end in one triangle. Press
+// its first row outside the rim too, or the straight edge cuts the band.
+export function pressures({ positions, triangles }, fit, cover) {
+  if (!cover.rim) return;
+  const at = new Float32Array(positions.length / 3);
+  for (let i = 0; i < at.length; i++) at[i] = pressure(u.fromArray(positions, 3 * i), fit, cover);
+  const full = at.slice();
+  for (let k = 0; k < triangles.length; k += 3) {
+    const a = triangles[k], b = triangles[k + 1], c = triangles[k + 2], most = Math.max(at[a], at[b], at[c]);
+    full[a] = Math.max(full[a], most);
+    full[b] = Math.max(full[b], most);
+    full[c] = Math.max(full[c], most);
+  }
+  return full;
+}
+
 // Move one point, in millimetres in the head frame, inside the cover. The
 // mapping is monotonic, so layered cards keep their order under the hat.
 // Coarse geometry sags between its points: give it `slack` millimetres.
-export function compress(point, fit, cover, slack = 0) {
-  direction(point, fit, d);
-  const inside = cover.rim ? MathUtils.smoothstep(d.y - cover.rim(Math.atan2(d.x, d.z)), -cover.blend, cover.blend) : 1;
-  const depth = typeof cover.room === 'function' ? cover.room(d) : cover.room;
+export function compress(point, fit, cover, slack = 0, inside = pressure(point, fit, cover)) {
+  const depth = typeof cover.room === 'function' ? cover.room(direction(point, fit, d)) : cover.room;
   if (!inside || depth > 120) return point;
   const length = u.copy(point).sub(fit.centre).length();
   const excess = length - radius(fit)(u.divideScalar(length));
