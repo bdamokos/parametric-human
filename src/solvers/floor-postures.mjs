@@ -1,7 +1,7 @@
 // Sitting, kneeling and squatting on the floor, and the way between there and
 // standing. Metres, seconds, radians, +Y up. See docs/floor-postures.md.
 import { Vector3 } from 'three';
-import { createFloorBody, V } from './floor-body.mjs';
+import { createFloorBody, V, mix } from './floor-body.mjs';
 import { createFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
 import { createFloorMotion } from './floor-motion.mjs';
@@ -162,8 +162,10 @@ function routeUp(from, set, { body, fit }, support) {
     turn = Math.atan2(-shin.x, -shin.z) * DEG;
     stop(start.trunk);
     if (start !== seat) {
-      stop(seat.trunk, 1.2);
-      move(far, seat.far, .10 * t, .92 * t, { lift: .05, ahead: .64 });
+      // Leaning back makes room for the knee that swings past.
+      stop(Object.fromEntries(Object.entries(start.trunk).map(([key, v]) => [key, mix(v, seat.trunk[key], .5) - (key === 'lean' ? .16 : 0)])), .85);
+      stop(seat.trunk, .65);
+      move(far, seat.far, .06 * t, .97 * t, { lift: .05, ahead: .72 });
       move(near, seat.near, .25 * t, .85 * t, { lift: .02 });
       move(hold.near, seat.holds.near, 0, .55 * t, { lift: .06, free: true, sure: t });
       move(hold.far, seat.holds.far, .1 * t, .9 * t, { lift: .05 });
@@ -171,10 +173,10 @@ function routeUp(from, set, { body, fit }, support) {
     kneel = fit({ ...halfKneel({ knee, turn, lean: 12, bend: 22, nod: 12 }), hands });
     const sat = t, over = stop(trunk(rollOver({ knee, turn })), .72);
     sits.push([0, sat + .12 * (over - sat)]);
-    const up = stop(kneel.trunk, .68);
+    const up = stop(kneel.trunk, .8);
     move(far, kneel.far, sat + .1 * (over - sat), up, { stays: true });
     move(near, kneel.near, sat + .35 * (over - sat), up - .12 * (up - over), { lift: .07 });
-    move(hold.near, kneel.holds.near, over - .1 * (over - sat), up + .02, { lift: .05 });
+    move(hold.near, kneel.holds.near, over - .2 * (over - sat), up + .25, { lift: .04 });
     move(hold.far, kneel.holds.far, sat + .3 * (over - sat), up, { lift: .05 });
   } else {
     kneel = fit(specOf(from, set));
@@ -187,7 +189,7 @@ function routeUp(from, set, { body, fit }, support) {
   const before = t, load = stop(loaded.trunk, reaches ? .75 : .5);
   move(near, loaded.near, before, load, { stays: true });
   move(far, loaded.far, before, load, { stays: true });
-  move(hold.near, loaded.holds.near, before, load, { lift: .02 });
+  move(hold.near, loaded.holds.near, before + (from === 'one_knee' ? 0 : .25), load, { lift: .02 });
   move(hold.far, loaded.holds.far, before, load - .2, { lift: .02, sure: load });
   const { x, z, turn: back } = loaded.far.on, push = fit({ ...pushOff({ knee, turn, foot: { x, z, turn: back * DEG } }), hands });
   const pushed = stop(push.trunk, .55);
@@ -201,7 +203,7 @@ function routeUp(from, set, { body, fit }, support) {
   stop(holdKnees(body, nearly, [{ leg: 'near', to: high.near.ankle, length: .985 * (body.legs.near.a + body.legs.near.b), most: true }]), .5);
   const end = stop(high.trunk, .45);
   move(near, high.near, pushed, pushed + .75 * (end - pushed), { stays: true });
-  move(far, high.far, pushed + .08 * (end - pushed), pushed + .8 * (end - pushed), { lift: .05 });
+  move(far, high.far, pushed, pushed + .8 * (end - pushed), { lift: .05 });
   move(hold.near, high.holds.near, pushed + .1 * (end - pushed), end, { lift: .02 });
   move(hold.far, high.holds.far, pushed + .12, end, { lift: 0 });
   return finish(high);

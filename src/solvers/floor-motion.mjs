@@ -2,13 +2,14 @@
 // curves through all of them. A foot, a knee or a hand that bears weight stays
 // where it is, and between two places it travels through the air. The heights at
 // which the clothed body touches the floor are measured along the way, once.
+import { Quaternion } from 'three';
 import { holdKnees } from './floor-stances.mjs';
 import { V, mix } from './floor-body.mjs';
 import { X, rotation } from './locomotion-rig.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'], CLEAR = .03, POINT = .7, bump = u => Math.sin(Math.PI * u) ** 2;
+const LEGS = ['near', 'far'], CLEAR = .03, POINT = .7, SOFT = .93, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -27,10 +28,11 @@ function curve(times, values) {
 }
 
 // The side on which a knee stands out from the line between hip and ankle, as
-// an angle from up and ahead. A straight leg has none, and there the foot tells.
-const AHEAD = V(0, 1, 1).normalize();
+// an angle from ahead of a leg that hangs down, which is up for one stretched
+// out in front. A straight leg has none, and there the foot tells.
+const DOWN = V(0, -1, 0), swing = new Quaternion();
 function around(axis) {
-  const x = AHEAD.clone().projectOnPlane(axis).normalize();
+  const x = V(0, 0, 1).applyQuaternion(swing.setFromUnitVectors(DOWN, axis));
   return [x, V().crossVectors(axis, x)];
 }
 function sideOf(hip, { knee, ankle, ahead }) {
@@ -58,7 +60,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
     let from = first;
     for (const move of moves) {
       if (t < move.start) break;
-      if (t < move.end) return { from, to: move.to, move, u: ease((t - move.start) / (move.end - move.start)) };
+      if (t < move.end) { const time = (t - move.start) / (move.end - move.start); return { from, to: move.to, move, u: ease(time), air: ease(3 * Math.min(time, 1 - time)) }; }
       from = move.to;
     }
     return { from, to: from, u: 0 };
@@ -70,8 +72,8 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
     place.y += fix.seat;
     const hips = body.hipsOf(place);
     for (const leg of LEGS) {
-      const { from, to, move, u } = on(tracks[leg], t), { a, b } = body.legs[leg], raise = fix[leg];
-      const own = legs[leg] = { from, to, move, u, rolls: from.on && to.on && Math.hypot(from.on.x - to.on.x, from.on.z - to.on.z) < 1e-4 };
+      const { from, to, move, u, air } = on(tracks[leg], t), { a, b } = body.legs[leg], raise = fix[leg];
+      const own = legs[leg] = { from, to, move, u, air, rolls: from.on && to.on && Math.hypot(from.on.x - to.on.x, from.on.z - to.on.z) < 1e-4 };
       if (own.rolls) {
         // The ball of the foot stays while the heel comes up or goes down.
         const { ankle, foot, toe } = body.sole(leg, { ...from.on, lift: mix(from.on.lift, to.on.lift, u) });
@@ -79,7 +81,8 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
       } else {
         const lift = move && !move.stays ? (move.lift ?? .08) * bump(u) : 0;
         own.ankle = from.ankle.clone().lerp(to.ankle, u);
-        own.ankle.y += lift + raise.ankle;
+        // A sole comes off the floor and meets it at the floor.
+        own.ankle.y += lift + raise.ankle * (from.on ? ease(40 * u) : 1) * (to.on ? ease(40 - 40 * u) : 1);
         own.ankle.z += (move?.ahead ?? 0) * Math.sin(Math.PI * u);
         own.foot = from.foot.clone().slerp(to.foot, u);
         own.toe = mix(from.toe, to.toe, u);
@@ -94,23 +97,29 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         pins.push({ leg, to: knee, length: a });
         own.knee = knee;
       } else {
-        const far = hips[leg].distanceTo(from.down && u < .5 ? from.knee : to.knee), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
-        if (down && grip) pins.push({ leg, to: u < .5 ? from.knee : to.knee, length: mix(far, a, ease(grip)) });
-        if (stays || own.rolls) pins.push({ leg, to: own.ankle, length: (a + b) * .9985, most: true });
+        // Where the knee leaves the floor and meets it, at the height measured there.
+        own.ends = [from, to].map(end => end.down ? { ...end, knee: end.knee.clone().setY(end.knee.y + raise.knee) } : end);
+        const last = own.ends[u < .5 ? 0 : 1].knee, far = hips[leg].distanceTo(last), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
+        if (down && grip) pins.push({ leg, to: last, length: mix(far, a, ease(grip)), slack: .3 * (1 - ease(grip)) });
+        // A straight leg holds the hips back, less and less once its foot is in the air.
+        pins.push({ leg, to: own.ankle, length: (a + b) * (.9985 + (stays || own.rolls ? 0 : .3 * air)), most: true });
         own.free = true;
       }
     }
     const trunk = holdKnees(body, place, pins), at = body.hipsOf(trunk), stance = { trunk };
     for (const leg of LEGS) {
-      const { from, to, u, ankle, foot, toe, knee, free } = legs[leg], hip = at[leg], { a, b } = body.legs[leg];
+      const { ends, u, air, rolls, ankle, foot, toe, knee, free } = legs[leg], hip = at[leg], { a, b } = body.legs[leg];
       stance[leg] = { ankle, foot, toe, knee };
       if (!free) continue;
       // A foot in the air comes along when the hips take it out of reach.
-      const far = ankle.clone().sub(hip), most = .9985 * (a + b);
-      if (far.length() > most) ankle.copy(hip).add(far.setLength(most));
-      const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), angle = mix(sideOf(hip, from), sideOf(hip, to), u); // Always by way of up and ahead.
+      const far = ankle.clone().sub(hip), most = .9985 * (a + b), length = far.length(), over = length / most - SOFT;
+      if (length > most) far.setLength(most);
+      // Its knee does not lock, so it bends again without a snap.
+      if (over > 0 && air && !rolls) far.setLength(most * mix(Math.min(1, SOFT + over), SOFT + (1 - SOFT) * (1 - Math.exp(-over / (1 - SOFT))), air));
+      ankle.copy(hip).add(far);
+      const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), [start, end] = ends.map(own => sideOf(own.down ? hip : own.hip, own)), angle = mix(start, end, u); // Always by way of up and ahead.
       stance[leg].knee = body.kneeOf(body.legs[leg], hip, ankle, x.multiplyScalar(Math.cos(angle)).addScaledVector(y, Math.sin(angle)));
-      if (!legs[leg].rolls) stance[leg].foot = hung(foot, body.k, stance[leg].knee.clone().sub(ankle));
+      if (!rolls) stance[leg].foot = hung(foot, body.k, stance[leg].knee.clone().sub(ankle));
     }
     return { stance, legs };
   }

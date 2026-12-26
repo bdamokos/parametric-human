@@ -25,6 +25,7 @@ import {
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
   samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
+import { FLOOR_POSTURES, FLOOR_SUPPORTS, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
 import { random, twister, utter } from './support/speech.mjs';
@@ -61,6 +62,15 @@ for (const direction of ['rise', 'sit']) test('to ' + direction + ' is continuou
     const plan = planSitToStand({ skeleton, direction, assistance });
     smooth(direction + ' ' + assistance, posed(t => evaluateSitToStandPose(skeleton, plan, t)), { to: plan.duration, ...touching });
   }
+});
+
+test('the way up from the floor and down to it is continuous with every support', () => {
+  for (const posture of FLOOR_POSTURES) for (const support of posture === 'deep_squat' ? ['none'] : FLOOR_SUPPORTS.slice(1)) {
+    const up = floorToStand(human, { from: posture, support });
+    smooth(`${posture} ${support}`, posed(t => up.sample(t)), { to: up.duration, step: 1 / 30, ...touching });
+  }
+  const down = standToFloor(human, { to: 'cross_legged', support: 'floor' });
+  smooth('down', posed(t => down.sample(t)), { to: down.duration, step: 1 / 30, ...touching });
 });
 
 // A joystick, and a tiller that goes to its stops, with a look over the shoulder.
@@ -382,7 +392,7 @@ test('every export is checked for continuity or has a reason not to be', async (
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion solveChestMotion stepBloodFlow stepBreathing',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging standHold yieldTo',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands createFloorPosture gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planRide prepareArmMotion rideMotion',

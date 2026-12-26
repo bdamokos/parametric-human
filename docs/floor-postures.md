@@ -33,7 +33,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 `floorToStand(human, { from })` rolls from the seat over one knee, plants the other foot, leans over it, pushes off the toes behind and brings that foot alongside. From a squat both feet stay where they are. `standToFloor(human, { to })` goes the same way down.
 
 - `support: 'none'` leaves both hands free, `'knee'` has one hand push on the front knee, and `'floor'` puts the other hand on the floor as well. `'auto'` chooses by strength and age.
-- `age` (35), `strength` and `flexibility` set the pace. Strength and flexibility run from 0 to 1 and follow from the age unless you set them. At 35 it takes 4.6 seconds from cross-legged to standing, and 7.5 at 65. `duration` sets the time yourself.
+- `age` (35), `strength` and `flexibility` set the pace. Strength and flexibility run from 0 to 1 and follow from the age unless you set them. At 35 it takes 5 seconds from cross-legged to standing, and 8.1 at 65. `duration` sets the time yourself.
 - `floorToStand` starts from a posture at `position`. `standToFloor` starts with the figure standing at `position`, facing `yaw`. Both return where the two ends are, as `stand` and `floor`, each with a `position` and a `yaw`. The figure turns by about 28° on the way over its knee. Pass `floor` of the way down on to `floorToStand` to get up from the same place.
 
 `sample(seconds)` poses the figure at any time from 0 to `duration`, in any order, and returns:

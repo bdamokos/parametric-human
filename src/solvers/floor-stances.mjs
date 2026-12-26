@@ -11,14 +11,15 @@ const angles = ['turn', 'roll', 'lean', 'twist', 'side', 'bend', 'look', 'tilt',
 export const trunk = given => Object.fromEntries(Object.entries({ ...TRUNK, ...given }).map(([key, v]) => [key, angles.includes(key) ? v * DEG : v]));
 
 // Move the hips as little as possible until every knee that stays down is one
-// thigh away from its hip, and no planted foot is out of reach.
+// thigh away from its hip, give or take the `slack` of its pin, and no planted
+// foot is out of reach.
 export function holdKnees(body, at, pins) {
   const moved = { ...at };
   for (let pass = 0; pass < 12; pass++) {
     const hips = body.hipsOf(moved);
     let worst = 0;
-    for (const { leg, to, length, most } of pins) {
-      const away = hips[leg].clone().sub(to), far = away.length(), miss = most ? Math.max(0, far - length) : far - length;
+    for (const { leg, to, length, most, slack = 0 } of pins) {
+      const away = hips[leg].clone().sub(to), far = away.length(), off = far - length, miss = Math.max(0, off - slack) + (most ? 0 : Math.min(0, off + slack));
       worst = Math.max(worst, Math.abs(miss));
       away.multiplyScalar(-miss / far);
       for (const axis of ['x', 'y', 'z']) { moved[axis] += away[axis]; for (const hip of Object.values(hips)) hip[axis] += away[axis]; }
@@ -105,9 +106,11 @@ export function fitStance(body, spec) {
     }
     if (worst < 2e-5) break;
   }
+  // What tells later which way a knee points: its hip, and a foot's heading.
+  const hips = body.hipsOf(stance.trunk);
   for (const leg of ['near', 'far']) {
-    const ahead = V(0, 0, 1).applyQuaternion(stance[leg].foot);
-    stance[leg].ahead = V(body.k * ahead.x, ahead.y, ahead.z);
+    const { on, foot } = stance[leg], ahead = V(0, 0, 1).applyQuaternion(foot);
+    Object.assign(stance[leg], { hip: hips[leg], ahead: on ? V(Math.sin(on.turn), 0, Math.cos(on.turn)) : V(body.k * ahead.x, ahead.y, ahead.z) });
   }
   return { ...stance, name: spec.name, sits: Boolean(spec.sits) };
 }
