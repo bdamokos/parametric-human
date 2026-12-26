@@ -88,17 +88,20 @@ export function fitGums(points, uv, crowns, matrices, upper, { gone, recession, 
         // it between the teeth. The rows behind it end inside the tooth.
         const face = smooth(.3, .42, zone) * (1 - smooth(.5, .56, zone)) * (1 - ridge[i]);
         if (face > 0) {
-          const other = smooth(-.12, .12, share - meet), skin = .12 - .8 * smooth(.465, .485, zone);
+          const other = smooth(-.12, .12, share - meet), skin = .15 - .85 * smooth(.461, .475, zone), reach = [];
           a.set(0, 0, 0);
           for (const [{ crown, matrix }, weight] of [[before, 1 - other], [after, other]]) {
             if (!weight || gone.has(crown.number)) continue;
             const q = p.clone().applyMatrix4(inverse.copy(matrix).invert()).sub(crown.centre), { point } = faceOf(crown, Math.max(-.9, Math.min(.9, q.dot(crown.along) / (.5 * crown.width))), .5 + q.dot(crown.up) / crown.height);
             const { out } = crown, move = point.sub(crown.centre).sub(q).dot(out) + skin * MM;
-            a.addScaledVector(out, weight * Math.max(-3 * MM, Math.min(1.5 * MM, move)));
+            reach.push(Math.max(-3 * MM, Math.min(1.5 * MM, move)));
+            a.addScaledVector(out, weight * reach.at(-1));
           }
+          // Of two teeth in one place the point lies on the one in front.
+          if (reach.length > 1) a.addScaledVector(near.crown.out, Math.min(other, 1 - other) * Math.abs(reach[0] - reach[1]));
           p.addScaledVector(a, face);
           // The rim is lit like the enamel it lies on.
-          a.copy(before.crown.out).multiplyScalar(1 - other).addScaledVector(after.crown.out, other).multiplyScalar(face * smooth(.4, .45, zone)).toArray(rim, 3 * i);
+          a.copy(before.crown.out).multiplyScalar(1 - other).addScaledVector(after.crown.out, other).multiplyScalar((1 - ridge[i]) * smooth(.4, .45, zone) * (1 - smooth(.5, .56, zone))).toArray(rim, 3 * i);
         }
       }
       p.toArray(points, 3 * i);
