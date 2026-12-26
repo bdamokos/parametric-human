@@ -18,15 +18,15 @@ const CROUCH = { from: 1.9, full: 3.2 };
 // cycles per second, damping and gain. An arm also answers the push itself.
 const TRUNK = { rate: 1.5, damping: .35, gain: 1.5 }, HEAD = { rate: 2.1, damping: .5, gain: 1 }, ARM = { rate: .95, damping: .24, gain: 1.15 };
 // Degrees of a wandering look, and of a glance that comes every `slot` seconds.
-const LOOK = { yaw: 6, pitch: 2.4, slot: 4.8, often: .8, near: 15, far: 40 };
+const LOOK = { yaw: 6, pitch: 2.4, slot: 4.8, often: .8, near: 20, far: 44 };
 // A push gets steady in about `steady` seconds. While it changes by more than `from` m/s²,
 // and most of all at `full`, the knees give and both legs carry.
-const GIVE = { steady: .6, from: .2, full: .85, after: .3 };
+const GIVE = { steady: .5, from: .2, full: .95, after: .3 };
 // How far the hips go over the leg with more weight, as a share of the leg, how many degrees
 // they drop on the other side, and how often the legs take turns.
-const WEIGHT = { shift: .028, drop: 3.8, turns: 3.8 };
+const WEIGHT = { shift: .036, drop: 4.4, turns: 4.2 };
 // A free hand comes up now and then, once in `slot` seconds at most.
-const HANDY = { slot: 5.2, often: .7 };
+const HANDY = { slot: 4.6, often: .75 };
 
 const pendulum = ({ rate, damping, gain }, length, push, count) => {
   const w = 2 * Math.PI * rate, dt = 1 / (4 * HZ), list = [0];
@@ -81,7 +81,7 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
     let up = 0;
     for (let k = Math.floor(t / HANDY.slot) - 1; k <= t / HANDY.slot; k++) if (draw(key, k, 11) < HANDY.often && (draw(key, k, 12) < .5) === (side === 'left')) {
       const from = (k + .4 * draw(key, k, 13)) * HANDY.slot, long = .5 + 1.2 * draw(key, k, 14);
-      if (from > 0) up += (.25 + .75 * draw(key, k, 15)) * smooth((t - from) / .75) * (1 - smooth((t - from - .75 - long) / .9));
+      if (from > 0) up += (.4 + .6 * draw(key, k, 15)) * smooth((t - from) / .75) * (1 - smooth((t - from - .75 - long) / .9));
     }
     return size * (1 - brace(t)) * up;
   };
@@ -93,7 +93,7 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
     // far the hips drop on the side with less weight, in radians, left side up.
     stand(t) {
       const sway = samplePosturalSway(t, { seed: key, amount: size, fastest: 1.7 }), { load } = sampleStance(t, { seed: key, restlessness: WEIGHT.turns }), quiet = 1 - .7 * give(t);
-      return { x: sway.x + size * quiet * leg * WEIGHT.shift * legLength * load, z: sway.z, drop: size * quiet * leg * WEIGHT.drop * degree * load, down: .026 * legLength * deep * give(t) };
+      return { x: sway.x + size * quiet * leg * WEIGHT.shift * legLength * load, z: sway.z, drop: size * quiet * leg * WEIGHT.drop * degree * load, down: .02 * legLength * deep * give(t) };
     },
     trunk: t => ({ x: size * shaken.x.trunk(t), z: size * shaken.z.trunk(t) }),
     arm: (side, t) => { const k = side === 'left' ? 0 : 1; return { x: soft(shaken.x.arms[k](t)), z: soft(shaken.z.arms[k](t)) }; },

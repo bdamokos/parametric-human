@@ -271,7 +271,7 @@ function legs(plan, rig, t) {
   const drawn = plan.drawn, base = new Vector3(first[0] + pelvis.x + (drawn ? drawn.x(t) : 0), 0, first[1] + pelvis.z + (drawn ? drawn.z(t) : 0));
   const heights = sides.map(side => {
     const leg = rig[side], f = feet[side], hip = leg.offset.clone().sub(middle).applyQuaternion(orient).add(base), ankle = new Vector3(f.x, leg.height + f.up, f.z), most = .998 * (leg.a + leg.b);
-    body[side] = { hip, ankle, yaw: f.yaw, pitch: 0, toeBend: 0, planted: f.planted, swing: f.swing };
+    body[side] = { hip, ankle, yaw: f.yaw, pitch: 0, toeBend: 0, planted: f.planted };
     if (!f.planted) {
       // The heel leaves first, higher in an unhurried step, and the toes come up
       // before it lands.
@@ -426,16 +426,16 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
   return body;
 }
 
-// The foot with its heel `by` radians higher over the ball, which keeps its place.
-function onBall({ ball }, foot, by) {
+// The foot with its heel `by` radians higher over the ball, which keeps its place. A `shod`
+// one stands on the bent sole.
+function onBall({ ball, sole }, foot, by, shod) {
   if (by < 1e-5) return { ...foot };
-  const flat = face(foot.yaw), turned = pitch => ball.clone().applyQuaternion(rotation(X, -pitch)).applyQuaternion(flat), pitch = foot.pitch - by;
+  const flat = face(foot.yaw), turned = pitch => ball.clone().applyQuaternion(rotation(X, -pitch)).applyQuaternion(flat), pitch = foot.pitch - by, toeBend = foot.toeBend + by;
   const ankle = turned(foot.pitch).sub(turned(pitch)).add(foot.ankle);
-  // A bent shoe in the air stays clear of the floor.
-  ankle.y += .08 * by * foot.swing * (1 - foot.swing);
-  return { ...foot, ankle, pitch, toeBend: foot.toeBend + by, planted: false };
+  if (shod && sole) ankle.y = foot.ankle.y + sole(pitch, toeBend).height - sole(foot.pitch, foot.toeBend).height;
+  return { ...foot, ankle, pitch, toeBend, planted: false };
 }
-const poseLegs = (rig, plan, feet, t) => Object.fromEntries(sides.map(side => { const foot = onBall(rig[side], feet[side], plan.heel[side](t)); poseLeg(rig[side], foot, 0); return [side, foot]; }));
+const poseLegs = (rig, plan, feet, t) => Object.fromEntries(sides.map(side => { const foot = onBall(rig[side], feet[side], plan.heel[side](t), true); poseLeg(rig[side], foot, 0); return [side, foot]; }));
 
 // An ankle bends only so far under a shin that leans ahead. Beyond that the heel comes up.
 function heels(plan, rig) {

@@ -43,9 +43,9 @@ const MOST = .7;
 // `past` the place where the body would come to rest, and never leaves the feet
 // further apart than `apart`. In a push beyond `pushed` it does not come closer to
 // the other one. After `rest` quiet seconds people keep their feet where they
-// are, unless they are `wide` or `long` apart. While a push up to `lasting` goes on
+// are, unless they are `wide` or `long` apart, or the share `still` of that when nothing pushes. While a push up to `lasting` goes on
 // evenly, one foot comes closer by the share `closer` of the way.
-const STEP = { ready: .28, air: .2, longer: .08, rest: 1, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .5, long: .45, lasting: 1.4, closer: .6, strong: [2, 3.2], stretch: [.1, .3, .3, .3], widen: .14, under: .38, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
+const STEP = { ready: .28, air: .2, longer: .08, rest: 1, late: .02, bent: .15, most: .6, past: .04, apart: .72, pushed: .4, wide: .5, long: .45, still: .84, lasting: 1.4, closer: .6, strong: [2, 3.2], stretch: [.1, .3, .3, .3], widen: .14, under: .38, trail: .44, loaded: .2, eased: .04, wait: .14, lunge: [4, 1.2, .25] };
 // Seconds in which the body goes over to where it stands from then on.
 const OVER = { step: .12, back: .5, walk: .12 };
 // Seconds in which an arm on a hold gets used to a new place.
@@ -397,7 +397,8 @@ function catching(now, side, { x, v, floor, pushed, rate, inside, shoe, room, fu
 // one with less weight comes a part of the way. `p` is where the weight is then,
 // and such a step is quicker.
 function giveBack(now, feet, t, p) {
-  if (Math.abs(now.left.x - now.right.x) < STEP.wide && Math.abs(now.left.z - now.right.z) < STEP.long) return null;
+  const most = p ? 1 : STEP.still;
+  if (Math.abs(now.left.x - now.right.x) < most * STEP.wide && Math.abs(now.left.z - now.right.z) < most * STEP.long) return null;
   const ways = ['left', 'right'].map(side => {
     const other = side === 'left' ? 'right' : 'left', back = p ? STEP.closer : 1, to = { yaw: feet[side].yaw };
     for (const key of ['x', 'z']) to[key] = now[side][key] + back * (now[other][key] + feet[side][key] - feet[other][key] - now[side][key]);
