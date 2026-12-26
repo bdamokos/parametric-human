@@ -18,7 +18,7 @@ const ANGLES = 36, OUT = [0, .08, .16, .24], HZ = 30;
 const LOOK = 1 / 3, TURN = .05, SLIDE = 6, ASIDE = 9, EVEN = .22;
 // Seconds in which an arm that lost its hold comes down, in which it stops following the
 // hold, and in which its fingers open.
-const FALL = 1, LOSE = .1, OPEN = .12;
+const FALL = 1, LOSE = .24, OPEN = .12;
 // A strap that nobody holds swings like a pendulum, with this damping.
 const SWING = .16;
 
