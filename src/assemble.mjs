@@ -350,7 +350,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
       const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []], ends = toenails.seats ? [yield* nailEdges(base, toenailSeats(base))] : [];
-      // The round ends of toes take two passes more than hands.
+      // The round ends of toes take one pass more than hands.
       const also = (attributes, pass) => {
         const each = (pass < 2 ? [...asked, ...ends] : ends).map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
