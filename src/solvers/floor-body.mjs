@@ -25,9 +25,9 @@ function leading({ geometry: { attributes: { skinIndex, skinWeight } } }) {
   return leads.get(skinIndex);
 }
 
-export function createFloorBody(human, { origin, yaw, side }) {
+export function createFloorBody(human, { origin: start, yaw, side }) {
   const { skeleton } = human, rig = rigFor(skeleton), L = rig.legLength, k = side === 'left' ? 1 : -1;
-  const facing = face(yaw), other = side === 'left' ? 'right' : 'left', names = { near: side, far: other };
+  const origin = start.clone(), facing = face(yaw).clone(), other = side === 'left' ? 'right' : 'left', names = { near: side, far: other };
   const pelvis = rig.pelvis.b, middle = rig.left.offset.clone().lerp(rig.right.offset, .5);
   // From the plan to the room and back.
   const point = p => V(k * p.x, p.y, p.z).multiplyScalar(L).applyQuaternion(facing).add(origin);
@@ -54,7 +54,7 @@ export function createFloorBody(human, { origin, yaw, side }) {
   function sole(leg, { x, z, turn, lift = 0 }) {
     const { sole: profile } = rig[names[leg]], bend = toesUnder(lift), { height, forward } = profile(-lift, bend);
     const ankle = V(x + Math.sin(turn) * forward / L, height / L, z + Math.cos(turn) * forward / L);
-    return { ankle, foot: heading(turn).multiply(rotation(X, lift)), toe: -bend };
+    return { ankle, foot: rotation(Y, k * turn).multiply(rotation(X, lift)), toe: -bend };
   }
 
   // Limb frame from its own direction and the axis its knee turns about.
@@ -63,9 +63,9 @@ export function createFloorBody(human, { origin, yaw, side }) {
     return new Quaternion().setFromRotationMatrix(basis.makeBasis(x, y, V().crossVectors(x, y)));
   }
 
-  // Axes of the plan as a turn in the room.
+  // Axes of the plan as a turn, as seen by somebody who faces ahead.
   function frameOf({ x, y, z }) {
-    const out = v => V(k * v.x, v.y, v.z).applyQuaternion(facing);
+    const out = v => V(k * v.x, v.y, v.z);
     // Mirroring one side turns the hand of the axes over, and the knee's with it.
     return new Quaternion().setFromRotationMatrix(basis.makeBasis(out(x).multiplyScalar(k), out(y), out(z)));
   }
@@ -89,7 +89,7 @@ export function createFloorBody(human, { origin, yaw, side }) {
     pelvis.updateWorldMatrix(true, true);
     const feet = {};
     for (const leg of ['near', 'far']) {
-      const { ankle, knee, foot, toe } = stance[leg], own = rig[names[leg]], [h, n, a] = [own.hip.b.getWorldPosition(V()), point(knee), point(ankle)];
+      const { ankle, knee, toe } = stance[leg], foot = facing.clone().multiply(stance[leg].foot), own = rig[names[leg]], [h, n, a] = [own.hip.b.getWorldPosition(V()), point(knee), point(ankle)];
       const hinge = hingeOf(h, n, a, Z.clone().applyQuaternion(foot)), calf = limb(n, a, hinge);
       setWorld(own.hip, limb(h, n, hinge));
       setWorld(own.knee, calf);
@@ -141,5 +141,12 @@ export function createFloorBody(human, { origin, yaw, side }) {
     for (const i of covered.get(mesh).ids) if (mine[lead[i]]) visit(i);
   }
 
-  return { human, skeleton, rig, L, k, side, names, legs, origin, yaw, facing, point, local, heading, frame, frameOf, hipsOf, kneeOf, sole, pose, low, worn: drapes.get(skeleton) };
+  // Everything that is planned lies in the plan, so all of it can be moved: the
+  // place `from` in the plan comes to `to` in the room.
+  function move({ yaw, from, to }) {
+    facing.copy(face(yaw));
+    origin.copy(to).sub(V(k * from.x, 0, from.z).multiplyScalar(L).applyQuaternion(facing));
+  }
+
+  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, sole, pose, low, worn: drapes.get(skeleton) };
 }

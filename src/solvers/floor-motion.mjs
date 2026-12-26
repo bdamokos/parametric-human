@@ -2,14 +2,12 @@
 // curves through all of them. A foot, a knee or a hand that bears weight stays
 // where it is, and between two places it travels through the air. The heights at
 // which the clothed body touches the floor are measured along the way, once.
-import { Quaternion } from 'three';
-import { toesUnder } from '../shared/sole-profile.mjs';
 import { holdKnees } from './floor-stances.mjs';
 import { V, mix } from './floor-body.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'];
+const LEGS = ['near', 'far'], CLEAR = .03, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -27,12 +25,25 @@ function curve(times, values) {
   };
 }
 
+// The side on which a knee stands out from the line between hip and ankle, as
+// an angle from up and ahead. A straight leg has none, and there the foot tells.
+const AHEAD = V(0, 1, 1).normalize();
+function around(axis) {
+  const x = AHEAD.clone().projectOnPlane(axis).normalize();
+  return [x, V().crossVectors(axis, x)];
+}
+function sideOf(hip, { knee, ankle, ahead }) {
+  const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), out = knee.clone().sub(hip).projectOnPlane(axis), bent = clamp((out.length() - .02) / .08);
+  out.addScaledVector(ahead.clone().projectOnPlane(axis), .3 * (1 - bent * bent * (3 - 2 * bent)));
+  return Math.atan2(out.dot(y), out.dot(x));
+}
+
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
-// place, then has `moves` as { to, start, end, lift, over }. A leg whose knee
+// place, then has `moves` as { to, start, end, lift, ahead }. A leg whose knee
 // or foot stays down through a move has `stays`. `sits` is a list of spans in
 // which the seat bears weight.
-export function createFloorMotion(body, { stops, near, far, sits = [], hands, duration, skirt }) {
-  const { k, worn } = body, tracks = { near, far }, times = stops.map(s => s.at);
+export function createFloorMotion(body, { stops, near, far, sits = [], hands, duration }) {
+  const tracks = { near, far }, times = stops.map(s => s.at);
   const axes = Object.keys(stops[0].trunk), curves = Object.fromEntries(axes.map(axis => [axis, curve(times, stops.map(s => s.trunk[axis]))]));
 
   // Where a track is at a moment: between which places, and how far along.
@@ -59,9 +70,10 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         const { ankle, foot, toe } = body.sole(leg, { ...from.on, lift: mix(from.on.lift, to.on.lift, u) });
         Object.assign(own, { ankle, foot, toe });
       } else {
-        const lift = move && !move.stays ? (move.lift ?? .08) * Math.sin(Math.PI * u) ** 2 : 0;
+        const lift = move && !move.stays ? (move.lift ?? .08) * bump(u) : 0;
         own.ankle = from.ankle.clone().lerp(to.ankle, u);
         own.ankle.y += lift + raise.ankle;
+        own.ankle.z += (move?.ahead ?? 0) * bump(u);
         own.foot = from.foot.clone().slerp(to.foot, u);
         own.toe = mix(from.toe, to.toe, u);
       }
@@ -75,16 +87,22 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         pins.push({ leg, to: knee, length: a });
         own.knee = knee;
       } else {
-        const far = hips[leg].distanceTo(from.down && u < .5 ? from.knee : to.knee), grip = clamp(1 - 4 * u) * (from.down ? 1 : 0) + clamp(4 * u - 3) * (to.down ? 1 : 0);
+        const far = hips[leg].distanceTo(from.down && u < .5 ? from.knee : to.knee), grip = clamp(1 - 2 * u) * (from.down ? 1 : 0) + clamp(2 * u - 1) * (to.down ? 1 : 0);
         if (down && grip) pins.push({ leg, to: u < .5 ? from.knee : to.knee, length: mix(far, a, ease(grip)) });
-        pins.push({ leg, to: own.ankle, length: (a + b) * .9985, most: true });
-        own.pole = knee.addScaledVector(move?.over ? V(...move.over) : V(), Math.sin(Math.PI * u));
+        if (stays || own.rolls) pins.push({ leg, to: own.ankle, length: (a + b) * .9985, most: true });
+        own.free = true;
       }
     }
     const trunk = holdKnees(body, place, pins), at = body.hipsOf(trunk), stance = { trunk };
     for (const leg of LEGS) {
-      const { ankle, foot, toe, knee, pole } = legs[leg];
-      stance[leg] = { ankle, foot, toe, knee: knee ?? body.kneeOf(body.legs[leg], at[leg], ankle, pole.clone().sub(at[leg])) };
+      const { from, to, u, ankle, foot, toe, knee, free } = legs[leg], hip = at[leg], { a, b } = body.legs[leg];
+      stance[leg] = { ankle, foot, toe, knee };
+      if (!free) continue;
+      // A foot in the air comes along when the hips take it out of reach.
+      const far = ankle.clone().sub(hip), most = .9985 * (a + b);
+      if (far.length() > most) ankle.copy(hip).add(far.setLength(most));
+      const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), angle = mix(sideOf(hip, from), sideOf(hip, to), u); // Always by way of up and ahead.
+      stance[leg].knee = body.kneeOf(body.legs[leg], hip, ankle, x.multiplyScalar(Math.cos(angle)).addScaledVector(y, Math.sin(angle)));
     }
     return { stance, legs };
   }
@@ -102,7 +120,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
       const set = (part, key, gap, bears) => {
         if (!Number.isFinite(gap)) return;
         const before = part[key];
-        part[key] = bears ? before - gap : Math.max(0, before - gap);
+        part[key] = bears ? before - gap : Math.max(0, before - gap + .002);
         worst = Math.max(worst, Math.abs(part[key] - before));
       };
       set(fix, 'seat', body.low('seat'), seated(t));
@@ -111,7 +129,7 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
         if (own.rolls) continue;
         const foot = body.low('foot', leg);
         if (own.knee) set(fix[leg], 'knee', low, true);
-        set(fix[leg], 'ankle', own.knee ? foot : Math.min(foot, low + .002), stays && !own.pole?.moving && !(own.from.on || own.to.on));
+        set(fix[leg], 'ankle', own.knee ? foot : Math.min(foot, low + .002) - (stays ? 0 : CLEAR * bump(own.u)), stays && !(own.from.on || own.to.on));
       }
       if (worst < 3e-5) break;
     }
@@ -123,6 +141,58 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
     return { seat: mix(a.seat, b.seat, u), near: leg('near'), far: leg('far') };
   }
 
+  // A hand surely reaches the floor in the stance in which it was put there, at
+  // the time `sure`. It comes down no sooner before and lets go no later after
+  // than the arm is long enough and the wrist bends far enough.
+  function settle(solver) {
+    const step = 1 / 60;
+    for (const hand of LEGS) {
+      const { first, moves } = hands[hand];
+      const holdsAt = (hold, t) => { pose(t); return solver.holds(hand, hold); };
+      [{ to: first, end: 0, sure: 0 }, ...moves].forEach((move, i) => {
+        if (!move.to.rests) return;
+        const next = moves[i];
+        let t = move.sure;
+        if (i) {
+          while (t > move.end && holdsAt(move.to, t - step)) t -= step;
+          move.end = Math.max(move.end, t);
+        }
+        if (!next) return;
+        t = move.sure;
+        while (t < next.start && holdsAt(move.to, t + step)) t += step;
+        next.start = Math.min(next.start, t);
+      });
+    }
+    clear(solver);
+  }
+  // How far a hand has to come up on its way to keep clear of the floor.
+  function clear(solver) {
+    for (const hand of LEGS) for (const move of hands[hand].moves) {
+      const span = move.end - move.start, count = Math.max(4, Math.ceil(30 * span)), need = Array(count + 1).fill(0);
+      for (let n = 1; n < count; n++) {
+        const t = move.start + n / count * span;
+        if (t > duration) break;
+        pose(t);
+        const { from, to, u } = on(hands[hand], t);
+        for (let pass = 0; pass < 9; pass++) {
+          solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + need[n], move.free);
+          const short = CLEAR * bump(u) - solver.low(hand);
+          if (!(short > 1e-4)) break;
+          need[n] += 1.4 * short;
+        }
+      }
+      if (!need.some(Boolean)) continue;
+      // An even course over the highest of its neighbours.
+      const near = (list, n) => [-2, -1, 0, 1, 2].map(i => list[clamp(n + i, 0, count)]);
+      const high = need.map((v, n) => Math.max(...near(need, n)));
+      move.raise = high.map((v, n) => n && n < count ? Math.max(need[n], near(high, n).reduce((a, b) => a + b) / 5 * Math.min(1, n / 3, (count - n) / 3)) : 0);
+    }
+  }
+  function raised({ raise, start, end }, t) {
+    if (!raise) return 0;
+    const now = clamp((t - start) / (end - start)) * (raise.length - 1), i = Math.min(raise.length - 2, Math.floor(now));
+    return mix(raise[i], raise[i + 1], now - i);
+  }
   // Legs and trunk at a moment.
   function pose(t) {
     const { stance, legs } = stanceAt(t, fixAt(t));
@@ -132,8 +202,8 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
   function reach(solver, t) {
     return Object.fromEntries(LEGS.map(hand => {
       const { from, to, move, u } = on(hands[hand], t);
-      return [hand, { ...solver.go(hand, from, to, u, move?.lift), on: move ? null : from.on, u }];
+      return [hand, { ...solver.go(hand, from, to, u, move ? (move.lift ?? .05) * bump(u) + raised(move, t) : 0, move?.free), on: move ? null : from.rests ? 'floor' : from.thigh ? 'thigh' : null }];
     }));
   }
-  return { duration, pose, reach, seated, worn, k, skirt };
+  return { duration, pose, reach, settle, seated };
 }

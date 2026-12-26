@@ -18,27 +18,42 @@ const turnOf = (along, normal) => {
   return new Quaternion().setFromRotationMatrix(basis.makeBasis(V().crossVectors(y, z), y, z));
 };
 const fingersOf = turn => V(0, 1, 0).applyQuaternion(turn), palmOf = turn => V(0, 0, 1).applyQuaternion(turn);
-const plain = new Matrix4();
+const floor = new Matrix4(), one = V(1, 1, 1);
 
 export function createFloorHands(body) {
-  const { human, skeleton, rig, L, k, names, point } = body;
+  const { skeleton, rig, L, k, names, point } = body;
   const models = Object.fromEntries(Object.entries(names).map(([hand, name]) => [hand, handModel(skeleton, name[0])]));
   const relaxed = Object.fromEntries(Object.entries(models).map(([hand, model]) => [hand, restingHand(model)]));
   // What a hold moves with.
-  const carriers = { floor: () => plain, near: () => rig[names.near].hip.b.matrixWorld, far: () => rig[names.far].hip.b.matrixWorld, chest: () => rig.spine.at(-1).b.matrixWorld };
+  const carriers = { floor: () => floor.compose(body.origin, body.facing, one), near: () => rig[names.near].hip.b.matrixWorld, far: () => rig[names.far].hip.b.matrixWorld, chest: () => rig.spine.at(-1).b.matrixWorld };
 
   function read(hand, on) {
     const own = rig[names[hand]], model = models[hand], world = own.hand.b.getWorldQuaternion(new Quaternion());
     const inverse = carriers[on]().clone().invert(), turn = turnOf(model.palm.along.clone().applyQuaternion(world), model.palm.normal.clone().applyQuaternion(world));
     return { on, wrist: at(own.hand.b).applyMatrix4(inverse), elbow: at(own.forearm.b).applyMatrix4(inverse),
-      turn: new Quaternion().setFromRotationMatrix(plain.clone().extractRotation(inverse)).multiply(turn), fingers: Array.from(model.measure()) };
+      turn: new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(inverse)).multiply(turn), fingers: Array.from(model.measure()) };
   }
   function place({ on, wrist, elbow, turn, fingers }) {
     const by = carriers[on]();
     return { wrist: wrist.clone().applyMatrix4(by), elbow: elbow.clone().applyMatrix4(by), fingers,
       turn: new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(by)).multiply(turn).normalize() };
   }
-  function set(hand, { wrist, elbow, turn, fingers }) {
+  // The shoulder as the chest carries it, before the collarbone moves. From
+  // there an elbow hangs on one side of the arm: its angle round the line to
+  // the wrist, from out and back. An arm nearly straight has it there.
+  const chest = rig.spine.at(-1).b, ownBind = b => skeleton.boneInverses[skeleton.bones.indexOf(b)], shoulders = Object.fromEntries(Object.entries(names).map(([hand, name]) =>
+    [hand, new Vector3().setFromMatrixPosition(ownBind(rig[name].arm.b).clone().invert()).applyMatrix4(ownBind(chest))]));
+  const aside = Object.fromEntries(Object.keys(names).map(hand => [hand, V(k * body.legs[hand].sign * .6, 0, -.8)]));
+  const round = (hand, axis) => { const x = aside[hand].clone().applyQuaternion(body.facing).projectOnPlane(axis).normalize(); return [x, V().crossVectors(axis, x)]; };
+  function reachOf(hand, hold) {
+    const { wrist, elbow, turn, fingers } = place(hold), from = shoulders[hand].clone().applyMatrix4(chest.matrixWorld), way = wrist.clone().sub(from), far = way.length();
+    const [x, y] = round(hand, way.divideScalar(far)), out = elbow.sub(from).projectOnPlane(way), bent = Math.min(1, out.length() / (.12 * L));
+    out.addScaledVector(x, .1 * L * (1 - bent * bent * (3 - 2 * bent)));
+    return { from, way, far, swivel: Math.atan2(out.dot(y), out.dot(x)), turn, fingers, wrist };
+  }
+  function set(hand, { from, way, far, swivel, turn, fingers, wrist = from.clone().addScaledVector(way, far) }) {
+    const axis = wrist.clone().sub(from).normalize(), [x, y] = round(hand, axis);
+    const elbow = from.clone().lerp(wrist, .5).addScaledVector(x, Math.cos(swivel) * .4 * L).addScaledVector(y, Math.sin(swivel) * .4 * L);
     const solved = solveHandChain(skeleton, names[hand], { position: wrist, fingerDir: fingersOf(turn), palmNormal: palmOf(turn), elbowPole: elbow, elbowFixed: true }, { spine: false });
     models[hand].apply(fingers);
     models[hand].hand.updateWorldMatrix(false, true);
@@ -63,28 +78,26 @@ export function createFloorHands(body) {
       const leg = want.leg ?? hand, feet = { ...frames.feet, [name]: frames.feet[names[leg]] }, chain = armChain(skeleton, name, frames);
       carryShoulder(chain, nearThigh(chain, feet[name], L, want.along ?? .75));
       restHand(skeleton, name, chain, clothedBody(skeleton, 0), { feet, length: L, along: want.along ?? .75, inward: (want.inward ?? 0) * L, turn: want.turn, out: want.out ?? .3, on: want.over && names[want.over] });
-      return read(hand, leg);
+      return { ...read(hand, leg), thigh: true };
     }
     const shoulder = body.local(at(arm.arm.b)), pole = shoulder.clone().add(V(sign * (want.out ?? .3), -.35, want.back ?? -.35));
     const turn = (want.turn ?? 0) * Math.PI / 180, room = v => V(k * v.x, v.y, v.z).applyQuaternion(body.facing);
     if (want.kind === 'floor') {
       const along = room(V(sign * Math.sin(turn), 0, Math.cos(turn)));
-      let high = .05, lift = (want.tips ?? 0) * Math.PI / 180;
-      const lay = () => {
-        const to = V(want.at[0], high, want.at[1]);
-        return solveHandChain(skeleton, name, { position: point(to), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),
+      const goal = V(want.at[0], .05, want.at[1]);
+      let lift = (want.tips ?? 0) * Math.PI / 180, miss = 0;
+      for (let pass = 0; pass < 18; pass++) {
+        const { orientationError = 0, position } = solveHandChain(skeleton, name, { position: point(goal), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),
           elbowPole: point(pole), elbowFixed: true, grasp: 'flat_palm' }, { spine: false });
-      };
-      for (let pass = 0; pass < 8; pass++) {
-        const { orientationError = 0 } = lay();
         arm.hand.b.updateWorldMatrix(true, true);
+        miss = position.distanceTo(point(goal)) / L;
         // A wrist that bends back no further brings the heel of the hand up.
-        if (orientationError > .02 && lift < .9) lift += Math.min(orientationError, .3);
-        const gap = body.low('hand', hand);
-        if (!Number.isFinite(gap) || Math.abs(gap) < 1e-5 && orientationError <= .02) break;
-        high -= gap;
+        const stiff = orientationError > .02 && lift < .9, gap = body.low('hand', hand) + (goal.y - body.local(position).y);
+        if (stiff) lift += Math.min(1.3 * orientationError, .3);
+        goal.y -= gap;
+        if (!stiff && Math.abs(gap) < 1e-5) break;
       }
-      return read(hand, 'floor');
+      return { ...read(hand, 'floor'), rests: true, miss };
     }
     // At a point in front, in leg lengths of the plan.
     const along = room(V(...want.fingers)), palm = room(V(...want.palm));
@@ -94,13 +107,34 @@ export function createFloorHands(body) {
     return read(hand, want.on ?? 'floor');
   }
 
-  // A hand on its way from one hold to the next, `u` from 0 to 1. It comes up
-  // by `rise` in between.
-  function go(hand, from, to, u, rise = .1) {
-    if (from === to || u <= 0) return set(hand, place(from));
-    if (u >= 1) return set(hand, place(to));
-    const a = place(from), b = place(to), over = Math.sin(Math.PI * u) ** 2 * rise * L;
-    return set(hand, { wrist: a.wrist.lerp(b.wrist, u).addScaledVector(DOWN, -over), elbow: a.elbow.lerp(b.elbow, u), turn: a.turn.slerp(b.turn, u), fingers: a.fingers.map((v, i) => mix(v, b.fingers[i], u)) });
+  // A hand on its way from one hold to the next, `u` from 0 to 1. It swings
+  // round the shoulder and comes up by `up` leg lengths. A hand that is `free`
+  // of a thigh in motion heads for where the thigh was and where it will be.
+  const swing = new Quaternion();
+  function go(hand, from, to, u, up = 0, free = false) {
+    const a = reachOf(hand, u >= 1 ? to : from);
+    if (from === to || u <= 0 || u >= 1) return set(hand, a);
+    const b = reachOf(hand, to);
+    if (free) {
+      const w = Math.min(1, 4 * u * (1 - u)), share = w * w * (3 - 2 * w);
+      for (const [end, hold] of [[a, from], [b, to]]) {
+        const still = reachOf(hand, hold.still);
+        end.way.lerp(still.way, share).normalize();
+        end.far = mix(end.far, still.far, share);
+        end.swivel = mix(end.swivel, still.swivel, share);
+        end.turn.slerp(still.turn, share);
+      }
+    }
+    const way = a.way.clone().applyQuaternion(new Quaternion().slerp(swing.setFromUnitVectors(a.way, b.way), u));
+    const wrist = a.from.clone().addScaledVector(way, mix(a.far, b.far, u)).addScaledVector(DOWN, -up * L);
+    return set(hand, { from: a.from, wrist, swivel: mix(a.swivel, b.swivel, u), turn: a.turn.slerp(b.turn, u), fingers: a.fingers.map((v, i) => mix(v, b.fingers[i], u)) });
   }
-  return { find, go, set, place, human };
+  // Whether a hand still reaches its hold with the wrist it has.
+  function holds(hand, hold) {
+    const goal = reachOf(hand, hold), { position, orientationError = 0 } = set(hand, goal);
+    return position.distanceTo(goal.wrist) < .0008 && orientationError < .03;
+  }
+  // What `find` finds, with the same place in the room.
+  const keep = (hand, ...rest) => ({ ...find(hand, ...rest), still: read(hand, 'floor') });
+  return { find: keep, go, holds, low: hand => body.low('hand', hand) };
 }

@@ -105,6 +105,10 @@ export function fitStance(body, spec) {
     }
     if (worst < 2e-5) break;
   }
+  for (const leg of ['near', 'far']) {
+    const ahead = V(0, 0, 1).applyQuaternion(stance[leg].foot);
+    stance[leg].ahead = V(body.k * ahead.x, ahead.y, ahead.z);
+  }
   return { ...stance, name: spec.name, sits: Boolean(spec.sits) };
 }
 
@@ -112,29 +116,41 @@ export function fitStance(body, spec) {
 
 export function crossLegged({ ease = .6, relaxed = false }) {
   const slump = relaxed ? 1 : 0;
-  return { name: 'cross_legged', sits: true,
-    trunk: { lean: mix(-16, -6, ease) - 7 * slump, bend: 5 + 7 * slump, nod: 4 + 6 * slump, side: 0, tilt: 0 },
+  return { name: 'cross_legged', sits: true, to: 'side',
+    trunk: { lean: mix(-16, -6, ease) - 8 * slump, bend: 5 - 15 * slump, nod: 4 + 2 * slump, side: 7 * slump, tilt: -4 * slump, look: -10 * slump, twist: 4 * slump },
     near: { kind: 'lie', ankle: [-.10, .27], up: mix(.27, .13, ease) + .03 * slump, point: 32, invert: 14 },
     far: { kind: 'lie', ankle: [.13, .385], up: mix(.29, .15, ease), point: 28, invert: 12 },
-    hands: { near: { kind: 'thigh', along: .8 }, far: { kind: 'thigh', along: .8 } } };
+    // At ease one arm props the trunk and the other hand lies in the lap.
+    hands: relaxed ? { near: { kind: 'floor', at: [.40, -.24], turn: 58 }, far: { kind: 'thigh', along: .6, inward: .03, turn: 40 } }
+      : { near: { kind: 'thigh', along: .8 }, far: { kind: 'thigh', along: .8 } } };
 }
 
 export function sideSit({ ease = .6 }) {
-  return { name: 'side_sit', sits: true,
-    trunk: { turn: 14, roll: 9, lean: -4, side: 12, bend: 4, look: -8, tilt: 2, nod: 2 },
+  return { name: 'side_sit', sits: true, to: 'side',
+    trunk: { turn: 14, roll: 9, lean: -4, side: 16, bend: 4, look: -8, tilt: 2, nod: 2 },
     near: { kind: 'lie', ankle: [-.02, .33], up: 0, rests: true, point: 38, invert: 10 },
     far: { kind: 'lie', ankle: [-.66, -.04], up: 0, rests: true, point: 45, invert: -8, aside: .1 },
-    hands: { near: { kind: 'floor', at: [.44, .02], turn: 25 }, far: { kind: 'thigh', along: .62 } } };
+    hands: { near: { kind: 'floor', at: [.48, -.04], turn: 25 }, far: { kind: 'thigh', along: .62 } } };
 }
 
-export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', reach = .5, forward = 0, nod = 4 } = {}) {
+export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', reach = .5, forward = 0, nod = 4, task } = {}) {
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG), on = (x, z) => [knee[0] + x * c + z * s, knee[1] - x * s + z * c];
   const [fx, fz] = on(.235, reach), [hx, hz] = on(.105, forward);
+  const at = (across, up, ahead) => { const [x, z] = on(across, ahead); return [x, up, z]; };
+  // What the hands do on one knee, and how far the trunk comes down for it.
+  const doing = {
+    // Both hands on the bow of the front shoe.
+    shoelace: { trunk: { lean: 40, bend: 82, nod: 66, side: 9, twist: 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
+      { kind: 'at', at: at(.235 + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
+    pick_up: { trunk: { lean: 28, bend: 60, nod: 46, side: -8, twist: -4 }, hands: { near: { kind: 'thigh', along: .74 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
+    // Upright, the head level with somebody on a chair.
+    speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: -35, out: .1 } } },
+  }[task];
   return { name: 'half_kneel',
-    trunk: { x: hx, z: hz, y: .56, turn, lean, bend, nod },
+    trunk: { x: hx, z: hz, y: .56, turn, lean, bend, nod, ...doing?.trunk },
     near: { kind: 'sole', x: fx, z: fz, turn: turn + 7, out: turn + 7 },
     far: { kind: 'shin', knee, to: turn + 180 + 3, toes },
-    hands: { near: { kind: 'thigh', along: .85 }, far: { kind: 'hang' } } };
+    hands: doing?.hands ?? { near: { kind: 'thigh', along: .8 }, far: { kind: 'hang' } } };
 }
 
 // Off the seat and over the knee that stays down, on a hand and that knee.
