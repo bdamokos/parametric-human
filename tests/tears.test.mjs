@@ -5,6 +5,9 @@ import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { eyeConditions } from '../src/optics/conditions.mjs';
+import { wholeGlint } from '../src/optics/conditions/glint.mjs';
+import { liveEyes } from '../src/optics/conditions/layer.mjs';
 import { crying } from '../src/tears/index.mjs';
 import { planTracks, readTears } from '../src/tears/plan.mjs';
 
@@ -80,4 +83,18 @@ test('tears in the eyes rise with the level and go again', { skip }, () => {
 
 test('children do not take the adult plugin', () => {
   assert.throws(() => crying().install({ figure: { meta: { stage: 'child' } } }), /adult/);
+});
+
+// Catches a window mirrored twice, or one that stays in dry eyes.
+test('full eyes mirror a window once, with other plugins for the eyes as well', { skip }, () => {
+  for (const others of [[], [eyeConditions({ bloodshot: .5 })]]) {
+    const human = assembleHuman(bases.female, {}, { plugins: [crying(), ...others] }), { layers } = liveEyes(human).material.userData, panes = () => layers.filter(layer => layer === wholeGlint).length;
+    human.setPose({ tears: { level: 0 } });
+    assert.equal(panes(), others.length);
+    human.setPose({ tears: { level: 1 } });
+    assert.equal(panes(), 1);
+    human.setPose({});
+    assert.equal(panes(), others.length);
+    human.dispose();
+  }
 });
