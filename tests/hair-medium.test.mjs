@@ -7,10 +7,32 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { hairSuite, identities } from './support/catalog.mjs';
 import { cover } from './support/cover.mjs';
+import { pieces } from './support/loose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const ids = ['french_bob', 'wavy_bob', 'lob', 'shag', 'shoulder_layers', 'curtain_bangs'];
 hairSuite(ids);
+
+// On coarse locks a taper that lasts a whole segment leaves a sawtooth
+// outline. Check how much of each cut is still there 3 mm from its tip.
+test('a blunt bob keeps a broad hem at both crowd distances', () => {
+  const base = syntheticHuman();
+  for (const hair of ['lob', 'french_bob']) {
+    const human = assembleHuman(base, { hair, level: 'crowd' });
+    human.root.updateMatrixWorld(true);
+    for (const lod of human.lod) {
+      const locks = lod.filter(mesh => mesh.userData.hair).flatMap(pieces);
+      const broad = locks.filter(faces => {
+        const points = [...new Set(faces.flat())];
+        const bottom = Math.min(...points.map(p => p.y));
+        const ends = points.filter(p => p.y < bottom + .003);
+        return ends.some(a => ends.some(b => a.distanceTo(b) > .006));
+      });
+      assert.ok(broad.length > .6 * locks.length, hair + ' has ' + broad.length + ' broad ends out of ' + locks.length);
+    }
+    human.dispose();
+  }
+});
 
 // A lock built outside the kit, or cards without a guide, would stay rigid
 // while the rest of the style swings.

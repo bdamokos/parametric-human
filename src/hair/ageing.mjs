@@ -20,8 +20,8 @@ export function lostAt(d, thinning, male, hairline) {
     const behind = smoothstep(d.y - hairline(angle), .02, .2);
     // The part widens through the crown while the leading hairs stay.
     // A broad, lighter loss around it softens the transition to the sides.
-    const along = bell(d.x, .1 + .32 * thinning) * smoothstep(d.y, .48, .88);
-    return min(.8, thinning * (1.3 * bell(d.angleTo(top), .54) + .64 * along)) * behind;
+    const along = bell(d.x, .085 + .32 * thinning) * smoothstep(d.y, .52, .9);
+    return min(.8, thinning * (1.1 * bell(d.angleTo(top), .49) + .53 * along)) * behind;
   }
   // The spot on the crown is not a circle, and it thins out over several centimetres.
   const round = atan2(d.x, .6 * (d.y - whorl.y) + .8 * (d.z - whorl.z));
