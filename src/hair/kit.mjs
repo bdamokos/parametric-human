@@ -345,7 +345,7 @@ const inLine = install => function* (given) {
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis. Without
 // `sideburns` the layer ends level at the temples.
-export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
+export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true, solidLoft = 1 } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -374,7 +374,7 @@ export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = 
   // forehead where the first few rows of the comb are still translucent.
   // The comb that follows a loose part is flatter than the radial
   // undercoat. Keep its backing below even the shortest root hairs.
-  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
+  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : solidLoft;
   // Behind the temples it reaches nearly to the hairline, under the seams of
   // the falls.
   const reach = angle => cards && parted && !undercoat ? lerp(edge, .93, smoothstep(Math.min(angle, tau - angle), 1.15, 1.75)) : edge;

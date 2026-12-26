@@ -215,7 +215,9 @@ function cut(spec, weigh) {
     if (blunt) lengths.round = .28;
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
-    yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
+    // Keep the ridges of the cap below the solid locks all the way over
+    // the temples. The part and fringe already give these cuts their loft.
+    yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true, solidLoft: blunt ? .12 : 1 }, low);
     if (cards && !low) openParting(crown, fit, beside);
     // Away from the head above the ears, away from the neck below them.
     const radial = p => v(p.x - centre.x, Math.max(0, p.y - centre.y), p.z - centre.z + 14 * smoothstep(-p.y, 0, 80));
@@ -291,7 +293,7 @@ function cut(spec, weigh) {
       // as it must to pass. Where it cannot pass, it ends on the shoulder.
       const way = abs(angle) < 1.72 ? 1 : -1, blocked = (p, shift) => p.y < m.top(p.x, p.z + way * shift) + 24 + (spec.rigid ? 30 * smoothstep(-p.z, 20, 70) : 0);
       // At the back even a short cut lies over the slope of the neck.
-      const most = falls ? blunt ? 30 : 84 : abs(angle) > 2.2 ? 24 : 0, need = fall.map(p => {
+      const most = falls ? blunt ? 6 : 84 : abs(angle) > 2.2 ? 24 : 0, need = fall.map(p => {
         for (let shift = 0; shift <= most; shift += 6) if (!blocked(p, shift)) return shift;
         return Infinity;
       });
@@ -350,7 +352,7 @@ function cut(spec, weigh) {
       const sections = layer.count + (blunt ? 4 : 0);
       for (const side of [-1, 1]) for (let i = 0, count = sections + (side === fuller && from === 'part' ? 1 : 0); i < count; i++) {
         const u = (i + .5) / count, jitter = random() - .5, shift = random() - .5, length = random() - .5;
-        const angle = side * lerp(first, last, u + .3 * jitter / count);
+        const angle = side * lerp(first, blunt ? PI - .01 : last, u + .3 * jitter / count);
         const heavy = side === fuller && spec.part;
         const root = from === 'part'
           ? part(lerp(span[0], span[1], u)).add(v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
@@ -358,8 +360,8 @@ function cut(spec, weigh) {
         yield;
         yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
-          w: (layer.volume ?? spec.volume) + (blunt ? .8 : 2.5) * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
-          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .45 : 1) + (blunt && layer.falls ? 9 : 0), falls: layer.falls,
+          w: (layer.volume ?? spec.volume) + (blunt ? .8 : 2.5) * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? (blunt ? 4 : 0),
+          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .45 : 1) + (blunt && layer.falls ? 17 : 0), falls: layer.falls,
           width: layer.width * (blunt ? 1.13 + .22 * jitter : 1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
           turn: typeof layer.turn === 'function' ? layer.turn(i, side) : layer.turn ?? 0,
           phase: 2.4 * sin(2.3 * angle + spec.seed) + 2.6 * shift + (layer.phase ?? 0), stretch: 1 + .3 * length, bend: (layer.bend ?? 1) * (1 + .5 * jitter), onset: .3 * jitter,
