@@ -49,7 +49,7 @@ export function bloodStage(age, { height = 1e-4, clotting = 1, temperature = 24,
 
 // Absorption per millimetre of whole blood at 610, 550 and 465 nm, for 150 g/l (Prahl 1999, OMLC),
 // and light that the cells scatter back.
-const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 11], MET = [7.5, 13, 24], BACK = .95;
+const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 11], MET = [6.5, 15, 24], BACK = .95;
 
 /**
  * Colour of a film of blood in linear sRGB, how much it `cover`s the skin under it, and its
@@ -59,14 +59,14 @@ const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 11], MET = [7.5, 13, 24], BACK = .95
 export function bloodLook(height, { gel = 0, dry = 0, brown = 0 } = {}, { oxygen = .8, haematocrit = .43 } = {}) {
   // Inside a clot the cells use up their oxygen.
   const cells = haematocrit / .45, bright = oxygen * (1 - .5 * gel), own = OXY.map((x, k) => cells * ((1 - brown) * (bright * x + (1 - bright) * DEOXY[k]) + brown * MET[k])), rgb = own.map(x => {
-    const absorbs = (1 + 3.4 * dry) * x, ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 3 * dry));
+    const absorbs = (1 + 3.4 * dry) * x, ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 2 * dry));
     // A deep layer after Kubelka and Munk.
     return 1 + ratio - sqrt(ratio * ratio + 2 * ratio);
   });
   const deep = 1000 * height * cells * 23, cover = 1 - exp(-1.1 * deep);
   // Through a thin film the skin still shines, and more of its red comes back than the cover alone would leave.
   const through = own.map(x => max(0, exp(-1100 * height * (x + 6 * cells)) - (1 - cover)) / max(cover, 1e-6));
-  return { rgb: rgb.map((x, k) => x + .3 * through[k]), cover, roughness: .09 + .16 * gel * (1 - dry) + .55 * dry, dry };
+  return { rgb: rgb.map((x, k) => x + (.3 - .14 * dry) * through[k]), cover, roughness: .09 + .16 * gel * (1 - dry) + .55 * dry, dry };
 }
 
 /** Pressure in an artery in mmHg over a beat, `phase` from 0 to 1, with the notch of the closing valve. */
