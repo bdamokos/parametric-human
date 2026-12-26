@@ -480,9 +480,9 @@ export function sampleFluid(plan, t) {
       if (jet && parcel.rest && t >= parcel.ends && t < parcel.ends + 1.5 * jet.wave / jet.speed) {
         before = { point: parcel.rest };
         // It widens where it runs out into what lies there.
-        const thin = .5 * jet.thick * sqrt(jet.speed / max(jet.speed, parcel.lands)), back = unit(add(parcel.path, parcel.rest, -1));
-        thread = [{ point: add(parcel.rest, back, -.8 * thin), radius: 1.5 * thin, age: 0 }, { point: add(parcel.rest, back, 1.2 * thin), radius: 1.2 * thin, age: 0 }, { point: add(parcel.rest, back, 4.5 * thin), radius: 1.02 * thin, age: 0 }];
-        before = { point: thread[2].point };
+        const thin = .5 * jet.thick * sqrt(jet.speed / max(jet.speed, parcel.lands)), last = flightAt(parcel, parcel.ends - 1e-4), back = unit(last ? last.velocity.map(x => -x) : add(parcel.path, parcel.rest, -1));
+        thread = [-.2, .1, .4, .8, 1.3, 2, 3, 4.5].map(s => ({ point: add(parcel.rest, back, s * thin), radius: (1 + 1.1 * exp(-max(0, s) / .7)) * thin, age: 0 }));
+        before = { point: thread.at(-1).point };
       }
       continue;
     }

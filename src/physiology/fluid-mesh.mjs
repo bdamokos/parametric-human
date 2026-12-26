@@ -303,7 +303,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
           const long = sqrt(whole), s = (a * u + b * v + c * w) / long, aside = sqrt(max(0, u * u + v * v + w * w - s * s)), drawn = smooth(.6, 2, long / radius), far = radius + (1 - .3 * drawn) * long, middle = (far - radius) / 2, q = (s - middle) / (long + radius - middle);
           d = hypot((s - middle) / (far + radius) * 2, aside / (radius * (1 - .16 * min(1, long / radius) * max(0, min(1, (s - middle) / (far - middle))))));
           ragged = 1 - (1 - 2 * radius / (far + radius)) * min(1, ((s - middle) / (far + radius) * 2) ** 2);
-          if (drawn && q > 0 && q < 1) d = min(d, 1 - (radius * (.32 * max(0, 1 - q / .75) ** 2 + .13 + .1 * smooth(.8, .95, q)) * sqrt(1 - q ** 12) * drawn - aside) / radius);
+          if (drawn && q > 0 && q < 1) {
+            const tail = 1 - (radius * (.32 * max(0, 1 - q / .75) ** 2 + .13 + .06 * smooth(.8, .95, q)) * sqrt(1 - q ** 12) * drawn - aside) / radius, near = max(0, 1 - abs(d - tail) / .5);
+            d = min(d, tail) - .125 * near * near;
+          }
         }
         d += (clear ? .4 : ragged) * max(-.16, min(.16, uneven[i] / radius));
         // A wide pool spreads further where the floor lets it.
@@ -312,7 +315,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
           d += smooth(.004, .02, radius) * smooth(.3, 1, d) * (.17 * noise(1.3 * along, 1.3 * across, 33) + .09 * noise(3.1 * along, 3.1 * across, 35));
         }
         // A hard landing leaves a scalloped edge.
-        if (rays) d -= 2.4 * rays * max(-.12, noise(8 * (x - from[0]) / (radius * max(.3, d)) + 7 * from[0] / radius, 8 * (z - from[2] + y - from[1]) / (radius * max(.3, d)), 37)) * smooth(.35, 1, d);
+        if (rays) d -= 1.6 * rays * max(-.12, noise(8 * (x - from[0]) / (radius * max(.3, d)) + 7 * from[0] / radius, 8 * (z - from[2] + y - from[1]) / (radius * max(.3, d)), 37)) * smooth(.35, 1, d);
         // A thin stain has no edge.
         if (soft) {
           const thin = d < 1 ? full * (1 - d * d) : 0;
@@ -326,7 +329,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
         shore[i] = max(shore[i], within) + (shore[i] > -beyond ? melts : 0);
         if (within <= -beyond) continue;
         // A cap, which goes on below the ground past its edge, so that the slope does not jump there.
-        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (clear ? 1 : 2 - deep) * (1 - sags) + 1.25 * sags * (cos(HANG * d) - cos(HANG)) / (1 - cos(HANG)) : 2 * deep) + (waves && deep > 0 ? 2.8e-4 * waves * deep * cos(1100 * d * radius) * exp(-140 * d * radius) : 0);
+        const deep = 1 - d * d, h = full * (deep > 0 ? deep * (clear ? 1 : 2 - deep) * (1 - sags) + 1.25 * sags * (cos(HANG * d) - cos(HANG)) / (1 - cos(HANG)) : 2 * deep) + (waves && deep > 0 ? 1.8e-4 * waves * deep * cos(1100 * d * radius) * exp(-140 * d * radius) : 0);
         const blend = pool && rim[i] ? max(0, 5e-4 - abs(h - height[i])) ** 2 / 2e-3 : 0;
         if (!rim[i] || h > height[i]) {
           height[i] = h;
@@ -430,10 +433,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       }
       const { rgb, cover, roughness, dry = 0 } = look(tone, age[i]);
       // What dries leaves most at its edge, is uneven in between and cracks (Deegan et al. 1997, Nature 389:827).
-      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.08 * smooth(-.6, .8, noise(x / .8, y / 1.3, 21) + .5 * noise(x / .4, y / .4, 23)) * (1 - out[i] * out[i])), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / .8, y / .9, 41)));
-      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 - worn) * (1 - .09 * crack);
-      // Where the skin has moved under it, it has flaked off.
-      const flaked = dry * smooth(.35, 1, noise(x / 1.5, y / 1.5, 61) + noise((x - 1400 * base[3 * i + 2]) / 1.5, (y - 1200 * base[3 * i + 2]) / 1.5, 62) + .5 * noise(x / .7, y / .7, 63));
+      const x = 1000 * (base[3 * i] + .7 * base[3 * i + 2]), y = 1000 * (base[3 * i + 1] + .6 * base[3 * i + 2]), worn = dry * (.08 * smooth(-.6, .8, noise(x / .8, y / 1.3, 21) + .5 * noise(x / .4, y / .4, 23)) * (1 - out[i] * out[i])), clots = dry * smooth(-.3, .7, noise(x / 1.7, y / 1.7, 65) + noise((x - 1400 * base[3 * i + 2]) / 1.7, (y - 1200 * base[3 * i + 2]) / 1.7, 66) + .5 * noise(x / .7, y / .7, 67)), crack = dry * (height[i] > 6e-5 ? 1 : .4) * smooth(.12, .02, abs(noise(x / .8, y / .9, 41)));
+      for (let k = 0; k < 3; k++) color.array[4 * i + k] = rgb[k] * (1 - worn) * (1 - .09 * crack) * (1 - .34 * clots);
+      // Where the skin has moved under it for hours, it flakes off.
+      const flaked = dry * smooth(7e3, 6e4, age[i]) * smooth(.35, 1, noise(x / 1.5, y / 1.5, 61) + noise((x - 1400 * base[3 * i + 2]) / 1.5, (y - 1200 * base[3 * i + 2]) / 1.5, 62) + .5 * noise(x / .7, y / .7, 63));
       color.array[4 * i + 3] = min(1, cover * (1 + max(0, worn))) * (1 - .4 * flaked);
       rough.array[i] = roughness;
     }
