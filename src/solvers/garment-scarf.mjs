@@ -95,7 +95,7 @@ export function scarfMotion(figure, mesh, data, moving) {
         // Its face stays in front of its back by the thickness of the knit.
         const backs = new Map(), place = i => Math.round(down[i] / .012) * 64 + Math.round(4 * over[i]);
         ids.forEach((id, i) => backs.set(place(i), Math.min(backs.get(place(i)) ?? Infinity, positions[3 * id + 2])));
-        end.room = ids.map((id, i) => Math.min(.007 + positions[3 * id + 2] - backs.get(place(i)), positions[3 * id + 2] - end.chest(positions[3 * id], positions[3 * id + 1])));
+        end.room = ids.map((id, i) => Math.min(.012 + positions[3 * id + 2] - backs.get(place(i)), positions[3 * id + 2] - end.chest(positions[3 * id], positions[3 * id + 1])));
       }
       const depth = at.dot(out), wave = frame.air ? Math.min(.035, .0035 * frame.wind) * (1 - .7 * frame.wet) * (pressed ? .25 : 1) : 0;
       side.copy(at).addScaledVector(out, -depth);

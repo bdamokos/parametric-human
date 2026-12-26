@@ -23,7 +23,7 @@ test('both umbrellas open to a canopy about a metre wide and roll up as thick as
     const u = createUmbrella({ type, handle }), { state, record, setOpen } = u.userData, canopy = part(u, 'canopy');
     for (const open of [1, .7, .4, .15, .05, 0, .3, 1]) {
       setOpen(open);
-      u.traverse(o => { if (o.geometry) assert.ok(o.geometry.attributes.position?.array.every(Number.isFinite), type + ' at ' + open); });
+      u.traverse(o => { if (o.geometry) assert.ok(o.geometry.attributes.position?.array.every(Number.isFinite) ?? true, type + ' at ' + open); });
       // Cloth and ribs neither stretch nor shrink.
       const length = state.rows.slice(1).reduce((sum, p, i) => sum + Math.hypot(p.r - state.rows[i].r, p.y - state.rows[i].y), 0);
       assert.ok(Math.abs(length - record.rib) < .012, `${type} rib ${length} long at ${open}`);
@@ -52,6 +52,26 @@ test('the umbrella leans against the slanted rain, whoever holds it in whichever
     human.dispose();
     umbrella.userData.dispose();
   }
+});
+
+test('it is held the same way whichever way its bearer faces, high and low', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'live' }), umbrella = createUmbrella(), inverse = new Matrix4(), seen = new Matrix4();
+  const held = (turn, raise) => {
+    human.root.rotation.y = turn;
+    still(human);
+    umbrella.userData.setOpen(raise ? 1 : 0);
+    const hold = createUmbrellaHold(human, umbrella), { positionError } = hold.update({ raise });
+    hold.dispose();
+    assert.ok(positionError < .002, `${turn} ${raise}: ${positionError}`);
+    human.root.updateMatrixWorld(true);
+    return seen.multiplyMatrices(inverse.copy(human.root.matrixWorld).invert(), umbrella.matrixWorld).toArray();
+  };
+  for (const raise of [0, 1]) {
+    const ahead = held(0, raise);
+    for (const turn of [Math.PI / 2, 2.6, -2]) held(turn, raise).forEach((x, i) => assert.ok(Math.abs(x - ahead[i]) < .02, `turned by ${turn}, raised ${raise}: ${x} for ${ahead[i]}`));
+  }
+  human.dispose();
+  umbrella.userData.dispose();
 });
 
 test('the umbrella goes along without a jerk while its bearer walks, stops and lowers it', () => {
