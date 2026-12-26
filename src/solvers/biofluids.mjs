@@ -139,10 +139,12 @@ export function planFluid(options) {
     const axis = unit(at(direction, t - start)), aside = unit(abs(axis[1]) < .9 ? [axis[2], 0, -axis[0]] : [0, axis[2], -axis[1]]), up = [axis[1] * aside[2] - axis[2] * aside[1], axis[2] * aside[0] - axis[0] * aside[2], axis[0] * aside[1] - axis[1] * aside[0]];
     const open = jet ? .25 * tan(cone * PI / 180) * sqrt(next()) : tan(cone * sqrt(next()) * PI / 180), turn = 2 * PI * next();
     // The whole jet sways a little. Neighbours on it go nearly the same way.
-    const [a, b] = jet ? [0, 1].map(k => tan((cone + 60 * jitter) * PI / 180) * sway(t, k)) : [0, 0], way = unit(add(add(axis, aside, open * cos(turn) + a), up, open * sin(turn) + b));
+    const [a, b] = jet ? [0, 1].map(k => tan((cone + 30 * jitter) * PI / 180) * sway(t, k)) : [0, 0], way = unit(add(add(axis, aside, open * cos(turn) + a), up, open * sin(turn) + b));
     // So does its speed, or drops of one jet would overtake each other at once.
     const uneven = jet ? 1.5 * sway(t, 2) + .1 * bellish() : bellish();
-    fly({ born: t, p: [...at(from, t - start)], v: way.map(x => x * v * (1 + jitter * uneven)), d, volume, jet, level: 0 });
+    // A spray leaves the whole width of the opening.
+    const out = drops ? .5 * diameter * sqrt(next()) : 0, p = add(add(at(from, t - start), aside, out * cos(turn)), up, out * sin(turn));
+    fly({ born: t, p, v: way.map(x => x * v * (1 + jitter * uneven)), d, volume, jet, level: 0 });
   }
   function release() {
     let whole = 0;
@@ -367,9 +369,14 @@ export function planFluid(options) {
     if (!found) throw new RangeError('A fluid that seeps needs a surface within 3 cm of `at`');
     run(found, 1e-12, rate, start);
   } else release();
+  // Surface tension draws the sides of a run smooth.
+  for (const found of runs) found.widths = found.widths.map((_, i, all) => {
+    const near = all.slice(max(0, i - 3), i + 4);
+    return near.reduce((sum, w) => sum + w, 0) / near.length;
+  });
   events.push(...cues.map(cue => ({ ...cue })));
   events.sort((a, b) => a.t - b.t);
-  return { fluid, start, duration, end, diameter, shape, flat, thickest, seep, rate, parcels, events, stains, runs, pools, breadth, streamHeight };
+  return { fluid, start, duration, end, diameter, shape, flat, thickest, down, seep, rate, parcels, events, stains, runs, pools, breadth, streamHeight };
 }
 
 /** Where a parcel is at a second, or null outside of its flight. Also how fast it goes. */
@@ -452,12 +459,14 @@ export function sampleFilm(plan, t) {
     const { points, times, widths, heights, normals, feed, begins } = run;
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
+    // From below a chin the front hangs as a rounder drop.
+    const hangs = head < 0 ? 0 : max(0, dot(normals[head], plan.down)), front = (widths[head] ?? 0) * (1 - .25 * hangs);
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.
-      const back = min(1, (head - i) * 8e-4 / max(widths[head], 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
+      const back = min(1, (head - i) * 8e-4 / max(front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
       const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7), lies = max(heights[i], flows), full = widths[i] * shape.slope, k = sqrt(max(0, 1 - back * back));
       const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
-      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (widths[head] - trail) * k), height: max(lies, min(k * full, plan.thickest)), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, min(k * full * (1 + hangs), plan.thickest * (1 + .4 * hangs))), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;

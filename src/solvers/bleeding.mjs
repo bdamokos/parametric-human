@@ -57,8 +57,9 @@ const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 11], MET = [7.5, 13, 24], BACK = .95
  * .97 from an artery and .6 to .75 from a vein.
  */
 export function bloodLook(height, { gel = 0, dry = 0, brown = 0 } = {}, { oxygen = .8, haematocrit = .43 } = {}) {
-  const cells = haematocrit / .45, rgb = OXY.map((x, k) => {
-    const absorbs = cells * (1 + 3.4 * dry) * ((1 - brown) * (oxygen * x + (1 - oxygen) * DEOXY[k]) + brown * MET[k]), ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 1.6 * dry));
+  // Inside a clot the cells use up their oxygen.
+  const cells = haematocrit / .45, bright = oxygen * (1 - .7 * gel), rgb = OXY.map((x, k) => {
+    const absorbs = cells * (1 + 3.4 * dry) * ((1 - brown) * (bright * x + (1 - bright) * DEOXY[k]) + brown * MET[k]), ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 1.6 * dry));
     // A deep layer after Kubelka and Munk.
     return 1 + ratio - sqrt(ratio * ratio + 2 * ratio);
   });

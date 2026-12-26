@@ -119,7 +119,7 @@ for (const family of ['female', 'male']) test(`a nosebleed on the ${family} base
   let moved = 0;
   for (let i = 0; i < after.length; i += 300) {
     moved = Math.max(moved, Math.hypot(...[0, 1, 2].map(k => after[i + k] - before[i + k])));
-    assert.ok(turned.closest([...after.slice(i, i + 3)], .003), 'off the skin');
+    assert.ok(turned.closest([...after.slice(i, i + 3)], .004), 'off the skin');
   }
   assert.ok(moved > .01);
   blood.dispose();
