@@ -3,7 +3,8 @@ import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './a
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
-import { CHEST, applyChest, createChest } from './chest.mjs';
+import { CHEST, applyChest, chestPlan, createChest } from './chest.mjs';
+import { adultsOnly, readUnderlayer } from './chest-support.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
@@ -14,6 +15,7 @@ import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { HALVES } from './mouth/lips.mjs';
+import { navelEdges, readNavel, seatNavel } from './navel.mjs';
 import { installOptics } from './optics.mjs';
 import { raiseKnuckles } from './hands/knuckles.mjs';
 import { installNails } from './hands/nail-art.mjs';
@@ -34,6 +36,7 @@ import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
 import { askPatches } from './skin/extra.mjs';
+import { isAdultMark } from './skin/marks.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { setRestingHands } from './shared/hand-library.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
@@ -103,6 +106,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult';
   if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
+  adultsOnly(r, adult, isAdultMark);
+  const support = readUnderlayer(r.underlayer);
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
@@ -130,6 +135,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
   const brows = readBrows(r.brows);
+  // Children stay as smooth as their bases.
+  if (meta.stage !== 'adult' && r.navel !== undefined) throw new RangeError('Only adult figures have a navel to shape');
+  const navel = meta.stage === 'adult' ? readNavel(r.navel, meta.family) : null;
 
   let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -187,7 +195,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
-  const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest }, release => cleanup.push(release)));
+  const chest = adult && chestPlan(bones, meta, identity, { value: r.chest, droop: years?.chest, uneven: asymmetry?.chest, support });
+  const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest, support }, release => cleanup.push(release)));
   yield;
   if (formed) [meta, identity[CHEST]] = [formed.meta, 1];
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
@@ -209,7 +218,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
-  if (adult) figure.chest = createChest(figure, scene, formed?.volume);
+  if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume }, release => cleanup.push(release));
   // A hook that brings clothes takes up the pose before the others.
   const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
@@ -355,13 +364,14 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
-      const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
+      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also, often });
       if (reaches(detail, 'body', 'round')) {
-        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
+        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), meta.stage === 'adult' && navelEdges(base) || undefined));
         yield;
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();
+        if (navel) seatNavel(skin, navel, { fat: Math.max(0, Math.min(1, .75 * (identity.weight ?? 0) + .35 * (identity.body_fat_soft ?? 0))), slack: years ? Math.min(1, years.sag) : 0, seed: traits.seed, colour: drawn });
       } else if (nails.seats) {
         // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.
@@ -426,6 +436,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     figure.look = pose.look;
     posing = function* (entry) {
       const start = performance.now();
+      figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
@@ -465,6 +476,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       }
       // Hands go into pockets from the finished pose, on the level in view.
       motion.reach(entry.pockets);
+      figure.chest?.settle();
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));

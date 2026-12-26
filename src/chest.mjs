@@ -5,22 +5,26 @@
 // never puts two points in one place, so the fold under a breast can't cut into
 // the skin below. The result acts as one more identity target.
 import { Float32BufferAttribute, MathUtils, Vector3 } from 'three';
+import { createChestLoads } from './chest-loads.mjs';
+import { readSurgery, swingOf } from './chest-support.mjs';
 import { contract } from './contract.mjs';
-import { addIdentity, plain } from './geometry.mjs';
+import { addIdentity, plain, turnedNormals } from './geometry.mjs';
 import { fittedPositions } from './garment.mjs';
 import { finite, worldPoint } from './math.mjs';
 import { finish } from './shared/pose-grid.mjs';
 
 export const CHEST = 'chest';
-const { traits, range } = contract.chest, { smoothstep, clamp, lerp } = MathUtils;
-const { abs, atan2, cos, exp, hypot, max, min, sign, sin, sqrt, PI } = Math;
+const { traits, range, surgery } = contract.chest, { smoothstep, clamp, lerp } = MathUtils;
+const { abs, atan2, cos, exp, hypot, max, min, sin, sqrt, PI } = Math;
 const sides = { l: 1, r: -1 };
 
-/** `{ size: .5 }` checked, or null for the chest of the base. */
+/** `{ size: .5, implant: 'left' }` checked, or null for the chest of the base. */
 export function readChest(value = {}) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected chest as an object of traits');
+  readSurgery(value);
   for (const [name, v] of Object.entries(value)) {
-    if (!traits.includes(name)) throw new RangeError('Unknown chest trait ' + name + ', not one of ' + traits.join(', '));
+    if (surgery.includes(name)) continue;
+    if (!traits.includes(name)) throw new RangeError('Unknown chest trait ' + name + ', not one of ' + [...traits, ...surgery].join(', '));
     if (finite(v, 'chest.' + name) < range[0] || v > range[1]) throw new RangeError('Expected chest.' + name + ' from ' + range[0] + ' to ' + range[1]);
   }
   return Object.values(value).some(Boolean) ? value : null;
@@ -29,9 +33,9 @@ export function readChest(value = {}) {
 // The trunk in cylinder coordinates about an upright axis inside it: the way
 // round from the breastbone in radians, the height and the distance.
 const TURN = 1.35, COLUMNS = 109, ROWS = 91;
-const armed = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
+const arms = /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
 
-function armShares({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }) {
+function armShares({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton }, armed = arms) {
   const arm = skeleton.bones.map(bone => armed.test(bone.name)), joints = plain(skinIndex), weights = plain(skinWeight);
   return i => {
     let sum = 0;
@@ -70,6 +74,15 @@ function* frontOf(mesh, points, frame) {
   return front;
 }
 
+// Where no skin of the trunk lies, it goes on as its neighbours do.
+function whole(grid) {
+  for (let j = 0; j < ROWS; j++) for (let i = (COLUMNS >> 1) + 1; i < COLUMNS; i++) for (const [at, from] of [[i, i - 1], [COLUMNS - 1 - i, COLUMNS - i]]) if (Number.isNaN(grid[j * COLUMNS + at])) grid[j * COLUMNS + at] = grid[j * COLUMNS + from];
+  // Large triangles that reach past the lower or upper edge can leave the middle of a row open.
+  for (let i = grid.length - COLUMNS - 1; i >= 0; i--) if (Number.isNaN(grid[i])) grid[i] = grid[i + COLUMNS];
+  for (let i = COLUMNS; i < grid.length; i++) if (Number.isNaN(grid[i])) grid[i] = grid[i - COLUMNS];
+  return grid;
+}
+
 // The grid at any place, on a straight line between its points.
 const sampler = (grid, { low, high }) => (turn, y) => {
   const u = clamp((turn + TURN) / (2 * TURN) * (COLUMNS - 1), 0, COLUMNS - 1.001), v = clamp((y - low) / (high - low) * (ROWS - 1), 0, ROWS - 1.001), i = u | 0, j = v | 0, a = u - i, b = v - j, at = j * COLUMNS + i;
@@ -87,9 +100,7 @@ const roundOf = (u, v, reach) => {
 
 // The ribs under the tissue: what lies round it, drawn on like a skin over a drum.
 function wallOf(front, frame, middles) {
-  const { low, high, size, radius, soft } = frame, wall = Float64Array.from(front), inside = [];
-  // Where no skin of the trunk lies, it goes on as its neighbours do.
-  for (let j = 0; j < ROWS; j++) for (let i = (COLUMNS >> 1) + 1; i < COLUMNS; i++) for (const [at, from] of [[i, i - 1], [COLUMNS - 1 - i, COLUMNS - i]]) if (Number.isNaN(wall[j * COLUMNS + at])) wall[j * COLUMNS + at] = wall[j * COLUMNS + from];
+  const { low, high, size, radius, soft } = frame, wall = whole(Float64Array.from(front)), inside = [];
   const filled = Float64Array.from(wall), reach = Object.fromEntries(Object.entries(soft).map(([k, v]) => [k, 1.06 * size * v]));
   for (let j = 1; j < ROWS - 1; j++) for (let i = 1; i < COLUMNS - 1; i++) {
     const turn = -TURN + 2 * TURN * i / (COLUMNS - 1), y = low + (high - low) * j / (ROWS - 1), middle = middles[turn < 0 ? 'r' : 'l'];
@@ -149,20 +160,24 @@ export function* chestApex(mesh, place, family) {
   if (family === 'male') middle = { turn: lerp(middle.turn, guess.turn, .6), y: lerp(middle.y, guess.y, .3) };
   else middle.turn = lerp(middle.turn, guess.turn, .6);
   const index = wholeSkin(mesh.geometry), share = armShares(mesh);
-  for (const [side, way] of Object.entries(sides)) {
-    let best = -Infinity;
+  for (const [side, way] of Object.entries(sides)) for (const part of ['apex', 'fold']) {
+    // The fold lies straight below, at the lower edge of the tissue.
+    const goal = part === 'apex' ? middle.y : middle.y - .96 * frame.soft.down * size;
+    let best = -Infinity, hit;
     for (let f = 0; f < index.count; f += 3) {
       const ids = [0, 1, 2].map(k => index.getX(f + k));
       if (points[3 * ids[0] + 1] < low || points[3 * ids[0] + 1] > high) continue;
       const [a, b, c] = ids.map(i => [atan2(points[3 * i], points[3 * i + 2] - frame.axis), points[3 * i + 1], hypot(points[3 * i], points[3 * i + 2] - frame.axis)]);
-      const p = [way * middle.turn, middle.y], det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+      const p = [way * middle.turn, goal], det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
       if (abs(a[0] - p[0]) > .3 || abs(det) < 1e-12) continue;
       const s = ((p[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (p[1] - a[1])) / det, t = ((b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1])) / det;
       if (s < -1e-9 || t < -1e-9 || s + t > 1 + 1e-9 || a[2] < best || share(ids[0]) > .5) continue;
       best = a[2];
-      found[side] = { ids, share: [1 - s - t, s, t] };
+      hit = { ids, share: [1 - s - t, s, t] };
     }
-    if (!found[side]) return null;
+    if (!hit) return null;
+    if (part === 'apex') found[side] = hit;
+    else found[side].fold = hit;
   }
   apexes.set(key, found);
   return found;
@@ -202,8 +217,8 @@ const integrate = (field, size) => {
 
 // The ribs, the tissue on them and its volume on each side in cubic metres.
 const usualReach = ({ size, soft }, far) => ({ in: min(soft.in * size, .97 * far), out: soft.out * size, up: soft.up * size, down: soft.down * size });
-function* measureTrunk(mesh, points, place, apex, family) {
-  const frame = frameOf(place, family), { axis, size, radius } = frame, middles = {}, held = {};
+function* measureTrunk(mesh, points, place, apex, family, wider = 1) {
+  const usual = frameOf(place, family), frame = { ...usual, soft: Object.fromEntries(Object.entries(usual.soft).map(([k, v]) => [k, v * wider])) }, { axis, size, radius } = frame, middles = {}, held = {};
   for (const side in sides) {
     const p = placeOf(points, apex[side]);
     middles[side] = { turn: atan2(p.x, p.z - axis), y: p.y };
@@ -228,24 +243,120 @@ export const chestVolume = {
   male: (own, size) => .3 * own * min(1, 1 + size) + 9.5e-4 * max(0, size) ** 1.5,
 };
 
+// What a load does to the shape without a change of its volume: how much wider the
+// tissue lies on the ribs, how much rounder its slopes are, how it leans to the arm,
+// how much of the sag from standing upright is gone, and how it slips to one side and
+// how much of its height the ground leaves.
+const LOADED = {
+  none: { light: 1 },
+  forward: { light: 1, spread: -.17, plump: .16, lean: -.06 },
+  back: { light: 1, spread: .44, plump: .24, lean: .42 },
+  left: { light: 1, slip: 1 },
+  right: { light: 1, slip: -1 },
+  pressed: { light: 1, spread: .72, plump: .5, lean: .2, flat: .5 },
+};
+
+// The shape of both sides as a function that moves a point of the skin, the volume
+// of each side and how far its tissue gives way. Without a `load` the figure stands.
+function shaper({ frame, middles, wall, front, volumes }, { value, droop = 0, uneven = 0, support, soft }, load) {
+  const { axis, size, radius } = frame, tissue = readSurgery(value ?? {}), given = { ...Object.fromEntries(traits.map(name => [name, 0])), ...value }, held_ = { hold: 0, lift: 0, raise: 0, gather: 0, round: 0, press: 0, spread: 0, ...support };
+  const shape = {}, volume = {}, gives = {};
+  for (const [side, way] of Object.entries(sides)) {
+    const { flat, sinks, round, yield: loose } = tissue[side], t = flat ? { ...given, size: -1, droop: 0, fullness: 0, projection: 0, splay: 0, pectoral: min(0, given.pectoral) } : { ...given, fullness: min(1, given.fullness + round) };
+    const middle = middles[side], far = abs(middle.turn) * radius, reach = by => ({ in: min(by.in, .97 * far), out: by.out, up: by.up, down: by.down });
+    const depth = (u, v) => front(way * (far + u) / radius, middle.y + v) - wall(way * (far + u) / radius, middle.y + v);
+    const usual = usualReach(frame, far), first = dome(usual, { up: soft ? 2 : 1.6, down: 1.4 }), mine = (soft ? 1 : .3) * volumes[side];
+    const inside = (u, v) => roundOf(u, v, usual) < 1 ? max(0, depth(u, v)) : 0, held = volumes[side];
+    const before = mine / integrate(first, size);
+    // Both sides together keep their volume. The larger one hangs a little lower.
+    const goal = chestVolume[soft ? 'female' : 'male'](held, t.size) * (1 + .17 * way * uneven), worn = smoothstep(goal, 2e-5 * size ** 3, 2e-4 * size ** 3), by = name => worn * held_[name], shown = goal * (1 - by('press')), grow = (max(goal, 1e-6) / (soft ? held : max(mine, 3e-4 * size ** 3))) ** .235;
+    const narrow = exp(-.11 * t.projection), wide = clamp(grow, soft ? .84 : 1, 1.45) * narrow * (1 + by('spread')), full = min(1.2, t.fullness + by('round')), spaced = t.spacing - by('gather');
+    // What a load does to it: how soft the tissue is, how much of it there is and what holds it.
+    const free = support?.free ?? [1, 1, 1], give = loose * min(1.25, .55 + goal / (1.1e-3 * size ** 3)) * worn * (soft ? 1 : clamp(1 - 2.3e-4 * size ** 3 / max(goal, 1e-9), .08, 1));
+    // The side that slips to the arm rests on it or on the ground: it goes less far and spreads.
+    const [across, along, ahead] = free.map(share => share * give), { spread: apart = 0, plump = 0, lean: aslant = 0, light = 0, slip = 0, flat: left_ = 0 } = LOADED[load] ?? {}, rests = max(0, way * slip) * across, broad = 1 + apart * ahead + .16 * rests;
+    gives[side] = give * max(...free);
+    const next = reach({ in: usual.in * wide * (1 - .1 * spaced) * broad, out: usual.out * wide * broad ** 1.2, up: usual.up * wide ** .7 * (1 + .1 * full) * broad ** .6, down: usual.down * wide ** .8 * broad ** .6 });
+    // Weight alone lowers a large breast.
+    const sags = clamp(sinks * (1.1 * t.droop + droop + .3 * max(0, t.size)), -.2, 1.6), worn_ = sags - by('hold') * max(0, sags) - by('lift'), sunk = max(min(-.3, worn_), worn_ - light * along * (.3 + .75 * max(0, worn_))), empty = max(0, sunk);
+    const form = dome(next, { up: (1 - plump * ahead - .15 * rests) * clamp((soft ? 2 : lerp(1.6, 2, smoothstep(t.size, .2, .8))) - (full > 0 ? .75 : .45) * full + .3 * empty, 1.15, 3), down: (1 - .15 * rests + (apart > 0 ? .5 : -1) * plump * ahead) * (1.4 - .12 * full - .75 * min(1, 1.4 * empty)) });
+    const sum = integrate(form, size), bend = bendOf(sunk, shown / sum, next, size), lean = (u, v) => bend.turn * v * form(u, v), high = goal ? (shown - integrate(lean, size)) / sum : 0, keep = soft ? clamp(1.6 * high / before, 0, 1) * (1 - by('press')) ** 2 * (1 - min(1, max(0, 1.6 * apart * ahead))) : (1 + .35 * min(0, t.size) + .35 * min(0, t.pectoral)) * (1 + .17 * way * uneven);
+    const muscle = plate(size), firm = size * (soft ? t.pectoral < 0 ? .006 : .012 : t.pectoral < 0 ? 0 : .015) * t.pectoral;
+    // Shift the whole along the ribs. Skin within its reach goes along and evens out beyond.
+    const aside = .013 * size * spaced + way * slip * .02 * size * across, lower = -.004 * size * way * uneven + size * by('raise');
+    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) - .25 * by('gather') + aslant * ahead + way * slip * .55 * across - .27 * rests,
+      ground: left_ && cos(far / radius) * wall(way * far / radius, middle.y) + high * lerp(1, left_, min(1, ahead)) };
+    volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size)) + goal * by('press');
+  }
+
+  const far_ = (load ? .19 : .15) * size;
+  // Where a point of the skin goes: along the ribs, off them, and down.
+  const move = (x, y, z, out) => {
+    const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay, ground } = shape[turn < 0 ? 'r' : 'l'];
+    const u = way * turn * radius - far, v = y - middle.y, r = hypot(x, z - axis), near = 1 - smoothstep(roundOf(u, v, { in: 1.05 * far, out: far_, up: .16 * size, down: .13 * size }), .2, 1);
+    if (!near) return out.set(0, 0, 0);
+    const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had - before * a) * smoothstep(near, .1, .6));
+    // The tissue sinks by how far it stands off the ribs, and turns with it.
+    const off = max(0, max(high * b, soft ? 0 : .5 * deep * muscle(u, v))), top = max(high, 1e-4);
+    const angle = bend.turn * min(1, off / top), long = abs(bend.turn) < 1e-3 ? off : top * sin(angle) / bend.turn + max(0, off - top), arc = abs(bend.turn) < 1e-3 ? 0 : top * (1 - cos(angle)) / bend.turn;
+    const stands = long + v * sin(angle), fall = arc + v * (1 - cos(angle)) + bend.slide * max(0, stands), wish = splay * off - .2 * max(0, fall) + aside * near;
+    // Nothing gets over the middle. What slips that way piles up in front of it.
+    const room = .7 * max(1e-4, far + u), out_ = load && wish < 0 ? room * (exp(wish / room) - 1) : wish;
+    const to = way * max(0, far + u + out_ * smoothstep(far + u, 0, .03)) / radius, down = y - fall + lower * near;
+    const s = wall(to, down) + deep + stands - off;
+    if (ground) {
+      // What would go through the ground stops there, with a round edge.
+      const round = min(.01 * size, .3 * top), over = near * round * Math.log1p(exp(min(40, (s * cos(to) - ground) / round)));
+      return out.set(s * sin(to) - x, down - y, s * cos(to) - over + axis - z);
+    }
+    return out.set(s * sin(to) - x, down - y, s * cos(to) + axis - z);
+  };
+  return { move, volume, gives };
+}
+
+// The way of every point of a mesh.
+function* movedBy(mesh, P, { low, high, axis }, move) {
+  const count = P.length / 3, moved = new Float32Array(3 * count), share = armShares(mesh), d = new Vector3();
+  for (let i = 0; i < count; i++) {
+    if (i % 4000 === 3999) yield;
+    const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
+    if (y < low || y > high || abs(atan2(x, z - axis)) > TURN) continue;
+    const arm = share(i);
+    if (arm > .5) continue;
+    move(x, y, z, d).multiplyScalar(1 - smoothstep(arm, .05, .5)).toArray(moved, 3 * i);
+  }
+  return moved;
+}
+
+/** What shapes the chest of a figure in its bind pose, kept for the loads that come later. */
+export function chestPlan(bones, meta, identity, { value, ...rest }) {
+  const now = { ...identity }, at = {};
+  for (const name of ['spine_03', 'neck_01', 'upperarm_l']) {
+    at[name] = bones[name].getWorldPosition(new Vector3());
+    for (const [target, offsets] of Object.entries(meta.jointOffsets)) if (now[target] && offsets[name]) at[name].addScaledVector(new Vector3().fromArray(offsets[name]), now[target]);
+  }
+  return { ...rest, value: value && readChest(value), identity: now, place: name => at[name].clone() };
+}
+
 /**
  * Shape the chest of a figure that is still in its bind pose and hasn't been
- * rebound. `droop` is what age adds, `uneven` how much larger the left side is.
+ * rebound. `droop` is what age adds, `uneven` how much larger the left side is and
+ * `support` what the underlayer does.
  * Returns the metadata with one more identity target, whose weight is one, and
  * the volume of each side in cubic metres and its apex, or null for the chest of the
  * base.
  */
-export function* applyChest({ root, bones, meshes }, meta, identity, value, { droop = 0, uneven = 0 } = {}, own) {
+export function* applyChest({ root, bones, meshes }, meta, identity, value, { droop = 0, uneven = 0, support = null } = {}, own) {
   const wanted = value && readChest(value);
-  if (!wanted && droop < .02 && !uneven) return null;
+  if (!wanted && droop < .02 && !uneven && !support) return null;
   root.updateMatrixWorld(true);
-  const t = { ...Object.fromEntries(traits.map(name => [name, 0])), ...wanted }, soft = meta.family !== 'male';
+  const soft = meta.family !== 'male';
   const bodies = meshes.filter(mesh => mesh.material.name === contract.asset.materials.skin), finest = bodies.find(mesh => /^LOD0_/.test(mesh.name) || /^LOD0_/.test(mesh.parent?.name ?? ''));
   const bound = name => new Vector3().setFromMatrixPosition(bones[name].matrixWorld);
   const place = name => Object.entries(meta.jointOffsets).reduce((p, [target, offsets]) => identity[target] && offsets[name] ? p.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : p, bound(name));
   const apex = finest && (yield* chestApex(finest, bound, meta.family));
   if (!apex) {
-    if (wanted || uneven) throw new Error('This base has no chest to shape');
+    if (wanted || uneven || support) throw new Error('This base has no chest to shape');
     return null;
   }
   const now = mesh => {
@@ -255,59 +366,14 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
   };
   const points = now(finest);
   yield;
-  const { frame, middles, wall, front, held: volumes } = yield* measureTrunk(finest, points, place, apex, meta.family), { axis, size, radius } = frame;
+  const { frame, middles, wall, front, held: volumes } = yield* measureTrunk(finest, points, place, apex, meta.family), { axis } = frame;
   yield;
 
-  const shape = {}, volume = {};
-  for (const [side, way] of Object.entries(sides)) {
-    const middle = middles[side], far = abs(middle.turn) * radius, reach = by => ({ in: min(by.in, .97 * far), out: by.out, up: by.up, down: by.down });
-    const depth = (u, v) => front(way * (far + u) / radius, middle.y + v) - wall(way * (far + u) / radius, middle.y + v);
-    const usual = usualReach(frame, far), first = dome(usual, { up: soft ? 2 : 1.6, down: 1.4 }), mine = (soft ? 1 : .3) * volumes[side];
-    const inside = (u, v) => roundOf(u, v, usual) < 1 ? max(0, depth(u, v)) : 0, held = volumes[side];
-    const before = mine / integrate(first, size);
-    // Both sides together keep their volume. The larger one hangs a little lower.
-    const goal = chestVolume[soft ? 'female' : 'male'](held, t.size) * (1 + .17 * way * uneven), grow = (max(goal, 1e-6) / (soft ? held : max(mine, 3e-4 * size ** 3))) ** .235;
-    const narrow = exp(-.11 * t.projection), wide = clamp(grow, soft ? .84 : 1, 1.45) * narrow;
-    const next = reach({ in: usual.in * wide * (1 - .1 * t.spacing), out: usual.out * wide, up: usual.up * wide ** .7 * (1 + .1 * t.fullness), down: usual.down * wide ** .8 });
-    // Weight alone lowers a large breast.
-    const sunk = clamp(1.1 * t.droop + droop + .3 * max(0, t.size), -.2, 1.6), empty = max(0, sunk);
-    const form = dome(next, { up: clamp((soft ? 2 : lerp(1.6, 2, smoothstep(t.size, .2, .8))) - (t.fullness > 0 ? .75 : .45) * t.fullness + .3 * empty, 1.15, 3), down: 1.4 - .12 * t.fullness - .75 * min(1, 1.4 * empty) });
-    const sum = integrate(form, size), bend = bendOf(sunk, goal / sum, next, size), lean = (u, v) => bend.turn * v * form(u, v), high = goal ? (goal - integrate(lean, size)) / sum : 0, keep = soft ? clamp(1.6 * high / before, 0, 1) : (1 + .35 * min(0, t.size) + .35 * min(0, t.pectoral)) * (1 + .17 * way * uneven);
-    const muscle = plate(size), firm = size * (soft ? t.pectoral < 0 ? .006 : .012 : t.pectoral < 0 ? 0 : .015) * t.pectoral;
-    // Shift the whole along the ribs. Skin within its reach goes along and evens out beyond.
-    const aside = .013 * size * t.spacing, lower = -.004 * size * way * uneven;
-    shape[side] = { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay: .55 * t.splay - .3 * max(0, t.size) };
-    volume[side] = max(0, integrate((u, v) => roundOf(u, v, usual) < 1.3 ? max(0, high * form(u, v) + lean(u, v) + firm * muscle(u, v) + keep * (inside(u, v) - before * first(u, v))) : 0, size));
-  }
-
-  // Where a point of the skin goes: along the ribs, off them, and down.
-  const move = (x, y, z, out) => {
-    const turn = atan2(x, z - axis), { middle, way, far, first, form, muscle, before, high, keep, firm, bend, aside, lower, splay } = shape[turn < 0 ? 'r' : 'l'];
-    const u = way * turn * radius - far, v = y - middle.y, r = hypot(x, z - axis), near = 1 - smoothstep(roundOf(u, v, { in: 1.05 * far, out: .15 * size, up: .16 * size, down: .13 * size }), .2, 1);
-    if (!near) return out.set(0, 0, 0);
-    const base = wall(turn, y), had = r - base, a = first(u, v), b = form(u, v), deep = had + high * b - before * a + firm * muscle(u, v) + (keep - 1) * (soft ? (had - before * a) * near * smoothstep(near, 0, .4) : max(0, had - before * a) * smoothstep(near, .1, .6));
-    // The tissue sinks by how far it stands off the ribs, and turns with it.
-    const off = max(0, max(high * b, soft ? 0 : .5 * deep * muscle(u, v))), top = max(high, 1e-4);
-    const angle = bend.turn * min(1, off / top), long = abs(bend.turn) < 1e-3 ? off : top * sin(angle) / bend.turn + max(0, off - top), arc = abs(bend.turn) < 1e-3 ? 0 : top * (1 - cos(angle)) / bend.turn;
-    const stands = long + v * sin(angle), fall = arc + v * (1 - cos(angle)) + bend.slide * max(0, stands), out_ = splay * off - .2 * max(0, fall) + aside * near;
-    const to = way * max(0, far + u + out_ * smoothstep(far + u, 0, .03)) / radius, down = y - fall + lower * near;
-    const s = wall(to, down) + deep + stands - off;
-    return out.set(s * sin(to) - x, down - y, s * cos(to) + axis - z);
-  };
-
-  const d = new Vector3();
+  const { move, volume } = shaper({ frame, middles, wall, front, volumes }, { value: wanted, droop, uneven, support, soft });
   for (const mesh of bodies) {
-    const P = mesh === finest ? points : now(mesh), count = P.length / 3, moved = new Float32Array(3 * count), share = armShares(mesh);
-    for (let i = 0; i < count; i++) {
-      if (i % 4000 === 3999) yield;
-      const x = P[3 * i], y = P[3 * i + 1], z = P[3 * i + 2];
-      if (y < frame.low || y > frame.high || abs(atan2(x, z - axis)) > TURN) continue;
-      const arm = share(i);
-      if (arm > .5) continue;
-      move(x, y, z, d).multiplyScalar(1 - smoothstep(arm, .05, .5)).toArray(moved, 3 * i);
-    }
+    const P = mesh === finest ? points : now(mesh), moved = yield* movedBy(mesh, P, frame, move);
     yield;
-    const turned = turnedNormals(mesh, P, moved, identity);
+    const [turned] = turnedNormals(mesh, P, [moved], identity);
     addIdentity(mesh, CHEST, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(turned, 3), own);
     yield;
   }
@@ -326,7 +392,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
  * `normal`, `right` and `up` along the skin as an onlooker sees it, all in world
  * space, and its `uv`. A base without a chest has null for both.
  */
-export function createChest(figure, template, volume) {
+export function createChest(figure, template, { volume, value = null, droop, uneven, support, identity, place }, release) {
   const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin), { family } = figure.meta;
   const bound = name => template.getObjectByName(name).getWorldPosition(new Vector3());
   let found;
@@ -344,17 +410,40 @@ export function createChest(figure, template, volume) {
   const rest = figure.bones, held = new Map(), centre = {};
   for (const name of ['spine_03', 'neck_01', 'upperarm_l']) centre[name] = worldPoint(rest[name]);
   let own;
+  const measured = () => finish(measureTrunk(skin, fittedPositions(skin), name => centre[name].clone(), anchor(), family));
+  const tissue = readSurgery(value ?? {});
+  // The skin before its chest was shaped, and the shape that it has under each load.
+  function* shapes() {
+    const early = Object.keys(identity), before = mesh => {
+      const out = Float64Array.from(plain(mesh.geometry.userData.fullPosition ?? mesh.geometry.attributes.position));
+      for (const name of early) if (name in mesh.morphTargetDictionary) plain(mesh.geometry.morphAttributes.position[mesh.morphTargetDictionary[name]]).forEach((v, i) => { out[i] += identity[name] * v; });
+      return out;
+    };
+    const apex = yield* chestApex(skin, bound, family);
+    if (!apex) return null;
+    const { held, ...read } = yield* measureTrunk(skin, before(skin), place, apex, family), make = load => shaper({ ...read, volumes: held }, { value, droop, uneven, support, soft: family !== 'male' }, load), still = make();
+    return { arms: armShares, gives: max(still.gives.l * held.l, still.gives.r * held.r), frame: read.frame, grid: { columns: COLUMNS, rows: ROWS, turn: TURN }, * outline(mesh, points) { return whole(yield* frontOf(mesh, points, read.frame)); }, * moves(mesh, load) { return yield* movedBy(mesh, before(mesh), read.frame, (load ? make(load) : still).move); } };
+  }
+  const loads = createChestLoads(figure, { shapes, sourceOf: mesh => template.getObjectByName(mesh.name)?.geometry, release });
   return {
+    /** Let the shape give way to gravity in the pose of the figure. `setPose` does it by itself. */
+    settle: options => loads.settle(options),
+    clear: () => loads.clear(),
+    get load() { return loads.load; },
+    /** How the tissue swings: turns a second and the share of critical damping. */
+    swing: swingOf(tissue, support),
     get volume() {
       if (own !== undefined) return own;
       if (!anchor()) return own = null;
       const { proportions: { chest = 1 } = {} } = figure.recipe, by = axis => typeof chest === 'number' ? chest : chest[axis] ?? 1;
       const scale = 1000 * figure.root.scale.x ** 3;
       if (volume) return own = Object.fromEntries(Object.entries(volume).map(([side, v]) => [side, scale * v * by('height') * by('width') * by('depth')]));
-      return own = Object.fromEntries(Object.entries(finish(measureTrunk(skin, fittedPositions(skin), name => centre[name].clone(), anchor(), family)).held).map(([side, v]) => [side, scale * v]));
+      return own = Object.fromEntries(Object.entries(measured().held).map(([side, v]) => [side, scale * v]));
     },
     /** Where the apex lies on the fitted skin before it is posed. */
     middle,
+    /** The same for the middle of the fold below it. */
+    fold: side => middle(side) && placeOf(fittedPositions(skin), anchor()[side].fold),
     apex(side) {
       if (!middle(side)) return null;
       const { geometry, morphTargetInfluences } = skin, { attributes: { uv, position }, userData, morphAttributes } = geometry, base = userData.fullPosition ?? position;
@@ -373,35 +462,4 @@ export function createChest(figure, template, volume) {
       return { position: position_, normal, up, right: up.clone().cross(normal), uv: ids.reduce((sum, i, k) => [sum[0] + share[k] * uv.getX(i), sum[1] + share[k] * uv.getY(i)], [0, 0]) };
     },
   };
-}
-
-// How the normals of a mesh turn when its points move, read from its triangles.
-function turnedNormals({ geometry, morphTargetDictionary }, points, moved, identity) {
-  const { index, attributes: { normal } } = geometry, count = points.length / 3, own = new Int32Array(count), known = new Map(), touched = new Uint8Array(count);
-  for (let i = 0; i < count; i++) {
-    const key = Math.round(1e6 * points[3 * i]) + ',' + Math.round(1e6 * points[3 * i + 1]) + ',' + Math.round(1e6 * points[3 * i + 2]);
-    if (!known.has(key)) known.set(key, i);
-    own[i] = known.get(key);
-  }
-  const before = new Float64Array(3 * count), after = new Float64Array(3 * count), out = new Float32Array(3 * count);
-  for (let f = 0; f < index.count; f += 3) {
-    const t = [index.getX(f), index.getX(f + 1), index.getX(f + 2)];
-    if (!t.some(i => moved[3 * i] || moved[3 * i + 1] || moved[3 * i + 2])) continue;
-    for (const [sum, by] of [[before, 0], [after, 1]]) {
-      const [a, b, c] = t.map(i => [0, 1, 2].map(k => points[3 * i + k] + by * moved[3 * i + k]));
-      const p = [0, 1, 2].map(k => b[k] - a[k]), q = [0, 1, 2].map(k => c[k] - a[k]), n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
-      for (const i of t) for (let k = 0; k < 3; k++) sum[3 * own[i] + k] += n[k];
-    }
-    for (const i of t) touched[own[i]] = 1;
-  }
-  const targets = Object.entries(morphTargetDictionary ?? {}).filter(([name]) => identity[name]).map(([name, k]) => [geometry.morphAttributes.normal?.[k], identity[name]]);
-  for (let i = 0; i < count; i++) {
-    const o = 3 * own[i];
-    if (!touched[own[i]]) continue;
-    const a = hypot(before[o], before[o + 1], before[o + 2]), b = hypot(after[o], after[o + 1], after[o + 2]);
-    if (!a || !b) continue;
-    const had = [0, 1, 2].map(k => targets.reduce((sum, [t, w]) => sum + (t ? w * t.getComponent(i, k) : 0), normal.getComponent(i, k))), long = hypot(...had), to = had.map((v, k) => v + long * (after[o + k] / b - before[o + k] / a)), size = hypot(...to) || 1;
-    for (let k = 0; k < 3; k++) out[3 * i + k] = to[k] * long / size - had[k];
-  }
-  return out;
 }

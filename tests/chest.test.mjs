@@ -46,13 +46,13 @@ test('sampled children have no chest traits, adults do', () => {
 });
 
 for (const file of files.filter(name => /^child_.*\.glb$/.test(name))) test(file + ' refuses every part of it', async () => {
-  const base = await loadChild(join(folder, file)), make = (recipe, options) => () => assembleChild(base, recipe, options).dispose();
+  const base = await loadChild(join(folder, file)), { age, nativeHeight } = Object.values(base.scene.userData).find(meta => meta?.kind === 'child'), tall = age > 13.5 && { stature: nativeHeight }, make = (recipe, options) => () => assembleChild(base, { ...tall, ...recipe }, options).dispose();
   assert.throws(make({ chest: { size: .1 } }), /chest/);
   assert.throws(make({ chest: {} }), /chest/);
   assert.throws(make({ asymmetry: { chest: .1 } }), /for adult figures/);
   assert.throws(make({}, { plugins: [spot()] }), /plugins/);
   assert.throws(() => assembleHuman(base, {}, { plugins: [spot()] }), TypeError);
-  const child = assembleChild(base, {});
+  const child = assembleChild(base, { ...tall });
   assert.equal(child.chest, undefined);
   assert.ok(clothesOf(child).length, 'dressed');
   child.dispose();
