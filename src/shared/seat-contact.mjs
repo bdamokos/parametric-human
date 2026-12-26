@@ -1,7 +1,7 @@
 // Contact queries on the posed LOD0 triangles. Cache topology only, so a
 // new pose, identity or trouser fit cannot leave stale world coordinates.
 import { Vector3 } from 'three';
-import { wornLevels } from './cloth.mjs';
+import { drapes, wornLevels } from './cloth.mjs';
 import { groupsOf, reliefOf, treeOf } from './cloth-relief.mjs';
 import { skinner } from './posed-points.mjs';
 
@@ -438,4 +438,72 @@ export function patchGap(skeleton, key, surface, gap = Infinity) {
   if (level) for (const part of regions(skeleton, level).edges.get(key) ?? []) gap = part.lowest(gap, axes, near, (points, i) =>
     over(...[0, 1, 2].map(a => points[i + a] + (points[i + 3 + a] - points[i + a]) * .5)), surface);
   return gap;
+}
+
+// Read the actual draped lap in each stance. Cells find the triangles beneath
+// a point, including the panels that bridge the gap between the legs.
+const lapGarment = mesh => /^Garment_(top|bottom|outerwear)/.test(mesh.material.name);
+export function drawnLap(human, arms) {
+  if (!human.lod[0].some(lapGarment)) return null;
+  const { skeleton, lod } = human, p = new Vector3(), cell = .025, key = (x, y) => x + ':' + y, bin = x => Math.floor(x / cell);
+  const arm = skeleton.bones.map(b => armBone.test(b.name));
+  const fore = arms ? skeleton.bones.map(b => /^lowerarm_/.test(b.name) ? b.name.at(-1) : null) : [];
+  const layouts = new WeakMap();
+  return () => {
+    const level = drapes.get(skeleton).level(), bins = new Map(), sleeves = { l: [], r: [] };
+    const hip = human.bones.pelvis.getWorldPosition(new Vector3()), shoulder = Math.max(human.bones.upperarm_l.getWorldPosition(new Vector3()).y, human.bones.upperarm_r.getWorldPosition(new Vector3()).y);
+    for (const mesh of lod[level]) {
+      const cloth = lapGarment(mesh);
+      if (mesh.skeleton !== skeleton || !(cloth || arms && mesh.material.name === 'Human_skin')) continue;
+      const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
+      if (!index) continue;
+      if (!layouts.has(mesh)) {
+        layouts.set(mesh, Array.from({ length: position.count }, (_, i) => {
+          let limb = 0, l = 0, r = 0;
+          for (let j = 0; j < 4; j++) {
+            const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
+            if (arm[b]) limb += w;
+            if (fore[b] === 'l') l += w;
+            if (fore[b] === 'r') r += w;
+          }
+          return limb < .2 ? 'lap' : l > .85 ? 'l' : r > .85 ? 'r' : null;
+        }));
+      }
+      const parts = layouts.get(mesh), points = [], forearm = { l: new Set(), r: new Set() };
+      const sample = j => points[j] ??= mesh.getVertexPosition(j, p).applyMatrix4(mesh.matrixWorld).toArray();
+      for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+        if (parts[a] !== 'lap' || parts[b] !== 'lap' || parts[c] !== 'lap') {
+          for (const j of [a, b, c]) if (parts[j] === 'l' || parts[j] === 'r') forearm[parts[j]].add(j);
+          continue;
+        }
+        const [x, y, z] = sample(a), [bx, by, bz] = sample(b), [cx, cy, cz] = sample(c);
+        if (Math.max(y, by, cy) < hip.y - .38 || Math.min(y, by, cy) > shoulder - .06) continue;
+        const dx = bx - x, dy = by - y, ex = cx - x, ey = cy - y, area = dx * ey - dy * ex;
+        if (Math.abs(area) < 1e-10) continue;
+        const face = { x, y, z, db: bz - z, dc: cz - z, dx, dy, ex, ey, area };
+        for (let u = bin(Math.min(x, bx, cx)); u <= bin(Math.max(x, bx, cx)); u++)
+          for (let w = bin(Math.min(y, by, cy)); w <= bin(Math.max(y, by, cy)); w++) {
+            const k = key(u, w);
+            if (!bins.has(k)) bins.set(k, []);
+            bins.get(k).push(face);
+          }
+      }
+      for (const side of ['l', 'r']) if (forearm[side].size) {
+        const step = Math.ceil(forearm[side].size / 240);
+        sleeves[side].push(skinner(mesh, [...forearm[side]].filter((_, i) => i % step === 0)));
+      }
+    }
+    return {
+      gap({ x, y, z }) {
+        let front = -Infinity;
+        for (const f of bins.get(key(bin(x), bin(y))) ?? []) {
+          const b = ((x - f.x) * f.ey - (y - f.y) * f.ex) / f.area, c = (f.dx * (y - f.y) - f.dy * (x - f.x)) / f.area;
+          if (b >= 0 && c >= 0 && b + c <= 1) front = Math.max(front, f.z + b * f.db + c * f.dc);
+        }
+        return z - front;
+      },
+      sleeves,
+    };
+  };
 }

@@ -8,7 +8,7 @@ import { FINGERS, handModel, namedAngles } from '../shared/hand-model.mjs';
 import { handSkin, patch, patchPoint, poseSkin, restingHand } from '../shared/hand-contact.mjs';
 import { coversOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
-import { skinner } from '../shared/posed-points.mjs';
+import { drawnLap } from '../shared/seat-contact.mjs';
 import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { planArmMotion } from './arm-motion.mjs';
 import { foldArms } from './folded-arms.mjs';
@@ -207,72 +207,6 @@ function envelope(skeleton, { press = 1, legs = false, front } = {}) {
     return hung < gap ? { gap: hung, out: v(0, 0, 1) } : { gap, out: n.clone() };
   }, radii: (s, share = .3) => pressed(body.radii[s], share) };
 }
-// Read the actual draped lap in each stance. Cells find the triangles beneath
-// a point, including the panels that bridge the gap between the legs.
-const lapGarment = mesh => /^Garment_(top|bottom|outerwear)/.test(mesh.material.name);
-function drawnLap(human) {
-  const { skeleton, lod } = human, p = v(), cell = .025, key = (x, y) => x + ':' + y, bin = x => Math.floor(x / cell);
-  const arm = skeleton.bones.map(b => /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
-  const fore = skeleton.bones.map(b => /^lowerarm_/.test(b.name) ? b.name.at(-1) : null);
-  const layouts = new WeakMap();
-  return () => {
-    const level = drapes.get(skeleton).level(), bins = new Map(), sleeves = { l: [], r: [] };
-    const hip = worldPoint(human.bones.pelvis);
-    for (const mesh of lod[level]) {
-      const cloth = lapGarment(mesh);
-      if (mesh.skeleton !== skeleton || !(cloth || mesh.material.name === 'Human_skin')) continue;
-      const { index, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
-      if (!index) continue;
-      if (!layouts.has(mesh)) {
-        layouts.set(mesh, Array.from({ length: position.count }, (_, i) => {
-          let limb = 0, l = 0, r = 0;
-          for (let j = 0; j < 4; j++) {
-            const b = skinIndex.getComponent(i, j), w = skinWeight.getComponent(i, j);
-            if (arm[b]) limb += w;
-            if (fore[b] === 'l') l += w;
-            if (fore[b] === 'r') r += w;
-          }
-          return cloth && limb < .2 ? 'lap' : l > .85 ? 'l' : r > .85 ? 'r' : null;
-        }));
-      }
-      const parts = layouts.get(mesh), points = [], forearm = { l: new Set(), r: new Set() };
-      const sample = j => points[j] ??= mesh.getVertexPosition(j, p).applyMatrix4(mesh.matrixWorld).toArray();
-      for (let i = 0; i < index.count; i += 3) {
-        const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
-        if (parts[a] !== 'lap' || parts[b] !== 'lap' || parts[c] !== 'lap') {
-          for (const j of [a, b, c]) if (parts[j] === 'l' || parts[j] === 'r') forearm[parts[j]].add(j);
-          continue;
-        }
-        const [x, y, z] = sample(a), [bx, by, bz] = sample(b), [cx, cy, cz] = sample(c);
-        if (Math.max(y, by, cy) < hip.y - .38 || Math.min(y, by, cy) > hip.y + .28) continue;
-        const dx = bx - x, dy = by - y, ex = cx - x, ey = cy - y, area = dx * ey - dy * ex;
-        if (Math.abs(area) < 1e-10) continue;
-        const face = { x, y, z, db: bz - z, dc: cz - z, dx, dy, ex, ey, area };
-        for (let u = bin(Math.min(x, bx, cx)); u <= bin(Math.max(x, bx, cx)); u++)
-          for (let w = bin(Math.min(y, by, cy)); w <= bin(Math.max(y, by, cy)); w++) {
-            const k = key(u, w);
-            if (!bins.has(k)) bins.set(k, []);
-            bins.get(k).push(face);
-          }
-      }
-      for (const side of ['l', 'r']) if (forearm[side].size) {
-        const step = Math.ceil(forearm[side].size / 240);
-        sleeves[side].push(skinner(mesh, [...forearm[side]].filter((_, i) => i % step === 0)));
-      }
-    }
-    return {
-      gap({ x, y, z }) {
-        let front = -Infinity;
-        for (const f of bins.get(key(bin(x), bin(y))) ?? []) {
-          const b = ((x - f.x) * f.ey - (y - f.y) * f.ex) / f.area, c = (f.dx * (y - f.y) - f.dy * (x - f.x)) / f.area;
-          if (b >= 0 && c >= 0 && b + c <= 1) front = Math.max(front, f.z + b * f.db + c * f.dc);
-        }
-        return z - front;
-      },
-      sleeves,
-    };
-  };
-}
 function settle(from, flat, { position, palmNormal, fingerDir, ...rest }, k) {
   if (!flat) return { position, palmNormal, fingerDir, ...rest };
   position = position.clone(); palmNormal = palmNormal.clone(); fingerDir = fingerDir.clone();
@@ -316,7 +250,7 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
   // it twice. The shoulders go back to what that pose asked of them as well.
   const known = new Map(), joints = [...skeleton.bones], root = joints[0].parent, girdle = shoulderGirdle(skeleton), { controls } = girdle;
   const skirt = (human.recipe?.wardrobe ?? []).some(item => /skirt|dress/.test(item.id ?? item));
-  const readLap = plan.lap && !seated && (use === 'clasp' || skirt) && human.lod[0].some(lapGarment) ? drawnLap(human) : null;
+  const readLap = plan.lap && !seated && (use === 'clasp' || skirt) ? drawnLap(human, use === 'clasp') : null;
   const fitClasp = use === 'clasp' && readLap;
   for (let above = root; above; above = above.parent) joints.push(above);
   function recall(load, bent) {
@@ -481,7 +415,11 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       return skin && poseSkin(skin, i ? flat ?? loose : wrap);
     });
     const hands = resting.map(arm => ({ at: worldPoint(arm[2]), turn: worldRotation(arm[2]) }));
-    const across = worldPoint(bone('upperarm_l')).sub(worldPoint(bone('upperarm_r'))).normalize();
+    const from = resting.map(arm => arm.map(b => b.quaternion.clone()));
+    const across = worldPoint(bone('upperarm_l')).sub(worldPoint(bone('upperarm_r'))).setY(0).normalize();
+    const ahead = v(0, 0, 1);
+    const sideOf = i => moving[i] === 'l' ? 1 : -1;
+    const poles = moving.map((_, i) => across.clone().multiplyScalar(sideOf(i)).addScaledVector(ahead, .6));
     // Breathing and the small lean that follows the arms change the drawn lap
     // by a few millimetres between the poses used to plan the hold.
     const p = v(), guard = .009 * scale;
@@ -499,22 +437,38 @@ export function planHandUse(human, use, { side = 'right', manner, height = 0, po
       girdle.drive(moving[i]);
       return Math.max(-Infinity, ...sleeves[moving[i]].map(sleeve => depth(sleeve.pose())));
     };
-    const elbowRoom = ([upper, lower], i) => (moving[i] === 'l' ? 1 : -1) * worldPoint(lower).sub(worldPoint(upper)).dot(across);
-    // Both wrists advance together, so the upper hand stays on the lower one.
-    // The elbows swing just enough to pass alongside the cloth.
-    let advance = 0;
-    for (let pass = 0; pass < 3; pass++) {
-      resting.forEach((arm, i) => clearOf(arm, hands[i].turn, () => {
-        // Keep the elbow on the outside of its shoulder. Swinging it inside
-        // may clear the lap in projection while leading the sleeve into the ribs.
-        const room = 5 * Math.max(0, .018 * scale - elbowRoom(arm, i));
-        return room + clamp(foreDepth(i) + guard / 2, 0, .06 * scale);
-      }, 16));
-      const need = Math.max(...resting.map((_, i) => Math.max(handDepth(i), foreDepth(i))));
-      if (need <= -guard / 2 || advance >= .065 * scale) break;
-      advance = Math.min(.065 * scale, advance + need + guard);
-      resting.forEach((arm, i) => reach(arm, hands[i].at.clone().add(v(0, 0, advance)), hands[i].turn));
+    const elbowCost = ([upper, lower], i) => {
+      const elbow = worldPoint(lower).sub(worldPoint(upper));
+      return 2 * Math.max(0, .012 * scale - sideOf(i) * elbow.dot(across))
+        + 2 * Math.max(0, .012 * scale - elbow.dot(ahead));
+    };
+    const move = (rise, advance) => resting.map((arm, i) => {
+      arm.forEach((b, j) => b.quaternion.copy(from[i][j]));
+      arm[0].updateWorldMatrix(false, true);
+      const goal = hands[i].at.clone().add(v(0, rise, advance));
+      reach(arm, goal, hands[i].turn, poles[i]);
+      return worldPoint(arm[2]).distanceTo(goal);
+    });
+    // Both wrists travel together. Advancing clears the hands, while
+    // lifting a little leaves the elbows enough bend to go around the ribs.
+    let best;
+    for (const height of [0, .015, .03, .045, .06]) {
+      const rise = height * scale;
+      let missed = move(rise, 0);
+      const advance = clamp(Math.max(...resting.map((_, i) => handDepth(i))) + guard, 0, .055 * scale);
+      if (advance > .001 * scale) missed = move(rise, advance);
+      const armCost = (arm, i) => Math.max(0, foreDepth(i) + guard / 2) + elbowCost(arm, i);
+      resting.forEach((arm, i) => clearOf(arm, hands[i].turn, () => armCost(arm, i), 8));
+      const contact = Math.max(...resting.map((arm, i) => Math.max(handDepth(i) + guard / 2, armCost(arm, i), missed[i])));
+      const cost = 6 * contact + rise + advance;
+      if (!best || cost < best.cost) best = { cost, turns: resting.map(arm => arm.map(b => b.quaternion.clone())) };
+      if (contact < .002 * scale) break;
     }
+    resting.forEach((arm, i) => {
+      arm.forEach((b, j) => b.quaternion.copy(best.turns[i][j]));
+      arm[0].updateWorldMatrix(false, true);
+      girdle.drive(moving[i]);
+    });
   }
   let speeds = [], last = null;
   function noteSpeed(t) {
@@ -648,12 +602,13 @@ function palmOff(skeleton, side, shape) {
 }
 // Bring a wrist to a goal, with the hand turned like that. The elbow stays about
 // where it is.
-function reach([upper, lower, hand], goal, turned) {
+function reach([upper, lower, hand], goal, turned, pole) {
   const set = (b, q) => { b.quaternion.copy(worldRotation(b.parent).invert().multiply(q)); b.updateWorldMatrix(false, true); };
   const point = (b, from, to) => set(b, new Quaternion().setFromUnitVectors(from.normalize(), to.normalize()).multiply(worldRotation(b)));
   const [from, elbow, wrist] = [upper, lower, hand].map(worldPoint), a = from.distanceTo(elbow), b = elbow.distanceTo(wrist), line = goal.clone().sub(from), far = Math.min(line.length(), .999 * (a + b)), along = (a * a + far * far - b * b) / (2 * far);
   line.normalize();
-  const out = elbow.sub(from), next = out.clone().addScaledVector(line, -out.dot(line)).normalize().multiplyScalar(Math.sqrt(Math.max(0, a * a - along * along))).addScaledVector(line, along);
+  const out = elbow.sub(from), guide = pole ?? out;
+  const next = guide.clone().addScaledVector(line, -guide.dot(line)).normalize().multiplyScalar(Math.sqrt(Math.max(0, a * a - along * along))).addScaledVector(line, along);
   point(upper, out, next);
   point(lower, worldPoint(hand).sub(worldPoint(lower)), from.addScaledVector(line, far).sub(worldPoint(lower)));
   set(hand, turned);

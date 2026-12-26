@@ -26,18 +26,22 @@ for (const [wardrobe, seed] of [
   [['shift_dress', 'penny_loafer'], -5],
   [['basic_top', 'pleated_skirt', 'court_sneaker'], 12],
   [['basic_top', 'jeans', 'court_sneaker'], -5],
-]) test(`clasped hands and forearms clear the drawn ${wardrobe.at(-2)}`, { skip: !bases }, async () => {
+]) test(`clasped hands and forearms clear the drawn ${wardrobe.at(-2)}`, { skip: !bases }, async t => {
   const human = await dress('female', wardrobe);
   const standing = planStanding(human, { seed, uses: ['clasp'] });
   const usual = settled(sampleStance(0, { seed, habit: standing.habit, restlessness: 0 }).load);
+  let deepest = 0, sleeveDepth = 0;
   for (const load of [-.65, 0, .65]) {
     const life = createIdleLife({ seed, standing, way: 1, restlessness: 0, lean: () => ({ load: load - usual }) });
     human.setPose(life.sample(8, { pose: { surfaceY: 0 } }).pose);
     const { hands, sleeves } = sinking(human);
-    assert.ok(hands < .009 && sleeves < .009, `load ${load}: hands ${mm(hands)} mm and sleeves ${mm(sleeves)} mm into cloth`);
+    deepest = Math.max(deepest, hands);
+    sleeveDepth = Math.max(sleeveDepth, sleeves);
+    assert.ok(hands < .003 && sleeves < .003, `load ${load}: hands ${mm(hands)} mm and sleeves ${mm(sleeves)} mm into cloth`);
     const gap = at(human, 'middle_01_l').distanceTo(at(human, 'middle_01_r'));
     assert.ok(gap < .085, `the hands separate by ${mm(gap)} mm`);
   }
+  t.diagnostic(`Skin ${mm(deepest)} mm and sleeves ${mm(sleeveDepth)} mm into cloth across the three loads`);
 });
 
 test('both tucked hands find the upper arm above the crook of a thick coat', { skip: !bases }, async t => {
