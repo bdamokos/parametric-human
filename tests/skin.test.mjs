@@ -6,14 +6,17 @@ import { assembleHuman, contract } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
+import { fittedPositions } from '../src/garment.mjs';
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
 import { ageAmounts } from '../src/ageing/amounts.mjs';
 import { creaseHeights, isFirm, lasting } from '../src/skin/creases.mjs';
+import { paintedSkin } from '../src/skin/film.mjs';
 import { GRAIN, grainHeights } from '../src/skin/patterns.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
+import { waist } from '../src/wardrobe/patterns.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
 
@@ -296,6 +299,36 @@ if (folder) test('living skin on a real base', async t => {
     assert.equal(a.skin.uniforms.skinBlood.value.x, 0);
     a.dispose();
     b.dispose();
+  });
+
+  await t.test('the painted skin continues under the waistband of shorts', () => {
+    const h = make({ level: 'preview', wardrobe: ['basic_shorts'] }), body = bodyOf(h);
+    const { attributes: { uv }, index, userData: { fullIndex, sourceIndex, sourceFull } } = body.geometry;
+    // Film rounds the original faces. Even the highest corner of a removed
+    // triangle needs to lie inside the shorts, clear of the upper edge.
+    const drawn = new Set(sourceIndex.array), fitted = fittedPositions(body), top = waist(h);
+    let gap = Infinity;
+    for (let k = 0; k < sourceFull.count; k += 3) {
+      const face = sourceFull.array.subarray(k, k + 3);
+      if (face.some(i => !drawn.has(i))) for (const i of face) gap = Math.min(gap, top - fitted[3 * i + 1]);
+    }
+    const visible = new Set(index.array), covered = [...new Set(fullIndex.array)].filter(i => !visible.has(i));
+    const belt = Math.max(...covered.map(i => fitted[3 * i + 1]));
+    // Sample the strip just beyond the last drawn triangles. A change in
+    // blood must reach it too, even where the garment hides it at rest.
+    const width = 1024, paint = () => paintedSkin(body, h.skin.uniforms, null, h.skin.tone, { width });
+    const calm = paint();
+    h.setPose({ blood: { heat: 1 } });
+    const warm = paint(), strip = covered.filter(i => fitted[3 * i + 1] > belt - .025);
+    const changed = strip.filter(i => {
+      const green = 4 * (Math.floor(uv.getY(i) * width) * width + Math.floor(uv.getX(i) * width)) + 1;
+      return warm.image.data[green] < calm.image.data[green];
+    });
+    calm.dispose();
+    warm.dispose();
+    h.dispose();
+    assert.ok(strip.length > 10 && changed.length > .95 * strip.length, `${changed.length} of ${strip.length} points took the flush`);
+    assert.ok(gap > .01 && gap < .06, `skin ends ${gap * 1000} mm inside the waistband`);
   });
 
   await t.test('a path tracer gets the folds of the pose, the blood of the moment and down that lies on the skin', () => {
