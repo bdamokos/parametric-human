@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { sampleBreathing as sample, stepBreathing as step } from '../src/solvers/breathing.mjs';
+import { planRecovery, sampleBreathing as sample, sampleRecovery, stepBreathing as step } from '../src/solvers/breathing.mjs';
 import { planFacialExpression, sampleFacialExpression } from '../src/solvers/facial-expression.mjs';
 
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-12, x + ' vs ' + y);
@@ -56,4 +56,60 @@ test('the expression engine can interrupt a breath with a gasp, yawn, sigh or la
   const exhale = breathCue => sample(0, { breathPhase: .38, breathCue }).inflation;
   near(exhale(cue('sleepy_yawn', 3.5)), 0);
   assert.ok(exhale(cue('belly_laugh', .72)) < peak.inflation);
+});
+
+test('after an effort breath and heart settle quickly at first and then slowly', () => {
+  const plan = planRecovery({ at: 10 }), at = t => sampleRecovery(plan, 10 + t);
+  const rest = sample(0), work = sample(0, { exertion: 1 });
+  for (const key of ['breathsPerMinute', 'beatsPerMinute']) {
+    near(at(-5)[key], work[key]);
+    near(at(0)[key], work[key]);
+    // What is left of it, second by second. Each half minute takes away less than the one before.
+    const left = t => (at(t)[key] - rest[key]) / (work[key] - rest[key]);
+    let fall = Infinity;
+    for (let t = 30; t <= 600; t += 30) {
+      const now = left(t - 30) - left(t);
+      assert.ok(now > 0 && now < fall, key + ' at ' + t);
+      fall = now;
+    }
+    assert.ok(left(600) < .06);
+  }
+  // Measured: down to 1/e after 125 s for the breath and 66 s for the heart.
+  const down = key => { let t = 0; while (at(t)[key] - rest[key] > (work[key] - rest[key]) / Math.E) t++; return t; };
+  assert.ok(Math.abs(down('breathsPerMinute') - 125) < 10 && Math.abs(down('beatsPerMinute') - 66) < 6);
+  // The shoulders and the chest take part less and less, the mouth closes.
+  const most = (key, from, get = f => f[key]) => Math.max(...Array.from({ length: 200 }, (_, i) => get(at(from + i / 10))).filter(Number.isFinite));
+  assert.ok(most('lift', 0) > 1.5 * most('lift', 150) && most('lift', 150) > most('lift', 700));
+  const jaw = f => f.morphs.expr_jaw_drop;
+  assert.ok(most('', 0, jaw) > .2 && most('', 700, f => f.sigh ? 0 : jaw(f)) === 0);
+});
+
+test('recovery is the same from any second, without a step in a breath', () => {
+  const plan = planRecovery({ seed: 'ada' }), all = [...plan.breaths];
+  assert.deepEqual(JSON.parse(JSON.stringify(plan)), plan);
+  assert.deepEqual(sampleRecovery(plan, 77.7), sampleRecovery(planRecovery({ seed: 'ada' }), 77.7));
+  assert.notDeepEqual(all, planRecovery({ seed: 'bo' }).breaths);
+  for (const [from, to] of [[-3, 60], [plan.end - 8, plan.end + 8]]) {
+    let last = sampleRecovery(plan, from);
+    for (let t = from; t < to; t += .005) {
+      const now = sampleRecovery(plan, t);
+      for (const key of ['lift', 'chest', 'abdomen']) assert.ok(Math.abs(now[key] - last[key]) < 2e-4, key + ' at ' + t.toFixed(3));
+      last = now;
+    }
+  }
+});
+
+test('deep breaths come between the others once the worst is over, and fewer as it calms', () => {
+  const { breaths, end } = planRecovery({ seed: 4 }), sighs = breaths.filter(b => b.sigh), usual = breaths.filter(b => !b.sigh);
+  assert.ok(sighs.length >= 5 && sighs[0].start > 10);
+  for (const s of sighs) assert.ok(s.size > 1.2 && s.seconds > 1.3 * usual.find(b => b.start > s.start - 6).seconds);
+  assert.ok(sighs.filter(b => b.start < end / 2).length > sighs.length / 2);
+  assert.equal(planRecovery({ sighs: 0 }).breaths.filter(b => b.sigh).length, 0);
+});
+
+test('fitness and effort say how long it takes', () => {
+  const end = options => planRecovery(options).end;
+  assert.ok(end({ fitness: 1 }) < .6 * end({}) && end({ fitness: 0 }) > 1.4 * end({}));
+  assert.ok(end({ exertion: .3 }) < end({ exertion: .8 }) && end({ exertion: 0 }) < 6);
+  for (const wrong of [{ exertion: 2 }, { fitness: -1 }, { sighs: NaN }, { at: Infinity }]) assert.throws(() => planRecovery(wrong));
 });

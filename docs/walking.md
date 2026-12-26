@@ -78,6 +78,29 @@ A stop or a start where the shoes do not fit, such as the middle of a tread, mov
 
 Every walk varies a little from step to step. On stairs the time on each tread varies too, and whoever brings both feet on to every tread rests a little longer now and then. `seed` picks the variation, `variability` scales it, and `variability: 0` gives perfectly even steps.
 
+## Moods
+
+`mood` lets a walk show how somebody feels. It takes a name, or how much of each from 0 to 1.
+
+```js
+const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 8 }, mood: { tired: .7, cold: .4 } });
+```
+
+| Mood | Pace | Body |
+| --- | --- | --- |
+| `tired` | 32 % slower, uneven, feet hardly lifted at the heel and toe | Trunk and head sink forward, shoulders hang, arms barely swing, knees stay soft |
+| `hurried` | 36 % faster, mostly in quicker steps | Trunk forward, elbows bent, arms swing far |
+| `cold` | Short, quick steps | Shoulders up and forward, chin down, forearms folded in front of the belly |
+| `relaxed` | 14 % slower | Upright, loose hips and shoulders, arms swing freely |
+| `confident` | 10 % faster, long steps | Chest open, head high, wide arm swing |
+| `sad` | 24 % slower | Head bowed, back rounded, more sway from side to side, arms hang almost still |
+
+Moods add up, need not sum to 1 and change smoothly with their amounts. They change the pace and posture that `walker` gives, so an old, weak or limping person can be tired or in a hurry too, and stairs and slopes are walked as usual. The feet stay planted. `speed` in m/s overrides the pace of the mood. The figure takes up the posture in the first 0.8 s and lets go of it in the last 0.9 s, so the walk still joins any stance at both ends. `WALKING_MOODS` lists the values.
+
+Against the cold, hands can also go into [pockets](solvers.md#hands-in-pockets). Call `apply()` of `createPocketHands(human, { left: 'auto', right: 'auto' })` after each `evaluateLocomotionPose`.
+
+Slow pace, small arm swing, a bowed head, a rounded back and more sway in sad walkers follow the two studies under [Sources](#sources). How large each change is, and the other moods, are animation choices.
+
 ## Stopping
 
 The step before the last is shorter, the trunk leans back into the braking foot while the hips sink behind it, the other foot closes in, and the hips roll a few millimetres past their final place and settle. `route.duration` includes the settling, about 1.4 s after the last footfall. `route.arrival.feet` is the second at which the last foot lands. With a [`standing` plan](life.md#arrive-and-stand) the last two feet land in a stance of its own, and idle motion takes over while they do, on level ground and on slopes. Without one the figure keeps the last pose of the walk. Where a foot lies on a slope or stones, `route.steps.at(-1).to.rest` tells, with its slopes `along` and `across`.
@@ -188,6 +211,7 @@ Plan and assess before the walk starts, not between two frames. A plan holds fun
 | Level walking | [Schreiber and Moissenet 2019](https://doi.org/10.6084/m9.figshare.7734767), 50 people | CC BY 4.0 |
 | Walking and age | [Van Criekinge and others 2023](https://doi.org/10.6084/m9.figshare.24192480), 138 people aged 21 to 86 | CC0 |
 | Stops, stairs, ramps, knee moments | [Camargo and others 2021](https://doi.org/10.17632/fcgm3chfff.2) and [part 2](https://doi.org/10.17632/k9kvm5tn3f.2), 10 young adults | CC BY 4.0 |
+| Sad walking | [Michalak and others 2009](https://doi.org/10.1097/PSY.0b013e3181a2515c), 14 patients and 23 students, and [Gross and others 2012](https://doi.org/10.1016/j.humov.2011.05.001), 16 people | Findings only, no data included |
 | Kerbs | [Jendro and others 2026](https://doi.org/10.1371/journal.pone.0338968), 60 people | CC BY 4.0 |
 | Soft ground | [Grant and others 2024](https://doi.org/10.1242/jeb.246787) and [2022](https://doi.org/10.1098/rsif.2022.0483) | CC BY 4.0 |
 | Cobbles, side slopes, slippery floors | [Voloshina 2013](https://doi.org/10.1242/jeb.081711), [Breloff 2022](https://doi.org/10.1016/j.ergon.2021.103254), [Cham 2002](https://doi.org/10.1016/s0966-6362(01)00150-3), [Cappellini 2010](https://doi.org/10.1152/jn.00499.2009) | Findings only, no data included |

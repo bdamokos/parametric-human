@@ -957,6 +957,7 @@ export default {
       "assessRoute",
       "ROUTE_REFERENCES",
       "typicalWalker",
+      "WALKING_MOODS",
       "planHandrail",
       "evaluateHandrail",
       "plateauSpeed",
@@ -983,7 +984,9 @@ export default {
       "spell",
       "SPELLED_LANGUAGES",
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing",
       "stepBloodFlow",
       "SOFT_TISSUE_REGIONS",
@@ -1210,7 +1213,9 @@ export default {
     ],
     "./solvers/breathing": [
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing"
     ],
     "./solvers/soft-tissue": [

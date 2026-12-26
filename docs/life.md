@@ -379,6 +379,28 @@ For changing effort, `stepBreathing(previous, dt, state)` integrates successive 
 
 The layer requires an upright bind pose and relative morphs. Only the position buffer changes. The layer leaves normals unchanged and skips clothing collisions.
 
+### Getting the breath back
+
+After a run or a flight of stairs, breath and heartbeat fall quickly at first and then slowly. `planRecovery` lays out the breaths one by one, and `sampleRecovery` gives the breath at any second, for scrubbing and for offline frames.
+
+```js
+import { planRecovery, sampleRecovery } from 'parametric-human/solvers';
+
+const recovery = planRecovery({ exertion: .9, at: 4, seed: 7 }); // the effort ends at second 4
+function catchBreath(seconds) {
+  const breath = sampleRecovery(recovery, seconds);
+  human.setPose(idle.sample(seconds, { pose: { ...pose, morphs: { ...pose.morphs, ...breath.morphs } }, breath }).pose);
+}
+```
+
+- `exertion` from 0 to 1 is how hard it was. Up to second `at` the figure goes on breathing at that rate.
+- `fitness` from 0 to 1 is how quickly somebody recovers. 0.5 is ordinary, 1 takes half as long and 0 half as long again.
+- Now and then a deep breath with a long way out comes between the others, less often as the breath calms. `sighs` scales how many, up to 3, and 0 leaves them out. `seed` picks the breaths.
+- `sampleRecovery` returns the outputs [above](#timing-and-units), `exertion`, what is left of the effort, for [`sampleBloodFlow`](skin.md#blood), and `sigh`, true during a deep breath. Its `morphs` open the mouth while the nose is not enough. The shoulders and the upper chest work hard at first and hand over to the belly.
+- `recovery.end` is the second from which the breath is at rest. The plan is plain data.
+
+After hard exercise adults were down to 1/e of the extra ventilation in 125 ± 37 s ([Armon and others 1991](https://doi.org/10.1203/00006450-199104000-00007)) and of the extra heartbeats in 66 ± 12 s, best described by two exponentials with 44 and 120 s ([Joseph and others 2023](https://ijpp.com/exponential-modelling-of-heart-rate-recovery-after-a-maximal-exercise/)). The figure takes 124 and 66 s. The size and number of the deep breaths are animation choices.
+
 ## Estimate local compression
 
 ```js

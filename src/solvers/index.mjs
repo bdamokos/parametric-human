@@ -13,6 +13,7 @@ export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './g
 export { footprintsAt, pressFootprints } from './footprints.mjs';
 export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
 export { typicalWalker } from './walker.mjs';
+export { WALKING_MOODS } from './walking-mood.mjs';
 export { measureOutline, withThings, riderOutline, outlineGap } from './outline.mjs';
 export { trackAt } from './track.mjs';
 export { planQueue, closestPair } from './queue.mjs';

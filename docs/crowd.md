@@ -48,7 +48,7 @@ const clips = { walk: human => walkClip(human, { manner: 'ada' }) };
 const hurried = human => walkClip(human, { speed: 1.7, manner: { left: 1.3, right: 1.3, elbows: 25, lean: 4 } });
 ```
 
-`left`, `right` and `chest` are shares of the usual swing, `lean`, `elbows` and `head` are degrees. For people of other ages and abilities pass a [`walker`](walking.md).
+`left`, `right` and `chest` are shares of the usual swing, `lean`, `elbows` and `head` are degrees. For people of other ages and abilities pass a [`walker`](walking.md), and for tired, hurried or cold ones a [`mood`](walking.md#moods).
 
 `standClip(human, { seed, way })` stands the way of that seed. `way: 0` lets the arms hang, 1 and 2 give the hands [something to do](life.md#ordinary-ways-to-stand). Bake two or three of them for each person and nobody in the queue matches the next.
 

@@ -71,7 +71,7 @@ export function stepBreathing(previous, dt, state = {}) {
 // then slowly, the sum of two exponentials, the heart ahead of the breath.
 // `quick` is the share of the quick part, the rest are seconds to 1/e in
 // somebody of ordinary fitness. Sources: docs/life.md.
-const BREATH = { quick: .62, fast: 42, slow: 210 }, HEART = { quick: .66, fast: 34, slow: 260 };
+const BREATH = { quick: .5, fast: 60, slow: 250 }, HEART = { quick: .6, fast: 44, slow: 120 };
 const left = ({ quick, fast, slow }, t, slower) => t <= 0 ? 1 : quick * Math.exp(-t / (fast * slower)) + (1 - quick) * Math.exp(-t / (slow * slower));
 
 // The breaths after an effort that ends at second `at`, one by one. `exertion`
@@ -86,7 +86,7 @@ export function planRecovery({ exertion = 1, at = 0, fitness = .5, sighs = 1, se
   const key = keyOf(seed, 28), slower = 1.5 - fitness;
   const work = t => exertion * left(BREATH, t, slower), breaths = [];
   // Until next to nothing is left of it. From there on breath follows breath at rest.
-  const over = exertion > .02 ? 210 * slower * Math.log(.38 * exertion / .008) : 0;
+  const over = exertion > .02 ? BREATH.slow * slower * Math.log((1 - BREATH.quick) * exertion / .008) : 0;
   let t = 0, next = 5 + 5 * draw(key, 0, 9);
   for (let k = 0; t < Math.max(over, 1); k++) {
     // Somebody who pants hard cannot stop for a long breath yet.
