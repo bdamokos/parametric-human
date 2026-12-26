@@ -112,14 +112,16 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
   // centre. It answers to changes of speed, not to where the head is.
   const last = { at: new Vector3(), q: new Quaternion(), v: new Vector3(), w: new Vector3(), known: 0 };
   const speed = new Vector3(), spin = new Vector3(), q = new Quaternion(), rates = [new Vector3(), new Vector3()];
-  function rest() {
+  function rest(lean) {
     last.known = 0;
     for (const a of [shift, turn, ...rates]) a.set(0, 0, 0);
+    if (lean) shift.copy(lean);
   }
-  function sway(centre, orientation, size, dt) {
+  // `lean`, when given, is where the wind holds the hair, as a shift in metres.
+  function sway(centre, orientation, size, dt, lean) {
     head.copy(centre);
     uniforms.hairSize.value = size;
-    if (!(dt > 0)) return rest();
+    if (!(dt > 0)) return rest(lean);
     speed.subVectors(centre, last.at).divideScalar(dt);
     q.copy(last.q).conjugate().premultiply(orientation);
     if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
@@ -132,14 +134,16 @@ export function hairMotion(surface, structure = 'straight', stiff = 1) {
         // The change of speed arrives over the step.
         const kick = before.sub(now).divideScalar(n);
         for (let k = 0; k < n; k++) {
-          v.add(kick).addScaledVector(x, -omega * omega * h).multiplyScalar(exp(-2 * damping * omega * h));
+          v.add(kick).addScaledVector(x, -omega * omega * h);
+          if (lean && x === shift) v.addScaledVector(lean, omega * omega * h);
+          v.multiplyScalar(exp(-2 * damping * omega * h));
           x.addScaledVector(v, h);
         }
       }
       shift.clampLength(0, .035 * size);
       turn.clampLength(0, .4);
     }
-    if (jump) rest();
+    if (jump) rest(lean);
     last.v.copy(speed);
     last.w.copy(spin);
     if (jump) { last.v.set(0, 0, 0); last.w.set(0, 0, 0); }

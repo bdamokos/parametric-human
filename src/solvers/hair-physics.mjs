@@ -9,7 +9,12 @@ import { asCut } from '../shared/cloth.mjs';
 import { hang as hung } from '../shared/arm-clearance.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
+import { pushOfAir } from './garment-air.mjs';
 import { createHairSurface } from './hair-surface.mjs';
+
+// Hair has far more surface for its weight than cloth, but its strands shelter
+// one another. A steady 5 m/s lifts a lock by some 45 degrees.
+const HAIR_PUSH = .4;
 
 export { createChainSolver } from './hair-chains.mjs';
 export { createHairSurface } from './hair-surface.mjs';
@@ -296,10 +301,10 @@ const holding = ({ centre, radii, cover }) => {
 // Hair physics for an assembled figure. The hair on the head sways, and the
 // free lengths hang from guide chains, on both levels of detail, until
 // dispose() hands them back to the figure's skeleton. Call step(dt) after
-// posing, once per frame.
+// posing, once per frame. `weather` from createWeather blows through it.
 export function createHairPhysics(figure, {
   gravity, stiffness = 1, damping = 1, bend = 1, anchor, reach, structure, particles = 144,
-  colliders = extractHairColliders(figure), surface: given, substep, maxSubsteps,
+  colliders = extractHairColliders(figure), surface: given, substep, maxSubsteps, weather,
 } = {}) {
   const all = [...new Set(figure.lod.flat())].filter(mesh => mesh.userData.groom);
   const hanging = all.filter(mesh => mesh.isSkinnedMesh && mesh.userData.hair?.guides?.length && mesh.geometry.userData.guide);
@@ -310,6 +315,7 @@ export function createHairPhysics(figure, {
   const { skeleton } = figure, held = holding(all[0].userData.groom), surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
     { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
+  const wind = weather && windOn(weather, all[0].userData.groom, chains?.solver);
 
   // Each vertex gets its room off the surface and its share of the sway, which
   // grows with the height over the scalp and gives way to the chains.
@@ -352,7 +358,8 @@ export function createHairPhysics(figure, {
     for (const joint of joints) joint.updateWorldMatrix(false, false);
     surface.update();
     headBone.matrixWorld.decompose(p, q, size);
-    motion.sway(p.copy(pivot).applyMatrix4(headBone.matrixWorld), q, size.x, action === 'step' ? value : 0);
+    const passing = action === 'step' ? value : 0;
+    motion.sway(p.copy(pivot).applyMatrix4(headBone.matrixWorld), q, size.x, passing, wind?.(p, size.x, passing));
     chains?.run(action, value);
     surface.store();
   };
@@ -390,6 +397,45 @@ export function createHairPhysics(figure, {
   if (surface.wraps) rest(.5);
   else physics.reset();
   return physics;
+}
+
+// The wind on hair. Behind the head, seen from where it blows, the air is
+// slower and turns over itself. Returns the lean of the hair on the head.
+function windOn(weather, { radii }, solver) {
+  const breeze = new Vector3(), moving = new Vector3(), before = new Vector3(), push = new Vector3(), off = new Vector3(), lean = new Vector3(), way = new Vector3();
+  const air = solver && new Float64Array(3 * solver.count), wide = 1.15 * (radii.x + radii.z) / 2;
+  let known = false;
+  return (centre, size, dt) => {
+    if (dt > 0 && known) moving.lerp(off.subVectors(centre, before).divideScalar(dt).clampLength(0, 8), -Math.expm1(-5 * dt));
+    if (!(dt > 0)) moving.setScalar(0);
+    before.copy(centre);
+    known = true;
+    const { wetness: wet, time, blown } = weather;
+    pushOfAir(weather.at(centre.x, centre.y, centre.z, breeze), moving, push, HAIR_PUSH);
+    way.subVectors(breeze, moving).normalize();
+    lean.copy(push).multiplyScalar(.0011 * size * (1 - .75 * wet)).clampLength(0, .024 * size);
+    lean.y = Math.max(0, lean.y);
+    if (solver) {
+      solver.wet = wet;
+      solver.air = air;
+      const { offsets, positions } = solver, beat = 5 * time + .7 * blown;
+      for (let c = 0; c < offsets.length; c++) for (let i = offsets[c], end = offsets[c + 1] ?? solver.count; i < end; i++) {
+        const a = 3 * i;
+        off.fromArray(positions, a);
+        weather.at(off.x, off.y, off.z, breeze);
+        off.sub(centre);
+        const behind = off.dot(way), beside = Math.sqrt(Math.max(0, off.lengthSq() - behind * behind)) / (wide * size);
+        const lee = ramp(behind / (wide * size), .2, 1) * (1 - ramp(beside, .5, 1.3));
+        pushOfAir(breeze, moving, push, HAIR_PUSH).multiplyScalar(1 - .55 * lee);
+        // Every lock flutters in its own time.
+        const flutter = (.12 + .25 * lee) * push.length();
+        air[a] = push.x + flutter * Math.sin(beat + 2.4 * c);
+        air[a + 1] = push.y + .7 * flutter * Math.sin(1.3 * beat + 3.9 * c + 1);
+        air[a + 2] = push.z + flutter * Math.sin(.8 * beat + 5.1 * c + 2);
+      }
+    }
+    return lean;
+  };
 }
 
 // The stretch of its lock that each vertex stands for. Rows lie closer where a

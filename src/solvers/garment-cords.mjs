@@ -3,14 +3,14 @@ import { Matrix3, Matrix4, Vector3 } from 'three';
 // Differentiate the attachment relative to the waist in world axes. The
 // frame already supplies the waist acceleration. A shoe adds the motion of
 // its own foot, including the lever from the ankle out to the knot.
-function attachment({ bones, skeleton }, { skinIndex, skinWeight, position }, { start, rest = position.array }) {
+function attachment({ bones, skeleton }, { skinIndex, skinWeight, position }, { start, foot, rest = position.array }) {
   const origin = new Vector3().fromArray(rest, 3 * start);
   const pose = new Matrix4(), part = new Matrix4(), local = new Matrix3();
   const point = new Vector3(), last = new Vector3(), waist = new Vector3();
   const velocity = new Vector3(), previous = new Vector3(), inertia = new Vector3();
   const load = new Vector3();
   let elapsed = 0, stride = 0;
-  return ({ gravity, acceleration, dt, settle, turn, stride: split }, toRoot) => {
+  return ({ gravity, acceleration, air, dt, settle, turn, stride: split }, toRoot) => {
     // At a high collar part of the knot follows the calf, even when
     // the foot flexes. Use the same blend as the rendered attachment.
     pose.elements.fill(0);
@@ -22,6 +22,8 @@ function attachment({ bones, skeleton }, { skinIndex, skinWeight, position }, { 
     }
     point.copy(origin).applyMatrix4(pose).sub(waist.setFromMatrixPosition(bones.spine_01.matrixWorld));
     load.subVectors(gravity, acceleration);
+    // Little air reaches a lace, and a cord on the chest hangs free.
+    if (air) load.addScaledVector(air, foot ? .12 : 1.1);
     if (settle) {
       elapsed = 0;
       inertia.setScalar(0);
@@ -64,9 +66,10 @@ function strand(position, { start, sides, rings, loop, normals, pressed, rest = 
   });
   const omega = Math.sqrt(9.81 / length) * (loop ? 2.4 : normals ? 1.8 : 1.25);
   // A trouser hem resting on a bow leaves it no room to swing.
-  const limit = length * (pressed ? .008 : loop ? .11 : .19);
+  const reach = length * (pressed ? .008 : loop ? .11 : .19);
   const offset = new Vector3(), speed = new Vector3(), target = new Vector3(), delta = new Vector3();
-  return ({ dt, settle, hidden }, load) => {
+  return ({ dt, settle, hidden, air }, load) => {
+    const limit = air && !normals ? 3 * reach : reach;
     // The string resists stretch along its axis. Loops are stiffer than
     // single ends, which also carry the weight of the ferrule.
     target.copy(load);

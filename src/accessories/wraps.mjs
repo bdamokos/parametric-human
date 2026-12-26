@@ -6,6 +6,7 @@ import {
 } from 'three';
 import { contract } from '../contract.mjs';
 import { fittedPositions, transferSkin } from '../garment.mjs';
+import { motionPanel } from '../shared/cloth.mjs';
 import { generator } from '../strands.mjs';
 import { dressedSurfaces, gold, part, point, silver, tau, tube } from './kit.mjs';
 
@@ -424,7 +425,9 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
       return grids[grids.push({ rows, columns, closeRows, closeColumns, smooth, points, heir }) - 1];
     },
     // `locate(i)` gives the place of a vertex on the grid as [t, u].
-    add: (finish, shape, grid, locate) => pieces.push({ finish, shape, grid, locate }),
+    // A piece that hangs gives its `end`, { top, bottom } in socket millimetres,
+    // and `over(i)`, how far across a vertex is from -1 to 1.
+    add: (finish, shape, grid, locate, end, over) => pieces.push({ finish, shape, grid, locate, end, over }),
     finish(looks) {
       const weights = weigh(grids.flatMap(grid => grid.points));
       const mix = list => joints.map((_, k) => list.reduce((sum, [row, w]) => sum + w * row[k], 0));
@@ -450,11 +453,19 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
         };
       }
       for (const [name, { color, kind, roughness, metalness = 0, colors = false, ...settings }] of Object.entries(looks)) {
-        const data = { position: [], normal: [], uv: [], color: [] }, bound = [], shares = [], index = [];
-        for (const { shape, grid, locate } of pieces.filter(piece => piece.finish === name)) {
+        const data = { position: [], normal: [], uv: [], color: [] }, bound = [], shares = [], index = [], ends = new Map();
+        for (const { shape, grid, locate, end, over } of pieces.filter(piece => piece.finish === name)) {
           const base = data.position.length / 3, { position, normal, uv, color: tint } = shape.attributes;
           for (const i of shape.index.array) index.push(base + i);
+          if (end && !ends.has(end)) ends.set(end, { ids: [], down: [], over: [], length: (end.top - end.bottom) / 1000, out: point(0, 0, 1).transformDirection(world).toArray() });
           for (let i = 0; i < position.count; i++) {
+            const low = end && (end.top - position.getY(i)) / 1000;
+            if (low > 0) {
+              const { ids, down, over: across } = ends.get(end);
+              ids.push(base + i);
+              down.push(low);
+              across.push(over(i));
+            }
             data.position.push(...p.fromBufferAttribute(position, i).multiplyScalar(.001).applyMatrix4(world).toArray());
             data.normal.push(...p.fromBufferAttribute(normal, i).transformDirection(world).toArray());
             if (settings.map) data.uv.push(uv.getX(i), uv.getY(i));
@@ -482,6 +493,7 @@ function softParts({ figure, frame, addMesh, own, socket }, id) {
         mesh.frustumCulled = false;
         mesh.userData.contact = false;
         addMesh(mesh);
+        if (ends.size) motionPanel(figure, mesh, 'scarf', [...ends.values()]);
       }
     },
   };
@@ -660,22 +672,24 @@ function knitScarf(context) {
       return point(spread(t, u), y(t) + skew(u) * t, middle(i, u) + (front ? half : -half) * edge);
     };
     const shape = sheet(rows, ring, at, (i, j) => [(j + .5) / ribs, i / (rows - 1) * drop / (stitches * stitch)], { closeColumns: true });
+    // It hangs free from under the roll.
+    const end = { top: top - 22, bottom: top - drop };
     const anchors = cloth.anchors({ rows: 9, columns: 4, at: (t, u) => at(Math.round(t * (rows - 1)), Math.round(u * across)) });
-    cloth.add('knit', shape, anchors, k => [Math.floor(k / (ring + 1)) / (rows - 1), min(k % (ring + 1), ring - k % (ring + 1)) / across]);
+    cloth.add('knit', shape, anchors, k => [Math.floor(k / (ring + 1)) / (rows - 1), min(k % (ring + 1), ring - k % (ring + 1)) / across], end, k => 2 * min(k % (ring + 1), ring - k % (ring + 1)) / across - 1);
 
     // Knotted bundles of yarn along the cast-off edge.
     const bundles = 18;
     for (let b = 0; b < bundles; b++) {
       const u = lerp(-.94, .94, b / (bundles - 1)), x = spread(1, u), z = middle(rows - 1, u), bottom = y(1) + skew(u);
       const place = () => [1, (u + 1) / 2];
-      cloth.add('fringe', new SphereGeometry(1, 7, 5).scale(1.9, 2.5, 1.9).translate(x, bottom - 2, z), anchors, place);
+      cloth.add('fringe', new SphereGeometry(1, 7, 5).scale(1.9, 2.5, 1.9).translate(x, bottom - 2, z), anchors, place, end, () => u);
       for (let s = 0; s < 3; s++) {
         const turn = tau * (s + random()) / 3, long = 40 + 9 * random(), sway = 3.2 * (random() - .5);
         const strand = [0, .3, .65, 1].map(t => {
           const px = x + cos(turn) * (1 + t) + sway * t * t, py = bottom - 4 - long * t;
           return point(px, py, max(z - 1.5 * t, depth(px, py) + 5.5) + 1.3 * sin(turn));
         });
-        cloth.add('fringe', yarnStrand(strand, .85), anchors, place);
+        cloth.add('fringe', yarnStrand(strand, .85), anchors, place, end, () => u);
       }
     }
   }
