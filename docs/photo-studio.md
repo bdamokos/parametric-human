@@ -81,4 +81,4 @@ function draw(now, moving) {
 
 ## Close pictures
 
-Close to the skin, the texels of its relief and colour are larger than the pixels. The studio reads them through a cubic B-spline, so pores keep round edges at any distance. This holds for live frames too.
+Close to the skin, the texels of its relief and colour are larger than the pixels. The studio reads them through a cubic B-spline, so pores keep round edges at any distance. From about a hand's breadth away it adds finer furrows between the large ones. This holds for live frames too.

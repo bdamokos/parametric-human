@@ -15,10 +15,10 @@ export const studioPresets = Object.freeze({
   }),
   // A tall north window on one side of a pale room.
   window: setup({
-    key: { color: 0xf6f9ff, power: 2.7, angle: -62, lift: 20, size: 1.0 },
+    key: { color: 0xf6f9ff, power: 3.0, angle: -46, lift: 24, size: .62 },
     fill: { color: 0xfff0de, power: .58, angle: 46, lift: 10 },
     rim: { color: 0xfff3e4, power: 1.15, angle: 158, lift: 24, size: .7 },
-    sky: { top: 0xeaf1fb, ground: 0x9a8875, power: .62 },
+    sky: { top: 0xeaf1fb, ground: 0x9a8875, power: .50 },
     wall: [0x8f8f8a, 0xd8d6cd, 0x453c30], floor: 0xb1aca2, box: [.36, .74], panes: [2, 3],
   }),
   // Low sun through a slatted blind.
@@ -32,7 +32,7 @@ export const studioPresets = Object.freeze({
   }),
   // The sun goes down behind the person, the sky fills from the front.
   sunset: setup({
-    key: { color: 0xffdcbb, power: 2.1, angle: -54, lift: 16, size: .55 },
+    key: { color: 0xffdcbb, power: 1.8, angle: -54, lift: 16, size: .55 },
     fill: { color: 0xc6d6f4, power: .66, angle: 34, lift: 22 },
     rim: { color: 0xff9a4e, power: 8.5, angle: 142, lift: 15, size: .14 },
     sky: { top: 0xb7c8ea, ground: 0x7d5a48, power: .46 },

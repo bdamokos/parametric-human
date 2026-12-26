@@ -7,6 +7,7 @@
 // It works on the finished source of each shader, so a figure without a studio
 // has the same shaders as before.
 import { NormalBlending, ShaderChunk } from 'three';
+import { GRAIN, RELIEF } from '../skin/patterns.mjs';
 
 // Where the shader of three.js or of this library has changed, say so.
 const swap = (source, from, to) => {
@@ -78,10 +79,10 @@ void studioBehind( inout IncidentLight lamp, vec3 at, vec3 n, vec3 albedo, inout
     float loose = slack + mm * min( 4.0, 1.0 / max( 0.15, abs( facing ) ) );
     open += 1.0 - smoothstep( 0.75 * loose, 2.0 * loose, thick );
     float d = max( 0.0, thick );
-    passed += step( entry, 0.99999 ) * smoothstep( -0.4, 0.4, thick ) * ( 0.85 * exp( - d * vec3( 0.27, 0.50, 0.74 ) ) + 0.15 * exp( - d * vec3( 0.13, 0.30, 0.46 ) ) );
+    passed += step( entry, 0.99999 ) * smoothstep( -0.4, 0.4, thick ) * ( 0.9 * exp( - d * vec3( 0.40, 0.62, 0.90 ) ) + 0.1 * exp( - d * vec3( 0.20, 0.38, 0.55 ) ) );
     dir = mat2( -0.73737, 0.67549, -0.67549, -0.73737 ) * dir;
   }
-  light.directDiffuse += lamp.color * RECIPROCAL_PI * sqrt( albedo ) * passed / 8.0 * known * smoothstep( - 0.1, 0.5, - facing ) * vec3( 1.05, 0.46, 0.27 );
+  light.directDiffuse += lamp.color * RECIPROCAL_PI * sqrt( albedo ) * passed / 8.0 * known * smoothstep( - 0.35, 0.2, - facing ) * vec3( 0.92, 0.50, 0.28 );
   lamp.color *= mix( 1.0, open / 8.0, known );
   #ifdef SKIN_FINE
     // What came through is measured now, not guessed from the place on the body.
@@ -90,12 +91,31 @@ void studioBehind( inout IncidentLight lamp, vec3 at, vec3 n, vec3 albedo, inout
 }
 `;
 
+// From a hand's breadth away the furrows of skin have finer ones between them.
+// The same patch of relief, turned and four times as small, stands for those,
+// and the large ones step back.
+const close = `float studioClose = studioGrain * smoothstep(0.10, 0.03, pixel);
+    amount.y *= 1.0 - 0.5 * studioClose;
+    roughnessFactor *= 1.0 - 0.15 * studioClose;
+    if (lost < 1.0) {`;
+const finer = `if (studioClose > 0.0) {
+        const mat2 turned = 4.1 * mat2(0.819, 0.574, -0.574, 0.819);
+        vec2 tx = turned * sides.ax, ty = turned * sides.ay, at = turned * sides.a;
+        vec4 fine = (textureGrad(skinGrain, at, tx, ty) * 2.0 - 1.004) * studioClose;
+        // Slopes of the turned patch, over the way that one pixel is on the skin.
+        vec2 up = 0.5 * GRAIN_SLOPE * (0.7 * fine.xy * amount.x + fine.zw * amount.y) / 4.1;
+        rise += vec2(dot(up, tx), dot(up, ty));
+        pit += 0.35 * studioClose * textureGrad(skinPits, at, tx, ty).xy;
+      }
+      `.replace('GRAIN_SLOPE', () => (GRAIN * RELIEF).toFixed(5));
+
 export function studioSkin(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
   let text = shader.fragmentShader;
   text = text.replace(/textureGrad\(\s*(skinGrain|skinPits|skinSlopes|skinHeights|map)\s*,/g, 'studioGrad($1,');
   text = swap(text, '#include <common>', '#include <common>\n' + grain + room);
   if (text.includes('#include <map_fragment>')) text = swap(text, '#include <map_fragment>', swap(ShaderChunk.map_fragment, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )'));
+  text = text.replace('if (lost < 1.0) {', () => close).replace('skinPit = min(1.0, dot(pit,', () => finer + 'skinPit = min(1.0, dot(pit,');
   text = swap(text, 'void main() {', through + 'void main() {');
   if (text.includes('#include <lights_fragment_begin>')) text = swap(text, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin);
   for (const name of ['lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);
