@@ -3,6 +3,7 @@
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { bindGarment, fittedPositions, hideCovered, skinBlender, transferring } from './garment.mjs';
+import { shoeGive, stiffen } from './footwear/give.mjs';
 import { worldPoint } from './math.mjs';
 import { fabric } from './tailoring.mjs';
 
@@ -11,7 +12,7 @@ const sides = 56;
 const { lerp, smoothstep } = MathUtils;
 
 function* trainers(body, ankles, upper, trim) {
-  const points = fittedPositions(body), anchors = [], bindings = [];
+  const points = fittedPositions(body), anchors = [], bindings = [], parts = [];
   const positions = [], colors = [], indices = [], uv = [];
   const tread = new Color('#3c362f'), brass = new Color('#b8ab95');
   const edge = trim.clone().multiplyScalar(.42);
@@ -19,8 +20,11 @@ function* trainers(body, ankles, upper, trim) {
   const canvas = upper.clone().lerp(trim, .085).multiplyScalar(.85);
   const thread = upper.g > .4 ? new Color('#94826d') : new Color('#d8cdbb');
   const welt = new Color('#e9e1d2').lerp(trim, .13);
+  // 2 for the rubber, 1 for the upper and 0 for what is sewn on to it.
+  let part = 0;
   function vertex(p, color, binding) {
     bindings.push(binding);
+    parts.push(part);
     positions.push(...p.toArray());
     colors.push(...color.toArray());
     // Oblique projection in bind space lets the canvas wrap over the
@@ -86,6 +90,7 @@ function* trainers(body, ankles, upper, trim) {
     }
     let previous;
     function ring(color, rise, taper, scale, dy = 0, row = -1, padding = 0) {
+      part = row < 0 ? 2 : 1;
       const loop = Array.from({ length: sides }, (_, i) => {
         const theta = i * 2 * Math.PI / sides;
         const point = profile(theta, rise, taper, scale);
@@ -99,6 +104,7 @@ function* trainers(body, ankles, upper, trim) {
         for (let i = 0; i < sides; i++) indices.push(centre, loop[(i + 1) % sides], loop[i]);
       }
       previous = loop;
+      part = 0;
     }
     // Rubber outsole and rounded foxing. Keep the tread in front and
     // behind the arch on the same plane so both take part in grounding.
@@ -244,7 +250,9 @@ function* trainers(body, ankles, upper, trim) {
   }
   const samples = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(anchors, 3));
   yield;
-  const blend = skinBlender((yield* transferring(samples, body)).attributes);
+  const { attributes } = yield* transferring(samples, body);
+  stiffen(attributes, body.skeleton);
+  const blend = skinBlender(attributes);
   yield;
   const joints = new Uint16Array(bindings.length * 4), weights = new Float32Array(bindings.length * 4);
   bindings.forEach((binding, i) => blend(binding).forEach(([joint, weight], j) => {
@@ -259,7 +267,7 @@ function* trainers(body, ankles, upper, trim) {
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  return geometry;
+  return { geometry, parts };
 }
 
 export const shoes = {
@@ -267,15 +275,17 @@ export const shoes = {
   * install({ figure, options, own }) {
     const ankles = [worldPoint(figure.bones.foot_l), worldPoint(figure.bones.foot_r)];
     const body = skin(figure.lod[0]);
-    const geometry = own(yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb')));
-    const material = fabric('feet', own, !figure.atLeast('cloth', 'woven'));
+    const { geometry, parts } = yield* trainers(body, ankles, new Color(options.color ?? '#34465b'), new Color(options.trim ?? '#e6decb'));
+    own(geometry);
+    const simple = !figure.atLeast('cloth', 'woven'), material = fabric('feet', own, simple);
     material.bumpScale = .00055;
-    bindGarment(figure, geometry, material);
+    const mesh = bindGarment(figure, geometry, material);
+    const give = simple ? null : shoeGive(figure, mesh, parts, { leather: { depth: .0026, width: 1.25 }, foam: .0020 });
     yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes), fitted = fittedPositions(mesh);
       return hideCovered(mesh, i => fitted[3 * i + 1] < ankles[fitted[3 * i] > 0 ? 0 : 1].y + .009);
     });
-    return { dispose: () => restore.forEach(undo => undo()) };
+    return { ...give, dispose: () => restore.forEach(undo => undo()) };
   },
 };

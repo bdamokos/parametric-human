@@ -86,6 +86,8 @@ The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a c
 
 Long trousers other than jeans fold when their wearer sits: across the groin, over the lap and in the hollow of the knee. The folds come up with the angle of hip and knee and leave no trace when the wearer stands up again, and pleats fall open on the way down. A long coat keeps the lap flat under it. They were worked out once, by letting the cloth of seated chinos buckle over the legs, in `scripts/bake-lap-folds.mjs`.
 
+As the heel comes up, the vamp of a shoe breaks into creases over the ball. Lace stays and rubber toe caps stay firm. The foam soles of `court_sneaker`, `runner`, `hiking_boot`, `high_top` and `shoes` swell by up to 4 mm where they leave the ground and bulge where they still carry the weight. A shoe that stands flat keeps its cut. The evening pump does not crease.
+
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 
 ### What the cloth model simulates

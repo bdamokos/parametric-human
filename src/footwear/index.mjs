@@ -5,6 +5,7 @@ import { motionPanel } from '../shared/cloth.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair, shell } from './construction.mjs';
+import { shoeGive } from './give.mjs';
 import { fitLast } from './last.mjs';
 import { blockHeel, chelsea, derby, loafer } from './leather.mjs';
 import { oxford, polish } from './oxford.mjs';
@@ -50,12 +51,15 @@ function pattern(spec, decorate) {
       const mesh = bindGarment(figure, own(yield* build.finish()), material);
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
       yield;
+      // Creases and foam that move with the foot, from the level of woven cloth on.
+      const give = simple ? null : shoeGive(figure, mesh, build.parts, { ...spec, pliable: build.pliable() });
+      yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);
         const depth = i => lasts[fitted[3 * i] > 0 ? 0 : 1].depth(fitted[3 * i + 1], fitted[3 * i + 2]);
         return hideCovered(mesh, i => depth(i) > 0, { tuck: i => Math.min(.004, .35 * depth(i)) });
       });
-      return { dispose() { for (const undo of restore) undo(); } };
+      return { ...give, dispose() { for (const undo of restore) undo(); } };
     },
   };
 }
@@ -70,13 +74,16 @@ export const oxfordShoes = pattern({
 
 // Cut heights at the side, tongue and back are relative to the ankle.
 // Shaft height is a share of the shin. All other lengths are in metres.
+// `leather` is how the vamp creases, `foam` how far a free sole swells.
 export const footwear = {
   court_sneaker: pattern({
+    foam: .0022, leather: { depth: .0042, width: 1.05 },
     style: 'court', color: '#f1ede0', trim: '#235848', sole: '#f2ead8', rubber: '#996642', welt: '#c9bca1',
     toe: .68, ease: .008, waist: .004, spring: .008, depth: .021, lug: .0018,
     cut: [.006, .027, .019], padding: .013, roll: .0056,
   }, court),
   runner: pattern({
+    foam: .0040, leather: { depth: .0038, width: 1.1 },
     style: 'running', color: '#537581', trim: '#ee7041', weave: 'knit', contrast: .53,
     sole: '#ede9d8', rubber: '#293238', welt: '#728d93',
     toe: .72, ease: .011, waist: .008, spring: .016, depth: .029, lug: .0038,
@@ -98,11 +105,13 @@ export const footwear = {
     cut: [.017, .026, .016], padding: .012, roll: .0034, shaft: .23,
   }, chelsea),
   hiking_boot: pattern({
+    foam: .0024, leather: { depth: .0042, width: 1.15 },
     style: 'trail', weave: 'suede', color: '#936243', trim: '#e39843', sole: '#574942', rubber: '#282727',
     toe: .81, ease: .013, waist: .004, spring: .014, depth: .029, lug: .006,
     cut: [.018, .027, .017], padding: .016, roll: .007, shaft: .20, dip: .011,
   }, hiking),
   high_top: pattern({
+    foam: .0016, leather: { depth: .0048, width: 1 },
     style: 'canvas', weave: 'canvas', color: '#993f36', trim: '#392831', sole: '#efe8d6', rubber: '#755039',
     toe: .72, ease: .009, waist: .003, spring: .011, depth: .022, lug: .0019, thread: .62,
     cut: [.017, .024, .015], padding: .012, roll: .004, shaft: .155, dip: .004,

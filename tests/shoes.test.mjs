@@ -2,10 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { drapes } from '../src/shared/cloth.mjs';
 import { firstCrossing } from './support/clearance.mjs';
+
+// A turn of the toes about the axis across the world, seen from the foot.
+function bendBack(ball, degrees) {
+  const foot = ball.parent.getWorldQuaternion(new Quaternion());
+  return foot.clone().invert().multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -degrees * Math.PI / 180)).multiply(foot);
+}
 
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? await readdir(folder) : []) {
@@ -37,5 +44,32 @@ for (const file of folder ? await readdir(folder) : []) {
       }
     }
     figure.dispose();
+  });
+  test(file + ' leather breaks over the ball as the heel comes up, foam swells above the floor, and both spring back', async () => {
+    const base = await loadHuman(join(folder, file)), stand = { surfaceY: 0 };
+    const rise = { surfaceY: 0, joints: { hip_l: { raise: 20 }, knee_l: { flex: 45 }, ankle_l: { flex: 10 } } };
+    for (const [id, foam] of [['derby', 0], ['runner', .002], ['shoes', .001]]) {
+      const figure = assembleHuman(base, { wardrobe: [id] });
+      const mesh = figure.lod[0].find(m => m.material.name === 'Garment_feet'), { position } = mesh.geometry.attributes;
+      figure.setPose(stand);
+      const cut = position.array.slice(), ball = figure.bones.ball_l, at = ball.getWorldPosition(new Vector3());
+      figure.setPose(rise);
+      ball.quaternion.premultiply(bendBack(ball, 32));
+      figure.root.updateMatrixWorld(true);
+      drapes.get(figure.skeleton).lay();
+      const low = position.array.map((v, k) => v - cut[k]);
+      let vamp = 0, sole = 0, right = 0;
+      for (let i = 0; i < position.count; i++) {
+        const move = Math.hypot(low[3 * i], low[3 * i + 1], low[3 * i + 2]);
+        if (cut[3 * i] < 0) right = Math.max(right, move);
+        else if (cut[3 * i + 1] > .045 && Math.abs(cut[3 * i + 2] - at.z) < .06) vamp = Math.max(vamp, move);
+        else if (cut[3 * i + 1] < .008) sole = Math.max(sole, -low[3 * i + 1]);
+      }
+      assert.ok(vamp > .001 && vamp < .008, id + ' vamp creases by ' + vamp + ' m');
+      assert.ok(foam ? sole > foam && sole < .006 : sole < .001, id + ' sole swells by ' + sole + ' m');
+      figure.setPose(stand);
+      assert.deepEqual(position.array, cut, id + ' keeps the marks of the last pose');
+      figure.dispose();
+    }
   });
 }

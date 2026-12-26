@@ -2,7 +2,7 @@ import { MathUtils } from 'three';
 import { backSeam, laceUp, overlay, pullTab } from './uppers.mjs';
 
 const { PI, sin, cos } = Math;
-const { lerp } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 const mirrored = [-1, 1];
 
 export function* court(ctx, colors) {
@@ -75,7 +75,9 @@ export function* running(ctx, colors) {
 export function* highTop(ctx, colors) {
   const { panel, stitches, eyelet, cord, last } = ctx;
   const { main, trim, thread, sole, steel, shade, panel: canvas } = colors;
-  const cap = overlay(ctx, 0, 1.14, x => 4.06 - 3.76 * x ** 2, sole);
+  const edge = x => 4.06 - 3.76 * x ** 2, cap = overlay(ctx, 0, 1.14, edge, sole);
+  // The rubber cap keeps its shape.
+  (last.firm ??= []).push((theta, row) => 1 - smoothstep(row - edge(theta / 1.14), .05, .55));
   cord(t => cap(t, .93), 36, trim, .00192, .00085);
   for (const s of mirrored) {
     yield;
