@@ -76,22 +76,24 @@ const looks = [
   [cap, 'ponytail'], [reverse, 'ponytail'], [reverse, 'short'], [cap, 'bob'],
   ['beanie', 'afro'], ['beanie', 'long'], ['bucket_hat', 'curly_bob'],
   ['bucket_hat', 'afro'], ['fedora', 'bob'], ['fedora', 'long'], ['sun_hat', 'short_curls'],
+  // The frames lift some of these curls back into the lining after posing.
+  [reverse, 'long', 0], [reverse, 'afro', 0], [cap, 'curly_bob', 0], ['fedora', 'afro', 0],
 ];
 for (const file of folder ? (await readdir(folder)).filter(f => f.endsWith('_base.glb')) : []) {
   test(file + ' hats clear both hair meshes, the brow, ears and spectacles', async () => {
     const base = await loadHuman(join(folder, file));
-    for (const [k, [hat, hair]] of looks.entries()) {
-      const id = hat.id ?? hat, wide = k % 2 ? -.65 : .7;
+    for (const [k, [hat, hair, wide = k % 2 ? -.65 : .7]] of looks.entries()) {
+      const id = hat.id ?? hat;
       const human = assembleHuman(base, { level: 'live', hair, accessories: [hat, 'glasses'],
         face: { skull_width: wide, skull_length: -wide }, wardrobe: ['basic_top'], pose: poses.turn });
       human.root.updateMatrixWorld(true);
-      const shell = meshes(human, 'Accessory_' + id + '_'), test = crossingTest(shell);
+      const shell = meshes(human, 'Accessory_' + id + '_'), crossing = crossingTest(shell);
       const glasses = meshes(human, 'Accessory_glasses_');
       assert.ok(shell.length && glasses.length);
       for (const lod of [0, 1]) {
         const locks = meshes(human, 'Hair_', lod), skin = meshes(human, 'Human_skin', lod);
         assert.ok(locks.length && skin.length);
-        const hit = test([...skin, ...locks, ...glasses]);
+        const hit = crossing([...skin, ...locks, ...glasses]);
         if (hit) assert.fail([hit.meshA.name, 'crosses', hit.meshB.name, hair, lod, JSON.stringify(hat)].join(' '));
       }
       if (id === cap) {

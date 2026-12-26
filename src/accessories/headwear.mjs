@@ -136,17 +136,18 @@ function measure(figure, surfaces, rim) {
 // the head when the sheet is a loop, and k counts the rows, from the top down
 // on the outside. The cloth repeats `tiles` times across and every `pitch`
 // millimetres along, or by `rule(k)`.
-function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true } = {}) {
+function sheet(columns, rows, at, { tiles = 1, pitch = 20, rule, loop = true, across } = {}) {
   const width = columns + 1, count = width * (rows + 1);
   const positions = new Float32Array(3 * count), normals = new Float32Array(3 * count), uvs = new Float32Array(2 * count);
   const indices = [], p = v(), q = v(), e = v(), f = v();
-  for (let k = 0; k <= rows; k++) for (let i = 0; i <= columns; i++) at(i / columns, k, p).toArray(positions, 3 * (k * width + i));
   for (let i = 0; i <= columns; i++) {
+    const s = across ? across(i) : i / columns;
+    for (let k = 0; k <= rows; k++) at(s, k, p).toArray(positions, 3 * (k * width + i));
     let length = 0;
     for (let k = 0; k <= rows; k++) {
       const at = k * width + i;
       if (k) length += p.fromArray(positions, 3 * at).distanceTo(q.fromArray(positions, 3 * (at - width)));
-      uvs[2 * at] = tiles * i / columns;
+      uvs[2 * at] = tiles * s;
       uvs[2 * at + 1] = rule ? rule(k) : length / pitch;
     }
   }
@@ -302,8 +303,8 @@ function hat(id, rim, make, { blend = .05, tuck = 0, opening, backward, options 
 }
 
 // A band of leather or tape inside the rim, where the hat meets the brow.
-const sweatband = (over, edge, depth = .3, columns = 96) => sheet(columns, 4, (s, k, target) =>
-  over(tau * s, edge(tau * s) * 1.003 - depth * k / 4, -.45, target), { tiles: 24, pitch: 20 });
+const sweatband = (over, edge, depth = .3, columns = 96, across) => sheet(columns, 4, (s, k, target) =>
+  over(tau * s, edge(tau * s) * 1.003 - depth * k / 4, -.45, target), { tiles: 24, pitch: 20, across });
 
 // A brim around the whole rim, from the top of its inner edge out, round the
 // edge and back underneath. `base(turn)` is where it leaves the crown, `up`
@@ -401,6 +402,9 @@ const beanie = hat('beanie', a => -.04 + .275 * cos(a) - .065 * cos(2 * a) + .01
 const capRim = a => .02 + .23 * cos(a) - .05 * cos(2 * a);
 const archHeight = .52;
 const baseballCap = hat('baseball_cap', capRim, ({ over, clear, edge, color = '#111c30', options, finish }) => {
+  // Sample the opening by arc angle. A uniform turn leaves long chords at
+  // the vertical ends, which cut through the hairline on a reversed cap.
+  const across = i => i < 64 ? i / 144 : i > 96 ? (i - 16) / 144 : .5 - cos(PI * (i - 64) / 32) / 18;
   const gapWidth = tau / 18, arch = turn => {
     const x = abs(turn - PI) / gapWidth;
     return x < 1 ? archHeight * sqrt(1 - x * x) : 0;
@@ -409,12 +413,12 @@ const baseballCap = hat('baseball_cap', capRim, ({ over, clear, edge, color = '#
   // The two front panels are stiffened and stand a little proud of the head.
   const proud = (turn, t) => 1.6 + 9 * smoothstep(cos(turn), .1, .95) * sin(PI * t ** .8) ** .8;
   const rows = 26;
-  const crown = sheet(144, rows + 5, (s, k, target) => {
+  const crown = sheet(160, rows + 5, (s, k, target) => {
     const turn = tau * s, rim = low(turn);
     if (k <= rows) return over(turn, rim * k / rows, proud(turn, k / rows), target);
     const [t, distance] = [[1.012, 1.3], [1.018, .5], [1.01, 0], [.95, 0], [.82, 0]][k - rows - 1];
     return over(turn, rim * t, distance, target);
-  }, { tiles: 44, pitch: 13 });
+  }, { tiles: 44, pitch: 13, across });
   // Each seam is felled flat and stitched down on both sides.
   const seams = [], eyelets = [], holes = [];
   for (let panel = 0; panel < 6; panel++) {
@@ -434,7 +438,7 @@ const baseballCap = hat('baseball_cap', capRim, ({ over, clear, edge, color = '#
   const button = new SphereGeometry(6.4, 20, 10).scale(1, .42, 1).translate(top.x, top.y + .8, top.z);
   // The edge of the opening is bound with a tape.
   const binding = cord(Array.from({ length: 33 }, (_, k) => {
-    const turn = PI + gapWidth * 1.02 * cos(PI * k / 32);
+    const turn = tau * across(64 + k);
     return over(turn, low(turn) * 1.004, 1.7);
   }), 1.3, { flat: .7 });
   finish('panels', color, [crown, button, ...eyelets, binding], 0, .9, fabric(options.fabric ?? 'twill'));
@@ -442,7 +446,7 @@ const baseballCap = hat('baseball_cap', capRim, ({ over, clear, edge, color = '#
   finish('eyelets', '#0d1016', holes, 0, .95);
   // Follow the same mesh columns round the arch. A coarser inner band
   // cuts across the curved corners, especially when worn over the brow.
-  finish('sweatband', '#16181d', [sweatband(over, low, .3, 144)], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
+  finish('sweatband', '#16181d', [sweatband(over, low, .3, 160, across)], 0, .93, { kind: 'fabric', ...cloth('grosgrain', .0003) });
 
   // The bill: a stiff board curved across, wrapped in cloth and stitched in
   // rows that follow its edge.
