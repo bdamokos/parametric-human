@@ -132,7 +132,7 @@ function fallOf(figure, geometry, inset, way) {
 
 /**
  * The seam between the legs hangs a little below the body, so no light shows through right under
- * it. The inner sides of both legs meet there and part gradually further down.
+ * it. The inner sides of both legs lap there by a hair and part gradually further down.
  */
 export function closeFork(figure, geometry) {
   const { position } = geometry.attributes, hip = worldPoint(figure.bones.thigh_l).y, size = figure.nativeHeight / 1.68, step = .006 * size, inner = [];
@@ -147,8 +147,8 @@ export function closeFork(figure, geometry) {
   for (let i = 0; i < position.count; i++) {
     const below = fork - position.getY(i), at = below / step, r = Math.floor(at), x = position.getX(i);
     if (r < 0 || r > 22 || inner[r + 1] === undefined) continue;
-    const gap = max(0, lerp(inner[r], inner[r + 1], at - r));
-    position.setX(i, x - Math.sign(x) * min(gap, .03 * size) * (1 - smoothstep(below, .025 * size, .10 * size)) * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
+    const gap = max(0, lerp(inner[r], inner[r + 1], at - r)), lap = .002 * size * smoothstep(below, 0, .008 * size);
+    position.setX(i, x - Math.sign(x) * min(gap + lap, .03 * size) * (1 - smoothstep(below, .025 * size, .10 * size)) * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
   }
   position.needsUpdate = true;
 }
