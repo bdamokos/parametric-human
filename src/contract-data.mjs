@@ -1092,7 +1092,10 @@ export default {
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "planRecovery",
+      "sampleRecovery",
+      "evaluateRecovery"
     ],
     "./node": [
       "parseGLB",
