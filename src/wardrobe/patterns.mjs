@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three';
+import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
 
 // Recipes retain the caller's names and options. Only the installers
@@ -64,7 +64,8 @@ function unfold(points, index, strength, axis, top) {
 // Everyday cloth isn't cut to the breasts. It spans from one to the other, falls
 // from where they stand out most and comes back in towards the hem. Read the front
 // and the sides as distances from an upright axis, and fill in what lies below a crest.
-function hang(figure, geometry, points, inset, index, crests, rib) {
+// `cling` from 0 to 1 is jersey over a belly, which goes in below the bust instead.
+function hang(figure, geometry, points, inset, index, crests, rib, cling) {
   const { smoothstep, clamp } = MathUtils, { min, max, abs, hypot, atan2 } = Math;
   const shoulder = worldPoint(figure.bones.upperarm_l), axis = shoulder.z - .02, low = waist(figure) - .02, foot = low + (rib ? .04 : .02), high = shoulder.y + .02;
   const columns = 61, rows = 56, reach = 1.75, dy = (high - low) / (rows - 1), arm = armTest(figure, { geometry });
@@ -96,13 +97,16 @@ function hang(figure, geometry, points, inset, index, crests, rib) {
         const slope = (line[k][1] - line[from][1]) / (line[k][0] - line[from][0]);
         if (slope >= steepest) [to, steepest] = [k, slope];
       }
-      for (let k = from + 1; k < to; k++) spread[line[k][0] * columns + i] = line[from][1] + steepest * (line[k][0] - line[from][0]);
+      for (let k = from + 1; k < to; k++) {
+        const o = line[k][0] * columns + i;
+        spread[o] = MathUtils.lerp(line[from][1] + steepest * (line[k][0] - line[from][0]), spread[o], cling);
+      }
       from = to;
     }
     // From a full chest it drops more steeply than that. A plain hem stands clear
     // of the waist there, and over a rib the cloth turns in.
     if (!crest) continue;
-    const [first, hem] = line[0], [top, out] = line[crest], over = out - hem, full = smoothstep(over, .025, .07) * smoothstep((top - first) * dy, .08, .15);
+    const [first, hem] = line[0], [top, out] = line[crest], over = out - hem, full = (1 - cling) * smoothstep(over, .025, .07) * smoothstep((top - first) * dy, .08, .15);
     if (!rib) clear[i] = full;
     for (let k = 0; full && k < crest; k++) {
       const [row] = line[k], o = row * columns + i, t = (row - first) / (top - first);
@@ -203,7 +207,7 @@ function thin(points, faces, index, strength) {
 }
 
 // Relax the front of a shirt without moving its seams or sleeves, and let it hang.
-export function drapeFront(figure, geometry, inset, rib) {
+export function drapeFront(figure, geometry, inset, rib, cling = 0) {
   const { position } = geometry.attributes, first = new Map(), open = new Set(), faces = geometry.index.array;
   const shoulder = worldPoint(figure.bones.upperarm_l), width = shoulder.x, { smoothstep } = MathUtils;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
@@ -251,7 +255,7 @@ export function drapeFront(figure, geometry, inset, rib) {
   // Relaxing would draw the cloth into the hollow in front of the shoulder, and a
   // fine mesh further than a coarse one. It lies there as it was cut.
   points.forEach((p, i) => p.lerp(crests[i], smoothstep(crests[i].y, shoulder.y - .1, shoulder.y - .03) * smoothstep(Math.abs(crests[i].x) / width, .45, .75)));
-  hang(figure, geometry, points, inset, index, crests, rib);
+  hang(figure, geometry, points, inset, index, crests, rib, cling);
   own.forEach((from, i) => position.setXYZ(i, ...points[from].toArray()));
   geometry.setIndex(thin(points, faces, index, strength));
   geometry.computeVertexNormals();
@@ -304,10 +308,11 @@ export function limbRadius({ bones }, from, to) {
 
 // A belt seam or covered sleeve depends on what else is in the outfit,
 // including pieces installed later. Classify just the built-in patterns.
-const tops = [], coats = [];
+const tops = [], coats = [], dyes = new Map();
 export function includePatterns(parts) {
   for (const [id, { slots, install }] of Object.entries(parts)) {
     names.set(install, id);
+    if (install.dye) dyes.set(id, install.dye);
     if (slots.includes('outerwear')) coats.push(id);
     if (slots.includes('top')) tops.push(id);
   }
@@ -315,6 +320,13 @@ export function includePatterns(parts) {
 }
 export const coversTop = recipe => has(recipe, ...coats);
 export const hasTop = recipe => coversTop(recipe) || has(recipe, ...tops);
+
+// What one sees of the top under an open coat.
+export function coverBeneath(recipe, { slot }) {
+  const id = slot === 'outerwear' && tops.find(id => selected(recipe, id) !== undefined), part = id && selected(recipe, id);
+  const color = part?.options?.color ?? part?.color ?? dyes.get(id) ?? '#f1ece0', trim = part?.options?.trim ?? part?.trim;
+  return { color, trim: new Color(trim ?? color).multiplyScalar(trim ? 1 : .86), shirt: id === 'oxford_shirt' };
+}
 
 export function ankleShare(recipe) {
   if (has(recipe, 'chelsea_boot')) return .72;

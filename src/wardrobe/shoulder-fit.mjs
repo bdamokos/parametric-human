@@ -124,7 +124,7 @@ function frames(points, index) {
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
 // detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
-export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips }) {
+export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, lifted = 0 }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
   solveArmClearance(skeleton, { left: 0, right: 0 });
@@ -171,6 +171,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips })
       const x = side * P[3 * i], y = P[3 * i + 1];
       let h = max(1 - smoothstep(x, 0, .06), .99 * collar[n]);
       if (y < belt + .1) h = max(h, (1 - sleeved(i)) * (grips ? 1 - smoothstep(y - belt, .02, .06) : .15));
+      // So close to the shoulders a lifted seam keeps the cloth between them.
+      if (lifted) h = max(h, lifted * (1 - sleeved(i)) * (1 - smoothstep(y - belt, .05, .17)));
       if (x > .9 * abs(joint.x)) h = max(h, sleeved(i) * smoothstep(down(i), end - .08, end));
       return h;
     });
@@ -183,8 +185,9 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips })
       const x = side * P[3 * i], y = P[3 * i + 1];
       return y > pit ? 0 : (1 - sleeved(i)) * smoothstep(x, .02, .13) * (foot + (1 - foot) * min(1, max(0, y - belt) / (pit - .03 - belt)));
     });
-    // Trousers or a skirt lie under it from the waist down.
-    const worn = Float64Array.from(sheet.ids, i => .03 * (1 - smoothstep(P[3 * i + 1] - belt, .04, .10)));
+    // Trousers or a skirt lie under it from the waist down, but not where a seam
+    // is `lifted` to the bust.
+    const worn = Float64Array.from(sheet.ids, i => .03 * (1 - lifted) * (1 - smoothstep(P[3 * i + 1] - belt, .04, .10)));
     yield;
     const flesh = skin.points, body = half({ position: flesh, index: skin.index }, i => side * flesh[3 * i] > -.05 && flesh[3 * i + 1] > belt - .04
       && !share(skin.attributes, i, tips) && !(p.fromArray(flesh, 3 * i).sub(joint).dot(along) > .32 && share(skin.attributes, i, whole) > .3));

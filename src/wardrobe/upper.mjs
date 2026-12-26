@@ -7,6 +7,7 @@ import { tailor } from '../tailoring.mjs';
 import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { readCut } from './cut.mjs';
+import { jersey } from './foundation.mjs';
 import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
@@ -17,7 +18,9 @@ import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
+import { bump, dipBelow, gathered, maternity } from './maternity.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
+import { openFront, slit } from './open-front.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { sew } from './notions.mjs';
 import { textileInSteps } from './textiles.mjs';
@@ -27,13 +30,20 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(spec) {
   const { slot = 'top', long, sleeve = .74, vee = 0 } = spec;
   return {
-    slots: [slot], options: ['color', 'trim', 'cut', ...spec.weave === 'oxford' ? ['buttoned'] : []],
-    * install({ figure, recipe, options, own }) {
+    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...spec.weave === 'oxford' ? ['buttoned'] : []],
+    install: Object.assign(function* ({ figure, recipe, options, own }) {
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
       readCut(options);
+      const worn = maternity(figure, slot, options.maternity, { usual: spec.waistRise ? 'empire' : jersey(spec) || !spec.extend ? 'ruched' : 'relaxed', opens: Boolean(spec.opens) });
+      const parts = worn === 'open' && spec.opens;
       if (slot === 'top' && coversTop(recipe)) return;
+      // A tucked top ends at the skin, one that hangs out goes over the waistband.
+      const hung = Boolean(spec.extend), loose = worn === 'relaxed' || worn === 'open' ? .006 : 0;
+      // A ribbed hem draws in below the belly.
+      const belly = bump(figure, slot === 'outerwear' ? { ease: .034 + loose, fall: .3 } : { ease: (hung ? .021 : .010) + loose, fall: worn === 'empire' ? gathered(figure) : spec.snug ? .75 : worn === 'relaxed' ? .3 : .55 });
+      const dip = hung || spec.waistRise ? null : dipBelow(figure, recipe);
       const simple = !figure.atLeast('cloth', 'woven');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
@@ -64,9 +74,9 @@ export function upper(spec) {
           // The sides of a V are steep: the same way under the cloth is a longer way down.
           const steep = plunge > 0 ? Math.hypot(1, opening / (spec.veeWidth ?? .075)) : 1;
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
-          return Math.min(p.y - belt, collar);
+          return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
-        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder };
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, worn, belly, dip, parts: Boolean(parts) };
         const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
@@ -81,7 +91,8 @@ export function upper(spec) {
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
         yield;
-        const interior = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const sewn = yield* tailor(figure, geometry, inset, simple ? 1 : level, 'top', main, trim, Boolean(long), { shaped: true, yoke, seam, sewn: Boolean(spec.extend || spec.tucked), collared: spec.collared });
+        const interior = parts ? slit(geometry, sewn, belt + parts.top * (shoulder.y - belt)) : sewn;
         yield;
         const mesh = bindGarment(figure, geometry, material, { lod: level });
         yield;
@@ -90,6 +101,7 @@ export function upper(spec) {
         yield;
         const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
         if (details) yield* made(spec.finishDetails?.(details, ctx));
+        if (parts) yield* openFront({ ...ctx, mesh, inset: interior }, { mesh, details, tail: tail && { mesh: tail.mesh, ...tail.front } }, { ...parts, top: belt + parts.top * (shoulder.y - belt) });
         if (details) trimPockets(figure, slot, level, details);
         yield;
         yield* layGrain(figure, mesh, 'bodice');
@@ -139,7 +151,7 @@ export function upper(spec) {
         if (!panels) return;
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers.
@@ -195,6 +207,6 @@ export function upper(spec) {
         ahead: level => trunk?.ahead(level) ?? [],
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
-    },
+    }, { dye: spec.color }),
   };
 }

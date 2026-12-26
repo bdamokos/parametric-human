@@ -27,6 +27,7 @@ import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
 import { edgesAsked, resolveTargets } from './plugins.mjs';
+import { PREGNANT, applyPregnancy, readPregnancy, setPregnancy } from './pregnancy.mjs';
 import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
@@ -109,6 +110,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
+  const pregnancy = readPregnancy(r.pregnancy, { family: meta.family, kind: meta.kind, stage: meta.stage, age: r.age });
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
@@ -195,16 +197,19 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   if (formed) [meta, identity[CHEST]] = [formed.meta, 1];
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
+  const carrying = yield* applyPregnancy({ root, bones, meshes }, meta, identity, pregnancy, release => cleanup.push(release), formed);
+  if (carrying) [meta, identity[PREGNANT]] = [carrying, 1];
   const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   yield;
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
+  setPregnancy(skeleton, pregnancy);
   setWeights(meshes, { ...identity, ...resting });
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, pregnancy, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());

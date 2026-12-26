@@ -3,6 +3,7 @@
 // person into a body. Sources and limits: docs/anthropometry.md.
 import { drawBaby } from '../babies/sample.mjs';
 import { drawChild } from '../children/sample.mjs';
+import { drawPregnancy, readShare } from './pregnancy-data.mjs';
 import regionData from './region-data.mjs';
 import structureData from './structure-data.mjs';
 import walkerData from './walker-data.mjs';
@@ -330,6 +331,10 @@ function likelihood({ mean, covariance }, pinned) {
 //   babies       share of the adults who have a baby with them, as `baby`, or
 //                { share, months: [3, 12], modes: ['pram', 'held', 'sling'] }.
 //                Off by default. Nobody with a walking aid gets one
+//   pregnancy    true for the usual share of women from 18 to 44, a share of
+//                them, or { share, includeMale }. Off by default. Adds
+//                `pregnancy` in weeks to those who are. The dimensions are the
+//                ones from before the pregnancy
 //   look         { tones, fair, coiled }, in place of the population's own
 //   presentation 'feminine', 'masculine' or 'neutral' for everybody, or shares:
 //                { feminine: .5, neutral: .2, masculine: .3 }
@@ -339,7 +344,7 @@ function likelihood({ mean, covariance }, pinned) {
 // seed and i alone, and the people are spread evenly however many there are.
 export function samplePeople({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
-  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, look, presentation, surgery = false, accept,
+  percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, pregnancy = false, look, presentation, surgery = false, accept,
 } = {}) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
@@ -350,6 +355,7 @@ export function samplePeople({
   if (!(parents >= 0 && parents <= 1)) throw new RangeError('Expected babies as a share from 0 to 1, or { share, months, modes }');
   // A wrong option shows even when no baby happens to be drawn.
   if (parents) drawBaby(() => .5, infancy);
+  const carrying = readShare(pregnancy);
   const table = resolve(population), band = checkAges(age), presentations = presentation !== undefined && checkPresentations(presentation);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
   const narrow = (name, [low = 0, high = Infinity]) => {
@@ -421,6 +427,9 @@ export function samplePeople({
         return { id, ...home, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
       }
     }
+    // Its own stream as well, clear of those that `appearanceOf` draws from, and
+    // the same numbers for whoever `accept` sees.
+    const carried = carrying && createRandom(mixSeed(mixSeed(seed, 9), id)), fate = carried && [carried(), carried()];
     let chosen;
     for (let attempt = 0; ; attempt++) {
       chosen = attempt ? pick(random(), women === undefined ? undefined : chosen.sex) : pick(evenly(seed, id, who));
@@ -445,6 +454,9 @@ export function samplePeople({
       if (aid) drawn.aid = aid;
       // The survey of walkers left out people who cannot walk alone.
       if (/chair/.test(aid?.type)) drawn.walker = { age: years };
+      let k = 0;
+      const weeks = fate ? drawPregnancy(years, s, () => fate[k++], pregnancy) : 0;
+      if (weeks) drawn.pregnancy = weeks;
       drawn.look = drawLook(shares, attempt ? paint() : evenly(seed, id, tone), paint(), paint(), fold());
       if (+surgery) drawn.surgery = +surgery;
       if (presentations) drawn.presentation = drawPresentation(presentations, style());

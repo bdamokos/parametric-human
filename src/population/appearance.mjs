@@ -160,7 +160,7 @@ function ageingOf(random) {
 //
 // `surgery` and `underlayers` are off unless asked for: `true` for scars and changes
 // of the chest as common as they are, a number for that many times as many.
-export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn, presentation, hormone, surgery: operated }, { seed = 1, outfits = OUTFITS, year = 2026, surgery = operated ?? 0, underlayers = false } = {}) {
+export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn, presentation, hormone, pregnancy, surgery: operated }, { seed = 1, outfits = OUTFITS, year = 2026, surgery = operated ?? 0, underlayers = false } = {}) {
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const style = presentation === undefined ? usualFor(sex) : checkPresentation(presentation), unusual = style !== usualFor(sex);
   const lists = style === 'neutral' ? ['female', 'male'] : [style === 'feminine' ? 'female' : 'male'], from = (table, of = list => list) => lists.flatMap(name => of(table[name] ?? []));
@@ -240,5 +240,5 @@ export function appearanceOf({ id = 0, nth, sex, age, look, dimensions, grewUpIn
   const nails = nailsOf({ sex, age, presentation: style }, hash ^ 0x2a11);
   const paint = { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) };
   if (healed?.marks.length) paint.marks = [...paint.marks ?? [], ...healed.marks];
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: paint, irisHex, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), ageing, skinHex, skin: paint, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, ...nails && { nails }, wardrobe, accessories };
 }

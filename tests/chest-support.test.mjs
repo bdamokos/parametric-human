@@ -146,7 +146,7 @@ for (const file of files.filter(name => name.endsWith('_base.glb'))) {
 
   test(file + ' bends clothes and skin of every build to real places', () => {
     const builds = Object.keys(contract.presets.build);
-    for (const recipe of [...builds.map(build => ({ build })), { build: 'soft', age: 78 }]) {
+    for (const recipe of [...builds.map(build => ({ build })), { build: 'soft', age: 78 }, { pregnancy: 36 }]) {
       const figure = assembleHuman(base, { ...recipe, wardrobe: ['basic_top', 'trousers'] });
       figure.setPose({ joints: { ...arms, spine: { lean: 28 } } });
       for (const mesh of figure.lod.flat()) for (const kind of ['position', 'normal']) for (const { name, array } of mesh.geometry.morphAttributes[kind] ?? []) {

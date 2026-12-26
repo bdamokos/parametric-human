@@ -114,7 +114,7 @@ function wallOf(front, frame, middles) {
   return { wall: sampler(wall, frame), front: sampler(filled, frame) };
 }
 
-const placeOf = (points, { ids, share }) => ids.reduce((p, i, k) => p.add(new Vector3().fromArray(points, 3 * i).multiplyScalar(share[k])), new Vector3());
+export const placeOf = (points, { ids, share }) => ids.reduce((p, i, k) => p.add(new Vector3().fromArray(points, 3 * i).multiplyScalar(share[k])), new Vector3());
 
 // Where the frame of the trunk lies: from the lowest rib to the neck.
 function frameOf(place, family) {
@@ -343,7 +343,8 @@ export function chestPlan(bones, meta, identity, { value, ...rest }) {
  * rebound. `droop` is what age adds, `uneven` how much larger the left side is and
  * `support` what the underlayer does.
  * Returns the metadata with one more identity target, whose weight is one, and
- * the volume of each side in cubic metres, or null for the chest of the base.
+ * the volume of each side in cubic metres and its apex, or null for the chest of the
+ * base.
  */
 export function* applyChest({ root, bones, meshes }, meta, identity, value, { droop = 0, uneven = 0, support = null } = {}, own) {
   const wanted = value && readChest(value);
@@ -376,7 +377,7 @@ export function* applyChest({ root, bones, meshes }, meta, identity, value, { dr
     addIdentity(mesh, CHEST, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(turned, 3), own);
     yield;
   }
-  return { volume, meta: {
+  return { volume, apex, meta: {
     ...meta,
     targets: { ...meta.targets, identity: [...meta.targets.identity, CHEST] },
     jointOffsets: { ...meta.jointOffsets, [CHEST]: {} },
