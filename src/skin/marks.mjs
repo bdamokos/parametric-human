@@ -231,7 +231,7 @@ const KINDS = {
       if (!days) return;
       // The crust is thick where the skin was gone, and breaks into islands as it shrinks.
       const deep = .75 * streak + .55 * rough(x / 5, y / 5, seed + 11) + .68 - 1.1 * shrink - .3 * smooth(.3, 1, r), scab = strength ** .5 * crust * smooth(1.05, .9, r) * smooth(.22, .36, deep), crack = smooth(.1, .02, abs(noise(x / 3.4, y / 3.4, seed + 21)));
-      put(out, scab, { vein: .8 + .9 * smooth(.3, .8, deep), blood: 1 - .1 * crack, melanin: .9 + .5 * smooth(.3, .8, deep) + .25 * noise(x / 1.3, y / 1.3, seed + 14) + .4 * crack, gloss: -.12, plain: 1, height: .12 + .14 * smooth(.25, .7, deep) + .08 * noise(x / .9, y / .9, seed + 15) - .25 * crack });
+      put(out, scab, { vein: .7 + .9 * smooth(.3, .8, deep), blood: 1.6 - .1 * crack, melanin: 1.05 + .5 * smooth(.3, .8, deep) + .25 * noise(x / 1.3, y / 1.3, seed + 14) + .4 * crack, gloss: -.12, plain: 1, height: .12 + .14 * smooth(.25, .7, deep) + .08 * noise(x / .9, y / .9, seed + 15) - .25 * crack });
       put(out, all * (1 - scab) * (1 - wet), { blood: .5 * pink * (1 - .6 * dusk) + .3 * sore, melanin: dusk * (.35 * dark * smooth(90, 20, days) - .25 * pink), gloss: .25 * pink, plain: .6, height: -.04 * pink });
     } };
   } },
@@ -243,7 +243,7 @@ const KINDS = {
       put(out, strength * along * smooth(4.5, .5, d) * sore, { ...flush(.55, skin), height: .12 });
       put(out, slit * wet, { blood: 1, melanin: .75, gloss: .5, plain: 1, height: -.32 });
       const scab = crust * along * smooth(1.5 * wide, .9 * wide, d) * smooth(shrink - .1, shrink + .05, .5 + .5 * noise(y / 3, 5, seed + 9) + .2);
-      put(out, scab, { vein: 1.2, blood: .85, melanin: 1.2 + .3 * noise(x / .6, y / .9, seed + 5), gloss: -.1, plain: 1, height: .3 });
+      put(out, scab, { vein: 1.2, blood: 1.6, melanin: 1.2 + .3 * noise(x / .6, y / .9, seed + 5), gloss: -.1, plain: 1, height: .3 });
       put(out, along * smooth(2.2 * wide, wide, d) * (1 - scab) * pink, { blood: .55 * (1 - .5 * dusk), gloss: .3, plain: .8 });
     } };
   } },

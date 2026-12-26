@@ -44,7 +44,7 @@ export function bloodStage(age, { height = 1e-4, clotting = 1, temperature = 24,
   if (!(age >= 0)) throw new RangeError('Expected a nonnegative age');
   // Water leaves still air at half humidity at about 0.2 mm an hour from warm skin.
   const speed = 5.5e-8 * exp(.06 * (temperature - 24)) * (1 - unit(humidity)) / .5, dry = smooth(.25, 1, speed * age / (.8 * max(height, 4e-6)));
-  return { gel: setting(age, clotting), dry, brown: unit(1 - (1 - .55 * dry) * exp(-age / 90000)) };
+  return { gel: setting(age, clotting), dry, brown: unit(1 - (1 - .85 * dry) * exp(-age / 90000)) };
 }
 
 // Absorption per millimetre of whole blood at 610, 550 and 465 nm, for 150 g/l (Prahl 1999, OMLC),
@@ -58,15 +58,15 @@ const OXY = [.8, 23, 19], DEOXY = [5, 28.6, 11], MET = [7.5, 13, 24], BACK = .95
  */
 export function bloodLook(height, { gel = 0, dry = 0, brown = 0 } = {}, { oxygen = .8, haematocrit = .43 } = {}) {
   // Inside a clot the cells use up their oxygen.
-  const cells = haematocrit / .45, bright = oxygen * (1 - .7 * gel), rgb = OXY.map((x, k) => {
-    const absorbs = cells * (1 + 3.4 * dry) * ((1 - brown) * (bright * x + (1 - bright) * DEOXY[k]) + brown * MET[k]), ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 1.6 * dry));
+  const cells = haematocrit / .45, bright = oxygen * (1 - .5 * gel), own = OXY.map((x, k) => cells * ((1 - brown) * (bright * x + (1 - bright) * DEOXY[k]) + brown * MET[k])), rgb = own.map(x => {
+    const absorbs = (1 + 3.4 * dry) * x, ratio = 2 * absorbs / (BACK * (1 + .5 * gel + 3 * dry));
     // A deep layer after Kubelka and Munk.
     return 1 + ratio - sqrt(ratio * ratio + 2 * ratio);
   });
   const deep = 1000 * height * cells * 23, cover = 1 - exp(-1.1 * deep);
-  // Light that crosses a thin film twice keeps more of its red.
-  const thin = exp(-.07 * deep);
-  return { rgb: rgb.map((x, k) => x * (k ? 1 : 1 + .5 * thin)), cover, roughness: .09 + .16 * gel * (1 - dry) + .55 * dry, dry };
+  // Through a thin film the skin still shines, and more of its red comes back than the cover alone would leave.
+  const through = own.map(x => max(0, exp(-1100 * height * (x + 6 * cells)) - (1 - cover)) / max(cover, 1e-6));
+  return { rgb: rgb.map((x, k) => x + .3 * through[k]), cover, roughness: .09 + .16 * gel * (1 - dry) + .55 * dry, dry };
 }
 
 /** Pressure in an artery in mmHg over a beat, `phase` from 0 to 1, with the notch of the closing valve. */

@@ -460,13 +460,13 @@ export function sampleFilm(plan, t) {
     let head = -1;
     while (head + 1 < times.length && times[head + 1] <= t) head++;
     // From below a chin the front hangs as a rounder drop.
-    const hangs = head < 0 ? 0 : max(0, dot(normals[head], plan.down)), front = (widths[head] ?? 0) * (1 - .25 * hangs);
+    const hangs = head < 0 ? 0 : max(0, dot(normals[head], plan.down)), front = (widths[head] ?? 0) * (1 - .35 * hangs);
     for (let i = 0; i <= head; i++) {
       // The front is a full drop; behind it stays the film and what still flows.
       const back = min(1, (head - i) * 8e-4 / max(front, 1e-4)), late = t - plan.start - (times[i] - begins), q = feed && late > 0 && late < plan.duration ? feed(late) : 0;
       const flows = plan.streamHeight(q, fluid.thicken?.(times[i] - begins) ?? 1, .7), lies = max(heights[i], flows), full = widths[i] * shape.slope, k = sqrt(max(0, 1 - back * back));
       const trail = max(.42 * widths[i], min(widths[i], flows / shape.slope));
-      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, min(k * full * (1 + hangs), plan.thickest * (1 + .4 * hangs))), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
+      pieces.push({ surface: run.surface, from: points[i], to: points[min(head, i + 1)], normal: normals[i], radius: .5 * (trail + (front - trail) * k), height: max(lies, k * min(full * (1 + hangs), plan.thickest * (1 + .4 * hangs))), age: q ? min(t - times[i], times[i] - begins) : t - times[i], run: true });
     }
   }
   return pieces;

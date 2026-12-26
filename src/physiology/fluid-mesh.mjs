@@ -7,7 +7,7 @@ import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
 import { meshSurface } from '../solvers/fluid-surface.mjs';
 
-const { abs, ceil, cos, exp, floor, hypot, max, min, PI, sin, sqrt } = Math;
+const { abs, ceil, cos, exp, floor, hypot, log2, max, min, PI, sin, sqrt } = Math;
 const smooth = (a, b, x) => {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -73,12 +73,13 @@ function material(wet, clear = false) {
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRough;' + own[1])
       .replace('#include <roughnessmap_fragment>', (wet ? 'float line = max(fwidth(vShore), 1e-5), inside = smoothstep(-.5 * line, .5 * line, vShore);\nif (inside <= 0.) discard;\n' : '') + 'float roughnessFactor = vRough;')
       // At the rim of a steep drop the smooth normal may point away from the eye, which would shine like a mirror.
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .15 - dot(normal, eye)));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 eye = normalize(vViewPosition);\nnormal = normalize(normal + eye * max(0., .3 - dot(normal, eye)));')
       .replace('#include <opaque_fragment>', `float edge = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 3.);
         // A clear drop turns the room upside down: the bright upper half shows in its lower side.
         float lens = ${clear && !wet ? '1. - smoothstep(-.85, .25, dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz)))' : '0.'};
         float body = ${wet ? 'diffuseColor.a * inside' : 'min(1., diffuseColor.a + .35 * edge + .6 * lens)'}, present = ${wet ? 'inside' : '1.'};
-        vec3 light = present * totalSpecular;
+        // A dry crust is too rough and cracked to shine.
+        vec3 light = present * totalSpecular * (1. - .65 * smoothstep(.3, .6, vRough));
         float shown = clamp(body + max(light.r, max(light.g, light.b)), 0., 1.);
         gl_FragColor = vec4((body * totalDiffuse * (1. + ${clear && !wet ? '1.2 * lens - .7 * edge' : '0.'}) + light) / max(shown, 1e-4), shown);`);
   };
@@ -130,7 +131,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   for (const [surface, list] of reaches) films.push(film(surface, list));
 
   function film(surface, list) {
-    const place = [], up = [], faces = [], weights = [], index = [], cell = .008, grid = new Map(), id = (i, j, k) => i + ',' + j + ',' + k;
+    const place = [], up = [], faces = [], weights = [], index = [], ties = [], cell = .008, grid = new Map(), id = (i, j, k) => i + ',' + j + ',' + k;
     for (const [p, r] of list) {
       const [a, b] = [-1, 1].map(way => p.map(x => floor((x + way * r) / cell)));
       for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (let k = a[2]; k <= b[2]; k++) {
@@ -163,7 +164,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       // Triangles of the skin itself, cut finer, so that the film lies on it without a gap.
       const { positions, index: own } = surface, seen = new Map(), corner = i => [positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]];
       for (const f of surface.faces) {
-        const t = [0, 1, 2].map(k => corner(own[f + k])), n = [0, 1, 2].map(k => surface.normalAt(own[f + k])), edge = max(...[0, 1, 2].map(k => hypot(...t[k].map((x, m) => x - t[(k + 1) % 3][m])))), cuts = min(48, ceil(edge / detail));
+        const t = [0, 1, 2].map(k => corner(own[f + k])), n = [0, 1, 2].map(k => surface.normalAt(own[f + k])), edges = [0, 1, 2].map(k => hypot(...t[k].map((x, m) => x - t[(k + 1) % 3][m]))), edge = max(...edges), parts = edges.map(x => 2 ** max(0, min(6, Math.round(log2(x / detail))))), cuts = max(...parts);
         const probe = min(6, ceil(edge / .003));
         let any = false;
         for (let i = 0; i <= probe && !any; i++) for (let j = 0; j <= probe - i && !any; j++) any = covered([0, 1, 2].map(k => t[0][k] * (1 - (i + j) / probe) + t[1][k] * i / probe + t[2][k] * j / probe), .002);
@@ -186,6 +187,11 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
           index.push(at[row(i) + j], at[row(i + 1) + j], at[row(i) + j + 1]);
           if (j < cuts - i - 1) index.push(at[row(i + 1) + j], at[row(i + 1) + j + 1], at[row(i) + j + 1]);
         }
+        // Both triangles at an edge cut it alike. Corners in between that only one of them has stay on the line, or the film would show cracks.
+        parts.forEach((part, k) => {
+          const step = cuts / part, on = s => at[[row(s), row(cuts - s) + s, s][k]];
+          for (let s = 1; s < cuts; s++) if (s % step) ties.push(on(s), on(s - s % step), on(s - s % step + step), (s % step) / step);
+        });
       }
     }
     const count = place.length / 3, geometry = new BufferGeometry(), base = Float32Array.from(place), normal = Float32Array.from(up), live = name => geometry.attributes[name].setUsage(DynamicDrawUsage);
@@ -201,7 +207,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const u = 1000 * (base[3 * i] + .73 * base[3 * i + 2]), v = 1000 * (base[3 * i + 1] + .61 * base[3 * i + 2]);
       return 2.2e-4 * noise(u / 2.6, v / 2.6, 5) + 8e-5 * noise(u / .9, v / .9, 9);
     });
-    return { surface, geometry, base, normal, faces, weights, index, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), rim: new Float32Array(count), shore: geometry.attributes.shore.array, mesh: add(new Mesh(geometry, material(true)), 'Fluid_film') };
+    return { surface, geometry, base, normal, faces, weights, index, ties, uneven, height: new Float32Array(count), age: new Float32Array(count), out: new Float32Array(count), rim: new Float32Array(count), shore: geometry.attributes.shore.array, mesh: add(new Mesh(geometry, material(true)), 'Fluid_film') };
   }
 
   function wet(own, pieces) {
@@ -263,7 +269,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
   }
 
   function draw(own, now) {
-    const { base, normal, height, age, out, rim, faces, weights, index, geometry, surface } = own, { position, normal: normals, color, rough, shore: line } = geometry.attributes, count = height.length;
+    const { base, normal, height, age, out, rim, faces, weights, index, ties, geometry, surface } = own, { position, normal: normals, color, rough, shore: line } = geometry.attributes, count = height.length;
+    const straighten = ({ array, itemSize: n }) => {
+      for (let q = 0; q < ties.length; q += 4) for (let k = 0; k < n; k++) array[n * ties[q] + k] = (1 - ties[q + 3]) * array[n * ties[q + 1] + k] + ties[q + 3] * array[n * ties[q + 2] + k];
+    };
     let ground = base, up = normal;
     if (now && !surface.plane) {
       ground = own.moved ??= new Float32Array(base.length);
@@ -289,6 +298,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     // The slope of the film on top of the round skin, without the facets of its triangles.
     const flat = own.flat && !now ? own.flat : slopes(ground, index, new Float32Array(3 * count));
     if (!now) own.flat = flat;
+    straighten(position);
     slopes(position.array, index, normals.array);
     for (let i = 0; i < count; i++) {
       const a = 3 * i, n = [0, 1, 2].map(k => up[a + k] + normals.array[a + k] - flat[a + k]), long = hypot(...n) || 1;
@@ -304,7 +314,10 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
       const lift = 2e-5 + max(0, -relief * height[i]);
       for (let k = 0; k < 3; k++) position.array[3 * i + k] += lift * up[3 * i + k];
     }
-    for (const attribute of [position, normals, color, rough, line]) attribute.needsUpdate = true;
+    for (const attribute of [position, normals, color, rough, line]) {
+      straighten(attribute);
+      attribute.needsUpdate = true;
+    }
     own.mesh.visible = height.some(h => h > 0);
   }
 
