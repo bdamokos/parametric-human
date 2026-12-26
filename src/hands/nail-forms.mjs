@@ -47,7 +47,7 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
   }
   // Broken and bitten edges follow the edge that is left, each with numbers of its own.
   const seams = [], cracks = [];
-  if (broken) rim = breakEdge(rim, { half, broken, random: createRandom(mixSeed(seed, 41)), seams, cracks });
+  if (broken) rim = breakEdge(rim, plain, { bed, broken, random: createRandom(mixSeed(seed, 41)), seams, cracks });
   if (bitten) rim = biteEdge(rim, plain, { bed, bitten, random: createRandom(mixSeed(seed, 43)) });
   if (broken || bitten) end = max(...Array.from({ length: 81 }, (_, i) => rim(i / 40 - 1)));
   const start = u => root(u) - ROOT, covered = y => 1 - smooth(from - 2.2, from - .6, y);
@@ -76,28 +76,30 @@ export function formOn({ bed, unit }, look, seed) {
 }
 
 // A natural nail that caught on something: a tear that starts at one side of the
-// free edge and runs down across the plate in uneven steps to the other. A
-// splinter still stands on it, and a split may run on from there.
-function breakEdge(rim, { half, broken, random, seams, cracks }) {
-  const way = random() < .5 ? -1 : 1, from = -.8 + .3 * random(), deep = (3.8 + 1.3 * random()) * (.3 + .7 * broken), p = 6 * random(), q = 6 * random();
-  const steps = Array.from({ length: 3 }, (_, k) => [from + (k + .25 + .5 * random()) * (1 - from) / 3, .5 + random()]), sum = steps.reduce((all, [, w]) => all + w, 0);
+// free edge and runs in uneven steps across the plate, down into the pink on the
+// other side. A wide splinter still stands beside the whole side, and a split may run on from there.
+function breakEdge(rim, plain, { bed, broken, random, seams, cracks }) {
+  const way = random() < .5 ? -1 : 1, from = -.72 + .25 * random(), p = 6 * random(), q = 6 * random();
+  // Where the short side ends, measured from the end of the bed.
+  const lost = min(.6 * (bed.edge - bed.base), 3.8 + 1.8 * random()) * broken, deep = max(0, rim(way) - plain.rim(way)) + lost;
+  const steps = Array.from({ length: 3 }, (_, k) => [from + (k + .2 + .5 * random()) * (.92 - from) / 3, .5 + random()]), sum = steps.reduce((all, [, w]) => all + w, 0);
   // Along the fibres it breaks steeply, across them it runs slanting.
   const tear = t => {
-    const s = max(0, (t - from) / (1 - from)), step = steps.reduce((all, [at, w]) => all + w * smooth(at - .1, at + .1, t), 0) / sum;
-    return deep * (.5 * s + .5 * step) + broken * smooth(0, .15, s) * (.1 * sin(13 * t + p) + .06 * sin(31 * t + q));
+    const s = max(0, (t - from) / (1 - from)), step = steps.reduce((all, [at, w]) => all + w * smooth(at - .07, at + .07, t), 0) / sum;
+    return deep * (.3 * s + .7 * step) + broken * smooth(0, .15, s) * (.12 * sin(13 * t + p) + .07 * sin(31 * t + q));
   };
-  // The splinter: a sliver that narrows to a point, steep on one side.
-  const at = -.3 + .4 * random(), long = (1.1 + .7 * random()) * broken, root = .75 / half + .1, lean = .3 + .3 * random();
-  const sliver = t => {
-    const a = (t - at) / root;
-    return long * max(0, a < 0 ? 1 + a / lean : 1 - a / (2 - lean)) ** 1.1;
+  // The splinter: a wide, flat strip of the plate that broke off slanting, further out.
+  const at = from, wide = steps[0][0] - from + .3 + .15 * random(), long = (1.5 + .8 * random()) * broken;
+  const strip = t => {
+    const a = (t - at) / wide;
+    return a > 0 && a < 1 ? long * smooth(0, .12, a) * smooth(1, .72, a) + .05 * broken * sin(40 * a + q) * smooth(0, .2, a) * smooth(1, .8, a) : 0;
   };
-  for (const t of [from, at - lean * root, at - .5 * lean * root, at, at + .4 * root, at + (2 - lean) * root, ...steps.flatMap(([x]) => [x - .1, x, x + .1])]) seams.push(way * t);
+  for (const t of [from, ...[0, .06, .12, .4, .72, .8, .86, .92, 1].map(a => at + a * wide), ...steps.flatMap(([x]) => [x - .07, x, x + .07])]) seams.push(way * t);
   if (random() < .7) {
-    const u = way * (at + (2 - lean) * root), short = tear(way * u);
-    cracks.push({ u, lean: .5 * (random() - .5), deep: short, long: 1.2 + 1.6 * random() * broken });
+    const t = at + wide;
+    cracks.push({ u: way * t, lean: .5 * (random() - .5), deep: tear(t), long: 1.2 + 1.6 * random() * broken });
   }
-  return u => rim(u) - max(0, tear(way * u) - sliver(way * u));
+  return u => rim(u) - max(0, tear(way * u) - strip(way * u));
 }
 
 // Bitten back past the end of the bed to a short, wide plate: nearly straight
