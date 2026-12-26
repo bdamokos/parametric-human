@@ -34,7 +34,7 @@ function gripOf(scene, hand, start) {
   const most = stem ? 24 : 84;
   for (let tilt = -most; tilt <= most; tilt += 12) for (let turn = -20; turn <= 80; turn += 10) {
     const across = vec(0, Math.sin(tilt * DEG), -Math.cos(tilt * DEG)), ahead = vec(-s, 0, 0).applyAxisAngle(across, s * turn * DEG);
-    ways.push({ across, ahead, cost: (tilt / (stem ? 30 : 60)) ** 2 + ((turn - 25) / 40) ** 2, tilt, turn });
+    ways.push({ across, ahead, cost: (tilt / (stem ? 30 : 60)) ** 2 + ((turn - 25) / 40) ** 2 });
   }
   const taken = takeHold(human, { side, frame: 'head', point, pinch: pinchOf(human, side, front - back + (stem ? -.0004 : .0016)), ways, parts });
   const axis = vec(1, 0, 0), centre = vec(s * far, (stem ? high : y) - .009 * stem, (back + front) / 2);

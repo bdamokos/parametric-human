@@ -37,7 +37,7 @@ export function planGlasses(scene, { off, hand, start, reach = .8, hold = true, 
   const ways = [];
   for (let tilt = -24; tilt <= 72; tilt += 12) for (let turn = -72; turn <= 36; turn += 12) {
     const across = vec(s * Math.sin(tilt * DEG), Math.cos(tilt * DEG), 0), ahead = vec(-s, 0, 0).addScaledVector(across, s * across.x).normalize().applyAxisAngle(across, s * turn * DEG);
-    ways.push({ across, ahead, cost: ((tilt - 20) / 35) ** 2 + ((turn + 10) / 45) ** 2, tilt, turn });
+    ways.push({ across, ahead, cost: ((tilt - 20) / 35) ** 2 + ((turn + 10) / 45) ** 2 });
   }
   const taken = takeHold(human, { side, frame: 'head', point, pinch, ways, parts });
 

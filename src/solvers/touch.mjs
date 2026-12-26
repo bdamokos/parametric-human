@@ -460,7 +460,7 @@ export function createTouch(figure) {
     const skin = skins[side], parts = reader.around(bone, p, .24, own[side]), state = { p, q, values };
     parts.out = way;
     poseSkin(skin, values);
-    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, lift: 0, follow: null }, first: { elbow }, way, grip, dent: dentOf(figure.lod[0], skin, hair ? parts : parts.filter(({ kind }) => kind !== 'hair'), state, () => .004) };
+    return { ...state, depth: 0, side, at: { parts, bone, point: p, normal: way, kind: 'air', given: true, lift: 0, follow: null }, first: { elbow }, way, grip, dent: dentOf(figure.lod[0], skin, hair ? parts : Object.assign(parts.filter(({ kind }) => kind !== 'hair'), { out: way }), state, () => .004) };
   }
 
   // The nearest the arm gets to a hand pose, when that is not the pose itself.

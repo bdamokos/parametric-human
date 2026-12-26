@@ -85,34 +85,35 @@ export function reachFor(human, side, frame, p, q, cost = 0) {
   bones['clavicle_' + side].updateMatrixWorld(true);
   const inward = arm.shoulder.clone().sub(arm.elbow).applyQuaternion(facing(human, 'spine_03').invert()).x * (side === 'l' ? 1 : -1) / size;
   const over = (x, limit, unit) => Math.max(0, Math.abs(x) - limit) / unit;
-  return { arm, cost: cost + (arm.positionError / size / .004) ** 2 + (arm.orientationError / .06) ** 2 + (arm.wristFlex / .6) ** 2 + (arm.wristDeviation / .3) ** 2 + .3 * arm.pronation ** 2 + over(arm.pronation, 1.3, .2) ** 2
+  return { arm, cost: cost + (arm.positionError / size / .004) ** 2 + (arm.orientationError / .02) ** 2 + (arm.wristFlex / .6) ** 2 + over(arm.wristFlex, .95, .15) ** 2 + (arm.wristDeviation / .3) ** 2 + .3 * arm.pronation ** 2 + over(arm.pronation, 1.3, .2) ** 2
     + 6 * Math.max(0, (arm.elbow.y - arm.shoulder.y) / size + .06) / .1 + (Math.max(0, inward) / .06) ** 2 };
 }
 
 // Move a posed hand out along `way` until it no longer sinks in.
 export function freeOf({ skin, values }, parts, { p, q }, way) {
   const spot = p.clone();
-  let off = 0, deep = 0, where;
+  let off = 0, deep = 0;
   poseSkin(skin, values);
   for (let i = 0; i < 8; i++) {
     deep = 0;
-    meet(skin, parts, { p: spot, q }, 0, (part, gap, _n, _p, hand) => { if (-gap > deep) where = part.kind + skin.region[hand[0][0]]; deep = Math.max(deep, -gap); });
+    meet(skin, parts, { p: spot, q }, 0, (_part, gap) => { deep = Math.max(deep, -gap); });
     if (deep < .0012) break;
     off += Math.max(.0015, deep);
     spot.copy(p).addScaledVector(way, off);
   }
-  return { p: spot, off, deep, where };
+  return { p: spot, off, deep };
 }
 
 // Turn the pinch about the thing until the arm is at ease and the hand is clear
-// of skin, clothes and the thing itself. `across(tilt)` is the way from thumb to
-// finger, `ahead(turn)` the way the fingers point, in the figure's directions.
+// of skin, clothes and the thing itself. Each of the `ways` tells the direction
+// from thumb to finger, `across`, the way the fingers point, `ahead`, both in the
+// figure's directions, and what it costs.
 export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
   const { bones } = human, rest = facing(human, frame);
   const own = turnOf(bones[frame]).invert().multiply(rest), tries = [];
-  for (const { across, ahead, cost: base, tilt, turn } of ways) {
+  for (const { across, ahead, cost: base } of ways) {
     const q = own.clone().multiply(basis(across, ahead)).multiply(pinch.frame.clone().invert()), p = point.clone().sub(pinch.middle.clone().applyQuaternion(q));
-    tries.push({ tilt, turn, p, q, ahead: ahead.clone().applyQuaternion(own), ...reachFor(human, side, frame, p, q, base) });
+    tries.push({ p, q, ahead: ahead.clone().applyQuaternion(own), ...reachFor(human, side, frame, p, q, base) });
   }
   tries.sort((a, b) => a.cost - b.cost);
   poseSkin(pinch.skin, pinch.values);
@@ -123,14 +124,13 @@ export function takeHold(human, { side, frame, point, pinch, ways, parts }) {
     for (const back of [0, .003, .006, .009]) {
       const now = { ...one, p: one.p.clone().addScaledVector(one.ahead, -back), deep: 0 };
       let sum = 0;
-      meet(pinch.skin, parts, now, 0, (part, gap, _n, _p, hand) => { if (-gap > now.deep) now.where = [part.kind, pinch.skin.region[hand[0][0]]]; now.deep = Math.max(now.deep, -gap); sum -= gap; });
-      now.back = back;
+      meet(pinch.skin, parts, now, 0, (_part, gap) => { now.deep = Math.max(now.deep, -gap); sum -= gap; });
       now.whole = one.cost + (back / .006) ** 2 + (Math.max(0, now.deep - .001) / .001) ** 2 + sum / .02;
       if (!best || now.whole < best.whole) best = now;
       if (now.deep < .001) break;
     }
   }
-  return { hand: { frame, position: best.p.toArray(), quaternion: best.q.toArray(), digits: Array.from(pinch.values), elbow: bones.spine_03.worldToLocal(best.arm.elbow.clone()).toArray() }, deep: best.deep, cost: best.whole, arm: best.arm, where: [...best.where ?? [], best.back, best.tilt, best.turn], tried: tries.slice(0, 14).map(t => [t.tilt, t.turn, t.cost.toFixed(1), t.arm.pronation.toFixed(2), t.arm.wristFlex.toFixed(2)].join()) };
+  return { hand: { frame, position: best.p.toArray(), quaternion: best.q.toArray(), digits: Array.from(pinch.values), elbow: bones.spine_03.worldToLocal(best.arm.elbow.clone()).toArray() }, deep: best.deep, cost: best.whole, arm: best.arm };
 }
 export const armOf = ({ skeleton }, side) => skeleton.bones.filter(({ name }) => new RegExp(`^(clavicle|scapula|upperarm|lowerarm|hand).*_${side}$`).test(name));
 
