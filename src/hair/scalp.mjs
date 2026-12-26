@@ -21,12 +21,13 @@ const CLEAR = .00015;
 
 // An equal-area chart of directions around a pole behind the crown. Its rim
 // lies on the face, far from any hair.
-const pole = new Vector3(0, .8, -.6), forward = new Vector3(0, .6, .8), rim = .94;
+const pole = new Vector3(0, .8, -.6), forward = new Vector3(0, .6, .8);
+export const rim = .94;
 function chart(d) {
   const along = d.dot(pole), r = sqrt(max(0, 1 - along) / 2), x = d.x, z = d.dot(forward), flat = Math.hypot(x, z) || 1;
   return [r * x / flat, r * z / flat];
 }
-function unchart(x, z, target) {
+export function unchart(x, z, target) {
   const r = min(1, Math.hypot(x, z)), along = 1 - 2 * r * r, flat = sqrt(max(0, 1 - along * along)) / (r || 1);
   return target.copy(pole).multiplyScalar(along).addScaledVector(forward, z * flat).setX(x * flat).normalize();
 }

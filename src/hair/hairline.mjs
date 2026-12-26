@@ -12,7 +12,7 @@ import { generator } from '../strands.mjs';
 import { coverFor, under } from './cover.mjs';
 import { generatedHair, lineOf, measureScalp } from './kit.mjs';
 import { scalpLoss } from './loss.mjs';
-import { insideDistance } from './scalp.mjs';
+import { insideDistance, rim, unchart } from './scalp.mjs';
 import { measureSkin, styles as clipped } from './short.mjs';
 
 const { abs, acos, atan2, cos, floor, max, min, sin, sqrt, PI } = Math, { clamp, lerp, smoothstep } = MathUtils;
@@ -57,9 +57,25 @@ function patch(faces) {
   };
 }
 
+// The outline of short hair juts out at the temple and steps back over the
+// sideburn. The mean distance to it over a centimetre around rounds both off.
+const temples = (field, a) => smoothstep(abs(a), .55, .8) * (1 - smoothstep(abs(a), field.ear.front - .12, field.ear.front));
+function rounded(field) {
+  const side = new Vector3(), up = new Vector3(), at = new Vector3();
+  return d => {
+    const near = field.inside(d), share = temples(field, atan2(d.x, d.z));
+    if (!share || abs(near) > .3) return near;
+    side.set(d.z, 0, -d.x).normalize();
+    up.crossVectors(d, side);
+    let sum = near;
+    for (let k = 0; k < 8; k++) sum += field.inside(at.copy(d).addScaledVector(side, .11 * cos(k * PI / 4)).addScaledVector(up, .11 * sin(k * PI / 4)).normalize());
+    return lerp(near, max(near, sum / 9 + .03), share);
+  };
+}
+
 function grow(figure, fit, field, { density, length, curl, comb, seed }, glow, anchor) {
   const { recipe } = figure, id = recipe.hair?.id ?? recipe.hair, random = generator(9311 + 71 * seed);
-  const inside = clipped[id] || id === 'short' ? field.inside : insideDistance(lineOf(figure.meta)), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
+  const inside = clipped[id] || id === 'short' ? rounded(field) : insideDistance(lineOf(figure.meta)), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
   const back = comb ? comb === 'back' : tied.has(id), aside = comb === 'side' || !comb && !tied.has(id);
   const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure.meta)), male = figure.meta.family === 'male';
   // A receding hairline leaves few of them.
@@ -145,17 +161,29 @@ function recede({ geometry: { attributes: { position } } }, { centre, radii }, f
   position.needsUpdate = true;
 }
 
-// Under hair that is pulled back the roots stand close together, right up to its edge.
-function thicken({ material }, tint) {
-  const { cover } = material.userData.follicles, { data } = cover.image;
-  for (let i = 3; i < data.length; i += 4) data[i] = 255 * (1 - (1 - data[i] / 255) ** 2.6);
+// The roots in the skin stand closer together: under hair that is pulled back
+// everywhere up to its edge, under short hair at the temples, given its `field`.
+function thicken({ material }, tint, field) {
+  const { cover } = material.userData.follicles, { data, width } = cover.image, d = new Vector3(), inside = field && rounded(field);
+  for (let i = 3; i < data.length; i += 4) {
+    let share = 1 - (1 - data[i] / 255) ** 2.6;
+    if (field) {
+      const k = i >> 2, x = (2 * (k % width + .5) / width - 1) * rim, z = (2 * (floor(k / width) + .5) / width - 1) * rim;
+      if (x * x + z * z > rim * rim) continue;
+      unchart(x, z, d);
+      const here = temples(field, atan2(d.x, d.z)) * smoothstep(d.y, -.15, .05);
+      if (!here) continue;
+      share = lerp(data[i] / 255, max(share, smoothstep(inside(d), -.02, .13)), here);
+    }
+    data[i] = 255 * share;
+  }
   cover.needsUpdate = true;
   if (!tint) return;
   // The gloss of a dull surface is white, and as bright as dark hair. That of a
-  // metal has the colour of the surface.
+  // metal has the colour of the surface. The short strands at the temples have that white gloss too.
   const fair = smoothstep(tint.getHSL({}).l, .03, .22);
-  material.metalness = 1 - fair;
-  material.color.copy(tint).multiplyScalar(lerp(1.4, 1.5, fair)).lerp(new Color(1, 1, 1), .06 * fair);
+  material.metalness = field ? 0 : 1 - fair;
+  material.color.copy(tint).multiplyScalar(lerp(field ? 2 : 1.4, 1.5, fair)).lerp(new Color(1, 1, 1), .06 * fair);
 }
 
 // A tied style lets a few broad wisps fall over the forehead. Finer hairs take
@@ -218,10 +246,14 @@ export function babyHairs(options) {
         if (!trace) {
           skin = surface(body);
           const scalp = figure.lod[0].find(mesh => mesh.name === 'LOD0_scalp');
-          if (scalp && tied.has(id) && !parted.has(id) && !figure.hairLoss) thicken(scalp, figure.years?.grey > .01 ? null : tint);
+          const roots = figure.years?.grey > .01 ? null : tint;
+          if (scalp && tied.has(id) && !parted.has(id) && !figure.hairLoss) thicken(scalp, roots);
           for (const part of generatedHair(figure)) {
             if (!part.name.startsWith('LOD0')) continue;
-            if (!part.userData.film && (clipped[id] || id === 'short')) recede(part, fit, field);
+            if (!part.userData.film && (clipped[id] || id === 'short')) {
+              recede(part, fit, field);
+              if (scalp && !figure.hairLoss) thicken(scalp, roots, field);
+            }
             if (part.userData.fine && tied.has(id)) tame(part);
           }
           const hairs = whiten(grow(figure, fit, field, given, glow, skin.anchor), tint, figure.years?.grey ?? 0, 7207), first = mesh.geometry;
