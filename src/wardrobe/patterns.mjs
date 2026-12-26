@@ -66,7 +66,7 @@ function unfold(points, index, strength, axis, top) {
 // and the sides as distances from an upright axis, and fill in what lies below a crest.
 function hang(figure, geometry, points, inset, index, crests, rib) {
   const { smoothstep, clamp } = MathUtils, { min, max, abs, hypot, atan2 } = Math;
-  const shoulder = worldPoint(figure.bones.upperarm_l), axis = shoulder.z - .02, low = waist(figure) - .02, high = shoulder.y + .02;
+  const shoulder = worldPoint(figure.bones.upperarm_l), axis = shoulder.z - .02, low = waist(figure) - .02, foot = low + (rib ? .04 : .02), high = shoulder.y + .02;
   const columns = 61, rows = 56, reach = 1.75, dy = (high - low) / (rows - 1), arm = armTest(figure, { geometry });
   const at = p => [(atan2(p.x, p.z - axis) + reach) / (2 * reach) * (columns - 1), (p.y - low) / dy];
   const grid = new Float64Array(columns * rows), tops = crests.map(at), places = points.map(at);
@@ -132,11 +132,16 @@ function hang(figure, geometry, points, inset, index, crests, rib) {
     const i = min(u | 0, columns - 2), j = min(v | 0, rows - 2), a = u - i, b = v - j, o = j * columns + i;
     if (!smooth[o] || !smooth[o + 1] || !smooth[o + columns] || !smooth[o + columns + 1]) return;
     const to = (1 - b) * ((1 - a) * smooth[o] + a * smooth[o + 1]) + b * ((1 - a) * smooth[o + columns] + a * smooth[o + columns + 1]);
-    // The hem, the neckline and the armholes stay where they are cut.
-    const way = abs(u / (columns - 1) * 2 - 1) * reach, edge = smoothstep(inset[n], .004, .05) * smoothstep(p.y, low + .02, low + .055);
+    // The hem, the neckline and the armholes stay where they are cut, and a rib
+    // lies close before the cloth above it bulges.
+    const way = abs(u / (columns - 1) * 2 - 1) * reach, edge = smoothstep(inset[n], .004, .05) * smoothstep(p.y, foot, foot + .035);
     const open = ((1 - a) * clear[i] + a * clear[i + 1]) * (1 - smoothstep(p.y, low + .1, low + .16));
     const share = max(edge, open) * (1 - smoothstep(way, .8, 1.45)) * (1 - smoothstep(p.y, shoulder.y - .07, shoulder.y));
-    const k = 1 + share * clamp(to - radii[n], -.012, .2) / radii[n];
+    // Relaxing draws a fine mesh further in than a coarse one. At the flank, where
+    // the cloth lies close again, it goes no deeper than it was cut.
+    const flank = smoothstep(way, .8, 1.1) * (1 - smoothstep(p.y, shoulder.y - .07, shoulder.y));
+    const from = max(radii[n], MathUtils.lerp(radii[n], min(stand[n], to), flank));
+    const k = (from + share * clamp(to - from, -.012, .2)) / radii[n];
     p.x *= k;
     p.z = axis + (p.z - axis) * k;
     p.y -= .02 * open * (1 - smoothstep(way, .6, 1.45));
@@ -199,19 +204,27 @@ function thin(points, faces, index, strength) {
 
 // Relax the front of a shirt without moving its seams or sleeves, and let it hang.
 export function drapeFront(figure, geometry, inset, rib) {
-  const { position } = geometry.attributes, first = new Map();
+  const { position } = geometry.attributes, first = new Map(), open = new Set(), faces = geometry.index.array;
   const shoulder = worldPoint(figure.bones.upperarm_l), width = shoulder.x, { smoothstep } = MathUtils;
   const points = inset.map((_, i) => new Vector3().fromBufferAttribute(position, i));
+  for (let k = 0; k < faces.length; k++) {
+    const a = faces[k], b = faces[k % 3 === 2 ? k - 2 : k + 1];
+    if (!open.delete(b * points.length + a)) open.add(a * points.length + b);
+  }
   // Points on a seam of the texture come twice, a hair apart. They move as one.
+  // Elsewhere two points as close as that are neighbours in a fine patch of the mesh.
+  const seam = new Set([...open].map(edge => edge % points.length));
   const cell = v => Math.floor(1000 * v), own = points.map((p, i) => {
+    if (!seam.has(i) || inset[i] < .012) return i;
     for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) {
-      const twin = first.get([cell(p.x) + x, cell(p.y) + y, cell(p.z) + z].join())?.find(j => points[j].distanceToSquared(p) < 2.5e-7);
+      const twin = first.get([cell(p.x) + x, cell(p.y) + y, cell(p.z) + z].join())
+        ?.find(j => points[j].distanceToSquared(p) < 2.5e-7 && !open.has(i * points.length + j) && !open.has(j * points.length + i));
       if (twin !== undefined) return twin;
     }
     const key = [p.x, p.y, p.z].map(cell).join();
     first.set(key, [...first.get(key) ?? [], i]);
     return i;
-  }), index = geometry.index.array.map(i => own[i]);
+  }), index = faces.map(i => own[i]);
   const strength = points.map(({ x, z }, i) => smoothstep(inset[i], .012, .075) * smoothstep(z, .024, .093)
     * (1 - smoothstep(Math.abs(x) / width, .69, 1.07)));
   const panel = points.flatMap((_, i) => strength[i] ? [i] : []);
@@ -223,8 +236,8 @@ export function drapeFront(figure, geometry, inset, rib) {
     neighbours.get(index[k + j])?.push(points[index[k + (j + 1) % 3]]);
   }
   // The finest patches of the mesh can need more than one round.
-  const average = new Vector3(), open = () => unfold(points, index, loose, shoulder.z - .02, shoulder.y - .11);
-  for (let round = 0; round < 4 && (open() || !round); round++) for (let pass = 0; pass < 12; pass++) {
+  const average = new Vector3(), folded = () => unfold(points, index, loose, shoulder.z - .02, shoulder.y - .11);
+  for (let round = 0; round < 4 && (folded() || !round); round++) for (let pass = 0; pass < 12; pass++) {
     for (const [i, ring] of neighbours) {
       average.setScalar(0);
       for (const p of ring) average.add(p);
@@ -235,9 +248,12 @@ export function drapeFront(figure, geometry, inset, rib) {
   // stomach whose creases gave way above it.
   const hem = waist(figure);
   points.forEach((p, i) => p.y += (crests[i].y - p.y) * (1 - smoothstep(inset[i], .035, .08)) * (1 - smoothstep(crests[i].y, hem + .1, hem + .16)));
+  // Relaxing would draw the cloth into the hollow in front of the shoulder, and a
+  // fine mesh further than a coarse one. It lies there as it was cut.
+  points.forEach((p, i) => p.lerp(crests[i], smoothstep(crests[i].y, shoulder.y - .1, shoulder.y - .03) * smoothstep(Math.abs(crests[i].x) / width, .45, .75)));
   hang(figure, geometry, points, inset, index, crests, rib);
   own.forEach((from, i) => position.setXYZ(i, ...points[from].toArray()));
-  geometry.setIndex(thin(points, geometry.index.array, index, strength));
+  geometry.setIndex(thin(points, faces, index, strength));
   geometry.computeVertexNormals();
 }
 
@@ -269,6 +285,9 @@ export function limbLength({ bones }, from, to, share) {
 
 // The wrists that carry a watch, which a sleeve leaves free.
 export const watchedWrists = ({ accessories }) => new Set((accessories ?? []).filter(a => /watch$|^fitness_band$/.test(a.id ?? a)).map(a => a.socket ?? 'wrist_l'));
+
+// A belt over the clothes holds the hem of a top in.
+export const belted = ({ accessories }) => (accessories ?? []).some(a => (a.id ?? a) === 'belt');
 
 // Metres from the middle of the limb.
 export function limbRadius({ bones }, from, to) {

@@ -229,6 +229,8 @@ const relief = `
       amount *= 1.0 - ownShape.z;
     #endif
     if (lost < 1.0) {
+      // The mip levels average opposing slopes, but retain the mean pit
+      // shade. Fade that too, or it ends in a dark ring at the cutoff.
       vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
       vec2 slope = (a.xy * amount.x + a.zw * amount.y) * ${f(GRAIN * RELIEF)}, pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x;
       rise += vec2(dot(slope, sides.ax), dot(slope, sides.ay));
@@ -240,10 +242,11 @@ const relief = `
         pit += textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
       }
       // Pits and furrows hold back light, the gloss first.
-      skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
+      skinPit = (1.0 - lost) * min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
-    // Relief too small for a pixel spreads the highlight instead.
-    float spread = lost * dot(amount * amount, vec2(0.0041, 0.0260));
+    // Mean squared slopes of the pore and groove maps. Relief too small
+    // for a pixel spreads the highlight instead.
+    float spread = lost * dot(amount * amount, vec2(0.0033, 0.0053));
     roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
   #endif
   normal = skinTurn(-vViewPosition, normal, rise, faceDirection);
