@@ -42,8 +42,8 @@ class Tailor:
             # height of a shoe goes with the length of the foot.
             self.fine = 1.288+.4*(self.size-1.288)
             self.foot = .955*d['footLength']/.189
-        # The collar of a teenager lies closer to the neck and a little higher on it.
-        self.close, self.up = (.5, .057) if sex else (1, .050)
+        # A teenager's collar fits closer around the neck.
+        self.close = .5 if sex else 1
         self.parts = []
 
     # --- Shapes ---------------------------------------------------------------
@@ -78,7 +78,7 @@ class Tailor:
         return Trunk(rows)
 
     def collar_height(self):
-        return self.h['tip']+self.up*self.size
+        return self.h['tip']+.050*self.size
 
     def neck_section(self, z):
         """Middle, half width and half depth of the neck at one height."""
@@ -315,9 +315,11 @@ class Tailor:
             self.rib(s, 'hem', .010*k, inwards=.0010*k, slot='top')
         else:
             self.rib(s, 'hem', (.036 if cuffs == 'rib' else .022)*k, inwards=.006*k, slot='trim')
+        # Leave room for the wrist inside the short band of a teenager's jacket.
+        inset = .0015 if cuffs == 'plain' else .0055 if self.sex and cuffs == 'band' else .0070
         for x in 'lr':
             self.rib(s, 'cuff_'+x, (.012 if cuffs == 'plain' else .032 if cuffs == 'rib' else .020)*k,
-                     inwards=(.0015 if cuffs == 'plain' else .0070)*k, slot='top' if cuffs == 'plain' else 'trim')
+                     inwards=inset*k, slot='top' if cuffs == 'plain' else 'trim')
         self.rib(s, 'neck', collar*k, inwards=.003*k, slot='top' if quilt else 'trim')
         weights = self.top_weights(s, skirt=.84 if flare else 0)
         if flare:
