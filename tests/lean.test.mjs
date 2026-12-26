@@ -94,7 +94,7 @@ test('wall offers the existing pocket and folded arm poses', { skip: !bases }, a
 });
 
 test('forearms and palms brace against counters at both ends of the height range', { skip: !bases }, async t => {
-  const human = await adult(t, 'male', { stature: 1.86 });
+  const human = await adult(t, 'male', { stature: 'tall', heightScale: 1.86 / 1.91 });
   for (const [height, hands] of [[.85, 'forearms'], [1.15, 'forearms'], [.85, 'palms'], [1.15, 'palms']]) {
     const lean = createLean(human, { kind: 'counter', height, hands, duration: 4 });
     let planted;
@@ -116,7 +116,7 @@ test('forearms and palms brace against counters at both ends of the height range
 });
 
 test('railing palms rest on the cap and samples seek in either direction', { skip: !bases }, async t => {
-  const human = await adult(t, 'female', { stature: 1.60, wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
+  const human = await adult(t, 'female', { stature: 'short', heightScale: 1.60 / 1.58, wardrobe: ['basic_top', 'jeans', 'court_sneaker'] });
   const lean = createLean(human, { kind: 'railing', height: 1.03, duration: 3 });
   assert.equal(lean.duration, 3);
   assert.deepEqual(lean.sample(1.17), { time: 1.17 });
