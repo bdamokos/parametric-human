@@ -2,6 +2,7 @@
 // outside, rises and curls back over it, in places as a wide, crumpled sheet. It hangs on
 // the joints and expressions of the triangle below it.
 import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
+import { chestLoads } from '../chest-loads.mjs';
 import { skinBlender } from '../garment.mjs';
 import { smooth } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
@@ -49,6 +50,58 @@ function cells({ points, index }) {
 
 /** The holes that are large and loose enough for strips, each with its number. */
 export const rimsOf = holes => holes.filter(({ radius, loose }) => radius > .7 && loose > .05).map((hole, number) => ({ ...hole, number }));
+
+// What keeps strips on the skin besides the joints. It holds only numbers, so that nothing
+// else of the making of the strips stays in memory.
+function bond(mesh, body, used, anchors) {
+  // The strip is made of columns, each fast on one place of a triangle.
+  const starts = [], corners = [], shares = [], total = anchors.length;
+  anchors.forEach((from, i) => {
+    if (from === anchors[i - 1]) return;
+    starts.push(i);
+    for (let k = 0; k < 3; k++) {
+      corners.push(from[k][0]);
+      shares.push(from[k][1]);
+    }
+  });
+  const first = Int32Array.from([...starts, total]), at = Int32Array.from(corners), part = Float32Array.from(shares), loads = new Map();
+  // The chest gets its shapes when it first gives way, maybe after these strips. They move few of the places.
+  function shaped(name) {
+    const goal = body.geometry.morphAttributes.position[body.morphTargetDictionary[name]];
+    if (loads.get(name)?.goal !== goal) {
+      const columns = [], moves = [];
+      for (let c = 0; c + 1 < first.length; c++) {
+        const d = [0, 1, 2].map(x => [0, 1, 2].reduce((sum, k) => sum + part[3 * c + k] * goal.getComponent(at[3 * c + k], x), 0));
+        if (d.every(x => abs(x) < 2e-5)) continue;
+        columns.push(c);
+        moves.push(...d);
+      }
+      loads.set(name, { goal, columns: Int32Array.from(columns), moves: Float32Array.from(moves) });
+    }
+    return loads.get(name);
+  }
+  let hung = '', still;
+  return {
+    /** Take the expression of the body. */
+    follow() { used.forEach((m, i) => { mesh.morphTargetInfluences[i] = body.morphTargetInfluences[m]; }); },
+    /** Go where the weight of the chest takes the skin. */
+    hang() {
+      const now = chestLoads.map(name => [name, body.morphTargetInfluences[body.morphTargetDictionary?.[name]] || 0]).filter(([, share]) => share), state = now.join();
+      if (state === hung) return;
+      hung = state;
+      const { position } = mesh.geometry.attributes, { array } = position;
+      still ??= array.slice();
+      array.set(still);
+      for (const [name, share] of now) {
+        const { columns, moves } = shaped(name);
+        columns.forEach((c, n) => {
+          for (let i = 3 * first[c]; i < 3 * first[c + 1]; i++) array[i] += share * moves[3 * n + i % 3];
+        });
+      }
+      position.needsUpdate = true;
+    },
+  };
+}
 
 /**
  * The strips of these rims as one mesh, or null without any.
@@ -205,5 +258,5 @@ export function flakes(body, surface, rims, { step = .7, rows = 6, color, open, 
   mesh.quaternion.copy(body.quaternion);
   mesh.scale.copy(body.scale);
   mesh.bind(body.skeleton, body.bindMatrix);
-  return { mesh, follow() { used.forEach((m, i) => { mesh.morphTargetInfluences[i] = body.morphTargetInfluences[m]; }); } };
+  return { mesh, ...bond(mesh, body, used, anchors) };
 }

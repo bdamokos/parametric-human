@@ -13,7 +13,9 @@ import { finish } from './shared/pose-grid.mjs';
 import { trunkLoad } from './shared/trunk-load.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils, { abs, atan2, hypot, max, min, tanh } = Math;
-const names = ['forward', 'back', 'left', 'right', 'lighter', 'pressed'].map(name => 'chest_' + name);
+/** The shapes that a load gives the chest. */
+export const chestLoads = Object.freeze(['forward', 'back', 'left', 'right', 'lighter', 'pressed'].map(name => 'chest_' + name));
+const names = chestLoads;
 const X = 0, Y = 1, Z = 2;
 // The turn of the trunk in g below which nothing moves: a lean of six degrees.
 const CALM = .1;

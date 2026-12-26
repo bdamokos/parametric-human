@@ -3,6 +3,7 @@
 // what it was before.
 import { BufferAttribute, Color, Vector3, Vector4 } from 'three';
 import { contract } from '../contract.mjs';
+import { chestLoads } from '../chest-loads.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
@@ -38,10 +39,10 @@ export function readSunburn(given = {}) {
 const shows = melanin => exp(-melanin) / (exp(-melanin) + .2);
 const ARM = /^(upperarm|lowerarm|hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, HAND = /^(hand|\w+_metacarpal|(thumb|index|middle|ring|pinky)_)/, FOOT = /^(foot|ball)/, LEG = /^(thigh|calf|foot|ball)/;
 
-/** The body at rest, without the expression of the moment, with all that clothes may hide. */
+/** The body at rest, without the expression and the weight of the moment, with all that clothes may hide. */
 function atRest(mesh, expressions) {
   const { geometry } = mesh, rest = [...mesh.morphTargetInfluences ?? []];
-  for (const [name, m] of Object.entries(mesh.morphTargetDictionary ?? {})) if (expressions.has(name)) rest[m] = 0;
+  for (const [name, m] of Object.entries(mesh.morphTargetDictionary ?? {})) if (expressions.has(name) || chestLoads.includes(name)) rest[m] = 0;
   const { attributes, morphAttributes, morphTargetsRelative, userData } = geometry;
   return { geometry: { attributes, morphAttributes, morphTargetsRelative, userData, index: userData.fullIndex ?? geometry.index }, morphTargetInfluences: rest, bindMatrix: mesh.bindMatrix };
 }
@@ -108,6 +109,7 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
       const bodies = () => [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === skin);
       const known = new Map(), rich = mesh => Boolean(mesh.material.userData.skin);
       const uniforms = { sunState: { value: new Vector4() }, sunDead: { value: new Color() }, sunPeel: { value: null }, sunParts: { value: [] } };
+      const shaded = new Map(), painted = new Map(), copies = [];
       let now = '', undo = [], strips = [], tone, type, lasting;
       const clear = () => {
         for (const release of undo.reverse()) release();
@@ -150,15 +152,9 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
           uniforms.sunDead.value.copy(dead);
           uniforms.sunPeel.value = picture?.texture ?? null;
           uniforms.sunParts.value = picture?.windows.map(({ u, v, size }) => new Vector3(u, v, 1 / size)) ?? [];
-          const { onBeforeCompile, customProgramCacheKey } = material, key = '+sunburn' + parts;
-          material.onBeforeCompile = (shader, renderer) => {
-            onBeforeCompile.call(material, shader, renderer);
-            burnShader(shader, uniforms, parts);
-          };
-          material.customProgramCacheKey = () => customProgramCacheKey.call(material) + key;
-          material.needsUpdate = true;
+          shade(material, parts);
           undo.push(() => {
-            Object.assign(material, { onBeforeCompile, customProgramCacheKey, needsUpdate: true });
+            shade(material, null);
             picture?.texture.dispose();
           });
           // Expressions move only the skin above the collarbones, so only its flakes carry them.
@@ -179,19 +175,43 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
           }
         }
       }
-      // A body without the skin shader takes the colour into its vertices.
+      // Other layers may come to the material while the burn is there, so its hooks stay and
+      // only what they add changes: the parts of the picture of the holes, or null without a burn.
+      function shade(material, parts) {
+        if (!shaded.has(material)) {
+          const { onBeforeCompile, customProgramCacheKey } = material;
+          material.onBeforeCompile = (shader, renderer) => {
+            onBeforeCompile.call(material, shader, renderer);
+            const now = shaded.get(material);
+            if (now !== null) burnShader(shader, uniforms, now);
+          };
+          material.customProgramCacheKey = () => customProgramCacheKey.call(material) + (shaded.get(material) === null ? '' : '+sunburn' + shaded.get(material));
+        }
+        shaded.set(material, parts);
+        material.needsUpdate = true;
+      }
+      // A body without the skin shader takes the colour into its vertices. The chest may give
+      // its geometry more shapes meanwhile, so that stays too, and only the colours go back.
       function paint(mesh, sun) {
-        const source = mesh.geometry, had = mesh.material.vertexColors, { color } = source.attributes, n = sun.length / 4, colour = new Float32Array(3 * n);
+        const had = mesh.material.vertexColors, { color } = mesh.geometry.attributes, n = sun.length / 4, colour = new Float32Array(3 * n);
         for (let i = 0; i < n; i++) {
           const open = max(0, min(1, .5 + .5 * sun[4 * i + 2]));
           for (let c = 0; c < 3; c++) colour[3 * i + c] = (color && had ? color.getComponent(i, c) : 1) * shift(open * sun[4 * i + 1], open * sun[4 * i], c);
         }
-        const geometry = mesh.geometry = shareGeometry(source);
+        if (painted.get(mesh) !== mesh.geometry) {
+          const source = mesh.geometry, copy = mesh.geometry = shareGeometry(source);
+          painted.set(mesh, copy);
+          copies.push(() => {
+            if (mesh.geometry === copy) mesh.geometry = source;
+            releaseShared(copy, source);
+          });
+        }
+        const { geometry } = mesh;
         geometry.setAttribute('color', new BufferAttribute(colour, 3));
         if (!had) Object.assign(mesh.material, { vertexColors: true, needsUpdate: true });
         undo.push(() => {
-          mesh.geometry = source;
-          releaseShared(geometry, source);
+          if (color) geometry.setAttribute('color', color);
+          else geometry.deleteAttribute('color');
           if (!had) Object.assign(mesh.material, { vertexColors: had, needsUpdate: true });
         });
       }
@@ -205,7 +225,12 @@ export function sunburn({ clothing = ['tee', 'trousers', 'shoes'], phototype, se
           }
           for (const strip of strips) strip.follow();
         },
-        dispose: clear,
+        // The chest gives way to its weight after the pose, and to a jolt without one.
+        follow() { for (const strip of strips) strip.hang(); },
+        dispose() {
+          clear();
+          for (const release of copies.splice(0).reverse()) release();
+        },
       };
     },
   });

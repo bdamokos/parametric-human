@@ -2,6 +2,8 @@
 
 A plugin that lets a figure spend a day in the sun: its skin reddens, tans and peels, and stays pale where clothes, a watch or sunglasses covered it. Without a dose the skin keeps its own program, attributes and memory.
 
+It is for adult figures. Those of children, teenagers and babies take no plugins.
+
 ```js
 import { assembleHuman } from 'parametric-human';
 import { sunburn } from 'parametric-human/sunburn';
@@ -50,4 +52,4 @@ Skin needs at least the `mapped` step of its [level](levels.md) for all of this.
 
 A burn adds 16 bytes to each vertex of the skin. Peeling adds up to about 20 MB of strips and, at `preview`, 5.6 MB for each of up to twelve parts of the skin that peel (a quarter of that at `live`). Everything is made in the first pose with another dose or day, which takes a second or two, and goes when the dose is 0 again. To play days as a film, prepare the frames ahead.
 
-[Files for other programs](exports.md) can't hold a burn. Set the dose to 0 before you export.
+Burns are drawn in WebGL. Set the dose to 0 before you render in [Cycles](offline.md), write [files for other programs](exports.md) or [bake people](crowd.md): the red, the tan and the holes don't come along. The plain red of [`blood.sunburn`](skin.md#blood) does.

@@ -5,6 +5,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { ShaderLib, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { sweating } from 'parametric-human/sweat';
 import { erythemaDose, phototypeOf, readSunburn, skinAfterSun, sunburn } from 'parametric-human/sunburn';
 import { skinSurface } from '../src/skin/layers.mjs';
 import { face, limb } from '../src/skin/places.mjs';
@@ -117,4 +118,50 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
   assert.deepEqual(flakesOf(human).map(strip => strip.geometry.attributes.position.array), at);
   human.dispose();
   plain.dispose();
+});
+
+test('a burn goes with a chest that gives way and with sweat, whichever comes first', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb')), recipe = { level: 'preview', skinHex: '#eac4ac', chest: { size: 1 }, wardrobe: ['basic_top', 'trousers'] };
+  const human = assembleHuman(base, recipe, { plugins: [sunburn({ clothing: ['tank', 'shorts'] }), sweating()] }), body = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const flakes = () => human.lod[0].filter(mesh => mesh.material.name === 'Skin_flakes'), points = () => flakes().map(({ geometry }) => geometry.attributes.position.array.slice());
+  const program = () => {
+    const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { vertexShader, fragmentShader, uniforms: {} };
+    body.material.onBeforeCompile(shader);
+    return [body.material.customProgramCacheKey(), shader.fragmentShader];
+  };
+  const lean = { spine: { lean: 40 } }, burn = days => ({ dose: 24, days });
+  human.setPose({ sunburn: burn(7) });
+  const upright = points(), p = new Vector3(), q = new Vector3(), size = .012, id = v => v.toArray().map(x => Math.floor(x / size)).join();
+  // The vertex of the skin next to points of the strips, and how far it is.
+  const cells = new Map(), seats = [];
+  for (let i = 0; i < body.geometry.attributes.position.count; i++) {
+    const v = body.getVertexPosition(i, new Vector3()).clone(), key = id(v);
+    cells.set(key, [...cells.get(key) ?? [], [i, v]]);
+  }
+  for (const strip of flakes()) for (let i = 0; i < strip.geometry.attributes.position.count; i += 3) {
+    strip.getVertexPosition(i, p);
+    let least = .005, best = -1;
+    for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) for (const [k, o] of cells.get(id(q.set(x, y, z).multiplyScalar(size).add(p))) ?? []) if (o.distanceTo(p) < least) [least, best] = [o.distanceTo(p), k];
+    if (best >= 0) seats.push([strip, i, best, least]);
+  }
+  // The strips stay on the skin when the chest hangs forward, and come back with it.
+  human.setPose({ sunburn: burn(7), joints: lean });
+  const { chest_forward } = body.morphTargetDictionary, way = body.geometry.morphAttributes.position[chest_forward], pulled = seats.filter(([, , k]) => q.fromBufferAttribute(way, k).length() * body.morphTargetInfluences[chest_forward] > .003);
+  const off = pulled.map(([strip, i, k, was]) => Math.abs(strip.getVertexPosition(i, p).distanceTo(body.getVertexPosition(k, q)) - was));
+  assert.ok(pulled.length > 20, pulled.length + ' flakes lie where the chest hangs forward');
+  assert.ok(Math.max(...off) < .002, 'flakes come ' + (1000 * Math.max(...off)).toFixed(1) + ' mm off the skin');
+  human.setPose({ sunburn: burn(7) });
+  points().forEach((now, s) => now.forEach((v, i) => assert.ok(Math.abs(v - upright[s][i]) < 1e-6)));
+
+  // Another day, or none, leaves the shapes of the chest and the sweat that came meanwhile.
+  const wet = { level: .6 };
+  human.setPose({ sunburn: burn(7), sweat: wet, joints: lean });
+  for (const pose of [{ sunburn: burn(9), sweat: wet, joints: lean }, { sweat: wet, joints: lean }, { sunburn: burn(1), sweat: wet }, { sweat: wet }]) {
+    human.setPose(pose);
+    const [key, fragment] = program();
+    assert.ok(key.includes('+sweat') && fragment.includes('sweatRough'), key);
+    assert.ok(key.includes('+sunburn') === !!pose.sunburn && fragment.includes('vSkinSun') === !!pose.sunburn, key);
+    for (const mesh of human.lod.flat()) if (mesh.material.name === 'Human_skin') assert.equal(mesh.geometry.morphAttributes.position.length, Object.keys(mesh.morphTargetDictionary).length);
+  }
+  human.dispose();
 });
