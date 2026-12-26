@@ -146,10 +146,10 @@ export function createKioskReach(human, options = {}) {
   if (seated && grip) restingWrist.y += .035;
   const reachLean = 3 + clamp((forward - .43) * 32, 0, seated ? 10 : 6);
   const arch = .035 * scale;
-  function pose(bend, eyes) {
+  function pose(bend, eyes, lean = reachLean) {
     human.setPose({ ...stancePose, joints: {
       ...joints,
-      spine: { ...joints.spine, lean: (joints.spine?.lean ?? 0) + bend * reachLean, twist: -model.sign * (seated ? 6 : 8) * bend,
+      spine: { ...joints.spine, lean: (joints.spine?.lean ?? 0) + bend * lean, twist: -model.sign * (seated ? 6 : 8) * bend,
         side: -4 * bend * clamp(lateral, -.4, .4) },
     }, gaze: { target: look.toArray(), weight: eyes * gaze, headWeight: eyes * gaze, headShare: .69 } });
   }
@@ -180,29 +180,33 @@ export function createKioskReach(human, options = {}) {
     initialWrist.clone().negate().applyQuaternion(initialTurn.clone().invert())) : null;
   const localGeometry = device ? transformPoints(geometry, grip.quaternion, grip.position.clone().multiplyScalar(scale)) : localTip;
   const endpoint = reader.clone().addScaledVector(faceNormal, clearance);
-  let best;
-  for (const candidate of wristCandidates(mode, model, grip, wrist)) {
-    const quaternion = candidate.premultiply(facing);
-    const cloud = transformPoints(localGeometry, quaternion, ZERO);
-    const point = support(cloud, toward, ZERO).point;
-    const goal = endpoint.clone().sub(point);
-    let arm = place(goal, quaternion, undefined, fingers);
-    let { own, farthest } = clearances(endpoint);
-    goal.add(endpoint.clone().sub(own.point));
-    arm = place(goal, quaternion, arm.elbow, fingers);
-    ({ own, farthest } = clearances(endpoint));
-    const miss = Math.abs(own.depth - endpoint.dot(toward));
-    const inFront = Math.max(0, farthest.depth - own.depth + (button ? 0 : handClearance - clearance));
-    const aim = own.point.clone().sub(endpoint).projectOnPlane(toward).length();
-    const cost = 100 * miss + 220 * inFront + 40 * Math.max(0, aim - kiosk.radius * .7)
-      + 4 * arm.positionError + 2 * arm.orientationError
-      + .055 * Math.abs(arm.wristFlex) + .11 * Math.abs(arm.wristDeviation)
-      + .035 * Math.abs(arm.pronation) + .025 * quaternion.angleTo(restingTurn);
-    if (!best || cost < best.cost) best = { goal, quaternion, elbow: arm.elbow, cost };
+  const candidates = wristCandidates(mode, model, grip, wrist);
+  function fitWrist(lean) {
+    let best;
+    for (const candidate of candidates) {
+      const quaternion = candidate.clone().premultiply(facing);
+      const cloud = transformPoints(localGeometry, quaternion, ZERO);
+      const point = support(cloud, toward, ZERO).point;
+      const goal = endpoint.clone().sub(point);
+      let arm = place(goal, quaternion, undefined, fingers);
+      let { own, farthest } = clearances(endpoint);
+      goal.add(endpoint.clone().sub(own.point));
+      arm = place(goal, quaternion, arm.elbow, fingers);
+      ({ own, farthest } = clearances(endpoint));
+      const miss = Math.abs(own.depth - endpoint.dot(toward));
+      const inFront = Math.max(0, farthest.depth - own.depth + (button ? 0 : handClearance - clearance));
+      const aim = own.point.clone().sub(endpoint).projectOnPlane(toward).length();
+      const cost = 100 * miss + 220 * inFront + 40 * Math.max(0, aim - kiosk.radius * .7)
+        + 4 * arm.positionError + 2 * arm.orientationError
+        + .055 * Math.abs(arm.wristFlex) + .11 * Math.abs(arm.wristDeviation)
+        + .035 * Math.abs(arm.pronation) + .025 * quaternion.angleTo(restingTurn);
+      if (!best || cost < best.cost) best = { lean, goal, quaternion, elbow: arm.elbow, cost };
+    }
+    return best;
   }
 
   let disposed = false;
-  function sample(seconds) {
+  function solve(seconds, best) {
     if (disposed || props.disposed) throw Error('Kiosk reach has been disposed');
     if (human.disposed) throw Error('The adult figure has been disposed');
     const time = clamp(number(seconds, 'sample time'), 0, duration), t = time / duration;
@@ -210,7 +214,7 @@ export function createKioskReach(human, options = {}) {
     const contactPhase = t >= REACH_END && t <= WITHDRAW;
     const motion = button && contactPhase ? ramp(t, REACH_END, .455) * (1 - ramp(t, .56, WITHDRAW)) : 0;
     const eyes = .23 + .77 * ramp(t, 0, .23) * (1 - ramp(t, .72, 1));
-    pose(reach, eyes);
+    pose(reach, eyes, best.lean);
     const values = button ? restDigits.map((angle, i) => lerp(angle, fingers[i], reach)) : fingers;
     const quaternion = restingTurn.clone().slerp(best.quaternion, reach);
     const elbowPole = restingElbow.clone().lerp(best.elbow, reach);
@@ -267,10 +271,31 @@ export function createKioskReach(human, options = {}) {
     const contact = contactPhase && result.reached;
     const unreachable = contactPhase && (!contact || motion > 0 && !travel);
     const active = contact && (!button || travel >= .999);
-    kiosk.update(travel, active);
     return { ...result, time, contact, active, travel, normal: faceNormal.clone(),
       phase: contactPhase ? unreachable ? 'unreachable' : 'contact' : t < REACH_END ? 'approach' : 'withdraw',
       unreachable };
+  }
+
+  // A watch sits behind the fingertips. A shorter seated adult may need to
+  // bring the shoulder forward before the wrist can turn without the fingers
+  // striking the reader. Fit the smallest additional hinge once, then use
+  // the same posture throughout the reach, including out-of-order samples.
+  let presentation = fitWrist(reachLean);
+  if (seated && mode === 'watch' && !solve(duration / 2, presentation).contact) {
+    for (let lean = reachLean + 4; lean <= 20; lean += 4) {
+      pose(1, 1, lean);
+      const trial = fitWrist(lean);
+      if (solve(duration / 2, trial).contact) {
+        presentation = trial;
+        break;
+      }
+    }
+  }
+
+  function sample(seconds) {
+    const frame = solve(seconds, presentation);
+    kiosk.update(frame.travel, frame.active);
+    return frame;
   }
 
   function dispose() {
