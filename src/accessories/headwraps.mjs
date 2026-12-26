@@ -390,7 +390,7 @@ function* hijab(context) {
   // Follow the underside of the jaw in cross sections from chin to cheek.
   // The sides of the facing reach back past the chin to hide the collar.
   const axis = chin + 65;
-  const jaw = relief(skin, p => p.y < chin - 9 || p.z < 19 ? null :
+  const jaw = relief(skin, p => p.y < chin - 9 || p.y > axis || p.z < 19 ? null :
     [70 * Math.atan2(p.x, axis - p.y), p.z, Math.hypot(p.x, axis - p.y)], [-130, 130, 20, 116], 2);
   const half = Math.round(face * .44), across = 2 * half + 1, depth = fine ? 12 : 7;
   const facing = sheet(depth, across, (i, j) => {
@@ -399,7 +399,7 @@ function* hijab(context) {
     const t = i / (depth - 1) * (1 - smoothstep(abs(j - half) / half, .78, 1));
     const z = lerp(p.z, .82 * eye.z - 31 * smoothstep(abs(a), .5, .99), t);
     const radius = Math.hypot(p.x, axis - p.y);
-    const r = i ? max(radius - 3.5 * t, jaw(70 * a, z) + 3.2) : radius;
+    const r = t ? max(radius - 3.5 * t, jaw(70 * a, z) + 3.2) : radius;
     return point(r * sin(a), axis - r * cos(a), z);
   }, (i, j) => [j * .33, i * .29], { flip: true });
   cloth.add('cloth', shade(facing, k => .72 - .4 * Math.floor(k / across) / (depth - 1)), anchors, () => [0, 0]);
