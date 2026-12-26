@@ -39,10 +39,10 @@ export function trouserBlock(figure, body, spec, share, cut) {
   }
   const shaft = has(figure.recipe, 'hiking_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
   const stack = long && (shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes', 'derby',
-    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim ? 'single' : 'half'));
+    'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim || spec.style === 'seated' ? 'single' : 'half'));
   // A pump pitches the instep forward and down, away from the hem.
   const raise = has(figure.recipe, 'evening_pump') ? .014 : 0;
-  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : .012;
+  const aboveAnkle = jogger ? .046 : stack ? lengths[stack] - raise : spec.style === 'seated' ? -.019 : .012;
   const tapered = spec.pressed || denim;
   function leg(side, sign) {
     const point = name => worldPoint(figure.bones[name + '_' + side]);
@@ -98,29 +98,35 @@ export function trouserBlock(figure, body, spec, share, cut) {
   const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
   return { belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
+    band: spec.riseAt && spec.waist, release: spec.riseAt && .116,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: backOfLegs(points, arm, belt, hip),
     front: front + ease, back: back - ease, legs: [left, right] };
 }
 
+// A tucked shirt and the seated trousers share the very same seam.
+// Lift both from the ordinary waist so their joint weights still match.
+export const seatedRise = z => .049 - .066 * smoothstep(z, -.100, .118);
+
 // Just the upper edge is cut on skin. Preserve each original corner and
 // joint mix so the edge still meets a shirt after the trunk bends.
-export function* waistEdge(figure, body, belt) {
+export function* waistEdge(figure, body, belt, riseAt, tucked) {
   const arm = armTest(figure, body);
   const { geometry, inset } = yield* cutting(body,
-    (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + .10), { thickness: .008 });
+    (p, i) => arm(i) ? -1 : min(belt + (riseAt ? riseAt(p.z) : 0) - p.y, p.y - belt + .10), { thickness: .008 });
   const { position } = geometry.attributes, mix = skinBlender(geometry.attributes);
   const edge = [];
   inset.forEach((v, i) => {
     if (v || position.getY(i) < belt - .05) return;
     edge.push({ p: new Vector3().fromBufferAttribute(position, i), i });
   });
+  const hold = tucked && [[figure.skeleton.bones.indexOf(figure.bones.spine_01), 1]];
   const width = max(...edge.map(({ p }) => abs(p.x)));
   const front = max(...edge.map(({ p }) => p.z)), back = min(...edge.map(({ p }) => p.z));
   const centre = .5 * (front + back);
   for (const v of edge) {
     v.a = atan2(v.p.x / width, (v.p.z - centre) / (front - centre));
-    v.skin = mix([[v.i, 1]]);
+    v.skin = hold || mix([[v.i, 1]]);
   }
   edge.sort((a, b) => a.a - b.a);
   geometry.dispose();
@@ -128,7 +134,7 @@ export function* waistEdge(figure, body, belt) {
     const k = edge.findIndex(v => v.a > a), j = k < 0 ? 0 : k;
     const b = edge[j], c = edge.at(j - 1);
     const t = (a - c.a + (a < c.a ? 2 * PI : 0)) / (b.a - c.a + (j ? 0 : 2 * PI));
-    return { p: c.p.clone().lerp(b.p, t), skin: mix([[c.i, 1 - t], [b.i, t]]) };
+    return { p: c.p.clone().lerp(b.p, t), skin: hold || mix([[c.i, 1 - t], [b.i, t]]) };
   }
   return { edge, width, front, back, sample };
 }
@@ -145,7 +151,7 @@ export function rigBlock(figure, fit) {
   return (leg, x, d, z, anchor) => {
     const { hip, knee, lower, sign } = leg;
     const p = new Vector3(sign * x, belt - d, z);
-    const delta = z - hip.z, weight = smoothstep(d, .027, .087);
+    const delta = z - hip.z, weight = smoothstep(d, fit.band ?? .027, fit.release ?? .087);
     if (anchor) p.lerp(anchor.p, 1 - weight);
     const rear = smoothstep(-delta, -.076, .075);
     const hipWeight = smoothstep(d, .035, lerp(fork + .081, fork + .034, rear));

@@ -181,7 +181,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       const yokeZ = .5 * (f + b + (f - b) * cos(a));
       x = lerp(yokeX, x, crotch);
       z = lerp(yokeZ, z, crotch);
-      if (d < .087) {
+      if (d < (fit.release ?? .087)) {
         anchor = rim.sample(sign * a);
         anchor.p.y -= d;
         anchor.p.x += sign * ((w - rim.width) * sin(a) + lift * sin(a));
@@ -290,6 +290,12 @@ export function cutter(figure, fit, rim, spec, main, trim) {
         fullness += .0009 * rope;
         light *= (1 + wash) * (1 + .21 * rope);
       }
+    }
+    if (style === 'seated') {
+      // Take out the excess over the lap before folding the hip.
+      fullness -= .015 * bell((d - fork - .035) / .094) * smoothstep(v, .34, .94);
+      // The dart tips release the extra length over the kneecap.
+      fullness += .012 * bell(s / .069) * smoothstep(v, .04, .94);
     }
     const vamp = smoothstep(v, .21, .85);
     x += (left ? .003 * sin(1.3 + 6 * shin) : .004 * sin(9 * shin - .76)) * sin(PI * shin) ** 2;

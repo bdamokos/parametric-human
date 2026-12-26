@@ -32,6 +32,7 @@ const patterns = {
   field: { drop: .39, ease: .009, softness: .72, bias: .95, pocket: [.22, .168], vents: pair(1.71, .74, .043) },
   cardigan: { drop: .24, ease: .004, softness: .87, bias: -.38, pocket: [.32, .126], vents: [front(.28, .30, .014)] },
   hoodie: { drop: .011, ease: .003, softness: .18, bias: .44, ribbed: true },
+  magnetic: { drop: -.077, ease: .006, softness: .52, bias: -.36 },
   oxford: { drop: .18, ease: .002, softness: .70, bias: -.91 },
   camp: { drop: .11, ease: .008, softness: .69, bias: .67, vents: pair(PI / 2, .67, .045) },
   jersey: { short: true, drop: -.02, ease: .002, softness: .36, bias: .62 },
@@ -97,7 +98,7 @@ function courses(style, pattern, length, fine) {
   for (const vent of pattern.vents ?? []) rows.add(vent.start * length);
   const rib = style === 'cardigan' ? .026 : 0;
   if (rib) for (const n of [-.006, -.002, 0, .003]) rows.add(length - rib + n);
-  const thickness = /^(oxford|camp|jersey)$/.test(style) ? .002 : .0035;
+  const thickness = /^(oxford|camp|jersey|magnetic)$/.test(style) ? .002 : .0035;
   return [...rows].sort((a, b) => a - b).map(d => ({ d, rib: d >= length - rib && rib > 0 }))
     .concat({ d: length - .0003, turn: thickness * .47 }, { d: length - .002, turn: thickness },
       { d: length - .011, turn: thickness + .0007 });
@@ -108,6 +109,7 @@ function courses(style, pattern, length, fine) {
 function cut(style, vents = [], column, t) {
   let a = column.a, shorten = 0;
   if (style === 'oxford') shorten = .072 * abs(sin(a)) ** 3 - .009 * (1 - cos(a));
+  if (style === 'magnetic') shorten = -.073 * smoothstep(-cos(a), -.15, .95);
   if (style === 'field') shorten = -.009 * (1 - cos(a));
   for (const vent of vents) {
     const distance = Math.atan2(sin(column.a - vent.a), cos(column.a - vent.a));

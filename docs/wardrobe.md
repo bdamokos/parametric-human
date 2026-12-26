@@ -23,10 +23,10 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 
 | Group | Slot | IDs |
 | --- | --- | --- |
-| Shirts and tops | `top` | `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton` |
+| Shirts and tops | `top` | `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `magnetic_shirt`, `western_shirt`, `breton` |
 | Knitwear and sport | `top` | `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey` |
 | Outerwear | `outerwear` | `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket` |
-| Trousers and shorts | `bottom` | `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts` |
+| Trousers and shorts | `bottom` | `jeans`, `pleated_trousers`, `chinos`, `seated_trousers`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts` |
 | Skirts | `bottom` | `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt` |
 | Dresses | `top` + `bottom` | `wrap_dress`, `shirt_dress`, `shift_dress` |
 | Footwear | `feet` | `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel` |
@@ -39,6 +39,15 @@ Outerwear replaces the covered upper garment in either recipe order. A skirt sta
 The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The female blazer has a single waist button, a high-hip hem and one rear vent. The male cut has a longer skirt and paired vents.
 
 For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. The jacket includes its pleated shirt front, bow tie, silk shawl collar and cuff details. The trousers have side adjusters and a satin braid down each leg.
+
+### Dressing for a seated pose
+
+Try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
+
+| ID | Cut and options |
+| --- | --- |
+| `seated_trousers` | A high back, dipped front and plain seat. Darts make room at the knees and the longer legs cover the ankles. Pull loops sit at both hips, the side zip has a long tab and the pocket opens on top of the right thigh. |
+| `magnetic_shirt` | A soft collar, roomy armholes and a shorter hem in front. Hidden magnets hold the front closed. Set `buttons: true` to sew decorative buttons onto the plain placket. |
 
 ### Foundation pieces
 
@@ -57,7 +66,7 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions on the two bases. Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
-The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
+The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans and seated trousers default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe, so the fold forms where the leather stops it. Shorts and elastic jogger cuffs have no break option.
 
 With `cloth: 'woven'` or better the patterns use seeded textile swatches with grain, relief and roughness. `plain` cloth uses simple materials. Shoes share one fitted mesh across both LODs.
 
