@@ -3,6 +3,7 @@ import { fittedPositions, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { lapOnset } from '../shared/seated.mjs';
 import { shader } from './pants-fit.mjs';
+import { shaping } from './cut.mjs';
 import { armTest, has } from './patterns.mjs';
 
 const { abs, sin, cos, min, max } = Math;
@@ -10,7 +11,8 @@ const { lerp, clamp, smoothstep, DEG2RAD } = MathUtils;
 
 // Measure across the seat with the splay of the rest legs removed. A
 // hanging coat bridges the valley at centre back and both inside legs.
-export function block({ figure, recipe, geometry, body, belt, inset, shoulder }, pattern, tailored) {
+export function block({ figure, recipe, options, geometry, body, belt, inset, shoulder }, pattern, tailored) {
+  const cut = tailored ? 0 : shaping({ options });
   const hip = worldPoint(figure.bones.thigh_l), knee = worldPoint(figure.bones.calf_l);
   const rise = belt - hip.y, thigh = hip.distanceTo(knee);
   const length = rise + pattern.drop * thigh;
@@ -40,10 +42,14 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
   const back = hip.z - seat - .037 - ease - spread;
   const { position } = geometry.attributes, sleeve = armTest(figure, { geometry });
   const rim = [], blend = skinBlender(geometry.attributes);
-  let span = 0, high = -Infinity, low = Infinity, chest = -Infinity;
+  let span = 0, high = -Infinity, low = Infinity, chest = -Infinity, flank = 0, rear = Infinity;
   for (let i = 0; i < position.count; i++) {
     if (abs(position.getY(i) - belt - .092) < .013 && abs(position.getX(i)) < .063) {
       chest = max(chest, position.getZ(i));
+    }
+    if (cut < 0 && abs(position.getY(i) - belt - .092) < .013 && !sleeve(i)) {
+      flank = max(flank, abs(position.getX(i)));
+      rear = min(rear, position.getZ(i));
     }
     if (inset[i] || abs(position.getY(i) - belt) > .012 || sleeve(i)) continue;
     span = max(span, abs(position.getX(i)));
@@ -54,6 +60,17 @@ export function block({ figure, recipe, geometry, body, belt, inset, shoulder },
   const middle = (high + low) / 2, depth = (high - low) / 2;
   const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031),
     front: max(high + .022 + ease, lerp(chest, front, .32)), back: low - .025 - ease };
+  // Pockets with bellows need the room of the usual block over a lap.
+  if (cut > 0 && !bellows) {
+    waist.width -= .008;
+    waist.front -= .006;
+    waist.back += .008;
+  } else if (cut < 0) {
+    // From the ribs straight down to the hip, without a turn at the belt.
+    waist.width = max(waist.width, min(lerp(flank, width, .5), shoulder.x + .031));
+    waist.front = max(waist.front, lerp(chest, front, .4));
+    waist.back = min(waist.back, lerp(rear, back, .4));
+  }
   if (tailored) waist.front = max(waist.front, chest - .001);
   const angle = (x, z) => Math.atan2(x / span, (z - middle) / depth);
   for (const v of rim) {

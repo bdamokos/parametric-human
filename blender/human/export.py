@@ -11,7 +11,8 @@ class Turns:
     """Normals of targets that have to differ from those of their own shapes.
     `points` are the vertices of one mesh, `chart` their second texture
     coordinates, which tell the lips apart where they touch, and `moves` the
-    change of each normal for every target."""
+    change of each normal for every target. Vertices after the last row of
+    `moves` keep the normals of their shapes."""
 
     def __init__(self, mesh, points, chart, moves):
         self.mesh, self.points, self.chart, self.moves = mesh, points, chart, moves
@@ -43,8 +44,9 @@ class Turns:
                 raise ValueError(f'{self.mesh}: a vertex lies {1000*far:.3f} mm from the source')
             for name, turn in self.moves.items():
                 out, accessor = values(primitive['targets'][names.index(name)]['NORMAL'])
-                x, y, z = turn[which].T
-                out[:] = np.column_stack((x, z, -y))
+                known = which < len(turn)
+                x, y, z = turn[which[known]].T
+                out[known] = np.column_stack((x, z, -y))
                 for key, pick in (('min', np.min), ('max', np.max)):
                     if key in accessor:
                         accessor[key] = pick(out, axis=0).tolist()

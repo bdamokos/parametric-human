@@ -88,6 +88,8 @@ const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipRe
 const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
 ```
 
+Body, [presentation and hormone](docs/anthropometry.md#sex-and-gender) are set separately: `samplePeople({ presentation: { feminine: .5, neutral: .2, masculine: .3 } })`. Clothes are [fitted or straight](docs/wardrobe.md#fitted-or-straight) on either base.
+
 Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately. So are [babies](docs/babies.md) of 3 to 12 months, in a pram, in the arms or in a carrier.
 
 ![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
@@ -165,7 +167,7 @@ A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 
 
 ## Extending the library
 
-[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 20 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
+[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 20 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
 
 ## Licences
 

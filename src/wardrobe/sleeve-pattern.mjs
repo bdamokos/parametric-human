@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
+import { isFitted } from './cut.mjs';
 import { armTest } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
 import { worldPoint, Z } from '../math.mjs';
@@ -206,7 +207,7 @@ function blendSkin(from, to, t) {
   return top.map(([id, w]) => [id, w / total]);
 }
 
-export function sleevePattern({ figure, body, side, spec, level, simple, rim, vertex, indices }) {
+export function sleevePattern({ figure, options, body, side, spec, level, simple, rim, vertex, indices }) {
   const { long, sleeve = .74, ease = .010, slot, weave, ribbed } = spec;
   const fine = !simple && !level;
   const arm = armLine(figure, side, spec), press = long && elbowRelief(spec, arm.cuff);
@@ -227,7 +228,7 @@ export function sleevePattern({ figure, body, side, spec, level, simple, rim, ve
   const slack = smoothstep(ease, .008, .020), split = side === (stiff || soft ? 'l' : 'r');
   const crease = breaks(long, split, slack);
   const relief = suit ? 1.10 : stiff ? 1.15 : fineKnit ? 1.22 : soft ? 1.48 : weave === 'crepe' ? .79 : 1.34;
-  const fitted = jersey(spec) && figure.meta.family === 'female';
+  const fitted = jersey(spec) && isFitted({ figure, options });
   const room = (quilted ? .0075 + .38 * ease : jacket ? .0085 + .25 * ease : .0045 + .38 * ease) + (level ? .004 : 0)
     - (fitted && long ? .002 : 0);
   // A two-piece sleeve and a fine knit are cut closer round the arm.

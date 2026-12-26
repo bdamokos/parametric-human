@@ -19,7 +19,9 @@ export function opening({ geometry, inset, neck }) {
   return Number.isFinite(low) ? low : neck.y - .14;
 }
 
-export function neckline({ geometry, inset, neck }) {
+// With `even`, small folds of the shirt at the cut edge are averaged out, for
+// a turned collar that would repeat each of them in its roll.
+export function neckline({ geometry, inset, neck }, even) {
   const { position, normal } = geometry.attributes, index = geometry.index.array;
   const rings = Array.from({ length: 9 }, () => []);
   const point = (attr, i) => new Vector3().fromBufferAttribute(attr, i);
@@ -36,6 +38,9 @@ export function neckline({ geometry, inset, neck }) {
   }
   for (const ring of rings) {
     ring.sort((a, b) => a.angle - b.angle);
+  }
+  if (even) smooth(rings);
+  for (const ring of rings) {
     const first = ring[0], last = ring.at(-1);
     ring.unshift({ ...last, angle: last.angle - 2 * PI });
     ring.push({ ...first, angle: first.angle + 2 * PI });
@@ -52,6 +57,29 @@ export function neckline({ geometry, inset, neck }) {
   };
 }
 
+// Average each ring over a few degrees. The edge itself can turn under where
+// the neck meets the shoulder, so its normals come from the cloth farther out.
+function smooth(rings) {
+  const count = 96, reach = .16, flat = 3;
+  const even = rings.map(ring => Array.from({ length: count }, (_, k) => {
+    const angle = (2 * k / count - 1) * PI, p = new Vector3(), n = new Vector3();
+    let total = 0;
+    for (const s of ring) {
+      const d = Math.abs(MathUtils.euclideanModulo(s.angle - angle + PI, 2 * PI) - PI) / reach;
+      if (d >= 1) continue;
+      const w = (1 - d * d) ** 2;
+      p.addScaledVector(s.p, w);
+      n.addScaledVector(s.n, w);
+      total += w;
+    }
+    return total && { angle, p: p.divideScalar(total), n };
+  }).filter(Boolean));
+  even.forEach((ring, i) => {
+    if (i < flat) for (const s of ring) s.n = even[flat].reduce((a, b) => Math.abs(a.angle - s.angle) < Math.abs(b.angle - s.angle) ? a : b).n;
+    rings[i] = ring;
+  });
+}
+
 // A rolled binding sewn to the cut edge. The centre of the rib stands
 // proud of the two lines of stitching.
 export function binding({ grid, level, trim }, at, width, stripe) {
@@ -65,27 +93,23 @@ export function collar(ctx, at, { dye, start, spread, length, tipping, buttonDow
   const { grid, level, main, trim, button } = ctx;
   const edge = dye.clone().multiplyScalar(.69);
   const rows = level ? 6 : 10, cols = level ? 16 : 28;
+  // Both parts of a camp collar start inside the cut edge, so no slit opens between them.
+  const tuck = v => .006 * Math.max(0, 1 - v);
   for (const side of [-1, 1]) {
     const leaf = (t, v, lift = 0) => {
       // Concentrate the subdivisions where the point turns back up.
       const u = t * (.45 + .55 * t);
       const angle = MathUtils.lerp(start, PI, u) + spread * v * (1 - u) ** 3;
-      const drop = MathUtils.lerp(.033, length, (1 - u) ** 8);
-      const roll = .003 + .009 * sin(PI * v ** .7);
-      const point = at(side * angle, drop * v, roll + lift);
-      // The deep camp notch exposes more of the stand when the
-      // shoulders roll forward. Spread the leaf over the clavicle.
-      if (camp) {
-        const stand = sin(angle) ** 2 * MathUtils.smoothstep(u, .02, .23);
-        point.x += side * .012 * stand;
-        point.y += .005 * stand;
-      }
-      return point;
+      // A camp collar lies flat and wide, and its roll starts low at the notch.
+      const drop = MathUtils.lerp(camp ? .040 : .033, length, (1 - u) ** (camp ? 5 : 8));
+      const turn = camp ? MathUtils.lerp(.35, 1, MathUtils.smoothstep(u, 0, .12)) : 1;
+      const roll = .003 + .009 * turn * sin(PI * v ** .7) + (camp ? .002 * v - tuck(8 * v) : 0);
+      return at(side * angle, drop * v, roll + lift);
     };
     if (camp) {
       // Revere below the notch, with the upper leaf turned over it.
       grid(8, 5, (u, v) => at(side * (.036 + .35 * u + (.035 + .29 * u) * v),
-        .003 + (.017 + .047 * u) * v, .003 + .003 * sin(PI * v)),
+        (.017 + .047 * u) * v, .003 + .003 * sin(PI * v) - tuck(5 * v)),
       (u, v) => v === 1 || u === 1 ? trim : main);
     }
     grid(cols, rows, leaf, (u, v) => v === 1 || u === 0 ? edge : dye);

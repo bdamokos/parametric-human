@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
-import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
@@ -92,14 +92,26 @@ if (folder) test('veins and marks on a real base', async t => {
   await t.test('everything at once fits the shader and stays in range', () => {
     const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
     const { windows, scan } = skinLayers(surface, items, skin.melanin);
-    assert.ok(windows.length <= 12);
-    const low = Array(6).fill(Infinity), high = Array(6).fill(-Infinity);
+    assert.ok(windows.length <= PARTS);
+    const low = Array(7).fill(Infinity), high = Array(7).fill(-Infinity);
     for (const window of windows) scan(window, 128, (_, out) => out.forEach((x, k) => {
       low[k] = Math.min(low[k], x);
       high[k] = Math.max(high[k], x);
     }));
     assert.ok(low.concat(high).every(Number.isFinite));
     assert.ok(low[0] >= -skin.melanin && low[3] > -.002 && high[3] < .006, low + ' / ' + high);
+  });
+  await t.test('fourteen small marks far apart each get a picture of their own', () => {
+    const places = [...pairedPlaces.flatMap(name => [name + '_l', name + '_r']), ...middlePlaces].map(name => frameAt(surface, name).point);
+    // From the first place on, always the one farthest from those before.
+    const far = [places[0]], gap = p => Math.min(...far.map(q => q.distanceTo(p)));
+    while (far.length < 14) far.push(places.reduce((a, b) => gap(b) > gap(a) ? b : a));
+    const layers = skinLayers(surface, far.map(p => ({ spots: [[...p.toArray(), .004]], paint: (_, n, out) => { out[1] += 1; } })), 1), { windows } = layers;
+    assert.ok(windows.length > 12 && windows.length <= PARTS, windows.length + ' parts');
+    const { texture, slopes } = layerTexture(layers, 32), { data, depth } = texture.image, layer = data.length / depth;
+    assert.deepEqual([depth, slopes.length], [2 * windows.length, windows.length]);
+    // Every picture holds some of the blood that was painted.
+    windows.forEach((_, part) => assert.ok(data.subarray(2 * part * layer, (2 * part + 1) * layer).some((x, i) => i % 4 === 1 && x > 200), 'part ' + part + ' is empty'));
   });
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
     const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
