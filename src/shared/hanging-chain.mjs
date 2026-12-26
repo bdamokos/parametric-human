@@ -28,7 +28,7 @@
 // `beside: [{ chain, gap }]` are chains of the same solver, added before, that it
 // keeps clear of: it gives way to them, along what they both lie on.
 //
-// `hold: { up, rate, drag }` keeps a fitted chain where its pose puts it as long as `up`,
+// `hold: { up, rate, drag }` keeps a fitted chain where it was built as long as `up`,
 // a way in the space of the anchor, points up. It gives with a jerk, as cloth and
 // skin let a chain move a little, and lets go when the anchor leans over or the
 // chain has gone far.
@@ -311,24 +311,12 @@ export function createChain(spec, { gravity, step }) {
   }
   // How near the neighbours of a node may come, never more than as it was built.
   const folds = rest.map((_, i) => Math.min((.6 + .38 * stiffness) * (sizes[before(i)] + sizes[i % links]), hold ? rest[before(i)].distanceTo(rest[after(i)]) : Infinity));
-  // Where the nodes belong, now and a step ago, and how firmly each is held there.
+  // Where the nodes were built, now and a step ago, and how firmly they are held there.
   const seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
-  // The shape that the pose gives the chain, in the space of the anchor, in this frame
-  // and the one before.
-  const laid = [rest.map(p => p.clone()), rest.map(p => p.clone())];
-  function follow(first) {
-    if (!hold || !shape) return;
-    laid.reverse();
-    form(shaped, shapedTurns);
-    inverse.copy(anchor.matrixWorld).invert();
-    laid[0].forEach((p, i) => p.fromArray(shaped, 3 * i).applyMatrix4(inverse));
-    if (first) laid[1].forEach((p, i) => p.copy(laid[0][i]));
-  }
   function sit(t) {
     const whole = base.frames[0], seat = (points, ago) => {
       basis(ago);
-      const part = whole ? 1 - ago / whole : 1;
-      for (let i = 0; i < n; i++) a.lerpVectors(laid[1][i], laid[0][i], part).multiplyScalar(size).applyQuaternion(nowTurn).add(nowPlace).toArray(points, 3 * i);
+      for (let i = 0; i < n; i++) a.copy(rest[i]).multiplyScalar(size).applyQuaternion(nowTurn).add(nowPlace).toArray(points, 3 * i);
     };
     seat(seated, whole ? Math.min(whole, t + step) : 0);
     seat(seats, t);
@@ -412,9 +400,9 @@ export function createChain(spec, { gravity, step }) {
         a.copy(faces[i]).applyQuaternion(turns[i]);
         angle += .15 * Math.atan2(b.crossVectors(a, out).dot(to), a.dot(out) - a.dot(to) * out.dot(to));
       }
-      // Held in its shape, a link lies as the shape has it.
+      // Held in its place, a link lies as it was built.
       if (steady) {
-        turn.copy(shapedTurns[i]).premultiply(q.setFromUnitVectors(a.copy(ways[i]).applyQuaternion(shapedTurns[i]), to));
+        turn.copy(nowTurn).premultiply(q.setFromUnitVectors(a.copy(ways[i]).applyQuaternion(nowTurn), to));
         angle = MathUtils.lerp(angle, -spin(q.copy(turns[i]).multiply(turn.invert()), to), steady);
       }
       turns[i].premultiply(q.setFromAxisAngle(to, angle)).normalize();
@@ -492,7 +480,6 @@ export function createChain(spec, { gravity, step }) {
       for (const { track } of held) track.start();
       basis(0);
       form(shaped, shapedTurns);
-      follow(true);
       x.set(shaped);
       v.fill(0);
       for (const bead of beads) { bead.u = bead.node; bead.speed = 0; }
@@ -523,7 +510,6 @@ export function createChain(spec, { gravity, step }) {
       turned[2].copy(turned[1]); turned[1].copy(turned[0]);
       look();
       base.next(dt);
-      follow(false);
       for (const { track } of held) track.next(dt);
       const [now, last, first] = base.p, [h, k] = base.frames;
       q.copy(turned[0]).multiply(turn.copy(turned[1]).invert());
@@ -575,14 +561,13 @@ export function createChain(spec, { gravity, step }) {
       }
     },
     basis,
-    save: () => ({ stretch: body.stretch, steady, x: [...x], v: [...v], turns: turns.map(one => one.toArray()), turned: turned.map(one => one.toArray()), beads: beads.map(({ u, speed }) => [u, speed]), nearest: nearest.map(near => [...near]), laid: laid.map(list => list.map(p => p.toArray())), tracks: [base, ...held.map(h => h.track)].map(({ p, frames }) => ({ p: p.map(one => one.toArray()), frames: [...frames] })) }),
+    save: () => ({ stretch: body.stretch, steady, x: [...x], v: [...v], turns: turns.map(one => one.toArray()), turned: turned.map(one => one.toArray()), beads: beads.map(({ u, speed }) => [u, speed]), nearest: nearest.map(near => [...near]), tracks: [base, ...held.map(h => h.track)].map(({ p, frames }) => ({ p: p.map(one => one.toArray()), frames: [...frames] })) }),
     load(state) {
       frame++;
       x.set(state.x); v.set(state.v);
       steady = state.steady;
       beads.forEach((bead, i) => { [bead.u, bead.speed] = state.beads[i]; });
       nearest.forEach((near, k) => near.set(state.nearest[k]));
-      state.laid.forEach((list, k) => list.forEach((p, i) => laid[k][i].fromArray(p)));
       weigh();
       state.turns.forEach((one, i) => turns[i].fromArray(one));
       state.turned.forEach((one, i) => turned[i].fromArray(one));
