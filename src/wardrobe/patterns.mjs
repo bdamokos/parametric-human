@@ -331,6 +331,7 @@ export function coverBeneath(recipe, { slot }) {
 export function ankleShare(recipe) {
   if (has(recipe, 'chelsea_boot')) return .72;
   if (has(recipe, 'hiking_boot')) return .75;
+  if (has(recipe, 'work_boot')) return .75;
   if (has(recipe, 'high_top')) return .80;
   return .895;
 }

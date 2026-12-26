@@ -60,6 +60,8 @@ function pattern(spec, decorate) {
   };
 }
 
+export { pattern };
+
 export const oxfordShoes = pattern({
   weave: 'calfskin', polished: true, color: '#131519', trim: '#1e1e21', thread: .021,
   sole: '#231e1f', rubber: '#141315', welt: '#30292a',

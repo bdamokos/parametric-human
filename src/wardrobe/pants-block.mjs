@@ -40,7 +40,7 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   if (cut !== undefined && !(long && cut in lengths)) {
     throw new RangeError("Expected break 'none', 'half' or 'single' on long, non-elastic trousers");
   }
-  const shaft = has(figure.recipe, 'hiking_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
+  const shaft = has(figure.recipe, 'hiking_boot', 'work_boot') ? .080 : has(figure.recipe, 'chelsea_boot', 'high_top') ? .068 : 0;
   const stack = long && (shaft || has(figure.recipe, 'court_sneaker', 'runner', 'shoes', 'derby',
     'penny_loafer', 'block_heel', 'oxford_shoes', 'evening_pump')) && (cut ?? (denim ? 'single' : 'half'));
   // A pump pitches the instep forward and down, away from the hem.
