@@ -1,0 +1,196 @@
+// A person already resting against a support. Metres and seconds, with +Z
+// ahead in the support's frame. The floor is flat and both soles stay put.
+import { MathUtils, Vector3 } from 'three';
+import { motionStates } from '../shared/cloth.mjs';
+import { leanSurfaces } from './lean-surfaces.mjs';
+import { solveHandChain } from './hand-ik.mjs';
+import { Y, rotation, rigFor, poseLeg, sides } from './locomotion-rig.mjs';
+import { createPocketHands } from './pocket-hands.mjs';
+import { planHandUse } from './standing-hands.mjs';
+import { solveStanding } from './standing.mjs';
+
+const { clamp, DEG2RAD: DEG } = MathUtils;
+const point = bone => bone.getWorldPosition(new Vector3());
+const lowY = p => p.y;
+const pad = .00055;
+const sign = side => side === 'left' ? 1 : -1;
+const uses = { wall: ['relaxed', 'pockets', 'folded'], counter: ['forearms', 'palms'], railing: ['palms'] };
+
+export function createLean(human, { kind = 'wall', stance = 'staggered', hands,
+  height = kind === 'railing' ? 1.05 : 1, duration = 6, position = {}, yaw = 0 } = {}) {
+  if (human?.meta?.stage !== 'adult' || human.disposed) throw new TypeError('Expected an assembled adult');
+  if (!Object.hasOwn(uses, kind)) throw new RangeError('Expected wall, counter or railing');
+  hands ??= uses[kind][0];
+  if (!uses[kind].includes(hands)) throw new RangeError(`Expected ${uses[kind].join(', ')} for ${kind}`);
+  if (!['staggered', 'crossed'].includes(stance) || stance === 'crossed' && kind !== 'wall') throw new RangeError('Expected staggered stance or crossed at a wall');
+  const { x = 0, y = 0, z = 0 } = position;
+  if (![x, y, z, yaw, duration, height].every(Number.isFinite) || duration <= 0 || height < .85 || height > 1.15) throw new RangeError('Expected a positive duration and a height of 0.85–1.15 m');
+
+  const { root, bones, skeleton } = human, motion = motionStates.get(human);
+  const origin = new Vector3(x, y, z), facing = rotation(Y, yaw), inverse = facing.clone().invert();
+  const world = (u, v, w) => new Vector3(u, v, w).applyQuaternion(facing).add(origin);
+  const local = p => p.sub(origin).applyQuaternion(inverse);
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  const wallZ = p => (p.x - x) * sin + (p.z - z) * cos;
+  const top = y + height;
+  human.setPose({ root: { x, y, z }, surfaceY: y });
+  const rig = rigFor(skeleton), { legLength, scale } = rig, size = legLength / .84;
+  const floorOffset = human.state.offset;
+  const surfaces = leanSurfaces(human);
+  const level = motion.level();
+  const measured = (projection, names) => Math.min(surfaces.lowest(0, projection, names), level ? surfaces.lowest(level, projection, names) : Infinity);
+  const rest = Object.fromEntries(sides.map(side => {
+    const s = side[0], ankle = point(bones['foot_' + s]).sub(origin);
+    const sole = measured(lowY, ['sole_' + s]);
+    return [side, { ankle, height: ankle.y + y - sole }];
+  }));
+  const shoulders = () => sides.map(side => local(point(bones['upperarm_' + side[0]])));
+  const lengths = side => ['lowerarm_', 'hand_'].map(name => bones[name + side[0]].position.length() * scale);
+  const [upper, lower] = lengths('left');
+  const upright = .5 * sides.reduce((sum, side) => sum + point(bones['upperarm_' + side[0]]).y - y, 0);
+  const legs = { thigh: .5 * (rig.left.a + rig.right.a), shank: .5 * (rig.left.b + rig.right.b), hips: { l: rig.left.offset.toArray(), r: rig.right.offset.toArray() } };
+  const wall = kind === 'wall', forearms = hands === 'forearms';
+  const shoulderY = Math.min(upright - .028 * size, height + (forearms ? .77 * upper : .37 * (upper + lower)));
+  const lean = wall ? -16 : clamp(17 + 125 * (upright - shoulderY), 16, 65);
+  const pelvis = wall ? { lean: -5, side: -3, twist: 2 } : { lean: .55 * lean, side: -1.5, twist: -2 };
+  const base = { x: (wall ? .034 : -.015) * size, z: (wall ? .24 : -.47) * size, ease: wall ? .004 * size : .017 * size };
+  const wristZ = (kind === 'railing' ? -.018 : .032) * size;
+  const shoulderZ = forearms ? .046 * size - upper * .70 : wristZ - Math.sqrt((.92 * (upper + lower)) ** 2 - (shoulderY - height) ** 2);
+  const feet = Object.fromEntries(sides.map(side => {
+    const left = side === 'left', crossed = stance === 'crossed';
+    const u = wall && crossed ? (left ? .052 : .089) * size : sign(side) * Math.max(.095 * size, Math.abs(rest[side].ankle.x));
+    const w = size * (wall ? left ? .30 : crossed ? .52 : .44 : left ? -.43 : -.61);
+    const turn = wall && crossed ? left ? 7 : 22 : left ? 10 : -15;
+    return [side, { x: u - rig[side].offset.x, z: w - rig[side].offset.z, y: rest[side].height - rest[side].ankle.y, turn,
+      position: world(u, rest[side].height, w) }];
+  }));
+
+  let folded, pockets, pocketPose, ownsPockets = false, disposed = false;
+  const shoulderJoints = wall ? {} : { shoulder_l: { raise: 24, abduct: 10 }, shoulder_r: { raise: 24, abduct: 10 }, elbow_l: { flex: 42 }, elbow_r: { flex: 42 } };
+
+  function coordinates(place) {
+    const { y: down, joints } = solveStanding(legs, { ...place, feet, pelvis });
+    const at = world(place.x, floorOffset + down, place.z);
+    return { at, joints };
+  }
+
+  function entry(place, t, body, angle = yaw) {
+    const { at, joints } = coordinates(place), breath = Math.sin(t * 1.7), look = Math.sin(t * .93);
+    return {
+      root: { x: at.x, y: at.y, z: at.z, yaw: angle },
+      joints: { ...joints, ...shoulderJoints, ...folded?.joints, pelvis,
+        spine: { lean: lean + .32 * breath + (body?.spine?.lean ?? 0), side: wall ? 2 : 1, twist: wall ? -2 : 1 },
+        head: { yaw: (wall ? -8 : 5) + 10 * look, pitch: -.72 * lean - 4 + 2.8 * breath, tilt: wall ? -3 : 1 } },
+      fingers: folded?.fingers, pockets: pocketPose,
+    };
+  }
+
+  function plant() {
+    for (const side of sides) {
+      const leg = rig[side], foot = feet[side];
+      poseLeg(leg, { hip: point(leg.hip.b), ankle: foot.position, yaw: -yaw - foot.turn * DEG, pitch: 0, toeBend: 0 }, -yaw);
+    }
+    root.updateMatrixWorld(true);
+  }
+
+  function clothe() {
+    motion.follow(0);
+    if (level) motion.follow(level);
+    root.updateMatrixWorld(true);
+  }
+
+  if (wall && hands === 'folded') {
+    // The existing folded-arm planner works in the figure's forward frame.
+    folded = planHandUse(human, 'crossed', { scale: size, seated: true,
+      pose: (_, body) => human.setPose(entry(base, 0, body, 0)) });
+  }
+  if (wall && hands === 'pockets') {
+    ownsPockets = !motion.reach;
+    pockets = createPocketHands(human);
+    pocketPose = Object.fromEntries(sides.filter(side => pockets.pockets(side).length).map(side => [side, { pocket: 'auto', depth: 1 }]));
+    if (!Object.keys(pocketPose).length) {
+      if (ownsPockets) pockets.dispose();
+      throw new RangeError('These clothes have no reachable pockets');
+    }
+  }
+
+  if (!wall) {
+    // Fit the hinge and soft knees to the person's own shoulder height and
+    // arm reach. Lower counters bring more of the bend into the hips.
+    for (let i = 0; i < 5; i++) {
+      human.setPose(entry(base, 0));
+      const [a, b] = shoulders(), middle = a.lerp(b, .5);
+      base.z += (shoulderZ - middle.z) * .85;
+      base.ease = clamp(base.ease + (middle.y - shoulderY) * .95, .003 * size, .22 * size);
+    }
+  }
+
+  const brace = !wall && Object.fromEntries(sides.map(side => {
+    const [a, b] = lengths(side), s = side[0];
+    return [side, { a, b, hand: ['hand_' + s], forearm: ['forearm_' + s], arm: ['forearm_' + s, 'upperarm_' + s],
+      x: shoulders()[side === 'left' ? 0 : 1].x + sign(side) * .014 * size }];
+  }));
+
+  function supportArms() {
+    for (const side of sides) {
+      const hand = brace[side], s = side[0], out = sign(side);
+      let wy = height + .029 * size, ey = height + .036 * size;
+      for (let pass = 0; pass < 9; pass++) {
+        const shoulder = local(point(bones['upperarm_' + s]));
+        const ex = forearms ? hand.x + out * .035 * size : hand.x + out * .13 * size;
+        const endZ = shoulder.z + Math.sqrt(Math.max(.004, hand.a ** 2 - (shoulder.y - ey) ** 2 - (shoulder.x - ex) ** 2));
+        const foreZ = Math.sqrt(Math.max(.004, hand.b ** 2 - (wy - ey) ** 2 - (hand.x - ex) ** 2));
+        const fingerDir = new Vector3(-out * (forearms ? .15 : .07), forearms ? -.10 : .015, 1).normalize().applyQuaternion(facing);
+        solveHandChain(skeleton, side, {
+          position: world(hand.x, wy, forearms ? endZ + foreZ : wristZ),
+          elbowPole: forearms ? world(ex, ey, endZ) : world(ex, height + .11 * size, -.27 * size),
+          elbowFixed: forearms, palmNormal: new Vector3(0, -1, 0), fingerDir, grasp: 'flat_palm',
+        }, { spine: false });
+        root.updateMatrixWorld(true);
+        clothe();
+        const palm = measured(lowY, hand.hand) - top;
+        const fore = measured(lowY, hand.forearm) - top;
+        const arm = measured(p => wallZ(p) >= 0 ? p.y : Infinity, hand.arm) - top;
+        if (Math.abs(palm - pad) < .0003 && (!forearms || Math.abs(fore - pad) < .0006) && arm >= 0) break;
+        // If a thick sleeve lies lower than the palm, its clearance takes
+        // priority. The two vertical corrections leave the brace in reach.
+        wy += clamp((pad - (forearms ? palm : Math.min(palm, arm))) * .85, -.045, .045);
+        if (forearms) ey += clamp((pad - Math.min(fore, arm)) * .88, -.045, .045);
+      }
+    }
+  }
+
+  function sample(seconds) {
+    if (disposed || human.disposed) throw new Error('Lean is disposed');
+    if (!Number.isFinite(seconds)) throw new TypeError('Expected time in seconds');
+    const t = clamp(seconds, 0, duration), sway = Math.sin(1.13 * t);
+    const place = { ...base, x: base.x + size * (wall ? .009 : .003) * sway, z: base.z + (wall ? 0 : .003 * size * sway) };
+    human.setPose(entry(place, t));
+    plant();
+    clothe();
+    if (wall) {
+      // Bring the back to the wall, then close the legs over the same ankles.
+      // Recheck because changing the knees can change the drape of a long hem.
+      for (let pass = 0; pass < 3; pass++) {
+        const correction = pad - measured(wallZ);
+        if (Math.abs(correction) < .0002) break;
+        const before = coordinates(place).at;
+        place.z += correction;
+        root.position.add(coordinates(place).at.sub(before));
+        root.updateMatrixWorld(true);
+        plant();
+        clothe();
+      }
+    } else supportArms();
+    return { time: t };
+  }
+
+  return { duration, sample, dispose() {
+    if (disposed) return;
+    if (pockets && !human.disposed) {
+      if (ownsPockets) pockets.dispose();
+      else motion.reach();
+    }
+    disposed = true;
+  } };
+}
