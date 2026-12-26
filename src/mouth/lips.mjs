@@ -20,7 +20,7 @@ const WHOLE = 'expr_lower_lip_depress';
 export const HALVES = [WHOLE + '_l', WHOLE + '_r'];
 const SKIN = .25;   // Clearance to the teeth.
 const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
-const LEVEL = .7;   // How far the seam beside their opening comes to its middle.
+const LEVEL = .85;  // How far the lips even out to the middle of the opening they leave.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
 const WEB = 6;       // Pursed lips stay together up to this gap beside a small opening.
@@ -333,7 +333,7 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   const tall = max(0, gapAt(level, middle) + level.fit[middle]), reach = .18 + .03 * tall, half = 3.75 + .75 * tall, centre = profile[slot(0, middle, SEAM)];
   // An adult's opening has the outline of an ellipse, a little drawn in at the ends.
   // Straight sides would come to a point in the middle of the lower lip.
-  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** .65, oval = j => ellipse(profile[slot(0, j, SEAM)]);
+  const ellipse = x => max(0, 1 - ((x - centre) / half) ** 2) ** .45, oval = j => ellipse(profile[slot(0, j, SEAM)]);
   for (let j = 0; j < COLUMNS; j++) {
     const gap = gapAt(level, j) + level.fit[j] + FIRM * seal;
     // Lips that met do not open by sliding past each other over the teeth.
@@ -390,10 +390,11 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
       up[1][j] -= dip * share - less;
       open[j] -= less;
     }
-    // Beside the opening they meet at half its height, or it would look like a wedge.
+    // The opening is as deep below its middle as it is high above, and beside it the lips
+    // meet at half its height. Or it would look like a wedge.
     const edges = [0, 1].map(side => up[side].map((v, j) => profile[slot(side, j, SEAM) + 2] + v)), waist = (edges[0][middle] + edges[1][middle]) / 2;
-    let lift = open.map((v, j) => LEVEL * gathered * smooth(1.5, 0, v) * smooth(.95, .6, beside(j)) * max(-2.5, min(2.5, waist - (edges[0][j] + edges[1][j]) / 2)));
-    for (let pass = 0; pass < 2; pass++) lift = lift.map((v, j) => .25 * (lift[j - 1] ?? v) + .5 * v + .25 * (lift[j + 1] ?? v));
+    const pull = open.map((_, j) => LEVEL * gathered * smooth(.95, .6, beside(j)) * max(-2.5, min(2.5, waist - (edges[0][j] + edges[1][j]) / 2)));
+    const lift = pull.map((v, j) => .25 * (pull[j - 1] ?? v) + .5 * v + .25 * (pull[j + 1] ?? v));
     for (const side of [0, 1]) lift.forEach((v, j) => { up[side][j] += v; });
   }
   const spread = 1 + .07 * max(...calm.map(abs));

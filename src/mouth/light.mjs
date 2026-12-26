@@ -115,8 +115,8 @@ export function lightMouth(figure, toMouth, levels, child = false) {
     }
     if (!area) return void [opening, gap].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
     const full = top - low, slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, full)));
-    const small = child ? 0 : Math.min(1, Math.max(0, (13 - (right - left) / 2) / 4));
-    plane.value.set((front + lower) / 2 + 4.5 - 6 * small, slope, small);
+    const small = child ? 0 : Math.min(1, Math.max(0, (12 - area / full / 2) / 6));
+    plane.value.set((front + lower) / 2 + 4.5 - 8 * small, slope * (1 - small), small);
     // Keep the area: an ellipse fills less than its box.
     const fill = Math.sqrt(Math.min(1, area / ((right - left) * full)));
     const box = (o, top) => o.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
