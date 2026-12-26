@@ -44,12 +44,12 @@ Clothes leave a line of their own. A watch leaves a sharp one, the shape of its 
 
 ## Peeling
 
-Dead skin opens in many small holes, three days or so after a bad burn, on the nose first and never on the lips. They grow, run into each other and leave outlines like islands on a map. Inside lies new skin, pinker, smoother and without the tan. The loose edge is real geometry: strips up to 6 mm wide that are fast on the skin outside, rise and curl back over it. They follow joints and expressions. The same person peels in the same pattern each time.
+Dead skin opens in many small holes, three days or so after a bad burn, on the nose first and never on the lips. They grow, run into each other and leave outlines like islands on a map. Inside lies new skin, pinker, smoother and without the tan. The loose edge is real geometry: strips several millimetres across that are fast on the skin outside, rise and curl back over it. They follow joints and expressions. The same person peels in the same pattern each time.
 
 Skin needs at least the `mapped` step of its [level](levels.md) for all of this. Simpler skin takes redness and tan into the colours of its vertices, without peeling.
 
 ## Cost
 
-A burn adds 16 bytes to each vertex of the skin. Peeling adds up to about 20 MB of strips and, at `preview`, 5.6 MB for each of up to twelve parts of the skin that peel (a quarter of that at `live`). Everything is made in the first pose with another dose or day, which takes a second or two, and goes when the dose is 0 again. To play days as a film, prepare the frames ahead.
+A burn adds 16 bytes to each vertex of the skin. Peeling adds strips, 15 to 25 MB at `preview` for the example above, most on fair skin, and 100 MB or more for the worst burn on bare skin. At `preview` it also adds 5.6 MB for each of up to sixteen parts of the skin that peel (a quarter of that at `live`). Everything is made in the first pose with another dose or day, which takes about a second for redness and several seconds for peeling. When the dose is 0 again, the strips, the pictures of the holes and the work of the shader go. How much sun each vertex got stays in memory until the figure is disposed of. To play days as a film, prepare the frames ahead.
 
-Burns are drawn in WebGL. Set the dose to 0 before you render in [Cycles](offline.md), write [files for other programs](exports.md) or [bake people](crowd.md): the red, the tan and the holes don't come along. The plain red of [`blood.sunburn`](skin.md#blood) does.
+Burns are meant for WebGL. Set the dose to 0 before you render in [Cycles](offline.md), write [files for other programs](exports.md) or [bake people](crowd.md): the burn doesn't come along whole, but its loose strips do, and so do the colours of simple skin. For those uses, take the plain red of [`blood.sunburn`](skin.md#blood).
