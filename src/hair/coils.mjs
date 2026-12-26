@@ -66,7 +66,7 @@ function strip(cards, random, lane, rows, guide = -1, root = .48) {
 // Strand cards of a live scene, short of the finest.
 const plain = ({ cards }) => !!cards && !cards.studio;
 
-// A ringlet winds around a guide. A hanging lock starts side by side on the scalp,
+// A ringlet winds around a guide. Hanging locks start side by side on the scalp,
 // facing `facing`, and its weight keeps the coil open over the first
 // `stretch` of its length. With `trail` the bands are strands of one curl
 // instead of separate coils: a second close behind the first and thinner
@@ -131,11 +131,12 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
     hair.follow(-1);
     return;
   }
-  for (let k = 0; k < (low ? 1 : bands); k++) strip(hair.cards, random, trail ? min(lane + k, 3) : (lane + k) % 3, wind(k), guide);
+  const first = wind(0);
+  for (let k = 0; k < (low ? 1 : bands); k++) strip(hair.cards, random, trail ? min(lane + k, 3) : (lane + k) % 3, k ? wind(k) : first, guide);
   if (!core) return;
   // The inside of the lock follows the turn too. A straight opaque rod
   // through its centre would show through every loop beside the cheek.
-  const inner = wind(0).flatMap(({ t, centre, radial, across }, i) => {
+  const inner = first.flatMap(({ t, centre, radial, across }, i) => {
     if (i % 2 && i !== n) return [];
     return [{ t, centre: centre.lerp(frames[i].p, .52), across: radial.multiplyScalar(.72 * across.length()) }];
   });
@@ -266,8 +267,11 @@ function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, spl
     const p = place(fit, turn, t, height), normal = p.clone().sub(fit.centre).normalize();
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(cos(tilt)).addScaledVector(normal, sin(tilt));
+    // At the high points a fine tuft can stand clear of its neighbours.
+    // Extend its root into the underlying coils without lowering its tip.
+    const sink = max(0, height - .42 * size * sin(tilt) - (body + .06) * reach);
     strip(hair.cards, random, lane, [0, .34, .67, 1].map(s => ({
-      centre: p.clone().addScaledVector(axis, size * (s - .42)).addScaledVector(normal, .24 * size * sin(PI * s))
+      centre: p.clone().addScaledVector(axis, size * (s - .42)).addScaledVector(normal, .24 * size * sin(PI * s) - sink * (1 - s) ** 3)
         .addScaledVector(side, .15 * size * sin(spin + tau * s)),
       across: side.clone().multiplyScalar((.54 - .36 * s * s) * size),
     })));
