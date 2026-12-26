@@ -8,9 +8,9 @@ import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { MATERIALS, hangLobe } from './lobe.mjs';
-import { canal, earField, earShare, measureEar, rimShare } from './shape.mjs';
+import { canal, creaseShare, earField, earShare, measureEar, rimShare } from './shape.mjs';
 
-const { smoothstep } = MathUtils, TARGET = 'ear_shape', SIDES = ['l', 'r'], mm = .001;
+const { smoothstep, lerp } = MathUtils, TARGET = 'ear_shape', SIDES = ['l', 'r'], mm = .001;
 const RANGES = { lobe: [-1, 1], prominence: [0, 1], size: [-1, 1], helix: [-1, 1], point: [0, 1], antihelix: [0, 1] };
 const PLUGS = ['open', 'tunnel', 'plug'];
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -80,11 +80,30 @@ function shapeSkin(mesh, sides, target) {
   }
 }
 
-// No light comes back out of the canal.
-function darken({ geometry: { attributes: { position, color, skinMark } } }, sides) {
+// The skin of the ears up close: fine pores and lines with a little shine, spread
+// as the skin lies now, and less light through it than through a thin sheet. No light
+// comes back out of the canal.
+function surface({ geometry: { attributes: { position, color, skinMark, skinZone, skinFlow, skinPlace } } }, sides, target) {
+  if (skinZone && skinFlow && skinPlace) {
+    const { position: moved } = target;
+    for (const { mirror, origin, measures } of sides) for (let i = 0; i < position.count; i++) {
+      const x = (mirror * position.getX(i) - origin.x) / mm, y = (position.getY(i) - origin.y) / mm, z = (position.getZ(i) - origin.z) / mm;
+      if (x < -20 || y < -24 || y > 66 || z < -42 || z > 24) continue;
+      skinPlace.setXYZ(i, skinPlace.getX(i) + moved.getX(i), skinPlace.getY(i) + moved.getY(i), skinPlace.getZ(i) + moved.getZ(i));
+      const part = earShare(x, y, z, measures);
+      if (!part) continue;
+      skinZone.setXYZ(i, Math.max(skinZone.getX(i), .3 * part), Math.max(skinZone.getY(i), .4 * part), Math.max(skinZone.getZ(i), .18 * part));
+      skinFlow.setZ(i, Math.min(skinFlow.getZ(i), lerp(1, .55, part)));
+    }
+    for (const attribute of [skinZone, skinFlow, skinPlace]) attribute.needsUpdate = true;
+  }
   if (!color) return;
-  for (const { mirror, origin, measures: { flap } } of sides) for (let i = 0; i < position.count; i++) {
-    const deep = canal((mirror * position.getX(i) - origin.x) / mm, (position.getY(i) - origin.y) / mm, (position.getZ(i) - origin.z) / mm, flap);
+  for (const { mirror, origin, measures, ear } of sides) for (let i = 0; i < position.count; i++) {
+    const x = (mirror * position.getX(i) - origin.x) / mm, y = (position.getY(i) - origin.y) / mm, z = (position.getZ(i) - origin.z) / mm;
+    // Little light gets into the fold behind an ear that stands out.
+    const fold = ear.prominence && .8 * ear.prominence * creaseShare(x, y, z, measures) ** 1.5;
+    if (fold > .002) color.setXYZ(i, color.getX(i) * (1 - .8 * fold), color.getY(i) * (1 - fold), color.getZ(i) * (1 - fold));
+    const deep = canal(x, y, z, measures.flap);
     if (!deep) continue;
     color.setXYZ(i, color.getX(i) * (1 - .9 * deep), color.getY(i) * (1 - .97 * deep), color.getZ(i) * (1 - .97 * deep));
     // Nor does it shine.
@@ -225,7 +244,7 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
   };
   const round = figure.atLeast('body', 'round');
   const finish = mesh => {
-    darken(mesh, sides);
+    surface(mesh, sides, last(mesh));
     for (const side of sides) if (side.ear.hole) hangLobe({ mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), dense: round && figure.lod[0].includes(mesh), addMesh, own });
   };
   for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) finish(mesh);
