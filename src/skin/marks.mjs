@@ -5,6 +5,7 @@
 // brown or purple on dark skin, and it can have height, shine and lost pores.
 import { expectOptions } from '../shared/options.mjs';
 import { bell, random, smooth } from './chart.mjs';
+import { HORN } from './layers.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from './places.mjs';
 import { vitiligo } from './vitiligo.mjs';
@@ -31,7 +32,7 @@ const within = (lobes, x, y) => {
   return most;
 };
 
-// `out` holds melanin, blood, vein, height in metres, gloss, lost pores and lost colour of the hairs.
+// `out` holds melanin, blood, vein, height in metres, gloss, lost pores, lost colour of the hairs and dead skin.
 export const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
   out[0] += share * melanin;
   out[1] += share * blood;
@@ -222,17 +223,20 @@ const KINDS = {
     },
   }) },
   // Skin that has thickened where a tool, a bar or a pen rubs every day: a flat
-  // oval cushion of dead skin, yellowish and worn smooth, so that it shines a
-  // little, with a paler, drier rim. On a dark palm it is yellow-brown.
+  // cushion of dead skin, pale amber, dry and worn smooth on top, with an edge
+  // that can be seen and felt. The lines of the hand run weaker over it.
   callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
-    const dark = skin.melanin / (1 + skin.melanin), tall = min(.9, .08 * size) * (.85 + .3 * random(seed)());
+    const tall = min(.85, .072 * size) * (.85 + .3 * random(seed)());
     return { reach: 1.05 * size, paint(x, y, out) {
-      const r = hypot(x, 1.35 * y) / (.5 * size) + .12 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), core = strength * smooth(1.25, .4, r), rim = strength * bell(r, 1.05, .15) * (.55 + .8 * noise(x / 3.1 + .2, y / 3.1, seed + 11));
-      put(out, core, { blood: -.09 * (1 - .4 * dark), melanin: (.27 + .1 * dark) * (1 + .18 * noise(x / 2.3, y / 2.3, seed + 3)), plain: .6, gloss: .62 + .12 * noise(x / 2.2, y / 2.2, seed + 5) });
-      put(out, strength * exp(-.9 * r ** 4), { height: tall });
-      put(out, rim, { blood: -.1, melanin: -.06 * skin.melanin, gloss: -.1 });
-      // Here and there the rim peels.
-      put(out, rim * smooth(.05, .4, noise(x / .9, y / .9, seed + 7)), { gloss: -.2, height: .035, melanin: -.05 });
+      const r = hypot(x, 1.3 * y) / (.5 * size) + .1 * noise(x / (.55 * size) + .4, y / (.55 * size) + .6, seed) + .03 * noise(x / 1.1, y / 1.1, seed + 9), core = strength * smooth(1.12, .74, r);
+      // Thickest and most yellow in the middle, in uneven patches.
+      out[7] += core * (.5 + .5 * smooth(1, .15, r) + .2 * noise(x / 2.6, y / 2.6, seed + 3));
+      put(out, core, { blood: -.05, plain: .45, gloss: .6 + .2 * noise(x / 1.8, y / 1.8, seed + 5) });
+      put(out, strength * smooth(1.1, .56, r), { height: tall });
+      // The edge is dry, and peels here and there.
+      const rim = strength * bell(r, .98, .08);
+      put(out, rim, { gloss: -.2 });
+      put(out, rim * smooth(.1, .4, noise(x / 1.2, y / 1.2, seed + 7)), { melanin: -.06 * skin.melanin, blood: -.06, height: .025 });
     } };
   } },
   // A joint with worn cartilage: the skin over the swelling is tight, smooth and
@@ -258,6 +262,13 @@ const KINDS = {
     } };
   } },
 };
+
+/** The layer that shows dead skin, for `extend` of an installed skin. */
+export const hornLayer = { key: 'horn', colour: `
+#ifdef SKIN_OWN
+  diffuseColor.rgb *= exp(-ownShape.w * vec3(${HORN.map(x => x.toFixed(4)).join(', ')}));
+#endif
+` };
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze(Object.keys(KINDS));

@@ -116,7 +116,7 @@ const human = assembleHuman(base, {
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
 | `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
 | `scrape` | 26 mm | Fresh graze |
-| `callus` | 11 mm | Skin thickened by a tool or a pen: a low yellowish cushion with a soft edge, worn smooth, yellow-brown on a dark palm. [`handDetails`](hands.md#worn-joints-and-calluses) places a whole set |
+| `callus` | 11 mm | Skin thickened by a tool or a pen: a low, pale amber cushion with an edge, dry and a little shiny on top. [`handDetails`](hands.md#worn-joints-and-calluses) places a whole set |
 | `swollen_joint` | 17 mm | Tight, shiny, reddened skin over a finger joint |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |
 | `healed_self_harm_scars` | 50 mm | Old, pale, flat lines. For adult figures whose recipe names them. Nothing else ever adds them |

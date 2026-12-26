@@ -17,7 +17,7 @@ import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/s
 import { pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
 import { anyLarge, paintPatches } from './skin/extra.mjs';
-import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
+import { bareSpots, hairTest, hornLayer, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
@@ -249,6 +249,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
       material.needsUpdate = true;
     }
   }
+  if (traits.marks.some(({ id }) => id === 'callus')) extend(hornLayer);
   const flow = { blush: 0, heat: 0, pallor: 0 };
   return {
     traits, tone, uniforms, extend,
