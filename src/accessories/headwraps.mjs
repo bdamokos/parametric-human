@@ -265,12 +265,18 @@ function pleats(grid, fit, chin, top, join, around) {
     const sweep = bell((fan - .72) / .084) + .68 * bell((fan - .9) / .055);
     const crease = bell((fan - .278) / .037) + .67 * bell((fan - .6) / .055) + .82 * bell((fan - .825) / .038);
     const rise = lift * (3.8 * narrow + 4.7 * wide + 4.1 * sweep - 1.6 * crease);
-    const back = smoothstep(-p.z, 42, 94) * smoothstep(centre - p.y, -40, 65) *
-      (1 - smoothstep(i, join, grid.length - 1));
-    const flute = .5 + .5 * sin(13 * turn - 1.4 * sin(5 * turn) + p.y / 72 + .65 * sin(p.y / 26 + 3 * turn));
+    // The folds draw together at the nape, then spread over the shoulders.
+    // Each has a narrow shadow on the side where the cloth doubles back.
+    const fall = (i - join) / (grid.length - 1 - join);
+    const gather = smoothstep(-p.z, 40, 90) * smoothstep(centre - p.y, -24, 74) * (1 - smoothstep(fall, .65, 1));
+    const spread = 1 + .5 * smoothstep(fall, 0, .9) + .36 * smoothstep(-fall, 0, .85);
+    const a = (turn - PI + .09 * sin(4.6 * fall + .6) + .04 * sin(3 * turn + 7 * fall)) / spread;
+    const fold = 7 * bell((a + .48) / .094) + 10 * bell((a + .13) / .082) +
+      6 * bell((a - .12) / .074) + 8.5 * bell((a - .42) / .087);
+    const pinch = bell((a + .37) / .064) + bell((a + .035) / .058) + bell((a - .31) / .071);
     const n = point(p.x, max(0, p.y - centre), p.z).normalize();
-    p.addScaledVector(n, rise + back * 8 * flute ** 2);
-    return 1 - .16 * crease * lift - .18 * back * (1 - flute) - .12 * bell((i - join) / 6);
+    p.addScaledVector(n, rise + gather * fold);
+    return 1 - .16 * crease * lift - .29 * gather * pinch - .1 * bell((i - join) / 6);
   }));
 }
 
