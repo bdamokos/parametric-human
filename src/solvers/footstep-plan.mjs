@@ -300,6 +300,8 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
       const uphill = clamp((step.rise - Math.max(0, step.ledge)) / (.12 * legLength)) * step.roll;
       step.push *= 1 + .22 * uphill;
       if (uphill > .01) step.gait = { ...step.gait, pushExponent: step.gait.pushExponent * (1 - .3 * uphill) };
+      const edge = Math.max(step.edge, next?.edge ?? 0, steps[i - 1]?.edge ?? 0);
+      if (edge > 0) step.gait = { ...step.gait, level: 1 - edge };
       if (step.kind === 'close') step.strike = step.push = 0;
     }
     const k = knots[i + 1];

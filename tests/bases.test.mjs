@@ -305,10 +305,12 @@ for (const file of files) {
       }
       const plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 8 } });
       const start = plan.steps[5].land, cycle = plan.steps[7].land - start;
-      const prior = {};
+      const prior = {}, height = [Infinity, -Infinity];
       let pelvis;
       for (let frame = 0; frame <= 100; frame++) {
         const pose = evaluateLocomotionPose(skeleton, plan, start + cycle * frame / 100);
+        height[0] = Math.min(height[0], pose.pelvis.y);
+        height[1] = Math.max(height[1], pose.pelvis.y);
         if (pelvis) {
           const speed = (pose.pelvis.z - pelvis.z) * 100 / cycle;
           assert.ok(speed > .70 * plan.speed && speed < 1.24 * plan.speed, 'pelvis speed ' + speed);
@@ -343,6 +345,9 @@ for (const file of files) {
           prior[side] = { index, point: position(index).clone(), anchor: foot.plant.position.clone() };
         }
       }
+      // Recorded hips go up and down by 3.9 cm, give or take .8, on legs of .92 m. The heels of shoes take off half a centimetre.
+      const rise = height[1] - height[0];
+      assert.ok(rise > (wardrobe.length ? .027 : .033) && rise < .047, 'the hips rise by ' + rise);
       human.dispose();
     }
   });

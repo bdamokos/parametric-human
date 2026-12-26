@@ -48,6 +48,8 @@ export function walkingProfile(length, speed, { caution = 0, profile = 'adult' }
     // Knees kept a little bent and arms held out, ready for a slip.
     soft: 9 * caution,
     guard: caution,
+    // 1 on level ground, down to 0 beside the edge of a stair, filled in per step.
+    level: 1,
     // Lean of the trunk over a leg that is spared, filled in per step.
     limp: 0,
   };

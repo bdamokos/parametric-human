@@ -307,14 +307,15 @@ function heightAt(leg, foot, center, degrees) {
   return foot.ankle.y + Math.sqrt(Math.max(0, vertical)) - foot.hip.y;
 }
 
+// Bend of the knee in stance, from one double support to the next. It gives as
+// the weight comes on and stretches early, so the hips are high over the foot.
+// From heel rise on it folds again and lets them down on to the other leg, mostly
+// after that one has touched down (t=.89). On stairs it stretches and folds later.
 function supportFlex(t, gait) {
-  const peak = gait.loading;
-  const low = 3 + gait.soft;
-  if (t < .13) return hermite(clamp((t + gait.transfer) / (.13 + gait.transfer)), low + 5.5, peak, 8, 0);
-  if (t < .67) return blend(peak, low, smooth((t - .13) / .5));
-  // The heel rises first. Most pre-swing flexion occurs after the
-  // opposite heel touches down (t=.89).
-  return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 1.9;
+  const { soft, level, transfer } = gait, low = 3 + soft, peak = gait.loading + .3 * level, rise = .67 - .07 * level;
+  if (t < .13) return hermite(clamp((t + transfer) / (.13 + transfer)), low + 5.5 - .5 * level, peak, 8, 0);
+  if (t < rise) return blend(peak, low, smooth((t - .13) / (.5 - .12 * level)));
+  return low + (gait.preSwing + 4 * level - low) * clamp((t - rise) / (1 - rise + transfer)) ** 1.9;
 }
 
 function frameAt(rig, plan, time) {

@@ -139,10 +139,10 @@ Means and standard deviations between people. The figures are the two built-in b
 | --- | --- | --- |
 | Level, comfortable: side-to-side travel of pelvis, shoulders, head | 4.2 ± 0.9, 4.8 ± 1.5, 4.7 ± 1.8 cm | 3.8 to 4.0, 4.7 to 5.0, 5.1 to 5.4 cm |
 | Pelvis turn, twist between shoulders and pelvis | 9.9 ± 3.7°, 15.8 ± 4.4° | 10.0°, 16.7° |
-| Knee bend as the heel lands | 5 ± 5° | 8° |
+| Knee bend as the heel lands | 5 ± 5° | 7° |
 | Knee bend as the toe leaves the ground | 45 ± 5° | **38°** to 42° |
 | Way the foot has gone halfway through its swing | 56 % | 58 % |
-| Pelvis rise and fall | 3.9 ± 0.8 cm | **2.7 to 2.8 cm** |
+| Pelvis rise and fall | 3.9 ± 0.8 cm | 3.5 to 4.2 cm barefoot, **2.8** to 3.5 cm in shoes |
 | Stop: length and time of the step before the last, against a steady one | 0.89 ± 0.08, 1.04 ± 0.04 | 0.86 to 0.90, 1.02 to 1.04 |
 | Stop: hip speed at the last two footfalls, against cruising | 0.87 ± 0.09, 0.29 ± 0.03 | **0.70**, 0.32 |
 | Stop: peak braking | 3.4 ± 0.7 m/s² | 4.1 m/s² |
@@ -163,7 +163,7 @@ Means and standard deviations between people. The figures are the two built-in b
 | Ramp of 18° up and down: speed | 0.95 ± 0.22, 0.97 ± 0.23 m/s | 1.09 to 1.12, 1.02 to 1.03 m/s |
 | Ramp of 18° up: trunk lean | 20 ± 5° | 15° |
 
-Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure rises and falls less than people do on the level and comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
+Values in bold lie outside one standard deviation. The recorded people have legs of 0.92 m on average, the built-in bodies 0.82 and 0.86 m. The figure comes to rest sooner. On stairs its shin leans further over the foot, and on low stairs it drops onto the first step down harder than people do. Its knee is less bent as the toe leaves the ground. Side slopes, cobbles, ice and soft ground follow the direction and size of published findings, one study each, and have not been compared curve by curve.
 
 ## Cost
 
