@@ -277,7 +277,7 @@ const gloss = `
   #ifdef SKIN_SHEENS
     vec2 sheen = ownShape.w * sheenAt(vSkinPlace.xyz);
     skinCoat = sheen.y;
-    roughnessFactor = clamp(mix(roughnessFactor + sheen.x, 0.2, 0.6 * skinCoat), 0.12, 1.0);
+    roughnessFactor = clamp(mix(roughnessFactor + sheen.x, 0.15, skinCoat * (2.0 - skinCoat)), 0.12, 1.0);
   #endif
 }
 `;
