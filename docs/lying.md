@@ -13,12 +13,12 @@ const height = night.pressed(x, z); // world height at the pillow centre
 
 | Option | Meaning |
 | --- | --- |
-| `way` | `'supine'` (on the back, default), `'prone'` (on the front), `'lateral'` (on a side), `'curled'`, `'recovery'` (the first-aid position) or `'reclined'` |
+| `way` | `'supine'` (on the back, default), `'prone'` (on the front), `'lateral'` (on a side), `'curled'` or `'reclined'` |
 | `side` | `'left'` (default) or `'right'`: the side someone lies on. For `prone`, the side the face looks to. |
 | `seed` | Every seed lies a little differently and picks what the arms do |
 | `surface` | Height of the mattress in metres, default 0 |
 | `softness` | Metres that the mattress gives under the pelvis, 0 to 0.12, default 0.05. Lighter parts sink less. 0 is a floor. |
-| `pillow` | `{ height, length, width }` in metres or `false`. On a side, a pillow without a `height` gets the one that keeps the neck straight. `recovery` has no pillow unless you give one. |
+| `pillow` | `{ height, length, width }` in metres or `false`. On a side, a pillow without a `height` gets the one that keeps the neck straight. |
 | `backrest` | `{ angle }` for `reclined`: 15 to 70 degrees from the horizontal, default 45 |
 | `knees` | `true` for `supine` and `reclined`: knees up, soles on the mattress |
 | `arms` | One of the arms below, instead of the seed's choice |
@@ -31,7 +31,6 @@ const height = night.pressed(x, z); // world height at the pillow centre
 | `prone` | `up`, `one_up`, `down` |
 | `lateral` | `front` (lower hand near the chin or pillow, upper hand on the mattress in front of the torso), `along` (on the thigh) |
 | `curled` | `front` |
-| `recovery` | `raised` |
 | `reclined` | `lap`, `one_lap`, `sides` |
 
 ## The result
@@ -51,5 +50,4 @@ Planning takes some seconds and leaves the figure lying. Plan again after a chan
 ## Sources
 
 - Side lying is the most common way for adults to sleep: Skarpsno, Mork, Nilsen and Holtermann, “Sleep positions and nocturnal body movements based on free-living accelerometer recordings”, *Nature and Science of Sleep* 9, 2017, 267–275.
-- The recovery pose is the variant with the lower arm raised: the head lies on that arm and stays in line with the back, the upper hand rests on the mat, the upper knee is drawn forward and the head tilts back slightly to keep the airway open. B. D. Gunn et al., “How should an unconscious person with a suspected neck injury be positioned?”, *Prehospital and Disaster Medicine* 10 (1995), 239–244.
 - Joint angles, the share by which each part sinks, how much a pillow gives and how often each way with the arms occurs are choices, checked by eye.

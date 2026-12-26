@@ -25,7 +25,6 @@ export const LYING_ARMS = {
   prone: { up: 3, one_up: 2, down: 1 },
   lateral: { front: 3, along: 1.5 },
   curled: { front: 1 },
-  recovery: { raised: 1 },
   reclined: { lap: 3, one_lap: 2, sides: 2 },
 };
 
@@ -87,29 +86,22 @@ export function describeLying(way, { arms, side, angle, knees, v, toss }) {
     else leg(a, { raise: -1, abduct: 5 + v(3), twist: 8 + v(8) }, 10 + v(3), { flex: 48 }, ['calf', 'foot']);
     leg(b, { raise: -1, abduct: 5 + v(3), twist: -10 + v(10) }, 9 + v(3), { flex: 48 }, ['calf', 'foot']);
   } else {
-    const curled = way === 'curled', aid = way === 'recovery', tip = aid ? 32 : arms === 'along' ? 9 : 24;
+    const curled = way === 'curled', tip = arms === 'along' ? 9 : 21;
     out.trunk = ['pelvis', 'shoulder_' + a];
     Object.assign(out, { pillow: { height: .15, length: .46, width: .7, fits: true }, root: { pitch: -90, roll: s * (90 + tip + v(2)) } });
     put('pelvis', { lean: curled ? -9 : 0, twist: 0, side: 0 });
-    put('spine', { lean: curled ? 26 + v(4) : aid ? 0 : 7 + v(3), twist: s * (aid ? 6 : 2 + v(2)), side: 0 });
-    put('head', { pitch: curled ? 12 + v(4) : aid ? -20 : 4 + v(3), yaw: s * (aid ? -19 : 2 + v(2)), tilt: 0 });
+    put('spine', { lean: curled ? 26 + v(4) : 7 + v(3), twist: s * (2 + v(2)), side: 0 });
+    put('head', { pitch: curled ? 12 + v(4) : 4 + v(3), yaw: s * (2 + v(2)), tilt: 0 });
     // The lower shoulder comes forward from under the body, and its arm lies on
     // the mattress with the hand before the face.
-    arm(a, aid ? { clavicle: { protract: 4, lift: 10 }, shoulder: { raise: 138, abduct: 0, twist: 0 }, elbow: { flex: 26 + v(6) }, wrist: { flex: 6 }, on: ['upperarm', 'forearm', 'hand'], palm: [[.3, .95, 0], .4] }
-      : { clavicle: { protract: 11, lift: 2 }, shoulder: { raise: 86 + v(6), abduct: 0, twist: 8 }, elbow: { flex: 108 + v(8) }, wrist: { flex: 8 }, on: ['upperarm', 'forearm', 'hand'], palm: [[0, 1, 0], .4], edge: .3, aim: { frame: 'pillowEdge', loose: .025 } });
+    arm(a, { clavicle: { protract: 11, lift: 2 }, shoulder: { raise: 86 + v(6), abduct: 0, twist: -10 }, elbow: { flex: 108 + v(8) }, wrist: { flex: 8 }, on: ['upperarm', 'forearm', 'hand'], palm: [[0, 1, 0], .4], edge: .3, aim: { frame: 'pillowEdge', loose: .025 } });
     arm(b, arms === 'along' ? { shoulder: { raise: 4 + v(5), abduct: 2, twist: -14 }, elbow: { flex: 26 + v(6) }, wrist: { flex: 8 }, on: ['upperarm', 'hand', 'fingers'], loose: ['upperarm', 'hand', 'fingers'], bodyRest: ['thigh_' + b], palm: [[0, -1, 0], .4], aim: { frame: 'thigh', at: [0, -.12, null], loose: .05 } }
         : { clavicle: { protract: 8, lift: 0 }, shoulder: { raise: 70 + v(5), abduct: -44, twist: -20 }, elbow: { flex: 82 + v(8) }, wrist: { flex: 2 }, on: ['hand', 'fingers'], palm: [[0, -1, 0], .26], edge: .2, aim: { frame: 'before', at: [0, -.2 + v(.03), null], loose: .055 } });
-    if (aid) {
-      leg(a, { raise: 8, abduct: 0, twist: 12 + v(3) }, 12, { flex: 45 + v(2), invert: 14 }, ['calf', 'foot']);
-      leg(b, { raise: 88, abduct: -20, twist: -9 + v(3) }, 88, { flex: 36 + v(2), invert: -11 }, ['thigh', 'calf', 'foot']);
-      out.firm = .35;
-    } else {
-      out.firm = .5;
-      const bend = curled ? [66, 88] : [18, 36];
-      leg(a, { raise: bend[0] + v(5), abduct: 0, twist: 14 + v(4) }, bend[1] + v(7), { flex: 46 + v(2), invert: 15 }, ['thigh', 'calf', 'foot']);
-      // The upper leg lies ahead of the lower one, its foot on the mattress.
-      leg(b, { raise: bend[0] + 30 + v(5), abduct: curled ? -24 : -16, twist: -9 + v(4) }, bend[1] + (curled ? 6 : 40) + v(7), { flex: 35 + v(2), invert: -10 }, ['thigh', 'calf', 'foot']);
-    }
+    out.firm = .5;
+    const bend = curled ? [66, 88] : [18, 36];
+    leg(a, { raise: bend[0] + v(5), abduct: 0, twist: 14 + v(4) }, bend[1] + v(7), { flex: 46 + v(2), invert: 15 }, ['thigh', 'calf', 'foot']);
+    // The upper leg lies ahead of the lower one, its foot on the mattress.
+    leg(b, { raise: bend[0] + 30 + v(5), abduct: curled ? -24 : -16, twist: -9 + v(4) }, bend[1] + (curled ? 6 : 40) + v(7), { flex: 35 + v(2), invert: -10 }, ['thigh', 'calf', 'foot']);
   }
   for (const [which, side] of [[a, a], [b, b]]) if (limbs[which].aim?.at) limbs[which].aim.at = mirror(limbs[which].aim.at, side === 'l' ? 1 : -1);
   return out;

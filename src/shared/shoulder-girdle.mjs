@@ -51,6 +51,9 @@ export function limitRoll(side, turn, twist) {
   return MathUtils.clamp(twist, Math.min(0, -ROLL_LIMIT - from), Math.max(0, ROLL_LIMIT - from));
 }
 
+// Degrees of roll from the middle of the range.
+export const rollFrom = (side, turn) => fullRoll(side, turn) / DEG;
+
 // The skin's share. A solver that turns an arm all the way round fades back
 // past 150°, so both ways round meet.
 function rollOf(side, turn) {

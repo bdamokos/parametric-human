@@ -6,8 +6,7 @@ import test from 'node:test';
 import { Mesh, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createTouch } from '../src/solvers/touch.mjs';
-import { eachWornPoint, lyingDouble, gapBetween } from '../src/solvers/lying-body.mjs';
+import { lyingDouble, gapBetween } from '../src/solvers/lying-body.mjs';
 import { LYING_WAYS, planLying } from '../src/solvers/lying.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
 
@@ -36,12 +35,11 @@ const carried = {
   prone: ['pelvis', 'chest', 'head', 'calf_l', 'calf_r', 'foot_l', 'foot_r', 'hand_l', 'hand_r'],
   lateral: ['pelvis', 'shoulder_l', 'head', 'forearm_l', 'hand_l', 'hand_r', 'thigh_l', 'calf_l', 'foot_l', 'foot_r'],
   curled: ['pelvis', 'shoulder_l', 'head', 'forearm_l', 'hand_l', 'hand_r', 'thigh_l', 'calf_l', 'foot_l', 'foot_r'],
-  recovery: ['pelvis', 'shoulder_l', 'forearm_l', 'hand_l', 'hand_r', 'calf_l', 'foot_l', 'calf_r', 'foot_r'],
   reclined: ['pelvis', 'chest', 'head', 'calf_l', 'calf_r', 'foot_l', 'foot_r'],
 };
 const apart = [...['l', 'r'].flatMap(s => ['forearm_', 'hand_', 'fingers_'].flatMap(p => ['chest', 'pelvis', 'head'].map(q => [p + s, q]))), ['calf_l', 'calf_r'], ['foot_l', 'foot_r'], ['calf_r', 'thigh_l'], ['calf_l', 'thigh_r'], ['hand_l', 'hand_r'], ['forearm_l', 'forearm_r']];
 
-const onSide = way => ['lateral', 'curled', 'recovery'].includes(way);
+const onSide = way => ['lateral', 'curled'].includes(way);
 function bedContacts(body, plan, drop, softness) {
   const { way, arms } = plan, lower = plan.side?.[0] ?? 'l', misses = [];
   // At normal viewing distance 12 mm can read as contact on soft bedding, while more than 8 mm inside cloth or skin shows as clipping.
@@ -66,27 +64,39 @@ function bedContacts(body, plan, drop, softness) {
   return misses;
 }
 
-// The skin of both wrists in slices of 7.5 mm from the forearm to the palm. The
-// size of a slice is the spread of its points about their middle.
-function wristSlices(human) {
+// The skin of both arms in slices: 7.5 mm thick from the forearm to the palm,
+// and ten between the armpit and the elbow. The size of a slice is the spread of
+// its points about their middle.
+function armSlices(human) {
   const { bones, boneInverses } = human.skeleton, mesh = human.lod[0].find(m => m.material.name === 'Human_skin'), p = new Vector3();
+  const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
   const joint = name => new Vector3().setFromMatrixPosition(boneInverses[bones.indexOf(human.bones[name])].clone().invert());
-  const rings = ['l', 'r'].map(s => {
-    const elbow = joint('lowerarm_' + s), along = joint('hand_' + s).sub(elbow), length = along.length(), slices = Array.from({ length: 11 }, () => []);
+  // How much of a point belongs to the arm. The chest beside the armpit does not.
+  const onArm = (i, s) => {
+    let share = 0;
+    for (let k = 0; k < 4; k++) if (new RegExp(`^(upperarm|lowerarm).*_${s}$`).test(mesh.skeleton.bones[skinIndex.getComponent(i, k)].name)) share += skinWeight.getComponent(i, k);
+    return share;
+  };
+  const cut = (from, to, count, sliceOf) => {
+    const start = joint(from), along = joint(to).sub(start), length = along.length(), slices = Array.from({ length: count }, () => []);
     along.normalize();
-    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
-      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(elbow);
+    for (let i = 0; i < position.count; i++) {
+      Mesh.prototype.getVertexPosition.call(mesh, i, p).applyMatrix4(mesh.bindMatrix).sub(start);
       const h = p.dot(along);
-      if (p.addScaledVector(along, -h).length() < .06) slices[Math.floor((h - length + .0475) / .0075)]?.push(i);
+      slices[sliceOf(i, h, length, p.addScaledVector(along, -h).length())]?.push(i);
     }
     return slices;
-  });
-  const measure = () => rings.map(slices => {
+  };
+  const rings = [['l', 'left'], ['r', 'right']].flatMap(([s, side]) => [
+    { name: side + ' wrist', least: .8, slices: cut('lowerarm_' + s, 'hand_' + s, 11, (i, h, length, far) => far < .06 ? Math.floor((h - length + .0475) / .0075) : -1) },
+    { name: side + ' upper arm', least: .75, slices: cut('upperarm_' + s, 'lowerarm_' + s, 10, (i, h, length, far) => far < .12 && onArm(i, s) > .5 ? Math.floor((h / length - .12) / .086) : -1) },
+  ]);
+  const measure = () => rings.map(({ slices }) => {
     human.root.updateMatrixWorld(true);
     const points = slices.map(slice => slice.map(i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld)));
     const middles = points.map(slice => slice.reduce((sum, q) => sum.add(q), new Vector3()).divideScalar(slice.length));
     return points.map((slice, k) => {
-      const along = middles[Math.min(10, k + 1)].clone().sub(middles[Math.max(0, k - 1)]).normalize();
+      const along = middles[Math.min(slices.length - 1, k + 1)].clone().sub(middles[Math.max(0, k - 1)]).normalize();
       const u = new Vector3(1, .01, 0).cross(along).normalize(), w = along.clone().cross(u);
       let uu = 0, ww = 0, uw = 0;
       for (const q of slice) { const x = q.sub(middles[k]).dot(u), y = q.dot(w); uu += x * x; ww += y * y; uw += x * y; }
@@ -95,10 +105,10 @@ function wristSlices(human) {
   });
   human.setPose({ surfaceY: 0 });
   const rest = measure();
-  // A wrist that takes the whole turn of the hand would wring to a thread.
-  return () => measure().forEach((slices, i) => {
-    const least = Math.min(...slices.map((size, k) => size / rest[i][k]));
-    assert.ok(least >= .8, `the ${i ? 'right' : 'left'} wrist narrows to ${(100 * least).toFixed(0)} % of its section`);
+  // One joint that takes the whole turn of an arm would wring its skin to a thread.
+  return () => measure().forEach((sizes, i) => {
+    const { name, least } = rings[i], narrowest = Math.min(...sizes.map((size, k) => size / rest[i][k]));
+    assert.ok(narrowest >= least, `the ${name} narrows to ${(100 * narrowest).toFixed(0)} % of its section`);
   });
 }
 
@@ -110,12 +120,6 @@ function lyingFeet(human) {
     assert.ok(Math.abs(drop) < .035, `the ${s} foot stands on its ${drop > 0 ? 'toes' : 'heel'} by ${(1000 * drop).toFixed(0)} mm`);
     assert.ok(slope < .12, `the ${s} knee is ${(1000 * slope).toFixed(0)} mm above the ankle`);
   }
-}
-
-function headOnArm({ clouds, palm }) {
-  const gap = Math.min(...['upperarm_l', 'forearm_l'].map(part => gapBetween(clouds[part], null, clouds.head)));
-  assert.ok(gap < .003 && gap > -.02, `the head is ${(1000 * gap).toFixed(1)} mm from the arm under it`);
-  assert.ok(palm('l').normal.y > .25, 'the palm of the raised arm turns up');
 }
 
 function relaxedHands(pose) {
@@ -130,24 +134,10 @@ function relaxedHands(pose) {
   }
 }
 
-function clearAirway(human) {
-  const touch = createTouch(human), head = human.bones.head.matrixWorld;
-  const width = human.bones.eye_l.getWorldPosition(new Vector3()).distanceTo(human.bones.eye_r.getWorldPosition(new Vector3()));
-  const lips = touch.resolve(touch.anchor('lips', 'l'), 'l').point;
-  const places = [-.27, 0, .27].map(share => lips.clone().add(new Vector3(share * width, 0, 0)).applyMatrix4(head));
-  places.push(touch.resolve(touch.anchor('nose', 'l'), 'l').point.applyMatrix4(head));
-  let gap = Infinity;
-  const point = new Vector3();
-  eachWornPoint(human, (part, x, y, z) => {
-    if (/^(hand|fingers|forearm)_/.test(part)) for (const place of places) gap = Math.min(gap, point.set(x, y, z).distanceToSquared(place));
-  });
-  assert.ok(gap > .015 ** 2, `the nearest hand or sleeve is ${(1000 * Math.sqrt(gap)).toFixed(1)} mm from the mouth or nose`);
-}
-
 for (const [sex, recipe] of Object.entries(builds)) test(sex + ' lies on the bed and not in it', { skip: !bases && 'set HUMAN_BASES to a folder of generated bases' }, async t => {
   const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), recipe);
   t.after(() => human.dispose());
-  const wrists = wristSlices(human);
+  const arms = armSlices(human);
   for (const way of LYING_WAYS) await t.test(way, () => {
     const options = { way, seed: 4, surface: .5, softness: .05, root: { x: .3, z: -.2, yaw: .6 }, ...['supine', 'reclined'].includes(way) && { arms: 'sides' } }, plan = planLying(human, options);
     human.setPose({ surfaceY: 0 });
@@ -160,7 +150,7 @@ for (const [sex, recipe] of Object.entries(builds)) test(sex + ' lies on the bed
     const contacts = bedContacts(body, plan, drop, options.softness);
     assert.equal(contacts.length, 0, contacts.join('\n'));
     relaxedHands(plan.pose);
-    wrists();
+    arms();
     if (onSide(way)) lyingFeet(human);
     if (way === 'supine') {
       const { yaw } = options.root, left = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -182,10 +172,6 @@ for (const [sex, recipe] of Object.entries(builds)) test(sex + ' lies on the bed
     for (const [a, b] of apart) {
       const gap = gapBetween(body.clouds[a], null, body.clouds[b]);
       assert.ok(gap > -.014, `${a} is ${(-1000 * gap).toFixed(1)} mm inside ${b}`);
-    }
-    if (way === 'recovery') {
-      headOnArm(body);
-      clearAirway(human);
     }
     // The bed as drawn follows the body: nothing of the trunk is left under or over its top.
     const { points } = body.clouds.pelvis;
@@ -228,22 +214,22 @@ test('a crowd figure uses the fine skin and clothes for bed contact', { skip: !b
   assert.equal(fine.visible, false, 'planning must preserve the displayed LOD');
 });
 
-test('a short figure rests the belly hand, a broad figure the palms and a tall figure the head', { skip: !bases && 'set HUMAN_BASES to a folder of generated bases' }, async t => {
+test('a short figure rests the belly hand, a broad and a tall figure the palms', { skip: !bases && 'set HUMAN_BASES to a folder of generated bases' }, async t => {
   for (const [sex, recipe, options] of [
     ['female', { age: 55, heightScale: .93 }, { way: 'supine', arms: 'one_belly', seed: 6 }],
-    ['male', { age: 29, heightScale: 1.07, morphs: { weight: -.25 } }, { way: 'recovery', softness: 0, seed: 4 }],
+    ['male', { age: 29, heightScale: 1.07, morphs: { weight: -.25 } }, { way: 'curled', side: 'left', seed: 3 }],
     ['female', { age: 48, build: 'soft' }, { way: 'lateral', side: 'right', arms: 'front', seed: 5 }],
     ['male', { age: 29 }, { way: 'reclined', arms: 'one_lap', backrest: { angle: 40 }, seed: 3 }],
   ]) await t.test(options.way, async t => {
     const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { ...recipe, wardrobe: night });
     t.after(() => human.dispose());
-    const wrists = wristSlices(human), plan = planLying(human, options);
+    const arms = armSlices(human), plan = planLying(human, options);
     human.setPose({ surfaceY: 0 });
     const body = lyingDouble(human);
     body.pose(plan.pose);
     human.setPose(plan.pose);
     human.root.updateMatrixWorld(true);
-    wrists();
+    arms();
     if (options.way === 'supine' || options.way === 'reclined') {
       const s = plan.support.hand_l > plan.support.hand_r ? 'l' : 'r';
       const up = body.at('neck_01').sub(body.at('pelvis')).normalize();
@@ -259,9 +245,6 @@ test('a short figure rests the belly hand, a broad figure the palms and a tall f
         assert.ok(closest > -.008, `the fingers dip ${(-1000 * closest).toFixed(1)} mm into the top or waistband`);
       }
       relaxedHands(plan.pose);
-    } else if (options.way === 'recovery') {
-      headOnArm(body);
-      clearAirway(human);
     }
     if (options.way !== 'supine' && options.way !== 'reclined') {
       const drop = human.bones.pelvis.getWorldPosition(new Vector3()).y - body.at('pelvis').y;

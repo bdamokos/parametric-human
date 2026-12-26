@@ -1,10 +1,11 @@
-// People who lie down: on the back, the front or a side, curled up, in the
-// recovery position, or leaning on a raised backrest. The figure starts from
-// the joints of that way and then settles until trunk, head, arms and legs
-// rest on the mattress, on the pillow or on each other: least squares over the
-// joint angles, against the figure's own skin and clothes. Metres, degrees.
+// People who lie down: on the back, the front or a side, curled up, or
+// leaning on a raised backrest. The figure starts from the joints of that way
+// and then settles until trunk, head, arms and legs rest on the mattress, on
+// the pillow or on each other: least squares over the joint angles, against the
+// figure's own skin and clothes. Metres, degrees.
 // Sources: docs/lying.md.
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
+import { rollFrom, shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { sampleBreathing } from './breathing.mjs';
 import { eachWornPoint, gapBetween, lyingDouble } from './lying-body.mjs';
 import { dentField } from './lying-dent.mjs';
@@ -13,11 +14,10 @@ import { LYING_ARMS, describeLying } from './lying-ways.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { checkObjectOptions } from './object-options.mjs';
 import { createArmReader } from './standing-hands.mjs';
-import { createTouch } from './touch.mjs';
 
 const DEG = Math.PI / 180, clamp = (x, low, high) => Math.min(high, Math.max(low, x));
 export const LYING_WAYS = Object.freeze(Object.keys(LYING_ARMS));
-const SIDED = ['lateral', 'curled', 'recovery', 'prone'];
+const SIDED = ['lateral', 'curled', 'prone'];
 // How deep each part sinks, as a share of what the mattress gives under the pelvis.
 const SINK = { pelvis: 1, chest: .75, shoulder: .85, neck: .3, head: .5, upperarm: .4, forearm: .25, hand: .12, fingers: .1, thigh: .6, calf: .35, foot: .28 };
 // How much of its height a pillow gives under a head.
@@ -39,6 +39,8 @@ const LOOSE = {
   knee: { flex: [8, 1, 118] },
   ankle: { flex: [7, -5, 58], invert: [5, -12, 22] },
 };
+// Degrees of roll that a lying upper arm keeps to, and how much of its length it reaches across.
+const ROLL = 38, ACROSS = .18;
 const kindOf = joint => joint.replace(/_[lr]$/, ''), other = s => s === 'l' ? 'r' : 'l';
 
 function read(options) {
@@ -172,7 +174,7 @@ function measureBed(human, ground, local) {
 //   support         { part: gap to what the part rests on } in metres
 export function planLying(human, options = {}) {
   const o = read(options), { way, side, softness, angle, surface, root } = o;
-  const onSide = ['lateral', 'curled', 'recovery'].includes(way);
+  const onSide = ['lateral', 'curled'].includes(way);
   const noise = channel => sampleMotorNoise(0, { seed: 'lie ' + o.seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));
   let channel = 20;
   const v = spread => spread * clamp(noise(channel++), -1.6, 1.6);
@@ -185,19 +187,11 @@ export function planLying(human, options = {}) {
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const size = human.root.scale.x * human.nativeHeight / 1.68;
-  let airway;
-  if (way === 'recovery') {
-    const touch = createTouch(human);
-    airway = [['lips', .018 * size], ['nose', .008 * size]].map(([place, half]) => ({
-      point: touch.resolve(touch.anchor(place, a), a).point, half,
-    }));
-  }
   const body = lyingDouble(human), ground = bed({ angle });
   // A pose counts its height from standing hips, the solver from the mattress.
   body.pose({});
   const standing = body.at('thigh_l').lerp(body.at('thigh_r'), .5).y;
-  // The recovery pose uses a bare surface unless a pillow is specified.
-  const wanted = o.pillow === false || o.pillow === undefined && way === 'recovery' ? false : { ...plan.pillow, ...o.pillow };
+  const wanted = o.pillow === false ? false : { ...plan.pillow, ...o.pillow };
   const fits = wanted && plan.pillow.fits && o.pillow?.height === undefined;
 
   // What may move, with the angle it starts from.
@@ -207,21 +201,16 @@ export function planLying(human, options = {}) {
   vary('root', 'pitch', plan.root.pitch, [2.5, -110, 10]);
   vary('root', 'roll', plan.root.roll, [3, -200, 200]);
   if (fits) vary('pillow', 'height', plan.pillow.height * size, [.03, .05, .2], .002);
-  const recoveryLimits = {
-    // The neck lets go until the head lies on the arm, the mouth turned a little down.
-    head: { pitch: [5, -18, 14], tilt: [14, -42, 42], yaw: a === 'l' ? [4, -25, -6] : [4, 6, 25] },
-    ['shoulder_' + a]: { raise: [9, 110, 142] },
-    pelvis: { lean: [3, -9, 9] },
-    spine: { lean: [4, -8, 11] },
-  };
   // Curled up, both knees stay before the belly.
   const curledLimits = { ['hip_' + a]: { raise: [4, 56, 100] }, ['hip_' + b]: { raise: [4, 70, 112] } };
   for (const [joint, controls] of Object.entries(plan.joints)) for (const [control, from] of Object.entries(controls)) {
-    const limits = { recovery: recoveryLimits, curled: curledLimits }[way]?.[joint]?.[control];
+    const limits = way === 'curled' && curledLimits[joint]?.[control];
     const ankle = onSide && joint.startsWith('ankle_') && control === 'flex'
       ? joint.endsWith('_' + a) ? [5, 39, 51] : [5, 29, 42]
       : null;
-    const [give, least, most] = limits ?? ankle ?? LOOSE[kindOf(joint)][control];
+    // An arm that lies before the chest keeps its elbow bent.
+    const bent = joint === 'elbow_' + b && plan.limbs[b].aim?.frame === 'before' && [14, 48, 120];
+    const [give, least, most] = limits || ankle || bent || LOOSE[kindOf(joint)][control];
     // A pillow that fits keeps the neck in line with the spine. On the back the
     // neck gives way and the face does not nod.
     vary(joint, control, from, [joint === 'head' && (control === 'tilt' && fits || control === 'pitch' && plan.joints.neck) ? 2.5 : control === 'flex' || control === 'raise' ? give * (plan.firm ?? 1) : give, least, most]);
@@ -296,7 +285,6 @@ export function planLying(human, options = {}) {
     for (const part of plan.limbs[s].leg) resting.add(part + '_' + s);
     for (const part of [...plan.limbs[s].loose ?? [], 'thigh']) free.add(part + '_' + s);
   }
-  if (way === 'recovery') free.add('head');
   const parts = Object.keys(clouds), bed_ = .002, skin = .003;
   const armContacts = Object.fromEntries(['l', 'r'].map(s => {
     const { heel, palm, ulnarHeel, ulnarPalm, elbow, forearm, cuff } = body.armBands(s), contacts = [];
@@ -325,24 +313,6 @@ export function planLying(human, options = {}) {
       along: across.clone().addScaledVector(front, .32).normalize(),
       normal: front.negate().addScaledVector(across, .32).normalize(),
     };
-  }
-  // Keep the full width of the mouth and nose clear of both arms.
-  function airwayGap() {
-    const head = body.bones.head.matrixWorld;
-    const across = new Vector3(1, 0, 0).transformDirection(head), delta = new Vector3();
-    let least = Infinity;
-    for (const { point, half } of airway) {
-      const centre = point.clone().applyMatrix4(head);
-      for (const part of ['hand_' + b, 'fingers_' + b, 'forearm_' + b, 'forearm_' + a, 'upperarm_' + a]) {
-        const { points } = clouds[part];
-        for (let i = 0; i < points.length; i += 3) {
-          delta.fromArray(points, i).sub(centre);
-          const x = clamp(delta.dot(across), -half, half);
-          least = Math.min(least, delta.addScaledVector(across, -x).lengthSq());
-        }
-      }
-    }
-    return Math.sqrt(least);
   }
   const againstBody = (s, part, indices) => Math.min(...bodySupport(s).map(on => gapBetween(clouds[part], indices, clouds[on])));
   const contactGap = (s, part, indices) => bodySupport(s) && part.startsWith('hand') ? againstBody(s, part, indices) : armGap(part, indices);
@@ -390,6 +360,15 @@ export function planLying(human, options = {}) {
     const centre = body.at('hand_' + s).lerp(hand, .6), target = pillowEdge();
     return [(centre.x - target.x) / give, 0, (centre.z - target.z) / give];
   }
+  // A lying shoulder that turns far outward, or takes its arm far across the
+  // chest, wrings the skin of the armpit. The elbow, the wrist and the shoulder
+  // blade do the rest.
+  const girdle = shoulderGirdle(body.skeleton), turn = new Quaternion(), arm = new Vector3();
+  const strain = (s, sign) => {
+    girdle.read(s, undefined, turn);
+    const roll = rollFrom(s, turn), across = -sign * arm.set(0, -1, 0).applyQuaternion(turn).x;
+    return [Math.max(0, Math.abs(roll) - ROLL) / 4, Math.max(0, across - (s === a ? ACROSS : 3 * ACROSS)) / .03];
+  };
   // How much habit counts against contact.
   let habit = 1;
   function residuals(x) {
@@ -405,32 +384,27 @@ export function planLying(human, options = {}) {
       const handOnBody = bodyRest && bodyRest.includes(against);
       const chest = against === 'chest' && forearm && settlingArm === part.at(-1) && plan.limbs[settlingArm].aim?.frame === 'before';
       const sleeveOnBody = forearm && settlingArm === part.at(-1) && /^(pelvis|chest|head|neck|thigh)/.test(against);
-      const allowance = way === 'recovery' && part === 'upperarm_' + a && against === 'head' ? .004 : sleeves ? -.008 : chest || belly || sleeveOnBody ? -.004 : handOnBody ? 0 : part[0] === 'u' || part[0] === 't' ? .012 : .002;
+      const allowance = sleeves ? -.008 : chest || belly || sleeveOnBody ? -.004 : handOnBody ? 0 : part[0] === 'u' || part[0] === 't' ? .012 : .002;
       const gap = gapBetween(clouds[part], ends[part], clouds[against]) + allowance;
       // The belly and lap support different parts of the hand.
       const carries = bodyRest ? bodyRest.includes(against) : !hand || !/^(forearm|hand|fingers|upperarm)/.test(against);
       if (carries && gap < on[part]) on[part] = gap;
-      // In recovery the head lies on the raised arm.
-      if (way === 'recovery' && against === 'head' && part.at(-1) === a) on.head = Math.min(on.head, gap);
       // Keep bare fingers out of the cloth and the two sleeves apart.
-      const close = hand || (way === 'recovery' && part.startsWith('forearm')) ||
-        (way === 'reclined' && /^calf/.test(part) && /^calf/.test(against));
+      const close = hand || (way === 'reclined' && /^calf/.test(part) && /^calf/.test(against));
       const clearance = handOnBody ? (settlingArm === part.at(-1) ? .00035 : .0009)
         : sleeveOnBody ? .0009 : sleeves || chest || belly ? .0012 : against === 'head' && close ? .001 : close ? .0015 : skin;
       out.push(Math.min(0, gap) / clearance);
     }
     for (const part of parts) {
       const gap = restGap(part), least = Math.min(gap, free.has(part) ? on[part] : Infinity);
-      const recoveryArm = way === 'recovery' && /^(hand|forearm)/.test(part);
       const bodyRest = /^(hand|fingers)/.test(part) && plan.limbs[part.at(-1)].bodyRest;
-      const contact = recoveryArm || bodyRest ? .0015 : 1.5 * bed_;
+      const contact = bodyRest ? .0015 : 1.5 * bed_;
       const arm = pressedUnderArm && part.at(-1) === settlingArm && /^(forearm|hand|fingers)/.test(part);
       const clearance = arm ? Math.max(gap, armGap(part)) : gap;
-      out.push(Math.min(0, clearance) / (recoveryArm ? .001 : bed_), resting.has(part) ? Math.max(0, least) / contact : 0);
+      out.push(Math.min(0, clearance) / bed_, resting.has(part) ? Math.max(0, least) / contact : 0);
     }
     // The wrist, palm and middle of the sleeve settle onto the support. A
     // fingertip meeting the bed cannot carry the whole hand.
-    if (way === 'recovery' && (!settlingArm || settlingArm === b)) out.push(Math.max(0, .020 - airwayGap()) / .00045);
     if (settlingArm) {
       const s = settlingArm, frame = plan.limbs[s].aim?.frame, flesh = bodySupport(s);
       for (const [part, indices, room] of armContacts[s]) {
@@ -465,13 +439,12 @@ export function planLying(human, options = {}) {
     // A shin that lies takes its foot down on the side of it and not on the toes.
     if (onSide) for (const s of ['l', 'r']) {
       const ankle = body.at('foot_' + s).y;
-      out.push(Math.max(0, body.at('calf_' + s).y - ankle - .06) / .02, (body.at('ball_' + s).y - ankle + .008) / .012);
+      out.push(Math.max(0, body.at('calf_' + s).y - ankle - .06) / (way === 'curled' ? .008 : .02), (body.at('ball_' + s).y - ankle + .008) / .012);
     }
+    if (onSide) for (const [s, sign] of [['l', 1], ['r', -1]]) out.push(...strain(s, sign));
     if (knee?.length) {
       let gap = restGap(upperThigh, knee);
-      if (way !== 'recovery') {
-        for (const part of ['thigh', 'calf']) gap = Math.min(gap, gapBetween(clouds[upperThigh], knee, clouds[part + '_' + a]));
-      }
+      for (const part of ['thigh', 'calf']) gap = Math.min(gap, gapBetween(clouds[upperThigh], knee, clouds[part + '_' + a]));
       out.push(Math.max(0, gap) / .004);
     }
     for (const s of ['l', 'r']) {
@@ -558,10 +531,6 @@ export function planLying(human, options = {}) {
     names.forEach(([joint, control], i) => { if (joint === 'hip_' + b && control === 'raise' || joint === 'knee_' + b) ahead[i] = clamp(ahead[i] + turn, low[i], high[i]); });
     const next = settle(residuals, ahead, { steps, low, high, passes: 14 }), gap = caught(next);
     if (gap > clear && cost(next) <= cost(x) * 1.05) { x = next; clear = gap; }
-  }
-  if (way === 'recovery') {
-    body.pose(entryOf(x));
-    x[0] -= clamp(restGap('pelvis') - .004, 0, .002);
   }
   // Alternate a local arm fit with measuring the bedding under the new pose.
   for (const s of [a, b]) {
