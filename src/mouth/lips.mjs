@@ -19,7 +19,8 @@ export const SEAL = 'expr_lip_seal', TUCK = 'expr_lip_tuck';
 const WHOLE = 'expr_lower_lip_depress';
 export const HALVES = [WHOLE + '_l', WHOLE + '_r'];
 const SKIN = .25;   // Clearance to the teeth.
-const GATHER = .07; // How much further than the targets rounded lips draw in, as a share of their width.
+const GATHER = .16; // How much further than the targets rounded lips draw in, as a share of their width.
+const LEVEL = .7;   // How far the seam beside their opening comes to its middle.
 const FLESH = 1.6;  // How much more of it the skin around the lips keeps over the gums.
 const GIVE = .55;   // Share by which a stretched lip gets thinner instead of standing off the teeth.
 const WEB = 6;       // Pursed lips stay together up to this gap beside a small opening.
@@ -383,12 +384,17 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
     const jut = gathered * min(2, max(0, profile[bottom + 1] - profile[top + 1] - .6));
     const dip = gathered * smooth(9, 6, tall) * min(2, .5 * max(0, profile[top + 2] + up[0][middle] - maps.upper.rim.at(centre)[1] - .8));
     for (let j = 0; j < COLUMNS; j++) {
-      const share = smooth(.85, .2, beside(j)), less = min(open[j], .4 * dip * share);
+      const share = smooth(.85, .2, beside(j)), less = min(open[j], .2 * dip * share);
       forward[1][j] += jut * share;
       up[0][j] -= dip * share;
       up[1][j] -= dip * share - less;
       open[j] -= less;
     }
+    // Beside the opening they meet at half its height, or it would look like a wedge.
+    const edges = [0, 1].map(side => up[side].map((v, j) => profile[slot(side, j, SEAM) + 2] + v)), waist = (edges[0][middle] + edges[1][middle]) / 2;
+    let lift = open.map((v, j) => LEVEL * gathered * smooth(1.5, 0, v) * smooth(.95, .6, beside(j)) * max(-2.5, min(2.5, waist - (edges[0][j] + edges[1][j]) / 2)));
+    for (let pass = 0; pass < 2; pass++) lift = lift.map((v, j) => .25 * (lift[j - 1] ?? v) + .5 * v + .25 * (lift[j + 1] ?? v));
+    for (const side of [0, 1]) lift.forEach((v, j) => { up[side][j] += v; });
   }
   const spread = 1 + .07 * max(...calm.map(abs));
   // Round a small opening the edge of a lip follows a curve through the columns and the

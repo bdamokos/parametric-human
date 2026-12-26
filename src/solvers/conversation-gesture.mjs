@@ -19,7 +19,8 @@ export const otherHand = side => side === 'l' ? 'r' : 'l';
 const ARM = .54;
 // Seconds by which the wrist follows the arm. The fingers go with the wrist but
 // one after the other, by this share of a movement.
-const TRAIL = .045, NEXT = .055;
+// Those rolled in beside a pointing finger wait until the arm is on its way down.
+const TRAIL = .045, NEXT = .055, HELD = .3;
 // Arm lengths that a stroke covers at least.
 const SEEN = .19;
 // Half the distance between the shoulders in arm lengths.
@@ -370,7 +371,7 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
         // Loud strokes go higher and further from the body.
         const { shapes, opens, draw } = FORMS[form];
         shape = shapeOf(shapes, shown, random);
-        const fingers = SHAPES[shape](random), before = mix([...LOOSE, 0, 0], opens ? SHAPES[opens](random) : fingers, opens ? .55 : .3 + .3 * random());
+        const fingers = SHAPES[shape](random), before = mix([...LOOSE, 0, 0], opens ? SHAPES[opens](random) : fingers, opens ? .32 : .3 + .3 * random());
         poses = draw(random, lively, [beside - .16 + .24 * random() + .05 * lively,
           -.6 + (.12 + .2 * random()) * lively, .47 + .12 * random() + .04 * lively], shape).map((p, i) => [...p.slice(0, 6), ...i ? fingers : before]);
         // A wind-up too small to see would look like a hand that waits.
@@ -447,7 +448,7 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
       turned += Math.PI * (.65 + .7 * random());
       const far = much * (.05 + .05 * random()), aside = [far * Math.cos(turned), .7 * far * (Math.sin(turned) - .5), far * Math.sin(turned)];
       return p.map((x, i) => i < 3 ? x + aside[i] : i === 3 ? x + 26 * (random() - .5) : i === 4 ? x * .7 + 7 * (random() - .4)
-      : i > 5 && i < 11 ? lerp(x, -.1 + 1.1 * random(), Math.abs(x) > 1 ? .5 : .34) : i > 10 ? .55 * x : x);
+      : i > 5 && i < 11 ? lerp(x, -.1 + 1.1 * random(), p[7] - p[8] > 1.5 ? .12 : Math.abs(x) > 1 ? .5 : .34) : i > 10 ? .55 * x : x);
     };
     // The longer it stays, the more it sinks towards where it waits.
     const home = waitAt(side, random, { pair: raised().length > 1, over: own === 1 });
@@ -722,13 +723,14 @@ export function planHands(person, strokes, { seed, rests, answerAt, span }) {
 /** The pose of one hand in a span, by the movements that have begun. */
 export function sampleHand({ start, moves }, t) {
   let i = lastAt(moves, t), first = i;
-  while (first >= 0 && moves[first].to + TRAIL + 2 * NEXT * (moves[first].to - moves[first].from) > t) first--;
+  while (first >= 0 && moves[first].to + TRAIL + (HELD + 2 * NEXT) * (moves[first].to - moves[first].from) > t) first--;
   const pose = (first < 0 ? start : moves[first].pose).slice();
   for (let k = first + 1; k <= i; k++) {
     const { from, to } = moves[k], before = k ? moves[k - 1].pose : start, after = moves[k].pose;
     const share = late => conversationEase((t - from - late) / (to - from)), arm = share(0), hand = share(TRAIL);
+    const held = before[7] - before[8] > 1.5 && after[10] > -.5 ? HELD : 0;
     // Sometimes the thumb leads and sometimes the little finger.
-    for (let j = 0; j < pose.length; j++) pose[j] += (j < 4 ? arm : j < 6 || j > 10 ? hand : share(Math.max(0, TRAIL + NEXT * (to - from) * (k % 2 ? j - 8 : 8 - j)))) * (after[j] - before[j]);
+    for (let j = 0; j < pose.length; j++) pose[j] += (j < 4 ? arm : j < 6 || j > 10 ? hand : share(Math.max(0, TRAIL + (to - from) * (held + NEXT * (k % 2 ? j - 8 : 8 - j))))) * (after[j] - before[j]);
   }
   return pose;
 }

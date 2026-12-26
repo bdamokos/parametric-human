@@ -23,7 +23,7 @@ float mouthLight() {
   float deep = max(back, 1.0) * max(back, 1.0);
   float across = 0.5 * (left / sqrt(left * left + deep) + right / sqrt(right * right + deep));
   float along = 0.5 * (top / sqrt(top * top + deep) + low / sqrt(low * low + deep));
-  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(mix(5.0, 3.0, under), 0.0, mouthPlane.z), mix(mix(30.0, 20.0, under), 10.0, mouthPlane.z)' : '2.0, 17.0'}, back));
+  return mix(1.0, max(0.0, across * along), smoothstep(${teeth ? 'mix(mix(5.0, 3.0, under), 0.0, mouthPlane.z), mix(mix(30.0, 20.0, under), 6.0, mouthPlane.z)' : 'mix(2.0, 0.0, mouthPlane.z), mix(17.0, 9.0, mouthPlane.z)'}, back));
 }`;
 
 export function lightMouth(figure, toMouth, levels, child = false) {
@@ -64,7 +64,7 @@ export function lightMouth(figure, toMouth, levels, child = false) {
             // also light each other, or the last ones would pass for gums.
             float near = exp(-max(0.0, vMouth.y - mouthPlane.x) / 17.0);
             float direct = pow(seen, ${teeth ? 'mix(2.0, 0.8, smoothstep(0.2, 0.7, near))' : '0.8'});
-            vec3 around = vec3(seen${teeth ? ' * mix(0.8, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (${teeth ? 'seen * vec3(0.60, 0.52, 0.45) + near * vec3(0.42, 0.37, 0.32)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
+            vec3 around = vec3(seen${teeth ? ' * mix(0.8, 1.0, smoothstep(0.2, 0.7, near))' : ''}) + (1.0 - seen) * (1.0 - 0.6 * mouthPlane.z) * (${teeth ? 'seen * vec3(0.60, 0.52, 0.45) + near * vec3(0.42, 0.37, 0.32)' : 'seen * vec3(0.55, 0.12, 0.09) + near * vec3(0.26, 0.07, 0.06)'});
             reflectedLight.directDiffuse *= direct;
             ${lining ? `// Closed lips keep the lamps from the wet edge between them.
             float shut = max(smoothstep(2.0, 0.5, mouthOpening.w), smoothstep(0.0, 3.0, abs(vMouth.x - mouthOpening.x) - mouthOpening.z));
@@ -115,8 +115,8 @@ export function lightMouth(figure, toMouth, levels, child = false) {
     }
     if (!area) return void [opening, gap].forEach(o => o.value.set(0, 0, 1e-3, 1e-3));
     const full = top - low, slope = Math.max(-3, Math.min(0, (front - lower) / Math.max(4, full)));
-    const small = Math.min(1, Math.max(0, (13 - (right - left) / 2) / 4));
-    plane.value.set((front + lower) / 2 + 4.5, slope, child ? 0 : small);
+    const small = child ? 0 : Math.min(1, Math.max(0, (13 - (right - left) / 2) / 4));
+    plane.value.set((front + lower) / 2 + 4.5 - 6 * small, slope, small);
     // Keep the area: an ellipse fills less than its box.
     const fill = Math.sqrt(Math.min(1, area / ((right - left) * full)));
     const box = (o, top) => o.value.set((left + right) / 2, (top + low) / 2, fill * (right - left) / 2, fill * (top - low) / 2);
