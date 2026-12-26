@@ -82,13 +82,19 @@ function bottom(full) {
     const underBelt = new Uint8Array(body.geometry.attributes.position.count);
     function cover(p, i) {
       if (onArm(i)) return -1;
-      if (paired && Math.abs(belt - p.y) < .08) underBelt[i] = 1;
+      if (Math.abs(belt - p.y) < .08) underBelt[i] = 1;
       // Give the front of the short hem a little extra length where
       // the thigh meets a leaning trunk. Leave room behind the knee.
       const drop = full ? 0 : .012 * MathUtils.smoothstep(p.z, .04, .13);
       return Math.min(belt - p.y, length(p) + drop);
     }
-    return { cover, underBelt, settle: full };
+    // At a bare waist a long triangle can straddle the belt. Tucking its
+    // lower corner immediately dents the belly above the cloth, and rounding
+    // the open edge can leave a gap. Keep a row of skin inside the band.
+    if (!paired && figure.atLeast('skin', 'mapped')) {
+      return { cover, reserve: i => underBelt[i] ? .03 : 0, settle: full };
+    }
+    return { cover, underBelt: paired ? underBelt : null, settle: full };
   };
 }
 
