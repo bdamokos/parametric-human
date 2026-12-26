@@ -1,7 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
 import { details, overlapSide, shade } from './coat-details.mjs';
-import { tailoredFront } from './coat-lapel.mjs';
+import { breastEdge, tailoredFront } from './coat-lapel.mjs';
 import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
@@ -66,6 +66,7 @@ const blazer = coat({
 
 const peacoat = coat({
   color: '#293951', weave: 'melton', ease: .019, neck: -.017,
+  fastening: { line: () => 0, edge: y => breastEdge(y, true), whole: true },
   extend: tails('peacoat'),
   cut: (x, y) => .009 * shoulderPad(x, y) + .008 * waist(x, y) + .006 * smoothstep(y, .35, .43),
   * decorate(detail, ctx) {

@@ -34,11 +34,28 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 | Evening wear | `bottom` | `dinner_trousers` |
 | Evening wear | `feet` | `oxford_shoes`, `evening_pump` |
 
-Outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
+Fastened outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
 
 The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The female blazer has a single waist button, a high-hip hem and one rear vent. The male cut has a longer skirt and paired vents.
 
 For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. The jacket includes its pleated shirt front, bow tie, silk shawl collar and cuff details. The trousers have side adjusters and a satin braid down each leg.
+
+### Open fronts
+
+Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below.
+
+```js
+wardrobe: ['basic_top', { id: 'hoodie', open: true }, 'jeans']        // both fronts hang loose
+wardrobe: ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos']    // unzipped over the chest
+```
+
+| Piece | Values of `open` |
+| --- | --- |
+| `denim_jacket`, `bomber_jacket`, `field_jacket`, `puffer_jacket` | A share from 0 to 1, `true` or `false` |
+| `cardigan`, `hoodie`, `track_top` | The same. Open, they take the `outerwear` slot, so that the top beneath keeps its own |
+| `peacoat` | `true` or `false` |
+
+An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front. The top below lies flat where the coat covers it. Choose `open` when you assemble the figure. The fronts then move with the body like the rest of the coat, but they don't swing.
 
 ### Foundation pieces
 

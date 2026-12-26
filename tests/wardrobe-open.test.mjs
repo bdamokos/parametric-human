@@ -45,7 +45,7 @@ const raised = { joints: { shoulder_l: { raise: 80, abduct: 12 }, elbow_l: { fle
 
 // Were the coat to lie on the shirt without room, the shirt would come through
 // it in patches, and an unstable net leaves the hems at different heights.
-for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], ['male', 'denim_jacket', 'oxford_shirt'], ['female', 'puffer_jacket', 'breton'], ['male', 'bomber_jacket', 'camp_shirt'], ['female', 'cardigan', 'basic_top'], ['male', 'hoodie', 'henley'], ['female', 'track_top', 'basic_top']]) {
+for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], ['male', 'denim_jacket', 'oxford_shirt'], ['female', 'puffer_jacket', 'breton'], ['male', 'bomber_jacket', 'camp_shirt'], ['female', 'cardigan', 'basic_top'], ['male', 'hoodie', 'henley'], ['female', 'track_top', 'basic_top'], ['female', 'peacoat', 'breton']]) {
   test(`a ${coat} worn open hangs from the shoulders over a ${top}`, { skip: !folder }, async () => {
     const figure = await dress(family, [{ id: coat, open: 1 }, top, 'jeans']), motion = createGarmentMotion(figure);
     for (const [name, pose] of Object.entries({ standing: {}, 'with raised arms': raised, seated })) {
@@ -91,4 +91,5 @@ test('an open front needs a garment that opens and a top beneath it', { skip: !f
   await assert.rejects(dress('female', [{ id: 'basic_top', open: 1 }, 'jeans']), /open/);
   await assert.rejects(dress('female', [{ id: 'cardigan', open: 1 }, 'jeans']), /top/);
   await assert.rejects(dress('female', [{ id: 'bomber_jacket', open: 2 }, 'basic_top', 'jeans']), /open/);
+  await assert.rejects(dress('male', [{ id: 'peacoat', open: .5 }, 'basic_top', 'jeans']), /double-breasted/);
 });

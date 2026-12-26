@@ -18,9 +18,9 @@ export const frontTurn = [
 // Keep a full layer of wool across the fastening. The double breast
 // extends past both button rows. Grade its width with the button pitch
 // while keeping the rolled edge and the layer thickness in millimetres.
-export function forepart(peak, sx) {
+export function forepart(peak, sx, parted) {
   const turn = [[0, .0012], ...frontTurn.slice(1, 7)];
-  const width = peak ? .158 * sx : .032 + .071 * sx;
+  const width = peak ? (parted ? .100 : .158) * sx : .032 + .071 * sx;
   const count = Math.ceil((width - .020) / .008);
   // Three times as fine where the worked buttonhole opens in a curve.
   const fine = peak ? 0 : Math.ceil(.026 / (width - .020) * count);
@@ -105,6 +105,8 @@ export function details({ shoulder, neck, belt, level, simple, front, back, grid
       return at(x + (gap < .1 ? .00092 * phase(v) : 0), length * (1 - v) / size, crest);
     }, (u, v) => tooth(u, v) ? shade(metal, .83 + .23 * tooth(u, v)) : trim,
     { metalness: u => u > .2 && u < .8 ? .78 : 0 });
+    // The slider of a zip that runs on below the waist is somewhere above.
+    if (!band) return;
     grid(6, 5, (u, v) => {
       const span = .0105 + .0035 * MathUtils.smoothstep(v, .4, .94);
       return at((u - .5) * span, .015 * (1 - v), .007 + .0038 * Math.sin(Math.PI * u) ** .42);

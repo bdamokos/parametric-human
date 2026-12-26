@@ -336,7 +336,7 @@ function* panel(ctx, style, extras) {
       * (1 - smoothstep(abs(a), -.20, 1.12))
       * (1 - .86 * smoothstep(abs(a), .02, .52) * (1 - smoothstep(d, .004, .076)));
   }
-  function grid(cols, rows, at, dye, { metalness = 0 } = {}) {
+  function grid(cols, rows, at, dye, { metalness = 0, under = false } = {}) {
     const start = points.length / 3, from = indices.length;
     for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
       const u = i / cols, v = j / rows;
@@ -347,7 +347,7 @@ function* panel(ctx, style, extras) {
       const a = id - cols - 2;
       if (i && j) indices.push(a, id - 1, id, a, id, a + 1);
     }
-    pieces.push({ from, to: indices.length });
+    pieces.push({ from, to: indices.length, under });
     if (metalness) metals.push([start, points.length / 3, metalness]);
     return { first: start, cols, rows };
   }

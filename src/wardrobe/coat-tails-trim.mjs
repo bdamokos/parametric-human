@@ -95,9 +95,9 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
 
   // The cut edge is on the far side of the button line. Turn it
   // through a 1.5 mm radius and press the face flat into the forepart.
-  function overlap(reach, offset) {
+  function overlap(reach, offset, over, under = 0) {
     const dinner = ctx.spec.dinner, peak = style === 'peacoat';
-    const turn = dinner ? frontTurn : forepart(peak, sx), cols = turn.length - 1;
+    const turn = dinner ? frontTurn : forepart(peak, sx, ctx.open === 1), cols = turn.length - 1;
     // Both layers must fold at the same rows, especially at the hip
     // and at the hem where the outer cloth turns back on itself.
     const depths = dinner ? null : [0, ...courses
@@ -113,10 +113,10 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
       const atX = over * (offset(t) + width * x);
       const tuck = dinner ? .003 * smoothstep(x, .047, .084) * smoothstep(v, 0, .74) : 0;
       // The peacoat has a doubled allowance where it meets the hem.
-      const hem = peak ? .0018 * smoothstep(length * (t - reach), -.040, 0) : 0;
+      const hem = under ? -under - h + Math.min(h, .0012) : peak ? .0018 * smoothstep(length * (t - reach), -.040, 0) : 0;
       const rise = dinner ? h * (1 - smoothstep(v, .80, 1)) - tuck : h + hem;
       return { ...front(atX, belt - length * t, rise), atX };
-    }, u => shade(main, !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1));
+    }, u => shade(main, under ? .7 : !u ? .61 : u * cols < 2 ? .87 : dinner ? 1.015 : 1), { under: under > 0 });
   }
 
   if (style === 'blazer' || style === 'cardigan') {
@@ -124,7 +124,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
     if (!knit) {
       // The long straight part of the overlap gradually rolls off the
       // underlap before the two rounded quarters separate.
-      overlap(vent.start, t => -.032 * (1 - (t / vent.start) ** 2));
+      overlap(vent.start, t => -.032 * (1 - (t / vent.start) ** 2), over);
       seam(PI, 0, length - .004, shade(main, .86));
     }
     for (const sign of sides) {
@@ -166,7 +166,9 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
   } else if (style === 'peacoat') {
     // The overlap rolls up out of the shadow of the fly. Its stitched
     // edge continues the offset closure above the waist.
-    overlap(1 - .011 / length, t => sx * lerp(-.068, -.064, t));
+    const parted = ctx.open === 1, lap = (...side) => overlap(1 - .011 / length, t => sx * (parted ? -.020 : lerp(-.068, -.064, t)), ...side);
+    if (parted) for (const s of sides) ctx.on(s, () => { lap(s); lap(s, .003); });
+    else lap(over);
     seam(PI, 0, length * .48);
     brassButtons(ctx, grid, front, sx, sy);
     for (const sign of sides) {

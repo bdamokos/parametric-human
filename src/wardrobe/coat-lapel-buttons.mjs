@@ -78,12 +78,17 @@ export function sewButton({ grid, level, simple, vertexCount }, at, radius, kind
 
 // Stamped brass shank button. A raised cord around the rim protects the
 // anchor relief, with a darker patina in the recessed field.
+// On a coat worn open the hole stays with one front and the button with the other.
 export function navalButton(ctx, face, x, y, brass) {
   const { grid, band, level, simple, main } = ctx;
-  const hand = overlapSide(ctx);
-  if (x * hand < 0) {
-    buttonhole(ctx, (a, b, h) => face(x + hand * (.010 - a), y + b, .0028 + h * .62), main, .027, .003);
-  }
+  const hand = overlapSide(ctx), parted = ctx.open === 1;
+  if (x * hand < 0) ctx.on(parted && hand, () => {
+    buttonhole(ctx, (a, b, h) => face((parted ? 0 : x) + hand * (.010 - a), y + b, .0028 + h * .62), main, .027, .003);
+  });
+  ctx.on(parted && Math.sign(x), () => stamped({ grid, band, level, simple }, face, x, y, brass, hand));
+}
+
+function stamped({ grid, band, level, simple }, face, x, y, brass, hand) {
   const centre = face(x, y, x * hand < 0 ? .0065 : .004);
   const right = face(x + .01, y, 0).sub(face(x - .01, y, 0)).normalize();
   const up = face(x, y + .01, 0).sub(face(x, y - .01, 0)).projectOnPlane(right).normalize();

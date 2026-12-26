@@ -19,15 +19,18 @@ function sleeves({ skeleton }, { attributes: { position, skinIndex, skinWeight }
 
 // Give every vertex a side, the wearer's left as 1 and right as -1. Triangles
 // that cross the front line are cut there, with both lips as new vertices.
-function part(geometry, line, axis, tags) {
+// `inner` tells how much of each front is cut away beside that line.
+function part(geometry, line, inner, axis, tags) {
   const { position, skinIndex } = geometry.attributes, { count } = position;
   const away = i => position.getX(i) - (position.getZ(i) > axis ? line(position.getY(i)) : 0);
   const side = Array.from({ length: count }, (_, i) => tags?.[i] || (away(i) < 0 ? -1 : 1));
   const cuts = [], made = new Map(), index = [];
+  // How far a vertex lies inside the front of one side.
+  const lies = (i, s) => s * away(i) - (position.getZ(i) > axis ? inner(position.getY(i)) : 0);
   function lip(a, b, s) {
     const [low, high] = a < b ? [a, b] : [b, a], key = `${low}_${high}_${s}`;
     if (!made.has(key)) {
-      const from = away(low), to = away(high);
+      const from = lies(low, s), to = lies(high, s);
       made.set(key, count + cuts.length);
       cuts.push([low, high, clamp(from / (from - to), 0, 1)]);
       side.push(s);
@@ -37,10 +40,15 @@ function part(geometry, line, axis, tags) {
   const { array } = geometry.index, grown = [0];
   for (let k = 0; k < array.length; k += 3) {
     if (k) grown.push(index.length);
-    const ids = [array[k], array[k + 1], array[k + 2]], odd = ids.findIndex((i, j) => side[i] !== side[ids[(j + 1) % 3]] && side[i] !== side[ids[(j + 2) % 3]]);
-    if (odd < 0 || ids.some(i => position.getZ(i) < axis || tags?.[i])) { index.push(...ids); continue; }
-    const [a, b, c] = [0, 1, 2].map(j => ids[(odd + j) % 3]), s = side[a];
-    index.push(a, lip(a, b, s), lip(a, c, s), b, c, lip(a, c, -s), b, lip(a, c, -s), lip(a, b, -s));
+    const ids = [array[k], array[k + 1], array[k + 2]];
+    if (ids.some(i => position.getZ(i) < axis || tags?.[i])) { index.push(...ids); continue; }
+    for (const s of [1, -1]) {
+      const kept = i => side[i] === s && lies(i, s) >= 0, cut = ids.flatMap((a, j) => {
+        const b = ids[(j + 1) % 3];
+        return [...kept(a) ? [a] : [], ...kept(a) !== kept(b) ? [lip(a, b, s)] : []];
+      });
+      for (let j = 2; j < cut.length; j++) index.push(cut[0], cut[j - 1], cut[j]);
+    }
   }
   const blend = skinBlender(geometry.attributes);
   for (const [name, attribute] of Object.entries(geometry.attributes)) {
@@ -118,7 +126,9 @@ const spread = t => lerp(.080, .020, t ** .8);
 // The same this far above the foot of a front that is undone from the throat to there.
 const notch = d => .042 * (1 - Math.exp(-max(0, d) / .11));
 
-export function openFront(figure, levels, { foot = null, line = () => 0, top, belt, shoulder, beneath, stiff = 1 }) {
+// `edge` tells where the cloth of a front begins, out from that line. Where it
+// begins on the other side of it, that lap has to be sewn on.
+export function openFront(figure, levels, { foot = null, line = () => 0, edge = null, top, belt, shoulder, beneath, stiff = 1 }) {
   const [fine] = levels, scale = shoulder.x / .18;
   let depth = 0, inside = 0, hem = top;
   const shell = [fine.mesh, fine.tail?.mesh].filter(Boolean).map(({ geometry }) => ({ points: geometry.attributes.position.array.slice(), arms: sleeves(figure, geometry) }));
@@ -179,9 +189,11 @@ export function openFront(figure, levels, { foot = null, line = () => 0, top, be
   // with its button stand.
   const goal = (r, s) => {
     const y = height(r), apart = foot === null ? 1 : smoothstep(y, foot, foot + .04);
-    return s * (scale * (foot === null ? spread(share(y)) : notch(y - foot)) + apart * abs(line(y)));
+    const gap = scale * (foot === null ? spread(share(y)) : notch(y - foot)) + apart * abs(line(y));
+    // Two rows of buttons make for fronts that close further of themselves.
+    return s * (edge ? max(.004, .6 * gap - edge(y)) : gap);
   };
-  const steps = 90, bend = 4000 / stiff, edge = 40;
+  const steps = 90, bend = 4000 / stiff, rim = 40;
   const system = clothSystem(points, index, { pins: held.flatMap((h, n) => h > .98 ? [n] : []), density: .35, gravity: [0, -3, 0], stretchCompliance: 2e-5, bendCompliance: bend,
     creaseMemory: .8, drag: 14, dt: 1 / 120, iterations: 6 }, ({ p, n }) => {
     p.lerp(rest[n], .35 * held[n]);
@@ -197,13 +209,15 @@ export function openFront(figure, levels, { foot = null, line = () => 0, top, be
         q.x += .5 * s * short;
       }
     }
-    const z = p.z - axis, d = hypot(p.x, z), least = wall(atan2(p.x, z), p.y) + .006;
+    const z = p.z - axis, d = hypot(p.x, z), turn = atan2(p.x, z);
+    // What was close already on the chest only gets a little more room.
+    const least = min(wall(turn, p.y) + .006, cloth(turn, p.y) + lerp(.035, .012, smoothstep(p.y, shoulder.y - .32, shoulder.y - .24)) * (1 - held[n]));
     if (d < least) { p.x *= least / d; p.z = axis + z * least / d; }
   });
   system.particles.forEach((q, n) => { q.n = n; });
   // The turned edge and the seam of the collar don't roll up.
   const firm = ({ n }) => max(1 - smoothstep(min(n % (cols + 1), cols - n % (cols + 1)), 2, 5), 1 - smoothstep(n / (cols + 1), 2, 6));
-  for (const h of system.hinges) h.alpha = bend / (1 + edge * max(firm(h.edge.a), firm(h.edge.b))) * 120 ** 2;
+  for (const h of system.hinges) h.alpha = bend / (1 + rim * max(firm(h.edge.a), firm(h.edge.b))) * 120 ** 2;
   for (let r = 0; r <= rows; r++) for (const s of [1, -1]) swing(r, s);
   for (let now = 0; now < steps; now++) system.step(now);
 
@@ -216,7 +230,7 @@ export function openFront(figure, levels, { foot = null, line = () => 0, top, be
   const from = new Vector3(), to = new Vector3(), p = new Vector3(), q = new Vector3(), n = new Vector3(), turn = new Quaternion(), still = new Quaternion();
   const gaps = Array.from({ length: rows + 1 }, (_, r) => [points[r * (cols + 1)].x, points[r * (cols + 1) + cols].x]);
   function hang(geometry, tags) {
-    const { side, cuts, grow } = part(geometry, line, axis, tags), { position, normal } = geometry.attributes, arms = sleeves(figure, geometry);
+    const { side, cuts, grow } = part(geometry, line, y => edge ? max(0, edge(y) - .004) : 0, axis, tags), { position, normal } = geometry.attributes, arms = sleeves(figure, geometry);
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       const high = smoothstep(p.y, top, top + .075), w = (1 - smoothstep(arms[i], 0, .3)) * (1 - high);
@@ -259,7 +273,7 @@ export function openFront(figure, levels, { foot = null, line = () => 0, top, be
     inside({ x, y, z }) {
       if (z < axis) return .2;
       const [left, right] = gaps[clamp(round((top - y) / pitch), 0, rows)];
-      return x > 0 ? x - left : right - x;
+      return (x > 0 ? x - left : right - x) - (edge ? edge(y) : 0);
     },
     // How far the coat stands off a point beneath it.
     room: ({ x, y, z }) => shape(atan2(x, z - axis), y) - hypot(x, z - axis),

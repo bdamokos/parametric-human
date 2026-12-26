@@ -39,6 +39,7 @@ export function upper(spec) {
       const simple = !figure.atLeast('cloth', 'woven');
       const open = Number(options.open ?? 0);
       if (!(open >= 0 && open <= 1)) throw new RangeError('Expected `open` as true, false or a share from 0 to 1');
+      if (spec.fastening?.whole && open % 1) throw new RangeError('Expected `open` as true or false for a double-breasted coat');
       if (open && !figure.lod[0].some(m => m.material.name === 'Garment_top')) throw new RangeError('Expected a garment for the top slot to wear under an open coat');
       const material = yield* textileInSteps(slot, own, simple, spec.weave);
       const main = new Color(options.color ?? spec.color);
@@ -222,9 +223,9 @@ export function layered(spec, over) {
 // Part the fronts over the top beneath, press that flat under them and leave
 // out what they keep covered.
 function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }) {
-  const { line } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
   const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, room, press, hem } = openFront(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure })),
+  const { inside, room, press, hem } = openFront(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure })), edge: edge && (y => sx * edge((y - belt) / sy)),
     beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
   const p = new Vector3(), undo = [];
   for (const level of [0, 1]) for (const mesh of beneath(level)) {
@@ -232,23 +233,27 @@ function wearOpen(figure, levels, { open, spec, belt, neck, shoulder, top, rim }
     undo.push(hideCovered(mesh, i => {
       if (arm(i)) return true;
       p.fromBufferAttribute(position, i);
-      // One can look further in where the coat stands off.
-      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > .022 + 1.3 * Math.max(0, room(p));
+      // One can look further in where the coat stands off. It lies close on the
+      // upper chest, where a raised arm draws the one layer through the other.
+      const look = MathUtils.lerp(.022 + 1.3 * Math.max(0, room(p)), .012, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
+      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > look;
       const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
-      return p.y < seam.y && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .02;
+      return p.y < seam.y && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
     }));
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
       const share = MathUtils.smoothstep(inside(p), -.012, .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
       if (!share || arm(i)) continue;
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
-      if (above < 1) press(p, .010, share * (1 - above));
+      // Deeper in it lies further back, so that it stays under a coat that moves.
+      const deep = .016 * MathUtils.smoothstep(inside(p), .004, .035);
+      if (above < 1) press(p, (edge ? .019 : .013) + deep, share * (1 - above));
       if (above) {
         // Around the neck it stays inside the collar of the coat.
         // From there the coat runs down the chest or out to the shoulder.
         const z = p.z - neck.z, d = Math.hypot(p.x, z), turn = Math.atan2(p.x, z), seam = rim(turn, 0, 0);
         const slope = MathUtils.lerp(.3, 1.6, MathUtils.smoothstep(Math.abs(turn), .4, 1.2));
-        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 + slope * Math.max(0, seam.y - .008 - p.y);
+        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 - deep + slope * Math.max(0, seam.y - .008 - p.y);
         const to = MathUtils.lerp(d, within(d, limit), share * above * (1 - MathUtils.smoothstep(p.y, seam.y + .022, seam.y + .045))) / d;
         p.x *= to;
         p.z = neck.z + z * to;
