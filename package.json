@@ -28,6 +28,8 @@
     "./props/holds": "./src/props/holds.mjs",
     "./solvers/hand-holding": "./src/solvers/hand-holding.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
+    "./solvers/terrain": "./src/solvers/terrain.mjs",
+    "./solvers/athletic": "./src/solvers/athletic.mjs",
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./node": "./src/node/index.mjs",

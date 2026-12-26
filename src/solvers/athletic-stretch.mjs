@@ -50,7 +50,7 @@ export function createStretch(human, options = {}) {
   }
   const reachKnee = flex => Math.sqrt(rig.left.a ** 2 + rig.left.b ** 2 + 2 * rig.left.a * rig.left.b * Math.cos(flex * degree)) / (rig.left.a + rig.left.b);
   // The heel goes to the seat: thigh down, shin folded up behind it.
-  const fold = track([[0, 20], [.2, 66], [1, 143]]), swing = track([[0, 6], [.2, 22], [.5, 9], [1, -3]]);
+  const fold = track([[0, 42], [.17, 80], [1, 143]]), swing = track([[0, 17], [.2, 30], [.5, 10], [1, -3]]);
   const folded = d => {
     const { a, b } = rig.left, flex = fold(d) * degree, thigh = swing(d) * degree;
     const y = -a * Math.cos(thigh) - b * Math.cos(flex - thigh), z = a * Math.sin(thigh) - b * Math.sin(flex - thigh);

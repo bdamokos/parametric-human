@@ -1193,6 +1193,19 @@ export default {
       "planSitToStand",
       "evaluateSitToStandPose"
     ],
+    "./solvers/terrain": [
+      "SURFACES",
+      "readTerrain",
+      "createTerrainWalk",
+      "createTerrainStance"
+    ],
+    "./solvers/athletic": [
+      "createThrow",
+      "createCatch",
+      "createJump",
+      "createStepDown",
+      "createStretch"
+    ],
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
       "samplePhoneGesture"

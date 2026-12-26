@@ -68,14 +68,22 @@ export function createTerrainStance(human, { sample, surface, mass, floor = 0 } 
     const rig = rigFor(skeleton), pelvis = rig.pelvis.b, feet = {}, at = pelvis.getWorldPosition(new Vector3());
     let drop = Infinity;
     for (const side of sides) {
-      const leg = rig[side], foot = feet[side] = { ...readFoot(leg), hip: leg.hip.b.getWorldPosition(new Vector3()) };
-      const { height, forward } = leg.sole?.(foot.pitch, foot.toeBend) ?? pivoted(leg, foot.pitch);
-      const lift = Math.max(0, foot.ankle.y - under - height), x = foot.ankle.x + Math.sin(foot.yaw) * forward, z = foot.ankle.z - Math.cos(foot.yaw) * forward;
-      foot.lift = lift < 5e-4 ? 0 : lift;
+      const leg = rig[side], foot = feet[side] = { ...readFoot(leg), hip: leg.hip.b.getWorldPosition(new Vector3()) }, sole = leg.sole?.(foot.pitch, foot.toeBend) ?? pivoted(leg, foot.pitch);
       foot.flex = kneeOf(leg);
-      foot.rest = restFoot(leg.under, ground, x, z, foot.yaw);
-      Object.assign(foot, layFoot(leg, ground, foot.rest, { ...foot, x, z, load: 1 - smooth(foot.lift / .04) }));
+      foot.lift = Math.max(0, foot.ankle.y - under - sole.height);
+      foot.x = foot.ankle.x + Math.sin(foot.yaw) * sole.forward;
+      foot.z = foot.ankle.z - Math.cos(foot.yaw) * sole.forward;
     }
+    // A pose that hovers by a few millimetres stands. One that is in the air stays there.
+    const least = Math.min(...sides.map(side => feet[side].lift)), hovers = least * (1 - smooth((least - .01) / .03));
+    for (const side of sides) {
+      const foot = feet[side], lift = foot.lift - hovers;
+      foot.lift = lift < 5e-4 ? 0 : lift;
+      foot.hip.y -= hovers;
+      foot.rest = restFoot(rig[side].under, ground, foot.x, foot.z, foot.yaw);
+      Object.assign(foot, layFoot(rig[side], ground, foot.rest, { ...foot, load: 1 - smooth(foot.lift / .04) }));
+    }
+    at.y -= hovers;
     // Knees keep a little of their bend, and get some where one foot stands higher.
     const [low, high] = sides.map(side => feet[side].rest.height).sort((a, b) => a - b), uneven = smooth((high - low) / .04), width = .02 * rig.legLength * uneven;
     for (const side of sides) {

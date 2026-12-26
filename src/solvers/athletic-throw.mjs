@@ -12,14 +12,14 @@ const READY = { upper: [.22, -1, .22], fore: [-.42, .22, 1] };
 // Every curve is for the right hand, in seconds at an easy pace.
 const STYLES = {
   overhand: {
-    speed: 11, release: [.90, 1.06], end: 2.15, turns: [.74, .9, 1.16, 1.6],
+    speed: 14, release: [.90, 1.06], end: 2.15, turns: [.74, .9, 1.16, 1.6],
     step: { from: { x: .13, z: .1, out: 12 }, to: { x: .09, z: .66, out: 4 }, lift: [.30, .72], high: .075 },
     follow: { from: { x: -.13, z: -.12, out: 48 }, to: { x: -.14, z: .5, out: 14 }, lift: [1.22, 1.72], high: .05 },
     heel: [[.7, 0], [.98, 46], [1.22, 66], [1.48, 20], [1.72, 0]],
     mass: [[0, [0, .04]], [.36, [-.075, -.06]], [.72, [0, .19]], [.98, [.035, .40]], [1.3, [.06, .60]], [1.8, [0, .645]], [2.15, [-.01, .64]]],
     dip: [[0, .006], [.36, .03], [.72, .035], [.98, .05], [1.3, .05], [2.05, .004]],
-    pelvis: [[0, [22, 2, 0]], [.38, [70, 2, -3]], [.68, [56, 4, -4]], [.84, [12, 8, 2]], [.98, [-8, 12, 6]], [1.25, [-24, 20, 4]], [1.9, [0, 2, 0]]],
-    chest: [[0, [24, 3, 0]], [.38, [78, -1, -7]], [.72, [84, -2, -11]], [.86, [50, 0, -2]], [.98, [2, 19, 14]], [1.13, [-34, 34, 12]], [1.36, [-46, 38, 6]], [2.05, [0, 3, 0]]],
+    pelvis: [[0, [22, 2, 0]], [.38, [70, 2, -3]], [.68, [56, 4, -4]], [.84, [2, 8, 2]], [.98, [-16, 12, 6]], [1.25, [-24, 20, 4]], [1.9, [0, 2, 0]]],
+    chest: [[0, [24, 3, 0]], [.38, [78, -1, -7]], [.72, [84, -2, -11]], [.86, [38, 1, 0]], [.98, [-14, 19, 14]], [1.13, [-40, 34, 12]], [1.36, [-46, 38, 6]], [2.05, [0, 3, 0]]],
     head: [[0, [2, 2, 0]], [.4, [14, 0, -2]], [.74, [13, 0, -2]], [.98, [-1, 6, 7]], [1.25, [-7, 9, 4]], [1.95, [0, 2, 0]]],
     arm: [[0, READY], [.24, { upper: [.45, -1, .05], fore: [.1, -.7, .8] }], [.44, { upper: [.75, -.8, -.25], fore: [.5, -.95, -.05], roll: -20, wrist: -5 }],
       [.62, { upper: [1, -.18, -.24], fore: [.75, .1, -.45], roll: -20, wrist: -15 }], [.75, { upper: [1, .04, -.2], fore: [.2, 1, -.12], wrist: -25 }],
@@ -117,7 +117,7 @@ export function createThrow(human, options = {}) {
   // the target, then set the pace of the whole throw and its last turn so that
   // hand and ball agree on speed and side.
   let speed = options.speed === undefined ? 0 : positive(options.speed, 'speed'), from, shot;
-  for (let round = 0; round < 6; round++) {
+  for (let round = 0; round < 16; round++) {
     from = ball(loosed);
     const way = target.clone().sub(from);
     if (!speed) speed = Math.max(plan.speed, 1.12 * least(way));
@@ -131,7 +131,7 @@ export function createThrow(human, options = {}) {
     const now = speedAt(loosed), want = shot.velocity;
     const off = Math.atan2(now.x, now.z) - Math.atan2(want.x, want.z);
     tempo = clamp(tempo * now.length() / speed, .45, 2.4);
-    aim = clamp(aim + 1.1 * Math.atan2(Math.sin(off), Math.cos(off)) / degree, -40, 40);
+    aim = clamp(aim + 1.1 * Math.atan2(Math.sin(off), Math.cos(off)) / degree, -50, 50);
     if (Math.abs(off) < .004 && Math.abs(now.length() / speed - 1) < .01 && round) break;
   }
   from = ball(loosed);

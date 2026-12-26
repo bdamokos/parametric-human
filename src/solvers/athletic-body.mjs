@@ -82,6 +82,8 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
   const origin = new Vector3(finite(position.x ?? 0, 'x'), 0, finite(position.z ?? 0, 'z'));
   origin.y = ground.height(origin.x, origin.z);
   human.setPose({ surfaceY: origin.y });
+  // Every pose starts from the same joints, whatever was shown before.
+  const start = skeleton.bones.map(bone => ({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone() }));
   const rig = rigFor(skeleton), L = rig.legLength, pelvis = rig.pelvis.b;
   const local = (x, y, z) => new Vector3(x * L, y * L, z * L).applyQuaternion(facing).add(origin);
   const turned = ([about, lean, tip]) => facing.clone().multiply(rotation(Y, -about * degree)).multiply(rotation(Z, -tip * degree)).multiply(rotation(X, lean * degree));
@@ -179,6 +181,11 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
   // decides the height. Otherwise the hips are as high as the legs allow, less `frame.dip`.
   function pose(frame) {
     giveBack(skeleton);
+    for (const { bone, position, quaternion } of start) {
+      bone.position.copy(position);
+      bone.quaternion.copy(quaternion);
+    }
+    skeleton.bones[0].updateWorldMatrix(true, true);
     turnPelvis.copy(turned(frame.pelvis));
     const chest = turned(frame.chest);
     for (const side of sides) hipOf[side] = rig[side].offset.clone().applyQuaternion(turnPelvis);
@@ -258,7 +265,16 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
       if (goal.pole) target.elbowPole = elbow.clone().lerp(goal.pole, w);
       else target.elbowPole = elbow.clone().addScaledVector(far, .45 * w);
     }
-    return solveHandChain(skeleton, side, target, { spine: false });
+    let solved = solveHandChain(skeleton, side, target, { spine: false });
+    // A wrist at its limit holds the hand at another angle. What it holds still
+    // has to be in the right place.
+    if (goal?.spot && goal.weight > .5) for (let round = 0; round < 4; round++) {
+      const miss = goal.at.clone().sub(goal.spot.clone().applyMatrix4(arm.hand.b.matrixWorld));
+      if (miss.lengthSq() < 1e-8) break;
+      target.position.addScaledVector(miss, 2 * goal.weight - 1);
+      solved = solveHandChain(skeleton, side, target, { spine: false });
+    }
+    return solved;
   }
   // `fingers` mixes shapes of the hand: { rest, open, flat, hold } as shares.
   function shapeHand(side, shares) {
@@ -275,7 +291,7 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
   const wristFor = (side, spot, at, palm, fingers) => {
     const { model, bone } = hands[side], { along, normal, radial } = model.palm, f = fingers.clone().normalize(), n = palm.clone().projectOnPlane(f).normalize();
     const turn = basis(f, n, f.clone().cross(n)).multiply(basis(along, normal, along.clone().cross(normal)).invert());
-    return { position: at.clone().sub(spot.clone().multiplyScalar(bone.getWorldScale(new Vector3()).x).applyQuaternion(turn)), palm: n, fingers: f };
+    return { position: at.clone().sub(spot.clone().multiplyScalar(bone.getWorldScale(new Vector3()).x).applyQuaternion(turn)), palm: n, fingers: f, spot, at };
   };
   const finishPose = gaze => {
     dress(human);

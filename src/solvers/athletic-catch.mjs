@@ -34,7 +34,7 @@ export function createCatch(human, options = {}) {
   const spots = Object.fromEntries(used.map(side => [side, holdBall(body, side, radius, { far: two ? 1.02 : .96 })]));
 
   // After the impact the ball goes on with the hands, half as fast, and comes to rest.
-  const kept = .5 * pace, give = clamp(.032 * pace, .08, .24), T = 3 * give / kept, ramp = .11, before = .5 * kept * ramp;
+  const kept = .5 * pace, give = Math.min(clamp(.032 * pace, .08, .24), Math.max(.05, (met.z * L - radius - .24) / Math.max(.3, -own(along.clone().add(body.origin)).z * L))), T = 3 * give / kept, ramp = .11, before = .5 * kept * ramp;
   const held = body.local(two ? 0 : .17 * k, two ? 1.24 : 1.2, two ? .34 + radius / L : .4), taken = at.clone().addScaledVector(along, give), carry = arrival + T;
   const lift = t => { const s = clamp((t - carry + .06) / .62); return s * s * s * (10 + s * (6 * s - 15)); };
   const rideAt = t => {
@@ -50,10 +50,10 @@ export function createCatch(human, options = {}) {
   };
   // Which way each palm faces, for a ball that arrives high or low, and at rest.
   const side = (hand, t) => {
-    const m = hand === 'left' ? 1 : -1, s = lift(t), palm = v(), fingers = v();
+    const m = hand === 'left' ? 1 : -1, s = lift(t), ease = smooth((t - arrival + .05) / (T + .05)), palm = v(), fingers = v();
     if (two) {
-      palm.set(-m * .74, .06, .66).lerp(v(-m * .6, .55, .55), low).lerp(v(-m, .1, .16), s);
-      fingers.set(m * .2, 1, .22).lerp(v(m * .12, -.55, 1), low).lerp(v(-m * .05, .38, 1), s);
+      palm.set(-m * .78, .12, .6).lerp(v(-m * .62, .62, .4), low).lerp(v(-m, .3, .1), s);
+      fingers.set(m * .12, 1 - .45 * ease, .4 + .4 * ease).lerp(v(m * .05, -.5, 1), low).lerp(v(-m * .2, .12, 1), s);
     } else {
       palm.set(-m * .12, .05, 1).lerp(v(-m * .12, .55, .85), low).lerp(v(-m * .55, .85, .1), s);
       fingers.set(m * (.1 + .75 * wide), 1, .12).lerp(v(m * (.1 + .4 * wide), -1, .5), low).lerp(v(-m * .3, .05, 1), s);
