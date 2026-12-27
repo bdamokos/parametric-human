@@ -901,6 +901,7 @@ export default {
     "tongue",
     "mouth",
     "sunburn",
+    "makeup",
     "controls",
     "blood",
     "sweat",
@@ -1235,6 +1236,12 @@ export default {
       "hairAreas",
       "shavingAreas",
       "expectAdult"
+    ],
+    "./makeup": [
+      "makeup",
+      "readMakeup",
+      "makeupProducts",
+      "finishes"
     ],
     "./examples/tattoo": [
       "tattoo"

@@ -38,6 +38,7 @@
     "./physiology": "./src/physiology/index.mjs",
     "./crowd": "./src/crowd/index.mjs",
     "./body-hair": "./src/body-hair/index.mjs",
+    "./makeup": "./src/makeup/index.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./contract.json": "./contract.json",
     "./aid.schema.json": "./aid.schema.json",

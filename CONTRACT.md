@@ -69,6 +69,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
 | `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
 | `parametric-human/sunburn` | `sunburn`, a plugin for [sunburn, tan and peeling](docs/sunburn.md), `readSunburn`, `sunClothing`, `skinAfterSun`, `erythemaDose`, `phototypeOf` |
+| `parametric-human/makeup` | `makeup`, a plugin for [makeup and lip care](docs/makeup.md) on adults, `readMakeup`, `makeupProducts`, `finishes` |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
@@ -174,6 +175,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `cold` | [Goose bumps, pale and dusky fingertips](docs/cold.md), from 0 to 1 or as `{ level, goosebumps, pallor, cyanosis }`, with the `cold()` plugin |
 | `sweat` | [How wet skin and clothes are](docs/sweat.md), with the `sweating()` plugin |
 | `sunburn: { dose, days }` | [A day in the sun](docs/sunburn.md) and the days since, with the `sunburn()` plugin |
+| `makeup: { ... }` | [A look or the care of the lips](docs/makeup.md), with the `makeup()` plugin. Children and babies refuse it |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 
