@@ -36,10 +36,10 @@ Call `update()` after the standing pose, or `update({ walk })` after evaluating 
 
 ## Put on or take off a shoe
 
-`setDown(shoe, { position, yaw, rotation })` leaves the shoe on the floor, with its heel near the given world position. Use a Three.js quaternion for a tipped shoe and `yaw` in radians for its upright heading. Start in a standing pose with the shoe within one short step.
+`setDown(shoe, { position, yaw, rotation })` leaves the shoe on the floor, with its heel near the given world position. Use a Three.js quaternion for a tipped shoe and `yaw` in radians for its upright heading. Start in a standing pose with the shoe just beyond the toes or beside the foot, within one short step.
 
 ```js
-footwear.setDown(leftShoe, { position: [.11, 0, .11] });
+footwear.setDown(leftShoe, { position: [.13, 0, .24] });
 const putOn = footwear.planTransfer(leftShoe, { action: 'don', duration: 2.8 });
 footwear.update({ transfer: putOn, time: 1.4 });
 footwear.finishTransfer(putOn);

@@ -135,10 +135,10 @@ export function contours(points, last, seat, ankleTop) {
     }
     return list;
   }
-  function section(z, width = .005) {
-    const key = Math.round(z * 2000) + '/' + Math.round(width * 2000);
+  function section(z, width = .005, headroom = 0) {
+    const key = Math.round(z * 2000) + '/' + Math.round(width * 2000) + '/' + Math.round(headroom * 2000);
     if (sections.has(key)) return sections.get(key);
-    const list = band(across, z, width).filter(p => p.y < ankleTop), floor = seat(z);
+    const list = band(across, z, width).filter(p => p.y < ankleTop + headroom), floor = seat(z);
     const fallback = last.outline.reduce((a, b) => Math.abs(a.z - z) < Math.abs(b.z - z) ? a : b);
     const minX = list.length ? Math.min(...list.map(p => p.x)) : fallback.x - .002;
     const maxX = list.length ? Math.max(...list.map(p => p.x)) : fallback.x + .002;
@@ -151,7 +151,8 @@ export function contours(points, last, seat, ankleTop) {
       const r = outside(hull, x, floor, dx, dy, .0022);
       return new Vector3(x + r * dx, floor + r * dy, z);
     };
-    const value = { minX, maxX, maxY, contour };
+    const radial = (at, dx, dy) => outside(hull, at, floor, dx, dy, .0034);
+    const value = { minX, maxX, maxY, contour, radial };
     sections.set(key, value);
     return value;
   }

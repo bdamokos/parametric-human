@@ -6,10 +6,10 @@ import { unit } from './open-last.mjs';
 const { lerp, smoothstep } = MathUtils;
 export const openShoes = Object.freeze(Object.fromEntries(Object.entries({
   sandal:    { soleHeight: .014, heelHeight: .007, push: .075, lag: .12, slide: .003, grip: .34 },
-  slipper:   { soleHeight: .020, heelHeight: .003, push: .17, lag: .29, slide: .013, grip: .76 },
+  slipper:   { soleHeight: .020, heelHeight: .003, push: .17, lag: .22, slide: .004, grip: .76 },
   flip_flop: { soleHeight: .016, heelHeight: .001, push: .22, lag: .40, slide: .008, grip: .27 },
-  mule:      { soleHeight: .018, heelHeight: .038, push: .16, lag: .28, slide: .010, grip: .92 },
-  mary_jane: { soleHeight: .015, heelHeight: .028, push: .041, lag: .073, slide: .002, grip: .84 },
+  mule:      { soleHeight: .018, heelHeight: .038, push: .16, lag: .22, slide: .004, grip: .92 },
+  mary_jane: { soleHeight: .015, heelHeight: .028, push: .041, lag: .058, slide: .001, grip: .84 },
   slingback: { soleHeight: .013, heelHeight: .049, push: .060, lag: .103, slide: .004, grip: .86 },
 }).map(([name, value]) => [name, Object.freeze(value)])));
 
@@ -137,16 +137,19 @@ export function entering(last, bed, origin, q, { back, lift, angle, support }) {
 // Local shoe-space poses for a step from behind the shoe into the vamp.
 // Each segment has zero relative speed at its two ends.
 const stages = [
-  [0,    'approach',    0,    0,    0,    0,    0],
-  [.19,  'lift',        .32,  .28,  .12,  0,    .12],
-  [.40,  'point',       .34,  .14,  .32,  0,    .11],
-  [.67,  'thread',      .07,  .03,  .26,  0,    .02],
+  [0,    'approach',    1.08, 0,    0,    0,    0],
+  [.19,  'lift',        .74,  .34,  .04,  0,    .12],
+  [.40,  'point',       .51,  .12,  .42,  0,    .11],
+  [.67,  'thread',      .07,  .016, .26,  0,    .02],
   [.82,  'lower-heel',  0,    0,    0,    0,    1],
   [1,    'fasten',      0,    0,    0,    1,    1],
 ];
-export function stepIn(u, length) {
+export function stepIn(u, length, thong) {
   const i = Math.max(1, stages.findIndex(row => row[0] >= u));
   const a = stages[i - 1], b = stages[i], t = smoothstep(u, a[0], b[0]);
   const value = k => lerp(a[k], b[k], t);
-  return { back: value(2) * length, lift: value(3) * length, angle: value(4), fasten: value(5), support: value(6), phase: b[1] };
+  const back = thong ? length * 1.08 * (1 - smoothstep(u, .22, .58)) : value(2) * length;
+  const lift = thong ? .30 * length * smoothstep(u, 0, .23) * (1 - smoothstep(u, .59, .82)) : value(3) * length;
+  const angle = thong ? .10 * smoothstep(u, .25, .48) * (1 - smoothstep(u, .62, .82)) : value(4);
+  return { back, lift, angle, fasten: value(5), support: value(6), phase: b[1] };
 }

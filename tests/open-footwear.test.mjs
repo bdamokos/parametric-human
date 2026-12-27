@@ -6,6 +6,7 @@ import { assembleHuman } from 'parametric-human';
 import { createFootwear, openShoes } from 'parametric-human/footwear';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { firstCrossing } from './support/clearance.mjs';
 
 const folder = process.env.HUMAN_BASES, bases = {};
 const skip = folder ? false : 'set HUMAN_BASES to a folder with the adult bases';
@@ -102,7 +103,14 @@ test('open backs lag in swing, heel separation closes under load, and the locomo
   for (const style of ['mule', 'flip_flop', 'mary_jane']) {
     const shoe = controller.makeShoe(style, 'left');
     controller.wear(shoe);
-    const free = sample(time), carried = sample(time, 0);
+    const free = sample(time);
+    if (style === 'mule') {
+      const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+      const vamp = shoe.root.getObjectByName('Vamp and toe box');
+      assert.ok(vamp);
+      assert.equal(firstCrossing([skin], [vamp]), null);
+    }
+    const carried = sample(time, 0);
     gaps[style] = free.heelGap - carried.heelGap;
     assert.ok(free.skinFloor >= -.0008 && free.shoeFloor >= -.0008, JSON.stringify(free));
     const plant = sample(step.land + .12);
@@ -117,7 +125,7 @@ test('open backs lag in swing, heel separation closes under load, and the locomo
 test('a tipped shoe rolls onto the floor and stays detachable across a repeatable step in and out', { skip }, async t => {
   const { figure, controller } = await setup(t);
   const shoe = controller.makeShoe('sandal', 'left'), q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1.24);
-  const position = figure.bones.foot_l.getWorldPosition(new Vector3()).add(new Vector3(.012, 0, .13));
+  const position = figure.bones.foot_l.getWorldPosition(new Vector3()).add(new Vector3(.012, 0, .235));
   controller.setDown(shoe, { position, rotation: q });
   const putOn = controller.planTransfer(shoe);
   const first = controller.update({ transfer: putOn, time: 0 });

@@ -75,15 +75,17 @@ function vamp(kit) {
   }
   // Plantarflexion carries the neck of the foot towards the toes. Move
   // the opening with it, leaving the shape of the toe cap unchanged.
-  let offset;
-  function recut(shift) {
-    if (offset === shift) return;
+  const sections = new Array(slices + 1);
+  let offset, end;
+  function recut(shift, toes) {
+    if (offset === shift && end === toes) return;
     offset = shift;
+    end = toes;
     for (const point of pattern) {
       const z = lerp(point.opening + shift, front, point.t);
       const station = slices * Math.min(1, (z - base) / (length - base));
       const k = Math.min(slices - 1, Math.floor(station));
-      const roll = Math.max(0, (z - length) / (front - length));
+      const roll = Math.max(0, (z - toes) / (front - toes));
       point.z = z;
       point.cut = plan.cut(z);
       point.k = k;
@@ -117,10 +119,12 @@ function vamp(kit) {
     trim.push(seam(leather, 'Toe cap piping', m.edge, t => [t, v], 52, .0011),
       seam(leather, 'Toe cap topstitch', m.thread, t => [t, v - .031], 45, .00031, true));
   }
-  function update({ section, seat, heelHeight }) {
-    recut((slipper ? .036 : .011) * smoothstep(heelHeight, .03, .078));
+  function update({ section, seat, heelHeight, tip = 0, toeEnd = length, entry = 0 }) {
+    const throat = (slipper ? .036 : .011) * smoothstep(heelHeight, .03, .078);
+    const give = (slipper ? .036 : mule ? .028 : .003) * smoothstep(tip, .03, .26);
+    recut(throat + give, clamp(toeEnd + .002, length, front - .002));
     for (let i = 0; i <= slices; i++) {
-      const { x, r, z } = cuts[i], sample = section(z, .007);
+      const { x, r, z } = cuts[i], sample = sections[i] = section(z, .008);
       width[i] = Math.max(0, Math.max(x - sample.minX, sample.maxX - x) + .004 + depth - r);
       rise[i] = Math.max(.025, sample.maxY - seat(z) + (slipper ? .008 : .005));
     }
@@ -132,11 +136,23 @@ function vamp(kit) {
     }
     leather.update((p, u, v, i, j) => {
       const { x, y, z, cut, k, f, taper } = pattern[i + j * (cols + 1)];
-      const h = lerp(rise[k], rise[k + 1], f);
+      const ease = entry * (1 - smoothstep(v, 0, .56));
+      const h = lerp(rise[k], rise[k + 1], f) + .018 * ease;
       const r = Math.max(.0005, cut.r - depth - .0008);
-      const room = lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43) * taper ** 2;
+      const room = (lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43) + .016 * ease * smoothstep(y, 0, .19)) * taper ** 2;
       const quilt = slipper ? .0011 * (cos(14 * PI * u) - .5) : 0;
-      p.set(cut.x + x * (r + room), seat(z) + y * (h + quilt) * taper - .0002, z);
+      const dx = x * (r + room), dy = y * (h + quilt) * taper;
+      let stretch = 1;
+      // A plate can span the full measured width and height and still cut
+      // the diagonal through a raised instep. Keep the sewn curve beyond
+      // the hull between stations, where the edge of a skin face can cross.
+      if (z <= end && y > .045) {
+        const radius = Math.max(.001, Math.hypot(dx, dy));
+        const needed = Math.max(sections[k].radial?.(cut.x, dx / radius, dy / radius) ?? 0,
+          sections[k + 1].radial?.(cut.x, dx / radius, dy / radius) ?? 0);
+        stretch = lerp(1, Math.max(1, needed / radius), smoothstep(y, .045, .18));
+      }
+      p.set(cut.x + dx * stretch, seat(z) + dy * stretch - .0002, z);
     });
     for (const move of trim) move();
   }
@@ -193,7 +209,7 @@ function instep(kit) {
         }
       }, (p, u, v) => {
         p.z = z + width * (v - .5);
-        p.y += seat(p.z);
+        p.y += Math.max(seat(p.z), seat(z));
       });
     }
     half(long, -sign, sign > 0 ? 0 : .18, sign > 0 ? .82 : 1);
@@ -221,7 +237,7 @@ function back(kit, leather) {
   ];
   const end = new Vector3(), line = Array.from({ length: 69 }, () => new Vector3());
   return frame => {
-    const { seat, rear, fasten } = frame;
+    const { seat, rear, fasten, entry = 0 } = frame;
     const slack = sling ? 1 - fasten : 0;
     const h = sling ? .047 - slack * .036 : .053;
     const ramp = seat(0) - seat(.42 * last.length);
@@ -232,15 +248,15 @@ function back(kit, leather) {
       const turn = clamp(w / .75, -1, 1);
       const t = .5 + .31 * turn * (.48 + .52 * turn ** 2);
       p.copy(band.contour(t));
-      p.z -= slack * .012 * (1 - out);
-      p.x += (.0013 + slack * .009) * side * smoothstep(out, 0, .35);
+      p.z -= (slack * .012 + entry * .022) * (1 - out);
+      p.x += (.0013 + slack * .009 + entry * .016) * side * smoothstep(out, 0, .35);
     }
     fair(line);
     panel.update((p, u, v, i) => {
       const w = 2 * u - 1, side = Math.sign(w), out = abs(w);
       p.copy(line[i]);
       const height = sling ? h + (v - .5) * width : v * lerp(h, .028, smoothstep(out, .12, .65));
-      p.y = seat(p.z) + height;
+      p.y = seat(p.z) + height * (1 - .27 * entry * (1 - out));
       if (out > .75) {
         const toe = sling ? .062 + .092 * v : .14 * v;
         leather.at(end, side < 0 ? toe : 1 - toe, .042, -.0009);
@@ -266,12 +282,13 @@ function sandal(kit) {
   const holes = punctures(kit, tongue, .122, .041);
   const spine = Array.from({ length: 17 }, () => new Vector3());
   return frame => {
-    const { section, seat, ankle, fasten, rear } = frame;
+    const { section, seat, ankle, fasten, rear, entry = 0 } = frame;
     function band(panel, z, width) {
       const sample = section(z, width / 2 + .0055);
       panel.sweep((p, u) => {
         p.copy(sample.contour(u));
-        p.y += .002 * sin(PI * u);
+        p.y += (.002 + entry * .012) * sin(PI * u);
+        p.x -= .006 * entry * cos(PI * u);
       }, (p, u, v) => {
         p.z = z + width * (v - .5);
         p.y += Math.max(0, seat(p.z) - seat(z));
@@ -281,8 +298,10 @@ function sandal(kit) {
     band(broad, ball, .027);
     band(narrow, ball - .03, .012);
     inset.update((p, u, v) => broad.at(p, u, .425 + .15 * v, -.0001));
+    const loosen = 1 - fasten;
     const height = seat(0) + .101;
-    const loop = ankle(height, width / 2 + .008);
+    const fold = loosen * entry;
+    const loop = ankle(height, width / 2 + .011);
     const back = loop.contour(.25);
     for (let j = 0; j < spine.length; j++) {
       const y = lerp(seat(0), height, j / 16);
@@ -290,7 +309,9 @@ function sandal(kit) {
       spine[j].copy(ring.contour(.5));
       spine[j].z = Math.min(spine[j].z, ring.contour(.46).z, ring.contour(.54).z);
       spine[j].lerp(back, smoothstep(j, 13, 16)).setY(y);
-      spine[j].z -= .002 * sin(PI * j / 16);
+      const bow = fold * smoothstep(j, 0, 16);
+      spine[j].y -= .021 * bow;
+      spine[j].z -= .046 * bow + .002 * sin(PI * j / 16);
     }
     fair(spine, 4);
     stay.update((p, u, v, i, j) => {
@@ -307,12 +328,14 @@ function sandal(kit) {
         const t = lerp(start, stop, u);
         p.copy(loop.contour(at(t)));
         const weight = smoothstep(direction * (t - hinge), -.005, .102);
-        p.x -= .0025 * cos(2 * PI * at(t));
-        p.z -= .0025 * sin(2 * PI * at(t));
+        p.x -= .0043 * cos(2 * PI * at(t));
+        p.z -= .0043 * sin(2 * PI * at(t));
         const a = angle * weight, dx = p.x - pivot.x, dz = p.z - pivot.z;
         p.x = pivot.x + dx * cos(a) + dz * sin(a);
         p.z = pivot.z - dx * sin(a) + dz * cos(a);
-        p.y = height - .009 * weight * (1 - fasten);
+        p.y = height - .021 * fold - .009 * weight * loosen;
+        p.z -= .046 * fold;
+        p.x += direction * sign * .022 * fold * weight;
         if (panel === tongue) p.x += sign * .003 * (1 - smoothstep(t, .35, .43));
       }, (p, u, v) => { p.y += (v - .5) * width; });
     }
@@ -340,7 +363,7 @@ function flipFlop(kit) {
     // The cleft runs just lateral to the web. A flat webbing post can
     // pass between the two toes without widening the gap.
     const x = web.x + sign * .00092, z = web.z - .00086;
-    for (let j = 0; j <= 28; j++) cuts[j] = section(lerp(.43 * last.length, z, j / 28), .008);
+    for (let j = 0; j <= 28; j++) cuts[j] = section(lerp(.43 * last.length, z, j / 28), .0115);
     // Find the ray through the measured first web, independent of toe
     // order and stance width. The two branches share this exact junction.
     const tip = cuts[28];
