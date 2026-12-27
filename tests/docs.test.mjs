@@ -27,6 +27,8 @@ import * as holds from 'parametric-human/props/holds';
 import * as luggage from 'parametric-human/props/luggage';
 import * as phones from 'parametric-human/props/phones';
 import * as solvers from 'parametric-human/solvers';
+import * as corridor from 'parametric-human/solvers/corridor';
+import * as composer from 'parametric-human/solvers/composer';
 import * as sweat from 'parametric-human/sweat';
 import bsl from 'parametric-human/signs/bsl';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -99,6 +101,7 @@ const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path))), loadBaby = () => node.loadBaby(babyBase);
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/babies': { ...babies, assembleBaby }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo, 'parametric-human/sunburn': sunburn,
+  'parametric-human/solvers/corridor': corridor, 'parametric-human/solvers/composer': composer,
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild, loadBaby }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,

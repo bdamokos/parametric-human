@@ -1284,6 +1284,14 @@ export default {
       "createPhoneInteraction",
       "samplePhoneGesture"
     ],
+    "./solvers/corridor": [
+      "sampleCorridor",
+      "corridorWalkLoad",
+      "applyCorridorPose"
+    ],
+    "./solvers/composer": [
+      "createMotionComposer"
+    ],
     "./solvers/scapulohumeral": [
       "shoulderYield",
       "SHOULDER_STRETCH",
