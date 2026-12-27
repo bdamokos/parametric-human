@@ -57,7 +57,7 @@ varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack
 uniform vec2 skinAge;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
-vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup;
+vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup, skinLost = 0.0;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
 vec2 skinOnto(vec3 p, int axis) { return axis == 0 ? p.yz : axis == 1 ? p.zx : p.xy; }
@@ -94,6 +94,8 @@ vec4 skinTile(sampler2D map, SkinSides s) {
     return texture(map, s.a);
   #endif
 }
+// Slopes add up as the square of alpha, which is the fourth power of roughness (Olano and Baker 2010).
+float skinRough(float rough, float slopes) { return sqrt(sqrt(min(1.0, pow4(rough) + slopes))); }
 vec3 skinTurn(vec3 at, vec3 n, vec2 rise, float side) {
   vec3 sx = dFdx(at), sy = dFdy(at), r1 = cross(sy, n), r2 = cross(n, sx);
   float det = dot(sx, r1) * side;
@@ -323,9 +325,8 @@ const relief = `
       skinPit = (1.0 - lost) * min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
     // Mean squared slopes of the pore and groove maps. Relief too small
-    // for a pixel spreads the highlight instead.
-    float spread = lost * dot(amount * amount, vec2(0.0033, 0.0053));
-    roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
+    // for a pixel spreads the highlight instead: 0.19 mm hide half of it.
+    skinLost = dot(amount * amount, vec2(0.0033, 0.0053)) * pixel * pixel / (pixel * pixel + 0.036);
   #endif
   normal = skinTurn(-vViewPosition, normal, rise, faceDirection);
 }
@@ -347,6 +348,7 @@ const gloss = `
     skinCoat = sheen.y;
     roughnessFactor = clamp(mix(roughnessFactor + sheen.x, 0.15, skinCoat * (2.0 - skinCoat)), 0.12, 1.0);
   #endif
+  roughnessFactor = skinRough(roughnessFactor, skinLost);
 }
 `;
 
@@ -361,7 +363,7 @@ const lit = `
     reflectedLight.directDiffuse += (inside * directLight.color + through * skinBehind) * diffuseBRDF * (1.0 - F);
     // A thin film of oil adds a second, tighter highlight.
     PhysicalMaterial film = material;
-    film.roughness = max(0.2, material.roughness * 0.62);
+    film.roughness = max(0.2, skinRough(0.62 * sqrt(sqrt(max(0.0, pow4(material.roughness) - skinLost))), skinLost));
     reflectedLight.directSpecular += irradiance * (0.13 - skinCalm) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
     #ifdef SKIN_SHEENS
       film.roughness = 0.14;
