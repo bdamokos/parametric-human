@@ -82,9 +82,10 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0 }) {
   // Guide them onto the live heel only as it enters and the strap closes.
   const blendRear = name => (y, width) => {
     const next = fit[name](y, width);
-    if (!entry || !live) return next;
+    const slack = entry * (1 - smoothstep(fasten, 0, .13));
+    if (!slack || !live) return next;
     const rest = shoe.rest.fit[name](y, width);
-    return { ...next, contour: u => next.contour(u).lerp(rest.contour(u), entry) };
+    return { ...next, contour: u => next.contour(u).lerp(rest.contour(u), slack) };
   };
   const rear = blendRear('rear'), ankle = blendRear('ankle');
   const web = live ? { x: last.toePost.x + live[last.webIndex].x - last.points[last.webIndex].x,
@@ -321,7 +322,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       tgt.mtp *= 1 - landing;
     }
     const contact = on ? smoothstep(u, right + .54 * (1 - right), right + .82 * (1 - right)) : 1 - smoothstep(u, .16, .46);
-    const conformity = Math.max(contact, smoothstep(progress, .40, .65));
+    const conformity = shoe.style === 'flip_flop' ? contact : Math.max(contact, smoothstep(progress, .40, .65));
     return { tgt, prop, contact, conformity, entry, phase, shoe, origin, q: turn };
   }
 

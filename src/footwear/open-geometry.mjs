@@ -248,6 +248,11 @@ function back(kit, leather) {
       const turn = clamp(w / .75, -1, 1);
       const t = .5 + .31 * turn * (.48 + .52 * turn ** 2);
       p.copy(band.contour(t));
+      if (sling) {
+        const height = seat(p.z) + h;
+        const fitted = rear(height, width / 2 + .004).contour(t);
+        p.lerp(fitted, .52 * fasten);
+      }
       p.z -= (slack * .012 + entry * .031) * (1 - out);
       p.x += (.0013 + slack * .009 + entry * .020) * side * smoothstep(out, 0, .35);
     }
@@ -300,7 +305,7 @@ function sandal(kit) {
     inset.update((p, u, v) => broad.at(p, u, .425 + .15 * v, -.0001));
     const loosen = 1 - fasten;
     const height = seat(0) + .101;
-    const fold = loosen * entry;
+    const fold = (1 - smoothstep(fasten, 0, .21)) * entry;
     const loop = ankle(height, width / 2 + .011);
     const back = loop.contour(.25);
     const pivot = new Vector3(back.x, seat(0), rear(seat(0), .008).contour(.5).z);
@@ -330,12 +335,14 @@ function sandal(kit) {
         const t = lerp(start, stop, u);
         p.copy(loop.contour(at(t)));
         const weight = smoothstep(direction * (t - hinge), -.005, .102);
-        p.x -= .0043 * cos(2 * PI * at(t));
-        p.z -= .0043 * sin(2 * PI * at(t));
+        const ease = .0027 + .0016 * smoothstep(frame.tip ?? 0, .012, .075) + .0016 * loosen;
+        p.x -= ease * cos(2 * PI * at(t));
+        p.z -= ease * sin(2 * PI * at(t));
         const a = angle * weight, dx = p.x - pivot.x, dz = p.z - pivot.z;
         p.x = pivot.x + dx * cos(a) + dz * sin(a);
         p.z = pivot.z - dx * sin(a) + dz * cos(a);
         p.y = height - .009 * weight * loosen;
+        p.z = lerp(p.z, pivot.z, .72 * fold);
         if (panel === tongue) p.x += sign * .003 * (1 - smoothstep(t, .35, .43));
       }, (p, u, v) => {
         p.y += (v - .5) * width;
