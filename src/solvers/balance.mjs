@@ -234,9 +234,11 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
   const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
   // Two hands share the work.
   const total = holds.reduce((sum, h) => sum + h.share, 0), taken = Math.min(MOST, total) * (easy ? manner.hands : 1), part = holds.map(h => h.share * taken / total);
+  // An arm on a pole or a rail braces and pulls. One on a strap only pulls.
+  const firm = /pole|rail/.test(holds[0]?.type) ? 1 : 0;
   // What the hands give more, as an acceleration, when the body goes on by some metres.
-  const give = moved => !post ? [0, 0] : [0, 1].map(k => holds.reduce((sum, h, j) => sum - (j || !off ? soft(moved[k] * h.stiffness[k ? 'z' : 'x'] * h.height / height, h.most[k ? 'z' : 'x']) * h.height / (mass * height) : 0), 0));
-  const firm = /pole|rail/.test(holds[0]?.type) ? 1 : 0, inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
+  const give = moved => !firm ? [0, 0] : [0, 1].map(k => holds.reduce((sum, h, j) => sum - (j || !off ? soft(moved[k] * h.stiffness[k ? 'z' : 'x'] * h.height / height, h.most[k ? 'z' : 'x']) * h.height / (mass * height) : 0), 0));
+  const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
   const inside = { heel: shoe.heel + EDGE, toe: shoe.toe - EDGE, half: shoe.half - EDGE / 2 }, middle = f => [(f.left.x + f.right.x) / 2, (f.left.z + f.right.z) / 2 + (shoe.heel + shoe.toe) / 2];
   let now = { left: { ...feet.left }, right: { ...feet.right } }, stand = hull([...corners(now.left, inside), ...corners(now.right, inside)]), home = middle(now), goal = home, over = OVER.step, move = null, calm = Infinity, made = 0, inner = 0;
   const c = [...home = [...home]], v = [0, 0], turn = [0, 0], spin = [0, 0], felt = [0, 0], settled = [0, 0], dip = [0, 0], start = [...home];
@@ -302,7 +304,7 @@ function balance({ motion, floorAt, duration, feet, shoe, height, mass, holds = 
     dip[0] += dt * dip[1];
 
     // Where the body would come to rest: beyond the shoes it takes a step.
-    const rate = Math.sqrt(w2), aim = [0, 1].map(k => c[k] + v[k] / rate - (a[k] - pushed[k] + (post ? eased(pushed[k], a[k]) : 0)) / w2), out = against(stand, ...aim);
+    const rate = Math.sqrt(w2), aim = [0, 1].map(k => c[k] + v[k] / rate - (a[k] - pushed[k] + (firm ? eased(pushed[k], a[k]) : 0)) / w2), out = against(stand, ...aim);
     inner = out.gap;
     if (off) {
       const { arm } = holds[0], [x, z] = shoulder(holds[0], [c[0] - start[0], c[1] - start[1]], turn, base), far = Math.hypot(arm.x - x, arm.z - z);

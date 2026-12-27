@@ -291,8 +291,8 @@ test('people without a hold keep correcting their balance with hips, shoulders a
     // Any six seconds see the weight go over.
     for (let from = 0; from <= 200; from += 20) {
       const part = list => list.slice(from, from + 120);
-      assert.ok(spread(part(hips)) > .008 && spread(part(bow)) > .003, `from ${from / 20} s the hips move ${spread(part(hips))} m and the head over them ${spread(part(bow))} m`);
-      assert.ok(Math.max(...part(knees)) - Math.min(...part(knees)) > 10, `the knees change by ${Math.max(...part(knees)) - Math.min(...part(knees))}° from ${from / 20} s`);
+      assert.ok(spread(part(hips)) > .01 && spread(part(bow)) > .008, `from ${from / 20} s the hips move ${spread(part(hips))} m and the head over them ${spread(part(bow))} m`);
+      assert.ok(Math.max(...part(knees)) - Math.min(...part(knees)) > 20, `the knees change by ${Math.max(...part(knees)) - Math.min(...part(knees))}° from ${from / 20} s`);
     }
   }
 });
