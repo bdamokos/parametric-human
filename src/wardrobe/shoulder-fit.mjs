@@ -125,7 +125,7 @@ function frames(points, index) {
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
 // detail, the shell and then every mesh sewn to it. grips tells that the hem stays on the waist.
-export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, lifted = 0 }) {
+export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, long, lifted = 0 }) {
   const { bones, skeleton } = figure, none = [];
   // A hanging arm rests against the clothes as cut. Let it read them first.
   solveArmClearance(skeleton, { left: 0, right: 0 });
@@ -409,7 +409,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       hang(level, lift, raised) {
         wanted = level;
         parts[level] ??= tied[level].map(({ mesh, ids, slips, points }) =>
-          part(mesh, ids, true, slips, points, mesh === levels[level][0] && source.joint));
+          part(mesh, ids, true, slips, points, long && mesh === levels[level][0] && source.joint));
         const near = [];
         grid.around(source.read(at), (shape, weight) => near.push([shape(level), lift * weight]));
         const plain = source.frames(source.turn(at));

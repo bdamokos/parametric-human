@@ -144,7 +144,12 @@ export function shoulderGirdle(skeleton) {
     p.copy(chestInverse).invert().multiply(g.clavicle.quaternion).multiply(g.scapula.quaternion).multiply(g.scapulaInverse); // the blade's turn
     arm.copy(p).multiply(g.scapulaBind).multiply(g.upper.quaternion).multiply(g.toArm).normalize();
     const roll = rollOf(s, arm) - g.restRoll;
-    const overhead = smoothstep(direction.y, -.08, .68) * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
+    // On a forward reach with no axial turn, the crease faces away from the
+    // projection of the chest's forward axis onto the arm's cross section.
+    const projection = Math.hypot(direction.x, direction.y);
+    const twist = 1 + posed.z / (projection || 1);
+    const overhead = smoothstep(direction.y, .08, .68) * smoothstep(twist, .06, .33)
+      * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
     for (const { bone: b, keep } of g.rolls) {
       const share = MathUtils.lerp(keep, keep * keep, overhead);
       b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);
@@ -159,8 +164,7 @@ export function shoulderGirdle(skeleton) {
     r.setFromAxisAngle(direction, g.sign * (1 - capRoll) * roll)
       .multiply(arm).multiply(q.copy(g.restTurn).invert());
     r.premultiply(p.invert()).normalize();
-    q.identity().slerp(r, HALF.share);
-    g.half.quaternion.copy(g.scapulaInverse).multiply(q).multiply(g.upperBind).normalize();
+    g.half.quaternion.copy(g.scapulaInverse).multiply(q.identity().slerp(r, HALF.share)).multiply(g.upperBind).normalize();
     g.half.updateMatrixWorld(true);
   }
 

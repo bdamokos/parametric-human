@@ -249,14 +249,15 @@ function sleeveWork() {
         // Folds pressed together in the crook have less room to stand.
         const packed = o + M < count ? hypot(way0(k, 0), way0(k, 1), way0(k, 2)) / step : 1;
         const q = 2 * PI * i / M + lerp(roll[0], roll[1], smoothstep(t, -.06, .06));
+        const folds = pattern(t, q);
         const inner = smoothstep(sin(q), -.15, .75);
-        const crook = (sharp < 0 ? 0 : .42) * inner * bell(t / .073) * pattern(t, q);
+        const crook = (sharp < 0 ? 0 : .42) * inner * bell(t / .073) * folds;
         // The free cloth above compressed folds lifts in a wider, diagonal
         // buckle. It stops before the armhole and keeps the back taut.
         const lead = (t + .092 - .019 * seed * cos(q)) / .020;
         const buckle = (sharp < 0 ? 0 : .25) * inner * (bell(lead) - .55 * bell(lead - 1.45));
         const lift = shut * relief[o] * lerp(.12, 1, min(1, 1.3 * packed))
-          * (pattern(t, q) + deepFlex * (crook + buckle * (.6 + .4 * taut)));
+          * (folds + deepFlex * (crook + buckle * (.6 + .4 * taut)));
         P[k] += lift * N[k]; P[k + 1] += lift * N[k + 1]; P[k + 2] += lift * N[k + 2];
       }
       const start = P.slice();
@@ -353,7 +354,6 @@ function sleeveWork() {
   // limb, towards the crook and along the hinge.
   function drapeOver({ sites, own, cut, lit, share, faces, threads, slack, axes, mirrored, cuff, coarse }, { P, N, M, rows, from, step, C, S, T, press }, degrees) {
     const n = own.length, out = new Float32Array(6 * n), engaged = smoothstep(degrees, 5, 50);
-    const closing = smoothstep(degrees, 108, 143);
     // Skin a point or a direction of the cut in the plane of the elbow.
     const posed = new Float64Array(cut.length), sums = new Float64Array(cut.length), moves = new Float64Array(cut.length);
     function skin(x, y, z, w, to, k) {
@@ -398,12 +398,7 @@ function sleeveWork() {
         const soften = t > 0 ? 0 : (1 - hold) * smoothstep(u, .05, .12), soft = .025 * soften;
         const room = soften * (6 * s * s + smoothstep(u, cuff, cuff + .05) * max(0, u * T - .015));
         const gap = sg * (v - divide(press, u) - room), clear = min(coarse ? .0035 : .0018, .2 * abs(t));
-        // Bring the facing folds together near the crook. Farther up the limbs
-        // the raised folds and the opening between the sleeves stay distinct.
-        const gather = closing * hold * smoothstep(u, .028, .055) * (1 - smoothstep(u, .102, .126))
-          * (1 - smoothstep(abs(s), .025, .049)) * (1 - smoothstep(gap, .016, .027));
-        const seated = gap - gather * min(.007, max(0, gap - clear));
-        const away = soft > 1e-6 ? (seated + sqrt((seated - clear) ** 2 + 4 * soft * soft) + clear) / 2 : max(seated, clear);
+        const away = soft > 1e-6 ? (gap + sqrt((gap - clear) ** 2 + 4 * soft * soft) + clear) / 2 : max(gap, clear);
         v += sg * (away - gap) * engaged * (t > 0 ? hold : give);
       }
       moves[k] = u - x; moves[k + 1] = v - y; moves[k + 2] = s - z;
