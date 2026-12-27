@@ -5,10 +5,9 @@ import { pointsNow } from '../shared/body-shape.mjs';
 import { smooth } from './anatomy.mjs';
 
 const { abs, max, min, hypot, round } = Math;
-// In metres: the skin below this height over the floor is that of the foot, edges on the
-// sole get no longer than the first number, higher up they may be longer by so much per
-// metre, and an edge as short as the second stays whole however it bends.
-const HIGH = .13, SOLE = .035, LONG = .0085, MORE = .11, SHORT = .005;
+// In metres. The skin up to HIGH over the floor is that of the foot. Edges up to SOLE get no
+// longer than LONG, those above it by MORE for each metre, and one as short as SHORT stays whole.
+const HIGH = .17, SOLE = .035, LONG = .0085, MORE = .04, SHORT = .005;
 // An edge stays whole when its middle lies this near to the round surface.
 const FLAT = 1.5e-4;
 // How far a middle may come out, and how near to the floor skin lies on it.
@@ -43,10 +42,10 @@ export function roundFeet({ geometry }) {
   };
 }
 
-// Heel, sole and arch are evened out below these heights, and up to these shares of the
+// Heel, sole, arch and ankle are evened out below these heights, and up to these shares of the
 // length of the foot: the toes keep their shape. In turn points go to the middle of
 // their neighbours and a little further back out, so that nothing shrinks.
-const LOW = [.04, .075], AHEAD = [.62, .74], ROUNDS = 80, IN = .6, OUT = -.64, RIM = .006;
+const LOW = [.12, .165], AHEAD = [.62, .74], ROUNDS = 80, IN = .6, OUT = -.64, RIM = .006;
 
 /**
  * Even out the feet of a divided `mesh` as their target `name` shapes them. The target is a
@@ -95,7 +94,7 @@ export function* smoothFeet(mesh, name) {
   }
   yield;
   const rings = near.map(ring => [...ring]), next = Float64Array.from(now), last = Float64Array.from(now);
-  const pass = by => {
+  const pass = (by, free) => {
     for (let n = 0; n < free.length; n++) if (free[n]) for (let c = 0; c < 3; c++) {
       let sum = 0;
       for (const m of rings[n]) sum += last[3 * m + c];
@@ -105,11 +104,12 @@ export function* smoothFeet(mesh, name) {
     }
     last.set(next);
   };
-  for (let k = 0; k < ROUNDS; k++) pass(IN), pass(OUT);
+  for (let k = 0; k < ROUNDS; k++) pass(IN, free), pass(OUT, free);
   // The sole meets the sides in a round rim, as round whatever the length of the edges.
+  const rim = free.map((share, n) => share * (1 - smooth(.03, .06, now[3 * n + 1] - floor)));
   let long = 0, count = 0;
-  rings.forEach((ring, n) => { if (free[n] > .5) for (const m of ring) long += hypot(last[3 * m] - last[3 * n], last[3 * m + 1] - last[3 * n + 1], last[3 * m + 2] - last[3 * n + 2]), count++; });
-  for (let k = round(2 * RIM ** 2 / IN / (long / count) ** 2); k > 0; k--) pass(IN);
+  rings.forEach((ring, n) => { if (rim[n] > .5) for (const m of ring) long += hypot(last[3 * m] - last[3 * n], last[3 * m + 1] - last[3 * n + 1], last[3 * m + 2] - last[3 * n + 2]), count++; });
+  for (let k = round(2 * RIM ** 2 / IN / (long / count) ** 2); k > 0; k--) pass(IN, rim);
   yield;
   for (let i = 0; i < of.length; i++) if (free[of[i]]) for (let c = 0; c < 3; c++) moved[3 * i + c] = last[3 * of[i] + c] - points[3 * i + c];
   if (!normal) return;
