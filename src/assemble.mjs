@@ -253,7 +253,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   };
   // With joints alone, clothes and what is worn over them settle once, on the
   // standing figure, and move with its joints from there.
-  let still = false, posing;
+  let still = false, posing, ground;
   const spent = [];
   // Take up a pose, or whatever else lays the clothes. Workers solve their folds
   // for a figure in the making, unless somebody waits for it.
@@ -268,6 +268,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     if (wanted === still) return;
     // A solver may have moved the joints since the last setPose.
     const joints = [root, ...Object.values(bones)].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
+    const grounded = root.position.y === ground;
     still = false;
     if (wanted) {
       yield* settled(function* () {
@@ -284,6 +285,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       joint.quaternion.copy(quaternion);
       joint.scale.copy(scale);
     }
+    // Other clothes are under a sitter now, so the height of the pose is another one.
+    if (grounded) root.position.y = ground;
     root.updateMatrixWorld(true);
   }
   // Move to a cheaper level and back, without building anything again.
@@ -477,6 +480,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        ground = root.position.y;
         figure.followJoints();
         yield;
         if (!done) yield* shapeHands();
