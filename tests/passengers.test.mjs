@@ -206,6 +206,21 @@ test('a hard jolt is lived through with a step, and a hand that is torn off take
   assert.throws(() => planPassenger({ human, motion, hold: 'strap', letGo: false }), /tears the hand off its hold|even with a hold/);
 });
 
+// Catches a rider whose face runs into the hand that holds the pole, and a foot that taps down and
+// goes back at once.
+test('thrown at a pole people keep the face clear of the hand, and a foot that catches them stands', () => {
+  const { head, hand_r, middle_01_r, thumb_02_r } = human.bones, catches = [];
+  for (const size of [-3.5, -4]) for (const turn of [-20, -10, 0, 20]) {
+    const plan = planPassenger({ human, motion: slanted(size, turn, .45), hold: 'pole' }), { steps } = plan;
+    for (let t = 1; t < 3; t += 1 / 30) {
+      const { hold: { held } } = evaluatePassenger(human, plan, t), far = Math.min(...[hand_r, middle_01_r, thumb_02_r].map(b => at(b).distanceTo(at(head))));
+      assert.ok(held && far > .2, `the head comes within ${far} m of the hand at ${t} s, ${size} m/s² at ${turn}°`);
+    }
+    for (const { side, land, back } of steps) if (!back) catches.push((steps.find(s => s.side === side && s.lift >= land)?.lift ?? Infinity) - land);
+  }
+  assert.ok(catches.length && Math.min(...catches) >= .35, `a foot stands for ${Math.min(...catches)} s`);
+});
+
 // Catches a lunge down to the floor, a shin that folds over a flat shoe, and feet that stay apart.
 test('in a hard jolt the hips stay up, and the heel comes up before the ankle bends too far', () => {
   const { thigh_l, thigh_r } = human.bones, up = () => Math.min(at(thigh_l).y, at(thigh_r).y);
@@ -259,6 +274,27 @@ test('in a steady vehicle people keep moving a little over planted feet, and get
     return t;
   });
   assert.ok(Math.max(...early) - Math.min(...early) > .04, 'all get ready at the same moment: ' + early);
+});
+
+// Catches a rider without a hold who waits for seconds with the weight between the legs.
+test('people without a hold keep correcting their balance with hips, shoulders and knees', () => {
+  const { head, pelvis, thigh_l, calf_l, foot_l, thigh_r, calf_r, foot_r } = human.bones, bent = joints => { const [a, b, c] = joints.map(at); return 180 - a.sub(b).angleTo(c.sub(b)) * 180 / Math.PI; };
+  const spread = list => { const middle = list.reduce((sum, x) => sum + x, 0) / list.length; return Math.sqrt(list.reduce((sum, x) => sum + (x - middle) ** 2, 0) / list.length); };
+  for (const seed of [1, 2, 3]) {
+    const plan = planPassenger({ human, motion: { duration: 16, at: () => ({ x: 0, z: 0 }) }, hold: null, seed }), hips = [], bow = [], knees = [];
+    assert.equal(plan.steps.length, 0);
+    for (let i = 0; i <= 320; i++) {
+      evaluatePassenger(human, plan, i / 20);
+      const [top, low] = [head, pelvis].map(at);
+      hips.push(low.x); bow.push(top.x - low.x); knees.push(bent([thigh_l, calf_l, foot_l]) - bent([thigh_r, calf_r, foot_r]));
+    }
+    // Any six seconds see the weight go over.
+    for (let from = 0; from <= 200; from += 20) {
+      const part = list => list.slice(from, from + 120);
+      assert.ok(spread(part(hips)) > .008 && spread(part(bow)) > .003, `from ${from / 20} s the hips move ${spread(part(hips))} m and the head over them ${spread(part(bow))} m`);
+      assert.ok(Math.max(...part(knees)) - Math.min(...part(knees)) > 10, `the knees change by ${Math.max(...part(knees)) - Math.min(...part(knees))}° from ${from / 20} s`);
+    }
+  }
 });
 
 // Catches a row of people who sway in step, a trunk that goes with the hips like a
