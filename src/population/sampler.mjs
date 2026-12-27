@@ -310,9 +310,9 @@ function likelihood({ mean, covariance }, pinned) {
   return Math.exp(log);
 }
 
-// `drawChild(random, options)` and `drawBaby(random, options)` draw those. Without them
+// `drawMinor(random, options)` and `drawInfant(random, options)` draw those. Without them
 // a sampler has adults only.
-export const createSampler = ({ drawChild, drawBaby } = {}) => options => sample(options, { drawChild, drawBaby });
+export const createSampler = ({ drawMinor, drawInfant } = {}) => options => sample(options, { drawMinor, drawInfant });
 
 // Draw people. Everything is optional:
 //   population   'europe' (default), 'eu', 'world', a country or your own
@@ -350,7 +350,7 @@ export const createSampler = ({ drawChild, drawBaby } = {}) => options => sample
 function sample({
   population = 'europe', count = 1, seed = 1, women, sex, age = [youngest, oldest],
   percentiles = {}, percentilesOf, limits = {}, given = {}, aids = true, children = 0, babies = 0, pregnancy = false, look, presentation, surgery = false, piercings = false, tattoos = false, accept,
-} = {}, { drawChild, drawBaby }) {
+} = {}, { drawMinor, drawInfant }) {
   if (!(Number.isInteger(count) && count > 0)) throw new RangeError('Expected count as a positive whole number');
   if (!Number.isInteger(seed)) throw new TypeError('Expected seed as a whole number');
   const { share: young, ...childhood } = typeof children === 'object' ? children : { share: children };
@@ -358,10 +358,10 @@ function sample({
   if (!(+surgery >= 0)) throw new RangeError('Expected surgery as true, false or a factor from 0');
   const { share: parents, ...infancy } = typeof babies === 'object' ? babies : { share: babies };
   if (!(parents >= 0 && parents <= 1)) throw new RangeError('Expected babies as a share from 0 to 1, or { share, months, modes }');
-  if (young && !drawChild) throw new RangeError('A share of children needs parametric-human/population');
-  if (parents && !drawBaby) throw new RangeError('A share of babies needs parametric-human/population');
+  if (young && !drawMinor) throw new RangeError('A share of children needs parametric-human/population');
+  if (parents && !drawInfant) throw new RangeError('A share of babies needs parametric-human/population');
   // A wrong option shows even when no baby happens to be drawn.
-  if (parents) drawBaby(() => .5, infancy);
+  if (parents) drawInfant(() => .5, infancy);
   const carrying = readShare(pregnancy);
   const table = resolve(population), band = checkAges(age), presentations = presentation !== undefined && checkPresentations(presentation);
   const share = shareOfWomen(table, { women, sex }, band), bounds = {};
@@ -431,7 +431,7 @@ function sample({
       if (child() < young) {
         // The clothes of the adults don't depend on who else is a child.
         dealt[pick(evenly(seed, id, who)).sex]++;
-        return { id, ...home, ...drawChild(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
+        return { id, ...home, ...drawMinor(child, { region: table.id, ...childhood, look: drawLook(shares, child(), child(), child(), fold()) }) };
       }
     }
     // Its own stream as well, clear of those that `appearanceOf` draws from, and
@@ -472,7 +472,7 @@ function sample({
       // Babies draw their own numbers too, and take the colouring of their adult.
       if (parents && !drawn.aid) {
         const infant = createRandom(mixSeed(mixSeed(seed, 8), id));
-        if (infant() < parents) drawn.baby = drawBaby(infant, { ...infancy, look: drawn.look });
+        if (infant() < parents) drawn.baby = drawInfant(infant, { ...infancy, look: drawn.look });
       }
       if (!accept || accept(drawn)) {
         dealt[s]++;

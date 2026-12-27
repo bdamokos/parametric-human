@@ -4,4 +4,4 @@ import { drawChild } from '../children/sample.mjs';
 import { createSampler } from './sampler.mjs';
 
 export { AIDS, DIMENSIONS, aidShares, aidTables, definePopulation, percentile, percentileOf, populations, typicalPerson } from './sampler.mjs';
-export const samplePeople = createSampler({ drawChild, drawBaby });
+export const samplePeople = createSampler({ drawMinor: drawChild, drawInfant: drawBaby });

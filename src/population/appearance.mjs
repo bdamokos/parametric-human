@@ -1,6 +1,7 @@
 // Face, hair, colouring and clothes for a sampled person. Surveys give the shares
 // of beards, glasses and bags. The rest are plausible choices, made anew for
 // every id and seed.
+import { cutIds } from './cuts.mjs';
 import { chestOf, surgeryOf, underlayerOf } from './chests.mjs';
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
@@ -139,12 +140,6 @@ function facialHairOf(age, random) {
 
 // Clothes on a body they are not usually worn on come in the cut of the presentation.
 const CUTS = { feminine: 'fitted', masculine: 'straight' };
-// The built-in garments with the option `cut`, so that a look needs none of their patterns.
-export const cutIds = Object.freeze(`basic_shorts basic_top long_sleeve trousers jacket contrast_v_neck henley pique_polo oxford_shirt
-  pintuck_blouse camp_shirt western_shirt breton cable_sweater rib_turtleneck cardigan hoodie varsity_sweatshirt track_top athletic_jersey
-  blazer peacoat denim_jacket bomber_jacket field_jacket biker_jacket puffer_jacket jeans pleated_trousers chinos wide_leg_trousers joggers
-  cargo_pants bermuda_shorts track_shorts pencil_skirt pleated_skirt a_line_skirt maxi_skirt wrap_dress shirt_dress shift_dress
-  dinner_jacket dinner_trousers`.split(/\s+/));
 function cutTo(cut, part, wardrobe) {
   const worn = typeof part === 'string' ? { id: part } : part, has = wardrobe ? wardrobe.has(worn.id) && wardrobe.get(worn.id).options.includes('cut') : cutIds.includes(worn.id);
   return has && !('cut' in worn) ? { ...worn, cut } : part;
