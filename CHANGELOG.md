@@ -1,8 +1,54 @@
 # Changelog
 
-## Unreleased
+## 0.2.5 (27 December 2026)
+
+- Adults differ in [where they carry fat](docs/body-fat.md), from hips to belly at the same weight, in the form of their buttocks and in loose skin at the arms, belly and neck (`bodyFat`, `glutes`). With [`age`](docs/ageing.md) the buttocks sink from 35 on and the upper arms loosen from 45 on. Sampled people follow their age, sex and body mass, and clothes fit over it, standing and seated.
+- [Bare feet](docs/feet.md) stand with every toe on the floor and have low or high arches, three orders of toes, bunions and swelling (`feet`). `toenails` adds plates with polish and wear. Shoes are cut on the shaped foot.
+- `skin.cellulite` for adults, and clearer [stretch marks](docs/skin.md) in more places.
+- From the `live` level up, plain trousers and shorts hang from the fullest line of the seat and no longer follow every hollow below it.
+
+## 0.2.4 (26 December 2026)
+
+- [Sunburn, tan and peeling](docs/sunburn.md) (`sunburn`): what a dose of sun does to each phototype over days and weeks, with pale skin where clothes, a watch or sunglasses were, and dead skin that comes off in thin, curled sheets.
+
+## 0.2.3 (26 December 2026)
+
+- [Sweat and wet clothes](docs/sweat.md) (`sweating`): a film of water, beads and running drops on ten zones of the skin, on every skin tone. Wet patches spread from armpits, breastbone and spine, cling, and dry with a line of salt.
+- Sweat, wet clothes and flush at any moment of hours of work and rest, from temperature, humidity and wind (`planSweating`).
+- [Flush](docs/skin.md#blood) by region (`blood.regions`) and sunburn that spares the skin under a T-shirt (`blood.sunburn`).
+
+## 0.2.2 (26 December 2026)
+
+- [Body hair](docs/body-hair.md) on adults through `bodyHair`: chest, belly, back, shoulders, arms, hands, underarms, legs and feet, with fine down in between, as single hairs in one draw.
+- `shaving` leaves stubble by the day, skipped spots, razor burn, ingrown hairs and small cuts on any skin tone.
+- `growHair` puts hair of a plugin on the skin of an adult.
+- [Facial hair](docs/facial-hair.md) fits both bases and can be thin or patchy, and `wisps` are a few long soft hairs.
+- Sampled adults have body hair and shaving habits by sex, hormone, presentation, age and looks.
+- Earrings, necklaces, chains for glasses and charms on bags hang by gravity in every pose and swing in motion. `hangs` does the same for a piece of your own. See [accessories](docs/accessories.md#what-hangs-loose).
+- 13 piercings for the ears, face and navel of adults, with hardware that stays in the skin as it moves. `pierces` puts one anywhere on an adult figure.
+- Tattoos for adults lie under the skin: six drawings or your own, with age and laser removal. See [skin](docs/skin.md#tattoos).
+- `samplePeople` takes `piercings` and `tattoos` to give adults as many as surveys found.
+- Long hair in motion rests on the body of a figure near term too.
+
+## 0.2.1 (26 December 2026)
 
 - Dressed teenager figures for ages 14 to 17 (`child_15_female.glb`, `child_15_male.glb`, `child_17_female.glb`, `child_17_male.glb`, `teenBases`, `childBase(age, sex)`), opt-in via `assembleChild` and `drawChild`/`samplePeople` with sex-specific Snyder (1977) proportions, NCD-RisC (2020) regional statures, and smooth adolescent gait.
+- Dressed baby figure of 3 to 12 months (`baby.glb`, `parametric-human/babies`), opt-in, carried in an open-top pram, a sling or carrier, or an adult's arms. `samplePeople({ babies })` draws babies along with adults.
+- Chest of adults on either base from flat to full (`chest`: size, droop, fullness, projection, spacing, splay, muscle). Age lowers it, `asymmetry.chest` makes one side larger, `samplePeople` draws it, and `human.chest` tells the volume and tracks the apex. See [chest](docs/chest.md).
+- Adults have a [navel](docs/navel.md) that varies by person, build and age. Shape it with `navel` or set `navel: false` for a smooth belly.
+- Adult figures support `pregnancy` from 0 to 40 weeks with adapted stance, gait, sitting, belly touch and [maternity wardrobe fitting](docs/wardrobe.md#over-a-pregnant-belly).
+- Plugins paint pigment, blood, relief and gloss into the skin of adults with a `skin` hook, at a named place, a landmark or a frame of their own, with a shine that can change.
+- `underlayer` supports the chest of an adult (`bralette`, `everyday`, `sports`, `binder`). The chest gives way to gravity when the figure leans or lies down, with the clothes over it, and `solveChestMotion` lets it swing in motion.
+- Mastectomy, implants and flaps on either side of an adult's `chest`, and seven scars of operations. `samplePeople({ surgery: true })` draws them.
+- Tops hang from the chest to the hem in one smooth fall, with fewer wrinkles over the stomach.
+- Skin up close has scattered pores and short, tapering lines, and highlights spread evenly as the camera moves away.
+- Exported skin is painted under the clothes too, so no unpainted edge shows at a bare waist.
+- Every garment but shoes comes `cut: 'fitted'` or `'straight'` on either base.
+- The collars of the camp shirt, polo, western shirt and shirt dress turn over in one even roll.
+- How adults dress and age no longer has to follow their body: `presentation` (`feminine`, `masculine`, `neutral`) for people and `samplePeople`, and `hormone` (`estrogen`, `testosterone`) for people and in `ageing`.
+- Plugins can ask for finer skin round any part of an adult (`refineEdges`).
+- Builder extensions can add bones (`rig`) and append skin to the body (`body_mesh`); `verifyAsset` with `extensions: true` accepts extra bones and checks the parent of every core bone.
+- Up to 16 separately marked parts of the skin per figure.
 
 ## 0.2.0 (25 December 2026)
 

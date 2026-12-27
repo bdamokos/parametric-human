@@ -5,6 +5,7 @@ import {
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { addZip } from './zipper.mjs';
+import { clings } from './wardrobe/maternity.mjs';
 
 // A repeatable 64 mm swatch. Stagger the yarns and vary their brightness
 // slightly across the roll. Use the same height field for colour and bump.
@@ -90,12 +91,37 @@ const bell = x => Math.exp(-x * x);
 // One turned fold with a shadow on the tension side, in metres.
 const pleat = (d, w) => bell(d / w) - .55 * bell(d / w + 1.65);
 
+// The mesh of the body is finest at the front of the chest. Cloth moved out along
+// the normals of such small triangles would cross itself, so give neighbours less
+// than a centimetre apart much the same direction.
+function even(geometry, shoulder) {
+  const { position, normal } = geometry.attributes, index = geometry.index.array, near = new Map();
+  const a = new Vector3(), b = new Vector3(), mean = new Vector3();
+  const front = p => p.z > .06 && Math.abs(p.x) < shoulder.x && p.y < shoulder.y;
+  for (let k = 0; k < index.length; k++) {
+    const i = index[k], j = index[k % 3 === 2 ? k - 2 : k + 1], pull = 1 - a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, j)) / .012;
+    if (pull <= 0 || !front(a) || !front(b)) continue;
+    for (const [from, to] of [[i, j], [j, i]]) {
+      if (!near.has(from)) near.set(from, []);
+      near.get(from).push([to, pull]);
+    }
+  }
+  for (let pass = 0; pass < 12; pass++) for (const [i, ring] of near) {
+    mean.fromBufferAttribute(normal, i);
+    for (const [j, pull] of ring) mean.addScaledVector(a.fromBufferAttribute(normal, j), pull);
+    normal.setXYZ(i, ...mean.normalize().toArray());
+  }
+}
+
 function drape(figure, geometry, inset, slot, full) {
   const trousers = slot === 'bottom', jacket = slot === 'outerwear';
   const { position, normal } = geometry.attributes;
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
+  // Jersey stretched over a belly lies close and without folds.
+  const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
   const p = new Vector3(), n = new Vector3();
+  if (!trousers) even(geometry, shoulder);
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     n.fromBufferAttribute(normal, i);
@@ -137,12 +163,16 @@ function drape(figure, geometry, inset, slot, full) {
       const torso = (1 - arm) * (1 - ramp(.20, .31, h)) * free;
       const front = ramp(.035, .124, z);
       // A soft volume above the waistband, with tension lines that rise
-      // towards the side seams. Break symmetry at the two hips.
-      const folds = .010 * pleat(h - .060 - .20 * x + .012 * side, .019)
-        + .008 * pleat(h - .14 + .26 * x + .012 * Math.sin(22 * p.x), .022)
-        + .005 * pleat(h - .225 + .53 * x, .025) * ramp(.025, .16, x);
-      const gather = Math.cos(72 * p.x + 5 * h + .55 * Math.sin(38 * p.x)) * .004;
-      shift = torso * (1 - .90 * ramp(.4, .94, Math.abs(n.x))) * ((jacket ? .019 : .013) + folds + front * gather);
+      // towards the side seams. Break symmetry at the two hips. The stomach
+      // in the middle stays smooth.
+      const folds = (.0035 * pleat(h - .060 - .20 * x + .012 * side, .019)
+        + .003 * pleat(h - .14 + .26 * x + .012 * Math.sin(22 * p.x), .022)) * ramp(.01, .12, x)
+        + .002 * pleat(h - .225 + .53 * x, .025) * ramp(.025, .16, x);
+      const gather = Math.cos(72 * p.x + 5 * h + .55 * Math.sin(38 * p.x)) * .0015;
+      // Less room at the sides, next to the arms. The outer side of a full
+      // chest faces that way too, but it is still at the front.
+      const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
+      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
       shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
         + .005 * pleat(d - .112 - .17 * z, .023)));
       // The folded neck band sits closer to the neck than the yoke.
@@ -316,13 +346,19 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
       const pocket = v => Math.abs(v.p.x) + .43 * (v.p.y - belt) - .096;
       const seam = v => v.p.z - .03;
       const cloth = part => paint(part, 0);
-      if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
-        const [below, above] = split(ring, v => v.p.y - belt + .17);
-        cloth(below);
-        stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
-      } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
-        stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
-      } else cloth(ring);
+      const below = ring => {
+        if (ring.length < 3) return;
+        if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
+          const [below, above] = split(ring, v => v.p.y - belt + .17);
+          cloth(below);
+          stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
+        } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
+          stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
+        } else cloth(ring);
+      };
+      // A knitted panel over a pregnant belly, sewn on along a curve below it.
+      if (finish?.panel) stripes(ring, v => finish.panel(v.p), [[-.002, 1], [.001, 6], [.0019]], below);
+      else below(ring);
     }
   }
   function bands(ring) {

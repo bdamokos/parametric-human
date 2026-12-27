@@ -9,10 +9,10 @@ import { asCut } from '../shared/cloth.mjs';
 import { hang as hung } from '../shared/arm-clearance.mjs';
 import { hairMotion } from '../shared/hair-motion.mjs';
 import { clamp, createChainSolver, finite, ramp, toSegment } from './hair-chains.mjs';
-import { createHairSurface } from './hair-surface.mjs';
+import { createHairSurface } from '../shared/hair-surface.mjs';
 
 export { createChainSolver } from './hair-chains.mjs';
-export { createHairSurface } from './hair-surface.mjs';
+export { createHairSurface } from '../shared/hair-surface.mjs';
 
 // How each structure moves. `stiffness` scales the weight that keeps a lock
 // taut along its styled line (1 swings like a free-hanging strand), `shape`

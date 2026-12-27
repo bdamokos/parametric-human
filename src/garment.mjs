@@ -22,11 +22,21 @@ export function fittedPositions({ geometry, morphTargetInfluences = [] }) {
   return out;
 }
 
+/** The attribute with the way from loose skin to the outline cloth is cut on. It goes once the clothes are made. */
+export const CLOTHED = 'clothed';
+
+// What a garment is cut on: the fitted skin, but smooth over whatever hangs.
+export function clothedPositions(mesh) {
+  const out = fittedPositions(mesh), way = mesh.geometry.attributes[CLOTHED];
+  if (way) plain(way).forEach((v, k) => { out[k] += v; });
+  return out;
+}
+
 // Whoever asks for the skin of the same body again while a figure is put together
 // gets the same search. It is let go right after.
 const recent = new Map();
 const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-function triangleGrid(body, points, index, size) {
+export function triangleGrid(body, points, index, size) {
   const known = recent.get(body);
   if (known && same(known.points, points) && same(known.index, index)) return known.nearest;
   const list = [], corners = [], a = new Vector3(), b = new Vector3(), c = new Vector3(), triangle = new Triangle(a, b, c);
@@ -215,7 +225,7 @@ function* relaxFabric(geometry, around, inset, ease) {
 // trimmed where it reaches zero, so hems are clean at any level of detail.
 export const cutGarment = (...given) => finish(cutting(...given));
 export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
-  const body = bodyMesh.geometry, points = fittedPositions(bodyMesh);
+  const body = bodyMesh.geometry, points = clothedPositions(bodyMesh);
   let index = fullIndex(body);
   if (body.attributes.uv) {
     // UV islands split the same skin vertex in glTF. Sew the pattern on

@@ -152,17 +152,22 @@ function geometryNormals(position, index) {
 }
 
 // Carry strands from the unposed mesh to the posed one. Points with their own
-// weights go through the joints. Otherwise each strand rides on the triangle
+// weights, or with those of their strand, go through the joints. Otherwise each strand rides on the triangle
 // under its root, which also follows a blink or a smile.
 function followMesh(mesh, set, surface, index) {
   const { points, counts, skinIndex, skinWeight } = set, out = new Float32Array(points.length);
   if (skinIndex && skinWeight) {
     if (!surface.joints) throw new TypeError('Weighted strands need a skinned mesh, not ' + mesh.name);
-    const size = skinIndex.length / (points.length / 3), { joints } = surface;
-    for (let i = 0; i < points.length / 3; i++) for (let j = 0; j < size; j++) {
-      const w = skinWeight[i * size + j];
-      if (w) for (let k = 0; k < 3; k++) out[3 * i + k] += w * point(joints[skinIndex[i * size + j]].at, points[3 * i], points[3 * i + 1], points[3 * i + 2], k);
-    }
+    // Fewer weights than points: every strand has one set, which all its points share.
+    const { joints } = surface, total = points.length / 3, shared = skinIndex.length < total, size = skinIndex.length / (shared ? counts.length : total);
+    if (!Number.isInteger(size) || skinWeight.length !== skinIndex.length) throw new RangeError('Expected joints and weights for every point or every strand on ' + mesh.name);
+    let i = 0;
+    counts.forEach((count, strand) => {
+      for (const end = i + count; i < end; i++) for (let j = 0, at = size * (shared ? strand : i); j < size; j++, at++) {
+        const w = skinWeight[at];
+        if (w) for (let k = 0; k < 3; k++) out[3 * i + k] += w * point(joints[skinIndex[at]].at, points[3 * i], points[3 * i + 1], points[3 * i + 2], k);
+      }
+    });
     return out;
   }
   const rest = floats(mesh.geometry.attributes.position), cell = .01, grid = new Map();
@@ -358,9 +363,9 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     const surface = posed(mesh, normals, place);
     // The corners added for WebGL lie on straight chords. Offline the skin is
     // rounded from the corners it was modelled with. What clothes hide stays out.
-    const { sourceIndex, sourceVertexCount } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
-    const index = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles);
-    const full = modelled ? g.userData.sourceFull : g.userData.fullIndex, covered = detailed && full && coveredFaces(full, index);
+    const { sourceIndex, sourceVertexCount, filmIndex } = g.userData, modelled = detailed && sourceIndex && sourceVertexCount;
+    const modelledFaces = Uint32Array.from(modelled ? shownFaces(sourceIndex, triangles) : triangles), index = modelled && filmIndex ? Uint32Array.from(shownFaces({ array: filmIndex }, triangles)) : modelledFaces;
+    const full = modelled ? g.userData.sourceFull : g.userData.fullIndex, covered = detailed && full && coveredFaces(full, modelledFaces);
     if (flipped) for (const faces of [index, covered || []]) for (let k = 0; k < faces.length; k += 3) [faces[k + 1], faces[k + 2]] = [faces[k + 2], faces[k + 1]];
     const picture = whole && mesh.userData.wholeColour?.(detailed ? 4096 : 2048);
     const part = { name, material: describeMaterial(material, film?.surface, picture), index, position: surface.position, normal: surface.normal };
@@ -373,6 +378,7 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     if (mesh.userData.garment) {
       part.garment = mesh.userData.garment;
       if (mesh.userData.structured) part.structured = true;
+      if (mesh.userData.beneath) part.beneath = true;
       if (detailed && mesh.isSkinnedMesh) part.limb = alongLimbs(mesh);
     }
     part.uv = {};
@@ -395,7 +401,17 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
       if (sets) part.strands = [sets].flat().map(set => strandSet(mesh, set, surface, triangles));
     }
     if (modelled) {
-      const cut = values => values.subarray(0, modelled * values.length / attributes.position.count);
+      // The faces round a navel also use some of the corners that were added.
+      const added = [...new Set(index)].filter(i => i >= modelled).sort((a, b) => a - b), moved = new Map(added.map((i, k) => [i, modelled + k]));
+      index.forEach((i, k) => { if (i >= modelled) index[k] = moved.get(i); });
+      const cut = values => {
+        const size = values.length / attributes.position.count, own = values.subarray(0, modelled * size);
+        if (!added.length) return own;
+        const out = new values.constructor(own.length + added.length * size);
+        out.set(own);
+        added.forEach((i, k) => out.set(values.subarray(i * size, (i + 1) * size), own.length + k * size));
+        return out;
+      };
       for (const key of ['position', 'normal', 'rest']) part[key] = cut(part[key]);
       for (const key in part.uv) part.uv[key] = cut(part.uv[key]);
       for (const entry of [part.color, ...Object.values(part.attributes)]) if (entry) entry.data = cut(entry.data);

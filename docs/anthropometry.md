@@ -17,7 +17,7 @@ const figures = people.map(person => {
 
 These four people have the statures and builds of Europeans of that age. Their reach is a model: nobody over 58 was measured for it. It loses 3 to 4% between 58 and 90, as sitting height and shoulders do in the surveys that include old people. If your design depends on the reach of old people, leave room for that or check it with a survey of them.
 
-A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
+A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. [`presentation` and `hormone`](#sex-and-gender) are optional. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
@@ -32,11 +32,13 @@ A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in me
 | `women` | as they come | Share of women, or give `sex: 'female'` or `'male'` |
 | `age` | `[18, 95]` | A band or one age. Inside a band the ages follow the population |
 | `children` | 0 | Share of [children](children.md#a-mixed-crowd) among them, for street scenes. All other options are for adults |
+| `pregnancy` | `false` | `true` for the usual share of women from 18 to 44, a share of them, or `{ share, includeMale }`. Adds `pregnancy` in weeks. The dimensions are those from before it |
 | `percentiles` | | `{ thumbTipReach: [5, 95] }`, counted within the group you ask for |
 | `percentilesOf` | the group | Another reference, for example `{ age: [18, 90] }` |
 | `limits` | | `{ stature: [1.5, 1.9] }` |
 | `given` | | `{ stature: 1.7, bmi: 24 }`, the same for everybody |
 | `look` | the population’s | [Shares of skin tones and hair](#hair-skin-and-faces) |
+| `presentation` | the usual one of the body | [How they dress and wear their hair](#sex-and-gender): one value for all, or shares |
 | `aids` | the population’s | [Who has a stick, a wheelchair or a pram](#aids-and-prams). `false` for nobody |
 | `accept` | | `person => boolean`, for any other rule |
 
@@ -54,6 +56,43 @@ typicalPerson({ sex: 'female', age: 72, given: { stature: 1.55, bmi: 29 } });  /
 ```
 
 `countries` holds 199 countries and territories by ISO code.
+
+## Sex and gender
+
+Three fields describe a person, and each is set by itself:
+
+| Field | Values | Decides |
+| --- | --- | --- |
+| `sex` | `'female'`, `'male'` | Which body, and which survey its dimensions, face, walk and skin come from |
+| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag, fingernails and toenails, and how often they shave their body |
+| `hormone` | `'estrogen'`, `'testosterone'` | Which course [ageing](ageing.md#hormones) takes in the face, its lines and the hair, whether facial hair grows, and how much [body hair](#body-hair-and-shaving) |
+
+Without the last two, a female body has a feminine presentation and ages with estrogen, and a male body has a masculine one and ages with testosterone.
+
+```js
+const [person] = samplePeople({ sex: 'male', age: 34, seed: 5 });          // or 'female'
+const other = person.sex === 'male' ? 'feminine' : 'masculine';
+const look = appearanceOf({ ...person, presentation: other });
+const { recipe } = fitPerson(bases[person.sex], person, { recipe: look }); // the same body and face
+assembleHuman(bases[person.sex], recipe);
+
+appearanceOf({ ...person, presentation: other, hormone: person.sex === 'male' ? 'estrogen' : 'testosterone' });
+```
+
+- **The same person** with another presentation keeps their dimensions, face, skin, eyes, hair colour and ageing.
+- **Cut.** Where the presentation is not the usual one of the body, clothes come with [`cut`](wardrobe.md): `'fitted'` for feminine and `'straight'` for masculine.
+- **Neutral** draws from the feminine and the masculine lists alike.
+- **Beards and shaved heads** never go with a feminine presentation. On a female body they come with testosterone, as often as men of that age have them. On a male body estrogen leaves out the beard.
+- **Body hair** grows by the hormone, with the amounts of men or of women in the [table below](#body-hair-and-shaving). Shaving goes by the presentation, and somebody with testosterone and no beard shaves the face. This is our simplification: hair that has grown for years thins only in part when the hormone changes.
+
+A group takes one presentation or shares, of which only the ratio counts. The people in it stay the same whichever you choose:
+
+```js
+samplePeople({ count: 40, presentation: { feminine: .5, neutral: .2, masculine: .3 } });
+samplePeople({ count: 40, presentation: 'neutral' });
+```
+
+Which clothes and hairstyles stand in the feminine and the masculine list is our choice, not the result of a survey.
 
 ## Dimensions
 
@@ -191,7 +230,7 @@ What stays out of reach:
 
 ## Hair, skin and faces
 
-`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and sex. Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
+`appearanceOf(person, { seed, outfits })` returns the recipe fields for a face, hair, brows, facial hair, [body hair](#body-hair-and-shaving), colouring, [fingernails](hands.md#nails), everyday clothes and accessories. They suit the age and the [sex, presentation and hormone](#sex-and-gender). Clothes and hairstyles are our choices. Within one group from `samplePeople` they are dealt in turn, so up to 13 women or 13 men with one presentation all wear different outfits. It also draws [`ageing`](ageing.md#individuals), how somebody differs from others of their age, and `fitPerson` adds the `age` itself.
 
 Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The sampler draws it from the shares of the population:
 
@@ -206,12 +245,13 @@ Colouring starts from `person.look`, for example `{ tone: 2, fair: true }`. The 
 import { definePopulation } from 'parametric-human/population';
 
 samplePeople({ count: 40, look: { tones: [1, 1, 1, 1, 1] } });
+samplePeople({ count: 40, piercings: true, tattoos: true });    // as often as surveys found them, off by default
 definePopulation({ ...countries.BEL, look: { tones: [4, 4, 2, 1, 1], fair: .5 } });
 ```
 
 The shares are our own rough estimates for thirteen parts of the world, so that a group looks at home where it is set. Every population is mixed. They say nothing about any person and are no basis for research. Set your own when you know the group. A field you leave out takes the share of the whole world.
 
-Beards, glasses and bags are as common as people were counted with them, and painted nails as common as we think:
+Beards, glasses and bags are as common as people were counted with them, and painted nails as common as we think. Bags and nails follow the presentation, beards the hormone:
 
 | | Share | From |
 | --- | --- | --- |
@@ -220,6 +260,47 @@ Beards, glasses and bags are as common as people were counted with them, and pai
 | Glasses worn in the street | 19% at 25, 25% at 37, 32% at 52, 55% from 66 | Owners by age and the 58% of them who wear glasses all day, from [Allensbach, Germany 2024](https://www.zva.de/wp-content/uploads/ZVA-Brillenstudie-2024.pdf). How that part changes with age is our estimate |
 | Bag on a strap | 33% of women, 19% of men, backpacks more often when young | 3,060 people counted in Philadelphia by [Wolf and Badler (2015)](https://doi.org/10.1162/PRES_a_00230). We hang every third handbag across the body and leave out those in the hand |
 | Polish or gel on the fingernails | 34% of women at 25, 20% from 70, 1% of men | Our estimate, as surveys ask who uses polish and not who has it on |
+
+### Body hair and shaving
+
+`appearanceOf` gives every adult `bodyHair` from 0 to 1 for each area and, for most, `shaving` with the days since the last shave. Nobody under 18 gets either. One factor per person drives all areas together, and each area has a part of its own.
+
+| | Share or amount | From |
+| --- | --- | --- |
+| Men without hair on the chest | 10% at 18 to 24, 6% at 17 to 71 | 3,896 soldiers in [Danforth and Trotter 1922](https://zenodo.org/records/1423453), 1,400 white men in [Setty 1965](https://pmc.ncbi.nlm.nih.gov/articles/PMC2610947/), as [summarised here](https://en.wikipedia.org/wiki/Chest_hair) |
+| Women with terminal hair on the face, chest, belly and upper back | 26%, 17%, 35% and 3% | McKnight 1964, in [Yildiz et al. 2010](https://doi.org/10.1093/humupd/dmp024). Few leave the hair on their face, which is our estimate |
+| Look | Less with `folded` or `broad`, more with tone 2 or 3, less with `fair` | Terminal hair on the trunk of 25% of fair and 51% of dark-haired students (Danforth and Trotter). Scores of women in eight countries ([Bizuneh et al. 2025](https://doi.org/10.1093/ejendo/lvaf030)) and in Korea ([Kim et al. 2011](https://doi.org/10.1093/humrep/deq303)). Black and white women in one US city score alike ([DeUgarte et al. 2006](https://doi.org/10.1210/jc.2004-2301)). The sizes, and all of it in men, are our estimates |
+| Age | Chest and back of men fill in until 35 and 45. Underarms and legs thin from about 50, more in women | One man in six and half of the women past 60 have lost most of the hair under their arms (Melick and Taft 1959, J Clin Endocrinol Metab 19:1597). Women lose hair on the trunk between 20 and 45 ([Zhao et al. 2011](https://doi.org/10.1016/j.fertnstert.2011.06.040)). The curves are our estimates |
+| Men whose beard does not close | Many until 26, and more with `folded` or `broad` | Our estimate. They get a `density` and `patchy` |
+| White hairs | Head, face, arms, legs and trunk, underarms last | Chest and underarms keep their colour longest ([Poonia and Bhalla 2024](https://doi.org/10.4103/idoj.idoj_807_23)). The pace is our estimate, as we found no count |
+| Women who shave | Legs 86% until 40 and 76% at 55, underarms 90% and 84% | 678 women in Britain ([Toerien et al. 2005](https://doi.org/10.1007/s11199-005-2682-5)), and five European countries in 2024 ([YouGov for Galaxus](https://www.galaxus.de/en/page/galaxus-survey-which-european-country-is-most-bothered-by-body-hair-33134)). The shares by age are our estimate |
+| Men who shave below the neck | Legs 8% at 45, underarms 20% and chest 13% at 40 | Legs from the same YouGov survey. The rest is our estimate |
+| Days since the last shave | Face 0 to 2, underarms 0 to 3, legs 0 to 20 | 59% of US men who shave do so daily ([Mintel](https://www.mintel.com/press-centre/razors-down-41-of-us-men-dont-shave-daily-with-one-quarter-agreeing-beards-are-fashionable)). British women shave underarms three times a week and legs twice a month ([BABTAC 2015](https://www.cosmeticsbusiness.com/average-uk-woman-shaves-her-legs-just-twice-a-month-110870)) |
+| Ingrown hairs after shaving the face | 45% of men with coiled hair, 3% of others | 45 to 83% of Black recruits and soldiers in the US Army who had to shave ([Ogunbiyi 2019](https://doi.org/10.2147/CCID.S149250)). The 3% is our estimate |
+| Missed hairs, sore skin, small cuts | 7%, 5% and 3.5% of shaved areas | Our estimate |
+
+The shaving surveys cover Western Europe and the United States, and all populations take their shares. To give a sampled person unshaved legs, or none of this, change the recipe:
+
+```js
+const [visitor] = samplePeople({ sex: 'female', count: 1 }), { shaving, ...unshaved } = appearanceOf(visitor);
+const { bodyHair, ...smooth } = unshaved;
+```
+
+### Form of the body and feet
+
+`appearanceOf` also draws where an adult carries fat, the form of the buttocks and the feet, as `bodyFat`, `glutes`, `feet`, `toenails` and `skin.cellulite`. Fields that would change nothing are left out. `fitPerson` measures the figure with its `bodyFat` and `glutes`, so waist and hips still agree with the person. Children get none of these fields.
+
+| | Drawn as | From |
+| --- | --- | --- |
+| `bodyFat.distribution` | On average -.33 in women of 25 and -.02 at 65, -.07 in men of 25 and .47 at 65, and .02 more for each point of body mass index above 26. Standard deviation .35 | Ratio of belly to hip fat of 3,327 adults ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110)). The scale from that ratio to this field, the part of body mass and the spread are our estimates |
+| `loose_arms`, `neck`, `belly_fold` | Loose arms and neck from about 58 on or above a body mass index of 32, the fold from 33 on. Fewer than 1 in 100 have all three from a large loss of weight | Our estimate |
+| `glutes` | `fullness`, `lift` and `width` round the base with a standard deviation of .35. The seat sinks with weight and is wider in women with fat on the hips. [Age](ageing.md) lowers it by itself | Our estimate |
+| `feet.arch` | Round the base, standard deviation .4 | Our estimate |
+| `feet.toes` | The second toe is longest in 40% (`greek`) | [Habib et al. 2026](https://doi.org/10.12688/f1000research.180137.3), 2,636 feet. The split of the rest into 45% `egyptian` and 15% `roman` is our estimate |
+| `feet.bunion` | 26.3% of women and 8.5% of men, 36% and 16% over 65. Most are mild, and 70% have one on both feet | [Nix et al. 2010](https://doi.org/10.1186/1757-1146-3-21), 76 surveys. How strong they are and on which feet is our estimate |
+| `feet.swelling` | 1% of slim people of 50, 12% at 85, more often in heavy people | Our estimate |
+| `toenails` | Short and plain. Polish on 36% of women at 30 and 20% from 75, and by the [presentation](#sex-and-gender) as on fingers | Our estimate |
+| `skin.cellulite` | 85% of women, most of them mildly, and 2 to 8% of men, more with body mass | 80 to 90% of women ([Friedmann et al. 2017](https://doi.org/10.2147/CCID.S95830)). The share of men and the strength are our estimates |
 
 ### Vaccination scars
 
@@ -249,7 +330,7 @@ vaccineScarRates({ country: 'JPN', born: 1960 }); // null for each: nobody count
 | Smallpox vaccination: last year and share | [Taube et al. 2023](https://doi.org/10.1016/S1473-3099(22)00664-8), only where a country was counted itself |
 | Share of the vaccinated who keep a scar | 80% for both. BCG leaves one on 91% of infants after a year ([Jensen et al. 2021](https://doi.org/10.1016/j.heliyon.2020.e05757)) and 76% of adults ([Villanueva et al. 2023](https://doi.org/10.1016/j.heliyon.2023.e15241)). For smallpox it is our estimate |
 
-The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, in women more than in men. These are our estimates.
+The colours of hair, beard and brows are those of youth, and [age](ageing.md) turns them grey: the beard about eight years before the head, the brows a few years after it. Brows get thinner from 45 on, with estrogen more than with testosterone. These are our estimates.
 
 `face` in a recipe holds up to 54 traits from -1 to 1. Zero is the face of the base, and most adults lie between the ends. The cheekbones and jaw of each base are within 2 mm of the average width in the [NIOSH face survey](#where-the-numbers-come-from): 135 and 110 mm for women, 143 and 120 mm for men. For sampled people, the averages and spreads of women and men follow the same survey: men have longer faces, wider jaws and wider mouths. Cheeks, jaw and neck widen with body mass, as measured in the same people. Three looks move some averages. People with tightly curled dark hair get about half of the difference that [Virdi et al. 2019](https://doi.org/10.1186/s40902-019-0191-7) measured between Kenyans and white North Americans: a wider and shorter nose, fuller lips and longer eyes. A `broad` face has a lower root and bridge of the nose with wider wings, wider cheekbones, and eyes that lie further apart and less deep under a plainer lid, as measured in Chinese, Vietnamese and Thai adults ([Le et al. 2002](https://doi.org/10.1007/s00266-001-0033-7), [Jayaratne et al. 2014](https://doi.org/10.1177/0194599814523550)) and other Asian groups ([Farkas et al. 2005](https://doi.org/10.1097/01.scs.0000171847.58031.9e)). A `folded` eye is a little shorter and its lid plainer still. The amounts for these two are our estimate. Everybody keeps the full spread, so the groups overlap widely. The traits:
 

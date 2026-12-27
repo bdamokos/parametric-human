@@ -32,8 +32,9 @@ export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
 export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
+export { planSweating } from './sweating.mjs';
 export {
-  SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, createTissueMotion,
+  SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, solveChestMotion, createTissueMotion,
 } from './soft-tissue.mjs';
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
@@ -90,3 +91,5 @@ export { PHYSIO_GESTURES, planGesture } from './gestures-physio.mjs';
 export { planDoor, evaluateDoor } from './doors.mjs';
 export { buildInteractionMesh, deformInteractionMesh } from './interaction-mesh.mjs';
 export { planClosePose, evaluateClosePose } from './close-pose.mjs';
+export { createHangingSolver } from '../shared/hanging.mjs';
+export { createHangingMotion, settleHanging } from './hanging-motion.mjs';

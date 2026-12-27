@@ -1,12 +1,12 @@
 // Dressed figures of 14 to 17 years. The data part runs anywhere. The figures
-// need HUMAN_BASES, a folder with child_15_female.glb and the three others.
+// need HUMAN_BASES with the four teenage bases, child_13.glb and both adult bases.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { assembleChild, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, prepareChild, pressButton, statureRegions, teenBases } from 'parametric-human/children';
+import { assembleChild, childGait, childOutfits, childRecipe, childStature, drawChild, measureChild, prepareChild, pressButton, statureRegions, survey, teenBases } from 'parametric-human/children';
 import { bakePerson, standClip, walkClip } from 'parametric-human/crowd';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
@@ -100,6 +100,40 @@ test('the walk of a teenager turns into that of an adult step by step', () => {
   assert.throws(() => typicalWalker({ age: 13 }), RangeError);
 });
 
+// Compare the rest joints at the original scale, before straightening the legs.
+// Estimate the adult landmarks using the child rig's convention. Its head
+// pivot is 70% of the way from crown to chin and the shoulder joint is 2%
+// of stature below the notch.
+function proportions({ scene }) {
+  scene.updateMatrixWorld(true);
+  const { survey, nativeHeight } = scene.userData.parametricHuman;
+  const stature = survey?.stature ?? nativeHeight;
+  const joint = name => at(scene.getObjectByName(name));
+  const head = joint('head'), shoulder = joint('upperarm_l'), neck = joint('neck_01');
+  const chin = stature - (survey?.headHeight ?? (stature - head.y) / .70);
+  const notch = shoulder.y + .020 * stature;
+  return { headToShoulder: (head.y - shoulder.y) / stature, chinToNotch: (chin - notch) / stature, forward: (head.z - neck.z) / stature };
+}
+
+for (const sex of ['female', 'male']) {
+  const adult = folder && join(folder, sex + '_base.glb');
+  const skip = without(13, '15_' + sex, '17_' + sex) || (!existsSync(adult) && 'no ' + basename(adult));
+  test('the neck and shoulders of a ' + sex + ' teenager follow the change from 13 to 18', { skip }, async () => {
+    const young = proportions(await loadChild(file(13))), grown = proportions(await loadHuman(adult));
+    let previous = young;
+    for (const age of [15, 17]) {
+      const current = proportions(await loadChild(file(age + '_' + sex)));
+      for (const name of Object.keys(current)) {
+        const low = Math.min(previous[name], grown[name]), high = Math.max(previous[name], grown[name]);
+        assert.ok(current[name] >= low && current[name] <= high, name + ' at ' + age + ' should progress toward the adult base');
+        const between = young[name] + (grown[name] - young[name]) * (age - 13) / 5;
+        close(current[name], between, .0015, name + ' at ' + age);
+      }
+      previous = current;
+    }
+  });
+}
+
 for (const id of teenBases) {
   const [years, sex] = id.split('_'), age = Number(years);
   test('at ' + years + ' a ' + sex + ' teenager is dressed, and nothing else can be asked for', { skip: without(id) }, async () => {
@@ -141,6 +175,11 @@ for (const id of teenBases) {
   test('a ' + sex + ' of ' + years + ' is true to the survey and reaches a button', { skip: without(id) }, async () => {
     const figure = assembleChild(await loadChild(file(id)), { level: 'live' });
     const { measured, residual } = measureChild(figure);
+    // Keep comparisons against the published means, even where two such
+    // heights give a poor estimate of a much shorter distance on the face.
+    for (const [name, [mean]] of Object.entries(survey.dimensions[id])) assert.equal(figure.meta.survey[name], mean, name);
+    const crownToEye = (measured.stature - measured.eyeHeight) / figure.root.scale.x;
+    close(figure.meta.survey.tragionToVertex - crownToEye, .010, .003, 'eyes above the ear');
     close(measured.stature, childStature(age, { sex: sex === 'female' ? 'girls' : 'boys' }), .004, 'stature');
     const limits = { eyeHeight: .012, verticalGripReach: .035, frontalGripReach: .02, lateralGripReach: .025, sittingHeight: .015, eyeHeightSitting: .02 };
     for (const [name, limit] of Object.entries(limits)) close(residual[name], 0, limit, name);

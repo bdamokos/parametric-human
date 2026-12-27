@@ -2,6 +2,7 @@ import { MathUtils, Vector3 } from 'three';
 import { shade } from './coat-details.mjs';
 import { buttonhole, sewButton } from './coat-lapel-buttons.mjs';
 import { smoothSkin } from './collar-skin.mjs';
+import { isFitted } from './cut.mjs';
 import { neckline } from './shirt-collars.mjs';
 
 const { sin, cos, abs, min, max, PI, exp } = Math;
@@ -95,7 +96,7 @@ function collarLeaf(ctx, cut, pattern, dye, trim) {
   const tip = face(s * point / sx, drop, roll ? .003 : .0065);
   const side = at(s * 1.63, .026, .004);
   const shoulder = side.clone();
-  const single = ctx.figure.meta.family === 'female';
+  const single = isFitted(ctx);
   if (roll) shoulder.x = single ? s * max(.078, abs(side.x) * .89) : side.x * .83;
   else shoulder.x = s * max(.096 * reach, abs(side.x));
   const depth = .00145;

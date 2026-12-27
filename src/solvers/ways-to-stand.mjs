@@ -3,6 +3,7 @@
 // goes. The numbers are for one figure and stay the same for its whole life.
 // Degrees, positive to the left and down. Metres. Sources: docs/life.md.
 import { Vector3 } from 'three';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { plainSole, readGround, restSole, tilt } from './ground.mjs';
@@ -19,12 +20,13 @@ const trousers = /jeans|chinos|trousers|joggers|cargo_pants|bermuda_shorts/;
 
 // How likely each use of the hands is on what this figure wears and carries.
 // `behind` waits to be asked for: arms need room to come back from there. A bag
-// is in the way of hands before the lap.
+// is in the way of hands before the lap, and from mid-pregnancy the belly is in
+// the way of hands folded or clasped in front.
 function choices(human) {
-  const { recipe } = human;
+  const { recipe, skeleton } = human, big = pregnancyOf(skeleton) >= 20;
   const ids = [...recipe.wardrobe ?? [], ...recipe.accessories ?? []].map(item => item.id ?? item), has = test => ids.some(id => test.test(id));
   const coat = has(/coat|jacket|blazer/), pack = has(/^backpack$/), bag = pack || has(/_bag$/), front = has(/^crossbody_bag$/), { pockets } = createPocketHands(human);
-  return { crossed: 3, clasp: front ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
+  return { crossed: big ? 0 : 3, clasp: front || big ? 0 : 1.5, wrist: front ? 0 : 1, hip: .4, pocket: !pockets('left').length || !pockets('right').length ? 0 : has(trousers) && !coat ? 3.5 : 2, strap: bag ? 4 : 0 };
 }
 
 // One of the ways to do it. Two thirds of all people take the first.
@@ -82,7 +84,8 @@ export function planStance(skeleton, { seed = 0, habit, ground, mark, leftFoot, 
   // A bell curve between two limits, one per name.
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * sampleMotorNoise(0, { seed: 'stand ' + seed, channel }).value, low, high);
   let side = habit ? Math.sign(habit) : vary(0, 0, 1, -1, 1) < 0 ? -1 : 1;
-  const width = scale * vary(1, .18, .075, .1, .38), open = vary(2, 9, 8, 0, 36), ahead = scale * vary(3, .12, .085, -.07, .3);
+  const carried = pregnancyAmounts(pregnancyOf(skeleton))?.gait.stanceWidthAdd ?? 0;
+  const width = scale * (vary(1, .18, .075, .1, .38) + carried), open = vary(2, 9, 8, 0, 36), ahead = scale * vary(3, .12, .085, -.07, .3);
   const free = clamp(.5 * open + vary(4, 16, 13, 2, 36), 0, 46), held = .25 * open;
   // The leg that carries stands under the body, the other one where it likes.
   const foot = (sign, carries) => ({ x: (sign * width - sign * gap) / 2, z: carries ? -.3 * ahead : .7 * ahead, turn: sign * (carries ? held : free) });

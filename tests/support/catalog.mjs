@@ -10,6 +10,7 @@ import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
 import { hairCatalog } from '../../src/hair.mjs';
+import { hangingOf } from '../../src/shared/hung.mjs';
 import { crossingTest, firstCrossing } from './clearance.mjs';
 import { cover, seed } from './cover.mjs';
 import { check } from './known.mjs';
@@ -155,7 +156,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
         assert.ok(m.geometry.index.count > 0 && m.userData.contact === false, m.name);
         for (const a of Object.values(m.geometry.attributes)) assert.ok(a.array.every(Number.isFinite), m.name);
         if (m.isSkinnedMesh) assert.equal(m.skeleton, human.skeleton);
-        else assert.ok(m.parent.name.startsWith('socket_') && m.matrixWorld.equals(m.parent.matrixWorld), m.name);
+        else assert.ok(m.parent.name.startsWith('socket_') && (m.matrixWorld.equals(m.parent.matrixWorld) || hangingOf(human)?.solver.holds(m)), m.name);
       }
     }
     human.dispose();

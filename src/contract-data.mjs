@@ -1,7 +1,7 @@
 // Generated from contract.json by scripts/make-contract.mjs. Do not edit.
 export default {
   "name": "parametric-human",
-  "version": "0.2.0",
+  "version": "0.2.5",
   "schema": 3,
   "parts": {
     "body": {
@@ -779,6 +779,51 @@ export default {
     },
     "shoulder_r": {
       "bone": "scapula_r"
+    },
+    "helix_l": {
+      "bone": "head"
+    },
+    "helix_r": {
+      "bone": "head"
+    },
+    "tragus_l": {
+      "bone": "head"
+    },
+    "tragus_r": {
+      "bone": "head"
+    },
+    "conch_l": {
+      "bone": "head"
+    },
+    "conch_r": {
+      "bone": "head"
+    },
+    "nostril_l": {
+      "bone": "head"
+    },
+    "nostril_r": {
+      "bone": "head"
+    },
+    "eyebrow_l": {
+      "bone": "head"
+    },
+    "eyebrow_r": {
+      "bone": "head"
+    },
+    "lip_l": {
+      "bone": "head"
+    },
+    "lip_r": {
+      "bone": "head"
+    },
+    "septum": {
+      "bone": "head"
+    },
+    "lip": {
+      "bone": "head"
+    },
+    "navel": {
+      "bone": "spine_01"
     }
   },
   "library": {
@@ -805,6 +850,8 @@ export default {
     "hair",
     "hairLoss",
     "facialHair",
+    "bodyHair",
+    "shaving",
     "brows",
     "accessories",
     "build",
@@ -812,14 +859,22 @@ export default {
     "ageing",
     "stature",
     "nails",
+    "toenails",
     "skin",
     "proportions",
+    "bodyFat",
+    "glutes",
+    "feet",
     "face",
+    "chest",
+    "navel",
+    "underlayer",
     "asymmetry",
     "speaking",
     "restingHands",
     "level",
-    "pupilSize"
+    "pupilSize",
+    "pregnancy"
   ],
   "options": [
     "plugins",
@@ -844,8 +899,10 @@ export default {
     "morphs",
     "tongue",
     "mouth",
+    "sunburn",
     "controls",
     "blood",
+    "sweat",
     "pupilSize",
     "hands",
     "handForce",
@@ -878,14 +935,24 @@ export default {
       "createLibrary",
       "library",
       "setWatchTime",
+      "hangs",
+      "pierces",
+      "figureContact",
       "cutGarment",
       "createStudioLights",
       "definePart",
       "measureDevice",
       "nailTemplate",
-      "planLevel"
+      "planLevel",
+      "PREGNANT",
+      "readPregnancy",
+      "pregnancyAmounts",
+      "pregnancyOf"
     ],
     "./solvers": [
+      "createHangingSolver",
+      "createHangingMotion",
+      "settleHanging",
       "solveArmClearance",
       "planArmMotion",
       "prepareArmMotion",
@@ -990,6 +1057,7 @@ export default {
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion",
       "HAIR_STRUCTURES",
       "createChainSolver",
@@ -1011,6 +1079,7 @@ export default {
       "measureConversationRig",
       "createIdleLife",
       "planStanding",
+      "planSweating",
       "planSitting",
       "createPortraitAttention",
       "sampleEyeLife",
@@ -1105,10 +1174,19 @@ export default {
       "planClosePose",
       "evaluateClosePose"
     ],
+    "./sunburn": [
+      "sunburn",
+      "readSunburn",
+      "skinAfterSun",
+      "erythemaDose",
+      "phototypeOf",
+      "sunClothing"
+    ],
     "./node": [
       "parseGLB",
       "loadHuman",
       "loadChild",
+      "loadBaby",
       "verifyAsset",
       "writeFigure"
     ],
@@ -1132,6 +1210,12 @@ export default {
       "writeVRM",
       "writeVRMA"
     ],
+    "./sweat": [
+      "sweating",
+      "readSweat",
+      "sweatRates",
+      "sweatZones"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
@@ -1145,6 +1229,13 @@ export default {
       "towards",
       "unpackPeople",
       "walkClip"
+    ],
+    "./body-hair": [
+      "growHair",
+      "bodyHair",
+      "hairAreas",
+      "shavingAreas",
+      "expectAdult"
     ],
     "./examples/tattoo": [
       "tattoo"
@@ -1194,6 +1285,9 @@ export default {
       "sampleBloodFlow",
       "stepBloodFlow"
     ],
+    "./solvers/sweating": [
+      "planSweating"
+    ],
     "./solvers/sit-to-stand": [
       "planSitToStand",
       "evaluateSitToStandPose"
@@ -1230,6 +1324,7 @@ export default {
       "compressSoftTissue",
       "pressureForIndentation",
       "solveSoftTissue",
+      "solveChestMotion",
       "createTissueMotion"
     ],
     "./solvers/hair-physics": [
@@ -1373,6 +1468,8 @@ export default {
       "fitPerson",
       "prepareFit",
       "appearanceOf",
+      "piercingRates",
+      "piercingsOf",
       "vaccineCountries",
       "vaccineScarRates"
     ],
@@ -1407,6 +1504,38 @@ export default {
       "childStature",
       "drawChild",
       "statureRegions"
+    ],
+    "./babies": [
+      "BABY_MODES",
+      "BABY_MONTHS",
+      "babyLength",
+      "babyRecipe",
+      "babyWeight",
+      "drawBaby",
+      "evaluateBabyInPram",
+      "fitBabyInPram",
+      "fitBabyInPushchair",
+      "evaluateBabyHold",
+      "planBabyHold",
+      "createCarrier",
+      "evaluateBabySling",
+      "planBabySling",
+      "wearCarrier",
+      "survey",
+      "babyOutfits",
+      "babyExpressions",
+      "assembleBaby",
+      "prepareBaby"
+    ],
+    "./babies/sample": [
+      "BABY_MODES",
+      "BABY_MONTHS",
+      "babyLength",
+      "babyRecipe",
+      "babyWeight",
+      "checkMonths",
+      "drawBaby",
+      "weightAt"
     ],
     "./solvers/hand-holding": [
       "claspHands",
@@ -1623,6 +1752,17 @@ export default {
       }
     }
   },
+  "pregnancy": {
+    "weeks": [
+      0,
+      40
+    ],
+    "minAge": 18,
+    "families": [
+      "female",
+      "male"
+    ]
+  },
   "ageing": {
     "age": [
       18,
@@ -1641,6 +1781,10 @@ export default {
       "thinning",
       "stoop",
       "hands"
+    ],
+    "hormones": [
+      "estrogen",
+      "testosterone"
     ]
   },
   "face": {
@@ -1705,11 +1849,149 @@ export default {
       "brow_slant"
     ]
   },
+  "bodyFat": {
+    "ranges": {
+      "distribution": [
+        -1,
+        1
+      ],
+      "loose_arms": [
+        0,
+        1
+      ],
+      "belly_fold": [
+        0,
+        1
+      ],
+      "neck": [
+        0,
+        1
+      ]
+    }
+  },
+  "glutes": {
+    "ranges": {
+      "fullness": [
+        -1,
+        1
+      ],
+      "lift": [
+        -1,
+        1
+      ],
+      "width": [
+        -1,
+        1
+      ],
+      "fold": [
+        -1,
+        1
+      ],
+      "cleft": [
+        -1,
+        1
+      ]
+    }
+  },
+  "feet": {
+    "ranges": {
+      "arch": [
+        -1,
+        1
+      ],
+      "bunion": [
+        0,
+        1
+      ],
+      "swelling": [
+        0,
+        1
+      ]
+    },
+    "toes": [
+      "egyptian",
+      "greek",
+      "roman"
+    ]
+  },
+  "chest": {
+    "range": [
+      -1,
+      1
+    ],
+    "traits": [
+      "size",
+      "droop",
+      "fullness",
+      "projection",
+      "spacing",
+      "splay",
+      "pectoral"
+    ],
+    "sides": [
+      "left",
+      "right",
+      "both"
+    ],
+    "surgery": [
+      "mastectomy",
+      "implant",
+      "flap"
+    ],
+    "underlayers": [
+      "none",
+      "bralette",
+      "everyday",
+      "sports",
+      "binder"
+    ],
+    "adultFrom": 18
+  },
+  "navel": {
+    "ranges": {
+      "size": [
+        -1,
+        1
+      ],
+      "aspect": [
+        -1,
+        1
+      ],
+      "depth": [
+        -1,
+        1
+      ],
+      "button": [
+        0,
+        1
+      ],
+      "hood": [
+        -1,
+        1
+      ],
+      "bar": [
+        0,
+        1
+      ],
+      "height": [
+        -1,
+        1
+      ],
+      "turn": [
+        -1,
+        1
+      ]
+    }
+  },
   "asymmetry": {
     "ranges": {
       "face": [
         0,
         2
+      ],
+      "chest": [
+        -1,
+        1
       ],
       "shoulders": [
         -1,

@@ -3,12 +3,13 @@
 import {
   BufferGeometry, CatmullRomCurve3, Color, CylinderGeometry, DataTexture, ExtrudeGeometry, Float32BufferAttribute,
   LatheGeometry, LinearFilter, LinearMipmapLinearFilter,
-  MathUtils, Matrix4, MeshStandardMaterial, RepeatWrapping, Shape, SkinnedMesh, SphereGeometry, SRGBColorSpace,
+  MathUtils, Matrix4, MeshStandardMaterial, Quaternion, RepeatWrapping, Shape, SkinnedMesh, SphereGeometry, SRGBColorSpace,
   TorusGeometry, Uint16BufferAttribute, Vector2, Vector3,
 } from 'three';
 import { skinBlender } from '../garment.mjs';
 import { generator } from '../strands.mjs';
 import { made } from '../shared/pose-grid.mjs';
+import { hangs } from './hang.mjs';
 import { ink, part, point, silver, sorted, tau, tube } from './kit.mjs';
 
 const { clamp, degToRad, lerp, smoothstep } = MathUtils;
@@ -940,7 +941,7 @@ function* glassesChain(context) {
   link.dispose();
   yield;
   const carried = carriers(figure, surfaces, centres), head = figure.skeleton.bones.indexOf(figure.bones.head);
-  const joints = [], weights = [];
+  const joints = [], weights = [], mixes = [];
   yield;
   for (let i = 0; i < count; i++) {
     // The ends follow the glasses. From the first contact on, the chain lies
@@ -952,6 +953,7 @@ function* glassesChain(context) {
       mix.set(joint, (mix.get(joint) ?? 0) + (1 - hold) * w / 7);
     }
     const top = [...mix].sort((a, b) => b[1] - a[1]).slice(0, 4), total = top.reduce((sum, [, w]) => sum + w, 0);
+    mixes.push(new Map(top.map(([joint, w]) => [joint, w / total])));
     for (let j = 0; j < n; j++) for (let k = 0; k < 4; k++) {
       joints.push(top[k]?.[0] ?? 0);
       weights.push((top[k]?.[1] ?? 0) / total);
@@ -969,6 +971,20 @@ function* glassesChain(context) {
   mesh.frustumCulled = false;
   mesh.userData.contact = false;
   addMesh(mesh);
+  yield;
+  if (figure.meta.stage !== 'adult') return;
+  // Both ends stay on the temples. The rest falls on the shoulders again when
+  // the trunk leans or the head turns away from them.
+  const chest = figure.socket('chest'), into = chest.matrixWorld.clone().invert().multiply(world), steps = Math.round(length / 7), nodes = [];
+  for (let i = 0; i <= steps; i++) {
+    const at = thread.getPointAt(i / steps).multiplyScalar(.001);
+    nodes.push({ s: length * i / steps, at: at.clone().applyMatrix4(into), weights: mixes[Math.min(count - 1, Math.floor(i / steps * count))], end: at });
+  }
+  const { bones } = figure, facing = bone => bone.getWorldQuaternion(new Quaternion()), against = () => facing(bones.spine_03).invert().multiply(facing(bones.head)), rest = against();
+  const loose = hangs(figure, { socket: 'chest', contact: 'trunk', pieces: [{ mesh, places: Float32Array.from({ length: count * n }, (_, i) => (Math.floor(i / n) + .5) / count * length) }],
+    strands: [{ nodes, length, held: [0, steps].map(node => ({ node, object: figure.socket(socket), at: nodes[node].end })), room: .0021 }],
+    turning: () => smoothstep(against().angleTo(rest), degToRad(15), degToRad(30)) });
+  return { hook: { dispose: () => loose.remove() } };
 }
 
 const eyes = { at: 'eyes', offset: [0, -.012, -.03], az: 38, height: .22 }, profile = { ...eyes, az: 88, offset: [0, -.012, -.065] };

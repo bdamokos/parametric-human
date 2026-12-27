@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
-import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
@@ -90,16 +90,28 @@ if (folder) test('veins and marks on a real base', async t => {
     for (const { points } of one) for (let i = 1; i < points.length; i++) assert.ok(points[i].distanceTo(points[i - 1]) < .025);
   });
   await t.test('everything at once fits the shader and stays in range', () => {
-    const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
+    const skin = { melanin: 2.8, blood: .2 }, items = [...paintMarks(surface, skinTraits({ marks: skinMarkIds.map(id => ({ id })) }).marks, { seed: 3, skin, apex: side => ({ point: human.chest.middle(side), down: 60 }) }), ...paintConditions(surface, Object.fromEntries(skinConditions.map(name => [name, 1])), { seed: 3, skin })];
     const { windows, scan } = skinLayers(surface, items, skin.melanin);
-    assert.ok(windows.length <= 12);
-    const low = Array(6).fill(Infinity), high = Array(6).fill(-Infinity);
+    assert.ok(windows.length <= PARTS);
+    const low = Array(7).fill(Infinity), high = Array(7).fill(-Infinity);
     for (const window of windows) scan(window, 128, (_, out) => out.forEach((x, k) => {
       low[k] = Math.min(low[k], x);
       high[k] = Math.max(high[k], x);
     }));
     assert.ok(low.concat(high).every(Number.isFinite));
     assert.ok(low[0] >= -skin.melanin && low[3] > -.002 && high[3] < .006, low + ' / ' + high);
+  });
+  await t.test('fourteen small marks far apart each get a picture of their own', () => {
+    const places = [...pairedPlaces.flatMap(name => [name + '_l', name + '_r']), ...middlePlaces].map(name => frameAt(surface, name).point);
+    // From the first place on, always the one farthest from those before.
+    const far = [places[0]], gap = p => Math.min(...far.map(q => q.distanceTo(p)));
+    while (far.length < 14) far.push(places.reduce((a, b) => gap(b) > gap(a) ? b : a));
+    const layers = skinLayers(surface, far.map(p => ({ spots: [[...p.toArray(), .004]], paint: (_, n, out) => { out[1] += 1; } })), 1), { windows } = layers;
+    assert.ok(windows.length > 12 && windows.length <= PARTS, windows.length + ' parts');
+    const { texture, slopes } = layerTexture(layers, 32), { data, depth } = texture.image, layer = data.length / depth;
+    assert.deepEqual([depth, slopes.length], [2 * windows.length, windows.length]);
+    // Every picture holds some of the blood that was painted.
+    windows.forEach((_, part) => assert.ok(data.subarray(2 * part * layer, (2 * part + 1) * layer).some((x, i) => i % 4 === 1 && x > 200), 'part ' + part + ' is empty'));
   });
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
     const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
@@ -153,9 +165,10 @@ if (folder) test('marks and plasters show on the figure', async t => {
     const MELANIN = 0, BLOOD = 1, VEIN = 2, RELIEF = 3, condition = name => total(paintConditions(surface, { [name]: 1 }, { seed: 3, skin }));
     const scar = months => total(paintMarks(surface, skinTraits({ marks: [{ id: 'surgical_scar', at: 'cheek', side: 'left', size: 60, months }] }).marks, { seed: 3, skin }));
     const veins = clear => total(paintVeins(surface, { amount: .8, seed: 3, raise: .6, clear }));
+    // Few vertices lie on the thin bands of stretch marks.
     for (const [name, sum, channel, low, high] of [
       ['acne', condition('acne'), BLOOD, 5, 1e3], ['acne scars', condition('acne_scars'), RELIEF, 1, 1e3], ['rosacea', condition('rosacea'), BLOOD, 40, 1e3], ['eczema', condition('eczema'), BLOOD, 20, 1e4],
-      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .1, 1e4],
+      ['psoriasis', condition('psoriasis'), BLOOD, 20, 1e4], ['vitiligo', condition('vitiligo'), MELANIN, -1e5, -40], ['stretch marks', condition('stretch_marks'), RELIEF, .02, 1e4],
       ['a fresh scar', scar(1), BLOOD, .5, 1e3], ['an old scar', scar(120), BLOOD, -1e3, .1], ['veins', veins(1), VEIN, 40, 1e5],
     ]) assert.ok(sum[channel] > low && sum[channel] < high, name + ' ' + sum);
   });

@@ -1,6 +1,7 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { made } from '../shared/pose-grid.mjs';
 import { details, forepart, frontTurn, overlapSide, shade } from './coat-details.mjs';
+import { isFitted } from './cut.mjs';
 import { navalButton } from './coat-lapel-buttons.mjs';
 import { section } from './coat-tails-fit.mjs';
 import { band as hemBand } from './knit-hem.mjs';
@@ -33,8 +34,9 @@ function brassButtons(ctx, grid, front, sx, sy) {
 
 // The pockets a hand can go in, as points across the front and down from the
 // waist: a welt that opens to the side, or a mouth under a flap.
-export function coatPocket(style, { shoulder, neck, belt, spec, figure }) {
-  const sx = shoulder.x / .18, sy = (neck.y - belt) / .47, fitted = figure.meta.family === 'female';
+export function coatPocket(style, ctx) {
+  const { shoulder, neck, belt, spec } = ctx;
+  const sx = shoulder.x / .18, sy = (neck.y - belt) / .47, fitted = isFitted(ctx);
   const along = (a, b) => Array.from({ length: 9 }, (_, i) => [sx * lerp(a[0], b[0], i / 8), sy * lerp(a[1], b[1], i / 8)]);
   if (style === 'peacoat') return {
     name: 'side', shared: true, arched: true, give: .022, mouth: along([.1312, .028], [.100, .139]), heading: 1, entry: .5, hand: 'loose', bag: sx * .125 / sin(1), wide: .11, sink: .030,
@@ -146,7 +148,7 @@ export function* finish(ctx, style, fit, grid, courses, vent, edge, trimming) {
       } else {
         // A pressed flap hangs from a narrow welt. Its outer end sits
         // slightly lower, with a small turn at each bottom corner.
-        const fitted = ctx.figure.meta.family === 'female';
+        const fitted = isFitted(ctx);
         const welt = (u, d, h) => front(sign * sx * (fitted ? .064 + .092 * u : .076 + .100 * u),
           belt - sy * ((fitted ? .009 + .019 * u : .017 + .010 * u) + d), h);
         grid(20, 3, (u, v) => welt(u, .0027 * v, .0009 + .00065 * sin(PI * v)),

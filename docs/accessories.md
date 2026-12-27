@@ -158,6 +158,36 @@ Earbuds default to `ear_l` and also fit `ear_r`. Headphones use `head`.
 
 On most of these, a light `color` also brings light soft parts and a dark one dark ones. The stem earbuds and `headphones_vintage` keep theirs.
 
+### Piercings
+
+For adults only: a child, or a recipe with an `age` below 18, throws a RangeError. The pieces sit on the skin and follow it through poses and expressions. Default socket first.
+
+| ID | Piece | Socket |
+| --- | --- | --- |
+| `helix_stud`, `helix_ring` | 3 mm gem with a disc behind the ear, or ring of 6 to 8 mm that rests on the rim | `helix_l`, `helix_r` |
+| `tragus_stud` | 2.5 mm ball | `tragus_l`, `tragus_r` |
+| `conch_stud` | 4 mm disc in the bowl of the ear | `conch_l`, `conch_r` |
+| `lobe_stud` | 3 mm gem in the first, second (default) or third `hole` up the lobe, with a disc behind it | `ear_l`, `ear_r` |
+| `nostril_stud`, `nostril_ring` | 2 mm gem in the crease over the wing, or snug ring through the wing, from 6 mm | `nostril_l`, `nostril_r` |
+| `septum_ring`, `septum_horseshoe` | Clicker, or open horseshoe with two balls, 9 to 14 mm | `septum` |
+| `eyebrow_barbell` | Curved bar with 3 mm balls | `eyebrow_l`, `eyebrow_r` |
+| `lip_stud`, `lip_ring` | 3 mm ball below the lower lip, or snug ring round it from the skin under the red, 8 to 12 mm | `lip`, `lip_l`, `lip_r` |
+| `navel_barbell` | Curved bar through the upper rim, with a 4 mm ball above and a 5 mm gem in the hollow | `navel` |
+
+`metal` (or `color`) is `titanium` (default), `gold`, `silver`, `black` or `#rrggbb`. `gem` is the colour of the stone, or `false` for plain metal. `size` is the main measure in millimetres: the head of a stud, the diameter of a ring or the length of a bar. Without a `size`, a ring is the smallest that goes round the flesh.
+
+Rings in the nose and the rim of the ear [hang](#what-hangs-loose) in their hole: after every pose they come to rest under gravity, against the skin. A septum ring swings up to 40° forward and back, one in the nostril up to 15° and one in the ear up to 12°. A lip ring lies on the edge of the lip, in a smile too, and goes back into the lip behind it. Every ring bends into its hole.
+
+The skin is dark right at each hole and under each ball. This goes into the picture of [marks](skin.md), from the `live` level up. On a figure without other marks a single piercing adds 0.3 MB of texture, and any number of them at most 2 MB.
+
+```js
+const human = assembleHuman(base, {
+  accessories: ['septum_ring', { id: 'nostril_stud', gem: '#2f7f6d', metal: 'gold' }, { id: 'lobe_stud', hole: 3 }],
+});
+```
+
+`samplePeople({ piercings: true })`, or `appearanceOf(person, { piercings: true })` from `parametric-human/population/bodies` gives sampled adults piercings as often as a survey in England found them. `piercingRates({ sex, age })` lists the shares.
+
 ### Hearing devices
 
 All three devices fit `ear_l` (default) or `ear_r`. The housing sits behind the ear, with room for a glasses arm between the housing and the head.
@@ -225,6 +255,7 @@ Every colour option takes a Three.js colour.
 | `coilColor` | `cochlear_implant` | Colour of the coil cover. Accepts the same [colours as the housing](#hearing-devices). |
 | `side` | `neckerchief`, `brooch`, `lapel_pin` | `l` or `r`, the side of the knot or pin |
 | `side` | `crossbody_bag`, `messenger_bag`, `document_bag` | `l` or `r`, the hip the bag hangs on |
+| `charm` | `crossbody_bag`, `messenger_bag` | `tag` or `ball`, on a short chain at the ring of the strap |
 | `strap` | `smart_watch` | `sport` or `milanese`. The woven steel loop takes no `color`. |
 | `face` | `smart_watch` | `digital` or `analog` |
 | `face` | `round_smart_watch` | `orbit` or `analog` |
@@ -346,6 +377,80 @@ The three digital watches sit over a long sleeve. Wear `gmt_watch`, `saxon_watch
 
 After [building both bases](building.md), run `HUMAN_BASES=build node --test tests/accessories*.test.mjs`. The suites check attachment, disposal, fit and intersections on both bases and LODs.
 
+## What hangs loose
+
+`hoop_large`, `huggie`, `pearl_drop`, the stone of `collar`, all necklaces but `choker`, `glasses_chain` and the charms of bags hang by gravity on adult figures and come to rest after every `setPose`. A necklace keeps its fitted shape up to 15 degrees of lean. From there to 30 degrees it goes over to a chain that hangs clear of the chest or lies on whatever is below it. The pendant, the locket and the medallion of `layered_chains` slide to the lowest point of their chain. If you turn or lay down the figure through its parent or root afterwards, call `settleHanging(figure)`. For a swing, pose the figure and then update the motion once a frame:
+
+```js
+import { createHangingMotion } from 'parametric-human/solvers';
+
+const swing = createHangingMotion(human);
+human.setPose({ joints: { head: { pitch: 20 } } });
+swing.update(1 / 60);
+swing.dispose(); // back to rest after every pose
+```
+
+For a film that can start anywhere, `swing.seek(time, poseAt)` replays the 1.5 seconds before `time`.
+
+## Piercings of your own
+
+`pierces(figure, { site, hardware })` puts a piercing on an adult figure, wherever you say. The pieces of the [table](#piercings) use it too. Child figures, and recipes with an `age` below 18, throw a RangeError.
+
+`site` is in metres and axes of the figure in its bind pose, as `fittedPositions` gives the skin:
+
+| Field | Meaning |
+| --- | --- |
+| `position` | Halfway between the two holes, up to 5 mm off the skin |
+| `normal` | Unit vector out of the skin. For a hole through a fold, such as an earlobe, the way to its free edge |
+| `tangent` | Unit vector across `normal`, from the second hole to the first. A stud has its head on the first |
+| `biteMm` | Flesh between the holes, from 1 to 20 millimetres |
+| `bone` | Joint that carries the piece, such as `head`. Where no skin is found within 5 mm, it follows this joint alone |
+
+`hardware` is in millimetres:
+
+| Field | Values |
+| --- | --- |
+| `kind` | `ring`, `clicker`, `horseshoe`, `barbell`, `curved_barbell` or `stud` |
+| `gauge` | Thickness of the wire, from 0.5 to 3 |
+| `diameter` | Of a ring. `'fit'` (default) takes the smallest from 5 mm that clears the skin by 0.3 mm, `[8, 10]` the same between two limits |
+| `length` | Of a bar between its ends. By default it fits the holes |
+| `ball` | Diameter of the ends, or `[first, second]`. `flat: true` gives a stud a disc, `back: true` one behind the fold that it goes through |
+| `metal`, `gem` | As above. The gem sits on a stud, or on the second end of a bar |
+
+This adds a second bar beside the one in the brow:
+
+```js
+import { Vector3 } from 'three';
+import { assembleHuman, pierces } from 'parametric-human';
+
+const pierced = assembleHuman(base, { accessories: ['eyebrow_barbell'] });
+const [upper, lower] = pierced.plugins.get('accessories/eyebrow_barbell@eyebrow_l').holes.map(({ point }) => new Vector3(...point));
+const second = pierces(pierced, {
+  site: {
+    position: upper.clone().lerp(lower, .5).add(new Vector3(.006, 0, -.002)),
+    normal: [0, 0, 1], tangent: upper.clone().sub(lower).normalize(),
+    biteMm: 1000 * upper.distanceTo(lower), bone: 'head',
+  },
+  hardware: { kind: 'curved_barbell', ball: 2.5, metal: 'gold' },
+});
+second.remove();
+```
+
+Rings hang in their holes within `swing`, two angles in degrees: in the plane of the ring and out of it, `[15, 15]` by default. `rest: 'hug'` lays a closed ring round the edge of a lip instead.
+
+The skin is painted once, while the figure is made. For redness and a press at the holes, pierce from a [plugin](../CONTRACT.md#plugins) and give the same site to `pierces.paint`. A `site` may be a function `({ skin }) => site`, called once the skin is finished:
+
+```js
+import { definePlugin } from 'parametric-human';
+
+const spec = { site: { position: [.045, 1.6, .06], normal: [0, 0, 1], tangent: [0, 1, 0], biteMm: 8, bone: 'head' }, hardware: { kind: 'curved_barbell' } };
+const brow = definePlugin({
+  id: 'second-brow',
+  paint: context => pierces.paint(context, spec),
+  install({ figure }) { pierces(figure, spec); },
+});
+```
+
 ## Jewellery set
 
 `jewellery()` adds two studs, a ring and a bracelet. `side` (`'l'` or `'r'`) selects the ring and bracelet sockets. The plugin skips occupied sockets, so the watch below takes the bracelet’s place.
@@ -367,3 +472,27 @@ Name the `socket` of your own pieces, even the default one. The plugin knows the
 [Register custom accessories](../CONTRACT.md#library) in `library.accessories` and pass `addMesh` a mesh in socket coordinates.
 
 To let `setWatchTime` drive a custom watch, give a mesh a `userData.setTime(clock, readings)` function. `clock` holds the fields of the time above and the clockwise angles `hour`, `minute`, `second` and `day24` in radians from twelve. `readings` is whatever the caller passed, or `undefined`.
+
+Let a part of your own hang with `hangs(figure, { socket, meshes, pivot, down, length, limits, damping })` in its `install`, in metres and radians of the socket. `pivot` is the point it hangs from, and `length` the way from there to its centre of mass. Pass the result as `parent` to hang a second piece below the first. `contact: { reach }` lets it rest on skin and clothes within that distance.
+
+A chain, a cord or a strand has several nodes instead of one joint. `createHangingSolver` takes both kinds and knows no figure, so any `Object3D` can carry one:
+
+```js
+import { Object3D } from 'three';
+import { createHangingSolver } from 'parametric-human/solvers';
+
+const hook = new Object3D(), tag = new Object3D(), solver = createHangingSolver();
+hook.add(tag);
+const chain = solver.add({
+  kind: 'chain', anchor: hook, radius: .001,
+  rest: Array.from({ length: 10 }, (_, i) => [0, -.007 * i, 0]),
+  held: [{ node: 0 }], load: [{ node: 9, mass: 5 }],
+  contacts: [{ push: (p, r, out) => p.y < r && Boolean(out.set(0, r - p.y, 0)) }], // a floor
+});
+solver.add({ anchor: hook, parent: chain, node: 9, target: tag, pivot: [0, -.063, 0], length: .02 });
+solver.settle();
+hook.position.x = .1;
+solver.update(1 / 60); // chain.body.points are the nodes in the world
+```
+
+Hold both ends for a cord between two points, with `object` and `at` for each if they are on different objects. Set `closed: true` for a loop that lies round something. `target` takes one object for each node, for links that you draw yourself. Give a load `slide: { from, to }` to let it run along the chain between two nodes, together with what hangs from its node.

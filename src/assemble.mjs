@@ -2,17 +2,23 @@ import { Color, Vector3 } from 'three';
 import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
+import { BODY_FAT, applyBodyFat, checkBodyFat, followHips } from './body-fat/index.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
+import { CHEST, applyChest, chestPlan, createChest } from './chest.mjs';
+import { adultsOnly, readUnderlayer } from './chest-support.mjs';
 import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
+import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, toenailSeats } from './feet/index.mjs';
+import { CLOTHED } from './garment.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
 import { HALVES } from './mouth/lips.mjs';
+import { navelEdges, readNavel, seatNavel } from './navel.mjs';
 import { installOptics } from './optics.mjs';
 import { raiseKnuckles } from './hands/knuckles.mjs';
 import { installNails } from './hands/nail-art.mjs';
@@ -24,13 +30,17 @@ import { lightInside } from './shared/inside.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
 import { selectPatterns } from './wardrobe/patterns.mjs';
-import { resolveTargets } from './plugins.mjs';
+import { edgesAsked, resolveTargets } from './plugins.mjs';
+import { PREGNANT, applyPregnancy, readPregnancy, setPregnancy } from './pregnancy.mjs';
 import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
+import { tattooing } from './skin/ink.mjs';
 import { installSkin, personOf, skinTraits } from './skin.mjs';
 import { living } from './skin/tone.mjs';
+import { askPatches } from './skin/extra.mjs';
+import { isAdultMark } from './skin/marks.mjs';
 import { registerMotion } from './shared/cloth.mjs';
 import { setRestingHands } from './shared/hand-library.mjs';
 import { calibrate } from './shared/arm-clearance.mjs';
@@ -38,6 +48,8 @@ import { finish, hurried, made } from './shared/pose-grid.mjs';
 import { inTurn } from './shared/spare-time.mjs';
 import { dents } from './shared/own-geometry.mjs';
 import { createSockets } from './sockets.mjs';
+import { createHeld } from './shared/held.mjs';
+import { restHanging } from './shared/hung.mjs';
 import { readSpeaking } from './shared/speaking.mjs';
 
 const { asset } = contract;
@@ -98,15 +110,24 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const person = personOf(r);
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  const adult = native.stage === 'adult';
+  if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
+  if (!adult && (r.bodyHair !== undefined || r.shaving !== undefined)) throw new RangeError('Body hair and shaving are for adult figures');
+  adultsOnly(r, adult, isAdultMark);
+  const support = readUnderlayer(r.underlayer);
+  checkBodyFat(r, adult);
+  checkFeet(r, adult);
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
+  const pregnancy = readPregnancy(r.pregnancy, { family: meta.family, kind: meta.kind, stage: meta.stage, age: r.age });
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
   if (meta.mouth) for (const name of HALVES) allowed.expression.add(name);
   selectPatterns(r, library.wardrobe);
+  if (!adult && all.some(plugin => plugin.skin)) throw new RangeError('Plugins that paint the skin are for adult figures');
   registry.variant(r.family, r.variant);
   if (registry.get(meta.family).stage !== meta.stage) throw new RangeError('Wrong stage for ' + meta.family);
   if (r.family !== meta.family || r.variant !== meta.variant) {
@@ -120,9 +141,13 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     else throw new RangeError('Unknown morph ' + name + ' for ' + meta.family);
   }
   const traits = skinTraits(r.skin, person), lost = loss?.lost ?? {};
+  tattooing.adults(traits.tattoos, meta.stage, r.age);
   const skin = r.skinHex && new Color().fromArray(living(color(r.skinHex, 'skinHex').toArray()));
   if (r.irisHex) color(r.irisHex, 'irisHex');
   const brows = readBrows(r.brows);
+  // Children stay as smooth as their bases.
+  if (meta.stage !== 'adult' && r.navel !== undefined) throw new RangeError('Only adult figures have a navel to shape');
+  const navel = meta.stage === 'adult' ? readNavel(r.navel, meta.family) : null;
 
   let drawn;
   const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
@@ -180,22 +205,36 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
+  const chest = adult && chestPlan(bones, meta, identity, { value: r.chest, droop: years?.chest, uneven: asymmetry?.chest, support });
+  const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest, support }, release => cleanup.push(release)));
+  yield;
+  if (formed) [meta, identity[CHEST]] = [formed.meta, 1];
+  const fatter = adult && (yield* applyBodyFat({ root, bones, meshes }, meta, identity, r, years, release => cleanup.push(release)));
+  yield;
+  if (fatter) [meta, identity[BODY_FAT]] = [fatter, 1];
+  const footed = adult && (yield* applyFeet({ root, bones, meshes }, meta, identity, r.feet, release => cleanup.push(release)));
+  yield;
+  if (footed) [meta, identity[FEET]] = [footed, 1];
   const stooped = yield* applyStance({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
+  const carrying = yield* applyPregnancy({ root, bones, meshes }, meta, identity, pregnancy, release => cleanup.push(release), formed);
+  if (carrying) [meta, identity[PREGNANT]] = [carrying, 1];
   const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   yield;
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
   const joints = meshes[0]?.skeleton, skeleton = rebind({ root, bones, meshes }, meta.jointOffsets, identity);
   cleanup.push(() => skeleton.dispose());
+  setPregnancy(skeleton, pregnancy);
   setWeights(meshes, { ...identity, ...resting });
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, pregnancy, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
   figure.socket = createSockets(figure, identity);
+  if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume, moved() { for (const hook of installed) hook.follow?.(); } }, release => cleanup.push(release));
   // A hook that brings clothes takes up the pose before the others.
   const installed = [];
   const garments = () => lod.flat().filter(mesh => mesh.material.name?.startsWith('Garment_')).length;
@@ -276,6 +315,13 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const frame = expressionFrame(entry);
     return mouth ? mouth.pose(frame, entry.tongue, entry.mouth) : frame;
   };
+  // For whoever turns the joints after a pose, as between two clips.
+  figure.followJoints = () => {
+    let moved = false;
+    for (const hook of installed) if (hook.posed?.()) moved = true;
+    // What lies on the skin comes along.
+    if (moved) for (const hook of installed) hook.follow?.();
+  };
   figure.updateControls = entry => {
     // Take back the still's own corrections before the lips move.
     refinement?.update();
@@ -296,7 +342,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   let done = false;
   try {
-    const surface = yield* installSkin(figure, { traits, identity, years });
+    const patches = askPatches(all.filter(plugin => plugin.skin), { figure, recipe: r, meta });
+    const surface = yield* installSkin(figure, { traits, identity, years, patches, paint: tone => all.flatMap(plugin => plugin.paint?.({ figure, recipe: r, tone }) ?? []) });
     yield;
     if (surface) {
       figure.skin = surface;
@@ -306,6 +353,12 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     yield;
     const nails = yield* installNails(figure, r.nails);
     installed.push(optics, nails);
+    // Nobody sees toenails in a shoe.
+    const shod = [r.wardrobe ?? []].flat().some(part => library.wardrobe.get(part.id ?? part).slots.includes('feet'));
+    const toenails = r.toenails && !shod ? yield* installToenails(figure, r) : {};
+    if (toenails.mesh) installed.push(toenails);
+    const hips = fatter && (yield* followHips(figure, release => cleanup.push(release)));
+    if (hips) installed.push(hips);
     // Refresh a posed skeleton without resetting its limbs or cloth. Start
     // from absolute expressions so repeated downward gaze cannot stack.
     figure.updateOptics = (entry, gaze = pose.look(entry).gaze) => {
@@ -314,6 +367,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       const state = optics.update(entry);
       setWeights(meshes, frame);
       optics.afterPose({ gaze });
+      for (const hook of installed) hook.follow?.();
       dents.get(figure)?.press();
       return state;
     };
@@ -329,25 +383,28 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       // The resting base decides where the skin is divided, so that every
       // recipe has the same vertices.
       const base = { geometry: skin.geometry, bindMatrix: skin.bindMatrix, skeleton: joints };
-      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : []];
-      const also = attributes => {
-        const each = asked.map(ask => ask(attributes));
+      const asked = [knuckleEdges(base), ...nails.seats ? [yield* nailEdges(base)] : [], ...edgesAsked(all, base, figure)], ends = toenails.seats ? [yield* nailEdges(base, toenailSeats(base))] : [];
+      // The round ends of toes take one pass more than hands.
+      const also = (attributes, pass) => {
+        const each = (pass < 2 ? [...asked, ...ends] : ends).map(ask => ask(attributes));
         return (a, b) => each.some(ask => ask(a, b));
       };
       const shape = function* () {
-        yield* seatNails(skin, nails.seats);
+        yield* seatNails(skin, toenails.seats ? [...nails.seats ?? [], ...toenails.seats] : nails.seats);
         yield;
         if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
-      const divide = all => refineSkin(skin, meta.eyes, { all, hands: onHand(base), also });
+      const hand = onHand(base), toe = toenails.seats && onToeEnds(base);
+      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: toe ? i => hand(i) || toe(i) : hand, also, often, passes: toe ? 3 : 2 });
       if (reaches(detail, 'body', 'round')) {
-        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth')));
+        installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), meta.stage === 'adult' && navelEdges(base) || undefined));
         yield;
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();
-      } else if (nails.seats) {
+        if (navel) seatNavel(skin, navel, { fat: Math.max(0, Math.min(1, .75 * (identity.weight ?? 0) + .35 * (identity.body_fat_soft ?? 0))), slack: years ? Math.min(1, years.sag) : 0, seed: traits.seed, colour: drawn });
+      } else if (nails.seats || toenails.seats) {
         // Shape the fine skin and keep what its own vertices do, so that
         // hands are the same at every level.
         const fine = yield* divide(false);
@@ -364,6 +421,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         geometry.userData.reshaped = own;
       }
     };
+    const held = createHeld(figure);
     for (const plugin of all) {
       if (/^(hair|accessories)\//.test(plugin.id)) yield* refine();
       yield;
@@ -382,6 +440,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       }
       figure.plugins.set(plugin.id, hook);
     }
+    installed.push(held);
     yield;
     yield* refine();
     yield;
@@ -396,6 +455,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const shapeHands = refinement || nails.seats ? yield* roundHands(figure, skin, () => done) : () => [];
     yield;
     for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
+      delete mesh.geometry.attributes[CLOTHED];
       shareMorphs(mesh, release => cleanup.push(release));
       yield;
     }
@@ -414,17 +474,20 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     figure.look = pose.look;
     posing = function* (entry) {
       const start = performance.now();
+      figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
       if (shown) show(0);
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        figure.followJoints();
         yield;
         if (!done) yield* shapeHands();
         if (still) {
           pose.settleArms(() => {});
           motion.reach(entry.pockets, true);
           for (const hook of installed) if (!clothes.has(hook) && !hook.contact) yield* made(hook.afterPose?.(figure.state, entry));
+          restHanging(figure);
           return figure.state;
         }
         motion.quietly(() => {
@@ -453,6 +516,9 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       }
       // Hands go into pockets from the finished pose, on the level in view.
       motion.reach(entry.pockets);
+      figure.chest?.settle();
+      // What hangs loose comes to rest on the final shape.
+      restHanging(figure);
       return figure.state;
     };
     figure.setPose = entry => finish(posing(entry));

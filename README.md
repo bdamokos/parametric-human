@@ -60,18 +60,18 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 | Part | Included | Example IDs |
 | --- | --- | --- |
 | [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
-| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
-| [Accessories](docs/accessories.md) | 79 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md) and [body hair](docs/body-hair.md) | `pixie` · `lob` · `long_waves` · `chignon` · `twin_braids` |
+| [Accessories](docs/accessories.md) | 92 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 
 ![Close-ups of the glasses and ear stud, pendant collar, watch face, bracelet and ring](docs/media/sockets.webp)
 
-Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush.
+Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in years) independently. [Skin](docs/skin.md) has freckles, moles, veins and scars; it creases with expressions and can blush. [A day in the sun](docs/sunburn.md) burns, tans and peels it, around the clothes that were worn. [Work and heat](docs/sweat.md) bring out sweat, flush each region and leave wet patches on the clothes that spread and dry over hours. The [chest](docs/chest.md) of either adult base goes from flat to full, and clothes are cut to it. It gives way to gravity, and underlayers and operations change its shape. [`bodyFat` and `glutes`](docs/body-fat.md) set where an adult carries fat and how firmly the skin holds, and [`feet` and `toenails`](docs/feet.md) shape bare feet. Adults have a [navel](docs/navel.md) that can be round, upright, folded across or raised. Pass `pregnancy` (0 to 40 weeks) on either adult base; clothes adapt to the belly via [`maternity`](docs/wardrobe.md#over-a-pregnant-belly).
 
 ![Athletic, muscular, lean, soft and broad builds in identical sportswear, above three joint studies](docs/media/builds.webp)
 
 ![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
 
-Set a beard with `facialHair` in the recipe; [tattoos](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
+Set a beard with `facialHair` and [tattoos](docs/skin.md#tattoos) with `skin.tattoos` in the recipe; a [tattoo plugin](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
 ![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)
 
@@ -88,7 +88,9 @@ const people = samplePeople({ count: 4, age: [65, 90], percentiles: { thumbTipRe
 const recipes = people.map(person => fitPerson(bases[person.sex], person, { recipe: appearanceOf(person) }).recipe);
 ```
 
-Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 cover street scenes, reach and sightlines; their bases are built and loaded separately.
+Body, [presentation and hormone](docs/anthropometry.md#sex-and-gender) are set separately: `samplePeople({ presentation: { feminine: .5, neutral: .2, masculine: .3 } })`. Clothes are [fitted or straight](docs/wardrobe.md#fitted-or-straight) on either base.
+
+Dressed [children](docs/children.md) aged about 2, 4, 7, 10 and 13 and teenagers of about 15 and 17 cover street scenes, reach and sightlines; their bases are built and loaded separately. So are [babies](docs/babies.md) of 3 to 12 months, in a pram, in the arms or in a carrier.
 
 ![Children and adults on a pavement: walking hand in hand, riding in a pushchair, waiting and pressing a button](docs/media/children.webp)
 
@@ -149,7 +151,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
-A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 165,000 at `live` and 274,000 from `preview` up (untextured `low` bases: 16,000, 112,000 and 187,000).
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 170,000 at `live` and 280,000 from `preview` up (untextured `low` bases: 16,000, 118,000 and 193,000).
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 
@@ -165,7 +167,7 @@ A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 
 
 ## Extending the library
 
-[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 20 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
+[Register parts](CONTRACT.md#library), [fit garments](CONTRACT.md#garments), [write plugins](CONTRACT.md#plugins) or [add morph targets, bones and skin](docs/building.md#extensions). [`contract.json`](contract.json) lists 106 joints, 37 expression targets, 35 sockets and all presets. See [testing](docs/testing.md) (`npm test`) and [the studio guide](docs/studio.md).
 
 ## Licences
 

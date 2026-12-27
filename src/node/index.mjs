@@ -59,11 +59,14 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   const parents = { ...bones };
   for (const [name, { parent }] of Object.entries({ ...helpers, ...gazePivots, ...articulators })) parents[name] = parent;
   check(json.skins.length === 1, 'Expected one skin');
-  const names = json.skins[0].joints.map(i => json.nodes[i].name);
-  check(same(names, Object.keys(parents)), 'Unexpected joints');
-  for (const node of json.nodes) for (const i of node.children ?? []) {
-    const { name } = json.nodes[i];
-    if (parents[name]) check(parents[name] === node.name, 'Wrong parent for ' + name);
+  const { joints } = json.skins[0], names = joints.map(i => json.nodes[i].name), above = new Map();
+  check(matches(names, Object.keys(parents)), 'Unexpected joints');
+  json.nodes.forEach(({ children = [] }, i) => children.forEach(child => above.set(child, i)));
+  for (const [name, parent] of Object.entries(parents)) {
+    check(json.nodes.filter(node => node.name === name).length === 1, 'More than one ' + name);
+    // The root hangs on no other joint.
+    const host = names[joints.indexOf(above.get(joints[names.indexOf(name)]))];
+    check(host === (parent ?? undefined), 'Wrong parent for ' + name);
   }
   // Sewn clothes lie in a scene of their own and may be left out.
   const { clothes } = contract.asset, dressed = (json.scenes.find(scene => scene.name === clothes.scene)?.nodes ?? []).map(i => json.nodes[i]);
@@ -106,11 +109,13 @@ export async function loadHuman(path, options) {
   return parseGLB(bytes);
 }
 
-// A child base is a figure of its own, dressed and with other metadata.
-export async function loadChild(path) {
+// The bases of children and babies are figures of their own, dressed and with other metadata.
+async function loadDressed(path, kind) {
   const bytes = await readFile(path), { json, binary } = chunks(bytes);
   const meta = json.scenes[json.scene ?? 0].extras?.[contract.asset.userDataKey];
-  if (meta?.schema !== contract.schema || meta.kind !== 'child') throw new Error('Missing or unsupported child metadata. Rebuild with the current builder.');
+  if (meta?.schema !== contract.schema || meta.kind !== kind) throw new Error('Missing or unsupported ' + kind + ' metadata. Rebuild with the current builder.');
   if (meta.dataHash !== createHash('sha256').update(binary).digest('hex')) throw new Error('Binary data does not match its hash');
   return parseGLB(bytes);
 }
+export const loadChild = path => loadDressed(path, 'child');
+export const loadBaby = path => loadDressed(path, 'baby');

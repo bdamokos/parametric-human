@@ -59,10 +59,11 @@ for (const file of folder ? await readdir(folder) : []) {
   if (!file.endsWith('_base.glb')) continue;
   test(file + ' preserves skinned landmarks, maps and blend weights through subdivision', async () => {
     const source = await loadHuman(join(folder, file));
-    const pose = { joints: { shoulder_l: { raise: 160 } }, morphs: { smile: .75, blink_l: .5 } };
-    const light = assembleHuman(source, { level: 'crowd' });
-    const h = assembleHuman(source, { level: { name: 'live', body: 'full' }, pose });
-    const fine = assembleHuman(source, { level: 'preview', pose });
+    // Only a divided skin has the vertices for a navel.
+    const navel = false, pose = { joints: { shoulder_l: { raise: 160 } }, morphs: { smile: .75, blink_l: .5 } };
+    const light = assembleHuman(source, { level: 'crowd', navel });
+    const h = assembleHuman(source, { level: { name: 'live', body: 'full' }, pose, navel });
+    const fine = assembleHuman(source, { level: 'preview', pose, navel });
     const { resolution, quality } = h.meta.appearance;
     const plain = skin(h), detailed = skin(fine);
     const { position, skinWeight, uv } = detailed.geometry.attributes;
@@ -97,7 +98,7 @@ for (const file of folder ? await readdir(folder) : []) {
       }
     }
     // A rounded head changes no pose, not even where the free arm comes to rest.
-    const round = assembleHuman(source, { level: 'live', pose }), rounded = skin(round);
+    const round = assembleHuman(source, { level: 'live', pose, navel }), rounded = skin(round);
     assert.ok(rounded.geometry.index.count > plain.geometry.index.count && rounded.geometry.index.count < detailed.geometry.index.count);
     for (let i = 0; i < plain.geometry.attributes.position.count; i++) {
       same(i, rounded);
