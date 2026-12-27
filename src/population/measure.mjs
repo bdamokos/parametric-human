@@ -121,6 +121,21 @@ function tape(points, index, use, origin, normal) {
   return hull.reduce((sum, p, i) => sum + Math.hypot(p[0] - hull[(i + 1) % hull.length][0], p[1] - hull[(i + 1) % hull.length][1]), 0);
 }
 
+// Height of the lowest point of some skin within `half` of the middle, on its
+// edges and not only at its vertices: those enter and leave the strip as a body
+// changes, and the height would jump by a centimetre with one of them.
+function underside(points, index, use, middle, half) {
+  let low = Infinity;
+  for (let k = 0; k < index.length; k += 3) for (let e = 0; e < 3; e++) {
+    const i = index[k + e], j = index[k + (e + 1) % 3];
+    if (!use(i) || !use(j)) continue;
+    const p = points[3 * i] - middle, q = points[3 * j] - middle, y = points[3 * i + 1], rise = points[3 * j + 1] - y;
+    if (Math.max(p, q) < -half || Math.min(p, q) > half) continue;
+    for (const x of [p, q]) low = Math.min(low, p === q ? Math.min(y, y + rise) : y + rise * (Math.min(half, Math.max(-half, x)) - p) / (q - p));
+  }
+  return low;
+}
+
 // Every dimension of population DIMENSIONS, as the survey would have taken it
 // from this figure. The figure keeps its last posture: call setPose afterwards.
 export function measureHuman(figure) {
@@ -159,7 +174,7 @@ export function measureHuman(figure) {
   out.trochanterionHeight = joint('thigh_l').y - .003 * scale;
   out.wristHeight = joint('hand_l').y + STYLION * scale;
   // The survey presses its blade up into the crotch.
-  out.crotchHeight = far(p, 1, -1, i => trunk(i) && Math.abs(p[3 * i]) < .012 * scale) + .01;
+  out.crotchHeight = underside(p, index, trunk, figure.root.position.x, .008 * scale) + .01;
   const between = share => out.crotchHeight + share * (out.acromialHeight - out.crotchHeight), up = [0, 1, 0];
   const slice = y => {
     const near = i => body(i) && Math.abs(height(i) - y) < .012 * scale;
