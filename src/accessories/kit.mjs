@@ -33,7 +33,8 @@ export const dressedSurfaces = (socket, material) => material === skin || materi
 // material)` chooses the meshes to fit against, by the name of their material
 // (Human_skin, Garment_<slot>, Hair_<style>). `frame` takes world metres to
 // socket metres for parts that build their own meshes. A generator builds in
-// short steps. `options` lists what a recipe may set besides the colour.
+// short steps. `options` lists what a recipe may set besides the colour. A part
+// that goes on after it is built returns { hook } with its afterPose or dispose.
 export function part(id, sockets, make, { measure = classicSurfaces, options = [] } = {}) {
   return {
     sockets, options: ['color', ...options],
@@ -87,8 +88,9 @@ export function part(id, sockets, make, { measure = classicSurfaces, options = [
         addMesh(mesh);
         return mesh;
       }
-      yield* made(make({ local, surfaces, recipe: figure.recipe, side: socket.endsWith('_l') ? 1 : -1, color: options.color,
+      const result = yield* made(make({ local, surfaces, recipe: figure.recipe, side: socket.endsWith('_l') ? 1 : -1, color: options.color,
         options, finish, socket, figure, frame, addMesh, own }));
+      return result?.hook;
     },
   };
 }

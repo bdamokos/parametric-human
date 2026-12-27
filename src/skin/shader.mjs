@@ -10,6 +10,7 @@ import { BLOOD, MELANIN } from './tone.mjs';
 import { DEEP, FULL, NARROW, SOFT } from './creases.mjs';
 import { COLUMNS, TARGETS } from './strain.mjs';
 import { WINDOW } from './chart.mjs';
+import { SUN, ZONES, zoneReader } from './zones.mjs';
 import { PIGMENT } from './layers.mjs';
 import { GRAIN, MARKS, RELIEF } from './patterns.mjs';
 
@@ -56,7 +57,7 @@ varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack
 uniform vec2 skinAge;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
 uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
-vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch;
+vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
 vec2 skinOnto(vec3 p, int axis) { return axis == 0 ? p.yz : axis == 1 ? p.zx : p.xy; }
@@ -118,6 +119,19 @@ void readOwn(vec2 at, vec2 gx, vec2 gy) {
   }
 }
 #endif
+// Patches whose shine changes while the figure is shown. Each texel goes by the nearest.
+#ifdef SKIN_SHEENS
+uniform vec4 skinSheenAt[SKIN_SHEENS]; uniform vec2 skinSheens[SKIN_SHEENS]; float skinCoat = 0.0;
+vec2 sheenAt(vec3 at) {
+  float best = 1e6;
+  vec2 found = vec2(0.0);
+  for (int i = 0; i < SKIN_SHEENS; i++) {
+    float d = distance(at, skinSheenAt[i].xyz) * skinSheenAt[i].w;
+    if (d < best) { best = d; found = skinSheens[i]; }
+  }
+  return found;
+}
+#endif
 `;
 
 // Tendons run to the four knuckles, with hollows between them. Height
@@ -129,6 +143,31 @@ float skinHand(vec2 at) {
   float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
   float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
   return 0.70 * tendon - 0.9 * hollow;
+}
+`;
+
+// Height (mm) and depth of the fine furrows. Each fold starts at a bend
+// in the scar and runs out at a different distance along the wall.
+const navel = `
+vec2 skinNavel(vec2 at) {
+  float phase = 6.2832 * skinSeed.z;
+  vec2 p = at * vec2(1.0, 1.0 / 1.45) - vec2(0.55 * sin(phase), 0.35 * cos(phase) - 0.28);
+  float r = length(p), a = atan(p.y, p.x + 0.00001);
+  float winding = a + 1.1 * exp(-0.88 * r) + 0.18 * sin(2.0 * a + phase + 1.2 * r);
+  float count = 3.0 + floor(2.999 * skinSeed.y);
+  float fold = count * winding + phase + 0.47 * sin(3.0 * a - 0.8 * r);
+  float lengthwise = smoothstep(0.1, 0.62, r) * (1.0 - smoothstep(1.15, 3.65, r + 0.56 * sin(a + phase)));
+  float pinch = 1.0 - cos(fold);
+  float valley = lengthwise * exp(-3.2 * pinch);
+  float mound = lengthwise * (0.5 - 0.5 * cos(fold + 0.6));
+  // A short, curved seam through the knot, open on one side.
+  float across = p.x + 0.21 * sin(3.1 * p.y + phase) - 0.2 * p.y;
+  float seam = exp(-24.0 * across * across - 1.35 * p.y * p.y);
+  // A few of the pulls travel past the rim, shallower and narrower.
+  float pull = 1.0 - cos(7.0 * a + 1.7 * sin(3.0 * a + phase) + 0.5 * r);
+  float lip = smoothstep(2.1, 3.6, r) * exp(-5.0 * pull) * smoothstep(-0.7, 0.6, sin(4.0 * a + phase));
+  return vec2(0.22 * mound - 0.19 * valley - 0.29 * seam - 0.14 * lip,
+              min(1.0, 0.76 * valley + 0.94 * seam + 0.32 * lip));
 }
 `;
 
@@ -176,6 +215,34 @@ const pigment = `
 }
 `;
 
+/**
+ * Blood that rises in some zones of the body and not in others, and in skin that the sun
+ * has burnt. Other layers use the same shares and the rest of `vSkinMoist`.
+ */
+export const flushLayer = flush => ({
+  key: 'zones', uniforms: { skinFlush: { value: flush } },
+  vertexHead: zoneReader + `uniform float skinFlush[${ZONES.length + 1}]; varying vec4 vSkinMoist;\n`,
+  vertexBody: `
+{
+  float flush = 0.0, face = zoneShare(0) + zoneShare(1);
+  for (int z = 0; z < ${ZONES.length}; z++) flush += skinFlush[z] * zoneShare(z);
+  // On a face the cheeks and ears fill first, and the skin round the mouth stays pale.
+  flush *= mix(1.0, 0.64 + 0.3 * skinFlow.x + 0.25 * skinFlow.y, face);
+  vSkinMoist = vec4(0.0, 0.0, flush + skinFlush[${ZONES.length}] * zoneShare(${SUN}), 0.0);
+}
+`,
+  fragmentHead: 'varying vec4 vSkinMoist;\n',
+  colour: `
+{
+  // Vessels do not open evenly: a flush comes in patches a few centimetres wide, which run together as it deepens
+  // and hardly show on a face.
+  vec4 patches = skinTile(skinMarks, skinSides(${f(4.3 * MARKS)}, skinSeed.yzx, dFdx(vSkinPlace.xyz), dFdy(vSkinPlace.xyz)));
+  float even = max(smoothstep(0.25, 0.8, vSkinMoist.z), smoothstep(0.6, 0.95, vSkinFlow.y));
+  diffuseColor.rgb *= exp(-max(0.0, vSkinMoist.z) * clamp(1.0 + (2.2 - 1.6 * even) * (patches.w - 0.5) + (1.2 - 0.9 * even) * (patches.z - 0.5), 0.25, 1.8) * ${v3(BLOOD)});
+}
+`,
+});
+
 const relief = `
 {
   skinSmooth = normal;
@@ -208,11 +275,22 @@ const relief = `
     vec2 bump = vec2(dot(ownShape.xy, gx), dot(ownShape.xy, gy));
     normal = skinTurn(-vViewPosition, normal, bump, faceDirection);
   #endif
-  if (skinAge.y * vSkinBack.z > 0.01) {
+  // Positive weights above the hand chart belong to the resting belly.
+  // Differentiate the height after rejoining the other fragments, as on
+  // the boundary of the chart a neighbour can have zero height.
+  skinCup = vSkinBack.y > 4.0 ? max(0.0, vSkinBack.z) : 0.0;
+  vec2 scar = vec2(0.0);
+  if (skinCup > 0.0 && close > 0.0) {
+    float width = max(length(backX), length(backY));
+    scar = skinNavel(vSkinBack.xy - vec2(0.0, 16.0)) * skinCup * close * (1.0 - smoothstep(0.15, 0.55, width));
+    skinCavity = max(skinCavity, scar.y);
+    diffuseColor.rgb *= exp(-0.12 * scar.y * ${v3(BLOOD)});
+  } else if (skinCup == 0.0 && skinAge.y * vSkinBack.z > 0.01) {
     vec2 at = vSkinBack.xy;
     float here = skinHand(at);
     rise += 0.001 * skinAge.y * vSkinBack.z * vec2(skinHand(at + backX) - here, skinHand(at + backY) - here);
   }
+  rise += 0.001 * vec2(dFdx(scar.x), dFdy(scar.x));
   if (vSkinBack.z < -0.01) {
     vec2 at = vSkinBack.xy;
     float here = skinThroat(at), much = 0.0010 * vSkinBack.z;
@@ -229,6 +307,8 @@ const relief = `
       amount *= 1.0 - ownShape.z;
     #endif
     if (lost < 1.0) {
+      // The mip levels average opposing slopes, but retain the mean pit
+      // shade. Fade that too, or it ends in a dark ring at the cutoff.
       vec4 a = (textureGrad(skinGrain, sides.a, sides.ax, sides.ay) * 2.0 - 1.004) * sides.share.x;
       vec2 slope = (a.xy * amount.x + a.zw * amount.y) * ${f(GRAIN * RELIEF)}, pit = textureGrad(skinPits, sides.a, sides.ax, sides.ay).xy * sides.share.x;
       rise += vec2(dot(slope, sides.ax), dot(slope, sides.ay));
@@ -240,10 +320,11 @@ const relief = `
         pit += textureGrad(skinPits, sides.b, sides.bx, sides.by).xy * sides.share.y;
       }
       // Pits and furrows hold back light, the gloss first.
-      skinPit = min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
+      skinPit = (1.0 - lost) * min(1.0, dot(pit, amount * vec2(1.0, 0.45)));
     }
-    // Relief too small for a pixel spreads the highlight instead.
-    float spread = lost * dot(amount * amount, vec2(0.0041, 0.0260));
+    // Mean squared slopes of the pore and groove maps. Relief too small
+    // for a pixel spreads the highlight instead.
+    float spread = lost * dot(amount * amount, vec2(0.0033, 0.0053));
     roughnessFactor = sqrt(clamp(roughnessFactor * roughnessFactor + 1.2 * spread, 0.0, 1.0));
   #endif
   normal = skinTurn(-vViewPosition, normal, rise, faceDirection);
@@ -261,6 +342,11 @@ const gloss = `
   #endif
   // Under much melanin nothing is as smooth as glass, the lips included.
   roughnessFactor = clamp(max(roughnessFactor, 4.9 * skinCalm) - 0.17 * oil + 0.1 * skinCavityNow + skinCalm, 0.2, 1.0);
+  #ifdef SKIN_SHEENS
+    vec2 sheen = ownShape.w * sheenAt(vSkinPlace.xyz);
+    skinCoat = sheen.y;
+    roughnessFactor = clamp(mix(roughnessFactor + sheen.x, 0.15, skinCoat * (2.0 - skinCoat)), 0.12, 1.0);
+  #endif
 }
 `;
 
@@ -277,6 +363,10 @@ const lit = `
     PhysicalMaterial film = material;
     film.roughness = max(0.2, material.roughness * 0.62);
     reflectedLight.directSpecular += irradiance * (0.13 - skinCalm) * clamp(0.35 + vSkinZone.z + 0.35 * skinPatch, 0.0, 1.3) * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    #ifdef SKIN_SHEENS
+      film.roughness = 0.14;
+      reflectedLight.directSpecular += irradiance * skinCoat * BRDF_GGX(directLight.direction, geometryViewDir, geometryNormal, film);
+    #endif
     // Down stands off the skin and lights up where the eye looks along it.
     float graze = 1.0 - clamp(dot(skinSmooth, geometryViewDir), 0.0, 1.0);
     reflectedLight.directSpecular += directLight.color * vSkinZone.w * (1.0 - vSkinMark.z) * skinDown.x * graze * graze * graze * graze
@@ -297,21 +387,28 @@ vec3 skinBehind;
 const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z < 0.3 ? open : ${read.replace('vDirectionalShadowCoord[ i ]',
   'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
-export function skinShader(shader, uniforms, fine) {
-  const parts = uniforms.skinParts?.value.length ?? 0;
-  Object.assign(shader.uniforms, uniforms);
+/**
+ * Join the skin to a shader of three.js. Each of `layers` lies on top of it: `uniforms`,
+ * and the text it adds as `vertexHead` and `vertexBody`, `fragmentHead`, `colour` after the
+ * pigments, `surface` once normal and roughness are known, `coat` for the normal of the clear
+ * coat and `light` for the finished material.
+ */
+export function skinShader(shader, uniforms, fine, layers = []) {
+  const parts = uniforms.skinParts?.value.length ?? 0, sheens = uniforms.skinSheenAt?.value.length ?? 0, text = name => layers.map(layer => layer[name] ?? '').join('');
+  Object.assign(shader.uniforms, uniforms, ...layers.map(layer => layer.uniforms));
   const swap = (source, chunk, text) => {
     if (!source.includes(chunk)) throw new Error('The skin shader does not fit this version of three.js: ' + chunk);
     return source.replace(chunk, () => text);
   };
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
-  vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead);
-  vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody);
-  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + fragmentHead + own + hand + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n');
+  vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead + text('vertexHead'));
+  vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody + text('vertexBody'));
+  fragment = swap(fragment, '#include <common>', '#include <common>\n' + (fine ? '#define SKIN_FINE\nuniform vec2 skinDown;\n' : '') + (parts ? `#define SKIN_OWN ${parts}\n` : '') + (sheens ? `#define SKIN_SHEENS ${sheens}\n` : '') + fragmentHead + own + hand + navel + throat + 'uniform vec4 skinWet; float skinCavityNow = 0.0, skinCalm = 0.0;\n' + text('fragmentHead'));
   fragment = swap(fragment, '#include <shadowmap_pars_fragment>', softShadow);
-  fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment);
+  fragment = swap(fragment, '#include <color_fragment>', '#include <color_fragment>\n' + pigment + text('colour'));
   // Height comes before gloss, because creases and lost relief change it.
-  fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss);
+  fragment = swap(fragment, '#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nskinOil = skinWet.xy;\n' + relief + 'skinCavityNow = skinCavity;\n' + gloss + text('surface'));
+  for (const [name, chunk] of [['coat', '#include <clearcoat_normal_fragment_maps>'], ['light', '#include <lights_physical_fragment>']]) if (text(name)) fragment = swap(fragment, chunk, chunk + '\n' + text(name));
   fragment = swap(fragment, '#include <aomap_fragment>', `#include <aomap_fragment>
 {
   // Light skin loses normal relief to subsurface scatter, so keep firmer cavity shade there while easing smoothly on dark skin.
@@ -319,8 +416,14 @@ export function skinShader(shader, uniforms, fine) {
   float cav = mix(0.47, 0.105, dark);
   float mark = mix(0.25, 0.070, dark);
   vec3 hidden = pow(vec3(1.0 - cav * skinCavity), vec3(0.92, 1.0, 1.02));
-  hidden *= pow(vec3(1.0 - mark * vSkinMark.z), vec3(0.95, 1.0, 1.02)) * (1.0 - 0.15 * skinPit);
-  float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * vSkinMark.z) * (1.0 - 7.0 * skinCalm);
+  // In the cup, shadow maps already tell which lamps reach the wall.
+  // Keep the bounced light warm, with a higher floor under more melanin.
+  float cup = vSkinMark.z * skinCup, other = vSkinMark.z - cup;
+  vec3 bounce = mix(vec3(0.24, 0.19, 0.17), vec3(0.38, 0.33, 0.30), dark);
+  reflectedLight.indirectDiffuse *= mix(vec3(1.0), bounce, cup);
+  reflectedLight.indirectSpecular *= 1.0 - 0.86 * cup;
+  hidden *= pow(vec3(1.0 - mark * other), vec3(0.95, 1.0, 1.02)) * (1.0 - 0.15 * skinPit);
+  float gleam = (1.0 - mix(0.64, 0.55, dark) * skinCavity) * (1.0 - 0.6 * skinPit) * max(0.1, 1.0 - 0.9 * other) * (1.0 - 7.0 * skinCalm);
   reflectedLight.directDiffuse *= hidden; reflectedLight.indirectDiffuse *= hidden;
   reflectedLight.directSpecular *= gleam; reflectedLight.indirectSpecular *= gleam;
 }`);

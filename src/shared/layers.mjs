@@ -507,7 +507,7 @@ function* innerSurface(meshes, low, high, cut, isArm, { whole, only } = {}) {
   const parts = [], corners = [];
   let count = 0;
   for (const mesh of meshes) {
-    const array = cut.get(mesh), index = only ?? (whole && mesh.geometry.userData.fullIndex?.array || cornersOf(mesh, array));
+    const array = cut.get(mesh), index = only ?? (whole && (mesh.geometry.userData.sourceFull ?? mesh.geometry.userData.fullIndex)?.array || cornersOf(mesh, array));
     const map = new Int32Array(array.length / 3).fill(-1), ids = [];
     yield;
     for (let k = 0; k < index.length; k += 3) {
@@ -602,7 +602,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   const inner = skirt ? [] : garments.filter(m => slotOf(m) !== outside && /^(top|bottom)$/.test(slotOf(m)));
   // With nothing worn below, the lap is bare.
   if (!inner.some(m => slotOf(m) === 'bottom')) inner.push(...figure.lod[level].filter(isSkin));
-  const belt = skirt ? skirt.data.fit.belt : new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
+  const belt = skirt ? skirt.data.fit.belt - (skirt.data.fit.lift ?? 0) : new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones.spine_01)].clone().invert()).y + .012;
   const fade = skirt ? [-.065, -.02] : blend;
   const limb = skeleton.bones.map(b => /^(upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name));
   const isArm = ({ geometry: { attributes: { skinIndex, skinWeight } } }, i) => {

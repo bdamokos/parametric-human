@@ -5,6 +5,7 @@ import {
 import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { addZip } from './zipper.mjs';
+import { clings } from './wardrobe/maternity.mjs';
 
 // A repeatable 64 mm swatch. Stagger the yarns and vary their brightness
 // slightly across the roll. Use the same height field for colour and bump.
@@ -117,6 +118,8 @@ function drape(figure, geometry, inset, slot, full) {
   const { position, normal } = geometry.attributes;
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
+  // Jersey stretched over a belly lies close and without folds.
+  const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
   const p = new Vector3(), n = new Vector3();
   if (!trousers) even(geometry, shoulder);
   for (let i = 0; i < position.count; i++) {
@@ -169,7 +172,7 @@ function drape(figure, geometry, inset, slot, full) {
       // Less room at the sides, next to the arms. The outer side of a full
       // chest faces that way too, but it is still at the front.
       const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
-      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013) + folds + front * gather);
+      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
       shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
         + .005 * pleat(d - .112 - .17 * z, .023)));
       // The folded neck band sits closer to the neck than the yoke.
@@ -343,13 +346,19 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
       const pocket = v => Math.abs(v.p.x) + .43 * (v.p.y - belt) - .096;
       const seam = v => v.p.z - .03;
       const cloth = part => paint(part, 0);
-      if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
-        const [below, above] = split(ring, v => v.p.y - belt + .17);
-        cloth(below);
-        stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
-      } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
-        stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
-      } else cloth(ring);
+      const below = ring => {
+        if (ring.length < 3) return;
+        if (ring.some(v => v.p.y > belt - .17) && ring.every(v => v.p.z > .05)) {
+          const [below, above] = split(ring, v => v.p.y - belt + .17);
+          cloth(below);
+          stripes(above, pocket, [[-.004], [.003, 4], [.006, 6], [.0069]], cloth);
+        } else if (ring.some(v => Math.abs(v.p.x) > .16) && ring.some(v => Math.abs(seam(v)) < .023)) {
+          stripes(ring, seam, [[-.003], [.001, 4], [.003, 5]], cloth);
+        } else cloth(ring);
+      };
+      // A knitted panel over a pregnant belly, sewn on along a curve below it.
+      if (finish?.panel) stripes(ring, v => finish.panel(v.p), [[-.002, 1], [.001, 6], [.0019]], below);
+      else below(ring);
     }
   }
   function bands(ring) {

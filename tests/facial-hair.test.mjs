@@ -5,12 +5,15 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { facialHairCatalog as styles } from '../src/facial-hair.mjs';
+import { beardGrowth, facialHair as parts, facialHairCatalog as styles, standsSingly } from '../src/facial-hair.mjs';
+import { chartAt, onHead } from '../src/skin/chart.mjs';
 import { eachFace } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const skin = level => level.find(m => m.material.name === contract.asset.materials.skin);
 const beard = level => level.find(m => m.material.name === 'Facial_hair');
+// Beards that have not closed are cards in the second level of detail only.
+const levelsOf = style => standsSingly(style) ? [1] : [0, 1];
 const world = (mesh, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
 
 test('facial hair keeps tint, geometry and disposal local to each figure', () => {
@@ -56,12 +59,77 @@ test('every style of the library is listed, builds and takes the colour of the h
   for (const { id, label, color } of styles) {
     assert.ok(label && /^[a-z][a-z0-9_]*$/.test(id));
     const human = assembleHuman(base, { hair: { id: 'short', color }, facialHair: id });
-    for (const level of human.lod) {
+    for (const lod of levelsOf({ id })) {
+      const level = human.lod[lod];
       assert.ok(beard(level).geometry.attributes.position.array.every(Number.isFinite), id);
       assert.equal('#' + beard(level).material.color.getHexString(), color);
     }
     human.dispose();
   }
+});
+
+// Hairs of a level of detail, as the number of strands, their mean length
+// from root to tip and their mean width at the root.
+function hairs(human, lod) {
+  const { index, attributes: { position, spread } } = beard(human.lod[lod]).geometry;
+  const count = spread ? spread.array.findIndex((v, i) => i % 4 === 3 && v) >> 2 : position.count;
+  // A strand of n vertices has n - 2 triangles.
+  const strand = spread || !count ? 3 : Math.round(2 + 2 / (3 * count / index.count - 1)), at = i => new Vector3().fromBufferAttribute(position, i);
+  let length = 0, width = 0;
+  for (let i = 0; i < count; i += strand) {
+    width += at(i).distanceTo(at(i + 1));
+    length += at(i).lerp(at(i + 1), .5).distanceTo(at(i + strand - 1));
+  }
+  return { position, strand, count: count / strand, length: length * strand / count, width: width * strand / count };
+}
+
+test('density and patches thin a beard, and leave it as it is by default', () => {
+  const base = syntheticHuman(), wear = facialHair => {
+    const human = assembleHuman(base, { facialHair }), found = hairs(human, 1);
+    human.dispose();
+    return found;
+  };
+  for (const id of ['stubble', 'trim', 'full_beard']) {
+    const usual = wear(id), same = wear({ id, density: 1, patchy: 0 }), thin = wear({ id, density: .4 }), patchy = wear({ id, patchy: .8 });
+    assert.deepEqual(same.position.array, usual.position.array);
+    for (const less of [thin, patchy]) {
+      assert.ok(less.count > 0 && less.count < .85 * usual.count, `${id}: ${less.count} of ${usual.count}`);
+      assert.ok(less.position.array.every(Number.isFinite));
+    }
+    assert.ok(thin.length < usual.length && thin.width < usual.width, `${id} keeps coarse hairs where it is thin: ${[thin.length, usual.length, thin.width, usual.width]}`);
+    assert.equal(wear({ id, density: 0 }).count, 0);
+  }
+  for (const name of ['density', 'patchy']) {
+    for (const value of [-.1, 1.1]) assert.throws(() => wear({ id: 'trim', [name]: value }), new RegExp(name + ' from 0 to 1'));
+    for (const value of ['1', NaN, null]) assert.throws(() => wear({ id: 'trim', [name]: value }), new RegExp('finite facial hair ' + name));
+  }
+  assert.throws(() => wear({ id: 'trim', patches: 1 }), /patches/);
+});
+
+test('facial hair is for adults', () => {
+  const base = syntheticHuman();
+  assert.throws(() => assembleHuman(base, { age: 17, facialHair: 'wisps' }), RangeError);
+  for (const [stage, age] of [['child', undefined], ['adult', 17], [undefined, undefined]]) {
+    assert.throws(() => parts.stubble.install({ options: {}, meta: { stage }, recipe: { age } }), /Facial hair is for adult figures/);
+  }
+  assembleHuman(base, { age: 18, facialHair: 'wisps' }).dispose();
+});
+
+test('a razor finds hair over the beard and the upper neck, in the order in which it comes in', () => {
+  const ahead = new Vector3(0, 0, 1), aside = new Vector3(.9, 0, .43), down = new Vector3(0, -.8, .6);
+  const spots = { lip: [[11, -55, 30], ahead], chin: [[5, -104, 24], ahead], cheek: [[50, -72, -14], aside], neck: [[8, -122, -22], down] };
+  const at = (name, ...rest) => beardGrowth(new Vector3(...spots[name][0]), spots[name][1], ...rest);
+  for (const name of Object.keys(spots)) {
+    const { growth, cover, flow } = at(name);
+    assert.ok(growth > 0 && growth <= 1 && cover > 0 && cover <= 1, name);
+    assert.ok(Math.abs(flow.length() - 1) < 1e-9 && flow.y < -.6, name);
+  }
+  const left = name => at(name, false, { density: .4 }).cover / at(name).cover;
+  assert.ok(left('chin') > 1.5 * left('cheek') && left('lip') > left('cheek'));
+  for (const [point, normal] of [[[0, -72, 28], ahead], [[45, -30, 11], ahead], [[0, 30, 30], ahead], [[20, -152, -46], down], [[80, -10, -60], aside]]) assert.equal(beardGrowth(new Vector3(...point), normal), undefined);
+  // The lip of the female base lies higher and further forwards.
+  assert.ok(beardGrowth(new Vector3(11, -50, 34), ahead, true).growth > .5);
+  assert.equal(beardGrowth(new Vector3(0, -67, 32), ahead, true), undefined);
 });
 
 // Fails when stubble gets lighter or darker from further off, when its shade
@@ -165,11 +233,44 @@ for (const file of folder ? await readdir(folder) : []) {
   });
 }
 
+// The face map names the red of the lips, the nose down to its wings and the
+// ears on every base. No style may put a root there.
+const bare = {
+  lips: (d, y) => { const along = Math.max(0, 1 - (d / .072) ** 2) ** .6; return d < .07 && y > .59 - .043 * along && y < .576 + .036 * along; },
+  nose: (d, y) => d < .055 && y > .3 && y < .465,
+  ears: (d, y) => Math.hypot((d - .478) / .05, (y - .375) / .085) < .95,
+};
+for (const file of folder ? (await readdir(folder)).filter(name => name === 'female_base.glb') : []) {
+  test('no style grows on the lips, the nose or the ears of the female base', async () => {
+    const base = await loadHuman(join(folder, file));
+    for (const { id } of styles) {
+      const [lod] = levelsOf({ id }), human = assembleHuman(base, { facialHair: id }), body = skin(human.lod[lod]), mesh = beard(human.lod[lod]), { uv } = body.geometry.attributes;
+      const { count, strand } = hairs(human, lod), rows = new Map(), row = y => Math.floor(1000 * y);
+      for (let i = 0; i < count * strand; i += strand) {
+        const p = world(mesh, i).lerp(world(mesh, i + 1), .5);
+        rows.set(row(p.y), [...rows.get(row(p.y)) ?? [], p]);
+      }
+      const found = [], seen = { lips: 0, nose: 0, ears: 0 }, triangle = new Triangle(), hit = new Vector3();
+      eachFace(body, (points, box, ids) => {
+        const map = ids.map(i => onHead(uv.getX(i), uv.getY(i)) && chartAt(uv.getX(i), uv.getY(i)));
+        const place = map.every(Boolean) && Object.keys(bare).find(name => map.every(([s, y]) => bare[name](Math.abs(s), y)));
+        if (!place) return;
+        seen[place]++;
+        triangle.set(...points);
+        for (let y = row(box.min.y); y <= row(box.max.y); y++) for (const p of rows.get(y) ?? []) if (box.distanceToPoint(p) < 1e-6 && triangle.closestPointToPoint(p, hit).distanceTo(p) < 1e-6) found.push([place, ...map.flat().map(v => +v.toFixed(3))]);
+      });
+      assert.ok(Object.values(seen).every(n => n > 20), JSON.stringify(seen));
+      assert.deepEqual(found, [], id);
+      human.dispose();
+    }
+  });
+}
+
 // Skin points in millimetres from the midpoint of the eyes, on both sides of
 // the face, and the styles that grow hair there. The rest stay clean-shaven.
 const growth = {
-  lip: [[11, -55, 30], ['trim', 'stubble', 'moustache', 'goatee', 'full_beard']],
-  chin: [[5, -104, 24], ['trim', 'stubble', 'goatee', 'full_beard']],
+  lip: [[11, -55, 30], ['trim', 'stubble', 'wisps', 'moustache', 'goatee', 'full_beard']],
+  chin: [[5, -104, 24], ['trim', 'stubble', 'wisps', 'goatee', 'full_beard']],
   corner: [[30, -84, 15], ['trim', 'stubble', 'goatee', 'full_beard']],
   cheek: [[45, -76, -2], ['trim', 'stubble', 'full_beard']],
   sideburn: [[65, -30, -42], ['trim', 'stubble', 'full_beard']],
@@ -184,9 +285,9 @@ for (const file of folder ? (await readdir(folder)).filter(name => name === 'mal
     for (const { id } of styles) {
       const human = assembleHuman(base, { facialHair: id });
       const eyes = human.bones.eye_l.getWorldPosition(new Vector3()).lerp(human.bones.eye_r.getWorldPosition(new Vector3()), .5);
-      const triangles = human.lod.map(level => beard(level).geometry.index.count / 3);
-      assert.ok(triangles[0] < 60000 && triangles[1] < triangles[0] / 2, id + ' is too heavy: ' + triangles);
-      for (const lod of [0, 1]) {
+      const levels = levelsOf({ id }), triangles = levels.map(lod => beard(human.lod[lod]).geometry.index.count / 3);
+      assert.ok(triangles[0] < 60000 && !(triangles[1] >= triangles[0] / 2), id + ' is too heavy: ' + triangles);
+      for (const lod of levels) {
         const mesh = beard(human.lod[lod]), { index, attributes: { position } } = mesh.geometry;
         // A strand of n vertices has n - 2 triangles. Its broad root is centred
         // between its first two vertices.
@@ -213,5 +314,32 @@ for (const file of folder ? (await readdir(folder)).filter(name => name === 'mal
       }
       human.dispose();
     }
+  });
+}
+
+for (const file of folder ? (await readdir(folder)).filter(name => /^(female|male)_base.glb$/.test(name)) : []) {
+  test('a beard that has not closed grows hair by hair on ' + file, async () => {
+    const base = await loadHuman(join(folder, file)), female = file.startsWith('female'), { l, r } = base.scene.userData[contract.asset.userDataKey].eyes, eyes = new Vector3().fromArray(l).lerp(new Vector3().fromArray(r), .5);
+    const grown = facialHair => {
+      const human = assembleHuman(base, { facialHair }), { hairs: found } = human.plugins.get('single-beard'), body = skin(human.lod[0]), { position, uv } = body.geometry.attributes;
+      assert.equal(beard(human.lod[0]), undefined);
+      const at = { lip: 0, chin: 0, cheek: 0, neck: 0 }, p = new Vector3(), corner = new Vector3();
+      for (let i = 0; i < found.count; i++) {
+        const corners = [0, 1, 2].map(k => found.corners[3 * i + k]), part = [0, 1, 2].map(k => found.share[3 * i + k]);
+        p.set(0, 0, 0);
+        corners.forEach((v, k) => p.addScaledVector(corner.fromBufferAttribute(position, v), part[k]));
+        p.sub(eyes).multiplyScalar(1000);
+        if (p.y < -112) at.neck++; else if (Math.abs(p.x) > 36) at.cheek++; else if (p.y < -84) at.chin++; else at.lip++;
+        const map = corners.map(v => onHead(uv.getX(v), uv.getY(v)) && chartAt(uv.getX(v), uv.getY(v)));
+        if (map.every(Boolean)) for (const name of ['lips', 'nose']) assert.ok(!map.every(([s, y]) => bare[name](Math.abs(s), y)), 'a hair on the ' + name);
+      }
+      const { count } = found;
+      human.dispose();
+      return { ...at, count };
+    };
+    const usual = grown({ id: 'trim', density: .85 }), thin = grown({ id: 'trim', density: .4 }), wisps = grown('wisps');
+    for (const name of ['lip', 'chin', 'cheek', 'neck']) assert.ok(usual[name] > 40, `${name} ${usual[name]}`);
+    assert.ok(thin.count < .6 * usual.count && thin.cheek < .4 * usual.cheek, JSON.stringify([thin, usual]));
+    assert.ok(wisps.lip > 10 && wisps.chin > 10 && wisps.cheek < 5 && wisps.count < .25 * usual.count, JSON.stringify([female, wisps, usual]));
   });
 }

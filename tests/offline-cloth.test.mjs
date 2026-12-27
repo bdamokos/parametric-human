@@ -51,7 +51,31 @@ length = lambda at: np.linalg.norm(at[f[:, 1]]-at[f[:, 2]], axis=1)
 sheet = cloth.BVHTree.FromPolygons(x.tolist(), coat['faces'].tolist())
 covered = [sheet.ray_cast(p.tolist(), (p*(1, 1, 0)).tolist())[0] is not None for p in patch['position'].astype(float)]
 reach = np.hypot(x[:, 0], x[:, 1])
-result = dict(stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
+# A shirt front over trousers, all of it under a coat that covers more of the shirt.
+layers = cloth.outwards(dict(coat=tube(.19, .4, 1), shirt=tube(.17, .6, .8, -.8, 1.6), trousers=tube(.15, 0, 1)))
+# The strip that shows between the fronts, which follows the legs like the coat.
+strip = {**part('open coat', 'oxford', tube(.17, .4, .9, -.8, 1.6), 1.08), 'structured': True, 'beneath': True}
+laid = strip['position'].copy()
+cloth.hang([strip], (pillar[0], pillar[2]), steps=10)
+# An open coat with its edges turned in, over a panel that spans the opening.
+shell, _, faces = tube(.18, .3, .8, .2, 2*np.pi-.4)
+heights = np.linspace(.3, .8, 30)
+sheets, n = [(shell, faces)], len(shell)
+for side in (1, -1):
+    rim = np.array([(r*np.sin(.2*side), -r*np.cos(.2), z) for z in heights for r in (.18, .16)])
+    i = 2*np.arange(29)
+    quads = np.concatenate((np.stack((i, i+1, i+3), 1), np.stack((i, i+3, i+2), 1)))
+    # Both look across the opening.
+    if cloth.frames(rim[quads[:1]])[0, 2, 0]*side > 0:
+        quads = quads[:, ::-1]
+    sheets.append((rim, quads+n))
+    n += len(rim)
+xyz, faces = np.concatenate([at for at, _ in sheets]), np.concatenate([of for _, of in sheets])
+panel = part('shirt', 'cotton', tube(.17, .4, .7, -.6, 1.2))
+was = panel['position'].copy()
+cloth.keep(panel, was, xyz, xyz*(.99, .99, 1), faces, False)
+middle = np.abs(was[:, 0]) < .02
+result = dict(opening=float(np.abs(panel['position']-was)[middle].max()), layers=layers, strip=float(np.abs(strip['position']-laid).max()), stretch=float(np.median(length(x)/length(coat['cut']))), inside=float(reach.min()), folds=float(np.ptp(reach[(x[:, 2] > .3) & (x[:, 2] < .7)])),
               boot=float(reach[x[:, 2] < .13].min()), covered=float(np.mean(covered)), torn=float(np.abs(sides()/flat-1).max()), left=len(bpy.data.objects))
 with open(out, 'w') as file:
     json.dump(result, file)
@@ -61,7 +85,12 @@ test('cloth keeps its cut, folds, rests on the body and covers boots and what it
   const folder = await mkdtemp(join(tmpdir(), 'cloth-')), out = join(folder, 'result.json');
   t.after(() => rm(folder, { recursive: true }));
   runBlender(drape, [studio, out], { label: 'cloth' });
-  const { stretch, inside, folds, boot, covered, torn, left } = JSON.parse(await readFile(out, 'utf8'));
+  const { opening, layers, strip, stretch, inside, folds, boot, covered, torn, left } = JSON.parse(await readFile(out, 'utf8'));
+  // Hung before the trousers, the shirt front would lie under them.
+  assert.deepEqual(layers, ['trousers', 'shirt', 'coat']);
+  // The edge of the coat faces the middle, which never lay under it.
+  assert.ok(opening < .001, 'what shows between the fronts is pulled aside by ' + opening + ' m');
+  assert.ok(strip < .001, 'the strip under an open coat moves by ' + strip + ' m');
   // The coat starts squeezed to .93 of its cut, and Blender keeps it there if
   // it overlooks the rest shape.
   assert.ok(Math.abs(stretch - 1) < .02, 'lengths are ' + stretch + ' of the cut');

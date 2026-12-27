@@ -3,6 +3,7 @@
 // trunk is and what the hands do. Degrees, positive to the left and down.
 // Metres. Sources: docs/life.md.
 import { Vector3 } from 'three';
+import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
@@ -71,7 +72,9 @@ function settleBack(human, pose, { lean, behind }, rests) {
 // hips moved back as far as that takes; without one nobody leans back. `armrests`
 // gives the front of the top of each, as { left: [x, y, z], right } in the
 // world. `hands` and `legs` pick one of the ways instead of the seed.
-// Returns `pose`, the entry for setPose or for an idle life.
+// Returns `pose`, the entry for setPose or for an idle life. A pregnant figure
+// opens its knees further and leans less, and from week 20 keeps its feet apart
+// and its arms from round the belly unless `hands` or `legs` ask otherwise.
 export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = {}, hands, legs, root = {}, ...unknown } = {}) {
   checkObjectOptions(unknown, ['seed', 'seat', 'backrest', 'armrests', 'hands', 'legs', 'root']);
   if (!(seat > .2 && seat < .9)) throw new RangeError('Expected a seat height from 0.2 to 0.9 m');
@@ -81,20 +84,22 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
   const pick = (weights, x) => { let left = x * Object.values(weights).reduce((a, b) => a + b, 0); return Object.keys(weights).find(name => (left -= weights[name]) < 0); };
   const ids = [...human.recipe.wardrobe ?? []].map(item => item.id ?? item), skirt = ids.some(id => /skirt|dress/.test(id)), rails = Object.keys(armrests).filter(side => armrests[side]);
   if (backrest && !(backrest.lean >= 0 && backrest.lean < 45 && Number.isFinite(backrest.behind))) throw new RangeError('Expected backrest as { lean, behind }: degrees from 0 to 45 and metres');
+  const weeks = pregnancyOf(human.skeleton), big = weeks >= 20, carried = pregnancyAmounts(weeks)?.sitting;
+  const room = carried?.kneeOpenAdd ?? 0, ease = carried?.trunkLeanScale ?? 1;
   const rests = Boolean(backrest) && hands !== 'between' && chance(31) < .78;
-  const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests) || back && !rests ? 0 : likely]));
+  const likely = Object.fromEntries(Object.entries(HANDS).map(([name, { likely, back }]) => [name, name === 'armrests' ? 4 * +(rails.length > 0) : name === 'between' && (skirt || rests || big) || name === 'crossed' && big || back && !rests ? 0 : likely]));
   const use = hands ?? pick(likely, chance(0)), { lean: stoop = 0, open = 1, legs: fit = Object.keys(LEGS) } = HANDS[use];
   if (use === 'armrests' && !rails.length) throw new RangeError('Expected armrests as { left: [x, y, z], right }');
-  const manner = legs ?? pick(Object.fromEntries(fit.filter(name => !skirt || !['wide', 'ankles'].includes(name)).map(name => [name, LEGS[name].likely * (skirt && name === 'together' ? 3 : 1)])), chance(1));
+  const manner = legs ?? pick(Object.fromEntries(fit.filter(name => !(skirt && ['wide', 'ankles'].includes(name)) && !(big && ['together', 'ankles'].includes(name))).map(name => [name, LEGS[name].likely * (skirt && name === 'together' ? 3 : 1)])), chance(1));
 
   // Standing tells how high the ankles are in these shoes.
   const at = name => human.bones[name].getWorldPosition(new Vector3());
   human.setPose({ surfaceY: 0 });
   const ankle = at('foot_l').y, measured = measureLegs(human.skeleton), { thigh, shank } = measured, scale = (thigh + shank) / .86;
   const flip = chance(2) < .5, plan = LEGS[manner], [near, far] = flip ? [...plan.ahead].reverse() : plan.ahead;
-  const shift = vary(3, 0, .05, -.1, .1), place = { left: near + shift, right: far + (plan.cross ? shift : vary(4, 0, .05, -.1, .1)) }, spread = Object.fromEntries(sides.map(([side], i) => [side, skirt ? vary(5 + i, 2.5, 1, 1, 4) : Math.max(2, open * (plan.open + vary(5 + i, 0, 3, -4, 6)))]));
+  const shift = vary(3, 0, .05, -.1, .1), place = { left: near + shift, right: far + (plan.cross ? shift : vary(4, 0, .05, -.1, .1)) }, spread = Object.fromEntries(sides.map(([side], i) => [side, (skirt ? vary(5 + i, 2.5, 1, 1, 4) : Math.max(2, open * (plan.open + vary(5 + i, 0, 3, -4, 6)))) + room]));
   // Some sit right at the back of the seat, others slide forward and slump.
-  const slump = rests ? vary(32, 4, 4, 0, 12) : 0, incline = rests ? -backrest.lean - slump : vary(7, 4, 2.5, 0, 9) + stoop, roll = -vary(8, 9, 4, 3, 16) * (rests ? 1.3 : 1) - .5 * slump + .5 * stoop;
+  const slump = rests ? vary(32, 4, 4, 0, 12) * ease : 0, incline = rests ? -backrest.lean - slump : (vary(7, 4, 2.5, 0, 9) + stoop) * ease, roll = -vary(8, 9, 4, 3, 16) * (rests ? 1.3 : 1) - .5 * slump + .5 * stoop;
   const joints = {
     pelvis: { lean: roll, twist: vary(9, 0, 1.5, -3, 3) }, spine: { lean: incline, twist: vary(10, 0, 3, -6, 6), side: vary(11, 0, 1.5, -3, 3), bend: vary(12, 0, 1.5, -3, 3) },
     head: { yaw: vary(13, 0, 6, -13, 13), pitch: vary(14, 2, 3, -4, 8) + .3 * stoop, tilt: vary(15, 0, 2.5, -6, 6) },

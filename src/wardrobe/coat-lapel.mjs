@@ -3,6 +3,7 @@ import { crown, facedPanel } from './notions.mjs';
 import { selected } from './patterns.mjs';
 import { Color, MathUtils, Vector3 } from 'three';
 import { forepart, overlapSide, shade } from './coat-details.mjs';
+import { isFitted } from './cut.mjs';
 import { buttonhole, cuff, sewButton, sleeveVent } from './coat-lapel-buttons.mjs';
 import { linen, oxford, oxfordStand, ribInsert } from './coat-lapel-shirt.mjs';
 import { neckline, opening as neckOpening } from './shirt-collars.mjs';
@@ -38,7 +39,7 @@ function draft(ctx, face, peak) {
   const low = (neckOpening(ctx) - belt) / sy;
   // The straight extension continues into the roll. The two break lines
   // cross well above the fastening, where the shirt first shows through.
-  const single = !peak && ctx.figure.meta.family === 'female';
+  const single = !peak && isFitted(ctx);
   const start = peak ? .203 : single ? .100 : .097, gorge = peak ? .369 : .398;
   const extension = peak ? .079 : .032 / sx;
   const opening = t => (peak ? .049 : .062) * t + .0024 * sin(PI * t)
@@ -343,8 +344,9 @@ export function dart({ grid, main, level }, surface, s, back) {
 // Past the ends of the shirt front and down inside its collar the coat itself
 // shows, so there it takes the colour of the shirt. A face that reaches out from
 // under the collar of the coat keeps its own.
-function* lined({ geometry: { index, attributes: { position, color } }, neck, recipe }, { at, belt, sx, sy, start, gorge, opening, peak }) {
-  const dye = shade(new Color(linen(recipe, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
+function* lined(ctx, { at, belt, sx, sy, start, gorge, opening, peak }) {
+  const { geometry: { index, attributes: { position, color } }, neck } = ctx;
+  const dye = shade(new Color(linen(ctx, peak)), .82), p = new Vector3(), beneath = new Uint8Array(position.count);
   // How far from the seam of the neck the collar surely covers the coat.
   const covers = .03, beyond = new Float32Array(position.count);
   const measure = i => {
@@ -402,7 +404,8 @@ export function* tailoredFront(details, ctx, peak = false) {
   yield;
   fastening(ctx, cut);
   yield;
-  if (!peak) cut.closure = yield* releasePattern(ctx, cut);
+  // Worn open over a belly, there is nothing left to unbutton.
+  if (!peak && !ctx.parts) cut.closure = yield* releasePattern(ctx, cut);
   if (!peak) cut.square = breastPocket(ctx, face, cut.single ? .067 : .075);
   const layers = !peak || selected(ctx.recipe, 'oxford_shirt') ? yield* oxford(ctx, cut, cuffs) : yield* ribInsert(ctx, cut);
   ctx.panel('lapels', { layers, panels: cut.panels, forepart: cut.forepart, hand: cut.hand, closure: cut.closure, belt: cut.belt, sy: cut.sy,

@@ -189,7 +189,7 @@ export function* textileInSteps(slot, own, simple, weave = 'cotton', ...look) {
 export function textile(slot, own, simple, weave = 'cotton', color = 0xffffff, vertexColors = true) {
   const { rough, depth, sheen, specular, anisotropy = 0, sheenRoughness } = fabrics[weave];
   const base = { name: 'Garment_' + slot, vertexColors, color, side: DoubleSide };
-  if (simple) return own(Object.assign(new MeshStandardMaterial({ ...base, roughness: rough }), { onBeforeCompile: seenSide }));
+  if (simple) return own(Object.assign(new MeshStandardMaterial({ ...base, roughness: rough }), { onBeforeCompile: seenSide, userData: { weave } }));
   const cloth = swatch(weave), paint = slot === 'feet', relief = tile(own, weave + ' surface', cloth, 'surface', paint);
   const material = own(new MeshPhysicalMaterial({
     ...base, map: tile(own, weave, cloth, 'albedo', paint),

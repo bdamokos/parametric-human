@@ -145,10 +145,12 @@ function brightest({ windows, scan }, tone, tint) {
  * The colour map of the skin with freckles, moles, uneven pigment, veins,
  * marks and the blood of the moment. With `whole` it also holds the colour of the person and the
  * tone of each region, for programs that can't read vertex colours. Without, the
- * colour of the skin is `map.userData.factor` times the map.
+ * colour of the skin is `map.userData.factor` times the map. `flush(vertex)` adds blood of its own.
  */
-export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false } = {}) {
-  const { attributes, index } = mesh.geometry, { uv } = attributes;
+export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole = false, ink = null, flush = null } = {}) {
+  // Cloth can settle away from the cut and texture filters reach past it.
+  // Paint through the hem on the full mesh, including its refined edges.
+  const { attributes, index, userData } = mesh.geometry, { uv } = attributes;
   const source = readTexture(mesh.material.map), size = source.channels.length, data = new Uint8Array(4 * width * width);
   const { skinBlood: { value: blood }, skinLook: { value: look }, skinSeed: { value: seed }, skinShow: { value: show } } = uniforms;
   const linear = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
@@ -160,18 +162,23 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   const plain = own.map(v => Uint8Array.from(linear, c => encode(c * v)));
   for (let at = 0; at < width * width; at++) for (let c = 0, k = from(at); c < 4; c++) data[4 * at + c] = c === 3 ? size > 3 ? source.data[k + 3] : 255 : plain[c][source.data[k + c]];
   // Per vertex: where it lies in the marks tile, its normal, flush, warmth, freckles, moles and tone.
-  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, color } = attributes, V = whole ? 13 : 10, vertex = new Float32Array(V * uv.count);
+  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, color } = attributes, V = whole ? 14 : 11, vertex = new Float32Array(V * uv.count);
   for (let i = 0; i < uv.count; i++) {
     vertex.set([place.getX(i) / MARKS + seed.x, place.getY(i) / MARKS + seed.y, place.getZ(i) / MARKS + seed.z,
-      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i)], V * i);
-    if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 10);
+      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i), flush?.(i) ?? 0], V * i);
+    if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 11);
   }
+  // Cover and light of the ink, as square roots because most of it is dark.
+  const inked = ink && new Uint8Array(4 * width * width), over = ink?.over;
+  ink?.scan({ u: 0, v: 0, size: 1 }, width, (at, out) => {
+    for (let c = 0; c < 4; c++) inked[4 * at + c] = round(255 * Math.sqrt(max(0, min(1, out[c]))));
+  });
   const q = new Float64Array(V), tile = new Float64Array(4);
   const project = (axis, share) => {
     const turn = .37 * Math.sign(q[3 + axis]);
     addMarks(tile, q[(axis + 1) % 3] + turn, q[(axis + 2) % 3] + turn, share);
   };
-  raster(uv, index.array, { u: 0, v: 0, size: 1 }, width, (at, t, w) => {
+  raster(uv, (userData.fullIndex ?? index).array, { u: 0, v: 0, size: 1 }, width, (at, t, w) => {
     for (let k = 0; k < V; k++) q[k] = w[0] * vertex[V * t[0] + k] + w[1] * vertex[V * t[1] + k] + w[2] * vertex[V * t[2] + k];
     // The two sides that face the surface most, as in the shader.
     const x = abs(q[3]), y = abs(q[4]), z = abs(q[5]), length = Math.sqrt(x * x + y * y + z * z) || 1;
@@ -183,8 +190,13 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
     if (share < 1) project(mid, 1 - share);
     const freckle = 1 - show.x * q[8], mole = 1 - show.y * q[9];
     const melanin = (show.x ? step(freckle, freckle + .42, tile[0]) * look.x : 0) + (show.y ? step(mole, mole + .4, tile[1]) * look.y : 0) + (tile[2] - .5) * look.z;
-    const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w;
-    for (let c = 0, k = from(at); c < 3; c++) data[4 * at + c] = encode(linear[source.data[k + c]] * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c] * (whole ? q[10 + c] : 1));
+    const red = blood.x * q[6] + blood.y * q[7] - blood.z * (.55 + .45 * q[7]) + (tile[3] - .5) * look.w + q[10];
+    const cover = inked ? (inked[4 * at + 3] / 255) ** 2 : 0;
+    for (let c = 0, k = from(at); c < 3; c++) {
+      let light = linear[source.data[k + c]] * (whole ? q[11 + c] : 1);
+      if (cover) light = light * (1 - cover) + over[c] * (inked[4 * at + c] / 255) ** 2 / max(colour[c], .002);
+      data[4 * at + c] = encode(light * exp(-melanin * MELANIN[c] - red * BLOOD[c]) * own[c]);
+    }
   });
   // The scan passes some texels twice, first beside a triangle and then inside the next.
   const under = layers && data.slice();
@@ -200,9 +212,10 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
 
 /**
  * Down: short fair hairs that lie along the skin. They stand on the unposed
- * mesh and follow it. `arms` tells the vertices of the forearms from the head.
+ * mesh and follow it. `arms` tells the vertices of the forearms from the head,
+ * and `downy` says that body hair brings the down of the forearms.
  */
-export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
+export function vellus(mesh, { amount, melanin, seed, bald }, arms, downy = false) {
   const { attributes: { position, normal, skinZone }, index } = mesh.geometry, next = random(seed ^ 0x5eed), points = [], counts = [], radius = [];
   const [a, b, c, n, at, way, q] = Array.from({ length: 7 }, () => new Vector3());
   for (let f = 0; f < index.count; f += 3) {
@@ -211,7 +224,7 @@ export function vellus(mesh, { amount, melanin, seed, bald }, arms) {
     if (thick < .02) continue;
     [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, t[k]));
     const square = 5e3 * q.crossVectors(b.clone().sub(a), c.clone().sub(a)).length(); // square centimetres
-    const arm = arms ? arms(t[0]) : 0, wanted = 2 * amount * thick * square * (arm > .5 ? 9 : 55);
+    const arm = arms ? arms(t[0]) : 0, wanted = downy && arm > .5 ? 0 : 2 * amount * thick * square * (arm > .5 ? 9 : 55);
     for (let k = floor(wanted) + (next() < wanted % 1 ? 1 : 0); k > 0; k--) {
       let u = next(), v = next();
       if (u + v > 1) [u, v] = [1 - u, 1 - v];

@@ -3,6 +3,8 @@
 // packages add parts in the same way as the built-in ones.
 import { accessories } from './accessories.mjs';
 import { basics } from './basics.mjs';
+import { singleBeard } from './body-hair/beard.mjs';
+import { bodyHair } from './body-hair/index.mjs';
 import { facialHair } from './facial-hair.mjs';
 import { hair } from './hair.mjs';
 import { contract } from './contract.mjs';
@@ -67,9 +69,9 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     }),
     hair: createRegistry('hairstyle', (rest, label) => only(rest, [], label)),
     facialHair: createRegistry('facial hair style', (rest, label) => only(rest, [], label)),
-    accessories: createRegistry('accessory', ({ sockets, ...rest }, label) => {
+    accessories: createRegistry('accessory', ({ sockets, paint, ...rest }, label) => {
       only(rest, [], label);
-      return { sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
+      return { paint, sockets: subset(sockets, Object.keys(contract.sockets), label + ' sockets') };
     }),
     // The plugins for one recipe, in the order in which they go on.
     resolve(recipe) {
@@ -78,6 +80,8 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
         expectNames(options, extra.socket ? ['socket', ...part.options] : part.options, part.id);
         plugins.push(definePlugin({
           id, families: part.families, targets: part.targets,
+          // What it leaves on the skin, asked for while the skin is made.
+          ...part.paint && { paint: context => part.paint({ ...context, ...extra, options }) },
           install: context => part.install({
             ...context, ...extra, options,
             addMesh(mesh, settings = {}) {
@@ -87,7 +91,10 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
           }),
         }));
       };
-      for (const { id, options } of list(recipe.wardrobe, 'wardrobe')) {
+      // Over a belly the top is laid on the waistband, so what has one goes on before it.
+      const worn = [...list(recipe.wardrobe, 'wardrobe')], late = ({ id }) => +(library.wardrobe.get(id).slots.join() !== 'bottom');
+      if (recipe.pregnancy > 0) worn.sort((a, b) => late(a) - late(b));
+      for (const { id, options } of worn) {
         const part = library.wardrobe.get(id);
         for (const slot of part.slots) {
           if (taken.has(slot)) throw new RangeError('Garments ' + taken.get(slot) + ' and ' + id + ' both use slot ' + slot);
@@ -106,8 +113,11 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
       for (const { id, options: { socket, ...options } } of list(recipe.accessories, 'accessories')) {
         const part = library.accessories.get(id), name = socket ?? part.sockets[0];
         if (!part.sockets.includes(name)) throw new RangeError('Accessory ' + id + ' does not fit socket ' + name);
-        add('accessories/' + id + '@' + name, part, options, { socket: name }, { socket: name });
+        // A second hole beside the first is a place of its own.
+        const hole = part.options.includes('hole') ? '#' + (options.hole ?? 2) : '';
+        add('accessories/' + id + '@' + name + hole, part, options, { socket: name }, { socket: name });
       }
+      for (const grown of [bodyHair(recipe), singleBeard(recipe)]) if (grown) plugins.push(grown);
       return plugins;
     },
   };

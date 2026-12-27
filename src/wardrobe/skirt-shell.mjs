@@ -1,10 +1,12 @@
 import { layGrain } from './grain.mjs';
-import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { bindGarment, cutting, fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
+import { bump, dip, panelSeam } from './maternity.mjs';
 import { relaxingSkirt } from './cloth-settle.mjs';
 import { bareLegs } from './bare-legs.mjs';
+import { letOut } from './cut.mjs';
 import { armTest, waist } from './patterns.mjs';
 import { panelGrain } from './textiles.mjs';
 
@@ -13,11 +15,11 @@ const { lerp, clamp, smoothstep } = MathUtils;
 const turn = 2 * PI;
 // Keep the halfway line below even the long edges on the coarse lower
 // back. Otherwise the other cut changes interpolation at the waist seam.
-const yoke = .12;
+const usualYoke = .12;
 
 // Cut both edges of the yoke on the actual body. In particular, keep *all*
 // the corners of the top edge, with the same offset and weights as the shirt.
-function* waistline(body, belt, arm) {
+function* waistline(body, belt, arm, yoke, pelvis, points, raise = 0) {
   const { geometry, inset } = yield* cutting(body, (p, i) => arm(i) ? -1 : min(belt - p.y, p.y - belt + yoke),
     { thickness: .008 });
   const { position } = geometry.attributes, blend = skinBlender(geometry.attributes);
@@ -33,6 +35,10 @@ function* waistline(body, belt, arm) {
     for (const v of ring) v.a = Math.atan2(v.p.x / width, (2 * v.p.z - front - back) / (front - back));
     ring.sort((a, b) => a.a - b.a);
   }
+  if (points) {
+    letOut(top, points, arm, belt - raise, -raise);
+    letOut(bottom, points, arm, belt - raise, yoke - raise);
+  }
   function sample(ring, a) {
     let j = ring.findIndex(v => v.a > a);
     if (j < 0) j = 0;
@@ -45,22 +51,28 @@ function* waistline(body, belt, arm) {
     edge: top.map(({ a, p, i }) => ({ a, p, skin: blend([[i, 1]]) })),
     at(a, d) {
       const start = sample(top, a), end = sample(bottom, a), t = min(1, d / yoke);
-      const parts = [...start.parts.map(([i, w]) => [i, w * (1 - t)]), ...end.parts.map(([i, w]) => [i, w * t])];
+      // From a seam under the bust the cloth bridges the small of the back, and
+      // from the waist down it goes with the hips, as in other skirts.
+      const lift = yoke - usualYoke, share = min(1, lift / .19), held = min(1, d / (yoke - .10 * share));
+      const parts = [...start.parts.map(([i, w]) => [i, w * (1 - held)]), ...end.parts.map(([i, w]) => [i, w * held])];
       const p = start.p.lerp(end.p, t);
       p.y -= max(0, d - yoke);
-      return { p, skin: blend(parts) };
+      const skin = blend(parts), seat = share * held * (1 - smoothstep(d - lift, .07, usualYoke));
+      return { p, skin: seat ? [...skin.map(([i, w]) => [i, w * (1 - seat)]), [pelvis, seat]] : skin };
     },
   };
 }
 
 // The bind pose has splayed feet. Measure each side relative to its leg
 // axis, so straightening the legs leaves enough cloth at both knees.
-function measure(figure, points, arm, pattern, waistRise) {
+function measure(figure, points, arm, pattern, waistRise, lift) {
   const belt = waist(figure) + waistRise, hip = worldPoint(figure.bones.thigh_l);
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
   const rise = belt - hip.y, thigh = hip.distanceTo(knee), shin = knee.distanceTo(ankle);
   const length = rise + thigh * min(1, pattern.length) + shin * max(0, pattern.length - 1);
   const axis = (p, q, d) => clamp((p.y - d) / (p.y - q.y), 0, 1);
+  // Below a seam under the bust the cloth lies on the back down to the same hips.
+  const yoke = usualYoke + lift;
   let seat = 0, leg = 0, front = 0, back = 0;
   for (let i = 0; i < points.length / 3; i++) {
     const y = points[3 * i + 1], d = belt - y;
@@ -73,23 +85,25 @@ function measure(figure, points, arm, pattern, waistRise) {
     front = max(front, z);
     back = max(back, -z);
   }
-  const width = clamp(seat + .013, leg + .022, leg + .032);
+  const { shape = 0 } = pattern;
+  const width = shape > 0 ? clamp(seat + .010, leg + .016, leg + .024) : shape < 0 ? max(seat + .018, leg + .022)
+    : clamp(seat + .013, leg + .022, leg + .032);
   const clearance = worldPoint(figure.bones.upperarm_l).x + .044;
-  return { hip, knee, ankle, rise, thigh, shin, belt, length, width, leg, clearance,
+  return { hip, knee, ankle, rise, thigh, shin, belt, lift, yoke, length, width, leg, clearance,
     front: max(.126, front + .021), back: max(.115, back + .018) };
 }
 
 // Blend continuously from left to right across the cloth bridge. A nearest
 // skin transfer here would tear the centre into two independent trouser legs.
 function legFit(figure, fit) {
-  const { hip, knee, ankle, rise, thigh, shin } = fit;
+  const { hip, knee, ankle, rise, thigh, shin, yoke } = fit;
   const pair = name => ['r', 'l'].map(s => figure.skeleton.bones.indexOf(figure.bones[name + '_' + s]));
   const upper = pair('thigh'), lower = pair('calf');
   return (v, anchor) => {
     const { x, z, d } = v, side = 2 * smoothstep(x, -hip.x, hip.x) - 1;
     const s = d - rise, t = clamp(s / thigh, 0, 1), u = max(0, (s - thigh) / shin);
     const shinWeight = smoothstep(s, thigh - .115, thigh + .115);
-    const free = smoothstep(d, yoke, .238);
+    const free = smoothstep(d, yoke, yoke + .118);
     const dx = lerp((knee.x - hip.x) / thigh, (ankle.x - knee.x) / shin, shinWeight);
     const dz = lerp((knee.z - hip.z) / thigh, (ankle.z - knee.z) / shin, shinWeight);
     const p = new Vector3(
@@ -184,11 +198,11 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
   const rows = [...band, ...grid];
   function point({ i }, row) {
     const v = row[i];
-    if (!v.anchor && v.d < .238) {
+    if (!v.anchor && v.d < fit.yoke + .118) {
       // Hand over to the pelvis before the two leg weights enter. This
       // keeps the four-influence limit from dropping a different waist
       // joint on each side of a stitch in the middle of the back.
-      const t = smoothstep(v.d, start, yoke);
+      const t = smoothstep(v.d, start, fit.yoke);
       const skin = anchors[i].skin.map(([bone, w]) => [bone, w * (1 - t)]);
       skin.push([pelvis, t]);
       v.anchor = { p: new Vector3(v.x, fit.belt - v.d, fit.hip.z + v.z), skin };
@@ -198,13 +212,15 @@ function* hangSkirt(figure, draft, waist, fit, pattern) {
   return { rows, columns, point, edge, details() {} };
 }
 
+const patternMain = rows => rows.flat().find(v => v.color)?.color ?? new Color('#777777');
 const highest = points => points.reduce((y, v, k) => k % 3 === 1 && v > y ? v : y, -Infinity);
 
-export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0) {
+export function* skirtShell(figure, body, level, material, own, paired, pattern, design, waistRise = 0, worn = 'none', raised = 0, raise = 0) {
   const points = fittedPositions(body), arm = armTest(figure, body);
-  const fit = measure(figure, points, arm, pattern, waistRise), { belt, length } = fit;
+  const fit = measure(figure, points, arm, pattern, waistRise, raised * waistRise), { belt, length, yoke } = fit;
   yield;
-  const waist = yield* waistline(body, belt, arm), bind = legFit(figure, fit);
+  const loose = pattern.loose && pattern.shape < 0 && points, pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis);
+  const waist = yield* waistline(body, belt, arm, yoke, pelvis, loose, raise), bind = legFit(figure, fit);
   const positions = [], colors = [], uv = [], joints = [], weights = [], indices = [], cloth = [];
   function vertex({ p, skin }, color) {
     const id = positions.length / 3;
@@ -217,19 +233,42 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
     }
     return id;
   }
+  // Below the belly the cloth falls from its foremost point and a little back in.
+  const belly = bump(figure, { ease: .011, fall: pattern.cut === 'pencil' ? .5 : pattern.bodice ? .4 : .25, around: raised }), low = dip(figure, worn), panel = panelSeam(figure, worn, pattern.band);
+  const dipped = (p, d) => low ? low(p) * (1 - smoothstep(d, 0, .26)) : 0;
   const draft = design(fit, level);
   const { rows, columns, point, edge, details } = draft.panel ? yield* hangSkirt(figure, draft, waist, fit, pattern) : draft;
   function stitch(v) {
-    const { a, d, color, lift } = v;
+    const { a, d, lift } = v, color = panel ? knit(v.color, panel(a) - d) : v.color;
     let anchor = v.anchor;
-    if (!anchor && d < .238) {
+    if (!anchor && d < yoke + .118) {
       anchor = waist.at(a, d);
       anchor.p.x += lift * sin(a);
       anchor.p.z += lift * cos(a);
     }
-    const id = vertex(bind(v, anchor), color);
-    if (d > .063) cloth.push({ id, a, d, lift, x: v.x, z: v.z, flare: v.flare });
+    let { x, z } = v;
+    if (belly) {
+      const free = max(.1, smoothstep(d, 0, .03)), y = belt - d - dipped({ x, z: fit.hip.z + z }, d), p = belly.clear({ x, y, z: fit.hip.z + z }, lift, free);
+      x = p.x;
+      z = p.z - fit.hip.z;
+      if (anchor) {
+        const share = p => { p.y -= dipped(p, d); return belly.clear(p, lift, free); };
+        anchor = { ...anchor, p: share(anchor.p.clone()) };
+      }
+    }
+    const placed = bind(belly ? { ...v, x, z } : v, anchor);
+    if (low && !anchor) placed.p.y -= dipped(placed.p, d);
+    const id = vertex(placed, color);
+    if (d > .063) cloth.push({ id, a, d, lift, x, z, flare: v.flare });
     return id;
+  }
+  // A soft knitted panel over the bump, sewn to the cloth below it.
+  const soft = edge.clone().lerp(patternMain(rows), .5);
+  // Its lower edge runs across the rows of stitches, so it blends from row to row.
+  const knit = (cloth, above) => cloth.clone().lerp(soft, smoothstep(above, -.009, .009)).multiplyScalar(1 - .12 * smoothstep(above, -.009, .009));
+  if (low) for (const v of waist.edge) {
+    v.p.y -= low(v.p);
+    belly.lay(v.p);
   }
   const rim = waist.edge.map(v => ({ a: v.a, id: vertex(v, edge) }));
   // Sew to one waist. Below the sash the two fronts have independent
@@ -285,7 +324,7 @@ export function* skirtShell(figure, body, level, material, own, paired, pattern,
   // The sash turns back on itself. Unroll the knot and its ends along
   // their own cutting lines so the grain follows the folds.
   for (const grid of ties) panelGrain(positions, geometry.attributes.uv.array, ...grid);
-  const depth = i => belt - points[3 * i + 1];
+  const depth = i => belt - points[3 * i + 1] - (low ? low({ x: points[3 * i], z: points[3 * i + 2] }) : 0);
   // Keep the legs a little way up inside the opening for low camera angles.
   const opening = length - (wrap ? .19 : .085);
   let shoes;

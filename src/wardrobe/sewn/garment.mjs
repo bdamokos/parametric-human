@@ -10,6 +10,7 @@ import { hangOver } from '../../shared/pocket-aside.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
 import { armTest, coversTop, waist, watchedWrists } from '../patterns.mjs';
+import { maternity } from '../maternity.mjs';
 import { textileInSteps } from '../textiles.mjs';
 import { trunkFit } from '../trunk-fit.mjs';
 import { cuffs, drawBack } from './cuffs.mjs';
@@ -100,8 +101,8 @@ function overPockets(figure, { mesh, rest, seam, parts }) {
   };
 }
 
-function* install({ figure, options, own }, source, { slot, weave, color, long }) {
-  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut), garment = long ? closeElbows(figure, drawBack(figure, hung)) : hung, { rest, restNormal, index, parts, cloth } = garment;
+function* install({ figure, options, own }, source, { slot, weave, color, long, worn }) {
+  const cut = { ...read(source), long }, hung = fits(figure, source.geometry) ? cut : yield* refit(figure, cut, worn === 'relaxed'), garment = long ? closeElbows(figure, drawBack(figure, hung)) : hung, { rest, restNormal, index, parts, cloth } = garment;
   const dye = new Color(options.color ?? color), edge = trimColor(dye, options, { tone: .7 });
   const geometry = own(new BufferGeometry()), colors = new Float32Array(rest.length);
   for (let i = 0; i < colors.length; i += 3) dye.toArray(colors, i);
@@ -183,12 +184,13 @@ function* install({ figure, options, own }, source, { slot, weave, color, long }
 
 // `tailored` with the garment `name` of the base in its place on every figure
 // that can wear it. Under a coat, open, over a watch and in the distance it stays
-// as it is.
+// as it is, and so it does gathered at the sides or from above a belly.
 export const sewn = (name, spec, tailored) => ({
   ...tailored,
-  install(context) {
+  install: Object.assign(context => {
     const { figure, recipe, options, sewn } = context, source = sewn(name);
-    const worn = source && options.buttoned !== false && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
-    return worn ? install(context, source, { slot: tailored.slots[0], ...spec }) : tailored.install(context);
-  },
+    const slot = tailored.slots[0], worn = maternity(figure, slot, options.maternity, { usual: 'relaxed' });
+    const hangs = source && worn !== 'ruched' && worn !== 'empire' && options.buttoned !== false && !options.cut && !coversTop(recipe) && !watchedWrists(recipe).size && figure.atLeast('cloth', 'woven');
+    return hangs ? install(context, source, { slot, ...spec, worn }) : tailored.install(context);
+  }, { dye: spec.color }),
 });

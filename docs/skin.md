@@ -26,7 +26,7 @@ const human = assembleHuman(base, {
 | `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
 | `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
 | `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
-| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone. By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
+| `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone, and forms the small folds of the [navel](navel.md). By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
 `human.skin.traits` holds the completed traits.
 
@@ -63,15 +63,27 @@ function frame(dt) {
 }
 ```
 
-A pose accepts `blood: { blush, heat, pallor }`, each from 0 to 1. Without it the skin rests in its own colour.
+A pose accepts `blood: { blush, heat, pallor, sunburn, regions }`, each amount from 0 to 1. Without it the skin rests in its own colour.
 
 | Signal | Where | Rises and settles in (63 %) |
 | --- | --- | --- |
 | `blush` | Cheeks, ears, nose tip, neck | 6 s, 22 s |
 | `heat` | Face, neck and chest, with sweat on oily skin | 40 s, 110 s |
 | `pallor` | Whole skin, most on the face | 2.5 s, 14 s |
+| `sunburn` | Nose, forehead and cheeks first, then every place that a T-shirt leaves bare | Stays |
+| `regions` | Each region that you name | 40 s, 110 s on the face, up to 140 s, 280 s on the legs |
 
-`sampleBloodFlow` returns the state that the blood is heading for. It takes a named `emotion` or a `blend` with `intensity`, and `arousal`, `exertion`, `embarrassment` and `cold` from 0 to 1. `stepBloodFlow` ends in the same place however the time is divided.
+`regions` holds any of `face`, `neck`, `chest`, `torso`, `arms` and `legs`, and each reddens in its own measure:
+
+```js
+human.setPose({ blood: { blush: .8, regions: { face: .8, neck: .6, chest: .45 } } }); // embarrassed
+human.setPose({ blood: { heat: .4, regions: { face: .6, neck: .5, chest: .4, arms: .3 } } }); // ten minutes after a run
+human.setPose({ blood: { sunburn: .7 } });
+```
+
+The flush comes in patches a few centimetres wide, since vessels do not open evenly. How much of it shows depends on the melanin above the vessels, which the light crosses twice: the same flush is red on fair skin, a warm brown on brown skin and hardly a change of colour on the darkest. Regions run into each other and lie right on every build. A figure measures them when a region or sunburn is first used, in about 0.4 s and 1.3 MB. [Hours of work and rest](sweat.md#hours-of-work-and-rest) give all of these values at any time.
+
+`sampleBloodFlow` returns the state that the blood is heading for. It takes a named `emotion` or a `blend` with `intensity`, and `arousal`, `exertion`, `embarrassment`, `cold`, `heat` (warm surroundings) and `sunburn` from 0 to 1. With `regional: true` it also gives `regions`. `stepBloodFlow` ends in the same place however the time is divided.
 
 ## Skin tones
 
@@ -127,19 +139,35 @@ const human = assembleHuman(base, {
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
-| `months` | Age of a surgical, wide or burn scar. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `months` | Age of a surgical, wide or burn scar, or of one from an operation. It begins red and raised and is pale and flat after about two years. 48 by default |
 | `days` | Age of a bruise, 3 by default |
 | `seed` | Another shape of the same mark |
 
+### Scars of operations
+
+For adult figures, each on its usual course over the skin. They follow every shape of the [chest](chest.md), so a scar along the fold stays there. Those of the chest are on both sides unless you name a `side`. They take the other fields, but no `at`.
+
+| `id` | Size | Course |
+| --- | --- | --- |
+| `mastectomy_scar` | 150 mm | Across a flat side, rising to the arm |
+| `chest_masculinisation_scar` | 155 mm | Along the lower edge of the chest muscle, bowed downwards |
+| `inframammary_scar` | 48 mm | Short, in the fold: implants |
+| `anchor_scar` | 150 mm | Down the middle to the fold and along it: a reduction or a lift |
+| `lollipop_scar` | 60 mm | Down the middle to the fold |
+| `abdominal_scar` | 400 mm | From hip to hip, low on the belly: an abdominoplasty, or tissue taken for the breast |
+| `caesarean_scar` | 130 mm | Low across the belly |
+
+They are red and raised at first, more brown or purple on dark skin, and pale and flat after about two years, on dark skin with a darker rim.
+
 ### Places
 
-In the middle of the body: `forehead`, `nose`, `chin`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
+In the middle of the body: `forehead`, `nose`, `chin`, `throat`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
 
 - Head and neck: `temple`, `brow`, `cheek`, `upper_lip`, `jaw`, `neck`
-- Trunk: `chest`, `shoulder_blade`, `flank`, `hip`
+- Trunk: `chest`, `underarm`, `shoulder_blade`, `flank`, `hip`
 - Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
 - Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
-- Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `foot`
+- Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `heel_tendon`, `foot`
 
 ### Conditions
 
@@ -148,6 +176,64 @@ Conditions spread over the places where they are common. `acne` and `acne_scars`
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
 People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Those from a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars). Vitiligo, bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
+
+## Tattoos
+
+A tattoo is ink in the dermis, so melanin, freckles, blood, pores and shine lie over it. The same red is bright on fair skin and a muted, warm dark on very dark skin. Tattoos are for adult figures.
+
+```js
+const human = assembleHuman(base, {
+  level: 'live',
+  skin: {
+    tattoos: [
+      { art: 'rose', at: 'forearm', side: 'left', years: 2 },
+      { art: 'armband', at: 'upper_arm', side: 'right', years: 25 },
+      { art: 'compass', at: 'calf', size: 80, years: 8, removal: .6 },
+    ],
+  },
+});
+```
+
+| Field | Meaning |
+| --- | --- |
+| `art` | `sprig`, `swallow`, `compass`, `armband`, `rose`, `moon`, or a drawing of your own |
+| `at`, `side`, `shift`, `turn` | As for [marks](#marks-and-conditions). `forearm` and `left` by default |
+| `size` | Longest side in millimetres, or the height of a band. The size of the drawing by default |
+| `wrap` | `true` closes the drawing round an arm or a leg with whole repeats |
+| `years` | 0 is fresh: dark, sharp, raised and red round the lines, under a dull film of dry skin that has begun to peel. Lines widen and soften while packed black keeps a dark middle, fine shading runs together, colours fade in patches and black turns a cool blue-green grey. 3 by default, 80 at most |
+| `removal` | 0–1, how far a laser has cleared it. At 0.6 it is patchy: some places are nearly clear, others stubborn, thin lines are down to dashes, and black has gone further than red and green; at 1 no ink is left. The skin stays a little paler |
+| `ink` | One colour for the whole drawing: `#rrggbb` or `black`, `red`, `dark_red`, `green`, `dark_green`, `blue`, `yellow`, `brown`, `white` |
+
+A drawing is laid out over the skin from its middle, so a circle stays a circle and keeps its size round a limb. A band closes with whole repeats. Pictures cover the ink alone: a texel is at most 0.12 mm for a piece up to 100 mm at `layered`, and 0.25 mm at `mapped`. On coarse levels tattoos from 35 mm show in the vertex colours.
+
+A drawing of your own is `{ image: { data, width, height } }` with RGBA bytes from top to bottom, or `{ size: [width, height], shapes }` in millimetres, with the middle at zero and `y` up:
+
+```js
+const heart = {
+  size: [24, 24],
+  shapes: [
+    { fill: 'M 0 -10 C -16 2 -8 14 0 6 C 8 14 16 2 0 -10 Z', ink: 'red' },
+    { fill: 'M 0 -10 C -16 2 -8 14 0 6 C 8 14 16 2 0 -10 Z', shade: { from: [0, -10], to: [0, 4], dense: [1, .5, 0], grain: 'pepper' } },
+    { line: 'M 0 -10 C -16 2 -8 14 0 6 C 8 14 16 2 0 -10 Z', width: .8 },
+  ],
+};
+```
+
+Shapes go over one another in order. `line`, `fill` and `clip` take a list of points or a path in the notation of SVG with absolute `M`, `L`, `C`, `S` and `Z`.
+
+| Shape | Meaning |
+| --- | --- |
+| `line`, `width` | A pen line. A list of widths runs along it, so `[.1, .5, .1]` tapers at both ends |
+| `fill` | A solid area |
+| `circle`, `r`, `width` | A disc, or a ring when it has a width |
+| `ink`, `opacity` | The colour, and how much of the skin it covers |
+| `clear` | `true` leaves the skin free, like the gap a tattooist keeps beside a line |
+| `clip` | An outline that the shape stays in |
+| `shade` | From one density to another between two points: `pepper` for the fine dots of whip shading, `dots` for larger single dots, `smooth` for a grey wash |
+
+The drawings in `src/skin/tattoo-art.mjs` are examples to start from.
+
+`appearanceOf(person, { tattoos: true })` gives tattoos to as many people as a US survey of 2023 found for their age and sex.
 
 ## Quality
 
