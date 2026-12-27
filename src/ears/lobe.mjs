@@ -323,8 +323,8 @@ function dress(geometry, band, mesh, { mirror, origin, shift }) {
   }
   // Neighbours on the band may take after skin that lies far apart. Colour and pores
   // even out between them, and stay as they are along the border of the skin.
-  const even = (size, read, limit = Infinity) => {
-    let values = band.points.map((_, k) => Array.from({ length: size }, (_, c) => read(k, c)));
+  const even = (size, read, limit = Infinity, start = band.points.map((_, k) => Array.from({ length: size }, (_, c) => read(k, c)))) => {
+    let values = start;
     for (let pass = 0; pass < 24; pass++) values = values.map((own, k) => {
       if (band.skin?.has(k) || !beside[k].size) return own;
       const sum = own.slice();
@@ -336,6 +336,23 @@ function dress(geometry, band, mesh, { mirror, origin, shift }) {
       return sum.map(v => v / count);
     });
     return pack(size, ([k, other], i, to) => values[limit === Infinity ? k : other].forEach((v, c) => to.setComponent(i, c, v)));
+  };
+  // The old lobe lies inside the band now, in the dark. So the sun reaches the band as it
+  // reaches the skin at its border that faces the same way, and the nearest of it most.
+  // The folds of the ear shade some of that. The band hangs free of them.
+  const lit = (size, read) => {
+    const edge = [...band.skin ?? []].map(k => ({ at: band.points[k], n: band.normals[k], value: Array.from({ length: size }, (_, c) => read(k, c)) }));
+    return band.points.map((p, k) => {
+      if (!edge.length || band.skin.has(k)) return Array.from({ length: size }, (_, c) => read(k, c));
+      const sum = new Array(size).fill(0);
+      let all = 0;
+      for (const { at, n, value } of edge) {
+        const share = (value[0] + value[1] + 1e-3) ** 2 * Math.exp(6 * band.normals[k].dot(n)) / (1 + p.distanceToSquared(at));
+        for (let c = 0; c < size; c++) sum[c] += share * value[c];
+        all += share;
+      }
+      return sum.map(v => v / all);
+    });
   };
   const take = (name, attribute) => {
     const mixed = ([face, share], c) => face.reduce((sum, v, j) => sum + share[j] * attribute.getComponent(v, c), 0);
@@ -349,7 +366,10 @@ function dress(geometry, band, mesh, { mirror, origin, shift }) {
       const packed = new Uint32Array(attribute.itemSize * use.length);
       for (let i = 0; i < use.length; i++) for (let c = 0; c < shares.itemSize; c++) packed[attribute.itemSize * i + (c >> 2)] |= Math.round(clamp(shares.getComponent(i, c), 0, 255)) << 8 * (c & 3);
       geometry.setAttribute(name, new Uint32BufferAttribute(packed, attribute.itemSize));
-    } else if (['color', 'skinZone', 'skinFlow', 'skinMark', 'skinBack', 'skinSun'].includes(name)) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c)));
+    } else if (name === 'skinSun') {
+      const read = (k, c) => mixed(place[k], c);
+      geometry.setAttribute(name, even(attribute.itemSize, read, Infinity, lit(attribute.itemSize, read)));
+    } else if (['color', 'skinZone', 'skinFlow', 'skinMark', 'skinBack'].includes(name)) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c)));
     // Pictures are read across one island of them only.
     else if (name.startsWith('uv')) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c), .012));
     else geometry.setAttribute(name, pack(attribute.itemSize, ([, k], i, to) => {

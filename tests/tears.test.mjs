@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
+import { ShaderLib } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { eyeConditions } from '../src/optics/conditions.mjs';
@@ -53,7 +54,7 @@ test('tears run from the lids down the cheeks and stay on the face', { skip }, (
     human.setPose({ tears: { level: 0 } });
     assert.equal(material.customProgramCacheKey(), key, 'a dry figure keeps its plain skin');
     human.setPose({ tears: { level: 1 } });
-    const shader = { uniforms: {}, vertexShader: '#include <skinning_pars_vertex>\n#include <begin_vertex>', fragmentShader: ['common', 'shadowmap_pars_fragment', 'color_fragment', 'normal_fragment_maps', 'clearcoat_normal_fragment_maps', 'lights_physical_fragment', 'aomap_fragment', 'lights_physical_pars_fragment', 'lights_fragment_begin'].map(name => `#include <${name}>`).join('\n') };
+    const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
     material.onBeforeCompile(shader);
     const path = shader.uniforms.tearPath.value, points = path.length / 4;
     for (let k = 0; k < 4; k++) {
