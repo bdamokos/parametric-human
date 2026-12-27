@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.6 (27 December 2026)
 
 - [Cold](docs/cold.md) (`cold`): goose bumps on arms, thighs and shoulders, pale and dusky fingertips, nails, ears, nose and lips on every skin tone, and a shiver for any pose (`shiver`).
 - [Varicose veins, spider veins and swollen feet and hands](docs/veins.md).
