@@ -25,7 +25,7 @@ Angles are in degrees. 0 is a finger straight in the plane of the palm, or the t
 | End joint | −8 to 80 | 82 to 85 flexion, 6 to 8 extension (Mohamed Ibrahim et al.); 66 to 70 flexion (Lee and Jung 2015) |
 | Finger spread | index and ring ±20, middle ±14, little −28 to 22 | Set on the bases: a full fan, and fingers crossing sideways |
 | Palm fold | ring 0 to 10, little 0 to 25 | Set on the bases: lifts the little knuckle by more than 15 mm |
-| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 55 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.) |
+| Thumb base | `abduct` −32 to 44, `flex` −24 to 40, `roll` −12 to 80 | 42 abduction, 53 flexion, 17 rotation (Cooney et al.). The wider range reaches from a flat hand to the little finger. `roll` covers two joints: 40 to 50 at the thumb base in opposition (review in BioMed Res. Int.) and 34 at the thumb knuckle (Hamann et al.). Up to 55 the base turns, and the thumb knuckle adds the rest |
 | Thumb knuckle | −8 to 60 | 61 ± 14 (Lee and Jung 2015) |
 | Thumb end | −15 to 82 | 81 ± 1 flexion (Lee and Jung 2015) |
 
@@ -60,7 +60,7 @@ Rig in degrees, measured mean in brackets. The palm fold adds 2° to the ring fi
 
 ## Handshapes
 
-A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. As drawn, two digits never sink more than 0.5 mm into each other.
+A handshape names rough joint angles, the places that touch and the digits that move first. The solver bends the joints within their limits until those places meet on the figure's own skin. As drawn, two digits never sink more than 0.5 mm into each other. In a pinch the thumb turns about its own length until its pad faces the pad of the finger, to within 18°.
 
 ```js
 import { solveHandshape, planHandTransition } from 'parametric-human/solvers';
@@ -80,7 +80,7 @@ solveHandshape(human.skeleton, 'left', {
 });
 ```
 
-A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar` and `tip`. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. A clenched hand squeezes its flesh: `press: { digits: .0016, palm: .0028, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and at `preview`, `still` and `film` the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
+A place is `<digit>.<link>.<face>` with links `proximal`, `middle` and `distal` and faces `pad`, `back`, `radial`, `ulnar`, `tip` and `ball`, the round end of the pad on which two digits meet when they close a ring. The link may be left out for the last one. Add `gap` in metres to keep two places apart, as round a card or a button. `lie` takes pairs of the same form for digits that settle on or beside another one as far as the contacts let them, as the fingers of an `M` hang over the thumb. A clenched hand squeezes its flesh: `press: { digits: .0016, palm: .0028, angles }` lets fingers lean into each other and into the palm by that many metres on the way to tighter `angles`, and at `preview`, `still` and `film` the skin gives way as it is drawn. `solveHandshape` returns the angles, the gap and angle between each pair of places, and the deepest overlap. `planHandshape` returns the same without posing the hand.
 
 `planHandTransition` returns the way from one handshape to another. `at(u)` gives the joint angles for `u` from 0 to 1 and `apply(u)` poses the hand. Any moment can be asked for, in any order. Digits that close last leave first, so a thumb across a fist lifts off and goes round the fingers. The hand opens no further than the two shapes require. Planning takes 0.5 to 8 seconds, so plan before the moment you need it. Posing takes 0.02 ms.
 

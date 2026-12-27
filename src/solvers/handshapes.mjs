@@ -83,18 +83,22 @@ export function planHandshape(skeleton, side, shape, { tries = 1, near } = {}) {
 
 const kept = new WeakMap();
 function findHandshape(skeleton, side, shape, tries, near) {
-  const { angles = {}, contacts: wanted = [], lead, via, press } = readHandshape(shape), model = handModel(skeleton, side), skin = handSkin(skeleton, side);
+  const { angles = {}, contacts: wanted = [], lie = [], lead, via, press } = readHandshape(shape), all = [...wanted, ...lie], model = handModel(skeleton, side), skin = handSkin(skeleton, side);
   const wish = anglesOf(model, angles, neutral(model));
   if (!skin) return { model, values: wish, contacts: [], overlap: null };
   const stored = preparedHandshape(model, shape);
   if (stored?.difference < SAME) {
     const values = roomFor(model, stored.values, wanted);
-    if (!skin.nails || makeWay(skin, values, wanted, press)) return { model, values, ...report(skin, values, wanted) };
+    if (!skin.nails || makeWay(skin, values, wanted, press, lie)) return { model, values, ...report(skin, values, wanted) };
+  } else if (stored && !near) {
+    // A hand of other proportions settles from the angles of the most similar one.
+    const values = roomFor(model, stored.values.slice(), wanted);
+    if (settled(skin, values, wanted, press, lie)) return { model, values, ...report(skin, values, wanted) };
   }
   if (near) {
-    const values = Float64Array.from(near), goals = wanted.map(goal => ({ ...goal }));
+    const values = Float64Array.from(near), goals = all.map(goal => ({ ...goal }));
     relax(skin, values, wish, goals, { steps: 12, loose: goals.length ? 1.8 : 1 });
-    return { model, values, ...report(skin, values, goals) };
+    return { model, values, ...report(skin, values, wanted) };
   }
   let best = null;
   for (const change of detours.slice(0, tries)) {
@@ -103,9 +107,9 @@ function findHandshape(skeleton, side, shape, tries, near) {
       const a = model.find['thumb.' + name];
       from[a.index] = Math.max(a.low, Math.min(a.high, wish[a.index] + by * DEG));
     }
-    const { values, goals } = close(skin, from, wanted, lead, via, press);
+    const values = close(skin, from, all, lead, via, press);
     roomFor(model, values, wanted);
-    const plan = { model, values, ...report(skin, values, goals) };
+    const plan = { model, values, ...report(skin, values, wanted) };
     // Millimetres off the place, tens of degrees off the asked angles.
     let miss = 200 * Math.max(0, plan.overlap.digits - (press?.digits ?? 0) - .00045) * 1e3 + 200 * Math.max(0, plan.overlap.palm - (press?.palm ?? 0) - .0012) * 1e3;
     plan.contacts.forEach(({ distance, gap, facing }, i) => {
@@ -121,11 +125,14 @@ function findHandshape(skeleton, side, shape, tries, near) {
 // The stored angles are those of short nails. Long ones that only graze the
 // skin get out of its way from there. False if they went in too deep for that.
 const SCRATCH = .0002;
-function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}) {
-  if (overlap(skin, values).nails <= SCRATCH) return true;
-  relax(skin, values, values.slice(), wanted.map(goal => ({ ...goal })), { steps: 40, loose: 1.8, hollow: palm > 0, press: { digits, palm } });
+function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}, lie = []) {
+  return overlap(skin, values).nails <= SCRATCH || settled(skin, values, wanted, { digits, palm }, lie);
+}
+// Move solved angles by as little as this hand needs. Whether they still hold.
+function settled(skin, values, wanted, { digits = 0, palm = 0 } = {}, lie = []) {
+  relax(skin, values, values.slice(), [...wanted, ...lie].map(goal => ({ ...goal })), { steps: 40, loose: 1.8, hollow: palm > 0, press: { digits, palm } });
   const { contacts, overlap: left } = report(skin, values, wanted);
-  return left.nails <= SCRATCH && left.digits < digits + .0005 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
+  return left.nails <= SCRATCH && left.digits < digits + .0005 && left.palm < palm + .0012 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
 }
 
 const detours = [{}, { abduct: 8 }, { abduct: -8 }, { flex: 8 }, { flex: -8 }, { roll: 12 }, { roll: -12 }, { mcp: 14, ip: -14 }, { mcp: -14, ip: 14 },
@@ -186,7 +193,7 @@ function close(skin, wish, wanted, lead, via, press) {
     const tight = anglesOf(model, press.angles ?? {}, wish);
     for (const soft of [.5, 1]) relax(skin, values, tight, goals, { steps: 40, loose: goals.length ? 1.8 : 1, hollow, press: { digits: soft * press.digits, palm: soft * press.palm } });
   }
-  return { values, goals };
+  return values;
 }
 
 // Pose one hand. Returns the reached angles in degrees and the measured contacts.

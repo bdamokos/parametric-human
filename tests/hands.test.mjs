@@ -7,7 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveGrip, solveHandChain } from 'parametric-human/solvers';
-import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
+import { BASE_ROLL, FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
@@ -37,6 +37,14 @@ test('angles survive the trip through the joints', () => {
     model.apply(asked);
     model.measure().forEach((value, i) => near(value, asked[i], 1e-9, `${side} ${model.angles[i].digit} ${model.angles[i].control}`));
     assert.throws(() => anglesOf(model, { index: { cup: 5 } }), RangeError);
+    // Beyond what its base allows, the thumb goes on turning at its knuckle.
+    const opposed = anglesOf(model, { thumb: { abduct: 28, flex: 16, roll: 75, mcp: 20, ip: 10 } }), base = Float64Array.from(opposed), at = model.find['thumb.roll'].index;
+    base[at] = BASE_ROLL;
+    model.apply(base);
+    const turn = model.digits.thumb[0].bone.quaternion.clone(), knuckle = model.digits.thumb[1].bone.quaternion.clone();
+    model.apply(opposed);
+    assert.ok(model.digits.thumb[0].bone.quaternion.angleTo(turn) < 1e-6 && Math.abs(model.digits.thumb[1].bone.quaternion.angleTo(knuckle) - (opposed[at] - BASE_ROLL)) < 1e-6, side);
+    model.measure().forEach((value, i) => near(value, opposed[i], 1e-9, `${side} opposed ${model.angles[i].digit} ${model.angles[i].control}`));
   }
 });
 
@@ -160,12 +168,25 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         values.forEach((value, i) => assert.ok(value >= angles[i].low - 1e-4 && value <= angles[i].high + 1e-4, `${side} ${name} ${angles[i].digit} ${angles[i].control}`));
         const wanted = { ...HANDSHAPES, ...LETTERS }[name].contacts;
         for (const [i, { a, b, gap }] of contacts.entries()) assert.ok(Math.abs(gap - (wanted[i].gap ?? 0)) < .001, `${side} ${name} leaves ${gap} between ${a} and ${b}`);
+        // Pad to pad, not on the side of the thumb.
+        if (['pad_pinch', 'tip_pinch', 'tripod', 'F', 'O'].includes(name)) for (const { a, b, facing } of contacts) assert.ok(facing < 18, `${side} ${name}: ${a} meets ${b} ${facing} degrees askew`);
       }
       for (let radius = .006; radius < .043; radius += .0035) {
         solveFingerGrasp(h.skeleton, side, { type: 'cylinder', radius });
         const { digits, pair } = overlap(skin, skin.model.measure());
         assert.ok(digits < .0005, `${side} bar of ${radius} presses ${pair} together by ${digits}`);
       }
+    }
+  });
+
+  // Solved from nothing, the thumb of a slim hand came out beside the index finger.
+  test(file + ' keeps thumb and fingers in their order on other builds', async t => {
+    const base = await loadHuman(join(folder, file));
+    for (const build of ['lean', 'broad']) {
+      const h = assembleHuman(base, { build });
+      t.after(() => h.dispose());
+      for (const name of ['T', 'F', 'O']) for (const { a, b, gap, distance } of planHandshape(h.skeleton, 'left', name).contacts)
+        assert.ok(Math.abs(gap) < .001 && distance < .012, `${build} ${name}: ${a} is ${distance} from ${b}`);
     }
   });
 

@@ -669,11 +669,12 @@ export function overlap(skin, values) {
 
 // A named place on the skin: digit.link.face, or palm. Links are proximal,
 // middle and distal, pulp is the full part of the fingertip. Faces are pad, back,
-// radial, ulnar and tip. palm@u,v is a spot on the palm: u from the wrist, 0, to
+// radial, ulnar, tip and ball: the round end of the pad, on which two digits meet
+// when they close a ring. palm@u,v is a spot on the palm: u from the wrist, 0, to
 // the knuckle of the middle finger, 1, and v from the knuckle of the little
 // finger, -1, to that of the index, 1.
 const facing = { pad: [0, 1], back: [0, -1], radial: [1, 0], ulnar: [-1, 0] };
-const span = { proximal: .55, middle: .5, distal: .52, pulp: .66, tip: .9 };
+const span = { proximal: .55, middle: .5, distal: .52, pulp: .66, tip: .9 }, ends = { tip: { at: .8, out: [.8, .75] }, ball: { at: .74, out: [.45, 1] } };
 export function patch(skin, name) {
   if (skin.patches[name]) return skin.patches[name];
   const { model, rest, members, link, faces, fans } = skin, [, spot] = name.split('palm@'), parts = spot ? ['palm'] : name.split('.');
@@ -692,16 +693,16 @@ export function patch(skin, name) {
     }
     candidates = members[PALM];
   } else {
-    if (!DIGITS.includes(digit) || !(place in span) || !(face in facing || face === 'tip')) throw wrong();
+    if (!DIGITS.includes(digit) || !(place in span) || !(face in facing || face in ends)) throw wrong();
     const chain = model.digits[digit].slice(-3), at = { proximal: 0, middle: 1, distal: 2, pulp: 2 }[place] + (digit === 'thumb' && place === 'proximal' ? 1 : 0);
     const hinge = chain[at], list = members[DIGITS.indexOf(digit)], own = model.hinges.indexOf(hinge);
     along = new Vector3(0, 1, 0).applyQuaternion(hinge.bindQ);
     let length = 0;
     if (at < 2) length = chain[at + 1].bindP.distanceTo(hinge.bindP);
     else for (const i of list) length = Math.max(length, along.x * (rest[3 * i] - hinge.bindP.x) + along.y * (rest[3 * i + 1] - hinge.bindP.y) + along.z * (rest[3 * i + 2] - hinge.bindP.z));
-    const [x, z] = facing[face] ?? [0, .75], radial = -model.sign * x;
-    out = new Vector3(radial, face === 'tip' ? .8 : 0, z).applyQuaternion(hinge.bindQ).normalize();
-    origin = hinge.bindP.clone().addScaledVector(along, length * (face === 'tip' ? .8 : span[place]));
+    const [x, z] = facing[face] ?? [0, ends[face].out[1]], radial = -model.sign * x;
+    out = new Vector3(radial, ends[face]?.out[0] ?? 0, z).applyQuaternion(hinge.bindQ).normalize();
+    origin = hinge.bindP.clone().addScaledVector(along, length * (ends[face]?.at ?? span[place]));
     candidates = list.filter(i => link[i] === own);
   }
   // The triangle hit by the ray from the middle of the link.
@@ -765,8 +766,8 @@ export function motion(skin, chains, i, scale, J) {
     const helper = at > n && at <= 2 * n, own = (at - 1) % n, m = matrices[at];
     const px = m[0] * x + m[1] * y + m[2] * z + m[3], py = m[4] * x + m[5] * y + m[6] * z + m[7], pz = m[8] * x + m[9] * y + m[10] * z + m[11];
     for (const h of chains[own]) {
-      const { p, controls } = hinges[h], f = w * (helper && h === own ? .5 : 1), rx = px - p.x, ry = py - p.y, rz = pz - p.z;
-      for (const { index, line } of controls) {
+      const { p, turns } = hinges[h], f = w * (helper && h === own ? .5 : 1), rx = px - p.x, ry = py - p.y, rz = pz - p.z;
+      for (const { index, line } of turns) {
         const j = 3 * index;
         J[j] += f * (line.y * rz - line.z * ry);
         J[j + 1] += f * (line.z * rx - line.x * rz);
@@ -929,7 +930,7 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
     // patch of the hand or of the wall it rests on.
     const spin = (ids, cross, sense) => {
       const at = skin.link[ids.find(i => skin.link[i] >= 0) ?? ids[0]];
-      if (at >= 0) for (const h of chains[at]) for (const { index, line } of hinges[h].controls) row[index] += sense * line.dot(cross);
+      if (at >= 0) for (const h of chains[at]) for (const { index, line } of hinges[h].turns) row[index] += sense * line.dot(cross);
     };
     const oppose = (ids, na, nb, weight, others) => {
       const cross = na.clone().cross(nb).negate(), size = cross.length(), angle = Math.atan2(size, -na.dot(nb));
@@ -1034,7 +1035,7 @@ function* relaxing(skin, values, wish, goals = [], { steps = 10, loose = 1, palm
       const line = new Float64Array(n);
       for (const [end, point, sense] of [[i, a, 1], [j, b, -1]]) for (const h of chains[end]) {
         const arm = pa.copy(point).sub(hinges[h].p).cross(normal);
-        for (const { index, line: turn } of hinges[h].controls) line[index] += sense * turn.dot(arm);
+        for (const { index, line: turn } of hinges[h].turns) line[index] += sense * turn.dot(arm);
       }
       near.push({ line, need: Math.min(-gap, .004) });
     });

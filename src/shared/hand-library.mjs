@@ -17,13 +17,15 @@ const merge = (...parts) => parts.reduce((all, part) => {
 // bones of the outer palm are shorter, so ring and little finger bend less at
 // the knuckle and all four end up nearly level. The thumb bends across the index
 // finger, its pad on the middle one.
-const clenched = { digits: .0016, palm: .0028, angles: merge(four(finger(88, 108, 80, -12), finger(88, 108, 80, -3), finger(75, 108, 80, 8), finger(66, 108, 80, 16)), cupped(5, 14)) };
+const clenched = { digits: .0016, palm: .0028, angles: merge(four(finger(88, 108, 80, -12), finger(88, 108, 80, -3), finger(75, 108, 80, 10), finger(70, 108, 80, 22)), cupped(5, 14)) };
 const clench = { lead: FINGERS, angles: merge(closed, cupped(5, 14), { thumb: { abduct: 4, flex: 35, roll: -8, mcp: 15, ip: 70 } }),
-  contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .4, face: .6, gap: -.0015 }], press: { ...clenched, angles: merge(clenched.angles, { thumb: { abduct: 8, flex: 24, roll: 4, mcp: 38, ip: 60 } }) } };
+  contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .4, face: .6, gap: -.0015 }], lie: [{ a: 'index.tip', b: 'palm@.62,.55', gap: -.002, slide: .2, face: 0, weight: .4 }],
+  press: { ...clenched, angles: merge(clenched.angles, { thumb: { abduct: 2, flex: 30, roll: 14, mcp: 44, ip: 52 } }) } };
 // Fingers that have nothing to hold bend loosely, each a little further than the last.
 const loose = merge({ middle: finger(50, 68, 30, 0), ring: finger(54, 74, 34, -3), pinky: finger(54, 76, 34, -6) }, cupped(3, 8));
 
 // lead: the digits that take their place first. Later ones close over them.
+// lie: digits that settle on or beside another one, as far as the contacts let them.
 // gap: the space between two places, in metres on the unscaled hand.
 // press: how far the flesh gives, in metres, on the way to tighter angles.
 // settle: the fingers lie side by side, as close as the skin of a hand allows.
@@ -35,12 +37,12 @@ export const HANDSHAPES = {
   spread: { angles: merge(four(finger(-4, 2, 1, 14), finger(-4, 2, 1, 0), finger(-4, 2, 1, -13), finger(-4, 2, 1, -26)), { thumb: { abduct: -20, flex: -22, roll: 0, mcp: 0, ip: 0 } }) },
   fist: clench,
   tip_pinch: { angles: merge(four(finger(48, 48, 34, 4), finger(38, 46, 28, 0), finger(34, 42, 24, -3), finger(30, 38, 20, -8)),
-    { thumb: { abduct: 28, flex: 14, roll: 44, mcp: 18, ip: 34 } }), contacts: [{ a: 'thumb.tip', b: 'index.tip', face: .4 }] },
-  pad_pinch: { angles: merge(four(finger(52, 36, 8, 4), finger(38, 44, 26, 0), finger(34, 42, 24, -3), finger(30, 38, 20, -8)),
-    { thumb: { abduct: 26, flex: 12, roll: 48, mcp: 14, ip: 8 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', face: 1 }] },
-  tripod: { angles: merge(four(finger(52, 38, 14, 2), finger(56, 40, 14, 2), finger(52, 58, 36, 0), finger(48, 56, 34, -4)), cupped(4, 10),
-    { thumb: { abduct: 34, flex: 20, roll: 48, mcp: 14, ip: 12 } }),
-    contacts: [{ a: 'thumb.pad', b: 'index.pad', slide: .3, face: .5 }, { a: 'thumb.pad', b: 'middle.pad', slide: .3, face: .5 }] },
+    { thumb: { abduct: 28, flex: 14, roll: 66, mcp: 18, ip: 34 } }), contacts: [{ a: 'thumb.tip', b: 'index.tip', face: .4 }] },
+  pad_pinch: { angles: merge(four(finger(56, 40, 12, 3), finger(40, 44, 26, 0), finger(36, 42, 24, -3), finger(32, 38, 20, -8)),
+    { thumb: { abduct: 27, flex: 14, roll: 70, mcp: 12, ip: 6 } }), contacts: [{ a: 'thumb.pulp.pad', b: 'index.ball' }] },
+  tripod: { angles: merge(four(finger(56, 44, 18, 2), finger(60, 46, 18, 2), finger(56, 62, 38, 0), finger(52, 60, 36, -4)), cupped(4, 10),
+    { thumb: { abduct: 34, flex: 18, roll: 70, mcp: 14, ip: 10 } }),
+    contacts: [{ a: 'thumb.ball', b: 'index.ball', slide: .3, face: .5 }, { a: 'thumb.ball', b: 'middle.ball', slide: .3, face: .5 }] },
   key_pinch: { lead: FINGERS, angles: merge(four(finger(52, 74, 36, 0), finger(58, 80, 42, 0), finger(62, 82, 44, 0), finger(64, 80, 42, 0)), cupped(3, 8),
     { thumb: { abduct: 8, flex: 12, roll: 4, mcp: 12, ip: 18 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.radial' }] },
   // Round the edge of a cloth and round the rim of a button, closed and ready to close.
@@ -49,20 +51,23 @@ export const HANDSHAPES = {
   button_pinch: { angles: merge(loose, { index: finger(46, 32, 10, 3), thumb: { abduct: 30, flex: 6, roll: 48, mcp: 5, ip: 4 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .019 }] },
   button_open: { angles: merge(loose, { index: finger(36, 22, 8, 3), thumb: { abduct: 30, flex: -6, roll: 44, mcp: 2, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .036, slide: .6, face: .6 }] },
 };
+// A finger hangs over the thumb and rests its pad on it.
+const draped = (digit, link) => ({ a: digit + '.distal.pad', b: 'thumb.' + link + '.back', slide: .15, face: .2, weight: .1 });
 export const LETTERS = {
   A: { lead: FINGERS, angles: merge(closed, cupped(5, 14), { index: { spread: -8 }, thumb: { abduct: 0, flex: 8, roll: 4, mcp: 0, ip: 0 } }),
     contacts: [{ a: 'thumb.pad', b: 'index.middle.radial', slide: .1, face: .6 }], press: clenched },
-  F: { angles: merge(four(finger(56, 48, 20, 4), finger(4, 6, 3, 2), finger(0, 4, 2, -9), finger(-2, 4, 2, -21)),
-    { thumb: { abduct: 32, flex: 16, roll: 48, mcp: 14, ip: 16 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', face: 1 }] },
-  O: { angles: merge(four(finger(46, 48, 28, 0), finger(50, 48, 28, 0), finger(52, 48, 28, 0), finger(54, 46, 28, 0)), cupped(5, 14),
-    { thumb: { abduct: 34, flex: 16, roll: 44, mcp: 16, ip: 24 } }), contacts: [{ a: 'thumb.tip', b: 'index.tip', slide: .5, face: .4 }, { a: 'thumb.tip', b: 'middle.tip', slide: .4, face: .2 }] },
+  F: { angles: merge(four(finger(56, 50, 24, 4), finger(4, 6, 3, 2), finger(0, 4, 2, -9), finger(-2, 4, 2, -21)),
+    { thumb: { abduct: 30, flex: 14, roll: 70, mcp: 14, ip: 16 } }), contacts: [{ a: 'thumb.ball', b: 'index.ball' }] },
+  O: { angles: merge(four(finger(46, 48, 28, 0), finger(50, 48, 28, 0), finger(42, 46, 26, 0), finger(34, 44, 26, 4)), cupped(5, 14),
+    { thumb: { abduct: 36, flex: 14, roll: 68, mcp: 16, ip: 22 } }), contacts: [{ a: 'thumb.ball', b: 'index.ball', slide: .4, face: .4 }, { a: 'thumb.ball', b: 'middle.ball', slide: .4, face: .4 }],
+    lie: [{ a: 'ring.distal.radial', b: 'middle.distal.ulnar', slide: .35, face: 0, weight: .2 }, { a: 'pinky.distal.radial', b: 'ring.distal.ulnar', slide: .3, face: 0, weight: .2 }] },
   S: clench,
   T: { lead: ['thumb', 'middle', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(74, 70, 36, 8), thumb: { abduct: 26, flex: 6, roll: 14, mcp: 4, ip: 6 } }),
-    contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .2, face: .3, weight: .3 }] },
-  N: { lead: ['thumb', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(75, 70, 36, 0), middle: finger(77, 70, 36, 0), thumb: { abduct: 30, flex: 22, roll: 20, mcp: 16, ip: 8 } }),
-    contacts: [{ a: 'thumb.pad', b: 'ring.middle.back', slide: .2, face: .3, weight: .3 }] },
-  M: { lead: ['thumb', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(76, 72, 36, 0), middle: finger(78, 72, 36, 0), ring: finger(78, 72, 36, 0), thumb: { abduct: 28, flex: 32, roll: 20, mcp: 30, ip: 26 } }),
-    contacts: [{ a: 'thumb.tip', b: 'pinky.middle.radial', slide: .2, face: 0, weight: .3 }] },
+    contacts: [{ a: 'thumb.pad', b: 'middle.middle.back', slide: .2, face: .3, weight: .3 }], lie: [{ a: 'index.distal.ulnar', b: 'thumb.proximal.back', slide: .1, face: 0, weight: .1 }] },
+  N: { lead: ['thumb', 'ring', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(80, 82, 30, 0), middle: finger(82, 82, 30, 0), thumb: { abduct: 30, flex: 22, roll: 20, mcp: 16, ip: 8 } }),
+    contacts: [{ a: 'thumb.pad', b: 'ring.middle.back', slide: .2, face: .3, weight: .3 }], lie: [draped('index', 'proximal'), draped('middle', 'distal')] },
+  M: { lead: ['thumb', 'pinky'], angles: merge(tucked, cupped(5, 14), { index: finger(80, 84, 30, 0), middle: finger(82, 84, 30, 0), ring: finger(82, 84, 30, 0), thumb: { abduct: 28, flex: 32, roll: 20, mcp: 30, ip: 26 } }),
+    contacts: [{ a: 'thumb.tip', b: 'pinky.middle.radial', slide: .2, face: 0, weight: .3 }], lie: [draped('index', 'proximal'), draped('middle', 'proximal'), draped('ring', 'distal')] },
 };
 
 // A partial hand keeps the angles of the joints it has.

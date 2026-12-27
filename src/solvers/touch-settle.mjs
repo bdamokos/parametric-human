@@ -350,7 +350,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       row.fill(0);
       row[3] = cross.x; row[4] = cross.y; row[5] = cross.z;
       const inHand = cross.applyQuaternion(turn.copy(at.q).conjugate()), link = skin.link[own.ids.find(i => skin.link[i] >= 0) ?? own.ids[0]];
-      if (link >= 0) for (const h of chains[link]) for (const { index, line } of hinges[h].controls) row[lead + index] += line.dot(inHand);
+      if (link >= 0) for (const h of chains[link]) for (const { index, line } of hinges[h].turns) row[lead + index] += line.dot(inHand);
       add(Math.min(wide, .5), face / (10 * DEG) ** 2);
     };
     for (const goal of goals) target(goal.own ??= contactPatch(skin, goal.patch), goal.point, goal.normal, goal.gap ?? 0, (goal.weight ?? 1) / .0008 ** 2, goal.slide ?? .5, goal.face ?? .3);
@@ -405,7 +405,7 @@ export function settle(skin, parts, state, wish, goals, { lie = [], within = [],
       const line = new Float64Array(m);
       for (const [end, point, sense] of [[i, s, 1], [j, t, -1]]) for (const h of chains[end]) {
         const lever = pa.copy(point).sub(hinges[h].p).cross(normal);
-        for (const { index, line: way } of hinges[h].controls) line[lead + index] += sense * way.dot(lever);
+        for (const { index, line: way } of hinges[h].turns) line[lead + index] += sense * way.dot(lever);
       }
       near.push({ line, need: Math.min(-gap, .003) });
     });
