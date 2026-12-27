@@ -103,3 +103,9 @@ export const lining = ({ rgb, melanin }, channel) => MUCOSA[channel] * exp(-.2 *
 
 /** Melanin left on palms and soles, which hold little on any skin. */
 export const palmar = melanin => min(melanin, .28 + .24 * melanin);
+
+/**
+ * Millimetres that red, green and blue light travel in skin of this much melanin, as the radius of a random walk that makes
+ * up for the colour by itself, like `RANDOM_WALK_SKIN` of Cycles. Pigment stops blue light first.
+ */
+export const lightReach = melanin => [[4, .76], [1.1, .67], [.85, 1.05]].map(([far, stops]) => far * exp(-stops * melanin));

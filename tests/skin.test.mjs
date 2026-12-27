@@ -16,7 +16,7 @@ import { paintedSkin } from '../src/skin/film.mjs';
 import { GRAIN, grainHeights } from '../src/skin/patterns.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
-import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
+import { labOf, lightReach, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
 import { waist } from '../src/wardrobe/patterns.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
@@ -96,6 +96,18 @@ test('two pigments rebuild every skin tone, and palms stay natural without melan
     assert.ok(bare[0] > bare[1] && bare[1] > bare[2] && bare[2] > .1, hex + ' ' + bare);
     assert.ok(blood > 0);
   }
+});
+
+// `RANDOM_WALK_SKIN` of Cycles shortens the radius for light colours by itself
+// (`bssrdf_setup_radius`). The share that is left was fitted to such walks.
+test('light spreads further in fair skin than in dark skin, and red light furthest', () => {
+  const spread = hex => {
+    const rgb = living(new Color(hex).toArray());
+    return lightReach(pigments(rgb).melanin).map((r, i) => r * (.3664 - .5561 * rgb[i] + .2317 * rgb[i] ** 2));
+  };
+  const all = ['#e8b99c', '#96643f', '#66412b', '#34231b'].map(spread);
+  for (const [r, g, b] of all) assert.ok(r > 2 * g && g > 1.2 * b, [r, g, b].join());
+  for (let i = 1; i < all.length; i++) for (const c of [0, 1, 2]) assert.ok(all[i][c] < all[i - 1][c], `channel ${c} of skin ${i}: ${all[i][c]} after ${all[i - 1][c]}`);
 });
 
 test('wet tissue reflects like its film of saliva, without a second reflection of its own', () => {
