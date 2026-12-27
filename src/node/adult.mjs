@@ -2,14 +2,17 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { contract } from '../contract.mjs';
-import { chunks, parseGLB } from './glb.mjs';
+import { families } from '../families.mjs';
+import { checkPacked, chunks, parseGLB } from './glb.mjs';
 
 export { parseGLB };
 
 // Throws on the first departure from the contract and returns the metadata.
 // A core base has exactly the listed meshes, materials and targets. Pass
-// extensions: true for a downstream base that adds its own.
-export function verifyAsset(bytes, { extensions = false } = {}) {
+// extensions: true for a downstream base that adds its own, and the registry of
+// its family for one that is neither female nor male. A base from
+// `parametric-human pack` has exactly what its metadata lists under `packed`.
+export function verifyAsset(bytes, { extensions = false, registry = families } = {}) {
   const { json, binary } = chunks(bytes);
   const meta = json.scenes[json.scene ?? 0].extras?.[contract.asset.userDataKey];
   const check = (ok, message) => { if (!ok) throw new Error(message); };
@@ -17,6 +20,8 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   const same = (a, b) => a.length === b.length && includes(a, b);
   const matches = extensions ? includes : same;
   check(meta?.schema === contract.schema && meta.kind === 'body', 'Missing or unsupported base metadata. Rebuild with the current builder.');
+  const { packed } = meta;
+  if (packed) checkPacked(json, meta);
   check(meta.dataHash === createHash('sha256').update(binary).digest('hex'), 'Binary data does not match its hash');
   const { bones, helpers, gazePivots, articulators } = contract.skeleton;
   const parents = { ...bones };
@@ -39,13 +44,13 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   check(contract.asset.qualities.includes(quality), 'Unknown build quality');
   const features = quality === 'low' ? [] : contract.asset.features;
   check(matches(meshes.map(node => node.name), [...contract.asset.meshes, ...features.map(id => 'LOD0_' + id)]), 'Unexpected meshes');
-  const family = contract.families[meta.family];
+  const family = registry.has(meta.family) ? registry.get(meta.family) : null;
   check(family?.stage === meta.stage, 'Wrong stage for ' + meta.family);
   check(matches(json.materials.map(m => m.name), [...Object.values(contract.asset.materials), ...features.map(id => 'Human_' + id)]), 'Unexpected materials');
   if (quality === 'low') {
     check(extensions || !json.images?.length && !json.textures?.length, 'Low quality bases carry no textures');
   } else {
-    check(json.images?.length && json.images.every(i => i.mimeType === 'image/png' && i.bufferView != null && !i.uri),
+    check(json.images?.length && json.images.every(i => (packed || i.mimeType === 'image/png') && i.bufferView != null && !i.uri),
       'Expected embedded PNGs');
     const skin = json.materials.find(m => m.name === contract.asset.materials.skin);
     check(skin.normalTexture && skin.pbrMetallicRoughness.baseColorTexture && skin.pbrMetallicRoughness.metallicRoughnessTexture,
@@ -55,8 +60,10 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
   check(meta.mouth?.jaw && meshes.some(node => node.name.endsWith('_body') && json.meshes[node.mesh].primitives[0].attributes.TEXCOORD_1 != null),
     'Missing lip chart');
   check(contract.asset.landmarks.every(name => meta.landmarks?.[name]), 'Missing landmarks');
-  check(matches(meta.targets.identity, family.identity), 'Unexpected identity targets');
-  check(matches(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
+  // Packing leaves targets out and adds none.
+  const kept = (have, all) => packed ? extensions || includes(all, have) : matches(have, all);
+  check(kept(meta.targets.identity, family.identity), 'Unexpected identity targets');
+  check(kept(meta.targets.expression, contract.targets.expression), 'Unexpected expression targets');
   const all = [...meta.targets.identity, ...meta.targets.expression];
   for (const node of meshes) {
     const targets = json.meshes[node.mesh].extras?.targetNames ?? [];
@@ -69,5 +76,5 @@ export function verifyAsset(bytes, { extensions = false } = {}) {
 export async function loadHuman(path, options) {
   const bytes = await readFile(path);
   verifyAsset(bytes, options);
-  return parseGLB(bytes);
+  return parseGLB(bytes, options);
 }

@@ -23,7 +23,9 @@ export function* strainTable(mesh, names) {
   const { geometry, morphTargetDictionary: index } = mesh, deltas = geometry.morphAttributes.position;
   if (cache.has(deltas)) return cache.get(deltas);
   const { position: { array: p, count }, uv } = geometry.attributes, faces = geometry.index.array;
-  const targets = names.map(name => index[name]).filter(i => i !== undefined && deltas[i]);
+  const targets = names.map(name => index?.[name]).filter(i => i !== undefined && deltas?.[i]);
+  // Nothing moves a face without expressions.
+  if (!targets.length) return { first: 0, width: 0, targets, rows: new Int32Array(count).fill(-1), values: new Float32Array(0), count: 0, texture: null };
   const first = Math.min(...targets), width = Math.max(...targets) - first + 1;
 
   // Corners that share a place count as one vertex across a seam of the map.
@@ -135,7 +137,7 @@ export function strainTexture(table) {
   };
   table.users = (table.users ?? 0) + 1;
   if (table.texture) return { texture: table.texture, release };
-  const { width, values, count } = table, w = width * COLUMNS, h = Math.max(1, Math.ceil(count / COLUMNS));
+  const { width, values, count } = table, w = Math.max(1, width) * COLUMNS, h = Math.max(1, Math.ceil(count / COLUMNS));
   const data = new Uint16Array(4 * w * h);
   for (let i = 0; i < values.length; i++) data[i] = DataUtils.toHalfFloat(values[i]);
   const texture = new DataTexture(data, w, h, RGBAFormat, HalfFloatType);
