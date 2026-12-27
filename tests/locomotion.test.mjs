@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, measureLegLength, planFootsteps } from 'parametric-human/solvers';
 import { sampleHips } from '../src/solvers/footstep-pose.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -10,6 +12,12 @@ const base = syntheticHuman();
 const at = bone => bone.getWorldPosition(new Vector3());
 const deg = 180 / Math.PI;
 const targetPos = { x: 0, z: 8 };
+// The blocks that stand in for feet change shape once they are evened out, so
+// the stand-in walks on them as they are. The real bodies walk on their round feet.
+const folder = process.env.HUMAN_BASES, walkers = {
+  'stand-in': () => assembleHuman(base, { level: 'crowd' }),
+  ...folder && Object.fromEntries(['female', 'male'].map(sex => [sex, async () => assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live' })])),
+};
 
 test('leg length and speed change step length, cadence and arm excursion', () => {
   function gait(heightScale, speed) {
@@ -93,8 +101,8 @@ test('a stride loads and extends the knee while the trunk counters the pelvis', 
   human.dispose();
 });
 
-test('steady walking carries the pelvis and both knees smoothly through each transfer', () => {
-  const human = assembleHuman(base);
+for (const [name, walker] of Object.entries(walkers)) test(`steady walking carries the pelvis and both knees smoothly through each transfer: ${name}`, async () => {
+  const human = await walker();
   const { skeleton } = human;
   const plan = planFootsteps({ skeleton, targetPos, speed: 1.35 });
   const steps = plan.steps.slice(5, 8);
@@ -146,8 +154,8 @@ test('short opening and gathering steps accept weight without locking the leadin
   human.dispose();
 });
 
-test('no knee snaps in small steps, first steps and turns', () => {
-  const human = assembleHuman(syntheticHuman()), at = name => human.bones[name].getWorldPosition(new Vector3());
+for (const [who, walker] of Object.entries(walkers)) test(`no knee snaps in small steps, first steps and turns: ${who}`, async () => {
+  const human = await walker(), at = name => human.bones[name].getWorldPosition(new Vector3());
   for (const [name, options] of Object.entries({ aside: { targetPos: { x: .3, z: 0 } }, back: { targetPos: { x: 0, z: -.4 }, targetYaw: 0 }, forward: { targetPos: { x: 0, z: 2.5 } } })) {
     const route = planFootsteps({ skeleton: human.skeleton, ...options }), past = [];
     for (let i = 0; i <= route.duration * 60; i++) {

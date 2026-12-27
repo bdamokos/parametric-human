@@ -227,8 +227,8 @@ function* divide(source, eyes, rounds, feet) {
       if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
       if (feet?.low(body, i, j)) {
         const to = feet.middle(body, normal, i, j), way = to.map((v, c) => v - .5 * (body.getComponent(i, c) + body.getComponent(j, c)));
-        position.setXYZ(id, centre.x + way[0], centre.y + way[1], centre.z + way[2]);
-        if (whole) whole.setXYZ(id, ...to);
+        if (whole) position.setXYZ(id, centre.x + way[0], centre.y + way[1], centre.z + way[2]);
+        (whole ?? position).setXYZ(id, ...to);
         continue;
       }
       p.fromBufferAttribute(body, i);
