@@ -118,9 +118,14 @@ function drape(figure, geometry, inset, slot, full) {
   const { position, normal } = geometry.attributes;
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
+  const long = full && figure.meta.stage === 'adult';
+  const cuffs = long && !trousers && !jacket && ['l', 'r'].map(side => {
+    const wrist = worldPoint(figure.bones['hand_' + side]);
+    return { wrist, axis: wrist.clone().sub(worldPoint(figure.bones['lowerarm_' + side])).normalize() };
+  });
   // Jersey stretched over a belly lies close and without folds.
   const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
-  const p = new Vector3(), n = new Vector3();
+  const p = new Vector3(), n = new Vector3(), nearWrist = new Vector3();
   if (!trousers) even(geometry, shoulder);
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
@@ -173,9 +178,12 @@ function drape(figure, geometry, inset, slot, full) {
       // chest faces that way too, but it is still at the front.
       const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
       shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
-      const long = full && figure.meta.stage === 'adult';
       const sleeve = .005 * pleat(d - .053 + .20 * z, .018) + .005 * pleat(d - .112 - .17 * z, .023);
-      shift += arm * (long ? .0025 + .32 * free * sleeve : (full ? .009 : .007) + free * sleeve);
+      const end = cuffs && cuffs[side < 0 ? 1 : 0];
+      const cuff = end ? ramp(-.114, -.071, nearWrist.copy(p).sub(end.wrist).dot(end.axis)) : 0;
+      // The wrist still needs the allowance in the turned edge of the sleeve.
+      shift += arm * (long ? .0025 + .0065 * cuff + (.32 + .68 * cuff) * free * sleeve
+        : (full ? .009 : .007) + free * sleeve);
       // The folded neck band sits closer to the neck than the yoke.
       if (jacket && y > shoulder.y - .06 && x < .135) {
         shift += (.0025 * pleat(d - .034, .009) - .0025 * (1 - ramp(0, .029, d))) *

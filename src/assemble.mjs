@@ -227,18 +227,6 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   cleanup.push(() => skeleton.dispose());
   setPregnancy(skeleton, pregnancy);
   setWeights(meshes, { ...identity, ...resting });
-  if (adult) for (const mesh of meshes) {
-    if (mesh.material.name !== asset.materials.skin) continue;
-    const source = mesh.geometry, weights = armShaftWeights(source.attributes, skeleton, fittedPositions(mesh));
-    if (!weights) continue;
-    const geometry = mesh.geometry = shareGeometry(source);
-    geometry.setAttribute('skinWeight', weights);
-    cleanup.push(() => {
-      if (mesh.geometry === geometry) mesh.geometry = source;
-      releaseShared(geometry, source);
-    });
-  }
-
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
   const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, pregnancy, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
@@ -536,6 +524,21 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     yield* calibrate(figure.skeleton);
     yield* settleOnce();
     for (const hook of clothes) yield* hook.fit?.() ?? [];
+    // Let the garment fit take its reference from the bind surface.
+    // The free shaft has its own roll where the skin is worn or exposed.
+    if (adult) for (const mesh of lod.flat()) {
+      if (mesh.material.name !== asset.materials.skin) continue;
+      const source = mesh.geometry, shaft = armShaftWeights(source.attributes, skeleton, fittedPositions(mesh));
+      if (!shaft) continue;
+      const geometry = mesh.geometry = shareGeometry(source);
+      geometry.setAttribute('skinIndex', shaft.joints);
+      geometry.setAttribute('skinWeight', shaft.weights);
+      installed.push({ dispose() {
+        if (mesh.geometry === geometry) mesh.geometry = source;
+        releaseShared(geometry, source);
+      } });
+      yield;
+    }
     for (const hook of installed) yield* hook.ready?.() ?? [];
     yield* settled(() => posing(r.pose ?? {}));
     yield* shapeHands();

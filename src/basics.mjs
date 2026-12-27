@@ -57,8 +57,11 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         const ease = slot === 'outerwear' ? .018 : slot === 'top' ? (trim ? .009 : .003) : .009;
         const { geometry, depth, inset } = yield* cutting(body, cover, { thickness: .008, ease, room });
         if (room) {
-          const weights = armShaftWeights(geometry.attributes, figure.skeleton, geometry.attributes.position.array);
-          if (weights) geometry.setAttribute('skinWeight', weights);
+          const shaft = armShaftWeights(geometry.attributes, figure.skeleton, geometry.attributes.position.array);
+          if (shaft) {
+            geometry.setAttribute('skinIndex', shaft.joints);
+            geometry.setAttribute('skinWeight', shaft.weights);
+          }
         }
         if (slot !== 'bottom') drapeFront(figure, geometry, inset, Boolean(trim) || belted(recipe), slot === 'top' ? clings(figure) : 0);
         if (straight) straighten(figure, geometry, inset, slot);
@@ -138,7 +141,10 @@ function sleeveRoom(bones, lines, jacket) {
     const t = p.dot(lower ? axis : upper);
     const shaft = smoothstep(t / upperLength, -.88, -.50) * smoothstep(arm, .35, .76);
     const forearm = smoothstep(t, cuff - .13, cuff - .025);
-    return lerp(1, lerp(jacket ? .66 : .55, .40, forearm), shaft);
+    const fitted = lerp(jacket ? .66 : .55, .40, forearm);
+    // Allow room for the wrist to turn beneath the band.
+    const wrist = jacket ? fitted : lerp(fitted, 1, smoothstep(t, cuff - .086, cuff - .044));
+    return lerp(1, wrist, shaft);
   };
 }
 

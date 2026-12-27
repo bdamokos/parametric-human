@@ -59,7 +59,7 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
       const joint = anchors[side], ids = [], shares = new Map();
       for (let i = 0; i < position.count; i++) {
         p.fromArray(original, 3 * i);
-        const weight = cap(p, i, side) * (1 - MathUtils.smoothstep(p.distanceTo(joint), .12, .20))
+        const weight = (1 - MathUtils.smoothstep(p.distanceTo(joint), .12, .20))
           * MathUtils.smoothstep(p.x * Math.sign(joint.x), .04, .09);
         if (weight) { ids.push(i); shares.set(i, weight); }
       }

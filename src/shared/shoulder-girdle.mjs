@@ -148,7 +148,7 @@ export function shoulderGirdle(skeleton) {
     // projection of the chest's forward axis onto the arm's cross section.
     const projection = Math.hypot(direction.x, direction.y);
     const twist = 1 + posed.z / (projection || 1);
-    const overhead = smoothstep(direction.y, .08, .68) * smoothstep(twist, .06, .33)
+    const overhead = .75 * smoothstep(direction.y, .08, .68) * smoothstep(twist, .06, .33)
       * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
     for (const { bone: b, keep } of g.rolls) {
       const share = MathUtils.lerp(keep, keep * keep, overhead);

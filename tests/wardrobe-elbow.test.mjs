@@ -42,7 +42,7 @@ function sleeve(figure) {
         if (Math.abs(p.dot(upper) + .115) < .013) rings[0].push(i);
         if (Math.abs(p.dot(axis) - .115) < .013) rings[1].push(i);
       }
-      return { mesh, elbow, patch, bend, rings, cut: data.find(d => d.side === 'r').cut };
+      return { mesh, elbow, axis, patch, bend, rings, cut: data.find(d => d.side === 'r').cut };
     }
   }
   assert.fail('missing right sleeve');
@@ -355,8 +355,7 @@ for (const family of ['male', 'female']) {
       release(figure);
       const { bones } = figure, band = sleeve(figure);
       const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
-      const fit = fittedPositions(skin), wrist = worldPoint(bones.hand_r);
-      const forward = wrist.sub(band.elbow).normalize(), point = new Vector3();
+      const fit = fittedPositions(skin), point = new Vector3();
       const lowerBone = figure.skeleton.bones.indexOf(bones.lowerarm_r);
       // Intersect the cut edges at the same station on both surfaces. A base
       // can have a long edge here and no vertex on the section itself.
@@ -364,7 +363,7 @@ for (const family of ['male', 'female']) {
         const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes;
         const index = (geometry.userData.fullIndex ?? geometry.index).array;
         const onForearm = i => [0, 1, 2, 3].some(j => skinIndex.getComponent(i, j) === lowerBone && skinWeight.getComponent(i, j) > .5);
-        const along = i => point.fromArray(cut, 3 * i).sub(band.elbow).dot(forward) - .115;
+        const along = i => point.fromArray(cut, 3 * i).sub(band.elbow).dot(band.axis) - .115;
         const edges = new Set(), ring = [];
         for (let i = 0; i < index.length; i++) {
           const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
