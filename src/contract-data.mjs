@@ -829,6 +829,7 @@ export default {
   "library": {
     "wardrobeSlots": [
       "underlayer",
+      "legwear",
       "top",
       "bottom",
       "outerwear",
@@ -1217,6 +1218,10 @@ export default {
       "towards",
       "unpackPeople",
       "walkClip"
+    ],
+    "./legwear": [
+      "legwear",
+      "registerLegwear"
     ],
     "./body-hair": [
       "growHair",

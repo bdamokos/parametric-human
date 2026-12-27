@@ -13,6 +13,7 @@ import * as children from 'parametric-human/children';
 import * as crowd from 'parametric-human/crowd';
 import * as offline from 'parametric-human/export';
 import * as formats from 'parametric-human/export/formats';
+import * as legwear from 'parametric-human/legwear';
 import * as jewellery from 'parametric-human/examples/jewellery';
 import * as tattoo from 'parametric-human/examples/tattoo';
 import * as sunburn from 'parametric-human/sunburn';
@@ -102,7 +103,7 @@ const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-h
   'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild, loadBaby }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
-  'parametric-human/signs/bsl': { default: bsl }, 'parametric-human/sweat': sweat };
+  'parametric-human/signs/bsl': { default: bsl }, 'parametric-human/legwear': legwear, 'parametric-human/sweat': sweat };
 const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
@@ -120,7 +121,7 @@ process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: tru
 for (const page of pages) {
   const blocks = examples(await read(page));
   // Ages, chests, faces, piercings, fingers, feet, fat, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
-  const built = /README|accessories|ageing|body-fat|chest|drape|feet|hands|signing|touch|anthropometry|babies|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  const built = /README|accessories|ageing|body-fat|chest|drape|feet|legwear|hands|signing|touch|anthropometry|babies|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   const unborn = page === 'docs/babies.md' && !babyBase && 'set HUMAN_BASES to a folder with baby.glb, or BABY_BASE';
   if (blocks.length) test(page + ' runs as it is written', { skip: skip || unborn }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));
