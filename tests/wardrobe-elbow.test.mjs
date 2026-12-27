@@ -392,7 +392,7 @@ for (const family of ['male', 'female']) {
           return Math.max(...depth) - Math.min(...depth);
         };
         const gap = width(cloth) - width(flesh);
-        assert.ok(gap > 0 && gap < .036, 'forearm diameter allowance ' + Math.round(1000 * gap) + ' mm');
+        assert.ok(gap > 0 && gap < .030, 'forearm diameter allowance ' + Math.round(1000 * gap) + ' mm');
       }
     });
     for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', () => {

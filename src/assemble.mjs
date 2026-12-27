@@ -233,7 +233,10 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     if (!weights) continue;
     const geometry = mesh.geometry = shareGeometry(source);
     geometry.setAttribute('skinWeight', weights);
-    cleanup.push(() => releaseShared(geometry, source));
+    cleanup.push(() => {
+      if (mesh.geometry === geometry) mesh.geometry = source;
+      releaseShared(geometry, source);
+    });
   }
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
