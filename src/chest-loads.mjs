@@ -175,10 +175,10 @@ export function createChestLoads(figure, { shapes, sourceOf, moved = () => {}, r
     },
     /** What is loaded now, in g along the axes of the trunk, or null upright and at rest. */
     get load() { return state?.load ?? null; },
-    settle({ on = null, motion = null } = {}) {
+    settle({ on = null, motion = null, gravity = figure.gravity } = {}) {
       if (on !== null && on !== 'front') throw new RangeError("Expected on as 'front' or null");
       if (figure.level?.name === 'crowd') return null;
-      const { x, y, z } = motion?.load ?? trunkLoad(skeleton, 'spine_03'), load = [x, y, z].map(v => finite(v, 'chest load')), shares = sharesOf({ x: load[X], y: load[Y], z: load[Z] }, on);
+      const { x, y, z } = motion?.load ?? trunkLoad(skeleton, 'spine_03', undefined, gravity), load = [x, y, z].map(v => finite(v, 'chest load')), shares = sharesOf({ x: load[X], y: load[Y], z: load[Z] }, on);
       if (!Object.values(shares).some(Boolean) || prepare() === null) {
         this.clear();
         return null;

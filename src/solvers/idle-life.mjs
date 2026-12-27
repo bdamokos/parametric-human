@@ -1,3 +1,4 @@
+import { floorGravity, resolveGravity } from './gravity.mjs';
 import { breathingRate, sampleBreathing } from './breathing.mjs';
 import { channelMask, composeChannels } from './channel-mixer.mjs';
 import { cos, sin } from './exact-math.mjs';
@@ -173,7 +174,8 @@ function heldArm(joints, side, vary, share) {
   add('wrist_', { flex: drift(4, 1.4, .2, 2), abduct: drift(5, .8, .2, 2) });
 }
 
-export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false } = {}) {
+export function createIdleLife({ seed = 0, standing, legLength = .82, legs = standing?.legs ?? legLength, restlessness = restlessnessOf(standing), habit = standing?.habit ?? 0, unsteadiness = 1, fastest = Infinity, lean: asked, way, seekable = false, gravity } = {}) {
+  const down = floorGravity(resolveGravity(gravity).vector);
   const length = typeof legs === 'object' ? legs.thigh + legs.shank : legs;
   if (finite(length) <= 0) throw RangeError('Expected positive leg length in metres');
   if (!(finite(unsteadiness) >= 0)) throw RangeError('Expected unsteadiness of 0 or more');
@@ -277,7 +279,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
         const deep = standing ? 1.6 : 1, list = -5.5 * deep * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
         hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round + own * (standing?.hips ?? 0) };
         const earlier = k => stanceAt(t - k * LATE).load;
-        const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
+        const after = free * earlier(1), push = down < 1e-5 ? 0 : free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * down);
         const chestLags = CHEST * (load - earlier(1)), headLags = HEAD * (load - earlier(2)), way = free * stride / length;
         const aside = way * (chestLags - headLags) / SIDE;
         trunk.side = .4 * weight + aside;

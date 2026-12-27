@@ -1,4 +1,5 @@
 // Quasi-static effort along a prescribed path. See docs/solvers.md.
+import { resolveGravity } from './gravity.mjs';
 import { add, cross, dot, finite, handSide, mul, norm, sub, triple, unit } from './vectors.mjs';
 import { directionAt, motionPath, partVertices, pointAt } from './rigid-motion.mjs';
 
@@ -180,13 +181,14 @@ function support({ side, kind, faces }, transform, velocity, limits, mu) {
 
 // Signed virtual work per radian (or per metre for pure translation).
 // Positive gravity assists motion. Negative effort calls for braking.
-function evaluate(edge, transform, settings, contacts, mode, t) {
+function evaluate(edge, transform, settings, contacts, mode, t, field) {
   const { strength, centerOfMass, massKg, friction } = settings;
   const scale = edge.angle || edge.travel;
   const translation = mul(edge.translation, 1 / scale);
   const velocity = (p) =>
     edge.axis ? add(translation, cross(edge.axis, sub(p, transform.position))) : translation;
-  const gravity = -9.80665 * massKg * velocity(pointAt(transform, centerOfMass))[1];
+  const travel = velocity(pointAt(transform, centerOfMass));
+  const gravity = field ? massKg * dot(field, travel) : -9.80665 * massKg * travel[1];
   const hold = mode === 'hold';
   const prefix = hold ? 'staticSupport' : mode === 'start' ? 'breakaway' : 'resistance';
   const loss = (edge.angle * settings[prefix + 'Nm'] + edge.travel * settings[prefix + 'N']) / scale;
@@ -221,14 +223,14 @@ function evaluate(edge, transform, settings, contacts, mode, t) {
 
 // Include both tangents at each waypoint and breakaway at every rotor
 // detent. A caller can request a particular phase at any point with at().
-export function assessLoad({ motion, parts = [], load = {}, strength = {}, contacts = [], steps = 32 }) {
+export function assessLoad({ motion, parts = [], load = {}, strength = {}, contacts = [], steps = 32, gravity }) {
   if (!Number.isInteger(steps) || steps < 1 || steps > 10000)
     throw RangeError('Expected 1–10000 steps per segment');
   const path = motionPath(motion);
   const settings = loadSettings(load, parts, motion.type, path, strength);
-  const hands = prepareContacts(contacts);
+  const hands = prepareContacts(contacts), field = gravity === undefined ? null : resolveGravity(gravity).vector.toArray();
   const { edges, detents } = path;
-  const sample = (i, u, mode) => evaluate(edges[i], edges[i].at(u), settings, hands, mode, (i + u) / edges.length);
+  const sample = (i, u, mode) => evaluate(edges[i], edges[i].at(u), settings, hands, mode, (i + u) / edges.length, field);
   function at(t, mode) {
     if (finite(t, 'fraction') < 0 || t > 1) throw RangeError('Fraction outside path');
     mode ??= t === 0 || (t < 1 && detents.some((d) => Math.abs(d - t) < 1e-10)) ? 'start' : 'moving';

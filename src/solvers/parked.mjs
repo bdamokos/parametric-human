@@ -2,7 +2,8 @@
 // its tyres when the floor moves, and how far it is from sliding or tipping
 // over. No Three.js. Metres, kilograms, seconds, radians, in the frame of the
 // thing: +X left, +Z ahead. Method: docs/passengers.md.
-import { centreOfMass, gravity } from './push-force.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
+import { centreOfMass } from './push-force.mjs';
 import { table } from './rolling.mjs';
 
 const HZ = 60;
@@ -14,20 +15,22 @@ const HANDS = 120;
 
 // `load` is who or what the thing carries, `lean` the weight of hands on its
 // handles in newtons, and `board` a board behind it that holds its back.
-export function parkThing(thing, { load = thing.payload, lean = 0, board = false, motion, duration }) {
-  const { fixed, casters, steered, rear } = thing.wheels, front = casters ?? steered, mass = thing.mass + load, weight = mass * gravity, [, h, z] = centreOfMass(thing, load);
+export function parkThing(thing, { load = thing.payload, lean = 0, board = false, motion, duration, gravity }) {
+  const field = resolveGravity(gravity).vector, down = floorGravity(field);
+  if (down < 1e-5) throw new RangeError('Parking on wheels requires gravity into the floor');
+  const { fixed, casters, steered, rear } = thing.wheels, front = casters ?? steered, mass = thing.mass + load, weight = mass * down, [, h, z] = centreOfMass(thing, load);
   const wheels = [fixed, front, rear].filter(Boolean), nose = Math.max(...wheels.map(w => w.z)), tail = Math.min(...wheels.map(w => w.z));
   // Half the width of the base where the weight is. Hands on the handles hold it down.
   const [a, b] = z > fixed.z || !rear ? [fixed, front] : [rear, fixed], half = a.x + (b.x - a.x) * Math.min(1, Math.max(0, (z - a.z) / (b.z - a.z)));
   // How much the floor has to speed up, brake or go to a side to tip it over.
   const grip = lean ? thing.handles.z : 0, tips = { speeding: board ? Infinity : Math.max(.1, (weight * (z - tail) + lean * (grip - tail)) / (mass * h)), braking: (weight * (nose - z) + lean * (nose - grip)) / (mass * h), side: (weight + lean) * half / (mass * h) };
   // Only the fixed wheels have brakes, and braking takes weight off them.
-  const slides = along => board && along > 0 ? Infinity : RUBBER * (weight + lean) / mass * Math.min(1, Math.max(.05, (front.z - z + along * h / gravity) / (front.z - fixed.z)));
+  const slides = along => board && along > 0 ? Infinity : RUBBER * (weight + lean) / mass * Math.min(1, Math.max(.05, (front.z - z + along * h / down) / (front.z - fixed.z)));
   const n = Math.ceil(duration * HZ) + 1, lists = [[], []], sub = 4, dt = 1 / (HZ * sub), x = [0, 0], v = [0, 0], worst = { tip: 1, slide: 1 };
   for (let i = 0; i < n; i++) {
     lists.forEach((list, k) => list.push(x[k]));
     for (let j = 0; j < sub; j++) {
-      const t = i / HZ + j * dt, floor = motion(t), push = [floor.x ?? 0, floor.z ?? 0];
+      const t = i / HZ + j * dt, floor = motion(t), push = [(floor.x ?? 0) - field.x, (floor.z ?? 0) - field.z];
       for (const k of [0, 1]) {
         v[k] -= dt * (TYRES.rate ** 2 * x[k] + 2 * TYRES.damping * TYRES.rate * v[k] + push[k] / h);
         x[k] += dt * v[k];

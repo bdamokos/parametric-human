@@ -56,7 +56,7 @@ function lapWork() {
   // limbs and places: at every step of the bend, the matrices of the limbs and
   // where each tube lies (its origin, axis, side and front). Cloth that begins on
   // bent legs has the last step alone.
-  function lapSolver({ ring, pattern, free, skin, own, slide, lead, wefts, cols, close, ends, links: { band, limits } }, { tubes, bent, limbs: matrices, places: ways, raise, flex, gravity, ahead, seat, begin }) {
+  function lapSolver({ ring, pattern, free, skin, own, slide, lead, wefts, cols, close, ends, links: { band, limits } }, { tubes, bent, limbs: matrices, places: ways, raise, flex, gravity, weight = 1, ahead, seat, begin }) {
     const count = pattern.length, size = count / 3, stitches = wefts.length / 2, limbs = skin.length / size, moves = Q * limbs, wide = begin ? ways.length : ways.length / (bends + 1);
     const now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count), home = new Float64Array(count), last = new Float64Array(count);
     const touched = new Uint8Array(size), out = new Float64Array(3);
@@ -253,7 +253,7 @@ function lapWork() {
       for (let j = 0, i = 0; j < size; j++, i += 3) {
         const f = free[j];
         if (!f) continue;
-        const led = sweep * own[j] * lead[j];
+        const led = sweep * own[j] * lead[j] * weight;
         let x = drag * speed[i], y = drag * speed[i + 1], z = drag * speed[i + 2];
         x = x < -most ? -most : x > most ? most : x;
         y = y < -most ? -most : y > most ? most : y;

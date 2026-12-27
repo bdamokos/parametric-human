@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity } from 'parametric-human/solvers/gravity';
+import {
+  assessLoad, assessPush, createChainSolver, createClothSim, createGarmentMotion, createHangingSolver,
+  evaluateLocomotionPose, planFootsteps, solveChestMotion, solveSoftTissue,
+} from 'parametric-human/solvers';
+import { syntheticHuman } from './support/synthetic.mjs';
+import { release } from './support/release.mjs';
+
+const near = (a, b, by = 1e-8) => assert.ok(Math.abs(a - b) < by, a + ' differs from ' + b);
+
+test('gravity presets resolve to accelerations and zero has no arbitrary direction', () => {
+  const values = [undefined, 'earth', 9.81, [0, -9.81, 0], { x: 0, y: -9.81, z: 0 }];
+  for (const gravity of values) assert.deepEqual(resolveGravity(gravity).vector.toArray(), [0, -9.81, 0]);
+  for (const gravity of [0, 'zero', 'microgravity', { x: 0, y: -1e-9, z: 0 }]) {
+    const field = resolveGravity(gravity);
+    assert.ok(field.microgravity);
+    assert.equal(field.vector.lengthSq(), 0);
+  }
+  for (const gravity of [-1, 'lunar', [0, NaN, 0], { x: 1, y: -8 }, null])
+    assert.throws(() => resolveGravity(gravity), RangeError);
+});
+
+test('walking keeps Froude-scaled steps and a free-float plan has no contacts', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe: ['basic_top', 'trousers'] });
+  release(human);
+  const options = { skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, variability: 0 };
+  const earth = planFootsteps(options);
+  const explicit = planFootsteps({ ...options, gravity: 'earth' });
+  assert.equal(explicit.duration, earth.duration);
+  for (const t of [0, earth.duration / 2, earth.duration]) {
+    const expected = evaluateLocomotionPose(human.skeleton, earth, t);
+    assert.deepEqual(evaluateLocomotionPose(human.skeleton, explicit, t), expected);
+  }
+  for (const ratio of [.15, .38, 2.5]) {
+    const plan = planFootsteps({ ...options, gravity: ratio * EARTH_GRAVITY });
+    near(plan.speed / earth.speed, Math.sqrt(ratio));
+    near(plan.duration / earth.duration, 1 / Math.sqrt(ratio));
+    assert.equal(plan.steps.length, earth.steps.length);
+  }
+  const plan = planFootsteps({ ...options, targetPos: { x: .3, y: .65, z: 1 }, gravity: 'zero' });
+  assert.equal(plan.steps.length, 0);
+  const at = t => evaluateLocomotionPose(human.skeleton, plan, t);
+  const first = at(0), last = at(plan.duration);
+  near(last.pelvis.y - first.pelvis.y, .65);
+  assert.equal(last.doubleSupport, false);
+  assert.ok(Object.values(last.feet).every(foot => !foot.planted && foot.kneeFlex > .5));
+  assert.deepEqual(at(0).feet, first.feet);
+});
+
+test('static tissue load follows the world direction and spring history converges to zero', () => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
+  release(human);
+  const { skeleton } = human, swing = { frequency: 2, damping: .5 };
+  const earth = solveChestMotion(skeleton, { swing });
+  const lunar = solveChestMotion(skeleton, { swing, gravity: 'moon' });
+  near(lunar.load.length() / earth.load.length(), .165);
+  const field = { x: -4, y: 0, z: 0 };
+  const tilt = solveChestMotion(skeleton, { swing, gravity: field });
+  near(tilt.load.x, -4 / 9.81);
+  assert.equal(solveSoftTissue(skeleton, { gravity: 'zero' }).offset.lengthSq(), 0);
+  const rest = solveChestMotion(skeleton, { swing, previous: earth, gravity: 0 }, 1.8);
+  assert.ok(rest.load.length() < 1e-4);
+});
+
+test('hair releases its Earth-weighted style and a tilted pendulum follows the load', () => {
+  const shape = [{ points: [[0, 0, 0], [.05, -.10, 0], [.11, -.20, 0], [.19, -.30, 0]], shape: 20 }];
+  const a = createChainSolver(shape);
+  const b = createChainSolver(shape, { gravity: 'zero' });
+  const moon = createChainSolver(shape, { gravity: 'moon' });
+  a.settle();
+  b.settle();
+  moon.settle();
+  const lift = b.positions.at(-2) - a.positions.at(-2);
+  assert.ok(lift > .015);
+  assert.ok(Math.abs(moon.positions.at(-2) - a.positions.at(-2)) < .6 * lift);
+  const anchor = new Object3D(), target = new Object3D();
+  anchor.add(target);
+  const tilted = { x: 3, y: -6, z: 2 };
+  const solver = createHangingSolver({ gravity: tilted });
+  const { body } = solver.add({ anchor, target, length: .05 });
+  solver.settle();
+  assert.ok(body.d.angleTo(resolveGravity(tilted).vector) < .001);
+  solver.setGravity(0);
+  solver.settle();
+  assert.ok(Math.abs(body.d.y) < .6);
+  for (let i = 0; i < 20; i++) {
+    anchor.position.x = .001 * i ** 1.3;
+    solver.update(1 / 60);
+  }
+  assert.ok([...body.d, ...body.speed, ...target.quaternion].every(Number.isFinite));
+});
+
+test('settled cloth and a skirt hem respond to weight, including a stationary zero-g scene', () => {
+  function sheet(gravity) {
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new Float32BufferAttribute([-.1, 0, 0, .1, 0, 0, -.1, 0, .2, .1, 0, .2], 3));
+    geometry.setIndex([0, 2, 1, 1, 2, 3]);
+    const mesh = new Mesh(geometry);
+    createClothSim(mesh, { pins: [0, 1], gravity }).settle();
+    return geometry.attributes.position.getY(3);
+  }
+  near(sheet(0), 0);
+  assert.ok(sheet('high') < sheet('moon') - .01);
+  const human = assembleHuman(syntheticHuman(), { level: 'live', wardrobe: ['basic_top', 'a_line_skirt'] });
+  release(human);
+  const motion = createGarmentMotion(human, { gravity: 0 });
+  const skirt = human.lod[0].find(mesh => mesh.material.name === 'Garment_bottom');
+  const skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const cover = skin.geometry.index;
+  const attr = skirt.geometry.attributes.position, before = attr.array.slice();
+  motion.settle();
+  const lift = attr.array.reduce((max, value, i) => i % 3 === 1 ? Math.max(max, value - before[i]) : max, 0);
+  assert.ok(lift > .025);
+  assert.ok(skin.geometry.index.count > cover.count);
+  motion.dispose();
+  assert.equal(skin.geometry.index, cover);
+  assert.ok(attr.array.every((value, i) => value === before[i]));
+});
+
+test('gravity does work along a load path and wheel resistance scales with weight', () => {
+  const motion = { type: 'linear', start: [0, 0, 0], end: [0, 0, 1] };
+  const report = gravity => assessLoad({ motion, load: { massKg: 2 }, gravity });
+  near(report({ x: 0, y: -8, z: 4 }).at(.5).gravity, 8);
+  near(report(0).at(.5).gravity, 0);
+  const push = gravity => assessPush({ thing: 'wheelchair', slope: 3, gravity });
+  near(push('moon').force / push('earth').force, GRAVITY_PRESETS.moon / EARTH_GRAVITY);
+  assert.equal(push('zero').force, 0);
+});

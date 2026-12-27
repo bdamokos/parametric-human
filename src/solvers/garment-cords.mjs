@@ -1,3 +1,4 @@
+import { EARTH_GRAVITY } from './gravity.mjs';
 import { Matrix3, Matrix4, Vector3 } from 'three';
 
 // Differentiate the attachment relative to the waist in world axes. The
@@ -62,17 +63,19 @@ function strand(position, { start, sides, rings, loop, normals, pressed, rest = 
     const t = d / distance.at(-1);
     return loop ? Math.sin(Math.PI * t) ** 2 : t * t * (1.6 - .6 * t);
   });
-  const omega = Math.sqrt(9.81 / length) * (loop ? 2.4 : normals ? 1.8 : 1.25);
+  const rate = Math.sqrt(EARTH_GRAVITY / Math.max(length, 1e-6)) * (loop ? 2.4 : normals ? 1.8 : 1.25);
   // A trouser hem resting on a bow leaves it no room to swing.
   const limit = length * (pressed ? .008 : loop ? .11 : .19);
   const offset = new Vector3(), speed = new Vector3(), target = new Vector3(), delta = new Vector3();
-  return ({ dt, settle, hidden }, load) => {
+  return ({ dt, settle, hidden, gravityRatio = 1, microgravity }, load) => {
+    const omega = rate * Math.sqrt(Math.max(.12, gravityRatio));
     // The string resists stretch along its axis. Loops are stiffer than
     // single ends, which also carry the weight of the ferrule.
     target.copy(load);
     if (normals) target.addScaledVector(axis, -load.dot(axis));
     else target.y = 0;
     target.multiplyScalar(.52 / (omega * omega)).clampLength(0, limit);
+    if (microgravity && !pressed) target.z += (loop ? .37 : .8) * limit;
     if (settle) {
       offset.copy(target);
       speed.setScalar(0);

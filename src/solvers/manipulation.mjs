@@ -1,3 +1,4 @@
+import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
 import { Quaternion, Vector3 } from 'three';
 import { expectPoseNames } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
@@ -227,7 +228,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, ove
 }
 
 export function planManipulation(human, object, options = {}) {
-  checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint']);
+  checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint', 'gravity']);
   const { hand = 'right', position, route } = options;
   const initial = structuredClone(options.pose ?? {});
   expectPoseNames(initial);
@@ -237,7 +238,9 @@ export function planManipulation(human, object, options = {}) {
   handSide(hand);
   object = structuredClone(object);
   const path = readObject(object, hand);
-  const { grips, weight, effort = 0 } = path;
+  const { grips, effort = 0 } = path;
+  const field = resolveGravity(options.gravity ?? human.gravity);
+  const weight = path.weight * (field.magnitude / EARTH_GRAVITY);
   grips[0].pour = object.motion.poses?.some(p => p.pour);
   grips[0].liftToFace = object.motion.type === 'sip' || (object.motion.type === 'bite' && !object.motion.handheld);
   const feedsWithFork = object.motion.type === 'cut' && !!object.motion.course;
@@ -634,8 +637,11 @@ export function planManipulation(human, object, options = {}) {
       p.sub(target.position).applyQuaternion(delta).add(target.position.clone().lerp(actual.position, carry));
       move.rotation.premultiply(delta);
     }
-    if (setDown && t > placed)
-      p.y -= Math.min(fits[0].overhang, .5 * 9.81 * (t - placed) ** 2);
+    if (setDown && t > placed) {
+      const fall = Math.min(fits[0].overhang, .5 * field.magnitude * (t - placed) ** 2);
+      if (field.earth) p.y -= fall;
+      else if (fall) p.addScaledVector(field.vector, fall / field.magnitude);
+    }
     return { pose: entry, hands, arms, walking, eaten: move.eaten, mouthful: move.mouthful, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation),
       angleDeg: move.angle === undefined ? undefined : move.angle / DEG, approach: move.approach,

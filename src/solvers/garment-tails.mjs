@@ -35,25 +35,35 @@ export function tailMotion(figure, mesh, data, moving) {
   const rate = 25 - 9 * softness;
   const drift = lag(rate), swing = lag(rate * .91), twist = lag(rate * 1.14), stride = lag(rate);
   return frame => {
-    const { gravity, acceleration, turn } = frame;
+    const { gravity, acceleration, turn, gravityRatio = 1, microgravity, alternateGravity } = frame;
     const x = drift(frame, clamp(.002 * (gravity.x - acceleration.x), -.014, .014));
     const z = swing(frame, clamp(.002 * (gravity.z - acceleration.z), -.015, .015));
     const spin = twist(frame, clamp(-.004 * turn, -.017, .017));
     const step = clamp(frame.stride - stride(frame, frame.stride), -.32, .32);
     if (frame.hidden) return;
-    const walk = smoothstep(Math.abs(frame.stride), .035, .28), onLeft = lies('l', frame), onRight = lies('r', frame);
+    const walk = smoothstep(Math.abs(frame.stride), .035, .28), onLeft = microgravity ? 0 : lies('l', frame), onRight = microgravity ? 0 : lies('r', frame);
     if (support && Math.min(onLeft, onRight) < 1) support.sample();
     // Pattern-space normals and distance to the seam are shared by the
     // shell, turned edges, pockets and fasteners. Only the free end moves.
     for (let i = 0; i < free.length; i += 4) {
       const k = free[i], side = free[i + 2], face = free[i + 3];
       const hangs = 1 - lerp(onRight, onLeft, smoothstep(side, -.5, .5)), t = softness * (.22 + .78 * hangs) * free[i + 1];
-      const dx = x + spin * face, dz = z - spin * side - .025 * step * side;
+      const pull = alternateGravity ? Math.sqrt(free[i + 1]) : 1;
+      const dx = pull * x + spin * face, dz = pull * z - spin * side - .025 * step * side;
       // Let the trailing edge billow. Arrest the inward swing over a thigh.
       const outward = Math.max(0, -side * dx - face * dz - .002);
       positions[k] += t * (dx + side * outward);
       positions[k + 1] += t * (2 * (dx * dx + dz * dz) + .014 * Math.max(0, step * side * face));
       positions[k + 2] += t * (dz + face * outward);
+      if (gravityRatio !== 1) {
+        // With less tension the free cloth follows its cut out from the hips.
+        const loose = 1 - gravityRatio, lift = loose * t;
+        const corner = 1 - .45 * smoothstep(face, .35, .9);
+        const bloom = Math.max(0, loose) * t * corner * (microgravity ? .033 : .029);
+        positions[k] += side * bloom;
+        positions[k + 1] += lift * (microgravity ? .028 : .018);
+        positions[k + 2] += face * bloom;
+      }
       if (walk && hangs) {
         const front = Math.max(0, face), lead = smoothstep(frame.stride * side, -.12, .12);
         const fold = walk * hangs * front * lead * t;

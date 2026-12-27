@@ -2,7 +2,7 @@
 // sways. No Three.js. Metres, newtons, seconds, radians, in the frame of the
 // body: +X left, +Z forward, the origin between the feet at the start.
 // Method and sources: docs/passengers.md.
-import { gravity } from './push-force.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
 import { table } from './rolling.mjs';
 import { draw } from '../shared/seeded.mjs';
 
@@ -114,8 +114,17 @@ function against(outline, x, z) {
 // `manner` comes from `mannerOf`. Feet go ahead as far as `room`. The
 // result can be read at any time in any order.
 export function planBalance(options) {
+  const field = resolveGravity(options.gravity).vector, down = floorGravity(field);
+  if (down < 1e-5) throw new RangeError('Ground balance requires gravity into the floor. Use a free-float locomotion plan for weightlessness.');
+  if (field.x || field.z) {
+    const { motion } = options;
+    options = { ...options, motion: t => {
+      const { x = 0, z = 0, ...rest } = motion(t);
+      return { ...rest, x: x - field.x, z: z - field.z };
+    } };
+  }
   const { motion, duration, holds } = options, times = Array.from({ length: Math.ceil(duration * 10) }, (_, i) => motion(i / 10));
-  const attempt = (changes, way) => { try { return { plan: balance(options, changes, way) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
+  const attempt = (changes, way) => { try { return { plan: balance(options, changes, way, down) }; } catch (error) { if (!error.fall) throw error; return { error, changes, ...error.fall }; } };
   // Who has both hands on something is taken along by the push, or less so if that would
   // take a step.
   if (holds?.length) for (const easy of holds.length > 1 ? [1, .6, .3] : [1]) { const { plan } = attempt([], { easy }); if (plan && !plan.steps.length) return plan; }
@@ -136,9 +145,9 @@ export function planBalance(options) {
   return best.plan;
 }
 
-function balance({ motion, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity }, changes, { hurry, easy } = {}) {
+function balance({ motion, duration, feet, shoe, height, mass, holds = [], manner, steps: stepping = true, room = Infinity }, changes, { hurry, easy } = {}, down) {
   const ankle = ANKLE.rate * (easy ? manner.pace : 1);
-  const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = gravity / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
+  const n = Math.ceil(duration * HZ) + 1, dt = 1 / (HZ * SUB), w2 = down / height, names = ['x', 'z', 'turnX', 'turnZ', 'dip', 'px', 'pz', 'gap'];
   const lists = Object.fromEntries(names.map(k => [k, []])), pulls = holds.map(() => [[], []]), steps = [], lag = Math.round(DELAY / dt), past = [];
   // Two hands share the work.
   const total = holds.reduce((sum, h) => sum + h.share, 0), taken = Math.min(MOST, total) * (easy ? manner.hands : 1), part = holds.map(h => h.share * taken / total);

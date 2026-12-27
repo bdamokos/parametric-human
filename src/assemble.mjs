@@ -4,6 +4,7 @@ import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { BODY_FAT, applyBodyFat, checkBodyFat, followHips } from './body-fat/index.mjs';
 import { paintBrows, readBrows } from './brows.mjs';
+import { resolveGravity } from './shared/gravity.mjs';
 import { CHEST, applyChest, chestPlan, createChest } from './chest.mjs';
 import { adultsOnly, readUnderlayer } from './chest-support.mjs';
 import { contract } from './contract.mjs';
@@ -98,7 +99,7 @@ export const prepareHuman = (source, recipe, { signal, budget, wait, ...options 
   inTurn(assembling('body', source, recipe, options), { signal, budget, wait });
 
 // The same assembly for any kind of base. src/children passes its own registry and library.
-export function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, ...fit } = {}) {
+export function* assembling(kind, source, recipe = {}, { plugins = [], registry = families, library = defaultLibrary, gravity, ...fit } = {}) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native, sewn } = readAsset(source, kind);
   let meta = native;
@@ -111,6 +112,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult';
+  const worldGravity = adult && gravity !== undefined ? Object.freeze(resolveGravity(gravity).vector) : undefined;
+  if (!adult && gravity !== undefined) throw new RangeError('Configurable gravity is for adult figures');
   if (!adult && (r.chest !== undefined || r.asymmetry?.chest !== undefined)) throw new RangeError('The shape of the chest is for adult figures');
   if (!adult && (r.bodyHair !== undefined || r.shaving !== undefined)) throw new RangeError('Body hair and shaving are for adult figures');
   adultsOnly(r, adult, isAdultMark);
@@ -233,6 +236,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
+  if (worldGravity) figure.gravity = worldGravity;
   figure.socket = createSockets(figure, identity);
   if (adult) figure.chest = createChest(figure, scene, { ...chest, volume: formed?.volume, moved() { for (const hook of installed) hook.follow?.(); } }, release => cleanup.push(release));
   // A hook that brings clothes takes up the pose before the others.

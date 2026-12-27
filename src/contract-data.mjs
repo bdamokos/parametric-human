@@ -877,6 +877,7 @@ export default {
     "pregnancy"
   ],
   "options": [
+    "gravity",
     "plugins",
     "library",
     "registry",
@@ -950,6 +951,10 @@ export default {
       "pregnancyOf"
     ],
     "./solvers": [
+      "EARTH_GRAVITY",
+      "GRAVITY_PRESETS",
+      "resolveGravity",
+      "floorGravity",
       "createHangingSolver",
       "createHangingMotion",
       "settleHanging",
@@ -1376,6 +1381,12 @@ export default {
     ],
     "./signs/lsf": [
       "default"
+    ],
+    "./solvers/gravity": [
+      "EARTH_GRAVITY",
+      "GRAVITY_PRESETS",
+      "resolveGravity",
+      "floorGravity"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"

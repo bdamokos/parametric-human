@@ -3,6 +3,7 @@
 // Quasi-static with the acceleration of the whole body, no muscles, no reflexes,
 // and scaled to the moments measured on people (docs/walking.md).
 // It reports demand. It does not say that a stair is safe.
+import { resolveGravity } from './gravity.mjs';
 import { Vector3 } from 'three';
 import { degree, other } from './footstep-plan.mjs';
 import { poseWalk } from './footstep-pose.mjs';
@@ -13,15 +14,15 @@ import { legOf } from './walker.mjs';
 const SEGMENTS = [['pelvis', 'neck_01', .497, .5], ['neck_01', 'head', .081, 1.5]];
 for (const s of ['l', 'r']) SEGMENTS.push(['upperarm_' + s, 'lowerarm_' + s, .028, .436], ['lowerarm_' + s, 'hand_' + s, .022, .68],
   ['thigh_' + s, 'calf_' + s, .1, .433], ['calf_' + s, 'foot_' + s, .0465, .433], ['foot_' + s, 'ball_' + s, .0145, .5]);
-const G = 9.81;
 // On risers of 11 and 18 cm the balance of forces alone gives 1.0 to 1.7 N·m/kg
 // in the middle of a flight, and force plates 0.85 to 1.32 (Camargo 2021).
 const MEASURED = .78;
 
 export const ROUTE_REFERENCES = Object.freeze({ clearance: .02, support: .8, effort: 1, friction: .1 });
 
-export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } = {}) {
+export function assessRoute(skeleton, plan, { load = 0, mass = 70, references, gravity = plan.gravity } = {}) {
   if (!(mass > 0 && load >= 0)) throw RangeError('Expected a positive mass and a load of 0 or more, in kg');
+  const { vector: field, earth } = resolveGravity(gravity);
   const limit = { ...ROUTE_REFERENCES, ...references }, bones = {};
   for (const [a, b] of SEGMENTS) for (const name of [a, b]) bones[name] ??= skeleton.getBoneByName(name);
   const saved = skeleton.bones.map(b => [b, b.position.clone(), b.quaternion.clone()]);
@@ -58,14 +59,14 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
       if (time > step.lift && time < step.land) { if (foot.clearance !== undefined) clearance = foot.clearance; continue; }
       if (time < step.land || time > upTo) continue;
       const push = path[k + 1].clone().add(path[k - 1]).addScaledVector(path[k], -2).divideScalar(dt * dt);
-      push.y += G;
+      push.sub(field);
       const c = Math.cos(foot.yaw), s = Math.sin(foot.yaw), ahead = q => -q.x * s + q.z * c;
       // The floor pushes from the point where weight and speed call for it, as
       // far as the sole reaches. On two feet the weight is shared so that the
       // pressures of a landing and of a leaving foot meet in that same point.
       const size = plan.legLength / .82, { back, ball, front } = plan.soles?.[side] ?? { back: -.06 * size, ball: .125 * size, front: .19 * size };
       const tip = ball + .45 * (front - ball), first = .7 * ball;
-      const body = frames[k].centre, floor = foot.ankle.y - .08 * plan.legLength, slope = ahead(push) / push.y;
+      const body = frames[k].centre, floor = foot.ankle.y - .08 * plan.legLength, slope = earth || Math.abs(push.y) > 1e-8 ? ahead(push) / push.y : 0;
       const wanted = ahead(body.clone().sub(foot.plant.position)) - slope * (body.y - floor);
       const away = pose.feet[other(side)], leaving = time > (next?.land ?? Infinity);
       let share = 1, contact = Math.min(foot.pitch > .02 ? 0 : tip, Math.max(foot.pitch < -.02 ? ball : back, wanted));
@@ -86,7 +87,7 @@ export function assessRoute(skeleton, plan, { load = 0, mass = 70, references } 
         lean = Math.max(lean, Math.atan2(ahead(foot.knee) - ahead(foot.ankle), foot.knee.y - foot.ankle.y) / degree + (foot.pitch + Math.atan(rest?.along ?? 0)) / degree);
         if (rest && !away.planted) {
           const normal = push.dot(rest.normal ? w.fromArray(rest.normal) : foot.normal);
-          slide = Math.max(slide, Math.sqrt(Math.max(0, push.lengthSq() - normal * normal)) / normal);
+          slide = Math.max(slide, Math.sqrt(Math.max(0, push.lengthSq() - normal * normal)) / (earth ? normal : Math.max(1e-8, normal)));
         }
       }
     }

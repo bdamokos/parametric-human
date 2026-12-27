@@ -52,7 +52,9 @@ export function wearsChain(figure, { anchor, strands, pieces, turning, contacts 
     up.set(0, 1, 0).applyQuaternion(q.copy(upright).invert()).applyQuaternion(anchor.getWorldQuaternion(sum));
     return Math.acos(clamp(up.y, -1, 1));
   };
-  const mix = () => record.moving ? 1 : Math.max(smoothstep(lean(), degToRad(15), degToRad(30)), turning?.() ?? 0);
+  const gravity = figure.gravity;
+  const followsField = gravity && (gravity.x || gravity.z || gravity.y >= 0);
+  const mix = () => record.moving || followsField ? 1 : Math.max(smoothstep(lean(), degToRad(15), degToRad(30)), turning?.() ?? 0);
 
   // A bone for each node and one for the pendant, all in the space of the socket.
   const group = new Group(), carriers = Array.from({ length: extra }, (_, i) => Object.assign(new Bone(), { name: 'chain_node_' + i, matrixAutoUpdate: false }));

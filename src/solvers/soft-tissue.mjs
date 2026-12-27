@@ -1,4 +1,4 @@
-import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Quaternion, Vector3 } from 'three';
+import { BufferGeometry, DynamicDrawUsage, Matrix3, Mesh, Vector3 } from 'three';
 import { dents } from '../shared/own-geometry.mjs';
 import { trunkLoad } from '../shared/trunk-load.mjs';
 import { upload } from '../shared/upload.mjs';
@@ -92,15 +92,10 @@ function bind(skeleton, name) {
 // Express gravity minus body acceleration in the torso's anatomical frame.
 // Local joint axes alone include the arbitrary roll of the exported bone.
 export function solveSoftTissue(skeleton, {
-  bodyFat, muscleTone, acceleration = [0, 0, 0], previous,
+  bodyFat, muscleTone, acceleration = [0, 0, 0], previous, gravity,
 } = {}, dt = 0) {
   if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
-  const rest = new Quaternion();
-  bind(skeleton, 'spine_02').decompose(new Vector3(), rest, new Vector3());
-  const current = skeleton.getBoneByName('spine_02').getWorldQuaternion(new Quaternion());
-  const [x, y, z] = acceleration;
-  const load = new Vector3(-finite(x), -9.81 - finite(y), -finite(z))
-    .applyQuaternion(rest.normalize().multiply(current.invert())).multiplyScalar(1 / 9.81).clampLength(0, 2);
+  const load = trunkLoad(skeleton, 'spine_02', acceleration, gravity).clampLength(0, 2);
   const waist = sampleSoftTissue('waist', { bodyFat, muscleTone });
   const mobility = .00022 * compressSoftTissue(waist, 6).indentation;
   const target = load.multiplyScalar(mobility);
@@ -122,11 +117,11 @@ export function solveSoftTissue(skeleton, {
 // of the trunk. `human.chest.swing` says how fast and how long, by its tissue and
 // by what holds it. The result is the load that `human.chest.settle({ motion })`
 // shows: gravity when all is still, and more or less of it after a jolt.
-export function solveChestMotion(skeleton, { swing, acceleration = [0, 0, 0], previous } = {}, dt = 0) {
+export function solveChestMotion(skeleton, { swing, acceleration = [0, 0, 0], previous, gravity } = {}, dt = 0) {
   if (finite(dt) < 0) throw RangeError('Expected nonnegative seconds');
   const { frequency, damping } = swing ?? {};
   if (!(finite(frequency) > 0) || !(finite(damping) > 0)) throw RangeError('Expected swing with a frequency and a damping above 0');
-  const target = trunkLoad(skeleton, 'spine_03', acceleration).clampLength(0, 5);
+  const target = trunkLoad(skeleton, 'spine_03', acceleration, gravity).clampLength(0, 5);
   if (!previous || dt === 0 || dt > 2) return { load: target, velocity: new Vector3() };
   finite(previous.load.lengthSq());
   finite(previous.velocity.lengthSq());

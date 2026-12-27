@@ -4,6 +4,8 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { hang, hangArms, solveArmClearance, weighArms } from '../shared/arm-clearance.mjs';
 import { wornLevels } from '../shared/cloth.mjs';
 import { pregnancyOf } from '../shared/pregnancy.mjs';
+import { resolveGravity } from './gravity.mjs';
+import { planFreeFloat, sampleFreeFloat, poseFreeFloat } from './free-float.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
@@ -34,10 +36,11 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy', 'gravity'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
+  if (resolveGravity(options.gravity).microgravity) return planFreeFloat(options);
   if (!options.targetPos) throw new TypeError('Expected targetPos, the place to walk to');
   const rig = options.skeleton && rigFor(options.skeleton);
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
@@ -200,7 +203,7 @@ function walkingRig(skeleton, plan) {
   if (!walks.has(rig)) walks.set(rig, new WeakMap());
   const routes = walks.get(rig);
   if (!routes.has(plan)) {
-    const tempo = Math.sqrt(L / .82);
+    const tempo = Math.sqrt(L / .82) * (plan.tempo ?? 1);
     routes.set(plan, { ...rig, tempo, contacts: new WeakMap(), heights: new Float64Array(Math.ceil(plan.duration / (GRID * tempo)) + 5).fill(NaN) });
   }
   return routes.get(plan);
@@ -319,6 +322,14 @@ function supportFlex(t, gait) {
   return low + (gait.preSwing - low) * clamp((t - .67) / (.33 + gait.transfer)) ** 1.9;
 }
 
+// Ground geometry stays in world space. Lean upstream within the leg rig's
+// range of support instead of turning the floor with the gravity vector.
+function gravityLean({ x, y, z }) {
+  const horizontal = Math.hypot(x, z);
+  const tilt = Math.min(horizontal, -.29 * y) / (horizontal || 1);
+  return new Quaternion().setFromUnitVectors(Y, new Vector3(-x * tilt, -y, -z * tilt).normalize());
+}
+
 function frameAt(rig, plan, time) {
   const p = phase(plan, time, rig);
   p.facing = facing(plan, time);
@@ -327,6 +338,7 @@ function frameAt(rig, plan, time) {
   p.ground = plan.ground ? trend(plan, time) : null;
   const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0));
   const orient = face(pelvisYaw).multiply(rotation(Z, p.drop)).multiply(rotation(X, tilt));
+  if (plan.gravity) orient.premultiply(gravityLean(plan.gravity));
   const center = p.center.addScaledVector(left(p.yaw), p.sway);
   for (const side of sides) feet[side].hip = rig[side].offset.clone().applyQuaternion(orient);
   center.sub(feet.left.hip.clone().lerp(feet.right.hip, .5));
@@ -502,6 +514,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
     .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (bent + (p.ground?.lean ?? 0))));
+  if (plan.gravity) chest.premultiply(gravityLean(plan.gravity));
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(chest, (i + 1) / rig.spine.length)));
   if (plan.headLead !== false && rig.neck && rig.head) {
     // Hold the head level and steady in space. Only steering turns it.
@@ -544,6 +557,7 @@ function plainRig(plan) {
 // Yaws in radians, to the right. `swing` is how far each arm hangs forward,
 // `bend` how much its elbow gives, `lean` how far the trunk tips forward.
 export function sampleWalk(plan, t, breadth = .6) {
+  if (plan.kind === 'float') return sampleFreeFloat(plan, t);
   const time = clamp(t, 0, plan.duration), p = phase(plan, time, { breadth }), turn = facing(plan, time);
   const { step } = p, feet = {};
   for (const side of sides) {
@@ -585,6 +599,10 @@ function settled(rig, plan, time) {
 // Where the hips travel, without posing anything. `grounded` also takes them to
 // the height that uneven or sloping ground asks for.
 export function sampleHips(skeleton, plan, t, grounded = false) {
+  if (plan.kind === 'float') {
+    const { position, yaw } = sampleFreeFloat(plan, t);
+    return { position, yaw };
+  }
   const rig = walkingRig(skeleton, plan), frame = (grounded ? settled : frameOf)(rig, plan, clamp(t, 0, plan.duration));
   return { position: frame.center, yaw: frame.p.yaw };
 }
@@ -641,6 +659,7 @@ export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, 
 export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   giveBack(skeleton);
+  if (plan.kind === 'float') return poseFreeFloat(skeleton, plan, t, arms);
   const swings = plan.armSwing !== false, rests = arms === true && swings ? restingArms(skeleton, plan, t) : null;
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
