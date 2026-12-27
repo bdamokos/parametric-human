@@ -87,7 +87,7 @@ test('there is no body under the clothes, and no way to take them off', { skip: 
     }
   });
   assert.equal(skins, 2);
-  for (const bad of [{ outfit: 'none' }, { outfit: null }, { wardrobe: [] }, { morphs: {} }, { build: 'lean' }, { age: 1 }, { accessories: [] }, { heightScale: 1 }, { nude: true }]) {
+  for (const bad of [{ outfit: 'none' }, { outfit: null }, { wardrobe: [] }, { morphs: {} }, { build: 'lean' }, { age: 1 }, { age: 70 }, { ageing: { sag: .5 } }, { accessories: [] }, { heightScale: 1 }, { nude: true }]) {
     assert.throws(() => assembleBaby(base, bad), RangeError, JSON.stringify(bad));
   }
   assert.throws(() => assembleHuman(base), TypeError);

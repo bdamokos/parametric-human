@@ -1,5 +1,5 @@
 import { Color, Vector3 } from 'three';
-import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from './ageing.mjs';
+import { AGED, STANCE, ageAmounts, applyAge, applyAgedHands, applyStance, readAgeing } from './ageing.mjs';
 import { pullSmile, readAsymmetry } from './asymmetry.mjs';
 import { attachMesh } from './attach.mjs';
 import { BODY_FAT, applyBodyFat, checkBodyFat, followHips } from './body-fat/index.mjs';
@@ -119,6 +119,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const support = readUnderlayer(r.underlayer);
   checkBodyFat(r, adult);
   checkFeet(r, adult);
+  if (!adult && (r.age !== undefined || r.ageing !== undefined)) throw new RangeError('The years of age and ageing are for adult figures');
   const loss = readHairLoss(r.hairLoss);
   if (loss) r.hair = hairAfter(r.hair, loss);
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
@@ -208,6 +209,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   const aged = yield* applyAge({ root, bones, meshes }, meta, identity, lids, release => cleanup.push(release));
   yield;
   if (aged) [meta, identity[AGED]] = [aged, 1];
+  yield* applyAgedHands({ root, bones, meshes }, meta, identity, years, release => cleanup.push(release));
+  yield;
   const chest = adult && chestPlan(bones, meta, identity, { value: r.chest, droop: years?.chest, uneven: asymmetry?.chest, support });
   const formed = adult && (yield* applyChest({ root, bones, meshes }, meta, identity, r.chest, { droop: years?.chest, uneven: asymmetry?.chest, support }, release => cleanup.push(release)));
   yield;

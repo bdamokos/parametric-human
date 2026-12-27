@@ -8,6 +8,7 @@ import { Vector3 } from 'three';
 import { ageAmounts, ageingTraits, assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { besideLine, lineOn } from '../src/ageing/face.mjs';
+import { handSurface } from '../src/hands/landmarks.mjs';
 import { chartAt, onHead } from '../src/skin/chart.mjs';
 import { CORNER, SMILE } from '../src/skin/creases.mjs';
 import { carries, lids, lips } from './support/face.mjs';
@@ -124,6 +125,47 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const [before, behind] = [sums.before, sums.behind].map(([sum, n]) => sum / n);
     assert.ok(behind > 1 && before < .35 * behind, `skin moves ${before.toFixed(2)} mm before the line and ${behind.toFixed(2)} mm behind it`);
     human.dispose();
+  });
+
+  test(file + ' hangs its cheek over the jaw behind the skin that is held beside the chin', () => {
+    const human = assembleHuman(base, { age: 78 }), { geometry, morphTargetDictionary } = body(human), { position } = geometry.attributes, moved = geometry.morphAttributes.position[morphTargetDictionary.aged];
+    const [, chin] = [0, 1].map(k => position.getComponent(human.meta.faceVertices.chin, k)), sums = { held: [], jowl: [] };
+    for (let i = 0; i < position.count; i++) {
+      const w = 1000 * abs(position.getX(i)), y = 1000 * (position.getY(i) - chin), z = 1000 * (position.getZ(i) - human.meta.eyes.l[2]);
+      const place = z < -40 || abs(y - 6) > 7 ? null : w > 22 && w < 28 ? 'held' : w > 36 && w < 44 ? 'jowl' : null;
+      if (place) sums[place].push(-1000 * moved.getY(i));
+    }
+    const [held, jowl] = [sums.held, sums.jowl].map(list => list.reduce((sum, v) => sum + v, 0) / list.length);
+    assert.ok(jowl > 2.5 && jowl < 8 && held < .65 * jowl, `beside the chin ${held.toFixed(1)} mm, the jowl ${jowl.toFixed(1)} mm`);
+    human.dispose();
+  });
+
+  // Hung et al. 2022: 1.9 mm less fat on the back of the hand past 60 than in the twenties.
+  test(file + ' loses the fat between the bones on the back of the hand, not the palm', () => {
+    const [young, old] = [25, 82].map(age => assembleHuman(base, { age }));
+    assert.deepEqual(Object.keys(body(old).morphTargetDictionary).filter(name => /aged|hand/.test(name)), ['aged'], 'hands have a target of their own');
+    assert.equal(body(old).geometry.attributes.position.count, body(young).geometry.attributes.position.count);
+    for (const mesh of old.lod.flat().filter(mesh => mesh.material.name === 'Human_skin')) for (const side of ['left', 'right']) {
+      const { points, normals, vertices, model, unit } = handSurface(mesh, side), aged = mesh.geometry.morphAttributes.position[mesh.morphTargetDictionary.aged], { palm, bind } = model;
+      const knuckles = ['index', 'middle', 'ring', 'pinky'].map(name => bind[name + '_01'].p.clone().divideScalar(unit)), sunk = { bone: [], gap: [], palm: [] };
+      vertices.forEach((id, i) => {
+        const [p, n] = [points, normals].map(list => new Vector3().fromArray(list, 3 * i)), way = p.dot(palm.along) / knuckles[1].dot(palm.along), facing = n.dot(palm.normal), by = 1000 * new Vector3().fromBufferAttribute(aged, id).length();
+        if (way < .55 || way > .85) return;
+        if (facing > .5) sunk.palm.push(by);
+        if (facing > -.8) return;
+        const at = knuckles.map(k => k.dot(palm.radial) * (.34 + .66 * way)), r = p.dot(palm.radial);
+        for (let k = 0; k < 3; k++) {
+          const t = (r - at[k]) / (at[k + 1] - at[k]);
+          if (t > .35 && t < .65) sunk.gap.push(by);
+          else if (t > -.12 && t < .12) sunk.bone.push(by);
+        }
+      });
+      const most = list => max(0, ...list);
+      assert.ok(most(sunk.gap) > 1.2 && most(sunk.gap) < 2.3, `${mesh.name} ${side} sinks ${most(sunk.gap).toFixed(2)} mm between the bones`);
+      assert.ok(sunk.bone.length && min(...sunk.bone) < .6, `${mesh.name} ${side} sinks ${min(...sunk.bone).toFixed(2)} mm over a tendon`);
+      assert.ok(most(sunk.palm) < .05, `${mesh.name} ${side} changes the palm by ${most(sunk.palm).toFixed(2)} mm`);
+    }
+    [young, old].forEach(human => human.dispose());
   });
 
   test(file + ' keeps its fold coordinates continuous on both sides of the smile and corner lines', () => {

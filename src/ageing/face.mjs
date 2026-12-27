@@ -121,14 +121,19 @@ function fields(a, { tip, base, lower, parting, chin }, eye, [earX, earZ], smile
     k = beside ? smoothstep(below, 0, .3 * long) * (1 - smoothstep(below, .5 * long, 1.2 * long)) * max(0, 1 - exp(-(aside + 1) / 9.5)) * bell(max(0, aside - 10), 12) * front * min(sag, 1.4) * (1 - .7 * along) : 0;
     dz += 2.1 * k;
     dx += .9 * k;
-    // The jowl rounds forward gently along the jaw line.
-    k = near(38, chinY + 13, mouthZ - 30, 14, 12, 22) * sag;
-    dy -= 5.2 * k;
-    dx += 2.0 * k;
-    // The skin below the chin fills the angle of the throat.
-    k = bell(w, 26) * bell(y - chinY + 10, 15) * bell(z - lipZ + 54, 24) * sag;
-    dy -= 3.8 * k;
-    dz += 1.2 * k;
+    // The jowl hangs over the jaw. Beside the chin a ligament holds the skin to
+    // the bone, so the line of the jaw dips in between the two.
+    const held = near(25, chinY + 5, lipZ - 24, 9, 13, 20);
+    k = near(39, chinY + 12, mouthZ - 30, 13, 12, 22) * (1 - .72 * held) * sag;
+    dy -= 6 * k;
+    dx += 2.4 * k;
+    k = held * min(sag, 1.4);
+    dz -= .6 * k;
+    dx -= .3 * k;
+    // Behind the chin the skin fills the angle of the throat.
+    k = bell(w, 24) * bell(y - chinY + 13, 14) * bell(z - lipZ + 56, 23) * smoothstep(chinZ - z, 2, 20) * sag;
+    dy -= 6 * k;
+    dz += 1.6 * k;
     // Two bands stand out on either side of the windpipe. They end where the skin
     // turns forward below the chin.
     k = bell(w - 13 - .1 * (chinY - y), 4.5) * smoothstep(chinY - y, 20, 44) * (1 - smoothstep(-y, 140, 172)) * smoothstep(z, chinZ - 75, chinZ - 45) * (1 - smoothstep(z, chinZ - 42, chinZ - 28)) * min(sag, 1.4);
