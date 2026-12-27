@@ -8,7 +8,7 @@ const paired = { clavicle: SHOULDER_CONTROLS, shoulder: ball, elbow: ['flex'], w
 const joints = Object.freeze({
   ...middle, ...Object.fromEntries(Object.entries(paired).flatMap(([name, list]) => [[name + '_l', list], [name + '_r', list]])),
 });
-const sides = ['left', 'right'];
+const sides = ['left', 'right'], digits = ['thumb', 'index', 'middle', 'ring', 'pinky'];
 
 export function expectNames(given, names, label) {
   for (const name in given) if (given[name] !== undefined && !names.includes(name)) throw new RangeError('Unknown ' + name + ' in ' + label + '. ' + (names.length ? 'Use ' + names.join(', ') : 'It takes none'));
@@ -23,7 +23,7 @@ export function expectPoseNames(pose) {
 // `held` is what planSitting found there.
 const lap = ['along', 'inward', 'turn', 'on', 'rail', 'held'];
 
-export function checkPose({ joints: given, handForce, handRest, dominantHand, pockets }) {
+export function checkPose({ joints: given, handForce, fingerForce, handRest, dominantHand, pockets }) {
   for (const name in given) {
     if (!Object.hasOwn(joints, name)) expectNames({ [name]: 1 }, Object.keys(joints), 'joints');
     expectNames(given[name], joints[name], 'joints.' + name);
@@ -41,6 +41,13 @@ export function checkPose({ joints: given, handForce, handRest, dominantHand, po
   if (pockets != null) {
     expectNames(pockets, sides, 'pockets');
     for (const side of sides) if (pockets[side]) expectNames(pockets[side], ['pocket', 'thumb', 'depth'], 'pockets.' + side);
+  }
+  if (fingerForce != null) {
+    expectNames(fingerForce, sides, 'fingerForce');
+    for (const side of sides) if (fingerForce[side]) {
+      expectNames(fingerForce[side], digits, 'fingerForce.' + side);
+      for (const digit of digits) if (!((fingerForce[side][digit] ?? 0) >= 0 && (fingerForce[side][digit] ?? 0) < Infinity)) throw new RangeError('Expected newtons from 0 for fingerForce.' + side + '.' + digit);
+    }
   }
   if (handForce == null) return;
   if (Array.isArray(handForce) || handForce.isVector3) throw new TypeError('Expected handForce by side: { left: [x, y, z] }');

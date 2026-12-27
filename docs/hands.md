@@ -151,6 +151,12 @@ assembleHuman(base, { nails: { color: '#7d1f2d', chips: .5, grown: 2, seed: 3 } 
 
 Every option but `seed` takes one value for all nails, or values by name: `thumb`, `index`, `middle`, `ring` or `pinky` for both hands, `ring_l` or `ring_r` for one, and `all` for the rest. No two nails chip alike, and the same options give the same nails on every machine. People from [`appearanceOf`](anthropometry.md#hair-skin-and-faces) come with nails of their own: mostly short and bare, some polished, chipped, built up or bitten.
 
+A nail shows how hard its finger presses. `fingerForce` on a pose gives the newtons under each fingertip. The bed reddens from 0.3 N to 1 N, and from there to 4 N a pale band grows at its free end. Polish covers this. Taps on a phone and grips that lift an object set the forces themselves.
+
+```js
+human.setPose({ fingerForce: { right: { thumb: 4, index: 4 } } });
+```
+
 Polish is a coat with an edge of its own. It stops short of the cuticle and the side folds, hides the ridges of the nail and shines where it lies. Chips show the bare nail.
 
 The mesh is `LOD0_nails` with the material `Human_nails`. Its `userData.nails` holds the options as plain data, with the name of each picture in place of the texture. Colour, relief, roughness, metal and lacquer are in textures, so glTF, USD and film files carry them.

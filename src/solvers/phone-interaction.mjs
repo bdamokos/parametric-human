@@ -124,6 +124,12 @@ export function samplePhoneGesture(
   };
 }
 
+// Newtons of a digit on the glass, gone when it is a millimetre above. A light tap is our choice.
+function tapForce({ taps, active, pointing }) {
+  return Object.fromEntries(Object.entries(taps).map(([side, { lift }]) => [side,
+    { [pointing && side === active ? 'index' : 'thumb']: 1 - smoothstep(lift, 0, 0.001) }]));
+}
+
 // The two proximal links meet on a circle. Project an outward pole onto its
 // plane to preserve the same elbow of the thumb throughout a stroke.
 function opposition(base, end, pole, a, b) {
@@ -578,6 +584,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       return world(phone.screenPoint(0.5, 0.5 + 0.25 * (1 - plan.openAngle / 180)));
     };
     pose.gaze = { target: lookAtPhone, headShare: 0.69 };
+    pose.fingerForce = { ...tapForce(plan), ...base.fingerForce };
     figure.setPose(pose);
     const goals = {};
     for (const [side, tap] of Object.entries(plan.taps)) {

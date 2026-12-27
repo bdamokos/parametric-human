@@ -48,7 +48,7 @@ export function readObject(object, hand = 'right') {
     : ['cut', 'bite'].includes(motion.type) ? mealPath(motion, hand, ease)
     : route(motion, weight, hand, parts.find(p => p.liquid)?.liquid.fill);
   const carry = vec(triple(motion.carry ?? zero, 'carry'));
-  return { parts, grips, weight, carry, baseY, ...path };
+  return { parts, grips, massKg, weight, carry, baseY, ...path };
 }
 
 function turns({ axis, angleDeg, strokeDeg, torqueNm = 0, rise = 0, pitch = 0, returnSeconds = 0, seed }, grips) {
