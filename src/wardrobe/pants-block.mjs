@@ -115,7 +115,7 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   return { drape, sitter: sitterOf(figure), fitted: isFitted({ figure, options }), shape, belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: reachOfLegs(points, arm, belt, hip), over: reachOfLegs(points, arm, belt, hip, 1, drape),
-    front: front + ease, back: back - ease, legs: [left, right] };
+    taut: [], front: front + ease, back: back - ease, legs: [left, right] };
 }
 
 // Just the upper edge is cut on skin. Preserve each original corner and
@@ -151,6 +151,13 @@ export function* waistEdge(figure, body, belt) {
 // A broad blend across the inside of a bend lets cloth span the hollow.
 // The helper joint holds the outside of the kneecap at the half angle.
 // Across the fly and seat both thighs carry a share of the centre seam.
+// Behind the knee the cloth goes over from thigh to calf at an even rate. Both
+// ends are rounded, or the leg would have a corner halfway down the shin.
+const round = .3;
+function chord(b) {
+  const near = min(b, 1 - b), v = near < round ? near * near / (2 * round * (1 - round)) : (near - round / 2) / (1 - round);
+  return b < .5 ? v : 1 - v;
+}
 export function rigBlock(figure, fit) {
   const { legs, belt, cap, fork } = fit;
   const joint = key => figure.skeleton.bones.indexOf(figure.bones[key]);
@@ -164,9 +171,9 @@ export function rigBlock(figure, fit) {
     if (anchor) p.lerp(anchor.p, 1 - weight);
     const rear = smoothstep(-delta, -.076, .075);
     const hipWeight = smoothstep(d, .035, lerp(fork + .081, fork + .034, rear));
-    const s = d - cap, span = .091 + .129 * rear;
+    const s = d - cap, span = .091 + .165 * rear;
     const bend = clamp(.5 + .5 * s / span, 0, 1);
-    const shin = fit.shorts ? 0 : lerp(smoothstep(bend, 0, 1), bend, .90 * rear);
+    const shin = fit.shorts ? 0 : lerp(smoothstep(bend, 0, 1), chord(bend), .90 * rear);
     const spread = lerp(smoothstep(x, 0, .079), 1, smoothstep(d, fork + .039, fork + .137));
     const side = .5 * (1 + sign * spread);
     const weights = new Map();

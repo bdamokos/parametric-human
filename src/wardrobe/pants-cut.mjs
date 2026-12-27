@@ -268,7 +268,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const join = smoothstep(drop, .062, .114) * (1 - smoothstep(d, fork - .006, fork + .029));
     z += join * (.0021 * bell((t + .48) / .017) - .0018 * bell((t + .5) / .01));
     light *= 1 - .21 * join * bell((t + .5) / .013);
-    let wash = 0;
+    let wash = 0, crumple = 0;
     if (style === 'cargo') {
       fullness += cargoFolds(left, t, d - fork, s, h - cuff, fit.stack)
         * smoothstep(drop, .004, .058) * smoothstep(h, cuff, cuff + .023);
@@ -282,7 +282,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
         : release * ankleFold(left, t, stack, denim, pressed) * smoothstep(h, cuff, cuff + .016);
       // A pressed crease braces the front of the leg, leaving just
       // one shallow break where the trouser rests on the vamp.
-      fullness += (denim ? .83 : pressed ? .46 : .77) * (hipLine + knee)
+      crumple = (denim ? .83 : pressed ? .46 : .77) * knee;
+      fullness += (denim ? .83 : pressed ? .46 : .77) * hipLine + crumple
         + (boots ? .55 : pressed ? 1 : denim ? .77 : .83) * breakLine;
       if (denim) {
         // The raised parts of worn twill fade faster than the hollows.
@@ -340,7 +341,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (fit.panel) color.lerp(knit, smoothstep(fit.panel(a) - d, -.009, .009));
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
-    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap } : null;
+    const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap, crumple: [sign * nx * crumple, nz * crumple] } : null;
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };
