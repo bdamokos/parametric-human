@@ -4,6 +4,7 @@ import { details, overlapSide } from './coat-details.mjs';
 import { collarEdge } from './coat-lapel.mjs';
 import { fitStand, oxfordStand } from './coat-lapel-shirt.mjs';
 import { sew } from './notions.mjs';
+import { includePatterns } from './patterns.mjs';
 import { patchPocket } from './pockets.mjs';
 import { sewOxford, turndown } from './coat-lapel-oxford.mjs';
 import { tails } from './coat-tails.mjs';
@@ -115,7 +116,7 @@ const oxford = upper({
   finishDetails(mesh, ctx) { fitStand(ctx, mesh); },
 });
 
-export const shirts = {
+export const shirts = includePatterns({
   contrast_v_neck: upper({
     color: '#e5d7ba', trim: '#234d44', weave: 'knit', sleeve: .59, ease: .010, neck: -.020, vee: .070, extend: tails('jersey'),
     decorate(ctx) { binding(ctx, neckline(ctx), .020, ctx.main); },
@@ -166,4 +167,4 @@ export const shirts = {
     color: '#f3eddb', trim: '#152e50', weave: 'knit', long: true, sleeve: .50, ease: .014, neck: -.025, extend: tails('jersey'),
     decorate: breton,
   }),
-};
+});

@@ -6,7 +6,7 @@ import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
-import { ankleShare, hasTop } from './patterns.mjs';
+import { ankleShare, hasTop, includePatterns } from './patterns.mjs';
 import { textileInSteps } from './textiles.mjs';
 
 function pantsPattern(spec) {
@@ -57,7 +57,7 @@ export const dinnerTrousers = pantsPattern({
 
 // Waist and cuff are band widths. Knee and opening are leg radii, all
 // in bind-space metres. A short cut is measured along the thigh instead.
-export const pants = {
+export const pants = includePatterns({
   jeans: pantsPattern({
     style: 'denim', weave: 'denim', color: '#101a2b', trim: '#89663e', thread: true,
     waist: .038, cuff: .015, knee: .073, opening: .056,
@@ -90,4 +90,4 @@ export const pants = {
     style: 'track', weave: 'nylon', color: '#913f4a', trim: '#f1dab0',
     waist: .044, cuff: .016, shorts: .64, ease: .026, elastic: true,
   }),
-};
+});

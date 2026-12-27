@@ -6,7 +6,7 @@ import { buttonhole, cuff, navalButton } from './coat-lapel-buttons.mjs';
 import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
-import { armTest } from './patterns.mjs';
+import { armTest, includePatterns } from './patterns.mjs';
 import { sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
 
@@ -244,7 +244,7 @@ const puffer = coat({
   },
 });
 
-export const coats = {
+export const coats = includePatterns({
   blazer, peacoat, denim_jacket: trucker, bomber_jacket: bomber,
   field_jacket: field, biker_jacket: biker, puffer_jacket: puffer,
-};
+});

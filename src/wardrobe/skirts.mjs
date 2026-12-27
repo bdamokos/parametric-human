@@ -3,7 +3,7 @@ import { buttonBand } from './button-band.mjs';
 import { contract } from '../contract.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { readCut, shaping } from './cut.mjs';
-import { hasTop } from './patterns.mjs';
+import { hasTop, includePatterns } from './patterns.mjs';
 import { binding, collar, neckline, opening } from './shirt-collars.mjs';
 import { empire, maternity } from './maternity.mjs';
 import { patternPieces } from './skirt-patterns.mjs';
@@ -82,7 +82,7 @@ function skirt(drawn) {
 
 // Length runs from hip (0), through knee (1), to ankle (2). Flare, fold
 // amplitude and waistband width are specified in bind-space metres.
-export const skirts = {
+export const skirts = includePatterns({
   pencil_skirt: skirt({
     cut: 'pencil', color: '#42485a', trim: '#242636', weave: 'wool',
     length: 1.18, flare: 0, folds: 7, amplitude: .002, band: .033,
@@ -115,4 +115,4 @@ export const skirts = {
     length: .93, flare: .014, folds: 7, amplitude: .004, band: .018, loose: true,
     bodice: { neck: -.025, sleeve: .63, ease: .017, decorate: shift },
   }),
-};
+});

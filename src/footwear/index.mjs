@@ -3,6 +3,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { made } from '../shared/pose-grid.mjs';
+import { includePatterns } from '../wardrobe/patterns.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair, shell } from './construction.mjs';
 import { fitLast } from './last.mjs';
@@ -70,7 +71,7 @@ export const oxfordShoes = pattern({
 
 // Cut heights at the side, tongue and back are relative to the ankle.
 // Shaft height is a share of the shin. All other lengths are in metres.
-export const footwear = {
+export const footwear = includePatterns({
   court_sneaker: pattern({
     style: 'court', color: '#f1ede0', trim: '#235848', sole: '#f2ead8', rubber: '#996642', welt: '#c9bca1',
     toe: .68, ease: .008, waist: .004, spring: .008, depth: .021, lug: .0018,
@@ -113,4 +114,4 @@ export const footwear = {
     heel: .024, breast: .43, narrow: .77,
     cut: [-.009, .019, .007], padding: .012, roll: .003, throat: .026,
   }, blockHeel),
-};
+});

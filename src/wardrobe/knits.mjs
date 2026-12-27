@@ -6,6 +6,7 @@ import { upper } from './upper.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
 import { band as hemBand } from './knit-hem.mjs';
+import { includePatterns } from './patterns.mjs';
 import { pouchPocket } from './pockets.mjs';
 
 const { PI, sin, cos } = Math;
@@ -228,7 +229,7 @@ function jersey(ctx) {
   grid(8, 6, badge, (u, v) => v < .17 ? gold : u < .5 ? trim : ink);
 }
 
-export const knits = {
+export const knits = includePatterns({
   cable_sweater: upper({
     color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
     ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
@@ -261,4 +262,4 @@ export const knits = {
     color: '#126254', trim: '#f6edce', weave: 'pique', sleeve: .63, neck: -.021, vee: .049,
     ease: .012, extend: tails('jersey'), decorate: jersey,
   }),
-};
+});
