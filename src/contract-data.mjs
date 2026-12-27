@@ -1233,6 +1233,9 @@ export default {
       "createPhoneScreen",
       "phoneKeyboard"
     ],
+    "./props/everyday": [
+      "createEveryday"
+    ],
     "./props/dining": [
       "diningObject"
     ],

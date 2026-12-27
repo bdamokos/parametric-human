@@ -19,6 +19,7 @@
     "./babies/sample": "./src/babies/sample.mjs",
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
+    "./props/everyday": "./src/props/everyday.mjs",
     "./props/dining": "./src/props/dining.mjs",
     "./solvers/dining": "./src/solvers/dining.mjs",
     "./props/objects": "./src/props/objects.mjs",
