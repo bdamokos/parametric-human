@@ -195,8 +195,10 @@ export function planBalance(options) {
   if (!best.plan && !holds?.length) best = attempt([], { hurry: true });
   best = mend(best);
   if (best.error) throw best.error;
-  if (options.post && best.plan.steps.length) { const next = attempt([], { ...best.way, clear: true }); if (next.plan && cost(next.plan) < cost(best.plan) + .1) best = next; }
-  return fewer(best, attempt);
+  const plan = fewer(best, attempt);
+  if (!options.post || !plan.steps.length) return plan;
+  const next = mend(attempt([], { ...best.way, clear: true })), clear = next.plan && fewer(next, attempt);
+  return clear && cost(clear) < cost(plan) + .1 ? clear : plan;
 }
 
 // Catching steps that come one soon after the other.
