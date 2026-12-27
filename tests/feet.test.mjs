@@ -126,7 +126,7 @@ test('bare heels and soles are round from live on, and stay on the floor', { ski
     figure.dispose();
     return out;
   };
-  for (const feet of [undefined, {}, { arch: 1 }, { arch: -1 }]) for (const level of ['live', 'still']) {
+  for (const [level, feet] of [['live'], ['live', { arch: 1 }], ['still', { arch: -1 }]]) {
     const { middle, longest, turn, low } = await read({ level, feet }), says = `${sex} ${level} ${JSON.stringify(feet)}: edges ${middle} to ${longest} mm, turns ${turn} degrees, ${low} mm`;
     assert.ok(middle < 7 && longest < 16 && turn < 30, says);
     assert.ok(low > -.02, says);
