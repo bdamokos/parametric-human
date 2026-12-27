@@ -7,7 +7,7 @@ import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { drapes } from '../shared/cloth.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
-import { clothedBody } from '../shared/seat-contact.mjs';
+import { backRoom, clothedBody } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { checkObjectOptions } from './object-options.mjs';
@@ -45,7 +45,7 @@ const HANDS = {
 // if somebody does not lean on it, until it is free of it.
 function settleBack(human, pose, { lean, behind }, rests) {
   const { x = 0, z = 0, yaw = 0 } = pose.root, s = Math.sin(yaw), c = Math.cos(yaw), slope = Math.tan(lean / degrees), n = new Vector3(), p = new Vector3();
-  const worn = drapes.has(human.skeleton), out = new Vector3(-s, -slope, -c).normalize();
+  const worn = drapes.has(human.skeleton), seat = new Vector3(x, pose.surfaceY, z), forward = new Vector3(s, 0, c);
   for (let pass = 0, moved = 0; pass < (worn ? 6 : 4); pass++) {
     human.setPose(pose);
     human.root.updateMatrixWorld(true);
@@ -57,8 +57,7 @@ function settleBack(human, pose, { lean, behind }, rests) {
       const body = createBodyEnvelope(human.skeleton), outline = body.read([], 1, { legs: false });
       for (let up = .06; up < .5; up += .04) for (const aside of [-.1, 0, .1]) gap = Math.min(gap, body.distance(outline, on(up, aside), n));
     } else {
-      const cloth = clothedBody(human.skeleton).thigh(on(.32, 0).clone().addScaledVector(out, -.1), out, 1.15);
-      for (let up = .06; up < .6; up += .0125) for (let aside = -.2; aside < .21; aside += .0125) gap = Math.min(gap, cloth(on(up, aside)) * Math.hypot(1, slope));
+      gap = backRoom(human.skeleton, seat, forward, behind, slope);
       if (!Number.isFinite(gap)) break;
     }
     moved -= rests ? gap : Math.min(0, gap - .04);

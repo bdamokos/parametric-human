@@ -7,10 +7,11 @@ import { skinner } from './posed-points.mjs';
 
 const cache = new WeakMap();
 const lapBone = /^(pelvis|thigh(_half)?_[lr])$/, digitBone = /^(thumb|index|middle|ring|pinky)_0([123]|2_half|1_pad)_[lr]$/;
-const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/;
+const armBone = /^(clavicle|scapula|upperarm|lowerarm|hand|thumb|index|middle|ring|pinky)_/, bladeBone = /^(clavicle|scapula)_/;
 
 // Sort the visible faces once: the clothed trunk and legs with the lap among
-// them, each segment of the hands, and what the wearer sits on.
+// them, each segment of the hands, what the wearer sits on and what leans on a
+// backrest.
 function regions(skeleton, level = 0) {
   if (!cache.has(skeleton)) cache.set(skeleton, []);
   if (cache.get(skeleton)[level]) return cache.get(skeleton)[level];
@@ -19,10 +20,10 @@ function regions(skeleton, level = 0) {
 }
 
 function sort(skeleton, meshes, cut) {
-  const { bones } = skeleton, result = { body: [], seat: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
+  const { bones } = skeleton, result = { body: [], seat: [], back: [], patches: new Map(), edges: new Map(), sleeves: { l: [], r: [] }, hands: { l: [], r: [] } };
   const label = bones.map(({ name }) => lapBone.test(name) ? 'lap' : /^hand_[lr]$/.test(name) ? name.at(-1)
     : digitBone.test(name) ? name.replace(/_(half|pad)_/, '_') : null);
-  const arm = bones.map(b => armBone.test(b.name));
+  const arm = bones.map(b => armBone.test(b.name)), free = bones.map((b, i) => arm[i] && !bladeBone.test(b.name));
   const fore = bones.map(b => /^(lowerarm|hand|thumb|index|middle|ring|pinky)_/.test(b.name) ? b.name.at(-1) : null);
   let skin, every, skirt = false;
   for (const mesh of meshes) {
@@ -79,6 +80,8 @@ function sort(skeleton, meshes, cut) {
       if (!result.edges.has(key)) result.edges.set(key, []);
       result.edges.get(key).push(skinner(mesh, ends).group(2, .01));
     }
+    // The shoulder blades belong to the back, and the arms do not.
+    result.back.push(() => skinner(mesh, [...kind.keys()].filter(id => share(id, b => free[b]) < .5)).group(1, .03));
     // Loose cloth hangs past the edge of a seat, so the legs inside bear
     // the weight. Trousers follow them all the way round.
     if (tails || mesh.userData.sewn) continue;
@@ -113,6 +116,24 @@ export function seatBottom(skeleton, seat, forward, length) {
     }, (p, i) => p[i + 1] >= low ? Infinity : p[i + 1] + falls(Math.abs(p[i] * forward.x + p[i + 1] * forward.y + p[i + 2] * forward.z - at)));
   }
   return low;
+}
+
+// How far the clothed back of a sitter is in front of a backrest, negative in it.
+// The backrest starts `behind` the point `seat` and leans back by `slope`. Its front
+// is flat, so the points of the cloth tell without its faces.
+export function backRoom(skeleton, seat, forward, behind, slope) {
+  const region = regions(skeleton), way = forward.clone().setY(slope), start = seat.dot(way) - behind;
+  let least = Infinity;
+  for (const part of region.backs ??= region.back.map(make => make())) {
+    least = part.lowest(least, [way], reach => g => {
+      reach(g, 0, span);
+      return span[0] - start;
+    }, (p, i) => {
+      const x = p[i] - seat.x, up = p[i + 1] - seat.y, z = p[i + 2] - seat.z;
+      return up > .06 && up < .6 && Math.abs(x * forward.z - z * forward.x) < .2 ? p[i] * way.x + p[i + 1] * slope + p[i + 2] * way.z - start : Infinity;
+    });
+  }
+  return least;
 }
 
 // The ways out as shares of across, up and forward.

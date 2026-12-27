@@ -14,10 +14,11 @@ function insideSeat(p, seatBox, pelvis, scale) {
 }
 
 // Lowest skin point, or lowest seat skin when seated. Also fills patch.low.
-function lowestPoint({ lod, bones }, { seated, patches, scale, seatBox }) {
+function lowestPoint({ lod, bones, level: { parts } = {} }, { seated, patches, scale, seatBox }) {
   const p = new Vector3(), pelvis = worldPoint(bones.pelvis);
-  // Buttocks that rest on a level plane carry the weight through a skirt, which only then drapes over them.
-  const level = seated && lod[0].some(mesh => mesh.userData.hangs) && lod[0].some(mesh => mesh.morphTargetDictionary?.seat_l !== undefined);
+  // Buttocks that rest on a level plane carry the weight through a skirt, which only then drapes over them. With joints
+  // alone it stays as it hung on someone who stands, and carries them.
+  const level = seated && parts?.motion !== 'joints' && lod[0].some(mesh => mesh.userData.hangs) && lod[0].some(mesh => mesh.morphTargetDictionary?.seat_l !== undefined);
   let bottom = Infinity;
   for (const mesh of lod[0]) {
     // The sitter comes down on the tail of a sewn garment, not the other way round.
