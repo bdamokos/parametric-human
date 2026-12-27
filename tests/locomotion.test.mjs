@@ -181,6 +181,34 @@ test('a stop brakes early, closes in without halting and does not jolt the hips'
   human.dispose();
 });
 
+test('a load leans the trunk over it while walking, and moves neither feet nor eyes', () => {
+  const human = assembleHuman(base), { skeleton, bones } = human;
+  const walk = carrying => {
+    human.setPose({});
+    const plan = planFootsteps({ skeleton, targetPos, variability: 0, ...carrying && { carrying } }), feet = [];
+    const look = t => {
+      evaluateLocomotionPose(skeleton, plan, t);
+      const [hip, shoulder] = ['thigh_', 'upperarm_'].map(name => at(bones[name + 'l']).add(at(bones[name + 'r'])).divideScalar(2)), up = shoulder.sub(hip);
+      feet.push(at(bones.foot_l), at(bones.foot_r));
+      return { tilt: Math.atan2(up.z, up.y) * deg, head: bones.head.getWorldQuaternion(new Quaternion()) };
+    };
+    const ends = [look(0).tilt, look(plan.duration).tilt], way = Array.from({ length: 24 }, (_, i) => look(plan.duration * (.35 + .3 * i / 24)));
+    return { ends, tilt: way.reduce((sum, { tilt }) => sum + tilt, 0) / way.length, heads: way.map(({ head }) => head), feet };
+  };
+  const free = walk();
+  // Goh et al. 1998 for the packs, Havens et al. 2024 for the baby. The plain
+  // spine of this figure takes a sixth less than that of a built one.
+  for (const [load, lean, room] of [[{ share: .15 }, 7.3, 1.3], [{ share: .3 }, 12.3, 2], [{ share: .09, behind: -.22, above: .25 }, -4.8, 1]]) {
+    const own = walk(load), more = own.tilt - free.tilt;
+    assert.ok(Math.abs(more - lean) < room, `${JSON.stringify(load)} leans the trunk by ${more} degrees`);
+    own.ends.forEach((tilt, i) => assert.ok(Math.abs(tilt - free.ends[i]) < 1e-6, 'leans while standing'));
+    own.feet.forEach((p, i) => assert.ok(p.distanceTo(free.feet[i]) < 1e-9, 'moves a foot'));
+    own.heads.forEach((q, i) => assert.ok(q.angleTo(free.heads[i]) < 1e-6, 'turns the head'));
+  }
+  assert.throws(() => walk({ share: 15 }), /share/);
+  human.dispose();
+});
+
 test('custom arm and head layers survive an absolute seek', () => {
   const human = assembleHuman(base);
   const { skeleton, bones } = human;
