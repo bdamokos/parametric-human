@@ -81,7 +81,7 @@ function rounded(field) {
 // direction to the first place that keeps half of its hair, or away with the last.
 const recedes = ({ meta, recipe }) => hormoneOf(meta.family, recipe.ageing) === 'testosterone';
 function drawnBack(figure, inside) {
-  const thinning = figure.years?.thinning ?? 0, line = lineOf(figure.meta), at = new Vector3();
+  const thinning = figure.years?.thinning ?? 0, line = lineOf(figure), at = new Vector3();
   if (!(thinning > .01) || !recedes(figure)) return inside;
   const left = insideDistance(angle => {
     const from = line(angle);
@@ -92,13 +92,13 @@ function drawnBack(figure, inside) {
   });
   return d => min(inside(d), left(d));
 }
-const edgeOf = (figure, field) => drawnBack(figure, field ? rounded(field) : insideDistance(lineOf(figure.meta)));
+const edgeOf = (figure, field) => drawnBack(figure, field ? rounded(field) : insideDistance(lineOf(figure)));
 
 function grow(figure, fit, field, { density, length, curl, comb, seed }, glow, anchor) {
   const { recipe } = figure, id = recipe.hair?.id ?? recipe.hair, random = generator(9311 + 71 * seed);
   const inside = edgeOf(figure, (clipped[id] || id === 'short') && field), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
   const back = comb ? comb === 'back' : tied.has(id), aside = comb === 'side' || !comb && !tied.has(id);
-  const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure.meta));
+  const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure));
   // Thin hair has fewer of them, and a receding hairline fewest.
   const kept = density * (1 - .7 * (figure.years?.thinning ?? 0) * (recedes(figure) ? 1 : .5));
   const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);

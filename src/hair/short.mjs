@@ -4,7 +4,7 @@
 import { CatmullRomCurve3, MathUtils } from 'three';
 import { contract } from '../contract.mjs';
 import { generator } from '../strands.mjs';
-import { childFront, defineStyle, fringe, hairlineHeight, lock, lowered, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
+import { defineStyle, fringe, hairlineHeight, lock, lowered, meander, openParting, partedCover, sampleSkin, tau, v } from './kit.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { hairlineCover, insideDistance } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
@@ -80,7 +80,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
   // a few millimetres outside the ear and a nape just under the lobes.
   const { front, back, upper, lower } = ear, drop = upper - lower, level = lower + .45 * drop, burn = lower + sideburns[sideburn] * drop;
   const outline = [
-    ...figure.meta.kind === 'child' ? childFront.map(([at, y], i) => [i < 3 ? at : min(at, front - .4), y]) : [[0, .45], [.44, .51], [.68, .48], [min(.88, front - .4), .42]], [front - .18, burn], [front - .06, burn - .04 * drop],
+    ...(figure.form.clippedLine ?? [[0, .45], [.44, .51], [.68, .48], [.88, .42]]).map(([at, y], i) => [i < 3 ? at : min(at, front - .4), y]), [front - .18, burn], [front - .06, burn - .04 * drop],
     [back + .07, level], [back + .3, lower - .1], [PI - .4, lower - .15], [PI, lower - .08],
   ];
   function hairline(angle) {

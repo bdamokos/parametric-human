@@ -162,8 +162,7 @@ const fitted = { cut: new Map(), prepare() {}, * measure() {}, settle() {}, * se
 
 export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
-  // The outfits of a child come in one piece and are already fitted to each other.
-  const layers = figure.meta.kind === 'child' ? fitted : layerContact(figure, panels);
+  const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
   const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null };
   motionStates.set(figure, state);

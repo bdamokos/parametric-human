@@ -52,7 +52,7 @@ export function* createMouth(figure) {
   const headIndex = skeleton.bones.indexOf(bones.head);
   const tongueJoints = skeleton.bones.flatMap((bone, i) => bone.name.startsWith('tongue_') ? [i] : []);
   yield;
-  const measure = of => heightMap(hard.map(mesh => ({ mesh, positions: of(mesh) })), toMouth, headIndex, tongueJoints, { spaced: meta.kind === 'child' });
+  const measure = of => heightMap(hard.map(mesh => ({ mesh, positions: of(mesh) })), toMouth, headIndex, tongueJoints, { spaced: figure.form.teethSpaced });
   const maps = measure(mesh => fitted(mesh, identity));
   const even = hard.some(mesh => evenRow.has(mesh)) ? measure(mesh => evenRow.get(mesh) ?? fitted(mesh, identity)) : maps;
   // Lips also lie over what is worn on the teeth (`userData.underLips`). The tongue doesn't meet it.

@@ -191,7 +191,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, young: meta.kind === 'child', infant: meta.stage === 'baby', uneven: years?.uneven, folds: years?.lines, eyes });
+    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, form: figure.form.skin, uneven: years?.uneven, folds: years?.lines, eyes });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && far) stain(mesh, fields.tone);
     yield;
@@ -262,7 +262,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
     rich.push({ mesh, table, drawing, ink });
     yield;
-    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, drawing, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, ink, scale: meta.stage === 'baby' ? .77 : 1, flushOf, bloodNow }));
+    if (fine) cleanup.push(richerSkin(mesh, table, uniforms, drawing, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, ink, scale: figure.form.skin.down, flushOf, bloodNow }));
   }
   // The flush of each vertex as in the shader, without its patches.
   function flushOf(mesh) {
@@ -369,7 +369,7 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
         colour = blood;
         const map = paintedSkin(mesh, uniforms, layers, traits.tone, { ink: traits.ink, flush: traits.flushOf(mesh) });
         paint = { base_color: { map, value: map.userData.factor },
-          // Light spreads less far in the small face of an infant.
+          // Light spreads less far in a small face.
           subsurface_radius: .0015 * traits.scale / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;

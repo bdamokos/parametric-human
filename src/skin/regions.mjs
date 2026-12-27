@@ -13,6 +13,7 @@
 // darker, the outer arm 1 lower in a* and the inner arm 3. Lips, nose, ears,
 // lids, chin, jaw and neck are set by eye.
 import { Vector3 } from 'three';
+import { adultForm } from '../families.mjs';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { foldShade } from './creases.mjs';
 import { lining, palmar, shift } from './tone.mjs';
@@ -23,20 +24,20 @@ const lerp = (a, b, t) => a + (b - a) * t;
 /** How far a place on the face map is below the border of the red of an adult's lower lip. */
 export const underLip = (s, y) => y - .582 - .036 * max(0, 1 - (s / .072) ** 2) ** .6;
 
-function face(s, y, light, melanin, red, young, eyeTone, out) {
+function face(s, y, light, melanin, red, flat, eyeTone, out) {
   const d = abs(s);
   const lids = smooth(1.15, .75, hypot((d - .111) / .042, (y - .342) / (y < .342 ? .034 : .026)));
   // The border of the red, which narrows to the corners faster than an ellipse.
-  // On the upper lip it has two peaks, with the bow between them. A child's is lower and flat.
-  const along = max(0, 1 - (d / .072) ** 2), lips = young ? smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d)
+  // On the upper lip it has two peaks, with the bow between them. Flat lips have none.
+  const along = max(0, 1 - (d / .072) ** 2), lips = flat ? smooth(.0075, -.0035, y < .582 ? .582 - .034 * along ** .8 - y : y - .582 - .035 * along ** .6) * smooth(.076, .064, d)
     : (y < .582 ? smooth(.006, -.0045, .582 - .043 * along ** .6 + .005 * bell(d, 0, .009) - .004 * bell(d, .018, .012) - y) : smooth(.008, -.006, underLip(d, y))) * smooth(.076, .066, d);
   // On dark skin extend the mask over the baked vermilion so the upper lip stays darker
   // and the lower lip stays warm rose without dipping into beige putty.
   const span = max(0, 1 - (d / .078) ** 2), wideMouth = smooth(1.8, .4, y < .582 ? (.582 - y) / (.034 * span ** .4 + .004) : (y - .582) / (.034 * span ** .6 + .004)) * smooth(.084, .068, d);
-  const dark = smooth(.5, 1.7, melanin), mouth = young ? lips : lerp(lips, max(lips, wideMouth), dark);
+  const dark = smooth(.5, 1.7, melanin), mouth = flat ? lips : lerp(lips, max(lips, wideMouth), dark);
   // The pigment of dark lips sits at their border and thins towards the wet edge. Beside
   // the middle the upper lip faces the floor, so it needs less to look the same.
-  const flank = young ? 0 : smooth(.024, .05, d) * smooth(.074, .06, d), brown = young ? .14 : .05 - .12 * smooth(.552, .576, y) - .24 * flank;
+  const flank = flat ? 0 : smooth(.024, .05, d) * smooth(.074, .06, d), brown = flat ? .14 : .05 - .12 * smooth(.552, .576, y) - .24 * flank;
   const lower = smooth(.576, .592, y), upper = 1 - lower, rim = 4 * mouth * (1 - mouth), centre = smooth(.062, .016, d);
   const nose = smooth(1.2, .7, hypot(d / .056, (y - (d > .03 ? .455 : .43)) / (y < .43 ? .11 : .042)));
   const tip = smooth(1.2, .4, hypot(d / .034, (y - .455) / .03)), wing = smooth(1.2, .4, hypot((d - .046) / .017, (y - .458) / .022));
@@ -158,13 +159,13 @@ function patches(next) {
 /**
  * Regions of every vertex, as attributes for the shader and a colour
  * factor for the tone at rest. `pigment` holds the pigments of the figure's skin,
- * and `seed` places its patches. The red of `young` lips stays inside their
- * border, and the lids of an `infant` are as pale as the cheeks. `uneven` is the share of older skin in the patches. Only `rich`
+ * and `seed` places its patches. `form` holds what a figure's
+ * form says about skin. The red of flat lips stays inside their border. `uneven` is the share of older skin in the patches. Only `rich`
  * meshes shade their hollows. `folds` is how far the folds of the `neck`, of
  * the `smile` and below the corners of the `mouth` stand open, and `eyes`
  * lists the middle of each eye where the mesh was modelled.
  */
-export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, infant = false, uneven = 0, folds = {}, eyes = [] }) {
+export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, form = adultForm.skin, uneven = 0, folds = {}, eyes = [] }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
@@ -208,8 +209,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
   const next = random(seed), tan = patches(next), flush = patches(next);
   // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
   // and varies naturally from person to person.
-  // An infant has next to none.
-  const eyeTone = infant ? .1 : young ? 1 : min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
+  const eyeTone = form.eyeTone ?? min(1.35, (.4 + .65 * uneven) * (.75 + .5 * random((seed ^ 0x2f1a) >>> 0)()));
   const foldSide = .35 * (random((seed ^ 0x51c3) >>> 0)() - .5);
   const p = new Vector3(), q = new Vector3(), m = new Vector3(), r = {};
   // The lining of the mouth is an island of its own that begins between the lips.
@@ -250,7 +250,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
       freckle: .12 + .4 * fore + .45 * upper + .3 * chest + .1 * throat, heat: .15 + .5 * throat + .35 * chest, blush: .35 * throat + .25 * chest };
     if (head + neck > .5 && uv && onFace(u, v)) {
       const [s, y] = chartAt(u, v);
-      face(s, y, light, melanin, lips, young, eyeTone, r);
+      face(s, y, light, melanin, lips, form.flatLips, eyeTone, r);
       if (rich && folds.smile) {
         const [smile, mouth] = foldShade(s, y);
         const side = 1 + foldSide * (s < 0 ? -1 : 1);
@@ -344,7 +344,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
-    marks.set([r.mole, r.palm, (infant ? .35 : 1) * max(hollow(i), crease)], 3 * i);
+    marks.set([r.mole, r.palm, form.hollow * max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
     for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
   }

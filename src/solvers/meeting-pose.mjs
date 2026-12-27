@@ -10,7 +10,7 @@ import { bagAt } from './bag.mjs';
 import { carrying, createRiderActor, holdOn, leaning, pulling, pushing, stoop, supportsOf } from './meeting-aids.mjs';
 import { timeInto, trackAt, turnAt, walkAt, whileThere } from './track.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
-import { naturalSpeed, teenGait } from './walker.mjs';
+import { naturalSpeed } from './walker.mjs';
 import { planStance } from './ways-to-stand.mjs';
 import { createWaitingHands } from './waiting-pose.mjs';
 import { lookAround, peekAt, standing as standsFrom, stepAt, waitAt, weightAt, withoutPhone } from './waiting.mjs';
@@ -87,23 +87,15 @@ function turn(bone, angle, axis = up) {
   bone.updateWorldMatrix(false, true);
 }
 
-// Children walk at their own speed and with less even steps, shift about more
-// while they wait, and the small ones have no phone.
-// Past 13 they settle down as they grow up.
-const childhood = (age, legLength) => {
-  const gait = age > 13.5 ? teenGait(age) : { profile: 'child', variability: age < 9 ? 3 : 2.5 };
-  const restlessness = age > 13.5 ? Math.max(1.2, 3 - .45 * (age - 13)) : 3;
-  return { ...gait, speed: naturalSpeed(legLength, gait.profile), restlessness, ...age < 10 && { waits: ['clasp', 'belly', 'behind', 'hang'] } };
-};
-
-// Who somebody is for a planner: their outline and legs, as they stand. With
+// Who somebody is for a planner: their outline and legs, as they stand. A figure
+// may bring a walk of its own as `gait` and the ways it stands and waits as `waits`. With
 // `pushes`, the name or the record of a pram, a rollator or a chair, they have
 // it before them, and with `rider: true` somebody sits in it. `uses: 'stick'`
 // has them walk with a stick in `hand`, `pulls` with a case behind it, and
 // `carries` with a bag that they set down before their feet while they queue.
 export function describeWalker(human, outline, { pushes, rider, uses, pulls, carries, hand, ...person } = {}) {
-  const { length, hips } = measureLegs(human.skeleton), child = human.meta?.kind === 'child', small = child ? Math.min(1, length / .82) : 1;
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...child && childhood(human.age, length), ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person };
+  const { length, hips } = measureLegs(human.skeleton), { gait, waits } = human, small = gait ? Math.min(1, length / .82) : 1;
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...gait && { ...gait, speed: naturalSpeed(length, gait.profile) }, ...waits && { waits }, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person };
 }
 
 // The look two people give each other as they come closer, some two seconds

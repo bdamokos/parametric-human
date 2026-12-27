@@ -7,6 +7,7 @@ import { attachMesh } from '../attach.mjs';
 import { contract } from '../contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from '../detail.mjs';
 import { CLOTHED } from '../garment.mjs';
+import { adultForm, families } from '../families.mjs';
 import { ownPoints } from '../geometry.mjs';
 import { costOf, reaches, replan } from '../ladder.mjs';
 import { finite, positive } from '../math.mjs';
@@ -86,7 +87,7 @@ function setWeights(meshes, weights) {
  * assembler, `library` holds the parts a recipe can name, and `form` how the
  * figures of this kind differ from adults.
  */
-export function* assembling(kind, source, recipe = {}, { features: installable, library, registry, plugins = [], form, ...fit }) {
+export function* assembling(kind, source, recipe = {}, { features: installable, library, registry = families, plugins = [], form = adultForm, ...fit }) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native, sewn } = readAsset(source, kind);
   resolveTargets(native, plugins);
@@ -168,7 +169,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   });
   for (const object of remove) object.removeFromParent();
   yield;
-  const parts = { root, bones, meshes }, calmed = yield* library.settle?.(parts, facts.meta, identity, facts.own) ?? [];
+  const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
   if (calmed) facts.meta = calmed;
   // Each step moves the body in its bind pose and gives the name of its target and the metadata with that target, or nothing.
@@ -186,7 +187,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const scale = requestedHeight ? requestedHeight / stature : 1;
   facts.stature = stature;
   const figure = {
-    root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, features: active, skinHex: drawn,
+    root, bones, skeleton, lod, meta, form, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, features: active, skinHex: drawn,
     years: facts.years, pregnancy: 0, swelling: null, hairLoss: null, ...Object.assign({}, ...steps(features, 'slots').map(({ id, run }) => run(states.get(id)))),
     nativeHeight: stature, reshape: [], finer: [], plugins: new Map(), state: null, get disposed() { return disposed; },
   };

@@ -52,3 +52,10 @@ export function* applyCalm(parts, meta, identity, own) {
     };
   }, own);
 }
+
+// The same as the `settle` of a form, with its weight set.
+export function* settleCalm(parts, meta, identity, own) {
+  const calm = yield* applyCalm(parts, meta, identity, own);
+  identity[CALM] = 1;
+  return calm;
+}

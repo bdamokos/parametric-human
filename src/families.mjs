@@ -38,3 +38,31 @@ export function createFamilyRegistry(definitions = {}) {
 }
 
 export const families = createFamilyRegistry(contract.families);
+
+// What the shape of a figure says to the modules that all figures share, beside its
+// measurements. An assembler may bring values of its own, as `figure.form`.
+export const adultForm = Object.freeze({
+  // The hairline from the brow to the temples as [angle, elevation], for all hair and for
+  // clipped hair. Without them it is the one of the hairstyles.
+  hairline: null, clippedLine: null,
+  // Whether the traits of a face are scaled to the distance between the eyes.
+  faceScaled: false,
+  // How far `eye_opening` moves the upper and the lower lid, down to a slit and up from
+  // rest, in millimetres. `gap` closes eyes that a tall face pulls open.
+  lids: Object.freeze({ gap: 1, upper: Object.freeze([.85, .7]), lower: Object.freeze([.7, .35]) }),
+  // Whether the lower lip has two lobes, with a small hollow beside the corners.
+  lipsLobed: true,
+  // Whether there is room between the teeth.
+  teethSpaced: false,
+  // `clear` eyes have a whiter white and less shade. `lidsScaled` fits lids to a smaller eye.
+  eyesClear: false, lidsScaled: false,
+  // Number and size of the lashes as a share, and their colour, if the hair has no say in it.
+  lashes: Object.freeze({ share: 1, color: null }),
+  // Low, flat lips. The tone around the eyes, by age if not given. The share of the shade
+  // in hollows, and the size of the down on the skin.
+  skin: Object.freeze({ flatLips: false, eyeTone: null, hollow: 1, down: 1 }),
+  // Whether clothes come in one piece, already fitted to each other.
+  clothesFitted: false,
+  // Moves the face before all else, as `settle(parts, meta, identity, release)`.
+  settle: null,
+});

@@ -61,15 +61,6 @@ export function typicalWalker({ age = 30, sex, legLength = .82, spread = 0, seed
   return walker;
 }
 
-// The walk of somebody from 13.5 to 18. Pace and steps go from a child's to an
-// adult's in proportion to age, and the steps even out by 18.
-const EVEN = [[13.5, 2.5], [14, 2.1], [15, 1.7], [16, 1.4], [17, 1.2], [18, 1]];
-export function teenGait(age) {
-  const k = Math.max(1, EVEN.findIndex(([at], i) => at >= age || i === EVEN.length - 1));
-  const [[a, low], [b, high]] = [EVEN[k - 1], EVEN[k]];
-  return { profile: age >= 18 ? 'adult' : +clamp((age - 13.5) / 4.5, 0, 1).toFixed(3), variability: +(low + (high - low) * clamp((age - a) / (b - a), 0, 1)).toFixed(2) };
-}
-
 // The same abilities for one leg.
 export function legOf(walker, side) {
   const { weaker, strength, ankle, knee } = walker;

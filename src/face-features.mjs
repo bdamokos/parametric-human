@@ -40,20 +40,19 @@ function heightOf(rim) {
 }
 
 // `marks` holds the landmarks of the profile, the rims of the lids as [along,
-// height] from the middle of the eye, whether the face is a child's, and the ear:
+// height] from the middle of the eye, the form of the figure, and the ear:
 // the lobe and the side of the skull. Returns null without any of these traits.
 export function featureFields(value, marks, centre) {
   const v = amounts(value), mm = p => p.map(c => c * 1000);
   const [eyes, nose, mouth, ears, rest] = ['eyes', 'nose', 'mouth', 'ears', 'outline'].map(part => PARTS[part].some(name => v[name]));
   if (!(eyes || nose || mouth || ears || rest)) return null;
   const eye = centre.toArray().map(c => c * 1000), [tip, base, root, upper, parting, chin] = ['tip', 'base', 'root', 'upper', 'parting', 'chin'].map(name => mm(marks[name]));
-  const { lids, ear } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
+  const { lids, ear, form } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
   const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 2.0 * v.mouth_projection;
   // Narrowing a face pulls the lid margins apart vertically; restore normal resting aperture when stretched.
-  // The eyes of a child are open wider than an adult's.
-  const gap = marks.young ? 0 : max(0, over(0) - under(0) - 8.1);
+  const gap = form.lids.gap * max(0, over(0) - under(0) - 8.1);
   // A heavy upper hood drops the fold while positive eye_opening lifts the margin into a stare; couple them.
   const effOpen = v.eye_opening - .75 * max(0, v.lid_hood) * max(0, v.eye_opening);
 
@@ -82,8 +81,8 @@ export function featureFields(value, marks, centre) {
 
     // The margins slide on the eyeball, staying over the top of the iris without closing into slits.
     const band = max(0, 1 - (a / 16.5) ** 2) * smoothstep(c, 0, 5), top = smoothstep(b - middle, -1, 1);
-    const lift = effOpen < 0 ? (marks.young ? 1.35 : .85) : marks.young ? 1.75 : .7;
-    const drop = effOpen < 0 ? (marks.young ? .85 : .7) : marks.young ? .85 : .35;
+    const lift = form.lids.upper[effOpen < 0 ? 0 : 1];
+    const drop = form.lids.lower[effOpen < 0 ? 0 : 1];
     const upperSlide = (effOpen * lift - .55 * gap) * (1 - smoothstep(t, 0, 9));
     const lowerSlide = (-effOpen * drop + .45 * gap) * (1 - smoothstep(low - b, 0, 8));
     const slide = band * lerp(lowerSlide, upperSlide, top);
@@ -127,8 +126,8 @@ export function featureFields(value, marks, centre) {
     const end = hump((wide - corner) / 7, h / 7, (z - parting[2] + 8) / 16);
     out[1] += (v.mouth_corners < 0 ? .95 : 1.15) * v.mouth_corners * end;
     out[2] += jut * hump(x / 25, h / 15, (z - parting[2]) / 24);
-    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners. A child's are rounder.
-    if (!marks.young) {
+    // Natural resting lip contour: soft two-lobe lower lip, slight upper-lip overlap, recessed corners.
+    if (form.lipsLobed) {
       const lower = smoothstep(-h, 0, 4) * bell(h + 5.5, 4.5) * near;
       out[2] += lower * (.32 * bell(wide - 7.5, 4.5) - .55 * bell(x, 4.5));
       out[2] += .32 * smoothstep(h, 0, 3.5) * bell(h - 4, 3.8) * bell(x, 12) * near;

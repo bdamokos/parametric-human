@@ -168,7 +168,7 @@ function soak({ form, clump }, t, p, wet) {
   const side = lerp(dry, clump.lean * length * t * (1.25 - .25 * t) + clump.aside * smoothstep(t, 0, .85), wet);
   return p.set(side, length * (cos(start) - cos(a)) / bend, length * (1 - .18 * form.lean * form.lean) * (sin(a) - sin(start)) / bend);
 }
-// `fine` makes all of them shorter and thinner, as an infant's are.
+// `fine` makes all of them shorter and thinner.
 export function lashes(upper, random, density, fine = 1) {
   const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
   for (let i = 0; i < count;) {

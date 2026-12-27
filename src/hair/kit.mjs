@@ -298,9 +298,6 @@ export const outline = [
   [1.66, .04], [1.86, -.1], [1.97, -.38], [2.1, -.58],
   [2.37, -.65], [2.71, -.59], [PI, -.49],
 ];
-// A child's hair grows further down at the forehead and temples, in one round line.
-export const childFront = [[0, .40], [.44, .38], [.68, .30], [.88, .18]];
-const round = [...childFront, [1.01, .07], ...outline.slice(5)];
 export function elevation(angle, along = outline) {
   const a = Math.min(angle, tau - angle);
   const k = along.findIndex(([end]) => a <= end);
@@ -321,19 +318,23 @@ const hairline = along => {
     return lerp(heights[k], heights[k + 1], at - k);
   };
 };
-const grown = hairline(outline), young = hairline(round);
+const grown = hairline(outline), fronts = new WeakMap();
 // The line of the figure whose hair is being made: styles read it while they
 // are installed, and covers keep the one that was current when they were made.
 let current = grown;
 export const hairlineHeight = Object.assign(angle => current(angle), { current: () => current });
-// How much further down than an adult's it runs there.
+// How much further down it runs there than without a form of its own.
 export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
-// Teenagers have the grown line. The locks and the fine hairs of the brow are laid
-// out for it, and a lower one would show the backing under them as a dark band.
-export const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
+// The line of a figure. Its form may give the front another one, down to the temples.
+export function lineOf({ form }) {
+  const front = form?.hairline;
+  if (!front) return grown;
+  if (!fronts.has(front)) fronts.set(front, hairline([...front, ...outline.slice(front.length)]));
+  return fronts.get(front);
+}
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
-  const line = lineOf(given.figure.meta), work = install(given);
+  const line = lineOf(given.figure), work = install(given);
   for (let step; ; yield step.value) {
     current = line;
     step = work.next();
