@@ -51,6 +51,7 @@
     "./solvers/sweating": "./src/solvers/sweating.mjs",
     "./solvers/soft-tissue": "./src/solvers/soft-tissue.mjs",
     "./solvers/hair-physics": "./src/solvers/hair-physics.mjs",
+    "./solvers/foot-biomechanics": "./src/solvers/foot-biomechanics.mjs",
     "./solvers/channel-mixer": "./src/solvers/channel-mixer.mjs",
     "./solvers/motor-variability": "./src/solvers/motor-variability.mjs",
     "./solvers/arm-motion": "./src/solvers/arm-motion.mjs",

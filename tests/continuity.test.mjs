@@ -16,14 +16,14 @@ import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import bsl from 'parametric-human/signs/bsl';
 import {
-  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
+  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createFootBiomechanics, createGroupActor, createIdleLife, createMeetingActor,
   createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTouch, describeRider, describeWalker,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
-  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
+  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, raiseHeels, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
+  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleToes, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -314,6 +314,26 @@ test('sweat, wet clothes and flush come and go without a jump', () => {
     const { sweat: { level, runs, zones, cloth }, blood } = plan.at(t);
     return { level, runs, skin: Object.values(zones), cloth: Object.values(cloth.zones), blood: [blood.heat, ...Object.values(blood.regions)] };
   }, { to: 4000, step: 2, fastest: .03 });
+});
+
+// Weight that comes and goes, a heel that rises and sets down, and toes that fidget.
+test('bare feet give way without jumps', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { level: 'crowd', feet: { arch: .5 } }), feet = createFootBiomechanics(figure), skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { position } = skin.geometry.attributes;
+  const low = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) < .06).filter((_, i) => i % 12 === 0), at = new Vector3();
+  const read = (state, pose) => t => {
+    figure.setPose({ surfaceY: 0 });
+    pose?.(t);
+    feet.update(state?.(t));
+    return Object.fromEntries(low.map(i => ['point ' + i, skin.getVertexPosition(i, at).applyMatrix4(skin.matrixWorld).toArray()]));
+  };
+  const wave = t => .5 - .5 * Math.cos(Math.PI * t), step = 1 / 20;
+  smooth('weight', read(t => ({ l: { load: 1.5 * wave(t) }, r: { load: 1.5 - 1.5 * wave(t) } })), { to: 1, step, fastest: .1 });
+  smooth('grip', read(t => ({ l: { grip: wave(t) }, r: { spread: wave(t), lift: 30 * wave(t) } })), { to: 1, step, fastest: .3 });
+  smooth('heels', read(null, t => raiseHeels(figure, { l: 50 * wave(t), r: 25 * wave(t) })), { to: 1, step, fastest: 1, jump: 3e-4 });
+  smooth('off the ground', read(null, t => { figure.root.position.y += .03 * wave(t); figure.root.updateMatrixWorld(true); }), { to: 1, step, fastest: .3 });
+  smooth('idle', read(t => sampleToes(t, { seed: 2, restlessness: 3 })), { to: 8, step: 1 / 10, fastest: .4 });
+  feet.dispose();
+  figure.dispose();
 });
 
 test('breath, sway and tremor are continuous', () => {

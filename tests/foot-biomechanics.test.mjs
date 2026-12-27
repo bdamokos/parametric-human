@@ -1,0 +1,276 @@
+// Bare feet that give way: as modelled in stance, never through the ground, an arch
+// that follows the weight and the toes, pads that keep their volume, and toes that
+// bend one by one with their nails on.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Triangle, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { assembleChild } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
+import { evaluateLocomotionPose, groundCobbles, planFootsteps } from 'parametric-human/solvers';
+import { createFootBiomechanics, raiseHeels, sampleToes } from 'parametric-human/solvers/foot-biomechanics';
+import { readBareFeet } from '../src/shared/bare-feet.mjs';
+import { poseLeg, rigFor } from '../src/solvers/locomotion-rig.mjs';
+
+const { max, min, abs, hypot } = Math, folder = process.env.HUMAN_BASES;
+const skip = folder ? false : 'set HUMAN_BASES to a folder with female_base.glb and male_base.glb';
+const bases = {}, load = sex => bases[sex] ??= loadHuman(join(folder, sex + '_base.glb'));
+const skinOf = (figure, level = 0) => figure.lod[level].find(mesh => mesh.material.name === 'Human_skin');
+const standing = async (sex, feet = {}, more) => assembleHuman(await load(sex), { level: 'crowd', feet, ...more, pose: { surfaceY: 0 } });
+const both = async run => { for (const sex of ['female', 'male']) await run(sex); };
+
+// The skin of the left foot in millimetres over the world, `x` to the outside, with what is known of each point.
+function reader(figure) {
+  const { sides: { l } } = readBareFeet(figure), at = new Vector3();
+  const read = ({ mesh, ids }) => {
+    figure.root.updateMatrixWorld(true);
+    return Array.from(ids, i => mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld).toArray().map((v, k) => 1e3 * v * (k ? 1 : l.sign)));
+  };
+  const [skin] = l.tables, corner = new Map([...skin.ids].map((i, n) => [i, n])), { index } = skin.mesh.geometry, faces = [];
+  for (let f = 0; f < index.count; f += 3) { const own = [0, 1, 2].map(k => corner.get(index.getX(f + k))); if (own.every(n => n !== undefined)) faces.push(own); }
+  return { foot: l, skin, faces, points: (n = 0) => read(l.tables[n]) };
+}
+const lowest = points => min(...points.map(p => p[1]));
+const furthest = (a, b) => max(...a.map((p, i) => hypot(...p.map((v, k) => v - b[i][k]))));
+// The free height under the inner edge, and the back of the foot at half its length.
+const arch = ({ skin: { t, across, count } }, points) => min(...points.filter((_, n) => n < count && abs(t[n] - .42) < .06 && across[n] > .04 && across[n] < .3).map(p => p[1]));
+const back = ({ skin: { t } }, points) => max(...points.filter((_, n) => abs(t[n] - .5) < .035).map(p => p[1]));
+const breadth = ({ skin: { t, rest } }, points, from, to) => {
+  const x = points.filter((_, n) => t[n] > from && t[n] < to && rest[3 * n + 1] < 25).map(p => p[0]);
+  return max(...x) - min(...x);
+};
+// What lies on the floor, in square centimetres.
+const printed = ({ faces }, points) => faces.reduce((sum, f) => {
+  const [a, b, c] = f.map(n => points[n]);
+  return max(a[1], b[1], c[1]) > .3 ? sum : sum + abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 200;
+}, 0);
+
+// How often faces wind round a point.
+const winding = (points, faces, p) => faces.reduce((sum, f) => {
+  const [a, b, c] = f.map(n => points[n].map((v, k) => v - p[k])), [x, y, z] = [a, b, c].map(v => hypot(...v)), dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  return sum + Math.atan2(a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]), x * y * z + dot(a, b) * z + dot(b, c) * x + dot(a, c) * y);
+}, 0) / (2 * Math.PI);
+
+const triangle = new Triangle(), hit = new Vector3(), here = new Vector3();
+const depth = (points, faces, p) => min(...faces.map(f => {
+  triangle.set(...f.map((n, k) => [triangle.a, triangle.b, triangle.c][k].set(...points[n])));
+  return triangle.closestPointToPoint(here.set(...p), hit).distanceTo(here);
+}));
+
+// Hips go down by `drop` metres with both soles where they were.
+function squat(figure, drop) {
+  figure.root.updateMatrixWorld(true);
+  const rig = rigFor(figure.skeleton), at = ({ b }) => b.getWorldPosition(new Vector3()), legs = [rig.left, rig.right].map(leg => [leg, at(leg.foot)]);
+  figure.root.position.y -= drop;
+  figure.root.position.z -= drop / 3;
+  figure.root.updateMatrixWorld(true);
+  for (const [leg, ankle] of legs) poseLeg(leg, { hip: at(leg.hip), ankle, pitch: 0, toeBend: 0, yaw: 0 }, 0);
+  figure.root.updateMatrixWorld(true);
+}
+const states = {
+  'both feet': [{}], 'one leg': [{ l: { load: 1 }, r: { load: 0 } }], 'a landing': [{ l: { load: 2.5 }, r: { load: 2.5 } }], 'no weight': [{ l: { load: 0 }, r: { load: 0 } }],
+  'gripping': [{ l: { grip: 1 }, r: { grip: 1 } }], 'fanned out': [{ l: { spread: 1 }, r: { spread: 1 } }], 'big toe up': [{ l: { lift: [30, 0, 0, 0, 0] } }], 'toes up': [{ l: { lift: 25 } }],
+  'heels 12': [{}, h => raiseHeels(h, { l: 12, r: 12 })], 'heels 30': [{}, h => raiseHeels(h, { l: 30, r: 30 })], 'heels 55': [{}, h => raiseHeels(h, { l: 55, r: 55 })],
+  'push-off': [{ l: { load: 1 }, r: { load: 0 } }, h => raiseHeels(h, { l: 40 })], 'squat': [{}, h => squat(h, .4)], 'squat on the toes': [{}, h => { squat(h, .4); raiseHeels(h, { l: 30, r: 30 }); }],
+};
+const traits = [{}, { arch: -1, bunion: 1, swelling: 1 }, { arch: 1, toes: 'greek' }, { toes: 'roman', bunion: .5 }];
+
+test('wrong options, shoes, socks and children are refused, and heels go no higher than they can', { skip }, async () => {
+  const figure = await standing('female'), feet = createFootBiomechanics(figure);
+  for (const [bad, says] of [[{ left: {} }, /l and r/], [{ l: { weight: 1 } }, /weight of foot l/], [{ l: { load: -1 } }, /l\.load/], [{ r: { grip: 2 } }, /r\.grip/], [{ l: { lift: [1, 2] } }, /five/], [{ l: { lift: NaN } }, /l\.lift/]]) assert.throws(() => feet.update(bad), says);
+  assert.throws(() => raiseHeels(figure, { l: 80 }), RangeError);
+  assert.throws(() => sampleToes(NaN), TypeError);
+  assert.throws(() => createFootBiomechanics(figure, { floor: 0 }), /floor/);
+  feet.dispose();
+  assert.throws(() => feet.update(), /disposed/);
+  figure.dispose();
+  const shod = await standing('male', {}, { wardrobe: ['derby'] });
+  assert.throws(() => createFootBiomechanics(shod), /bare feet/);
+  shod.dispose();
+  if (!existsSync(join(folder, 'child_07.glb'))) return;
+  const child = assembleChild(await loadChild(join(folder, 'child_07.glb')), {});
+  assert.throws(() => createFootBiomechanics(child), /adult/);
+  child.dispose();
+});
+
+test('someone who stands on both feet has them as modelled, and gets them back as they were', { skip }, () => both(async sex => {
+  for (const feet of traits) {
+    const figure = await standing(sex, feet), before = figure.lod.map((_, level) => skinOf(figure, level).geometry), foot = reader(figure), was = foot.points(), solver = createFootBiomechanics(figure);
+    const { l, r } = solver.update();
+    assert.ok(abs(l.load - .5) < .02 && abs(r.load - .5) < .02, 'the weight is ' + l.load + ' and ' + r.load);
+    assert.ok(furthest(foot.points(), was) < .2, 'stance moves the foot by ' + furthest(foot.points(), was).toFixed(2) + ' mm');
+    // A new pose is set down as if the last one had never been.
+    raiseHeels(figure, { l: 45, r: 45 });
+    solver.update({ l: { grip: .5 } });
+    figure.setPose({ surfaceY: 0 });
+    solver.update({ l: { load: .5 }, r: { load: .5 } });
+    assert.ok(furthest(foot.points(), was) < .2, 'after a raised heel the foot is off by ' + furthest(foot.points(), was).toFixed(2) + ' mm');
+    solver.update({ l: { load: 1, grip: 1 } });
+    solver.dispose();
+    solver.dispose();
+    assert.deepEqual(figure.lod.map((_, level) => skinOf(figure, level).geometry), before);
+    assert.ok(furthest(foot.points(), was) < 1e-6);
+    figure.dispose();
+  }
+}));
+
+test('no state goes through the floor, and what bears weight lies on it, on every level of detail', { skip }, () => both(async sex => {
+  for (const feet of traits) {
+    const figure = await standing(sex, feet), foot = reader(figure), solver = createFootBiomechanics(figure);
+    for (const [name, [state, pose]] of Object.entries(states)) {
+      const label = [sex, JSON.stringify(feet), name].join(' ');
+      figure.setPose({ surfaceY: 0 });
+      pose?.(figure);
+      const { l } = solver.update(state);
+      foot.foot.tables.forEach((table, level) => {
+        const points = foot.points(level), low = lowest(points);
+        assert.ok(points.flat().every(Number.isFinite), label + ' has numbers that are none');
+        assert.ok(low > -.02 && low < .3, `${label}: the lowest skin of level ${level} is at ${low.toFixed(2)} mm`);
+        const ball = min(...points.filter((_, n) => table.t[n] > .6 && table.t[n] < .8).map(p => p[1])), toe = min(...points.filter((_, n) => table.toe[5 * n] > .9 && table.along[5 * n] > 20).map(p => p[1]));
+        assert.ok(ball < .5, `${label}: the ball hovers at ${ball.toFixed(1)} mm on level ${level}`);
+        if (!/up/.test(name) && l.load) assert.ok(toe < 1.5, `${label}: the big toe hovers at ${toe.toFixed(1)} mm on level ${level}`);
+      });
+    }
+    solver.dispose();
+    figure.dispose();
+  }
+}));
+
+test('feet follow cobbles, stand on a platform and hang free above the ground', { skip }, async () => {
+  const figure = await standing('female'), foot = reader(figure), stones = groundCobbles({ seed: 5 }), solver = createFootBiomechanics(figure, { ground: stones });
+  const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 1.6 }, ground: stones }), over = stones;
+  for (let i = 0; i <= 12; i++) {
+    evaluateLocomotionPose(figure.skeleton, plan, plan.duration * i / 12);
+    solver.update();
+    const deep = min(...foot.points().map(([x, y, z]) => y - 1e3 * over(foot.foot.sign * x / 1e3, z / 1e3)));
+    assert.ok(deep > -.05, 'step ' + i + ' goes ' + (-deep).toFixed(2) + ' mm into the stones');
+  }
+  solver.dispose();
+  figure.setPose({ surfaceY: .4 });
+  const high = createFootBiomechanics(figure, { ground: .4 });
+  high.update({ l: { load: 1 } });
+  assert.ok(abs(lowest(foot.points()) - 400) < .05);
+  high.dispose();
+  const free = createFootBiomechanics(figure), { l } = free.update();
+  assert.equal(l.load, 0);
+  assert.ok(l.arch > 8 && l.pressed.heel < 0 && printed(foot, foot.points()) === 0);
+  free.dispose();
+  figure.dispose();
+});
+
+test('the arch sinks with every bit of weight, a loose flat foot further than a stiff high one', { skip }, () => both(async sex => {
+  const drops = [];
+  for (const at of [-1, 0, 1]) {
+    const figure = await standing(sex, { arch: at }), foot = reader(figure), solver = createFootBiomechanics(figure);
+    const heights = [0, .1, .25, .5, .75, 1, 1.5].map(load => { solver.update({ l: { load } }); return back(foot, foot.points()); });
+    heights.slice(1).forEach((height, i) => assert.ok(height < heights[i], sex + ' arch ' + at + ' rises from ' + heights[i].toFixed(1) + ' to ' + height.toFixed(1)));
+    drops.push(heights[0] - heights[3]);
+    solver.dispose();
+    figure.dispose();
+  }
+  assert.ok(drops[0] > drops[1] && drops[1] > drops[2], sex + ' drops by ' + drops.map(v => v.toFixed(1)));
+  // Measured: 12 mm between a foot that hangs free and one that bears half the weight.
+  assert.ok(abs(drops[1] - 12) < 3, sex + ' drops by ' + drops[1].toFixed(1) + ' mm');
+}));
+
+test('toes that bend back wind the arch up and shorten the foot, also when nothing else moves', { skip }, () => both(async sex => {
+  const figure = await standing(sex), foot = reader(figure), solver = createFootBiomechanics(figure), long = points => {
+    const at = (from, to) => { const own = points.filter((_, n) => foot.skin.t[n] > from && foot.skin.t[n] < to && foot.skin.rest[3 * n + 1] < 40); return own.reduce((sum, p) => sum + p[2], 0) / own.length; };
+    return at(.62, .72) - at(-.1, .1);
+  };
+  const [flat, up] = [0, 30].map(lift => { const report = solver.update({ l: { load: .5, lift } }).l, points = foot.points(); return { report, arch: arch(foot, points), long: long(points) }; });
+  assert.ok(up.report.arch > 2 && up.arch > flat.arch + 1.5, sex + ' the arch goes from ' + flat.arch.toFixed(1) + ' to ' + up.arch.toFixed(1));
+  assert.ok(up.long < flat.long - 1 && up.long > .95 * flat.long, sex + ' the length goes from ' + flat.long.toFixed(1) + ' to ' + up.long.toFixed(1));
+  const wound = [0, 15, 30, 45].map(angle => { figure.setPose({ surfaceY: 0 }); raiseHeels(figure, { l: angle, r: angle }); return solver.update({ l: { load: .5 } }).l; });
+  wound.forEach(({ toes }, i) => assert.ok(abs(toes - 15 * i) < 1, 'the toes bend by ' + toes));
+  for (let i = 1; i < 4; i++) assert.ok(wound[i].arch > wound[i - 1].arch + .8);
+  solver.dispose();
+  figure.dispose();
+}));
+
+test('pads under weight go flat and wide, those without hang down round and narrow, with the same volume', { skip }, () => both(async sex => {
+  const figure = await standing(sex), foot = reader(figure), solver = createFootBiomechanics(figure), { skin: { t, rest }, faces } = foot;
+  const of = load => { solver.update({ l: { load } }); const points = foot.points(); return { points, area: printed(foot, points), heel: breadth(foot, points, 0, .22), ball: breadth(foot, points, .58, .78) }; };
+  const [free, stance, full] = [0, .5, 1].map(of);
+  assert.ok(full.area > 1.08 * stance.area && stance.area > free.area, [free, stance, full].map(({ area }) => area.toFixed(0)) + ' cm² on the floor');
+  assert.ok(full.heel > stance.heel + .8 && full.heel < stance.heel + 8 && free.heel < stance.heel - .8, 'the heel is ' + [free, stance, full].map(({ heel }) => heel.toFixed(1)) + ' mm wide');
+  assert.ok(full.ball > stance.ball + 1.5 && full.ball < stance.ball + 12 && free.ball < stance.ball, 'the ball is ' + [free, stance, full].map(({ ball }) => ball.toFixed(1)) + ' mm wide');
+  // The heel up to its bone, closed by a cone to one point in it. In the air nothing else holds it.
+  figure.setPose({ surfaceY: .2 });
+  const middle = foot.foot.pads.heel, heel = faces.filter(f => f.every(n => t[n] < .22 && rest[3 * n + 1] < 45)), volume = points => {
+    const top = [0, 1, 2].map(k => heel.flat().reduce((sum, n) => sum + points[n][k], 0) / heel.length / 3), from = [top[0], top[1] + 20 - middle[1], top[2]];
+    return abs(heel.reduce((sum, f) => { const [a, b, c] = f.map(n => points[n].map((v, k) => v - from[k])); return sum + a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); }, 0)) / 6000;
+  };
+  const [round, own] = [0, .5].map(load => { solver.update({ l: { load }, r: { load } }); return volume(foot.points()); });
+  assert.ok(abs(round / own - 1) < .06, sex + ' the heel has ' + own.toFixed(1) + ' and ' + round.toFixed(1) + ' cm³');
+  solver.dispose();
+  figure.dispose();
+}));
+
+test('toes grip, fan out and lift one by one without passing through each other', { skip }, () => both(async sex => {
+  for (const feet of traits) {
+    const figure = await standing(sex, feet), foot = reader(figure), { skin: { toe, along } } = foot, solver = createFootBiomechanics(figure);
+    const own = (points, k) => points.filter((_, n) => toe[5 * n + k] > .97 && along[5 * n + k] > 12), tip = (points, k) => own(points, k).reduce((a, p) => p[2] > a[2] ? p : a);
+    // How deep a toe reaches into its neighbour: faces wind by more than a half round a point inside.
+    const skins = [0, 1, 2, 3, 4].map(k => ({ points: [...toe.keys()].filter(i => i % 5 === k && toe[i] > .97 && along[i] > 12).map(i => (i - k) / 5), faces: foot.faces.filter(f => f.every(n => toe[5 * n + k] > .5 && along[5 * n + k] > 0)) }));
+    const within = points => [0, 1, 2, 3].map(k => [[k, k + 1], [k + 1, k]].reduce((deep, [a, b]) => max(deep, ...skins[a].points.map(n => abs(winding(points, skins[b].faces, points[n])) > .5 ? depth(points, skins[b].faces, points[n]) : 0)), 0));
+    solver.update();
+    const was = foot.points(), beside = within(was);
+    for (const [name, state] of Object.entries({ grip: { grip: 1 }, fan: { spread: 1 }, both: { grip: .6, spread: .6 }, up: { lift: 30 }, one: { load: 1 }, free: { load: 0 }, wave: { lift: [0, 5, 10, 15, 20] } })) {
+      solver.update({ l: { load: .5, ...state } });
+      within(foot.points()).forEach((deep, k) => assert.ok(deep < beside[k] + 1, `${sex} ${JSON.stringify(feet)} ${name}: toes ${k + 1} and ${k + 2} are ${deep.toFixed(1)} mm into each other`));
+    }
+    solver.update({ l: { grip: 1 } });
+    const curled = foot.points();
+    for (let k = 0; k < 5; k++) assert.ok((!k || tip(curled, k)[2] < tip(was, k)[2] - 5) && lowest(own(curled, k)) < lowest(own(was, k)) + 1, sex + ' toe ' + (k + 1) + ' curls on the floor');
+    solver.update({ l: { lift: [25, 0, 0, 0, 0] } });
+    const lifted = foot.points();
+    assert.ok(tip(lifted, 0)[1] > tip(was, 0)[1] + 10 && abs(tip(lifted, 3)[1] - tip(was, 3)[1]) < 2, 'the big toe lifts alone');
+    solver.update({ l: { spread: 1 } });
+    const fanned = foot.points();
+    assert.ok(tip(fanned, 4)[0] - tip(fanned, 0)[0] > tip(was, 4)[0] - tip(was, 0)[0] + 6, 'the toes fan out');
+    solver.dispose();
+    figure.dispose();
+  }
+}));
+
+test('nails stay on their toes, off the floor', { skip }, async () => {
+  const figure = assembleHuman(await load('female'), { level: 'live', feet: {}, toenails: {}, pose: { surfaceY: 0 } }), foot = reader(figure), at = foot.foot.tables.findIndex(({ nails }) => nails), nails = foot.foot.tables[at];
+  const pick = Array.from({ length: Math.ceil(nails.count / 9) }, (_, i) => 9 * i), solver = createFootBiomechanics(figure);
+  const gaps = () => { const skin = foot.points().filter((_, n) => foot.skin.front[n] > .8), own = foot.points(at); return pick.map(i => min(...skin.map(p => hypot(p[0] - own[i][0], p[1] - own[i][1], p[2] - own[i][2])))); };
+  solver.update();
+  const was = gaps();
+  for (const [name, [state, pose]] of Object.entries(states)) {
+    figure.setPose({ surfaceY: 0 });
+    pose?.(figure);
+    solver.update(state);
+    const off = max(...gaps().map((gap, i) => abs(gap - was[i])));
+    assert.ok(off < 1.2, name + ': a nail is ' + off.toFixed(2) + ' mm off its toe');
+    assert.ok(lowest(foot.points(at)) > -.02, name + ': a nail goes into the floor');
+  }
+  solver.dispose();
+  figure.dispose();
+});
+
+test('raised heels keep the balls of the feet in place and need no solver', { skip }, () => both(async sex => {
+  const figure = await standing(sex), foot = reader(figure), at = name => figure.bones[name].getWorldPosition(new Vector3()), was = { ball: at('ball_l'), heel: at('foot_l'), pelvis: at('pelvis') };
+  raiseHeels(figure, { l: 35, r: 35 });
+  assert.ok(hypot(at('ball_l').x - was.ball.x, at('ball_l').z - was.ball.z) < .004);
+  assert.ok(at('foot_l').y > was.heel.y + .05 && at('pelvis').y > was.pelvis.y + .05);
+  assert.ok(lowest(foot.points()) > -1.5, 'plain skin goes ' + lowest(foot.points()).toFixed(1) + ' mm into the floor');
+  figure.setPose({ surfaceY: 0 });
+  raiseHeels(figure, { l: 30 });
+  assert.ok(abs(at('pelvis').y - was.pelvis.y) < .002 && at('foot_l').y > was.heel.y + .04, 'one heel lifts on a bent knee');
+  figure.dispose();
+}));
+
+test('idle toes rest most of the time, never both feet alike, and any second can be asked for', () => {
+  const seen = Array.from({ length: 1200 }, (_, i) => sampleToes(i / 5, { seed: 4 })), busy = ({ grip, spread, lift }) => max(grip, spread, max(...lift) / 20) > .02;
+  const share = seen.filter(({ l }) => busy(l)).length / seen.length;
+  assert.ok(share > .05 && share < .35, 'toes move ' + (100 * share).toFixed(0) + '% of the time');
+  assert.notDeepEqual(seen.map(({ l }) => l), seen.map(({ r }) => r));
+  assert.deepEqual(sampleToes(80.2, { seed: 4 }), sampleToes(80.2, { seed: 4 }));
+  assert.ok(Array.from({ length: 200 }, (_, i) => sampleToes(i, { restlessness: 0 })).every(({ l, r }) => !busy(l) && !busy(r)));
+});

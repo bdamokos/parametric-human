@@ -1065,6 +1065,9 @@ export default {
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
+      "createFootBiomechanics",
+      "raiseHeels",
+      "sampleToes",
       "sampleMotorNoise",
       "samplePosturalSway",
       "sampleStance",
@@ -1322,6 +1325,11 @@ export default {
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/foot-biomechanics": [
+      "createFootBiomechanics",
+      "raiseHeels",
+      "sampleToes"
     ],
     "./solvers/conversation": [
       "conversationLookahead",

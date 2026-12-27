@@ -18,6 +18,8 @@ Both fields are for adult figures. A figure without them is the plain base, with
 
 With `feet`, even as `{}`, the foot carries weight. Heel, ball, outer edge and the pads of all five toes rest on the same plane within 1 mm, the skin spreads out where it presses, and the inner arch is free. The toes close up as they do under weight: the webs reach about half way along the lesser toes, which rise to their middle joint and bend down from there, and the little toe lies against its neighbour. The ankle bones show, the outer one lower and further back than the inner one. The height of the hips stays the same.
 
+The shape is that of someone who stands on both feet. To let arch, pads and toes respond to weight, raised heels and the ground, add [`createFootBiomechanics`](foot-biomechanics.md).
+
 ## Traits
 
 `arch` and `bunion` take one number for both feet or `{ l, r }`.
