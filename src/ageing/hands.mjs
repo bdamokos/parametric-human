@@ -52,7 +52,7 @@ function lift({ wrist, along, wide, out, length, places, bones, web, ulna }, p) 
   for (const { a, way, size, first } of bones) {
     const e = sub(p, a), s = dot(e, way), beside = abs(dot(e, cross(way, out)));
     if (s < -8 || s > size + 9 || beside > 9) continue;
-    const middle = bell(beside, 5);
+    const middle = bell(beside, 5) * smooth(9, 5.5, beside);
     by -= .8 * middle * smooth(.12, .4, s / size) * smooth(.92, .64, s / size);
     if (first) by += .7 * middle * bell(s - size, 4.5);
   }

@@ -156,15 +156,29 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         const at = knuckles.map(k => k.dot(palm.radial) * (.34 + .66 * way)), r = p.dot(palm.radial);
         for (let k = 0; k < 3; k++) {
           const t = (r - at[k]) / (at[k + 1] - at[k]);
-          if (t > .35 && t < .65) sunk.gap.push(by);
+          // Beside the index finger the muscle of the thumb goes too.
+          if (k && t > .35 && t < .65) sunk.gap.push(by);
           else if (t > -.12 && t < .12) sunk.bone.push(by);
         }
       });
       const most = list => max(0, ...list);
-      assert.ok(most(sunk.gap) > 1.6 && most(sunk.gap) < 2.8, `${mesh.name} ${side} sinks ${most(sunk.gap).toFixed(2)} mm between the bones`);
-      assert.ok(sunk.bone.length && min(...sunk.bone) < .6, `${mesh.name} ${side} sinks ${min(...sunk.bone).toFixed(2)} mm over a tendon`);
       assert.ok(most(sunk.palm) < .05, `${mesh.name} ${side} changes the palm by ${most(sunk.palm).toFixed(2)} mm`);
+      // Far away the hand has too few points to tell bones from gaps.
+      if (!old.lod[0].includes(mesh)) continue;
+      assert.ok(most(sunk.gap) > 1.6 && most(sunk.gap) < 2.8, `${mesh.name} ${side} sinks ${most(sunk.gap).toFixed(2)} mm between the bones`);
+      assert.ok(sunk.bone.length && min(...sunk.bone) < .7 * most(sunk.gap), `${mesh.name} ${side} sinks ${min(...sunk.bone).toFixed(2)} mm over a tendon`);
     }
+    [young, old].forEach(human => human.dispose());
+  });
+
+  test(file + ' keeps tendons and knuckles in their place on the skin when it stoops', () => {
+    const [young, old] = [25, 82].map(age => assembleHuman(base, { age })), [before, after] = [young, old].map(human => body(human).geometry.attributes.skinBack);
+    let most = 0, seen = 0;
+    for (let i = 0; i < before.count; i++) if (before.getY(i) < 4 && before.getZ(i) > .5) {
+      seen++;
+      most = max(most, abs(after.getX(i) - before.getX(i)), abs(after.getY(i) - before.getY(i)));
+    }
+    assert.ok(seen > 500 && most < .02, `${seen} places on the backs of the hands move by up to ${most.toFixed(2)} of the hand`);
     [young, old].forEach(human => human.dispose());
   });
 

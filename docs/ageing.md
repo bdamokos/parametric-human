@@ -20,7 +20,7 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 
 | Trait | More of it means |
 | --- | --- |
-| `volume` | Emptier temples and cheeks, thinner lips |
+| `volume` | Emptier temples, eye sockets and cheeks, thinner lips |
 | `sag` | Deeper folds beside the mouth, jowls, a fuller throat with two bands, lower and hooded lids, and bags. A lower chest and lower [buttocks](body-fat.md#the-buttocks), and looser upper arms |
 | `lines` | Lines in the face, neck and hands, as if up to 14 years older. The cheeks get theirs last |
 | `sun` | More sun spots, most on fair skin, and more uneven colour, with redness round the nose |
@@ -74,12 +74,12 @@ A figure has one hormone for all its years. For somebody whose hormones changed 
 
 Four rows differ from their source:
 
-- **Pace of the face.** The study found that women's faces change about twice as fast as men's, and up to three times as fast between 50 and 60. Here only that peak is kept. Both sexes have changed fully by 75, so that a woman and a man of the same age look it.
-- **Stature.** The study found 3 cm less in men and 5 cm in women from 30 to 70, and 5 and 8 cm by 80. Here it is 2.5 and 3 cm at 70 and 3.5 and 4.3 cm at 80, and only 3 to 4 mm more by 95. All of it comes from the trunk and the stoop, and the legs keep their length. For somebody of a measured height use [`fitPerson`](anthropometry.md).
+- **Pace of the face.** The study found that women's faces change about twice as fast as men's, and up to three times as fast between 50 and 60. Here only that peak is kept. Both sexes have changed equally by 75, so that a woman and a man of the same age look it. From about 60 to 88, temples, eye sockets and cheeks also hollow further, and jowls, throat and neck bands hang lower.
+- **Stature.** The study found 3 cm less in men and 5 cm in women from 30 to 70, and 5 and 8 cm by 80. Here it is 2.4 and 3 cm at 70 and 3.6 and 4.4 cm at 80, and only 3 to 6 mm more by 95. All of it comes from the trunk and the stoop, and the legs keep their length. For somebody of a measured height use [`fitPerson`](anthropometry.md).
 - **Open eye.** The study, of Koreans, found more than a quarter less at 80 than at 25.
 - **Grey hair.** The study found grey hair on 74% of people from 45 to 65, 27% of the hair on average. Here it is 29% in women and 36% in men.
 
-A typical person of 80 stands almost upright. A strong stoop is a trait of some people, set with `stoop`.
+A typical person of 80 stands almost upright, and the upper back rounds by 13° in all by 90. A strong stoop is a trait of some people, set with `stoop`.
 
 Temples, cheeks, jowls, throat, folds, spots, the hollow beside the thumb, redness and the places that turn grey first are shaped by eye within the timing of these studies.
 

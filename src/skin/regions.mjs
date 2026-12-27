@@ -161,17 +161,15 @@ function patches(next) {
  * and `seed` places its patches. The red of `young` lips stays inside their
  * border, and the lids of an `infant` are as pale as the cheeks. `uneven` is the share of older skin in the patches. Only `rich`
  * meshes shade their hollows. `folds` is how far the folds of the `neck`, of
- * the `smile` and below the corners of the `mouth` stand open, and `eyes`
- * lists the middle of each eye where the mesh was modelled.
+ * the `smile` and below the corners of the `mouth` stand open, and `joints`
+ * holds the place of each joint where the mesh was modelled.
  */
-export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, young = false, infant = false, uneven = 0, folds = {}, eyes = [] }) {
+export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed, lips = .5, young = false, infant = false, uneven = 0, folds = {} }) {
   const { melanin, filter } = pigment;
   const { position, normal, uv, skinIndex, skinWeight } = mesh.geometry.attributes, n = position.count;
   const zone = new Float32Array(4 * n), flow = new Float32Array(4 * n), tone = new Float32Array(3 * n), marks = new Float32Array(3 * n), back = new Float32Array(4 * n), hollow = rich ? yield* hollows(mesh.geometry) : () => 0;
   yield;
   const names = skeleton.bones.map(b => b.name);
-  const at = new Map();
-  skeleton.bones.forEach((bone, i) => at.set(bone.name, new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert())));
   // The palm faces the way the fingers close.
   const palms = Object.fromEntries(['l', 'r'].map(side => {
     const hand = at.get('hand_' + side), index = at.get('index_01_' + side), pinky = at.get('pinky_01_' + side), middle = at.get('middle_01_' + side);
@@ -219,7 +217,7 @@ export function* regionFields({ mesh, skeleton, pigment, rich, seed, lips = .5, 
     if (abs(s) < .09 && y > .565 && y < .6) parting.push(new Vector3().fromBufferAttribute(position, i));
   }
   // How far the skin lies from the middle of each eye. It is closest where a lid touches the eye.
-  const lidded = rich && uv ? eyes.map(eye => {
+  const lidded = rich && uv ? ['eye_l', 'eye_r'].flatMap(name => at.get(name) ?? []).map(eye => {
     let least = Infinity;
     for (let i = 0; i < n; i++) least = min(least, p.fromBufferAttribute(position, i).distanceTo(eye));
     return { eye, least };
