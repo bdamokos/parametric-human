@@ -185,11 +185,13 @@ export function deform(before, index, field, layered) {
     if (q >= rimReach * rimReach || h <= -reach || h >= reach) continue;
     const tissue = mobility ? mobility(before[i], before[i + 1], h) : 1;
     if (!tissue) continue;
-    const window = smooth(-reach, -.36 * reach, h) * (1 - smooth(.45 * reach, reach, h));
-    const fabric = kind === 'fabric';
+    const fabric = kind === 'fabric', fade = fabric ? smoother : smooth;
+    const window = fade(-reach, -.36 * reach, h) * (1 - fade(.45 * reach, reach, h));
     const core = 1 - (fabric ? smoother(.10, 1.02, q)
       : kind === 'pad' ? smooth(.52, 1.02, q) : smooth(.14, finger ? 1 : .70, q));
-    const edge = fabric ? smoother(.63, 1.33, q) * (1 - smoother(1.40, rimReach * rimReach, q))
+    // The fabric shoulder has a curved crown. Overlap the rising and
+    // descending ramps so the crest has no flat band along the strap.
+    const edge = fabric ? smoother(.59, 1.42, q) * (1 - smoother(.87, rimReach * rimReach, q))
       : smooth(.52, 1.20, q) * (1 - smooth(1.30, rimReach * rimReach, q));
     rim[k] = window * edge * tissue * tissue;
     if (kind === 'pad') {

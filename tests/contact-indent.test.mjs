@@ -82,14 +82,21 @@ test('mismatched cloth and skin tessellation retain clearance and shade through 
   control.dispose();
 });
 
-test('a deep fabric press limits the shoulder without losing volume balance', () => {
-  const mesh = patch(), control = createContactIndent(adult);
+test('a deep fabric press limits the shoulder while preserving a curved crown and volume', () => {
+  const mesh = new Mesh(new PlaneGeometry(.12, .12, 480, 12), new MeshStandardMaterial());
+  const control = createContactIndent(adult);
   const [fit] = control.apply([mark(mesh, { kind: 'fabric', radii: [.018, .024], maxDepth: .010, penetration: .012 })]);
   assert.ok(fit.scale > 0 && fit.scale < 1);
-  const p = mesh.geometry.attributes.position;
+  const p = mesh.geometry.attributes.position, section = new Map();
   let highest = 0;
-  for (let i = 0; i < p.count; i++) highest = Math.max(highest, p.getZ(i));
+  for (let i = 0; i < p.count; i++) {
+    highest = Math.max(highest, p.getZ(i));
+    if (p.getX(i) > 0 && Math.abs(p.getY(i)) < 1e-8) section.set(p.getX(i), p.getZ(i));
+  }
   assert.ok(highest > .001 && highest <= .018 * .11 + 1e-7);
+  const crest = Math.max(...section.values());
+  assert.equal([...section.values()].filter(z => crest - z < 1e-9).length, 1, 'a strap shoulder must have a curved crest');
+
   close(volume(mesh), 0, 1e-10);
   control.dispose();
 });
