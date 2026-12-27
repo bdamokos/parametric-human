@@ -148,9 +148,6 @@ export function* waistEdge(figure, body, belt) {
   return { edge, width, front, back, sample };
 }
 
-// A broad blend across the inside of a bend lets cloth span the hollow.
-// The helper joint holds the outside of the kneecap at the half angle.
-// Across the fly and seat both thighs carry a share of the centre seam.
 // Behind the knee the cloth goes over from thigh to calf at an even rate. Both
 // ends are rounded, or the leg would have a corner halfway down the shin.
 const round = .3;
@@ -158,6 +155,10 @@ function chord(b) {
   const near = min(b, 1 - b), v = near < round ? near * near / (2 * round * (1 - round)) : (near - round / 2) / (1 - round);
   return b < .5 ? v : 1 - v;
 }
+
+// A broad blend across the inside of a bend lets cloth span the hollow.
+// The helper joint holds the outside of the kneecap at the half angle.
+// Across the fly and seat both thighs carry a share of the centre seam.
 export function rigBlock(figure, fit) {
   const { legs, belt, cap, fork } = fit;
   const joint = key => figure.skeleton.bones.indexOf(figure.bones[key]);
