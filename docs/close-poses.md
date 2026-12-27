@@ -29,24 +29,30 @@ The plan measures both figures as they are dressed. Plan again after a change of
 
 ## Kinds
 
-- **`embrace`** Both start about a metre apart, take one step in with open arms and close them. The right arm goes over the partner’s shoulder and the left one round the ribs, heads pass on opposite sides, the upper chests meet and the hips stay apart. One hand pats, then both step back. When the heights differ by more than about 6 cm, the taller one has both arms over the shoulders and the shorter one both round the lower ribs.
-- **`dance_hold`** `a` leads. The right hand lies on the partner’s left shoulder blade, the partner’s left hand on the upper right arm, and the other hands are joined at about the eye level of the shorter one. After a moment they dance one box: ahead, aside, close, back, aside, close.
-- **`assisted_rise`** `b` sits on a chair and `a` stands in front, one foot ahead, knees and hips bent and the back straight. Each holds the forearms of the other. `b` leans forward and rises, `a` shifts the weight back. They end upright and still hold each other. `plan.seat` has the middle of the front edge of the seat for your chair, as `{ position, yaw }`.
+- **`embrace`** Both step in with open arms and stagger their feet. The right arm goes over the partner’s shoulder and the left one round the ribs. Their heads pass beside one another and their eyes soften as the chests meet. The upper hand lies on the back and the lower one round the partner’s side, with the wrist nearly straight and each finger bent until it meets the cloth. With a substantial height difference, the taller person bends towards the partner and reaches over both shoulders while the shorter person holds around the lower ribs.
+- **`dance_hold`** `a` leads. The leader’s right hand lies just below the follower’s left shoulder blade and the follower’s left hand rests on the leader’s upper right arm. Their free hands join palm to palm out to the side near the shorter person’s shoulder height. The dancers stand slightly offset and transfer their weight through a box step.
+- **`assisted_rise`** `b` sits on a chair and `a` stands in front with staggered feet and bent knees. The helper takes the sitter’s forearms from outside and below, thumbs over the top, shifts back as the sitter leans forward and leaves the seat, and straightens up with them. The sitter’s forearms lie between the helper’s, and the sitter’s hands rest on the helper’s forearms. They keep contact until both are upright. Use `plan.seat.position` and `plan.seat.yaw` to place the front edge of the chair seat.
 
 ## How it works
 
-A script gives the joints of two people of the same height at every tenth of a second. An interaction mesh carries them over to the real two. It joins the joints of both bodies by tetrahedra, and each joint tries to keep its place among its neighbours while the bones keep their real lengths. Legs, hips and trunks then follow over planted feet. In the middle of the contact the plan measures the drawn skin and clothes: how close the trunks come, where each palm lies flat, how the fingers follow the cloth, and which height of the elbow keeps the arm out of the partner. Each hand keeps its place on the bone below it.
+A script supplies the joints of two people of the same height at intervals of about a tenth of a second. An interaction mesh joins the joints with tetrahedra and adapts their relative positions to the two figures’ bone lengths. The contact fit uses the drawn skin and clothing to place palms, shape fingers, and choose elbow positions with clearance. Each fitted hand follows the bone beneath its contact. Wrist bend and forearm rotation ease in as the hand approaches.
+
+The dancers' joined hands share a frame and keep the same palm-to-palm clasp through the step. The plan chooses both elbow paths together to give the joined forearms room. During an assisted rise the sleeves change shape as the forearms turn. The sitter’s arm goes ahead, the helper takes hold of it, and the sitter’s hand then comes down on the sleeve below it. The plan fits the wrists and fingers at several points through the lift and interpolates between those poses.
 
 The mesh is there for poses of your own, with any number of bodies:
 
 ```js
 import { buildInteractionMesh, deformInteractionMesh } from 'parametric-human/solvers';
 
-const mesh = buildInteractionMesh(points); // [[x, y, z], ...], the joints of all bodies in the source pose
+// Each figure contributes a pelvis, a chest, two shoulders and a left wrist.
+const mesh = buildInteractionMesh([
+  [0, .90, -.22], [0, 1.32, -.21], [.17, 1.39, -.22], [-.17, 1.39, -.22], [.23, 1.16, .08],
+  [0, .91, .22], [0, 1.33, .21], [-.17, 1.40, .22], [.17, 1.40, .22], [-.23, 1.17, -.08],
+]);
 const { points: moved, error } = deformInteractionMesh(mesh, {
   lengths: [{ a: 0, b: 1, length: .43 }], // bones as they are on the new people
-  pins: [{ point: 4, target: [.1, .08, 0], weight: 200 }], // 1 counts as much as the shape
-  apart: [{ a: [0, 2], b: [16, 18], distance: .25 }], // segments that keep a distance
+  pins: [{ point: 4, target: [.23, 1.16, .08], weight: 200 }], // 1 counts as much as the shape
+  apart: [{ a: [0, 1], b: [5, 6], distance: .25 }], // segments that keep a distance
 });
 ```
 

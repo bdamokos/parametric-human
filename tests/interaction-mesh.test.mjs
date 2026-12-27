@@ -6,7 +6,9 @@ import { assembleHuman } from '../src/assemble.mjs';
 import { planArmMotion } from '../src/solvers/arm-motion.mjs';
 import { buildInteractionMesh, deformInteractionMesh } from '../src/solvers/interaction-mesh.mjs';
 import { loadHuman } from '../src/node/index.mjs';
-import { createSurfaceReader, found, nearest } from '../src/shared/worn-surface.mjs';
+import { createSurfaceReader, found, inside, nearest } from '../src/shared/worn-surface.mjs';
+import { encloses, handSkin, poseSkin } from '../src/shared/hand-contact.mjs';
+import { FINGERS, handModel } from '../src/shared/hand-model.mjs';
 import { bodyCapsules } from '../src/solvers/body-capsules.mjs';
 import { evaluateClosePose, planClosePose } from '../src/solvers/close-pose.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
@@ -136,50 +138,324 @@ function deepest(parts, into, points, limit) {
   }
   return gap;
 }
-function skinOf(human, reader, test) {
+function skinOf(human, reader, test, every = 4) {
   const points = [], identity = new Matrix4();
   for (const mesh of human.lod[0]) if (mesh.isSkinnedMesh && mesh.material.name === 'Human_skin') {
-    const all = reader.points(mesh, identity), every = 4, { skinIndex, skinWeight } = mesh.geometry.attributes, names = human.skeleton.bones.map(b => test.test(b.name));
+    const all = reader.points(mesh, identity), { skinIndex, skinWeight } = mesh.geometry.attributes, names = human.skeleton.bones.map(b => test.test(b.name));
     for (let i = 0; i < skinIndex.count; i += every) if (skinWeight.getX(i) > .5 && names[skinIndex.getX(i)]) points.push(new Vector3().fromArray(all, 3 * i));
   }
   return points;
 }
 const cast = [[['male', 'middle'], ['female', 'middle']], [['female', 'small'], ['male', 'tall']], [['female', 'broad'], ['male', 'old']]];
+const digits = ['thumb', ...FINGERS];
+function tipDistances(human, reader, side, parts, into, scale) {
+  return digits.map(digit => {
+    const tips = skinOf(human, reader, new RegExp(`^${digit}_03(?:_.*)?_${side}$`), 1);
+    return [digit, contactGap(parts, into, tips, .035 / scale) * scale];
+  });
+}
 
-for (const [one, two] of cast) test(`a hug of ${one[1]} and ${two[1]} touches with hands and chests and goes into nobody`, { skip }, () => couple(one, two, (a, b) => {
+// A thumb that gives way to the partner must not come out through its own hand.
+// The web reaches to the middle of its second bone, and is no fault.
+function thumbDepth(human, side) {
+  const model = handModel(human.skeleton, side), skin = handSkin(model.skeleton, side), { bind } = model;
+  poseSkin(skin, model.measure());
+  const root = bind.thumb_02.p, along = bind.thumb_03.p.clone().sub(root), p = new Vector3(), q = new Vector3();
+  let deep = 0;
+  for (const k of skin.members[0]) {
+    if (p.fromArray(skin.rest, 3 * k).sub(root).dot(along) <= .5 * along.lengthSq()) continue;
+    p.fromArray(skin.posed, 3 * k);
+    for (const digit of [1, 2, 3, 4, 5]) if (encloses(skin, digit, p.x, p.y, p.z)) deep = Math.max(deep, Math.min(...skin.members[digit].map(i => q.fromArray(skin.posed, 3 * i).distanceTo(p))));
+  }
+  return deep * model.hand.matrixWorld.getMaxScaleOnAxis();
+}
+
+function thumbsThrough(people, u) {
+  return people.flatMap((human, i) => ['l', 'r'].map(side => [i, side, 1000 * thumbDepth(human, side)]))
+    .filter(([, , depth]) => depth > 3).map(([i, side, depth]) => `${'ab'[i]}.${side} thumb is ${depth.toFixed(1)} mm inside its own hand at ${u}`);
+}
+
+function palmContact(human, reader, side, partner, other) {
+  const { hand, palm, bind } = handModel(human.skeleton, side);
+  const inverse = hand.matrixWorld.clone().invert(), long = bind.middle_01.p.dot(palm.along);
+  const centre = palm.along.clone().multiplyScalar(.58 * long);
+  const local = new Vector3();
+  let pad, nearestPad = Infinity;
+  for (const point of skinOf(human, reader, new RegExp(`^hand_${side}$`), 1)) {
+    local.copy(point).applyMatrix4(inverse);
+    if (local.dot(palm.normal) <= 0) continue;
+    const distance = local.distanceToSquared(centre);
+    if (distance < nearestPad) { pad = point; nearestPad = distance; }
+  }
+  assert.ok(pad, `missing centre of the ${side} palm`);
+  const into = other.space('spine_03'), scale = partner.bones.spine_03.matrixWorld.getMaxScaleOnAxis();
+  const q = pad.applyMatrix4(into), normal = palm.normal.clone().negate().transformDirection(hand.matrixWorld).transformDirection(into);
+  let gap = .10, angle;
+  for (const part of partsOf(partner, other).filter(p => p.kind === 'cloth')) {
+    if (!nearest(part, q.x, q.y, q.z, .10 / scale) || Math.abs(found.gap * scale) >= Math.abs(gap)) continue;
+    gap = found.gap * scale;
+    angle = normal.angleTo(new Vector3(found.nx, found.ny, found.nz)) * 180 / Math.PI;
+  }
+  return { gap, angle };
+}
+
+for (const [one, two] of cast) test(`a hug of ${one[1]} and ${two[1]} touches with hands and chests and goes into nobody`, { skip }, check => couple(one, two, (a, b) => {
   const plan = planClosePose(a, b, { kind: 'embrace', at: { x: 1, z: -2, yaw: 70 } }), readers = [a, b].map(createSurfaceReader);
+  const failures = [], mm = n => (1000 * n).toFixed(1);
   for (const u of [.47, .52, .66]) {
     evaluateClosePose(plan, u * plan.duration);
+    failures.push(...thumbsThrough([a, b], u));
     [a, b].forEach((me, i) => {
       const you = i ? a : b, reader = readers[1 - i], parts = partsOf(you, reader), into = reader.space('spine_03');
+      const scale = you.bones.spine_03.matrixWorld.getMaxScaleOnAxis();
       for (const s of ['l', 'r']) {
-        const gap = deepest(parts, into, skinOf(me, readers[i], new RegExp(`^(hand|middle_0.|index_0.)_${s}$`)), .035);
-        const pats = plan.script[i ? 'b' : 'a'].arms[s === 'l' ? 'left' : 'right'].pat;
-        assert.ok(gap > -.012, `a hand is ${gap} m deep in the back at ${u}`);
-        assert.ok(gap < (pats ? .03 : .006), `a hand hovers ${gap} m off the back at ${u}`);
+        const gap = deepest(parts, into, skinOf(me, readers[i], new RegExp(`^hand_${s}$`)), .035 / scale) * scale;
+        if (gap < -.005 || gap > .015) failures.push(`hand ${'ab'[i]}.${s} has ${mm(gap)} mm signed palm gap to the back at ${u}`);
+        const [[, thumb], ...fingers] = tipDistances(me, readers[i], s, parts, into, scale);
+        // A relaxed hand can lift its thumb and one finger a little off the cloth.
+        if (thumb > .025) failures.push(`${'ab'[i]}.${s} thumb floats ${mm(thumb)} mm from the back at ${u}`);
+        for (const [n, [digit, miss]] of fingers.sort((a, b) => b[1] - a[1]).entries()) {
+          if (miss > (n === 0 ? .018 : .015)) failures.push(`${'ab'[i]}.${s} ${digit} fingertip floats ${mm(miss)} mm from the back at ${u}`);
+        }
       }
     });
+    for (const { person, side, depth, against } of armDepths([a, b], readers)) {
+      if (depth > .015) failures.push(`${person}.${side} arm is ${mm(depth)} mm into ${against} at ${u}`);
+    }
     // Bones of the arms keep their own thickness, less 15 mm of give, off the partner's clothes.
     [a, b].forEach((me, i) => {
       const you = i ? a : b, reader = readers[1 - i], parts = partsOf(you, reader), into = reader.space('spine_03');
+      const scale = you.bones.spine_03.matrixWorld.getMaxScaleOnAxis();
       for (const { part, a: from, b: to, radius, side } of bodyCapsules(me).filter(c => c.part === 'upper_arm' || c.part === 'forearm')) {
-        const start = new Vector3(...from), end = new Vector3(...to), points = [.3, .5, .7, .9].map(f => start.clone().lerp(end, f)), gap = deepest(parts, into, points, .1);
-        assert.ok(gap > radius - .015, `the ${part} (${side ?? ''}) of ${'ab'[i]} is ${radius - gap} m deep in the partner at ${u}`);
+        const start = new Vector3(...from), end = new Vector3(...to), points = [.3, .5, .7, .9].map(f => start.clone().lerp(end, f));
+        const gap = deepest(parts, into, points, .1 / scale) * scale;
+        if (gap <= radius - .015) failures.push(`the ${part} (${side ?? ''}) of ${'ab'[i]} is ${mm(radius - gap)} mm deep in the partner at ${u}`);
       }
     });
     const parts = partsOf(a, readers[0]), into = readers[0].space('spine_03'), chest = [];
     for (const part of partsOf(b, readers[1])) { const back = readers[1].space('spine_03').invert(); for (const i of part.vertices.filter((_, k) => !(k % 6))) chest.push(new Vector3().fromArray(part.points, 3 * i).applyMatrix4(back)); }
-    const gap = least(parts, into, chest, .03);
-    assert.ok(gap > -.025 && gap < .015, `the trunks are ${gap} m apart at ${u}`);
+    const scale = a.bones.spine_03.matrixWorld.getMaxScaleOnAxis(), gap = least(parts, into, chest, .03 / scale) * scale;
+    if (gap <= -.025 || gap >= .015) failures.push(`the trunks have a ${mm(gap)} mm signed gap at ${u}`);
     const heads = [a, b].map(human => bodyCapsules(human).find(c => c.part === 'head')), [p, q] = heads.map(c => new Vector3(...c.a).add(new Vector3(...c.b)).multiplyScalar(.5));
-    assert.ok(p.distanceTo(q) > .15, 'the heads share a place');
+    if (p.distanceTo(q) <= .15) failures.push(`the heads share a place at ${u}`);
   }
+  const people = [a, b], lower = people.flatMap((human, i) => ['left', 'right']
+    .filter(side => plan.anchors[i][side]?.bone === 'spine_02')
+    .map(side => ({ i, human, side: side[0], frames: [] })));
+  for (let percent = 40; percent <= 70; percent++) {
+    const pose = evaluateClosePose(plan, plan.duration * percent / 100);
+    for (const { i, human, side, frames } of lower) {
+      const { gap, angle } = palmContact(human, readers[i], side, people[1 - i], readers[1 - i]);
+      const sample = `${percent}% ${mm(gap)} mm / ${angle === undefined ? 'outside range' : angle.toFixed(0) + '°'}`;
+      frames.push(sample);
+      if (pose.touching && (gap < -.005 || gap > .015 || angle === undefined || angle > 35)) {
+        failures.push(`${'ab'[i]}.${side} lower palm at ${sample}`);
+      }
+    }
+  }
+  for (const { i, side, frames } of lower) check.diagnostic(`${'ab'[i]}.${side} lower palm, gap / angle: ${frames.join(' · ')}`);
+  assert.ok(!failures.length, failures.join('\n'));
 }));
+
+function surfaceDepth(parts, into, points, limit) {
+  const q = new Vector3(), normal = new Vector3();
+  let depth = 0;
+  for (const point of points) {
+    q.copy(point).applyMatrix4(into);
+    for (const part of parts) {
+      if (!nearest(part, q.x, q.y, q.z, limit) || found.gap >= -depth) continue;
+      const gap = found.gap;
+      // These regions end at the wrist or the shoulder. An outward ray
+      // excludes points just beyond one of those open boundaries.
+      if (inside(part, q.x, q.y, q.z, normal.set(found.nx, found.ny, found.nz), 2 * limit)) depth = -gap;
+    }
+  }
+  return depth;
+}
+
+function contactGap(parts, into, points, limit) {
+  const q = new Vector3();
+  let gap = limit;
+  for (const point of points) {
+    q.copy(point).applyMatrix4(into);
+    for (const part of parts) if (nearest(part, q.x, q.y, q.z, gap)) gap = Math.min(gap, Math.abs(found.gap));
+  }
+  return gap;
+}
+
+// Do not test the shoulder seam where an upper arm is joined to its trunk.
+// The remaining arm skin must clear both bodies throughout contact.
+function armDepths(people, readers) {
+  const surfaces = (person, reader, onlyTrunk) => {
+    const bone = 'spine_03', skip = onlyTrunk ? trunkOnly(person) : new Set();
+    const parts = reader.around(bone, new Vector3(), .72, skip).filter(part => part.kind === 'skin' || part.kind === 'cloth');
+    const into = reader.space(bone), scale = person.bones[bone].matrixWorld.getMaxScaleOnAxis();
+    return points => surfaceDepth(parts, into, points, .05 / scale) * scale;
+  };
+  const arms = people.map((me, i) => ['l', 'r'].map(side => {
+    const start = at(me.bones['upperarm_' + side]), end = at(me.bones['lowerarm_' + side]), line = end.clone().sub(start);
+    const points = skinOf(me, readers[i], new RegExp(`^(upperarm|lowerarm).*_${side}$`));
+    return { side, points: points.filter(point => point.clone().sub(start).dot(line) > .38 * line.lengthSq()) };
+  }));
+  const all = people.map((person, i) => surfaces(person, readers[i], false));
+  const trunks = people.map((person, i) => surfaces(person, readers[i], true));
+  return arms.flatMap((own, i) => own.map(({ side, points }) => {
+    const partner = all[1 - i](points), self = trunks[i](points);
+    return { side, person: 'ab'[i], depth: Math.max(partner, self), against: self > partner ? 'own trunk' : 'partner' };
+  }));
+}
+
+// Sample the vertical plane through each supporting forearm. Its outward
+// normal points away from the helper's torso, independently of wrist roll.
+function riseForearms(plan, people, readers) {
+  const first = .31 * plan.duration, last = .84 * plan.duration, count = Math.ceil((last - first) / .02);
+  const pairs = ['l', 'r'].map(s => {
+    const other = s === 'l' ? 'r' : 'l';
+    const sleeves = [other, s].map((side, i) => {
+      const lower = 'lowerarm_' + side, hand = 'hand_' + side, { bones, skeleton } = people[i];
+      // The hand belongs to the surface because it closes the end of the sleeve.
+      // Without it a point beside the open cuff counts as inside the forearm.
+      const names = new RegExp(`^(lowerarm|hand).*_${side}$`);
+      const omit = new Set(skeleton.bones.map(b => b.name).filter(name => !names.test(name)));
+      return { lower, hand, bones, omit, reader: readers[i] };
+    });
+    return { s, other, sleeves, wrist: [Infinity, -Infinity], middle: [Infinity, -Infinity], depth: 0, deepest: first };
+  });
+  const y = new Vector3(0, 1, 0), forward = new Vector3(), outward = new Vector3();
+  for (let k = 0; k <= count; k++) {
+    const time = first + k * (last - first) / count;
+    evaluateClosePose(plan, time);
+    for (const pair of pairs) {
+      const [helper, sitter] = pair.sleeves, elbow = at(helper.bones[helper.lower]), wrist = at(sitter.bones[sitter.hand]);
+      forward.copy(at(helper.bones[helper.hand])).sub(elbow).normalize();
+      const away = new Vector3(pair.other === 'l' ? 1 : -1, 0, 0).transformDirection(people[0].root.matrixWorld);
+      outward.crossVectors(y, forward).normalize();
+      if (outward.lengthSq() < 1e-8) outward.copy(away);
+      else if (outward.dot(away) < 0) outward.negate();
+      const middle = at(sitter.bones[sitter.lower]).lerp(wrist, .5);
+      for (const [name, point] of [['wrist', wrist], ['middle', middle]]) {
+        const distance = point.clone().sub(elbow).dot(outward);
+        pair[name][0] = Math.min(pair[name][0], distance);
+        pair[name][1] = Math.max(pair[name][1], distance);
+      }
+      const cloth = pair.sleeves.map(({ lower, reader, omit, bones }) => {
+        const parts = reader.around(lower, new Vector3(), .34, omit).filter(part => part.kind === 'skin' || part.kind === 'cloth');
+        const into = reader.space(lower), back = into.clone().invert();
+        const points = parts.flatMap(part => Array.from(part.vertices.filter((_, n) => n % 3 === 0),
+          k => new Vector3().fromArray(part.points, 3 * k).applyMatrix4(back)));
+        return { into, parts, points, scale: bones[lower].matrixWorld.getMaxScaleOnAxis() };
+      });
+      for (const [i, { into, parts, scale }] of cloth.entries()) {
+        const depth = surfaceDepth(parts, into, cloth[1 - i].points, .05 / scale) * scale;
+        if (depth > pair.depth) Object.assign(pair, { depth, deepest: time });
+      }
+    }
+  }
+  return pairs;
+}
+
+for (const [kind, times, limit] of [['dance_hold', [.262, .49, .525], .004], ['assisted_rise', [.31, .45, .48, .61, .84], .005]]) {
+  for (const [one, two] of cast) test(`${kind} keeps fingertips out of the partner's grip for ${one[1]} and ${two[1]}`, { skip }, check => couple(one, two, (a, b) => {
+    const people = [a, b], readers = people.map(createSurfaceReader), failures = [];
+    const plan = planClosePose(a, b, { kind }), dance = kind === 'dance_hold';
+    for (const u of times) {
+      const pose = evaluateClosePose(plan, plan.duration * u);
+      failures.push(...thumbsThrough(people, u));
+      if (dance) {
+        const side = new Vector3(1, 0, 0).transformDirection(a.root.matrixWorld);
+        const clasp = at(a.bones.middle_01_l).lerp(at(b.bones.middle_01_r), .5);
+        for (const [i, human] of people.entries()) {
+          const across = clasp.clone().sub(at(human.bones.head)).dot(side);
+          if (across < .35) failures.push(`clasp is only ${(1000 * across).toFixed(1)} mm beside ${'ab'[i]}'s head at ${u}`);
+        }
+        for (const [i, role, side] of [[0, 'a', 'right'], [1, 'b', 'left']]) {
+          const miss = pose[role].hands[side].positionError;
+          if (miss > .015) failures.push(`${role}.${side} misses its contact by ${(1000 * miss).toFixed(1)} mm at ${u}`);
+          const partner = people[1 - i], reader = readers[1 - i], bone = i ? 'upperarm_r' : 'spine_03';
+          const arm = new Set(partner.skeleton.bones.map(b => b.name).filter(name => !/^upperarm.*_r$/.test(name)));
+          const parts = i ? reader.around(bone, new Vector3(), .19, arm) : partsOf(partner, reader);
+          const into = reader.space(bone), scale = partner.bones[bone].matrixWorld.getMaxScaleOnAxis();
+          for (const [digit, gap] of tipDistances(people[i], readers[i], side[0], parts, into, scale)) {
+            if (gap > .015) failures.push(`${role}.${side} ${digit} fingertip floats ${(1000 * gap).toFixed(1)} mm from its support at ${u}`);
+          }
+        }
+      }
+      for (const { person, side, depth, against } of armDepths(people, readers)) {
+        if (depth > .015) failures.push(`${person}.${side} arm is ${(1000 * depth).toFixed(1)} mm into ${against} at ${u}`);
+      }
+      for (const [i, me] of people.entries()) for (const s of dance ? [i ? 'r' : 'l'] : ['l', 'r']) {
+        const other = s === 'l' ? 'r' : 'l', you = people[1 - i], reader = readers[1 - i];
+        const target = new RegExp(`^(${dance ? ['hand', ...digits.map(d => d + '.*')].join('|') : 'upperarm.*|lowerarm.*'})_${other}$`);
+        const bone = (dance ? 'hand_' : 'lowerarm_') + other;
+        const omit = new Set(you.skeleton.bones.map(b => b.name).filter(name => !target.test(name)));
+        const parts = reader.around(bone, new Vector3(), .24, omit).filter(part => part.kind === 'skin' || !dance && part.kind === 'cloth');
+        const into = reader.space(bone), scale = you.bones[bone].matrixWorld.getMaxScaleOnAxis();
+        assert.ok(parts.length, `missing surface for ${kind} ${bone}`);
+        // Both hands close round each other, also those that age or build has reshaped.
+        if (dance) for (const [digit, gap] of tipDistances(me, readers[i], s, parts, into, scale)) {
+          if (gap > .02) failures.push(`${'ab'[i]}.${s} ${digit} fingertip stays ${(1000 * gap).toFixed(1)} mm off the joined hand at ${u}`);
+        }
+        if (!dance) {
+          const palm = skinOf(me, readers[i], new RegExp(`^hand_${s}$`), 2);
+          const gap = contactGap(parts, into, palm, .03 / scale) * scale;
+          if (gap > .012) failures.push(`${'ab'[i]}.${s} palm misses the sleeve by ${(1000 * gap).toFixed(1)} mm at ${u}`);
+          const sunk = surfaceDepth(parts, into, palm, .040 / scale) * scale;
+          if (sunk > .015) failures.push(`${'ab'[i]}.${s} palm lies ${(1000 * sunk).toFixed(1)} mm inside the sleeve at ${u}`);
+          const [[, thumb], ...fingers] = tipDistances(me, readers[i], s, parts, into, scale);
+          // A relaxed hand can lift its thumb and one finger a little off the sleeve.
+          if (thumb > .025) failures.push(`${'ab'[i]}.${s} thumb floats ${(1000 * thumb).toFixed(1)} mm from the sleeve at ${u}`);
+          fingers.sort((one, two) => two[1] - one[1]).forEach(([digit, miss], n) => {
+            if (miss > (n === 0 ? .018 : .015)) failures.push(`${'ab'[i]}.${s} ${digit} fingertip floats ${(1000 * miss).toFixed(1)} mm from the sleeve at ${u}`);
+          });
+          if (i === 1) {
+            const tips = skinOf(me, readers[i], new RegExp(`^(${digits.join('|')})_03(?:_.*)?_${s}$`), 1);
+            assert.ok(tips.length, `missing fingertip skin on b.${s}`);
+            const trunk = partsOf(you, reader), frame = reader.space('spine_03'), trunkScale = you.bones.spine_03.matrixWorld.getMaxScaleOnAxis();
+            const clearance = deepest(trunk, frame, tips, .10 / trunkScale) * trunkScale;
+            // Clear of the trunk by a hand's thickness.
+            if (clearance < .07) failures.push(`b.${s} fingertips are ${(1000 * clearance).toFixed(1)} mm from the helper's trunk at ${u}`);
+            const model = handModel(me.skeleton, s), measured = model.measure();
+            const fore = at(model.hand).sub(at(me.bones['lowerarm_' + s]));
+            const finger = model.palm.along.clone().transformDirection(model.hand.matrixWorld);
+            const bend = fore.angleTo(finger) * 180 / Math.PI;
+            if (bend > 40) failures.push(`b.${s} wrist bends ${bend.toFixed(1)}° at ${u}`);
+            for (const control of ['mcp', 'pip', 'dip']) {
+              const angles = FINGERS.map(digit => measured[model.find[digit + '.' + control].index]);
+              const difference = Math.max(...angles.slice(1).map((angle, k) => Math.abs(angle - angles[k]))) * 180 / Math.PI;
+              if (difference > 20) failures.push(`b.${s} neighbouring ${control} bends differ by ${difference.toFixed(1)}° at ${u}`);
+            }
+          }
+        }
+        for (const digit of digits) {
+          const points = skinOf(me, readers[i], new RegExp(`^${digit}_.*_${s}$`), 1);
+          assert.ok(points.length, `missing skin on ${digit}_${s}`);
+          const depth = surfaceDepth(parts, into, points, .040 / scale) * scale;
+          if (depth > limit) failures.push(`${'ab'[i]}.${s} ${digit} at ${u}: ${(1000 * depth).toFixed(1)} mm deep`);
+        }
+      }
+    }
+    if (!dance) for (const { s, wrist, middle, depth, deepest } of riseForearms(plan, people, readers)) {
+      const mm = n => (1000 * n).toFixed(1), range = values => values.map(mm).join(' to ');
+      const line = `b.${s} relative to helper's sleeve: wrist ${range(wrist)} mm, mid-forearm ${range(middle)} mm, greatest overlap ${mm(depth)} mm at ${deepest.toFixed(2)} s`;
+      check.diagnostic(line);
+      const staysOut = Math.min(wrist[0], middle[0]) >= -.005, staysIn = Math.max(wrist[1], middle[1]) <= .005;
+      if (!staysOut && !staysIn) failures.push('forearm changes sides: ' + line);
+      if (depth > .015) failures.push('forearms overlap: ' + line);
+    }
+    assert.ok(!failures.length, failures.join('\n'));
+  }));
+}
 
 test('close poses move smoothly, in any order, over feet that stay', { skip }, () => couple(...cast[1], (a, b) => {
   for (const kind of ['embrace', 'dance_hold', 'assisted_rise']) {
-    const plan = planClosePose(a, b, { kind }), read = human => posing(human)(t => evaluateClosePose(plan, t));
-    for (const human of [a, b]) smooth(kind, read(human), { ...touching, to: plan.duration, step: 1 / 8, jump: 1e-3, memory: 1e-5 });
+    const plan = planClosePose(a, b, { kind });
+    for (const [i, human] of [a, b].entries()) {
+      const read = posing(human)(t => evaluateClosePose(plan, t));
+      smooth(kind, t => {
+        try { return read(t); }
+        catch (cause) { throw new Error(`${kind}, person ${'ab'[i]}, ${t.toFixed(4)} s: ${cause.message}`, { cause }); }
+      }, { ...touching, to: plan.duration, step: 1 / 8, jump: 1e-3, memory: 1e-5 });
+    }
     // The left foot of `a` has only one step in a hug, and does not slide while it bears weight.
     if (kind !== 'embrace') continue;
     const foot = [.45, .5, .55, .6, .65].map(u => { evaluateClosePose(plan, u * plan.duration); return at(a.bones.foot_l); });
