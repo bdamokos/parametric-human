@@ -14,21 +14,26 @@ export function armShaftWeights({ skinIndex, skinWeight }, { bones, boneInverses
   };
   const axes = Object.fromEntries(['l', 'r'].map(side => {
     const start = at('upperarm_' + side), axis = at('lowerarm_' + side).sub(start);
-    const across = axis.x;
+    const across = axis.x, forward = axis.z;
     axis.divideScalar(axis.lengthSq());
-    return [side, { start, axis, across }];
+    return [side, { start, axis, across, forward }];
   }));
   const p = new Vector3();
   let result;
   for (let i = 0; i < skinIndex.count; i++) {
     p.fromArray(points, 3 * i);
-    const side = p.x < 0 ? 'r' : 'l', { start, axis, across } = axes[side];
+    const side = p.x < 0 ? 'r' : 'l', { start, axis, across, forward } = axes[side];
     p.sub(start);
     const along = p.dot(axis);
     // The inside of the upper arm continues into the axilla. Preserve its
     // support from the trunk, and carry the free contour with the shaft.
     const outside = (side === 'l' ? 1 : -1) * (p.x - along * across);
-    const t = smoothstep(along, .20, .52) * smoothstep(outside, -.007, .034);
+    const back = along * forward - p.z;
+    const lateral = smoothstep(along, .20, .52) * smoothstep(outside, -.007, .034);
+    // At the back of the cap the blade releases into the triceps sooner.
+    // Carry that contour on the humerus before the axial helpers turn it.
+    const posterior = smoothstep(along, .11, .33) * smoothstep(back, .024, .049) * smoothstep(outside, -.013, .002);
+    const t = Math.max(lateral, posterior);
     if (!t) continue;
     let arm = 0, cap = 0;
     for (let j = 0; j < 4; j++) {
