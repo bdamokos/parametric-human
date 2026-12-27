@@ -11,7 +11,7 @@
 
 Changes to existing calls:
 
-- The recipe of a child refuses `facialHair` and `ageing`, which had no effect before.
+- The recipe of a child refuses `facialHair`, which had no effect before.
 - `contract` has no `exports` any more. Read the list from `parametric-human/contract.json`.
 
 ## 0.2.7 (27 December 2026)
