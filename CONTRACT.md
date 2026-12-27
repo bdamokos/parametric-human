@@ -265,6 +265,8 @@ human.setLevel({ ms: 3, pixels: 200 });
 human.dispose();
 ```
 
+`base` has to be one of an adult. Children, teenagers and babies have [functions of their own](docs/children.md). `createAssembler` gives you one with [only the features and clothes that a page needs](docs/modules.md).
+
 The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
 `base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume, its apex points and `settle`, which lets it give way to gravity or a jolt.
@@ -402,6 +404,7 @@ Plugin recipe hooks run first. A plugin with a recipe field of its own takes it 
 | Skin, make-up, facial and other visual features | A plugin that changes the materials of `figure.lod` or adds meshes |
 | Animation | Any function of time that returns a pose entry. A plugin's `update` and `afterPose` can add to it. |
 | Solvers | A plugin's `afterPose`, or your own code after `setPose` |
+| A part of the body with recipe fields, on every figure | A [feature](docs/modules.md#write-a-feature) of `createAssembler` |
 | Body families | `families.register`, with a base from the builder |
 
 In a solver plugin, create the helper driver once in `install` and call it after the solver rotates the limbs.
@@ -426,7 +429,7 @@ const rail = definePlugin({
 
 ## Library
 
-`library.wardrobe`, `library.hair` and `library.accessories` expose `register(id, part)`, `get`, `has` and `ids`. `createLibrary({ wardrobe, hair, accessories })` creates a separate library containing only the supplied parts.
+`library.wardrobe`, `library.hair` and `library.accessories` expose `register(id, part)`, `get`, `has` and `ids`. `createLibrary({ wardrobe, hair, facialHair, accessories })` creates a separate library containing only the supplied parts, for example [one family of clothes](docs/modules.md).
 
 ```js
 import { Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
@@ -485,11 +488,12 @@ Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw
 
 ```js
 import { CylinderGeometry, Mesh, MeshStandardMaterial } from 'three';
-import { definePlugin } from 'parametric-human';
+import { definePlugin } from 'parametric-human/plugin';
 
 export const hat = definePlugin({
   id: 'hat',
   families: ['female', 'male'],               // optional, default all
+  needs: [],                                  // features it builds on, such as 'skin'. Without them it throws
   targets: { identity: [], signed: [], expression: [] }, // extra names this plugin owns
   recipe(recipe) { return recipe; },          // adjust before validation
   refineEdges(base, figure) { return attributes => (a, b) => false; }, // edges of the skin to divide, adults only

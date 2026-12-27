@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 (27 December 2026)
+
+- [Load only what a page needs](docs/modules.md). `createAssembler` (`parametric-human/core`) puts figures together from the features and clothes that you import, in 127 KB with gzip where all of `parametric-human` takes 917 KB. Clothes, hair and accessories have one path per family, and `parametric-human/crowd/play` with `parametric-human/population/adults` draws a baked crowd in 39 KB. `assembleHuman` works as before.
+- Your own [features](docs/modules.md#write-a-feature) (`defineFeature`) can take care of recipe fields and shape the body before the skeleton is fitted. Plugins name the features they build on (`needs`).
+- Paths for adults load no code of children and babies. [Teenagers](docs/children.md) from 13.5 years have `parametric-human/teenagers`, and prams and pushchairs `parametric-human/props/prams`.
+- Fitting sampled people (`createFitter` in `parametric-human/population/fit`) and dressing them (`appearanceOf` in `population/appearance`) work with any assembler and library.
+
+Changes to existing calls:
+
+- `assembleHuman` refuses the base of a child, a teenager or a baby with a `RangeError`. Use `assembleChild`, `assembleTeenager` or `assembleBaby`.
+- `cold`, `babyHairs`, `sweating` and `sunburn` throw on anyone but an adult, like the other plugins for adults.
+- The recipe of a child refuses `facialHair` and `ageing`, which had no effect before.
+- The list of package exports has left the `contract` object. It is still in `parametric-human/contract.json`.
+
 ## 0.2.7 (27 December 2026)
 
 - Adults can have [teeth of their own](docs/mouth.md#teeth-of-ones-own) (`dentition`): 16 VITA shades, wear, crowding, gaps, over- and underbite, lost teeth, fillings and a bonded retainer. They can wear [braces](docs/mouth.md#braces) (`braces`): metal or ceramic brackets, coloured or steel ties, three wires, molar bands and elastics. The lips close over them.
