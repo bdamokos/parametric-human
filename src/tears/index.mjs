@@ -22,7 +22,7 @@ export const crying = (options = {}) => {
   for (const name of Object.keys(rest)) throw new RangeError('Unknown option ' + name + ' for crying, which takes seed');
   if (!Number.isInteger(finite(seed, 'seed')) || seed < 0) throw new RangeError('Expected seed as a whole number from 0');
   return definePlugin({
-    id: 'crying',
+    id: 'crying', needs: ['skin', 'optics'],
     install({ figure }) {
       adultsOnly(figure, 'Crying');
       const body = figure.lod[0].find(mesh => mesh.geometry.attributes.skinPlace && mesh.name === 'LOD0_body'), { eyes } = figure.meta;

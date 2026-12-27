@@ -23,7 +23,7 @@ const broad = ['foundation', 'concealer', 'blush', 'bronzer', 'highlighter'], on
 
 // Children and teenagers never get it, whatever brings them here.
 function expectAdult(meta, recipe) {
-  if (meta.stage !== 'adult' || meta.kind === 'child' || recipe?.age < ADULT) throw new RangeError('Makeup is for figures of ' + ADULT + ' years and older');
+  if (meta.stage !== 'adult' || meta.kind !== 'body' || recipe?.age < ADULT) throw new RangeError('Makeup is for figures of ' + ADULT + ' years and older');
 }
 
 // The colour of the bare skin as it is drawn, linear, averaged over a part of the flat map.
@@ -51,7 +51,8 @@ function bareColour(mesh, inside) {
 export function makeup(look = {}) {
   const usual = readMakeup(look);
   return definePlugin({
-    id: 'makeup',
+    // Colour on the lids, lashes and brows goes on the eyes that `optics` draws.
+    id: 'makeup', needs: [...onEyes, 'mascara'].some(name => usual[name]) ? ['optics'] : [],
     recipe(recipe, { meta }) {
       expectAdult(meta, recipe);
       return recipe;

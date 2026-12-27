@@ -244,7 +244,7 @@ export function handDetails({ arthritis = 0, calluses = 0, writes = 'right', see
   const worn = readJoints(arthritis, seed), hard = callusMarks(readCalluses(calluses), writes[0], seed).filter(({ strength }) => strength > .02), marks = [...jointMarks(worn, seed), ...hard];
   const swollen = Object.values(worn).some(joints => Object.values(joints).some(much => much > 0));
   return definePlugin({
-    id: 'hands/details',
+    id: 'hands/details', needs: ['skin', 'hands', 'nails'],
     recipe: recipe => marks.length ? { ...recipe, skin: { ...recipe.skin, marks: [...recipe.skin?.marks ?? [], ...marks] } } : recipe,
     install({ figure }) {
       adultsOnly(figure, 'handDetails');

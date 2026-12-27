@@ -241,6 +241,7 @@ export const earShape = options => {
 
 function install({ figure, meta, addMesh, own }, { ears, changes }) {
   adultsOnly(figure, 'earShape');
+  if (Object.values(ears).some(({ hole }) => hole)) adultsOnly(figure, 'A stretched ear lobe', [], 18);
   const bodies = [...new Set(figure.lod.flat())].filter(mesh => mesh.material.name === contract.asset.materials.skin);
   const weights = Object.entries(bodies[0].morphTargetDictionary ?? {}).map(([name, k]) => [name, bodies[0].morphTargetInfluences[k]]).filter(([, w]) => w);
   const { position, normal } = bodies[0].geometry.attributes;

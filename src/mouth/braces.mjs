@@ -84,7 +84,7 @@ function shadeParts(material, name) {
 export const braces = options => {
   const look = readBraces(options);
   return definePlugin({
-    id: 'mouth/braces',
+    id: 'mouth/braces', needs: ['mouth'],
     install({ figure, meta, addMesh, own }) {
       adultsOnly(figure, 'Braces', BRACES_STAGES);
       const teeth = figure.lod[0].find(mesh => mesh.material.name === 'Human_teeth');

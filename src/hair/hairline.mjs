@@ -9,6 +9,7 @@ import { fitted } from '../mouth/fitted.mjs';
 import { hairMaterial, sweep, whiten } from '../optics/fibres.mjs';
 import { surface } from '../optics/lids.mjs';
 import { definePlugin } from '../plugins.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
 import { lostAt } from './ageing.mjs';
@@ -248,6 +249,7 @@ export function babyHairs(options) {
   return definePlugin({
     id: 'baby_hairs',
     install({ figure, recipe, own, addMesh }) {
+      adultsOnly(figure, 'babyHairs');
       const hair = recipe.hair, id = hair?.id ?? hair;
       if (!given.density || !id || hair.wig || id === 'shaved' || !figure.atLeast('hair', 'cards')) return;
       const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);

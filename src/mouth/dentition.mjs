@@ -30,10 +30,10 @@ const WEAR = { central: 1.3, lateral: 1, canine: 1.2 };
 export function dentition(options) {
   const given = readDentition(options), { moved, toned, missing, fillings, retainer } = given;
   return definePlugin({
-    id: 'mouth/dentition',
+    id: 'mouth/dentition', needs: ['mouth'],
     install({ figure, recipe, meta, addMesh, own }) {
-      if (!moved && !toned && !missing.length && !fillings.length && !retainer) return {};
       adultsOnly(figure, 'Dentition');
+      if (!moved && !toned && !missing.length && !fillings.length && !retainer) return {};
       const find = name => figure.lod.flat().find(mesh => mesh.material.name === name), undo = [], back = f => undo.push(f);
       const teeth = find('Human_teeth'), gums = find('Human_gums'), light = figure.lod[1].find(mesh => mesh.material.name === asset.materials.mouth);
       const names = meta.targets.identity, tilt = meta.mouth?.tilt ?? 0, gone = new Set(missing), next = createRandom(mixSeed(given.seed, 3));

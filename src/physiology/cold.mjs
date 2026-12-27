@@ -6,6 +6,7 @@
 import { Color, Vector2 } from 'three';
 import { definePlugin } from '../plugins.mjs';
 import { finite } from '../math.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { coldShares } from './cold-map.mjs';
 import { chill, coldLayer, lossSeen } from './cold-shader.mjs';
 import { palmar } from '../skin/tone.mjs';
@@ -31,8 +32,9 @@ export function readCold(given = {}) {
 
 /** The plugin. Give it to `assembleHuman` in `plugins`. */
 export const cold = () => definePlugin({
-  id: 'cold',
+  id: 'cold', needs: ['skin'],
   install({ figure }) {
+    adultsOnly(figure, 'cold');
     const uniforms = { skinCold: { value: new Float32Array(4) }, skinColdSeen: { value: new Vector2() } }, down = figure.skin?.uniforms.skinDown?.value, soft = down?.x;
     const nails = figure.lod.flat().filter(mesh => mesh.material.name === 'Human_nails').map(({ material }) => ({ material, own: material.color.clone() }));
     const painted = nails.length && figure.recipe.nails && ['color', 'pictures', 'tip'].some(name => figure.recipe.nails[name] !== undefined);

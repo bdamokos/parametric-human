@@ -85,7 +85,7 @@ export function readConditions(options = {}) {
 export function eyeConditions(options) {
   const { heterochromia, strabismus, ptosis, cataract, bloodshot, circles } = readConditions(options);
   return definePlugin({
-    id: 'eyes/conditions',
+    id: 'eyes/conditions', needs: ['optics', 'skin'],
     // The resting lid is part of the face, so blinks and glances start from it and still close.
     recipe(recipe) {
       if (!ptosis) return recipe;

@@ -3,6 +3,7 @@
 import { BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshStandardMaterial, Object3D, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
 import { contract } from '../contract.mjs';
+import { adultsOnly as grownUp } from '../shared/grown.mjs';
 import { holdOn } from '../shared/held.mjs';
 import { clearLight } from './clear-stone.mjs';
 import { mirrorSkin } from './polished.mjs';
@@ -17,10 +18,7 @@ const mm = .001, { skin } = contract.asset.materials;
 const NEAR = .005;
 
 /** Piercings are for adults. Throws a RangeError for anybody else. */
-export function adultsOnly({ meta, recipe }) {
-  if (meta.stage !== 'adult') throw new RangeError('Piercings are for adult figures only, and this one is a ' + meta.stage);
-  if (recipe?.age < 18) throw new RangeError('Piercings are for adults only: age ' + recipe.age + ' is below 18');
-}
+export const adultsOnly = figure => grownUp(figure, 'A piercing', [], 18);
 
 const FIELDS = ['position', 'normal', 'tangent', 'biteMm', 'bone', 'edge', 'hollow', 'way', 'sink', 'dark', 'overhung'];
 function readSite(figure, given) {
