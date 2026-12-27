@@ -6,6 +6,8 @@ import { skinBlender } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { addZip } from './zipper.mjs';
 import { clings } from './wardrobe/maternity.mjs';
+import { armTest } from './wardrobe/patterns.mjs';
+import { settled, sleeveFall } from './wardrobe/tee-drape.mjs';
 
 // A repeatable 64 mm swatch. Stagger the yarns and vary their brightness
 // slightly across the roll. Use the same height field for colour and bump.
@@ -120,8 +122,9 @@ function drape(figure, geometry, inset, slot, full) {
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
   // Jersey stretched over a belly lies close and without folds.
   const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
-  const p = new Vector3(), n = new Vector3();
+  const p = new Vector3(), n = new Vector3(), way = new Vector3();
   if (!trousers) even(geometry, shoulder);
+  const sleeve = slot === 'top' && sleeveFall(figure, geometry, inset, armTest(figure, { geometry }), full);
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     n.fromBufferAttribute(normal, i);
@@ -172,8 +175,13 @@ function drape(figure, geometry, inset, slot, full) {
       // Less room at the sides, next to the arms. The outer side of a full
       // chest faces that way too, but it is still at the front.
       const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
-      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
-      shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
+      shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .010 - .005 * taut) + calm * folds + calm * front * gather);
+      if (sleeve) {
+        // Over the edge of the shoulder, from along the skin to away from the arm.
+        const out = arm && sleeve(p, i, way);
+        shift = (1 - arm) * (shift + (1 - taut) * settled(d));
+        p.addScaledVector(way, arm * out);
+      } else shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
         + .005 * pleat(d - .112 - .17 * z, .023)));
       // The folded neck band sits closer to the neck than the yoke.
       if (jacket && y > shoulder.y - .06 && x < .135) {
