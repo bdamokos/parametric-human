@@ -14,13 +14,15 @@ function rates({ exertion, arousal }) {
     breathsPerMinute: 14 + 17 * work + 8 * alert * (1 - .5 * work),
     beatsPerMinute: 64 + 62 * work + 32 * alert * (1 - .4 * work),
     effort: work + .65 * alert * (1 - work),
+    // Work deepens a breath about threefold. Unease mostly quickens it.
+    deep: 1 + 2.2 * work + .45 * alert * (1 - work),
   };
 }
 
 // Turns per second.
 export const breathingRate = state => rates(state).breathsPerMinute / 60;
 
-function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
+function frame({ effort, deep, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
   // A short pause after the longer outflow disappears as effort rises.
   const peak = .38 + .06 * effort, end = .91 + .09 * effort;
   function volume(p) {
@@ -31,8 +33,9 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1) {
   // A laugh spends one deep breath after the other, in jolts.
   const laugh = unit(cue.laugh), air = Math.min(laugh, unit(cue.laughAir));
   const expand = p => (intake + (1 - intake) * volume(p)) * outflow * (1 - laugh) + air;
-  const inflation = expand(phase), depth = Math.max(0, finite(size)) * (1 + .68 * effort + (1.1 - .68 * effort) * laugh);
-  const upper = .34 + .36 * Math.max(effort, .8 * laugh);
+  const inflation = expand(phase), depth = Math.max(0, finite(size)) * (deep + (2.1 - deep) * laugh);
+  // Belly and ribs both move further with effort (Aliverti et al. 1997), the ribs a little more.
+  const upper = .34 + Math.max(.2 * effort, .29 * laugh);
   // The ribcage follows the abdomen with a small delay. Excursions in metres.
   const ribs = expand(wrap(phase - .035));
   const pulse = ease(pulsePhase / .09) * (1 - ease((pulsePhase - .09) / .23));

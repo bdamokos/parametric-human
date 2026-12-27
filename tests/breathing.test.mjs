@@ -22,11 +22,18 @@ test('a breath has a delayed rib motion, a longer exhale and a quiet pause', () 
   assert.equal(sample(0, { pulsePhase: .4 }).pulse, 0);
 });
 
-test('exertion raises the rate and shifts expansion from abdomen to chest', () => {
+test('exertion quickens and deepens the breath, and the chest takes a larger share of it', () => {
   const at = exertion => sample(0, { exertion, breathPhase: .43 });
   const a = at(0), b = at(1);
   assert.ok(b.breathsPerMinute > 2 * a.breathsPerMinute && b.beatsPerMinute > a.beatsPerMinute);
   assert.ok(b.chest > b.abdomen && b.chest > 2 * a.chest && b.lift > a.lift);
+  let belly = 0;
+  for (let i = 0; i <= 10; i++) {
+    const { abdomen } = at(i / 10);
+    assert.ok(abdomen > belly, 'the belly moves less at ' + i / 10);
+    belly = abdomen;
+  }
+  assert.ok(b.chest + b.abdomen > 2.8 * (a.chest + a.abdomen) && b.chest + b.abdomen < 4 * (a.chest + a.abdomen));
   assert.deepEqual(at(5), b);
   assert.ok(sample(0, { arousal: 1 }).beatsPerMinute > a.beatsPerMinute);
 });
