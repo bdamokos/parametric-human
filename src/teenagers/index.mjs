@@ -26,7 +26,7 @@ const teeth = () => { throw new RangeError('Teenagers lose no teeth'); };
 function* assemblingTeenager(base, teenager = {}, fit = {}) {
   const from = childMeta(base), { age } = from.meta;
   if (!(age >= oldest)) throw new RangeError('Expected the base of a teenager, from ' + oldest + ' years. This one is ' + age + ': use parametric-human/children');
-  return yield* assembleDressed(from, teenager, fit, { form: teenForm, manner: teenManner(age), teeth });
+  return yield* assembleDressed(from, teenager, fit, { form: teenForm, manner: teenManner, teeth });
 }
 
 // One teenager, drawn with `random` as drawChild does it. `ages` is [from, to].

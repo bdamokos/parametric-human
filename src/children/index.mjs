@@ -31,5 +31,5 @@ function teeth(place, age) {
 
 function* assemblingChild(base, child = {}, fit = {}) {
   const from = childMeta(base), { age } = from.meta;
-  return yield* assembleDressed(from, child, fit, { form: age > 13.5 ? teenForm : childForm, manner: childManner(age), teeth });
+  return yield* assembleDressed(from, child, fit, { form: age > 13.5 ? teenForm : childForm, manner: childManner, teeth });
 }

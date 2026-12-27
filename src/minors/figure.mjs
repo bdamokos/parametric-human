@@ -34,7 +34,7 @@ export function childMeta(base) {
   return { scene, meta };
 }
 
-// `form` and `manner` are those of the age. `teeth` checks the tooth that is missing, if
+// `form` is that of the age, and `manner(age)` how it walks and waits. `teeth` checks the tooth that is missing, if
 // one is, and returns a function that gives a mesh of teeth without it.
 export function* assembleDressed({ scene, meta }, child, fit, { form, manner, teeth }) {
   expectNames(child, childFields, 'the recipe of a child');
@@ -85,5 +85,5 @@ export function* assembleDressed({ scene, meta }, child, fit, { form, manner, te
     return setPose(entry, level);
   };
   if (recipe.pose?.seat) figure.setPose(recipe.pose);
-  return Object.assign(figure, { age: meta.age, outfit, ...manner, ...meta.sex && { sex: meta.sex } });
+  return Object.assign(figure, { age: meta.age, outfit, ...manner(meta.age), ...meta.sex && { sex: meta.sex } });
 }
