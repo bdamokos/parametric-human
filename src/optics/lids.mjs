@@ -130,13 +130,13 @@ export function surface(mesh) {
     drawn = new Float32Array(3 * ids.length).fill(NaN);
     fresh = new Uint8Array(3 * ids.length);
     known = mesh.geometry.morphAttributes.position;
-    targets = known.map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
+    targets = (known ?? []).map((attribute, index) => ({ index, delta: read(attribute), weight: NaN })).filter(({ delta }) => delta.some(Boolean));
   }
   // On a grid of 20 microns, so that a move too small to see changes nothing.
   // `shifted` says that the lids moved the mesh itself.
   function refresh(shifted) {
     // A plugin may give the mesh another target.
-    if (known !== mesh.geometry.morphAttributes.position) gather();
+    if (!targets || known !== mesh.geometry.morphAttributes.position) gather();
     const { morphTargetInfluences: influences } = mesh;
     let news = shifted;
     for (const target of targets) if (target.weight !== influences[target.index]) {

@@ -93,7 +93,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
   // Morph targets that reach the mouth, turned into the same frame.
   const deltas = new Map();
   for (const name of names) {
-    const index = mesh.morphTargetDictionary[name], source = mesh.geometry.morphAttributes.position[index]?.array;
+    const index = mesh.morphTargetDictionary[name], source = mesh.geometry.morphAttributes.position?.[index]?.array;
     if (!source) continue;
     const delta = new Float32Array(3 * n);
     let size = 0;
