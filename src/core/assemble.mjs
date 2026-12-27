@@ -99,7 +99,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
-  const adult = native.stage === 'adult', identity = {}, states = new Map();
+  const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
   // What the features read and what they tell each other. `use(id)` is what
   // another one has read, or undefined where it isn't there.
   const facts = {
@@ -110,6 +110,9 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   checkFields(r, installable, active, adult);
   for (const { id } of features) states.set(id, {});
   for (const { id, run } of steps(features, 'read')) states.set(id, run(r, facts) ?? states.get(id));
+  // Also without the feature that shows it: nobody under age goes on the base of an adult.
+  const [youngest, oldest] = contract.ageing.age;
+  if (adult && r.age !== undefined && (finite(r.age, 'age') < youngest || r.age > oldest)) throw new RangeError('Expected age from ' + youngest + ' to ' + oldest);
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins, and what features grow after them.
   const all = [...plugins, ...library.resolve(r), ...features.flatMap(feature => feature.plugins?.(r, facts) ?? [])], allowed = resolveTargets(native, all);
@@ -133,7 +136,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   if (r.irisHex) color(r.irisHex, 'irisHex');
 
   let drawn;
-  const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], cleanup = [], remove = [];
+  const root = scene.clone(), bones = {}, meshes = [], lod = [[], []], remove = [];
   const leave = steps(features, 'leave'), dress = steps(features, 'dress');
   root.name = r.name ?? native.family;
   root.traverse(object => {

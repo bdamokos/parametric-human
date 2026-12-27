@@ -13,7 +13,7 @@ The two adult bases together, as built and packed, with every morph target:
 
 ## Pack
 
-[Build the bases](building.md) into `build/` first. Then put this into `parametric-human.config.json` beside your `package.json`, or let `npx parametric-human pack --init` write a first one:
+Install `parametric-human` in your project first, from a checkout as the [Quickstart](../README.md#quickstart) shows under “In another project”: `npx parametric-human` runs that copy. [Build the bases](building.md) into `build/`. Then put this into `parametric-human.config.json` beside your `package.json`, or let `npx parametric-human pack --init` write a first one:
 
 ```json
 {

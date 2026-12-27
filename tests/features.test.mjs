@@ -66,6 +66,27 @@ test('every recipe field of a feature is known to an assembler without it', () =
   for (const recipe of [{ pregnancy: 0 }, { navel: false }, { hairLoss: null }]) put([], recipe).dispose();
 });
 
+test('the base of an adult takes no other age, whatever the features', () => {
+  for (const list of [[], [features.chest]]) {
+    for (const age of [12, 17.9, -3, 96]) assert.throws(() => put(list, { age }), { name: 'RangeError', message: 'Expected age from 18 to 95' });
+    for (const age of ['x', '40', null, NaN]) assert.throws(() => put(list, { age }), { name: 'TypeError', message: 'Expected a finite age' });
+    for (const age of [18, 40, 95]) {
+      const figure = put(list, { age });
+      assert.equal(figure.years, null);
+      figure.dispose();
+    }
+  }
+});
+
+test('a feature can leave something to release from its first step on', () => {
+  const released = [], keep = (name, own) => own(() => released.push(name));
+  const mine = defineFeature({ id: 'mine', read(recipe, { own }) { keep('read', own); }, plugins(recipe, { own }) { keep('plugins', own); return []; } });
+  const figure = put([mine]);
+  assert.deepEqual(released, []);
+  figure.dispose();
+  assert.deepEqual(released.sort(), ['plugins', 'read']);
+});
+
 test('features that do not fit together are refused at once', () => {
   assert.throws(() => createAssembler({ features: [features.optics] }), /The feature optics needs parametric-human\/features\/skin/);
   assert.throws(() => createAssembler({ features: [features.skin, features.skin] }), /Duplicate feature skin/);

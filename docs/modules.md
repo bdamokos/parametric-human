@@ -99,6 +99,8 @@ Each is at `parametric-human/features/` followed by its id.
 
 `features/adult` has all of them as `adultFeatures`, and each by name. A feature without those it needs throws when the assembler is made. The order of the list has no effect.
 
+`age` in the recipe of an adult is always checked, from 18 to 95, and only `ageing` lets it change the figure.
+
 [Cold](cold.md), [sweat](sweat.md), [sunburn](sunburn.md), [makeup](makeup.md), [tears](tears.md), [ears](ears.md) and the like are plugins of one figure. Pass them in `plugins`, to the assembler or to one call. `features/sweat` and `features/sunburn` are the same plugins as `parametric-human/sweat` and `parametric-human/sunburn`.
 
 ## Plugins that need a feature
