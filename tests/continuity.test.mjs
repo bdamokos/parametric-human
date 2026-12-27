@@ -284,7 +284,8 @@ test('faces and gaze are continuous', () => {
   smooth('moods', t => moods.sample(t).expressions, { to: 5, ...shapes });
   for (const emotion of FACIAL_EMOTIONS) {
     const plan = planFacialExpression(emotion);
-    smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: 3, ...shapes });
+    // Several breaths of a laugh, as each one hands over to the next.
+    smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: emotion === 'belly_laugh' || emotion === 'nervous_laughter' ? 12 : 3, ...shapes });
   }
   const shifts = planGazeShifts({ seed: 2, luminance: 200, shifts: [{ t: .1, target: [1, 1.5, 1.4] }, { t: .6, target: [-.6, 1.2, 1] }] });
   // Someone reads a page and looks around, then goes on with the other.
