@@ -35,15 +35,15 @@ It is built on [`createTouch`](touch.md), which offers more places and lets you 
 | Landmark | Where | Held by |
 | --- | --- | --- |
 | `nose` | Tip of the nose | Thumb and index finger at its bridge |
-| `chin` | Front of the chin | Thumb and bent index finger |
+| `chin` | Front of the chin | The bent index finger, the hand loosely closed under it |
 | `cheek` | On the hand’s own side | The palm, with the fingers beside the eye |
 | `forehead` | Above the brows | The fingers, laid across from the side |
 | `temple` | On the hand’s own side, between eye and ear | Two fingertips |
-| `lips` | Middle of the lips | The index finger, laid across them |
+| `lips` | Middle of the lips | The tip of the index finger |
 | `sternum` | Middle of the chest | The palm |
 | `chest` | The far side of the chest, over the heart for the right hand | The palm |
 | `shoulder` | Front of the other shoulder | Bent fingers |
-| `opposite_palm`, `opposite_fingers`, `opposite_wrist` | The other hand | The palm, the fingers, and a grasp round the wrist |
+| `opposite_palm`, `opposite_fingers`, `opposite_wrist` | The other hand | The palm, the fingers, and a grasp round the wrist, or round the sleeve of a coat |
 
 Each follows the figure’s own joints and skin, so it lands on the same anatomy on every build. The hand then lies on the outermost layer: skin, a shirt, the lapel of a coat over a shirt. Glasses and hearing devices are obstacles, and the hand takes the nearest free spot beside them.
 
