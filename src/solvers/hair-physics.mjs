@@ -107,7 +107,7 @@ export function extractHairColliders(figure, meshes) {
 }
 
 // What the figure wears on its head that hair can rest on or part around,
-// matched by material name. Housings are thin and need swept contact.
+// matched by material name. Contact is swept along the guide links.
 const WORN = [
   [/^Accessory_headphones_\w+_(band|pad|canopy|steel)$/, 'band'],
   [/^Accessory_cochlear_implant_(coil|magnet)$/, 'coil'],
@@ -192,7 +192,7 @@ function centrelines(list, cell, span) {
 
 // Colliders for the devices and headbands on the head, in bind space like the
 // body: capsules along a headband or a housing and a ball for an implant coil.
-// Each comes with `kind` and, if thin, `thin: true`.
+// Each comes with `kind` and `thin: true`.
 export function extractWornColliders(figure) {
   const groups = new Map();
   for (const mesh of new Set(figure.lod.flat())) {
@@ -207,8 +207,8 @@ export function extractWornColliders(figure) {
   }
   const colliders = [], head = new Vector3().setFromMatrixPosition(bindOf(figure.skeleton, figure.bones.head));
   let count = 0;
-  const add = (label, kind, bone, a, b, radius, thin) => {
-    if (radius > 0 && bone) colliders.push({ name: label + '_' + count++, bone, a: a.toArray(), b: b.toArray(), radius, kind, ...(thin && { thin: true }) });
+  const add = (label, kind, bone, a, b, radius) => {
+    if (radius > 0 && bone) colliders.push({ name: label + '_' + count++, bone, a: a.toArray(), b: b.toArray(), radius, kind, thin: true });
   };
   for (const { kind, label, points } of groups.values()) {
     if (kind === 'coil') {
@@ -218,7 +218,7 @@ export function extractWornColliders(figure) {
       const reach = percentile(points.map(([p]) => p.clone().sub(centre).projectOnPlane(out).length()), .9);
       const face = percentile(points.map(([p]) => p.clone().sub(centre).dot(out)), .95);
       const ball = centre.clone().addScaledVector(out, face - reach);
-      add('coil', kind, dominant(points), ball, ball, reach, false);
+      add('coil', kind, dominant(points), ball, ball, reach);
       continue;
     }
     const housing = kind === 'processor';
@@ -227,9 +227,9 @@ export function extractWornColliders(figure) {
         const a = line[j].centre, b = (line[j + 1] ?? line[j]).centre, members = [...line[j].members, ...(line[j + 1]?.members ?? [])];
         // As thick as the strip, not as wide.
         const spread = members.map(([p]) => toSegment(p.toArray(), a.toArray(), b.toArray()));
-        // A headband lies on hair pressed to the scalp. A housing stands clear
-        // of it, where hair can swing through.
-        add(kind + '_' + label, kind, dominant(members), a, b, clamp(percentile(spread, housing ? .6 : .5), .005, housing ? .012 : .016), housing);
+        // Check the link between particles too, since it is longer than
+        // either a band or a housing is thick.
+        add(kind + '_' + label, kind, dominant(members), a, b, clamp(percentile(spread, housing ? .6 : .5), .005, housing ? .012 : .016));
       }
     }
   }

@@ -226,7 +226,15 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
     if (!channels.has(bone ??= null)) channels.set(bone, channel(bone.parent));
     return channels.get(bone);
   };
-  let wraps = false, hood = false, pack = null;
+  let wraps = false, hood = false, pack = null, rim = head.y - .06;
+  // Skin above the neck is handled by the head. Only worn fabric can
+  // extend the shoulder field upwards.
+  const raiseRim = ({ points }) => {
+    for (let i = 0; i < points.length; i += 3) {
+      const y = points[i + 1];
+      if (y > rim && y < head.y + .08 && hypot(points[i] - neck.x, points[i + 2] - neck.z) < .2) rim = y;
+    }
+  };
   figure.root.updateMatrixWorld(true);
   for (const mesh of meshes ?? figure.lod[0]) {
     const name = mesh.material?.name ?? '';
@@ -242,20 +250,19 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
     worn.push(sheet);
     if (wrap) wraps = true;
     else clothes.push(sheet);
+    if (name !== SKIN) raiseRim(sheet);
     hood ||= !!mesh.userData.coatInsert && figure.recipe?.wardrobe?.some(item => (item.id ?? item) === 'hoodie');
   }
   // Up to the jaw, or over the hood, the collar or the scarf where they rise
   // higher. Skin that turns with the head is not part of the surface. The bowl
   // of a hood or a scarf fills up over its rim.
-  const near = (sheet, from) => {
-    for (let i = 0; i < sheet.points.length; i += 3) {
-      const [x, y, z] = [sheet.points[i], sheet.points[i + 1], sheet.points[i + 2]];
-      if (y > from && y < head.y + .08 && hypot(x - neck.x, z - neck.z) < .2) from = y;
-    }
-    return from;
-  };
-  const half = abs(shoulder.x) + side, bottom = neck.y - reach;
-  const top = whole ? head.y + .1 : min(head.y + .07, worn.slice(1).reduce((high, sheet) => near(sheet, high), head.y - .06) + (hood || wraps ? .06 : .025));
+  const half = abs(shoulder.x) + side, bottom = neck.y - reach, dressed = clothes.length > 1;
+  const shoulderTop = min(head.y + .07, rim + (hood || wraps ? .06 : .025));
+  // Fade out the artificial neck fill where the head takes over. Without
+  // this overlap two vertices of the same lock can straddle the top plane,
+  // leaving one of them with the full neck correction and one with none.
+  const fade = !whole && (hood || dressed || wraps || bags.length) ? 4 * cell : 0;
+  const top = whole ? head.y + .1 : shoulderTop + fade;
   // The field has to begin in free air. The fullest chest and a belly near term
   // stand out further than `deep`.
   let front = neck.z - behind + deep - .02;
@@ -434,11 +441,33 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
   // the handle of a bag it leads away from the body on both sides, so that a
   // lock goes over the top instead of half to either side.
   const field = new Float32Array(4 * distance.length), shifts = [1, nx, layer];
-  let hill = distance;
-  if (hood || wraps) {
+  let hill = distance, contact = distance;
+  if (fade) {
+    contact = distance.map((d, i) => {
+      const y = oy + cell * (floor(i / nx) % ny);
+      return d + ramp(y, shoulderTop, shoulderTop + fade) * max(0, .14 - d);
+    });
+  }
+  if (whole && (hood || wraps)) {
+    // The full trunk field is also used to fit jewellery.
     hill = distance.slice();
     for (let pass = 0; pass < 6; pass++) for (const step of shifts) {
       for (let i = step; i < hill.length - step; i++) hill[i] = .5 * hill[i] + .25 * (hill[i - step] + hill[i + step]);
+    }
+  } else if (!whole && (hood || dressed || wraps)) {
+    hill = distance.slice();
+    let next = new Float32Array(hill.length);
+    // Broad folds need a longer blend than a raised collar.
+    const passes = hood ? 8 : wraps ? 6 : 2;
+    for (let pass = 0; pass < passes; pass++) for (let k = 0; k < 3; k++) {
+      const step = shifts[k], width = size[k];
+      for (let i = 0; i < hill.length; i++) {
+        const x = floor(i / step) % width;
+        const a = x > 0 ? hill[i - step] : hill[i];
+        const b = x + 1 < width ? hill[i + step] : hill[i];
+        next[i] = .25 * (a + b) + .5 * hill[i];
+      }
+      [hill, next] = [next, hill];
     }
   }
   for (let i = 0; i < distance.length; i++) {
@@ -455,7 +484,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
     }
     length = sqrt(length) || 1;
     for (let k = 0; k < 3; k++) field[4 * i + k] /= length;
-    field[4 * i + 3] = distance[i];
+    field[4 * i + 3] = contact[i];
   }
 
   // Trilinear samples of the distance and the way out at a point of the bind
@@ -478,7 +507,11 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
   // alone, which is what the styles are cut for. Hair above the field may come
   // down into it, so it counts from the top of the field.
   function clearance(x, y, z) {
-    x = clamp((x - ox) / cell, 0, nx - 1.001); y = min((y - oy) / cell, ny - 1.001); z = clamp((z - oz) / cell, 0, nz - 1.001);
+    x = clamp((x - ox) / cell, 0, nx - 1.001);
+    // The overlap is for moving contact only. Bind clearance still ends at
+    // the neck, where the hair leaves the scalp.
+    y = min(((fade ? min(y, shoulderTop) : y) - oy) / cell, ny - 1.001);
+    z = clamp((z - oz) / cell, 0, nz - 1.001);
     if (y < 0) return 1;
     const i = floor(x), j = floor(y), k = floor(z), o = i + nx * j + layer * k;
     x -= i; y -= j; z -= k;
@@ -523,7 +556,7 @@ export function createHairSurface(figure, { cell = .011, reach = .58, side = .15
   });
   return {
     get rounds() { return pack ? 3 : 2; },
-    grid, wide: { size: [mx, my, mz], cell: wide }, neck, frames, joints, wraps, dressed: clothes.length > 1, hood, sample, clearance, carry, update, store, toRest, turn, moved,
+    grid, wide: { size: [mx, my, mz], cell: wide }, neck, frames, joints, wraps, dressed, hood, sample, clearance, carry, update, store, toRest, turn, moved,
     // The field for the graphics card: the way out and the distance in metres.
     get texture() {
       if (texture) return texture;

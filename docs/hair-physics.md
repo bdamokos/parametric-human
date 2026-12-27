@@ -47,7 +47,7 @@ Every strand card goes as a whole with the two chains that run nearest to it. Ne
 
 `createHairSurface(human)` measures the skin of the neck, shoulders and trunk with everything worn over them, once, with the arms hanging. The result is one signed distance field with cells of 11 mm. Folded hoods, collars, scarves, bag straps and a backpack are all part of it, with no shapes to set up. A gap narrower than about 3 cm, such as the one under a strap, is closed, so that hair falls over it and not into it. With a backpack the limit is 10 cm, which takes in its carrying handle.
 
-The field follows the figure with the joint weights of the skin and clothes it was measured on. A rigid backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
+The field follows the figure with the joint weights of the skin and clothes it was measured on. The contact directions are smoothed over the clavicles, collar rims and straps, so a lock can slide across a ridge together. At the top of the field the neck contact fades into the region handled by the head colliders. A rigid backpack carries its part along when it is fitted to a new pose. Bags are measured on the standing figure, so the pose at that moment does not matter. Create the physics after dressing the figure, and create it again when the clothes change. Pass one `surface` to several solvers to share the measurement.
 
 ## Tuning
 
@@ -86,7 +86,7 @@ const hair = createHairPhysics(human, { structure: 'wavy', stiffness: 1.2, dampi
 
 `extractHairColliders(human)` returns capsules for the parts that move on their own, as `{ name, bone, a, b, radius }`. `a` and `b` are the ends of the axis in bind space and each capsule rides on one joint. It measures `skull`, `jaw`, `neck` (the nape) and an `upperarm` on each side.
 
-`extractWornColliders(human)`, which `extractHairColliders` includes, adds what the figure wears on its head. Each of these also has a `kind`, and narrow ones have `thin: true`.
+`extractWornColliders(human)`, which `extractHairColliders` includes, adds what the figure wears on its head. Each has a `kind` and uses `thin: true` to check the lengths between guide particles as well as the particles themselves.
 
 | Kind | From | Shape |
 | --- | --- | --- |
@@ -166,7 +166,7 @@ A step takes 0.01 to 0.06 ms for short hair, braids and tails and 0.1 to 0.35 ms
 | [`hair-physics-wrap.test.mjs`](../tests/hair-physics-wrap.test.mjs) | Hair over bags, headphones, an implant, coats, a hood and a scarf through turns, tilts, nods and a shrug, and that it comes to rest |
 | [`speed/hair-physics.test.mjs`](../tests/speed/hair-physics.test.mjs) | The milliseconds of a step, bare and over everything worn, with `npm run test:speed` |
 | [`hair-physics-hats.test.mjs`](../tests/hair-physics-hats.test.mjs) | That no hair comes through a hat or a beanie in turns and nods |
-| [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, straps and a pack, settled and in motion, that no lock tears over a shoulder, and that resting hair rides along with small moves of the arms |
+| [`hair-physics-cloth.test.mjs`](../tests/hair-physics-cloth.test.mjs) | The triangles of the hair against those of a hood, a scarf, straps and a pack. Checks lock stretch on turns, resting hair through small arm movements and strap clearance through two walking strides. |
 | [`hair-physics-arms.test.mjs`](../tests/hair-physics-arms.test.mjs) | Both arms up beside the head and down again: no hair is squeezed out or jumps |
 
 [`hair-motion-demo.mjs`](../scripts/studio/hair-motion-demo.mjs) captures hair in motion, bare and over collars, hoods and straps, for [`style-render.py`](studio.md). The last two arguments are the frame rate and the base.

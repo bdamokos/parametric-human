@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { MathUtils, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { walking } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { createHairPhysics } from 'parametric-human/solvers/hair-physics';
 import { crossingTest } from './support/clearance.mjs';
-import { check } from './support/known.mjs';
 import { outfits, relaxed } from './support/worn.mjs';
 
 // Loose hair over the highest and sharpest things that people wear. Each figure
@@ -66,7 +66,7 @@ function torn(cards) {
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   let base;
-  for (const [hair, look, pattern] of surfaces[file.split('_')[0]] ?? []) test(file + ' ' + hair + ' moves over the ' + look, async t => {
+  for (const [hair, look, pattern] of surfaces[file.split('_')[0]] ?? []) test(file + ' ' + hair + ' moves over the ' + look, async () => {
     base ??= await loadHuman(join(folder, file));
     const { human, physics, cards, clear, read } = wear(base, hair, look, pattern);
     const go = (pose, dt = 1 / 60) => { human.setPose(pose); physics.step(dt); };
@@ -78,7 +78,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       physics.settle();
       clear('settled at ' + angles);
       const { most, open } = torn(cards);
-      await check(t, most < .04 && open < .004, 'locks torn by ' + (1000 * most).toFixed(0) + ' mm, ' + (100 * open).toFixed(2) + ' % at ' + angles);
+      assert.ok(most < .04 && open < .004, 'locks torn by ' + (1000 * most).toFixed(0) + ' mm, ' + (100 * open).toFixed(2) + ' % at ' + angles);
     }
     // Settled hair stays where it is.
     const still = read();
@@ -133,6 +133,20 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         if (i === 20) clear('twisting on a seat');
       }
       clear('twisted on a seat');
+    }
+    if (look === 'backpack' || look === 'crossbody') {
+      const walk = walking(human, { speed: 1.25 }), steps = Math.ceil(60 * walk.duration), dt = walk.duration / steps;
+      walk.pose(0);
+      physics.settle();
+      last = read();
+      for (let i = 1; i <= 2 * steps; i++) {
+        walk.pose(i % steps * dt);
+        physics.step(dt);
+        const now = read(), moved = furthest(now, last);
+        assert.ok(moved < .025, 'a lock jumps ' + (moved * 1000).toFixed(1) + ' mm at walking frame ' + i);
+        last = now;
+        if (i % Math.ceil(steps / 3) === 0 || i === steps) clear('walking, frame ' + i);
+      }
     }
     physics.dispose();
     human.dispose();
