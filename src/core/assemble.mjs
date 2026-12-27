@@ -139,6 +139,9 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   root.traverse(object => {
     if (object.isBone) bones[object.name] = object;
     if (!object.isSkinnedMesh) return;
+    // The loader leaves these out on meshes without targets.
+    object.morphTargetDictionary ??= {};
+    object.morphTargetInfluences ??= [];
     const mouth = object.material.name === asset.materials.mouth;
     if (!mapped && !mouth && asset.features.includes(object.name.slice(5)) || leave.some(({ id, run }) => run(object, states.get(id)))) {
       remove.push(object);
