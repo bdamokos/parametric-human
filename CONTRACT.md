@@ -86,6 +86,28 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/node/figure` | `writeFigure` |
 | `parametric-human/node/children` | `loadChild`. See [children](docs/children.md) |
 | `parametric-human/node/babies` | `loadBaby` |
+| `parametric-human/core` | `bindGarment`, `contract`, `createAssembler`, `createFamilyRegistry`, `createGazeDriver`, `createHelperDriver`, `createLibrary`, `createPoseBridge`, `cutGarment`, `defineFeature`, `definePart`, `definePlugin`, `families`, `fittedPositions`, `groundPose`, `hideCovered`, `planLevel`, `rebind`, `restingHeight`, `supportHeights`, `transferSkin`. See [modules](docs/modules.md) |
+| `parametric-human/plugin` | `defineFeature`, `definePlugin` |
+| `parametric-human/features/adult` | `adultFeatures`, `ageing`, `bodyFat`, `bodyHair`, `chest`, `face`, `feet`, `hairLoss`, `hands`, `mouth`, `nails`, `navel`, `optics`, `pregnancy`, `proportions`, `skin`, `swelling` |
+| `parametric-human/features/skin` | `skin` |
+| `parametric-human/features/optics` | `optics` |
+| `parametric-human/features/mouth` | `mouth` |
+| `parametric-human/features/hands` | `hands` |
+| `parametric-human/features/nails` | `nails` |
+| `parametric-human/features/face` | `face` |
+| `parametric-human/features/ageing` | `ageing` |
+| `parametric-human/features/chest` | `chest` |
+| `parametric-human/features/body-fat` | `bodyFat` |
+| `parametric-human/features/feet` | `feet` |
+| `parametric-human/features/navel` | `navel` |
+| `parametric-human/features/pregnancy` | `pregnancy` |
+| `parametric-human/features/proportions` | `proportions` |
+| `parametric-human/features/hair-loss` | `hairLoss` |
+| `parametric-human/features/body-hair` | `bodyHair` |
+| `parametric-human/features/swelling` | `swelling` |
+| `parametric-human/features/sweat` | `readSweat`, `sweatRates`, `sweatZones`, `sweating` |
+| `parametric-human/features/sunburn` | `erythemaDose`, `phototypeOf`, `readSunburn`, `skinAfterSun`, `sunClothing`, `sunburn` |
+| `parametric-human/library/adult` | `library` |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
 

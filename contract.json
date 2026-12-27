@@ -1557,6 +1557,117 @@
     ],
     "./node/babies": [
       "loadBaby"
+    ],
+    "./core": [
+      "bindGarment",
+      "contract",
+      "createAssembler",
+      "createFamilyRegistry",
+      "createGazeDriver",
+      "createHelperDriver",
+      "createLibrary",
+      "createPoseBridge",
+      "cutGarment",
+      "defineFeature",
+      "definePart",
+      "definePlugin",
+      "families",
+      "fittedPositions",
+      "groundPose",
+      "hideCovered",
+      "planLevel",
+      "rebind",
+      "restingHeight",
+      "supportHeights",
+      "transferSkin"
+    ],
+    "./plugin": [
+      "defineFeature",
+      "definePlugin"
+    ],
+    "./features/adult": [
+      "adultFeatures",
+      "ageing",
+      "bodyFat",
+      "bodyHair",
+      "chest",
+      "face",
+      "feet",
+      "hairLoss",
+      "hands",
+      "mouth",
+      "nails",
+      "navel",
+      "optics",
+      "pregnancy",
+      "proportions",
+      "skin",
+      "swelling"
+    ],
+    "./features/skin": [
+      "skin"
+    ],
+    "./features/optics": [
+      "optics"
+    ],
+    "./features/mouth": [
+      "mouth"
+    ],
+    "./features/hands": [
+      "hands"
+    ],
+    "./features/nails": [
+      "nails"
+    ],
+    "./features/face": [
+      "face"
+    ],
+    "./features/ageing": [
+      "ageing"
+    ],
+    "./features/chest": [
+      "chest"
+    ],
+    "./features/body-fat": [
+      "bodyFat"
+    ],
+    "./features/feet": [
+      "feet"
+    ],
+    "./features/navel": [
+      "navel"
+    ],
+    "./features/pregnancy": [
+      "pregnancy"
+    ],
+    "./features/proportions": [
+      "proportions"
+    ],
+    "./features/hair-loss": [
+      "hairLoss"
+    ],
+    "./features/body-hair": [
+      "bodyHair"
+    ],
+    "./features/swelling": [
+      "swelling"
+    ],
+    "./features/sweat": [
+      "readSweat",
+      "sweatRates",
+      "sweatZones",
+      "sweating"
+    ],
+    "./features/sunburn": [
+      "erythemaDose",
+      "phototypeOf",
+      "readSunburn",
+      "skinAfterSun",
+      "sunClothing",
+      "sunburn"
+    ],
+    "./library/adult": [
+      "library"
     ]
   },
   "presets": {
