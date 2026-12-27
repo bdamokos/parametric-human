@@ -88,7 +88,7 @@ The flush comes in patches a few centimetres wide, since vessels do not open eve
 
 ## Skin tones
 
-Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, palms, soles and nail beds keep little of it on any skin. Broad patches of uneven tone are lighter and darker places of the same colour on dark skin.
+Each colour is taken apart into melanin and blood, and every local change adds or removes one of the two. The same blush is plain on fair skin and subtle on dark skin. Knuckles and elbows darken with the melanin of the person, nail beds keep little of it on any skin. Palms and soles are much lighter than the back of a dark hand and hardly differ from a light one. The change runs softly along the palm side of the edges of the hand and over its heel. Broad patches of uneven tone are lighter and darker places of the same colour on dark skin.
 
 ## Veins
 
