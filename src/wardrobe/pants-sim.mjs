@@ -29,7 +29,8 @@ const thick = .0066, close = .006;
 // From the simulated part up to where the cloth hangs from the knee.
 export const drop = .13;
 // A shin lies down only while the leg swings. The cloth goes along with it and
-// has no time to drop all the way, so its weight counts this much across.
+// has no time to drop all the way, so its weight counts this much across. The
+// hem has nothing below to hold it out and drops on the shoe in full.
 const swing = .05;
 
 // Rows of the rotation, to turn points back and normals forth.
@@ -249,8 +250,9 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
           x[k + 2] = rest[k + 2] + lerp(from.hang[1], to.hang[1], ramp);
           continue;
         }
+        const across = lerp(1, swing, smoothstep(i / count, 0, .3));
         for (let m = 0; m < 3; m++) {
-          v[k + m] = clamp(keep * v[k + m] + 9.81 * dt * down[m] * (m === 1 && down[1] < 0 ? 1 : swing), -.8, .8);
+          v[k + m] = clamp(keep * v[k + m] + 9.81 * dt * down[m] * (m === 1 && down[1] < 0 ? 1 : across), -.8, .8);
           x[k + m] += v[k + m] * dt;
         }
       }
