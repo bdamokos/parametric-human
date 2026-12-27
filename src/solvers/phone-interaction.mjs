@@ -4,6 +4,7 @@ import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
 import { pads } from './hand-pads.mjs';
+import { dragNeighbours } from '../shared/finger-coupling.mjs';
 import { fitDigits } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
@@ -297,7 +298,15 @@ function pointFinger(ctx, side, goal) {
     }
     holds.set(key, fitDigits(model, 'pointing', upright.map((value, k) => MathUtils.lerp(value, lying[k], high))));
   }
-  const values = holds.get(key) ?? upright;
+  // Between two taps the finger rises at its knuckle and draws the others along.
+  // It is on the glass at the angles of the grip.
+  const pressed = holds.get(key) ?? upright, lead = model.find['index.mcp'];
+  let values = pressed;
+  if (goal.lift > 0) {
+    const raised = Float64Array.from(pressed), reach = 0.9 * length;
+    raised[lead.index] = Math.max(lead.low, pressed[lead.index] - Math.asin(Math.min(1, goal.lift / reach)));
+    values = dragNeighbours(model, pressed, raised, 'index', { age: figure.recipe?.age ?? figure.age });
+  }
   let tap = 'pad';
   for (let i = 0; i < 6; i++) {
     arm = solveHandChain(skeleton, side, { position, fingerDir: dir, palmNormal: palm }, { spine: false });

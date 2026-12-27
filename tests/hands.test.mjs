@@ -7,6 +7,7 @@ import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveGrip, solveHandChain } from 'parametric-human/solvers';
+import { dragNeighbours } from '../src/shared/finger-coupling.mjs';
 import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
 import { claspHands } from '../src/solvers/hand-holding.mjs';
@@ -39,6 +40,36 @@ test('angles survive the trip through the joints', () => {
     model.measure().forEach((value, i) => near(value, asked[i], 1e-9, `${side} ${model.angles[i].digit} ${model.angles[i].control}`));
     assert.throws(() => anglesOf(model, { index: { cup: 5 } }), RangeError);
   }
+});
+
+test('loose fingers curl as the wrist bends back and open as it drops', () => {
+  const human = assembleHuman(syntheticHuman()), { skeleton } = human, models = ['left', 'right'].map(side => handModel(skeleton, side));
+  const curls = pose => (human.setPose(pose), models.map(model => namedAngles(model, model.measure())));
+  const hang = wrist => curls({ armOffset: Object.fromEntries(['left', 'right'].map(side => [side, { ['wrist_' + side[0]]: wrist }])) });
+  const locals = () => models.flatMap(model => model.hinges.map(({ bone }) => bone.quaternion.toArray()));
+  human.setPose({});
+  const still = locals(), rest = curls({});
+  // A straight or merely turned wrist leaves the hand as it was, to the last bit.
+  hang({ flex: 0, abduct: 0, twist: 25 });
+  assert.deepEqual(locals(), still);
+  // Beside the thigh the hand bends back as it swings out.
+  for (const [out, k] of [[30, 1], [-30, -1]]) for (const [i, hand] of hang({ abduct: out }).entries()) for (const digit of FINGERS) {
+    for (const [name, share] of [['mcp', .3], ['pip', .425], ['dip', .158]]) near(hand[digit][name] - rest[i][digit][name], Math.max(-rest[i][digit][name] - (name === 'dip' ? 8 : name === 'mcp' ? 25 : 0), k * 30 * share), .4, `${digit} ${name} at ${out}`);
+  }
+  // Fingers that the caller poses stay.
+  const own = { left: { index: { mcp: 10, pip: 20, dip: 5 } } }, bent = curls({ fingers: own, armOffset: { left: { wrist_l: { abduct: 30 } } } })[0];
+  for (const digit of FINGERS) for (const name of ['mcp', 'pip', 'dip']) near(bent[digit][name], own.left[digit]?.[name] ?? rest[0][digit][name], 1e-6, digit + ' ' + name);
+  human.dispose();
+});
+
+test('a finger draws its neighbours along, more in old age, but none that holds something', () => {
+  const human = assembleHuman(syntheticHuman()), model = handModel(human.skeleton, 'left'), from = anglesOf(model, Object.fromEntries(FINGERS.map(digit => [digit, { mcp: 20, pip: 20, dip: 10 }])));
+  const to = anglesOf(model, { index: { mcp: 50 } }, from), follow = options => { const angles = namedAngles(model, dragNeighbours(model, from, to, 'index', options)); return FINGERS.map(digit => angles[digit].mcp - 20); };
+  const [index, middle, ring, pinky] = follow({ age: 25 });
+  assert.ok(Math.abs(index - 30) < 1e-9 && middle > ring && ring > pinky && pinky >= 0);
+  assert.ok(follow({ age: 78 })[1] > 1.5 * middle);
+  near(follow({ held: ['middle'] })[1], 0, 1e-9, 'a finger that holds');
+  human.dispose();
 });
 
 test('half-rotation joints follow fingers posed by hand', () => {
