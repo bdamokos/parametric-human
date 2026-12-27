@@ -1,6 +1,7 @@
 // Pose a figure as one of the people of a queue, with the case they roll and
 // with what happens when a heel is clipped.
 import { Quaternion, Vector3 } from 'three';
+import { solveArmClearance } from '../shared/arm-clearance.mjs';
 import { motionStates } from '../shared/cloth.mjs';
 import { clipAt, palmAt } from './clip.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -138,6 +139,7 @@ export function createQueueActor(human, track, { people = [], surfaceY = 0, ...o
   human.setPose({ surfaceY: 0 });
   human.root.updateMatrixWorld(true);
   const facing = new Vector3(0, 0, 1).applyQuaternion(human.bones.head.getWorldQuaternion(new Quaternion()).invert());
+  const cloth = motionStates.get(human);
   return function draw(seconds, state = {}) {
     const t = whileThere(track, seconds), move = clipAt(track, t), face = move && faceOf(move), given = face ? { ...state, pose: { ...state.pose, morphs: { ...state.pose?.morphs, ...face } } } : state;
     const frame = base(seconds, given), plan = walkAt(track, t).plan, thing = rolls && caseThing(track, t, casters), aside = !move && peekAt(track, t)?.aside, taken = {};
@@ -147,6 +149,11 @@ export function createQueueActor(human, track, { people = [], surfaceY = 0, ...o
       const busy = rolls || person.aid?.pull ? hand : null, chest = trackAt(track, t).chest ?? frameOf.yaw;
       balanceArms(human, move, frameOf, { ...reads && { [reads]: 1 - .6 * wait.weight }, ...busy && { [busy]: 0 } }, chest);
       human.root.updateMatrixWorld(true);
+      // The released hand swings around the hip on its way from the back.
+      if (part === 'behind' && wait?.kind === 'behind' && wait.weight > 0 && wait.weight < 1) {
+        const clearance = 4 * wait.weight * (1 - wait.weight);
+        solveArmClearance(human.skeleton, { left: busy === 'left' ? false : clearance, right: busy === 'right' ? false : clearance, posed: true });
+      }
       if (move.palm) palms[clip.gesture](move.palm);
       const whom = people[part === 'front' ? clip.behind : clip.front], them = whom && trackAt(whom, t), { weight, face: up_ } = move.look;
       if (them && weight) {
@@ -160,12 +167,8 @@ export function createQueueActor(human, track, { people = [], surfaceY = 0, ...o
     }
     if (rolls) Object.assign(taken, { thing, hands: { [hand]: holdHandle(human, person, thing, trackAt(track, t).yaw) } });
     human.root.updateMatrixWorld(true);
-    // The stance, stoop and catch step change the hips after setPose has
-    // laid the shirt over the waistband, even before a hand takes the bag.
-    if ((person.bag || move || aside) && human.level.parts.motion === 'settled') {
-      const cloth = motionStates.get(human);
-      cloth.follow(cloth.level());
-    }
+    // The queue's stance and gestures move the bones after setPose lays the clothes.
+    if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
     return { ...frame, ...taken };
   };
 }
