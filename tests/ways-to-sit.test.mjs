@@ -83,11 +83,11 @@ else test('one hand lies on the other and on an armrest, and a breath leaves the
 if (!bases) test('shoes stand on the floor', { skip: 'set HUMAN_BASES to a folder of generated bases' }, () => {});
 else test('shoes stand on the floor, neither above it nor in it', async t => {
   const p = new Vector3();
-  for (const [sex, shape, shoe] of [['female', { morphs: { weight: .9 } }, 'derby'], ['male', { morphs: { weight: -.6 }, heightScale: .94 }, 'court_sneaker']]) {
+  for (const [sex, shape, shoe, way] of [['female', { morphs: { weight: .9 } }, 'derby'], ['male', { morphs: { weight: -.6 }, heightScale: .94 }, 'court_sneaker'], ['male', { morphs: { weight: .9 } }, 'derby', { hands: 'clasp', legs: 'ankles' }]]) {
     const human = assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { ...shape, level: 'crowd', wardrobe: ['basic_top', 'jeans', shoe] });
     t.after(() => human.dispose());
     for (let seed = 0; seed < 6; seed++) {
-      const seat = [.42, .45, .48][seed % 3], { pose, legs } = planSitting(human, { seed, seat, root: { yaw: .4 * seed }, ...seed % 2 && { backrest: { lean: 9, behind: .18 } } });
+      const seat = [.42, .45, .48][seed % 3], { pose, legs } = planSitting(human, { seed, seat, root: { yaw: .4 * seed }, ...seed % 2 && { backrest: { lean: 9, behind: .18 } }, ...way });
       show(human, pose);
       for (const side of ['l', 'r']) {
         const mine = human.skeleton.bones.map(({ name }) => name === 'foot_' + side || name === 'ball_' + side);

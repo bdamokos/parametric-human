@@ -192,7 +192,10 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
     const { joints: arms, fingers, body, strain } = planHandUse(human, way, { side: over, height: way === 'clasp' ? folded({ ...pose, root: {} }) + vary(33, .1, .1, 0, .3) : 0, pose: (_, body) => human.setPose({ ...pose, root: {}, joints: joinBody(joints, body, 1) }), scale, seated: true });
     // Not everybody's arms go round the chest.
     if (way === 'crossed' && !hands && strain > .03) return together('clasp');
-    return { hands: way, legs: manner, pose: { ...pose, joints: { ...joinBody(joints, body, 1), ...arms }, fingers } };
+    const whole = { ...pose, joints: { ...joinBody(joints, body, 1), ...arms }, fingers };
+    // The trunk goes along with the arms, and takes the hips with it.
+    if (!skirt) settleFeet(human, whole);
+    return { hands: way, legs: manner, pose: whole };
   };
   if (['between', 'crossed', 'clasp'].includes(use)) return together(use);
   let handRest;
