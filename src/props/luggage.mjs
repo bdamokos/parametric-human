@@ -4,7 +4,7 @@ import { travelPack, trolleyCase } from '../shared/luggage.mjs';
 import { builder, DETAIL, dress, outline, v } from './parts.mjs';
 
 export { travelPack, trolleyCase };
-export { moveAid } from './aids.mjs';
+export { moveAid } from './aid-model.mjs';
 
 /**
  * The origin is on the floor under the wheels, +Y along the handle and +Z the

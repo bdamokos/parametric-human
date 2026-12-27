@@ -138,3 +138,5 @@ export function createWalkingAid({ model, support, feet }, { side, detail, color
   root.userData.materials = materials;
   return root;
 }
+
+export const walking = { stick: createWalkingAid, crutches: createWalkingAid, axillary_crutches: createWalkingAid, walker: createWalkingAid };

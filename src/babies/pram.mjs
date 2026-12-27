@@ -1,7 +1,7 @@
 // A baby that lies in the carrycot of a pram or sits strapped into a
 // pushchair. Angles in degrees, metres, seconds.
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { pramBed } from '../props/aids-wheeled.mjs';
+import { pramBed } from '../props/pram-models.mjs';
 import { readAid } from '../shared/aids.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
 import { fitRider } from '../solvers/ride.mjs';
