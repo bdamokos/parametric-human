@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { Color, ShaderLib } from 'three';
+import { Color, MeshStandardMaterial, ShaderLib } from 'three';
 import { assembleHuman, contract } from 'parametric-human';
 import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { sampleBloodFlow, stepBloodFlow } from 'parametric-human/solvers/blood-flow';
+import { detailSettings, faceMaterial } from '../src/detail.mjs';
 import { fittedPositions } from '../src/garment.mjs';
 import { bloodFlow, personOf, skinTraits } from '../src/skin.mjs';
 import { chartAt, onHead, uvAt, WINDOW } from '../src/skin/chart.mjs';
@@ -95,6 +96,17 @@ test('two pigments rebuild every skin tone, and palms stay natural without melan
     assert.ok(bare[0] > bare[1] && bare[1] > bare[2] && bare[2] > .1, hex + ' ' + bare);
     assert.ok(blood > 0);
   }
+});
+
+test('wet tissue reflects like its film of saliva, without a second reflection of its own', () => {
+  const shine = (name, ior) => {
+    const { ior: n, specularIntensity, clearcoat } = faceMaterial(new MeshStandardMaterial({ name }), detailSettings({ level: 'live' }, { appearance: { quality: 'studio' } }).detail), film = (1.336 - 1) ** 2 / (1.336 + 1) ** 2;
+    const inner = ((n - 1) / (n + 1)) ** 2 * specularIntensity;
+    close(.04 * clearcoat, film, .001);
+    close(inner, ((ior - 1.336) / (ior + 1.336)) ** 2, .001);
+  };
+  shine('Human_teeth', 1.62);
+  for (const name of ['Human_gums', 'Human_tongue', 'Human_throat']) shine(name, 1.4);
 });
 
 test('any swatch becomes a colour that people have, and theirs stay as they are', () => {

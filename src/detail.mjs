@@ -32,12 +32,18 @@ export function skinMaterial(source, detail) {
 }
 
 // Surfaces under a film of saliva. The roughness is that of the tissue, the
-// clear coat is the liquid on it.
+// clear coat is the liquid on it. Saliva bends light almost like tissue (1.336
+// against 1.4 for the lining of the mouth and 1.62 for enamel), so nearly all of
+// the shine comes from its own surface. With the reflection that tissue has in
+// air, a grey veil lies over gums and tongue.
+const F0 = (a, b) => ((a - b) / (a + b)) ** 2, SALIVA = 1.336;
+// Three.js gives every clear coat an index of 1.5.
+const under = ior => ({ ior, specularIntensity: F0(ior, SALIVA) / F0(ior, 1), clearcoat: F0(SALIVA, 1) / F0(1.5, 1) });
 const wet = {
-  Human_teeth: { roughness: .3, ior: 1.6, clearcoat: .7, clearcoatRoughness: .08 },
-  Human_gums: { roughness: .42, ior: 1.4, clearcoat: .8, clearcoatRoughness: .14 },
-  Human_tongue: { roughness: .5, ior: 1.4, clearcoat: .32, clearcoatRoughness: .3 },
-  Human_throat: { roughness: .45, ior: 1.4, clearcoat: .7, clearcoatRoughness: .2 },
+  Human_teeth: { ...under(1.62), roughness: .3, clearcoatRoughness: .08 },
+  Human_gums: { ...under(1.4), roughness: .42, clearcoatRoughness: .14 },
+  Human_tongue: { ...under(1.4), roughness: .5, clearcoatRoughness: .3 },
+  Human_throat: { ...under(1.4), roughness: .45, clearcoatRoughness: .2 },
 };
 
 export function faceMaterial(source, detail) {
