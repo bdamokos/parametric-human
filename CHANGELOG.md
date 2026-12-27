@@ -8,6 +8,13 @@
 - People [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) over any pose, standing or seated (`planGesture`).
 - Postures at a [toilet, a basin and a wall bowl](docs/fixtures.md), with the room they need, for layouts (`planFixture`).
 
+## 0.2.6 (27 December 2026)
+
+- [Cold](docs/cold.md) (`cold`): goose bumps on arms, thighs and shoulders, pale and dusky fingertips, nails, ears, nose and lips on every skin tone, and a shiver for any pose (`shiver`).
+- [Varicose veins, spider veins and swollen feet and hands](docs/veins.md).
+- [Glucose sensor with an overpatch, forearm cast](docs/medical.md) and [arm sling](docs/sling.md), with an arm that rests in the sling.
+- [Makeup and lip care](docs/makeup.md) for adults (`makeup`): foundation, concealer, blush, bronzer, highlighter, lip tint, lipstick, gloss, eyeshadow, eyeliner, mascara and brow powder over living skin, chapped lips and balm, and what a long day leaves of it all.
+
 ## 0.2.5 (27 December 2026)
 
 - Adults differ in [where they carry fat](docs/body-fat.md), from hips to belly at the same weight, in the form of their buttocks and in loose skin at the arms, belly and neck (`bodyFat`, `glutes`). With [`age`](docs/ageing.md) the buttocks sink from 35 on and the upper arms loosen from 45 on. Sampled people follow their age, sex and body mass, and clothes fit over it, standing and seated.

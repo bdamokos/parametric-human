@@ -1,7 +1,7 @@
 // Generated from contract.json by scripts/make-contract.mjs. Do not edit.
 export default {
   "name": "parametric-human",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "schema": 3,
   "parts": {
     "body": {
@@ -857,6 +857,7 @@ export default {
     "build",
     "age",
     "ageing",
+    "swelling",
     "stature",
     "nails",
     "toenails",
@@ -900,9 +901,11 @@ export default {
     "tongue",
     "mouth",
     "sunburn",
+    "makeup",
     "controls",
     "blood",
     "sweat",
+    "cold",
     "pupilSize",
     "hands",
     "handForce",
@@ -938,6 +941,7 @@ export default {
       "hangs",
       "pierces",
       "figureContact",
+      "castHold",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -981,6 +985,7 @@ export default {
       "strengthReferences",
       "frictionPresets",
       "hardwarePresets",
+      "slingArm",
       "solveWholeBodyReach",
       "planFootsteps",
       "measureOutline",
@@ -1052,6 +1057,8 @@ export default {
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
+      "sampleShivering",
+      "shiver",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -1216,6 +1223,11 @@ export default {
       "sweatRates",
       "sweatZones"
     ],
+    "./physiology": [
+      "cold",
+      "legVeinsFor",
+      "readCold"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
@@ -1236,6 +1248,12 @@ export default {
       "hairAreas",
       "shavingAreas",
       "expectAdult"
+    ],
+    "./makeup": [
+      "makeup",
+      "readMakeup",
+      "makeupProducts",
+      "finishes"
     ],
     "./examples/tattoo": [
       "tattoo"
@@ -1280,6 +1298,10 @@ export default {
     "./props/holds": [
       "createHold",
       "moveHold"
+    ],
+    "./solvers/shivering": [
+      "sampleShivering",
+      "shiver"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",

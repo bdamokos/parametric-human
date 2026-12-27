@@ -4,7 +4,7 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { armTest, castWrists, headTest, coversTop, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { bodice } from './bodice.mjs';
 import { readCut } from './cut.mjs';
 import { jersey } from './foundation.mjs';
@@ -39,6 +39,8 @@ export function upper(spec) {
       const worn = maternity(figure, slot, options.maternity, { usual: spec.waistRise ? 'empire' : jersey(spec) || !spec.extend ? 'ruched' : 'relaxed', opens: Boolean(spec.opens) });
       const parts = worn === 'open' && spec.opens;
       if (slot === 'top' && coversTop(recipe)) return;
+      // Both sleeves are rolled above the elbow over a forearm cast.
+      if (long && slot !== 'outerwear' && castWrists(recipe).size) return yield* upper({ ...spec, long: false, ribbed: false, rolled: true, sleeve: .8 }).install({ figure, recipe, options, own });
       // A tucked top ends at the skin, one that hangs out goes over the waistband.
       const hung = Boolean(spec.extend), loose = worn === 'relaxed' || worn === 'open' ? .006 : 0;
       // A ribbed hem draws in below the belly.

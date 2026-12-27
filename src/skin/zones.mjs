@@ -14,7 +14,8 @@ const { abs, hypot, max, min, round } = Math;
 export { ZONES };
 // What else a vertex carries: how much of the sweat of its zone it gives, how
 // readily drops gather and run there, how much sun reaches it past a T-shirt, and
-// whether it lies on an arm.
+// whether it lies on an arm. The last two bytes are for the shares of cold skin
+// (../physiology/cold-map.mjs), which stay empty until it is cold.
 export const OUTPUT = 10, GATHER = 11, SUN = 12, ARM = 13;
 const FIELDS = 16;
 
