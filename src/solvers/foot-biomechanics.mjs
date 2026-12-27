@@ -6,7 +6,7 @@ import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { upload } from '../shared/upload.mjs';
-import { archOf, archUnder, bendFoot, clamp, findPads, pressFoot, pressedBy, restingOn, smooth, toesOf, touching } from './foot-shape.mjs';
+import { archOf, archUnder, bendFoot, clamp, findPads, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
 
@@ -44,6 +44,12 @@ function surface(mesh, tables) {
     const face = [0, 1, 2].map(k => slot[index.getX(f + k)]);
     if (face.every(at => at >= 0)) faces.push(...face);
   }
+  // The neighbours of each point, over the seams of the texture too.
+  const ring = Array.from({ length: places.size }, () => new Map()), first = [];
+  points.forEach(({ place }, n) => first[place] ??= n);
+  for (let f = 0; f < faces.length; f += 3) for (let e = 0; e < 3; e++) for (const other of [1, 2]) { const b = points[faces[f + (e + other) % 3]]; ring[points[faces[f + e]].place].set(b.place, points[first[b.place]].o / 3); }
+  for (const table of tables) if (!table.nails) { table.from = new Uint32Array(table.count + 1); table.near = []; }
+  for (const { table, o, place } of points) if (table.near) { table.near.push(...ring[place].values()); table.from[o / 3 + 1] = table.near.length; }
   const place = Int32Array.from(points, p => p.place), at = key => {
     const out = new Float64Array(3 * places.size);
     for (let f = 0; f < faces.length; f += 3) {
@@ -206,6 +212,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       const turns = toesOf(foot, own, frames[side], under), toes = bent + .5 * own.lift[0] + .1 * (own.lift[1] + own.lift[2] + own.lift[3] + own.lift[4]), by = archUnder({ ...own, toes }, foot.arch);
       for (const table of foot.tables) bendFoot(foot, table, by, turns, bent);
       const low = restingOn(foot.tables[0], foot.tables[0].moved, frames[side], under), give = pressedBy(own.load, touching(low));
+      for (const table of foot.tables) roundOff(table, give);
       const wider = pressFoot(foot.tables, give, frames[side], under, max(0, -min(...Object.values(low))));
       report[side] = { load: own.load, toes: bent, arch: by.weight + by.wind, pressed: { heel: give[0], ball: give[1], toe: give[2] }, wider: { heel: wider.heel, ball: wider.ball } };
     }

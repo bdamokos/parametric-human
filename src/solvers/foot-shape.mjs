@@ -32,9 +32,9 @@ const NEAR = [2, 11];
 const SPLAY = 6, APART = [-.5, -.2, .02, .24, .5];
 // Which way each toe turns when they fan out: with the load, on purpose, and to make room for
 // a neighbour that curls.
-const FAN = [-1.5, -.3, .4, 1.2, 2.2], SPREAD = [-9, -2.5, 1, 5, 10], CURLED = [-3, 1, 1, 1, 1];
+const FAN = [-1.5, -.3, .4, 1.2, 2.2], SPREAD = [-10, -3.5, 1.5, 7, 13], CURLED = [-3, 1, 1, 1, 1];
 // Toes that grip, on a floor and round an edge or in the air: middle and end joint, and the first.
-const GRIP = { floor: [40, 16], air: [48, 30], first: 16, big: [26, 38] };
+const GRIP = { floor: [40, 16], air: [48, 30], first: 26, big: [26, 48] };
 const REST = [13, 9];
 // Toes come down to ground this near, and not to any beyond the second.
 const WITHIN = [8, 18];
@@ -105,7 +105,7 @@ export function toesOf(foot, { load, grip, spread, lift }, frame, ground) {
       floor = low;
     }
     turn.first = lerp(own * GRIP.first - .3 * hang * REST[0], floor, down) - lift[k];
-    turn.aside = (FAN[k] * smooth(STANCE, 1, load) + SPREAD[k] * spread) * (1 - .8 * grip) + CURLED[k] * grip;
+    turn.aside = (FAN[k] * smooth(STANCE, 1, load) + SPREAD[k] * spread) * (1 - .8 * grip) + CURLED[k] * grip - (k ? 0 : .12 * max(0, lift[0]));
     return turn;
   });
 }
@@ -113,7 +113,8 @@ export function toesOf(foot, { load, grip, spread, lift }, frame, ground) {
 // The skin over the joint of the toes. Weighted between two bones it folds into a
 // notch beside the big toe, so it turns bit by bit from one bone to the other here.
 // The skin of the sole stays on the floor for longer than that of the back of the foot.
-const FOLD = [-17, 17], UNDER = 4;
+// The line across the joints runs back to the little toe.
+const FOLD = [-22, 18], UNDER = 5, ASLANT = 16;
 function fold(p, [, by, bz], share, w, angle) {
   const y = p[1] - by, z = p[2] - bz, c = cos(angle * share), s = sin(angle * share), up = y * c + z * s, ahead = z * c - y * s;
   // What the bones make of the point is taken out again.
@@ -150,7 +151,7 @@ export function bendFoot(foot, table, by, turns, bent) {
     // Under weight the forefoot goes ahead, and a pull on the fascia draws the heel to the ball.
     p[2] += (by.shorter.wind * (1 - smooth(.2, .66, t)) - by.shorter.weight * smooth(.2, .66, t)) * low;
     if (abs(bent) > 1e-3 && t > .4) {
-      const share = smooth(...FOLD, z - foot.ball[2] + UNDER * (1 - smooth(5, 32, y))), w = bone[o + 2];
+      const share = smooth(...FOLD, z - foot.ball[2] + ASLANT * (m - .3) + UNDER * (1 - smooth(5, 32, y))), w = bone[o + 2];
       if (share !== w) fold(p, foot.ball, share, w, bent * RAD);
     }
     moved[o] = p[0]; moved[o + 1] = p[1]; moved[o + 2] = p[2];
@@ -175,6 +176,26 @@ export function findPads(foot, table) {
     add(heel, foot.pads.heel, foot.wide[0], .155 * foot.length, 1);
     add(ball, foot.pads.ball, foot.wide[1], .12 * foot.length, 1);
     if (front[n]) for (let k = 0; k < 5; k++) add(front[n] * toe[5 * n + k], foot.toes[k].pad, k ? 7.5 : 11.5, k ? 9 : 14, .15);
+  }
+}
+
+// Skin that nothing presses is round: it goes some of the way to the middle of its neighbours, and
+// a little further out again so that the foot stays as big as it is.
+const ROUNDS = [.6, -.55, .6, -.55, .6, -.5];
+export function roundOff(table, give) {
+  const { moved, whose, near, from, count } = table;
+  if (!near || give[0] >= 0 && give[1] >= 0) return;
+  const free = [0, 1].map(k => clamp(-give[k] / (THICK[PADS[k]] * PRESSED))), next = table.next ??= new Float64Array(3 * count);
+  for (const round of ROUNDS) {
+    for (let n = 0; n < count; n++) {
+      const share = round * (whose[4 * n] * free[0] + whose[4 * n + 1] * free[1]) * (1 - smooth(18, 60, table.rest[3 * n + 1])), all = from[n + 1] - from[n];
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        for (let i = from[n]; i < from[n + 1]; i++) sum += moved[3 * near[i] + k];
+        next[3 * n + k] = share && all ? lerp(moved[3 * n + k], sum / all, share) : moved[3 * n + k];
+      }
+    }
+    moved.set(next);
   }
 }
 

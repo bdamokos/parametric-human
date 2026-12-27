@@ -36,7 +36,7 @@ feet.update({ l: { load: 1 }, r: { load: 0 } });
 
 | Load | Back of the foot | Middle of the foot | Heel pad |
 | --- | --- | --- | --- |
-| 0 | 10 to 11 mm higher | 9 mm narrower | 5 to 7 mm narrower and round |
+| 0 | 10 to 11 mm higher | 9 to 10 mm narrower | 6 to 9 mm narrower and round |
 | 0.5 | As modelled | As modelled | As modelled |
 | 1 | 2 mm lower | 2 mm wider | 1 to 1.5 mm wider |
 
@@ -83,7 +83,7 @@ Toes come down to ground up to 8 mm below them, so they follow a slope or a ston
 
 ## Cost
 
-At the `crowd` [level](levels.md) creating takes 0.1 to 0.2 seconds and `update()` 3 to 8 ms on a laptop processor, at `live` with toenails 0.6 seconds and about 20 ms. An unchanged pose and state on level ground costs almost nothing. All levels of detail are updated together.
+At the `crowd` [level](levels.md) creating takes 0.1 to 0.4 seconds and `update()` 3 to 5 ms on a laptop processor, at `live` with toenails 0.4 to 0.7 seconds and about 22 ms. An unchanged pose and state on level ground costs almost nothing. All levels of detail are updated together.
 
 ## Sources
 
