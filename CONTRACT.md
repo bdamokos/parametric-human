@@ -151,6 +151,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/prams` | `aids`, `createAid`, `moveAid`, `readAid`, `strapIn`, `wearAid`. As `props/aids`, for the pram and the pushchair alone |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
+| `parametric-human/config.schema.json` | JSON schema of the config of [`parametric-human pack`](docs/pack.md#fields) |
 
 See the [solver guide](docs/solvers.md) for units and conventions.
 

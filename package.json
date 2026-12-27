@@ -116,6 +116,7 @@
     "./props/prams": "./src/props/prams.mjs",
     "./contract.json": "./contract.json",
     "./aid.schema.json": "./aid.schema.json",
+    "./config.schema.json": "./config.schema.json",
     "./solvers/facial-expression": "./src/solvers/facial-expression.mjs",
     "./solvers/articulation": "./src/solvers/articulation.mjs",
     "./solvers/speech": "./src/solvers/speech.mjs",
@@ -149,8 +150,12 @@
     "./population/countries": "./src/population/countries.mjs",
     "./population/bodies": "./src/population/bodies.mjs"
   },
+  "bin": {
+    "parametric-human": "./bin/parametric-human.mjs"
+  },
   "files": [
     "src",
+    "bin",
     "examples/plugins",
     "blender",
     "scripts",
@@ -160,6 +165,7 @@
     "docs",
     "contract.json",
     "aid.schema.json",
+    "config.schema.json",
     "CONTRACT.md",
     "LICENSE",
     "LICENSE-CC0",

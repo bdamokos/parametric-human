@@ -3,6 +3,8 @@
 ## 0.3.0 (27 December 2026)
 
 - [Load only what a page needs](docs/modules.md). `createAssembler` (`parametric-human/core`) puts figures together from the features and clothes that you import, in 127 KB with gzip where all of `parametric-human` takes 917 KB. Clothes, hair and accessories have one path per family, and `parametric-human/crowd/play` with `parametric-human/population/adults` draws a baked crowd in 39 KB. `assembleHuman` works as before.
+- [Smaller bases](docs/pack.md): `npx parametric-human pack` writes copies with only the morph targets, clothes and image sizes that an app needs, and checks each against its source. The two adult bases go from 79.9 MB to 28.3 MB with no visible loss, and to 13.5 MB with WebP images of 1024 pixels.
+- `loadHuman`, `loadChild` and `loadBaby` read meshopt geometry and WebP images with the `decoders` you give them. Figures assemble from bases without expression targets.
 - Your own [features](docs/modules.md#write-a-feature) (`defineFeature`) can take care of recipe fields and shape the body before the skeleton is fitted. Plugins name the features they build on (`needs`).
 - Paths for adults load no code of children and babies. [Teenagers](docs/children.md) from 13.5 years have `parametric-human/teenagers`, and prams and pushchairs `parametric-human/props/prams`.
 - Fitting sampled people (`createFitter` in `parametric-human/population/fit`) and dressing them (`appearanceOf` in `population/appearance`) work with any assembler and library.

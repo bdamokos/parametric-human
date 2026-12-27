@@ -183,7 +183,7 @@ def body_mesh(ctx, body, offsets):
     offsets['weight'] = np.vstack((offsets['weight'], np.tile([0, .02, 0], (4, 1))))
 ```
 
-`verifyAsset(bytes, { extensions: true })` accepts bones, meshes, materials and targets beyond those of the contract. The bones of the contract must all be there under their own parents. Verify the result with it and claim new targets in a [runtime plugin](../CONTRACT.md#plugins).
+`verifyAsset(bytes, { extensions: true })` accepts bones, meshes, materials and targets beyond those of the contract. The bones of the contract must all be there under their own parents. Verify the result with it and claim new targets in a [runtime plugin](../CONTRACT.md#plugins). For a family that only your own registry knows, pass `verifyAsset(bytes, { registry })` or `loadHuman(path, { registry })`.
 
 ## Adding a family
 
