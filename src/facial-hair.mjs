@@ -527,7 +527,7 @@ function install(id, context) {
   }));
   material.onBeforeCompile = fine ? thicken : even;
   // The layer of single hairs draws a thin beard on the detailed body.
-  const single = figure.detail.body !== 'coarse' && reaches(figure.detail, 'hair', 'cards') && standsSingly({ id, density, patchy });
+  const single = figure.features.has('body-hair') && figure.detail.body !== 'coarse' && reaches(figure.detail, 'hair', 'cards') && standsSingly({ id, density, patchy });
   const meshes = (single ? [1] : [0, 1]).map(lod => attach(context, material, profiles[id], lod, grey, { density, patchy }));
   return { afterPose() { for (const update of meshes) update(); } };
 }

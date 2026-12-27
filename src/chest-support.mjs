@@ -46,11 +46,10 @@ export function readSurgery(chest = {}) {
   return out;
 }
 
-/** Refuse what is for adults only, by the base and by the age that the recipe names. */
-export function adultsOnly({ chest, underlayer, age, skin }, adult, isAdultMark) {
-  const asked = [underlayer !== undefined && 'underlayer', ...surgery.map(name => chest?.[name] !== undefined && 'chest.' + name),
-    ...(Array.isArray(skin?.marks) ? skin.marks : []).map(mark => isAdultMark(mark?.id) && mark.id)].filter(Boolean);
-  if (asked.length && (!adult || age < adultFrom)) throw new RangeError(asked[0] + ' is for adult figures');
+/** Refuse an underlayer and operations to an adult body whose recipe names a younger age. */
+export function adultFields({ chest, underlayer, age }) {
+  const [asked] = [underlayer !== undefined && 'underlayer', ...surgery.map(name => chest?.[name] !== undefined && 'chest.' + name)].filter(Boolean);
+  if (asked && age < adultFrom) throw new RangeError(asked + ' is for adult figures');
 }
 
 /**
