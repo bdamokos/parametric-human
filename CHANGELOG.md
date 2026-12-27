@@ -7,6 +7,7 @@
 - `skin.cellulite` for adults, and clearer [stretch marks](docs/skin.md) in more places.
 - Where clothes settle in every pose (`motion: 'settled'`, the default from the `live` level up), plain trousers and shorts hang from the fullest line of the seat and no longer follow every hollow below it.
 - With `motion: 'joints'` a sitter rests on clothes as they lie, so trousers no longer reach into the seat.
+- Whoever leans on a `backrest` (`planSitting`) touches it with the clothes over the shoulder blades and no longer sinks into it there.
 
 ## 0.2.4 (26 December 2026)
 
