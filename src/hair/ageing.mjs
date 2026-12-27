@@ -177,7 +177,9 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
       // skin where it ends, or one could look in under its edge.
       const low = hairline(atan2(d.x, d.z)) - d.y / r, hangs = (standing ? 0 : smoothstep(r, 1.25, 1.4) * smoothstep(low, -.2, 0)) + smoothstep(low, .02, .3);
       const above = r - (skin?.(d)?.reach ?? r), mm = r / p.length() * (1 + span[i] ** 2 / 600);
-      const flat = standing ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
+      const flat = standing ? gone ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
+        // Years take height from all of it. The rest still stands up and keeps the head round.
+        : .25 * min(1, thinning) + .4 * smoothstep(thin[i], .05, .7)
         // Layers of solid hair sink through each other when they come down all the way.
         : plain ? gone ? smoothstep(max(lost[i], thin[i], even), .05, .5) : .45 * smoothstep(thin[i], .05, .6) : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
       const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : flat) * max(0, above - (uv || plain ? 1 : .5) * mm);

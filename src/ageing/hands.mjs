@@ -16,7 +16,8 @@ const FINGERS = ['index', 'middle', 'ring', 'pinky'];
 
 // What Hung et al. 2022 measured with ultrasound from the twenties to past 60:
 // 1.9 mm less fat on the back of the hand. Little of it lies over the tendons.
-const over = .4, between = 1.5;
+// The small muscles between the bones are thinner too.
+const over = .4, between = 2.1;
 
 function sideOf(at, side) {
   const joint = name => at(name + '_' + side).map(v => v / mm), wrist = joint('hand'), rows = FINGERS.map(name => joint(name + '_01'));
@@ -46,13 +47,13 @@ function lift({ wrist, along, wide, out, length, places, bones, web, ulna }, p) 
     const e = sub(p, q), h = dot(e, out);
     return hypot(...e.map((x, j) => x - h * out[j]));
   };
-  by -= 3.2 * bell(flat(web), 9.5);
-  by += .9 * bell(flat(ulna), 7);
+  by -= 4.4 * bell(flat(web), 10);
+  by += 1.2 * bell(flat(ulna), 7);
   for (const { a, way, size, first } of bones) {
     const e = sub(p, a), s = dot(e, way), beside = abs(dot(e, cross(way, out)));
     if (s < -8 || s > size + 9 || beside > 9) continue;
     const middle = bell(beside, 5);
-    by -= .6 * middle * smooth(.12, .4, s / size) * smooth(.92, .64, s / size);
+    by -= .8 * middle * smooth(.12, .4, s / size) * smooth(.92, .64, s / size);
     if (first) by += .7 * middle * bell(s - size, 4.5);
   }
   return by;

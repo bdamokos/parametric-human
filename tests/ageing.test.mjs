@@ -161,7 +161,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
         }
       });
       const most = list => max(0, ...list);
-      assert.ok(most(sunk.gap) > 1.2 && most(sunk.gap) < 2.3, `${mesh.name} ${side} sinks ${most(sunk.gap).toFixed(2)} mm between the bones`);
+      assert.ok(most(sunk.gap) > 1.6 && most(sunk.gap) < 2.8, `${mesh.name} ${side} sinks ${most(sunk.gap).toFixed(2)} mm between the bones`);
       assert.ok(sunk.bone.length && min(...sunk.bone) < .6, `${mesh.name} ${side} sinks ${min(...sunk.bone).toFixed(2)} mm over a tendon`);
       assert.ok(most(sunk.palm) < .05, `${mesh.name} ${side} changes the palm by ${most(sunk.palm).toFixed(2)} mm`);
     }

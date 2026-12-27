@@ -142,7 +142,7 @@ float skinHand(vec2 at) {
   float ends = smoothstep(0.02, 0.35, v) * smoothstep(1.02, 0.86, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
   float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
   float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
-  return 0.70 * tendon - 0.9 * hollow;
+  return 1.1 * tendon - 1.6 * hollow;
 }
 `;
 

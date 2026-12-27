@@ -27,7 +27,7 @@ Two people of 70 do not age alike. `ageing` says how somebody differs from other
 | `grey` | Hair that turned white up to 12 years earlier |
 | `thinning` | Less hair: from the temples and crown in men, along the parting in women, by [hormone](#hormones). At 1 a man of 30 has lost as much as others at 80, and one of 75 keeps a ring round the sides and back |
 | `stoop` | A rounder upper back, a head further forward, less height |
-| `hands` | Plainer tendons, veins and knuckles |
+| `hands` | Hollows between the bones on the back of the hand, with plainer tendons, veins and knuckles |
 
 The place of lines and spots follows from the person, as [moles and freckles](skin.md#traits-of-a-person) do. [`appearanceOf`](anthropometry.md#hair-skin-and-faces) draws all traits, so sampled people age one by one.
 
@@ -64,7 +64,7 @@ A figure has one hormone for all its years. For somebody whose hormones changed 
 | Open eye | A tenth less of the eye shows at 65 and a sixth at 80, as the lid and the skin above it come down | [Park et al. 2020](https://thieme-connect.de/products/ejournals/html/10.5999/aps.2019.01200), 320 people |
 | Pupils | A third smaller by 85 in the same light, with a pale ring round the iris and a warmer white | [Winn et al. 1994](https://pubmed.ncbi.nlm.nih.gov/8125724/), 91 people |
 | Lines | Beside the eyes first in women, across the forehead first in men, between the brows late | [Luebberding et al. 2014](https://pubmed.ncbi.nlm.nih.gov/24267416/), 200 people |
-| Back of the hand | Tendons and veins show as the fat under the skin goes | [Conlon et al. 2020](https://pmc.ncbi.nlm.nih.gov/articles/PMC7023972), a review |
+| Back of the hand | The fat under the skin gets 1.9 mm thinner. The skin sinks between the bones, and tendons, veins and knuckles show | [Hung et al. 2022](https://doi.org/10.1093/asj/sjac035), ultrasound of 105 people |
 | Buttocks and upper arms | From 35 on the buttocks sink and flatten above, and from 45 on the skin at the back of the upper arms hangs, more in women. The amounts are estimates | [Gonzalez 2006](https://doi.org/10.1007/s00266-005-0051-y) for the buttocks, 87 patients |
 | Upper back | 26° of curve before 40, 33° after 60 | [Zappalá et al. 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC8268398), 7,633 people |
 | Head | 1.6° further forward each decade, with a level gaze | [Applied Sciences 2024](https://mdpi.com/2076-3417/14/19/8639), 122 people |
@@ -81,7 +81,7 @@ Four rows differ from their source:
 
 A typical person of 80 stands almost upright. A strong stoop is a trait of some people, set with `stoop`.
 
-Temples, cheeks, jowls, folds, spots, redness and the places that turn grey first are shaped by eye within the timing of these studies.
+Temples, cheeks, jowls, throat, folds, spots, the hollow beside the thumb, redness and the places that turn grey first are shaped by eye within the timing of these studies.
 
 `ageAmounts({ age, sex, ageing })` returns all amounts as numbers. `sex` is that of the body. `figure.years` holds those of an assembled figure:
 
@@ -96,6 +96,7 @@ ageAmounts({ age: 75, sex: 'male' }).stoop; // degrees more than at 25
 - **Stance.** The stance belongs to the figure at rest. Gaits, seats, sticks and frames start from it, and `nativeHeight` is the height of the person as they stand.
 - **Walking.** `walking(human)` from the [export tools](exports.md#motion) keeps the pace of the figure's age. Give the solvers that age as [`walker: { age: 80 }`](walking.md#the-walker).
 - **Proportions.** [`fitPerson`](anthropometry.md) counts the shorter spine in, so a sampled person of 80 has the measured stature, sitting height and reach.
+- **Hands.** The palm and the inside of the fingers keep their form, so grips and touches close the same way at every age.
 - **Expressions and speech.** Lids still close, and lips still meet and rest on the teeth. Lines deepen with the [expression](skin.md#folds).
 - **Hair.** Any style can turn grey and thin, hair by hair. `hair: { id: 'shaved', length: 1 }` is a shaved head with the same receding outline, up to 3 mm long. Without `hair` the head is bare. Hats, glasses and hearing aids sit on the changed head.
 - **Film.** The [strands](hair.md) and skin maps for offline renders carry the same age.
