@@ -56,7 +56,7 @@ const fragmentHead = `
 varying vec4 vSkinZone, vSkinFlow, vSkinCrease, vSkinPlace, vSkinMark, vSkinBack;
 uniform vec2 skinAge;
 uniform sampler2D skinSlopes, skinHeights, skinMarks, skinGrain, skinPits;
-uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed; uniform vec2 skinShow; uniform float skinGradient;
+uniform vec4 skinBlood, skinLook; uniform vec3 skinSeed, skinCloud; uniform vec2 skinShow; uniform float skinGradient;
 vec3 skinSmooth; vec2 skinOil; float skinCavity, skinPit, skinPatch, skinCup, skinLost = 0.0;
 // Two of the three projections along the axes, those that face the surface most.
 struct SkinSides { vec2 a, b, ax, ay, bx, by, share; };
@@ -198,7 +198,7 @@ const pigment = `
   SkinSides sides = skinSides(${f(MARKS)}, skinSeed, placeX, placeY);
   vec4 marks = skinTile(skinMarks, sides);
   vec2 edge = 1.0 - skinShow * vec2(vSkinFlow.w, vSkinMark.x), seen = smoothstep(edge, edge + vec2(0.42, 0.4), marks.xy) * step(0.001, skinShow);
-  float melanin = seen.x * skinLook.x + seen.y * skinLook.y + (marks.z - 0.5) * skinLook.z;
+  float melanin = seen.x * skinLook.x + seen.y * skinLook.y, uneven = (marks.z - 0.5) * skinLook.z;
   blood += (marks.w - 0.5) * skinLook.w;
   skinPatch = marks.z + marks.w - 1.0;
   #ifdef SKIN_OWN
@@ -213,7 +213,7 @@ const pigment = `
     float from = 0.68 - 0.56 * skinAge.x * vSkinBack.w, spot = old.x + 0.34 * (old.z - 0.5) + 0.10 * (marks.z - 0.5);
     melanin += (0.32 + 0.5 * marks.w) * smoothstep(0.0, 0.1, skinAge.x * vSkinBack.w) * smoothstep(from, from + 0.34, spot);
   }
-  diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - blood * ${v3(BLOOD)});
+  diffuseColor.rgb *= exp(-melanin * ${v3(MELANIN)} - uneven * skinCloud - blood * ${v3(BLOOD)});
 }
 `;
 

@@ -16,7 +16,7 @@ import { paintedSkin } from '../src/skin/film.mjs';
 import { GRAIN, grainHeights } from '../src/skin/patterns.mjs';
 import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
-import { labOf, lightReach, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
+import { cloudy, labOf, lightReach, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
 import { waist } from '../src/wardrobe/patterns.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
@@ -95,6 +95,16 @@ test('two pigments rebuild every skin tone, and palms stay natural without melan
     // Bare skin is light, and red leads green and green leads blue.
     assert.ok(bare[0] > bare[1] && bare[1] > bare[2] && bare[2] > .1, hex + ' ' + bare);
     assert.ok(blood > 0);
+  }
+});
+
+test('an uneven place is darker or lighter than the skin round it, not another colour', () => {
+  for (const hex of ['#96643f', '#855536', '#66412b', '#4b2b20', '#34231b']) {
+    const rgb = living(new Color(hex).toArray()), cloud = cloudy(pigments(rgb).melanin), [dark, light] = [.08, -.08].map(more => labOf(rgb.map((c, i) => c * Math.exp(-more * cloud[i]))));
+    const hue = ([, a, b]) => Math.atan2(b, a) * 180 / Math.PI;
+    assert.ok(light[0] - dark[0] > .05 * light[0], hex + ' is all alike');
+    assert.ok(Math.abs(hue(light) - hue(dark)) < 1.6, `${hex} turns by ${hue(dark) - hue(light)} degrees`);
+    assert.ok(Math.hypot(dark[1], dark[2]) < Math.hypot(light[1], light[2]), hex + ' has darker places of a stronger colour');
   }
 });
 
