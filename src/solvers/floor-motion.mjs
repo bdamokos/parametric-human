@@ -5,11 +5,11 @@
 import { Quaternion } from 'three';
 import { holdKnees } from './floor-stances.mjs';
 import { V, mix } from './floor-body.mjs';
-import { X, rotation } from './locomotion-rig.mjs';
+import { X, Z, rotation } from './locomotion-rig.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'], CLEAR = .03, POINT = .7, SOFT = .93, bump = u => Math.sin(Math.PI * u) ** 2;
+const LEGS = ['near', 'far'], CLEAR = .03, POINT = .66, ASIDE = .21, GIVES = .1, SOFT = .93, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -41,10 +41,14 @@ function sideOf(hip, { knee, ankle, ahead }) {
   return Math.atan2(out.dot(y), out.dot(x));
 }
 
-// A foot in the air points no further down than an ankle lets it.
-function hung(foot, k, { x, y, z }) {
-  const shin = V(k * x, y, z), up = V(0, 1, 0).applyQuaternion(foot), toes = V(0, 0, 1).applyQuaternion(foot), bend = Math.atan2(shin.dot(toes), shin.dot(up)), over = -bend - POINT;
-  return over > 0 ? foot.multiply(rotation(X, -over + .2 * Math.tanh(over / .2))) : foot;
+// A foot in the air points no further down and tips no further out than an
+// ankle lets it.
+const most = (angle, limit, soft) => angle > limit ? limit + soft * Math.tanh((angle - limit) / soft) : angle;
+function hung(foot, k, outside, { x, y, z }) {
+  const shin = V(k * x, y, z), up = V(0, 1, 0).applyQuaternion(foot), toes = V(0, 0, 1).applyQuaternion(foot), bend = Math.atan2(shin.dot(toes), shin.dot(up));
+  foot.multiply(rotation(X, most(-bend, POINT, .2) + bend));
+  const out = outside * shin.normalize().dot(V(1, 0, 0).applyQuaternion(foot)), high = shin.dot(V(0, 1, 0).applyQuaternion(foot)), least = most(Math.asin(clamp(out, -1, 1)), ASIDE, GIVES);
+  return Math.sin(least) < out - 1e-9 ? foot.multiply(rotation(Z, outside * (Math.asin(clamp(Math.sin(least) / Math.hypot(out, high), -1, 1)) - Math.atan2(out, high)))) : foot;
 }
 
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
@@ -121,9 +125,12 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       // Its knee does not lock, so it bends again without a snap.
       if (over > 0 && air && !rolls) far.setLength(most * mix(Math.min(1, SOFT + over), SOFT + (1 - SOFT) * (1 - Math.exp(-over / (1 - SOFT))), air));
       ankle.copy(hip).add(far);
-      const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), [start, end] = ends.map(own => sideOf(own.down ? hip : own.hip, own)), angle = mix(start, end, u); // Always by way of up and ahead.
+      const axis = ankle.clone().sub(hip).normalize(), [x, y] = around(axis), [start, end] = ends.map(own => {
+        const angle = sideOf(own.down ? hip : own.hip, own);
+        return own.on ? angle + body.overSole(body.legs[leg], hip, ankle, x.clone().multiplyScalar(Math.cos(angle)).addScaledVector(y, Math.sin(angle)), own.on.turn) : angle;
+      }), angle = mix(start, end, u); // Always by way of up and ahead.
       stance[leg].knee = body.kneeOf(body.legs[leg], hip, ankle, x.multiplyScalar(Math.cos(angle)).addScaledVector(y, Math.sin(angle)));
-      if (!rolls) stance[leg].foot = hung(foot, body.k, stance[leg].knee.clone().sub(ankle));
+      if (!rolls) stance[leg].foot = hung(foot, body.k, body.names[leg] === 'left' ? 1 : -1, stance[leg].knee.clone().sub(ankle));
     }
     return { stance, legs };
   }
@@ -165,7 +172,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
   // A hand surely reaches the floor in the stance in which it was put there, at
   // the time `sure`. It comes down no sooner before and lets go no later after
   // than the arm is long enough and the wrist bends far enough.
-  function settle(solver) {
+  function settle(solver, wayOut) {
     const step = 1 / 60;
     for (const hand of LEGS) {
       const { first, moves } = hands[hand];
@@ -185,6 +192,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       });
     }
     clear(solver);
+    if (wayOut) avoid(solver, wayOut);
   }
   // How far a hand has to come up on its way to keep clear of the floor.
   function clear(solver) {
@@ -217,6 +225,40 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       move.raise = curve(high.map((_, n) => n / count), high.map((v, n) => n && n < count ? Math.max(need[n], v * ease(Math.min(n, count - n) / 5)) : 0));
     }
   }
+  // How far a hand has to go aside on its way to keep out of a skirt. One that
+  // comes to lie on the thigh may press the cloth down there.
+  function avoid(solver, wayOut) {
+    for (const hand of LEGS) for (const move of hands[hand].moves) {
+      if (move.roll) continue;
+      // From one place on a thigh to the next a hand goes with the leg.
+      if (on(hands[hand], move.start + 1e-6).from.thigh && move.to.thigh) continue;
+      const span = Math.min(move.end, duration) - move.start, count = Math.max(4, Math.ceil(30 * span)), need = Array.from({ length: count + 1 }, () => V());
+      for (let round = 0; round < 3; round++) {
+        let worst = 0;
+        for (let n = 1; n < count; n++) {
+          const t = move.start + n / count * span;
+          pose(t);
+          const out = wayOut(t / duration), { from, to, u } = on(hands[hand], t), lands = Math.min(from.thigh ? ease(5 * u) : 1, to.thigh ? ease(5 - 5 * u) : 1);
+          for (let pass = 0; pass < 6 && lands; pass++) {
+            solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, need[n]);
+            const way = out(solver.skinOf(hand)), far = way.length();
+            worst = Math.max(worst, far);
+            if (far < .001) break;
+            need[n].addScaledVector(way, 1.1 * lands);
+          }
+        }
+        if (worst < .001) break;
+        // An even course as far out as the furthest of its neighbours.
+        const near = (n, wide) => need.slice(Math.max(0, n - wide), n + wide + 1), far = need.map((_, n) => Math.max(...near(n, 3).map(v => v.length())));
+        const course = need.map((v, n) => near(n, 4).reduce((sum, v) => sum.add(v), V()).normalize().multiplyScalar(far[n]));
+        const even = course.map((_, n) => { const own = course.slice(Math.max(0, n - 2), n + 3); return own.reduce((sum, v) => sum.add(v), V()).divideScalar(own.length).multiplyScalar(ease(Math.min(n, count - n) / 4)); });
+        need.forEach((v, n) => v.copy(even[n]));
+      }
+      if (!need.some(v => v.length() > 0)) continue;
+      const times = need.map((_, n) => n / count), [x, y, z] = ['x', 'y', 'z'].map(axis => curve(times, need.map(v => v[axis])));
+      move.off = t => { const u = clamp((t - move.start) / span); return V(x(u), y(u), z(u)); };
+    }
+  }
   const raised = ({ raise, start, end }, t) => raise ? raise(clamp((t - start) / (end - start))) : 0;
   // Legs and trunk at a moment.
   function pose(t) {
@@ -228,7 +270,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     return Object.fromEntries(LEGS.map(hand => {
       const { from, to, move, u } = on(hands[hand], t);
       if (move?.roll) return [hand, { ...solver.roll(hand, from, to, u, raised(move, t)), on: 'floor' }];
-      return [hand, { ...solver.go(hand, from, to, u, move ? (move.lift ?? .05) * bump(u) + raised(move, t) : 0, move?.free), on: move ? null : from.rests ? 'floor' : from.thigh ? 'thigh' : null }];
+      return [hand, { ...solver.go(hand, from, to, u, move ? (move.lift ?? .05) * bump(u) + raised(move, t) : 0, move?.free, move?.off?.(t)), on: move ? null : from.rests ? 'floor' : from.thigh ? 'thigh' : null }];
     }));
   }
   return { duration, pose, reach, settle, seated };

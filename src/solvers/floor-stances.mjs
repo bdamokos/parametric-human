@@ -73,7 +73,9 @@ export function fitStance(body, spec) {
       const want = spec[leg], sign = body.legs[leg].sign, h = up[leg];
       if (want.kind === 'sole') {
         const { ankle, foot, toe } = fixed[leg], out = (want.out ?? want.turn) * DEG;
-        stance[leg] = { ankle, foot, toe, on: { x: want.x, z: want.z, turn: want.turn * DEG, lift: (want.lift ?? 0) * DEG }, knee: body.kneeOf(body.legs[leg], hips[leg], ankle, V(Math.sin(out), want.raise ?? .2, Math.cos(out))) };
+        const knee = body.kneeOf(body.legs[leg], hips[leg], ankle, V(Math.sin(out), want.raise ?? .2, Math.cos(out))), axis = ankle.clone().sub(hips[leg]).normalize(), aside = knee.clone().sub(hips[leg]).projectOnPlane(axis).normalize();
+        knee.sub(hips[leg]).applyAxisAngle(axis, body.overSole(body.legs[leg], hips[leg], ankle, aside, want.turn * DEG)).add(hips[leg]);
+        stance[leg] = { ankle, foot, toe, on: { x: want.x, z: want.z, turn: want.turn * DEG, lift: (want.lift ?? 0) * DEG }, knee };
         continue;
       }
       let ankle, knee;
@@ -136,15 +138,15 @@ export function sideSit({ ease = .6 }) {
     hands: { near: { kind: 'floor', at: [.38, .02], turn: 25 }, far: { kind: 'thigh', along: .62 } } };
 }
 
-export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', reach = .5, forward = 0, nod = 4, task } = {}) {
+export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across = .235, reach = .5, forward = 0, nod = 4, task } = {}) {
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG), on = (x, z) => [knee[0] + x * c + z * s, knee[1] - x * s + z * c];
-  const [fx, fz] = on(.235, reach), [hx, hz] = on(.105, forward);
+  const [fx, fz] = on(across, reach), [hx, hz] = on(.105, forward);
   const at = (across, up, ahead) => { const [x, z] = on(across, ahead); return [x, up, z]; };
   // What the hands do on one knee, and how far the trunk comes down for it.
   const doing = {
     // Both hands on the bow of the front shoe.
     shoelace: { trunk: { lean: 24, bend: 86, nod: 68, side: 9, twist: 7 }, hands: Object.fromEntries([['near', 1], ['far', -1]].map(([hand, s]) => [hand,
-      { kind: 'at', at: at(.235 + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
+      { kind: 'at', at: at(across + s * .10, .225, reach + .18), fingers: [-s * .48, -.86, -.12], palm: [-s * .6, .2, -.75], out: .5, back: .1, grasp: 'pinch' }])) },
     pick_up: { trunk: { lean: 16, bend: 56, nod: 46, side: -12, twist: -4 }, hands: { near: { kind: 'thigh', along: .8, out: .5 }, far: { kind: 'at', at: at(-.08, .20, .46), fingers: [.1, -.93, .36], palm: [.25, -.25, -.9], out: .3, grasp: 'pinch' } } },
     // Upright, the head level with somebody on a chair.
     speak: { trunk: { lean: 5, bend: 13, nod: 1, tilt: 3 }, hands: { near: { kind: 'thigh', along: .82 }, far: { kind: 'thigh', leg: 'near', along: .60, inward: -.02, turn: -35, out: .1 } } },
@@ -158,13 +160,13 @@ export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, to
 
 // Off the seat and over the knee that stays down, on a hand and that knee.
 export function rollOver({ knee, turn }) {
-  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 15, bend: 58, side: 36, roll: 2, look: 6, nod: 26 };
+  return { turn: .7 * turn, x: .42 * knee[0], z: .34 * knee[1] + .04, y: .36, lean: 11, bend: 58, side: 36, roll: 2, look: 6, nod: 26 };
 }
 
 // On the way up from one knee: the weight goes over the front foot, the hips
 // follow, and the back foot pushes off its toes.
-export function pushOff({ knee = [-.105, 0], turn = 0, reach = .5, foot }) {
-  const low = halfKneel({ knee, turn, reach, forward: .30, lean: 26, bend: 40, nod: 16 });
+export function pushOff({ knee = [-.105, 0], turn = 0, across, reach, foot }) {
+  const low = halfKneel({ knee, turn, across, reach, forward: .30, lean: 26, bend: 40, nod: 16 });
   return { ...low, name: 'push_off', trunk: { ...low.trunk, y: .80 }, far: { kind: 'sole', ...foot, lift: 58, out: turn - 4 } };
 }
 
@@ -180,5 +182,5 @@ export function squat({ heels = 'flat', depth = 1, closed = false }) {
 export function standing({ x = 0, z = 0, turn = 0, feet } = {}) {
   const s = Math.sin(turn * DEG), c = Math.cos(turn * DEG);
   const foot = (side, out) => ({ kind: 'sole', x: x + side * .135 * c, z: z - side * .135 * s, turn: turn + out, out: turn + out });
-  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7), far: foot(-1, -7), ...feet };
+  return { name: 'standing', trunk: { x, z, y: 1.12, turn, lean: 0, bend: 1, nod: 1 }, near: foot(1, 7), far: foot(-1, -7), ...feet, hands: { near: { kind: 'stand' }, far: { kind: 'stand' } } };
 }

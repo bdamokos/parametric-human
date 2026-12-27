@@ -24,6 +24,8 @@ export function createFloorHands(body) {
   const { skeleton, rig, L, k, names, point } = body;
   const models = Object.fromEntries(Object.entries(names).map(([hand, name]) => [hand, handModel(skeleton, name[0])]));
   const relaxed = Object.fromEntries(Object.entries(models).map(([hand, model]) => [hand, restingHand(model)]));
+  // The arms as they hang clear of the clothes on somebody who stands.
+  const stood = Object.fromEntries(Object.entries(names).map(([hand, name]) => [hand, skeleton.bones.filter(b => RegExp(`^(clavicle|scapula|upperarm|lowerarm|hand).*_${name[0]}$`).test(b.name)).map(bone => ({ bone, quaternion: bone.quaternion.clone(), position: bone.position.clone() }))]));
   // What a hold moves with.
   const carriers = { floor: () => floor.compose(body.origin, body.facing, one), near: () => rig[names.near].hip.b.matrixWorld, far: () => rig[names.far].hip.b.matrixWorld, chest: () => rig.spine.at(-1).b.matrixWorld };
 
@@ -73,7 +75,11 @@ export function createFloorHands(body) {
   function find(hand, want, stance, frames) {
     const name = names[hand], sign = body.legs[hand].sign, arm = rig[name];
     hang(hand, frames);
-    if (!want || want.kind === 'hang') return read(hand, 'chest');
+    if (want?.kind === 'stand') {
+      for (const { bone, quaternion, position } of stood[hand]) { bone.quaternion.copy(quaternion); bone.position.copy(position); }
+      arm.arm.b.parent.updateWorldMatrix(true, true);
+    }
+    if (!want || want.kind === 'hang' || want.kind === 'stand') return read(hand, 'chest');
     if (want.kind === 'thigh') {
       const leg = want.leg ?? hand, feet = { ...frames.feet, [name]: frames.feet[names[leg]] }, chain = armChain(skeleton, name, frames);
       carryShoulder(chain, nearThigh(chain, feet[name], L, want.along ?? .75));
@@ -108,10 +114,10 @@ export function createFloorHands(body) {
   }
 
   // A hand on its way from one hold to the next, `u` from 0 to 1. It swings
-  // round the shoulder and comes up by `up` leg lengths. A hand that is `free`
+  // round the shoulder, comes up by `up` leg lengths and stays `off` to a side. A hand that is `free`
   // of a thigh in motion heads for where the thigh was and where it will be.
   const swing = new Quaternion();
-  function go(hand, from, to, u, up = 0, free = false) {
+  function go(hand, from, to, u, up = 0, free = false, off = null) {
     const a = reachOf(hand, u >= 1 ? to : from);
     if (from === to || u <= 0 || u >= 1) return set(hand, a);
     const b = reachOf(hand, to);
@@ -127,6 +133,7 @@ export function createFloorHands(body) {
     }
     const way = a.way.clone().applyQuaternion(new Quaternion().slerp(swing.setFromUnitVectors(a.way, b.way), u));
     const wrist = a.from.clone().addScaledVector(way, mix(a.far, b.far, u)).addScaledVector(DOWN, -up * L);
+    if (off) wrist.add(off);
     return set(hand, { from: a.from, wrist, swivel: mix(a.swivel, b.swivel, u), turn: a.turn.slerp(b.turn, u), fingers: a.fingers.map((v, i) => mix(v, b.fingers[i], u)) });
   }
   // The heel of a hand comes off the floor over fingertips that stay. `tipped`
@@ -151,7 +158,16 @@ export function createFloorHands(body) {
     const goal = reachOf(hand, hold), { position, orientationError = 0 } = set(hand, goal);
     return position.distanceTo(goal.wrist) < .0008 && orientationError < .01;
   }
+  // Some points all over the skin of a hand, as it is now.
+  const skin = body.human.lod[0].find(mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin'), some = {};
+  function skinOf(hand) {
+    if (!skin) return [];
+    const { index, attributes: { skinIndex } } = skin.geometry, own = RegExp(`^(hand|thumb|index|middle|ring|pinky)_.*${names[hand][0]}$`);
+    const all = some[hand] ??= [...new Set(index?.array ?? [])].filter(i => own.test(skeleton.bones[skinIndex.getX(i)].name)), step = Math.max(1, Math.floor(all.length / 160)), list = [];
+    for (let n = 0; n < all.length; n += step) list.push(skin.getVertexPosition(all[n], V()).applyMatrix4(skin.matrixWorld));
+    return list;
+  }
   // What `find` finds, with the same place in the room.
   const keep = (hand, ...rest) => ({ ...find(hand, ...rest), still: read(hand, 'floor') });
-  return { find: keep, tip, roll, go, holds, low: hand => body.low('hand', hand) };
+  return { find: keep, tip, roll, go, holds, skinOf, low: hand => body.low('hand', hand) };
 }

@@ -65,14 +65,17 @@ export function createFloorCloth(human, floorY) {
     for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE);
     if (rest) shots[0] = skirt.take();
   }
+  const between = at => { const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now)); return [shots[i], shots[i + 1], now - i]; };
+  // How a hand among the cloth gets out of it, `at` some way along. The legs are
+  // posed for that moment.
+  const wayOut = skirt && (at => { skirt.spread(...between(at)); return skirt.wayOut; });
   // The sleeves are up, the arms in place: now what is left goes to the floor.
   // `at` is how far along the movement is, from 0 to 1.
   function lay(at, level = state?.level() ?? 0) {
     undo();
     if (state) state.floor = own;
     if (skirt && shots.length) {
-      const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now));
-      skirt.wear(shots[i], shots[i + 1], now - i, level);
+      skirt.wear(...between(at), level);
     }
     worn.quietly(() => {
       coat?.lay(level, (mesh, ids, move) => {
@@ -108,6 +111,6 @@ export function createFloorCloth(human, floorY) {
       }
     });
   }
-  const own = { skirt: Boolean(skirt), follow, lay, undo, dispose() { undo(); if (state?.floor === own) state.floor = null; } };
+  const own = { skirt: Boolean(skirt), follow, wayOut, lay, undo, dispose() { undo(); if (state?.floor === own) state.floor = null; } };
   return own;
 }

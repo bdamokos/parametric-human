@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Line3, Vector3 } from 'three';
+import { Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
@@ -28,6 +28,18 @@ function eachPoint(human, visit) {
 function within(feet, label) {
   for (const [side, foot] of Object.entries(feet)) for (const [joint, most] of Object.entries(FLOOR_LIMITS))
     assert.ok(foot[joint] * DEG < most, `${label}: ${joint} of the ${side} leg is ${foot[joint] * DEG}°`);
+}
+
+// How far a shin leans over its foot, measured on the joints: towards the toes
+// and to the outside, in degrees.
+const restAxes = new WeakMap();
+function ankles(human) {
+  const { bones, boneInverses } = human.skeleton;
+  if (!restAxes.has(human)) restAxes.set(human, ['l', 'r'].map(s => new Quaternion().setFromRotationMatrix(new Matrix4().extractRotation(boneInverses[bones.indexOf(human.bones['foot_' + s])]))));
+  return ['l', 'r'].map((s, i) => {
+    const shin = at(human, 'calf_' + s).sub(at(human, 'foot_' + s)).normalize().applyQuaternion(human.bones['foot_' + s].getWorldQuaternion(new Quaternion()).multiply(restAxes.get(human)[i]).invert());
+    return { ahead: Math.atan2(shin.z, shin.y) * DEG, out: Math.asin(shin.x) * (s === 'l' ? 1 : -1) * DEG };
+  });
 }
 
 test('the way down begins where it is told and ends where the way up starts', () => {
@@ -102,6 +114,11 @@ for (const [name, from, support] of [['jeans', 'cross_legged', 'floor'], ['coat'
   for (let i = 0; i <= count; i++) {
     const { feet, hands, time } = rise.sample(i / 20), now = new Map();
     within(feet, time);
+    ankles(human).forEach(({ ahead, out }, i) => {
+      const foot = feet[['left', 'right'][i]];
+      if (foot.planted) assert.ok(out < 20 && ahead > -50, `a planted ${'lr'[i]} foot is ${out}° out and ${-ahead}° down at ${time}`);
+      assert.ok(Math.abs(out - foot.ankleEversion * DEG) < .1 && Math.abs(ahead - foot.ankleDorsiflexion * DEG) < .1);
+    });
     // The heel of a hand may come up over its fingertips, which roll a little.
     for (const side of ['left', 'right']) for (const [part, on, joint, most] of [['knee', feet[side].kneeDown, 'calf', .0015], ['hand', hands[side].contact === 'floor', 'hand', .0015], ['fingertip', hands[side].contact === 'floor', 'middle_03', .006]]) {
       const key = part + side, q = at(human, joint + '_' + side[0]);
@@ -126,6 +143,36 @@ for (const [name, from, support] of [['jeans', 'cross_legged', 'floor'], ['coat'
   assert.ok(slid < .0015, `a sole slides by ${1000 * slid} mm`);
   assert.ok(deep < .0015, `${1000 * deep} mm under the floor: ${below}`);
   assert.ok(at(human, 'head').y > 1.35);
+});
+
+test('a skirt starts down as it hangs, with the hands outside', { skip }, async () => {
+  const human = await figure(...PEOPLE.skirt), down = standToFloor(human, { to: 'cross_legged' });
+  const skirt = human.lod[0].find(mesh => mesh.userData.hangs), skin = human.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { array } = skirt.geometry.index, { skinIndex } = skin.geometry.attributes;
+  const points = () => Array.from({ length: skirt.geometry.attributes.position.count }, (_, i) => skirt.getVertexPosition(i, new Vector3()).applyMatrix4(skirt.matrixWorld));
+  const palms = [...new Set(skin.geometry.index.array)].filter(i => /^(hand|thumb|index|middle|ring|pinky)_/.test(human.skeleton.bones[skinIndex.getX(i)].name)).filter((_, n) => !(n % 8));
+  // Seen from inside the cloth fills more than half of the view.
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  function wrapped(cloth, point) {
+    let view = 0;
+    for (let k = 0; k < array.length; k += 3) {
+      a.subVectors(cloth[array[k]], point); b.subVectors(cloth[array[k + 1]], point); c.subVectors(cloth[array[k + 2]], point);
+      const [x, y, z] = [a.length(), b.length(), c.length()];
+      view += 2 * Math.atan2(a.dot(q.crossVectors(b, c)), x * y * z + a.dot(b) * z + b.dot(c) * x + c.dot(a) * y);
+    }
+    return Math.abs(view) > 2 * Math.PI;
+  }
+  let hem, first;
+  for (const time of [0, .1, .2, down.duration / 22, down.duration / 11]) {
+    down.sample(time);
+    human.root.updateMatrixWorld(true);
+    const cloth = points(), lowest = Math.min(...cloth.map(({ y }) => y));
+    hem ??= cloth.flatMap(({ y }, i) => y < lowest + .02 ? [i] : []);
+    const high = hem.map(i => cloth[i].y).sort((a, b) => a - b)[hem.length >> 1];
+    first ??= high;
+    if (time <= .2) assert.ok(high < first + .005, `the hem jumps up by ${1000 * (high - first)} mm in ${time} s`);
+    const caught = palms.filter(i => wrapped(cloth, skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld)));
+    assert.equal(caught.length, 0, `${caught.length} of ${palms.length} points of the hands are in the skirt at ${time} s`);
+  }
 });
 
 test('a skirt spreads without tearing and has its cut again afterwards', { skip }, async () => {

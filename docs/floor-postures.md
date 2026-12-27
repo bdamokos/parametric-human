@@ -39,7 +39,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 `sample(seconds)` poses the figure at any time from 0 to `duration`, in any order, and returns:
 
 - `hips`: the point between the hip joints. `seated` is true while the seat bears weight.
-- `feet.left` and `feet.right`: `hipFlexion`, `kneeFlexion`, `ankleDorsiflexion`, `planted` while the sole or the ball of the foot stays on the floor, and `kneeDown` while the knee does.
+- `feet.left` and `feet.right`: `hipFlexion`, `kneeFlexion`, `ankleDorsiflexion`, `anklePlantarflexion` (the same bend the other way), `ankleEversion` (how far the shin leans to the outside over its foot), `planted` while the sole or the ball of the foot stays on the floor, and `kneeDown` while the knee does.
 - `hands.left` and `hands.right`: the `position` of the wrist, and `contact`, which is `'floor'`, `'thigh'` or null.
 
 A knee, foot or hand that bears weight stays where it is until it is lifted. Call `dispose()` on a posture or a movement when you are done with it. The figure stays yours.
@@ -50,7 +50,7 @@ Skin, soles, trousers and coats are measured in every stance, so a thick coat si
 
 ## How far joints go
 
-`FLOOR_LIMITS` holds the largest angles in degrees: 125 for the hip, 150 for the knee and 42 for bending the ankle upwards.
+`FLOOR_LIMITS` holds the largest angles in degrees: 125 for the hip, 150 for the knee, and at the ankle 42 upwards, 50 downwards and 20 for a shin that leans to the outside over its foot.
 
 - [Hyodo et al. (2017)](https://pmc.ncbi.nlm.nih.gov/articles/PMC5537477/) measured 149 ± 6° at the knee, 101 ± 13° at the hip and 28 ± 10° at the ankle while crouching.
 - [Hara et al. (2014)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4258366/) measured 102 ± 12° of hip flexion in a squat.

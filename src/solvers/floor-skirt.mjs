@@ -10,13 +10,17 @@ const { abs, sqrt, min, max, exp, floor, ceil, PI } = Math;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, ease = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // The net: threads round the skirt, metres between its rows, and where it starts below the waist.
-const AROUND = 60, ROW = .034, TOP = .066;
+const AROUND = 96, ROW = .02, TOP = .066;
 // Room between the skin and the net, and between the net and the floor, in metres.
 const ROOM = .008, OVER = .004;
 // The time of one small step, and how often the threads are pulled straight in it.
 const STEP = 1 / 120, PULLS = 8, DRAG = 5, GRAVITY = 9.81;
 // How near cloth lies when it hides the skin.
 const NEAR = .013;
+// How much of its hold on the waistband a thigh gives up.
+const LETS = .85;
+// Room between the cloth and a hand that passes, and how near cloth counts for it.
+const AIR = .006, BESIDE = .14;
 // The pull of the hands that arrange the skirt, in m/s², and friction.
 const SWEEP = 14, LEG_GRIP = .1, FLOOR_GRIP = .35;
 
@@ -92,7 +96,7 @@ function surface(rows) {
 
 // One drawn mesh of the skirt: where on the net each vertex lies, and how far off it.
 const at = new Float64Array(12);
-function rider(mesh, { cloth, fit }, rows, down, rest) {
+function rider(mesh, { cloth, fit }, rows, down, rest, scale) {
   const count = cloth.length, base = new Uint32Array(count), taps = new Float32Array(8 * count), offset = new Float32Array(3 * count), normals = new Float32Array(3 * count), own = new Float32Array(count);
   const ids = Uint32Array.from(cloth, ({ id }) => id), full = asCut(mesh) ?? mesh.geometry.attributes.position.array;
   // Place and axes of the surface under a vertex.
@@ -139,11 +143,12 @@ function rider(mesh, { cloth, fit }, rows, down, rest) {
     a.set(stitch.x - at[0], -stitch.d - at[1], stitch.z - at[2]);
     b.fromArray(light, 3 * stitch.id).normalize();
     for (let e = 0; e < 3; e++) {
-      offset[3 * n + e] = a.x * at[3 + 3 * e] + a.y * at[4 + 3 * e] + a.z * at[5 + 3 * e];
+      offset[3 * n + e] = scale * (a.x * at[3 + 3 * e] + a.y * at[4 + 3 * e] + a.z * at[5 + 3 * e]);
       normals[3 * n + e] = b.x * at[3 + 3 * e] + b.y * at[4 + 3 * e] + b.z * at[5 + 3 * e];
     }
   });
-  return { mesh, ids, count, base, share, own, offset, normals, under, copy: {} };
+  for (let i = 0; i < light.length; i += 3) a.fromArray(light, i).normalize().toArray(light, i);
+  return { mesh, light, ids, count, base, share, own, offset, normals, under, copy: {} };
 }
 // Angle round the skirt in threads, from the middle of the back.
 const net = a => { const u = (a / (2 * PI) + .5) * AROUND % AROUND; return u < 0 ? u + AROUND : u; };
@@ -262,7 +267,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/) {
       for (let i = 0; i < count; i++, m++) {
         const S = spots[2 * i], F = spots[2 * i + 1], s = min(ALONG - 2, floor(S)), f = floor(F), a = S - s, b = F - f, c = s * ROUND + f % ROUND, d = s * ROUND + (f + 1) % ROUND;
         // The top of a thigh swells through the waist when it is raised, and stays hidden.
-        marks[m] = from.startsWith('thigh') && S < CAP + 3.5 ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
+        marks[m] = from.startsWith('thigh') && S < CAP + 4.8 ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
       }
     }
   }
@@ -310,7 +315,7 @@ function locate(rod, X, Y, Z) {
 // ---- The skirt
 
 export function createFloorSkirt(human, floorY) {
-  const { skeleton } = human, worn = wornLevels.get(skeleton), panels = motionPanels(human).filter(({ kind, mesh }) => kind === 'skirt' && mesh.isSkinnedMesh);
+  const { skeleton } = human, worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, panels = motionPanels(human).filter(({ kind, mesh }) => kind === 'skirt' && mesh.isSkinnedMesh);
   if (!panels.length || !worn) return null;
   const levelOf = ({ mesh }) => human.lod.findIndex(list => list.includes(mesh)), main = panels.find(p => levelOf(p) === 0) ?? panels[0];
   const { cloth, fit, flare = 0 } = main.data, narrow = 1 - ease(flare, .02, .09), length = fit.length, rows = ceil((length - TOP) / ROW), count = (rows + 1) * AROUND, high = (length - TOP) / rows;
@@ -322,15 +327,30 @@ export function createFloorSkirt(human, floorY) {
   const map = weave(cloth, rows, u, v), rest = gather(map, Float32Array.from(cloth.flatMap(({ x, d, z }) => [x, -d, z])), new Float32Array(3 * count));
   const plain = surface(rows), posed = surface(rows);
   plain.fit(rest);
-  const riders = worn.quietly(() => panels.map(p => ({ level: levelOf(p), ...rider(p.mesh, p.data, rows, down, plain) })));
+  const riders = worn.quietly(() => panels.map(p => ({ level: levelOf(p), ...rider(p.mesh, p.data, rows, down, plain, scale) })));
+
+  // A waistband belongs to the pelvis. A thigh that comes up right to it takes
+  // hardly any of it along, or the band would fold over itself in front of the hip.
+  const thighs = Uint8Array.from(skeleton.bones, ({ name }) => /^thigh/.test(name)), hips = skeleton.bones.findIndex(({ name }) => name === 'pelvis');
+  const lets = d => 1 - LETS * (1 - ease(d, .10, .14));
+  // What of a mesh is waistband, with how much a thigh may still move it.
+  for (const rider of riders) {
+    const { position, skinIndex, skinWeight } = rider.mesh.geometry.attributes, full = worn.quietly(() => asCut(rider.mesh) ?? position.array), depth = new Map(panels.find(p => p.mesh === rider.mesh).data.cloth.map(({ id, d }) => [id, d]));
+    rider.band = [];
+    rider.full = Float32Array.from(full);
+    for (let id = 0; id < position.count; id++) {
+      const by = lets(depth.get(id) ?? fit.belt - full[3 * id + 1]);
+      if (by < 1 && [0, 1, 2, 3].some(k => thighs[skinIndex.getComponent(id, k)] && skinWeight.getComponent(id, k))) rider.band.push([id, by]);
+    }
+  }
 
   // How deep folds and pleats go inwards at a node, and how much cloth they hold.
-  const deep = new Float32Array(count), spare = new Float32Array(count);
+  const deep = new Float32Array(count), proud = new Float32Array(count), spare = new Float32Array(count);
   {
     const { offset } = riders.find(r => r.mesh === main.mesh), sum = new Float32Array(count), n = new Float32Array(count);
     cloth.forEach((_, k) => {
       const node = min(rows, floor(v[k] + .5)) * AROUND + floor(u[k] + .5) % AROUND, o = offset[3 * k + 2];
-      deep[node] = max(deep[node], -o); sum[node] += o * o; n[node]++;
+      deep[node] = max(deep[node], -o); proud[node] = max(proud[node], o); sum[node] += o * o; n[node]++;
     });
     for (let k = 0; k < count; k++) spare[k] = 1.14 + .12 * narrow + min(.42, 24 * max(0, sqrt(sum[k] / max(1, n[k])) - .003));
   }
@@ -346,38 +366,52 @@ export function createFloorSkirt(human, floorY) {
   // In the fold between trunk and thigh the waist holds the cloth, not the leg.
   const free = Float32Array.from({ length: rows + 1 }, (_, j) => .08 + .92 * ease(TOP + j * high, fit.yoke, fit.yoke + .15));
 
-  // Threads: round and down they hardly stretch, and down a wide skirt they hardly
-  // bunch. The bias gives, and two nodes away the cloth only resists being folded.
+  // Threads: round and down they hardly stretch, and down the skirt they do not
+  // bunch, so what is too long falls into folds. The bias gives, and two nodes
+  // away the cloth only resists being creased.
   const ends = [], sizes = [], pull = [], push = [];
-  const far = (a, b) => sqrt((rest[3 * a] - rest[3 * b]) ** 2 + (rest[3 * a + 1] - rest[3 * b + 1]) ** 2 + (rest[3 * a + 2] - rest[3 * b + 2]) ** 2);
+  // The cut is measured on a figure of ordinary height, the threads on this one.
+  const far = (a, b) => scale * sqrt((rest[3 * a] - rest[3 * b]) ** 2 + (rest[3 * a + 1] - rest[3 * b + 1]) ** 2 + (rest[3 * a + 2] - rest[3 * b + 2]) ** 2);
   const thread = (a, b, give, least, tight, loose) => { const r = far(a, b); ends.push(a, b); sizes.push(r * give, r * least); pull.push(tight); push.push(loose); };
   for (let j = 0; j <= rows; j++) for (let i = 0; i < AROUND; i++) {
     const k = j * AROUND + i, on = (di, dj) => (j + dj) * AROUND + (i + di) % AROUND;
     if (j >= held) {
       thread(k, on(1, 0), (spare[k] + spare[on(1, 0)]) / 2, .9, .95, .12);
-      thread(k, on(2, 0), 9, .72, 0, .12);
+      thread(k, on(2, 0), 9, .35, 0, .12);
     }
     if (j < rows) {
       thread(k, on(1, 1), 1.05, .8, .25, .06); thread(on(1, 0), on(0, 1), 1.05, .8, .25, .06);
-      thread(k, on(0, 1), 1, .90 - .05 * narrow, .95, .32 - .12 * narrow);
+      thread(k, on(0, 1), 1, .985, .95, .9);
     }
-    if (j < rows - 1) thread(k, on(0, 2), 9, .80 - .06 * narrow, 0, .20 - .08 * narrow);
+    if (j < rows - 1) thread(k, on(0, 2), 9, .35, 0, .20 - .08 * narrow);
   }
   const E = Uint32Array.from(ends, k => 3 * k), S = Float32Array.from(sizes), tight = Float32Array.from(pull), loose = Float32Array.from(push), threads = tight.length;
 
   const p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * held * AROUND + 3 * AROUND), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count);
   const sewn = (held + 1) * AROUND, body = limbs(human), points = new Float32Array(3 * cloth.length), whole = new Float32Array(3 * count);
 
+  // The skin matrix of a vertex, with `by` as the share its thighs keep.
+  function weigh(sum, { skinIndex, skinWeight }, id, by) {
+    let spare = 0;
+    sum.fill(0);
+    for (let k = 0; k < 4; k++) {
+      const i = skinIndex.getComponent(id, k);
+      let w = skinWeight.getComponent(id, k);
+      if (thighs[i]) { spare += w * (1 - by); w *= by; }
+      if (w) for (let e = 0; e < 16; e++) sum[e] += w * palette[i].elements[e];
+    }
+    if (spare) for (let e = 0; e < 16; e++) sum[e] += spare * palette[hips].elements[e];
+  }
+
   // The nodes as the drawn cloth stands now, or as its cut hangs on the joints.
-  const place = new Vector3(), palette = skeleton.bones.map(() => new Matrix4()), blend = new Matrix4();
+  const place = new Vector3(), palette = skeleton.bones.map(() => new Matrix4()), blend = new Matrix4(), back = new Matrix4();
   function readPalette(mesh) { skeleton.bones.forEach((bone, i) => palette[i].multiplyMatrices(bone.matrixWorld, mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix)); }
   function skinned(array, upTo) {
-    const { mesh } = main, { skinIndex, skinWeight } = mesh.geometry.attributes, sum = blend.elements;
+    const { mesh } = main;
     readPalette(mesh);
     cloth.forEach(({ id, d }, n) => {
       if (d > upTo) return;
-      sum.fill(0);
-      for (let k = 0; k < 4; k++) { const w = skinWeight.getComponent(id, k), m = w && palette[skinIndex.getComponent(id, k)].elements; if (w) for (let e = 0; e < 16; e++) sum[e] += w * m[e]; }
+      weigh(blend.elements, mesh.geometry.attributes, id, lets(d));
       place.fromArray(array, 3 * id).applyMatrix4(blend).toArray(points, 3 * n);
     });
     return gather(map, points, whole);
@@ -456,7 +490,7 @@ export function createFloorSkirt(human, floorY) {
     }
     // Nothing gets further from the waist than its thread is long.
     for (let k = sewn; k < count; k++) {
-      const a = 3 * (held * AROUND + k % AROUND), b = 3 * k, most = 1.015 * high * (floor(k / AROUND) - held), x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], r = sqrt(x * x + y * y + z * z);
+      const a = 3 * (held * AROUND + k % AROUND), b = 3 * k, most = 1.015 * scale * high * (floor(k / AROUND) - held), x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], r = sqrt(x * x + y * y + z * z);
       if (r > most) { const g = most / r; p[b] = p[a] + g * x; p[b + 1] = p[a + 1] + g * y; p[b + 2] = p[a + 2] + g * z; }
     }
   }
@@ -610,6 +644,17 @@ export function createFloorSkirt(human, floorY) {
     }
   }
 
+  // The net at `u` of the way from one snapshot to the next.
+  function spread(a, b, u) {
+    human.root.updateMatrixWorld(true);
+    const { x, z, c, s } = frame();
+    for (let k = 0; k < 4 * count; k += 4) {
+      const X = a[k] + (b[k] - a[k]) * u, Z = a[k + 2] + (b[k + 2] - a[k + 2]) * u;
+      nodes[k] = x + c * X - s * Z; nodes[k + 1] = floorY + a[k + 1] + (b[k + 1] - a[k + 1]) * u; nodes[k + 2] = z + s * X + c * Z; nodes[k + 3] = a[k + 3] + (b[k + 3] - a[k + 3]) * u;
+    }
+    posed.fit(nodes, 4);
+  }
+
   let kept = [];
   function undo() {
     if (!kept.length) return;
@@ -650,25 +695,39 @@ export function createFloorSkirt(human, floorY) {
         const X = p[3 * n] - x, Z = p[3 * n + 2] - z;
         shot[4 * n] = c * X + s * Z; shot[4 * n + 1] = p[3 * n + 1] - floorY; shot[4 * n + 2] = c * Z - s * X; shot[4 * n + 3] = press[n];
       }
-      body.cover(p, 3 * AROUND * (rows - 1), shot, 4 * count);
+      body.cover(p, 3 * AROUND * (rows - 2), shot, 4 * count);
       return shot;
     },
     wear(a, b = a, u = 0, level = 0) {
       undo();
-      human.root.updateMatrixWorld(true);
-      const { x, z, c, s } = frame();
-      for (let k = 0; k < 4 * count; k += 4) {
-        const X = a[k] + (b[k] - a[k]) * u, Z = a[k + 2] + (b[k + 2] - a[k + 2]) * u;
-        nodes[k] = x + c * X - s * Z; nodes[k + 1] = floorY + a[k + 1] + (b[k + 1] - a[k + 1]) * u; nodes[k + 2] = z + s * X + c * Z; nodes[k + 3] = a[k + 3] + (b[k + 3] - a[k + 3]) * u;
-      }
-      posed.fit(nodes, 4);
+      spread(a, b, u);
       yieldTo();
-      for (let pass = 0; pass < 2; pass++) { crumple(); posed.fit(nodes, 4); }
+      crumple();
+      posed.fit(nodes, 4);
       worn.quietly(() => { for (const rider of riders) if (rider.level === level) put(rider);
         // Between two moments only what the cloth hides in both of them is hidden.
         for (let k = 0; k < marks.length; k++) marks[k] = min(a[4 * count + k], b[4 * count + k]) > .5 ? 1 : 0;
         if (skins[level]?.faces) bare(skins[level], marks);
       });
+    },
+    // The way out for what has come through the cloth, for the deepest of some
+    // points. Only what has cloth right beside it can be in there.
+    spread,
+    wayOut(points) {
+      const way = new Vector3();
+      let least = AIR;
+      for (const q of points) {
+        let near = BESIDE ** 2, node = -1;
+        for (let n = 0; n < count; n++) {
+          const x = q.x - nodes[4 * n], y = q.y - nodes[4 * n + 1], z = q.z - nodes[4 * n + 2], r = x * x + y * y + z * z;
+          if (r < near) { near = r; node = n; }
+        }
+        if (node < 0) continue;
+        const o = 3 * ((floor(node / AROUND) + 1) * WIDE + node % AROUND + 1), { out } = posed;
+        const off = (q.x - nodes[4 * node]) * out[o] + (q.y - nodes[4 * node + 1]) * out[o + 1] + (q.z - nodes[4 * node + 2]) * out[o + 2] - proud[node];
+        if (off < least && near - (off + proud[node]) ** 2 < .0006) { least = off; way.set(out[o], out[o + 1], out[o + 2]).multiplyScalar(AIR - off); }
+      }
+      return way;
     },
     undo, meshes: new Set(riders.map(rider => rider.mesh)),
     // For tests: the net in the room.
@@ -676,12 +735,21 @@ export function createFloorSkirt(human, floorY) {
   };
 
   // Write a mesh on the posed net, back through its own joints.
-  function put({ mesh, ids, count, base, share, own, offset, normals, under, copy }) {
+  function put({ mesh, ids, count, base, share, own, offset, normals, under, copy, band, full, light }) {
     const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, P = position.array, N = normal.array, J = skinIndex.array, W = skinWeight.array;
     copy.P ??= P.slice(); copy.N ??= N.slice();
     copy.P.set(P); copy.N.set(N);
     kept.push({ position, normal, copy });
     readPalette(mesh);
+    // The band hangs as it is cut, whatever a lap has made of it.
+    P.set(full); N.set(light);
+    for (const [id, by] of band) {
+      weigh(blend.elements, mesh.geometry.attributes, id, 1);
+      back.copy(blend).invert();
+      weigh(blend.elements, mesh.geometry.attributes, id, by);
+      place.fromArray(P, 3 * id).applyMatrix4(blend).applyMatrix4(back).toArray(P, 3 * id);
+      place.fromArray(N, 3 * id).transformDirection(blend).transformDirection(back).toArray(N, 3 * id);
+    }
     const bones = palette.map(m => m.elements), low = floorY + .0045;
     for (let n = 0; n < count; n++) {
       const part = own[n];

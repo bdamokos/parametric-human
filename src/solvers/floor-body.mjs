@@ -13,6 +13,8 @@ const basis = new Matrix4();
 
 // Trouser cloth between the skin and the floor, in metres.
 const CLOTH = .003;
+// How far a shin leans sideways over a planted sole, as a sine.
+const ASIDE = Math.sin(10 * Math.PI / 180);
 // What of the body can touch the floor, by the joint that leads a point.
 const PARTS = { seat: /^(pelvis|spine_01|thigh(_half)?_[lr])$/, leg: /^(thigh|calf|calf_half)_/, foot: /^(foot|ball)_/, hand: /^(hand|thumb|index|middle|ring|pinky)_/ };
 const leads = new WeakMap();
@@ -48,6 +50,19 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
     axis.divideScalar(far);
     const along = (d * d + a * a - b * b) / (2 * d), out = Math.sqrt(Math.max(0, a * a - along * along));
     return hip.clone().addScaledVector(axis, along).addScaledVector(pole.clone().projectOnPlane(axis).normalize(), out);
+  }
+
+  // How far a knee has to turn about the line from hip to ankle, from where it
+  // stands `out` of it, to be over a sole that heads for `turn`. An ankle gives
+  // little to the side.
+  function overSole({ a, b }, hip, ankle, out, turn) {
+    const axis = ankle.clone().sub(hip), far = Math.min(axis.length(), a + b - 1e-5), along = (far * far + a * a - b * b) / (2 * far), off = Math.sqrt(Math.max(0, a * a - along * along));
+    const side = V(Math.cos(turn), 0, -Math.sin(turn)), base = (along - far) * axis.normalize().dot(side), x = off * out.dot(side), y = off * V().crossVectors(axis, out).dot(side), wide = Math.hypot(x, y) + 1e-9;
+    const leans = base + x, most = b * ASIDE;
+    if (Math.abs(leans) <= most) return 0;
+    const round = Math.atan2(y, x), open = Math.acos(Math.min(1, Math.max(-1, (Math.sign(leans) * most - base) / wide)));
+    const [one, two] = [round + open, round - open].map(angle => Math.atan2(Math.sin(angle), Math.cos(angle)));
+    return Math.abs(one) < Math.abs(two) ? one : two;
   }
 
   // A sole on the floor: the ankle over a heel that has come up by `lift`.
@@ -161,5 +176,5 @@ export function createFloorBody(human, { origin: start, yaw, side }) {
     origin.copy(to).sub(V(k * from.x, 0, from.z).multiplyScalar(L).applyQuaternion(facing));
   }
 
-  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, sole, pose, low, press, worn: drapes.get(skeleton) };
+  return { human, skeleton, rig, L, k, side, names, legs, origin, facing, move, point, local, heading, frame, frameOf, hipsOf, kneeOf, overSole, sole, pose, low, press, worn: drapes.get(skeleton) };
 }
