@@ -121,7 +121,7 @@ const FOLD = [-24, 18], ASLANT = 16;
 // On the sole skin turns about the joint, `share` of the way. The back of the foot would come
 // closer to the joint like that and the foot get a neck. There the skin behind the joint
 // and that on the toes keep their height over the bones, up to a round corner between them.
-const WEDGE = [40, 28], BACK = [.2, .7];
+const WEDGE = [58, 28], BACK = [.2, .7];
 function fold(p, [, by, bz], { share, behind, before, over }, w, angle) {
   const y = p[1] - by, z = p[2] - bz, c = cos(angle * share), s = sin(angle * share);
   let up = y * c + z * s, ahead = z * c - y * s;
@@ -173,7 +173,7 @@ export function bendFoot(foot, table, by, turns, bent) {
     }
     // Under weight the forefoot goes ahead, and a pull on the fascia draws the heel to the ball.
     p[2] += (by.shorter.wind * (1 - smooth(.14, .5, t)) - by.shorter.weight * smooth(.2, .66, t)) * low;
-    if (abs(bent) > 1e-3 && t > .4) {
+    if (abs(bent) > 1e-3 && t > .34) {
       const slant = ASLANT * (m - .3), from = z - foot.ball[2], share = smooth(...FOLD, from + slant), w = bone[o + 2], over = from > -WEDGE[0] - slant && from < WEDGE[1] - slant ? smooth(...BACK, high[n]) : 0;
       if (over || share !== w) fold(p, foot.ball, { share, behind: WEDGE[0] + slant, before: WEDGE[1] - slant, over }, w, bent * RAD);
     }
