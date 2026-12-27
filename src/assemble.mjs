@@ -527,7 +527,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     for (const hook of clothes) yield* hook.fit?.() ?? [];
     // Let the garment fit take its reference from the bind surface.
     // The free shaft has its own roll where the skin is worn or exposed.
-    if (adult) for (const mesh of lod.flat()) {
+    if (adult && level.parts.motion !== 'joints') for (const mesh of lod.flat()) {
       if (mesh.material.name !== asset.materials.skin) continue;
       const source = mesh.geometry, shaft = movingArmShaft(source.attributes, skeleton, fittedPositions(mesh));
       if (!shaft) continue;
@@ -535,7 +535,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       geometry.setAttribute('skinIndex', shaft.joints);
       geometry.setAttribute('skinWeight', shaft.weights);
       const release = shoulderGirdle(skeleton).fitShaft(shaft.update);
-      installed.push({ dispose() {
+      // Clothes may have changed this copy, so it goes after they have undone that.
+      installed.unshift({ dispose() {
         release();
         if (mesh.geometry === geometry) mesh.geometry = source;
         releaseShared(geometry, source);
