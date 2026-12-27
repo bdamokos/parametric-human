@@ -122,9 +122,9 @@ test('open backs lag in swing, heel separation closes under load, and the locomo
   assert.ok(gaps.mule > .009 && gaps.flip_flop > .013 && gaps.mary_jane < gaps.mule, JSON.stringify(gaps));
 });
 
-test('a tipped shoe rolls onto the floor and stays detachable across a repeatable step in and out', { skip }, async t => {
+test('a tipped slip-on rolls onto the floor and stays detachable across a repeatable step in and out', { skip }, async t => {
   const { figure, controller } = await setup(t);
-  const shoe = controller.makeShoe('sandal', 'left'), q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1.24);
+  const shoe = controller.makeShoe('mule', 'left'), q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1.24);
   const position = figure.bones.foot_l.getWorldPosition(new Vector3()).add(new Vector3(.012, 0, .235));
   controller.setDown(shoe, { position, rotation: q });
   const putOn = controller.planTransfer(shoe);
@@ -151,4 +151,52 @@ test('a tipped shoe rolls onto the floor and stays detachable across a repeatabl
   assert.ok(after.feet.left.ankle.distanceTo(on.feet.left.ankle) > .04);
   grounded(after.feet.left, true);
   assert.ok(Math.abs(shoe.root.getWorldPosition(new Vector3()).y) < .0008);
+});
+
+test('both hands operate a planted shoe buckle and return to the same standing pose when seeking', { skip }, async t => {
+  const { figure, controller } = await setup(t);
+  const left = figure.bones.hand_l, right = figure.bones.hand_r, at = bone => bone.getWorldPosition(new Vector3());
+  const start = [at(left), at(right)];
+  const position = at(figure.bones.foot_l).add(new Vector3(.012, 0, .20));
+  const handMoves = () => [at(left), at(right)].map((p, i) => p.distanceTo(start[i]));
+  for (const style of ['sandal', 'mary_jane', 'slingback']) {
+    const shoe = controller.makeShoe(style, 'left');
+    const tipped = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1);
+    controller.setDown(shoe, { position, rotation: tipped });
+    assert.throws(() => controller.planTransfer(shoe), /upright/);
+    controller.setDown(shoe, { position });
+    const don = controller.planTransfer(shoe);
+    const reach = controller.update({ transfer: don, time: .72 * don.duration });
+    assert.equal(reach.phase, 'thread-strap');
+    assert.ok(reach.buckle?.reached, JSON.stringify(reach.buckle));
+    assert.ok(handMoves().every(distance => distance > .20), style);
+    assert.ok(reach.feet.left.load > .99 && reach.feet.right.load > .99);
+    grounded(reach.feet.left);
+    grounded(reach.feet.right, true);
+    const held = [at(left), at(right)];
+    const standing = controller.finishTransfer(don);
+    assert.ok(handMoves().every(distance => distance < .04), style);
+    assert.ok(standing.pelvis.y - reach.pelvis.y > .10, style);
+    const doff = controller.planTransfer(shoe, { action: 'doff' });
+    const release = controller.update({ transfer: doff, time: .28 * doff.duration });
+    assert.equal(release.phase, 'withdraw-strap');
+    assert.ok(release.buckle?.reached, JSON.stringify(release.buckle));
+    [at(left), at(right)].forEach((p, i) => assert.ok(p.distanceTo(held[i]) < .02, style));
+    controller.finishTransfer(doff);
+    grounded(controller.update().feet.left, true);
+    controller.remove(shoe);
+  }
+});
+
+test('seeking past an unreachable buckle leaves the shoe detached on the floor', { skip }, async t => {
+  const { figure, controller } = await setup(t);
+  const shoe = controller.makeShoe('sandal', 'left');
+  controller.setDown(shoe, { position: [1.5, 0, .35] });
+  const before = shoe.root.getWorldPosition(new Vector3());
+  const hand = figure.bones.hand_r, at = hand.getWorldPosition(new Vector3());
+  const plan = controller.planTransfer(shoe);
+  assert.throws(() => controller.update({ transfer: plan, time: plan.duration }), /Both hands need to reach/);
+  assert.ok(shoe.root.getWorldPosition(new Vector3()).distanceTo(before) < .0008);
+  assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(at) < .04);
+  grounded(controller.update().feet.left, true);
 });

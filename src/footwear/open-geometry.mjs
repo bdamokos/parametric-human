@@ -2,7 +2,8 @@
 import { Color, CylinderGeometry, MathUtils, Vector3 } from 'three';
 import { workshop } from './open-mesh.mjs';
 import { sole, solePlan } from './open-mesh-sole.mjs';
-import { bit, buckle, punctures, stud } from './open-mesh-trim.mjs';
+import { belt, lowerStay } from './open-mesh-belt.mjs';
+import { bit, stud } from './open-mesh-trim.mjs';
 
 const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, cos, sin, abs } = Math;
@@ -71,7 +72,7 @@ function vamp(kit) {
     const den = (abs(cos(a)) ** power + sin(a) ** power) ** (1 / power);
     const x = -cos(a) / den, y = sin(a) / den;
     const opening = lerp(base, neck, sin(a) ** 1.15);
-    pattern.push({ x, y, opening, t: 1 - (1 - v) ** 1.3 });
+    pattern.push({ u, v, x, y, opening, t: 1 - (1 - v) ** 1.3 });
   }
   // Plantarflexion carries the neck of the foot towards the toes. Move
   // the opening with it, leaving the shape of the toe cap unchanged.
@@ -91,6 +92,7 @@ function vamp(kit) {
       point.k = k;
       point.f = station - k;
       point.taper = Math.sqrt(Math.max(0, 1 - roll * roll));
+      point.round = smoothstep(z / length, .70, .83);
     }
   }
   const leather = grid('Vamp and toe box', m.upper, cols, rows, {
@@ -119,10 +121,42 @@ function vamp(kit) {
     trim.push(seam(leather, 'Toe cap piping', m.edge, t => [t, v], 52, .0011),
       seam(leather, 'Toe cap topstitch', m.thread, t => [t, v - .031], 45, .00031, true));
   }
-  function update({ section, seat, heelHeight, tip = 0, toeEnd = length, entry = 0 }) {
+  // Fair the closed toe box over the individual toe sections. Work in
+  // each transverse plane, keeping the raw fit as a lower bound in both
+  // height and half-width. The edge sewn to the sole does not move.
+  const shell = pattern.map(() => new Vector3());
+  const curvature = !slipper && pattern.map(() => new Vector3());
+  function fairCap() {
+    const stride = cols + 1;
+    // Fair the surface with a biharmonic filter. Its discrete Laplacian
+    // is zero on the fixed perimeter.
+    for (let pass = 0; pass < 28; pass++) {
+      for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
+        const k = j * stride + i, p = shell[k];
+        const a = shell[k - 1], b = shell[k + 1], c = shell[k - stride], d = shell[k + stride];
+        curvature[k].set(.25 * (a.x + b.x + c.x + d.x) - p.x, .25 * (a.y + b.y + c.y + d.y) - p.y, 0);
+      }
+      for (let j = 1; j < rows; j++) for (let i = 1; i < cols; i++) {
+        const k = j * stride + i, p = shell[k], point = pattern[k], q = curvature[k];
+        if (!point.round) continue;
+        const a = curvature[k - 1], b = curvature[k + 1], c = curvature[k - stride], d = curvature[k + stride];
+        const x = p.x + .39 * (q.x - .25 * (a.x + b.x + c.x + d.x));
+        const y = p.y + .39 * (q.y - .25 * (a.y + b.y + c.y + d.y));
+        p.x = i < cols / 2 ? Math.min(point.fitX, x) : Math.max(point.fitX, x);
+        p.y = Math.max(point.fitY, y);
+      }
+    }
+    for (let k = 0; k < pattern.length; k++) {
+      const { fitX, fitY, round } = pattern[k], p = shell[k];
+      p.x = lerp(fitX, p.x, round);
+      p.y = lerp(fitY, p.y, round);
+    }
+  }
+  function update({ section, seat, heelHeight, tip = 0, toeEnd = length, entry = 0, worn = 0 }) {
     const throat = (slipper ? .036 : .011) * smoothstep(heelHeight, .03, .078);
     const give = (slipper ? .036 : mule ? .028 : .003) * smoothstep(tip, .03, .26);
-    recut(throat + give, clamp(toeEnd + .002, length, front - .002));
+    const release = mule ? entry * smoothstep(worn, .63, .99) : 0;
+    recut(throat + give + .019 * release, clamp(toeEnd + .002, length, front - .002));
     for (let i = 0; i <= slices; i++) {
       const { x, r, z } = cuts[i], sample = sections[i] = section(z, .008);
       width[i] = Math.max(0, Math.max(x - sample.minX, sample.maxX - x) + .004 + depth - r);
@@ -134,12 +168,14 @@ function vamp(kit) {
       rise[i] = Math.max(rise[i], .5 * (rise[i - 1] + rise[i + 1]));
       width[i] = Math.max(width[i], .5 * (width[i - 1] + width[i + 1]));
     }
-    leather.update((p, u, v, i, j) => {
-      const { x, y, z, cut, k, f, taper } = pattern[i + j * (cols + 1)];
+    for (let index = 0; index < pattern.length; index++) {
+      const point = pattern[index], p = shell[index];
+      const { u, v, x, y, z, cut, k, f, taper } = point;
       const ease = entry * (1 - smoothstep(v, 0, .56));
-      const h = lerp(rise[k], rise[k + 1], f) + .018 * ease;
+      const h = lerp(rise[k], rise[k + 1], f) + .018 * ease * (1 - release);
       const r = Math.max(.0005, cut.r - depth - .0008);
-      const room = (lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43) + .021 * ease * smoothstep(y, 0, .16)) * taper ** 2;
+      const room = (lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43)
+        + .021 * ease * smoothstep(y, 0, mule ? .073 : .16)) * taper ** 2;
       const quilt = slipper ? .0011 * (cos(14 * PI * u) - .5) : 0;
       const dx = x * (r + room), dy = y * (h + quilt) * taper;
       let stretch = 1;
@@ -153,7 +189,13 @@ function vamp(kit) {
         stretch = lerp(1, Math.max(1, needed / radius), smoothstep(y, .045, .18));
       }
       p.set(cut.x + dx * stretch, seat(z) + dy * stretch - .0002, z);
-    });
+      if (!slipper) {
+        point.fitX = p.x;
+        point.fitY = p.y;
+      }
+    }
+    if (!slipper) fairCap();
+    leather.update((p, u, v, i, j) => p.copy(shell[i + j * (cols + 1)]));
     for (const move of trim) move();
   }
   return { leather, update };
@@ -184,38 +226,21 @@ function strap(kit, name, columns, width, material = kit.materials.upper, revers
 
 function instep(kit) {
   const { last, sign } = kit;
-  const width = .017;
-  const long = strap(kit, 'Instep tongue', 43, width), tab = strap(kit, 'Buckle tab', 21, width);
-  const hardware = buckle(kit, tab, width, sign > 0 ? .31 : .69, .14 * sign, .0031, sign);
-  const holes = punctures(kit, long, sign > 0 ? .74 : .26, .059 * sign);
+  const width = .017, line = Array.from({ length: 81 }, () => new Vector3());
+  const bands = belt(kit, strap, ['Buckle tab', 'Instep tongue'], width, sign > 0 ? [24, 55] : [45, 34]);
   return frame => {
-    const { section, fasten, seat, heelHeight } = frame;
+    const { section, seat, heelHeight } = frame;
     const z = last.length * .525 + .031 * smoothstep(heelHeight, .015, .077);
     const cut = section(z, width / 2 + .008);
-    function half(band, side, from, to) {
-      const foot = cut.contour(side < 0 ? 0 : 1);
-      const angle = -side * (band === long ? 1.38 : 1.16) * (1 - fasten);
-      band.sweep((p, u) => {
-        const t = lerp(from, to, u);
-        p.copy(cut.contour(t));
-        const dx = p.x - foot.x, dy = p.y - foot.y;
-        p.x = foot.x + dx * cos(angle) - dy * sin(angle);
-        p.y = dx * sin(angle) + dy * cos(angle) + .008 * (1 - fasten)
-          + (.0035 + .009 * sin(PI * fasten)) * sin(PI * t);
-        if (band === long) {
-          const overlap = smoothstep(sign * (t - .5), .12, .23);
-          p.x += sign * .0031 * overlap;
-          p.y += .002 * overlap;
-        }
-      }, (p, u, v) => {
-        p.z = z + width * (v - .5);
-        p.y += Math.max(seat(p.z), seat(z));
-      });
+    const floor = Math.max(seat(z - width / 2), seat(z + width / 2));
+    for (let i = 0; i <= 80; i++) {
+      const t = 1 - i / 80;
+      line[i].copy(cut.contour(t));
+      line[i].y += floor - seat(z) + .0035 * sin(PI * t);
     }
-    half(long, -sign, sign > 0 ? 0 : .18, sign > 0 ? .82 : 1);
-    half(tab, sign, sign > 0 ? .66 : 0, sign > 0 ? 1 : .34);
-    holes();
-    hardware(frame);
+    fair(line);
+    const centre = new Vector3((cut.minX + cut.maxX) / 2, floor, z);
+    bands.update(frame, line, 40 - 16 * sign, centre);
   };
 }
 
@@ -224,12 +249,10 @@ function instep(kit) {
 function back(kit, leather) {
   const { grid, seam, last, sign, style, materials: m } = kit;
   const sling = style === 'slingback', width = .014;
-  const panel = sling ? strap(kit, 'Heel sling', 68, width)
-    : grid('Quarters and heel counter', m.upper, 68, 13, { depth: .0026, width: 13, height: 2 });
+  const bands = sling && belt(kit, strap, ['Sling buckle tab', 'Heel sling'], width, sign > 0 ? [62, 33] : [25, 70]);
+  const panel = !sling && grid('Quarters and heel counter', m.upper, 68, 13, { depth: .0026, width: 13, height: 2 });
   const trim = sling ? [
-    buckle(kit, panel, width, .5 + sign * .305, -.06 * sign, 0, sign),
-    punctures(kit, panel, .5 + sign * .19, sign * .025),
-    stud(kit, panel, .022, .5, .0028), stud(kit, panel, .978, .5, .0028),
+    stud(kit, bands.tab, .036, .5, .0028), stud(kit, bands.tongue, .036, .5, .0028),
   ] : [
     seam(panel, 'Counter binding', m.edge, t => [t, 1], 78, .00135),
     seam(panel, 'Counter seam', m.thread, t => [t, .925], 95, .00031, true),
@@ -237,9 +260,8 @@ function back(kit, leather) {
   ];
   const end = new Vector3(), line = Array.from({ length: 69 }, () => new Vector3());
   return frame => {
-    const { seat, rear, fasten, entry = 0 } = frame;
-    const slack = sling ? 1 - fasten : 0;
-    const h = sling ? .047 - slack * .036 : .053;
+    const { seat, rear, entry = 0 } = frame;
+    const h = sling ? .047 : .053;
     const ramp = seat(0) - seat(.42 * last.length);
     const band = rear(seat(0) - ramp / 2 + h * (sling ? 1 : .5), (sling ? width / 2 : h / 2) + ramp / 2 + .004);
     for (let i = 0; i <= 68; i++) {
@@ -250,20 +272,28 @@ function back(kit, leather) {
       p.copy(band.contour(t));
       if (sling) {
         const height = seat(p.z) + h;
-        const fitted = rear(height, width / 2 + .004).contour(t);
-        p.lerp(fitted, .52 * fasten);
+        p.lerp(rear(height, width / 2 + .004).contour(t), .52);
       }
-      p.z -= (slack * .012 + entry * .031) * (1 - out);
-      p.x += (.0013 + slack * .009 + entry * .020) * side * smoothstep(out, 0, .35);
+      p.z -= entry * .031 * (1 - out);
+      p.x += (.0013 + entry * .020) * side * smoothstep(out, 0, .35);
+      if (sling) {
+        p.y = seat(p.z) + h;
+        if (out > .75) {
+          leather.at(end, side < 0 ? .108 : .892, .042, -.0009);
+          p.lerp(end, (out - .75) * 4);
+        }
+      }
     }
     fair(line);
-    panel.update((p, u, v, i) => {
+    if (sling) {
+      const centre = new Vector3((band.minX + band.maxX) / 2, 0, last.length * .29);
+      bands.update(frame, line, 34 + sign * 18, centre);
+    } else panel.update((p, u, v, i) => {
       const w = 2 * u - 1, side = Math.sign(w), out = abs(w);
       p.copy(line[i]);
-      const height = sling ? h + (v - .5) * width : v * lerp(h, .028, smoothstep(out, .12, .65));
-      p.y = seat(p.z) + height * (1 - .43 * entry * (1 - out));
+      p.y = seat(p.z) + v * lerp(h, .028, smoothstep(out, .12, .65)) * (1 - .43 * entry * (1 - out));
       if (out > .75) {
-        const toe = sling ? .062 + .092 * v : .14 * v;
+        const toe = .14 * v;
         leather.at(end, side < 0 ? toe : 1 - toe, .042, -.0009);
         p.lerp(end, (out - .75) * 4);
       }
@@ -279,15 +309,14 @@ function sandal(kit) {
   const inset = grid('Inlaid stripe', m.edge, 46, 2, { depth: .00078 });
   const trim = [-1, 1].map(s => stud(kit, broad, .5 + .39 * s, .5, .00295));
   // The heel stay passes under the two ends of the ankle strap.
+  const width = .016;
+  const bands = belt(kit, strap, ['Ankle buckle tab', 'Ankle strap'], width, sign > 0 ? [26, 62] : [53, 35]);
+  const path = Array.from({ length: 101 }, () => new Vector3());
   const stay = grid('Heel stay', m.upper, 14, 16, { depth: .0027, width: 1, height: 4 });
   for (const x of [.08, .92]) trim.push(seam(stay, 'Stay topstitch', m.thread, t => [x, t], 27, .00034, true));
-  const width = .016, tab = strap(kit, 'Ankle buckle tab', 26, width, m.upper, sign < 0);
-  const tongue = strap(kit, 'Ankle strap', 50, width, m.upper, sign < 0);
-  const hardware = buckle(kit, tab, width, .81, -.06);
-  const holes = punctures(kit, tongue, .122, .041);
   const spine = Array.from({ length: 17 }, () => new Vector3());
   return frame => {
-    const { section, seat, ankle, fasten, rear, entry = 0 } = frame;
+    const { section, seat, ankle, rear, entry = 0 } = frame;
     function band(panel, z, width) {
       const sample = section(z, width / 2 + .0055);
       panel.sweep((p, u) => {
@@ -303,14 +332,9 @@ function sandal(kit) {
     band(broad, ball, .027);
     band(narrow, ball - .03, .012);
     inset.update((p, u, v) => broad.at(p, u, .425 + .15 * v, -.0001));
-    const loosen = 1 - fasten;
     const height = seat(0) + .101;
-    const fold = (1 - smoothstep(fasten, 0, .21)) * entry;
     const loop = ankle(height, width / 2 + .011);
     const back = loop.contour(.25);
-    const pivot = new Vector3(back.x, seat(0), rear(seat(0), .008).contour(.5).z);
-    const hingeAxis = new Vector3(1, 0, 0), foldAngle = -1.34 * fold;
-    const foldBack = p => p.sub(pivot).applyAxisAngle(hingeAxis, foldAngle).add(pivot);
     for (let j = 0; j < spine.length; j++) {
       const y = lerp(seat(0), height, j / 16);
       const ring = rear(y, .009);
@@ -320,39 +344,25 @@ function sandal(kit) {
       spine[j].z -= .002 * sin(PI * j / 16);
     }
     fair(spine, 4);
-    stay.update((p, u, v, i, j) => {
-      const dx = (u - .5) * lerp(.041, .023, smoothstep(v, .06, .69));
-      p.copy(spine[j]);
-      p.x += dx;
-      p.z += dx * dx * 5;
-      foldBack(p);
-    });
-    function strapHalf(panel, start, stop, hinge, direction) {
-      const at = t => .25 + sign * t;
-      const pivot = loop.contour(at(hinge));
-      const angle = direction * sign * (1 - fasten) * 1.39;
-      panel.sweep((p, u) => {
-        const t = lerp(start, stop, u);
-        p.copy(loop.contour(at(t)));
-        const weight = smoothstep(direction * (t - hinge), -.005, .102);
-        const ease = .0027 + .0016 * smoothstep(frame.tip ?? 0, .012, .075) + .0016 * loosen;
-        p.x -= ease * cos(2 * PI * at(t));
-        p.z -= ease * sin(2 * PI * at(t));
-        const a = angle * weight, dx = p.x - pivot.x, dz = p.z - pivot.z;
-        p.x = pivot.x + dx * cos(a) + dz * sin(a);
-        p.z = pivot.z - dx * sin(a) + dz * cos(a);
-        p.y = height - .009 * weight * loosen;
-        p.z = lerp(p.z, pivot.z, .72 * fold);
-        if (panel === tongue) p.x += sign * .003 * (1 - smoothstep(t, .35, .43));
-      }, (p, u, v) => {
-        p.y += (v - .5) * width;
-        foldBack(p);
-      });
+    const ease = .0027 + .0016 * smoothstep(frame.tip ?? 0, .012, .075);
+    for (let i = 0; i <= 100; i++) {
+      const angle = .25 + i / 100, p = path[i];
+      p.copy(loop.contour(angle));
+      p.x -= ease * cos(2 * PI * angle);
+      p.z -= ease * sin(2 * PI * angle);
     }
-    strapHalf(tab, 0, .35, .18, 1);
-    strapHalf(tongue, .24, 1, .75, -1);
-    hardware(frame);
-    holes();
+    fair(path);
+    const centre = back.clone().lerp(loop.contour(.75), .5);
+    bands.update(frame, path, 50 - 20 * sign, centre, (lift, floor) => {
+      lowerStay(spine, lift, floor);
+      stay.update((p, u, v, i, j) => {
+        const dx = (u - .5) * lerp(.041, .023, smoothstep(v, .06, .69));
+        p.copy(spine[j]);
+        p.x += dx;
+        p.z += dx * dx * 5;
+      });
+      return spine.at(-1);
+    });
     for (const move of trim) move();
   };
 }
@@ -422,5 +432,5 @@ export function buildOpenShoe(style, last, colors = {}) {
     if (style === 'mary_jane' || style === 'slingback') parts.push(back(kit, toe.leather));
     if (style === 'mary_jane') parts.push(instep(kit));
   }
-  return { root: kit.root, update(frame) { for (const move of parts) move(frame); }, dispose: kit.dispose };
+  return { root: kit.root, contact: kit.contact ?? (() => null), update(frame) { for (const move of parts) move(frame); }, dispose: kit.dispose };
 }

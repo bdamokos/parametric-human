@@ -36,19 +36,21 @@ Call `update()` after the standing pose, or `update({ walk })` after evaluating 
 
 ## Put on or take off a shoe
 
-`setDown(shoe, { position, yaw, rotation })` leaves the shoe on the floor, with its heel near the given world position. Use a Three.js quaternion for a tipped shoe and `yaw` in radians for its upright heading. Start in a standing pose with the shoe just beyond the toes or beside the foot, within one short step.
+`setDown(shoe, { position, yaw, rotation })` leaves the shoe on the floor, with its heel near the given world position. Use `yaw` in radians for the shoe's heading and a Three.js quaternion to tip a slipper, mule or flip-flop. Place a sandal, Mary Jane or slingback upright with its strap open. Start in a standing pose with the shoe just beyond the toes or beside the foot, within one short step.
 
 ```js
 footwear.setDown(leftShoe, { position: [.13, 0, .24] });
-const putOn = footwear.planTransfer(leftShoe, { action: 'don', duration: 2.8 });
-footwear.update({ transfer: putOn, time: 1.4 });
+const putOn = footwear.planTransfer(leftShoe, { action: 'don' });
+footwear.update({ transfer: putOn, time: putOn.duration * .7 });
 footwear.finishTransfer(putOn);
 
 const takeOff = footwear.planTransfer(leftShoe, { action: 'doff' });
-footwear.update({ transfer: takeOff, time: 1.1 });
+footwear.update({ transfer: takeOff, time: takeOff.duration * .3 });
 footwear.finishTransfer(takeOff);
 ```
 
-Sample a transfer in seconds, up to its duration. A tipped shoe is nudged upright before the toes enter. The foot points under the upper, lowers its heel and settles the strap. Taking the shoe off reverses the action and leaves it on the floor. The foot holds its landing position until you supply a new base pose or a walk frame. The shoe stays in the scene and may be worn again. Release one shoe with `remove(shoe)`. Call `footwear.dispose()` before disposing the person to release the geometry and restore the skin buffers.
+Sample a transfer in seconds, up to its duration, while keeping the same underlying standing pose. The foot nudges a tipped slip-on upright before stepping in. For a buckled shoe, the person plants the foot, bends down, steadies the buckle with one hand and threads the strap with the other. When taking it off, both hands undo the fastening and the loose strap drops before the foot slides out. A transfer defaults to 6.4 seconds for a buckled style and 2.8 seconds for a slip-on. An optional `duration` changes the playback time.
+
+`finishTransfer` commits the final state. A buckled transfer requires both hands to reach the fastening. If they cannot reach, the controller restores the shoe and person to their standing setup and raises an error. The foot holds its landing position until you supply a new base pose or a walk frame. The shoe stays in the scene and may be worn again. Release one shoe with `remove(shoe)`. Call `footwear.dispose()` before disposing the person to release the geometry and restore the skin buffers.
 
 The procedural shoe patterns and meshes are provided under [CC0](../LICENSE-CC0).

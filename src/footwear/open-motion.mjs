@@ -137,20 +137,26 @@ export function entering(last, bed, origin, q, { back, lift, angle, support }) {
 // Local shoe-space poses for a step from behind the shoe into the vamp.
 // Each segment has zero relative speed at its two ends.
 const stages = [
-  [0,    'approach',    1.08, 0,    0,    0,    0],
-  [.09,  'lift',       1.07,  .35,  .03,  0,    .08],
-  [.19,  'lift',        .74,  .37,  .04,  0,    .12],
-  [.40,  'point',       .51,  .12,  .42,  0,    .11],
-  [.67,  'thread',      .07,  .016, .26,  0,    .02],
-  [.82,  'lower-heel',  0,    0,    0,    0,    1],
-  [1,    'fasten',      0,    0,    0,    1,    1],
+  [0,    'approach',    1.08, 0,    0,    0],
+  [.09,  'lift',       1.07,  .35,  .03,  .08],
+  [.19,  'lift',        .74,  .37,  .04,  .12],
+  [.40,  'point',       .51,  .12,  .42,  .11],
+  [.67,  'thread',      .07,  .016, .26,  .02],
+  [.82,  'lower-heel',  0,    0,    0,    1],
+  [1,    'seated',      0,    0,    0,    1],
 ];
-export function stepIn(u, length, thong) {
+export function stepIn(u, length, style) {
   const i = Math.max(1, stages.findIndex(row => row[0] >= u));
   const a = stages[i - 1], b = stages[i], t = smoothstep(u, a[0], b[0]);
   const value = k => lerp(a[k], b[k], t);
+  const thong = style === 'flip_flop';
   const back = thong ? length * 1.08 * (1 - smoothstep(u, .22, .58)) : value(2) * length;
   const lift = thong ? .38 * length * smoothstep(u, 0, .23) * (1 - smoothstep(u, .65, .82)) : value(3) * length;
   const angle = thong ? .10 * smoothstep(u, .25, .48) * (1 - smoothstep(u, .62, .82)) : value(4);
-  return { back, lift, angle, fasten: value(5), support: value(6), phase: b[1] };
+  // Lift across the heel counter, then clear the low side of the throat
+  // before the foot settles into the insole.
+  const counter = style === 'mary_jane' ? .105 * smoothstep(u, .025, .13) * (1 - smoothstep(u, .22, .35)) : 0;
+  const closed = style === 'mule' || style === 'mary_jane' || style === 'slingback';
+  const rim = closed ? .060 * smoothstep(u, .43, .535) * (1 - smoothstep(u, .59, .70)) : 0;
+  return { back, lift: lift + length * (counter + rim), angle, support: value(5), phase: b[1] };
 }
