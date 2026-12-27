@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { FLOOR_LIMITS, FLOOR_POSTURES, KNEEL_TASKS, createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const DEG = 180 / Math.PI, p = new Vector3();
+const DEG = 180 / Math.PI, p = new Vector3(), q = new Vector3();
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
 const joints = human => ['pelvis', 'head', 'hand_l', 'hand_r', 'calf_l', 'calf_r', 'ball_l', 'ball_r'].map(name => at(human, name));
 const apart = (a, b) => Math.max(...a.map((q, i) => q.distanceTo(b[i])));
@@ -88,6 +88,10 @@ for (const [name, [family, recipe]] of Object.entries(PEOPLE)) test(`${name}: ev
     for (const [part, h] of Object.entries(low)) assert.ok(h > -.001, `${label}: ${part} is ${-1000 * h} mm under the floor`);
     assert.ok(low.shoe < .004 && (options.posture === 'deep_squat' || low.rest < .008), `${label} hovers: ${JSON.stringify(low)}`);
     for (const side of ['left', 'right']) if (hands[side].contact === 'floor') assert.ok(low['hand' + side[0]] < .003, `${label}: the hand is ${low['hand' + side[0]]} m up`);
+    if (name === 'coat' && !options.task) {
+      const thighs = ['l', 'r'].map(s => { const knee = at(human, 'calf_' + s); return new Line3(at(human, 'thigh_' + s).lerp(knee, .25), knee); });
+      eachPoint(human, (point, material, bone) => { if (material === 'Garment_outerwear' && !/arm/.test(bone)) for (const thigh of thighs) assert.ok(thigh.closestPointToPoint(point, true, q).distanceTo(point) > .055, `${label}: a thigh comes through the coat`); });
+    }
     own.dispose();
   }
 });

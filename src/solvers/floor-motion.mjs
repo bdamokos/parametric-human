@@ -48,10 +48,10 @@ function hung(foot, k, { x, y, z }) {
 }
 
 // `stops` are { at, trunk } in seconds. A track of a leg starts with a `first`
-// place, then has `moves` as { to, start, end, lift, ahead }. A leg whose knee
-// or foot stays down through a move has `stays`. `sits` is a list of spans in
+// place, then has `moves` as { to, start, end, lift, ahead, lands }. A leg whose
+// knee or foot stays down through a move has `stays`. `sits` is a list of spans in
 // which the seat bears weight. A `rough` movement is not measured on the floor.
-export function createFloorMotion(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
+export function createStanceMotion(body, { stops, near, far, sits = [], hands, duration, rough = false }) {
   const tracks = { near, far }, times = stops.map(s => s.at);
   const axes = Object.keys(stops[0].trunk), curves = Object.fromEntries(axes.map(axis => [axis, curve(times, stops.map(s => s.trunk[axis]))]));
 
@@ -60,7 +60,11 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
     let from = first;
     for (const move of moves) {
       if (t < move.start) break;
-      if (t < move.end) { const time = (t - move.start) / (move.end - move.start); return { from, to: move.to, move, u: ease(time), air: ease(3 * Math.min(time, 1 - time)) }; }
+      if (t < move.end) {
+        const time = (t - move.start) / (move.end - move.start);
+        // A foot that `lands` is over its place first and then comes straight down.
+        return { from, to: move.to, move, u: ease(move.lands ? time / .84 : time), over: move.lands ? .016 * ease(3 * time) * ease((1 - time) / .2) : 0, air: ease(3 * Math.min(time, 1 - time)) };
+      }
       from = move.to;
     }
     return { from, to: from, u: 0 };
@@ -72,14 +76,14 @@ export function createFloorMotion(body, { stops, near, far, sits = [], hands, du
     place.y += fix.seat;
     const hips = body.hipsOf(place);
     for (const leg of LEGS) {
-      const { from, to, move, u, air } = on(tracks[leg], t), { a, b } = body.legs[leg], raise = fix[leg];
+      const { from, to, move, u, over = 0, air } = on(tracks[leg], t), { a, b } = body.legs[leg], raise = fix[leg];
       const own = legs[leg] = { from, to, move, u, air, rolls: from.on && to.on && Math.hypot(from.on.x - to.on.x, from.on.z - to.on.z) < 1e-4 };
       if (own.rolls) {
         // The ball of the foot stays while the heel comes up or goes down.
         const { ankle, foot, toe } = body.sole(leg, { ...from.on, lift: mix(from.on.lift, to.on.lift, u) });
         Object.assign(own, { ankle, foot, toe });
       } else {
-        const lift = move && !move.stays ? (move.lift ?? .08) * bump(u) : 0;
+        const lift = move && !move.stays ? (move.lift ?? .08) * bump(u) + over : 0;
         own.ankle = from.ankle.clone().lerp(to.ankle, u);
         // A sole comes off the floor and meets it at the floor.
         own.ankle.y += lift + raise.ankle * (from.on ? ease(40 * u) : 1) * (to.on ? ease(40 - 40 * u) : 1);

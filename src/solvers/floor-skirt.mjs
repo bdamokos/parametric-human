@@ -162,7 +162,7 @@ const RODS = [
   ]),
 ];
 
-function limbs(human) {
+export function limbs(human, of = /^(Human_skin|Garment_feet)$/) {
   const { skeleton } = human, names = skeleton.bones.map(b => b.name), bone = name => skeleton.bones[names.indexOf(name)];
   const rodOf = Int8Array.from(names, name => RODS.findIndex(({ of }) => of.test(name)));
   const rods = RODS.map(rod => ({ ...rod, a: bone(rod.from), b: bone(rod.to), side: -1, radius: new Float32Array(ALONG * ROUND), before: new Float32Array(ALONG * ROUND), now: new Float32Array(ALONG * ROUND),
@@ -172,7 +172,7 @@ function limbs(human) {
   // Points of the skin, as whole as it was before clothes hid it, and of the shoes.
   const skins = [];
   for (const mesh of human.lod[0]) {
-    if (!mesh.isSkinnedMesh || !/^(Human_skin|Garment_feet)$/.test(mesh.material.name)) continue;
+    if (!mesh.isSkinnedMesh || !of.test(mesh.material.name)) continue;
     const { geometry, morphTargetInfluences: shares } = mesh, { skinIndex, skinWeight } = geometry.attributes, from = geometry.userData.fullPosition ?? geometry.attributes.position, targets = geometry.morphAttributes.position ?? [];
     const own = rods.map(() => []);
     for (let i = 0; i < from.count; i++) {
@@ -240,7 +240,7 @@ function limbs(human) {
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
   const lies = new Float32Array(ALONG * ROUND), legs = skins.filter(({ mesh, rod }) => rod.leg && mesh.material.name === 'Human_skin'), bared = legs.flatMap(({ ids }) => ids);
   function cover(p, last, marks, m) {
-    for (const { rod: { is, now, far }, count, spots } of legs) {
+    for (const { rod: { is, now, far, from }, count, spots } of legs) {
       lies.fill(0);
       for (let k = 0; k < last; k += 3) {
         const X = p[k] - is[0], Y = p[k + 1] - is[1], Z = p[k + 2] - is[2], t = clamp(X * is[4] + Y * is[5] + Z * is[6], 0, is[3]);
@@ -261,12 +261,19 @@ function limbs(human) {
       }
       for (let i = 0; i < count; i++, m++) {
         const S = spots[2 * i], F = spots[2 * i + 1], s = min(ALONG - 2, floor(S)), f = floor(F), a = S - s, b = F - f, c = s * ROUND + f % ROUND, d = s * ROUND + (f + 1) % ROUND;
-        marks[m] = (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
+        // The top of a thigh swells through the waist when it is raised, and stays hidden.
+        marks[m] = from.startsWith('thigh') && S < CAP + 3.5 ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
       }
     }
   }
   const mixed = (out, a, b, u) => { for (let k = 0; k < out.length; k++) out[k] = a[k] + (b[k] - a[k]) * u; };
-  return { rods, cover, bared,
+  // The radius of the flesh in the direction of a point.
+  function skin(is, radius, { x, y, z }) {
+    locate(is, x - is[0], y - is[1], z - is[2]);
+    const s = min(ALONG - 2, floor(spot.s)), f = floor(spot.f) % ROUND, g = (f + 1) % ROUND, a = spot.s - s, b = spot.f - floor(spot.f), c = s * ROUND;
+    return (1 - a) * ((1 - b) * radius[c + f] + b * radius[c + g]) + a * ((1 - b) * radius[c + ROUND + f] + b * radius[c + ROUND + g]);
+  }
+  return { rods, cover, bared, skin,
     begin() { measure(); for (const rod of rods) { rod.was.set(rod.is); rod.here.set(rod.is); rod.before.set(rod.now); rod.far = rod.now.reduce((m, r) => max(m, r), 0); } },
     next() { for (const rod of rods) { rod.was.set(rod.is); rod.before.set(rod.now); } measure(); },
     // Part of the way from the last pose to this one, and how that carries what lies on it.
@@ -352,9 +359,9 @@ export function createFloorSkirt(human, floorY) {
     }
     if (j < rows) {
       thread(k, on(1, 1), 1.05, .8, .25, .06); thread(on(1, 0), on(0, 1), 1.05, .8, .25, .06);
-      thread(k, on(0, 1), 1, .95 - .1 * narrow, .95, .45 - .25 * narrow);
+      thread(k, on(0, 1), 1, .90 - .05 * narrow, .95, .32 - .12 * narrow);
     }
-    if (j < rows - 1) thread(k, on(0, 2), 9, .86 - .12 * narrow, 0, .3 - .18 * narrow);
+    if (j < rows - 1) thread(k, on(0, 2), 9, .80 - .06 * narrow, 0, .20 - .08 * narrow);
   }
   const E = Uint32Array.from(ends, k => 3 * k), S = Float32Array.from(sizes), tight = Float32Array.from(pull), loose = Float32Array.from(push), threads = tight.length;
 
@@ -419,7 +426,7 @@ export function createFloorSkirt(human, floorY) {
     // past them the hem hangs by itself.
     for (let i = 0; i < AROUND; i++) {
       const u = clamp(.5 - .75 * Math.sin(2 * PI * i / AROUND), 0, 1), [l, r] = shins, X = l.here[0] * u + r.here[0] * (1 - u) - mx, Z = l.here[2] * u + r.here[2] * (1 - u) - mz, far = sqrt(X * X + Z * Z) + 1e-6;
-      way[3 * i] = X / far; way[3 * i + 1] = Z / far; way[3 * i + 2] = far + .09;
+      way[3 * i] = X / far; way[3 * i + 1] = Z / far; way[3 * i + 2] = far + .09; peak[i] = l.here[1] * u + r.here[1] * (1 - u) + .09;
     }
     for (let n = sewn; n < count; n++) {
       const k = 3 * n, i = n % AROUND, x = p[k] - mx, z = p[k + 2] - mz, front = -cosine[i];
@@ -427,10 +434,14 @@ export function createFloorSkirt(human, floorY) {
       const over = front < 0 ? 0 : lap * min(1, 3 * front) * min(1, max(0, 12 * (way[3 * i + 2] - x * way[3 * i] - z * way[3 * i + 1]))) * (n / count) ** 2;
       const pull = SWEEP * max(back, over) * dt * dt;
       if (back > over) { p[k] += pull * fx; p[k + 2] += pull * fz; }
-      else { p[k] += pull * way[3 * i]; p[k + 2] += pull * way[3 * i + 1]; }
+      else {
+        p[k] += pull * way[3 * i]; p[k + 2] += pull * way[3 * i + 1];
+        // Over a knee that is higher than the hips, not into the thigh.
+        p[k + 1] += 1.3 * pull * clamp(8 * (peak[i] - p[k + 1]), 0, 1) * ease(peak[i] - here[1], .1, .2);
+      }
     }
   }
-  const way = new Float32Array(3 * AROUND);
+  const way = new Float32Array(3 * AROUND), peak = new Float32Array(AROUND);
   const cosine = Float32Array.from({ length: AROUND }, (_, i) => Math.cos(2 * PI * i / AROUND));
 
   function straighten(back) {
@@ -680,11 +691,13 @@ export function createFloorSkirt(human, floorY) {
       const lies = max(nodes[h + 3], nodes[g + 3], nodes[h + q + 3], nodes[g + q + 3]);
       const crushed = max(tightness[h / 4], tightness[g / 4], tightness[(h + q) / 4], tightness[(g + q) / 4]);
       // Where cloth lies on something its folds are pressed flat.
-      const o = 3 * n, a = offset[o], d = offset[o + 1], e = offset[o + 2] * (1 - .85 * crushed) * (offset[o + 2] < 0 ? 1 - .8 * lies : 1 - .5 * lies);
+      const o = 3 * n, a = offset[o] * (1 - .8 * crushed), d = offset[o + 1] * (1 - .8 * crushed), e = offset[o + 2] * (1 - .85 * crushed) * (offset[o + 2] < 0 ? 1 - .8 * lies : 1 - .5 * lies);
       const x = at[0] + a * at[3] + d * at[6] + e * at[9], z = at[2] + a * at[5] + d * at[8] + e * at[11];
       let y = at[1] + a * at[4] + d * at[7] + e * at[10];
       if (y < low) { const deep = low - y; y = low - .0035 * deep / (deep + .0035); }
-      const X = normals[o] * at[3] + normals[o + 1] * at[6] + normals[o + 2] * at[9], Y = normals[o] * at[4] + normals[o + 1] * at[7] + normals[o + 2] * at[10], Z = normals[o] * at[5] + normals[o + 1] * at[8] + normals[o + 2] * at[11];
+      // They then no longer shade it as they do where it hangs.
+      const flat = max(.85 * crushed, .5 * lies), na = normals[o] * (1 - flat), nd = normals[o + 1] * (1 - flat), ne = normals[o + 2] + flat * ((normals[o + 2] < 0 ? -1 : 1) - normals[o + 2]);
+      const X = na * at[3] + nd * at[6] + ne * at[9], Y = na * at[4] + nd * at[7] + ne * at[10], Z = na * at[5] + nd * at[8] + ne * at[11];
       let m0 = 0, m1 = 0, m2 = 0, m4 = 0, m5 = 0, m6 = 0, m8 = 0, m9 = 0, ma = 0, mc = 0, md = 0, me = 0;
       const id = ids[n];
       for (let k = 4 * id; k < 4 * id + 4; k++) {

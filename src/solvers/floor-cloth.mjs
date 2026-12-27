@@ -1,10 +1,12 @@
 // Clothes that reach the floor lie on it. What of a trouser hem or a coat would
 // hang below comes up on to the floor, pressed as thin as cloth is, in the order
-// in which it hung. A skirt is moved over the legs from standing on, and worn as
-// it was then. The cut comes back before the next pose.
+// in which it hung. Coat tails are laid over the legs. A skirt is moved over them
+// from standing on, and worn as it was then. The cut comes back before the next
+// pose.
 import { Matrix3, Matrix4, Vector3 } from 'three';
-import { drapes, motionStates, wornLevels } from '../shared/cloth.mjs';
+import { drapes, motionPanels, motionStates, wornLevels } from '../shared/cloth.mjs';
 import { visitLowest } from '../shared/lowest.mjs';
+import { createFloorCoat } from './floor-coat.mjs';
 import { createFloorSkirt } from './floor-skirt.mjs';
 
 // The height within which cloth lies on the floor, in metres, and how often a
@@ -26,12 +28,13 @@ function skinOf(mesh, id) {
 
 export function createFloorCloth(human, floorY) {
   const state = motionStates.get(human), worn = wornLevels.get(human.skeleton), skirt = createFloorSkirt(human, floorY);
+  const tails = worn ? motionPanels(human).filter(({ kind, mesh }) => kind === 'tails' && mesh.isSkinnedMesh) : [], coat = tails.length ? worn.quietly(() => createFloorCoat(human, tails, skinOf)) : null;
   let kept = [], shots = [];
   function undo() {
     skirt?.undo();
     if (!kept.length) return;
     worn.quietly(() => {
-      for (const { position, ids, from } of kept) {
+      for (const { position, ids, from } of kept.reverse()) {
         ids.forEach((id, n) => { for (let a = 0; a < 3; a++) position.array[3 * id + a] = from[3 * n + a]; });
         position.needsUpdate = true;
       }
@@ -72,6 +75,16 @@ export function createFloorCloth(human, floorY) {
       skirt.wear(shots[i], shots[i + 1], now - i, level);
     }
     worn.quietly(() => {
+      coat?.lay(level, (mesh, ids, move) => {
+        const { position } = mesh.geometry.attributes, from = [];
+        for (const id of ids) {
+          for (let a = 0; a < 3; a++) from.push(position.array[3 * id + a]);
+          p.fromArray(move, 3 * id).applyMatrix3(skinOf(mesh, id).invert());
+          for (let a = 0; a < 3; a++) position.array[3 * id + a] += p.getComponent(a);
+        }
+        position.needsUpdate = true;
+        kept.push({ position, ids, from });
+      });
       for (const mesh of human.lod[level]) {
         if (!mesh.isSkinnedMesh || mesh.bindMode !== 'attached' || !/^Garment_(?!feet)/.test(mesh.material.name) || skirt?.meshes.has(mesh)) continue;
         const { position } = mesh.geometry.attributes, low = [];

@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { createFloorBody, V, mix } from './floor-body.mjs';
 import { createFloorCloth } from './floor-cloth.mjs';
 import { createFloorHands } from './floor-hands.mjs';
-import { createFloorMotion } from './floor-motion.mjs';
+import { createStanceMotion } from './floor-motion.mjs';
 import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
 import { clamp, finite, handSide, known, positive } from './vectors.mjs';
 
@@ -117,13 +117,13 @@ export function createFloorPosture(human, options = {}) {
   const { posture = 'cross_legged', ...given } = options, set = read(human, given, []);
   const built = stage(human, set), { body, hands, fit } = built, cloth = createFloorCloth(human, set.origin.y), stance = fit(specOf(posture, set));
   const still = at => ({ at, trunk: stance.trunk }), keep = part => ({ first: part, moves: [] });
-  const motion = createFloorMotion(body, { stops: [still(0), still(.1)], near: keep(stance.near), far: keep(stance.far), sits: stance.sits ? [[0, .1]] : [], duration: .1,
+  const motion = createStanceMotion(body, { stops: [still(0), still(.1)], near: keep(stance.near), far: keep(stance.far), sits: stance.sits ? [[0, .1]] : [], duration: .1,
     hands: { near: keep(stance.holds.near), far: keep(stance.holds.far) } });
   if (cloth.skirt) {
     // Down from standing, by way of a squat to the seat.
     const way = [stance, ...posture === 'one_knee' || posture === 'deep_squat' ? [] : [fit({ ...squat({ depth: .8, closed: true }), hands: {} })], fit({ ...standing(), hands: {} })];
     const track = leg => ({ first: way[0][leg], moves: way.slice(1).map((to, i) => ({ to: to[leg], start: 1.2 * i, end: 1.2 * (i + 1) })) }), duration = 1.2 * (way.length - 1);
-    const down = createFloorMotion(body, { stops: way.map(({ trunk }, i) => ({ at: 1.2 * i, trunk })), near: track('near'), far: track('far'), duration, rough: true });
+    const down = createStanceMotion(body, { stops: way.map(({ trunk }, i) => ({ at: 1.2 * i, trunk })), near: track('near'), far: track('far'), duration, rough: true });
     cloth.follow(t => down.pose(t), duration, true, 1);
   }
   const { sample, dispose } = controller({ human, body, hands, motion, cloth, at: () => 0 }, .1);
@@ -132,7 +132,7 @@ export function createFloorPosture(human, options = {}) {
 
 // The stops on the way up, seconds apart, with what each leg and hand does.
 function routeUp(from, set, { body, hands: solver, fit }, support) {
-  const slow = 1 + .9 * set.old + .5 * (1 - set.power) * (1 - set.old), stops = [], near = [], far = [], sits = [], hold = { near: [], far: [] };
+  const slow = 1 + .75 * set.old + .5 * (1 - set.power) * (1 - set.old), stops = [], near = [], far = [], sits = [], hold = { near: [], far: [] };
   let t = 0;
   const stop = (trunk, after = 0) => { t += after * slow; stops.push({ at: t, trunk }); return t; };
   const move = (list, to, a, b, how = {}) => list.push({ to, start: a, end: b, ...how });
@@ -163,7 +163,7 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
     stop(start.trunk);
     if (start !== seat) {
       // Leaning back makes room for the knee that swings past.
-      stop(Object.fromEntries(Object.entries(start.trunk).map(([key, v]) => [key, mix(v, seat.trunk[key], .5) - (key === 'lean' ? .16 : 0)])), .85);
+      stop(Object.fromEntries(Object.entries(start.trunk).map(([key, v]) => [key, mix(v, seat.trunk[key], .5) - (key === 'lean' ? .19 : 0)])), .85);
       stop(seat.trunk, .65);
       move(far, seat.far, .06 * t, .97 * t, { lift: .05, ahead: .72 });
       move(near, seat.near, .25 * t, .85 * t, { lift: .02 });
@@ -171,15 +171,17 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
       move(hold.far, seat.holds.far, .1 * t, .9 * t, { lift: .05 });
     }
     kneel = fit({ ...halfKneel({ knee, turn, lean: 12, bend: 22, nod: 12 }), hands });
-    const sat = t, over = stop(trunk(rollOver({ knee, turn })), .72);
+    // The front foot is planted from the seat, so that it bears weight before the hand lets go.
+    const seated = t, sat = stop({ ...seat.trunk, lean: seat.trunk.lean - .1 }, .55);
+    move(near, kneel.near, seated, sat, { lift: .07, lands: true });
+    const over = stop(trunk(rollOver({ knee, turn })), .72);
     sits.push([0, sat + .12 * (over - sat)]);
     const up = stop(kneel.trunk, .8);
     move(far, kneel.far, sat + .1 * (over - sat), up, { stays: true });
-    move(near, kneel.near, sat + .35 * (over - sat), up - .12 * (up - over), { lift: .07 });
     // The hand beside the seat pushes with its palm, then with its fingertips.
     const side = specOf('side_sit', set), tips = solver.tip('near', seat.holds.near, fit({ ...side, hands: { near: { ...side.hands.near, tips: 64 } } }).holds.near);
-    move(hold.near, tips, sat + .1 * (over - sat), sat + .7 * (over - sat), { roll: true, sure: sat });
-    move(hold.near, kneel.holds.near, over, up + .2, { lift: .04 });
+    move(hold.near, tips, sat + .1 * (over - sat), sat + .7 * (over - sat), { roll: true, sure: sat + .7 * (over - sat) });
+    move(hold.near, kneel.holds.near, over, up + .12, { lift: .04 });
     move(hold.far, kneel.holds.far, sat + .3 * (over - sat), up, { lift: .05 });
   } else {
     kneel = fit(specOf(from, set));
@@ -239,7 +241,7 @@ function travel(human, set, posture, support, wished, down) {
   if (!FLOOR_POSTURES.includes(posture)) throw RangeError('Expected posture ' + FLOOR_POSTURES.join(', '));
   if (wished !== undefined) positive(wished, 'duration');
   const built = stage(human, set), route = routeUp(posture, set, built, support), { body, hands } = built;
-  const motion = createFloorMotion(body, route), cloth = createFloorCloth(human, set.origin.y);
+  const motion = createStanceMotion(body, route), cloth = createFloorCloth(human, set.origin.y);
   motion.settle(hands);
   const own = route.duration, duration = wished ?? own * (down ? 1.1 : 1), { x, z, turn } = route.high.trunk;
   // The way down is the way up backwards, moved so that it begins where asked.
