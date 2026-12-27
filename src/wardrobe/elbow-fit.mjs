@@ -1,9 +1,8 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
-import { finish, poseGrid } from '../shared/pose-grid.mjs';
+import { finish, incomplete, poseGrid } from '../shared/pose-grid.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
 import { foldRelaxation } from './fold-relax.mjs';
-import { posedPatch } from './posed-patch.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -168,7 +167,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
   const cut = position.array.slice(), lit = normal.array.slice(), index = mesh.geometry.index.array;
   function fit(arm) {
     const drape = drapes[arm.side], reach = arm.upperLength + .03;
-    const stem = ['upperarm_', 'lowerarm_'].map(name => bones.findIndex(b => b.name === name + arm.side));
+    const stem = ['upperarm_', 'lowerarm_', 'hand_'].map(name => bones.findIndex(b => b.name === name + arm.side));
     let patch, pressed = null, raised = 0;
     // The stitches round the elbow, and what the solver needs to know of them.
     function* cutOut() {
@@ -215,7 +214,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
         share: Float64Array.from(corners, (i, v) => {
           if (v >= shaded) return -1;
           let w = 0;
-          for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1]) w += skinWeight.array[j];
+          for (let j = 4 * i; j < 4 * i + 4; j++) if (skinIndex.array[j] === stem[1] || skinIndex.array[j] === stem[2]) w += skinWeight.array[j];
           return w;
         }),
         faces: Uint32Array.from(faces), threads: Uint32Array.from([...loose.values()].flat()), slack: Float64Array.from([...slack.values()].filter(v => v[2]).flat()) };
@@ -373,83 +372,77 @@ export function elbowFit({ mesh, data }, drapes, level) {
   return data.map(fit);
 }
 
-// The plain top and zip jacket are cut from the fitted body. Their close
-// sleeves hold on to the elbow's skinning, with folds rising off that outline
-// as the cloth loses length on the inside of a bend.
-export function foundationBend({ bones }, mesh, lines, jacket) {
-  const { position, normal } = mesh.geometry.attributes, cut = position.array.slice();
-  const surface = posedPatch(mesh), at = (out, bone) => out.setFromMatrixPosition(bone.matrixWorld);
-  const a = new Vector3(), b = new Vector3(), e = new Vector3();
-  const along = new Vector3(), across = new Vector3(), front = new Vector3();
-  const bell = x => Math.exp(-x * x), radius = jacket ? .019 : .015;
-  return lines.map(arm => {
-    const points = finish(unroll(mesh, cut, arm, .95))
-      .filter(({ t, r }) => t > -.145 && t < min(.125, arm.cuff - .050) && r < .105);
-    const contact = Uint32Array.from(points, ({ i }) => i);
-    const share = points.map(({ t }) => (1 - smoothstep(abs(t), .067, .14)) * smoothstep(arm.cuff - t, .05, .079));
-    const shades = surface.around(contact, share), weights = new Map(points.map(({ i }, j) => [i, share[j]]));
-    let relax;
-    const joints = ['upperarm_', 'lowerarm_', 'hand_'].map(n => bones[n + arm.side]);
-    const lift = new Float32Array(3 * points.length), positions = lift.slice(), normals = lift.slice();
-    points.forEach(({ t, q, turn }, j) => {
-      arm.frame(turn, along, across, front);
-      const z = sin(q), x = cos(q);
-      // The centre of the inside surfaces is pressed together. The folds
-      // rise diagonally towards the sides, and fade across the outer point.
-      const side = smoothstep(z, -.44, .33) * (1 - smoothstep(z, .56, .96));
-      const crest = bell((t + .025 - .026 * x * arm.sign) / radius)
-        + .65 * bell((t - .033 + .019 * x * arm.sign) / radius)
-        + .62 * bell((t + .081 + .020 * x * arm.sign) / .025);
-      const tip = .0052 * smoothstep(-z, .20, .92) * bell(t / .023);
-      const height = share[j] * (tip + (jacket ? .0026 : .0034) * side * crest);
-      across.multiplyScalar(x * height).addScaledVector(front, z * height).toArray(lift, 3 * j);
-    });
-    let active = false, laid;
-    function copy(from, to, restore) {
-      contact.forEach((i, j) => {
-        const k = 3 * i, l = 3 * j;
-        if (restore) { to[k] = from[l]; to[k + 1] = from[l + 1]; to[k + 2] = from[l + 2]; }
-        else { to[l] = from[k]; to[l + 1] = from[k + 1]; to[l + 2] = from[k + 2]; }
-      });
+// The plain top and zip jacket are cut from the fitted body, with the joints of
+// its elbow. Cloth has no flesh to press flat: leave the bend to the two limbs,
+// as in a sewn sleeve, and the folds to the drape. The upper arm has made its
+// whole roll just above the elbow, so that the cloth has no step there.
+export function limbWeights({ bones }, { position, skinIndex: { array: joints }, skinWeight: { array: weights } }, lines) {
+  const at = new Map(bones.map((b, i) => [b.name, i]));
+  const to = bones.map(({ name }) => {
+    const [, limb, , side] = /^(upperarm|lowerarm)_(half|fold)_([lr])$/.exec(name) ?? [];
+    if (!limb || name.startsWith('upperarm_half')) return null;
+    return name.includes('_fold_') ? [at.get(limb + '_' + side)] : [at.get('upperarm_' + side), at.get('lowerarm_' + side)];
+  });
+  const rolls = new Map(lines.flatMap(({ side, elbow, upper }) => ['01', '02'].map(k => [at.get('upperarm_twist_' + k + '_' + side), { whole: at.get('upperarm_' + side), elbow, upper }])));
+  const sum = new Map(), p = new Vector3();
+  for (let i = 0; i < joints.length; i += 4) {
+    if (![0, 1, 2, 3].some(j => weights[i + j] && (to[joints[i + j]] || rolls.has(joints[i + j])))) continue;
+    sum.clear();
+    p.fromBufferAttribute(position, i / 4);
+    for (let j = i; j < i + 4; j++) {
+      const own = to[joints[j]] ?? [joints[j]], roll = rolls.get(joints[j]);
+      if (roll && weights[j]) {
+        const kept = smoothstep(roll.elbow.clone().sub(p).dot(roll.upper), .03, .09);
+        sum.set(joints[j], (sum.get(joints[j]) ?? 0) + weights[j] * kept);
+        sum.set(roll.whole, (sum.get(roll.whole) ?? 0) + weights[j] * (1 - kept));
+      } else if (weights[j]) for (const joint of own) sum.set(joint, (sum.get(joint) ?? 0) + weights[j] / own.length);
     }
-    function restore() {
-      copy(positions, position.array, true);
-      copy(normals, normal.array, true);
-      position.needsUpdate = normal.needsUpdate = true;
+    const kept = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), total = kept.reduce((t, [, w]) => t + w, 0);
+    for (let j = 0; j < 4; j++) {
+      joints[i + j] = kept[j]?.[0] ?? 0;
+      weights[i + j] = (kept[j]?.[1] ?? 0) / total;
     }
-    function press() {
-      if (!active) return;
-      at(e, joints[1]);
-      const degrees = 180 - at(a, joints[0]).sub(e).angleTo(at(b, joints[2]).sub(e)) / DEG;
-      if (degrees === laid) return;
-      if (laid !== undefined) restore();
-      laid = degrees;
-      const curl = smoothstep(degrees, 62, 115);
-      if (!curl) return;
-      const p = position.array;
-      contact.forEach((i, j) => {
-        for (let c = 0; c < 3; c++) p[3 * i + c] += curl * lift[3 * j + c];
-      });
-      position.needsUpdate = true;
-      surface.refresh();
-      surface.shade(shades, curl);
-      const folded = smoothstep(degrees, 61, 82);
-      if (folded) (relax ??= foldRelaxation(mesh, contact, i => weights.get(i), .016, surface))(folded);
+  }
+}
+
+// One drape for both levels of a close sleeve. Where its folds are laid over
+// each other in the crook, the cloth gives way.
+export function closeDrapes(figure, mesh, lines, fabric) {
+  const cut = mesh.geometry.attributes.position.array;
+  return Object.fromEntries(lines.flatMap(arm => {
+    const profile = sleeveProfile(mesh, cut, arm);
+    return profile ? [[arm.side, elbowDrape(figure, arm, profile, fabric)]] : [];
+  }));
+}
+export function closeElbow(mesh, lines, drapes, level) {
+  return elbowFit({ mesh, data: lines }, drapes, level).map(fit => {
+    let relax, eased = null;
+    function ease() {
+      const degrees = drapes[fit.side]?.bend() ?? 0;
+      if (degrees === eased) return;
+      eased = degrees;
+      const folded = smoothstep(degrees, 40, 70);
+      if (!folded) return;
+      const { cut, elbow } = fit;
+      const free = i => 1 - smoothstep(hypot(cut[3 * i] - elbow.x, cut[3 * i + 1] - elbow.y, cut[3 * i + 2] - elbow.z), .10, .15);
+      (relax ??= foldRelaxation(mesh, Array.from(fit.contact).filter(free), free, .012))(folded);
     }
-    return {
-      ...arm, cut, contact, press,
-      hang() {
-        copy(position.array, positions, false);
-        copy(normal.array, normals, false);
-        active = true;
-        laid = undefined;
-        press();
+    return Object.defineProperties({
+      press() {
+        fit.press();
+        if (eased !== null) ease();
+      },
+      hang(lift) {
+        fit.hang(lift);
+        if (incomplete()) return;
+        eased = -1;
+        ease();
       },
       release() {
-        if (!active) return;
-        if (laid > 62) restore();
-        active = false;
+        fit.release();
+        eased = null;
       },
-    };
+    }, Object.fromEntries(['side', 'sign', 'elbow', 'axis', 'length', 'cuff', 'climb', 'upper', 'upperLength', 'frame', 'cut', 'contact', 'ask', 'ahead', 'divide']
+      .map(name => [name, { enumerable: true, get: () => fit[name] }])));
   });
 }

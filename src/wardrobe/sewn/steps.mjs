@@ -3,6 +3,7 @@
 // wrist, and the elbow fold of long sleeves.
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { elbowDrape, elbowFit, sleeveProfile } from '../elbow-fit.mjs';
+import { rollRoom } from '../roll-room.mjs';
 import { sleeveFabric } from '../sleeve-fabric.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
 import { easeElbowFolds, overElbow } from './elbow.mjs';
@@ -234,6 +235,7 @@ export function* steps(figure, garment) {
     own[i] = tube.at(turns[i], rest[3 * i + 1]);
   }
   const body = Uint32Array.from(moved.keys()).filter(i => moved[i] && seam[i] < 0), { shade, first } = shading(mesh, garment, moved), holes = arms.map(({ side }) => armhole(mesh, garment, sides[side], first)), matrices = new Float64Array(12 * skeleton.bones.length);
+  const room = figure.meta.stage === 'adult' && rollRoom(figure, mesh, rest);
   const chest = new Matrix4(), limb = new Matrix4(), d = new Vector3(), at = name => skeleton.bones.indexOf(bones[name]), breast = at('spine_03'), joints = arms.map(({ side }) => at('upperarm_' + side));
   // From 0 on a hanging arm to 1 on one held straight up.
   function raised({ upper }, j) {
@@ -269,6 +271,8 @@ export function* steps(figure, garment) {
         shade();
         for (const [j, hole] of holes.entries()) if (up[j] > .002) hole(placed(), smoothstep(up[j], .002, .08));
       }
+      // The cloth is laid from its cut in every pose, so there is nothing to undo.
+      if (room) room.hang();
       for (const elbow of elbows) elbow(placed);
     },
   };
@@ -279,7 +283,7 @@ export function* steps(figure, garment) {
 // This sleeve is wide: only its back lies on the elbow, and there is more cloth
 // for the folds in the crook.
 const wide = {
-  thin: .78, point: .08, taut: .75, stiff: .009, swell: .34,
+  thin: .90, point: 0, taut: .35, stiff: .009, swell: .34,
   wave: .036, depth: .0075, sharp: .55, cross: .12, wander: .30,
 };
 function* fold(figure, garment, sides) {

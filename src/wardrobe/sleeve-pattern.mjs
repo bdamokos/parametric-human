@@ -68,8 +68,9 @@ export function sleeveData(figure, spec) {
   return spec.long ? ['l', 'r'].map(side => armLine(figure, side, spec)) : [];
 }
 
-// How much of the elbow's bend each joint makes.
-export const forearmShares = bones => bones.map(b => /^lowerarm_(half_|fold_)?[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
+// How much of the elbow's bend each joint makes. A close cuff goes partly with
+// the hand, which the forearm carries.
+export const forearmShares = bones => bones.map(b => /^(lowerarm_(half_|fold_)?|hand_)[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
 
 // Padding laid along the normals of two tight folds can cross itself
 // even on a straight arm. Lay the batting radially here, grading it

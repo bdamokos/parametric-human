@@ -23,7 +23,9 @@ import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { closeFork, hangSeat } from './wardrobe/seat-hang.mjs';
 import { motionPanel } from './shared/cloth.mjs';
 import { armShaftWeights } from './shared/arm-shaft.mjs';
-import { foundationBend } from './wardrobe/elbow-fit.mjs';
+import { closeDrapes, closeElbow, limbWeights } from './wardrobe/elbow-fit.mjs';
+import { rollRoom } from './wardrobe/roll-room.mjs';
+import { close } from './wardrobe/sleeve-fabric.mjs';
 import { sleeveData } from './wardrobe/sleeve-pattern.mjs';
 import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
@@ -43,7 +45,7 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trimColor(main, trim ? options : {}, { color, trim });
-      const restore = [], fits = [[], []], arms = [[], []], elbows = [[], []];
+      const restore = [], fits = [[], []], arms = [[], []], elbows = [[], []], rooms = [[], []];
       const spec = { long, slot, weave: slot === 'outerwear' ? 'canvas' : 'knit', sleeve: slot === 'outerwear' ? .97 : .95 };
       const lines = !simple && long && figure.meta.stage === 'adult' ? sleeveData(figure, spec) : [];
       if (lines.length) {
@@ -51,6 +53,12 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         for (const arm of lines) if (watches.has('wrist_' + arm.side)) arm.cuff = .83 * arm.length;
       }
       const room = lines.length ? sleeveRoom(figure.skeleton.bones, lines, slot === 'outerwear') : undefined;
+      // Folds need stitches finer than the skin has round the elbow.
+      const near = lines.length ? p => {
+        const { elbow } = lines[p.x < 0 ? 1 : 0];
+        return MathUtils.lerp(.0062, .016, MathUtils.smoothstep(p.distanceTo(elbow), .12, .15));
+      } : undefined;
+      let drapes;
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
@@ -84,14 +92,17 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
           }
           geometry.computeVertexNormals();
         }
-        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
+        const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel }, near);
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         if (lines.length) {
-          elbows[level] = foundationBend(figure, mesh, lines, slot === 'outerwear');
+          limbWeights(figure.skeleton, geometry.attributes, lines);
+          drapes ??= closeDrapes(figure, mesh, lines, close);
+          elbows[level] = closeElbow(mesh, lines, drapes, level);
           motionPanel(figure, mesh, 'sleeve', elbows[level]);
+          rooms[level].push(rollRoom(figure, mesh));
           yield;
         }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
@@ -111,15 +122,20 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         // The seat is measured on the detailed level.
         sit() { for (const fit of fits[0]) fit.sit?.(); },
         drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
+        // Ask for the folds of the present pose without laying them.
+        ask(level) { for (const arm of elbows[level]) arm.ask(); },
         sleeves: {
           hang(level) {
             for (const fit of arms[level]) fit.afterPose();
-            for (const arm of elbows[level]) arm.hang();
+            for (const room of rooms[level]) room.hang();
+            for (const arm of elbows[level]) arm.hang(0);
           },
           release(level) {
             for (const arm of elbows[level].slice().reverse()) arm.release();
+            for (const room of rooms[level]) room.release();
             for (const fit of arms[level]) fit.update();
           },
+          *ahead(level) { for (const arm of elbows[level]) yield* arm.ahead(); },
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
@@ -139,11 +155,11 @@ function sleeveRoom(bones, lines, jacket) {
     p.copy(vertex).sub(elbow);
     const lower = p.dot(upper) + p.dot(axis) > 0;
     const t = p.dot(lower ? axis : upper);
-    const shaft = smoothstep(t / upperLength, -.88, -.50) * smoothstep(arm, .35, .76);
+    const shaft = smoothstep(t / upperLength, -.96, -.64) * smoothstep(arm, .35, .76);
     const forearm = smoothstep(t, cuff - .13, cuff - .025);
-    const fitted = lerp(jacket ? .66 : .55, .40, forearm);
+    const fitted = lerp(jacket ? .56 : .40, jacket ? .38 : .32, forearm);
     // Allow room for the wrist to turn beneath the band.
-    const wrist = jacket ? fitted : lerp(fitted, 1, smoothstep(t, cuff - .086, cuff - .044));
+    const wrist = jacket ? fitted : lerp(fitted, .44, smoothstep(t, cuff - .086, cuff - .044));
     return lerp(1, wrist, shaft);
   };
 }

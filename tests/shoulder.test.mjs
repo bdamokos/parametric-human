@@ -5,6 +5,7 @@ import test from 'node:test';
 import { Triangle, Vector3 } from 'three';
 import { assembleHuman, contract, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { armShaftWeights, movingArmShaft } from '../src/shared/arm-shaft.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -61,6 +62,25 @@ for (const file of folder ? await readdir(folder) : []) {
             joint.name + ' flipped at ' + raise + '°, twist ' + twist + '°, abduction ' + abduct + '°');
         }
       }
+    }
+    h.dispose();
+  });
+
+  // A vertex holds four joints. Where the resting and the raised arm need more
+  // between them, dropping a heavy one leaves a notch in the skin.
+  test(file + ' skin of a raised arm keeps the joints that carry it', () => {
+    const h = assembleHuman(source), skin = h.lod[0].find(m => m.material.name === contract.asset.materials.skin);
+    const { attributes } = skin.geometry, points = fittedPositions(skin), round = armShaftWeights(attributes, skin.skeleton, points);
+    const moving = movingArmShaft(attributes, skin.skeleton, points);
+    for (const side of ['l', 'r']) moving.update(side, 1);
+    const read = ({ joints, weights }, i) => {
+      const by = new Map();
+      for (let j = 0; j < 4; j++) by.set(joints.getComponent(i, j), (by.get(joints.getComponent(i, j)) ?? 0) + weights.getComponent(i, j));
+      return by;
+    };
+    for (let i = 0; i < points.length / 3; i++) {
+      const wanted = read(round, i), worn = read(moving, i);
+      for (const [joint, weight] of wanted) assert.ok(weight - (worn.get(joint) ?? 0) < .08, skin.skeleton.bones[joint].name + ' lost ' + weight + ' at vertex ' + i);
     }
     h.dispose();
   });

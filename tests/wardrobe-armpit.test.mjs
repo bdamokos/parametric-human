@@ -97,6 +97,29 @@ test('the hem of a short sleeve stays round a raised arm', options, async () => 
   for (const i of hem) assert.ok(now[i].distanceTo(before[i]) < .04, 'hem moved ' + now[i].distanceTo(before[i]) + ' off the arm');
 });
 
+test('a sleeve keeps its width round an arm that turns overhead', options, async () => {
+  for (const top of ['long_sleeve', 'bomber_jacket']) {
+    const { figure, shell, place } = await dress('male', 0, top, 'trousers');
+    const { skinIndex, skinWeight } = shell.geometry.attributes, limb = shell.skeleton.bones.map(b => /^(upper|lower)arm.*_r$/.test(b.name));
+    // Mean distance of the cloth from the middle of a ring 60 to 100 mm above the elbow.
+    const width = pose => {
+      figure.setPose(pose);
+      const points = place(shell).map(p => p.applyMatrix4(shell.matrixWorld)), elbow = new Vector3().setFromMatrixPosition(figure.bones.lowerarm_r.matrixWorld);
+      const up = new Vector3().setFromMatrixPosition(figure.bones.upperarm_r.matrixWorld).sub(elbow).normalize(), ring = [];
+      for (const [i, p] of points.entries()) {
+        const height = p.sub(elbow).dot(up);
+        if (height > .06 && height < .10 && [0, 1, 2, 3].reduce((sum, j) => sum + (limb[skinIndex.getComponent(i, j)] ? skinWeight.getComponent(i, j) : 0), 0) > .8) ring.push(p.addScaledVector(up, -height));
+      }
+      assert.ok(ring.length > 20);
+      const middle = ring.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(ring.length);
+      return ring.reduce((sum, p) => sum + p.distanceTo(middle), 0) / ring.length;
+    };
+    const elbow_r = { flex: 20 }, hanging = width({ joints: { shoulder_r: { abduct: 14 }, elbow_r } });
+    const turned = width({ joints: { shoulder_r: { raise: 155, abduct: 2, twist: 50 }, elbow_r } });
+    assert.ok(turned > .9 * hanging, top + ' narrows to ' + turned / hanging);
+  }
+});
+
 test('an armpit moves in small steps and does not depend on the way there', options, async () => {
   const { figure, shell, cut, shoulder, place } = await dress('female', 1, 'peacoat', 'trousers');
   const body = [...cut.keys()].filter(k => k % 3 === 0 && Math.abs(cut[k]) < Math.abs(shoulder.x)).map(k => k / 3);

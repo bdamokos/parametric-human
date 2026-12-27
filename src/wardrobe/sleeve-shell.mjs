@@ -120,7 +120,7 @@ function sleeveWork() {
   // lengths come from the cut and never change. detail multiplies the threads
   // each way: 1 poses in milliseconds, 3 resolves every crease for a still.
   function sleeveShell(profile, { cuff, length, seed = 1, fabric, detail = 1 }) {
-    const { stiff, swell, depth, slack, gap, sharp, taut } = fabric;
+    const { stiff, swell, depth, slack, gap, sharp, taut, spread = 1 } = fabric;
     const M = 20 * round(3 * detail), O = 3 * M, from = -(length - .035), n = round((cuff - from) / (.0055 / detail));
     const step = (cuff - from) / n, rows = n + 1, count = rows * M, iterations = round(14 * detail);
     const P = new Float64Array(3 * count), D = new Float64Array(3 * count);
@@ -212,7 +212,7 @@ function sleeveWork() {
         const ai = tau + limb.crook * C * bell(tau / .062);
         const wi = tau < 1e-9 ? ai * T : limb.inner(ai, sg * press * smoothstep(ai, .055, .165) / C, tau);
         const R = limb.mean(tau), deep = hypot(ai - ao, wi - wo) / 2;
-        const squash = min(1, deep / R), wide = sqrt(max(1, 2 - squash * squash));
+        const squash = min(1, deep / R), wide = lerp(1, sqrt(max(1, 2 - squash * squash)), spread);
         const turn = lerp(roll[0], roll[1], smoothstep(t, -.06, .06));
         for (let i = 0; i < M; i++) {
           const q = 2 * PI * i / M + turn, r = cut[j * M + i];
@@ -269,7 +269,7 @@ function sleeveWork() {
           const a = i * span / cells, R = .84 * limb.back(a);
           lo[i] = -(limb.core - .02) * limb.back(a) - .8 * limb.bulge(a);
           hi[i] = max(.25 * R, softMin(R, max(0, a * T + limb.sign * press * smoothstep(a, .055, .165) / C) - .001, .01));
-          wide[i] = .97 * R * sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2));
+          wide[i] = .97 * R * lerp(1, sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2)), spread);
         }
         return { lo, hi, wide };
       });

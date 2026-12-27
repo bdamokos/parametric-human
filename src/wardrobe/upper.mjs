@@ -12,6 +12,7 @@ import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
+import { rollRoom } from './roll-room.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
@@ -58,7 +59,7 @@ export function upper(spec) {
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
+      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], rooms = [[], []], cuffs = [[], []];
       let web, trunk, net;
       const watches = watchedWrists(recipe);
       for (const level of [0, 1]) {
@@ -132,6 +133,7 @@ export function upper(spec) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
           web.hang(level);
+          for (const room of rooms[level]) room.hang();
           for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
           web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());
           for (const cuff of cuffs[level]) cuff.hang();
@@ -139,6 +141,7 @@ export function upper(spec) {
         release(level) {
           for (const cuff of cuffs[level]) cuff.release();
           for (const arm of arms[level]) arm.release();
+          for (const room of rooms[level]) room.release();
           web.release(level);
         },
         *ahead(level) {
@@ -166,6 +169,7 @@ export function upper(spec) {
           const level = Number(!figure.lod[0].includes(panel.mesh));
           panel.data = elbowFit(panel, drapes, level);
           arms[level].push(...panel.data);
+          if (figure.meta.stage === 'adult') rooms[level].push(rollRoom(figure, panel.mesh));
         }
         for (const [level, { body, skin }] of long ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));

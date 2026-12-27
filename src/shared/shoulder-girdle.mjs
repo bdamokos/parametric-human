@@ -14,6 +14,10 @@ const DOWN = new Vector3(0, -1, 0), Z = new Vector3(0, 0, 1);
 const matrix = new Matrix4(), cache = new WeakMap();
 const rotationOf = (source, target = new Quaternion()) => target.setFromRotationMatrix(matrix.extractRotation(source)).normalize();
 export const HALF = { share: .5, roll: .25 }, ROLL = { upperarm_twist_01: .25, upperarm_twist_02: .62 };
+// In a strongly turned reach the roll climbs the shaft in nearly equal steps. A
+// wide gap between two neighbours would draw the limb in where they blend. The
+// first step stays the smallest, so that the cloth in the armpit is not wrung.
+const REACH = { upperarm_twist_01: .15, upperarm_twist_02: .52 };
 
 // Upper-arm roll is counted from the middle of its range, which depends on
 // where the arm points: the elbow crease faces ahead on a hanging arm and
@@ -85,7 +89,7 @@ export function shoulderGirdle(skeleton) {
       axis: along.clone().applyQuaternion(u.clone().invert()), restRoll: rollOf(s, hang), restTurn: hang,
       blade: new Quaternion(), half: index.has('upperarm_half_' + s) ? bone('upperarm_half_' + s) : null,
       elbow: ['lowerarm_half_', 'upperarm_fold_', 'lowerarm_fold_'].filter(name => index.has(name + s)).map(name => bone(name + s)),
-      rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep })),
+      rolls: Object.entries(ROLL).filter(([name]) => index.has(name + '_' + s)).map(([name, keep]) => ({ bone: bone(name + '_' + s), keep, reach: REACH[name] })),
     };
   }
   const q = new Quaternion(), p = new Quaternion(), r = new Quaternion(), arm = new Quaternion();
@@ -155,8 +159,8 @@ export function shoulderGirdle(skeleton) {
     const shaft = authored === undefined ? smoothstep(overhead, .035, .36)
       : smoothstep(direction.y, .48, .85) * smoothstep(Math.abs(authored), 25, 50);
     for (const fit of shaftFits) fit(s, shaft);
-    for (const { bone: b, keep } of g.rolls) {
-      const share = MathUtils.lerp(keep, keep * keep, overhead);
+    for (const { bone: b, keep, reach } of g.rolls) {
+      const share = MathUtils.lerp(keep, reach, overhead);
       b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);
     }
     for (const { bone: b } of g.rolls) b.updateMatrixWorld(true);

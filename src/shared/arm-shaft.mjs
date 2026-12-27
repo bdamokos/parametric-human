@@ -121,7 +121,10 @@ export function movingArmShaft(attributes, skeleton, points) {
     if ([0, 1, 2, 3].every(j => joints.array[mark + j] === round.joints.getComponent(i, j)
       && Math.abs(weights.array[mark + j] - round.weights.getComponent(i, j)) < 1e-5)) continue;
     const side = points[3 * i] < 0 ? 'r' : 'l', hinges = arms[side];
-    const before = packet(i, base), after = packet(i, round), palette = [...new Set([...before.keys(), ...after.keys()])].slice(0, 4);
+    const before = packet(i, base), after = packet(i, round);
+    // Of more than four joints, keep those that matter most to either end.
+    const most = joint => Math.max(before.get(joint) ?? 0, after.get(joint) ?? 0);
+    const palette = [...new Set([...before.keys(), ...after.keys()])].sort((a, b) => most(b) - most(a)).slice(0, 4);
     for (const [joint, weight] of after) if (!palette.includes(joint)) {
       const step = hinges.indexOf(joint), close = palette.filter(k => hinges.includes(k));
       const use = close.length && step >= 0
@@ -130,8 +133,15 @@ export function movingArmShaft(attributes, skeleton, points) {
       after.set(use, (after.get(use) ?? 0) + weight);
     }
     const a = palette.map(j => before.get(j) ?? 0), b = palette.map(j => after.get(j) ?? 0);
+    const held = a.reduce((sum, w) => sum + w, 0);
+    a.forEach((w, j) => { a[j] = w / held; });
     if (b.every((w, j) => Math.abs(w - a[j]) < 1e-5)) continue;
     edits[side].push({ mark, palette, a, b });
+    // The resting arm wears the same blend before and after a reach.
+    for (let j = 0; j < 4; j++) {
+      joints.array[mark + j] = palette[j] ?? 0;
+      weights.array[mark + j] = a[j] ?? 0;
+    }
   }
   return { joints, weights, update(side, share) {
     if (worn[side] === share || !edits[side].length) return;
