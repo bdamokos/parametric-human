@@ -1,0 +1,152 @@
+import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { X, Y, Z, rotation, setWorld, sides } from '../shared/limb-rig.mjs';
+import { toesUnder } from '../shared/sole-profile.mjs';
+import { unit } from './open-last.mjs';
+
+const { lerp, smoothstep } = MathUtils;
+export const openShoes = Object.freeze(Object.fromEntries(Object.entries({
+  sandal:    { soleHeight: .014, heelHeight: .007, push: .075, lag: .12, slide: .003, grip: .34 },
+  slipper:   { soleHeight: .020, heelHeight: .003, push: .17, lag: .29, slide: .013, grip: .76 },
+  flip_flop: { soleHeight: .016, heelHeight: .001, push: .22, lag: .40, slide: .008, grip: .27 },
+  mule:      { soleHeight: .018, heelHeight: .038, push: .16, lag: .28, slide: .010, grip: .92 },
+  mary_jane: { soleHeight: .015, heelHeight: .028, push: .041, lag: .073, slide: .002, grip: .84 },
+  slingback: { soleHeight: .013, heelHeight: .049, push: .060, lag: .103, slide: .004, grip: .86 },
+}).map(([name, value]) => [name, Object.freeze(value)])));
+
+export const pitch = angle => rotation(X, angle);
+const worldAt = b => b.getWorldPosition(new Vector3());
+const frameOf = link => link.b.getWorldQuaternion(new Quaternion()).multiply(link.q.clone().invert());
+const down = new Vector3(0, -1, 0);
+
+// Gait values are sampled from the same absolute walk frame as the foot.
+// The gap persists through toe-off and closes before landing.
+export function coupling(pattern, foot, fasten, independent = 1) {
+  if (!foot) return { tip: 0, slide: 0 };
+  const push = pattern.push * smoothstep(-foot.pitch, .03, .61);
+  const u = unit(foot.swing ?? 0);
+  const lag = pattern.lag * Math.sin(Math.PI * u) ** 2 * (1.45 - .7 * u);
+  const release = independent * (1 + .49 * (1 - fasten));
+  return { tip: release * (push * (1 - u) + lag), slide: release * pattern.slide * Math.sin(Math.PI * u) ** 2 };
+}
+
+export function profile(last, { soleHeight, heelHeight }) {
+  const { joint, heelContact, ball } = last;
+  const span = Math.max(.075 * last.scale, ball - heelContact);
+  const seat = z => soleHeight + heelHeight * unit((ball - z) / span);
+  const heel = last.points.filter(p => p.z < last.length * .22 && p.y < .039 * last.scale);
+  let lo = 0, hi = 1.08;
+  if (heelHeight) for (let i = 0; i < 20; i++) {
+    const angle = (lo + hi) / 2, c = Math.cos(angle), s = Math.sin(angle);
+    let gap = Infinity;
+    for (const p of heel) {
+      const y = joint.y + (p.y - joint.y) * c - (p.z - joint.z) * s;
+      const z = joint.z + (p.y - joint.y) * s + (p.z - joint.z) * c;
+      gap = Math.min(gap, y + soleHeight - seat(z));
+    }
+    if (gap < 0) lo = angle;
+    else hi = angle;
+  }
+  const angle = heelHeight ? (lo + hi) / 2 : 0;
+  return { angle, seat };
+}
+
+// Reuse the live limb lengths and contract bone frames. Route both knees
+// around their original bending plane while the pelvis takes up the height.
+function aimLeg(leg, target, hip, heading) {
+  const span = target.ankle.clone().sub(hip), d = Math.max(1e-6, span.length());
+  const axis = span.divideScalar(d), pole = Z.clone().applyQuaternion(heading).projectOnPlane(axis).normalize();
+  const along = (d * d + leg.a ** 2 - leg.b ** 2) / (2 * d);
+  const knee = hip.clone().addScaledVector(axis, along).addScaledVector(pole, Math.sqrt(Math.max(0, leg.a ** 2 - along ** 2)));
+  const aim = (link, from, to) => {
+    const direction = to.clone().sub(from).normalize().applyQuaternion(heading.clone().invert());
+    setWorld(link, heading.clone().multiply(new Quaternion().setFromUnitVectors(down, direction)));
+  };
+  aim(leg.hip, hip, knee);
+  aim(leg.knee, knee, target.ankle);
+  setWorld(leg.foot, target.foot);
+  setWorld(leg.toe, target.toe);
+  return knee;
+}
+
+export function baseline(rig) {
+  const pelvis = rig.pelvis.b, from = worldAt(pelvis), turn = frameOf(rig.pelvis);
+  const legs = {};
+  for (const side of sides) {
+    const leg = rig[side], foot = frameOf(leg.foot);
+    const ahead = Z.clone().applyQuaternion(foot);
+    const yaw = Math.atan2(ahead.x, ahead.z);
+    const heading = rotation(Y, yaw);
+    legs[side] = { hip: worldAt(leg.hip.b), ankle: worldAt(leg.foot.b), foot, toe: frameOf(leg.toe), heading };
+  }
+  return { pelvis, from, turn, legs };
+}
+
+export function solveLegs(rig, base, targets, weightShift) {
+  const { from, pelvis } = base;
+  const [left, right] = sides.map(side => targets[side].ankle.y - base.legs[side].ankle.y);
+  const balance = from.clone().add(weightShift);
+  const weight = targets.left.support / Math.max(1e-6, targets.left.support + targets.right.support);
+  balance.y += lerp(right, left, targets.left.support || targets.right.support ? weight : .5);
+  const hipAxis = base.legs.left.hip.clone().sub(base.legs.right.hip);
+  const roll = MathUtils.clamp((left - right) * Math.min(targets.left.support, targets.right.support) / hipAxis.length() * .30, -.15, .15);
+  const q = rotation(hipAxis.clone().cross(Y).normalize(), roll);
+  const shifts = {};
+  for (const side of sides) {
+    const { ankle } = targets[side], leg = rig[side];
+    const shift = shifts[side] = base.legs[side].hip.clone().sub(from).applyQuaternion(q);
+    const dx = balance.x + shift.x - ankle.x, dz = balance.z + shift.z - ankle.z;
+    balance.y = Math.min(balance.y, ankle.y - shift.y + Math.sqrt(Math.max(1e-6, (leg.a + leg.b - .0015) ** 2 - dx * dx - dz * dz)));
+  }
+  pelvis.position.copy(balance).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
+  setWorld(rig.pelvis, q.multiply(base.turn));
+  for (const side of sides) {
+    const target = targets[side], hip = shifts[side].add(balance);
+    target.knee = aimLeg(rig[side], target, hip, target.heading);
+  }
+  pelvis.updateWorldMatrix(true, true);
+}
+
+export function seated(last, bed, origin, q, tip, slide, support) {
+  const { angle, seat } = bed, sole = seat(last.ball);
+  // Counter-rotate the toes at their own joint. The ankle follows the high
+  // heel, while the ball stays fixed in the insole as the heel pulls away.
+  const bent = angle + tip;
+  const foot = q.clone().multiply(pitch(bent));
+  const toe = foot.clone().multiply(pitch(-bent));
+  const anchor = last.joint.clone();
+  anchor.y += sole;
+  anchor.z += slide;
+  const ankle = last.ankle.clone().sub(last.joint).applyQuaternion(pitch(bent)).add(anchor).applyQuaternion(q).add(origin);
+  return { ankle, foot, toe, heading: headingOf(q), support, plantarflexion: bent, mtp: bent };
+}
+
+export function headingOf(q) {
+  const ahead = Z.clone().applyQuaternion(q);
+  return rotation(Y, Math.atan2(ahead.x, ahead.z));
+}
+
+export function entering(last, bed, origin, q, { back, lift, angle, support }) {
+  const target = seated(last, bed, origin, q, angle, -back, support);
+  target.ankle.addScaledVector(Y, lift);
+  const give = toesUnder(angle) * .85;
+  target.toe.multiply(pitch(angle - give));
+  target.mtp -= angle - give;
+  return target;
+}
+
+// Local shoe-space poses for a step from behind the shoe into the vamp.
+// Each segment has zero relative speed at its two ends.
+const stages = [
+  [0,    'approach',    0,    0,    0,    0,    0],
+  [.19,  'lift',        .32,  .28,  .12,  0,    .12],
+  [.40,  'point',       .34,  .14,  .32,  0,    .11],
+  [.67,  'thread',      .07,  .03,  .26,  0,    .02],
+  [.82,  'lower-heel',  0,    0,    0,    0,    1],
+  [1,    'fasten',      0,    0,    0,    1,    1],
+];
+export function stepIn(u, length) {
+  const i = Math.max(1, stages.findIndex(row => row[0] >= u));
+  const a = stages[i - 1], b = stages[i], t = smoothstep(u, a[0], b[0]);
+  const value = k => lerp(a[k], b[k], t);
+  return { back: value(2) * length, lift: value(3) * length, angle: value(4), fasten: value(5), support: value(6), phase: b[1] };
+}

@@ -911,6 +911,10 @@ export default {
     "dominantHand"
   ],
   "exports": {
+    "./footwear": [
+      "createFootwear",
+      "openShoes"
+    ],
     ".": [
       "assembleHuman",
       "prepareHuman",

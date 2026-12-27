@@ -12,6 +12,7 @@
   },
   "exports": {
     ".": "./src/index.mjs",
+    "./footwear": "./src/footwear/open.mjs",
     "./solvers": "./src/solvers/index.mjs",
     "./children": "./src/children/index.mjs",
     "./children/sample": "./src/children/sample.mjs",
