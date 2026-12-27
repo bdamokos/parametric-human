@@ -10,7 +10,7 @@ import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
-import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, toenailSeats } from './feet/index.mjs';
+import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, refineFeet, roundFeet, toenailSeats } from './feet/index.mjs';
 import { CLOTHED } from './garment.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
@@ -395,11 +395,14 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
         if (nails.seats) yield* raiseKnuckles(skin);
         yield;
       };
+      // Shoes are cut on the plain foot and hide it.
+      const round = reaches(detail, 'body', 'round'), bare = round && meta.stage === 'adult' && !shod ? roundFeet(base) : undefined;
       const hand = onHand(base), toe = toenails.seats && onToeEnds(base);
-      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: toe ? i => hand(i) || toe(i) : hand, also, often, passes: toe ? 3 : 2 });
-      if (reaches(detail, 'body', 'round')) {
+      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: toe ? i => hand(i) || toe(i) : hand, also, often, feet: bare, passes: toe || bare ? 3 : 2 });
+      if (round) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), meta.stage === 'adult' && navelEdges(base) || undefined));
         yield;
+        if (bare) yield* refineFeet(skin, FEET);
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();

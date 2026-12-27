@@ -74,11 +74,11 @@ function bentHead({ skeleton }, eyes, least) {
 // Curved edge subdivision: once over the whole body or the vertices that
 // `hands(i)` picks, then wherever the head still bends within an edge or
 // `also(attributes)(i, j)` asks for it. `often(attributes)(i, j)` asks in every
-// round, the first one too, and in one more. Keep the original vertices
-// (including the attachment samples) and the existing pose basis. Project new
-// midpoints using the two tangent planes, avoiding changes to the eyelid
-// clearance.
-export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least = 5e-5, passes = 2 } = {}) {
+// round, the first one too, and in one more. `feet` of ./feet/refine.mjs asks in
+// every round after the first. Keep the original vertices (including the attachment
+// samples) and the existing pose basis. Project new midpoints using the two tangent
+// planes, avoiding changes to the eyelid clearance.
+export function* refineSkin(mesh, eyes, { all = true, hands, also, often, feet, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(now => {
@@ -87,11 +87,11 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least 
   });
   // The head comes out the same whatever is worn, and after two passes only `also` counts.
   for (let pass = 0; pass < passes; pass++) rounds.push(now => {
-    const bends = pass < 2 && bent(now), asked = also?.(now, pass), always = pass < 2 && often?.(now);
-    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || always && !!always(a, b);
+    const bends = pass < 2 && bent(now), asked = also?.(now, pass), low = feet?.edges(now), always = pass < 2 && often?.(now);
+    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || !!low?.(a, b) || always && !!always(a, b);
   });
   if (often) rounds.push(often);
-  const { geometry, edges } = yield* divide(source, eyes, rounds);
+  const { geometry, edges } = yield* divide(source, eyes, rounds, feet);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
@@ -201,7 +201,7 @@ function* halve(list, n, keep) {
 // accessories fit the whole, untucked body, so that is divided along, and its
 // shape decides the curve. Returns the ends of the edges too, one pair per new
 // vertex.
-function* divide(source, eyes, rounds) {
+function* divide(source, eyes, rounds, feet) {
   const geometry = new BufferGeometry(), { fullIndex, fullPosition } = source.userData, start = source.attributes.position.count, split = [];
   let { position, normal, skinIndex, skinWeight } = source.attributes, index = source.index.array, full = fullIndex?.array;
   let whole = fullPosition === position ? undefined : fullPosition;
@@ -225,6 +225,12 @@ function* divide(source, eyes, rounds) {
       }
       centre.fromBufferAttribute(position, id);
       if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
+      if (feet?.low(body, i, j)) {
+        const to = feet.middle(body, normal, i, j), way = to.map((v, c) => v - .5 * (body.getComponent(i, c) + body.getComponent(j, c)));
+        position.setXYZ(id, centre.x + way[0], centre.y + way[1], centre.z + way[2]);
+        if (whole) whole.setXYZ(id, ...to);
+        continue;
+      }
       p.fromBufferAttribute(body, i);
       q.fromBufferAttribute(body, j);
       aNormal.fromBufferAttribute(normal, i);
