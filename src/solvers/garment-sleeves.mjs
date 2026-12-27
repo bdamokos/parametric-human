@@ -13,7 +13,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
   const sleeves = [];
   for (const arm of data) {
     const { side, elbow, axis, cuff, length, cut, contact } = arm;
-    const offsets = [], weights = [];
+    const offsets = [], weights = [], deepWeights = [];
     for (let i = 0; i < position.count; i++) {
       p.fromArray(cut, 3 * i).sub(elbow);
       const d = p.dot(axis);
@@ -21,6 +21,9 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       offsets.push(3 * i);
       moving[i] = 1;
       weights.push(smoothstep(d, .045, cuff - .035));
+      // Let the pressed crook keep the length it has under compression.
+      // The motion of the cuff tapers out before it reaches those folds.
+      deepWeights.push(smoothstep(d, Math.min(.09, .53 * cuff), cuff - .035));
     }
     // Moving cloth is lit afresh together with the faces round it.
     const near = new Uint8Array(position.count), shaded = new Uint8Array(position.count), shading = [];
@@ -33,7 +36,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
     for (let i = 0; i < position.count; i++) if (shaded[i] || near[i]) shading.push(3 * i);
     if (offsets.length || contact.length) sleeves.push({
       arm, shoulder: bones['upperarm_' + side], elbow: bones['lowerarm_' + side], hand: bones['hand_' + side],
-      axis, share: cuff / length, offsets: Uint32Array.from(offsets), weights: Float32Array.from(weights),
+      axis, share: cuff / length, offsets: Uint32Array.from(offsets), weights: Float32Array.from(weights), deepWeights: Float32Array.from(deepWeights),
       shading: Uint32Array.from(shading),
     });
   }
@@ -42,10 +45,11 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
   function apply(frame) {
     if (frame.hidden || !sleeves.length) return;
     at(up, bones.neck_01).sub(at(p, bones.spine_01)).normalize();
-    for (const { arm, shoulder, elbow, hand, axis, share, offsets, weights, shading, light } of sleeves) {
+    for (const { arm, shoulder, elbow, hand, axis, share, offsets, weights, deepWeights, shading, light } of sleeves) {
       at(upper, elbow).sub(at(p, shoulder)).normalize();
       at(lower, hand).sub(at(p, elbow)).normalize();
-      const reach = up.dot(upper), bend = smoothstep(-upper.dot(lower), -.90, .55);
+      const reach = up.dot(upper), flex = -upper.dot(lower), bend = smoothstep(flex, -.90, .55);
+      const deep = smoothstep(flex, -.12, .50);
       // The cut allows for the slight bend of a hanging arm.
       // On an arm held up the sleeve slides down towards the shoulder, unless a
       // bent elbow holds it.
@@ -53,7 +57,7 @@ export function sleeveMotion({ bones }, mesh, data, moving) {
       arm.press();
       const a = position.array, n = normal.array;
       if (pull) for (let j = 0; j < offsets.length; j++) {
-        const k = offsets[j], d = pull * weights[j];
+        const k = offsets[j], d = pull * MathUtils.lerp(weights[j], deepWeights[j], deep);
         a[k] -= d * axis.x;
         a[k + 1] -= d * axis.y;
         a[k + 2] -= d * axis.z;

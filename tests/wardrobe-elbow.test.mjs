@@ -153,6 +153,28 @@ function bentSleeve({ bones }, { mesh }) {
   });
 }
 
+for (const top of ['long_sleeve', 'jacket']) test(top + ' gathers at a deep elbow bend and releases the same cut', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
+  release(figure);
+  const { mesh, elbow } = sleeve(figure);
+  const { position } = mesh.geometry.attributes;
+  const pose = flex => figure.setPose({ joints: { ...standing, elbow_r: { flex } } });
+  pose(0);
+  const cut = position.array.slice();
+  pose(115);
+  // Compare the same cut positions. Skinning alone leaves this array in the
+  // rest shape, regardless of how far the forearm turns.
+  let changed = 0;
+  for (let k = 0; k < cut.length; k += 3) {
+    if (cut[k] >= 0 || Math.abs(cut[k + 1] - elbow.y) > .19) continue;
+    const height = Math.hypot(position.array[k] - cut[k], position.array[k + 1] - cut[k + 1], position.array[k + 2] - cut[k + 2]);
+    if (height > .002) changed++;
+  }
+  assert.ok(changed > 12, 'no relief was laid around the folded elbow');
+  pose(0);
+  assert.deepEqual(position.array, cut);
+});
+
 for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from the crook and hangs free under a raised arm', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
   release(figure);

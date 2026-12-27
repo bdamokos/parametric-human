@@ -12,8 +12,8 @@ const fold = d => bell(d) - .56 * bell(d + 1.55);
 
 // Turn tightly over the point of the elbow but leave a longer run
 // inside. Concentrating the whole ring at the hinge inverts the crook.
-function elbowTurn(t, end, z, fitted, inside) {
-  const span = min(lerp(.091, inside, smoothstep(z, -.82, fitted ? .35 : .54)), end - .009);
+function elbowTurn(t, end, z, inside) {
+  const span = min(lerp(.073, inside, smoothstep(z, -.82, .54)), end - .009);
   const x = MathUtils.clamp(t / span, -1, 1);
   return .5 + x * (.625 - .125 * x ** 4);
 }
@@ -219,10 +219,10 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const shoulder = joint('upperarm'), lower = joint('lowerarm');
   const line = measure(figure, body, arm, end);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
-  // Heavy wool and batting need the longer turn inside the elbow.
+  // Heavy wool and batting need a longer turn inside the elbow.
   const thick = weave === 'melton' || weave === 'nylon';
   const quilted = jacket && weave === 'nylon';
-  const innerSpan = thick ? .158 : jacket ? .125 : .149;
+  const innerSpan = thick ? .146 : jacket ? .111 : .139;
   const suit = weave === 'hopsack', fineKnit = weave === 'cashmere';
   const stiff = jacket && ['hopsack', 'tweed', 'melton', 'wool', 'denim'].includes(weave);
   const slack = smoothstep(ease, .008, .020), split = side === (stiff || soft ? 'l' : 'r');
@@ -278,7 +278,7 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
     // The turned hem of a short sleeve lies right against the biceps.
     const radius = long ? lerp(cut, min(cut, wrist), snug) : max(cut, middle.reach + (level ? .0065 : .004));
     return ({ x, z, j }) => {
-      const angle = long ? elbowTurn(t, end, z, jacket && !thick, innerSpan) : 0;
+      const angle = long ? elbowTurn(t, end, z, innerSpan) : 0;
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;

@@ -4,6 +4,7 @@ import { MathUtils, Vector3 } from 'three';
 import { posedWriter } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { posedPatch } from './wardrobe/posed-patch.mjs';
+import { foldRelaxation } from './wardrobe/fold-relax.mjs';
 
 export function sleeveFit(figure, mesh, depth, passes = 24) {
   const { bones } = figure, { geometry } = mesh;
@@ -43,7 +44,17 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
         current.neighbours.add(points.get(id)?.p ?? border.get(id));
       }
     }
-    return { points: [...points.values()], border, light: [0, 1].map(shading), hems: [0, 1].map(hem) };
+    const folds = [0, 1].map(side => {
+      const joint = anchors[side], ids = [], shares = new Map();
+      for (let i = 0; i < position.count; i++) {
+        p.fromArray(original, 3 * i);
+        const weight = (1 - MathUtils.smoothstep(p.distanceTo(joint), .12, .20))
+          * MathUtils.smoothstep(p.x * Math.sign(joint.x), .04, .09);
+        if (weight) { ids.push(i); shares.set(i, weight); }
+      }
+      return foldRelaxation(mesh, ids, i => shares.get(i), .020, surface);
+    });
+    return { points: [...points.values()], border, light: [0, 1].map(shading), hems: [0, 1].map(hem), folds };
   }
   // A sleeve cut off near the shoulder ends where the skin divides between
   // chest, blade and arm, and each point of its hem takes its own share.
@@ -107,7 +118,7 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
       const lift = rise.map(r => MathUtils.smoothstep(r, .32, .94)), open = rise.map(r => MathUtils.smoothstep(r, -.8, -.3));
       if (!open[0] && !open[1]) return;
       patch ??= prepare();
-      const { points, border, light, hems } = patch;
+      const { points, border, light, hems, folds } = patch;
       const cut = side => open[side] && hems[side];
       if (!lift[0] && !lift[1] && !cut(0) && !cut(1)) return;
       active = true;
@@ -130,6 +141,7 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
       for (const side of [0, 1]) if (cut(side)) evenHem(hems[side], open[side]);
       position.needsUpdate = true;
       for (const side of [0, 1]) if (lift[side]) surface.shade(light[side], lift[side]);
+      for (const side of [0, 1]) folds[side](MathUtils.smoothstep(rise[side], .16, .68));
     },
   };
 }

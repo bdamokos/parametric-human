@@ -21,10 +21,13 @@ import { readCut } from './wardrobe/cut.mjs';
 import { straighten } from './wardrobe/cut-basics.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { closeFork, hangSeat } from './wardrobe/seat-hang.mjs';
+import { motionPanel } from './shared/cloth.mjs';
+import { foundationBend } from './wardrobe/elbow-fit.mjs';
+import { sleeveData } from './wardrobe/sleeve-pattern.mjs';
 import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
-function garment(slot, color, pattern, { trim, length = [] } = {}) {
+function garment(slot, color, pattern, { trim, length = [], long = false } = {}) {
   return {
     slots: [slot], options: ['color', 'cut', 'maternity', ...trim ? ['trim'] : [], ...length],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
@@ -39,7 +42,13 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
       const simple = !figure.atLeast('cloth', 'woven');
       const material = fabric(slot, own, simple, simple ? main : 0xffffff);
       const edging = trimColor(main, trim ? options : {}, { color, trim });
-      const restore = [], fits = [[], []], arms = [[], []];
+      const restore = [], fits = [[], []], arms = [[], []], elbows = [[], []];
+      const spec = { long, slot, weave: slot === 'outerwear' ? 'canvas' : 'knit', sleeve: slot === 'outerwear' ? .97 : .95 };
+      const lines = !simple && long && figure.meta.stage === 'adult' ? sleeveData(figure, spec) : [];
+      if (lines.length) {
+        const watches = watchedWrists(recipe);
+        for (const arm of lines) if (watches.has('wrist_' + arm.side)) arm.cuff = .83 * arm.length;
+      }
       for (const level of [0, 1]) {
         const body = figure.lod[level].find(mesh => mesh.material.name === contract.asset.materials.skin);
         const { cover, underBelt, atCollar, settle, hangs, panel, reserve = () => 0 } = pattern(figure, body, options, recipe, worn);
@@ -71,6 +80,11 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
         const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
+        if (lines.length) {
+          elbows[level] = foundationBend(figure, mesh, lines, slot === 'outerwear');
+          motionPanel(figure, mesh, 'sleeve', elbows[level]);
+          yield;
+        }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
@@ -89,8 +103,14 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         sit() { for (const fit of fits[0]) fit.sit?.(); },
         drape(state, level) { for (const fit of fits[level]) fit.afterPose(state); },
         sleeves: {
-          hang(level) { for (const fit of arms[level]) fit.afterPose(); },
-          release(level) { for (const fit of arms[level]) fit.update(); },
+          hang(level) {
+            for (const fit of arms[level]) fit.afterPose();
+            for (const arm of elbows[level]) arm.hang();
+          },
+          release(level) {
+            for (const arm of elbows[level].slice().reverse()) arm.release();
+            for (const fit of arms[level]) fit.update();
+          },
         },
         dispose() { for (const undo of restore.reverse()) undo(); },
       };
@@ -188,9 +208,9 @@ export const basics = {
     shoes,
     basic_shorts: garment('bottom', '#2f3b4c', bottom(false), { length: ['leg'] }),
     basic_top: garment('top', '#8fa3b5', top(false), { length: ['sleeve'] }),
-    long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932' }),
+    long_sleeve: garment('top', '#90402e', top(true), { trim: '#382932', long: true }),
     trousers: garment('bottom', '#24334c', bottom(true), { trim: '#172135' }),
-    jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931' }),
+    jacket: garment('outerwear', '#1d5052', top(true, true), { trim: '#0e2931', long: true }),
     ...shirts, ...knits, ...coats, ...pants, ...skirts, ...footwear, ...evening,
   }),
 };

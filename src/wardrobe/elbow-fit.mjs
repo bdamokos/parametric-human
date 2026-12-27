@@ -2,6 +2,8 @@ import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { DOWN, X, Z } from '../math.mjs';
 import { finish, poseGrid } from '../shared/pose-grid.mjs';
 import { forearmShares } from './sleeve-pattern.mjs';
+import { foldRelaxation } from './fold-relax.mjs';
+import { posedPatch } from './posed-patch.mjs';
 import { divide, drapeOver, radius, site, sleeveCrew, sleeveShell } from './sleeve-shell.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -369,4 +371,85 @@ export function elbowFit({ mesh, data }, drapes, level) {
     };
   }
   return data.map(fit);
+}
+
+// The plain top and zip jacket are cut from the fitted body. Their close
+// sleeves hold on to the elbow's skinning, with folds rising off that outline
+// as the cloth loses length on the inside of a bend.
+export function foundationBend({ bones }, mesh, lines, jacket) {
+  const { position, normal } = mesh.geometry.attributes, cut = position.array.slice();
+  const surface = posedPatch(mesh), at = (out, bone) => out.setFromMatrixPosition(bone.matrixWorld);
+  const a = new Vector3(), b = new Vector3(), e = new Vector3();
+  const along = new Vector3(), across = new Vector3(), front = new Vector3();
+  const bell = x => Math.exp(-x * x), radius = jacket ? .019 : .015;
+  return lines.map(arm => {
+    const points = finish(unroll(mesh, cut, arm, .95))
+      .filter(({ t, r }) => t > -.145 && t < min(.125, arm.cuff - .050) && r < .105);
+    const contact = Uint32Array.from(points, ({ i }) => i);
+    const share = points.map(({ t }) => (1 - smoothstep(abs(t), .067, .14)) * smoothstep(arm.cuff - t, .05, .079));
+    const shades = surface.around(contact, share), weights = new Map(points.map(({ i }, j) => [i, share[j]]));
+    let relax;
+    const joints = ['upperarm_', 'lowerarm_', 'hand_'].map(n => bones[n + arm.side]);
+    const lift = new Float32Array(3 * points.length), positions = lift.slice(), normals = lift.slice();
+    points.forEach(({ t, q, turn }, j) => {
+      arm.frame(turn, along, across, front);
+      const z = sin(q), x = cos(q);
+      // The centre of the inside surfaces is pressed together. The folds
+      // rise diagonally towards the sides, and fade across the outer point.
+      const side = smoothstep(z, -.44, .33) * (1 - smoothstep(z, .56, .96));
+      const crest = bell((t + .025 - .026 * x * arm.sign) / radius)
+        + .65 * bell((t - .033 + .019 * x * arm.sign) / radius)
+        + .62 * bell((t + .081 + .020 * x * arm.sign) / .025);
+      const tip = .0038 * smoothstep(-z, .20, .92) * bell(t / .024);
+      const height = share[j] * (tip + (jacket ? .0032 : .0041) * side * crest);
+      across.multiplyScalar(x * height).addScaledVector(front, z * height).toArray(lift, 3 * j);
+    });
+    let active = false, laid;
+    function copy(from, to, restore) {
+      contact.forEach((i, j) => {
+        const k = 3 * i, l = 3 * j;
+        if (restore) { to[k] = from[l]; to[k + 1] = from[l + 1]; to[k + 2] = from[l + 2]; }
+        else { to[l] = from[k]; to[l + 1] = from[k + 1]; to[l + 2] = from[k + 2]; }
+      });
+    }
+    function restore() {
+      copy(positions, position.array, true);
+      copy(normals, normal.array, true);
+      position.needsUpdate = normal.needsUpdate = true;
+    }
+    function press() {
+      if (!active) return;
+      at(e, joints[1]);
+      const degrees = 180 - at(a, joints[0]).sub(e).angleTo(at(b, joints[2]).sub(e)) / DEG;
+      if (degrees === laid) return;
+      if (laid !== undefined) restore();
+      laid = degrees;
+      const curl = smoothstep(degrees, 62, 115);
+      if (!curl) return;
+      const p = position.array;
+      contact.forEach((i, j) => {
+        for (let c = 0; c < 3; c++) p[3 * i + c] += curl * lift[3 * j + c];
+      });
+      position.needsUpdate = true;
+      surface.refresh();
+      surface.shade(shades, curl);
+      const folded = smoothstep(degrees, 84, 106);
+      if (folded) (relax ??= foldRelaxation(mesh, contact, i => weights.get(i), .016, surface))(folded);
+    }
+    return {
+      ...arm, cut, contact, press,
+      hang() {
+        copy(position.array, positions, false);
+        copy(normal.array, normals, false);
+        active = true;
+        laid = undefined;
+        press();
+      },
+      release() {
+        if (!active) return;
+        if (laid > 62) restore();
+        active = false;
+      },
+    };
+  });
 }

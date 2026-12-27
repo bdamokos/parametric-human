@@ -144,15 +144,23 @@ export function shoulderGirdle(skeleton) {
     p.copy(chestInverse).invert().multiply(g.clavicle.quaternion).multiply(g.scapula.quaternion).multiply(g.scapulaInverse); // the blade's turn
     arm.copy(p).multiply(g.scapulaBind).multiply(g.upper.quaternion).multiply(g.toArm).normalize();
     const roll = rollOf(s, arm) - g.restRoll;
-    for (const { bone: b, keep } of g.rolls) b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - keep) * roll);
+    const overhead = smoothstep(direction.y, -.08, .68) * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
+    for (const { bone: b, keep } of g.rolls) {
+      const share = MathUtils.lerp(keep, keep * keep, overhead);
+      b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);
+    }
     for (const { bone: b } of g.rolls) b.updateMatrixWorld(true);
     turnFolds(skeleton, g.lower);
     for (const b of g.elbow) b.updateMatrixWorld(true);
     if (!g.half) return;
-    // From the resting arm to this one, with a quarter of the roll.
-    r.setFromAxisAngle(direction, g.sign * (1 - HALF.roll) * roll).multiply(arm).multiply(q.copy(g.restTurn).invert());
+    // At full reach the blade supports the cap. The deltoid stays with it as
+    // the rest of the arm takes up the roll.
+    const capRoll = MathUtils.lerp(HALF.roll, .075, overhead);
+    r.setFromAxisAngle(direction, g.sign * (1 - capRoll) * roll)
+      .multiply(arm).multiply(q.copy(g.restTurn).invert());
     r.premultiply(p.invert()).normalize();
-    g.half.quaternion.copy(g.scapulaInverse).multiply(q.identity().slerp(r, HALF.share)).multiply(g.upperBind).normalize();
+    q.identity().slerp(r, HALF.share);
+    g.half.quaternion.copy(g.scapulaInverse).multiply(q).multiply(g.upperBind).normalize();
     g.half.updateMatrixWorld(true);
   }
 
