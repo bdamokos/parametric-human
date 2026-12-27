@@ -19,6 +19,8 @@ These four people have the statures and builds of Europeans of that age. Their r
 
 A person is plain data: `{ id, sex, age, dimensions, walker, look, aid }`, in metres, kilograms and years. [`presentation` and `hormone`](#sex-and-gender) are optional. The sampler needs no base and no Three.js, so it also runs in a worker or a spreadsheet export.
 
+A page for adults alone takes the same functions from `parametric-human/population/adults`, which loads nothing of children and babies.
+
 > **Read this before you design with the numbers.** Stature and body mass index are measured in the population you name. The way the other dimensions follow from them is measured in the United States: in Army personnel (ANSUR II) and in civilians (NHANES). A European or Vietnamese group therefore has its own height and weight, with American proportions for that height and weight. People over 58 are a model that joins several surveys. For a safety limit, or for wheelchair users, children, pregnancy and disability, use a survey of those people.
 
 ## Choosing people

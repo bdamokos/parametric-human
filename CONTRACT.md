@@ -116,7 +116,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/wardrobe/skirts` | `skirts` |
 | `parametric-human/wardrobe/evening` | `evening` |
 | `parametric-human/wardrobe/footwear` | `footwear` |
-| `parametric-human/hair/short` | `short`, `shortCatalog`. Styles for a library of your own and their labels, as all of `hair/*` but `hair/hairline`. See [hair](docs/hair.md) |
+| `parametric-human/hair/short` | `short`, `shortCatalog`. Styles for a library of your own, with their labels. See [hair](docs/hair.md) |
 | `parametric-human/hair/medium` | `medium`, `mediumCatalog` |
 | `parametric-human/hair/long` | `long`, `longCatalog` |
 | `parametric-human/hair/updos` | `updos`, `updosCatalog` |
@@ -142,7 +142,13 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/accessories/medical` | `castHold`, `medical`, `medicalCatalog`. See [medical accessories](docs/medical.md) |
 | `parametric-human/accessories/clock` | `setWatchTime`. Sets every watch on a figure |
 | `parametric-human/crowd/play` | `createCrowd`, `glance`, `towards`, `unpackPeople`. Shows people baked before, without full figures. See [crowds](docs/crowd.md) |
-| `parametric-human/crowd/bake` | `bakePerson`, `closeLevel`, `crowdLevels`, `packPeople`, `personClips`, `standClip`, `walkClip`. Makes the people that `crowd/play` shows. See [crowds](docs/crowd.md) |
+| `parametric-human/crowd/bake` | `bakePerson`, `closeLevel`, `crowdLevels`, `packPeople`, `personClips`, `standClip`, `walkClip`. Makes the people that the entry above shows. See [crowds](docs/crowd.md) |
+| `parametric-human/teenagers` | `assembleTeenager`, `drawTeenager`, `prepareTeenager`, `teenBase`, `teenBases`, `teenGait`, `teenRecipe`. Teenagers of 13.5 to 17.9 without younger children. See [children](docs/children.md) |
+| `parametric-human/population/adults` | `AIDS`, `DIMENSIONS`, `aidShares`, `aidTables`, `definePopulation`, `percentile`, `percentileOf`, `populations`, `samplePeople`, `typicalPerson`. As `parametric-human/population`, for adults alone |
+| `parametric-human/population/fit` | `TOLERANCE`, `createFitter`, `measureHuman`. `createFitter({ assemble })` fits people with an assembler of your own, as `parametric-human/population/bodies` does with the usual one |
+| `parametric-human/population/appearance` | `appearanceOf`. As in `parametric-human/population/bodies`, and it takes the clothes of a library of your own |
+| `parametric-human/props/aids-adult` | `aids`, `createAid`, `moveAid`, `readAid`, `wearAid`. As `props/aids`, without the pram and the pushchair |
+| `parametric-human/props/prams` | `aids`, `createAid`, `moveAid`, `readAid`, `strapIn`, `wearAid`. As `props/aids`, for the pram and the pushchair alone |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
 

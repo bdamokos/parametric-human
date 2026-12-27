@@ -1806,6 +1806,50 @@
       "personClips",
       "standClip",
       "walkClip"
+    ],
+    "./teenagers": [
+      "assembleTeenager",
+      "drawTeenager",
+      "prepareTeenager",
+      "teenBase",
+      "teenBases",
+      "teenGait",
+      "teenRecipe"
+    ],
+    "./population/adults": [
+      "AIDS",
+      "DIMENSIONS",
+      "aidShares",
+      "aidTables",
+      "definePopulation",
+      "percentile",
+      "percentileOf",
+      "populations",
+      "samplePeople",
+      "typicalPerson"
+    ],
+    "./population/fit": [
+      "TOLERANCE",
+      "createFitter",
+      "measureHuman"
+    ],
+    "./population/appearance": [
+      "appearanceOf"
+    ],
+    "./props/aids-adult": [
+      "aids",
+      "createAid",
+      "moveAid",
+      "readAid",
+      "wearAid"
+    ],
+    "./props/prams": [
+      "aids",
+      "createAid",
+      "moveAid",
+      "readAid",
+      "strapIn",
+      "wearAid"
     ]
   },
   "presets": {
