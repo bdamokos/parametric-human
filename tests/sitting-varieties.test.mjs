@@ -109,6 +109,20 @@ for (const [label, sex, recipe, most] of [['a man', 'male', { wardrobe: ['oxford
       if (legs === 'ankle_over_knee') {
         const slope = Math.asin((knee.y - ankle.y) / knee.distanceTo(ankle)) * 180 / Math.PI;
         assert.ok(slope > 0 && slope < most, `${what}: the shank stands at ${slope.toFixed(0)} degrees`);
+        // A single low point can leave the raised side perched on a tip.
+        // Measure the breadth of cloth near the seat across the thigh.
+        const across = knee.clone().sub(hip).cross(new Vector3(0, 1, 0)).normalize(), shin = ankle.clone().sub(knee);
+        const patch = [];
+        let sag = 0;
+        drawn(human, cloth, (p, bone) => {
+          if (Math.abs(p.y - plan.pose.surfaceY) < .015 && Math.hypot(p.x - hip.x, p.z - hip.z) < .075) patch.push(p.dot(across));
+          if (bone !== 'calf_' + s) return;
+          const off = p.clone().sub(knee), t = off.dot(shin) / shin.lengthSq();
+          if (t > .6 && t < .9) sag = Math.max(sag, t * shin.y - off.y);
+        });
+        const breadth = patch.length ? Math.max(...patch) - Math.min(...patch) : 0;
+        assert.ok(breadth > .04, `${what}: only ${mm(breadth)} of cloth bears on the seat under the raised hip`);
+        assert.ok(sag > 0 && sag < .11, `${what}: the trouser leg hangs ${mm(sag)} below the supported shin`);
       }
       const under = [], tips = new Map();
       let wide = 0;

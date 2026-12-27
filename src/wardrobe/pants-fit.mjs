@@ -99,7 +99,7 @@ function jointBends({ bones, boneInverses }, legs) {
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
-    const angles = [], flex = [], ahead = [], aside = [];
+    const angles = [], flex = [], ahead = [], aside = [], thighs = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
       knee.sub(at(upper, hip)).normalize();
@@ -107,13 +107,14 @@ function jointBends({ bones, boneInverses }, legs) {
       angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
       aside.push(abs(knee.x));
+      thighs.push(knee.clone());
       // The folds below are cut for thighs and shanks that point ahead. Crossed
       // over the other one, a leg keeps the cloth as its joints blend it.
       ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .75, .9)));
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
     down.set(0, -1, 0).transformDirection(toPelvis);
-    return { toPelvis, angles, flex, ahead, aside, down, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    return { toPelvis, angles, flex, ahead, aside, thighs, down, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -154,32 +155,44 @@ function seatOf(mesh, legs) {
   const { position } = mesh.geometry.attributes, { hip } = legs[0], ids = [];
   for (let i = 0; i < position.count; i++) if (Math.hypot(abs(position.getX(i)) - abs(hip.x), position.getY(i) - hip.y, position.getZ(i) - hip.z) < .38) ids.push(i);
   const skin = poser(mesh, ids), shade = shader(mesh.geometry, ids), places = new Float64Array(3 * ids.length), hips = legs.map(leg => leg.hip), p = new Vector3();
-  // How far below its hip the cloth of a leg is at most.
-  function depth(hip, down) {
+  // The deepest cloth under a hip. Let the search fall away smoothly at the
+  // edge so that a stitch crossing it cannot move the whole seat in a step.
+  function depth(hip, down, reach) {
     let most = 0;
     for (let i = 0; i < places.length; i += 3) {
       p.fromArray(places, i).sub(hip);
       const h = p.dot(down);
-      if (h > most && p.addScaledVector(down, -h).lengthSq() < .0025) most = h;
+      if (h > most) {
+        const beyond = max(0, p.addScaledVector(down, -h).length() - reach);
+        most = max(most, h - 15 * beyond * beyond);
+      }
     }
     return most;
   }
   return {
     shade,
-    settle({ toPelvis, angles, aside, down }) {
+    settle({ toPelvis, angles, aside, thighs, down }) {
       const upper = +(aside[1] > aside[0]), sits = smoothstep(aside[upper], .25, .4) * smoothstep(min(...angles), .4, .8) * smoothstep(-down.y, .6, .8);
       if (!sits) return false;
       skin.pose(toPelvis);
       ids.forEach((_, i) => { skin.read(i, p); p.toArray(places, 3 * i); });
-      const hip = hips[upper], other = hips[1 - upper], has = depth(hip, down), wants = depth(other, down) + other.dot(down) - hip.dot(down);
-      // Legs side by side press a little differently too.
-      const more = sits * (wants - has - .008), wide = .12 + 2 * more;
-      if (!(has > .01 && more > 0)) return false;
+      // The load can be further along the planted thigh. On the raised
+      // side measure only the hollow directly under the joint.
+      const hip = hips[upper], other = hips[1 - upper], has = depth(hip, down, .073);
+      const wants = depth(other, down, .12) + other.dot(down) - hip.dot(down);
+      const load = sits * smoothstep(wants - has, .008, .035);
+      if (!(has > .01 && load)) return false;
+      const along = thighs[upper].projectOnPlane(down).normalize();
       ids.forEach((_, i) => {
         p.fromArray(places, 3 * i).sub(hip);
         const h = p.dot(down);
         if (h <= 0) return;
-        const share = more * smoothstep(h / has, 0, 1) * (1 - smoothstep(p.addScaledVector(down, -h).length(), .04, wide));
+        // Press a patch to one plane, leaving a little relief between layers.
+        // Release it along the thigh, sooner across it. A deeper seat must
+        // not draw the opposite buttock or the middle of the thigh down too.
+        const forward = max(0, p.dot(along));
+        const radius = p.addScaledVector(down, -h).addScaledVector(along, -.36 * forward).length();
+        const share = .96 * load * (wants - h) * smoothstep(h / has, 0, .66) * (1 - smoothstep(radius, .033, .144));
         if (!share) return;
         skin.read(i, p);
         skin.write(i, share * down.x, share * down.y, share * down.z, .26);
