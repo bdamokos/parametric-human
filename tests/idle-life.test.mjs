@@ -97,6 +97,21 @@ test('a seated torso settles continuously as a world wrist returns to a thigh ta
   }
 });
 
+test('idle eyes turn against the head, with a standing plan or without', () => {
+  for (const state of [{}, { stance: false }]) for (const seed of [1, 2, 3]) {
+    const life = createIdleLife({ seed });
+    let together = 0, head = 0;
+    // Over .4 s the slow turn of the head stands out from the eyes' own jumps.
+    const at = t => { const { eyes, joints } = life.sample(t, state).pose; return [joints.head.yaw, eyes.yaw]; };
+    for (let t = 0; t < 60; t += .1) {
+      const [a, b] = [at(t), at(t + .4)], turn = b[0] - a[0];
+      together += turn * (b[1] - a[1]);
+      head += turn * turn;
+    }
+    assert.ok(together / head < -.5, `eyes move by ${together / head} of the head`);
+  }
+});
+
 test('interaction eases out instead of snapping or restarting, then motion resumes', () => {
   const idle = createIdleLife();
   idle.setViewer(0, view);

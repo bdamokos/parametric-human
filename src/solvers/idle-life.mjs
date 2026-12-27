@@ -311,8 +311,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const spontaneous = gain * (1 - finite(face.headMicroFreeze ?? 0));
     const attending = manual ? 0 : spontaneous;
     const scan = .7 * spontaneous * (1 - view.weight) * vary(96, .05, .4);
-    // Whoever waits looks round between glances, unless a score has the eyes. The
-    // look stays on a place while the head moves on.
+    // Whoever waits looks round between glances, unless a score has the eyes.
     const roam = standing && face.gazeYawDeg == null ? attending * (1 - view.weight) : 0;
     const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale, roam });
     if (base.gaze == null) {
@@ -324,7 +323,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + (2.8 - 4.5 * roam) * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
+        // The look stays on a place while the head moves on.
+        yaw: (face.gazeYawDeg ?? 0) - 1.7 * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
         pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? strays * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);
