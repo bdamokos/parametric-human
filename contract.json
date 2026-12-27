@@ -1543,6 +1543,20 @@
     "./solvers/spelling": [
       "spell",
       "SPELLED_LANGUAGES"
+    ],
+    "./node/adult": [
+      "loadHuman",
+      "parseGLB",
+      "verifyAsset"
+    ],
+    "./node/figure": [
+      "writeFigure"
+    ],
+    "./node/children": [
+      "loadChild"
+    ],
+    "./node/babies": [
+      "loadBaby"
     ]
   },
   "presets": {
