@@ -17,6 +17,8 @@ const two = { index: finger(38, 26, 12, 0), middle: finger(42, 28, 13, 0), ring:
 const four = ['index', 'middle', 'ring', 'pinky'].flatMap(digit => [{ patch: digit + '.distal.pad', weight: 1 }, { patch: digit + '.middle.pad', weight: .6 }]);
 // The thumb lies along the hand and is not drawn to the surface by itself.
 const palm = make('palm', { angles: closed, loose: 1.2, lie: [...four, { patch: 'thumb.distal.pad', weight: .06 }] }), pads = make('pads', { angles: closed, loose: 1.3 });
+// Under a cheek the thumb goes along the jaw.
+const cradle = make('palm', { loose: 1.2, lie: [...four, { patch: 'thumb.distal.pad', weight: .3 }], angles: { ...closed, thumb: { abduct: 2, flex: 18, roll: 14, mcp: 16, ip: 14 } } });
 const tips = make('fingers', { angles: two, lie: lay('index.tip') });
 // The chin between the side of the bent index finger and the thumb.
 const chinHold = make('pinch', { patch: 'index.middle.radial', holds: false, along: [-.8, .35, -.5], lie: [{ patch: 'thumb.ball', weight: 1.5, face: .2 }],
@@ -41,13 +43,13 @@ const lips = way(tips, [-.5, .8, -.3]), chin = way(tips, [-.6, .6, -.5]), front 
 const bodies = {
   nose: face('nose', { touch: [way('index')], press: [way('index', null, firm)], brush: [way('index', null, { path: [[0, .008], [0, -.002]] })], hold: [way('pinch', null, { place: 'nose_bridge' }), way('pinch'), way('index')] }),
   chin: face('chin', { touch: [chin], press: [way(chinHold, null, firm), chin], brush: [way(chinHold, null, { path: [[0, .002], [0, -.01]] }), chin], hold: [way(chinHold), way('knuckles', null, { place: 'under_chin' })] }),
-  cheek: face('cheek', { touch: [cheek], press: [{ ...cheek, ...firm }], brush: [{ ...cheek, path: [[.008, .01], [-.004, -.016]] }], hold: [way(palm, [.35, .9, -.3], { turn: 18 }), way(palm)] }),
+  cheek: face('cheek', { touch: [cheek], press: [{ ...cheek, ...firm }], brush: [{ ...cheek, path: [[.008, .01], [-.004, -.016]] }], hold: [way(cradle, [.35, .9, -.3], { turn: 18 }), way(palm)] }),
   forehead: face('forehead', { touch: [brow], press: [{ ...wipe, ...firm }], brush: [{ ...wipe, path: [[-.018, 0], [.022, 0]] }], hold: [wipe] }),
   temple: face('temple', { touch: [temple], press: [{ ...temple, ...firm }], brush: [{ ...temple, path: [[0, .005], [.005, 0], [0, -.005], [-.005, 0], [0, .005]], loop: true }], hold: [temple] }),
   lips: face('lips', { touch: [lips], press: [way(hush)], brush: [{ ...lips, path: [[.008, 0], [-.01, 0]] }], hold: [way(hush), lips] }),
   sternum: face('sternum', { touch: [way(pads, [-.8, .6, 0])], press: [way(palm, [-.8, .6, 0], firm)], brush: [way(palm, [-.8, .6, 0], { path: [[0, .015], [0, -.03]] })], hold: [way(palm, [-.8, .6, 0])] }),
   // On the far side of the chest, where the hand comes to lie over the heart.
-  chest: { place: side => 'chest_' + other(side), offset: [.04, -.004], touch: [way(pads, null, { turn: 22 })], press: [{ ...heart, ...firm }, way(palm, null, firm)], brush: [{ ...heart, path: [[-.01, .02], [.01, -.025]] }], hold: [heart, way(palm)] },
+  chest: { place: side => 'chest_' + other(side), offset: [.056, .02], touch: [way(pads, null, { turn: 22 })], press: [{ ...heart, ...firm }, way(palm, null, firm)], brush: [{ ...heart, path: [[-.01, .02], [.01, -.025]] }], hold: [heart, way(palm)] },
   shoulder: { place: side => 'shoulder_' + other(side), touch: [front], press: [{ ...front, ...firm }], brush: [{ ...front, path: [[-.02, 0], [.025, 0]] }], hold: [way(clasp, [-1, .3, 0]), front] },
   opposite_palm: { place: () => 'palm', offers: palmUp, touch: [way(tips)], press: [way('index', null, firm)], brush: [way(tips, null, { path: [[-.012, 0], [.014, 0]] })], hold: [way(palm, [-1, 0, .3]), way(clasp)] },
   opposite_fingers: { place: () => 'middle.middle.pad', offers: palmUp, touch: [way(tips)], press: [way('index', null, firm)], brush: [way(pads, null, { path: [[-.012, 0], [.012, 0]] })], hold: [way(pads), way(clasp)] },
