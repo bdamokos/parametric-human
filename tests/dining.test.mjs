@@ -10,6 +10,7 @@ import { diningObject } from 'parametric-human/props/dining';
 import { createObjectProp } from 'parametric-human/props/objects';
 import { handSkin } from '../src/shared/hand-contact.mjs';
 import { lipReader } from '../src/solvers/rim.mjs';
+import { eating } from '../src/solvers/meal-motion.mjs';
 import { readObject } from '../src/solvers/object-motion.mjs';
 import { partDistance } from '../src/solvers/part-distance.mjs';
 import { coarseThumbGap, objectContact } from './support/object-contact.mjs';
@@ -224,6 +225,20 @@ test('chewing is uneven, stays behind closed lips and ends in a swallow before t
     }
     assert.equal(new Set(rounds).size, rounds.length, name + ' repeats a round');
   }
+});
+
+test('the head tips back with every stroke of the jaw and stays back over a mouthful', () => {
+  const path = readObject(diningObject('fork')), [arrival] = path.bites;
+  const at = t => {
+    const move = path.at(t), entry = { gaze: { weight: 1, headWeight: 1 }, joints: { spine: { lean: 0, twist: 0 } } };
+    eating(entry, { ...move, bow: 0, glance: 0, brace: 0 });
+    return { jaw: move.jaw, full: move.full, swallow: move.swallow, open: entry.morphs.jaw_open, pitch: entry.joints.head.pitch };
+  };
+  const chews = Array.from({ length: 180 }, (_, i) => at(arrival + .9 + i / 60)).filter(f => f.full === 1 && !f.swallow);
+  assert.ok(chews.length > 100);
+  const wide = chews.reduce((a, b) => b.jaw > a.jaw ? b : a), shut = chews.reduce((a, b) => b.open < a.open ? b : a);
+  assert.ok(wide.pitch < shut.pitch - .5, `pitch ${wide.pitch} with the jaw down, ${shut.pitch} with it up`);
+  assert.ok(shut.pitch < -1.5, 'the head comes down on a full mouth');
 });
 
 const cases = cover({ name: ['spoon', 'fork', 'cut', 'snack', 'glass', 'mug', 'bottle', 'takeaway'],

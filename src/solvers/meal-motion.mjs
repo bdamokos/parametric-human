@@ -244,7 +244,10 @@ export function eating(entry, move) {
   spine.lean += (handheld ? 8 : 14) * (bow * ready + poise * free) - 2.5 * brace + shift.lean * free;
   spine.twist += (shift.twist + .2 * glance * head.yaw) * free;
   spine.side = (spine.side ?? 0) + shift.side * free;
-  entry.joints.head = { ...entry.joints.head, yaw: glance * head.yaw, pitch: ready * bow * 8 + glance * head.pitch - 6 * brace + 2.4 * jaw - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
+  // The head tips back as the jaw opens, by a tenth of its way in small strokes
+  // and more in wide ones, and stays back a little over a mouthful.
+  const open = gape + jaw, back = (1.6 + .8 * open) * open + 2 * full;
+  entry.joints.head = { ...entry.joints.head, yaw: glance * head.yaw, pitch: ready * bow * 8 + glance * head.pitch - 6 * brace - back - swallow * 4, tilt: (entry.joints.head?.tilt ?? 0) + .8 * sway };
   // The food fills one cheek. It bulges as the teeth come together on it.
   const bolus = side => cheek * side > 0 ? full * (.46 + .30 * clench) : 0;
   entry.tongue = { ...entry.tongue, low: .72 * wide, velar: .85 * swallow };
