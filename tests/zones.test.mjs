@@ -8,23 +8,17 @@ import { Code } from '../scripts/test/parts.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), code = new Code(root), { exports } = JSON.parse(readFileSync(root + 'package.json', 'utf8'));
 const entries = Object.entries(exports).filter(([, file]) => file.endsWith('.mjs')), own = path => path.startsWith('src/');
-const ofMinors = /^src\/(minors|children|teenagers|babies)\/|^src\/props\/prams\.mjs$|^src\/node\/(children|babies)\.mjs$/;
+const ofMinors = /^src\/(minors|children|teenagers|babies)\/|^src\/props\/pram|^src\/node\/(children|babies)\.mjs$/;
 
 // Paths that offer minors beside adults, or minors alone. All others are for adults.
-const withMinors = ['./children', './children/sample', './babies', './babies/sample', './population', './node', './props/aids'];
-// Violations of today, as `from → to`. The list may only get shorter.
-const known = new Set(`
-src/population/index.mjs → src/babies/sample.mjs
-src/population/index.mjs → src/children/sample.mjs
-src/population/countries.mjs → src/population/index.mjs
-`.trim().split('\n'));
+const withMinors = ['./children', './children/sample', './teenagers', './babies', './babies/sample', './population', './node', './node/children', './node/babies', './props/aids', './props/prams'];
 
 // The chain of imports from one module to the first that matches.
 function chain(from, wanted) {
   const queue = [[from]], seen = new Set([from]);
   for (const way of queue) for (const id of code.module(way.at(-1)).imports) {
     const to = code.resolve(way.at(-1), id);
-    if (seen.has(to) || known.has(way.at(-1) + ' → ' + to)) continue;
+    if (seen.has(to)) continue;
     seen.add(to);
     if (wanted(to)) return [...way, to].map(path => path.replace('src/', '')).join(' → ');
     if (own(to)) queue.push([...way, to]);

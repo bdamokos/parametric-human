@@ -49,6 +49,7 @@ function steps(features, phase) {
 
 function readAsset(source, kind) {
   const scene = source?.scene ?? source, meta = scene?.userData?.[asset.userDataKey];
+  if (kind === 'body' && meta?.stage && meta.stage !== 'adult') throw new RangeError('Expected a decoded parametric human base of an adult, and this one is of kind ' + meta.kind);
   if (!scene?.isObject3D || meta?.kind !== kind) {
     throw new TypeError(kind === 'body' ? 'Expected a decoded parametric human base' : 'Expected a decoded base of kind ' + kind);
   }

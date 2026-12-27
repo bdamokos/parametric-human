@@ -1,7 +1,9 @@
 // Everything there is for adults.
 export * from 'parametric-human';
+export * as people from '../../src/population/adults.mjs';
 export * as countries from 'parametric-human/population/countries';
 export * as bodies from 'parametric-human/population/bodies';
+export * as aids from '../../src/props/aids-adult.mjs';
 export * as crowd from 'parametric-human/crowd';
 export * as solvers from 'parametric-human/solvers';
 export * as sweat from 'parametric-human/sweat';
