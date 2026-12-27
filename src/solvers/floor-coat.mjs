@@ -15,12 +15,14 @@ const ease = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))
 function neighbours(rest) {
   const cells = new Map(), count = rest.length / 3, key = (x, y, z) => x + ',' + y + ',' + z, cell = n => [0, 1, 2].map(a => Math.floor(rest[3 * n + a] / NEAR));
   for (let n = 0; n < count; n++) { const k = key(...cell(n)); cells.get(k)?.push(n) ?? cells.set(k, [n]); }
-  return Array.from({ length: count }, (_, n) => {
-    const [x, y, z] = cell(n), found = [];
+  const start = new Uint32Array(count + 1), found = [];
+  for (let n = 0; n < count; n++) {
+    const [x, y, z] = cell(n);
     for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) for (const m of cells.get(key(x + i, y + j, z + k)) ?? [])
       if ((rest[3 * m] - rest[3 * n]) ** 2 + (rest[3 * m + 1] - rest[3 * n + 1]) ** 2 + (rest[3 * m + 2] - rest[3 * n + 2]) ** 2 < NEAR * NEAR) found.push(m);
-    return found;
-  });
+    start[n + 1] = found.length;
+  }
+  return { start, found: Uint32Array.from(found) };
 }
 
 export function createFloorCoat(human, panels, skinOf) {
@@ -76,14 +78,18 @@ export function createFloorCoat(human, panels, skinOf) {
         for (let k = 0; k < 3 * count; k++) move[k] *= bent;
         // Cloth goes with the cloth beside it, at first with what has to move most.
         function spread(widest) {
-          for (const n of ids) {
-            let most = 0, sum = 0, x = 0, y = 0, z = 0;
-            for (const m of round[n]) {
-              const a = add[3 * m], b = add[3 * m + 1], c = add[3 * m + 2];
-              const own = a * a + b * b + c * c;
-              x += a; y += b; z += c; sum += Math.sqrt(own); most = Math.max(most, own);
+          const { start, found } = round;
+          for (let n = 0; n < count; n++) {
+            const from = start[n], end = start[n + 1];
+            let x = 0, y = 0, z = 0, scale = loose[n];
+            if (scale) {
+              for (let k = from; k < end; k++) { const m = 3 * found[k]; x += add[m]; y += add[m + 1]; z += add[m + 2]; }
+              if (widest) {
+                let most = 0, sum = 0;
+                for (let k = from; k < end; k++) { const m = 3 * found[k], own = add[m] * add[m] + add[m + 1] * add[m + 1] + add[m + 2] * add[m + 2]; sum += Math.sqrt(own); most = Math.max(most, own); }
+                scale *= most ? Math.sqrt(most) / Math.max(Math.sqrt(x * x + y * y + z * z), .3 * sum) : 0;
+              } else scale /= end - from;
             }
-            const far = Math.sqrt(x * x + y * y + z * z), scale = loose[n] * (widest ? far ? Math.sqrt(most) / Math.max(far, .3 * sum) : 0 : 1 / round[n].length);
             next[3 * n] = x * scale; next[3 * n + 1] = y * scale; next[3 * n + 2] = z * scale;
           }
           add.set(next);
