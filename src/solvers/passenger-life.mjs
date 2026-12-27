@@ -25,6 +25,11 @@ const GIVE = { steady: .5, from: .2, full: .95, after: .3 };
 // How far the hips go over the leg with more weight, as a share of the leg, how many degrees
 // they drop on the other side, and how often the legs take turns.
 const WEIGHT = { shift: .036, drop: 7, turns: 4.2 };
+// Without a hold the legs do all the work. The weight goes over further and more often and
+// never waits between the legs, and ankles, hips and shoulders correct the balance each at
+// their own pace: `ankles` times the sway of quiet standing, `load` as a share of the weight, and
+// degrees. The arms hang a little away from the body (`out`, `bend`) and answer a tilt.
+const FREE = { shift: .041, drop: 10.5, turns: 5.6, ankles: 1.7, load: .22, hips: 1.5, shoulders: 1.7, out: 5, bend: 9, arms: 4 };
 // A free hand comes up now and then, once in `slot` seconds at most.
 const HANDY = { slot: 4.6, often: .75 };
 
@@ -38,7 +43,7 @@ const pendulum = ({ rate, damping, gain }, length, push, count) => {
   return table(list, 1 / HZ);
 };
 
-export function planLife({ motion, duration, seed, legLength, size = 1 }) {
+export function planLife({ motion, duration, seed, legLength, size = 1, free = false }) {
   const key = keyOf(seed, 90), count = Math.ceil(duration * HZ) + 1, shaken = {}, slow = {}, near = Math.round(FEEL * HZ), each = f => Array.from({ length: count }, (_, i) => f(i));
   const raw = each(i => motion(Math.min(duration, i / HZ))), hard = [];
   for (const k of ['x', 'z']) {
@@ -63,7 +68,11 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
   // What is new in the push.
   const known = { x: slow.x[0], z: slow.z[0] }, news = each(i => Math.hypot(...['x', 'z'].map(k => { const more = slow[k][i] - known[k]; known[k] += more / (GIVE.steady * HZ); return more; })));
   const give = envelope(i => news[i], GIVE, ahead + .12, GIVE.after);
-  const read = { x: table(slow.x, 1 / HZ), z: table(slow.z, 1 / HZ) }, deep = .75 + .5 * draw(key, 2), leg = .7 + .6 * draw(key, 3);
+  const read = { x: table(slow.x, 1 / HZ), z: table(slow.z, 1 / HZ) }, deep = .75 + .5 * draw(key, 2), leg = free ? .9 + .25 * draw(key, 3) : .7 + .6 * draw(key, 3);
+  const { shift, drop, turns } = free ? FREE : WEIGHT, noise = (t, channel, slowest, fastest) => size * sampleMotorNoise(t, { seed: key, channel, slowest, fastest }).value;
+  // The small corrections of somebody without a hold. The shoulders go against the hips.
+  const hips = t => free ? { x: noise(t, 80, .22, .9), z: noise(t, 81, .2, .8) } : { x: 0, z: 0 };
+  const righting = t => { if (!free) return { x: 0, z: 0 }; const hip = hips(t - .12); return { x: -degree * (FREE.hips * hip.x + FREE.shoulders * noise(t, 82, .3, 1.2)), z: -degree * (FREE.hips * hip.z + FREE.shoulders * noise(t, 83, .25, 1)) }; };
   // Where the eyes want to be: a slow drift, and now and then a glance aside.
   const look = t => {
     const drift = (channel, most) => most * sampleMotorNoise(t, { seed: key, channel, slowest: .09, fastest: .4 }).value, calm = 1 - .85 * brace(t);
@@ -92,11 +101,18 @@ export function planLife({ motion, duration, seed, legLength, size = 1 }) {
     // The centre of the body and the hips: metres to the left and ahead, and how
     // far the hips drop on the side with less weight, in radians, left side up.
     stand(t) {
-      const sway = samplePosturalSway(t, { seed: key, amount: size, fastest: 1.7 }), { load } = sampleStance(t, { seed: key, restlessness: WEIGHT.turns }), quiet = 1 - .5 * give(t);
-      return { x: sway.x + size * quiet * leg * WEIGHT.shift * legLength * load, z: sway.z, drop: size * quiet * leg * WEIGHT.drop * degree * load, down: .02 * legLength * deep * give(t) };
+      const sway = samplePosturalSway(t, { seed: key, amount: size * (free ? FREE.ankles : 1), fastest: 1.7 }), stance = sampleStance(t, { seed: key, restlessness: turns, ...free && { stays: 0 } }).load, load = free ? stance + FREE.load * hips(t).x : stance, quiet = 1 - .5 * give(t);
+      return { x: sway.x + size * quiet * leg * shift * legLength * load, z: sway.z, drop: size * quiet * leg * drop * degree * load, down: .02 * legLength * deep * give(t) };
     },
-    trunk: t => ({ x: size * shaken.x.trunk(t), z: size * shaken.z.trunk(t) }),
-    arm: (side, t) => { const k = side === 'left' ? 0 : 1; return { x: soft(shaken.x.arms[k](t)), z: soft(shaken.z.arms[k](t)) }; },
+    trunk(t) { const own = righting(t); return { x: size * shaken.x.trunk(t) + own.x, z: size * shaken.z.trunk(t) + own.z }; },
+    // How a hanging arm swings, and how far it goes out and bends to keep the balance.
+    arm(side, t) {
+      const k = side === 'left' ? 0 : 1, swing = { x: soft(shaken.x.arms[k](t)), z: soft(shaken.z.arms[k](t)), out: 0, bend: 0 };
+      if (!free) return swing;
+      // The arm on the high side goes out.
+      const { x } = righting(t - .1), high = Math.max(0, (k ? 1 : -1) * x / degree);
+      return { ...swing, z: swing.z + degree * FREE.arms * noise(t, 84 + k, .2, .8), out: size * degree * (FREE.out + 1.6 * high + .5 * FREE.arms * Math.max(-1.5, noise(t, 86 + k, .2, .8))), bend: size * (FREE.bend + FREE.arms * Math.max(-2, noise(t, 88 + k, .2, .8))) };
+    },
     // The head goes after the eyes and steadies itself against the shaking.
     head(t) {
       const { yaw, pitch } = look(Math.max(0, t - .14)), now = look(t);

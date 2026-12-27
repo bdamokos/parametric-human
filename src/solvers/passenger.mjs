@@ -122,6 +122,7 @@ export function planPassenger(options) {
       arm: { height: shoulder, x: x - sign(side) * arms.half, z: z - (shoe.heel + shoe.toe) / 2, reach: Math.sqrt(Math.max(.01, long ** 2 - (up + (type === 'handle' ? GIVE : SINK)) ** 2)), near: type === 'handle' ? Math.sqrt(Math.max(0, (.45 * (arms.upper + arms.fore)) ** 2 - up * up)) : { pole: .54, rail: .22, strap: 0 }[type] * (arms.upper + arms.fore), slack: type === 'handle' ? .02 : .07 } };
   };
   const holds = held ? [grip(held.type, held.hand, held.at, held.length)] : [], firm = () => [grip(held.type, held.hand, held.at, held.length, FIRM), ...holds.slice(1)];
+  const post = held?.type === 'pole' ? { x: held.at[0], z: held.at[2], radius: held.radius ?? RADIUS.pole } : null;
   let stood = null, room = Infinity;
   if (thing) {
     const taken = takeHold({ skeleton, thing: aid, load, pusher: person }), { handles, solid } = taken.thing;
@@ -137,9 +138,9 @@ export function planPassenger(options) {
   }
   // Two people hardly ever sway alike, not even with the same seed.
   const manner = mannerOf(keyOf([seed, height.toFixed(3), ...Object.values(stance), ...holds.map(h => h.type + h.side)]));
-  const life = planLife({ motion: own, duration, seed: keyOf([seed, height.toFixed(3)]), legLength: L });
+  const life = planLife({ motion: own, duration, seed: keyOf([seed, height.toFixed(3)]), legLength: L, free: !holds.length });
   const ride = (motion, duration, holds, torn, near) => {
-    const balance = planBalance({ motion: t => motion(clamp(t - manner.late, 0, duration)), duration, feet, shoe, height, mass, holds, manner, steps, room, letGo: torn, near });
+    const balance = planBalance({ motion: t => motion(clamp(t - manner.late, 0, duration)), duration, feet, shoe, height, mass, holds, manner, steps, room, post, letGo: torn, near });
     const plan = { ...base, duration, balance, manner, life, shoe, hold: held, holds, arms, mass, steps: balance.steps, releases: balance.releases, ...stood && { thing: stood.thing, stood, margins: stood.parked.margins } };
     plan.drawn = draw(plan, rig);
     plan.low = settle(plan, rig);
@@ -396,9 +397,9 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
   // from it, swing with the floor, and one goes out when the person steps.
   for (const side of sides) if (!pose.joints?.['shoulder_' + side[0]] && (side === plan.hold?.hand ? !graspAt(plan.releases, time).held : !plan.holds.some(h => h.side === side))) {
     const late = side === 'left' ? .16 : .08, up = wild * answer(plan.steps, time, late, .9, foot => foot === side ? START.same : 1), lean = trunkAt(plan, Math.max(0, time - late)), hang = life.arm(side, time), busy = life.hand(side, time);
-    const out = sign(side) * (START.out * degree * up + Math.max(0, sign(side) * lean.x) + Math.max(-.05, sign(side) * hang.x));
+    const out = sign(side) * (START.out * degree * up + Math.max(0, sign(side) * lean.x) + Math.max(-.05, sign(side) * hang.x) + hang.out);
     carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * lean.z - hang.z - (START.ahead * up + HANDY.ahead * busy) * degree)).multiply(aim(rig[side].arm)));
-    const fore = rotation(Y, -sign(side) * HANDY.in * degree * busy).multiply(rotation(X, -(START.bend * up + HANDY.bend * busy) * degree - .5 * Math.max(0, hang.z)));
+    const fore = rotation(Y, -sign(side) * HANDY.in * degree * busy).multiply(rotation(X, -(START.bend * up + HANDY.bend * busy + hang.bend) * degree - .5 * Math.max(0, hang.z)));
     if (busy > 0) fore.premultiply(new Quaternion().setFromAxisAngle(Y.clone().negate().applyQuaternion(fore), sign(side) * HANDY.turn * degree * busy));
     setWorld(rig[side].forearm, fore.multiply(aim(rig[side].forearm)));
   }

@@ -71,15 +71,16 @@ export function samplePosturalSway(t, { seed = 0, amount = 1, fastest = Infinity
 // −1 (right leg) to 1 (left leg). `restlessness` 1 changes every 20 s. Above
 // 8 one change would run into the next, so it goes no higher. `habit` favours
 // one leg, from −1 to 1: the other one takes less weight.
-// `moving` rises to 1 halfway through a full transfer.
+// `moving` rises to 1 halfway through a full transfer. `stays` is the share of slots
+// in which the weight rests between the legs.
 const quintic = x => x * x * x * (10 + x * (6 * x - 15));
-export function sampleStance(t, { seed = 0, restlessness = 1.8, habit = 0 } = {}) {
+export function sampleStance(t, { seed = 0, restlessness = 1.8, habit = 0, stays = .18 } = {}) {
   if (!(finite(restlessness) >= 0)) throw RangeError('Expected restlessness of 0 or more');
   if (!(Math.abs(finite(habit)) <= 1)) throw RangeError('Expected habit from -1 to 1');
   const key = keyOf(seed, 3), start = draw(key, 0, 9) < .5 ? 1 : -1;
   const rest = k => {
-    const amount = draw(key, k, 1), stays = draw(key, k, 2) < .18;
-    const load = start * (k & 1 ? -1 : 1) * (stays ? -.25 * amount : .4 + .6 * amount);
+    const amount = draw(key, k, 1), between = draw(key, k, 2) < stays;
+    const load = start * (k & 1 ? -1 : 1) * (between ? -.25 * amount : .4 + .6 * amount);
     return load * habit < 0 ? load * (1 - Math.abs(habit)) : load;
   };
   if (!restlessness) return { load: rest(0), moving: 0 };
