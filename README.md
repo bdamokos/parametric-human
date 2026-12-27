@@ -109,6 +109,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks and weight shifts; `planSitToStand` sits and stands.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground.
+- **Everyday life.** People [lie down](docs/lying.md) on a bed or a raised backrest, [go through doors](docs/doors.md) with a lever, a knob or a bar, [use a toilet or a basin](docs/fixtures.md), [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) and [hug, dance or help each other up](docs/close-poses.md).
 - **Groups and queues.** People [talk in groups](docs/groups.md), make room for newcomers, and [queue or pass](docs/meeting.md) without touching.
 - **Meals and objects.** [Meals](docs/dining.md) cover biting, chewing and sipping; [manipulation](docs/manipulation.md) covers keys, jars, pens and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
 - **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.
