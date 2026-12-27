@@ -1,7 +1,8 @@
 // Contact between the posed skin and its support. World metres throughout.
 import { MathUtils, Vector3 } from 'three';
 import { contract } from './contract.mjs';
-import { finite, worldPoint } from './math.mjs';
+import { DEG, finite, worldPoint, worldRotation } from './math.mjs';
+import { liftOf, raiseThigh } from './shared/hip.mjs';
 import { visitLowest } from './shared/lowest.mjs';
 
 const sides = ['l', 'r'];
@@ -58,16 +59,16 @@ function liftShins(joints, start, gap, bones) {
 }
 
 // Lower raised heels about the hips and keep the angle of the feet. On a
-// chair the shins keep their angle as well. gain scales the step.
-function lowerHeels(joints, start, gap, bones, onChair, gain) {
-  for (const s of sides) {
+// chair the shins keep their angle as well. gain scales the step, and `turned`
+// holds how far each thigh has come since `start`.
+function lowerHeels(joints, start, gap, { root, bones }, onChair, gain, turned) {
+  const upright = worldRotation(root).invert();
+  for (const [s, sign] of [['l', 1], ['r', -1]]) {
     const hip = 'hip_' + s, follower = (onChair ? 'knee_' : 'ankle_') + s;
-    const pivot = worldPoint(bones['thigh_' + s]), end = worldPoint(bones[(onChair ? 'calf_' : 'foot_') + s]);
-    const reach = Math.max(.15, Math.hypot(end.x - pivot.x, end.z - pivot.z));
-    const first = start[hip]?.raise ?? 0, before = joints[hip]?.raise ?? 0;
-    const raise = MathUtils.clamp(before - gain * gap * MathUtils.RAD2DEG / reach, first - 24, first + 24);
-    joints[follower] = { ...joints[follower], flex: (joints[follower]?.flex ?? 0) + raise - before };
-    joints[hip] = { ...joints[hip], raise };
+    const arm = worldPoint(bones[(onChair ? 'calf_' : 'foot_') + s]).sub(worldPoint(bones['thigh_' + s])).applyQuaternion(upright);
+    turned[s] = MathUtils.clamp(turned[s] - gain * gap / DEG / Math.max(.15, liftOf(joints[hip], sign, arm)), -24, 24);
+    joints[hip] = { ...start[hip], ...raiseThigh(start[hip], sign, turned[s]) };
+    joints[follower] = { ...start[follower], flex: (start[follower]?.flex ?? 0) + turned[s] };
   }
 }
 
@@ -80,6 +81,7 @@ export function groundPose(figure, apply, entry, { fitSupports = false, floorY, 
   const knees = fitSupports && base === 'kneel';
   const heels = fitSupports && (base === 'floor_sit' || Boolean(seat && Number.isFinite(floorY)));
   const target = heels && seat ? floorY : surfaceY;
+  const turned = { l: 0, r: 0 };
   let pose = entry, gain = 1, last = null;
   for (let pass = 0; ; pass++) {
     const state = apply(pose), scale = state.height / contract.pose.referenceHeight;
@@ -99,7 +101,7 @@ export function groundPose(figure, apply, entry, { fitSupports = false, floorY, 
     last = gap;
     const joints = { ...pose.joints };
     if (knees) liftShins(joints, entry.joints ?? {}, gap, bones);
-    else lowerHeels(joints, entry.joints ?? {}, gap, bones, Boolean(seat), gain);
+    else lowerHeels(joints, entry.joints ?? {}, gap, figure, Boolean(seat), gain, turned);
     pose = { ...entry, joints };
   }
 }
