@@ -46,7 +46,7 @@ export function roundFeet({ geometry }) {
 // Heel, sole and arch are evened out below these heights, and up to these shares of the
 // length of the foot: the toes keep their shape. In turn points go to the middle of
 // their neighbours and a little further back out, so that nothing shrinks.
-const LOW = [.04, .075], AHEAD = [.62, .74], ROUNDS = 80, IN = .6, OUT = -.64;
+const LOW = [.04, .075], AHEAD = [.62, .74], ROUNDS = 80, IN = .6, OUT = -.64, RIM = .006;
 
 /**
  * Even out the feet of a divided `mesh` as their target `name` shapes them. The target is a
@@ -95,8 +95,7 @@ export function* smoothFeet(mesh, name) {
   }
   yield;
   const rings = near.map(ring => [...ring]), next = Float64Array.from(now), last = Float64Array.from(now);
-  for (let pass = 0; pass < 2 * ROUNDS; pass++) {
-    const by = pass % 2 ? OUT : IN;
+  const pass = by => {
     for (let n = 0; n < free.length; n++) if (free[n]) for (let c = 0; c < 3; c++) {
       let sum = 0;
       for (const m of rings[n]) sum += last[3 * m + c];
@@ -105,7 +104,12 @@ export function* smoothFeet(mesh, name) {
       if (c === 1) next[3 * n + 1] = max(floor, next[3 * n + 1]);
     }
     last.set(next);
-  }
+  };
+  for (let k = 0; k < ROUNDS; k++) pass(IN), pass(OUT);
+  // The sole meets the sides in a round rim, as round whatever the length of the edges.
+  let long = 0, count = 0;
+  rings.forEach((ring, n) => { if (free[n] > .5) for (const m of ring) long += hypot(last[3 * m] - last[3 * n], last[3 * m + 1] - last[3 * n + 1], last[3 * m + 2] - last[3 * n + 2]), count++; });
+  for (let k = round(2 * RIM ** 2 / IN / (long / count) ** 2); k > 0; k--) pass(IN);
   yield;
   for (let i = 0; i < of.length; i++) if (free[of[i]]) for (let c = 0; c < 3; c++) moved[3 * i + c] = last[3 * of[i] + c] - points[3 * i + c];
   if (!normal) return;
@@ -113,6 +117,11 @@ export function* smoothFeet(mesh, name) {
   for (let f = 0; f < faces.length; f += 3) {
     const [a, b, c] = [3 * faces[f], 3 * faces[f + 1], 3 * faces[f + 2]], [px, py, pz, qx, qy, qz] = [b, c].flatMap(p => [last[p] - last[a], last[p + 1] - last[a + 1], last[p + 2] - last[a + 2]]);
     for (const p of [a, b, c]) out[p] += py * qz - pz * qy, out[p + 1] += pz * qx - px * qz, out[p + 2] += px * qy - py * qx;
+  }
+  // A tight rim over few points would look puckered.
+  for (let k = 0; k < 2; k++) {
+    const was = out.slice();
+    rings.forEach((ring, n) => { for (let c = 0; c < 3; c++) out[3 * n + c] = ring.reduce((sum, m) => sum + was[3 * m + c], was[3 * n + c]) / (ring.length + 1); });
   }
   // Light falls on the skin as it lies now, without what is left of the corners of the base.
   const own = plain(geometry.attributes.normal), shaped = Object.entries(before).filter(([one, share]) => share && normal[names[one]]).map(([one, share]) => [plain(normal[names[one]]), share]);
