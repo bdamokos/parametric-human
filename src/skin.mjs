@@ -22,6 +22,7 @@ import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditi
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
+import { legVeins } from './physiology/vascular.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 import { tattooing } from './skin/ink.mjs';
 import { amounts, bodyZones, FLUSH_REGIONS, SUN, zoneAttribute, ZONES } from './skin/zones.mjs';
@@ -29,7 +30,7 @@ import { amounts, bodyZones, FLUSH_REGIONS, SUN, zoneAttribute, ZONES } from './
 const { asset, targets } = contract;
 
 /** Traits of the skin and what a recipe leaves unsaid. */
-export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1, lips: .5, veins: 0, tan_lines: 0,
+export const skinDefaults = Object.freeze({ freckles: 0, moles: .3, pores: 1, oil: .4, fuzz: .5, creases: 1, lips: .5, veins: 0, varicose: 0, spider_veins: 0, tan_lines: 0,
   ...Object.fromEntries(skinConditions.map(name => [name, 0])), marks: Object.freeze([]), tattoos: Object.freeze([]) });
 
 // What a person keeps for life. Weight, muscle, age and a build named in the
@@ -97,8 +98,9 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ at }) => at === 'buttock')) throw new RangeError('Marks at buttock are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
   const mapped = reaches(detail, 'skin', 'mapped'), marked = patches.length || traits.marks.length || skinConditions.some(name => traits[name]);
-  // The skin over the veins of the hands gets thinner with age.
-  const drawn = traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0);
+  // The skin over the veins of the hands gets thinner with age. Swelling hides them, and the tendons.
+  const flat = 1 - .8 * (figure.swelling?.hands ?? 0), drawn = (traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0)) * flat;
+  const legs = traits.varicose || traits.spider_veins;
   const covers = traits.marks.some(({ id }) => id === 'plaster');
   const far = visibleFar(traits) || anyLarge(patches) || tattooing.far(traits.tattoos);
   if (!mapped && !far && !traits.tan_lines && !covers) return null;
@@ -164,7 +166,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
     skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, .07 + .3 * dry) },
     // Sun spots, then tendons on the back of the hands.
-    skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, years?.hands ?? 0) },
+    skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, (years?.hands ?? 0) * flat) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
     skinShow: { value: new Vector2(traits.freckles ** .4, .55 * traits.moles) },
     // Keep full pores and micro-furrows on dark skin so highlights break up naturally; calm the broad shine gently.
@@ -219,12 +221,13 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marks },
       skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
     // Holes of piercings, a few millimetres wide.
-    const { material } = mesh, holes = paint(tone), body = holes.length || marked || drawings.length || spots.length || drawn > .02 ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots), ...holes] : [];
+    const { material } = mesh, holes = paint(tone), body = holes.length || marked || drawings.length || spots.length || drawn > .02 || legs ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots), ...holes] : [];
     yield;
     const tattooed = drawings.length ? yield* tattooing.on(body, drawings, tone, fine, width => drawing && (width ? painted(width) : true)) : null, ink = tattooed?.ink;
     if (tattooed) items.push(...tattooed.marks);
     yield;
     const vessels = body ? yield* veins(body, drawn, traits.seed, identity, years?.hands) : [];
+    if (body && legs) vessels.push(...yield* legVeins(body, traits, { seed: traits.seed, skin: tone, soft: Math.max(0, identity.weight ?? 0, identity.body_fat_soft ?? 0) }));
     yield;
     const drawing = body && (yield* layering(body, [...items, ...vessels], tone.melanin)), size = fine ? 512 : 256, tiles = drawing && planTiles(items, drawing.windows.length && size);
     let share = 0, sheens = null;

@@ -85,8 +85,8 @@ export function* calibrate(skeleton, surfaces = contactSurfaces.get(skeleton)) {
     if (reach > (cells.get(key)?.reach ?? 0)) cells.set(key, { reach, joints: Array.from({ length: holding }, (_, j) => [held[j], shares[j]]), source, p: p.clone() });
   }
   for (const mesh of surfaces) {
-    // Coat tails count here even when excluded from seat and floor contact.
-    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.material.name?.startsWith('Garment_'))) continue;
+    // Coat tails and a cast on the arm count here even when excluded from seat and floor contact.
+    if (mesh.skeleton !== skeleton || (mesh.userData.contact === false && !mesh.userData.onArm && !mesh.material.name?.startsWith('Garment_'))) continue;
     const { index, userData, attributes: { position, skinIndex, skinWeight } } = mesh.geometry;
     const count = userData.sourceVertexCount ?? position.count, used = new Uint8Array(position.count);
     if (index) for (const i of index.array) used[i] = 1;

@@ -21,7 +21,7 @@ import { readCut } from './wardrobe/cut.mjs';
 import { straighten } from './wardrobe/cut-basics.mjs';
 import { bared, slim } from './wardrobe/cuff-rest.mjs';
 import { closeFork, hangSeat } from './wardrobe/seat-hang.mjs';
-import { ankleShare, armTest, belted, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
+import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './wardrobe/patterns.mjs';
 
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
@@ -136,9 +136,9 @@ function bottom(full) {
 
 function top(full, jacket = false) {
   return (figure, body, { sleeve }, recipe, worn) => {
-    const onArm = armTest(figure, body), chin = headTest(figure, body), watches = watchedWrists(recipe);
-    // Down to the wrist, or to the watch on it.
-    const long = full && ['wrist_l', 'wrist_r'].map(wrist => limbLength(figure, 'lowerarm_', 'hand_', watches.has(wrist) ? .83 : jacket ? .97 : .95));
+    const onArm = armTest(figure, body), chin = headTest(figure, body), watches = watchedWrists(recipe), casts = castWrists(recipe);
+    // Down to the wrist, or to the watch on it. Over a cast it is pushed up above the elbow.
+    const long = full && ['wrist_l', 'wrist_r'].map(wrist => casts.has(wrist) ? limbLength(figure, 'upperarm_', 'lowerarm_', .8) : limbLength(figure, 'lowerarm_', 'hand_', watches.has(wrist) ? .83 : jacket ? .97 : .95));
     const length = full ? p => long[p.x > 0 ? 0 : 1](p)
       : limbLength(figure, 'upperarm_', 'lowerarm_', share(sleeve, .74));
     const hem = waist(figure), low = dipBelow(figure, recipe), neck = worldPoint(figure.bones.neck_01);

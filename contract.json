@@ -823,6 +823,7 @@
     "build",
     "age",
     "ageing",
+    "swelling",
     "stature",
     "nails",
     "toenails",
@@ -869,6 +870,7 @@
     "controls",
     "blood",
     "sweat",
+    "cold",
     "pupilSize",
     "hands",
     "handForce",
@@ -904,6 +906,7 @@
       "hangs",
       "pierces",
       "figureContact",
+      "castHold",
       "cutGarment",
       "createStudioLights",
       "definePart",
@@ -947,6 +950,7 @@
       "strengthReferences",
       "frictionPresets",
       "hardwarePresets",
+      "slingArm",
       "solveWholeBodyReach",
       "planFootsteps",
       "measureOutline",
@@ -1018,6 +1022,8 @@
       "sampleBreathing",
       "stepBreathing",
       "stepBloodFlow",
+      "sampleShivering",
+      "shiver",
       "SOFT_TISSUE_REGIONS",
       "sampleSoftTissue",
       "compressSoftTissue",
@@ -1170,6 +1176,11 @@
       "sweatRates",
       "sweatZones"
     ],
+    "./physiology": [
+      "cold",
+      "legVeinsFor",
+      "readCold"
+    ],
     "./crowd": [
       "bakePerson",
       "closeLevel",
@@ -1234,6 +1245,10 @@
     "./props/holds": [
       "createHold",
       "moveHold"
+    ],
+    "./solvers/shivering": [
+      "sampleShivering",
+      "shiver"
     ],
     "./solvers/blood-flow": [
       "sampleBloodFlow",

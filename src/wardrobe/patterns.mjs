@@ -293,6 +293,9 @@ export const watchedWrists = ({ accessories }) => new Set((accessories ?? []).fi
 // A belt over the clothes holds the hem of a top in.
 export const belted = ({ accessories }) => (accessories ?? []).some(a => (a.id ?? a) === 'belt');
 
+// The wrists in a forearm cast. No cuff goes over one.
+export const castWrists = ({ accessories } = {}) => new Set((accessories ?? []).filter(a => (a.id ?? a) === 'cast').map(a => a.socket ?? 'wrist_l'));
+
 // Metres from the middle of the limb.
 export function limbRadius({ bones }, from, to) {
   const limbs = ['l', 'r'].map(s => {
