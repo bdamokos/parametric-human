@@ -9,7 +9,6 @@
 
 Changes to existing calls:
 
-- `assembleHuman` refuses the base of a child, a teenager or a baby with a `RangeError`. Use `assembleChild`, `assembleTeenager` or `assembleBaby`.
 - `cold`, `babyHairs`, `sweating` and `sunburn` throw on anyone but an adult, like the other plugins for adults.
 - The recipe of a child refuses `facialHair` and `ageing`, which had no effect before.
 - The list of package exports has left the `contract` object. It is still in `parametric-human/contract.json`.

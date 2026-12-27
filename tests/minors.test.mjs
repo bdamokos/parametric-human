@@ -66,7 +66,7 @@ const refusesPlugins = (kind, base) => {
   for (const plugin of plugins) {
     const refusal = { name: 'RangeError', message: /adult|18 years/ }, common = { library: createLibrary(), registry, form: childForm, plugins: [plugin] };
     for (const features of [childFeatures, adultFeatures]) assert.throws(() => finish(assembling(kind, base, {}, { ...common, features })), refusal, plugin.id);
-    assert.throws(() => createAssembler({ features: adultFeatures, plugins: [plugin] }).assemble(base), { name: 'RangeError', message: /adult/ }, plugin.id);
+    assert.throws(() => createAssembler({ features: adultFeatures, plugins: [plugin] }).assemble(base), { name: 'TypeError', message: /of an adult/ }, plugin.id);
   }
 };
 // And the features of adults refuse their fields, should an assembler with them ever get such a base.
