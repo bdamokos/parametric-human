@@ -62,7 +62,6 @@ export function planCatch(options) {
   for (const way of [{ uncross: UNCROSS, over: TRIP.over }, { uncross: 1, over: TRIP.over + .17 }]) for (const hurry of best ? [] : tries) {
     try {
       const plan = attempt(options, hurry, way), rush = goRound(plan.out, options.walk), bad = Math.max(plan.worst, EASY) + RUSH.price * Math.max(0, rush - RUSH.most);
-      globalThis.TRY?.(hurry, plan.worst, rush, bad);
       if (bad <= EASY) return plan;
       if (bad < .85 * least || !best) { best = plan; least = bad; }
     } catch (error) { if (!(error instanceof RangeError)) throw error; refused = error; }
@@ -327,7 +326,7 @@ function goRound(out, { steps, foot }) {
       const j = from + 1 + i, a = foot(side, out.clock[j]), b = foot(other(side), out.clock[j]), x = a.x + own.x[j] - b.x - stands.x[j], z = a.z + own.z[j] - b.z - stands.z[j];
       way.push([sign * (x * left[0] + z * left[1]), x * ahead[0] + z * ahead[1], Math.cos(a.pitch)]);
     }
-    const by = round(way);globalThis.WAY?.(side, n, way, by);
+    const by = round(way);
     if (by) for (let i = 0; i < n; i++) for (const [a, key] of [[0, 'x'], [1, 'z']]) own[key][from + 1 + i] += sign * by[0][i] * left[a] + by[1][i] * ahead[a];
     // The foot comes up a little for it. The knee points out before the foot goes.
     if (by) for (let i = 0; i < n; i++) { const x = Math.max(0, by[0][i]); for (let k = -ROUND.early; k <= ROUND.early; k++) { const j = from + 1 + i + k - ROUND.lead; if (j < 0 || j >= own.knee.length) continue; const turn = ROUND.knee * x * (1 - Math.abs(k) / (ROUND.early + 1)) / (ROUND.early + 1); own.knee[j] += turn; stands.knee[j] += ROUND.both * turn; } own.up[from + 1 + i] += ROUND.lift * x; }
@@ -397,7 +396,7 @@ const HOW = {
   trip: { dip: 1, wide: 1, lean: 1, nod: .4, out: [.4, .6], ahead: [.9, .85], bend: [.6, .8], circle: .5 },
   slip: { dip: 1.9, wide: 3, lean: .8, nod: .3, out: [1.05, 1.45], ahead: [1, -.2], bend: [.4, .3], circle: 1 },
   front: { dip: 1.7, wide: 1.5, lean: .7, nod: .6, out: [.3, .4], ahead: [.85, .7], bend: [1.6, 1.5], circle: .35 },
-  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.95, 1.05], ahead: [.35, -.35], bend: [.6, .5], circle: 1.7, behind: .45 },
+  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.95, 1.05], ahead: [.4, -.1], bend: [.6, .5], circle: 1.7, behind: .3 },
   side: { dip: 1, wide: 0, lean: 1, nod: .26, out: [1.05, 1.05], ahead: [0, 0], bend: [.8, .8], circle: 1 },
 };
 // The arm away from the fall goes up by `most` more and the one on its side by as
