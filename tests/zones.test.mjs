@@ -35,3 +35,17 @@ function chain(from, wanted) {
 test('what is for adults loads nothing of children and babies', () => {
   assert.deepEqual(entries.filter(([path]) => !withMinors.includes(path)).map(([, file]) => chain(file, to => ofMinors.test(to))).filter(Boolean), []);
 });
+
+// Styles of hair, against the tools beside them that hats and hearing devices use too.
+const styles = /^src\/hair\/(short|medium|long|updos|coils|index)\.mjs$/;
+test('a family of clothes, hair or accessories brings no other kind along', () => {
+  const others = { wardrobe: /^src\/accessories\//, hair: /^src\/(wardrobe|accessories)\/(?!eyewear-ids\.mjs)/, accessories: { test: to => to.startsWith('src/wardrobe/') || styles.test(to) } };
+  for (const [kind, foreign] of Object.entries(others)) {
+    assert.deepEqual(entries.filter(([path]) => path.startsWith(`./${kind}/`)).map(([, file]) => chain(file, to => foreign.test(to))).filter(Boolean), [], kind);
+  }
+});
+
+test('cutting a garment needs no clothes, and playing a crowd no figures', () => {
+  assert.equal(chain('src/garment.mjs', to => to.startsWith('src/wardrobe/')), null);
+  assert.equal(chain('src/crowd/play.mjs', to => /^src\/(assemble|garment|library|crowd\/hero)\.mjs$|^src\/(wardrobe|hair|accessories)\//.test(to)), null);
+});
