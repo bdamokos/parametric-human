@@ -61,7 +61,7 @@ const bodies = {
   lips: face('lips', { touch: [lips], press: [way(hush, null, { offset: [0, -.003] })], brush: [{ ...lips, path: [[.008, 0], [-.01, 0]] }], hold: [way(hush, null, { offset: [0, -.003] }), lips] }),
   sternum: face('sternum', { touch: [way(pads, [-.8, .6, 0])], press: [way(palm, [-.8, .6, 0], firm)], brush: [way(palm, [-.8, .6, 0], { path: [[0, .015], [0, -.03]] })], hold: [way(palm, [-.8, .6, 0])] }),
   // On the far side of the chest, where the hand comes to lie over the heart.
-  chest: { place: side => 'chest_' + other(side), offset: [.09, .05], touch: [way(pads, null, { turn: 22 })], press: [{ ...heart, ...firm }, way(palm, null, firm)], brush: [{ ...heart, path: [[-.01, .02], [.01, -.025]] }], hold: [heart, way(palm)] },
+  chest: { place: side => 'chest_' + other(side), offset: [.09, .05], touch: [way(pads, null, { turn: 22 })], press: [{ ...heart, press: .0014 }, way(palm, null, firm)], brush: [{ ...heart, path: [[-.01, .02], [.01, -.025]] }], hold: [heart, way(palm)] },
   shoulder: { place: side => 'shoulder_' + other(side), touch: [front], press: [{ ...front, ...firm }], brush: [{ ...front, path: [[-.02, 0], [.025, 0]] }], hold: [way(clasp, [-1, .3, 0]), front] },
   opposite_palm: { place: () => 'palm', offers: palmUp, touch: [way(tips)], press: [way(point, null, firm)], brush: [way(tips, null, { path: [[-.012, 0], [.014, 0]] })], hold: [way(nest, null, { offset: [.015, -.02] }), way(clasp)] },
   opposite_fingers: { place: () => 'middle.middle.pad', offers: palmUp, touch: [way(tips)], press: [way(point, null, firm)], brush: [way(pads, null, { path: [[-.012, 0], [.012, 0]] })], hold: [way(pads), way(clasp)] },

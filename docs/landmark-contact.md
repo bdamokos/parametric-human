@@ -63,7 +63,7 @@ Each follows the figure’s own joints and skin, so it lands on the same anatomy
 
 If the first hand for an action does not lie as it should, for example because a thick collar is in the way, the solver tries others and keeps the best. `createLandmarkContact(human, { sink: .002, hover: .001 })` sets the limits.
 
-In 475 contacts measured on the drawn meshes, on lean to broad adults in light clothes and in a coat over a shirt, the hand sinks at most 1.4 mm and stays at most 0.2 mm off.
+In 340 contacts measured on the drawn meshes, on lean to broad adults in light clothes and in a coat over a shirt, the hand sinks at most 1.6 mm and stays at most 0.4 mm off.
 
 ## In motion
 
