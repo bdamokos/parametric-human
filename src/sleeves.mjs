@@ -5,11 +5,22 @@ import { posedWriter } from './garment.mjs';
 import { worldPoint } from './math.mjs';
 import { posedPatch } from './wardrobe/posed-patch.mjs';
 import { foldRelaxation } from './wardrobe/fold-relax.mjs';
+import { armTest } from './wardrobe/patterns.mjs';
 
-export function sleeveFit(figure, mesh, depth, passes = 24) {
+export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {}) {
   const { bones } = figure, { geometry } = mesh;
   const { position } = geometry.attributes;
   const anchors = ['l', 'r'].map(s => worldPoint(bones['upperarm_' + s]));
+  const upper = long && ['l', 'r'].map((s, i) => {
+    const along = worldPoint(bones['lowerarm_' + s]).sub(anchors[i]);
+    return along.divideScalar(along.lengthSq());
+  });
+  const onArm = long && armTest(figure, mesh), relative = new Vector3();
+  function cap(p, i, side) {
+    if (!long || !onArm(i)) return 1;
+    const station = relative.copy(p).sub(anchors[side]).dot(upper[side]);
+    return 1 - MathUtils.smoothstep(station, .24, .58);
+  }
   const original = position.array.slice(), normals = geometry.attributes.normal.array.slice();
   const surface = posedPatch(mesh);
   let active = false, patch;
@@ -30,7 +41,7 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
     for (let i = 0; i < position.count; i++) {
       p.fromArray(original, 3 * i);
       const side = p.x > 0 ? 0 : 1, distance = p.distanceTo(anchors[side]);
-      const strength = MathUtils.smoothstep(depth[i], .011, .055) *
+      const strength = cap(p, i, side) * MathUtils.smoothstep(depth[i], .011, .055) *
         (1 - MathUtils.smoothstep(distance, .088, .202)) * MathUtils.smoothstep(Math.abs(p.x), .037, .106);
       if (strength) points.set(i, { i, side, strength, neighbours: new Set(), p: new Vector3(), next: new Vector3() });
     }
@@ -48,7 +59,7 @@ export function sleeveFit(figure, mesh, depth, passes = 24) {
       const joint = anchors[side], ids = [], shares = new Map();
       for (let i = 0; i < position.count; i++) {
         p.fromArray(original, 3 * i);
-        const weight = (1 - MathUtils.smoothstep(p.distanceTo(joint), .12, .20))
+        const weight = cap(p, i, side) * (1 - MathUtils.smoothstep(p.distanceTo(joint), .12, .20))
           * MathUtils.smoothstep(p.x * Math.sign(joint.x), .04, .09);
         if (weight) { ids.push(i); shares.set(i, weight); }
       }

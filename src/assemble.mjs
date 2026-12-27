@@ -11,8 +11,8 @@ import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
 import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, toenailSeats } from './feet/index.mjs';
-import { CLOTHED } from './garment.mjs';
-import { ownPoints } from './geometry.mjs';
+import { CLOTHED, fittedPositions } from './garment.mjs';
+import { ownPoints, releaseShared, shareGeometry } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
@@ -26,6 +26,7 @@ import { nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { knuckleEdges, roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
+import { armShaftWeights } from './shared/arm-shaft.mjs';
 import { lightInside } from './shared/inside.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
@@ -226,6 +227,14 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   cleanup.push(() => skeleton.dispose());
   setPregnancy(skeleton, pregnancy);
   setWeights(meshes, { ...identity, ...resting });
+  if (adult) for (const mesh of meshes) {
+    if (mesh.material.name !== asset.materials.skin) continue;
+    const source = mesh.geometry, weights = armShaftWeights(source.attributes, skeleton, fittedPositions(mesh));
+    if (!weights) continue;
+    const geometry = mesh.geometry = shareGeometry(source);
+    geometry.setAttribute('skinWeight', weights);
+    cleanup.push(() => releaseShared(geometry, source));
+  }
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;

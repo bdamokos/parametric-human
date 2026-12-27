@@ -173,8 +173,9 @@ function drape(figure, geometry, inset, slot, full) {
       // chest faces that way too, but it is still at the front.
       const aside = Math.min(Math.abs(n.x), x / Math.hypot(x, z - shoulder.z));
       shift = torso * (1 - .90 * ramp(.4, .94, aside)) * ((jacket ? .019 : .013 - .008 * taut) + calm * folds + calm * front * gather);
-      shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
-        + .005 * pleat(d - .112 - .17 * z, .023)));
+      const long = full && figure.meta.stage === 'adult';
+      const sleeve = .005 * pleat(d - .053 + .20 * z, .018) + .005 * pleat(d - .112 - .17 * z, .023);
+      shift += arm * (long ? .0025 + .32 * free * sleeve : (full ? .009 : .007) + free * sleeve);
       // The folded neck band sits closer to the neck than the yoke.
       if (jacket && y > shoulder.y - .06 && x < .135) {
         shift += (.0025 * pleat(d - .034, .009) - .0025 * (1 - ramp(0, .029, d))) *

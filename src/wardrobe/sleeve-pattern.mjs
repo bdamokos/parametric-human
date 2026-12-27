@@ -238,7 +238,12 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   // Start the taper above the elbow in a two-piece sleeve. Carry the
   // crease across the crook, with no abrupt change in grain at the joint.
   const shaped = suit || fineKnit || weave === 'crepe';
-  const opening = line(end).r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
+  const cuffFit = line(end);
+  // Stretch knit that ends on the forearm follows its section more closely
+  // than a cuff that has to pass over the heel of the hand.
+  const opening = long && sleeve <= .70 && jersey(spec)
+    ? max(cuffFit.r + .0055, cuffFit.reach + .0028)
+    : cuffFit.r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
   const circumference = n => Array.from({ length: n }, (_, j) => {
     const a = 2 * PI * j / n;
     return { x: cos(a), z: sin(a), j };

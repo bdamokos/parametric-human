@@ -196,9 +196,9 @@ function* evenSkin(joints, weights, triangles, inset, count, passes) {
 
 // Ease away from the body between seams. Relax along the original normals
 // to bridge hollows while limiting shrinkage on convex areas. Lock cut edges.
-function* relaxFabric(geometry, around, inset, ease) {
+function* relaxFabric(geometry, around, inset, ease, allowance) {
   const { position, normal } = geometry.attributes;
-  const offset = new Vector3(), n = new Vector3(), scale = inset.map(d => MathUtils.smoothstep(d, .004, .05));
+  const offset = new Vector3(), n = new Vector3(), scale = inset.map((d, i) => MathUtils.smoothstep(d, .004, .05) * (allowance?.[i] ?? 1));
   const points = scale.map((factor, i) => new Vector3().fromBufferAttribute(position, i)
     .addScaledVector(offset.fromBufferAttribute(normal, i), factor * ease));
   const shift = new Float32Array(scale.length);
@@ -224,7 +224,7 @@ function* relaxFabric(geometry, around, inset, ease) {
 // returns how far inside the garment a vertex lies, in metres. Triangles are
 // trimmed where it reaches zero, so hems are clean at any level of detail.
 export const cutGarment = (...given) => finish(cutting(...given));
-export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
+export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0, room } = {}) {
   const body = bodyMesh.geometry, points = clothedPositions(bodyMesh);
   let index = fullIndex(body);
   if (body.attributes.uv) {
@@ -243,14 +243,17 @@ export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
   yield;
   const depth = Float64Array.from({ length: points.length / 3 }, (_, i) => cover(p.fromArray(points, 3 * i), i));
   const blendSkin = skinBlender(body.attributes), made = new Map(), position = [], joints = [], weights = [], inset = [], triangles = [];
+  const allowance = room && [];
   // A garment vertex on the body edge a-b, where t is the share of b.
   function vertex(a, b = a, t = 0) {
     const key = a + '_' + b;
     if (made.has(key)) return made.get(key);
     p.fromArray(points, 3 * a).lerp(new Vector3().fromArray(points, 3 * b), t);
     n.fromBufferAttribute(normals, a).lerp(new Vector3().fromBufferAttribute(normals, b), t).normalize();
-    position.push(...p.addScaledVector(n, thickness).toArray());
     const skin = blendSkin([[a, 1 - t], [b, t]]);
+    const scale = room?.(p, skin) ?? 1;
+    allowance?.push(scale);
+    position.push(...p.addScaledVector(n, thickness * scale).toArray());
     for (let j = 0; j < 4; j++) {
       joints.push(skin[j]?.[0] ?? 0);
       weights.push(skin[j]?.[1] ?? 0);
@@ -280,7 +283,7 @@ export function* cutting(bodyMesh, cover, { thickness = .005, ease = 0 } = {}) {
   geometry.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weights), 4));
   geometry.setIndex(triangles);
   geometry.computeVertexNormals();
-  if (ease) yield* relaxFabric(geometry, around, inset, ease);
+  if (ease) yield* relaxFabric(geometry, around, inset, ease, allowance);
   return { geometry, depth, inset };
 }
 
