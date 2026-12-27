@@ -33,7 +33,7 @@ const frame = seconds => rise.sample(seconds % rise.duration);
 `floorToStand(human, { from })` plants the front foot from the seat, pushes off the hand beside the seat and rolls over the other knee, leans over the foot, pushes off the toes behind and brings that foot alongside. From a squat both feet stay where they are. `standToFloor(human, { to })` goes the same way down.
 
 - `support: 'none'` leaves both hands free, `'knee'` has one hand push on the front knee, and `'floor'` puts the other hand on the floor as well. `'auto'` chooses by strength and age.
-- `age` (35), `strength` and `flexibility` set the pace. Strength and flexibility run from 0 to 1 and follow from the age unless you set them. At 35 it takes 5.6 seconds from cross-legged to standing, and 8.5 at 65. `duration` sets the time yourself.
+- `age` (35), `strength` and `flexibility` set the pace. Strength and flexibility run from 0 to 1 and follow from the age unless you set them. At 35 it takes 5.7 seconds from cross-legged to standing, and 8.8 at 65. `duration` sets the time yourself.
 - `floorToStand` starts from a posture at `position`. `standToFloor` starts with the figure standing at `position`, facing `yaw`. Both return where the two ends are, as `stand` and `floor`, each with a `position` and a `yaw`. The figure turns by about 28° on the way over its knee. Pass `floor` of the way down on to `floorToStand` to get up from the same place.
 
 `sample(seconds)` poses the figure at any time from 0 to `duration`, in any order, and returns:
@@ -55,4 +55,5 @@ Skin, soles, trousers and coats are measured in every stance, so a thick coat si
 - [Hyodo et al. (2017)](https://pmc.ncbi.nlm.nih.gov/articles/PMC5537477/) measured 149 ± 6° at the knee, 101 ± 13° at the hip and 28 ± 10° at the ankle while crouching.
 - [Hara et al. (2014)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4258366/) measured 102 ± 12° of hip flexion in a squat.
 - [Zhou et al. (2012)](https://pmc.ncbi.nlm.nih.gov/articles/PMC3468826/) measured 40° at the ankle and 143° at the knee when young adults knelt, and 42° and 146° for elderly ones, who needed their hands.
+- The [CDC](https://archive.cdc.gov/www_cdc_gov/ncbddd/jointrom/index.html) measured how far feet point down: 55° for men and 62° for women aged 20 to 44, and 49° and 57° from 45 to 69.
 - [Burton et al. (2023)](https://pmc.ncbi.nlm.nih.gov/articles/PMC9958992/) timed people over 65 who got up from the floor in their own way: 6.4 ± 2.0 seconds.
