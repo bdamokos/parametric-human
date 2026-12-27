@@ -7,6 +7,7 @@
 // with the fingers of each hand closed around the other until they touch.
 import { CatmullRomCurve3, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { fittedPoints } from '../shared/hand-contact.mjs';
 import { DIGITS, FINGERS, anglesOf, handModel } from '../shared/hand-model.mjs';
 import { evaluateLocomotionPose, measureLegLength, planFootsteps } from './footstep-pose.mjs';
 import { solveHandChain } from './hand-ik.mjs';
@@ -20,7 +21,8 @@ const Y = v(0, 1, 0);
 // --- The clasp ---------------------------------------------------------------
 
 // Capsules around the bones of one hand, in the frame of its hand joint and at
-// world scale. Radii come from the skin that follows each bone.
+// world scale. Radii come from the skin that follows each bone, as age and
+// build have shaped it.
 function solid(figure, side) {
   const { skeleton } = figure, model = handModel(skeleton, side), s = side[0];
   const bones = new Map(skeleton.bones.map((bone, i) => [i, bone.name])), scale = model.hand.matrixWorld.getMaxScaleOnAxis();
@@ -33,14 +35,14 @@ function solid(figure, side) {
   const p = v(), q = v();
   for (const mesh of figure.lod[0]) {
     if (mesh.material.name !== 'Human_skin') continue;
-    const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
-    for (let i = 0; i < position.count; i++) {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, points = fittedPoints(mesh);
+    for (let i = 0; i < skinIndex.count; i++) {
       let main = 0;
       for (let j = 1; j < 4; j++) if (skinWeight.getComponent(i, j) > skinWeight.getComponent(i, main)) main = j;
       const name = bones.get(skinIndex.getComponent(i, main))?.replace('_half_', '_');
       const link = links[name];
       if (!link && name !== 'hand_' + s) continue;
-      p.fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix).applyMatrix4(model.toHand);
+      p.fromArray(points, 3 * i).applyMatrix4(mesh.bindMatrix).applyMatrix4(model.toHand);
       const far = p.dot(along);
       if (far > .35 * size && far < .8 * size && Math.abs(p.dot(radial)) < .25 * size) spread.push(p.dot(normal));
       if (!link || /metacarpal/.test(name)) {

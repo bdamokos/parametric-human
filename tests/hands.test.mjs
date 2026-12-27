@@ -9,6 +9,7 @@ import { loadHuman } from 'parametric-human/node';
 import { gripTarget, planHandTransition, planHandshape, solveFingerGrasp, solveGrip, solveHandChain } from 'parametric-human/solvers';
 import { FINGERS, anglesOf, handModel, namedAngles } from '../src/shared/hand-model.mjs';
 import { HANDSHAPES, LETTERS, preparedHandshape } from '../src/shared/hand-library.mjs';
+import { claspHands } from '../src/solvers/hand-holding.mjs';
 import { handAnatomy } from '../src/solvers/grip-hand.mjs';
 import { handSkin, overlap } from '../src/shared/hand-contact.mjs';
 import { handFlesh } from '../src/shared/hand-flesh.mjs';
@@ -245,3 +246,13 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     }
   });
 }
+
+test('an old man has a whole hand to hold', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const load = async (sex, age) => assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), { age, level: 'crowd' });
+  const wife = await load('female', 80), man = await load('male', 80), young = await load('male', 25);
+  const [old, before] = [man, young].map(who => claspHands(wife, 'right', who, 'left'));
+  // Age is a morph on the skin, and the bones below stay as wide.
+  near(old.hands[1].wide, before.hands[1].wide, .012, 'width of the palm');
+  assert.ok(old.grip > before.grip - 1, 'grip of ' + old.grip);
+  for (const figure of [wife, man, young]) figure.dispose();
+});
