@@ -4,6 +4,7 @@
 import { chestOf, surgeryOf, underlayerOf } from './chests.mjs';
 import { asymmetryOf, faceOf, kindOf } from './faces.mjs';
 import { speakingOf } from './speaking.mjs';
+import { bodyFormOf, celluliteOf, toenailsOf } from './form.mjs';
 import { drawLook, lookOf } from './looks.mjs';
 import { marksOf } from './marks.mjs';
 import { piercingsOf } from './piercings.mjs';
@@ -256,5 +257,9 @@ export function appearanceOf(person, { seed = 1, outfits = OUTFITS, year = 2026,
   const paint = { lips, ...marksOf({ sex, age, tone, grewUpIn, born: year - age }, hash ^ 0x5c1e) };
   if (ink?.length) paint.tattoos = ink;
   if (healed?.marks.length) paint.marks = [...paint.marks ?? [], ...healed.marks];
-  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, mixSeed(hash, 7)), ageing, skinHex, skin: paint, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, bodyHair: grown.bodyHair, ...grown.shaving && { shaving: grown.shaving }, ...nails && { nails }, wardrobe, accessories };
+  // One stream each again, so that these leave all that was there before as it is.
+  const build = { sex, age, bmi: dimensions?.bmi, presentation: style }, own = mixSeed(hash, 15), [form, toes, dimples] = [1, 2, 3].map(stream => createRandom(mixSeed(own, stream)));
+  const cellulite = celluliteOf(build, dimples), toenails = toenailsOf(build, toes);
+  if (cellulite) paint.cellulite = cellulite;
+  return { morphs: { ...morphs, ...kind.morphs }, face: merged, chest: whole, ...underlayer !== 'none' && { underlayer }, asymmetry: { ...uneven, chest: larger }, speaking: speakingOf(sex, createRandom(mixSeed(hash, 5))), navel: navelOf({ sex, age, bmi: dimensions?.bmi }, mixSeed(hash, 7)), ageing, skinHex, skin: paint, irisHex, ...pregnancy && { pregnancy }, ...!bare && { hair }, ...facialHair && { facialHair }, brows, bodyHair: grown.bodyHair, ...grown.shaving && { shaving: grown.shaving }, ...nails && { nails }, ...bodyFormOf(build, form), ...toenails && { toenails }, wardrobe, accessories };
 }

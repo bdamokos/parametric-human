@@ -2,6 +2,7 @@
 // outside, rises and curls back over it, in places as a wide, crumpled sheet. It hangs on
 // the joints and expressions of the triangle below it.
 import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three';
+import { SIDES } from '../body-fat/hips.mjs';
 import { chestLoads } from '../chest-loads.mjs';
 import { skinBlender } from '../garment.mjs';
 import { smooth } from '../skin/chart.mjs';
@@ -48,6 +49,9 @@ function cells({ points, index }) {
   };
 }
 
+/** The shapes that a pose gives the skin below the head: the chest as it gives way, and the seat as the hips bend. */
+export const bodyShapes = [...chestLoads, ...Object.values(SIDES)];
+
 /** The holes that are large and loose enough for strips, each with its number. */
 export const rimsOf = holes => holes.filter(({ radius, loose }) => radius > .7 && loose > .05).map((hole, number) => ({ ...hole, number }));
 
@@ -65,7 +69,7 @@ function bond(mesh, body, used, anchors) {
     }
   });
   const first = Int32Array.from([...starts, total]), at = Int32Array.from(corners), part = Float32Array.from(shares), loads = new Map();
-  // The chest gets its shapes when it first gives way, maybe after these strips. They move few of the places.
+  // The chest gets its shapes when it first gives way, maybe after these strips. All of them move few of the places.
   function shaped(name) {
     const goal = body.geometry.morphAttributes.position[body.morphTargetDictionary[name]];
     if (loads.get(name)?.goal !== goal) {
@@ -84,9 +88,9 @@ function bond(mesh, body, used, anchors) {
   return {
     /** Take the expression of the body. */
     follow() { used.forEach((m, i) => { mesh.morphTargetInfluences[i] = body.morphTargetInfluences[m]; }); },
-    /** Go where the weight of the chest takes the skin. */
+    /** Go where the weight of the chest and a seat take the skin. */
     hang() {
-      const now = chestLoads.map(name => [name, body.morphTargetInfluences[body.morphTargetDictionary?.[name]] || 0]).filter(([, share]) => share), state = now.join();
+      const now = bodyShapes.map(name => [name, body.morphTargetInfluences[body.morphTargetDictionary?.[name]] || 0]).filter(([, share]) => share), state = now.join();
       if (state === hung) return;
       hung = state;
       const { position } = mesh.geometry.attributes, { array } = position;

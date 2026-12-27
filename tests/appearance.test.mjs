@@ -84,7 +84,7 @@ test('without a presentation or a hormone everybody has the usual one of the bod
 });
 
 test('the same person with another presentation keeps everything but clothes, hairstyle, shaving, frames, bag and nails', () => {
-  const kept = ({ wardrobe, hair, accessories, nails, facialHair, shaving, ...look }) => ({ ...look, color: hair?.color, parting: hair?.mirror, glasses: accessories.some(part => glasses.test(id(part))), watch: accessories.find(part => /watch/.test(id(part))) });
+  const kept = ({ wardrobe, hair, accessories, nails, toenails, facialHair, shaving, ...look }) => ({ ...look, color: hair?.color, parting: hair?.mirror, glasses: accessories.some(part => glasses.test(id(part))), watch: accessories.find(part => /watch/.test(id(part))) });
   let changed = 0;
   for (const person of crowd) {
     const usual = appearanceOf(person), other = person.sex === 'female' ? 'masculine' : 'feminine';

@@ -82,6 +82,31 @@ export function handJoints(model) {
   return result;
 }
 
+const ARCH = (u, v) => [1, u, v, u * u, u * v, v * v, u * u * v, v * v * v];
+// Fit an arch to the dorsal skin around a bed: points of the skin as [x, y, z, how
+// far they face up], and the terms of the arch.
+export function layBed(skin, { centre, half, base, edge }, power = ARCH) {
+  const rows = [];
+  for (const [a, b, c, up] of skin) {
+    const u = (a - centre) / half, v = (b - base) / (edge - base);
+    if (up > .35 && Math.abs(u) < 1.15 && v > -.12 && v < 1.03) rows.push({ u, v, f: power(u, v), c });
+  }
+  const m = power(0, 0).length, A = Array.from({ length: m }, (_, i) => new Float64Array(m + 1).fill(0).map((_, j) => i === j ? 1e-3 : 0));
+  for (const { f, c } of rows) for (let i = 0; i < m; i++) {
+    for (let j = 0; j < m; j++) A[i][j] += f[i] * f[j];
+    A[i][m] += f[i] * c;
+  }
+  for (let i = 0; i < m; i++) for (let r = 0; r < m; r++) if (r !== i) {
+    const k = A[r][i] / A[i][i];
+    for (let j = i; j <= m; j++) A[r][j] -= k * A[i][j];
+  }
+  const w = A.map((row, i) => row[m] / row[i]);
+  const height = (u, v) => power(u, v).reduce((sum, f, i) => sum + f * w[i], 0);
+  // How far single points of the middle stand proud of that arch.
+  const proud = rows.reduce((most, { u, v, c }) => Math.abs(u) < .5 && v > .12 && v < .95 ? Math.max(most, c - height(u, v)) : most, 0);
+  return { height, proud, rows: rows.length };
+}
+
 // The bed of each nail, measured on the skin: a frame at the last joint, the
 // half width, the cuticle and the edge of the bed, and the height of the bed
 // as a smooth surface. `x` runs across, `y` towards the tip, `z` out of the nail.
@@ -106,25 +131,6 @@ export function nailBeds(surface) {
     }
     const thumb = d === 0, centre = .5 * (left + right), half = (thumb ? .345 : .32) * (right - left);
     const base = tip * (thumb ? .5 : .425), edge = tip * (thumb ? .925 : .905);
-    // Fit an arch to the dorsal skin around the bed.
-    const rows = [], power = (u, v) => [1, u, v, u * u, u * v, v * v, u * u * v, v * v * v];
-    for (const [a, b, c, up] of skin) {
-      const u = (a - centre) / half, v = (b - base) / (edge - base);
-      if (up > .35 && Math.abs(u) < 1.15 && v > -.12 && v < 1.03) rows.push({ u, v, f: power(u, v), c });
-    }
-    const m = 8, A = Array.from({ length: m }, (_, i) => new Float64Array(m + 1).fill(0).map((_, j) => i === j ? 1e-3 : 0));
-    for (const { f, c } of rows) for (let i = 0; i < m; i++) {
-      for (let j = 0; j < m; j++) A[i][j] += f[i] * f[j];
-      A[i][m] += f[i] * c;
-    }
-    for (let i = 0; i < m; i++) for (let r = 0; r < m; r++) if (r !== i) {
-      const k = A[r][i] / A[i][i];
-      for (let j = i; j <= m; j++) A[r][j] -= k * A[i][j];
-    }
-    const w = A.map((row, i) => row[m] / row[i]);
-    const height = (u, v) => power(u, v).reduce((sum, f, i) => sum + f * w[i], 0);
-    // How far single points of the middle stand proud of that arch.
-    const proud = rows.reduce((most, { u, v, c }) => Math.abs(u) < .5 && v > .12 && v < .95 ? Math.max(most, c - height(u, v)) : most, 0);
-    return { digit: name, joint, x, y, z, centre, half, base, edge, tip, height, proud, rows: rows.length };
+    return { digit: name, joint, x, y, z, centre, half, base, edge, tip, ...layBed(skin, { centre, half, base, edge }) };
   });
 }

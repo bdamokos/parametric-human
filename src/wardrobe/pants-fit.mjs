@@ -1,4 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
+import { RAMP } from '../body-fat/sitting.mjs';
 import { lapShapes } from '../shared/seated.mjs';
 import { fitCuffs } from './pants-break.mjs';
 
@@ -112,11 +113,27 @@ function jointBends({ bones, boneInverses }, legs) {
   };
 }
 
+// Standing, the front of trousers falls from a full belly well clear of the thighs. On a lap it lies on
+// them, so this much of it, by side and depth, is no height there.
+function spareOf({ legs, drape, rise, over }, stitches) {
+  const step = .012, rows = [[], []];
+  for (const { x, d, z } of stitches) {
+    const row = rows[x < 0 ? 1 : 0], r = Math.round(d / step);
+    for (const k of [r - 1, r, r + 1]) if (k >= 0) row[k] = max(row[k] ?? 0, z - drape(x, rise - d));
+  }
+  const spare = legs.map((_, side) => Array.from(rows[side], (z = 0, k) => max(0, z - over(side, k * step) - .012)));
+  for (let pass = 0; pass < 3; pass++) for (const row of spare) row.forEach((v, k, old) => { row[k] = .5 * v + .25 * ((old[k - 1] ?? v) + (old[k + 1] ?? v)); });
+  return (side, d) => {
+    const at = d / step, r = Math.floor(at), row = spare[side];
+    return lerp(row[r] ?? 0, row[r + 1] ?? row[r] ?? 0, at - r);
+  };
+}
+
 // Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, waist, rim, stitches) {
   const { legs, cap, rise, fork, shorts, under } = fit, hip = legs[0].hip;
-  const regions = [];
+  const regions = [], spare = fit.sitter ? spareOf(fit, stitches) : () => 0;
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
     const lap = smoothstep(z, .008, .076) * smoothstep(d, .029, .085) * (1 - smoothstep(d, .259, .445));
@@ -136,7 +153,8 @@ function bendRegions(fit, waist, rim, stitches) {
       * (1 - smoothstep(d, .249, .393));
     const forward = lerp(start, hip.z + .318, .48 * u + .52 * u * u) + relief * (1 - turn)
       - (shorts ? .016 * Math.sin(Math.PI * u) : .016 * inset);
-    regions.push({ id, side, across: smoothstep(x, -.078, .078), z, d, turn, forward, overlap,
+    // What hangs from the belly must not pile up on the lap.
+    regions.push({ id, side, across: smoothstep(x, -.078, .078), z, lies: z - fit.drape(x, rise - d) - spare(side, d), d, turn, forward, overlap,
       lap, inner, hike, separate, press });
   }
   return regions;
@@ -152,7 +170,10 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
   const rest = position.array.slice(), normals = normal.array.slice();
   const cuffs = fit.stack && fitCuffs(position, fit, hem);
   const cuffIds = cuffs ? cuffs.flatMap(cuff => cuff.vertices) : [], bends = regions.map(({ id }) => id);
-  const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeAll = shader(geometry, [...cuffIds, ...bends]);
+  // Somebody with buttocks of their own sits on a level seat. Worked out below, once the lap folds.
+  const pressed = fit.sitter && new Float32Array(position.array.length), pressing = [];
+  const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, folds = [...cuffIds, ...bends];
+  let shadeAll = shader(geometry, folds);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), p = new Vector3(), start = new Vector3();
   let active = false;
   function update() {
@@ -166,10 +187,12 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     const { toPelvis, angles, flex, lean } = bendsOf();
     const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map(a => smoothstep(a, 46, 103));
-    if (!max(...lift, ...bend)) return false;
+    const heavy = angles.map(a => pressed ? smoothstep(a * MathUtils.RAD2DEG, ...RAMP) : 0);
+    if (!max(...lift, ...bend, ...heavy)) return false;
     active = position.needsUpdate = true;
     skin.pose(toPelvis);
     fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
+    press(heavy);
     return true;
   }
   function afterPose() {
@@ -194,10 +217,25 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
     position.array.set(rest);
     skin.pose(null, blends);
     fold([a, a], [knee, knee], Array(2).fill(smoothstep(raise, 35, 83)), Array(2).fill(smoothstep(knee, 46, 103)), 0);
+    press(Array(2).fill(smoothstep(raise, ...RAMP)));
     const shape = position.array.slice();
     position.array.set(live);
     return shape;
   });
+  function press([left, right]) {
+    for (const i of pressing) {
+      const by = lerp(right, left, smoothstep(rest[3 * i], -.018, .018));
+      for (let k = 3 * i; k < 3 * i + 3; k++) position.array[k] += by * pressed[k];
+    }
+  }
+  if (pressed) {
+    const shape = lapShapes.get(mesh)(90, 90, fit.sitter.palette);
+    // A braid goes with the trousers it is sewn to.
+    fit.underside ??= fit.sitter.under(geometry, shape);
+    pressed.set(fit.sitter.press(geometry.attributes, shape, fit.underside, .006));
+    for (let i = 0; i < position.count; i++) if (pressed[3 * i] || pressed[3 * i + 1] || pressed[3 * i + 2]) pressing.push(i);
+    shadeAll = shader(geometry, [...new Set([...folds, ...pressing])]);
+  }
   function fold(angles, flex, lift, bend, lean) {
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
     const seated = lift[0] * lift[1];
@@ -212,11 +250,11 @@ export function bendFit(mesh, fit, waist, rim, stitches, hem) {
       if (lap) {
         // Let the lap turn forward immediately below the belt. The
         // shortened front rises in a shallow arc to the top of the thigh.
-        const { d, z, overlap, forward, turn } = point;
+        const { d, lies, overlap, forward, turn } = point;
         p.x -= lap * overlap;
         p.z = lerp(p.z, forward, lap);
         const angle = lerp(angles[1], angles[0], across);
-        const height = z * Math.sin(angle) - (d - rise) * Math.cos(angle) - .019 * lean;
+        const height = lies * Math.sin(angle) - (d - rise) * Math.cos(angle) - .019 * lean;
         p.y = lerp(p.y, hip.y + lerp(rise - waist - .009, height, turn), lap);
       }
       if (inner) {

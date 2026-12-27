@@ -1,5 +1,5 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
-import { fittedPositions, skinBlender } from '../garment.mjs';
+import { clothedPositions, skinBlender } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { lapOnset } from '../shared/seated.mjs';
 import { shader } from './pants-fit.mjs';
@@ -16,7 +16,7 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
   const hip = worldPoint(figure.bones.thigh_l), knee = worldPoint(figure.bones.calf_l);
   const rise = belt - hip.y, thigh = hip.distanceTo(knee);
   const length = rise + pattern.drop * thigh;
-  const points = fittedPositions(body), arm = armTest(figure, body);
+  const points = clothedPositions(body), arm = armTest(figure, body);
   // A short hem ends above the fullest part of the seat.
   const reach = pattern.short ? length + .025 : .32;
   let breadth = 0, lap = 0, seat = 0;

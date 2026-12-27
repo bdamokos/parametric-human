@@ -109,7 +109,9 @@ test('the same person comes out twice, and nobody under 18', () => {
 test('body hair leaves every other trait of a person alone', () => {
   const all = createHash('sha256');
   for (let id = 0; id < 60; id++) {
-    const sex = id % 2 ? 'male' : 'female', { bodyHair, shaving, facialHair, ...rest } = appearanceOf({ id, sex, age: 18 + id, look: { tone: 1 + id % 5 } });
+    const sex = id % 2 ? 'male' : 'female', { bodyHair, shaving, facialHair, bodyFat, glutes, feet, toenails, ...rest } = appearanceOf({ id, sex, age: 18 + id, look: { tone: 1 + id % 5 } });
+    // The form of the body has draws of its own, which the tests of `body-form` look at.
+    delete rest.skin.cellulite;
     readBodyHair(bodyHair, sex);
     readShaving(shaving);
     // Whether a man's beard closes belongs to the hair of his body, its style does not.

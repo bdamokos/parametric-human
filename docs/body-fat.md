@@ -1,0 +1,55 @@
+# Body fat and buttocks
+
+Two bodies of the same weight can differ in where they carry their fat, in the form of their buttocks, and in how firmly the skin holds. `bodyFat` and `glutes` set this for adults, on both bases and at every level of detail.
+
+```js
+import { assembleHuman } from 'parametric-human';
+
+const human = assembleHuman(base, {
+  morphs: { weight: .6 },
+  bodyFat: { distribution: -.7 },
+  glutes: { fullness: .5, lift: -.3, fold: .4 },
+  wardrobe: ['basic_top', 'jeans'],
+});
+```
+
+All traits are optional, and 0 is the body of the base. They work together with `morphs`, `age` and `proportions`. At the `live` [level](levels.md) `bodyFat` takes about 2 MB of memory and `glutes` 5 MB. Children's bases refuse both fields.
+
+## Where the fat lies
+
+`bodyFat.distribution` runs from -1 to 1. It moves fat from one place to another, and the body keeps its volume to within 0.3 %.
+
+| Value | Shape |
+| --- | --- |
+| -1 | Gynoid: a narrow waist, with fuller hips, buttocks and thighs. The outer thighs are widest just below the hip joint |
+| 1 | Android: a firm round belly that starts under the ribs, fuller flanks and upper back, with leaner hips, buttocks and thighs |
+
+On the plain bases the ends change the ratio of waist to hips by about 0.1 in both sexes. Heavier bodies change more and thin ones less, since only fat can move. Among 738 women of 18 to 65 years the ratio was 0.75 with a standard deviation of 0.06, and 0.86 with 0.07 among 677 men ([Staynor et al. 2020](https://doi.org/10.1038/s41598-020-73631-x)). It rises with age in both, and so does the share of fat that lies round the belly ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110), 3,327 adults).
+
+## Loose skin
+
+These traits run from 0 to 1. They suit bodies that lost a lot of weight and old age.
+
+| Trait | At 1 |
+| --- | --- |
+| `bodyFat.loose_arms` | Skin hangs from the back of the upper arm. It moves by up to 20 mm, down and backwards |
+| `bodyFat.belly_fold` | The lower belly hangs over a crease at the groin and runs out at the hips. Clothes span the crease |
+| `bodyFat.neck` | A slack line from the chin to the hollow of the neck, with two faint bands. A thin neck, or one bent forward by age, gets a shorter and smaller one. [`face.chin_fat`](../CONTRACT.md) shapes the chin itself |
+
+The sizes are estimates.
+
+## The buttocks
+
+Each trait of `glutes` runs from -1 to 1.
+
+| Trait | -1 | 1 |
+| --- | --- | --- |
+| `fullness` | Flat, 22 mm less | Round, about 40 mm more in women and 30 mm in men |
+| `lift` | Sunk by about 25 mm, flat above and full below | High and firm |
+| `width` | Narrow hips with a hollow side, 25 mm less | Wide hips with a soft side, 25 mm more |
+| `fold` | No crease below the buttock | A clear crease, longest at the inner side |
+| `cleft` | The sides stand a little apart | The sides press together |
+
+Buttocks sink with weight, age and lost weight ([Gonzalez 2006](https://doi.org/10.1007/s00266-005-0051-y), 87 patients), so [`age`](ageing.md) lowers them, and loosens the skin of the upper arms. `ageing.sag` sets how much. The amounts are estimates.
+
+When a hip bends, the crease goes, the buttock flattens and widens, and the lower valley opens. Each side follows its own hip joint each time `setPose` runs, from 20° of bend and in full at 90°. On a level seat the underside is pressed flat, so that buttocks and thighs rest on one plane, about 25 cm long. The top of a full thigh sinks a little. From the `live` level up trousers follow both; those of a `crowd` keep their cut. `setPose` finds the height of the figure from that.

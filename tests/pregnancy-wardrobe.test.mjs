@@ -214,6 +214,29 @@ if (folder) test('an open coat shows one top from the collar to the hem', async 
   }
 });
 
+test('plain trousers and shorts lie on the seat and the thighs below a belly', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const base = await loadHuman(join(folder, 'female_base.glb'));
+  // How far a mesh reaches back and forward beside the middle, by height over the hip joint in cm.
+  const profile = figure => {
+    const hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), points = fittedPositions(figure.lod[0].find(mesh => mesh.material.name === 'Garment_bottom')), back = {}, front = {};
+    for (let i = 0; i < points.length; i += 3) {
+      const row = Math.round(100 * (points[i + 1] - hip.y)), z = points[i + 2] - hip.z;
+      if (points[i] > .03 && points[i] < .09) [back[row], front[row]] = [max(back[row] ?? 0, -z), max(front[row] ?? 0, z)];
+    }
+    return { back, front };
+  };
+  for (const [id, weeks] of [['trousers', 14], ['basic_shorts', 36]]) {
+    const [usual, plain, below] = [[0, 'auto'], [weeks, 'none'], [weeks, 'under_bump']].map(([pregnancy, maternity]) => {
+      const figure = assembleHuman(base, { pregnancy, wardrobe: ['basic_top', { id, maternity }] }), out = profile(figure);
+      figure.dispose();
+      return out;
+    });
+    // The cloth has no vertex at some heights.
+    for (let row = -4; row < 9; row++) if (row in below.back && row in plain.back) assert.ok(abs(below.back[row] - plain.back[row]) < .004, `${id} at ${weeks} weeks: the seat lies ${(1000 * (plain.back[row] - below.back[row])).toFixed(0)} mm further in at ${row} cm`);
+    for (let row = -16; row < -11; row++) assert.ok(below.front[row] - usual.front[row] < .015, `${id} at ${weeks} weeks: the front lies ${(1000 * (below.front[row] - usual.front[row])).toFixed(0)} mm further out at ${row} cm`);
+  }
+});
+
 test('each kind of garment knows its own ways to be worn', () => {
   const base = syntheticHuman(), wear = (id, maternity, pregnancy = 0) => assembleHuman(base, { ...light, pregnancy, wardrobe: [{ id, maternity }] }).dispose();
   for (const [id, good, bad] of [['jeans', 'under_bump', 'open'], ['trousers', 'over_bump', 'ruched'], ['pencil_skirt', 'over_bump', 'empire'], ['basic_top', 'ruched', 'over_bump'],

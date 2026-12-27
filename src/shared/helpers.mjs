@@ -29,7 +29,9 @@ function follow(helper, limb, rest) {
 
 // The leg helpers take a share of their limb's swing, the helpers of shoulder
 // and elbow follow the arm on its blade. Figures without helper joints get a driver that does nothing.
-export function createHelperDriver({ bones, skeleton, lod }) {
+// Whatever else follows the joints of a figure, such as its buttocks, comes along.
+export function createHelperDriver(figure) {
+  const { bones, skeleton, lod } = figure;
   const rig = skeleton ?? lod?.[0]?.find(mesh => mesh.skeleton)?.skeleton;
   const links = [], arms = [];
   for (const [name, { follows, share }] of Object.entries(contract.skeleton.helpers)) {
@@ -56,5 +58,6 @@ export function createHelperDriver({ bones, skeleton, lod }) {
       helper.updateMatrixWorld(true);
     }
     for (const side of arms) girdle.drive(side);
+    figure.followJoints?.();
   };
 }

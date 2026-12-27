@@ -36,21 +36,25 @@ const options = {
   worn: span(0, 1),
 };
 
+// Whose nails they are: the field of the recipe, the digits and every nail by name.
+const FINGERS = { field: 'nails', digits: DIGITS, names: NAILS, options };
+export const nailOptions = options, upTo = span;
+
 const named = value => value !== null && typeof value === 'object' && !value.isTexture && !value.image;
 
-export function readNails(given = {}, seed = 0) {
-  if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected nails as an object');
-  const { seed: own = seed, ...rest } = given, each = Object.fromEntries(NAILS.map(name => [name, {}]));
-  finite(own, 'nails.seed');
+export function readNails(given = {}, seed = 0, { field, digits, names, options } = FINGERS) {
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError(`Expected ${field} as an object`);
+  const { seed: own = seed, ...rest } = given, each = Object.fromEntries(names.map(name => [name, {}]));
+  finite(own, field + '.seed');
   for (const [key, value] of Object.entries(rest)) {
-    if (!Object.hasOwn(options, key)) throw new RangeError(`Unknown option nails.${key}. Expected ${Object.keys(options).join(', ')} or seed`);
+    if (!Object.hasOwn(options, key)) throw new RangeError(`Unknown option ${field}.${key}. Expected ${Object.keys(options).join(', ')} or seed`);
     if (value === undefined) continue;
     const values = named(value) ? value : { all: value }, read = {};
     for (const [name, one] of Object.entries(values)) {
-      if (name !== 'all' && !DIGITS.includes(name) && !NAILS.includes(name)) throw new RangeError(`Unknown nail ${name} in nails.${key}`);
-      read[name] = options[key](one, 'nails.' + key + (values === value ? '.' + name : ''));
+      if (name !== 'all' && !digits.includes(name) && !names.includes(name)) throw new RangeError(`Unknown nail ${name} in ${field}.${key}`);
+      read[name] = options[key](one, field + '.' + key + (values === value ? '.' + name : ''));
     }
-    for (const name of NAILS) {
+    for (const name of names) {
       const found = read[name] ?? read[name.slice(0, -2)] ?? read.all;
       if (found !== undefined) each[name][key] = found;
     }

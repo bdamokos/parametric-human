@@ -25,6 +25,7 @@ const human = assembleHuman(base, {
 | `veins` | 0–1 | 0 | How much the [veins](#veins) show |
 | `tan_lines` | 0–1 | 0 | Tan on the head, neck and arms, up to the edge of a T-shirt |
 | `acne`, `acne_scars`, `rosacea`, `eczema`, `psoriasis`, `vitiligo`, `stretch_marks` | 0–1 | 0 | [Conditions](#marks-and-conditions), from mild to strong |
+| `cellulite` | 0–1 | 0 | [Dimpled skin](#cellulite) on the back and side of the thighs, the hips and the lower buttocks. For adults only |
 | `marks` | list | none | [Marks](#marks-and-conditions) at places you choose |
 | `seed` | integer | from the person | Places the freckles, moles, veins, conditions and broad patches of uneven tone, and forms the small folds of the [navel](navel.md). By default it follows from what makes the person: family, variant, skin colour, `face`, the seed of `asymmetry`, and the morphs for figure, height, shoulders and a narrow face. Age, weight, muscle and presets move nothing. Set it to keep the marks while you edit the rest |
 
@@ -164,18 +165,30 @@ They are red and raised at first, more brown or purple on dark skin, and pale an
 In the middle of the body: `forehead`, `nose`, `chin`, `throat`, `breastbone`, `belly`, `upper_back`, `lower_back`. On both sides, so with a `side`:
 
 - Head and neck: `temple`, `brow`, `cheek`, `upper_lip`, `jaw`, `neck`
-- Trunk: `chest`, `underarm`, `shoulder_blade`, `flank`, `hip`
+- Trunk: `chest`, `underarm`, `shoulder_blade`, `flank`, `hip`, and `buttock` on adults
 - Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
 - Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
 - Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `heel_tendon`, `foot`
 
 ### Conditions
 
-Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, with crisp and half-pigmented borders and islands of colour round the hairs, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks and upper arms.
+Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, with crisp and half-pigmented borders and islands of colour round the hairs, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks, upper arms, chest and calves, and on adults also on the lower belly, the buttocks and the inner and outer thighs.
+
+Stretch marks are soft bands that lie across the pull of the skin and fan out a little, 1 to 5 mm wide and 10 to 80 mm long, at most 25 in a patch as wide as a hand. They thin out towards both ends. The `seed` decides where they are and how old: on four people out of five they are old, so pale, silky and slightly sunk, and on the others fresh, so red to purple and slightly raised. A higher strength adds bands to the ones that are there and makes them clearer.
 
 All of them add or remove melanin and blood. Inflamed skin is therefore red on fair people and brown to purple on dark skin. A mark belongs to the skin: it bends and stretches with it, and clothes cover it. Brows, beard and down don't grow through scars. [Hair loss](hair.md#hair-loss) has its own field in the recipe.
 
-People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them, and the same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Those from a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars). Vitiligo, bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
+People sampled with [`appearanceOf`](anthropometry.md) carry veins, conditions, scars and birthmarks as often as surveys of their age, sex and skin tone find them. Most women get a mild cellulite. The same person keeps the same marks. `src/population/marks.mjs` lists the rates with their sources. Those from a country also have the [scars of its vaccines](anthropometry.md#vaccination-scars). Vitiligo, bruises, scrapes, burns, raised moles, plasters, tan lines and [hair loss](hair.md) are left to recipes.
+
+### Cellulite
+
+```js
+assembleHuman(base, { skin: { cellulite: .4 } });
+```
+
+`skin.cellulite` draws soft hollows of 8 to 18 mm with small sharper ones between them, in loose patches and up to about a millimetre deep. At .2 they show only in light from the side, at .8 in any light. It has height and no colour, and the skin gets no other tone. From the `live` level up it bends the light on the surface, and the film exporter moves the surface itself. It suits a body of any weight.
+
+80 to 90% of women have it after puberty and few men do ([Friedmann et al. 2017](https://doi.org/10.2147/CCID.S95830)). We found no measured size of the dimples, so theirs is our estimate.
 
 ## Tattoos
 

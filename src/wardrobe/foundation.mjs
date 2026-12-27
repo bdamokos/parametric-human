@@ -1,7 +1,7 @@
 // Take measurements on the wearer's fitted form. These are pattern
 // dimensions, independent of the topology and density of the skin mesh.
 import { MathUtils } from 'three';
-import { fittedPositions } from '../garment.mjs';
+import { clothedPositions } from '../garment.mjs';
 import { isFitted, shaping } from './cut.mjs';
 import { armTest } from './patterns.mjs';
 
@@ -11,7 +11,7 @@ const bell = x => exp(-x * x);
 const gauge = .016;
 
 function measurements(body, figure, belt, shoulder) {
-  const pos = fittedPositions(body), arm = armTest(figure, body);
+  const pos = clothedPositions(body), arm = armTest(figure, body);
   const rows = Array.from({ length: 31 }, () => ({ sides: [], front: [], back: [] }));
   for (let i = 0; i < pos.length; i += 3) {
     const x = abs(pos[i]), y = pos[i + 1] - belt, z = pos[i + 2];

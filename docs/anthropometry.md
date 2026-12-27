@@ -64,7 +64,7 @@ Three fields describe a person, and each is set by itself:
 | Field | Values | Decides |
 | --- | --- | --- |
 | `sex` | `'female'`, `'male'` | Which body, and which survey its dimensions, face, walk and skin come from |
-| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag and fingernails, and how often they shave their body |
+| `presentation` | `'feminine'`, `'masculine'`, `'neutral'` | How somebody dresses and wears their hair: hairstyle, clothes and their cut, frames of glasses, bag, fingernails and toenails, and how often they shave their body |
 | `hormone` | `'estrogen'`, `'testosterone'` | Which course [ageing](ageing.md#hormones) takes in the face, its lines and the hair, whether facial hair grows, and how much [body hair](#body-hair-and-shaving) |
 
 Without the last two, a female body has a feminine presentation and ages with estrogen, and a male body has a masculine one and ages with testosterone.
@@ -285,6 +285,22 @@ The shaving surveys cover Western Europe and the United States, and all populati
 const [visitor] = samplePeople({ sex: 'female', count: 1 }), { shaving, ...unshaved } = appearanceOf(visitor);
 const { bodyHair, ...smooth } = unshaved;
 ```
+
+### Form of the body and feet
+
+`appearanceOf` also draws where an adult carries fat, the form of the buttocks and the feet, as `bodyFat`, `glutes`, `feet`, `toenails` and `skin.cellulite`. Fields that would change nothing are left out. `fitPerson` measures the figure with its `bodyFat` and `glutes`, so waist and hips still agree with the person. Children get none of these fields.
+
+| | Drawn as | From |
+| --- | --- | --- |
+| `bodyFat.distribution` | On average -.33 in women of 25 and -.02 at 65, -.07 in men of 25 and .47 at 65, and .02 more for each point of body mass index above 26. Standard deviation .35 | Ratio of belly to hip fat of 3,327 adults ([Imboden et al. 2017](https://doi.org/10.1371/journal.pone.0175110)). The scale from that ratio to this field, the part of body mass and the spread are our estimates |
+| `loose_arms`, `neck`, `belly_fold` | Loose arms and neck from about 58 on or above a body mass index of 32, the fold from 33 on. Fewer than 1 in 100 have all three from a large loss of weight | Our estimate |
+| `glutes` | `fullness`, `lift` and `width` round the base with a standard deviation of .35. The seat sinks with weight and is wider in women with fat on the hips. [Age](ageing.md) lowers it by itself | Our estimate |
+| `feet.arch` | Round the base, standard deviation .4 | Our estimate |
+| `feet.toes` | The second toe is longest in 40% (`greek`) | [Habib et al. 2026](https://doi.org/10.12688/f1000research.180137.3), 2,636 feet. The split of the rest into 45% `egyptian` and 15% `roman` is our estimate |
+| `feet.bunion` | 26.3% of women and 8.5% of men, 36% and 16% over 65. Most are mild, and 70% have one on both feet | [Nix et al. 2010](https://doi.org/10.1186/1757-1146-3-21), 76 surveys. How strong they are and on which feet is our estimate |
+| `feet.swelling` | 1% of slim people of 50, 12% at 85, more often in heavy people | Our estimate |
+| `toenails` | Short and plain. Polish on 36% of women at 30 and 20% from 75, and by the [presentation](#sex-and-gender) as on fingers | Our estimate |
+| `skin.cellulite` | 85% of women, most of them mildly, and 2 to 8% of men, more with body mass | 80 to 90% of women ([Friedmann et al. 2017](https://doi.org/10.2147/CCID.S95830)). The share of men and the strength are our estimates |
 
 ### Vaccination scars
 

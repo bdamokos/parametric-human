@@ -8,7 +8,7 @@ import { finish } from '../shared/pose-grid.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD } from './tone.mjs';
 
-const { abs, exp, floor, hypot, max, min, round, sqrt } = Math;
+const { abs, ceil, exp, floor, hypot, max, min, round, sqrt } = Math;
 export const PARTS = 16;    // most parts of the map that one figure can use
 export const PIGMENT = 3;  // most melanin that a texel adds or takes away
 // Metres of height to one unit of UV at full scale. Each part takes what its steepest place needs.
@@ -83,6 +83,7 @@ export function exit({ points, index }, faces, from, way) {
  * to `p`, `texel` is the width of a texel there in millimetres: anything narrower turns into
  * steps. `corners` and `weights` are the triangle under it.
  * An item that is `small` gets no part of the map here: tiles.mjs has room for it.
+ * Items over large areas with fine detail are `wide`: the largest part of the map in one picture.
  * Together they take away no more than the `melanin` that the skin has.
  */
 export const skinLayers = (surface, items, melanin) => finish(layering(surface, items, melanin));
@@ -129,12 +130,27 @@ export function* layering(surface, items, melanin = PIGMENT) {
     const key = root(i), u = uv.getX(i), v = uv.getY(i), box = boxes.get(key) ?? [1, 1, 0, 0];
     boxes.set(key, [min(box[0], u), min(box[1], v), max(box[2], u), max(box[3], v)]);
   }
+  // A field may run the length of a limb, and patches may meet. Cut into pieces, they leave a fine picture for everything there.
+  const most = min(...items.map(item => item.wide || Infinity));
+  if (most < 1) for (const [key, [a, b, c, d]] of [...boxes]) {
+    const across = ceil((c - a) / most), up = ceil((d - b) / most);
+    if (across * up < 2) continue;
+    boxes.delete(key);
+    for (let f = 0; f < faces.length; f += 3) {
+      if (root(faces[f]) !== key) continue;
+      const t = [faces[f], faces[f + 1], faces[f + 2]], us = t.map(i => uv.getX(i)), vs = t.map(i => uv.getY(i));
+      const piece = [key, floor(across * (min(...us) - a) / (c - a)), floor(up * (min(...vs) - b) / (d - b))].join(), box = boxes.get(piece) ?? [1, 1, 0, 0];
+      boxes.set(piece, Object.assign([min(box[0], ...us), min(box[1], ...vs), max(box[2], ...us), max(box[3], ...vs)], { piece: true }));
+    }
+  }
   // Join what overlaps, then what grows least, until the shader can hold them.
   const parts = [...boxes.values()], both = (a, b) => [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])];
   const area = ([a, b, c, d]) => max(c - a, d - b) ** 2;
   for (;;) {
     let least = Infinity, pair;
     for (let i = 0; i < parts.length; i++) for (let j = 0; j < i; j++) {
+      // Two pieces of one field overlap a little and stay apart as long as there is room.
+      if (parts[i].piece && parts[j].piece && parts.length <= PARTS) continue;
       const grown = area(both(parts[i], parts[j])) - area(parts[i]) - area(parts[j]);
       if (grown < least) [least, pair] = [grown, [i, j]];
     }
@@ -225,8 +241,9 @@ export function layerTexture({ windows, scan }, width, raise = 1) {
       if (!seen[o]) continue;
       const own = height[o], right = i < width - 1 && seen[o + 1] ? height[o + 1] : own, left = i && seen[o - 1] ? height[o - 1] : own;
       const above = j < width - 1 && seen[o + width] ? height[o + width] : own, below = j && seen[o - width] ? height[o - width] : own;
-      rise[2 * o] = (right - left) / step;
-      rise[2 * o + 1] = (above - below) / step;
+      // At the rim of the picture there is only one side to compare with.
+      rise[2 * o] = (right - left) / (i && i < width - 1 ? step : .5 * step);
+      rise[2 * o + 1] = (above - below) / (j && j < width - 1 ? step : .5 * step);
       most = max(most, abs(rise[2 * o]), abs(rise[2 * o + 1]));
     }
     const span = max(SLOPE, min(STEEPEST, most));
