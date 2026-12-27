@@ -128,9 +128,10 @@ const SCRATCH = .0002;
 function makeWay(skin, values, wanted, { digits = 0, palm = 0 } = {}, lie = []) {
   return overlap(skin, values).nails <= SCRATCH || settled(skin, values, wanted, { digits, palm }, lie);
 }
-// Move solved angles by as little as this hand needs. Whether they still hold.
-function settled(skin, values, wanted, { digits = 0, palm = 0 } = {}, lie = []) {
-  relax(skin, values, values.slice(), [...wanted, ...lie].map(goal => ({ ...goal })), { steps: 40, loose: 1.8, hollow: palm > 0, press: { digits, palm } });
+// Move solved angles by as little as this hand needs. A clenched hand keeps
+// squeezing meanwhile. Whether they still hold.
+function settled(skin, values, wanted, { digits = 0, palm = 0, angles = {} } = {}, lie = []) {
+  relax(skin, values, anglesOf(skin.model, angles, values), [...wanted, ...lie].map(goal => ({ ...goal })), { steps: 40, loose: 1.8, hollow: palm > 0, press: { digits, palm } });
   const { contacts, overlap: left } = report(skin, values, wanted);
   return left.nails <= SCRATCH && left.digits < digits + .0005 && left.palm < palm + .0012 && contacts.every(({ gap }, i) => Math.abs(gap - (wanted[i].gap ?? 0)) < digits + .001);
 }
