@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.7 (27 December 2026)
 
 - Adults can have [teeth of their own](docs/mouth.md#teeth-of-ones-own) (`dentition`): 16 VITA shades, wear, crowding, gaps, over- and underbite, lost teeth, fillings and a bonded retainer. They can wear [braces](docs/mouth.md#braces) (`braces`): metal or ceramic brackets, coloured or steel ties, three wires, molar bands and elastics. The lips close over them.
 - [Eyes that differ](docs/optics.md#eyes-that-differ) (`eyeConditions`): two eye colours or a sector of another, a squint, a drooping lid, a cataract, red eyes or dark circles.
