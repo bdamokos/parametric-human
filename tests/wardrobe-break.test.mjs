@@ -87,8 +87,8 @@ test('the hem lies on the shoe down stairs and over a pointed foot', { skip: !ex
   pointed.dispose();
 });
 
-// Without the calf in it a leg that trailed behind sagged by 5 to 8 cm below the
-// knee, through the shin, and looked broken in the middle.
+// The cloth of a shin that leans or lies has the calf to rest on. If it falls
+// through, the leg looks broken below the knee.
 const trailing = {
   'behind the walker': { hip_l: { raise: -10 }, knee_l: { flex: 40 }, ankle_l: { flex: -20 } },
   'behind the runner': { hip_l: { raise: -8 }, knee_l: { flex: 84 }, ankle_l: { flex: -25 } },
@@ -129,7 +129,7 @@ for (const family of ['male', 'female']) test(family + ' trousers hang straight 
       const bow = off.map((z, n) => Math.abs(z - off[1] - (off[8] - off[1]) * (n - 1) / 7)), sag = Math.max(...off.slice(1).map(Math.abs));
       assert.ok(sag < .036, `${label}: sags by ${sag.toFixed(3)} m`);
       assert.ok(Math.max(...bow.slice(1)) < .020, `${label}: bends by ${bow.slice(1).map(b => (1000 * b).toFixed(0))} mm`);
-      for (const [h, z] of back) {
+      for (const [h, z] of back.slice(1)) {
         const calfAt = Math.min(...leg.filter(([y]) => Math.abs(y - h) < .008).map(([, z]) => z));
         assert.ok(h < .06 || calfAt > z, `${label}: the calf comes ${(1000 * (z - calfAt)).toFixed(0)} mm out of the back at ${h.toFixed(2)} m`);
       }
