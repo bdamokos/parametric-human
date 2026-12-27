@@ -8,6 +8,7 @@
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { bell, chartAt, onHead, smooth } from '../skin/chart.mjs';
+import { ATTRIBUTES } from '../skin/fields.mjs';
 
 const { abs, hypot, max, min, round } = Math;
 // Where each share begins in the upper half of the last word, and its highest value.
@@ -64,4 +65,4 @@ export function coldShares(mesh, skeleton, packed) {
 /** One share of a vertex, from 0 to 1. */
 export const coldShare = (packed, i, name) => (packed[4 * i + 3] >>> PLACES[name][0] & PLACES[name][1]) / PLACES[name][1];
 /** The same in a shader, after `zoneReader`. */
-export const coldReader = name => `float(skinZones.w >> ${PLACES[name][0]}u & ${PLACES[name][1]}u) / ${PLACES[name][1]}.0`;
+export const coldReader = name => `float(${ATTRIBUTES.zones}.w >> ${PLACES[name][0]}u & ${PLACES[name][1]}u) / ${PLACES[name][1]}.0`;

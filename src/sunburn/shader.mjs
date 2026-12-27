@@ -1,13 +1,14 @@
 // What a burn adds to the skin shader: redness and tan up to the edge of the clothes,
 // skin that swells and shines, then dries, and holes with fresh skin in them.
+import { ATTRIBUTES } from '../skin/fields.mjs';
 import { BLOOD, MELANIN } from '../skin/tone.mjs';
 import { MARKS } from '../skin/patterns.mjs';
 import { REACH } from './peeling.mjs';
 
 const f = x => Number(x).toFixed(5), v3 = list => 'vec3(' + list.map(f).join() + ')';
 
-const vertexHead = 'attribute vec4 skinSun; varying vec4 vSkinSun;\n';
-const vertexBody = 'vSkinSun = skinSun;\n';
+const vertexHead = `attribute vec4 ${ATTRIBUTES.sun}; varying vec4 vSkinSun;\n`;
+const vertexBody = `vSkinSun = ${ATTRIBUTES.sun};\n`;
 
 const fragmentHead = `
 // Redness, tan, distance to the edge of the clothes in units of its softness, how burnt.

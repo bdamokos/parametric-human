@@ -7,6 +7,7 @@ import { addIdentity, plain } from '../geometry.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
+import { skinFields } from '../skin/fields.mjs';
 import { MATERIALS, hangLobe } from './lobe.mjs';
 import { canal, creaseShare, earField, earShare, measureEar, rimShare } from './shape.mjs';
 
@@ -83,19 +84,22 @@ function shapeSkin(mesh, sides, target) {
 // The skin of the ears up close: fine pores and lines with a little shine, spread
 // as the skin lies now, and less light through it than through a thin sheet. No light
 // comes back out of the canal.
-function surface({ geometry: { attributes: { position, color, skinMark, skinZone, skinFlow, skinPlace } } }, sides, target, folds) {
-  if (skinZone && skinFlow && skinPlace) {
+function surface(mesh, sides, target, folds) {
+  const { position, color } = mesh.geometry.attributes, { pores, lines, oil, fuzz, thin, shade, place, changed } = skinFields(mesh);
+  if (pores && thin && place) {
     const { position: moved } = target;
     for (const { mirror, origin, measures } of sides) for (let i = 0; i < position.count; i++) {
       const x = (mirror * position.getX(i) - origin.x) / mm, y = (position.getY(i) - origin.y) / mm, z = (position.getZ(i) - origin.z) / mm;
       if (x < -20 || y < -24 || y > 66 || z < -42 || z > 24) continue;
-      skinPlace.setXYZ(i, skinPlace.getX(i) + moved.getX(i), skinPlace.getY(i) + moved.getY(i), skinPlace.getZ(i) + moved.getZ(i));
+      place.set(i, place.get(i, 0) + moved.getX(i), place.get(i, 1) + moved.getY(i), place.get(i, 2) + moved.getZ(i));
       const part = earShare(x, y, z, measures);
       if (!part) continue;
-      skinZone.setXYZ(i, Math.max(skinZone.getX(i), .3 * part), Math.max(skinZone.getY(i), .4 * part), Math.max(skinZone.getZ(i), .18 * part));
-      skinFlow.setZ(i, Math.min(skinFlow.getZ(i), lerp(1, .55, part)));
+      pores.set(i, Math.max(pores.get(i), .3 * part));
+      lines.set(i, Math.max(lines.get(i), .4 * part));
+      oil.set(i, Math.max(oil.get(i), .18 * part));
+      thin.set(i, Math.min(thin.get(i), lerp(1, .55, part)));
     }
-    for (const attribute of [skinZone, skinFlow, skinPlace]) attribute.needsUpdate = true;
+    changed('pores', 'lines', 'oil', 'fuzz', 'thin', 'place');
   }
   if (!color) return;
   for (const { mirror, origin, measures, ear } of sides) for (let i = 0; i < position.count; i++) {
@@ -104,17 +108,17 @@ function surface({ geometry: { attributes: { position, color, skinMark, skinZone
     const fold = ear.prominence && (folds ? folds[i] : ear.prominence * creaseShare(x, y, z, measures) ** 1.5);
     if (fold > .002) {
       color.setXYZ(i, color.getX(i) * (1 - .48 * fold), color.getY(i) * (1 - .48 * fold), color.getZ(i) * (1 - .48 * fold));
-      skinMark?.setZ(i, Math.max(skinMark.getZ(i), fold));
-      skinZone?.setW(i, skinZone.getW(i) * (1 - fold));
+      shade?.set(i, Math.max(shade.get(i), fold));
+      fuzz?.set(i, fuzz.get(i) * (1 - fold));
     }
     const deep = canal(x, y, z, measures.flap);
     if (!deep) continue;
     color.setXYZ(i, color.getX(i) * (1 - .9 * deep), color.getY(i) * (1 - .97 * deep), color.getZ(i) * (1 - .97 * deep));
     // Nor does it shine.
-    skinMark?.setZ(i, Math.max(skinMark.getZ(i), deep));
+    shade?.set(i, Math.max(shade.get(i), deep));
   }
   color.needsUpdate = true;
-  if (skinMark) skinMark.needsUpdate = true;
+  changed('shade');
 }
 
 // The rim is a coarse ring at rest: round its corners, and take the normals of it

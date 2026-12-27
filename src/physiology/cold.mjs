@@ -9,6 +9,7 @@ import { finite } from '../math.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { coldShares } from './cold-map.mjs';
 import { chill, coldLayer, lossSeen } from './cold-shader.mjs';
+import { skinFields } from '../skin/fields.mjs';
 import { palmar } from '../skin/tone.mjs';
 
 const fields = ['level', 'goosebumps', 'pallor', 'cyanosis'], { max, min } = Math;
@@ -49,9 +50,9 @@ export const cold = () => definePlugin({
           uniforms.skinColdSeen.value.set(lossSeen(melanin), lossSeen(palmar(melanin)));
           figure.skin.zones();
           figure.skin.extend({ ...coldLayer(uniforms), prepare(mesh) {
-            const { skinZones } = mesh.geometry.attributes;
-            coldShares(mesh, figure.skeleton, skinZones.array);
-            skinZones.needsUpdate = true;
+            const { zones, changed } = skinFields(mesh);
+            coldShares(mesh, figure.skeleton, zones.attribute.array);
+            changed('zones');
           } });
         }
         uniforms.skinCold.value.set([goosebumps, pallor, cyanosis, figure.skin.tone.melanin]);

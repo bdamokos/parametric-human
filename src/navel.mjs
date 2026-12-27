@@ -12,6 +12,7 @@ import { contract } from './contract.mjs';
 import { fittedPositions } from './garment.mjs';
 import { plain } from './geometry.mjs';
 import { finite } from './math.mjs';
+import { skinFields } from './skin/fields.mjs';
 
 const { abs, atan2, cos, exp, hypot, max, min, PI, sin, sqrt } = Math, { lerp, smoothstep } = MathUtils;
 const { ranges } = contract.navel;
@@ -338,7 +339,7 @@ function filmFaces({ sourceIndex, sourceEdges, sourceVertexCount }, inside) {
 
 /** Shape the skin in its bind pose and return the vertices that moved. */
 export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour = '#c69076' } = {}) {
-  const { geometry } = mesh, { position, normal, uv, color, skinMark, skinPlace, skinBack } = geometry.attributes, { fullPosition: full, sourceVertexCount } = geometry.userData, middle = traits && uv ? centreOf(uv) : -1;
+  const { geometry } = mesh, { position, normal, uv, color } = geometry.attributes, { shade, place: rested, chart, changed } = skinFields(geometry), { fullPosition: full, sourceVertexCount } = geometry.userData, middle = traits && uv ? centreOf(uv) : -1;
   if (middle < 0) return [];
   const points = fittedPositions(mesh), bind = plain(full ?? position), at = (from, i, to) => to.fromArray(from, 3 * i);
   const c = at(points, middle, new Vector3()), rest = at(bind, middle, new Vector3()), p = new Vector3(), q = new Vector3(), near = [], x = new Vector3(), y = new Vector3(), n = new Vector3();
@@ -406,9 +407,8 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     const [u, v, w] = local(i), rho = hypot(u, v / TALL) / ring;
     if (rho > 22) continue;
     // The lip and floor overlap in the laid UVs. Keep separate coordinates
-    // from before the fold, well above the knuckles in skinBack.y. Keep w
-    // for sun spots, and extend xy beyond the last nonzero weight.
-    if (skinBack && rho < RINGS) skinBack.setXYZ(i, u / ring, 16 + v / ring, 1 - smoothstep(rho, 4, 6));
+    // from before the fold, well above the knuckles in its second number. Extend them beyond the last nonzero weight.
+    if (chart && rho < RINGS) chart.set(i, u / ring, 16 + v / ring, 1 - smoothstep(rho, 4, 6));
     // Small forms of the belly stay outside the rim. The base has a shallow dent within it.
     const own = (lerp(forms(u, v), w, smoothstep(rho, 17, 22)) - Q(u, v)) * smoothstep(rho, 4.5, RINGS + 1);
     surface(u, v, m);
@@ -421,7 +421,7 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
     p.set(m.x - u, m.y - v, m.z + own - w);
     if (p.lengthSq() < 1e-8) continue;
     q.set(0, 0, 0).addScaledVector(x, .001 * p.x).addScaledVector(y, .001 * p.y).addScaledVector(n, .001 * p.z);
-    if (skinPlace) skinPlace.setXYZ(i, skinPlace.getX(i) + q.x, skinPlace.getY(i) + q.y, skinPlace.getZ(i) + q.z);
+    if (rested) rested.set(i, rested.get(i, 0) + q.x, rested.get(i, 1) + q.y, rested.get(i, 2) + q.z);
     laid.setXY(i, uv.getX(i) + U(m.x, m.y) - U(u, v), uv.getY(i) + V(m.x, m.y) - V(u, v));
     for (const to of full && full !== position ? [position, full] : [position]) to.setXYZ(i, to.getX(i) + q.x, to.getY(i) + q.y, to.getZ(i) + q.z);
     const keep = smoothstep(rho, 5, RINGS + 1), length = p.fromBufferAttribute(normal, i).length() || 1;
@@ -437,19 +437,17 @@ export function seatNavel(mesh, traits, { fat = 0, slack = 0, seed = 0, colour =
       const tone = 1 - pigment * (1 - smoothstep(rho, 1, 6)), scar = (1 - .55 * shut(shape)) * (1 - smoothstep(rho, 1.5, 4.7));
       color.setXYZ(i, color.getX(i) * tone, color.getY(i) * tone * (1 - .07 * scar), color.getZ(i) * tone * (1 - .06 * scar));
     }
-    if (skinMark && skinBack) {
+    if (shade && chart) {
       // Measure depth and the visible opening in the same frame as the cup.
       // Taper over several rings to leave the rolled lip open to reflections.
       const down = b - shape.shift, deep = smoothstep(plane - h, 0, 6) * (1 - smoothstep(rho, 2.5, 5));
       const sky = deep ? opening(shape, Ct * a + St * down, Ct * down - St * a, h, [Ct * du.x + St * du.y, Ct * du.y - St * du.x, du.z]) : 1;
       const lost = deep * (1 - sky);
-      skinMark.setZ(i, max(skinMark.getZ(i), lost + (1 - lost) * max(0, dim)));
+      shade.set(i, max(shade.get(i), lost + (1 - lost) * max(0, dim)));
     }
   }
-  if (skinBack) skinBack.needsUpdate = true;
+  changed('chart', 'shade', 'place');
   if (color) color.needsUpdate = true;
-  if (skinMark) skinMark.needsUpdate = true;
-  if (skinPlace) skinPlace.needsUpdate = true;
   if (moved.length) geometry.setAttribute('uv', laid);
   position.needsUpdate = normal.needsUpdate = true;
   if (full) full.needsUpdate = true;

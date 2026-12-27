@@ -8,6 +8,7 @@ import { definePlugin } from '../plugins.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
+import { skinFields } from '../skin/fields.mjs';
 import { skinSurface } from '../skin/layers.mjs';
 import { frameAt } from '../skin/places.mjs';
 import { handJoints, handUnit } from './landmarks.mjs';
@@ -146,7 +147,7 @@ function plan(skeleton, side, worn, seed) {
 
 // The skin of one mesh over the worn joints of one hand.
 function* shapeHand(mesh, hand, points, ways) {
-  const { geometry: { attributes: { skinIndex, skinWeight, handSkin } }, skeleton, bindMatrix } = mesh, { model, unit, digits, side } = hand;
+  const { geometry: { attributes: { skinIndex, skinWeight } }, skeleton, bindMatrix } = mesh, { handLines, changed } = skinFields(mesh), { model, unit, digits, side } = hand;
   const toHand = model.toHand.clone().multiply(bindMatrix), back = new Matrix4().copy(toHand).invert(), p = new Vector3(), q = new Vector3(), move = new Vector3(), radius = new Vector3();
   const digitOf = skeleton.bones.map(({ name }) => name.endsWith('_' + side) ? DIGITS.findIndex(digit => name.startsWith(digit + '_')) : -1), palmOf = skeleton.bones.map(({ name }) => name === 'hand_' + side);
   const count = points.length / 3;
@@ -190,27 +191,23 @@ function* shapeHand(mesh, hand, points, ways) {
     }
     // Folds have no room on skin that is stretched over a hard bump. Over the
     // middle joint they lie deeper, in ovals of loose skin.
-    if (max(calm, deep) > .01 && handSkin) {
-      const part = handSkin.getW(i), half = floor(.5 * part);
-      handSkin.setW(i, part - 2 * half + 2 * Math.round(half * (1 - .75 * calm + .7 * deep)));
-    }
+    if (max(calm, deep) > .01) handLines?.set(i, handLines.get(i) * (1 - .75 * calm + .7 * deep));
     const far = move.length() * unit;
     if (far > 1e-6) ways.set(i, move.clone().transformDirection(back).multiplyScalar(far));
   }
-  if (handSkin) handSkin.needsUpdate = true;
+  changed('handLines');
 }
 
 // The lines of the hand wear away under a callus.
 function wearLines(mesh, spots, points) {
-  const { handSkin } = mesh.geometry.attributes;
-  if (!handSkin) return;
-  for (let i = 0; i < handSkin.count; i++) for (const { x, y, z, reach, much } of spots) {
+  const { handPlace, handLines, changed } = skinFields(mesh);
+  if (!handLines) return;
+  for (let i = 0; i < handPlace.count; i++) for (const { x, y, z, reach, much } of spots) {
     const far = Math.hypot(points[3 * i] - x, points[3 * i + 1] - y, points[3 * i + 2] - z) / reach;
     if (far > 1.2) continue;
-    const part = handSkin.getW(i), half = floor(.5 * part);
-    handSkin.setW(i, part - 2 * half + 2 * Math.round(half * (1 - .8 * much * smooth(1.2, .4, far))));
+    handLines.set(i, handLines.get(i) * (1 - .8 * much * smooth(1.2, .4, far)));
   }
-  handSkin.needsUpdate = true;
+  changed('handLines');
 }
 
 // The plates go along with the ends of the fingers.
