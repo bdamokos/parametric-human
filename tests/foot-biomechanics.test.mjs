@@ -205,6 +205,33 @@ test('toes that bend back wind the arch up and shorten the foot, also when nothi
   figure.dispose();
 }));
 
+test('a raised heel bends the foot at the ball without a neck behind it', { skip }, () => both(async sex => {
+  const nearest = (p, a, b) => { const y = b[0] - a[0], z = b[1] - a[1], u = max(0, min(1, ((p[0] - a[0]) * y + (p[1] - a[1]) * z) / (y * y + z * z || 1))); return hypot(p[0] - a[0] - u * y, p[1] - a[1] - u * z); };
+  for (const feet of [{}, { arch: -1 }, { arch: 1 }]) {
+    const figure = await standing(sex, feet), foot = reader(figure), { skin: { t, across, high, rest } } = foot, solver = createFootBiomechanics(figure);
+    // From the back of the foot to the nearest sole, along the inner, middle and outer third.
+    const thick = points => [[.12, .4], [.35, .65], [.6, .88]].flatMap(([from, to]) => {
+      const line = pick => Array.from({ length: 14 }, (_, i) => .44 + .03 * i).flatMap(at => {
+        const own = points.map((p, n) => [Math.exp(-.5 * ((t[n] - at) / .018) ** 2), p, n]).filter(([, , n]) => across[n] > from && across[n] < to && abs(t[n] - at) < .05 && pick(n)), all = own.reduce((sum, [w]) => sum + w, 0);
+        return all ? [[1, 2].map(k => own.reduce((sum, [w, p]) => sum + w * p[k], 0) / all)] : [];
+      });
+      const back = line(n => high[n] > .72).slice(4, 11), sole = line(n => rest[3 * n + 1] < 9 || high[n] < .22);
+      return back.map(p => min(...sole.slice(1).map((b, i) => nearest(p, sole[i], b))));
+    });
+    solver.update();
+    const flat = thick(foot.points());
+    for (const angle of [15, 30, 45]) {
+      figure.setPose({ surfaceY: 0 });
+      raiseHeels(figure, { l: angle, r: angle });
+      solver.update({ l: { load: .5 }, r: { load: .5 } });
+      const least = min(...thick(foot.points()).map((v, i) => v / flat[i]));
+      assert.ok(least > .85, `${sex} ${JSON.stringify(feet)} ${angle} degrees up: ${(100 * least).toFixed(0)}% of the thickness is left`);
+    }
+    solver.dispose();
+    figure.dispose();
+  }
+}));
+
 test('pads under weight go flat and wide, those without hang down round and narrow, with the same volume', { skip }, () => both(async sex => {
   const figure = await standing(sex), foot = reader(figure), solver = createFootBiomechanics(figure), { skin: { t, rest }, faces } = foot;
   const of = load => { solver.update({ l: { load } }); const points = foot.points(); return { points, area: printed(foot, points), heel: breadth(foot, points, 0, .22), ball: breadth(foot, points, .58, .78) }; };

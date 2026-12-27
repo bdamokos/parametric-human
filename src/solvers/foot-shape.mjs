@@ -116,11 +116,25 @@ export function toesOf(foot, { load, grip, spread, lift }, frame, ground) {
 
 // The skin over the joint of the toes. Weighted between two bones it folds into a
 // notch beside the big toe, so it turns bit by bit from one bone to the other here.
-// The back of the foot, far from the joint, takes a longer way for it than the sole.
 // The line across the joints runs back to the little toe.
-const FOLD = [-24, 18], TOP = -42, ASLANT = 16;
-function fold(p, [, by, bz], share, w, angle) {
-  const y = p[1] - by, z = p[2] - bz, c = cos(angle * share), s = sin(angle * share), up = y * c + z * s, ahead = z * c - y * s;
+const FOLD = [-24, 18], ASLANT = 16;
+// On the sole skin turns about the joint, `share` of the way. The back of the foot would come
+// closer to the joint like that and the foot get a neck. There the skin behind the joint
+// and that on the toes keep their height over the bones, up to a round corner between them.
+const WEDGE = [40, 28], BACK = [.2, .7];
+function fold(p, [, by, bz], { share, behind, before, over }, w, angle) {
+  const y = p[1] - by, z = p[2] - bz, c = cos(angle * share), s = sin(angle * share);
+  let up = y * c + z * s, ahead = z * c - y * s;
+  if (over) {
+    // How far along the curve, which is where it was when nothing bends.
+    const u = clamp((behind + z) / (behind + Math.sqrt(max(0, behind * behind + (before - behind) * (behind + z)))));
+    if (u > 0 && u < 1) {
+      // The corner is nearer than the joint for skin above it.
+      const above = max(0, y), below = y - above, near = above * Math.tan(angle / 2), a = max(4, behind - near) * (1 - u) ** 2, b = max(4, before - near) * u * u;
+      up += over * (above + below * c + b * sin(angle) - up);
+      ahead += over * (b * cos(angle) - a - near - below * s - ahead);
+    }
+  }
   // What the bones make of the point is taken out again.
   const a = w * cos(angle) + 1 - w, b = w * sin(angle), size = a * a + b * b;
   p[1] = by + (a * up - b * ahead) / size;
@@ -151,16 +165,17 @@ export function bendFoot(foot, table, by, turns, bent) {
     p[0] += by.splay * apart * ahead * low * (by.splay < 0 ? 1 - keep : 1);
     if (t < .85) {
       // The sole is free between heel and ball, most on the inner side, and the back of the foot goes along.
-      const sole = smooth(.17, .42, t) * (1 - smooth(.44, .64, t)) * (by.weight * lerp(1, .22, smooth(.15, .95, m)) + by.wind * (1 - smooth(.25, .7, m))), back = smooth(.16, .46, t) * lerp(1, .62, m), arched = back * (by.weight * (1 - smooth(.52, .82, t)) + by.wind * (1 - smooth(.46, .68, t)));
+      // What the toes pull up ends well behind the ball, or the foot would be thin there on a raised heel.
+      const sole = smooth(.17, .42, t) * (by.weight * (1 - smooth(.44, .64, t)) * lerp(1, .22, smooth(.15, .95, m)) + by.wind * (1 - smooth(.38, .56, t)) * (1 - smooth(.25, .7, m))), back = smooth(.16, .46, t) * lerp(1, .62, m), arched = back * (by.weight * (1 - smooth(.52, .82, t)) + by.wind * (1 - smooth(.5, .78, t)));
       const wide = smooth(.2, .45, t) * (1 - smooth(.52, .72, t));
       p[1] += lerp(sole, arched, smooth(.15, .85, high[n])) * (1 - smooth(72, 112, y));
       p[0] += arch * wide * ((1 - m) ** 2 * .42 - m * m * .26) * bell((y - 20) / 24);
     }
     // Under weight the forefoot goes ahead, and a pull on the fascia draws the heel to the ball.
-    p[2] += (by.shorter.wind * (1 - smooth(.2, .66, t)) - by.shorter.weight * smooth(.2, .66, t)) * low;
+    p[2] += (by.shorter.wind * (1 - smooth(.14, .5, t)) - by.shorter.weight * smooth(.2, .66, t)) * low;
     if (abs(bent) > 1e-3 && t > .4) {
-      const share = smooth(lerp(FOLD[0], TOP, smooth(8, 34, y)), FOLD[1], z - foot.ball[2] + ASLANT * (m - .3)), w = bone[o + 2];
-      if (share !== w) fold(p, foot.ball, share, w, bent * RAD);
+      const slant = ASLANT * (m - .3), from = z - foot.ball[2], share = smooth(...FOLD, from + slant), w = bone[o + 2], over = from > -WEDGE[0] - slant && from < WEDGE[1] - slant ? smooth(...BACK, high[n]) : 0;
+      if (over || share !== w) fold(p, foot.ball, { share, behind: WEDGE[0] + slant, before: WEDGE[1] - slant, over }, w, bent * RAD);
     }
     moved[o] = p[0]; moved[o + 1] = p[1]; moved[o + 2] = p[2];
   }
