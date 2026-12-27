@@ -7,7 +7,7 @@ const { lerp, smoothstep } = MathUtils;
 export const openShoes = Object.freeze(Object.fromEntries(Object.entries({
   sandal:    { soleHeight: .014, heelHeight: .007, push: .075, lag: .12, slide: .003, grip: .34 },
   slipper:   { soleHeight: .020, heelHeight: .003, push: .17, lag: .22, slide: .004, grip: .76 },
-  flip_flop: { soleHeight: .016, heelHeight: .001, push: .22, lag: .34, slide: .007, grip: .27 },
+  flip_flop: { soleHeight: .016, heelHeight: .001, push: .22, lag: .285, slide: .007, grip: .27 },
   mule:      { soleHeight: .018, heelHeight: .038, push: .16, lag: .22, slide: .004, grip: .92 },
   mary_jane: { soleHeight: .015, heelHeight: .028, push: .041, lag: .058, slide: .001, grip: .84 },
   slingback: { soleHeight: .013, heelHeight: .049, push: .060, lag: .103, slide: .004, grip: .86 },

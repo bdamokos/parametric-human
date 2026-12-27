@@ -151,6 +151,9 @@ test('a tipped slip-on rolls onto the floor and stays detachable across a repeat
   assert.ok(after.feet.left.ankle.distanceTo(on.feet.left.ankle) > .04);
   grounded(after.feet.left, true);
   assert.ok(Math.abs(shoe.root.getWorldPosition(new Vector3()).y) < .0008);
+  const putBackOn = controller.planTransfer(shoe);
+  const restart = controller.update({ transfer: putBackOn, time: 0 });
+  assert.ok(restart.feet.left.ankle.distanceTo(after.feet.left.ankle) < .0008);
 });
 
 test('both hands operate a planted shoe buckle and return to the same standing pose when seeking', { skip }, async t => {

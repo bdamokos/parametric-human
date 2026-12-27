@@ -25,8 +25,9 @@ function lowerBody(rig, { base, targets, shift, foot, weight, lift = 1 }) {
   const down = lerp(.545, .66, lift) * length - (mid.y - .5 * (left.ankle.y + right.ankle.y));
   shift.addScaledVector(forward, weight * back).addScaledVector(across, weight * sign(foot) * .015 * length);
   shift.y += weight * weight * down;
+  const room = (1 - lift) * weight * weight;
   for (const side of sides) {
-    const turn = side === foot ? .20 : .46;
+    const turn = side === foot ? lerp(.20, .60, weight * weight) + .10 * room : .54 + .14 * room;
     targets[side].heading = targets[side].heading.clone().multiply(rotation(Y, weight * turn * sign(side)));
   }
 }
@@ -71,12 +72,16 @@ function measureGrip(skeleton, side) {
 // Keep the grasp fixed and roll the unused fingers clear of the shin,
 // the instep and the ground. Each constraint turns the wrist about the
 // point of contact, so clearing a little finger never pulls the tab away.
-function clearFingers(rig, leg, hand, centre, pad, turn, floorY) {
+function clearFingers(rig, leg, support, hand, centre, pad, turn, floorY) {
   const { model, skin } = hand, scale = rig.scale;
   const ankle = at(leg.foot), heel = ankle.clone().addScaledVector(Y, -.026 * scale);
   const ball = at(leg.toe).addScaledVector(Y, .009 * scale);
-  const spans = [[ankle, at(leg.knee).sub(ankle), .040], [heel, ball.sub(heel), .042]];
-  const marks = [];
+  const otherAnkle = at(support.foot);
+  const spans = [
+    [ankle, at(leg.knee).sub(ankle), .040], [heel, ball.sub(heel), .042],
+    [otherAnkle, at(support.knee).sub(otherAnkle), .043],
+  ];
+  const marks = [[pad.clone().negate(), .024]];
   for (const [digit, joints] of Object.entries(model.digits)) {
     const radius = digit === 'thumb' ? .011 : .009;
     for (const { p } of joints.slice(-3)) marks.push([p.clone().sub(pad), radius]);
@@ -108,7 +113,74 @@ function clearFingers(rig, leg, hand, centre, pad, turn, floorY) {
   }
 }
 
-function placeHand(rig, hand, side, axes, contact, { foot, weight, grip, pinch, floorY = 0 }) {
+function legShells(rig) {
+  return sides.flatMap(side => {
+    const leg = rig[side], knee = at(leg.knee);
+    return [[knee, at(leg.foot).sub(knee), .055], [knee, at(leg.hip).sub(knee), .078]];
+  });
+}
+
+// The shoulder and wrist fix a circle on which the elbow can swivel.
+// Compare the whole arm with both legs so the wrist can remain steady.
+function clearElbow(rig, chain, spans, wrist, release) {
+  const { shoulder, arm, dir } = chain;
+  const axis = wrist.clone().sub(shoulder).normalize();
+  const radius = at(arm.forearm).sub(shoulder);
+  const elbow = new Vector3(), p = new Vector3(), v = new Vector3();
+  function depth(turn) {
+    elbow.copy(radius).applyAxisAngle(axis, dir * turn).add(shoulder);
+    let intrusion = 0;
+    for (const end of [shoulder, wrist]) {
+      for (let i = 0; i < 7; i++) {
+        const t = i / 7;
+        p.lerpVectors(elbow, end, t);
+        const width = end === wrist ? lerp(.041, .030, t) : .049;
+        for (const [knee, line, thickness] of spans) {
+          v.copy(p).sub(knee);
+          const along = MathUtils.clamp(v.dot(line) / line.lengthSq(), 0, 1);
+          const gap = v.addScaledVector(line, -along).length() / rig.scale;
+          intrusion = Math.max(intrusion, width + thickness - gap);
+        }
+      }
+    }
+    return intrusion;
+  }
+  const initial = depth(0);
+  if (!initial) return 0;
+  let sum = 0, weight = 0;
+  for (let i = -7; i <= 8; i++) {
+    const turn = i * .16, cost = depth(turn);
+    const share = Math.exp(-cost / .009 - 1.5 * turn * turn);
+    sum += turn * share;
+    weight += share;
+  }
+  return sum / weight * smoothstep(initial, 0, .020) * (1 - release);
+}
+
+// An open hand need not stay on the contact line while it approaches
+// or withdraws. Steer the lower arm around either leg on that path.
+function freeWristClearance(rig, arm, spans, wrist, forward) {
+  const elbow = at(arm.forearm);
+  const push = new Vector3(), point = new Vector3(), away = new Vector3();
+  let total = 0;
+  for (let i = 1; i <= 6; i++) {
+    const u = i / 6;
+    point.lerpVectors(elbow, wrist, u);
+    for (const [knee, line, thickness] of spans) {
+      away.copy(point).sub(knee);
+      away.addScaledVector(line, -MathUtils.clamp(away.dot(line) / line.lengthSq(), 0, 1));
+      const gap = away.length(), depth = (thickness + lerp(.041, .035, u)) * rig.scale - gap;
+      if (depth <= 0) continue;
+      away.addScaledVector(forward, .014 * rig.scale).normalize();
+      const influence = smoothstep(depth, 0, .010 * rig.scale);
+      push.addScaledVector(away, influence * depth * (1.7 + .45 * (1 - u)));
+      total += influence;
+    }
+  }
+  return push.multiplyScalar(1 / Math.max(1, total)).clampLength(0, .085 * rig.scale);
+}
+
+function placeHand(rig, hand, side, axes, spans, contact, { foot, weight, grip, pinch, floorY = 0 }) {
   const { model, skin, ready, closed, thumb, index } = hand;
   const outer = side === foot, brace = side === 'left';
   const { forward, across } = axes, start = model.measure();
@@ -150,7 +222,7 @@ function placeHand(rig, hand, side, axes, contact, { foot, weight, grip, pinch, 
     away.applyAxisAngle(Y, nearFloor * (brace ? -.55 * close : .20));
   }
   const oriented = basis(down, away.clone().negate()).multiply(hand.palm);
-  clearFingers(rig, rig[foot], hand, contact.point, pad, oriented, floorY);
+  clearFingers(rig, rig[foot], rig[foot === 'left' ? 'right' : 'left'], hand, contact.point, pad, oriented, floorY);
   const chain = armChain(model.skeleton, side, axes);
   const girdle = shoulderGirdle(model.skeleton);
   const { clavicle, scapula, upper, lower } = girdle.sides[side[0]];
@@ -166,12 +238,19 @@ function placeHand(rig, hand, side, axes, contact, { foot, weight, grip, pinch, 
     .normalize().lerp(Y, nearFloor);
   wrist.addScaledVector(leave, (.043 + contact.width) * (1 - grip));
   const path = freeWrist(chain).lerp(wrist, 1 - release);
+  // Come round the leg on the way down. Pick up a fallen end behind
+  // the ankle from the rear and reach the raised pin from in front.
+  const behind = contact.point.clone().sub(at(rig[side].foot)).dot(forward) / rig.scale;
+  const rear = nearFloor * (1 - smoothstep(behind, -.040, .015));
+  const pass = rig.legLength * smoothstep(weight, .28, .67) * (1 - smoothstep(weight, .73, .98));
   const arc = rig.legLength * 4 * release * (1 - release);
-  path.addScaledVector(forward, .11 * arc).addScaledVector(across, sign(side) * .10 * arc).addScaledVector(Y, .07 * arc);
+  path.addScaledVector(forward, .17 * arc + pass * lerp(.19, -.26, rear))
+    .addScaledVector(out, .15 * arc + .18 * pass * rear * (1 - smoothstep(weight, .69, .88)))
+    .addScaledVector(Y, .14 * arc);
   // Bring the crossing elbow between the knees while lifting the loose
   // end. It can swing forwards again once the hand clears the instep.
   const inside = medial * (1 - smoothstep(height, .075, .15));
-  const swing = outer ? lerp(.90, .58, nearFloor) : lerp(1.15, -.78, inside);
+  const swing = outer ? lerp(1.23, .79, nearFloor) : lerp(1.15, -.78, inside);
   chain.swing = swing * (1 - release);
   carryShoulder(chain, path, release);
   // Keep the elbow soft during descent. Aim above the strap until the
@@ -180,7 +259,31 @@ function placeHand(rig, hand, side, axes, contact, { foot, weight, grip, pinch, 
   const span = path.clone().sub(chain.shoulder).setY(0).lengthSq();
   const low = chain.shoulder.y - Math.sqrt(Math.max(0, radius * radius - span));
   path.y += Math.max(0, low - path.y) * smoothstep(weight, 0, .35) * (1 - smoothstep(weight, .90, 1));
-  reachArm(chain, path, palm, release);
+  // On a long step the grip can come just beyond a straight arm. Turn
+  // the wrist a little about the pad, keeping the fingers on the strap.
+  const spare = chain.a + chain.b - .003 * rig.scale;
+  const line = path.clone().sub(chain.shoulder);
+  if (line.length() > spare && grip > 0) {
+    const lever = pad.clone().applyQuaternion(oriented).multiplyScalar(rig.scale);
+    const axis = lever.clone().cross(line);
+    const turn = grip * Math.min(.20, (line.lengthSq() - spare * spare) / (2 * axis.length() + .00001));
+    const q = rotation(axis.normalize(), turn).normalize();
+    path.add(lever).sub(lever.applyQuaternion(q));
+    palm.premultiply(q);
+  }
+  let placed = reachArm(chain, path, palm, release);
+  const turn = clearElbow(rig, chain, spans, placed, release);
+  if (Math.abs(turn) > .001) {
+    chain.swing += turn;
+    placed = reachArm(chain, path, palm, release);
+  }
+  const free = (1 - grip) ** 2 * smoothstep(weight, .25, .6);
+  for (let pass = 0; free && pass < 3; pass++) {
+    const push = freeWristClearance(rig, chain.arm, spans, placed, forward);
+    if (push.lengthSq() < 1e-7) break;
+    path.addScaledVector(push, free);
+    placed = reachArm(chain, path, palm, release);
+  }
   if (startArm) {
     for (const [b, q] of startArm) b.quaternion.slerp(q, 1 - smoothstep(weight, 0, .28));
     girdle.drive(side);
@@ -197,8 +300,9 @@ export function createBucklePose(figure) {
   function reach(options) {
     const { foot, weight, stabilize, pinch } = options;
     const axes = bow(rig, foot, weight);
-    const { stabilizeError } = placeHand(rig, left, 'left', axes, stabilize, options);
-    const { thumbError, indexError } = placeHand(rig, right, 'right', axes, pinch, options);
+    const spans = legShells(rig);
+    const { stabilizeError } = placeHand(rig, left, 'left', axes, spans, stabilize, options);
+    const { thumbError, indexError } = placeHand(rig, right, 'right', axes, spans, pinch, options);
     const pinchError = Math.max(thumbError, indexError);
     return { stabilizeError, thumbError, indexError, pinchError, reached: Math.max(stabilizeError, pinchError) < .004 };
   }

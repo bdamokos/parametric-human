@@ -9,12 +9,13 @@ const { lerp, smoothstep, clamp } = MathUtils;
 const { PI, cos, sin, abs } = Math;
 
 // Ease a strip over the facets between skin samples, fixing both ends.
-function fair(points, passes = 2) {
+function fair(points, passes = 2, amount = 1) {
+  const neighbour = .25 * amount, centre = 1 - 2 * neighbour;
   for (let k = 0; k < passes; k++) {
     let { x, y, z } = points[0];
     for (let i = 1; i < points.length - 1; i++) {
       const p = points[i], q = points[i + 1], a = p.x, b = p.y, c = p.z;
-      p.set(.5 * a + .25 * (x + q.x), .5 * b + .25 * (y + q.y), .5 * c + .25 * (z + q.z));
+      p.set(centre * a + neighbour * (x + q.x), centre * b + neighbour * (y + q.y), centre * c + neighbour * (z + q.z));
       x = a;
       y = b;
       z = c;
@@ -379,23 +380,29 @@ function flipFlop(kit) {
   const rosette = stud(kit, arms[0].arm, 1, 1, .00515);
   const cuts = new Array(29);
   const rails = Array.from({ length: 7 }, () => Array.from({ length: 29 }, () => new Vector3()));
-  return ({ section, seat, web = last.toePost }) => {
-    // The cleft runs just lateral to the web. A flat webbing post can
-    // pass between the two toes without widening the gap.
-    const x = web.x + sign * .00092, z = web.z - .00086;
-    for (let j = 0; j <= 28; j++) cuts[j] = section(lerp(.43 * last.length, z, j / 28), .0115);
-    // Find the ray through the measured first web, independent of toe
-    // order and stance width. The two branches share this exact junction.
-    const tip = cuts[28];
+  const through = (tip, x) => {
     let lo = 0, hi = 1;
     for (let i = 0; i < 12; i++) {
       const t = (lo + hi) / 2;
       if (tip.contour(t).x < x) lo = t;
       else hi = t;
     }
-    const mid = (lo + hi) / 2, forkY = tip.contour(mid).y + .003;
+    return (lo + hi) / 2;
+  };
+  return ({ section, clearance, seat, web = last.toePost, tip: lag = 0 }) => {
+    // The cleft runs just lateral to the web. A flat webbing post can
+    // pass between the two toes without widening the gap.
+    const x = web.x + sign * .00092, z = web.z - .00086;
+    for (let j = 0; j <= 28; j++) cuts[j] = section(lerp(.43 * last.length, z, j / 28), .0115);
+    // Both branches meet above the toe web, even as the instep pushes
+    // them open during entry.
+    const tip = cuts[28], mid = through(tip, x), restY = tip.contour(mid).y;
+    const liveTip = clearance?.(z, .012);
+    const rise = liveTip ? Math.max(0, liveTip.contour(through(liveTip, x)).y - restY) : 0;
+    const forkY = restY + rise + .003;
     post.position.set(x, (seat(z) + forkY) / 2, z);
     post.scale.set(.0004, forkY - seat(z) + .0007, .00052);
+    const round = smoothstep(lag, .06, .25);
     for (const { arm, rib, side, button } of arms) {
       for (let i = 0; i <= 6; i++) {
         const u = i / 6;
@@ -408,9 +415,21 @@ function flipFlop(kit) {
           const floor = seat(p.z);
           p.z += (u - .5) * .014 * side * (1 - v);
           p.x += side * .0024 * (1 - v);
-          p.y += .003 * smoothstep(v, 0, .39) + Math.max(0, seat(p.z) - floor);
+          p.y += .003 * smoothstep(v, 0, .39) + .0013 * round * sin(PI * v)
+            + rise * smoothstep(v, .69, 1) + Math.max(0, seat(p.z) - floor);
         }
         fair(rails[i], 5);
+        if (round) fair(rails[i], 3, round);
+        if (clearance) for (let j = 1; j < 28; j++) {
+          const v = j / 28, p = rails[i][j], floor = seat(p.z);
+          const cut = clearance(p.z, .012);
+          const x = (cut.minX + cut.maxX) / 2;
+          const dx = p.x - x, dy = Math.max(.0001, p.y - floor);
+          const r = Math.hypot(dx, dy), margin = cut.radial(x, dx / r, dy / r) + .003;
+          const give = Math.max(0, margin - r) / r * smoothstep(v, 0, .12);
+          p.x += dx * give;
+          p.y += dy * give;
+        }
       }
       arm.update((p, u, v, i, j) => p.copy(rails[i][j]));
       rib();

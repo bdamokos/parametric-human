@@ -92,10 +92,18 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
     return { ...next, contour: u => next.contour(u).lerp(rest.contour(u), slack) };
   };
   const rear = blendRear('rear'), ankle = blendRear('ankle');
-  const web = live ? { x: last.toePost.x + live[last.webIndex].x - last.points[last.webIndex].x,
-    z: last.toePost.z + live[last.webIndex].z - last.points[last.webIndex].z } : undefined;
+  // During entry the thong must also clear the arriving forefoot before
+  // the fitted contour has finished blending into the live one.
+  const clearance = shoe.style === 'flip_flop' && entry && points
+    ? contours(points, last, bed.seat, (ankleY ?? shoe.rest.ankleTop) + .019).section
+    : undefined;
+  const toe = live?.[last.webIndex];
+  const web = toe ? {
+    x: last.toePost.x + toe.x - last.points[last.webIndex].x,
+    z: last.toePost.z + toe.z - last.points[last.webIndex].z,
+  } : undefined;
   const toeEnd = live ? Math.max(...live.filter(p => p.y < soleHeight + .039 * last.scale).map(p => p.z)) : last.length;
-  model.update({ soleHeight, heelHeight, seat: bed.seat, section, rear, ankle, web, fasten, worn, tip, toeEnd, entry, buckle, gravity });
+  model.update({ soleHeight, heelHeight, seat: bed.seat, section, clearance, rear, ankle, web, fasten, worn, tip, toeEnd, entry, buckle, gravity });
   shoe.drawn = { live: Boolean(points), fasten, worn, bed, entry, buckle, gravity };
 }
 
@@ -291,6 +299,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       joints.push(...operator.joints.filter(joint => !joints.includes(joint)));
     }
     const source = baseline(rig).legs[side];
+    const landing = landed[side];
+    if (action === 'don' && landing?.ankle && landing.entry === figure.entry) source.ankle.copy(landing.ankle);
     const plan = Object.freeze({ action, side, duration });
     const right = tipped && action === 'don' ? .34 : 0;
     const flat = tipped ? target.flat : headingOf(target.q);
@@ -332,6 +342,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       tgt.ankle.copy(source.ankle).lerp(contactPoint.sub(toeOffset), weight);
       tgt.foot.copy(source.foot).slerp(point, weight);
       tgt.toe.copy(source.toe).slerp(point, weight);
+      tgt.heading.copy(source.heading).slerp(flat, weight);
       tgt.support = 1 - weight;
       tgt.plantarflexion = tgt.mtp = .14 * weight;
       phase = u < .10 ? 'reach-shoe' : 'right-shoe';
@@ -340,6 +351,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       tgt.ankle.lerp(source.ankle, 1 - approach);
       tgt.foot.slerp(source.foot, 1 - approach);
       tgt.toe.slerp(source.toe, 1 - approach);
+      tgt.heading.slerp(source.heading, 1 - approach);
       tgt.support = lerp(1, tgt.support, approach);
       tgt.plantarflexion *= approach;
       tgt.mtp *= approach;
@@ -348,12 +360,14 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
       tgt.ankle.lerp(end, landing);
       tgt.foot.slerp(source.foot, landing);
       tgt.toe.slerp(source.toe, landing);
+      tgt.heading.slerp(source.heading, landing);
       tgt.support = lerp(tgt.support, 1, landing);
       tgt.plantarflexion *= 1 - landing;
       tgt.mtp *= 1 - landing;
     }
     const contact = on ? smoothstep(u, right + .54 * (1 - right), right + .82 * (1 - right)) : 1 - smoothstep(u, .16, .46);
-    const conformity = shoe.style === 'flip_flop' ? contact : Math.max(contact, smoothstep(progress, .40, .65));
+    const thong = shoe.style === 'flip_flop';
+    const conformity = thong ? contact : Math.max(contact, smoothstep(progress, .40, .65));
     return { tgt, prop, contact, conformity, entry, phase: buckle?.phase ?? phase, buckle, shoe, origin, q: turn };
   }
 
