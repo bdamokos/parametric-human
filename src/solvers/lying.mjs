@@ -39,8 +39,9 @@ const LOOSE = {
   knee: { flex: [8, 1, 118] },
   ankle: { flex: [7, -5, 58], invert: [5, -12, 22] },
 };
-// Degrees of roll that a lying upper arm keeps to, and how much of its length it reaches across.
-const ROLL = 38, ACROSS = .18;
+// Degrees of roll that a lying upper arm keeps to, and the share of its length
+// that it reaches across: the arm under the body and the one before the chest.
+const ROLL = [32, 44], ACROSS = [.12, .58];
 const kindOf = joint => joint.replace(/_[lr]$/, ''), other = s => s === 'l' ? 'r' : 'l';
 
 function read(options) {
@@ -209,8 +210,12 @@ export function planLying(human, options = {}) {
       ? joint.endsWith('_' + a) ? [5, 39, 51] : [5, 29, 42]
       : null;
     // An arm that lies before the chest keeps its elbow bent.
-    const bent = joint === 'elbow_' + b && plan.limbs[b].aim?.frame === 'before' && [14, 48, 120];
-    const [give, least, most] = limits || ankle || bent || LOOSE[kindOf(joint)][control];
+    const bent = joint === 'elbow_' + b && plan.limbs[b].aim?.frame === 'before' && [14, 38, 120];
+    // An arm on the front lies open: a tight elbow folds the sleeve, and the
+    // hand turns from the shoulder more than in the wrist.
+    const open = way === 'prone' && (joint.startsWith('elbow_') ? [14, 14, 100]
+      : joint.startsWith('wrist_') && { abduct: [7, -10, 14], twist: [12, -22, 22] }[control]);
+    const [give, least, most] = limits || ankle || bent || open || LOOSE[kindOf(joint)][control];
     // A pillow that fits keeps the neck in line with the spine. On the back the
     // neck gives way and the face does not nod.
     vary(joint, control, from, [joint === 'head' && (control === 'tilt' && fits || control === 'pitch' && plan.joints.neck) ? 2.5 : control === 'flex' || control === 'raise' ? give * (plan.firm ?? 1) : give, least, most]);
@@ -367,7 +372,8 @@ export function planLying(human, options = {}) {
   const strain = (s, sign) => {
     girdle.read(s, undefined, turn);
     const roll = rollFrom(s, turn), across = -sign * arm.set(0, -1, 0).applyQuaternion(turn).x;
-    return [Math.max(0, Math.abs(roll) - ROLL) / 4, Math.max(0, across - (s === a ? ACROSS : 3 * ACROSS)) / .03];
+    const above = s === a ? 0 : 1;
+    return [Math.max(0, Math.abs(roll) - ROLL[above]) / 4, Math.max(0, across - ACROSS[above]) / (above ? .03 : .02)];
   };
   // How much habit counts against contact.
   let habit = 1;
@@ -567,7 +573,7 @@ export function planLying(human, options = {}) {
       let error = 0;
       for (const [part, indices, room] of armContacts[s]) {
         const gap = contactGap(s, part, indices);
-        const limit = part.startsWith('forearm') && softness ? Math.max(.015, room) : softness || flesh ? .012 : .008;
+        const limit = part.startsWith('forearm') && softness ? Math.max(.015, room) : softness || flesh ? .010 : .007;
         error = Math.max(error, gap - limit);
       }
       if (flesh) for (const part of ['hand_', 'fingers_']) error = Math.max(error, -.008 - againstBody(s, part + s));
