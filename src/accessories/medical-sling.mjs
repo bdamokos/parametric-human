@@ -470,7 +470,7 @@ function* envelope(figure, body, map, side, own) {
   let wide = 0;
   for (const p of fore) wide = max(wide, abs(p[2]));
   for (const p of high) if (p[1] < elbowDepth) wide = max(wide, abs(p[2]));
-  wide = min(.13, wide + .005);
+  wide = min(.2, wide + .005);
   const bottom = [low(-.05, .1), low(end - .1, end)];
   const box = [[start - .05, min(...bottom) - .06, -wide - .05], [end + .06, elbowDepth + .06, wide + .05]];
   const arm = yield* grid(...box, (x, y, z) => min(lower.reach(x, y, z), above.reach(x, y, z)));
@@ -847,7 +847,8 @@ const sling = {
     }
     yield;
     yield* fit();
-    return { contact: true, * afterPose() {
+    // Fitted where clothes settle but once as well: without the arm it is a bag.
+    return { * afterPose() {
       figure.root.updateMatrixWorld(true);
       if (moved(stance())) yield* fit();
     } };

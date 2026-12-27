@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Vector3 } from 'three';
+import { Line3, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { slingArm } from 'parametric-human/solvers';
@@ -41,6 +41,19 @@ test('the sling moves with the chest and is only fitted again when the arm moves
   human.dispose();
 });
 
+test('the arm lies in the sling where clothes move with the joints alone', () => {
+  for (const level of ['crowd', { name: 'live', motion: 'joints' }]) {
+    const human = assembleHuman(syntheticHuman(), { level, wardrobe: ['basic_top', 'trousers'], accessories: ['arm_sling'] }), p = new Vector3();
+    human.setPose(slingArm(human, {}, { surfaceY: 0 }));
+    human.root.updateMatrixWorld(true);
+    const middle = at(human, 'lowerarm_l').lerp(at(human, 'hand_l'), .5), away = new Vector3();
+    let count = 0;
+    for (const mesh of worn(human).filter(({ name }) => /cloth/.test(name))) for (let i = 0; i < mesh.geometry.attributes.position.count; i++, count++) away.add(mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld));
+    assert.ok(count && away.divideScalar(count).distanceTo(middle) < .08, `the middle of the pouch is ${away.distanceTo(middle)} m from that of the forearm`);
+    human.dispose();
+  }
+});
+
 test('no pose tears the sling', () => {
   const human = assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'trousers'], accessories: ['arm_sling'] }), p = new Vector3();
   for (const [name, pose] of [...Object.entries(poses), ['straight', { joints: { shoulder_l: { raise: 90 }, elbow_l: { flex: 0 } } }], ['bent', { joints: { shoulder_l: { raise: 40 }, elbow_l: { flex: 140 } } }]]) {
@@ -74,4 +87,19 @@ for (const file of files) test(file + ' rests the arm in the sling, clear of ski
     }
     human.dispose();
   }
+});
+
+test('the pouch goes round the sleeve of a puffer jacket', { skip: !folder && 'Set HUMAN_BASES' }, async () => {
+  const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), { family: 'male', level: 'live', wardrobe: ['puffer_jacket', 'trousers'], accessories: ['arm_sling'] }), p = new Vector3(), line = new Line3();
+  human.setPose(slingArm(human, {}, { surfaceY: 0 }));
+  human.root.updateMatrixWorld(true);
+  line.set(at(human, 'lowerarm_l'), at(human, 'hand_l'));
+  const pouch = worn(human).find(({ name }) => /cloth/.test(name));
+  let far = 0;
+  for (let i = 0; i < pouch.geometry.attributes.position.count; i++) {
+    pouch.getVertexPosition(i, p).applyMatrix4(pouch.matrixWorld);
+    far = Math.max(far, line.closestPointToPoint(p, true, new Vector3()).distanceTo(p));
+  }
+  assert.ok(far < .19, `the cloth lies up to ${far} m from the forearm`);
+  human.dispose();
 });
