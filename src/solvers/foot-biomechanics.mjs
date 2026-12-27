@@ -6,7 +6,7 @@ import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { upload } from '../shared/upload.mjs';
-import { archOf, archUnder, bendFoot, clamp, findPads, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching } from './foot-shape.mjs';
+import { archOf, archUnder, bendFoot, clamp, findPads, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
 
@@ -77,6 +77,10 @@ function surface(mesh, tables) {
   for (const i of ids) { const last = ranges.at(-1); if (last && 3 * i - last[0] - last[1] < 600) last[1] = 3 * i + 3 - last[0]; else ranges.push([3 * i, 3]); }
   const write = key => {
     const { position: to, normal: turned } = mesh.geometry.attributes, after = key && at(key);
+    // Triangles that bones fold against each other are not the ones of the bind pose.
+    const skin = key && !tables[0].nails;
+    if (skin) for (const table of tables) posedAs(table, table.frame);
+    const folded = skin && at('posed');
     points.forEach(({ i, table, o }, n) => {
       const s = signs[tables.indexOf(table)];
       let mx = 0, my = 0, mz = 0;
@@ -84,11 +88,17 @@ function surface(mesh, tables) {
       to.setXYZ(i, P[3 * n] + mx, P[3 * n + 1] + my, P[3 * n + 2] + mz);
       let [x, y, z] = [N[3 * n], N[3 * n + 1], N[3 * n + 2]];
       if (key) {
-        const q = 3 * place[n], a = hypot(before[q], before[q + 1], before[q + 2]), b = hypot(after[q], after[q + 1], after[q + 2]);
+        const q = 3 * place[n], a = hypot(before[q], before[q + 1], before[q + 2]);
+        let nx = after[q], ny = after[q + 1], nz = after[q + 2], b = hypot(nx, ny, nz);
+        const near = table.nails ? 0 : smooth(.34, .46, table.t[o / 3]);
+        if (near && b) {
+          const back = wayBack(table, table.frame, o / 3, folded[q], folded[q + 1], folded[q + 2]), c = hypot(...back);
+          if (c) { nx += near * (b * back[0] / c - nx); ny += near * (b * back[1] / c - ny); nz += near * (b * back[2] / c - nz); b = hypot(nx, ny, nz); }
+        }
         if (a && b) {
           // The table is mirrored on one side, which turns its triangles over.
           const [hx, hy, hz] = [drawn[3 * n], drawn[3 * n + 1], drawn[3 * n + 2]], long = hypot(hx, hy, hz);
-          const tx = hx + long * (after[q] / b - before[q] / a), ty = hy + s * long * (after[q + 1] / b - before[q + 1] / a), tz = hz + s * long * (after[q + 2] / b - before[q + 2] / a), size = hypot(tx, ty, tz) || 1;
+          const tx = hx + long * (nx / b - before[q] / a), ty = hy + s * long * (ny / b - before[q + 1] / a), tz = hz + s * long * (nz / b - before[q + 2] / a), size = hypot(tx, ty, tz) || 1;
           x += tx * long / size - hx;
           y += ty * long / size - hy;
           z += tz * long / size - hz;
@@ -127,7 +137,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   figure.root.updateMatrixWorld(true);
   dents.get(figure)?.lift();
   const { sides, floor } = readBareFeet(figure) ?? (() => { throw new RangeError('Foot biomechanics needs bare feet, without shoes or socks'); })();
-  const { skeleton } = figure, meshes = new Map();
+  const { skeleton } = figure, meshes = new Map(), frames = { l: new Float64Array(36), r: new Float64Array(36) };
   for (const side of SIDES) {
     const foot = sides[side], [finest] = foot.tables;
     for (const table of foot.tables) {
@@ -138,6 +148,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
     // The arch of this person, from the free height under its inner edge.
     let free = Infinity;
     for (let n = 0; n < finest.count; n++) if (Math.abs(finest.t[n] - .42) < .06 && finest.across[n] > .04 && finest.across[n] < .3) free = min(free, finest.rest[3 * n + 1]);
+    for (const table of foot.tables) table.frame = frames[side];
     foot.arch = archOf(free);
     foot.bones = ['calf_', 'foot_', 'ball_'].map(name => skeleton.bones.findIndex(bone => bone.name === name + side));
     // The joint of the toes, in the space of the tables.
@@ -158,7 +169,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   rigFor(skeleton);
   const surfaces = [...meshes].map(([mesh, tables]) => surface(mesh, tables));
   dents.get(figure)?.press();
-  const m = new Matrix4(), frames = { l: new Float64Array(36), r: new Float64Array(36) }, p = new Vector3();
+  const m = new Matrix4(), p = new Vector3();
   let last, report;
   // A pose is set down on the feet as modelled.
   const { setPose } = figure, posed = entry => {
@@ -212,7 +223,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
       const turns = toesOf(foot, own, frames[side], under), toes = bent + .5 * own.lift[0] + .1 * (own.lift[1] + own.lift[2] + own.lift[3] + own.lift[4]), by = archUnder({ ...own, toes }, foot.arch);
       for (const table of foot.tables) bendFoot(foot, table, by, turns, bent);
       const low = restingOn(foot.tables[0], foot.tables[0].moved, frames[side], under), give = pressedBy(own.load, touching(low));
-      for (const table of foot.tables) roundOff(table, give);
+      for (const table of foot.tables) roundOff(table, give, bent, frames[side]);
       const wider = pressFoot(foot.tables, give, frames[side], under, max(0, -min(...Object.values(low))));
       report[side] = { load: own.load, toes: bent, arch: by.weight + by.wind, pressed: { heel: give[0], ball: give[1], toe: give[2] }, wider: { heel: wider.heel, ball: wider.ball } };
     }

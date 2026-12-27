@@ -36,7 +36,7 @@ feet.update({ l: { load: 1 }, r: { load: 0 } });
 
 | Load | Back of the foot | Middle of the foot | Heel pad |
 | --- | --- | --- | --- |
-| 0 | 10 to 11 mm higher | 9 to 10 mm narrower | 6 to 9 mm narrower and round |
+| 0 | 10 to 11 mm higher | 8 to 9 mm narrower | 6 to 9 mm narrower and round |
 | 0.5 | As modelled | As modelled | As modelled |
 | 1 | 2 mm lower | 2 mm wider | 1 to 1.5 mm wider |
 
@@ -63,7 +63,7 @@ As the toes bend back they pull on the band under the sole, and the arch rises b
 
 | Field | Range | Effect |
 | --- | --- | --- |
-| `grip` | 0 to 1 | Bends the toes at their joints. On a floor the tips stay down and draw back, in the air or past an edge they curl under |
+| `grip` | 0 to 1 | Bends the toes at their joints. On a floor the tips stay down and draw back, in the air or past an edge they curl under without touching the ball of the foot |
 | `spread` | 0 to 1 | Fans them out |
 | `lift` | -20 to 45° | Lifts them, by one angle or five from the big toe out, such as `[25, 0, 0, 0, 0]` |
 
@@ -83,7 +83,7 @@ Toes come down to ground up to 8 mm below them, so they follow a slope or a ston
 
 ## Cost
 
-At the `crowd` [level](levels.md) creating takes 0.1 to 0.4 seconds and `update()` 3 to 5 ms on a laptop processor, at `live` with toenails 0.4 to 0.7 seconds and about 22 ms. An unchanged pose and state on level ground costs almost nothing. All levels of detail are updated together.
+At the `crowd` [level](levels.md) creating takes 0.1 to 0.4 seconds and `update()` 4 to 6 ms on a laptop processor, at `live` with toenails 0.4 to 0.7 seconds and about 26 ms. An unchanged pose and state on level ground costs almost nothing. All levels of detail are updated together.
 
 ## Sources
 

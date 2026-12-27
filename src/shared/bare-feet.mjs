@@ -11,8 +11,8 @@ const smooth = (a, b, x) => { const t = max(0, min(1, (x - a) / (b - a))); retur
 const lerp = (a, b, t) => a + t * (b - a);
 // Nothing above this height moves.
 const HIGH = 130;
-// Joints along a toe, as shares of its length from the joint behind the web.
-const BENDS = [[.62], [.5, .71], [.5, .71], [.5, .71], [.48, .7]];
+// Joints along a toe, as shares of its free length in front of the web.
+const BENDS = [[.42], [.35, .68], [.35, .68], [.35, .68], [.35, .68]];
 
 // The points as the base has them, without nails, folds or any shape: finer
 // levels put a point halfway between two others.
@@ -56,7 +56,8 @@ function landmarks(skin, now) {
   const shaped = toes.map((toe, k) => {
     const own = i => places[i][2] > max(webs[k - 1]?.[2] ?? 0, webs[k]?.[2] ?? 0) && (!k || sides[k - 1][i] === 1) && (k === 4 || sides[k][i] === 0);
     const middle = s => { const z = toe.joint[2] + s * toe.along[1], piece = toe.pieces.reduce((a, b) => Math.abs(b.z - z) < Math.abs(a.z - z) ? b : a); return [toe.joint[0] + s * toe.along[0], piece.y, z]; };
-    const bends = BENDS[k].map(share => share * toe.reach), points = [carry(toe.joint, 12), ...bends.map(s => carry(middle(s), 5, own)), carry(middle(toe.reach - 2), 4, own)];
+    const web = max(...webs.flatMap((p, gap) => gap === k || gap === k - 1 ? [(p[0] - toe.joint[0]) * toe.along[0] + (p[2] - toe.joint[2]) * toe.along[1]] : []));
+    const bends = BENDS[k].map(share => lerp(web, toe.reach, share)), points = [carry(toe.joint, 12), ...bends.map(s => carry(middle(s), 5, own)), carry(middle(toe.reach - 2), 4, own)];
     // Each piece of the toe turns about a level axis across its own way.
     const ways = points.slice(1).map((p, j) => { const x = p[0] - points[j][0], z = p[2] - points[j][2], size = hypot(x, z) || 1; return [x / size, z / size]; });
     const pad = carry(middle(toe.reach - (k ? 11 : 17)), 6, own);

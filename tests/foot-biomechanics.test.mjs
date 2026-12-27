@@ -41,10 +41,13 @@ const breadth = ({ skin: { t, rest } }, points, from, to) => {
   const x = points.filter((_, n) => t[n] > from && t[n] < to && rest[3 * n + 1] < 25).map(p => p[0]);
   return max(...x) - min(...x);
 };
-// What lies on the floor, in square centimetres.
-const printed = ({ faces }, points) => faces.reduce((sum, f) => {
-  const [a, b, c] = f.map(n => points[n]);
-  return max(a[1], b[1], c[1]) > .3 ? sum : sum + abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])) / 200;
+// What lies on the floor, in square centimetres: of each face the part no higher than the skin is pressed flat.
+const printed = ({ faces }, points, high = .3) => faces.reduce((sum, f) => {
+  const own = f.map(n => points[n]), down = own.flatMap((p, i) => {
+    const q = own[(i + 1) % 3], part = (high - p[1]) / (q[1] - p[1]);
+    return [...(p[1] <= high ? [p] : []), ...(p[1] <= high !== q[1] <= high ? [p.map((v, k) => v + part * (q[k] - v))] : [])];
+  });
+  return sum + abs(down.reduce((all, p, i) => { const q = down[(i + 1) % down.length]; return all + p[0] * q[2] - q[0] * p[2]; }, 0)) / 200;
 }, 0);
 
 // How often faces wind round a point.
@@ -58,6 +61,18 @@ const depth = (points, faces, p) => min(...faces.map(f => {
   triangle.set(...f.map((n, k) => [triangle.a, triangle.b, triangle.c][k].set(...points[n])));
   return triangle.closestPointToPoint(here.set(...p), hit).distanceTo(here);
 }));
+
+// How many points of the toes have other skin of the foot within a millimetre of them, or are inside it.
+function crowded({ faces, skin: { toe, along } }, points) {
+  const ways = points.map(() => [0, 0, 0]);
+  for (const f of faces) {
+    const [a, b, c] = f.map(n => points[n]), u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), way = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    for (const n of f) for (let k = 0; k < 3; k++) ways[n][k] += way[k];
+  }
+  // The left foot is read with x to the outside, which may turn faces inside out.
+  const inside = Math.sign(winding(points, faces, [0, 1, 2].map(k => points.reduce((sum, p) => sum + p[k], 0) / points.length)));
+  return points.filter((p, n) => [0, 1, 2, 3, 4].some(k => toe[5 * n + k] > .97 && along[5 * n + k] > 12) && abs(winding(points, faces, p.map((v, k) => v + inside * ways[n][k] / hypot(...ways[n])))) > .5).length;
+}
 
 // Hips go down by `drop` metres with both soles where they were.
 function squat(figure, drop) {
@@ -224,13 +239,20 @@ test('toes grip, fan out and lift one by one without passing through each other'
     }
     solver.update({ l: { grip: 1 } });
     const curled = foot.points();
-    for (let k = 0; k < 5; k++) assert.ok((!k || tip(curled, k)[2] < tip(was, k)[2] - 5) && lowest(own(curled, k)) < lowest(own(was, k)) + 1, sex + ' toe ' + (k + 1) + ' curls on the floor');
+    // The tips come back by a good part of what lies in front of the first bend, which is short at the little toe.
+    for (let k = 0; k < 5; k++) assert.ok((!k || tip(curled, k)[2] < tip(was, k)[2] - .18 * (foot.foot.toes[k].reach - foot.foot.toes[k].bends[0])) && lowest(own(curled, k)) < lowest(own(was, k)) + 1, sex + ' toe ' + (k + 1) + ' curls on the floor');
     solver.update({ l: { lift: [25, 0, 0, 0, 0] } });
     const lifted = foot.points();
     assert.ok(tip(lifted, 0)[1] > tip(was, 0)[1] + 10 && abs(tip(lifted, 3)[1] - tip(was, 3)[1]) < 2, 'the big toe lifts alone');
     solver.update({ l: { spread: 1 } });
     const fanned = foot.points();
     assert.ok(tip(fanned, 4)[0] - tip(fanned, 0)[0] > tip(was, 4)[0] - tip(was, 0)[0] + 6, 'the toes fan out');
+    // With no floor in the way toes curl furthest, and still reach neither each other nor the ball of the foot.
+    figure.setPose({ surfaceY: .2 });
+    const [hanging, gripping] = [0, 1].map(grip => { solver.update({ l: { load: 0, grip } }); return foot.points(); });
+    within(gripping).forEach((deep, k) => assert.ok(deep < beside[k] + 1, `${sex} ${JSON.stringify(feet)} curled in the air: toes ${k + 1} and ${k + 2} are ${deep.toFixed(1)} mm into each other`));
+    const [before, after] = [hanging, gripping].map(points => crowded(foot, points));
+    assert.ok(after < before + 20, `${sex} ${JSON.stringify(feet)} curled in the air: ${after} points of the toes are in other skin, ${before} when they hang`);
     solver.dispose();
     figure.dispose();
   }
