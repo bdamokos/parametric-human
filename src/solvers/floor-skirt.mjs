@@ -246,9 +246,7 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/) {
   // The skin of thighs and shins with cloth right over it, a little way in from
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
   const lies = new Float32Array(ALONG * ROUND), legs = skins.filter(({ mesh, rod }) => rod.leg && mesh.material.name === 'Human_skin'), bared = legs.flatMap(({ ids }) => ids);
-  const waist = bone('pelvis'), breast = bone('spine_03');
-  function cover(p, last, marks, m) {
-    e.setFromMatrixPosition(breast.matrixWorld).sub(o.setFromMatrixPosition(waist.matrixWorld)).normalize();
+  function cover(p, last, marks, m, outside) {
     for (const { rod: { is, now, far, from }, count, spots } of legs) {
       lies.fill(0);
       for (let k = 0; k < last; k += 3) {
@@ -273,10 +271,13 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/) {
       for (let s = 0; s < ALONG; s++) for (let f = 0; f < ROUND; f++) lies[s * ROUND + f] = min(copy[s * ROUND + f], copy[s * ROUND + (f + 1) % ROUND], copy[s * ROUND + (f + ROUND - 1) % ROUND], copy[max(0, s - 1) * ROUND + f], copy[min(ALONG - 1, s + 1) * ROUND + f]);
       for (let i = 0; i < count; i++, m++) {
         const S = spots[2 * i], F = spots[2 * i + 1], s = min(ALONG - 2, floor(S)), f = floor(F), a = S - s, b = F - f, c = s * ROUND + f % ROUND, d = s * ROUND + (f + 1) % ROUND;
-        // The top of a thigh swells through the waist when it is raised, and what of
-        // it faces the belly stays hidden.
-        const turn = F / ROUND * 2 * PI, up = Math.cos(turn) * (is[7] * e.x + is[8] * e.y + is[9] * e.z) + Math.sin(turn) * (is[10] * e.x + is[11] * e.y + is[12] * e.z);
-        marks[m] = from.startsWith('thigh') && S < CAP + .5 + 4.5 * ease(up, .1, .6) ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
+        // The top of a thigh swells through the waist when it is raised, and stays hidden there.
+        let out = false;
+        if (from.startsWith('thigh') && S < CAP + 8) {
+          const turn = F / ROUND * 2 * PI, x = Math.cos(turn), z = Math.sin(turn), reach = (1 - a) * ((1 - b) * now[c] + b * now[d]) + a * ((1 - b) * now[c + ROUND] + b * now[d + ROUND]), tip = max(0, CAP - S) / CAP * PI / 2, r = Math.cos(tip) * reach, t = tip ? -Math.sin(tip) * reach : (S - CAP) / LONG * is[3];
+          out = outside(is[5] > .3, is[0] + t * is[4] + r * (x * is[7] + z * is[10]), is[1] + t * is[5] + r * (x * is[8] + z * is[11]), is[2] + t * is[6] + r * (x * is[9] + z * is[12]));
+        }
+        marks[m] = out ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
       }
     }
   }
@@ -580,7 +581,7 @@ export function createFloorSkirt(human, floorY) {
     for (const [level, skin] of skins.entries()) {
       if (!skin || skin.faces) continue;
       const { mesh: { geometry }, shoes, fullIndex, fullPosition } = skin, { position } = geometry.attributes, places = level ? nearest(fullPosition) : placed(fullPosition);
-      const mine = i => places[i] >= 0 && fullPosition.getY(i) > shoes + .004 && fullPosition.getY(i) < fit.belt - fit.rise + .03;
+      const mine = i => places[i] >= 0 && fullPosition.getY(i) > shoes + .004 && fullPosition.getY(i) < fit.belt - fit.rise + .1;
       const faces = [], others = [], source = geometry.index.array, drawn = new Set();
       const key = (list, k) => list[k] + ',' + list[k + 1] + ',' + list[k + 2];
       for (let k = 0; k < source.length; k += 3) (mine(source[k]) && mine(source[k + 1]) && mine(source[k + 2]) ? [] : others).push(source[k], source[k + 1], source[k + 2]);
@@ -705,6 +706,20 @@ export function createFloorSkirt(human, floorY) {
   }
   const bared = [], marks = new Uint8Array(body.bared.length), nodes = new Float32Array(4 * count);
 
+  // Whether a point is out through the upper part of the skirt as the net lies
+  // now. With a raised thigh that part is folded, and hides all that is near it.
+  const upper = min(count, AROUND * ceil(.24 / ROW));
+  function outside(raised, x, y, z) {
+    let near = raised ? .0144 : .0064, node = -1;
+    for (let n = 0; n < upper; n++) {
+      const dx = x - p[3 * n], dy = y - p[3 * n + 1], dz = z - p[3 * n + 2], r = dx * dx + dy * dy + dz * dz;
+      if (r < near) { near = r; node = n; }
+    }
+    if (node < AROUND || raised) return node >= 0;
+    const o = 3 * ((floor(node / AROUND) + 1) * WIDE + node % AROUND + 1), { out } = posed;
+    return (x - p[3 * node]) * out[o] + (y - p[3 * node + 1]) * out[o + 1] + (z - p[3 * node + 2]) * out[o + 2] > -.004;
+  }
+
   return {
     begin() {
       human.root.updateMatrixWorld(true);
@@ -731,7 +746,8 @@ export function createFloorSkirt(human, floorY) {
         const X = p[3 * n] - x, Z = p[3 * n + 2] - z;
         shot[4 * n] = c * X + s * Z; shot[4 * n + 1] = p[3 * n + 1] - floorY; shot[4 * n + 2] = c * Z - s * X; shot[4 * n + 3] = press[n];
       }
-      body.cover(p, 3 * AROUND * (rows - 2), shot, 4 * count);
+      posed.fit(p);
+      body.cover(p, 3 * AROUND * (rows - 2), shot, 4 * count, outside);
       return shot;
     },
     // A snapshot between two others. Only what is hidden in both stays hidden.

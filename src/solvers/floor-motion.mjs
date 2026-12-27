@@ -192,7 +192,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
       });
     }
     clear(solver);
-    if (wayOut) avoid(solver, wayOut);
+    if (wayOut) { avoid(solver, wayOut); clear(solver); }
   }
   // How far a hand has to come up on its way to keep clear of the floor.
   function clear(solver) {
@@ -211,7 +211,7 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
             need[n] -= low;
             continue;
           }
-          solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + need[n], move.free);
+          solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + need[n], move.free, move.off?.(t));
           const short = CLEAR * bump(u) - solver.low(hand);
           if (!(short > 1e-4)) break;
           need[n] += 1.4 * short;
@@ -241,7 +241,10 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
           const out = wayOut(t / duration), { from, to, u } = on(hands[hand], t), lands = Math.min(from.thigh ? ease(5 * u) : 1, to.thigh ? ease(5 - 5 * u) : 1);
           for (let pass = 0; pass < 6 && lands; pass++) {
             solver.go(hand, from, to, u, (move.lift ?? .05) * bump(u) + raised(move, t), move.free, need[n]);
-            const way = out(solver.skinOf(hand)), far = way.length();
+            const way = out(solver.skinOf(hand));
+            // There is no way out through the floor.
+            if (solver.low(hand) < CLEAR) way.y = Math.max(0, way.y);
+            const far = way.length();
             worst = Math.max(worst, far);
             if (far < .001) break;
             need[n].addScaledVector(way, 1.1 * lands);

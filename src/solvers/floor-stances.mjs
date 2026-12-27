@@ -135,7 +135,7 @@ export function sideSit({ ease = .6 }) {
     trunk: { turn: 14, roll: 9, lean: -4, side: 16, bend: 4, look: -8, tilt: 2, nod: 2 },
     near: { kind: 'lie', ankle: [-.03, .185], up: 0, rests: true, point: 38, invert: 10 },
     far: { kind: 'lie', ankle: [-.66, -.04], up: 0, rests: true, point: 45, invert: -8, aside: .1 },
-    hands: { near: { kind: 'floor', at: [.38, .02], turn: 25 }, far: { kind: 'thigh', along: .62 } } };
+    hands: { near: { kind: 'floor', at: [.42, .02], turn: 5 }, far: { kind: 'thigh', along: .62 } } };
 }
 
 export function halfKneel({ knee = [-.105, 0], turn = 0, lean = 4, bend = 10, toes = 'under', across = .235, reach = .5, forward = 0, nod = 4, task } = {}) {

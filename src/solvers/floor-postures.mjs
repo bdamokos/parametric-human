@@ -8,7 +8,7 @@ import { createStanceMotion } from './floor-motion.mjs';
 import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
 import { clamp, finite, handSide, known, positive } from './vectors.mjs';
 
-const DEG = 180 / Math.PI, FOLDED = 118;
+const DEG = 180 / Math.PI, FOLDED = 113;
 export const FLOOR_POSTURES = ['cross_legged', 'side_sit', 'one_knee', 'deep_squat'];
 export const FLOOR_SUPPORTS = ['auto', 'none', 'knee', 'floor'];
 export const KNEEL_TASKS = ['rest', 'shoelace', 'pick_up', 'speak'];
@@ -168,7 +168,7 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
   // On one knee: where it is on the floor, and which way it faces.
   // From a seat the front foot lands nearer and further out, under its knee.
   let knee = [-.105, 0], turn = 0, kneel;
-  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .39 };
+  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .37 };
   const pushes = support !== 'none', reaches = support === 'floor';
   const hands = { near: pushes ? { kind: 'thigh', along: .8 } : { kind: 'hang' }, far: { kind: 'hang' } };
   if (from !== 'one_knee') {
@@ -181,7 +181,7 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
     if (start !== seat) {
       // Leaning back makes room for the knee that swings past.
       stop(Object.fromEntries(Object.entries(start.trunk).map(([key, v]) => [key, mix(v, seat.trunk[key], .5) - (key === 'lean' ? .19 : 0)])), .85);
-      stop(seat.trunk, .65);
+      stop({ ...seat.trunk, lean: seat.trunk.lean - .12 }, .65);
       move(far, seat.far, .06 * t, .97 * t, { lift: .05, ahead: .72 });
       move(near, seat.near, .25 * t, .85 * t, { lift: .02 });
       move(hold.near, seat.holds.near, 0, .55 * t, { lift: .06, free: true, sure: t });
