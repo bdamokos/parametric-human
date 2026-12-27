@@ -39,11 +39,11 @@ export const HANDSHAPES = {
   tip_pinch: { angles: merge(four(finger(48, 48, 34, 4), finger(38, 46, 28, 0), finger(34, 42, 24, -3), finger(30, 38, 20, -8)),
     { thumb: { abduct: 28, flex: 14, roll: 66, mcp: 18, ip: 34 } }), contacts: [{ a: 'thumb.tip', b: 'index.tip', face: .4 }] },
   pad_pinch: { angles: merge(four(finger(56, 40, 12, 3), finger(40, 44, 26, 0), finger(36, 42, 24, -3), finger(32, 38, 20, -8)),
-    { thumb: { abduct: 27, flex: 14, roll: 70, mcp: 12, ip: 6 } }), contacts: [{ a: 'thumb.pulp.pad', b: 'index.ball' }] },
+    { thumb: { abduct: 27, flex: 14, roll: 70, mcp: 12, ip: 6 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad' }] },
   tripod: { angles: merge(four(finger(56, 44, 18, 2), finger(60, 46, 18, 2), finger(56, 62, 38, 0), finger(52, 60, 36, -4)), cupped(4, 10),
     { thumb: { abduct: 34, flex: 18, roll: 70, mcp: 14, ip: 10 } }),
     contacts: [{ a: 'thumb.ball', b: 'index.ball', slide: .3, face: .5 }, { a: 'thumb.ball', b: 'middle.ball', slide: .3, face: .5 }] },
-  key_pinch: { lead: FINGERS, angles: merge(four(finger(52, 74, 36, 0), finger(58, 80, 42, 0), finger(62, 82, 44, 0), finger(64, 80, 42, 0)), cupped(3, 8),
+  key_pinch: { lead: FINGERS, angles: merge(four(finger(60, 88, 46, 0), finger(74, 100, 62, 0), finger(78, 102, 64, 0), finger(82, 100, 62, 0)), cupped(3, 8),
     { thumb: { abduct: 8, flex: 12, roll: 4, mcp: 12, ip: 18 } }), contacts: [{ a: 'thumb.pad', b: 'index.middle.radial' }] },
   // Round the edge of a cloth and round the rim of a button, closed and ready to close.
   edge_pinch: { angles: merge(loose, { index: finger(45, 45, 14, 3), thumb: { abduct: 30, flex: 10, roll: 48, mcp: 5, ip: 0 } }), contacts: [{ a: 'thumb.pad', b: 'index.pad', gap: .003, slide: .5, face: .4 }] },
