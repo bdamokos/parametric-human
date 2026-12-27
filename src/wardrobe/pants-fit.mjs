@@ -137,7 +137,7 @@ function bendRegions(fit, waist, rim, stitches) {
   for (const { id, x, d, z, relief, overlap } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
     const lap = smoothstep(z, .008, .076) * smoothstep(d, .029, .085) * (1 - smoothstep(d, .259, .445));
-    const inner = shorts ? 0 : smoothstep(-z, .008, .091) * (1 - smoothstep(abs(s), .076, .218)) * min(.094, -.82 * z);
+    const inner = shorts ? 0 : smoothstep(-z, .008, .091) * (1 - smoothstep(abs(s), .01, .25)) * min(.094, -.82 * z);
     const hike = fit.hike * smoothstep(-z, -.004, .064) * smoothstep(d - rise, .135, .245);
     const separate = shorts ? 0 : smoothstep(d, .244, .367) * (1 - smoothstep(s, 0, .130))
       * (1 - smoothstep(abs(x), .022, .095)) * clamp(x / .004, -1, 1) * .013;
@@ -174,7 +174,7 @@ function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
   }));
   return near.map(({ id, x, d, z, crumple }) => {
     const side = x < 0 ? 1 : 0, s = d - cap;
-    return { k: 3 * id, side, x: -.4 * crumple[0], z: -.4 * crumple[1], back: taut[side] * smoothstep(s, -.20, -.03) * (1 - smoothstep(s, .01, .15)) * lerp(.4, 1, smoothstep(z, -.08, .05)) };
+    return { k: 3 * id, side, x: -.8 * crumple[0], z: -.8 * crumple[1], back: taut[side] * smoothstep(s, -.20, -.03) * (1 - smoothstep(s, .01, .15)) * lerp(.4, 1, smoothstep(z, -.08, .05)) };
   }).filter(({ x, z, back }) => x || z || back);
 }
 
