@@ -90,6 +90,7 @@ export function shoulderGirdle(skeleton) {
   }
   const q = new Quaternion(), p = new Quaternion(), r = new Quaternion(), arm = new Quaternion();
   const world = new Quaternion(), frame = new Quaternion();
+  const shaftFits = new Set();
   const key = side => sides[side] ? side : side === 'left' ? 'l' : side === 'right' ? 'r' : missing();
   const missing = () => { throw new RangeError('Expected left or right shoulder'); };
 
@@ -150,6 +151,10 @@ export function shoulderGirdle(skeleton) {
     const twist = 1 + posed.z / (projection || 1);
     const overhead = .75 * smoothstep(direction.y, .08, .68) * smoothstep(twist, .06, .33)
       * smoothstep(Math.abs(roll), 30 * DEG, 95 * DEG);
+    const authored = girdle.controls[s]?.axial;
+    const shaft = authored === undefined ? smoothstep(overhead, .035, .36)
+      : smoothstep(direction.y, .48, .85) * smoothstep(Math.abs(authored), 25, 50);
+    for (const fit of shaftFits) fit(s, shaft);
     for (const { bone: b, keep } of g.rolls) {
       const share = MathUtils.lerp(keep, keep * keep, overhead);
       b.quaternion.setFromAxisAngle(g.axis, g.sign * (1 - share) * roll);
@@ -178,6 +183,10 @@ export function shoulderGirdle(skeleton) {
     // What the current pose asks of each shoulder beyond the rhythm. Solvers
     // that place a hand later keep it, so a shrug outlives a reach.
     controls: { l: {}, r: {} }, rhythm, pose, drive,
+    fitShaft(fit) {
+      shaftFits.add(fit);
+      return () => shaftFits.delete(fit);
+    },
     set(side, angles) {
       const s = key(side);
       seat(sides[s], s, angles);

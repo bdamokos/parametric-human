@@ -26,7 +26,8 @@ import { nailEdges, seatNails } from './hands/nails.mjs';
 import { installHandRelief, refineHandRelief } from './hands/relief.mjs';
 import { knuckleEdges, roundHands } from './hands/round.mjs';
 import { onHand } from './shared/fingertips.mjs';
-import { armShaftWeights } from './shared/arm-shaft.mjs';
+import { movingArmShaft } from './shared/arm-shaft.mjs';
+import { shoulderGirdle } from './shared/shoulder-girdle.mjs';
 import { lightInside } from './shared/inside.mjs';
 import { shareMorphs } from './shared/morphs.mjs';
 import { expectNames } from './shared/pose-names.mjs';
@@ -528,12 +529,14 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     // The free shaft has its own roll where the skin is worn or exposed.
     if (adult) for (const mesh of lod.flat()) {
       if (mesh.material.name !== asset.materials.skin) continue;
-      const source = mesh.geometry, shaft = armShaftWeights(source.attributes, skeleton, fittedPositions(mesh));
+      const source = mesh.geometry, shaft = movingArmShaft(source.attributes, skeleton, fittedPositions(mesh));
       if (!shaft) continue;
       const geometry = mesh.geometry = shareGeometry(source);
       geometry.setAttribute('skinIndex', shaft.joints);
       geometry.setAttribute('skinWeight', shaft.weights);
+      const release = shoulderGirdle(skeleton).fitShaft(shaft.update);
       installed.push({ dispose() {
+        release();
         if (mesh.geometry === geometry) mesh.geometry = source;
         releaseShared(geometry, source);
       } });

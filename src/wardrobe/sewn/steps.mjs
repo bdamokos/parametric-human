@@ -5,7 +5,7 @@ import { MathUtils, Matrix4, Vector3 } from 'three';
 import { elbowDrape, elbowFit, sleeveProfile } from '../elbow-fit.mjs';
 import { sleeveFabric } from '../sleeve-fabric.mjs';
 import { sleeveData } from '../sleeve-pattern.mjs';
-import { overElbow } from './elbow.mjs';
+import { easeElbowFolds, overElbow } from './elbow.mjs';
 import { palette } from './rest.mjs';
 
 const { smoothstep, clamp } = MathUtils;
@@ -54,7 +54,7 @@ function outline(rest, seam, cloth) {
 // How far cloth rides up under a raised arm, in metres, and how far the sleeve
 // slides back from the wrist. A knit clings to the arm less than a cuff.
 const gusset = .024;
-const ride = { true: { lift: .105, slide: .042, from: .08, to: .30 }, false: { lift: .085, slide: .045, from: .02, to: .16 } };
+const ride = { true: { lift: .105, slide: .028, from: .15, to: .35 }, false: { lift: .085, slide: .045, from: .02, to: .16 } };
 
 // Ridges that a raised arm draws out of the armpit, over the chest and over the
 // back: direction from level to straight down in radians, height and width.
@@ -278,7 +278,10 @@ export function* steps(figure, garment) {
 // hanging sleeve away for its tube, and flattens them where it folds the cloth.
 // This sleeve is wide: only its back lies on the elbow, and there is more cloth
 // for the folds in the crook.
-const wide = { thin: .78, point: .08, taut: .75, stiff: .006, swell: .45 };
+const wide = {
+  thin: .78, point: .08, taut: .75, stiff: .009, swell: .34,
+  wave: .036, depth: .0075, sharp: .55, cross: .12, wander: .30,
+};
 function* fold(figure, garment, sides) {
   const { mesh, rest, seam, cloth } = garment, v = new Vector3(), arms = sleeveData(figure, { long: true, weave: 'oxford' });
   const drapes = {}, data = arms.map(arm => {
@@ -297,9 +300,10 @@ function* fold(figure, garment, sides) {
   for (const fit of worn) yield* fit.ahead();
   return worn.map(fit => {
     const ids = fit.contact, kept = new Float32Array(6 * ids.length), tighten = overElbow(figure, garment, sides[fit.side]);
+    const easeFolds = easeElbowFolds(garment, fit, ids);
     // A hardly bent arm leaves the sleeve as it hung.
     return placed => {
-      const share = smoothstep(drapes[fit.side].bend(), 14, 58);
+      const bend = drapes[fit.side].bend(), share = smoothstep(bend, 14, 58);
       if (!share) return;
       for (let k = 0; k < ids.length; k++) for (let c = 0, q = 3 * ids[k]; c < 3; c++) { kept[6 * k + c] = p[q + c]; kept[6 * k + 3 + c] = n[q + c]; }
       fit.hang(0);
@@ -308,6 +312,7 @@ function* fold(figure, garment, sides) {
         n[q + c] = kept[6 * k + 3 + c] + share * (n[q + c] - kept[6 * k + 3 + c]);
       }
       tighten(placed(), share);
+      easeFolds(bend);
     };
   });
 }

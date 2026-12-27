@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { isFitted } from './cut.mjs';
+import { shaftRoll } from '../shared/arm-shaft.mjs';
 import { armTest } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
 import { worldPoint, Z } from '../math.mjs';
@@ -215,8 +216,9 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const end = long ? arm.cuff : (sleeve - 1) * length;
   const band = long ? .030 : .016, start = min(-.55 * length, end - band - .019);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name + '_' + side]);
-  const half = joint('upperarm_half'), upperTwist = joint('upperarm_twist_01'), lowerTwist = joint('upperarm_twist_02');
   const shoulder = joint('upperarm'), lower = joint('lowerarm');
+  const half = joint('upperarm_half'), twist01 = joint('upperarm_twist_01'), twist02 = joint('upperarm_twist_02');
+  const upperTwist = twist01 < 0 ? shoulder : twist01, lowerTwist = twist02 < 0 ? shoulder : twist02;
   const line = measure(figure, body, arm, end);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
   // Soft knits turn more gradually. Heavy wool and batting also need more
@@ -240,6 +242,11 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const shaped = suit || fineKnit || weave === 'crepe';
   const opening = line(end).r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
   const forearmCuff = long && sleeve <= .70 && jersey(spec);
+  const roll = long && figure.meta.stage === 'adult' ? shaftRoll : station => {
+    const first = smoothstep(station, ...long ? [0, .2] : [.28, .55]);
+    const last = smoothstep(station, ...long ? [.1, .4] : [.58, .95]);
+    return [1 - first, first - last, last];
+  };
   const circumference = n => Array.from({ length: n }, (_, j) => {
     const a = 2 * PI * j / n;
     return { x: cos(a), z: sin(a), j };
@@ -290,10 +297,11 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
       const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .06, .36));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
-      // A long sleeve takes up the roll of the arm just below the cap. It has all of
-      // it where a bent forearm folds the cloth. A short one lies on the skin and turns with it.
-      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, ...long ? [0, .2] : [.28, .55]), last = smoothstep(shoulderRun, ...long ? [.1, .4] : [.58, .95]);
-      const skin = [[upperTwist, rest * (1 - first)], [lowerTwist, rest * (first - last)], [shoulder, rest * last], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
+      // At the elbow the cloth moves with the hinge. Along a long adult
+      // sleeve, build the twist on the same axis as the arm inside it.
+      const rest = (1 - helper) * (1 - flex);
+      const [cap, middleRoll, shaft] = roll(shoulderRun);
+      const skin = [[upperTwist, rest * cap], [lowerTwist, rest * middleRoll], [shoulder, rest * shaft], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
       const loose = smoothstep(d, band + .003, band + .026);
       // The seam above the wrist braces a bank of folds. A slight
       // twist drags them further up the rear than the face of the arm.

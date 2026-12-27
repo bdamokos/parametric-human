@@ -400,8 +400,8 @@ export function foundationBend({ bones }, mesh, lines, jacket) {
       const crest = bell((t + .025 - .026 * x * arm.sign) / radius)
         + .65 * bell((t - .033 + .019 * x * arm.sign) / radius)
         + .62 * bell((t + .081 + .020 * x * arm.sign) / .025);
-      const tip = .0038 * smoothstep(-z, .20, .92) * bell(t / .024);
-      const height = share[j] * (tip + (jacket ? .0032 : .0041) * side * crest);
+      const tip = .0052 * smoothstep(-z, .20, .92) * bell(t / .023);
+      const height = share[j] * (tip + (jacket ? .0026 : .0034) * side * crest);
       across.multiplyScalar(x * height).addScaledVector(front, z * height).toArray(lift, 3 * j);
     });
     let active = false, laid;
@@ -433,7 +433,7 @@ export function foundationBend({ bones }, mesh, lines, jacket) {
       position.needsUpdate = true;
       surface.refresh();
       surface.shade(shades, curl);
-      const folded = smoothstep(degrees, 84, 106);
+      const folded = smoothstep(degrees, 61, 82);
       if (folded) (relax ??= foldRelaxation(mesh, contact, i => weights.get(i), .016, surface))(folded);
     }
     return {
