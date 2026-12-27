@@ -33,7 +33,7 @@ const { asset } = contract;
 // So the order is fixed here, whatever the order of the features. A step
 // that isn't named here comes after the others of its phase.
 const ORDER = {
-  read: ['chest', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
+  read: ['chest', 'skin', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'optics', 'mouth', 'navel'],
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'stance', 'pregnancy', 'swelling', 'proportions'],
   surface: ['skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
@@ -107,7 +107,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     years: null, paints: [], living: rgb => rgb, use: id => states.get(id), own: release => void cleanup.push(release),
   };
   const features = installable.filter(feature => feature.applies?.(facts) ?? true), active = new Set(features.map(({ id }) => id));
-  checkFields(r, installable, active);
+  checkFields(r, installable, active, adult);
   for (const { id } of features) states.set(id, {});
   for (const { id, run } of steps(features, 'read')) states.set(id, run(r, facts) ?? {});
   const requestedHeight = preset('stature', r.stature);

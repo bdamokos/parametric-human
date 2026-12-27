@@ -47,11 +47,11 @@ export function checkFeatures(features) {
   }
 }
 
-// Refuse the fields of a recipe that nobody here takes care of.
-export function checkFields(recipe, features, active) {
+// Refuse the fields of a recipe that nobody here takes care of. The features of the young are all that there is for them.
+export function checkFields(recipe, features, active, adult) {
   const at = path => path.split('.').reduce((value, name) => value?.[name], recipe);
   for (const { id, fields, refuse } of features) if (!active.has(id) && fields.some(path => at(path) !== undefined)) throw new RangeError(refuse);
-  for (const [path, id] of Object.entries(owners)) if (at(path) && !features.some(({ fields }) => fields.includes(path))) throw missing('recipe.' + path, id);
+  for (const [path, id] of Object.entries(owners)) if (at(path) && !features.some(({ fields }) => fields.includes(path))) throw adult ? missing('recipe.' + path, id) : new RangeError('recipe.' + path + ' is for adult figures');
 }
 
 // Refuse a plugin whose features aren't there: it would do nothing and not say so.
