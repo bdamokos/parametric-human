@@ -33,7 +33,7 @@ const { asset } = contract;
 // So the order is fixed here, whatever the order of the features. A step
 // that isn't named here comes after the others of its phase.
 const ORDER = {
-  read: ['chest', 'skin', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'optics', 'mouth', 'navel'],
+  read: ['chest', 'marks', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'stance', 'pregnancy', 'swelling', 'proportions'],
   surface: ['skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
@@ -109,7 +109,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const features = installable.filter(feature => feature.applies?.(facts) ?? true), active = new Set(features.map(({ id }) => id));
   checkFields(r, installable, active, adult);
   for (const { id } of features) states.set(id, {});
-  for (const { id, run } of steps(features, 'read')) states.set(id, run(r, facts) ?? {});
+  for (const { id, run } of steps(features, 'read')) states.set(id, run(r, facts) ?? states.get(id));
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins, and what features grow after them.
   const all = [...plugins, ...library.resolve(r), ...features.flatMap(feature => feature.plugins?.(r, facts) ?? [])], allowed = resolveTargets(native, all);
