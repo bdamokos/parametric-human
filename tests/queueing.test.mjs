@@ -8,7 +8,9 @@ import { loadHuman } from 'parametric-human/node';
 import { createTrolleyCase, moveAid, spinnerCase, travelPack } from 'parametric-human/props/luggage';
 import { measureOutline, trackAt } from 'parametric-human/solvers';
 import { closestPair, createQueueActor, describeQueuer, planClip, planQueue } from 'parametric-human/solvers/queue';
+import { append, createTrack, planOnward } from '../src/solvers/track.mjs';
 import { crossingTest } from './support/clearance.mjs';
+import { smooth, walking } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const path = [{ x: 0, z: 0 }, { x: 0, z: -5 }], exit = [{ x: -1.2, z: .2 }, { x: -5, z: -1 }], bases = process.env.HUMAN_BASES;
@@ -17,6 +19,45 @@ figure.setPose({ surfaceY: 0 });
 const outline = measureOutline(figure), queuer = more => (figure.setPose({ surfaceY: 0 }), describeQueuer(figure, outline, more));
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
 const pair = (seed, more = {}, front = {}) => planQueue({ people: [queuer({ seed, ...front }), queuer({ seed: seed + 10, ...more })], path, service: 60, apart: 0, duration: 40 });
+
+test('a floor pack waits for a toe and moves with each shove', () => {
+  const people = [queuer({ seed: 1 }), queuer({ seed: 23, carries: travelPack, waits: ['behind'] })];
+  const { people: [, track] } = planQueue({ people, path, exit, service: 9, apart: .1, duration: 25 });
+  const [, { start, end }] = track.moves, { toe } = track.person.outline.foot, [width, , depth] = travelPack.size;
+  const first = trackAt(track, start).trails[0], pushing = new Set();
+  let last = first, free = 0;
+  for (let t = start; t < end; t += 1 / 120) {
+    const { feet, trails: [pack] } = trackAt(track, t), c = Math.cos(pack.yaw), s = Math.sin(pack.yaw);
+    const distance = Math.hypot(pack.x - last.x, pack.z - last.z);
+    // At shoe height the back panel is inset from the full depth of the pack.
+    const driver = Object.entries(feet).find(([, foot]) => {
+      const x = foot.x - toe * Math.sin(foot.yaw) - pack.x, z = foot.z + toe * Math.cos(foot.yaw) - pack.z;
+      return foot.swing && Math.abs(x * c + z * s) < width / 2 && Math.abs(z * c - x * s + .4 * depth) < .015;
+    });
+    if (driver && distance > 0) pushing.add(driver[0]);
+    if (!driver) {
+      if (!pushing.size) assert.deepEqual([pack.x, pack.z, pack.yaw], [first.x, first.z, first.yaw], 'moves before the foot reaches it');
+      free += distance;
+    }
+    last = pack;
+  }
+  assert.ok(pushing.size === 2 && last.z > first.z + .5, 'both shoes push the pack up the line');
+  assert.ok(free < .05, `slides ${free.toFixed(3)} m without a toe against it`);
+  assert.deepEqual(trackAt(track, start).trails[0], first);
+});
+
+test('a short shove settles continuously into the next stand in any seek order', () => {
+  const track = createTrack(queuer({ seed: 3, carries: travelPack }), { x: 0, z: 0 });
+  const walk = planOnward(track, 1, { targetPos: { x: 0, z: .22 }, targetYaw: 0, speed: .7 });
+  append(track, { ...walk, bag: 'push' });
+  const read = t => {
+    const { trails: [{ x, z, yaw }] } = trackAt(track, t);
+    return { position: [x, z], yaw };
+  };
+  const end = walk.start + walk.plan.duration;
+  assert.ok(read(end).position[1] > read(0).position[1] + .1);
+  smooth('short shove', read, { from: walk.start - .1, to: end + .1, ...walking });
+});
 
 test('a clip leaves the plan it is given alone, and the line stays apart', () => {
   let found = 0;
@@ -40,6 +81,10 @@ test('feet that carry stay where they are, and both stand as before in the end',
     plan.people.forEach((track, i) => {
       const draw = createQueueActor(figure, track, { people: plan.people }), feet = t => { draw(t); figure.root.updateMatrixWorld(true); return ['l', 'r'].map(s => at(figure, 'foot_' + s)); };
       const rest = feet(contact - 1), ends = feet(contact + 4.65), moved = [0, 0];
+      if (!i) {
+        const k = plan.clips[0].side === 'left' ? 0 : 1, caught = feet(contact + .65)[k];
+        assert.ok(caught.z > rest[k].z + .1 && Math.abs(caught.y - rest[k].y) < 1e-6, 'the struck foot catches the step before the look back');
+      }
       ends.forEach((foot, k) => assert.ok(foot.distanceTo(rest[k]) < 1e-6, `${i} ends ${(1000 * foot.distanceTo(rest[k])).toFixed(1)} mm from where they stood`));
       let last = rest;
       for (let t = contact - 1; t < contact + 4.6; t += 1 / 60) {
@@ -108,8 +153,12 @@ test('on real figures the toe and the case stop at the heel, nobody goes through
       assert.ok(positionError < .002 && orientationError < .02, `the hand leaves the case at ${time} s`);
       assert.ok(points(parts, -1, .03).every(({ y }) => y > -.001), 'the casters are in the floor');
     };
+    const ankles = () => ['l', 'r'].map(side => at(humans[0], 'foot_' + side));
+    let planted;
     for (const time of [-.3, 0, .1, .2, .3, .45, .8, 1.3, 2.2, 3.2]) {
       show(time);
+      if (time === 0) planted = ankles();
+      if (time >= .8 && time <= 2.2) ankles().forEach((foot, i) => assert.ok(Math.abs(foot.y - planted[i].y) < .001, `a planted foot lifts during the look back at ${time} s`));
       const hit = crossingTest(humans[0].lod[0])(humans[1].lod[0]) ?? (rolls && (crossingTest(humans[0].lod[0])(parts) ?? crossingTest(humans[1].lod[0].filter(({ material }) => /^Garment_/.test(material.name)))(parts)));
       assert.ok(!hit, hit && `${hit.meshA.material.name} and ${hit.meshB.material.name} cross ${time} s after the contact of ${seed} at ${point.copy(hit.point).toArray().map(v => v.toFixed(2))}`);
     }

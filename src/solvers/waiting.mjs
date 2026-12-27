@@ -54,12 +54,12 @@ export function standing({ walks, from, until }, i, duration) {
 }
 
 // The times at which somebody stands, with short steps in between. Whoever takes
-// a bag up for a step needs a hand for it, and lets go with both.
+// a bag up needs a hand for it. Whoever nudges one frees both arms for balance.
 function stands(track, duration) {
   const list = [];
   track.walks.forEach(({ plan }, i) => {
     const [a, b] = standing(track, i, duration), { x, z } = plan.targetPos, last = list.at(-1);
-    if (last && !track.person.lifts && Math.hypot(x - last.x, z - last.z) < SHORT) Object.assign(last, { b, x, z });
+    if (last && !track.person.lifts && !track.person.bag && Math.hypot(x - last.x, z - last.z) < SHORT) Object.assign(last, { b, x, z });
     else if (b > a) list.push({ a, b, x, z });
   });
   return list;

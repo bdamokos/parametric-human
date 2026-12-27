@@ -47,10 +47,12 @@ function habits({ seed = 0, room, patience, notice }) {
 // Nobody stands quite in line. At every place people stop a little to one side
 // and face a little away from the one ahead, and two who belong together turn
 // to each other. In metres to the own left and in radians to the right.
-function stray({ seed = 0, outline, bag }, k, towards) {
+function stray({ seed = 0, outline, bag, lifts }, k, towards) {
   const draw = channel => clamp(sampleMotorNoise(7.3 * k, { seed, channel }).value, -2, 2), turn = draw(204);
   // Who steers or leans on something keeps straight behind it.
   if (!canTurn(outline) && !bag) return { aside: 0, turn: 0 };
+  // Keep the pack in the path of both shoes on the next step up.
+  if (bag && !lifts) return { aside: .015 * draw(205), turn: .035 * turn };
   return towards ? { aside: 0, turn: -towards * (.45 + .12 * turn) } : { aside: .055 * draw(205), turn: .1 * turn + .11 * turn * Math.abs(turn) };
 }
 

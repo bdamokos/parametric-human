@@ -1,6 +1,7 @@
 // Pose a figure as one of the people of a queue, with the case they roll and
 // with what happens when a heel is clipped.
 import { Quaternion, Vector3 } from 'three';
+import { motionStates } from '../shared/cloth.mjs';
 import { clipAt, palmAt } from './clip.mjs';
 import { solveHandChain } from './hand-ik.mjs';
 import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
@@ -53,6 +54,19 @@ function moveBody(human, move, plan) {
   pelvis.position.copy(pelvis.parent.worldToLocal(hips));
   pelvis.updateWorldMatrix(true, true);
   if (angle) turn(pelvis, angle);
+  // Turning back over a long catch step can put the standing ankle out of
+  // reach. Let the hips yield before solving either knee.
+  if (move.part === 'front') {
+    let lower = 0;
+    for (const side of sides) {
+      const leg = rig[side], span = at(leg.hip.b).sub(feet[side].ankle), reach = .9999 * (leg.a + leg.b);
+      lower = Math.max(lower, span.y - Math.sqrt(Math.max(0, reach ** 2 - span.x ** 2 - span.z ** 2)));
+    }
+    if (lower > 0) {
+      pelvis.position.copy(pelvis.parent.worldToLocal(at(pelvis).addScaledVector(up, -lower)));
+      pelvis.updateWorldMatrix(true, true);
+    }
+  }
   // About the left, a trunk that leans forward turns the way `turn` calls negative.
   for (const name of spine) {
     if (move.twist) turn(bones[name], move.twist / spine.length);
@@ -72,8 +86,11 @@ function balanceArms({ bones }, move, { left }, hands, chest) {
     const k = sign(side), s = side[0], share = hands[side] ?? 1;
     turn(bones['clavicle_' + s], -k * move.shrug * share, front);
     if (!share) continue;
-    turn(bones['upperarm_' + s], -k * move.out * share, front);
-    turn(bones['lowerarm_' + s], move.bend * share, left);
+    // The arm opposite the catching foot comes forward, the other opens out.
+    const across = move.part === 'front' && side === move.stay;
+    turn(bones['upperarm_' + s], -k * move.out * share * (across ? .55 : 1), front);
+    if (across) turn(bones['upperarm_' + s], .6 * move.out * share, left);
+    turn(bones['lowerarm_' + s], move.bend * share * (move.part === 'front' && !across ? .6 : 1), left);
   }
 }
 
@@ -143,6 +160,12 @@ export function createQueueActor(human, track, { people = [], surfaceY = 0, ...o
     }
     if (rolls) Object.assign(taken, { thing, hands: { [hand]: holdHandle(human, person, thing, trackAt(track, t).yaw) } });
     human.root.updateMatrixWorld(true);
+    // The stance, stoop and catch step change the hips after setPose has
+    // laid the shirt over the waistband, even before a hand takes the bag.
+    if ((person.bag || move || aside) && human.level.parts.motion === 'settled') {
+      const cloth = motionStates.get(human);
+      cloth.follow(cloth.level());
+    }
     return { ...frame, ...taken };
   };
 }

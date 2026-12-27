@@ -15,9 +15,9 @@ const BEFORE = 1.1, AFTER = 4.7;
 // Air at the contact, and the least and the furthest that a foot or a case goes
 // for it, in metres.
 const TOUCH = .002, LEAST = .05, MOST = { foot: .46, case: .42 };
-// How far under a hem a toe may not go, as cloth hangs further back over a leg
-// that slants. A case comes up to it.
-const HEM = { foot: .012, case: .003 };
+// A low toe can slip a few millimetres under the cuff. A case needs room
+// for the shin above it, especially when the foot stands ahead of the hips.
+const HEM = { foot: -.005, case: .003 };
 // How far a foot may go to the side to meet the heel, and a case.
 const ASIDE = { foot: .11, case: .18 };
 
@@ -33,15 +33,19 @@ const strike = u => ease(.78 * clamp(u, 0, 1)) / ease(.78);
  * they are against where they stood.
  */
 export function startleAt({ side, ahead, hop, strength }, t) {
-  const k = sign(side), stay = other(side), up = .085 * strength * rise(t, .07, .27) * (1 - .4 * rise(t, .36, .62)) * (1 - rise(t, .66, .93)), back = 2.95;
-  const pulled = { x: k * .012 * (rise(t, .1, .5) - rise(t, back, back + .5)), y: up + .026 * hump(t, back, back + .5), z: ahead * (rise(t, .07, .4) - .35 * rise(t, .46, .86) - .65 * rise(t, back, back + .5)), pitch: -3.2 * up, moving: t > .07 && t < .93 ? (t - .07) / .86 : t > back && t < back + .5 ? 2 * (t - back) : 0 };
+  // Pull the heel clear, then plant that foot ahead to catch the weight.
+  // Leave it there through the look back, until the return step.
+  const k = sign(side), stay = other(side), land = .49, back = 2.95;
+  const up = .085 * strength * pulse(t, .07, .23, .24, land), step = rise(t, .07, land) - rise(t, back, back + .5);
+  const pulled = { x: k * .012 * step, y: up + .026 * hump(t, back, back + .5), z: .65 * ahead * step, pitch: -3.2 * up, moving: t > .07 && t < land ? (t - .07) / (land - .07) : t > back && t < back + .5 ? 2 * (t - back) : 0 };
   const held = { x: 0, y: hop * (.034 * hump(t, .17, .43) + .022 * hump(t, 3.75, 4.2)), z: hop * .3 * ahead * (rise(t, .17, .43) - rise(t, 3.75, 4.2)), pitch: 0, moving: hop && t > .17 && t < .43 ? (t - .17) / .26 : 0 };
-  const over = rise(t, .05, .32) * (1 - rise(t, .74, 1.35)), look = pulse(t, .24, .85, 2.05, 2.95);
+  const catchStep = hump(t, land - .13, land + .39);
+  const over = pulse(t, .05, .24, .32, land + .1) - .4 * catchStep, look = pulse(t, .24, .85, 2.05, 2.95);
   return {
     feet: { [side]: pulled, [stay]: held }, stay, over,
-    hips: { y: -.012 * strength * pulse(t, .06, .26, .45, 1.1) + hop * .026 * hump(t, .17, .43), z: .5 * ahead * (rise(t, .08, .42) - rise(t, 2.7, 3.6)), turn: -k * .27 * look },
+    hips: { y: -.012 * strength * (pulse(t, .06, .26, .45, 1.1) + catchStep) + hop * .026 * hump(t, .17, .43), z: .5 * ahead * (rise(t, .09, land + .12) - rise(t, 2.7, 3.6)), turn: -k * .27 * look },
     twist: -k * .55 * look, lean: (.12 + .54 * ahead) * strength * pulse(t, .07, .3, .42, 1.15) + .03 * look, tilt: -k * .05 * over, shrug: .11 * strength * pulse(t, .06, .22, .5, 1.3),
-    out: .32 * strength * pulse(t, .1, .36, .62, 1.5), bend: .55 * strength * pulse(t, .1, .36, .7, 1.6),
+    out: .32 * strength * pulse(t, .1, .36, .44, 1.2), bend: .55 * strength * pulse(t, .1, .36, .53, 1.4),
     // First the heel, then whoever it was.
     look: { weight: pulse(t, .16, .62, 2.15, 2.85), face: rise(t, .95, 1.35) }, blink: pulse(t, .05, .1, .14, .27),
     wince: pulse(t, .08, .3, 1, 2.3), smile: 0, palm: 0, nod: 0,
@@ -51,8 +55,8 @@ export function startleAt({ side, ahead, hop, strength }, t) {
 /** The same for the one behind, whose foot or case it was. */
 export function sorryAt({ foot, reach, aside, shove, gesture, back }, t) {
   const k = sign(foot), from = -.46, gone = strike((t - from) / -from) - rise(t, .05, .47), go = t > from && t < .47, moving = go ? (t < 0 ? .5 * (1 + t / .46) : .5 + t / .94) : 0;
-  // A case goes out to the side first, or it would run over the toes behind it.
-  const step = { x: aside * gone, y: (t < 0 ? .046 * sin(PI * clamp((t - from) / -from, 0, 1)) + .014 * rise(t, from, -.12) : .014 * (1 - rise(t, .3, .47)) + .03 * hump(t, .05, .47)) * go, z: reach * gone, pitch: .1 * pulse(t, -.3, -.02, .05, .3), moving };
+  // Keep the toe low enough to catch the back of the shoe under the cuff.
+  const step = { x: aside * gone, y: (t < 0 ? .046 * sin(PI * clamp((t - from) / -from, 0, 1)) + .006 * rise(t, from, -.12) : .006 * (1 - rise(t, .3, .47)) + .03 * hump(t, .05, .47)) * go, z: reach * gone, pitch: .025 * pulse(t, -.3, -.02, .05, .3), moving };
   // With a case ahead of them they lean back once it comes back too.
   const recoil = shove ? pulse(t, .16, .5, .7, 1.6) : pulse(t, .04, .34, .62, 1.55), drawn = back * recoil, palm = gesture ? pulse(t, .5, 1, 2.15, 2.95) : 0, push = shove ? shove.ahead * pulse(t, -.56, -.04, .1, .5) : 0;
   return {
@@ -124,11 +128,13 @@ function apart(one, two, from, until) {
 // The feet that would meet, and how far the one behind has to go: straight on,
 // until the outlines touch.
 function meet(front, behind, by, t, want) {
-  const a = trackAt(front, t), b = trackAt(behind, t), { outline } = behind.person, { foot: shoe } = outline, { foot: hit } = front.person.outline, options = [], heel = min(hit.heel, (front.person.hem ?? 0) - HEM[by]);
+  const a = trackAt(front, t), b = trackAt(behind, t), { outline } = behind.person, { foot: shoe } = outline, { foot: hit } = front.person.outline, options = [];
   const lane = ({ x, z }) => (x - b.x) * cos(b.yaw) + (z - b.z) * sin(b.yaw);
+  const trailing = ({ x, z }) => clamp((a.z - z) * cos(a.yaw) - (a.x - x) * sin(a.yaw), 0, .05);
   // The sole of a foot, with the hem of the trousers where that comes first.
   const sole = ({ x, z, yaw }, { r, toe, high }, back) => { const at = d => [x - d * sin(yaw), z + d * cos(yaw)]; return [...at(back + r), ...at(toe - r), r, 0, high]; };
   const march = (side, place) => {
+    const heel = min(hit.heel, (front.person.hem ?? 0) - HEM[by] + (by === 'case' ? .4 * trailing(a.feet[side]) : 0));
     const theirs = [sole(a.feet[side], hit, heel)];
     for (let far = 0; far <= MOST[by]; far += .002) if (outlineGap(place(far), theirs, .05) < TOUCH) return far - .002;
     return null;
@@ -136,16 +142,20 @@ function meet(front, behind, by, t, want) {
   if (by === 'case') {
     const spot = b.trails[0], k = sign(behind.person.hand), { boxes: [[low, high]], bars } = outline.things[0], half = (high[0] - low[0]) / 2;
     for (const side of sides) {
-      // The case comes in as far as its corner needs to reach the heel.
-      const inner = lane(spot) - k * half, edge = lane(a.feet[side]) + k * .5 * hit.r, aside = k * min(0, k * (edge - inner));
+      // Behind the hips the shin slopes away. Bring more of the rounded
+      // front of the case across the heel there.
+      const inner = lane(spot) - k * half, edge = lane(a.feet[side]) + k * (.5 * hit.r - trailing(a.feet[side])), aside = k * min(0, k * (edge - inner));
       if (abs(aside) > ASIDE.case) continue;
       const reach = march(side, far => { const [x, z] = placed({ ...spot, yaw: b.yaw }, aside, far); return placeBars(bars, x, z, spot.yaw); });
       if (reach > LEAST) options.push({ side, foot: other(behind.person.hand), reach, aside, cost: reach + abs(aside) });
     }
   } else for (const side of sides) for (const step of sides) {
-    const foot = b.feet[step], aside = clamp(lane(a.feet[side]) - lane(foot), -ASIDE.foot, ASIDE.foot);
+    // Aim the toe cap at the heel even when both feet turn out.
+    const foot = b.feet[step], target = a.feet[side];
+    const offset = lane(target) - (hit.heel + hit.r) * sin(target.yaw - b.yaw) - lane(foot) + (shoe.toe - shoe.r) * sin(foot.yaw - b.yaw);
+    const aside = clamp(offset, -ASIDE.foot, ASIDE.foot);
     // Nobody steps across their own other foot.
-    if (abs(lane(a.feet[side]) - lane(foot) - aside) > .5 * shoe.r || sign(step) * (lane(foot) + aside - lane(b.feet[other(step)])) < 2 * shoe.r) continue;
+    if (abs(offset - aside) > .5 * shoe.r || sign(step) * (lane(foot) + aside - lane(b.feet[other(step)])) < 2 * shoe.r) continue;
     const reach = march(side, far => { const [x, z] = placed({ ...foot, yaw: b.yaw }, aside, far); return [sole({ x, z, yaw: foot.yaw }, shoe, shoe.heel)]; });
     if (reach > LEAST) options.push({ side, foot: step, reach, aside, cost: reach + abs(aside) });
   }
