@@ -71,7 +71,7 @@ export function planRecovery(options) {
   const plan = { route, legLength: L, height, duration: found.duration, read: nest(out), worst: found.worst, end: { x: found.end[0], z: found.end[1] } };
   const first = Math.min(...found.events.map(e => e.t));
   plan.from = first;
-  settle(plan, skeleton, rig);
+  settle(plan, skeleton, rig, found.slips);
   // Where each one happened, for a kerb, a puddle or somebody who pushes.
   plan.events = found.events.map(({ i, type, t, side, way }) => {
     const foot = side && placeOf(plan, skeleton, rig, t).feet[side], slid = found.slips.find(s => type === 'slip' && Math.abs(s.from - t) < .05)?.gone;
@@ -122,7 +122,7 @@ function rise({ ground }, at, by) {
 
 // Works out once for the whole walk how far the heel behind comes up and how far
 // the hips go down, so that both legs reach the floor, as calm curves.
-function settle(plan, skeleton, rig) {
+function settle(plan, skeleton, rig, slips) {
   const step = 1 / 60, count = Math.ceil(plan.duration / step) + 1, near = 8, from = Math.floor((plan.from - .3) / step);
   const calm = (list, spread = near) => list.map((_, i) => {
     let sum = 0, all = 0;
@@ -150,15 +150,18 @@ function settle(plan, skeleton, rig) {
   // With the hips that low the shin leans further than an ankle bends, so the
   // heel comes up some more.
   for (const side of sides) {
+    let flat = 0;
     const { a, b } = rig[side], bent = Array.from({ length: count }, (_, i) => {
       if (i < from) return 0;
       const t = i * step, { hip, ankle, planted, pitch, yaw } = placeOf(plan, skeleton, rig, t).feet[side];
-      if (!planted) return 0;
+      // A shoe that slides stays on its sole.
+      flat = planted && pitch <= .02 && !slips.some(s => s.side === side && t > s.from && t < s.stop + .1) ? flat + step : 0;
+      if (!flat) return 0;
       const up = hip.y - ankle.y - plan.drop(t) - GIVE * rig.legLength * plan.read.low(t), ahead = (hip.x - ankle.x) * -Math.sin(yaw) + (hip.z - ankle.z) * Math.cos(yaw), far = Math.min(a + b - 1e-4, Math.hypot(up, ahead));
       const shin = Math.atan2(ahead, up) + Math.acos(clamp((b * b + far * far - a * a) / (2 * b * far), -1, 1));
-      return heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(ahead / (.15 * rig.legLength) + 1);
+      return heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(flat / .15) * smooth(ahead / (.15 * rig.legLength) + 1);
     });
-    plan.heel[side] = table(calm(bent.map((x, i) => Math.max(x, heels[side][i])), 4), step);
+    plan.heel[side] = table(calm(bent.map((x, i) => Math.max(x, heels[side][i])), 6), step);
   }
 }
 

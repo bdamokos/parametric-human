@@ -111,6 +111,40 @@ test('what cannot be caught is refused with a reason', () => {
   assert.throws(() => planRecovery({ skeleton: human.skeleton, route: stairs, events: [shove('behind', 200, { at: 3 })] }), /on a step or an edge/);
 });
 
+// The lines through the middle of both shoes, from heel to toe, and of both shins.
+const nearest = ([a, b], [c, d]) => { let least = Infinity; const way = d.clone().sub(c); for (let i = 0; i <= 12; i++) { const p = a.clone().lerp(b, i / 12), u = Math.min(1, Math.max(0, p.clone().sub(c).dot(way) / way.lengthSq())); least = Math.min(least, p.distanceTo(c.clone().addScaledVector(way, u))); } return least; };
+const leg = (figure, s) => { const [ankle, ball, knee] = ['foot_', 'ball_', 'calf_'].map(name => at(figure, name + s)), way = ball.clone().sub(ankle).setY(0).normalize(); return { shoe: [ankle.clone().addScaledVector(way, -.05).setY(ball.y + .01), ball.clone().addScaledVector(way, .07)], shin: [ankle, knee] }; };
+function clearance(figure, p, from, to) {
+  const least = { shoes: Infinity, legs: Infinity };
+  for (let t = from; t < to; t += 1 / 60) {
+    pose(figure, p, t);
+    const [l, r] = ['l', 'r'].map(s => leg(figure, s));
+    least.shoes = Math.min(least.shoes, nearest(l.shoe, r.shoe));
+    least.legs = Math.min(least.legs, nearest(l.shoe, r.shin), nearest(r.shoe, l.shin), nearest(l.shin, r.shin));
+  }
+  return least;
+}
+
+test('legs that cross after a push from the side go round each other', () => {
+  for (const way of ['left', 'right']) for (let i = 0; i < 13; i++) {
+    const t = 2 + .08 * i, { shoes, legs } = clearance(human, plan(shove(way, 110, { at: t })), t, t + 1.6), said = `${way} at ${t.toFixed(2)} s: `;
+    assert.ok(shoes > .11, said + 'the shoes come within ' + shoes);
+    assert.ok(legs > .08, said + 'the legs come within ' + legs);
+  }
+});
+
+test('hands and pace answer each fright in their own way', () => {
+  // How far the hands are ahead of the shoulders, later than the event by `after`.
+  const ahead = (p, after) => { pose(human, p, p.events[0].at + after); return ['l', 'r'].map(s => at(human, 'hand_' + s).z - at(human, 'upperarm_' + s).z); };
+  const trip = plan({ type: 'trip', at: 2.2 }), front = plan(shove('front', 130)), behind = plan(shove('behind', 180));
+  for (const [name, p] of Object.entries({ trip, front })) assert.ok(Math.min(...ahead(p, .5)) > .1, name + ': ' + ahead(p, .5));
+  assert.ok(Math.min(...ahead(behind, .2)) < -.1, 'behind: ' + ahead(behind, .2));
+  // A push on the chest breaks the stride off.
+  const pace = (p, after) => (sampleRecovery(p, 2.2 + after + .2).clock - sampleRecovery(p, 2.2 + after).clock) / .2;
+  assert.ok(pace(front, .6) < .75, 'still walks at ' + pace(front, .6));
+  assert.ok(pace(behind, .6) > 1, 'walks at ' + pace(behind, .6));
+});
+
 // Real legs have other lengths and real shoes other soles.
 test('the feet of a dressed person keep their hold in a recovery', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
   for (const sex of ['female', 'male']) {
@@ -132,6 +166,10 @@ test('the feet of a dressed person keep their hold in a recovery', { skip: !proc
           before[side] = flat ? ball : null;
         }
       }
+    }
+    for (const way of ['left', 'right']) for (const t of [2.4, 2.64]) {
+      const { shoes, legs } = clearance(figure, planRecovery({ skeleton: figure.skeleton, route: walk, events: [shove(way, 110, { at: t })] }), t, t + 1.4);
+      assert.ok(shoes > .11 && legs > .08, `${sex}, ${way} at ${t}: ${shoes} between the shoes, ${legs} between the legs`);
     }
     figure.dispose();
   }

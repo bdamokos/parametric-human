@@ -257,7 +257,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     for (const s of slips) if (s.v > 0 && now.t >= s.from) {
       // Before the leg answers the heel runs away, then it is drawn back and stops.
       const pull = now.t < s.answer ? gravity * (SLIP.needs - s.grip) * smooth((now.t - s.from) / .06) : -gravity * s.grip - SLIP.pull * (.6 + .4 * balance);
-      s.v = Math.max(0, s.v + dt * pull);
+      s.v = Math.max(0, s.v + dt * pull); s.stop = now.t;
       now.feet[s.side] = XZ.map(i => now.feet[s.side][i] + dt * s.v * s.way[i]);
       s.gone = (s.gone ?? 0) + dt * s.v;
     }
@@ -394,10 +394,10 @@ function curve({ from, at, start: { p, v, a }, to }, t) {
 // ahead, a push on the chest brings them up in front of it, one in the back
 // leaves them behind for a moment, and a slip throws one ahead and one out.
 const HOW = {
-  trip: { dip: 1, wide: 1, lean: 1, nod: .4, out: [.45, .7], ahead: [1.15, .7], bend: [.55, .8], circle: .5 },
-  slip: { dip: 1.6, wide: 2.2, lean: .8, nod: .3, out: [1.05, 1.45], ahead: [1, -.2], bend: [.4, .3], circle: 1 },
-  front: { dip: 1.3, wide: 1, lean: .7, nod: .38, out: [.3, .4], ahead: [.75, .55], bend: [1.35, 1.2], circle: .35 },
-  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.95, 1.05], ahead: [.35, -.35], bend: [.6, .5], circle: 2, behind: .7 },
+  trip: { dip: 1, wide: 1, lean: 1, nod: .4, out: [.4, .6], ahead: [.9, .85], bend: [.6, .8], circle: .5 },
+  slip: { dip: 1.9, wide: 3, lean: .8, nod: .3, out: [1.05, 1.45], ahead: [1, -.2], bend: [.4, .3], circle: 1 },
+  front: { dip: 1.7, wide: 1.5, lean: .7, nod: .6, out: [.3, .4], ahead: [.85, .7], bend: [1.6, 1.5], circle: .35 },
+  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.95, 1.05], ahead: [.35, -.35], bend: [.6, .5], circle: 1.7, behind: .45 },
   side: { dip: 1, wide: 0, lean: 1, nod: .26, out: [1.05, 1.05], ahead: [0, 0], bend: [.8, .8], circle: 1 },
 };
 // The arm away from the fall goes up by `most` more and the one on its side by as
