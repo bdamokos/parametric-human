@@ -68,7 +68,8 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         }
         const interior = simple ? inset : yield* tailor(figure, geometry, inset, level, slot, main, edging, Boolean(trim), panel && { panel });
         if (slot === 'bottom' && figure.meta.stage === 'adult') closeFork(figure, geometry);
-        const hung = slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
+        // Plain cloth stays as it was cut. A figure of a crowd moves its joints alone, and would sit in what hangs on someone who stands.
+        const hung = simple || slot !== 'bottom' || figure.meta.stage !== 'adult' ? [] : [hangSeat(figure, geometry, interior)];
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);

@@ -5,7 +5,7 @@
 - Adults differ in [where they carry fat](docs/body-fat.md), from hips to belly at the same weight, in the form of their buttocks and in loose skin at the arms, belly and neck (`bodyFat`, `glutes`). With [`age`](docs/ageing.md) the buttocks sink from 35 on and the upper arms loosen from 45 on. Sampled people follow their age, sex and body mass, and clothes fit over it, standing and seated.
 - [Bare feet](docs/feet.md) stand with every toe on the floor and have low or high arches, three orders of toes, bunions and swelling (`feet`). `toenails` adds plates with polish and wear. Shoes are cut on the shaped foot.
 - `skin.cellulite` for adults, and clearer [stretch marks](docs/skin.md) in more places.
-- Plain trousers and shorts hang from the fullest line of the seat and no longer follow every hollow below it.
+- From the `live` level up, plain trousers and shorts hang from the fullest line of the seat and no longer follow every hollow below it.
 
 ## 0.2.4 (26 December 2026)
 
