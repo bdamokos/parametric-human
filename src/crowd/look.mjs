@@ -2,7 +2,7 @@
 // and the head turn about their own joints in the pose that was baked, before
 // the clip carries them, so a double and its full figure look the same way.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { clamp, smoothstep as smooth } from '../solvers/vectors.mjs';
 
 // Part of the way that the neck goes, and how far heads turn and nod, in radians.

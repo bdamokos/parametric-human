@@ -1,7 +1,7 @@
 // What the face of a full figure does of its own accord. It goes by the clock of
 // the crowd, so that nobody blinks at the same point of every stride.
 import { Quaternion } from 'three';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { smooth } from '../solvers/footstep-plan.mjs';
 import { sampleEyeLife } from '../solvers/portrait-attention.mjs';
 

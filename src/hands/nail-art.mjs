@@ -4,7 +4,7 @@
 // done to them.
 import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, RGBAFormat, SkinnedMesh, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
 import { flatten, formOn, plateMesh, smooth } from './nail-forms.mjs';

@@ -4,7 +4,7 @@
 import { BufferAttribute, Color, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { definePlugin } from '../plugins.mjs';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { arrange, axesOf } from './dentition/arrange.mjs';
 import { readCrowns, shareAt } from './dentition/crowns.mjs';

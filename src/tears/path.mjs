@@ -4,7 +4,7 @@
 // on the plain base, which is where the skin shader measures.
 import { Vector3 } from 'three';
 import { lidLine, sourceFaces } from '../optics/lidline.mjs';
-import { createRandom } from '../population/math.mjs';
+import { createRandom } from '../shared/random.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
 
 export const POINTS = 18;

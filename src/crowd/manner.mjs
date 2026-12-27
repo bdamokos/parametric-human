@@ -2,7 +2,7 @@
 // how much the chest works against the hips, how upright they go, how bent
 // their elbows are and where the head points. Feet and hips stay as they are.
 import { Quaternion, Vector3 } from 'three';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { solveArmClearance } from '../shared/arm-clearance.mjs';
 
 const usual = { left: 1, right: 1, chest: 1, lean: 0, elbows: 0, head: 0 }, degree = Math.PI / 180;

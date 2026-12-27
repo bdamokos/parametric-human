@@ -3,7 +3,7 @@
 // plate is gone its sore bed lies bare.
 import { Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { noise } from '../skin/noise.mjs';
 import { flush, put } from '../skin/marks.mjs';

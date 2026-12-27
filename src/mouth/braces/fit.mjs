@@ -1,6 +1,6 @@
 // Lays braces on the crowns of one figure. Works in millimetres of its fitted head.
 import { Color, Matrix4, Vector3 } from 'three';
-import { createRandom } from '../../population/math.mjs';
+import { createRandom } from '../../shared/random.mjs';
 import { faceOf } from '../dentition/crowns.mjs';
 import { base, bracket, contact, elastic, flash, hook, molarTube, SLOT, steelTie } from './bracket.mjs';
 import { Parts, round, skin, tube, v } from './parts.mjs';

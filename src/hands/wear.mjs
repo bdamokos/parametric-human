@@ -5,7 +5,7 @@ import { Matrix4, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { finite } from '../math.mjs';
 import { definePlugin } from '../plugins.mjs';
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { adultsOnly } from '../shared/grown.mjs';
 import { DIGITS, handModel } from '../shared/hand-model.mjs';
 import { skinSurface } from '../skin/layers.mjs';

@@ -1,6 +1,6 @@
 // Handshapes as relationships: rough joint angles, which places touch and
 // which digits move first. planHandshape finds the angles for one figure's hand.
-import { createRandom } from '../population/math.mjs';
+import { createRandom } from './random.mjs';
 import { FINGERS, anglesOf, handLengths } from './hand-model.mjs';
 import PREPARED from './handshape-angles.mjs';
 

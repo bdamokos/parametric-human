@@ -1,6 +1,6 @@
 // The form of a nail plate: how it is filed, how thick it is and where its edge
 // has broken. Lengths are in the units of a nail bed, close to a millimetre.
-import { createRandom, mixSeed } from '../population/math.mjs';
+import { createRandom, mixSeed } from '../shared/random.mjs';
 import { shape as plateShape } from './nails.mjs';
 
 const { max, min, abs, floor, hypot, sin, sqrt, PI } = Math;

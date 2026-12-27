@@ -2,7 +2,7 @@
 // Neighbours keep the contact they have in an even row: each tooth slides along
 // the arch until it touches the one before it, whatever way the two are turned.
 import { CatmullRomCurve3, Matrix4, Quaternion, Vector3 } from 'three';
-import { createRandom, mixSeed } from '../../population/math.mjs';
+import { createRandom, mixSeed } from '../../shared/random.mjs';
 
 const MM = .001, DEGREE = Math.PI / 180;
 // Offsets of a fully crowded row, from the central incisor: out in mm, turn in
