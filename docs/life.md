@@ -357,11 +357,20 @@ function dispose() {
 }
 ```
 
-The [facial score](facial-expression.md) supplies morphs, blink rate, head motion and gaze. `idle.sample` converts the score’s positive-up gaze pitch and leaves the smile to the score. For automatic breathing, omit `breath` and pass `exertion` and `arousal` to `idle.sample`. It incorporates gasp, laugh, yawn and sigh cues.
+The [facial score](facial-expression.md) supplies morphs, blink rate, head motion and gaze. `idle.sample` converts the score’s positive-up gaze pitch and leaves the smile to the score. For automatic breathing, omit `breath` and pass `exertion` and `arousal` to `idle.sample`, as numbers that stay the same or [over time](#timing-and-units). It incorporates gasp, laugh, yawn and sigh cues.
 
 ### Timing and units
 
-`sampleBreathing(seconds, state)` samples a fixed tempo. `exertion` and `arousal` clamp to 0–1. Optional `breathPhase` and `pulsePhase` override the clocks in turns, and `breathDepth` scales the excursions. Idle motion varies the rate and depth of its own breaths.
+`sampleBreathing(seconds, state)` samples the breath and the pulse at any second. `exertion` and `arousal` clamp to 0–1. For levels that change, pass a timeline or a function of seconds instead of a number:
+
+```js
+const exertion = [{ at: 0, value: 0 }, { at: 20, value: .8 }, { at: 60, value: .8 }, { at: 180, value: 0 }];
+human.setPose(idle.sample(90, { exertion }).pose);
+```
+
+A timeline goes straight from one entry to the next and holds its ends. Both forms add up the rate from second 0, so breath and pulse speed up and slow down without a jump, and every second can be sampled by itself. Keep one function for the whole scene, since its sums are kept with it, and give it seconds within a day of 0. A number that differs from call to call belongs in `stepBreathing`: here it would rephase the whole performance.
+
+Optional `breathPhase` and `pulsePhase` override the clocks in turns, `breathOffset` moves the breath on by a share of a turn, and `breathDepth` scales the excursions. Idle motion varies the rate and depth of its own breaths.
 
 | Output | Units |
 | --- | --- |
@@ -371,7 +380,7 @@ The [facial score](facial-expression.md) supplies morphs, blink rate, head motio
 | `abdomen`, `chest`, `lift` | Metres |
 | `jolt` | Metres. How far a burst of laughter tosses the shoulders |
 
-For changing effort, `stepBreathing(previous, dt, state)` integrates successive rates without restarting the cycle. Pass current inputs at each step. To seek, supply a known phase or replay rate changes.
+For effort that is only known as it happens, `stepBreathing(previous, dt, state)` integrates successive rates without restarting the cycle. Pass current numbers at each step.
 
 `solveSoftTissue(skeleton, state, dt)` reads the posed spine and its inverse bind. `state.acceleration` accepts a world-space triple or `Vector3` in m/s² excluding gravity. The result gives torso-relative `offset` (m) and `velocity` (m/s). Keep `state.previous` per figure for damping. Missing history, zero `dt` or a gap over two seconds resets the sample to equilibrium.
 

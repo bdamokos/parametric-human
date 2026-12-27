@@ -1,4 +1,4 @@
-import { breathingRate, sampleBreathing } from './breathing.mjs';
+import { sampleBreathing } from './breathing.mjs';
 import { channelMask, composeChannels } from './channel-mixer.mjs';
 import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
@@ -247,7 +247,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,
-      breathPhase: state.breathPhase ?? t * breathingRate(state) + .3 * vary(90, .02, .08),
+      breathOffset: (state.breathOffset ?? 0) + .3 * vary(90, .02, .08),
       breathDepth: (state.breathDepth ?? 1) * (1 + .13 * clamp(vary(91, .03, .12), -2.5, 2.5)) });
     const joints = { ...base.joints }, morphs = { ...base.morphs, ...face.expressions };
     const pose = { ...base, joints, morphs };

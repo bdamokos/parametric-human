@@ -38,6 +38,14 @@ test('seekable idle motion preserves the caller’s authored pose and expression
   assert.notEqual(first.sway, createIdleLife({ seed: 9 }).sample(3).sway);
 });
 
+test('an idle figure that starts to work breathes no faster than its exertion asks for', () => {
+  const life = createIdleLife({ seed: 3 }), exertion = [{ at: 300, value: 0 }, { at: 310, value: 1 }, { at: 330, value: 0 }];
+  for (let t = 295; t < 335; t += .1) {
+    const [a, b] = [t, t + .1].map(t => life.sample(t, { exertion }).breath), turns = b.phase - a.phase, perMinute = 600 * (turns - Math.floor(turns));
+    assert.ok(Math.abs(perMinute - a.breathsPerMinute) < 5, `${perMinute} breaths a minute instead of ${a.breathsPerMinute} at ${t}`);
+  }
+});
+
 test('the body leads a hand to a place on the body as it does to the same place in the world', () => {
   const human = assembleHuman(syntheticHuman()), { bones, boneInverses } = human.skeleton, idle = createIdleLife({ seed: 7, legs: measureLegs(human.skeleton) });
   const mark = new Vector3(.12, 1.2, .3), on = frame => ({ frame, position: mark.clone().applyMatrix4(boneInverses[bones.indexOf(human.bones[frame])]) });
