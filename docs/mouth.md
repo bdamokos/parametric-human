@@ -228,3 +228,5 @@ figure.setPose({ morphs: { expr_smile_duchenne: 1, jaw_open: .1 } });
 | `elastics` | `class2` runs from the upper canines to the lower first molars, `class3` from the lower canines to the upper ones | None |
 
 Brackets sit 4 to 5 mm from the biting edge and stand about 1.5 mm off the enamel. They follow the crowns of the fitted face, and the wire bends where a tooth stands out of line. The lower part moves with the jaw, and the lips close over the braces. They show on LOD0 only.
+
+With [`dentition`](#teeth-of-ones-own) as well, list it first: `plugins: [dentition({ missing: [14] }), braces()]`. The brackets then go on the teeth as it left them, and none on a lost one.

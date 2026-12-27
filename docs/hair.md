@@ -207,7 +207,7 @@ assembleHuman(base, { level: 'live', hair: { id: 'ponytail', color: '#6d4630' } 
 | `color` | `#rrggbb` | The colour of the hair |
 | `seed` | Any number. Another one gives other hairs | 1 |
 
-They root in the skin and move with the brow. They turn grey with [`age`](ageing.md) and thin out with it, and [hair loss](#hair-loss) takes them too. A shaved head, a wig and hair that is fully covered have none, and only the finest level of detail draws them.
+They root in the skin and move with the brow. They turn grey with [`age`](ageing.md), thin out with it and go back with a receding hairline, and [hair loss](#hair-loss) takes them too. A shaved head, a wig and hair that is fully covered have none, and only the finest level of detail draws them.
 
 ## Hair loss
 

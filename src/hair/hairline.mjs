@@ -1,14 +1,17 @@
 // Baby hairs: the fine, short, single hairs that grow out of the forehead and
 // the temples in front of any hairstyle. They root on the final skin, inside
 // the hairline and past it, and follow it through every expression.
-import { BufferGeometry, Color, MathUtils, Mesh, Triangle, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, MathUtils, Mesh, Triangle, Vector3 } from 'three';
+import { hormoneOf } from '../ageing/amounts.mjs';
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
+import { fitted } from '../mouth/fitted.mjs';
 import { hairMaterial, sweep, whiten } from '../optics/fibres.mjs';
 import { surface } from '../optics/lids.mjs';
 import { definePlugin } from '../plugins.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { generator } from '../strands.mjs';
+import { lostAt } from './ageing.mjs';
 import { coverFor, under } from './cover.mjs';
 import { generatedHair, lineOf, measureScalp } from './kit.mjs';
 import { scalpLoss } from './loss.mjs';
@@ -73,15 +76,33 @@ function rounded(field) {
   };
 }
 
+// Where a hairline recedes with age, the fine hairs go back with it: in each
+// direction to the first place that keeps half of its hair, or away with the last.
+const recedes = ({ meta, recipe }) => hormoneOf(meta.family, recipe.ageing) === 'testosterone';
+function drawnBack(figure, inside) {
+  const thinning = figure.years?.thinning ?? 0, line = lineOf(figure.meta), at = new Vector3();
+  if (!(thinning > .01) || !recedes(figure)) return inside;
+  const left = insideDistance(angle => {
+    const from = line(angle);
+    let y = from;
+    while (y < 1 && lostAt(at.set(sqrt(1 - y * y) * sin(angle), y, sqrt(1 - y * y) * cos(angle)), thinning, true, line) > .5) y += .01;
+    // Beside it the hair begins where it always did.
+    return y > from ? min(y, 1) : -1;
+  });
+  return d => min(inside(d), left(d));
+}
+const edgeOf = (figure, field) => drawnBack(figure, field ? rounded(field) : insideDistance(lineOf(figure.meta)));
+
 function grow(figure, fit, field, { density, length, curl, comb, seed }, glow, anchor) {
   const { recipe } = figure, id = recipe.hair?.id ?? recipe.hair, random = generator(9311 + 71 * seed);
-  const inside = clipped[id] || id === 'short' ? rounded(field) : insideDistance(lineOf(figure.meta)), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
+  const inside = edgeOf(figure, (clipped[id] || id === 'short') && field), reach = { buzz: 3, fade: 4 }[id] ?? Infinity;
   const back = comb ? comb === 'back' : tied.has(id), aside = comb === 'side' || !comb && !tied.has(id);
-  const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure.meta)), male = figure.meta.family === 'male';
-  // A receding hairline leaves few of them.
-  const kept = density * (1 - .7 * (figure.years?.thinning ?? 0) * (male ? 1 : .5));
+  const cover = coverFor(recipe), lost = scalpLoss(figure.hairLoss, lineOf(figure.meta));
+  // Thin hair has fewer of them, and a receding hairline fewest.
+  const kept = density * (1 - .7 * (figure.years?.thinning ?? 0) * (recedes(figure) ? 1 : .5));
   const body = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
-  const { index, attributes: { position } } = body.geometry, faces = [], p = new Vector3(), d = new Vector3();
+  // The scalp is measured on the fitted head. Age, for one, brings that forward and down.
+  const { index } = body.geometry, position = new BufferAttribute(fitted(body, figure.meta.targets.identity), 3), faces = [], p = new Vector3(), d = new Vector3();
   const toward = (point, out) => out.copy(point).sub(fit.origin).multiplyScalar(1000).sub(fit.centre).divide(fit.radii).normalize();
   const last = field.ear.front - .06;
   for (let k = 0; k < index.count; k += 3) {
@@ -162,9 +183,10 @@ function recede({ geometry: { attributes: { position } } }, { centre, radii }, f
 }
 
 // The roots in the skin stand closer together: under hair that is pulled back
-// everywhere up to its edge, under short hair at the temples, given its `field`.
-function thicken({ material }, tint, field) {
-  const { cover } = material.userData.follicles, { data, width } = cover.image, d = new Vector3(), inside = field && rounded(field);
+// everywhere up to its edge, under short hair at the temples, given its `field`
+// and how far a direction lies `inside` the hairline.
+function thicken({ material }, tint, field, inside) {
+  const { cover } = material.userData.follicles, { data, width } = cover.image, d = new Vector3();
   for (let i = 3; i < data.length; i += 4) {
     let share = 1 - (1 - data[i] / 255) ** 2.6;
     if (field) {
@@ -252,7 +274,7 @@ export function babyHairs(options) {
             if (!part.name.startsWith('LOD0')) continue;
             if (!part.userData.film && (clipped[id] || id === 'short')) {
               recede(part, fit, field);
-              if (scalp && !figure.hairLoss) thicken(scalp, roots, field);
+              if (scalp && !figure.hairLoss) thicken(scalp, roots, field, edgeOf(figure, field));
             }
             if (part.userData.fine && tied.has(id)) tame(part);
           }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assembleHuman } from 'parametric-human';
+import { Vector3 } from 'three';
+import { assembleHuman, definePlugin } from 'parametric-human';
 import { earShape } from 'parametric-human/ears';
 import { eyeConditions } from 'parametric-human/eyes/conditions';
 import { babyHairs } from 'parametric-human/hair/hairline';
@@ -9,6 +10,8 @@ import { braces } from 'parametric-human/mouth/braces';
 import { dentition } from 'parametric-human/mouth/dentition';
 import { loadHuman } from 'parametric-human/node';
 import { crying } from 'parametric-human/tears';
+import { lostAt } from '../src/hair/ageing.mjs';
+import { lineOf, scalp } from '../src/hair/kit.mjs';
 
 const bases = process.env.HUMAN_BASES ?? 'build';
 const all = () => ({
@@ -45,4 +48,36 @@ for (const family of ['female', 'male']) test(family + ': one person can have al
   const plain = assembleHuman(base, { hair: { id: 'short' } });
   assert.ok(!plain.lod.flat().some(mesh => /brace|retainer|lobe|baby/i.test(mesh.name)));
   plain.dispose();
+});
+
+// Age brings the head forward and down, and takes a man's hairline back. The fine
+// hairs belong where the hair ends on that head, not on the forehead below it.
+for (const [family, hair] of [['female', 'ponytail'], ['male', 'short']]) test(family + ': baby hairs grow at the hairline that is left at 59', async t => {
+  const base = await loadHuman(bases + '/' + family + '_base.glb').catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!base) return t.skip('needs the bases');
+  for (const level of ['live', 'preview']) {
+    let fit;
+    const measure = definePlugin({ id: 'test/scalp', install({ figure }) { fit = scalp(figure); } });
+    const h = assembleHuman(base, { level, age: 59, hair: { id: hair } }, { plugins: [babyHairs(), measure] });
+    const { userData: { strands: { steps, sides } }, attributes: { position } } = h.lod[0].find(mesh => mesh.name === 'LOD0_baby_hairs').geometry;
+    const line = lineOf(h.meta), above = [], lost = [], d = new Vector3(), corner = new Vector3();
+    for (let i = 0; i < position.count; i += (steps + 1) * sides) {
+      d.set(0, 0, 0);
+      for (let j = 0; j < sides; j++) d.add(corner.fromBufferAttribute(position, i + j));
+      d.divideScalar(sides).sub(fit.origin).multiplyScalar(1000).sub(fit.centre).divide(fit.radii).normalize();
+      const angle = Math.atan2(d.x, d.z);
+      if (Math.abs(angle) > .6) continue;
+      above.push((d.y - line(angle)) * fit.radii.y);
+      lost.push(lostAt(d, h.years.thinning, family === 'male', line));
+    }
+    const at = (list, share) => list.sort((a, b) => a - b)[Math.floor(share * (list.length - 1))], [low, middle, high] = [.05, .5, .95].map(share => at(above, share));
+    const found = level + ': ' + [low, middle, high].map(x => x.toFixed(1)).join(', ') + ' mm above the line of a young head, ' + at(lost, .5).toFixed(2) + ' lost';
+    assert.ok(above.length > 200, level + ': ' + above.length + ' hairs over the forehead');
+    // A woman keeps her line. A man's has gone back by more than a centimetre, unevenly.
+    if (family === 'female') assert.ok(low > -8 && Math.abs(middle) < 5 && high < 12, found);
+    else assert.ok(low > 3 && middle > 10 && high < 35 && at(lost, .5) < .6, found);
+    h.dispose();
+  }
 });
