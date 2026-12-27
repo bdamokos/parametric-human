@@ -108,6 +108,11 @@ test('one shoulder hangs lower with its arm, the head tilts and hair parts on th
   const weight = name => human.lod[0][0].morphTargetInfluences[human.lod[0][0].morphTargetDictionary[name]];
   human.setPose({ morphs: { smile: 1 } });
   assert.ok(weight('expr_smile_social_l') > .2 && !weight('expr_smile_social_r'));
+  // A polite smile starts on both sides, a smirk on one.
+  human.setPose({ morphs: { expr_smile_social_l: .6, expr_smile_social_r: .6 } });
+  assert.ok(weight('expr_smile_social_l') === .6 && weight('expr_smile_social_r') < .42, 'a polite smile is the same on both sides');
+  human.setPose({ morphs: { expr_smile_social_r: .6 } });
+  assert.equal(weight('expr_smile_social_r'), .6);
   human.setPose({ morphs: { jaw_open: .3 } });
   assert.equal(weight('expr_smile_social_l'), 0);
   [even, human].forEach(h => h.dispose());
