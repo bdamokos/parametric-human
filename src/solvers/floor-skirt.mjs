@@ -21,6 +21,8 @@ const NEAR = .013;
 const LETS = .85;
 // Room between the cloth and a hand that passes, and how near cloth counts for it.
 const AIR = .006, BESIDE = .14;
+// How far the joints of a hand lie over the cloth that it presses down.
+const UNDER = .016;
 // The pull of the hands that arrange the skirt, in m/s², and friction.
 const SWEEP = 14, LEG_GRIP = .1, FLOOR_GRIP = .35;
 
@@ -244,7 +246,9 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/) {
   // The skin of thighs and shins with cloth right over it, a little way in from
   // the hem. It is not drawn there, and shows wherever the cloth has left it.
   const lies = new Float32Array(ALONG * ROUND), legs = skins.filter(({ mesh, rod }) => rod.leg && mesh.material.name === 'Human_skin'), bared = legs.flatMap(({ ids }) => ids);
+  const waist = bone('pelvis'), breast = bone('spine_03');
   function cover(p, last, marks, m) {
+    e.setFromMatrixPosition(breast.matrixWorld).sub(o.setFromMatrixPosition(waist.matrixWorld)).normalize();
     for (const { rod: { is, now, far, from }, count, spots } of legs) {
       lies.fill(0);
       for (let k = 0; k < last; k += 3) {
@@ -264,10 +268,15 @@ export function limbs(human, of = /^(Human_skin|Garment_feet)$/) {
         const k = s * ROUND + f, round = min(copy[s * ROUND + (f + 1) % ROUND], copy[s * ROUND + (f + ROUND - 1) % ROUND]), along = s && s < ALONG - 1 ? min(copy[k - ROUND], copy[k + ROUND]) : 0;
         lies[k] = max(copy[k], round, along);
       }
+      // Towards the edge of the cloth one can look in under it, so skin is drawn there.
+      copy.set(lies);
+      for (let s = 0; s < ALONG; s++) for (let f = 0; f < ROUND; f++) lies[s * ROUND + f] = min(copy[s * ROUND + f], copy[s * ROUND + (f + 1) % ROUND], copy[s * ROUND + (f + ROUND - 1) % ROUND], copy[max(0, s - 1) * ROUND + f], copy[min(ALONG - 1, s + 1) * ROUND + f]);
       for (let i = 0; i < count; i++, m++) {
         const S = spots[2 * i], F = spots[2 * i + 1], s = min(ALONG - 2, floor(S)), f = floor(F), a = S - s, b = F - f, c = s * ROUND + f % ROUND, d = s * ROUND + (f + 1) % ROUND;
-        // The top of a thigh swells through the waist when it is raised, and stays hidden.
-        marks[m] = from.startsWith('thigh') && S < CAP + 4.8 ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
+        // The top of a thigh swells through the waist when it is raised, and what of
+        // it faces the belly stays hidden.
+        const turn = F / ROUND * 2 * PI, up = Math.cos(turn) * (is[7] * e.x + is[8] * e.y + is[9] * e.z) + Math.sin(turn) * (is[10] * e.x + is[11] * e.y + is[12] * e.z);
+        marks[m] = from.startsWith('thigh') && S < CAP + .5 + 4.5 * ease(up, .1, .6) ? 1 : (1 - a) * ((1 - b) * lies[c] + b * lies[d]) + a * ((1 - b) * lies[c + ROUND] + b * lies[d + ROUND]);
       }
     }
   }
@@ -612,7 +621,34 @@ export function createFloorSkirt(human, floorY) {
 
   // A hand on the lap lies where the skin is, so the cloth under it is pressed to the skin.
   const fingers = ['l', 'r'].map(s => ['hand', 'index_01', 'pinky_01', 'middle_02', 'index_03', 'ring_03', 'thumb_02'].map(name => skeleton.getBoneByName(name + '_' + s)).filter(Boolean));
+  // Cloth that hangs free over a leg goes down on it with the hand.
+  const thighsOf = ['l', 'r'].map(s => ['thigh_', 'calf_'].map(name => skeleton.getBoneByName(name + s))), along = new Vector3(), foot = new Vector3();
+  function pressDown(spots) {
+    const down = spots.map(spot => {
+      let best = null;
+      for (const [hip, knee] of thighsOf) {
+        l.setFromMatrixPosition(hip.matrixWorld); along.setFromMatrixPosition(knee.matrixWorld).sub(l);
+        foot.copy(l).addScaledVector(along, clamp(r.subVectors(spot, l).dot(along) / along.lengthSq(), 0, 1)).sub(spot);
+        const far = foot.length();
+        if (!best || far < best.far) best = { far, to: foot.clone().divideScalar(far || 1), share: 1 - ease(far, .13, .17) };
+      }
+      return best;
+    });
+    for (let n = sewn; n < count; n++) {
+      const k = 4 * n;
+      let most = 0, to;
+      spots.forEach((spot, i) => {
+        const { share, to: way } = down[i], x = nodes[k] - spot.x, y = nodes[k + 1] - spot.y, z = nodes[k + 2] - spot.z, high = -(x * way.x + y * way.y + z * way.z);
+        if (!share || high < -UNDER || high > .1) return;
+        const by = share * (high + UNDER) * (1 - ease(sqrt(max(0, x * x + y * y + z * z - high * high)), .035, .085)) * (1 - ease(high, .06, .1));
+        if (by > most) { most = by; to = way; }
+      });
+      if (most) { nodes[k] += most * to.x; nodes[k + 1] = max(floorY + OVER, nodes[k + 1] + most * to.y); nodes[k + 2] += most * to.z; }
+    }
+  }
   function yieldTo() {
+    for (const hand of fingers) if (hand.length) pressDown(hand.map(bone => new Vector3().setFromMatrixPosition(bone.matrixWorld)));
+    posed.fit(nodes, 4);
     for (const hand of fingers) {
       const spots = hand.map(bone => new Vector3().setFromMatrixPosition(bone.matrixWorld)), [wrist] = spots;
       if (!wrist) continue;
@@ -697,6 +733,11 @@ export function createFloorSkirt(human, floorY) {
       }
       body.cover(p, 3 * AROUND * (rows - 2), shot, 4 * count);
       return shot;
+    },
+    // A snapshot between two others. Only what is hidden in both stays hidden.
+    mix(a, b, u) {
+      const by = ease(u, 0, 1);
+      return a.map((v, k) => k < 4 * count ? v + (b[k] - v) * by : min(v, b[k]));
     },
     wear(a, b = a, u = 0, level = 0) {
       undo();

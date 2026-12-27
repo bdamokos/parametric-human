@@ -9,7 +9,7 @@ import { X, Z, rotation } from './locomotion-rig.mjs';
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const ease = x => { const u = clamp(x); return u * u * u * (10 + u * (6 * u - 15)); };
-const LEGS = ['near', 'far'], CLEAR = .03, POINT = .66, ASIDE = .21, GIVES = .1, SOFT = .93, bump = u => Math.sin(Math.PI * u) ** 2;
+const LEGS = ['near', 'far'], CLEAR = .03, POINT = .79, ASIDE = .21, GIVES = .1, SOFT = .93, bump = u => Math.sin(Math.PI * u) ** 2;
 
 // A curve through values at given times that never overshoots them.
 function curve(times, values) {
@@ -46,7 +46,7 @@ function sideOf(hip, { knee, ankle, ahead }) {
 const most = (angle, limit, soft) => angle > limit ? limit + soft * Math.tanh((angle - limit) / soft) : angle;
 function hung(foot, k, outside, { x, y, z }) {
   const shin = V(k * x, y, z), up = V(0, 1, 0).applyQuaternion(foot), toes = V(0, 0, 1).applyQuaternion(foot), bend = Math.atan2(shin.dot(toes), shin.dot(up));
-  foot.multiply(rotation(X, most(-bend, POINT, .2) + bend));
+  foot.multiply(rotation(X, most(-bend, POINT, .08) + bend));
   const out = outside * shin.normalize().dot(V(1, 0, 0).applyQuaternion(foot)), high = shin.dot(V(0, 1, 0).applyQuaternion(foot)), least = most(Math.asin(clamp(out, -1, 1)), ASIDE, GIVES);
   return Math.sin(least) < out - 1e-9 ? foot.multiply(rotation(Z, outside * (Math.asin(clamp(Math.sin(least) / Math.hypot(out, high), -1, 1)) - Math.atan2(out, high)))) : foot;
 }

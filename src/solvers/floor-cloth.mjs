@@ -10,8 +10,8 @@ import { createFloorCoat } from './floor-coat.mjs';
 import { createFloorSkirt } from './floor-skirt.mjs';
 
 // The height within which cloth lies on the floor, in metres, and how often a
-// skirt is looked at, in a second.
-const THICK = .006, RATE = 20;
+// skirt is looked at, in a second. The seconds in which it comes back to its cut.
+const THICK = .006, RATE = 20, BACK = .4;
 const p = new Vector3(), blend = new Matrix4(), joint = new Matrix4(), turn = new Matrix3();
 
 // The skin matrix of a vertex, without its place.
@@ -52,7 +52,9 @@ export function createFloorCloth(human, floorY) {
     pose(duration);
     drapes.get(human.skeleton)?.lay();
     skirt.begin();
+    const stood = skirt.take();
     shots = Array(count + 1);
+    if (down) for (let n = 0; n < .5 * RATE; n++) go(duration, 1 / RATE);
     if (!down) {
       for (let n = count; n > 0; n -= 2) go(Math.max(0, n - 2) * step, step);
       for (let n = 0; n < .7 * RATE; n++) go(0, step);
@@ -64,6 +66,8 @@ export function createFloorCloth(human, floorY) {
     }
     for (let n = 0; n < rest * RATE; n++) go(0, 1 / RATE);
     if (rest) shots[0] = skirt.take();
+    // Who stands has the skirt as it hangs in any other pose, and gets it back smoothly.
+    for (let i = count; i > 0 && (count - i) * step < BACK; i--) shots[i] = skirt.mix(stood, shots[i], (count - i) * step / BACK);
   }
   const between = at => { const now = at * (shots.length - 1), i = Math.min(shots.length - 2, Math.floor(now)); return [shots[i], shots[i + 1], now - i]; };
   // How a hand among the cloth gets out of it, `at` some way along. The legs are

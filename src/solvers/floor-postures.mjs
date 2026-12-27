@@ -8,7 +8,7 @@ import { createStanceMotion } from './floor-motion.mjs';
 import { crossLegged, fitStance, halfKneel, holdKnees, pushOff, rollOver, sideSit, squat, standing, trunk } from './floor-stances.mjs';
 import { clamp, finite, handSide, known, positive } from './vectors.mjs';
 
-const DEG = 180 / Math.PI;
+const DEG = 180 / Math.PI, FOLDED = 118;
 export const FLOOR_POSTURES = ['cross_legged', 'side_sit', 'one_knee', 'deep_squat'];
 export const FLOOR_SUPPORTS = ['auto', 'none', 'knee', 'floor'];
 export const KNEEL_TASKS = ['rest', 'shoelace', 'pick_up', 'speak'];
@@ -131,6 +131,20 @@ export function createFloorPosture(human, options = {}) {
   return { posture, pose: () => sample(0), dispose };
 }
 
+// A foot goes from beside the seat to its place in front, as far out on the way
+// as it takes for the thigh not to be folded against the belly.
+function stepOut(body, seat, to, trunk, leant, seconds) {
+  let best = null;
+  for (let ahead = .1; ahead < .3; ahead += .06) {
+    const how = { lift: .045, ahead, lands: true }, way = createStanceMotion(body, { stops: [{ at: 0, trunk: seat.trunk }, { at: leant, trunk }, { at: seconds, trunk }], near: { first: seat.near, moves: [{ to, start: 0, end: seconds, ...how }] }, far: { first: seat.far, moves: [] }, duration: seconds, rough: true });
+    let most = 0;
+    for (let n = 1; n < 24; n++) most = Math.max(most, flexOf(body, way.pose(n / 24 * seconds).stance)[body.names.near].hip * DEG);
+    if (!best || most < best.most - .5) best = { how, most };
+    if (most < FOLDED) break;
+  }
+  return best.how;
+}
+
 // The stops on the way up, seconds apart, with what each leg and hand does.
 function routeUp(from, set, { body, hands: solver, fit }, support) {
   const slow = 1 + .75 * set.old + .5 * (1 - set.power) * (1 - set.old), stops = [], near = [], far = [], sits = [], hold = { near: [], far: [] };
@@ -154,7 +168,7 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
   // On one knee: where it is on the floor, and which way it faces.
   // From a seat the front foot lands nearer and further out, under its knee.
   let knee = [-.105, 0], turn = 0, kneel;
-  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .43 };
+  const front = from === 'one_knee' ? { across: .235, reach: .5 } : { across: .33, reach: .39 };
   const pushes = support !== 'none', reaches = support === 'floor';
   const hands = { near: pushes ? { kind: 'thigh', along: .8 } : { kind: 'hang' }, far: { kind: 'hang' } };
   if (from !== 'one_knee') {
@@ -175,8 +189,8 @@ function routeUp(from, set, { body, hands: solver, fit }, support) {
     }
     kneel = fit({ ...halfKneel({ knee, turn, ...front, lean: 12, bend: 22, nod: 12 }), hands });
     // The front foot is planted from the seat, so that it bears weight before the hand lets go.
-    const seated = t, sat = stop({ ...seat.trunk, lean: seat.trunk.lean - .3 }, .55);
-    move(near, kneel.near, seated, sat, { lift: .045, ahead: .29, lands: true });
+    const seated = t, back = { ...seat.trunk, lean: seat.trunk.lean - .4 }, leant = stop(back, .36), sat = stop(back, .34);
+    move(near, kneel.near, seated, sat, stepOut(body, seat, kneel.near, back, leant - seated, sat - seated));
     const over = stop(trunk(rollOver({ knee, turn })), .72);
     sits.push([0, sat + .12 * (over - sat)]);
     const up = stop(kneel.trunk, .8);
