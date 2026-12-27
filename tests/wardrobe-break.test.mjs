@@ -127,8 +127,8 @@ for (const family of ['male', 'female']) test(family + ' trousers hang straight 
       motion.settle();
       const { line, back, leg } = place(), off = line.map((z, n) => z - still[n]), label = `${id} ${build ?? ''} ${level} ${where}`;
       const bow = off.map((z, n) => Math.abs(z - off[1] - (off[8] - off[1]) * (n - 1) / 7)), sag = Math.max(...off.slice(1).map(Math.abs));
-      assert.ok(sag < .036, `${label}: sags by ${sag.toFixed(3)} m`);
-      assert.ok(Math.max(...bow.slice(1)) < .020, `${label}: bends by ${bow.slice(1).map(b => (1000 * b).toFixed(0))} mm`);
+      assert.ok(sag < .022, `${label}: sags by ${sag.toFixed(3)} m`);
+      assert.ok(Math.max(...bow.slice(1)) < .018, `${label}: bends by ${bow.slice(1).map(b => (1000 * b).toFixed(0))} mm`);
       for (const [h, z] of back.slice(1)) {
         const calfAt = Math.min(...leg.filter(([y]) => Math.abs(y - h) < .008).map(([, z]) => z));
         assert.ok(h < .06 || calfAt > z, `${label}: the calf comes ${(1000 * (z - calfAt)).toFixed(0)} mm out of the back at ${h.toFixed(2)} m`);

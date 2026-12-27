@@ -166,15 +166,15 @@ function bendRegions(fit, waist, rim, stitches) {
 // hollow closes on the folds of the standing leg, which would stick out as points.
 function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
   if (shorts) return [];
-  const near = stitches.filter(({ d }) => d > cap - .20 && d < cap + .15);
+  const near = stitches.filter(({ d }) => d > cap - .20 && d < cap + .25);
   taut.push(...legs.slice(taut.length).map(({ hip, knee }, side) => {
     let room = .048;
     for (const { x, d, z } of near) if (x < 0 === !!side && abs(d - cap + .015) < .012 && abs(abs(x) - abs(hip.x)) < .012 && z > 0) room = min(room, z - over(side, d) + knee.z - hip.z);
-    return clamp(room - .008, 0, .04);
+    return clamp(room + .002, 0, .045);
   }));
   return near.map(({ id, x, d, z, crumple }) => {
     const side = x < 0 ? 1 : 0, s = d - cap;
-    return { k: 3 * id, side, x: -.8 * crumple[0], z: -.8 * crumple[1], back: taut[side] * smoothstep(s, -.20, -.03) * (1 - smoothstep(s, .01, .15)) * lerp(.4, 1, smoothstep(z, -.08, .05)) };
+    return { k: 3 * id, side, x: -.8 * crumple[0], z: -.8 * crumple[1], back: taut[side] * smoothstep(s, -.07, .04) * (1 - clamp((s - .04) / .20, 0, 1)) * lerp(.4, 1, smoothstep(z, -.08, .05)) };
   }).filter(({ x, z, back }) => x || z || back);
 }
 

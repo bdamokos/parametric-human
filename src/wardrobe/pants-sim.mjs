@@ -30,7 +30,7 @@ const thick = .0066, close = .006;
 export const drop = .13;
 // A shin lies down only while the leg swings. The cloth goes along with it and
 // has no time to drop all the way, so its weight counts this much across.
-const swing = .25;
+const swing = .05;
 
 // Rows of the rotation, to turn points back and normals forth.
 function basis({ x, y, z, w }, out) {
