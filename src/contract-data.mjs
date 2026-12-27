@@ -1228,6 +1228,9 @@ export default {
     "./examples/tattoo": [
       "tattoo"
     ],
+    "./accessories/variety": [
+      "variety"
+    ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",
