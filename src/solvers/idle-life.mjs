@@ -134,6 +134,13 @@ const EARLY = { hips: .14, chest: .06 };
 // `side` moves the head past the chest.
 const LATE = .16, CHEST = .34, HEAD = .4, BEND = .0022, SIDE = .009;
 
+// Nobody balances with the hips right above the ankles. People at ease hang
+// forward on their calves with the trunk upright: the centre of mass is 4.8 cm
+// ahead of the ankles, the hips 6.2 cm (Hasegawa 2017, 136 adults on a force
+// plate). The flesh of these bodies already is 2 to 3 cm ahead. The hips go the
+// rest of the way, a share of the leg's length.
+const REST = .046;
+
 // A free arm never hangs still. It wanders by a centimetre at the hand, swings
 // against the start and stop of a shift (`push`, in g to the left) and is
 // carried outwards by the ribs. It leans on the body a little more than one
@@ -265,12 +272,14 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     if (stance && upright(pose)) {
       // The hips only move over legs that nobody else is using.
       const own = 1 - Math.max(...['root', ...swayed].map(name => owned(name))), free = still * own;
-      if (standing) { usual = own; centre = own * (left.z + right.z) / 2; }
+      const rest = own * REST * length;
+      centre = rest;
+      if (standing) { usual = own; centre += own * (left.z + right.z) / 2; }
       const { load, moving, ahead } = stanceAt(t), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
       lean.x = stride * weight + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
-      if ((standing ? own : free) && typeof legs === 'object') {
+      lean.z = along * weight + centre + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
+      if (own && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
@@ -288,9 +297,10 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       } else trunk.side = -38 * stride * weight;
       const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0), apart: free * apart,
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
-      if (standing ? own : free) {
+      if (own) {
         stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };
-        shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);
+        const z = lean.z - rest;
+        shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + z * z);
       }
     }
     // Every burst of a laugh tosses the shoulders and bends the trunk forward.

@@ -146,7 +146,12 @@ function exercise(figure) {
   const pose = { root: { yaw: .86, x: 1.3, z: -.34 } };
   figure.setPose(pose);
   const { pelvis, foot_l, foot_r } = figure.bones;
-  const feet = [foot_l, foot_r].map(at), start = at(pelvis);
+  const feet = [foot_l, foot_r].map(at);
+  // `shift` counts from where a figure at ease has its hips, ahead of the ankles.
+  const still = createIdleLife({ seed: 4, legLength: measureLegLength(figure.skeleton) });
+  still.noteInteraction(0);
+  figure.setPose(still.sample(2, { pose }).pose);
+  const start = at(pelvis);
   life.setViewer(0, view);
   const wanted = new Vector3(0, 0, 1)
     .applyAxisAngle(new Vector3(1, 0, 0), view.pitch * deg)
