@@ -5,7 +5,7 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
-import { unevenFace } from '../src/asymmetry.mjs';
+import { pullSmile, unevenFace } from '../src/asymmetry.mjs';
 import { eyeShape } from '../src/optics/anatomy.mjs';
 import { rimLines } from '../src/optics/lidline.mjs';
 import { sampleStance } from 'parametric-human/solvers';
@@ -40,6 +40,24 @@ test('everyone sampled is a little uneven, no two alike', () => {
   assert.ok(all.every(a => a.face > .3 && a.face <= 2 && Math.abs(a.shoulders) <= .9));
   const share = all.filter(a => Math.abs(a.shoulders) * 25 > 20).length / all.length;
   assert.ok(share < .15, 'shoulders more than 2 cm apart: ' + share);
+});
+
+test('the lids at rest and the pull of a smile are spread over a crowd, to both sides alike', () => {
+  const crowd = samplePeople({ count: 1500, seed: 2 }).filter(person => person.age >= 18).map(person => appearanceOf(person).asymmetry);
+  const spread = values => {
+    const mean = values.reduce((a, b) => a + b) / values.length;
+    return [mean, Math.sqrt(values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / values.length)];
+  };
+  const [lid, lids] = spread(crowd.map(a => 2 * unevenFace(a).lid));
+  assert.ok(Math.abs(lid) < .06 && lids > .55 && lids < .75, `left lid ${lid} mm higher, SD ${lids}`);
+  // Polite and felt smiles, as the share of a full one by which the left corner goes further.
+  for (const smile of [{ expr_smile_social_l: .8, expr_smile_social_r: .8 }, { smile: .8 }]) {
+    const [pull, pulls] = spread(crowd.map(a => {
+      const frame = pullSmile({ expr_smile_social_l: 0, expr_smile_social_r: 0, ...smile }, a.smile);
+      return frame.expr_smile_social_l - frame.expr_smile_social_r;
+    }));
+    assert.ok(Math.abs(pull) < .02 && pulls > .08 && pulls < .15, `${Object.keys(smile)[0]} pulls by ${pull}, SD ${pulls}`);
+  }
 });
 
 // Ju et al. 2024: the upper lids of 301 adults differ by about .6 mm, and more with age.
