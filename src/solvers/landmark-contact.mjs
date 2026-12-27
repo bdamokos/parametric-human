@@ -17,8 +17,8 @@ const two = { index: finger(38, 26, 12, 0), middle: finger(42, 28, 13, 0), ring:
 const four = ['index', 'middle', 'ring', 'pinky'].flatMap(digit => [{ patch: digit + '.distal.pad', weight: 1 }, { patch: digit + '.middle.pad', weight: .6 }]);
 // The hand keeps its shape and lies down as a whole: the pads are drawn to the
 // surface gently, so no finger dives over an edge beside it.
-const calm = { index: .4, middle: .4, ring: .3, pinky: .1 };
-const palm = make('palm', { angles: closed, loose: .5, lie: [...Object.entries(calm).flatMap(([digit, weight]) => [{ patch: digit + '.distal.pad', weight }, { patch: digit + '.middle.pad', weight: .6 * weight }]), { patch: 'thumb.distal.pad', weight: .06 }] }), pads = make('pads', { angles: closed, loose: 1.3 });
+const gently = (...weights) => [...weights.flatMap((weight, k) => [{ patch: DIGITS[k + 1] + '.distal.pad', weight }, { patch: DIGITS[k + 1] + '.middle.pad', weight: .6 * weight }]), { patch: 'thumb.distal.pad', weight: .06 }];
+const palm = make('palm', { angles: closed, loose: .5, lie: gently(.4, .4, .3, .1) }), pads = make('pads', { angles: closed, loose: 1.3 });
 // Beside a cheek the thumb goes under the jaw.
 const cradle = make('palm', { loose: 1.2, lie: [...four, { patch: 'thumb.distal.pad', weight: 1 }], angles: { ...closed, thumb: { abduct: 24, flex: 20, roll: 14, mcp: 12, ip: 12 } } });
 const tips = make('fingers', { angles: two, lie: lay('index.tip') });
@@ -31,8 +31,9 @@ const point = make('index', { angles: { ...GRIPS.index.angles, middle: finger(70
 const hush = make('index', { along: [-.4, 1, -.5], face: .7, loose: .8 });
 const clasp = make('clasp', {});
 const grasp = make('clasp', { loose: 3, angles: { index: finger(46, 54, 28, 1), middle: finger(50, 56, 29, 0), ring: finger(52, 58, 30, -2), pinky: finger(54, 58, 30, -5), thumb: { abduct: 10, flex: 16, roll: 20, mcp: 14, ip: 18 } } });
-// One hand in the other, its thumb beside the index finger.
-const nest = make('clasp', { angles: { ...GRIPS.clasp.angles, thumb: { abduct: -8, flex: 14, roll: 14, mcp: 14, ip: 16 } } });
+// One hand lying in the other, its fingers side by side in the palm.
+const nest = make('clasp', { along: [-1, 0, 1], loose: .6, lie: gently(.4, .4, .4, .4),
+  angles: { index: finger(30, 34, 16, 1), middle: finger(30, 34, 16, 0), ring: finger(30, 34, 16, -2), pinky: finger(30, 34, 16, -4), thumb: { abduct: -8, flex: 14, roll: 14, mcp: 14, ip: 16 } } });
 // Across a forehead the fingers arch and rest on their last pads.
 const brows = make('pads', { face: .3, loose: 1, lie: ['index', 'middle', 'ring', 'pinky'].map(digit => ({ patch: digit + '.distal.pad', weight: 1 })),
   angles: { index: finger(34, 40, 20, 1), middle: finger(37, 43, 21, 0), ring: finger(39, 46, 22, -2), pinky: finger(40, 49, 23, -4), thumb: closed.thumb } });
@@ -62,7 +63,7 @@ const bodies = {
   // On the far side of the chest, where the hand comes to lie over the heart.
   chest: { place: side => 'chest_' + other(side), offset: [.09, .05], touch: [way(pads, null, { turn: 22 })], press: [{ ...heart, ...firm }, way(palm, null, firm)], brush: [{ ...heart, path: [[-.01, .02], [.01, -.025]] }], hold: [heart, way(palm)] },
   shoulder: { place: side => 'shoulder_' + other(side), touch: [front], press: [{ ...front, ...firm }], brush: [{ ...front, path: [[-.02, 0], [.025, 0]] }], hold: [way(clasp, [-1, .3, 0]), front] },
-  opposite_palm: { place: () => 'palm', offers: palmUp, touch: [way(tips)], press: [way(point, null, firm)], brush: [way(tips, null, { path: [[-.012, 0], [.014, 0]] })], hold: [way(nest, [-1, 0, 1.4]), way(clasp)] },
+  opposite_palm: { place: () => 'palm', offers: palmUp, touch: [way(tips)], press: [way(point, null, firm)], brush: [way(tips, null, { path: [[-.012, 0], [.014, 0]] })], hold: [way(nest, null, { offset: [.015, -.02] }), way(clasp)] },
   opposite_fingers: { place: () => 'middle.middle.pad', offers: palmUp, touch: [way(tips)], press: [way(point, null, firm)], brush: [way(pads, null, { path: [[-.012, 0], [.012, 0]] })], hold: [way(pads), way(clasp)] },
   opposite_wrist: { place: side => 'wrist_' + other(side), offers: backUp, touch: [way(tips)], press: [way(tips, null, firm)], brush: [way(pads, null, { path: [[0, .02], [0, -.012]] })], hold: [way(grasp, null, { offset: [0, .085], over: 'Garment_outerwear' }), way(grasp), way(clasp), way(pads)] },
 };
