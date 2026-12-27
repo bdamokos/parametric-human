@@ -243,7 +243,7 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const shaped = suit || fineKnit || weave === 'crepe';
   const opening = line(end).r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
   const forearmCuff = long && sleeve <= .70 && jersey(spec);
-  const roll = long && figure.meta.stage === 'adult' ? shaftRoll : station => {
+  const roll = long && figure.meta?.stage === 'adult' ? shaftRoll : station => {
     const first = smoothstep(station, ...long ? [0, .2] : [.28, .55]);
     const last = smoothstep(station, ...long ? [.1, .4] : [.58, .95]);
     return [1 - first, first - last, last];

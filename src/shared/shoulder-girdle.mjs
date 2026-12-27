@@ -14,10 +14,10 @@ const DOWN = new Vector3(0, -1, 0), Z = new Vector3(0, 0, 1);
 const matrix = new Matrix4(), cache = new WeakMap();
 const rotationOf = (source, target = new Quaternion()) => target.setFromRotationMatrix(matrix.extractRotation(source)).normalize();
 export const HALF = { share: .5, roll: .25 }, ROLL = { upperarm_twist_01: .25, upperarm_twist_02: .62 };
-// In a strongly turned reach the roll climbs the shaft in nearly equal steps. A
+// In a strongly turned reach the roll climbs the shaft in more even steps. A
 // wide gap between two neighbours would draw the limb in where they blend. The
 // first step stays the smallest, so that the cloth in the armpit is not wrung.
-const REACH = { upperarm_twist_01: .15, upperarm_twist_02: .52 };
+const REACH = { upperarm_twist_01: .12, upperarm_twist_02: .48 };
 
 // Upper-arm roll is counted from the middle of its range, which depends on
 // where the arm points: the elbow crease faces ahead on a hanging arm and
