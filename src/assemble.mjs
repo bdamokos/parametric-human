@@ -10,7 +10,7 @@ import { contract } from './contract.mjs';
 import { detailSettings, faceMaterial, refineSkin, skinMaterial } from './detail.mjs';
 import { FACE, applyFace } from './face-shape.mjs';
 import { families } from './families.mjs';
-import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, refineFeet, roundFeet, toenailSeats } from './feet/index.mjs';
+import { FEET, applyFeet, checkFeet, installToenails, onToeEnds, roundFeet, smoothFeet, toenailSeats } from './feet/index.mjs';
 import { CLOTHED } from './garment.mjs';
 import { ownPoints } from './geometry.mjs';
 import { costOf, reaches, replan } from './ladder.mjs';
@@ -402,7 +402,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       if (round) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), meta.stage === 'adult' && navelEdges(base) || undefined));
         yield;
-        if (bare) yield* refineFeet(skin, FEET);
+        if (bare) yield* smoothFeet(skin, FEET);
         refineHandRelief(skin.geometry);
         yield;
         yield* shape();

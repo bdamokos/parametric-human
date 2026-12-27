@@ -6,7 +6,7 @@ import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { upload } from '../shared/upload.mjs';
-import { archOf, archUnder, bendFoot, clamp, findPads, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
+import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, poseLeg, rigFor, rotation } from './locomotion-rig.mjs';
 
@@ -168,6 +168,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   // Walks measure the soles once, as they are in stance.
   rigFor(skeleton);
   const surfaces = [...meshes].map(([mesh, tables]) => surface(mesh, tables));
+  for (const foot of Object.values(sides)) for (const table of foot.tables) if (table.near) hangRound(table);
   dents.get(figure)?.press();
   const m = new Matrix4(), p = new Vector3();
   let last, report;

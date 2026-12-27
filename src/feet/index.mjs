@@ -2,8 +2,8 @@
 // big toe of a bunion and swelling, and the toenails. This is the only entry point.
 import { contract } from '../contract.mjs';
 import { finite } from '../math.mjs';
-import { roundFeet } from './refine.mjs';
-import { refineFeet, shapeFeet } from './shape.mjs';
+import { roundFeet, smoothFeet } from './refine.mjs';
+import { shapeFeet } from './shape.mjs';
 import { installToenails, onToeEnds, readToenails, toenailSeats } from './toenails.mjs';
 
 export const FEET = 'feet';
@@ -49,4 +49,4 @@ export function* applyFeet(parts, meta, identity, value, own) {
   return yield* shapeFeet(parts, meta, identity, FEET, readFeet(value), own);
 }
 
-export { installToenails, onToeEnds, refineFeet, roundFeet, toenailSeats };
+export { installToenails, onToeEnds, roundFeet, smoothFeet, toenailSeats };

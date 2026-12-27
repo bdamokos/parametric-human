@@ -1,7 +1,6 @@
 // The shape of the feet as one identity target: a foot that stands on heel, ball,
 // outer edge and toe pads, and the traits on top of it. Every rule is a smooth
 // field in the millimetres of ./anatomy.mjs, so all levels of the mesh agree.
-import { plain, turnedNormals } from '../geometry.mjs';
 import { addShape, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { legSkin, readFoot, smooth, soleAt, toeSides } from './anatomy.mjs';
 
@@ -299,9 +298,6 @@ function ruleOf(skin, ankle, traits, family) {
   return { foot, bent, move };
 }
 
-// How the feet of a figure were shaped, by their target on its finest skin.
-const shapes = new WeakMap();
-
 export function* shapeFeet({ bones, meshes }, meta, identity, name, value, own) {
   const { finest } = skinMeshes(meshes), points = pointsNow(finest, identity), rules = {};
   let floor = Infinity;
@@ -313,7 +309,7 @@ export function* shapeFeet({ bones, meshes }, meta, identity, name, value, own) 
     rules[side] = { sign, ...ruleOf(skin, [1e3 * sign * offsets[0], 1e3 * (offsets[1] - floor), 1e3 * offsets[2]], { arch: value.arch[side], bunion: value.bunion[side], swelling: value.swelling, pattern: value.toes }, /^male/.test(meta.family) ? 'male' : 'female') };
     yield;
   }
-  const movers = (mesh, points) => {
+  return yield* addShape(meshes, meta, identity, name, (mesh, points) => {
     const feet = Object.values(rules).map(({ sign, foot, move }) => {
       const skin = legSkin(points, mesh.geometry.index, sign, floor), sides = toeSides(skin, foot);
       return { sign, of: skin.of, ways: skin.places.map((p, i) => move(p, sides.map(side => side[i]))) };
@@ -326,26 +322,5 @@ export function* shapeFeet({ bones, meshes }, meta, identity, name, value, own) 
         out[2] = way[2] / 1e3;
       }
     };
-  };
-  const shaped = yield* addShape(meshes, meta, identity, name, movers, own);
-  shapes.set(finest, movers);
-  return shaped;
-}
-
-/** Shape the points between those of the base too, once the skin of `mesh` is divided. */
-export function* refineFeet(mesh, name) {
-  const movers = shapes.get(mesh), k = mesh.morphTargetDictionary?.[name];
-  if (!movers) return;
-  const { geometry } = mesh, { position, normal } = geometry.morphAttributes, first = geometry.userData.sourceVertexCount, out = [0, 0, 0];
-  // The person before the feet had their shape.
-  const before = Object.fromEntries(Object.entries(mesh.morphTargetDictionary).filter(([, at]) => at < k).map(([one, at]) => [one, mesh.morphTargetInfluences[at]]));
-  const points = pointsNow(mesh, before), moved = plain(position[k]), move = movers(mesh, points);
-  yield;
-  for (let i = first; i < points.length / 3; i++) {
-    out.fill(0);
-    move(i, 0, 0, 0, out);
-    moved.set(out, 3 * i);
-  }
-  yield;
-  if (normal) normal[k].array.set(turnedNormals(mesh, points, [moved], before)[0]);
+  }, own);
 }

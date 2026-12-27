@@ -232,20 +232,51 @@ function poseInto(table, frame, out) {
   return out;
 }
 
-// Skin that nothing presses is round, and so is that over the joint of the toes when they bend
-// back: it goes some of the way to the middle of its neighbours, and a little further out
-// again so that the foot stays as big as it is.
+// Heel and ball that nothing presses are round. How far each point goes for that is found once:
+// some of the way to the middle of its neighbours and three quarters of that back out, again and again,
+// more often where points lie closer, so that every level gets as round.
+const EVEN = [.6, -.45], OFTEN = 9, APART_BY = 15;
+export function hangRound(table) {
+  const { rest, whose, near, from, count } = table, share = new Float64Array(count);
+  let long = 0, all = 0;
+  for (let n = 0; n < count; n++) if (from[n + 1] > from[n]) {
+    share[n] = min(1, whose[4 * n] + whose[4 * n + 1]) * (1 - smooth(18, 60, rest[3 * n + 1]));
+    if (share[n] > .5) for (let i = from[n]; i < from[n + 1]; i++) {
+      const o = 3 * near[i];
+      long += Math.hypot(rest[o] - rest[3 * n], rest[o + 1] - rest[3 * n + 1], rest[o + 2] - rest[3 * n + 2]);
+      all++;
+    }
+  }
+  const now = Float64Array.from(rest), next = Float64Array.from(rest), passes = 2 * Math.round(OFTEN * min(20, (APART_BY * all / long) ** 2));
+  for (let pass = 0; pass < passes; pass++) {
+    for (let n = 0; n < count; n++) if (share[n]) for (let k = 0; k < 3; k++) {
+      let sum = 0;
+      for (let i = from[n]; i < from[n + 1]; i++) sum += now[3 * near[i] + k];
+      next[3 * n + k] = lerp(now[3 * n + k], sum / (from[n + 1] - from[n]), EVEN[pass % 2] * share[n]);
+    }
+    now.set(next);
+  }
+  table.round = now.map((v, o) => v - rest[o]);
+}
+
+// So is skin over the joint of the toes when they bend back: it goes some of the way to the
+// middle of its neighbours, and a little further out again so that the foot stays as big as it is.
 const ROUNDS = [.6, -.55, .6, -.55, .6, -.5];
 export function roundOff(table, give, bent, frame) {
-  const { rest, moved, whose, near, from, t: at, count } = table, folded = sin(clamp(bent, 0, 60) * RAD);
-  if (!near || give[0] >= 0 && give[1] >= 0 && folded < 1e-3) return;
+  const { rest, moved, whose, near, from, round, t: at, count } = table, folded = sin(clamp(bent, 0, 60) * RAD);
+  if (!near) return;
   const free = [0, 1].map(k => clamp(-give[k] / (THICK[PADS[k]] * PRESSED))), share = table.share ??= new Float64Array(count);
+  if (free[0] || free[1]) for (let n = 0; n < count; n++) {
+    const by = (whose[4 * n] * free[0] + whose[4 * n + 1] * free[1]) / (whose[4 * n] + whose[4 * n + 1] || 1);
+    if (by) for (let k = 3 * n; k < 3 * n + 3; k++) moved[k] += by * round[k];
+  }
+  if (folded < 1e-3) return;
   let [now, next] = table.rounds ??= [new Float64Array(3 * count), new Float64Array(3 * count)];
   const was = poseInto(table, frame, table.posed ??= new Float64Array(3 * count));
   now.set(was);
   for (let n = 0; n < count; n++) {
-    const y = rest[3 * n + 1], sole = 1 - smooth(10, 20, y), over = folded * smooth(.48, .56, at[n]) * (1 - smooth(lerp(.78, .62, sole), lerp(.86, .68, sole), at[n]));
-    share[n] = from[n + 1] > from[n] ? max(over, (whose[4 * n] * free[0] + whose[4 * n + 1] * free[1]) * (1 - smooth(18, 60, y))) : 0;
+    const y = rest[3 * n + 1], sole = 1 - smooth(10, 20, y);
+    share[n] = from[n + 1] > from[n] ? folded * smooth(.48, .56, at[n]) * (1 - smooth(lerp(.78, .62, sole), lerp(.86, .68, sole), at[n])) : 0;
   }
   for (const round of ROUNDS) {
     for (let n = 0; n < count; n++) for (let k = 0; k < 3; k++) {

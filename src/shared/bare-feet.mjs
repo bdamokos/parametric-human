@@ -106,11 +106,12 @@ export function readBareFeet(figure) {
   for (let i = 0; i < first; i++) ground = min(ground, was[3 * i + 1]);
   const shown = new Uint8Array(position.count);
   for (const i of index.array) shown[i] = 1;
+  shown.forEach((yes, i) => { if (yes) floor = min(floor, now[3 * i + 1]); });
   const out = {}, bind = finest.skeleton.boneInverses, sideOf = side => Math.sign(bind[finest.skeleton.bones.findIndex(({ name }) => name === 'foot_' + side)].clone().invert().elements[12]);
   for (const side of SIDES) {
     const sign = sideOf(side), skin = legSkin(was.subarray(0, 3 * first), whole, sign, ground), ends = readFoot(skin).toes.map(({ tip }) => tip);
     const seen = [];
-    skin.of.forEach((at, i) => { if (at >= 0) { seen[at] ||= shown[i]; if (skin.places[at][1] < 60) floor = min(floor, now[3 * i + 1]); } });
+    skin.of.forEach((at, i) => { if (at >= 0) seen[at] ||= shown[i]; });
     if (!ends.every(tip => seen[skin.places.indexOf(tip)])) return null;
     out[side] = { side, sign, skin };
   }
