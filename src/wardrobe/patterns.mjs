@@ -1,20 +1,9 @@
 import { Color, MathUtils, Vector3 } from 'three';
 import { worldPoint } from '../math.mjs';
+import { has, namePattern, selected } from '../shared/pattern-selection.mjs';
 
-// Recipes retain the caller's names and options. Only the installers
-// that actually cut these patterns can cover another garment or change
-// its fit. A custom registry may reuse an ID or rename a built-in piece.
-const names = new WeakMap(), selections = new WeakMap();
-export function selectPatterns(recipe, registry) {
-  const selection = new Map();
-  for (const part of recipe.wardrobe ?? []) {
-    const id = names.get(registry?.get(part.id ?? part).install);
-    if (id) selection.set(id, part);
-  }
-  selections.set(recipe, selection);
-}
-export const selected = (recipe, id) => selections.get(recipe)?.get(id);
-export const has = (recipe, ...ids) => ids.some(id => selected(recipe, id) !== undefined);
+export { has, selected, selectPatterns } from '../shared/pattern-selection.mjs';
+
 export const waist = figure => worldPoint(figure.bones.spine_01).y + .012;
 
 // So far the skin runs on under a neckline, in metres, `z` in front of the neck.
@@ -310,11 +299,12 @@ export function limbRadius({ bones }, from, to) {
 }
 
 // A belt seam or covered sleeve depends on what else is in the outfit,
-// including pieces installed later. Classify just the built-in patterns.
+// including pieces installed later. Classify just the built-in patterns: each
+// family includes its own when it loads, whichever others there are.
 const tops = [], coats = [], dyes = new Map();
 export function includePatterns(parts) {
   for (const [id, { slots, install }] of Object.entries(parts)) {
-    names.set(install, id);
+    namePattern(install, id);
     if (install.dye) dyes.set(id, install.dye);
     if (slots.includes('outerwear')) coats.push(id);
     if (slots.includes('top')) tops.push(id);

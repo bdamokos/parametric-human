@@ -1,7 +1,6 @@
 // Fit clothing to an assembled body and let it deform with the same weights.
 import { BufferAttribute, BufferGeometry, MathUtils, Matrix4, SkinnedMesh, Triangle, Uint16BufferAttribute, Vector3 } from 'three';
-import { withHardware } from './wardrobe/textiles.mjs';
-import { attachMesh } from './attach.mjs';
+import { attachMesh, withHardware } from './attach.mjs';
 import { triangleCells } from './shared/closest.mjs';
 import { plain, releaseShared, shareGeometry } from './geometry.mjs';
 import { finish } from './shared/pose-grid.mjs';
