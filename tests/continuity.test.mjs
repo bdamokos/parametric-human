@@ -23,7 +23,7 @@ import {
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
   planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleStance, sampleUpperFace, sampleViseme, thingAt, trackAt, vehicleMotion,
+  samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { poses } from './support/catalog.mjs';
 import { daily, joints, places, posing, smooth, touching, walking } from './support/continuity.mjs';
@@ -383,6 +383,12 @@ test('a dressed figure shows the same pose after any other, ready to draw', () =
   figure.dispose();
 });
 
+// Bursts come every six seconds at this level, so half a minute sees several.
+test('shivering is continuous', () => {
+  smooth('jaw', t => sampleShivering(t, { seed: 5, level: 1 }).morphs, { to: 30, step: 1 / 30, fastest: 4 });
+  smooth('shivering', posed(t => human.setPose(shiver({ surfaceY: 0, joints: { elbow_l: { flex: 70 } } }, t, { seed: 5, level: 1 }))), { to: 12, step: 1 / 30, ...daily });
+});
+
 // For every entry of the package that can move something.
 test('every export is checked for continuity or has a reason not to be', async () => {
   const entries = Object.keys(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).exports).filter(entry => /^\.\/(solvers|children|babies|props|crowd|export)\b/.test(entry));
@@ -390,7 +396,7 @@ test('every export is checked for continuity or has a reason not to be', async (
   const used = readdirSync(new URL('.', import.meta.url)).filter(file => /^continuity.*\.test\.mjs$/.test(file)).map(file => readFileSync(new URL(file, import.meta.url), 'utf8')).join('');
   const reasons = {
     'goes on from the frame before, with tests of its own': 'createArmMotion createChainSolver createClothSim createCrowd createFacialExpressionEngine createGarmentMotion createHairPhysics createHangingMotion createHangingSolver createOcularGaze createTissueMotion solveChestMotion stepBloodFlow stepBreathing',
-    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging standHold yieldTo',
+    'answers for one moment, planArmMotion and the others make a movement of it': 'claspHands gripTarget planHandshape pressButton solveArmClearance solveFingerGrasp solveGrip solveHandChain solveHandshape solveTwoHandTargets solveWholeBodyReach handPoint poseDriver propelPose pushCycle rideHands ridePose settleHanging slingArm standHold yieldTo',
     'works out folds ahead of time and moves nothing, wardrobe-lap.test.mjs compares them': 'prepareClothes',
     'puts a thing where a checked function says': 'carryRider moveAid moveHold strapIn wearAid',
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planRide prepareArmMotion rideMotion',

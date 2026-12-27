@@ -387,7 +387,7 @@ vec3 skinBehind;
 const beyond = read => read.includes('vDirectionalShadowCoord') ? `(vSkinFlow.z < 0.3 ? open : ${read.replace('vDirectionalShadowCoord[ i ]',
   'vDirectionalShadowCoord[ i ] + directionalShadowMatrix[ i ] * vec4((vec4(directLight.direction, 0.0) * viewMatrix).xyz * 0.008, 0.0)')})` : 'open';
 
-const shareUV = text => text.replace(/varying vec2 (v(?:Normal|Roughness)MapUv);/g, '#define $1 vMapUv');
+const shareUV = text => text.replace(/varying vec2 (v(?:Normal|Roughness|Metalness)MapUv);/g, '#define $1 vMapUv');
 
 /**
  * Join the skin to a shader of three.js. Each of `layers` lies on top of it: `uniforms`,
@@ -404,7 +404,7 @@ export function skinShader(shader, uniforms, fine, layers = []) {
   };
   let vertex = shader.vertexShader, fragment = shader.fragmentShader;
   // The maps lie on one another, so they share one place in the picture. A graphics card may pass on no more than fifteen vectors.
-  vertex = swap(swap(vertex, '#include <uv_pars_vertex>', shareUV(ShaderChunk.uv_pars_vertex)), '#include <uv_vertex>', ShaderChunk.uv_vertex.replace(/^.*v(Normal|Roughness)MapUv = .*$/gm, ''));
+  vertex = swap(swap(vertex, '#include <uv_pars_vertex>', shareUV(ShaderChunk.uv_pars_vertex)), '#include <uv_vertex>', ShaderChunk.uv_vertex.replace(/^.*v(Normal|Roughness|Metalness)MapUv = .*$/gm, ''));
   fragment = swap(fragment, '#include <uv_pars_fragment>', shareUV(ShaderChunk.uv_pars_fragment));
   vertex = swap(vertex, '#include <skinning_pars_vertex>', '#include <skinning_pars_vertex>\n' + opening + vertexHead + text('vertexHead'));
   vertex = swap(vertex, '#include <begin_vertex>', '#include <begin_vertex>\n' + vertexBody + text('vertexBody'));
