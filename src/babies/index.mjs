@@ -138,6 +138,7 @@ function* assemblingBaby(base, baby = {}, options = {}) {
   let face, last = {};
   const wearing = entry => ({ ...entry, morphs: { ...face, ...entry.morphs } });
   figure.setPose = (entry = {}, level) => {
+    if (entry.makeup !== undefined) throw new RangeError('Makeup is for adults, not for babies');
     last = entry;
     return setPose(wearing(entry), level);
   };

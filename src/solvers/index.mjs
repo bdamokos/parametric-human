@@ -3,6 +3,7 @@
 export { solveHandChain, solveTwoHandTargets, solveFingerGrasp } from './hand-ik.mjs';
 export { solveArmClearance } from '../shared/arm-clearance.mjs';
 export { solveWholeBodyReach } from './whole-body-ik.mjs';
+export { slingArm } from './sling-arm.mjs';
 export { planFootsteps, measureLegLength, measureLegs, evaluateLocomotionPose } from './footstep-pose.mjs';
 export { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 export { shoulderRhythm, armPlane, shoulderYield, clavicleDelta, scapulaDelta, SHOULDER_REST, SHOULDER_RAISED, SHOULDER_STRETCH } from '../shared/scapulohumeral.mjs';
@@ -34,6 +35,7 @@ export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
 export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export { planSweating } from './sweating.mjs';
+export { sampleShivering, shiver } from './shivering.mjs';
 export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, solveChestMotion, createTissueMotion,
 } from './soft-tissue.mjs';

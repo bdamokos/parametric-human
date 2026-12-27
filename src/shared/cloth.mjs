@@ -283,8 +283,10 @@ export function registerMotion(figure, clothes) {
     lay(level);
     sleeves(level);
   }
-  // Trousers as the seat presses them in this pose, or as they were cut.
+  // Trousers as the seat presses them in this pose, or as they were cut. With joints
+  // alone nothing presses them, and the figure sits on them as they lie.
   function sit(pressed = true) {
+    if (figure.level?.parts.motion === 'joints') return;
     for (const hook of clothes) if (hook.sit) (pressed ? hook.sit : hook.update)();
   }
   // The folds that a pose needs and that are not solved yet. The figure takes it
@@ -469,6 +471,8 @@ export function registerMotion(figure, clothes) {
       state.controls.ankle_r = joints?.ankle_r?.flex ?? 0;
     },
     dispose() {
+      // From here on nobody lays the clothes: the skin below them goes first.
+      busy++;
       state.owner?.dispose();
       panels.length = 0;
       motionStates.delete(figure);

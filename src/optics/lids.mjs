@@ -77,7 +77,12 @@ function fitLashes({ eyes, contact, rims }, material, dense, { add }, grey = 0, 
     axes[6] = ux; axes[7] = uy; axes[8] = uz;
     axes[9] = ox; axes[10] = oy; axes[11] = oz;
   }
-  const { mesh, trace } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
+  const { mesh, trace, coat } = plant(add, material, strands, dense ? 7 : 5, dense ? 4 : 3, frame);
+  // What somebody puts on the lashes, or nothing to take it off.
+  mesh.userData.coat = given => {
+    coat(given);
+    trace([true, true]);
+  };
   return { mesh, trace() {
     for (let row = 0; row < rows.length; row++) if (contact.moved[rows[row][0]]) {
       const line = lines.read(row);

@@ -155,6 +155,37 @@ test('simple fabric bypasses studio settling', () => {
   studio.dispose();
 });
 
+// Trousers hang from the seat of someone who stands. Clothes that settle once would
+// take that shape down into a chair.
+test('trousers that move with the joints alone end on the seat', () => {
+  const base = syntheticHuman(), alone = { name: 'live', motion: 'joints' }, p = new Vector3();
+  const sunk = figure => {
+    const { z } = figure.bones.thigh_l.getWorldPosition(new Vector3()), mesh = find(figure.lod[0], 'Garment_bottom');
+    let low = Infinity;
+    for (let i = 0; i < mesh.geometry.attributes.position.count; i++) if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).z < z + .15) low = Math.min(low, p.y);
+    return seated.surfaceY - low;
+  };
+  for (const bottom of ['trousers', 'basic_shorts']) {
+    const wardrobe = ['basic_top', bottom], still = assembleHuman(base, { wardrobe, level: alone }), live = assembleHuman(base, { wardrobe, level: 'live' });
+    const ends = (figure, when) => assert.ok(sunk(figure) < 1e-4, bottom + ' ' + when + ' ' + (1000 * sunk(figure)).toFixed(1) + ' mm below the seat');
+    still.setPose(seated);
+    ends(still, 'built so');
+    live.setPose(seated);
+    const { array } = find(live.lod[0], 'Garment_bottom').geometry.attributes.position, before = array.slice();
+    live.setLevel(alone);
+    ends(live, 'switched while seated');
+    live.setPose({});
+    live.setPose(seated);
+    ends(live, 'seated after the switch');
+    live.setLevel();
+    ends(live, 'switched back');
+    const back = find(live.lod[0], 'Garment_bottom').geometry.attributes.position.array;
+    assert.ok(back.every((v, k) => Math.abs(v - before[k]) < 1e-6), bottom + ' came back in another shape');
+    still.dispose();
+    live.dispose();
+  }
+});
+
 // Compare the fully skinned panels in the same pose. The two cuts share
 // indices, so a change of winding or a new kink can be measured directly.
 function checkPanel(mesh, reference, checkDrop) {

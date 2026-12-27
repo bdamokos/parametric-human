@@ -34,6 +34,7 @@ import { edgesAsked, resolveTargets } from './plugins.mjs';
 import { PREGNANT, applyPregnancy, readPregnancy, setPregnancy } from './pregnancy.mjs';
 import { createPoseBridge, restingHands } from './pose-bridge.mjs';
 import { PROPORTIONS, applyProportions } from './proportions.mjs';
+import { SWELLING, applySwelling, readSwelling } from './physiology/swelling.mjs';
 import { rebind } from './rebind.mjs';
 import { hairAfter, readHairLoss } from './hair/loss.mjs';
 import { tattooing } from './skin/ink.mjs';
@@ -122,6 +123,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   if (r.ageing !== undefined) readAgeing(r.ageing, r.age);
   const pregnancy = readPregnancy(r.pregnancy, { family: meta.family, kind: meta.kind, stage: meta.stage, age: r.age });
   const years = r.age === undefined ? null : ageAmounts({ age: r.age, sex: meta.family, ageing: r.ageing });
+  const swelling = r.swelling === undefined ? null : readSwelling(r.swelling);
   const requestedHeight = preset('stature', r.stature);
   // Library parts are plugins too. They go on after the caller's own plugins.
   const all = [...plugins, ...library.resolve(r)], allowed = resolveTargets(meta, all);
@@ -219,6 +221,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   if (stooped) [meta, identity[STANCE]] = [stooped, 1];
   const carrying = yield* applyPregnancy({ root, bones, meshes }, meta, identity, pregnancy, release => cleanup.push(release), formed);
   if (carrying) [meta, identity[PREGNANT]] = [carrying, 1];
+  const swollen = yield* applySwelling({ root, bones, meshes }, meta, identity, swelling, release => cleanup.push(release));
+  if (swollen) [meta, identity[SWELLING]] = [swollen, 1];
   const shaped = yield* applyProportions({ root, bones, meshes }, meta, identity, r.proportions, asymmetry, release => cleanup.push(release));
   yield;
   if (shaped) [meta, identity[PROPORTIONS]] = [shaped, 1];
@@ -229,7 +233,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
 
   const stature = Object.entries(identity).reduce((sum, [name, w]) => sum + w * (meta.statureOffsets[name] ?? 0), meta.nativeHeight);
   const scale = requestedHeight ? requestedHeight / stature : 1;
-  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, pregnancy, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
+  const figure = { root, bones, skeleton, lod, meta, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, skinHex: drawn, years, pregnancy, swelling, hairLoss: loss, nativeHeight: stature, plugins: new Map(), state: null, get disposed() { return disposed; } };
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -253,7 +257,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
   };
   // With joints alone, clothes and what is worn over them settle once, on the
   // standing figure, and move with its joints from there.
-  let still = false, posing;
+  let still = false, posing, ground;
   const spent = [];
   // Take up a pose, or whatever else lays the clothes. Workers solve their folds
   // for a figure in the making, unless somebody waits for it.
@@ -268,6 +272,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     if (wanted === still) return;
     // A solver may have moved the joints since the last setPose.
     const joints = [root, ...Object.values(bones)].map(joint => [joint, joint.position.clone(), joint.quaternion.clone(), joint.scale.clone()]);
+    const grounded = root.position.y === ground;
     still = false;
     if (wanted) {
       yield* settled(function* () {
@@ -284,6 +289,8 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       joint.quaternion.copy(quaternion);
       joint.scale.copy(scale);
     }
+    // Other clothes are under a sitter now, so the height of the pose is another one.
+    if (grounded) root.position.y = ground;
     root.updateMatrixWorld(true);
   }
   // Move to a cheaper level and back, without building anything again.
@@ -392,7 +399,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       const shape = function* () {
         yield* seatNails(skin, toenails.seats ? [...nails.seats ?? [], ...toenails.seats] : nails.seats);
         yield;
-        if (nails.seats) yield* raiseKnuckles(skin);
+        if (nails.seats) yield* raiseKnuckles(skin, 1 - .9 * (swelling?.hands ?? 0));
         yield;
       };
       const hand = onHand(base), toe = toenails.seats && onToeEnds(base);
@@ -477,6 +484,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
       try {
         figure.state = motion.quietly(() => pose(entry));
         figure.entry = entry;
+        ground = root.position.y;
         figure.followJoints();
         yield;
         if (!done) yield* shapeHands();

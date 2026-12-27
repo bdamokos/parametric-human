@@ -19,7 +19,7 @@ const dome = .0018, dip = .0014;
 
 // Gives the back of the resting hand its row of knuckles. The base has a smooth
 // one, and a knuckle shows in every hand that is not full.
-export function* raiseKnuckles(mesh) {
+export function* raiseKnuckles(mesh, amount = 1) {
   const { geometry, skeleton, bindMatrix } = mesh, { index, userData, attributes: { position, normal } } = geometry, full = userData.fullPosition;
   const points = fittedPositions(mesh), ways = new Map(), at = i => new Vector3().fromArray(points, 3 * i), p = new Vector3();
   for (const side of ['l', 'r']) {
@@ -31,7 +31,7 @@ export function* raiseKnuckles(mesh) {
       p.subVectors(at, centre);
       const out = p.dot(x) / half, y = p.dot(along), back = smooth(.15, .6, -p.dot(pad) / half);
       if (!back || Math.abs(out) > 2 || Math.abs(y) > .03) continue;
-      const by = back * (dome * exp(-((out / .55) ** 2) - (y / .0085) ** 2) - .5 * dip * exp(-(((Math.abs(out) - 1) / .4) ** 2) - ((y - .002) / .012) ** 2));
+      const by = amount * back * (dome * exp(-((out / .55) ** 2) - (y / .0085) ** 2) - .5 * dip * exp(-(((Math.abs(out) - 1) / .4) ** 2) - ((y - .002) / .012) ** 2));
       if (Math.abs(by) > 1e-6) ways.set(id, (ways.get(id) ?? new Vector3()).addScaledVector(pad, -by));
     }
     yield;
