@@ -62,6 +62,7 @@
     "./solvers/ocular-gaze": "./src/solvers/ocular-gaze.mjs",
     "./solvers/cloth-drape": "./src/solvers/cloth-drape.mjs",
     "./solvers/touch": "./src/solvers/touch.mjs",
+    "./solvers/landmark-contact": "./src/solvers/landmark-contact.mjs",
     "./solvers/signing": "./src/solvers/signing.mjs",
     "./signs/bsl": "./src/signs/bsl.mjs",
     "./signs/dgs": "./src/signs/dgs.mjs",

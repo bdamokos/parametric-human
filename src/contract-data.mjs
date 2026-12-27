@@ -1104,6 +1104,9 @@ export default {
       "createSigner",
       "claimSigning",
       "createTouch",
+      "createLandmarkContact",
+      "LANDMARKS",
+      "LANDMARK_ACTIONS",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
       "prepareClothes",
@@ -1363,6 +1366,11 @@ export default {
     ],
     "./solvers/touch": [
       "createTouch"
+    ],
+    "./solvers/landmark-contact": [
+      "createLandmarkContact",
+      "LANDMARKS",
+      "LANDMARK_ACTIONS"
     ],
     "./solvers/signing": [
       "createSigner",
