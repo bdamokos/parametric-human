@@ -12,7 +12,7 @@
 Changes to existing calls:
 
 - The recipe of a child refuses `facialHair` and `ageing`, which had no effect before.
-- The list of package exports has left the `contract` object. It is still in `parametric-human/contract.json`.
+- `contract` has no `exports` any more. Read the list from `parametric-human/contract.json`.
 
 ## 0.2.7 (27 December 2026)
 

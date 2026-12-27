@@ -1,6 +1,6 @@
 # Smaller bases for an app
 
-A base that the builder makes has everything in it: 48 morph targets, images of 2048 pixels, sewn clothes. `parametric-human pack` writes copies with only what your app uses, checks each copy against its source and lists the files in a manifest. The bases that you built are only read.
+A base body [from the builder](building.md) has everything in it: 48 morph targets, images of 2048 pixels, a shirt cut and sewn for it. `parametric-human pack` writes copies with only what your app uses, checks each copy against its source and lists the files in a manifest. The bases that you built are only read.
 
 The two adult bases together, as built and packed, with every morph target:
 
@@ -13,7 +13,7 @@ The two adult bases together, as built and packed, with every morph target:
 
 ## Pack
 
-Put this into `parametric-human.config.json` beside your `package.json`, or let `npx parametric-human pack --init` write a first one:
+[Build the bases](building.md) into `build/` first. Then put this into `parametric-human.config.json` beside your `package.json`, or let `npx parametric-human pack --init` write a first one:
 
 ```json
 {
@@ -79,7 +79,8 @@ import sharp from 'sharp';
 import { MeshoptDecoder as meshopt } from 'meshoptimizer';
 import { loadHuman } from 'parametric-human/node';
 
-async function image(bytes, mimeType) {
+// Takes the bytes of an image and returns its pixels, four bytes each.
+async function image(bytes) {
   const { data, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data };
 }
@@ -108,7 +109,8 @@ For other sets give lists: `"morphs": { "identity": ["weight", "muscle"], "expre
 | `targets.*.outfits` | for children, teenagers and babies: a list of the outfits to keep | all |
 | `targets.*.textures` | `false`, or `{ size, format, quality }` with `png`, `webp` or `ktx2`. `normal` and `data` inside it take other values for normal maps and for roughness | unchanged |
 | `targets.*.geometry` | `sparse`, and `compress` as `none` or `meshopt` | `true`, `none` |
-| `targets.*.makeup`, `targets.*.use` | see [KTX2](#ktx2) | `true`, `runtime` |
+| `targets.*.makeup` | `false` if no figure wears [makeup](makeup.md), see [KTX2](#ktx2) | `true` |
+| `targets.*.use` | what the figures are for: `runtime` to draw them, `bake` for [crowds](crowd.md), `export` for [files](exports.md) | `runtime` |
 | `budget` | bytes, or text such as `"30MB"`, for each target and as `total` | none |
 
 - Bases of children, teenagers and babies are packed only when `bases` names them.
@@ -118,7 +120,7 @@ For other sets give lists: `"morphs": { "identity": ["weight", "muscle"], "expre
 - `quality` is 1 to 100 or `lossless`. Colour starts at 90. Normal maps and roughness are lossless unless `normal` or `data` say otherwise.
 - `"textures": false` makes a base like one of low build quality: no images, and no separate brows, lashes, teeth or tongue. Its skin stays plain at every level.
 
-For distant figures there is a lighter way: [bake people](crowd.md) and play them with `parametric-human/crowd`, which loads no base. Both levels of detail always stay in a packed base, because a figure is assembled from both.
+For distant figures there is a lighter way: [bake people](crowd.md) and play them with `parametric-human/crowd/play`, which loads no base. The detailed and the light mesh of the [levels](levels.md) both stay in a packed base, because a figure is assembled from both.
 
 ### KTX2
 
@@ -141,7 +143,7 @@ Measured on both adult bases of `standard` quality together, 79.9 MB as built:
 | `identity` | 39.5 MB | 31.5 MB | 25.8 MB |
 | `none` | 25.9 MB | 25.9 MB | 22.5 MB |
 
-Sparse targets lose nothing that can be seen and save the most. After them a smaller preset takes only 2 to 6 MB off the download. It still saves memory, because targets are dense again once they are loaded: 27 MB in each figure's base with `all`, 10 MB with `basic`, 7 MB with `identity`.
+Sparse targets lose nothing that can be seen and save the most. After them a smaller preset takes only 2 to 9 MB off the download. It still saves memory, because targets are dense again once they are loaded: 27 MB in each figure's base with `all`, 10 MB with `basic`, 7 MB with `identity`.
 
 Images are 18.4 MB of what is left. With `sparse` and `meshopt`:
 

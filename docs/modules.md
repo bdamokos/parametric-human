@@ -8,7 +8,7 @@
 | [An assembler of your own](#an-assembler-of-your-own), without features or clothes | 127 KB | `parametric-human/core` |
 | [A baked crowd](crowd.md), with people drawn from a country | 39 KB | `parametric-human/crowd/play`, `parametric-human/population/adults` |
 
-Three.js is not included. The bases have sizes of their own: [make them smaller](pack.md) for the page at hand.
+Three.js is not included. The base bodies that you [build](building.md) and load beside the code are not counted either: [make them smaller](pack.md) for the page at hand.
 
 ## I want …
 
@@ -28,7 +28,7 @@ Three.js is not included. The bases have sizes of their own: [make them smaller]
 | [children](children.md), [teenagers](children.md) or [babies](babies.md) | `parametric-human/children`, `parametric-human/teenagers`, `parametric-human/babies` |
 | walking aids and wheelchairs without prams | `parametric-human/props/aids-adult` |
 | [prams and pushchairs](pushing.md) | `parametric-human/props/prams` |
-| to load bases in Node | `parametric-human/node/adult`, `node/children`, `node/babies`, or `node/figure` for a base of your own |
+| to load bases in Node | `parametric-human/node/adult`, `node/children`, `node/babies`, `node/figure` to write a figure to a file, or all of them from `parametric-human/node` |
 
 [The contract](../CONTRACT.md#package-exports) lists what each path exports. A path for adults never loads the code of children and babies.
 
@@ -99,7 +99,7 @@ Each is at `parametric-human/features/` followed by its id.
 
 `features/adult` has all of them as `adultFeatures`, and each by name. A feature without those it needs throws when the assembler is made. The order of the list has no effect.
 
-[Cold](cold.md), [sweat](sweat.md), [sunburn](sunburn.md), [makeup](makeup.md), [tears](tears.md), [ears](ears.md) and the like are plugins of one figure. Pass them in `plugins`, to the assembler or to one call.
+[Cold](cold.md), [sweat](sweat.md), [sunburn](sunburn.md), [makeup](makeup.md), [tears](tears.md), [ears](ears.md) and the like are plugins of one figure. Pass them in `plugins`, to the assembler or to one call. `features/sweat` and `features/sunburn` are the same plugins as `parametric-human/sweat` and `parametric-human/sunburn`.
 
 ## Plugins that need a feature
 
@@ -153,11 +153,13 @@ The other fields are its steps. `state` is what `read` returned, or an empty obj
 | `rig(figure, facts, state)` | The skeleton is fitted |
 | `* surface(figure, facts, state)` | Before plugins are installed. Returns a hook like [`install`](../CONTRACT.md#plugins), or nothing |
 | `* under(figure, facts, state)` | Before the skin is divided. Returns a hook |
-| `* edges(base, facts, state)` | Returns `{ edges, ends, near, often, always }`, where the skin is divided |
+| `* edges(base, facts, state)` | Returns `{ edges, ends, near, always }`, where the skin is divided |
 | `* seat(skin, facts, state, fine)` | Moves the points of the divided skin |
 | `* finish(figure, facts, state, fine)` | Everything is installed. Returns a hook, or nothing |
 | `expression(frame, state)` | For each pose. Returns the weights of the face |
 | `stand(facts, state)` | Returns options for the pose bridge |
+
+`edges` returns lists of functions `attributes => (a, b) => boolean`, true for an edge to divide. `edges` are divided twice, `ends` three times. `near(i)` says which vertices are part of a hand or foot, and `always` asks for a skin of its own at every level. `fine` is true where the level has divided skin.
 
 A step can also be an object of named steps, `{ relief, knuckles }`. The built-in features keep a fixed order within a phase, and others come after them.
 
