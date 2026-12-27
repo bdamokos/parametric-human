@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import test from 'node:test';
 import { modules, render } from '../scripts/make-contract.mjs';
+import { cut } from '../scripts/test/parts.mjs';
 
 const root = new URL('../', import.meta.url);
 const read = path => readFile(new URL(path, root), 'utf8');
@@ -49,24 +50,69 @@ test('the README embeds every gallery sheet and the WebP files are complete', as
 });
 
 // A browser has no Node built-ins and needs an import map entry per package.
+// `src/node` and `src/pack` run in Node alone.
 test('browser modules import only each other and three', async () => {
-  for (const folder of ['src/', 'src/solvers/', 'src/shared/', 'src/optics/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/', 'src/export/', 'src/crowd/', 'src/signs/']) {
-    for (const name of await readdir(new URL(folder, root))) {
-      if (!name.endsWith('.mjs')) continue;
-      const text = await read(folder + name);
-      assert.doesNotMatch(text, /\bimport\s*\(|\brequire\s*\(/, name);
-      for (const [, id] of text.matchAll(/^(?:import|export)\b[^;]*?from '([^']+)'/gm)) {
-        assert.match(id, /^(three|\.\.?\/(?!.*node\/)[\w./-]+\.mjs)$/, folder + name);
-      }
-    }
+  for (const name of await readdir(new URL('src/', root), { recursive: true })) {
+    if (!name.endsWith('.mjs') || /^(node|pack)\//.test(name)) continue;
+    const { imports, parts } = cut(await read('src/' + name));
+    for (const part of parts.values()) assert.ok(!part.asks.length && !part.names.has('require'), 'src/' + name + ' loads a module while it runs');
+    for (const id of imports) assert.match(id, /^(three|\.\.?\/(?!(.*\/)?(node|pack)\/)[\w./-]+\.mjs)$/, 'src/' + name);
   }
   assert.doesNotMatch(await read('src/shared/scapulohumeral.mjs'), /^import/m);
 });
 
+// What solvers may take from `src/shared`. One name a line, so that two branches can add one each.
+const forSolvers = `
+aids
+arm-clearance
+body-envelope
+body-zones
+cloth
+cloth-shading
+fingertips
+hair-motion
+hair-surface
+hand-contact
+hand-library
+hand-model
+hand-rest
+handshape-angles
+hanging
+hanging-arms
+helpers
+hinge-fold
+hung
+lap-hands
+limb-rig
+nail-reach
+object-fields
+options
+own-geometry
+pocket-aside
+pocket-cloth
+pose-grid
+pose-names
+pregnancy
+scapulohumeral
+seat-contact
+seated
+seeded
+shoulder-girdle
+sign-shapes
+sole-profile
+speaking
+spare-time
+sweat-rates
+touch-places
+trunk-load
+upload
+worn-surface
+`.trim().split('\n');
+
 test('the two layers stay separate', async () => {
   assert.doesNotMatch(await read('src/shared/object-fields.mjs'), /^import/m);
-  for (const name of await readdir(new URL('src/solvers/', root))) {
-    assert.doesNotMatch(await read('src/solvers/' + name), /from '\.\.\/(?!shared\/(?:aids|arm-clearance|body-envelope|body-zones|cloth|cloth-shading|fingertips|hair-motion|hair-surface|hand-contact|hand-library|hand-model|hand-rest|handshape-angles|hanging|hanging-arms|helpers|hinge-fold|hung|lap-hands|limb-rig|nail-reach|object-fields|options|own-geometry|pocket-aside|pocket-cloth|pose-grid|pose-names|pregnancy|scapulohumeral|seat-contact|seated|seeded|shoulder-girdle|sign-shapes|sole-profile|speaking|spare-time|sweat-rates|touch-places|trunk-load|upload|worn-surface)\.mjs')/, name);
+  for (const name of await readdir(new URL('src/solvers/', root))) for (const id of cut(await read('src/solvers/' + name)).imports) {
+    if (id.startsWith('../')) assert.ok(forSolvers.some(shared => id === '../shared/' + shared + '.mjs'), 'src/solvers/' + name + ' imports ' + id);
   }
   for (const folder of ['src/', 'src/wardrobe/', 'src/footwear/', 'src/hair/', 'src/accessories/', 'src/props/', 'src/population/']) {
     for (const name of await readdir(new URL(folder, root))) {

@@ -3,7 +3,7 @@
 import { ShaderChunk, ShaderLib } from 'three';
 
 // A standard material with the maps of the skin, on a skinned mesh, under one lamp with a shadow.
-const usual = { STANDARD: 1, USE_MAP: 1, USE_NORMALMAP: 1, USE_NORMALMAP_TANGENTSPACE: 1, USE_ROUGHNESSMAP: 1, USE_METALNESSMAP: 1, USE_COLOR_ALPHA: 1, USE_ENVMAP: 1, ENVMAP_TYPE_CUBE_UV: 1,
+const usual = { STANDARD: 1, USE_MAP: 1, USE_NORMALMAP: 1, USE_NORMALMAP_TANGENTSPACE: 1, USE_ROUGHNESSMAP: 1, USE_METALNESSMAP: 1, USE_COLOR_ALPHA: 1, USE_ENVMAP: 1, ENVMAP_TYPE_PMREM: 1,
   USE_SHADOWMAP: 1, SHADOWMAP_TYPE_PCF: 1, USE_SKINNING: 1, USE_MORPHTARGETS: 1, NUM_DIR_LIGHTS: 1, NUM_DIR_LIGHT_SHADOWS: 1 };
 const included = text => text.replace(/^[ \t]*#include +<([\w./]+)>/gm, (_, name) => included(ShaderChunk[name]));
 
@@ -31,18 +31,28 @@ export function compiled(source, defines = usual) {
   return out.join('\n');
 }
 
-const declared = (text, word) => [...text.matchAll(new RegExp('(?<=^|;)\\s*' + word + '\\s+(\\w+)\\s+([^;()]+);', 'gm'))].flatMap(([, type, names]) => names.split(',').map(name => ({ type, name: /\w+/.exec(name)[0] })));
+// Names after a word like `varying`, an array of them once for each entry.
+const declared = (text, word, defines) => [...text.matchAll(new RegExp('(?<=^|;)\\s*' + word + '\\s+(?:(?:high|medium|low)p\\s+)?(\\w+)\\s+([^;()]+);', 'gm'))].flatMap(([, type, names]) => names.split(',').flatMap(entry => {
+  const [, name, size] = /(\w+)(?:\s*\[\s*(\w+)\s*\])?/.exec(entry);
+  return Array.from({ length: size === undefined ? 1 : Number(defines[size] ?? size) }, () => ({ type, name }));
+}));
+const read = text => ({ name }) => text.split(new RegExp('\\b' + name + '\\b')).length > 2;
+const units = (text, defines) => declared(text, 'uniform', defines).filter(({ type }) => /sampler/.test(type)).filter(read(text)).map(({ name }) => name);
 
-/** Names of the vertex attributes, and what the vertex shader hands over, packed into vectors of four. */
-export function budgetOf(material) {
+/**
+ * Names of the vertex attributes, what the vertex shader hands over, packed into vectors of
+ * four, and the texture units of both shaders, under `lamps` lamps with a shadow each.
+ */
+export function budgetOf(material, { lamps = 1 } = {}) {
+  const defines = { ...usual, NUM_DIR_LIGHTS: lamps, NUM_DIR_LIGHT_SHADOWS: lamps };
   const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { vertexShader, fragmentShader, uniforms: {} };
   material.onBeforeCompile(shader);
-  const text = compiled(shader.fragmentShader), size = { vec4: 4, vec3: 3, vec2: 2, float: 1 }, passed = declared(text, 'varying').filter(({ name }) => text.split(new RegExp('\\b' + name + '\\b')).length > 2);
-  const vectors = [];
+  const text = compiled(shader.fragmentShader, defines), size = { vec4: 4, vec3: 3, vec2: 2, float: 1 }, passed = declared(text, 'varying', defines).filter(read(text));
+  const vectors = [], vertex = compiled(shader.vertexShader, defines);
   for (const { type, name } of passed.toSorted((a, b) => size[b.type] - size[a.type])) {
     const room = vectors.find(({ free }) => free >= size[type]) ?? vectors[vectors.push({ free: 4, names: [] }) - 1];
     room.free -= size[type];
     room.names.push(name);
   }
-  return { attributes: ['position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight', ...declared(compiled(shader.vertexShader), 'attribute').map(({ name }) => name)], vectors: vectors.map(({ names }) => names) };
+  return { attributes: ['position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight', ...declared(vertex, 'attribute', defines).map(({ name }) => name)], vectors: vectors.map(({ names }) => names), textures: { fragment: units(text, defines), vertex: units(vertex, defines) } };
 }

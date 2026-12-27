@@ -1,0 +1,3 @@
+# Lists that several branches add lines to: keep the lines of both sides.
+CHANGELOG.md merge=union
+src/solvers/index.mjs merge=union

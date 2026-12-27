@@ -111,10 +111,19 @@
     "build:aids": "blender --background --factory-startup --python-exit-code 1 --python blender/build_aids.py -- --out build/aids"
   },
   "peerDependencies": {
+    "meshoptimizer": "^1.3.0",
+    "sharp": ">=0.35.0",
     "three": "^0.187.0"
+  },
+  "peerDependenciesMeta": {
+    "meshoptimizer": { "optional": true },
+    "sharp": { "optional": true }
   },
   "devDependencies": {
     "acorn": "8.19.2",
+    "esbuild": "0.28.2",
+    "meshoptimizer": "1.3.0",
+    "sharp": "0.35.6",
     "three": "0.187.0"
   },
   "dependencies": {

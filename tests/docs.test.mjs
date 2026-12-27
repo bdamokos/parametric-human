@@ -7,37 +7,6 @@ import { basename, join, posix, resolve } from 'node:path';
 import test from 'node:test';
 import { parse } from 'acorn';
 import * as three from 'three';
-import * as main from 'parametric-human';
-import * as babies from 'parametric-human/babies';
-import * as children from 'parametric-human/children';
-import * as crowd from 'parametric-human/crowd';
-import * as offline from 'parametric-human/export';
-import * as formats from 'parametric-human/export/formats';
-import * as jewellery from 'parametric-human/examples/jewellery';
-import * as makeup from 'parametric-human/makeup';
-import * as tattoo from 'parametric-human/examples/tattoo';
-import * as dentition from 'parametric-human/mouth/dentition';
-import * as mouthBraces from 'parametric-human/mouth/braces';
-import * as eyeConditions from 'parametric-human/eyes/conditions';
-import * as tears from 'parametric-human/tears';
-import * as ears from 'parametric-human/ears';
-import * as handWear from 'parametric-human/hands/wear';
-import * as hairline from 'parametric-human/hair/hairline';
-import * as sunburn from 'parametric-human/sunburn';
-import * as node from 'parametric-human/node';
-import * as population from 'parametric-human/population';
-import * as bodies from 'parametric-human/population/bodies';
-import * as countries from 'parametric-human/population/countries';
-import * as dining from 'parametric-human/props/dining';
-import * as objects from 'parametric-human/props/objects';
-import * as aids from 'parametric-human/props/aids';
-import * as holds from 'parametric-human/props/holds';
-import * as luggage from 'parametric-human/props/luggage';
-import * as phones from 'parametric-human/props/phones';
-import * as physiology from 'parametric-human/physiology';
-import * as solvers from 'parametric-human/solvers';
-import * as sweat from 'parametric-human/sweat';
-import bsl from 'parametric-human/signs/bsl';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const root = new URL('../', import.meta.url), read = path => files.readFile(new URL(path, root), 'utf8');
@@ -97,24 +66,26 @@ test('every link leads to a file and a heading in it, and the README links every
 
 // Detail, fine steps in time, ways to use the hands, fitting a body and baking a
 // dressed person take long and have tests of their own, so the examples do without.
+const published = Object.fromEntries(await Promise.all(Object.keys(JSON.parse(await read('contract.json')).exports).map(async path => ['parametric-human' + path.slice(1), await import('parametric-human' + path.slice(1))])));
+const { 'parametric-human': main, 'parametric-human/babies': babies, 'parametric-human/children': children, 'parametric-human/crowd': crowd, 'parametric-human/export/formats': formats, 'parametric-human/node': node, 'parametric-human/solvers': solvers } = published;
 const assembleHuman = (base, recipe, options) => main.assembleHuman(base, { ...recipe, level: 'crowd' }, options);
-const assembleChild = (base, options) => children.assembleChild(base, { ...options, level: 'crowd' });
-const fitPerson = () => ({ recipe: {}, measured: {}, residuals: {}, beyond: [] });
-const assembleBaby = (base, baby, options) => babies.assembleBaby(base, { ...baby, level: 'crowd' }, options);
-const bakePerson = (human, options) => crowd.bakePerson(assembleHuman(syntheticHuman()), { ...options, levels: [{ triangles: 300, texels: 64, reach: .06, samples: 1 }], size: .06 });
-const bakeClip = (human, rig, motion, options) => formats.bakeClip(human, rig, motion, { ...options, fps: 5 });
-const planArmMotion = (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 });
-const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(human, { ...options, uses: Array.isArray(uses) ? uses : 0 });
-const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path))), loadBaby = () => node.loadBaby(babyBase);
-const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/babies': { ...babies, assembleBaby }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
-  'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo, 'parametric-human/sunburn': sunburn,
-  'parametric-human/mouth/dentition': dentition, 'parametric-human/mouth/braces': mouthBraces, 'parametric-human/eyes/conditions': eyeConditions, 'parametric-human/tears': tears,
-  'parametric-human/ears': ears, 'parametric-human/hands/wear': handWear, 'parametric-human/hair/hairline': hairline,
-  'parametric-human/makeup': makeup, 'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
-  'parametric-human/node': { ...node, loadHuman, loadChild, loadBaby }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
-  'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
-  'parametric-human/physiology': physiology, 'parametric-human/signs/bsl': { default: bsl }, 'parametric-human/sweat': sweat };
-const moduleOf = path => modules[path] ?? (path.startsWith('parametric-human/solvers') ? { ...solvers, planArmMotion, planStanding } : {});
+const quicker = {
+  assembleHuman,
+  assembleChild: (base, options) => children.assembleChild(base, { ...options, level: 'crowd' }),
+  assembleBaby: (base, baby, options) => babies.assembleBaby(base, { ...baby, level: 'crowd' }, options),
+  fitPerson: () => ({ recipe: {}, measured: {}, residuals: {}, beyond: [] }),
+  bakePerson: (human, options) => crowd.bakePerson(assembleHuman(syntheticHuman()), { ...options, levels: [{ triangles: 300, texels: 64, reach: .06, samples: 1 }], size: .06 }),
+  bakeClip: (human, rig, motion, options) => formats.bakeClip(human, rig, motion, { ...options, fps: 5 }),
+  planArmMotion: (skeleton, targets, options) => solvers.planArmMotion(skeleton, targets, { ...options, step: .2 }),
+  planStanding: (human, { uses, ...options } = {}) => solvers.planStanding(human, { ...options, uses: Array.isArray(uses) ? uses : 0 }),
+  loadHuman: async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }),
+  loadChild: path => node.loadChild(join(folder, basename(path))),
+  loadBaby: () => node.loadBaby(babyBase),
+};
+// Every module that the package publishes, with the quicker ones of these in place of its own.
+const modules = { three, 'node:fs': fs, 'node:fs/promises': files };
+for (const [path, own] of Object.entries(published)) modules[path] = { ...own, ...Object.fromEntries(Object.entries(quicker).filter(([name]) => name in own)) };
+const moduleOf = path => modules[path] ?? {};
 // These need a browser, a file from elsewhere or another package.
 const elsewhere = /AudioContext|\bfetch\(|setAnimationLoop|measureDevice|createPhoneScreen|GLTFLoader|meshoptimizer|\.\/support\//;
 // An example's functions are called once, with something for each parameter.
@@ -139,7 +110,7 @@ for (const page of pages) {
 
 async function run(page, blocks, built) {
   const base = built || syntheticHuman();
-  const child = page === 'docs/children.md' && await loadChild('child_07.glb');
+  const child = page === 'docs/children.md' && await quicker.loadChild('child_07.glb');
   const bases = { female: base, male: base, ...Object.fromEntries(children.childAges.map(age => [age, child])) }, missing = new Set(), log = console.log;
   const scope = { bases, base, recipe: {}, scene: new three.Scene(), camera: given.camera, renderer: { render() {} } };
   const release = names => { for (const name of names) scope[name]?.dispose?.(); };

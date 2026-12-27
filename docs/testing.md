@@ -31,6 +31,12 @@ It compares with the commit where your branch left `main`, or the branch named w
 - items of the library that look different from `main`: every hairstyle, garment, accessory and phone, the body, four poses and a sample of people, each with what changed (shape and by how much, triangles, material, texture). Nothing is stored for this; both versions are built on the synthetic figure and compared number by number. With bases, the skin, eyes and mouth of a built figure are compared too, at rest, speaking, blinking and seated, and a man and a child at rest. A name you did not expect is a side effect, and an edit that should change nothing must say that everything looks the same. `node scripts/test.mjs looks` runs this part alone;
 - affected tests that did not fit into the time. `--minutes 10` gives it more.
 
+## What a page loads
+
+`node scripts/bundles.mjs` bundles the pages of `tests/bundles` as an app would and prints their sizes. Each has a budget in `tests/bundles/budgets.json`. A page that grows past it, or shrinks by more than five per cent, needs a new one in the same change: `node scripts/bundles.mjs --record`. It also builds every entry of the package on its own.
+
+`tests/zones.test.mjs` reads the imports without a bundler and tells who may import whom.
+
 ## Nothing is left out in silence
 
 `test:changed` and `test:all` name what they skipped and why, such as `3 skipped: Set BLENDER to the Blender executable`. Give every `skip` its reason as text. A test with `{ todo: 'planSitToStand: the elbow jumps by 11 mm' }` may fail until someone repairs that. For a single case inside a test, add a line to `tests/support/known.mjs`. The summary lists all of them under `known faults`, and a full run without failures names the lines of that file that no longer show, so that they can go.
