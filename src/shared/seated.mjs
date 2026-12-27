@@ -18,6 +18,21 @@ const knots = { raise: [20, 45, 62, 76, 90, 104, 120], flex: [15, 40, 65, 90, 11
 const alone = { raise: [20, 45, 60, 77, 95, 120], flex: [15, 50, 80, 105, 130] };
 // Between these a garment hands over from hanging to lying on the lap.
 export const lapOnset = knots.raise.slice(0, 2);
+// How much of a lap reaches the cloth of a top at a height over the waist, `back` metres
+// past the middle of the body. Slack that a seat pushes up behind gathers at the waist.
+// Further up the cloth goes with the trunk, however that bends, so nothing of the lap may
+// end there at a ledge. In front it folds over the belly, up to below the chest. The two
+// fronts of a coat lie on each other as they were solved: they take the share `front`.
+export const lapShare = (height, back, front = 1 - smoothstep(height, .12, .235)) =>
+  lerp(front, 1 - smoothstep(height, 0, .17), smoothstep(back, 0, .07));
+// The sides of a coat, with its pockets, count as front as well.
+export const coatSide = .035;
+// How much of it a trunk draws flat again as it bends forward by some degrees: the slack
+// behind, `back` metres past the middle of the body, which goes over the round of the spine.
+export const lapTaut = (height, back) => .85 * smoothstep(height, -.10, .02) * smoothstep(back, 0, .06);
+// In front the belly comes down on the lap. The slack between the two stays in the crease.
+export const lapTucked = height => smoothstep(height, -.12, .02);
+export const lapDrawn = lean => smoothstep(lean, 4, 28);
 // A skirt goes on hanging from one leg to the other in a walk, and longer still
 // across a stride. It lies down later on a leg that rises by itself, and last
 // where the other one reaches back.
