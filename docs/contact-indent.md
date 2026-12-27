@@ -34,11 +34,13 @@ Call `clear()` before changing the pose, LOD, wardrobe or contact measurements. 
 | `pad` | Center on the fleshy fingertip or palm facing the rigid surface. Keep the depth reach shorter than the thickness of the digit. Use a broader ellipse for the palm. |
 | `skin` | Place the ellipse on bare skin under a watch or belt. Align the long axis with the band. Sample a curved band with several local contact frames. |
 | `fabric` | Place the footprint on the fitted garment under a palm, forearm, belt or bag strap. Use a narrower cross-section for a strap. Include each compressible layer under the cloth in `under`, from outermost to innermost. |
-| `face` | Center on the soft cheek or jaw. Point the tangent in the direction of slip towards the cheek's retaining boundary. Positive `shear` moves the skin along the tangent and raises a curved fold on that side. Negative values reverse the effect. |
+| `face` | Center on the soft cheek or jaw. Use `presser: 'finger'` for a fingertip or `presser: 'pillow'` for a broader contact. Point the tangent in the direction of slip. |
 
 `point`, `normal` and `tangent` accept triples or Three.js vectors. The tangent defines the first axis of `radii` and is projected onto the contact plane. `radii`, `reach`, `penetration`, `maxDepth` and `clearance` use metres. `force` uses newtons and `stiffness` uses newtons per metre. Either load input works on its own. Together they add before the compliance curve. `shear` ranges from −1 to 1 and defaults to 0.42.
 
-The load curve limits deep compression. A smooth rim receives the volume displaced by the depression. Meshes need enough triangles to sample both the dent and its rim. Coarse or clipped patches with too little rim area can return a scale of zero. For fabric with an enabled vertex color channel, `shadow` controls the maximum color reduction and defaults to 0.20. Scene lighting and shadows supply the occlusion on other materials.
+The load curve limits deep compression. A smooth rim receives displaced volume. The controller adds triangles around loaded fabric so the depression and rim stay rounded, including at a seam. A tight fabric footprint limits the height of the raised shoulders and reduces the depth of the contact if needed. For fabric with an enabled vertex color channel, `shadow` controls the maximum color reduction and defaults to 0.20. Scene lighting and shadows supply the occlusion on other materials.
+
+A facial contact defaults to `presser: 'finger'`. It limits each radius to 14 mm and fades to zero within twice that radius. The assembled figure's eye and mouth joints locate the orbital rim, cheekbone and jaw, where the skin moves less. Positive `shear` moves the skin slightly along the tangent and raises a short fold on that side. Negative values reverse the effect. Coarse or clipped patches with too little room for a rim can return a scale of zero.
 
 ## Fit skin and fabric together
 

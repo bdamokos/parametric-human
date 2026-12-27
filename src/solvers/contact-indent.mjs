@@ -1,4 +1,5 @@
 import { readField, project, deform } from './contact-indent-field.mjs';
+import { cheekMobility } from './contact-indent-face.mjs';
 import { limitLayers } from './contact-indent-layers.mjs';
 import { paint, sample } from './contact-indent-mesh.mjs';
 import { releaseShared } from '../shared/own-geometry.mjs';
@@ -22,14 +23,16 @@ function readContact(contact) {
   return { meshes, field, clearance, shadow };
 }
 
-function indent({ meshes, field, clearance, shadow }, state) {
-  if (!field.depth) return { depth: 0, scale: 1, initialOverlap: false };
+function indent({ meshes, field, clearance, shadow }, state, refinement, figure) {
+  const mobility = field.kind === 'face' ? cheekMobility(figure, field) : null;
+  const center = mobility?.(0, 0, 0) ?? 1;
+  if (!field.depth || !center) return { depth: 0, scale: field.depth ? 0 : 1, initialOverlap: false };
   const layered = meshes.length > 1;
   const layers = meshes.map(mesh => {
-    const surface = state.get(mesh) ?? sample(mesh);
+    const surface = state.get(mesh) ?? sample(mesh, refinement.get(mesh));
     state.set(mesh, surface);
     const before = project(surface.points, field);
-    return { surface, before, index: surface.index, ...deform(before, surface.index, field, layered) };
+    return { surface, before, index: surface.index, ...deform(before, surface.index, { ...field, mobility }, layered) };
   });
   const { scale, initialOverlap } = layered ? limitLayers(layers, field, clearance) : { scale: 1, initialOverlap: false };
   const { across, along, out } = field;
@@ -44,7 +47,7 @@ function indent({ meshes, field, clearance, shadow }, state) {
       if (!layer && z < 0) surface.shadow[k] = Math.max(surface.shadow[k], shadow * Math.min(1, -z / field.depth));
     }
   }
-  const applied = scale * layers[0].scale;
+  const applied = center * scale * layers[0].scale;
   return { depth: applied * field.depth, scale: applied, initialOverlap };
 }
 
@@ -72,7 +75,13 @@ export function createContactIndent(figure) {
       if (disposed || figure.disposed) throw new Error('Contact indentation has been disposed');
       const plan = contacts.map(readContact);
       clear();
-      const state = new Map(), result = plan.map(contact => indent(contact, state)), ready = [];
+      const state = new Map(), refinement = new Map(), ready = [];
+      for (const { meshes: [mesh], field } of plan) {
+        if (field.kind !== 'fabric' || !field.depth) continue;
+        if (!refinement.has(mesh)) refinement.set(mesh, []);
+        refinement.get(mesh).push(field);
+      }
+      const result = plan.map(contact => indent(contact, state, refinement, figure));
       for (const [mesh, surface] of state) {
         const previous = cache.get(mesh);
         if (previous && previous.source !== mesh.geometry) {

@@ -1,21 +1,26 @@
 import { Float32BufferAttribute, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { extendGeometry, refine } from './contact-indent-refine.mjs';
 
-export function sample(mesh) {
+export function sample(mesh, fields = []) {
   mesh.updateWorldMatrix(true, false);
   mesh.updateMatrixWorld(true);
   const { geometry } = mesh, count = geometry.attributes.position.count;
-  const index = (geometry.userData.fullIndex ?? geometry.index)?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
+  const active = fields.filter(field => field.depth !== 0);
+  // Covered skin still supports the cloth. Only rendered cloth faces can split.
+  const faces = active.length ? geometry.index : geometry.userData.fullIndex ?? geometry.index;
+  const index = faces?.array ?? Uint32Array.from({ length: count }, (_, i) => i);
   const before = new Float64Array(3 * count), point = new Vector3();
   for (let i = 0; i < count; i++) mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).toArray(before, 3 * i);
-  return { mesh, index, before, points: before.slice(), shadow: new Float32Array(count) };
+  const surface = active.length ? refine(geometry, before, index, active) : { before, index };
+  return { mesh, ...surface, points: surface.before.slice(), shadow: new Float32Array(surface.before.length / 3) };
 }
 
 function copy(source, old) {
   const size = source.count * source.itemSize;
   const target = old && old !== source && old.array instanceof Float32Array && old.array.length === size
     ? old : new Float32BufferAttribute(new Float32Array(size), source.itemSize);
-  if (source.array instanceof Float32Array && !source.normalized) {
+  if (source.array instanceof Float32Array && !source.normalized && !source.isInterleavedBufferAttribute) {
     target.array.set(source.array);
   } else {
     for (let i = 0; i < source.count; i++) {
@@ -80,20 +85,38 @@ function baseInfluence(geometry, weights, channel) {
   return 1 - weights.reduce((sum, w) => sum + w, 0);
 }
 
-export function paint({ mesh, before, points, index, shadow }, previous) {
-  const source = mesh.geometry, { attributes, morphAttributes } = source;
-  const { moved, around } = changes(before, points, index);
-  if (!moved.some(Boolean)) return null;
-  const painted = attributes.color && attributes.color.itemSize >= 3 && shadow.some(Boolean)
-    && [mesh.material].flat().every(material => material.vertexColors);
-  const geometry = previous?.source === source ? previous.geometry : shareGeometry(source);
-  const own = previous?.geometry.attributes;
+function prepare(geometry, source, painted, previous) {
+  const { attributes } = source, own = previous?.geometry.attributes;
   const position = copy(attributes.position, own?.position), normal = copy(attributes.normal, own?.normal);
+  geometry.attributes = { ...attributes, position, normal };
   // Retain a color buffer once this material uses it so its GPU allocation is reused.
   const colorBuffer = attributes.color && (painted || previous?.colorBuffer)
     ? copy(attributes.color, previous?.colorBuffer) : undefined;
-  const color = colorBuffer ?? attributes.color;
+  if (colorBuffer) geometry.attributes.color = colorBuffer;
+  geometry.setIndex(source.index);
+  geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
+  geometry.groups = source.groups.slice();
+  geometry.userData = { ...source.userData };
+  geometry.morphAttributes = source.morphAttributes;
+  geometry.morphTargetsRelative = source.morphTargetsRelative;
+  return colorBuffer;
+}
+
+export function paint({ mesh, before, points, index, shadow, refinement }, previous) {
+  const source = mesh.geometry, base = source.attributes;
+  const { moved, around } = changes(before, points, index);
+  if (!around.some(Boolean)) return null;
+  const painted = base.color && base.color.itemSize >= 3 && shadow.some(Boolean)
+    && [mesh.material].flat().every(material => material.vertexColors);
+  const reuse = previous?.source === source && !previous.refined && !refinement;
+  const geometry = reuse ? previous.geometry : shareGeometry(source);
   try {
+    let colorBuffer;
+    if (refinement) extendGeometry(geometry, refinement);
+    else colorBuffer = prepare(geometry, source, painted, reuse ? previous : null);
+    const { attributes, morphAttributes } = geometry, { position, normal, color } = attributes;
+    // Sample the extended weights and morphs without installing a half-painted mesh.
+    const extended = refinement && Object.create(mesh, { geometry: { value: geometry } });
     const from = normals(before, index, around), to = normals(points, index, around);
     const inverseWorld = new Matrix3().setFromMatrix4(mesh.matrixWorld.clone().invert());
     const normalWorld = new Matrix3().getNormalMatrix(mesh.matrixWorld), inverseNormalWorld = normalWorld.clone().invert();
@@ -104,12 +127,17 @@ export function paint({ mesh, before, points, index, shadow }, previous) {
     const original = new Vector3(), delta = new Vector3(), a = new Vector3(), b = new Vector3();
     const turn = new Quaternion(), posed = new Vector3(), rotated = new Vector3();
     for (let i = 0, k = 0; i < position.count; i++, k += 3) {
-      if (!around[i]) continue;
+      const added = i >= base.position.count;
+      if (!around[i] && !added) continue;
       const matrix = matrixAt(i);
       if (Math.abs(matrix.determinant()) < 1e-8) throw new RangeError('Contact cannot invert a collapsed skin blend');
       inverse.copy(matrix).invert();
-      if (moved[i]) {
-        delta.set(points[k] - before[k], points[k + 1] - before[k + 1], points[k + 2] - before[k + 2]);
+      if (moved[i] || added) {
+        // Skinning an interpolated bind position generally misses the original
+        // posed triangle, even on transition edges outside the displacement.
+        if (added) extended.getVertexPosition(i, original).applyMatrix4(mesh.matrixWorld);
+        else original.fromArray(before, k);
+        delta.fromArray(points, k).sub(original);
         delta.applyMatrix3(inverseWorld).applyMatrix3(inverse).multiplyScalar(1 / posBase);
         original.fromBufferAttribute(position, i).add(delta);
         position.setXYZ(i, original.x, original.y, original.z);
@@ -134,16 +162,9 @@ export function paint({ mesh, before, points, index, shadow }, previous) {
       original.add(rotated.applyMatrix3(inverseNormalWorld).applyMatrix3(inverse).multiplyScalar(1 / normBase));
       normal.setXYZ(i, original.x, original.y, original.z);
     }
-    geometry.attributes = { ...attributes, position, normal };
-    if (color) geometry.attributes.color = color;
-    geometry.setIndex(source.index);
-    geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
-    geometry.groups = source.groups.slice();
-    geometry.userData = { ...source.userData };
-    geometry.morphAttributes = morphAttributes;
-    geometry.morphTargetsRelative = source.morphTargetsRelative;
     geometry.boundingBox = geometry.boundingSphere = null;
-    return { mesh, source, geometry, colorBuffer };
+    if (previous && !reuse) releaseShared(previous.geometry, previous.source);
+    return { mesh, source, geometry, colorBuffer, refined: !!refinement };
   } catch (error) {
     if (geometry !== previous?.geometry) releaseShared(geometry, source);
     throw error;

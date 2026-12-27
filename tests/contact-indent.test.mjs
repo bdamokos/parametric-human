@@ -82,21 +82,76 @@ test('mismatched cloth and skin tessellation retain clearance and shade through 
   control.dispose();
 });
 
-test('facial slip reverses the lateral displacement and local retaining fold', () => {
+test('a deep fabric press limits the shoulder without losing volume balance', () => {
+  const mesh = patch(), control = createContactIndent(adult);
+  const [fit] = control.apply([mark(mesh, { kind: 'fabric', radii: [.018, .024], maxDepth: .010, penetration: .012 })]);
+  assert.ok(fit.scale > 0 && fit.scale < 1);
+  const p = mesh.geometry.attributes.position;
+  let highest = 0;
+  for (let i = 0; i < p.count; i++) highest = Math.max(highest, p.getZ(i));
+  assert.ok(highest > .001 && highest <= .018 * .11 + 1e-7);
+  close(volume(mesh), 0, 1e-10);
+  control.dispose();
+});
+
+test('a cheek press stays within a fingertip footprint and reverses its small shear fold', () => {
   const mesh = patch(), source = mesh.geometry, control = createContactIndent(adult);
-  const face = mark(mesh, { kind: 'face', radii: [.031, .035], tangent: [1, 0, 0], penetration: .004 });
+  const face = mark(mesh, { kind: 'face', radii: [.031, .035], tangent: [1, 0, 0], penetration: .003 });
   const [result] = control.apply([{ ...face, shear: .8 }]);
   assert.equal(result.scale, 1);
   const positive = mesh.geometry.attributes.position.array.slice(), center = 24 * 49 + 24;
-  const right = center + 8, left = center - 8;
-  assert.ok(positive[3 * center] > .002);
-  assert.ok(positive[3 * right + 2] > positive[3 * left + 2] + .0007);
+  const right = center + 5, left = center - 5;
+  assert.ok(positive[3 * center] > .0008 && positive[3 * center] < .0015);
+  assert.ok(positive[3 * right + 2] > positive[3 * left + 2] + .00025);
+  for (let i = 0; i < source.attributes.position.count; i++) {
+    const { position } = source.attributes;
+    if (Math.hypot(position.getX(i), position.getY(i)) >= .028) {
+      assert.deepEqual(positive.slice(3 * i, 3 * i + 3), position.array.slice(3 * i, 3 * i + 3));
+    }
+    assert.ok(positive[3 * i + 2] <= .00175);
+  }
   control.apply([{ ...face, shear: -.8 }]);
   const negative = mesh.geometry.attributes.position;
   close(negative.getX(center), -positive[3 * center]);
   close(negative.getZ(left), positive[3 * right + 2]);
-  assert.deepEqual(negative.array.slice(0, 3), source.attributes.position.array.slice(0, 3));
-  close(volume(mesh), 0, 1e-10);
+  control.apply([{ ...face, presser: 'pillow', shear: 0 }]);
+  assert.ok(heightAt(mesh, .02, 0) < -.0005, 'a pillow has a broader compression footprint');
+  control.dispose();
+});
+
+test('facial contact leaves the orbital rim and mandibular border still', () => {
+  const bone = (x, y) => {
+    const node = new Bone();
+    node.position.set(x, y, 0);
+    return node;
+  };
+  const head = new Bone(), bones = { head, eye_l: bone(.031, .035), eye_r: bone(-.031, .035), tongue_04: bone(0, -.020) };
+  head.add(bones.eye_l, bones.eye_r, bones.tongue_04);
+  const scene = new Group(), mesh = patch();
+  scene.add(head, mesh);
+  scene.updateMatrixWorld(true);
+  const skeleton = new Skeleton(Object.values(bones)), control = createContactIndent({ ...adult, bones, skeleton });
+  const point = [.035, .003, 0];
+  const face = mark(mesh, { kind: 'face', point, tangent: [0, 1, 0], penetration: .0026, shear: .7 });
+  const [cheek] = control.apply([face]);
+  assert.ok(cheek.depth > .0015);
+  assert.ok(heightAt(mesh, .035, .003) < -.0015);
+  close(heightAt(mesh, .035, .023), 0, 1e-8);
+  const cheekPositions = mesh.geometry.attributes.position.array.slice();
+  const [jaw] = control.apply([{ ...face, point: [.035, -.035, 0] }]);
+  assert.ok(jaw.depth > .001);
+  assert.ok(heightAt(mesh, .035, -.035) < -.001);
+  close(heightAt(mesh, .035, -.056), 0, 1e-8);
+
+  control.clear();
+  scene.rotation.set(.45, .55, -.12);
+  scene.position.set(.4, 1.2, .5);
+  scene.updateMatrixWorld(true);
+  const matrix = scene.matrixWorld;
+  control.apply([{ ...face, point: v(...point).applyMatrix4(matrix),
+    normal: v(0, 0, 1).transformDirection(matrix), tangent: v(0, 1, 0).transformDirection(matrix) }]);
+  const rotated = mesh.geometry.attributes.position.array;
+  for (let i = 0; i < rotated.length; i++) close(rotated[i], cheekPositions[i], 1e-7);
   control.dispose();
 });
 
