@@ -365,7 +365,7 @@ Nobody is the same on both sides. `asymmetry` in a recipe sets how a figure diff
 | Field | Range | Positive | Drawn for a person from |
 | --- | --- | --- | --- |
 | `face` | 0 to 2 | One is typical for an adult, two is striking | Grows with age, a little more in men ([Verhoeven 2024](https://doi.org/10.1016/j.jcms.2024.04.003)) |
-| `seed` | any number | Picks the pattern: which eye, ear, cheek, nostril, brow and side of the jaw sits higher, wider or further forward | |
+| `seed` | any number | Picks the pattern: which eye, ear, cheek, nostril, brow, upper lid and side of the jaw sits higher, wider or further forward | |
 | `shoulders` | -1 to 1 | The left one is higher, by 25 mm at 1 | Differences of 100 standing students ([IntechOpen 55921](https://www.intechopen.com/chapters/55921)): 4 ± 11 mm for women, -1 ± 13 mm for men |
 | `head` | -1 to 1 | Rests tilted to the left, by 3° at 1 | Our estimate |
 | `smile` | -1 to 1 | Pulls to the left | Our estimate |

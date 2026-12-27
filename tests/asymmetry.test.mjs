@@ -5,6 +5,9 @@ import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from 'parametric-human/population/bodies';
 import { samplePeople } from 'parametric-human/population';
+import { unevenFace } from '../src/asymmetry.mjs';
+import { eyeShape } from '../src/optics/anatomy.mjs';
+import { rimLines } from '../src/optics/lidline.mjs';
 import { sampleStance } from 'parametric-human/solvers';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -37,6 +40,39 @@ test('everyone sampled is a little uneven, no two alike', () => {
   assert.ok(all.every(a => a.face > .3 && a.face <= 2 && Math.abs(a.shoulders) <= .9));
   const share = all.filter(a => Math.abs(a.shoulders) * 25 > 20).length / all.length;
   assert.ok(share < .15, 'shoulders more than 2 cm apart: ' + share);
+});
+
+// Ju et al. 2024: the upper lids of 301 adults differ by about .6 mm, and more with age.
+test('one eye of most people opens a little wider, and more so in old age', () => {
+  const people = samplePeople({ count: 1500, seed: 2 }).filter(person => person.age >= 18);
+  const gap = (from, to) => {
+    const all = people.filter(p => p.age >= from && p.age < to).map(p => Math.abs(2 * unevenFace(appearanceOf(p).asymmetry).lid));
+    return all.reduce((sum, v) => sum + v, 0) / all.length;
+  };
+  assert.ok(gap(18, 120) > .45 && gap(18, 120) < .65, 'lids differ by ' + gap(18, 120));
+  assert.ok(gap(60, 120) > 1.1 * gap(18, 40), [gap(18, 40), gap(60, 120)].join());
+});
+
+test('uneven lids open as far apart as drawn, and both close', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const base = await loadHuman(process.env.HUMAN_BASES + '/female_base.glb'), v = new Vector3();
+  const openings = (asymmetry, morphs) => {
+    const human = assembleHuman(base, { level: 'crowd', asymmetry }), { eyes } = human.meta, body = human.lod[0].find(mesh => /_body$/.test(mesh.name));
+    human.setPose({ morphs });
+    // From the middle of the upper rim to the middle of the lower one.
+    const rims = rimLines(human.lod.map(level => level.find(mesh => /_body$/.test(mesh.name))), ['l', 'r'].map(side => new Vector3(...eyes[side])), eyeShape(eyes).radius)[0];
+    const middle = row => row[row.length >> 1].reduce((y, [i, w]) => y + w * body.getVertexPosition(i, v).y, 0);
+    const result = rims.map(({ upper, lower }) => 1000 * (middle(upper) - middle(lower)));
+    human.dispose();
+    return result;
+  };
+  const even = openings({ seed: 1, face: 0, smile: .1 }, {});
+  assert.ok(Math.abs(even[0] - even[1]) < .02, 'without a difference ' + even);
+  for (const seed of [1, 2, 3, 4]) {
+    const wanted = 2 * unevenFace({ seed, face: 1.4 }).lid, [l, r] = openings({ seed, face: 1.4 }, {});
+    assert.ok(Math.abs(l - r - wanted) < .25, seed + ': ' + (l - r) + ' instead of ' + wanted);
+    const shut = openings({ seed, face: 1.4 }, { blink: 1 });
+    assert.ok(Math.max(...shut) < .6, 'closed ' + shut);
+  }
 });
 
 test('one shoulder hangs lower with its arm, the head tilts and hair parts on the other side', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {

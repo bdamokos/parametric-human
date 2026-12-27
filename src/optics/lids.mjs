@@ -1,4 +1,5 @@
 import { Color, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { readAsymmetry, unevenFace } from '../asymmetry.mjs';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
 import { worldPoint, worldRotation } from '../math.mjs';
 import { createLidContact } from './contact.mjs';
@@ -17,9 +18,20 @@ const closure = (mesh, side) => min(1, closing(mesh, side));
 // Awake and at ease, the upper lid covers a little of the iris.
 const RELAXED = .035;
 
+// The share of a blink that lowers the lid by a millimetre.
+const PER_MM = .095;
+
+// How far each upper lid rests down, with the left one `half` a millimetre
+// higher and the right one as much lower. A lid that can't open any further
+// leaves the rest of the difference to the other.
+function restingLids(half) {
+  const by = PER_MM * Math.abs(half), high = max(0, RELAXED - by), low = high + 2 * by;
+  return half > 0 ? [high, low] : [low, high];
+}
+
 // The upper lid travels with the cornea. Pose inputs are absolute: the bridge
 // restores the expression frame first, so repeated calls cannot add up.
-function follow(mesh, pitch) {
+function follow(mesh, pitch, resting) {
   const set = (name, amount) => {
     const index = mesh.morphTargetDictionary[name];
     if (index !== undefined) mesh.morphTargetInfluences[index] = amount;
@@ -30,7 +42,7 @@ function follow(mesh, pitch) {
   set('expr_upper_lid_raise', raised + .8 * min(1, upward) * open * (1 - raised));
   sides.forEach((side, e) => {
     const down = max(0, pitch[e] / 30), key = blinks[side];
-    set(key, value(mesh, key) + (RELAXED * (1 - upward) + .46 * down * (1 - .6 * raised)) * (1 - raised) * (1 - closure(mesh, side)));
+    set(key, value(mesh, key) + (resting[e] * (1 - upward) + .46 * down * (1 - .6 * raised)) * (1 - raised) * (1 - closure(mesh, side)));
   });
 }
 
@@ -222,7 +234,8 @@ export function* fitLids(figure, shape, uniforms, tools) {
     });
   }
   yield;
-  const hood = figure.years?.hood ?? 0;
+  const hood = figure.years?.hood ?? 0, uneven = readAsymmetry(figure.recipe.asymmetry);
+  const resting = restingLids(uneven ? unevenFace(uneven).lid : 0);
   const contact = createLidContact(() => bodies, eyes, shape, lines, new Set(meta.targets.expression), hood, infant ? shape.radius / .012 : 1);
 
   // Turn of each eye in the fitted frame, from the joints themselves, so any
@@ -325,7 +338,7 @@ export function* fitLids(figure, shape, uniforms, tools) {
         turn[e].copy(head).multiply(bones['eye_' + side].quaternion).multiply(rest[e]).multiply(back).normalize();
         return -asin(max(-1, min(1, forward[e].set(0, 0, 1).applyQuaternion(turn[e]).y))) * 180 / PI;
       });
-      for (const mesh of posed) follow(mesh, pitch);
+      for (const mesh of posed) follow(mesh, pitch, resting);
       const closed = sides.map(side => closure(body, side));
       // The globe carries the lower lid down with it and lifts it a little.
       const dip = pitch.map((p, e) => (1 - closed[e]) * (p > 0 ? -.42 : -.3) * p * PI / 180);

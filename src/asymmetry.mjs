@@ -20,7 +20,9 @@ export function readAsymmetry(value = {}) {
 }
 
 // Left minus right, as one standard deviation of a typical adult, in millimetres.
-const SIDES = { eye: 1.2, ear: 3, flare: 2.6, nostril: .8, wing: 1.2, cheek: 2.6, front: 2.4, jaw: 4, cant: 2.4, brow: 1.8, fold: .8 };
+// Upper lids differ by about .6 mm between the eyes (Ju et al. 2024, 301 adults).
+// A new part goes last, so that the others keep what their seed draws.
+const SIDES = { eye: 1.2, ear: 3, flare: 2.6, nostril: .8, wing: 1.2, cheek: 2.6, front: 2.4, jaw: 4, cant: 2.4, brow: 1.8, fold: .8, lid: .6 };
 export const sides = Object.keys(SIDES);
 
 // How far the parts of a face differ between its halves: half the difference,
