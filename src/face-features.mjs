@@ -4,6 +4,7 @@
 // millimetres and `wide` counts from the midline to either side.
 import { MathUtils } from 'three';
 import { contract } from './contract.mjs';
+import { adultForm } from './families.mjs';
 
 const { smoothstep, lerp } = MathUtils, { abs, exp, hypot, max, min, sign } = Math;
 const bell = (d, size) => exp(-.5 * (d / size) ** 2);
@@ -47,7 +48,7 @@ export function featureFields(value, marks, centre) {
   const [eyes, nose, mouth, ears, rest] = ['eyes', 'nose', 'mouth', 'ears', 'outline'].map(part => PARTS[part].some(name => v[name]));
   if (!(eyes || nose || mouth || ears || rest)) return null;
   const eye = centre.toArray().map(c => c * 1000), [tip, base, root, upper, parting, chin] = ['tip', 'base', 'root', 'upper', 'parting', 'chin'].map(name => mm(marks[name]));
-  const { lids, ear, form } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
+  const { lids, ear, form = adultForm } = marks, over = heightOf(lids.upper), under = heightOf(lids.lower);
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
   const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 2.0 * v.mouth_projection;
