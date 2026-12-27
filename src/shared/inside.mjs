@@ -4,7 +4,7 @@
 // pixel, seams, nostrils and collars get single dark dots that flicker with
 // every step. `centroid` asks for a point inside instead. Three.js writes
 // `varying` in all of its shaders, so it is enough to say what that means.
-import { isNamesake } from './namesake.mjs';
+import { isNamesake } from '../attach.mjs';
 
 const seen = new WeakSet();
 

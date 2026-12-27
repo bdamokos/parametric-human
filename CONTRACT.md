@@ -108,6 +108,41 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/features/sweat` | `readSweat`, `sweatRates`, `sweatZones`, `sweating` |
 | `parametric-human/features/sunburn` | `erythemaDose`, `phototypeOf`, `readSunburn`, `skinAfterSun`, `sunClothing`, `sunburn` |
 | `parametric-human/library/adult` | `library` |
+| `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
+| `parametric-human/wardrobe/shirts` | `shirts` |
+| `parametric-human/wardrobe/knits` | `knits` |
+| `parametric-human/wardrobe/coats` | `coats` |
+| `parametric-human/wardrobe/pants` | `pants` |
+| `parametric-human/wardrobe/skirts` | `skirts` |
+| `parametric-human/wardrobe/evening` | `evening` |
+| `parametric-human/wardrobe/footwear` | `footwear` |
+| `parametric-human/hair/short` | `short`, `shortCatalog`. Styles for a library of your own and their labels, as all of `hair/*` but `hair/hairline`. See [hair](docs/hair.md) |
+| `parametric-human/hair/medium` | `medium`, `mediumCatalog` |
+| `parametric-human/hair/long` | `long`, `longCatalog` |
+| `parametric-human/hair/updos` | `updos`, `updosCatalog` |
+| `parametric-human/hair/coils` | `coils`, `coilsCatalog` |
+| `parametric-human/hair/facial` | `facialHair`, `facialHairCatalog`. See [facial hair](docs/facial-hair.md) |
+| `parametric-human/accessories/classic` | `classic`. Plain versions of six parts, which the other families replace with their own: spread this one first. See [accessories](docs/accessories.md) |
+| `parametric-human/accessories/eyewear` | `eyewear`, `eyewearCatalog` |
+| `parametric-human/accessories/headwear` | `headwear`, `headwearCatalog` |
+| `parametric-human/accessories/hairpieces` | `hairpieces`, `hairpiecesCatalog` |
+| `parametric-human/accessories/ears` | `ears`, `earsCatalog` |
+| `parametric-human/accessories/neck` | `neck`, `neckCatalog` |
+| `parametric-human/accessories/wrist` | `wrist`, `wristCatalog` |
+| `parametric-human/accessories/watches` | `watches`, `watchesCatalog` |
+| `parametric-human/accessories/watches-digital` | `watchesDigital`, `watchesDigitalCatalog` |
+| `parametric-human/accessories/watches-sport` | `watchesSport`, `watchesSportCatalog` |
+| `parametric-human/accessories/watches-smart` | `watchesSmart`, `watchesSmartCatalog` |
+| `parametric-human/accessories/hands` | `hands`, `handsCatalog` |
+| `parametric-human/accessories/wraps` | `wraps`, `wrapsCatalog` |
+| `parametric-human/accessories/carry` | `carry`, `carryCatalog` |
+| `parametric-human/accessories/audio` | `audio`, `audioCatalog` |
+| `parametric-human/accessories/hearing` | `hearing`, `hearingCatalog` |
+| `parametric-human/accessories/piercings` | `piercings`, `piercingsCatalog` |
+| `parametric-human/accessories/medical` | `castHold`, `medical`, `medicalCatalog`. See [medical accessories](docs/medical.md) |
+| `parametric-human/accessories/clock` | `setWatchTime`. Sets every watch on a figure |
+| `parametric-human/crowd/play` | `createCrowd`, `glance`, `towards`, `unpackPeople`. Shows people baked before, without full figures. See [crowds](docs/crowd.md) |
+| `parametric-human/crowd/bake` | `bakePerson`, `closeLevel`, `crowdLevels`, `packPeople`, `personClips`, `standClip`, `walkClip`. Makes the people that `crowd/play` shows. See [crowds](docs/crowd.md) |
 | `parametric-human/contract.json` | Machine-readable schema and defaults |
 | `parametric-human/aid.schema.json` | JSON schema of [an aid of your own](docs/aids.md#describe-your-own) |
 

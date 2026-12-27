@@ -49,3 +49,38 @@ test('cutting a garment needs no clothes, and playing a crowd no figures', () =>
   assert.equal(chain('src/garment.mjs', to => to.startsWith('src/wardrobe/')), null);
   assert.equal(chain('src/crowd/play.mjs', to => /^src\/(assemble|garment|library|crowd\/hero)\.mjs$|^src\/(wardrobe|hair|accessories)\//.test(to)), null);
 });
+
+// All modules of `src` that a page with this module loads.
+function closure(from, found = new Set([from])) {
+  for (const id of code.module(from).imports) {
+    const to = code.resolve(from, id);
+    if (own(to) && !found.has(to)) closure(to, found.add(to));
+  }
+  return found;
+}
+
+// Where the features live. What several of them share is not in the list.
+const homes = {
+  skin: /^src\/skin\.mjs$/, optics: /^src\/optics\.mjs$/, mouth: /^src\/mouth\.mjs$/, nails: /^src\/hands\/nail-art\.mjs$/, hands: /^src\/hands\/(relief|round)\.mjs$/,
+  face: /^src\/face-shape\.mjs$/, ageing: /^src\/ageing\/(face|posture)\.mjs$/, chest: /^src\/chest\.mjs$/, 'body-fat': /^src\/body-fat\//, feet: /^src\/feet\//,
+  navel: /^src\/navel\.mjs$/, pregnancy: /^src\/pregnancy\/shape\.mjs$/, proportions: /^src\/proportions\.mjs$/, 'hair-loss': /^src\/hair\/loss\.mjs$/,
+  'body-hair': /^src\/body-hair\/index\.mjs$/, swelling: /^src\/physiology\/swelling\.mjs$/,
+};
+
+test('the core is small and brings no feature, clothes or hair', () => {
+  const core = [...closure(exports['./core'].slice(2))];
+  assert.deepEqual(core.filter(path => /^src\/(features|wardrobe|hair|accessories|skin|optics|mouth|hands|population|props|solvers|crowd|node)\//.test(path) || Object.values(homes).some(home => home.test(path))), []);
+  assert.ok(core.length <= 60, core.length + ' modules');
+  assert.ok(closure(exports['./plugin'].slice(2)).size <= 5);
+});
+
+test('a feature loads the features it needs and no others', async () => {
+  const { adultFeatures } = await import('../src/features/adult.mjs'), found = {};
+  for (const { id } of adultFeatures) {
+    const files = [...closure(`src/features/${id}.mjs`)], all = new Set([id]);
+    for (const known of all) for (const need of adultFeatures.find(feature => feature.id === known).needs) all.add(need);
+    const extra = Object.keys(homes).filter(name => !all.has(name) && files.some(path => homes[name].test(path)));
+    if (extra.length) found[id] = extra;
+  }
+  assert.deepEqual(found, {});
+});

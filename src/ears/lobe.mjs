@@ -5,9 +5,9 @@
 // borders makes one skin of them. Lengths are in millimetres in the frame of the
 // ear, as in shape.mjs.
 import { BufferGeometry, DataTexture, Float32BufferAttribute, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Uint32BufferAttribute, Vector2, Vector3 } from 'three';
+import { namesake } from '../attach.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
-import { namesake } from '../shared/namesake.mjs';
 import { LEVEL, earField, lobeTurn } from './shape.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils, { cos, sin, hypot, max, min, PI } = Math, mm = .001;

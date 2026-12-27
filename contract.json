@@ -1668,6 +1668,144 @@
     ],
     "./library/adult": [
       "library"
+    ],
+    "./wardrobe/basics": [
+      "basics"
+    ],
+    "./wardrobe/shirts": [
+      "shirts"
+    ],
+    "./wardrobe/knits": [
+      "knits"
+    ],
+    "./wardrobe/coats": [
+      "coats"
+    ],
+    "./wardrobe/pants": [
+      "pants"
+    ],
+    "./wardrobe/skirts": [
+      "skirts"
+    ],
+    "./wardrobe/evening": [
+      "evening"
+    ],
+    "./wardrobe/footwear": [
+      "footwear"
+    ],
+    "./hair/short": [
+      "short",
+      "shortCatalog"
+    ],
+    "./hair/medium": [
+      "medium",
+      "mediumCatalog"
+    ],
+    "./hair/long": [
+      "long",
+      "longCatalog"
+    ],
+    "./hair/updos": [
+      "updos",
+      "updosCatalog"
+    ],
+    "./hair/coils": [
+      "coils",
+      "coilsCatalog"
+    ],
+    "./hair/facial": [
+      "facialHair",
+      "facialHairCatalog"
+    ],
+    "./accessories/classic": [
+      "classic"
+    ],
+    "./accessories/eyewear": [
+      "eyewear",
+      "eyewearCatalog"
+    ],
+    "./accessories/headwear": [
+      "headwear",
+      "headwearCatalog"
+    ],
+    "./accessories/hairpieces": [
+      "hairpieces",
+      "hairpiecesCatalog"
+    ],
+    "./accessories/ears": [
+      "ears",
+      "earsCatalog"
+    ],
+    "./accessories/neck": [
+      "neck",
+      "neckCatalog"
+    ],
+    "./accessories/wrist": [
+      "wrist",
+      "wristCatalog"
+    ],
+    "./accessories/watches": [
+      "watches",
+      "watchesCatalog"
+    ],
+    "./accessories/watches-digital": [
+      "watchesDigital",
+      "watchesDigitalCatalog"
+    ],
+    "./accessories/watches-sport": [
+      "watchesSport",
+      "watchesSportCatalog"
+    ],
+    "./accessories/watches-smart": [
+      "watchesSmart",
+      "watchesSmartCatalog"
+    ],
+    "./accessories/hands": [
+      "hands",
+      "handsCatalog"
+    ],
+    "./accessories/wraps": [
+      "wraps",
+      "wrapsCatalog"
+    ],
+    "./accessories/carry": [
+      "carry",
+      "carryCatalog"
+    ],
+    "./accessories/audio": [
+      "audio",
+      "audioCatalog"
+    ],
+    "./accessories/hearing": [
+      "hearing",
+      "hearingCatalog"
+    ],
+    "./accessories/piercings": [
+      "piercings",
+      "piercingsCatalog"
+    ],
+    "./accessories/medical": [
+      "castHold",
+      "medical",
+      "medicalCatalog"
+    ],
+    "./accessories/clock": [
+      "setWatchTime"
+    ],
+    "./crowd/play": [
+      "createCrowd",
+      "glance",
+      "towards",
+      "unpackPeople"
+    ],
+    "./crowd/bake": [
+      "bakePerson",
+      "closeLevel",
+      "crowdLevels",
+      "packPeople",
+      "personClips",
+      "standClip",
+      "walkClip"
     ]
   },
   "presets": {

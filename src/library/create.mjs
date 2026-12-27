@@ -3,8 +3,8 @@
 // packages add parts in the same way as the built-in ones.
 import { contract } from '../contract.mjs';
 import { definePlugin } from '../plugins.mjs';
+import { selectPatterns } from '../shared/pattern-selection.mjs';
 import { expectNames } from '../shared/pose-names.mjs';
-import { selectPatterns } from '../wardrobe/patterns.mjs';
 
 const { wardrobeSlots } = contract.library;
 
