@@ -139,7 +139,7 @@ function vamp(kit) {
       const ease = entry * (1 - smoothstep(v, 0, .56));
       const h = lerp(rise[k], rise[k + 1], f) + .018 * ease;
       const r = Math.max(.0005, cut.r - depth - .0008);
-      const room = (lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43) + .016 * ease * smoothstep(y, 0, .19)) * taper ** 2;
+      const room = (lerp(width[k], width[k + 1], f) * smoothstep(y, 0, .43) + .021 * ease * smoothstep(y, 0, .16)) * taper ** 2;
       const quilt = slipper ? .0011 * (cos(14 * PI * u) - .5) : 0;
       const dx = x * (r + room), dy = y * (h + quilt) * taper;
       let stretch = 1;
@@ -248,15 +248,15 @@ function back(kit, leather) {
       const turn = clamp(w / .75, -1, 1);
       const t = .5 + .31 * turn * (.48 + .52 * turn ** 2);
       p.copy(band.contour(t));
-      p.z -= (slack * .012 + entry * .022) * (1 - out);
-      p.x += (.0013 + slack * .009 + entry * .016) * side * smoothstep(out, 0, .35);
+      p.z -= (slack * .012 + entry * .031) * (1 - out);
+      p.x += (.0013 + slack * .009 + entry * .020) * side * smoothstep(out, 0, .35);
     }
     fair(line);
     panel.update((p, u, v, i) => {
       const w = 2 * u - 1, side = Math.sign(w), out = abs(w);
       p.copy(line[i]);
       const height = sling ? h + (v - .5) * width : v * lerp(h, .028, smoothstep(out, .12, .65));
-      p.y = seat(p.z) + height * (1 - .27 * entry * (1 - out));
+      p.y = seat(p.z) + height * (1 - .43 * entry * (1 - out));
       if (out > .75) {
         const toe = sling ? .062 + .092 * v : .14 * v;
         leather.at(end, side < 0 ? toe : 1 - toe, .042, -.0009);
@@ -303,15 +303,16 @@ function sandal(kit) {
     const fold = loosen * entry;
     const loop = ankle(height, width / 2 + .011);
     const back = loop.contour(.25);
+    const pivot = new Vector3(back.x, seat(0), rear(seat(0), .008).contour(.5).z);
+    const hingeAxis = new Vector3(1, 0, 0), foldAngle = -1.34 * fold;
+    const foldBack = p => p.sub(pivot).applyAxisAngle(hingeAxis, foldAngle).add(pivot);
     for (let j = 0; j < spine.length; j++) {
       const y = lerp(seat(0), height, j / 16);
       const ring = rear(y, .009);
       spine[j].copy(ring.contour(.5));
       spine[j].z = Math.min(spine[j].z, ring.contour(.46).z, ring.contour(.54).z);
       spine[j].lerp(back, smoothstep(j, 13, 16)).setY(y);
-      const bow = fold * smoothstep(j, 0, 16);
-      spine[j].y -= .021 * bow;
-      spine[j].z -= .046 * bow + .002 * sin(PI * j / 16);
+      spine[j].z -= .002 * sin(PI * j / 16);
     }
     fair(spine, 4);
     stay.update((p, u, v, i, j) => {
@@ -319,6 +320,7 @@ function sandal(kit) {
       p.copy(spine[j]);
       p.x += dx;
       p.z += dx * dx * 5;
+      foldBack(p);
     });
     function strapHalf(panel, start, stop, hinge, direction) {
       const at = t => .25 + sign * t;
@@ -333,11 +335,12 @@ function sandal(kit) {
         const a = angle * weight, dx = p.x - pivot.x, dz = p.z - pivot.z;
         p.x = pivot.x + dx * cos(a) + dz * sin(a);
         p.z = pivot.z - dx * sin(a) + dz * cos(a);
-        p.y = height - .021 * fold - .009 * weight * loosen;
-        p.z -= .046 * fold;
-        p.x += direction * sign * .022 * fold * weight;
+        p.y = height - .009 * weight * loosen;
         if (panel === tongue) p.x += sign * .003 * (1 - smoothstep(t, .35, .43));
-      }, (p, u, v) => { p.y += (v - .5) * width; });
+      }, (p, u, v) => {
+        p.y += (v - .5) * width;
+        foldBack(p);
+      });
     }
     strapHalf(tab, 0, .35, .18, 1);
     strapHalf(tongue, .24, 1, .75, -1);

@@ -149,7 +149,7 @@ export function stepIn(u, length, thong) {
   const a = stages[i - 1], b = stages[i], t = smoothstep(u, a[0], b[0]);
   const value = k => lerp(a[k], b[k], t);
   const back = thong ? length * 1.08 * (1 - smoothstep(u, .22, .58)) : value(2) * length;
-  const lift = thong ? .30 * length * smoothstep(u, 0, .23) * (1 - smoothstep(u, .59, .82)) : value(3) * length;
+  const lift = thong ? .38 * length * smoothstep(u, 0, .23) * (1 - smoothstep(u, .65, .82)) : value(3) * length;
   const angle = thong ? .10 * smoothstep(u, .25, .48) * (1 - smoothstep(u, .62, .82)) : value(4);
   return { back, lift, angle, fasten: value(5), support: value(6), phase: b[1] };
 }
