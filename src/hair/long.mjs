@@ -461,7 +461,7 @@ function style(id, look = looks[id]) {
     // The sides of a wide lock may dip where the body swells beside it.
     lift(body, build.lengths, build.detailed ? 4.5 : 7, body.top - (build.detailed ? 240 : 100));
     if (!build.detailed) for (const part of [build.crown, build.lengths]) seat(part, build.fit, build.low ? 5 : 3.5);
-  }, { structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
+  }, { overEars: true, structure: look.wave ? 'wavy' : 'straight', ...(!look.tied && { follicles: () => partedCover(hairlineCover(hairlineHeight), partingOf(look).beside) }) });
 }
 
 export const styles = Object.fromEntries(Object.keys(looks).map(id => [id, style(id)]));

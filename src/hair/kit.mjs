@@ -743,6 +743,9 @@ export function* temple(cards, fit, path, guide, side, width, seed) {
 // fitted accessories. Custom hairstyles can share geometry across figures.
 const generated = new WeakMap();
 export const generatedHair = figure => generated.get(figure) ?? [];
+// Whether the style falls freely over the ears, and so over what is worn there.
+const falling = new WeakSet();
+export const hangsLoose = figure => falling.has(figure);
 
 // Comb a finished and shaded style to the other side.
 function mirror(part) {
@@ -786,10 +789,11 @@ const filmed = mesh => ({ strands: human => meshStrands(mesh, { human }) });
 // what a recipe may set besides the names that every style takes. Where hair has
 // grown out under its dye, `grown` returns the colour of the first centimetres.
 // `haze` blends the loose hairs round the outline, where coils end in the air.
+// `overEars` says that the hair falls freely over the ears and what is worn there.
 export function defineStyle(id, build, {
   families = ['female', 'male'], tint = '#4d3025', roughness = .86,
   weight = backWeight, cards = strandCards, strands = strandMaterial, structure = 'straight', tips = 36,
-  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false,
+  follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false, overEars = false,
 } = {}) {
   return {
     families, options: ['color', 'mirror', 'wig', ...options],
@@ -900,6 +904,7 @@ export function defineStyle(id, build, {
       }
       yield;
       generated.set(figure, meshes);
+      if (overEars) falling.add(figure);
       // The roots under a wig are out of sight.
       if (options.wig || !detailed && meshes.length) return;
       const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();

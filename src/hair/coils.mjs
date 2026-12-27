@@ -2,7 +2,7 @@
 // locs and a twist-out. The curl is in the geometry, as bands wound around
 // the centreline of each lock, and in the fibres of its own strand atlas.
 import { CatmullRomCurve3, Color, MathUtils } from 'three';
-import { catalog as eyewear } from '../accessories/eyewear.mjs';
+import { eyewearIds, frameParts, wearsGlasses } from '../accessories/eyewear-ids.mjs';
 import { lift, measure, trace } from './drape.mjs';
 import { worldPoint } from '../math.mjs';
 import { contract } from '../contract.mjs';
@@ -866,14 +866,13 @@ function waves(studio, low) {
   return { ...cards, hairline };
 }
 
-const curly = { cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95 };
+const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95 };
 // A coily hairline is dense to its edge. The hair is cut close where it meets
 // the ears and the neck.
 const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, haze: true,
   * follicles({ figure, fit }) { return hairlineCover(yield* measureLine(figure, fit), { depth: .96, soft: .07 }); } };
 
-const frameMaterials = new Set(eyewear.flatMap(({ id }) =>
-  ['frame', 'hardware', 'rims', 'tips'].map(part => 'Accessory_' + id + '_' + part)));
+const frameMaterials = new Set(eyewearIds.flatMap(id => frameParts.map(part => 'Accessory_' + id + '_' + part)));
 
 // The rail descends behind the helix, so follow its fitted section along z.
 // Use the actual frame and hinge in the shared head socket.
@@ -986,7 +985,7 @@ const afro = {
   ...roundedAfro,
   * install(context) {
     const hook = yield* roundedAfro.install(context), { figure } = context;
-    if (!figure.recipe.accessories?.some(a => eyewear.some(frame => frame.id === (a.id ?? a)))) return hook;
+    if (!wearsGlasses(figure.recipe)) return hook;
     let fitted = false;
     return {
       ...hook,
@@ -1069,7 +1068,7 @@ const locsStyle = defineStyle('locs', function* ({ lengths, fit, low, figure }) 
   const body = yield* settled(figure, fit);
   lengths.weight = drape(body);
   yield* locs(lengths, fit, low, generator(239), body, figure);
-}, { ...coily, options: ['roots'], grown: grownOut, strands: strands('matted'), cards: strandCards, * follicles({ figure, fit }) {
+}, { ...coily, overEars: true, options: ['roots'], grown: grownOut, strands: strands('matted'), cards: strandCards, * follicles({ figure, fit }) {
   const line = hairlineCover(yield* measureLine(figure, fit), { depth: 1, soft: .05 }), { cover } = yield* sections(figure, fit);
   return Object.assign(d => {
     const share = line(d);
