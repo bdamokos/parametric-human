@@ -197,7 +197,7 @@ export function planBalance(options) {
   if (best.error) throw best.error;
   const plan = fewer(best, attempt);
   if (!options.post || !plan.steps.length) return plan;
-  const next = mend(attempt([], { ...best.way, clear: true })), clear = next.plan && fewer(next, attempt);
+  const next = mend(attempt([], { letGo, clear: true })), clear = next.plan && fewer(next, attempt);
   return clear && cost(clear) < cost(plan) + .1 ? clear : plan;
 }
 

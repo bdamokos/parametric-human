@@ -410,7 +410,7 @@ if (process.env.HUMAN_BASES) test('on a dressed person a hand rests on top of a 
   rider.setPose({});
   rider.root.updateMatrixWorld(true);
   rider.root.traverse(mesh => { if (mesh.isSkinnedMesh && mesh.visible) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) if (mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y < .03) soles.push([mesh, i]); });
-  const plan = planPassenger({ human: rider, motion: push(-2.2), hold: 'pole' });
+  const plan = planPassenger({ human: rider, motion: push(-2.8), hold: 'pole' });
   assert.ok(plan.steps.length > 1);
   for (const { lift, land } of plan.steps) for (let t = lift; t < land; t += 1 / 60) {
     evaluatePassenger(rider, plan, t);
