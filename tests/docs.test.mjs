@@ -16,6 +16,13 @@ import * as formats from 'parametric-human/export/formats';
 import * as jewellery from 'parametric-human/examples/jewellery';
 import * as makeup from 'parametric-human/makeup';
 import * as tattoo from 'parametric-human/examples/tattoo';
+import * as dentition from 'parametric-human/mouth/dentition';
+import * as mouthBraces from 'parametric-human/mouth/braces';
+import * as eyeConditions from 'parametric-human/eyes/conditions';
+import * as tears from 'parametric-human/tears';
+import * as ears from 'parametric-human/ears';
+import * as handWear from 'parametric-human/hands/wear';
+import * as hairline from 'parametric-human/hair/hairline';
 import * as sunburn from 'parametric-human/sunburn';
 import * as node from 'parametric-human/node';
 import * as population from 'parametric-human/population';
@@ -101,6 +108,8 @@ const planStanding = (human, { uses, ...options } = {}) => solvers.planStanding(
 const loadHuman = async path => syntheticHuman({ family: path.includes('female') ? 'female' : 'male' }), loadChild = path => node.loadChild(join(folder, basename(path))), loadBaby = () => node.loadBaby(babyBase);
 const modules = { three, 'node:fs': fs, 'node:fs/promises': files, 'parametric-human': { ...main, assembleHuman }, 'parametric-human/babies': { ...babies, assembleBaby }, 'parametric-human/children': { ...children, assembleChild }, 'parametric-human/crowd': { ...crowd, bakePerson }, 'parametric-human/export': offline,
   'parametric-human/export/formats': { ...formats, bakeClip }, 'parametric-human/examples/jewellery': jewellery, 'parametric-human/examples/tattoo': tattoo, 'parametric-human/sunburn': sunburn,
+  'parametric-human/mouth/dentition': dentition, 'parametric-human/mouth/braces': mouthBraces, 'parametric-human/eyes/conditions': eyeConditions, 'parametric-human/tears': tears,
+  'parametric-human/ears': ears, 'parametric-human/hands/wear': handWear, 'parametric-human/hair/hairline': hairline,
   'parametric-human/makeup': makeup, 'parametric-human/props/dining': dining, 'parametric-human/props/objects': objects,
   'parametric-human/node': { ...node, loadHuman, loadChild, loadBaby }, 'parametric-human/population': population, 'parametric-human/population/bodies': { ...bodies, fitPerson }, 'parametric-human/population/countries': countries,
   'parametric-human/props/aids': aids, 'parametric-human/props/holds': holds, 'parametric-human/props/luggage': luggage, 'parametric-human/props/phones': phones,
@@ -121,8 +130,8 @@ process.on('exit', () => { process.chdir(home); fs.rmSync(work, { recursive: tru
 
 for (const page of pages) {
   const blocks = examples(await read(page));
-  // Ages, chests, faces, piercings, fingers, feet, fat, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
-  const built = /README|accessories|ageing|body-fat|chest|drape|feet|hands|signing|touch|anthropometry|babies|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
+  // Ages, chests, faces, ears, teeth, piercings, fingers, feet, fat, signs, touch, phones and buttons in a hand and children need the skin of a built base, and rims the length of real arms.
+  const built = /README|accessories|ageing|body-fat|chest|ears|mouth|drape|feet|hands|signing|touch|anthropometry|babies|children|manipulation|dining|driving|passengers|wheelchair/.test(page), young = page === 'docs/children.md' && folder && !fs.existsSync(join(folder, 'child_07.glb'));
   const skip = built && !folder && 'Set HUMAN_BASES to a folder with the adult bases' || young && 'HUMAN_BASES has no child bases';
   const unborn = page === 'docs/babies.md' && !babyBase && 'set HUMAN_BASES to a folder with baby.glb, or BABY_BASE';
   if (blocks.length) test(page + ' runs as it is written', { skip: skip || unborn }, async () => run(page, blocks, built && await node.loadHuman(join(folder, 'female_base.glb'))));

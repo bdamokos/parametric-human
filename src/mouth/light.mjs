@@ -7,6 +7,9 @@ import { softShadow } from '../soft-shadow.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
 const INSIDE = ['Human_teeth', 'Human_gums', 'Human_tongue', 'Human_throat', 'Human_mouth'];
+// Whatever else is worn in the mouth says so with `material.userData.mouthPart`:
+// 'teeth' for what stands in the light of the teeth, or 'lining' for the depth behind them.
+const isInside = ({ name, userData }) => INSIDE.includes(name) || Boolean(userData.mouthPart);
 
 // The front teeth stand in the light of the room. Behind them only the gap
 // between the two rows lets it in, and the dark sets in along the arch, sooner
@@ -30,8 +33,10 @@ export function lightMouth(figure, toMouth, levels) {
   const opening = { value: new Vector4(0, 0, 20, 2) }, gap = { value: opening.value.clone() }, plane = { value: new Vector2(-2, 0) }, matrix = { value: toMouth.clone() };
   const head = { value: figure.skeleton.bones.indexOf(figure.bones.head) };
   function patch(material, lining) {
-    const teeth = material.name === 'Human_teeth', throat = material.name === 'Human_throat';
-    const before = material.onBeforeCompile, key = (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : 'mouth:') + material.customProgramCacheKey();
+    const teeth = material.name === 'Human_teeth' || material.userData.mouthPart === 'teeth', throat = material.name === 'Human_throat', gums = material.name === 'Human_gums';
+    // `material.userData.mouthDeep` lets the light fall off sooner, down to dark, the less the lips are open.
+    const deep = !lining && material.userData.mouthDeep;
+    const before = material.onBeforeCompile, key = (deep ? 'deep:' : '') + (lining ? 'lining:' : teeth ? 'teeth:' : throat ? 'throat:' : gums ? 'gums:' : 'mouth:') + material.customProgramCacheKey();
     material.userData.mouth = { opening: (teeth ? opening : gap).value, plane: plane.value, toMouth: matrix.value };
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
@@ -43,11 +48,11 @@ export function lightMouth(figure, toMouth, levels) {
           #include <skinning_vertex>`)
         : shader.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
           #ifdef USE_SKINNING
-            vMouth = vec4((toMouth * inverse(bindMatrix) * inverse(getBoneMatrix(float(mouthHead))) * modelMatrix * vec4(transformed, 1.0)).xyz, 1.0);
+            vMouth = vec4((toMouth * inverse(bindMatrix) * inverse(getBoneMatrix(float(mouthHead))) * modelMatrix * vec4(transformed, 1.0)).xyz, ${deep && teeth ? 'int(skinIndex.x) == mouthHead ? 1.0 : 0.0' : '1.0'});
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
-      shader.fragmentShader = share(teeth) + '\n' + shader.fragmentShader
+      shader.fragmentShader = share(teeth || deep && gums) + '\n' + shader.fragmentShader
         .replace('#include <shadowmap_pars_fragment>', softShadow)
         .replace('#include <roughnessmap_fragment>', lining ? `
           float lining = smoothstep(-3.0, -7.0, vMouth.w);
@@ -55,7 +60,9 @@ export function lightMouth(figure, toMouth, levels) {
           #include <roughnessmap_fragment>` : '#include <roughnessmap_fragment>')
         .replace('#include <aomap_fragment>', `#include <aomap_fragment>
           {
-            float seen = mouthLight();
+            // How far the lips open below the edges of the upper teeth, in mm.
+            float below = mouthOpening.w - mouthOpening.y;
+            float seen = ${deep && teeth ? '0.76 * pow(mouthLight(), mix(1.5, 0.8, smoothstep(3.0, 16.0, below)))' : 'mouthLight()'};
             ${lining ? 'seen = mix(1.0, pow(seen, mix(0.5, 1.2, smoothstep(-4.0, -12.0, vMouth.w))), smoothstep(-1.0, -5.0, vMouth.w));' : ''}
             // What the walls throw back is red, and fades towards the throat. Teeth
             // also light each other, or the last ones would pass for gums.
@@ -87,12 +94,28 @@ export function lightMouth(figure, toMouth, levels) {
             #ifdef USE_CLEARCOAT
               clearcoatSpecularDirect *= glint;
               clearcoatSpecularIndirect *= seen${lining ? ' * (1.0 - 0.8 * beside * edge)' : ''};
-            #endif
+            #endif${deep ? `
+            // Gums darken in step with the teeth they hold, the tongue and the throat sooner.
+            float fall = 0.34 + 0.66 * exp(-max(0.0, vMouth.y - mouthPlane.x - 5.0) / (${teeth ? '14.0 + 0.8' : gums ? '11.0 + 0.8' : '4.0 + 1.1'} * max(0.0, below)));
+            // A mouth wide open lets light in as far as the palate and the throat.
+            fall = mix(fall, 1.0, 0.4 * smoothstep(3.0, 16.0, below));${teeth ? `
+            // Behind lips that are hardly open the lower row is in the dark.
+            fall *= mix(mix(0.45, 1.0, smoothstep(1.0, 6.0, below)), 1.0, vMouth.w);` : ''}
+            reflectedLight.directDiffuse *= fall;
+            reflectedLight.indirectDiffuse *= fall;${teeth || gums ? '' : `
+            // What the walls throw to and fro is warm and dim, and leaves no black behind a gap.
+            reflectedLight.indirectDiffuse += (1.0 - fall) * dot(room, vec3(0.333)) * vec3(0.05, 0.022, 0.018);`}
+            reflectedLight.directSpecular *= fall;
+            reflectedLight.indirectSpecular *= fall;
+            #ifdef USE_CLEARCOAT
+              clearcoatSpecularDirect *= fall;
+              clearcoatSpecularIndirect *= fall;
+            #endif` : ''}
           }`);
     };
     material.customProgramCacheKey = () => key;
   }
-  for (const mesh of new Set(figure.lod.flat())) if (INSIDE.includes(mesh.material.name)) patch(mesh.material, false);
+  for (const mesh of new Set(figure.lod.flat())) if (isInside(mesh.material)) patch(mesh.material, false);
   for (const { mesh } of levels) patch(mesh.material, true);
 
   return profile => {

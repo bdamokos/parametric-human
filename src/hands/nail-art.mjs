@@ -7,11 +7,12 @@ import { attachMesh } from '../attach.mjs';
 import { createRandom, mixSeed } from '../population/math.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
-import { flatten, nailForm, plateMesh, smooth } from './nail-forms.mjs';
+import { flatten, formOn, plateMesh, smooth } from './nail-forms.mjs';
 import { wearNails } from '../shared/nail-reach.mjs';
 import { describeNails, NAILS, readNails } from './nail-look.mjs';
 import { layPictures } from './nail-pictures.mjs';
 import { finish } from '../shared/pose-grid.mjs';
+import { closeFolds, keepSeats, swellTips } from './nail-sore.mjs';
 import { nailSeats } from './nails.mjs';
 
 const { max, min, abs, exp, sin, cos, hypot, sqrt, round, floor, PI } = Math;
@@ -43,6 +44,16 @@ function tones(skin, yellow = 0, quiet = 0) {
   if (quiet) all.free.lerp(bed, quiet);
   if (yellow) for (const name of ['bed', 'free', 'moon', 'band']) all[name].lerp(skin.clone().lerp(new Color(.62, .47, .24), .6), yellow * (name === 'free' ? .7 : .45));
   return Object.fromEntries(Object.entries(all).map(([name, color]) => [name, color.toArray()]));
+}
+
+// A thin, worn plate lets more of the skin below it through, which tells most on
+// dark skin. The free edge has no skin below and is a little clear.
+function seenThrough(tone, skin) {
+  const light = min(1, (.3 * skin.r + .6 * skin.g + .1 * skin.b) / .35), flesh = skin.clone().multiply(new Color(1.12, .82, .78)), own = Object.fromEntries(Object.entries(tone).map(([name, colour]) => [name, colour.slice()]));
+  for (const name of ['bed', 'moon', 'band', 'cuticle']) mix(own[name], flesh.toArray(), .2 + .5 * (1 - light));
+  mix(own.free, own.bed, .62);
+  own.shred = skin.clone().lerp(new Color(.8, .72, .64), .16 + .34 * light).toArray();
+  return own;
 }
 
 // Skin without its pigment, for a nail on a white patch.
@@ -84,7 +95,7 @@ const POLISH = .07, GEL = .16, GLOSS = [.62, .36];
 function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre, digit, moon = MOON[digit], ahead = GROWN[digit] }, d, { width, height, left, bottom, texel }, write) {
   const random = createRandom(seed), { base, half, edge } = bed, { root } = form, c = [0, 0, 0], spot = [0, 0, 0, 0], place = [0, 0];
   const body = edge - base, chipped = flakes(look.chips, form, flat, random), p = [random(), random(), random(), random()].map(x => 2 * PI * x);
-  const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss;
+  const [color, tip] = [look.color, look.tip].map(hex => hex && new Color(hex).toArray()), { painted, built } = look, bare = painted ? .4 : look.gloss, torn = look.bitten || look.broken;
   const natural = u => form.natural(u) - .75 - ahead + .12 * sin(5 * u + 2 * d) + .07 * sin(13 * u + d);
   for (let j = 0; j < height; j++) {
     if (j % 32 === 31) yield;
@@ -100,9 +111,12 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre, digit,
       // The plate lets go of the bed in an uneven line.
       const line = natural(u);
       mix(c, tone.band, .55 * exp(-(((y - line + .9) / .8) ** 2)));
-      mix(c, tone.free, smooth(line - .35, line + .45, y));
-      const grown = y - root(u), film = .55 + .1 * sin(7 * u + d) + .06 * sin(17 * u + 3 * d);
+      mix(c, tone.free, smooth(line - (look.broken ? .14 : .35), line + (look.broken ? .2 : .45), y));
+      // The cuticle of a bitten nail is dry and pale, and a little uneven.
+      const fray = look.bitten && look.bitten * (.12 + .09 * sin(3 * u + p[0]) + .03 * sin(8 * u + p[1]));
+      const grown = y - root(u), film = .55 + .1 * sin(7 * u + d) + .06 * sin(17 * u + 3 * d) + fray;
       mix(c, tone.cuticle, .75 * (1 - smooth(film - .15, film + .1, grown)));
+      if (fray) mix(c, tone.shred, .45 * look.bitten * (1 - smooth(film - .4, film + .2, grown)) * (1 - smooth(.6, .9, abs(u))));
       // Millimetres from the cuticle straight across its curve, and from the sides.
       const slope = (root(u + .01) - root(u - .01)) / (.02 * half), cuticle = millimetre * grown / hypot(1, slope);
       const side = (X < 0 ? X - row.left : row.right - X) - millimetre * covered, room = side + 3 * beside;
@@ -139,7 +153,24 @@ function* paintNail({ bed, form, flat, look, seed, tone, art, millimetre, digit,
           metal = .65 * share * look.metal;
         }
       }
-      mix(c, tone.fold, (painted ? .35 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
+      if (torn) {
+        // Where it broke the plate is dry and pale. On one side its upper layer has
+        // come off and leaves a thinner, smoother one that catches the light.
+        const short = millimetre * (form.rim(u) - y), bare = plain * look.broken * (1 - smooth(0, .3, short));
+        const reach = look.broken * 1.5 * smooth(.75, .1, abs(u - .45 * sin(p[2]))) * (1 + .12 * sin(3.1 * u + p[3])), peeled = plain * look.broken * smooth(.05, .5, reach) * (1 - smooth(reach - .7, reach + .1, short));
+        mix(c, tone.free, .08 * bare + .25 * look.broken * plain * smooth(.25, .05, short));
+        mix(c, tone.bed, .22 * peeled);
+        rough += .16 * bare - .2 * peeled;
+        h -= .035 * peeled;
+        // A bitten edge is a thin, pale, dry line.
+        mix(c, tone.shred, .36 * look.bitten * plain * smooth(.32, .06, short + .06 * sin(17 * u + p[1])));
+        for (const crack of form.cracks) {
+          const down = form.rim(crack.u - .5 / half) - y, aside = millimetre * half * (u - crack.u) - .12 * crack.lean * down - .05 * sin(3 * y + p[0]), line = exp(-((aside / .075) ** 2)) * (1 - smooth(.7 * crack.long, crack.long, down));
+          mix(c, tone.fold, .6 * line);
+          h -= .06 * line;
+        }
+      }
+      mix(c, tone.fold, (painted ? .35 : torn ? .3 : .6) * max(1 - smooth(-.05, .3, grown), smooth(.92, 1, abs(u)) * (1 - smooth(line, line + 1, y))));
       write(i, j, c, h, plain, painted ? coated : 1, rough, metal);
     }
   }
@@ -208,8 +239,7 @@ const skinOf = figure => figure.lod[0].find(mesh => mesh.material.name === 'Huma
 function readFigure(figure, options) {
   const { seed, each } = readNails(options, skinTraits({}, personOf(figure.recipe)).seed);
   return { seed, nails: function* () { return (yield* nailSeats(skinOf(figure))).map((seat, k) => {
-    const look = each[NAILS[k]], millimetre = 1e3 * seat.unit, own = mixSeed(seed, k), lengths = { ...look, length: look.length / millimetre, grown: look.grown / millimetre };
-    const form = nailForm(seat.bed, lengths, own);
+    const look = each[NAILS[k]], millimetre = 1e3 * seat.unit, own = mixSeed(seed, k), form = formOn(seat, look, own);
     return { ...seat, name: NAILS[k], digit: k % DIGITS.length, look, millimetre, form, flat: flatten(form, millimetre), seed: own, phase: k % DIGITS.length * 4 };
   }); } };
 }
@@ -218,20 +248,24 @@ function readFigure(figure, options) {
 export function* installNails(figure, options) {
   const { seed, nails: seat } = readFigure(figure, options), body = skinOf(figure);
   if (!figure.atLeast('skin', 'mapped') || !body?.geometry.attributes.uv || !figure.bones.thumb_03_l) return {};
-  return yield* layPlates(figure, body, yield* seat(), { name: 'nails', described: describeNails(options, seed), reach: true });
+  const nails = yield* seat(), sore = nails.some(({ look }) => look.bitten || look.broken);
+  if (sore && !Object.isFrozen(figure.reshape)) figure.reshape.push(mesh => swellTips(mesh, mesh === body ? nails : []));
+  keepSeats(figure, nails);
+  if (sore) closeFolds(figure);
+  return yield* layPlates(figure, body, nails, { name: 'nails', described: describeNails(options, seed), reach: true });
 }
 
 // The plates of some nails as one mesh with one picture, `Human_` and `LOD0_` with
 // their `name`. With `reach`, solvers learn where long ones stand out past the skin.
 export function* layPlates(figure, body, nails, { name, described, reach, yellow, quiet }) {
   const looks = nails.map(({ look }) => look), fine = figure.atLeast('body', 'smooth');
-  const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
-  const artful = looks.some(look => look.pictures || look.chips || look.tip), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
+  const [{ gloss }] = looks, plain = looks.every(look => !look.painted && !look.built && !look.worn && !look.bitten && !look.broken && look.gloss === gloss && look.length === looks[0].length && look.shape === looks[0].shape);
+  const artful = looks.some(look => look.pictures || look.chips || look.tip || look.bitten || look.broken), texel = plain ? fine ? .1 : .16 : fine ? artful ? .05 : .07 : artful ? .08 : .12;
   const lay = layPictures(Object.fromEntries(nails.map(({ name, flat }) => [name, flat])), texel);
   for (const nail of nails) if (nail.look.pictures) nail.art = lay(nail.name, nail.look.pictures);
   const skin = body.material.color.clone().multiplyScalar(body.material.map ? figure.meta.appearance?.albedoReference ?? 1 : 1);
   yield;
-  const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn), cut = looks.some(look => look.shape !== 'natural');
+  const position = [], uv = [], index = [], joint = [], reaching = [], p = new Vector3(), longest = max(...looks.map(look => look.length)), uneven = looks.some(look => look.worn || look.bitten || look.broken), cut = looks.some(look => look.shape !== 'natural');
   const grid = { across: (fine ? 21 : 13) + (uneven ? 16 : cut && fine ? 8 : 0), along: fine ? 22 : 12, free: (fine ? 4 : 2) + Math.ceil(longest / (fine ? .8 : 1.6)) };
   const { white, tone } = figure.skin ?? {}, own = tones(skin, yellow, quiet);
   let pale;
@@ -246,6 +280,7 @@ export function* layPlates(figure, body, nails, { name, described, reach, yellow
     }
     // Where the skin has lost its pigment, so has the bed.
     nail.tone = bare > .5 * points.length ? pale ??= tones(unpigmented(skin, tone), yellow, quiet) : own;
+    if (nail.look.bitten || nail.look.broken) nail.tone = seenThrough(nail.tone, skin);
     Object.assign(nail, { places, below });
     for (const i of faces) index.push(first + i);
     // Shorter nails stay behind the pad, whatever it touches.

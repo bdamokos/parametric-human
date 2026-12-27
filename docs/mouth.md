@@ -143,6 +143,41 @@ The lips enter the teeth by at most 0.41 mm. The tongue stays clear of them.
 
 `figure.mouth` reports the result of the last pose: `jaw` in radians, `opening` and `bite` in millimetres and `contact`, the number of tongue vertices that press against something.
 
+## Teeth of one's own
+
+The bases have an even row of healthy teeth. The `dentition` plugin gives an adult their own: a shade, a crowded or gapped row, a different bite, lost teeth, and what a dentist left behind.
+
+```js
+import { dentition } from 'parametric-human/mouth/dentition';
+
+const figure = assembleHuman(base, { age: 58 }, { plugins: [dentition({
+  shade: 'A3.5', crowding: .6, seed: 4,
+  missing: [24], fillings: [{ tooth: 46, material: 'amalgam' }], retainer: 'lower',
+})] });
+```
+
+Teeth have FDI numbers. The first digit is the quarter of the mouth: 1 upper right, 2 upper left, 3 lower left, 4 lower right, as the figure sees it. The second counts from the midline, 1 for a central incisor up to 7 for the second molar.
+
+| Option | Meaning |
+| --- | --- |
+| `shade` | A tab of the VITA classical guide: `A1` to `A4` with `A3.5`, `B1` to `B4`, `C1` to `C4`, `D2` to `D4`. Canines come out a step darker and necks warmer |
+| `warmth` | −1 to 1, greyer or more yellow than the shade |
+| `age` | Years of wear: edges ground flat, fine cracks, gums drawn back. Without a `shade` the teeth yellow as well. Starts from the `age` of the recipe when `shade` or `warmth` is given |
+| `crowding` | 0 to 1. Teeth turn and overlap, lower incisors most, and a canine stands out |
+| `seed` | Which side is crowded, by how much each tooth turns, and small differences in colour |
+| `gap` | Space between the upper central incisors in mm, up to 5 |
+| `overbite` | How much further the upper front teeth cover the lower ones, in mm from −5 to 4. Below about −1 the bite stays open |
+| `overjet` | How much further the upper front teeth stand in front, in mm from −6 to 5. From about −4 the lower ones stand in front |
+| `rotate` | Degrees by tooth, such as `{ 12: 25 }`. Positive turns the side towards the midline to the lip |
+| `shift` | By tooth: `out` to the lip, `along` away from the midline and `erupt` out of the gum in mm, `tip` away from the midline and `lean` to the lip in degrees |
+| `missing` | Numbers of lost teeth. The gum closes to a low ridge |
+| `fillings` | `{ tooth, material }`. `amalgam` lies in the chewing face of a premolar or molar. `composite` also mends a corner of a front tooth, slightly off its colour |
+| `retainer` | `upper`, `lower` or `both`: a twisted wire bonded behind the front teeth |
+
+Each tooth moves as one rigid piece about its neck and then slides along the arch until it touches its neighbour, so rows close up without teeth standing in each other. The gums follow, and the lips meet the teeth where they now are. The second level of detail takes over the shade, the places and the spaces, without fillings and retainers.
+
+To place something on a tooth, `readCrowns(mesh, positions)` lists the 28 crowns of `Human_teeth` with their axes and sizes, and `faceOf(crown, across, high)` gives a point and its normal on the lip side.
+
 ## Anatomy
 
 | Part | Size | Source |
@@ -168,3 +203,28 @@ Lips change from matte skin at the outer border to a wet inner edge, with fine v
 | Light scattering in enamel and mucosa under a film of saliva, as OpenPBR parameters in `mesh.userData.film` | Offline rendering | |
 
 The lips meet and the jaw, tongue and teeth move at every level.
+
+## Braces
+
+The `braces` plugin puts fixed orthodontic braces on an adult's teeth: a twin bracket on every tooth up to the second premolars, rings on the first molars, an archwire through the slots and a tie round each bracket.
+
+```js
+import { assembleHuman } from 'parametric-human';
+import { braces } from 'parametric-human/mouth/braces';
+
+const figure = assembleHuman(base, recipe, {
+  plugins: [braces({ ties: ['#d8307a', '#2f7fd0'], elastics: 'class2' })],
+});
+figure.setPose({ morphs: { expr_smile_duchenne: 1, jaw_open: .1 } });
+```
+
+| Option | Values | Default |
+| --- | --- | --- |
+| `jaws` | `both`, `upper`, `lower` | `both` |
+| `brackets` | `metal`, `ceramic` | `metal` |
+| `ties` | `#rrggbb` for elastic rings, a list of colours that repeats along each row, `clear` or `steel` for twisted wire | Grey rings, or clear ones on ceramic |
+| `wire` | `niti` (round, 0.41 mm), `steel` (rectangular, 0.48 × 0.64 mm), `tooth` (round, 0.36 mm, pale coating) | `niti`, or `tooth` on ceramic |
+| `bands` | `true` for steel rings round the first molars, `false` for bonded tubes | `true` |
+| `elastics` | `class2` runs from the upper canines to the lower first molars, `class3` from the lower canines to the upper ones | None |
+
+Brackets sit 4 to 5 mm from the biting edge and stand about 1.5 mm off the enamel. They follow the crowns of the fitted face, and the wire bends where a tooth stands out of line. The lower part moves with the jaw, and the lips close over the braces. They show on LOD0 only.

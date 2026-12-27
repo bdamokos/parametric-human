@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Adults can have [teeth of their own](docs/mouth.md#teeth-of-ones-own) (`dentition`): 16 VITA shades, wear, crowding, gaps, over- and underbite, lost teeth, fillings and a bonded retainer. They can wear [braces](docs/mouth.md#braces) (`braces`): metal or ceramic brackets, coloured or steel ties, three wires, molar bands and elastics. The lips close over them.
+- [Eyes that differ](docs/optics.md#eyes-that-differ) (`eyeConditions`): two eye colours or a sector of another, a squint, a drooping lid, a cataract, red eyes or dark circles.
+- [Crying](docs/tears.md) (`crying`) fills the eyes, runs tears down the cheeks and reddens lids, nose and eyes, from the `tears` of a pose.
+- [Ears](docs/ears.md) (`earShape`) with attached or long lobes, prominent ears, other rims and folds, and stretched lobes with tunnels and plugs.
+- [Worn joints and calluses](docs/hands.md#worn-joints-and-calluses) (`handDetails`), and `nails` that are `bitten` or `broken`.
+- [Baby hairs](docs/hair.md#baby-hairs) along the forehead and temples (`babyHairs`). `brows` takes `sweep` and `strays`.
+- Plugins can shape the skin of one figure (`figure.reshape`, `figure.finer`), draw on it (`figure.skin.extend`) and turn one eye aside (`figure.squint`).
+- Dressed people rest their lids as undressed ones do. A resting blink in `morphs` came out up to 1.6 mm too open under clothes.
+
 ## 0.2.6 (27 December 2026)
 
 - [Cold](docs/cold.md) (`cold`): goose bumps on arms, thighs and shoulders, pale and dusky fingertips, nails, ears, nose and lips on every skin tone, and a shiver for any pose (`shiver`).

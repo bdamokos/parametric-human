@@ -6,6 +6,7 @@
 import { expectOptions } from '../shared/options.mjs';
 import { cellulite } from './cellulite.mjs';
 import { bell, random, smooth } from './chart.mjs';
+import { HORN } from './layers.mjs';
 import { crinkle, hash, noise, rough } from './noise.mjs';
 import { face, frameAt, limb, middlePlaces, pairedPlaces } from './places.mjs';
 import { vitiligo } from './vitiligo.mjs';
@@ -32,7 +33,7 @@ const within = (lobes, x, y) => {
   return most;
 };
 
-// `out` holds melanin, blood, vein, height in metres, gloss, lost pores and lost colour of the hairs.
+// `out` holds melanin, blood, vein, height in metres, gloss, lost pores, lost colour of the hairs, dead skin and the cover of a sheen.
 export const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, gloss = 0, plain = 0 }) => {
   out[0] += share * melanin;
   out[1] += share * blood;
@@ -43,7 +44,7 @@ export const put = (out, share, { melanin = 0, blood = 0, vein = 0, height = 0, 
 };
 
 // Inflamed skin is red where it is fair. Under much melanin, which it stirs up further, it looks brown to purple.
-const flush = (amount, { melanin }) => {
+export const flush = (amount, { melanin }) => {
   const dark = melanin / (1 + melanin);
   return { blood: amount * (1 - .6 * dark), melanin: .45 * amount * dark };
 };
@@ -248,6 +249,37 @@ const KINDS = {
       put(out, strength * smooth(1.6, .9, r) * (1 - all), { blood: .22 });
     },
   }) },
+  // Skin that has thickened where a tool, a bar or a pen rubs every day: dead skin,
+  // pale amber, dry and worn smooth on top. It piles up against the crease on its upper
+  // side, where its edge can be seen, and runs out into the palm on the other.
+  callus: { size: 11, at: ['below_middle_finger', 'below_ring_finger', 'below_index_finger', 'middle_finger_pen_rest'], make: ({ size, strength, seed, skin }) => {
+    const next = random(seed), half = .5 * size, tall = min(.8, .066 * size) * (.8 + .4 * next()), way = next() < .5 ? -1 : 1, lean = .25 * (next() - .5);
+    // A smaller second lobe beside the first, along the crease.
+    const lobe = [way * (.5 + .25 * next()), .1 + .2 * next(), .5 + .2 * next()];
+    return { reach: 1.25 * size, paint(x, y, out) {
+      const a = x / half, b = lean * a - y / half, wander = .15 * noise(1.3 * a + 7, 1.3 * b, seed) + .07 * noise(3.4 * a, 3.4 * b, seed + 2) + .04 * noise(x / 1.1, y / 1.1, seed + 9);
+      const one = hypot(a, 1.35 * b), two = hypot(a - lobe[0], 1.2 * (b - lobe[1])) + 1 - lobe[2], r = min(one, two) - .12 * exp(-(((one - two) / .3) ** 2)) + wander;
+      // The edge holds towards the crease, and even there not everywhere.
+      const firm = smooth(-.4, .5, b) * smooth(-.7, 0, noise(1.2 * a + 3, 1.2 * b, seed + 4)), core = strength * smooth(1.15, .2 + .68 * firm, r);
+      out[7] += core * (.6 + .55 * smooth(.9, .15, r)) * (1 + .22 * noise(x / 2.4, y / 2.4, seed + 3));
+      put(out, core, { blood: -.05, plain: .3, gloss: .5 + .25 * noise(x / 1.8, y / 1.8, seed + 5) });
+      put(out, strength * smooth(1.12, .2 + .3 * smooth(-.6, .8, b), r), { height: tall });
+      // Where it holds, the edge is dry and peels here and there.
+      const rim = strength * firm * bell(r, .95, .09);
+      put(out, rim, { gloss: -.2 });
+      put(out, rim * smooth(.1, .4, noise(x / 1.2, y / 1.2, seed + 7)), { melanin: -.06 * skin.melanin, blood: -.05, height: .02 });
+    } };
+  } },
+  // A joint with worn cartilage: the skin over the swelling is tight, smooth and
+  // warm, most over the two bumps beside the middle.
+  swollen_joint: { size: 17, at: ['index_finger_end_joint', 'middle_finger_end_joint', 'index_finger_middle_joint'], make: ({ size, strength, seed, skin }) => ({
+    reach: .8 * size, stretch: 1.6,
+    paint(x, y, out) {
+      const r = hypot(x, y) / (.5 * size) + .45 * noise(x / (.45 * size) + .4, y / (.45 * size) + .6, seed), bump = strength * exp(-(((abs(x) - .42 * size) / (.2 * size)) ** 2) - (y / (.27 * size)) ** 2), all = strength * smooth(1.6, .1, r);
+      put(out, all, { ...flush(.16 + .1 * noise(x / 3, y / 3, seed + 3), skin), gloss: .1, plain: .4 });
+      put(out, bump, { ...flush(.36, skin), vein: .08, gloss: .38, plain: .95 });
+    },
+  }) },
   // Cloth on the skin, made by plaster.mjs.
   plaster: { size: 72, at: ['forearm', 'knee', 'wrist', 'shin'] },
   // Scars of operations on the chest and the belly of an adult. Each is a course over
@@ -273,6 +305,17 @@ const KINDS = {
     } };
   } },
 };
+
+/** The layer that shows dead skin, for `extend` of an installed skin. */
+export const hornLayer = { key: 'horn', colour: `
+#ifdef SKIN_OWN
+  float horn = ownShape.w;
+  #ifdef SKIN_SHEENS
+    for (int i = 0; i < SKIN_SHEENS; i++) if (distance(vSkinPlace.xyz, skinSheenAt[i].xyz) * skinSheenAt[i].w < 1.0) horn = 0.0;
+  #endif
+  diffuseColor.rgb *= exp(-horn * vec3(${HORN.map(x => x.toFixed(4)).join(', ')}));
+#endif
+` };
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze(Object.keys(KINDS));

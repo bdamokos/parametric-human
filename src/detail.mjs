@@ -78,7 +78,7 @@ function bentHead({ skeleton }, eyes, least) {
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
-export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least = 5e-5, passes = 2 } = {}) {
+export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more = [], least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(now => {
@@ -91,6 +91,8 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, often, least 
     return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || always && !!always(a, b);
   });
   if (often) rounds.push(often);
+  // Last rounds for forms that are finer still.
+  rounds.push(...more);
   const { geometry, edges } = yield* divide(source, eyes, rounds);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;

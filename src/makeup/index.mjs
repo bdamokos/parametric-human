@@ -138,7 +138,7 @@ export function makeup(look = {}) {
         }
         // Three.js leaves the clear coat out of a material without a trace of it.
         if (material.isMeshPhysicalMaterial && list.some(({ lips }) => lips) && !material.clearcoat) material.clearcoat = COAT;
-        else if (material.clearcoat === COAT && !list.some(({ lips }) => lips) && !material.customProgramCacheKey().includes('+sweat')) material.clearcoat = 0;
+        else if (material.clearcoat === COAT && !list.some(({ lips }) => lips) && !/\+(sweat|tears)/.test(material.customProgramCacheKey())) material.clearcoat = 0;
         if (state.parts !== before) material.needsUpdate = true;
         state.hold();
       }

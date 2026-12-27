@@ -71,6 +71,8 @@ Set [`build`, `stature`](CONTRACT.md#families) and [`age`](docs/ageing.md) (in y
 
 ![The same woman in a striped top and jeans at 25, 50 and 75 years: 1.58, 1.745 and 1.91 m tall](docs/media/stature.webp)
 
+Plugins add what makes one face its own: [teeth](docs/mouth.md#teeth-of-ones-own) with their shade, crowding, gaps and fillings, [braces](docs/mouth.md#braces), [eyes that differ](docs/optics.md#eyes-that-differ), [ear shapes](docs/ears.md) and stretched lobes, [baby hairs](docs/hair.md#baby-hairs), and [worn joints and calluses](docs/hands.md#worn-joints-and-calluses). A face can also [cry](docs/tears.md).
+
 Set a beard with `facialHair` and [tattoos](docs/skin.md#tattoos) with `skin.tattoos` in the recipe; a [tattoo plugin](docs/tattoo.md), the [jewellery set](docs/accessories.md#jewellery-set) and [your own additions](CONTRACT.md#plugins) come as plugins.
 
 ![Three panels of the same man: clean-shaven, with a built-in short beard, and a geometric forearm tattoo added by a plugin](docs/media/plugins.webp)

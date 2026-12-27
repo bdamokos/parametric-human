@@ -18,7 +18,7 @@ import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/s
 import { bloodSeen, pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
 import { anyLarge, paintPatches, sheenUniforms } from './skin/extra.mjs';
-import { bareSpots, hairTest, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
+import { bareSpots, hairTest, hornLayer, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
@@ -88,9 +88,10 @@ export function bloodFlow(given = {}) {
 
 /**
  * Prepare one skin mesh. `rich` meshes get the shader, others only the tone of
- * each region in their vertex colours.
+ * each region in their vertex colours. `sore` gives items of paint that go with
+ * another part of the body, such as the skin round bitten nails.
  */
-export function* installSkin(figure, { traits: given, identity, years, patches = [], paint = () => [] }) {
+export function* installSkin(figure, { traits: given, identity, years, sore, patches = [], paint = () => [] }) {
   // Severe patchy loss also takes a part of the beard and of one brow.
   const { hairLoss: loss } = figure, traits = { ...given, fuzz: given.fuzz * (1 - (loss?.lost.down ?? 0)) };
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
@@ -221,7 +222,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
       skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marks },
       skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
     // Holes of piercings, a few millimetres wide.
-    const { material } = mesh, holes = paint(tone), body = holes.length || marked || drawings.length || spots.length || drawn > .02 || legs ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots), ...holes] : [];
+    const { material } = mesh, holes = paint(tone), body = holes.length || marked || drawings.length || spots.length || drawn > .02 || legs || sore ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots), ...holes, ...sore?.(mesh, tone) ?? []] : [];
     yield;
     const tattooed = drawings.length ? yield* tattooing.on(body, drawings, tone, fine, width => drawing && (width ? painted(width) : true)) : null, ink = tattooed?.ink;
     if (tattooed) items.push(...tattooed.marks);
@@ -284,10 +285,12 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     cleanup.push(() => delete mesh.userData.wholeColour);
   }
   // Another layer on the skin: what it adds to the shader, and `prepare(mesh, zones, material)`
-  // for attributes. Nothing of it exists until then.
+  // for attributes. One that is `over` the others comes after them. Nothing of it exists until then.
   function extend(layer) {
     if (layers.some(({ key }) => key === layer.key)) return;
     layers.push(layer);
+    // What runs over all the others comes last.
+    layers.sort((a, b) => !!a.over - !!b.over);
     for (const { mesh } of rich) {
       const { material } = mesh, key = material.customProgramCacheKey;
       material.customProgramCacheKey = () => key.call(material) + '+' + layer.key;
@@ -303,6 +306,7 @@ export function* installSkin(figure, { traits: given, identity, years, patches =
     }
     return zones;
   }
+  if (traits.marks.some(({ id }) => id === 'callus')) extend(hornLayer);
   const flow = { blush: 0, heat: 0, pallor: 0, sunburn: 0, regions: {} };
   return {
     traits, tone, uniforms, extend, zones: zoned,

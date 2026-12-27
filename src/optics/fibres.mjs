@@ -147,6 +147,27 @@ function tapered(root, tone) {
 // are longest over the outer third and fan out towards the temple. Each is
 // kept in the frame of its root, so a pose only turns it with the lid.
 const LID = .028;                   // length of a margin, near enough to space the roots
+// Wet lashes stick together in fine points of two to five, with single ones left dry between them.
+// They fan out over the round eye, so to meet they lean in by `drawn` times the way their roots are apart.
+function gather(strands) {
+  const random = randomSource(2203), root = ({ at, spread }) => at * LID + spread;
+  for (let i = 0; i < strands.length;) {
+    let size = random() < .3 ? 1 : 2 + Math.floor(4 * random() ** .9);
+    while (strands[i + size - 1]?.row !== strands[i].row) size--;
+    const group = strands.slice(i, i + size), mean = read => group.reduce((sum, lash) => sum + read(lash), 0) / size;
+    const form = Object.fromEntries(['length', 'start', 'bend', 'lean'].map(name => [name, mean(lash => lash.form[name])])), drawn = (strands[i].row % 2 ? 1.75 : 2.3) * (.78 + .3 * random());
+    form.lean += .24 * (random() - .5);
+    if (size > 1) for (const lash of group) lash.clump = { ...form, length: lerp(form.length, lash.form.length, .45), aside: drawn * (mean(root) - root(lash)) };
+    i += size;
+  }
+}
+function soak({ form, clump }, t, p, wet) {
+  const start = lerp(form.start, clump.start, .8 * wet), bend = lerp(form.bend, clump.bend, .8 * wet), length = lerp(form.length, clump.length, wet), a = start + bend * t;
+  const dry = form.length * (form.lean * t * (1.25 - .25 * t) - form.pull * t * (1.7 - .7 * t));
+  // They leave the lid side by side and meet in the upper half.
+  const side = lerp(dry, clump.lean * length * t * (1.25 - .25 * t) + clump.aside * smoothstep(t, 0, .85), wet);
+  return p.set(side, length * (cos(start) - cos(a)) / bend, length * (1 - .18 * form.lean * form.lean) * (sin(a) - sin(start)) / bend);
+}
 // `fine` makes all of them shorter and thinner, as an infant's are.
 export function lashes(upper, random, density, fine = 1) {
   const strands = [], count = Math.round((upper ? 134 : 50) * density), from = upper ? .11 : .17, step = (.98 - from) / count;
@@ -167,7 +188,9 @@ export function lashes(upper, random, density, fine = 1) {
         // The roots scatter over the edge, but none stands clear of the skin.
         at, spread, depth: (random() - .5) * .00016,
         tone: .6 + .75 * random(), root: fine * (upper ? .000052 : .000031) * (.75 + .45 * random()),
-        path(t, p) {
+        form: { start: (upper ? -.34 : .10) + tilt, bend, lean, pull, length },
+        path(t, p, wet = 0) {
+          if (wet && this.clump) return soak(this, t, p, wet);
           // Closed form of a curve whose rise turns steadily from root to tip.
           // It sets out sideways first and turns up later, which bends it as
           // seen from the front too.
@@ -200,28 +223,30 @@ export function plant(add, material, strands, steps, sides, frame) {
   });
   // Shape every lash in the frame of its root. A `coat` makes them `long` and `thick`,
   // factors that a lash and the share of its length can change, and gives them a colour.
-  function build(coat) {
+  // Tears draw them together as far as they are `soaked`.
+  let coated, soaked = 0, gathered = false;
+  function build() {
     const [r0, g0, b0] = material.color.toArray().map(c => max(c, .002));
     strands.forEach((lash, i) => {
-      const { shade: [red, green, blue] = plain } = lash, first = i * stride, long = coat?.long(lash, i) ?? 1;
+      const { shade: [red, green, blue] = plain } = lash, first = i * stride, long = coated?.long(lash, i) ?? 1;
       for (let k = 0; k <= steps; k++) {
-        lash.path(k / steps, points[k]);
-        if (coat) points[k].multiplyScalar(long);
+        lash.path(k / steps, points[k], soaked);
+        if (coated) points[k].multiplyScalar(long);
       }
       for (let k = 0; k <= steps; k++) {
         tangent.subVectors(points[Math.min(k + 1, steps)], points[Math.max(0, k - 1)]).normalize();
         x.set(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
         y.crossVectors(tangent, x);
-        const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7) * (coat?.thick(lash, i, t) ?? 1), tone = lash.tone * (.8 + .5 * t);
+        const t = k / steps, r = lash.root * (1 - .9 * t ** 1.7) * (coated?.thick(lash, i, t) ?? 1), tone = lash.tone * (.8 + .5 * t);
         for (let j = 0; j < sides; j++) {
           const b = 2 * PI * j / sides, id = first + k * sides + j;
           for (const [m, axis] of ['x', 'y', 'z'].entries()) {
             const n = x[axis] * cos(b) + y[axis] * sin(b);
             restNormal[3 * id + m] = n;
-            restPosition[3 * id + m] = points[k][axis] + r * n;
+            restPosition[3 * id + m] = points[k][axis] + r * (1 + .15 * soaked) * n;
           }
           color.setXYZ(id, tone * red, tone * green, tone * blue);
-          if (coat) color.setXYZ(id, ...[[red, r0], [green, g0], [blue, b0]].map(([own, base], c) => lerp(tone * own, coat.color[c] / base, coat.cover)));
+          if (coated) color.setXYZ(id, ...[[red, r0], [green, g0], [blue, b0]].map(([own, base], c) => lerp(tone * own, coated.color[c] / base, coated.cover)));
           strand.setX(id, r);
         }
       }
@@ -235,7 +260,13 @@ export function plant(add, material, strands, steps, sides, frame) {
   matchViewport(mesh);
   const axes = new Float64Array(12), p = position.array, q = normal.array;
   // `moved` tells which eyes have new lids.
-  return { mesh, trace(moved) {
+  return { mesh, trace(moved, wet = 0) {
+    // Dry lashes never need to know which of them would stick together.
+    if (wet && !gathered) gather(strands), gathered = true;
+    if (wet !== soaked) {
+      soaked = wet;
+      build();
+    }
     for (let i = 0; i < strands.length; i++) {
       if (!moved[strands[i].e]) continue;
       frame(strands[i], axes);
@@ -252,7 +283,10 @@ export function plant(add, material, strands, steps, sides, frame) {
     }
     position.needsUpdate = normal.needsUpdate = true;
     geometry.boundingBox = geometry.boundingSphere = null;
-  }, coat: build };
+  }, coat(given) {
+    coated = given;
+    build();
+  } };
 }
 
 // The brow card stands off the skin to avoid z-fighting. Project just the
@@ -267,7 +301,7 @@ export function rootOnSkin(card, body, anchor) {
     const face = new Triangle(...ids.map(i => new Vector3().fromBufferAttribute(position, i)));
     if (face.getArea() > 1e-12) faces.push({ ids, face });
   }
-  return p => {
+  return (p, lift = -.00004) => {
     let best, distance = Infinity;
     for (const candidate of faces) {
       if (candidate.face.a.distanceToSquared(p) > .015 ** 2) continue;
@@ -279,7 +313,7 @@ export function rootOnSkin(card, body, anchor) {
     }
     if (!best) return;
     best.face.getBarycoord(point, share);
-    return anchor(best.ids.map((id, i) => [id, share.getComponent(i)]), best.face.getNormal(new Vector3()).multiplyScalar(-.00004));
+    return anchor(best.ids.map((id, i) => [id, share.getComponent(i)]), best.face.getNormal(new Vector3()).multiplyScalar(lift));
   };
 }
 
@@ -324,11 +358,16 @@ function browChart(mesh, sign, anchor, root) {
       return hits.at(-1).y - hits[0].y;
     }),
     sample(u, height, lift) {
-      const hits = column(u), y = lerp(hits[0].y, hits.at(-1).y, height);
+      const hits = column(u), goal = lerp(hits[0].y, hits.at(-1).y, height), y = clamp(goal, hits[0].y, hits.at(-1).y), beyond = goal - y;
       const j = hits.findIndex(hit => hit.y >= y), a = hits[j - 1] ?? hits[0], b = hits[j];
       const t = b.y === a.y ? 0 : (y - a.y) / (b.y - a.y);
       const weights = [[a.i, (1 - a.t) * (1 - t)], [a.b, a.t * (1 - t)], [b.i, (1 - b.t) * t], [b.b, b.t * t]];
       const result = new Vector3();
+      if (abs(beyond) > 1e-9) {
+        for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(position, i), weight);
+        result.y += beyond;
+        return root(result, lift || undefined) ?? anchor(weights);
+      }
       for (const [i, weight] of weights) result.addScaledVector(v.fromBufferAttribute(lift ? normal : position, i), weight);
       return lift ? anchor(weights, result.setLength(lift)) : root(result) ?? anchor(weights);
     },
@@ -337,8 +376,9 @@ function browChart(mesh, sign, anchor, root) {
 
 // The hairs of one brow. At its head they stand up, further out the lower ones
 // sweep up and the upper ones down until they meet, and the tail thins out hair
-// by hair.
-export function* brows(mesh, family, sign, anchor, root, random, usual, density) {
+// by hair. `sweep` brushes them up, or flat along the arch below 0. `strays` is
+// a source for the few that grow outside it: then only those are returned.
+export function* brows(mesh, family, sign, anchor, root, random, usual, density, { sweep = 0, strays } = {}) {
   // Where fewer hairs are drawn they are thicker, so that the brow keeps its
   // weight. `density` makes it fuller or thinner than usual.
   const count = Math.round(usual * density);
@@ -354,22 +394,34 @@ export function* brows(mesh, family, sign, anchor, root, random, usual, density)
     const u = clamp(.02 + .94 * (slot + (goal - sums[slot]) / (sums[slot + 1] - sums[slot])) / 128, .02, .96);
     // Dense along the middle, single hairs at both edges.
     const w = .5 + .62 * (random() + random() - 1), v = lerp(along(low, u), along(high, u), w), edge = abs(2 * w - 1);
-    const middle = smoothstep(u, .06, .42), tail = smoothstep(u, .6, .96);
-    const turn = lerp(1.2, .30, smoothstep(u, 0, .34)) - (w - .32) * lerp(.5, 1.05, middle) + (random() < .08 ? 1 : .36) * (random() - .5);
+    const middle = smoothstep(u, .06, .42), tail = smoothstep(u, .6, .96), tilt = abs(sin(91.7 * i)) * 97 % 1;
+    const lie = lerp(1.2, .30, smoothstep(u, 0, .34)) - (w - .32) * lerp(.5, 1.05, middle) + (random() < .08 ? 1 : .36) * (random() - .5);
+    // A brush leaves the lowest hairs steeper than the others, and some out of line.
+    const turn = sweep ? lerp(lie, sweep > 0 ? lerp(1.4, .75, u) - .45 * w + .5 * (tilt - .5) : .1 - .5 * tail, .75 * abs(sweep)) : lie;
+    // Brushed up, the tips pass the edge of the brow, each as far as it is long.
+    const top = sweep > 0 ? .97 + .35 * sweep : .97;
     const length = lerp(.0052, .0088, middle) * (1 - .52 * tail) * (.66 + .5 * random()), bend = .16 + .22 * random();
     const reach = (share, angle, lift) => {
       const x = clamp(u + share * length * cos(angle) / width, .01, .985);
-      return sample(x, clamp(v + share * length * sin(angle) / along(tall, x), .03, .97), lift);
+      return sample(x, clamp(v + share * length * sin(angle) / along(tall, x), .03, top), lift);
     };
     const a = sample(u, clamp(v, .03, .97), 0), b = reach(.5, turn + bend, .0008 + .0008 * random()), c = reach(1, turn - .4 * bend, .00026 + .0004 * random());
     return {
       ...tapered(thick * (.000024 + .000026 * random()) * (1 - .35 * edge) * (1 - .38 * tail) * (.72 + .28 * middle), .5 + random()), knots: [a, b, c],
     };
   };
+  // Short, thin and mostly under the arch, further apart the further out.
+  const stray = () => {
+    const u = lerp(.03, .93, strays()), under = strays() < .72, off = strays() ** 1.6;
+    const v = under ? along(low, u) + .04 - .6 * off : along(high, u) - .04 + .3 * off;
+    const turn = (under ? lerp(.95, .35, u) : lerp(.8, -.25, u)) + .9 * (strays() - .5), length = lerp(.0026, .0056, strays()) * (1 - .4 * off);
+    const at = (share, lift) => sample(clamp(u + share * length * cos(turn) / width, .01, .985), v + share * length * sin(turn) / along(tall, u), lift);
+    return { ...tapered(thick * lerp(.000015, .000026, strays()) * (1 - .35 * off), .75 + .9 * strays()), knots: [at(0, 0), at(.5, .0004), at(1, .0003)] };
+  };
   const hairs = [];
   for (let i = 0; i < count; i++) {
     if (i % 64 === 0) yield;
-    hairs.push(hair(i));
+    hairs.push(strays ? stray() : hair(i));
   }
   return hairs;
 }

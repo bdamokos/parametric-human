@@ -26,7 +26,7 @@ human.setPose({ makeup: {} }); // a bare face
 | `lipstick` | `color`, `coverage`, `finish` | Up to the border of the lips |
 | `lipGloss` | `color`, `coverage`, `shine` | A wet film over whatever is below |
 | `eyeshadow` | `color`, `crease`, `amount`, `shimmer` | One colour on the lid, another in the fold and at the outer corner |
-| `eyeliner` | `color`, `amount`, `width`, `wing`, `lower` | Along the upper lashes, out into a wing, and along the lower lashes with `lower` |
+| `eyeliner` | `color`, `amount`, `width`, `wing`, `lower` | Along the upper lashes, out into a wing, and along the lower lashes with `lower`, from 0 to 1 and 0 without it |
 | `mascara` | `color`, `amount`, `length` | Darker, thicker and longer lashes. Their roots stay where they are |
 | `browFill` | `color`, `amount` | Powder between the hairs of the brows |
 

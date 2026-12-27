@@ -330,7 +330,7 @@ export const hairlineHeight = Object.assign(angle => current(angle), { current: 
 export const lowered = angle => current === grown ? 0 : grown(angle) - current(angle);
 // Teenagers have the grown line. The locks and the fine hairs of the brow are laid
 // out for it, and a lower one would show the backing under them as a dark band.
-const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
+export const lineOf = ({ kind, age }) => kind === 'child' && !(age > 13.5) ? young : grown;
 // Another figure may be made between two steps of this one.
 const inLine = install => function* (given) {
   const line = lineOf(given.figure.meta), work = install(given);

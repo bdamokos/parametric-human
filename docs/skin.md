@@ -129,6 +129,8 @@ const human = assembleHuman(base, {
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
 | `bruise` | 46 mm | Red, then blue and purple, then green and yellow |
 | `scrape` | 26 mm | Fresh graze |
+| `callus` | 11 mm | Skin thickened by a tool or a pen: low, pale amber and uneven, with an edge towards the finger that runs out into the palm. [`handDetails`](hands.md#worn-joints-and-calluses) places a whole set |
+| `swollen_joint` | 17 mm | Tight, shiny, reddened skin over a finger joint |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |
 | `healed_self_harm_scars` | 50 mm | Old, pale, flat lines. For adult figures whose recipe names them. Nothing else ever adds them |
 
@@ -168,6 +170,8 @@ In the middle of the body: `forehead`, `nose`, `chin`, `throat`, `breastbone`, `
 - Trunk: `chest`, `underarm`, `shoulder_blade`, `flank`, `hip`, and `buttock` on adults
 - Arm: `shoulder`, `upper_arm`, `elbow`, `elbow_fold`, `forearm`, `inner_forearm`, `wrist`, `inner_wrist`
 - Hand: `back_of_hand`, `palm`, `thumb`, `index_finger`, `middle_finger`, `ring_finger`, `pinky_finger`
+- Joints of the hand: `index_finger_middle_joint`, `index_finger_end_joint` and the same for the other fingers, `thumb_end_joint`, `thumb_base`
+- Inside of the hand: `below_index_finger` on the palm, `index_finger_inside` and `index_finger_middle_inside` on the first two links, the same for the other fingers, `thumb_inside`, and `middle_finger_pen_rest` on the middle finger
 - Leg: `thigh`, `knee`, `knee_fold`, `shin`, `calf`, `ankle`, `heel_tendon`, `foot`
 
 ### Conditions

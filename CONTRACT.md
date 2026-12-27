@@ -70,6 +70,13 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
 | `parametric-human/sunburn` | `sunburn`, a plugin for [sunburn, tan and peeling](docs/sunburn.md), `readSunburn`, `sunClothing`, `skinAfterSun`, `erythemaDose`, `phototypeOf` |
 | `parametric-human/makeup` | `makeup`, a plugin for [makeup and lip care](docs/makeup.md) on adults, `readMakeup`, `makeupProducts`, `finishes` |
+| `parametric-human/mouth/dentition` | `dentition`. See [Teeth of one's own](docs/mouth.md#teeth-of-ones-own) |
+| `parametric-human/mouth/braces` | `braces`, `BRACES_STAGES`. See [Braces](docs/mouth.md#braces) |
+| `parametric-human/eyes/conditions` | `eyeConditions`, `redden`, `readConditions`, `SQUINT`. See [Eyes that differ](docs/optics.md#eyes-that-differ) |
+| `parametric-human/tears` | `crying`, `readTears`. See [Crying](docs/tears.md) |
+| `parametric-human/ears` | `earShape`, `readEars`. See [Ears](docs/ears.md) |
+| `parametric-human/hands/wear` | `handDetails`. See [Worn joints and calluses](docs/hands.md#worn-joints-and-calluses) |
+| `parametric-human/hair/hairline` | `babyHairs`. See [Baby hairs](docs/hair.md#baby-hairs) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
@@ -176,6 +183,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `sweat` | [How wet skin and clothes are](docs/sweat.md), with the `sweating()` plugin |
 | `sunburn: { dose, days }` | [A day in the sun](docs/sunburn.md) and the days since, with the `sunburn()` plugin |
 | `makeup: { ... }` | [A look or the care of the lips](docs/makeup.md), with the `makeup()` plugin. Children and babies refuse it |
+| `tears` | [`level`, `pool`, `redness` and `tracks`](docs/tears.md#the-tears-entry-of-a-pose), each from 0 to 1, and `time` in seconds, for the `crying` plugin |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 
@@ -224,7 +232,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
 | `bodyHair`, `shaving` | [Hair on the body and what a razor leaves of it](docs/body-hair.md), for adults |
 | `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed, months }` |
-| `brows` | `{ color, density }` of the [eyebrows](docs/optics.md#brows) |
+| `brows` | `{ color, density, sweep, strays }` of the [eyebrows](docs/optics.md#brows) |
 | `pose`, `name` | First pose entry and root name |
 
 Assembly fixes the identity before installing plugins, fitting garments or posing. `rebind` applies the base’s joint offsets and recalculates inverse binds. Unknown morphs and non-finite weights throw.
@@ -443,6 +451,15 @@ Figures of one base share the targets of their skin in graphics memory. The skin
 `skin` returns [patches that lie in the skin](docs/chest.md#paint-and-relief-from-a-plugin): pigment, blood, relief and gloss around a named place, a landmark of the base or a frame of your own, in the pictures that marks and veins use. It needs no material of its own.
 
 `paint` runs while the skin is made and returns the marks that a plugin leaves on it, such as those of [a piercing of your own](docs/accessories.md#piercings-of-your-own).
+
+To change the body itself, use these in `install`:
+
+| On the figure | Effect |
+| --- | --- |
+| `figure.reshape.push(function* (mesh) { … })` | Shapes the skin of this figure at every level of detail, before hair and accessories go on. The plugin has to come before those |
+| `figure.finer.push({ edges, shape })` | Divides the detailed skin further where `edges(base)` says so, then calls `shape(mesh)` |
+| `figure.skin?.extend(layer)` | Adds a layer to the skin shader: `{ key, uniforms, … }` with GLSL for colour, surface, coat or light |
+| `figure.squint = { l: { yaw, pitch } }` | Turns one eye aside from where the person looks, in degrees |
 
 Use `addMesh(mesh, { lod, bone, space, socket })` to attach geometry.
 

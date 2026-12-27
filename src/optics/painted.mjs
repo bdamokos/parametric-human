@@ -43,29 +43,39 @@ function reader({ data, width, height }) {
   };
 }
 
-function draw(shape, { eyeIris, eyeWhite, eyeCaustic, eyeTone, eyePigment }, pupil, size) {
-  const data = new Uint8ClampedArray(4 * size * size), limit = shape.irisAngle, stroma = reader(eyeIris.image), white = reader(eyeWhite.image);
+// With `paints`, what layers add to the eye, each eye has a picture of its own,
+// the left one first.
+function draw(shape, { eyeIris, eyeWhite, eyeCaustic, eyeTone, eyePigment }, pupil, size, paints) {
+  const eyes = paints.length ? 2 : 1, wide = eyes * size, data = new Uint8ClampedArray(4 * wide * size), limit = shape.irisAngle, stroma = reader(eyeIris.image), white = reader(eyeWhite.image);
   const light = eyeCaustic.userData.table.subarray(TILES * WIDTH * HEIGHT, TILES * WIDTH * HEIGHT + WIDTH), steps = 1024, end = limit + .06;
   const depths = Float32Array.from({ length: steps + 1 }, (_, i) => seen(shape, end * i / steps)), tones = [eyeTone, eyePigment].map(c => c.toArray());
-  for (let j = 0, k = 0; j < size; j++) for (let i = 0; i < size; i++, k += 4) {
-    const x = 2 * (i + .5) / size - 1, y = 2 * (j + .5) / size - 1, r = hypot(x, y), angle = angleAt(min(1, r)), around = atan2(y, x);
+  for (let side = 0; side < eyes; side++) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+    const k = 4 * (j * wide + side * size + i), x = 2 * (i + .5) / size - 1, y = 2 * (j + .5) / size - 1, r = hypot(x, y), angle = angleAt(min(1, r)), around = atan2(y, x);
     const inside = 1 - smooth(angle, limit - .034, limit + .034), color = [0, 0, 0];
     if (inside < 1) {
       const far = angle / SPAN, [vessel, flush] = white(.5 + .5 * far * x / r, .5 + .5 * far * y / r), limbus = .55 * (1 - smooth(angle, limit, limit + .16)), clear = smooth(angle, limit, limit + HAZE);
       [[.62, .48, .10, .05], [.562, .468, .85, .30], [.505, .452, .75, .30]].forEach(([plain, near, red, wash], c) => {
         color[c] = (1 - inside) * (plain + limbus * (near - plain)) * (COOL[c] + clear * (1 - COOL[c])) * exp(-vessel * red - flush * wash);
       });
+      for (const { white: add } of paints) add?.(side, { vessel, flush, angle, limbus: limit }).forEach((share, c) => { color[c] *= share; });
     }
     if (inside > 0) {
       const at = min(steps, round(angle / end * steps)), rho = depths[at], soft = max(.004, .6 * (depths[min(steps, at + 4)] - depths[max(0, at - 4)]) * (angleAt(min(1, r + 2 / size)) - angle) * steps / (end * 8));
       const [value, brown] = stroma(around / (2 * PI), max(.004, min(.996, (rho - pupil) / (1 - pupil))));
-      const shade = inside * value * 2.35 * light[min(WIDTH - 1, floor(max(0, rho) * WIDTH))] * (1 - .75 * smooth(rho, .97, 1.08)) * (1 - RIM[1] * smooth(angle / limit, RIM[0], 1)) * smooth(rho, pupil - soft, pupil + soft);
-      for (let c = 0; c < 3; c++) color[c] += shade * (tones[0][c] + brown * (tones[1][c] - tones[0][c]));
+      const lit = inside * light[min(WIDTH - 1, floor(max(0, rho) * WIDTH))], open = smooth(rho, pupil - soft, pupil + soft), shade = lit * (1 - .75 * smooth(rho, .97, 1.08)) * (1 - RIM[1] * smooth(angle / limit, RIM[0], 1)) * open;
+      const iris = [0, 1, 2].map(c => value * 2.35 * (tones[0][c] + brown * (tones[1][c] - tones[0][c])));
+      for (const { iris: add, lens } of paints) {
+        // The right eye reads its picture upside down.
+        add?.(side, { around: around - side * PI, across: (rho - pupil) / (1 - pupil), light: value, brown }, iris);
+        const seen = lens?.(side), rim = lit * (1 - open) * (1 - .6 * smooth(rho / pupil, .5, 1));
+        for (let c = 0; seen && c < 3; c++) color[c] += rim * seen[c];
+      }
+      for (let c = 0; c < 3; c++) color[c] += shade * iris[c];
     }
     for (let c = 0; c < 3; c++) data[k + c] = encode(SHADE * color[c]);
     data[k + 3] = 255;
   }
-  const map = mapped(data, size, size, 'Eye');
+  const map = mapped(data, wide, size, 'Eye');
   map.colorSpace = SRGBColorSpace;
   map.wrapS = map.wrapT = ClampToEdgeWrapping;
   return map;
@@ -73,18 +83,18 @@ function draw(shape, { eyeIris, eyeWhite, eyeCaustic, eyeTone, eyePigment }, pup
 
 // Where each vertex lies in the picture. The right eye reads it upside down,
 // so its nose side stays the nose side and no fibre shows twice alike.
-function layout({ array, count }) {
+function layout({ array, count }, eyes) {
   const uv = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) {
     const [x, y, z, side] = array.subarray(4 * i, 4 * i + 4), flat = hypot(x, y), r = place(min(SPAN, acos(z / hypot(flat, z)))) * (side ? -.5 : .5) / (flat || 1);
-    uv.set([.5 + r * x, .5 + r * y], 2 * i);
+    uv.set([(.5 + r * x + (eyes - 1) * side) / eyes, .5 + r * y], 2 * i);
   }
   return uv;
 }
 
 // `plain()` gives the live eye as `{ material, uv }` with the pupil it has now.
 export function paintedEye(mesh, shape, live, size) {
-  let uv, material, drawn;
+  let uv, material, drawn, pictures;
   const shed = () => {
     material?.map.dispose();
     material?.dispose();
@@ -92,13 +102,15 @@ export function paintedEye(mesh, shape, live, size) {
   };
   return {
     plain() {
-      const pupil = live.userData.pupil.value;
-      if (!material || pupil !== drawn) {
+      const pupil = live.userData.pupil.value, paints = live.userData.layers.flatMap(({ paint }) => paint ?? []), eyes = paints.length ? 2 : 1, key = [pupil, ...paints.map(paint => paint.key())].join('|');
+      if (!material || key !== drawn) {
         shed();
-        material = new MeshPhysicalMaterial({ name: live.name, map: draw(shape, live.userData.eye, pupil, size), roughness: live.roughness, ior: live.ior });
-        drawn = pupil;
+        if (eyes !== pictures) uv = undefined;
+        pictures = eyes;
+        material = new MeshPhysicalMaterial({ name: live.name, map: draw(shape, live.userData.eye, pupil, size, paints), roughness: live.roughness, ior: live.ior });
+        drawn = key;
       }
-      return { material, uv: uv ??= layout(mesh.geometry.attributes.eyeSpace) };
+      return { material, uv: uv ??= layout(mesh.geometry.attributes.eyeSpace, eyes) };
     },
     dispose: shed,
   };

@@ -27,22 +27,25 @@ function coloured(data, width, height, name) {
 
 // The large drawing of the stroma takes a second, and every iris uses it.
 let drawing;
-function irisMaps(tone, arcus) {
+// `side` and `paints` tell what layers add to one of the eyes.
+function irisMaps(tone, arcus, side = 0, paints = []) {
   const { width, height, light, brown, relief } = drawing ??= stroma(4096, 1024);
   const brownTone = pigmentTone(tone), size = width * height;
   const gain = 1.65 + (2.35 - 1.65) * smooth(.2126 * tone.r + .7152 * tone.g + .0722 * tone.b, .012, .065);
   const color = new Uint8ClampedArray(4 * size), normal = new Uint8ClampedArray(4 * size), rise = new Uint8ClampedArray(4 * size);
   // Slopes match the live shader: per texel of its map, 0.55 and 0.75.
-  const step = 4;
+  const step = 4, seen = [0, 0, 0];
   for (let y = 0, i = 0; y < height; y++) {
     const row = y * width, above = min(height - 1, y + step) * width, below = max(0, y - step) * width;
     // The pale ring of age lies in the cornea above the outer iris.
     const ring = arcus * smooth(y / height, .55, .75) * (1 - .6 * smooth(y / height, .88, .97));
     for (let x = 0; x < width; x++, i++) {
       const b = min(1, max(0, brown[i])), l = light[i] * gain;
-      color[4 * i] = encode((tone.r + b * (brownTone.r - tone.r)) * l * (1 - .8 * ring) + .8 * ring * .3);
-      color[4 * i + 1] = encode((tone.g + b * (brownTone.g - tone.g)) * l * (1 - .8 * ring) + .8 * ring * .3);
-      color[4 * i + 2] = encode((tone.b + b * (brownTone.b - tone.b)) * l * (1 - .8 * ring) + .8 * ring * .3);
+      seen[0] = (tone.r + b * (brownTone.r - tone.r)) * l;
+      seen[1] = (tone.g + b * (brownTone.g - tone.g)) * l;
+      seen[2] = (tone.b + b * (brownTone.b - tone.b)) * l;
+      for (const paint of paints) paint.iris?.(side, { around: 2 * PI * (x / width - (side ? .37 : 0)), across: y / height, light: light[i], brown: b }, seen);
+      for (let c = 0; c < 3; c++) color[4 * i + c] = encode(seen[c] * (1 - .8 * ring) + .8 * ring * .3);
       const out = .55 * (relief[above + x] - relief[below + x]), round = .75 * (relief[row + (x + step) % width] - relief[row + (x + width - step) % width]);
       const n = 1 / hypot(out, round, 1);
       normal[4 * i] = 127.5 - 127.5 * round * n;
@@ -60,7 +63,7 @@ function irisMaps(tone, arcus) {
   return maps;
 }
 
-function whiteMap(shape, yellow, arcus) {
+function whiteMap(shape, yellow, arcus, side = 0, paints = []) {
   const source = scleraMap(), { data, width } = source.image, out = new Uint8ClampedArray(data.length), limit = shape.irisAngle;
   for (let j = 0, k = 0; j < width; j++) for (let i = 0; i < width; i++, k += 4) {
     const angle = SPAN * hypot(2 * (i + .5) / width - 1, 2 * (j + .5) / width - 1);
@@ -68,9 +71,10 @@ function whiteMap(shape, yellow, arcus) {
     // The white thins out over the edge of the cornea. The dark ring goes on
     // over the iris, under the pale ring of age.
     const white = smooth(angle, limit - .034, limit + .034), ring = RIM[1] * (1 - .8 * arcus) * smooth(angle / limit, RIM[0], 1), cover = white + (1 - white) * ring;
+    const shares = paints.map(paint => paint.white?.(side, { vessel: red, flush, angle, limbus: limit }) ?? [1, 1, 1]);
     // The bare white is grey and warm: between lids and lashes it hardly outshines the skin.
     [[.50, .405, .10, .05], [.418, .358, .85, .30], [.348, .312, .75, .30]].forEach(([far, near, vessel, spread], c) => {
-      out[k + c] = encode(white / max(cover, 1e-4) * (COOL[c] + clear * (1 - COOL[c])) * (far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread) * (1 - yellow * [.05, .12, .27][c]));
+      out[k + c] = encode(white / max(cover, 1e-4) * (COOL[c] + clear * (1 - COOL[c])) * (far + limbus * (near - far)) * Math.exp(-red * vessel - flush * spread) * (1 - yellow * [.05, .12, .27][c]) * shares.reduce((all, share) => all * share[c], 1));
     });
     out[k + 3] = 255 * cover;
   }
@@ -141,6 +145,38 @@ export function filmEye(figure, mesh, shape, live) {
       },
     };
   }
+  // What layers add to the live eye, for each eye on its own.
+  const own = [];
+  let dressed, materials;
+  function strip() {
+    for (const item of own.splice(0)) item.dispose();
+  }
+  function dress() {
+    const paints = live.userData.layers.flatMap(({ paint }) => paint ?? []), key = paints.map(paint => paint.key()).join('|');
+    if (materials && key === dressed) return false;
+    strip();
+    dressed = key;
+    const { eyeTone, eyeAge } = live.userData.eye, copy = (kind, settings) => {
+      const material = Object.assign(fixed.materials[kind].clone(), settings);
+      own.push(material, ...settings.map ? [settings.map] : []);
+      return material;
+    };
+    materials = [0, 1].map(side => {
+      const all = { ...fixed.materials }, ending = side ? ' right' : ' left';
+      if (paints.some(paint => paint.white)) all.white = copy('white', { map: whiteMap(shape, eyeAge.y, eyeAge.x, side, paints) });
+      if (paints.some(paint => paint.iris)) {
+        const { map, normalMap, rise } = irisMaps(eyeTone, eyeAge.x, side, paints);
+        normalMap.dispose();
+        rise.dispose();
+        all.iris = copy('iris', { map });
+      }
+      const lens = paints.map(paint => paint.lens?.(side)).find(Boolean);
+      if (lens) all.pupil = copy('pupil', { color: new Color(...lens) });
+      for (const kind of ['white', 'iris']) if (all[kind] !== fixed.materials[kind]) all[kind].map.name += ending;
+      return all;
+    });
+    return true;
+  }
   // The iris follows the pupil, so it is built for the pose at hand.
   function irisLayers(pupil, side) {
     const depth = rho => iris.depth - iris.fall * rho * rho, offset = side ? .37 : 0;
@@ -164,10 +200,10 @@ export function filmEye(figure, mesh, shape, live) {
     shed();
     layers = [0, 1].map(side => irisLayers(pupil, side));
     drawn = pupil;
-    const { materials, cornea, white, rise } = fixed;
+    const { cornea, white, rise } = fixed;
     parts = ['l', 'r'].flatMap((side, e) => [[cornea, 'cornea'], [white[e], 'white'], [layers[e][0], 'iris'], [layers[e][1], 'pupil']].map(([geometry, kind]) => {
-      const part = new Mesh(geometry, materials[kind]);
-      part.name = 'LOD0_' + materials[kind].name.slice('Human_'.length) + '_' + side;
+      const part = new Mesh(geometry, materials[e][kind]);
+      part.name = 'LOD0_' + materials[e][kind].name.slice('Human_'.length) + '_' + side;
       part.castShadow = kind !== 'cornea';
       part.receiveShadow = true;
       part.matrixAutoUpdate = part.matrixWorldAutoUpdate = false;
@@ -180,7 +216,7 @@ export function filmEye(figure, mesh, shape, live) {
     // brings a new iris.
     meshes() {
       fixed ??= build();
-      if (live.userData.pupil.value !== drawn) assemble(live.userData.pupil.value);
+      if (dress() || live.userData.pupil.value !== drawn) assemble(live.userData.pupil.value);
       figure.root.updateWorldMatrix(true, false);
       figure.root.updateMatrixWorld(true);
       const outer = new Matrix4().multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse), { bones, boneInverses } = mesh.skeleton;
@@ -194,8 +230,9 @@ export function filmEye(figure, mesh, shape, live) {
     },
     dispose() {
       shed();
+      strip();
       for (const item of kept.splice(0)) item.dispose();
-      fixed = drawn = layers = parts = undefined;
+      fixed = drawn = layers = parts = materials = undefined;
     },
   };
 }
