@@ -9,7 +9,7 @@ import { contract } from './contract.mjs';
 import { amounts, featureFields, hump, shapeBrows } from './face-features.mjs';
 import { addIdentity, plain } from './geometry.mjs';
 import { finite } from './math.mjs';
-import { chartAt } from './mouth/lips.mjs';
+import { chartAt } from './mouth/chart.mjs';
 import { lidLine } from './optics/lidline.mjs';
 
 export const FACE = 'face';

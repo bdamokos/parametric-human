@@ -22,7 +22,7 @@ import { bareSpots, hairTest, hornLayer, paintConditions, paintMarks, plasters, 
 import { plaster } from './skin/plaster.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
-import { legVeins } from './physiology/vascular.mjs';
+import { legVeins } from './skin/leg-veins.mjs';
 import { chartAt, onHead } from './skin/chart.mjs';
 import { tattooing } from './skin/ink.mjs';
 import { amounts, bodyZones, FLUSH_REGIONS, SUN, zoneAttribute, ZONES } from './skin/zones.mjs';
@@ -383,16 +383,4 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
     for (const name of ['displacement', 'surface', 'strands']) delete film[name];
     Object.defineProperties(film, had);
   };
-}
-
-/** Give the corners that subdivision adds the strain between their parents. It may run once for every pass. */
-export function linkFolds(geometry, edges, start) {
-  const { skinFold } = geometry.attributes, a = skinFold.array;
-  edges.forEach(([i, j], k) => {
-    const o = 4 * (start + k), first = a[4 * i + 2], last = a[4 * j + 3];
-    a[o] = .5 * (a[4 * i] + a[4 * j]);
-    a[o + 1] = .5 * (a[4 * i + 1] + a[4 * j + 1]);
-    a[o + 2] = first;
-    a[o + 3] = last === first ? a[4 * j + 2] : last;
-  });
 }

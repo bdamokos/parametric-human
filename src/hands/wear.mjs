@@ -11,7 +11,7 @@ import { DIGITS, handModel } from '../shared/hand-model.mjs';
 import { skinSurface } from '../skin/layers.mjs';
 import { frameAt } from '../skin/places.mjs';
 import { handJoints, handUnit } from './landmarks.mjs';
-import { moveSkin } from './knuckles.mjs';
+import { moveSkin } from './move-skin.mjs';
 import { closeFolds } from './nail-sore.mjs';
 
 const { abs, atan2, cos, exp, floor, max, min, PI } = Math;

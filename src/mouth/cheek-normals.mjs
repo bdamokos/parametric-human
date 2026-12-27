@@ -1,7 +1,7 @@
 // Smooths jagged vertex normals beside the mouth during a smile or laugh by
 // blending them towards the mean of their 1-ring neighbours, leaving the edges
 // of the lips and nostrils untouched and keeping resting faces bit-for-bit identical.
-import { smooth } from './lips.mjs';
+import { smooth } from './chart.mjs';
 import { upload } from '../shared/upload.mjs';
 
 const { abs, hypot, max, min } = Math;

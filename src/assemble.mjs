@@ -17,7 +17,7 @@ import { costOf, reaches, replan } from './ladder.mjs';
 import { library as defaultLibrary } from './library.mjs';
 import { finite, positive } from './math.mjs';
 import { createMouth } from './mouth.mjs';
-import { HALVES } from './mouth/lips.mjs';
+import { HALVES } from './mouth/chart.mjs';
 import { navelEdges, readNavel, seatNavel } from './navel.mjs';
 import { installOptics } from './optics.mjs';
 import { raiseKnuckles } from './hands/knuckles.mjs';

@@ -7,7 +7,7 @@ import { createRandom, mixSeed } from '../population/math.mjs';
 import { finish } from '../shared/pose-grid.mjs';
 import { noise } from '../skin/noise.mjs';
 import { flush, put } from '../skin/marks.mjs';
-import { moveSkin } from './knuckles.mjs';
+import { moveSkin } from './move-skin.mjs';
 import { formOn, smooth } from './nail-forms.mjs';
 import { NAILS, readNails } from './nail-look.mjs';
 import { nailSeats, outline } from './nails.mjs';

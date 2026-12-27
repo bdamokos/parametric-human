@@ -4,7 +4,7 @@
 // flattens against them.
 import { BufferAttribute, Matrix4, Vector3 } from 'three';
 import { releaseShared, shareGeometry } from '../geometry.mjs';
-import { smooth } from './lips.mjs';
+import { smooth } from './chart.mjs';
 
 const { abs, max, min, hypot } = Math;
 const YIELD = 2.6, SLIDE = 1.2; // mm

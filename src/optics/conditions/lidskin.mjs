@@ -1,5 +1,5 @@
 import { Vector2, Vector3 } from 'three';
-import { flush } from '../../tears/shader.mjs';
+import { flush } from '../../skin/flush-tint.mjs';
 
 // The lids of a sore red eye. The skin turns pink next to the lashes and in the
 // corners, unevenly, and fades out before the brow and the cheek. It swells a

@@ -4,7 +4,7 @@
 import { MathUtils } from 'three';
 import { shapeBrows } from '../face-features.mjs';
 import { applyShape } from '../face-shape.mjs';
-import { chartAt } from '../mouth/lips.mjs';
+import { chartAt } from '../mouth/chart.mjs';
 
 export const CALM = 'calm';
 const mm = .001, { smoothstep } = MathUtils, { abs, exp, max, min } = Math;

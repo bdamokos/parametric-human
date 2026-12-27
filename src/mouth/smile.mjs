@@ -6,7 +6,7 @@
 // further out. The jaw target alone would drag them down and in, and a laugh
 // would look like a shout.
 import { finish } from '../shared/pose-grid.mjs';
-import { smooth } from './lips.mjs';
+import { smooth } from './chart.mjs';
 
 const { abs, max, min, sqrt } = Math;
 // Targets that drop the jaw, and how far as a share of the first.

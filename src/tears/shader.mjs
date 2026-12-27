@@ -3,21 +3,11 @@
 // thickness of the film, and its slope bends the clear coat of the material. No
 // texture and no attribute is read.
 import { Vector3, Vector4 } from 'three';
-import { BLOOD } from '../skin/tone.mjs';
 import { POINTS } from './path.mjs';
 
+export { flush } from '../skin/flush-tint.mjs';
+
 export const TRACKS = 4;
-const { max, min } = Math, DEEP = [.16, .27, .17];
-
-/**
- * What full redness absorbs per channel. Under much melanin a flush hardly shows as red: the
- * skin turns a little deeper and browner, with a hint of violet.
- */
-export const flush = melanin => {
-  const dark = min(1, max(0, melanin - .25) / 1.7);
-  return BLOOD.map((x, i) => .54 * x * (1 - dark) + DEEP[i] * dark);
-};
-
 export const tearUniforms = () => ({
   tearPath: { value: Array.from({ length: TRACKS * POINTS }, () => new Vector4()) }, // places at even steps, then the width there
   tearRun: { value: Array.from({ length: TRACKS }, () => new Vector4()) },           // reach, width, size of the drop resting at the end, the whole length or 0
