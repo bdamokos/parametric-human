@@ -278,10 +278,10 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     const k = mesh.morphTargetDictionary[TARGET], { position, normal } = mesh.geometry.morphAttributes;
     return { position: position[k], normal: normal[k] };
   };
-  const round = figure.atLeast('body', 'round');
+  const round = figure.atLeast('body', 'round'), bands = [];
   const finish = (mesh, folds) => {
     surface(mesh, sides, last(mesh), folds);
-    for (const side of sides) if (side.ear.hole) hangLobe({ mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), dense: round && figure.lod[0].includes(mesh), addMesh, own });
+    for (const side of sides) if (side.ear.hole) bands.push(hangLobe({ mesh, side, target: last(mesh), fine: figure.lod[0].includes(mesh), dense: round && figure.lod[0].includes(mesh), addMesh, own }));
   };
   for (const mesh of bodies) if (!round || !figure.lod[0].includes(mesh)) finish(mesh);
   // The finest skin gets its shape again at the points that lie between.
@@ -292,4 +292,5 @@ function install({ figure, meta, addMesh, own }, { ears, changes }) {
     shapeSkin(mesh, sides, target);
     finish(mesh, polish(mesh, sides, target));
   } });
+  return { match: () => bands.forEach(match => match()) };
 }

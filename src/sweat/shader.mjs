@@ -161,7 +161,7 @@ const surface = `
     sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.95 - 0.25 * film)), dome, smoothstep(0.0, 0.4, drops)));
     // A bead gathers the light on the side away from the lamp.
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
-    #ifndef USE_CLEARCOAT
+    #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
       roughnessFactor = mix(roughnessFactor, sweatRough, 0.8 * sweatCoat);
       normal = normalize(mix(normal, dome, 0.7 * drops));
     #endif
@@ -172,12 +172,12 @@ const surface = `
 export const sweatLayer = uniforms => ({
   key: 'sweat', uniforms, vertexHead, vertexBody, fragmentHead, surface,
   coat: `
-#ifdef USE_CLEARCOAT
+#if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
   clearcoatNormal = sweatNormal;
 #endif
 `,
   light: `
-#ifdef USE_CLEARCOAT
+#if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
   material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.07, 1.0); // A bead also gathers what enters it and sends a part back from its far side.
   material.clearcoatF0 = vec3(mix(0.0201, 0.05, dropBody));
   // Skin under water hardly mirrors: the two bend light almost alike.

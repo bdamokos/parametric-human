@@ -4,9 +4,10 @@
 // Then each is cut where the other lies outside it, and a strip between the two
 // borders makes one skin of them. Lengths are in millimetres in the frame of the
 // ear, as in shape.mjs.
-import { BufferGeometry, DataTexture, Float32BufferAttribute, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Vector2, Vector3 } from 'three';
+import { BufferGeometry, DataTexture, Float32BufferAttribute, LatheGeometry, LinearFilter, LinearMipmapLinearFilter, MathUtils, Matrix4, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Uint32BufferAttribute, Vector2, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
+import { namesake } from '../shared/namesake.mjs';
 import { LEVEL, earField, lobeTurn } from './shape.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils, { cos, sin, hypot, max, min, PI } = Math, mm = .001;
@@ -291,8 +292,9 @@ function strip(p, q) {
 
 // Everything the skin's material reads, from the skin of the lobe. The corners of a
 // triangle that would span two islands of the picture all read the same place.
-function dress(geometry, band, source, { mirror, origin, shift }) {
-  const { uv } = source.attributes, place = band.from.map(({ face, share }) => [face, share]), use = [], index = [];
+// Returns what brings the band up to date after somebody added to the skin.
+function dress(geometry, band, mesh, { mirror, origin, shift }) {
+  const { uv } = mesh.geometry.attributes, place = band.from.map(({ face, share }) => [face, share]), use = [], index = [];
   const at = k => {
     const [face, share] = place[k];
     return [0, 1].map(c => face.reduce((sum, i, j) => sum + share[j] * uv.getComponent(i, c), 0));
@@ -335,21 +337,42 @@ function dress(geometry, band, source, { mirror, origin, shift }) {
     });
     return pack(size, ([k, other], i, to) => values[limit === Infinity ? k : other].forEach((v, c) => to.setComponent(i, c, v)));
   };
-  for (const [name, attribute] of Object.entries(source.attributes)) {
-    if (['position', 'normal', 'skinIndex', 'skinWeight'].includes(name)) continue;
+  const take = (name, attribute) => {
     const mixed = ([face, share], c) => face.reduce((sum, v, j) => sum + share[j] * attribute.getComponent(v, c), 0);
     // Pores keep their size on the new skin.
     if (name === 'skinPlace') {
       const away = even(3, (k, c) => mixed(place[k], c) - (c ? 1 : mirror) * band.from[k].at[c] * mm);
       geometry.setAttribute(name, pack(3, ([k], i, to) => band.points[k].toArray().forEach((v, c) => to.setComponent(i, c, away.getComponent(i, c) + (c ? 1 : mirror) * v * mm))));
-    } else if (['color', 'skinZone', 'skinFlow', 'skinMark', 'skinBack'].includes(name)) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c)));
+    } else if (name === 'skinZones') {
+      // Shares of eight bits, four in each number.
+      const byte = (v, c) => attribute.getComponent(v, c >> 2) >>> 8 * (c & 3) & 255, shares = even(4 * attribute.itemSize, (k, c) => place[k][0].reduce((sum, v, j) => sum + place[k][1][j] * byte(v, c), 0));
+      const packed = new Uint32Array(attribute.itemSize * use.length);
+      for (let i = 0; i < use.length; i++) for (let c = 0; c < shares.itemSize; c++) packed[attribute.itemSize * i + (c >> 2)] |= Math.round(clamp(shares.getComponent(i, c), 0, 255)) << 8 * (c & 3);
+      geometry.setAttribute(name, new Uint32BufferAttribute(packed, attribute.itemSize));
+    } else if (['color', 'skinZone', 'skinFlow', 'skinMark', 'skinBack', 'skinSun'].includes(name)) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c)));
     // Pictures are read across one island of them only.
     else if (name.startsWith('uv')) geometry.setAttribute(name, even(attribute.itemSize, (k, c) => mixed(place[k], c), .012));
     else geometry.setAttribute(name, pack(attribute.itemSize, ([, k], i, to) => {
       for (let c = 0; c < attribute.itemSize; c++) to.setComponent(i, c, name === 'handSkin' ? attribute.getComponent(place[k][0][0], c) : name === 'skinFold' && c > 1 ? -1 : mixed(place[k], c));
     }));
-  }
+  };
+  const taken = new Map(), own = ['position', 'normal', 'skinIndex', 'skinWeight'];
+  const match = () => {
+    const { attributes } = mesh.geometry;
+    for (const [name, attribute] of Object.entries(attributes)) {
+      const last = taken.get(name);
+      if (own.includes(name) || last?.attribute === attribute && last.version === attribute.version) continue;
+      take(name, attribute);
+      taken.set(name, { attribute, version: attribute.version });
+    }
+    for (const name of taken.keys()) if (!attributes[name]) {
+      geometry.deleteAttribute(name);
+      taken.delete(name);
+    }
+  };
+  match();
   geometry.setIndex(index);
+  return match;
 }
 
 // The end of a branch, polished: rings of growth round a middle that lies off the
@@ -464,7 +487,10 @@ function settle({ points, normals, index }, count, reach = 7) {
   }
 }
 
-/** Give one ear its new lobe. It changes `target`, the shape of the skin, and what shows of it, and adds the rest of the lobe. */
+/**
+ * Give one ear its new lobe. It changes `target`, the shape of the skin, and what shows of it, and adds the rest of the lobe.
+ * Returns what brings that up to date with the skin of the body.
+ */
 export function hangLobe({ mesh, side, target, fine, dense, addMesh, own }) {
   const ring = lobeOf(side), skin = skinNear(mesh, side, ring), { mirror, ear } = side, lod = fine ? 0 : 1;
   ring.centre.addScaledVector(ring.axis, .2 - ring.thick);
@@ -506,13 +532,8 @@ export function hangLobe({ mesh, side, target, fine, dense, addMesh, own }) {
   if (dense) sew(mesh, skin, band, after);
   else band.index = band.faces.flat();
 
-  const geometry = own(new BufferGeometry()), base = mesh.material, material = own(base.clone());
-  dress(geometry, band, mesh.geometry, side);
   // The same skin, with all its layers. Whoever looks for the body goes by the name.
-  material.name = 'Ear_lobe';
-  material.onBeforeCompile = base.onBeforeCompile;
-  material.customProgramCacheKey = () => base.customProgramCacheKey();
-  const loop = new Mesh(geometry, material);
+  const geometry = own(new BufferGeometry()), loop = new Mesh(geometry, own(namesake(mesh.material, 'Ear_lobe'))), match = dress(geometry, band, mesh, side);
   loop.name = 'LOD' + lod + '_ear_lobe_' + side.side;
   // Earrings measure it with the rest of the skin.
   loop.userData.flesh = true;
@@ -531,4 +552,5 @@ export function hangLobe({ mesh, side, target, fine, dense, addMesh, own }) {
   // Where the hole is, for whatever else should sit in it: in the frame of the band.
   const { origin, shift } = side, { centre, axis } = ring;
   if (ear.hole) loop.userData.hole = { centre: [mirror * (centre.x * mm + origin.x + shift.x), centre.y * mm + origin.y + shift.y, centre.z * mm + origin.z + shift.z], axis: [mirror * axis.x, 0, axis.z], up: [0, 1, 0], width: 2 * ring.across * mm, height: 2 * ring.tall * mm };
+  return match;
 }

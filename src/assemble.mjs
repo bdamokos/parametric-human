@@ -337,7 +337,10 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     const frame = shapeMouth(entry);
     if (!still) motion.restore();
     setWeights(meshes, frame);
-    return Object.assign({}, ...installed.map(hook => still && hook.drape ? null : hook.update?.(entry)));
+    const state = Object.assign({}, ...installed.map(hook => still && hook.drape ? null : hook.update?.(entry)));
+    // Pieces of skin take over what the others gave to the body.
+    for (const hook of installed) hook.match?.();
+    return state;
   };
   figure.dispose = () => {
     if (disposed) return;
@@ -388,7 +391,7 @@ export function* assembling(kind, source, recipe = {}, { plugins = [], registry 
     // is laid on it: each function in `figure.reshape` takes one mesh.
     const reshape = function* () {
       if (Object.freeze(figure.reshape).length) for (const mesh of new Set(lod.flat())) if (mesh.material.name === asset.materials.skin) {
-        if (mesh !== skin || !reaches(detail, 'body', 'round') && !nails.seats) ownPoints(mesh, release => cleanup.push(release));
+        if (mesh !== skin || !reaches(detail, 'body', 'round') && !nails.seats && !toenails.seats) ownPoints(mesh, release => cleanup.push(release));
         for (const change of figure.reshape) yield* change(mesh);
       }
     };

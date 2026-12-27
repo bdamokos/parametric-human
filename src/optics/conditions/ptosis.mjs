@@ -1,4 +1,4 @@
-import { Float32BufferAttribute, Vector4 } from 'three';
+import { Float32BufferAttribute, Matrix4, Vector4 } from 'three';
 import { addIdentity } from '../../geometry.mjs';
 import { worldPoint } from '../../math.mjs';
 
@@ -48,8 +48,9 @@ export function liftBrow(figure, { eye, amount }, own) {
 // second fold runs beside it. They lie still in the socket,
 // so they are placed on the finished face: millimetres from the middle of the
 // eye, x towards the temple.
+const handed = 'varying vec3 vHeavy;';
 const fragmentHead = /* glsl */`
-varying vec3 vHeavy;
+${handed}
 uniform vec4 heavyLid; // side, amount
 float heavyArc( float x, float top, float ends ) {
   float u = ( x - 0.8 ) / 16.5;
@@ -108,13 +109,20 @@ export function foldLid(figure, { eye, amount }) {
   const e = eye === 'l' ? 0 : 1, much = smooth(amount, 0, .5);
   figure.heavyLids = [0, 1].map(k => k === e ? .55 * much : 0);
   figure.root.updateMatrixWorld(true);
-  const uniforms = { heavyEye: { value: worldPoint(figure.bones['eye_' + eye]) }, heavyLid: { value: new Vector4(e ? -1 : 1, much, 0, 0) } };
-  figure.skin?.extend?.({ key: 'heavy-lid', uniforms, vertexHead: 'uniform vec3 heavyEye; varying vec3 vHeavy;\n', fragmentHead, colour, surface, prepare(mesh, zones, material) {
+  const middle = worldPoint(figure.bones['eye_' + eye]), uniforms = { heavyEye: { value: middle }, heavyLid: { value: new Vector4(e ? -1 : 1, much, 0, 0) } };
+  figure.skin?.extend?.({ key: 'heavy-lid', uniforms, fragmentHead, colour, surface, prepare(mesh, zones, material) {
     const compile = material.onBeforeCompile;
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer);
+      const { mouth } = material.userData;
+      if (mouth) {
+        // The light of the mouth hands over the same place, and a graphics card passes on only fifteen vectors.
+        shader.uniforms.heavyFrom = { value: new Matrix4().makeScale(1000, 1000, 1000).multiply(new Matrix4().makeTranslation(-middle.x, -middle.y, -middle.z)).multiply(mouth.toMouth.clone().invert()) };
+        shader.fragmentShader = shader.fragmentShader.replace(handed, 'uniform mat4 heavyFrom;\n#define vHeavy ( heavyFrom * vec4( vMouth.xyz, 1.0 ) ).xyz');
+        return;
+      }
       // Expressions and the lids have moved the skin by now, the joints have not.
-      shader.vertexShader = shader.vertexShader.replace('#include <skinning_vertex>', () => 'vHeavy = 1000.0 * ( transformed - heavyEye );\n#include <skinning_vertex>');
+      shader.vertexShader = 'uniform vec3 heavyEye; ' + handed + '\n' + shader.vertexShader.replace('#include <skinning_vertex>', () => 'vHeavy = 1000.0 * ( transformed - heavyEye );\n#include <skinning_vertex>');
     };
   } });
 }

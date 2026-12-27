@@ -433,6 +433,7 @@ export const hat = definePlugin({
     return {
       update(entry) {},      // each pose, before contact is measured. May return state.
       afterPose(state, entry) {}, // each pose, after the skeleton is final
+      match() {},                 // after every `update`, for a piece that takes after the skin
       follow() {},                // the chest or the seat has changed under the skeleton, after a pose or between two
       setLOD(level) {},
       dispose() {},
@@ -458,7 +459,7 @@ To change the body itself, use these in `install`:
 | --- | --- |
 | `figure.reshape.push(function* (mesh) { … })` | Shapes the skin of this figure at every level of detail, before hair and accessories go on. The plugin has to come before those |
 | `figure.finer.push({ edges, shape })` | Divides the detailed skin further where `edges(base)` says so, then calls `shape(mesh)` |
-| `figure.skin?.extend(layer)` | Adds a layer to the skin shader: `{ key, uniforms, … }` with GLSL for colour, surface, coat or light |
+| `figure.skin?.extend(layer)` | Adds a layer to the skin shader: `{ key, uniforms, prepare, … }` with GLSL for colour, surface, coat or light. `prepare(mesh, zones, material)` may add attributes. With `over: true` it comes after the other layers |
 | `figure.squint = { l: { yaw, pitch } }` | Turns one eye aside from where the person looks, in degrees |
 
 Use `addMesh(mesh, { lod, bone, space, socket })` to attach geometry.

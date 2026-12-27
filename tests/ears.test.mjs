@@ -6,6 +6,9 @@ import test from 'node:test';
 import { Box3, Raycaster, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { cold } from 'parametric-human/physiology';
+import { sunburn } from 'parametric-human/sunburn';
+import { sweating } from 'parametric-human/sweat';
 import { earShape, readEars } from '../src/ears/index.mjs';
 
 test('ear options go to the side they name, and wrong ones are refused', () => {
@@ -73,6 +76,25 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
       }
       human.dispose();
     }
+  });
+  await t.test('the band of a stretched lobe gets what cold, sweat and the sun bring to the skin', () => {
+    const human = assembleHuman(base, { ...recipe, level: 'live' }, { plugins: [earShape({ stretched: { l: 10 } }), cold(), sweating(), sunburn({ clothing: [] })] });
+    const pairs = [0, 1].map(level => [human.lod[level].find(mesh => mesh.material.name === 'Human_skin'), human.lod[level].find(mesh => mesh.name === 'LOD' + level + '_ear_lobe_l')]), own = ['position', 'normal', 'skinIndex', 'skinWeight'];
+    const read = mesh => Object.entries(mesh.geometry.attributes).filter(([name]) => !own.includes(name)).map(([name, { array, itemSize }]) => [name, array instanceof Uint32Array, itemSize].join()).sort();
+    const pale = pairs[1][1].geometry.attributes.color.array.slice();
+    human.setPose({ cold: .8, sweat: { level: .8 }, sunburn: { dose: 14, days: 1 } });
+    for (const [skin, band] of pairs) {
+      assert.deepEqual(read(band), read(skin));
+      assert.equal(band.material.customProgramCacheKey(), skin.material.customProgramCacheKey());
+      assert.equal(band.material.version, skin.material.version);
+    }
+    const [fine, coarse] = pairs.map(([, band]) => band.geometry.attributes);
+    assert.ok(fine.skinSun.array.some((v, i) => i % 4 === 0 && v > .1));
+    assert.ok(coarse.color.array.some((v, i) => i % 3 === 1 && v < .95 * pale[i]));
+    human.setPose({});
+    assert.ok(!fine.skinSun && !pairs[0][1].geometry.attributes.skinSun);
+    assert.ok(pairs[1][1].geometry.attributes.color.array.every((v, i) => Math.abs(v - pale[i]) < 1e-6));
+    human.dispose();
   });
   await t.test('a stud sits on the lobe wherever that is', () => {
     for (const shape of [{ lobe: -1 }, { lobe: 1 }, { prominence: 1 }]) {

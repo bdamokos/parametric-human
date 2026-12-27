@@ -57,7 +57,7 @@ for (const file of folder ? (await readdir(folder)).filter(name => /_base\.glb$/
     for (const [varicose, spider] of [[.3, 0], [0, .6], [1, 1]]) {
       const items = veins(varicose, spider), layers = skinLayers(surface, items, 1);
       assert.ok(items.length && layers.windows.length <= PARTS);
-      const low = Array(7).fill(Infinity), high = Array(7).fill(-Infinity);
+      const low = Array(9).fill(Infinity), high = Array(9).fill(-Infinity);
       for (const window of layers.windows) layers.scan(window, 192, (_, out) => out.forEach((v, k) => {
         low[k] = min(low[k], v);
         high[k] = max(high[k], v);

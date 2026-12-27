@@ -54,21 +54,21 @@ const surface = `
   }
   vec3 risen = skinTurn(-vViewPosition, normal, ${f(2 * .001 * RELIEF)} * clamp(makeRise, -0.5, 0.5), faceDirection);
   if (makeRise != vec2(0.0)) normal = risen;
-  #ifndef USE_CLEARCOAT
+  #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
     roughnessFactor = mix(roughnessFactor, 0.27, 0.8 * makeGloss);
   #endif
 }
 `;
 
 const coat = `
-#ifdef USE_CLEARCOAT
+#if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
   // A film of gloss evens out what is small and still follows the pleats of the lips.
   clearcoatNormal = normalize(mix(clearcoatNormal, mix(skinSmooth, normal, 0.8), step(0.004, makeGloss)));
 #endif
 `;
 
 const light = `
-#ifdef USE_CLEARCOAT
+#if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
   if (makeGloss > 0.004) {
     material.clearcoat = max(material.clearcoat, min(1.0, makeGloss));
     material.clearcoatRoughness = mix(0.34, 0.07, smoothstep(0.2, 0.95, makeGloss));
