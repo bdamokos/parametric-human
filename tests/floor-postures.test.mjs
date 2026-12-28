@@ -57,6 +57,23 @@ test('the way down begins where it is told and ends where the way up starts', ()
   }
 });
 
+test('floor transitions keep crowd clothes in their cut as the joints move', t => {
+  const human = assembleHuman(syntheticHuman(), { level: 'crowd', wardrobe: ['breton', 'chinos'] });
+  t.after(() => human.dispose());
+  const meshes = new Set(human.lod.flat().filter(mesh => /^Garment_/.test(mesh.material.name)));
+  const positions = [...meshes].map(mesh => mesh.geometry.attributes.position.array);
+  const cut = positions.map(array => array.slice());
+  assert.ok(cut.length);
+  const unchanged = () => positions.every((array, mesh) => array.every((value, i) => value === cut[mesh][i]));
+
+  for (const plan of [floorToStand(human, { from: 'side_sit' }), standToFloor(human, { to: 'side_sit' })]) {
+    plan.sample(.4 * plan.duration);
+    assert.ok(unchanged(), 'the solver deformed the crowd cloth buffers');
+    human.setPose({});
+    assert.ok(unchanged(), 'the crowd cloth buffers changed after returning to rest');
+  }
+});
+
 test('any moment looks the same in any order, and no joint jumps', () => {
   for (const from of FLOOR_POSTURES) {
     const rise = floorToStand(plain, { from, support: 'floor' }), steps = Math.round(rise.duration * 60), list = [];
