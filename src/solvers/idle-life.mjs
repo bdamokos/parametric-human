@@ -1,4 +1,4 @@
-import { breathingRate, sampleBreathing } from './breathing.mjs';
+import { sampleBreathing } from './breathing.mjs';
 import { channelMask, composeChannels } from './channel-mixer.mjs';
 import { cos, sin } from './exact-math.mjs';
 import { sampleMotorNoise, samplePosturalSway, sampleStance } from './motor-variability.mjs';
@@ -134,6 +134,13 @@ const EARLY = { hips: .14, chest: .06 };
 // `side` moves the head past the chest.
 const LATE = .16, CHEST = .34, HEAD = .4, BEND = .0022, SIDE = .009;
 
+// Nobody balances with the hips right above the ankles. People at ease hang
+// forward on their calves with the trunk upright: the centre of mass is 4.8 cm
+// ahead of the ankles, the hips 6.2 cm (Hasegawa 2017, 136 adults on a force
+// plate). The flesh of these bodies already is 2 to 3 cm ahead. The hips go the
+// rest of the way, a share of the leg's length.
+const REST = .046;
+
 // A free arm never hangs still. It wanders by a centimetre at the hand, swings
 // against the start and stop of a shift (`push`, in g to the left) and is
 // carried outwards by the ribs. It leans on the body a little more than one
@@ -256,7 +263,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const vary = (channel, slowest, quickest) => sampleMotorNoise(t, { seed, channel, slowest,
       fastest: Math.max(slowest, Math.min(fastest, quickest)) }).value;
     const breath = state.breath ?? sampleBreathing(t, { ...state, breathCue: face.breathCue ?? state.breathCue,
-      breathPhase: state.breathPhase ?? t * breathingRate(state) + .3 * vary(90, .02, .08),
+      breathOffset: (state.breathOffset ?? 0) + .3 * vary(90, .02, .08),
       breathDepth: (state.breathDepth ?? 1) * (1 + .13 * clamp(vary(91, .03, .12), -2.5, 2.5)) });
     const joints = { ...base.joints }, morphs = { ...base.morphs, ...face.expressions };
     const pose = { ...base, joints, morphs };
@@ -276,12 +283,13 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       const own = 1 - Math.max(...['root', ...swayed].map(name => owned(name))), free = still * own;
       const { left, right } = step?.feet ?? standing?.feet ?? {};
       const { x: stride, z: along } = step ? strideOf({ legs: standing.legs, feet: step.feet }) : { x: usualStride, z: usualAlong };
-      if (standing) { usual = own; centre = own * (left.z + right.z) / 2; }
+      centre = own * REST * length;
+      if (standing) { usual = own; centre += own * (left.z + right.z) / 2; }
       const { load, moving, ahead } = stanceAt(t, step), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
       lean.x = stride * weight + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
-      if ((standing ? own : free) && typeof legs === 'object') {
+      lean.z = along * weight + centre + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
+      if (own && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
@@ -299,9 +307,10 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       } else trunk.side = -38 * stride * weight;
       const { y, joints: limbs } = solveStanding(legs, { ...lean, pelvis: hipped, ease: (.0008 + .003 * moving) * free * free + (standing ? .0008 * own * own : 0), apart: free * apart,
         ...standing && { feet: { left: placed(left, own), right: placed(right, own) } } });
-      if (standing ? own : free) {
+      if (own) {
         stand = { y, low: own * (standing?.low ?? 0), joints: { ...limbs, ...hipped && { pelvis: hipped } } };
-        shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + lean.z * lean.z);
+        const z = lean.z - rest;
+        shift = (lean.x < 0 ? -1 : 1) * Math.sqrt(lean.x * lean.x + z * z);
       }
     }
     // Every burst of a laugh tosses the shoulders and bends the trunk forward.
@@ -322,8 +331,7 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     const spontaneous = gain * (1 - finite(face.headMicroFreeze ?? 0));
     const attending = manual ? 0 : spontaneous;
     const scan = .7 * spontaneous * (1 - view.weight) * vary(96, .05, .4);
-    // Whoever waits looks round between glances, unless a score has the eyes. The
-    // look stays on a place while the head moves on.
+    // Whoever waits looks round between glances, unless a score has the eyes.
     const roam = standing && face.gazeYawDeg == null ? attending * (1 - view.weight) : 0;
     const eye = sampleEyeLife(t, { seed, blinkRateScale: face.blinkRateScale ?? state.blinkRateScale, roam });
     if (base.gaze == null) {
@@ -335,7 +343,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
     if (!manual) {
       const aim = eyeAim(view, joints);
       pose.eyes = {
-        yaw: (face.gazeYawDeg ?? 0) + (2.8 - 4.5 * roam) * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
+        // The look stays on a place while the head moves on.
+        yaw: (face.gazeYawDeg ?? 0) - 1.7 * scan + gain * eye.eyes.yaw + attending * (aim.yaw + (mood ? strays * mood.eyes.yaw : 0)),
         pitch: -(face.gazePitchDeg ?? 0) + gain * eye.eyes.pitch + attending * (aim.pitch + (mood ? strays * mood.eyes.pitch : 0)),
       };
       if (!face.expressions && view.smile) morphs.smile = Math.max(morphs.smile ?? 0, attending * view.smile);

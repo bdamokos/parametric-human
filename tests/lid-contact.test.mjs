@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Line3, MathUtils, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { loadHuman } from 'parametric-human/node';
+import { assembleChild } from 'parametric-human/children';
+import { loadChild, loadHuman } from 'parametric-human/node';
 import { createTissueMotion } from 'parametric-human/solvers';
 import { frontView } from './support/front.mjs';
 import contract from '../src/contract-data.mjs';
@@ -119,6 +120,19 @@ for (const file of folder ? await readdir(folder) : []) {
       }
       human.dispose();
     }
+  });
+}
+
+// Skin and eyes of the bases are the same on both sides, so the wet edge is too.
+for (const file of folder ? ['female_base.glb', 'male_base.glb', 'child_10.glb'] : []) {
+  test(file + ' opens both eyes equally wide between the wet edges', async () => {
+    const human = file.startsWith('child') ? assembleChild(await loadChild(join(folder, file)), { level: 'live' }) : assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
+    human.setPose({});
+    const { position } = human.lod[0].find(mesh => mesh.name === 'LOD0_waterline').geometry.attributes, half = position.count / 2, left = new Vector3(), right = new Vector3();
+    let off = 0;
+    for (let i = 0; i < half; i++) off = Math.max(off, left.fromBufferAttribute(position, i).distanceTo(right.fromBufferAttribute(position, half + i).multiply(new Vector3(-1, 1, 1))));
+    assert.ok(off < 2e-4, `the wet edges differ by ${off * 1e3} mm`);
+    human.dispose();
   });
 }
 

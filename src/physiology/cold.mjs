@@ -10,7 +10,7 @@ import { adultsOnly } from '../shared/grown.mjs';
 import { coldShares } from './cold-map.mjs';
 import { chill, coldLayer, lossSeen } from './cold-shader.mjs';
 import { skinFields } from '../skin/fields.mjs';
-import { palmar } from '../skin/tone.mjs';
+import { nailBed, palmar } from '../skin/tone.mjs';
 
 const fields = ['level', 'goosebumps', 'pallor', 'cyanosis'], { max, min } = Math;
 const ramp = (from, to, x) => max(0, min(1, (x - from) / (to - from)));
@@ -59,7 +59,7 @@ export const cold = () => definePlugin({
         // Down stands on end with the bumps and catches more light.
         if (down) down.x = soft * (1 + 1.2 * goosebumps);
         // The bed shows through a clear nail.
-        if (!painted) for (const { material, own } of nails) material.color.copy(own).multiply(new Color(...chill(pallor, cyanosis, palmar(figure.skin.tone.melanin), 1.2)));
+        if (!painted) for (const { material, own } of nails) material.color.copy(own).multiply(new Color(...chill(pallor, cyanosis, nailBed(figure.skin.tone.melanin), 1.2)));
       },
     };
   },

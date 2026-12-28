@@ -17,7 +17,7 @@ import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/f
 import { regionFields } from './skin/regions.mjs';
 import { flushLayer, skinShader } from './skin/shader.mjs';
 import { atWork, strainTable, strainTexture, sumStrain, TARGETS } from './skin/strain.mjs';
-import { bloodSeen, pigments, veinTint } from './skin/tone.mjs';
+import { bloodClouds, bloodSeen, cloudy, lightReach, pigments, veinTint } from './skin/tone.mjs';
 import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from './skin/layers.mjs';
 import { anyLarge, paintPatches, sheenUniforms } from './skin/extra.mjs';
 import { bareSpots, hairTest, hornLayer, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
@@ -174,7 +174,8 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, .7 * age) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
-    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, .07 + .3 * dry) },
+    skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, (.07 + .3 * dry) * bloodClouds(tone.melanin)) },
+    skinCloud: { value: new Vector3(...cloudy(tone.melanin)) },
     // Sun spots, then tendons on the back of the hands.
     skinAge: { value: new Vector2(years ? years.spots / (1 + 1.2 * tone.melanin) : 0, (years?.hands ?? 0) * flat) },
     skinSeed: { value: new Vector3(next(), next(), next()) },
@@ -382,9 +383,10 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
         paint?.base_color.map.dispose();
         colour = blood;
         const map = paintedSkin(mesh, uniforms, layers, traits.tone, { ink: traits.ink, flush: traits.flushOf(mesh) });
+        const reach = lightReach(traits.melanin);
         paint = { base_color: { map, value: map.userData.factor },
           // Light spreads less far in a small face.
-          subsurface_radius: .0015 * traits.scale / (1 + .38 * traits.melanin), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
+          subsurface_radius: .001 * reach[0] * traits.scale, subsurface_radius_scale: reach.map(x => x / reach[0]), coat_weight: .06 + .2 * traits.oil, coat_roughness: .36 };
       }
       return paint;
     } },

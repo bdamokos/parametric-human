@@ -216,6 +216,11 @@ function stands(human, scale = 1) {
   const feet = ['foot_l', 'foot_r'].map(name => human.bones[name]);
   const place = b => [b.getWorldPosition(new Vector3()), b.getWorldQuaternion(new Quaternion())];
   const before = feet.map(place), pelvis = human.bones.pelvis, start = place(pelvis)[0];
+  // Hips at ease are ahead of the ankles.
+  const still = createIdleLife({ seed: 1, legs });
+  still.noteInteraction(0);
+  human.setPose(still.sample(2).pose);
+  const ease = place(pelvis)[0].z;
   const life = createIdleLife({ seed: 1, legs }), mixer = createChannelMixer({ layers: { task: {} } });
   mixer.claim('task', { channels: ['arms'], at: 12, until: 18 });
   const reach = { joints: { shoulder_r: { raise: 80 }, elbow_r: { flex: 10 }, shoulder_l: { raise: 80 }, elbow_l: { flex: 10 } } };
@@ -232,7 +237,7 @@ function stands(human, scale = 1) {
     assert.ok(moved.y < 1e-6 && moved.y > -.02 * scale);
     most = Math.max(most, Math.abs(shift));
     bent = Math.max(bent, pose.joints.knee_l.flex, pose.joints.knee_r.flex);
-    if (t > 13 && t < 18) back.push(moved.z);
+    if (t > 13 && t < 18) back.push(place(pelvis)[0].z - ease);
     assert.ok(Math.min(pose.joints.knee_l.flex, pose.joints.knee_r.flex) < 14, 'both knees only give a little');
   }
   assert.ok(most > .03 * scale && most < .07 * scale, 'shift ' + most);

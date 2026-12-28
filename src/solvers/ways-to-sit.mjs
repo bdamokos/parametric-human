@@ -2,11 +2,13 @@
 // one person: where the feet are, how far the knees are apart, how upright the
 // trunk is and what the hands do. Degrees, positive to the left and down.
 // Metres. Sources: docs/life.md.
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { pregnancyAmounts, pregnancyOf } from '../shared/pregnancy.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
-import { drapes } from '../shared/cloth.mjs';
+import { contactSurfaces, drapes, wornLevels } from '../shared/cloth.mjs';
+import { liftOf, raiseThigh } from '../shared/hip.mjs';
 import { findLap, holdLap } from '../shared/lap-hands.mjs';
+import { visitLowest } from '../shared/lowest.mjs';
 import { backRoom, clothedBody } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
 import { sampleMotorNoise } from './motor-variability.mjs';
@@ -62,6 +64,46 @@ function settleBack(human, pose, { lean, behind }, rests) {
     }
     moved -= rests ? gap : Math.min(0, gap - .04);
     Object.assign(pose.root, { x: x + moved * s, z: z + moved * c });
+  }
+}
+
+// Height of the lowest point of each foot, with its shoe.
+function solesOf({ skeleton }) {
+  const p = new Vector3(), quietly = wornLevels.get(skeleton)?.quietly ?? (work => work());
+  return quietly(() => sides.map(([, name]) => {
+    const mine = skeleton.bones.map(bone => bone.name === 'foot_' + name || bone.name === 'ball_' + name);
+    let low = Infinity;
+    for (const mesh of contactSurfaces.get(skeleton) ?? []) {
+      if (mesh.skeleton !== skeleton || mesh.userData.contact === false) continue;
+      const { skinIndex, skinWeight } = mesh.geometry.attributes;
+      visitLowest(mesh, () => low, i => {
+        let share = 0;
+        for (let k = 0; k < 4; k++) if (mine[skinIndex.getComponent(i, k)]) share += skinWeight.getComponent(i, k);
+        if (share > .5) low = Math.min(low, mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).y);
+      }, mine);
+    }
+    return low;
+  }));
+}
+
+// Two hips are seldom equally high, and flesh and clothes give by different
+// amounts under each thigh. So the soles end a few millimetres off the floor.
+// Each thigh turns about the axis of its knee until its sole is down, while
+// shin and foot keep their angle. On a seat too high for the legs the feet hang.
+function settleFeet(human, pose) {
+  const { joints } = pose, start = { ...joints }, turned = { l: 0, r: 0 };
+  for (let pass = 0; pass < 3; pass++) {
+    human.setPose(pose);
+    human.root.updateMatrixWorld(true);
+    const soles = solesOf(human), upright = human.root.getWorldQuaternion(new Quaternion()).invert();
+    if (soles.every(low => Math.abs(low) < 2e-4)) return;
+    sides.forEach(([, name, sign], i) => {
+      if (!Number.isFinite(soles[i])) return;
+      const hip = 'hip_' + name, knee = 'knee_' + name, [top, end] = ['thigh_', 'calf_'].map(bone => human.bones[bone + name].getWorldPosition(new Vector3()));
+      turned[name] = clamp(turned[name] - soles[i] / Math.max(.15, liftOf(joints[hip], sign, end.sub(top).applyQuaternion(upright))) * degrees, -5, 5);
+      joints[hip] = raiseThigh(start[hip], sign, turned[name]);
+      joints[knee] = { ...start[knee], flex: start[knee].flex + turned[name] };
+    });
   }
 }
 
@@ -125,6 +167,9 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
   }
   joints.head.pitch -= .5 * joints.spine.lean;
   if (backrest) settleBack(human, pose, backrest, rests);
+  // A skirt hangs from the thighs with no seat under it, and lower thighs would
+  // take it further in.
+  if (!skirt) settleFeet(human, pose);
 
   // One hand lies further along than the other, and on somebody who leans back
   // both lie a little nearer the hips.
@@ -147,7 +192,10 @@ export function planSitting(human, { seed = 0, seat = .45, backrest, armrests = 
     const { joints: arms, fingers, body, strain } = planHandUse(human, way, { side: over, height: way === 'clasp' ? folded({ ...pose, root: {} }) + vary(33, .1, .1, 0, .3) : 0, pose: (_, body) => human.setPose({ ...pose, root: {}, joints: joinBody(joints, body, 1) }), scale, seated: true });
     // Not everybody's arms go round the chest.
     if (way === 'crossed' && !hands && strain > .03) return together('clasp');
-    return { hands: way, legs: manner, pose: { ...pose, joints: { ...joinBody(joints, body, 1), ...arms }, fingers } };
+    const whole = { ...pose, joints: { ...joinBody(joints, body, 1), ...arms }, fingers };
+    // The trunk goes along with the arms, and takes the hips with it.
+    if (!skirt) settleFeet(human, whole);
+    return { hands: way, legs: manner, pose: whole };
   };
   if (['between', 'crossed', 'clasp'].includes(use)) return together(use);
   let handRest;

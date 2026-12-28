@@ -58,7 +58,9 @@ export function sampleLaugh(t, key, style = laughs.belly_laugh) {
   // a narrow crescent so a glint of the eye stays alive.
   const firstOpen = (at, t) => ramp(at - .14, at + .24, t);
   const firstBurst = k === 0 && bursts ? ramp(.55, .95, loud) * firstOpen(now.at, t) * (1 - ramp(.28, .70, age)) : k === -1 ? ramp(.55, .95, next.loud) * firstOpen(next.at, t) : 0;
-  const crescent = (.38 * voice + .24 * pulse + .16 * ramp(.35, .62, t) * (1 - intake)) * ramp(.45, .9, Math.max(loud, next.loud));
+  // Its strength goes over to the next group during the intake, never at once.
+  const hard = loud => ramp(.45, .9, loud), strength = hard(loud) + (hard(next.loud) - hard(loud)) * intake;
+  const crescent = (.38 * voice + .24 * pulse + .16 * ramp(.35, .62, t)) * strength;
   return {
     pulse, air: 1 - spent * (1 - intake),
     voice,

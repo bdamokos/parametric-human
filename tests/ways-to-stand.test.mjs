@@ -6,7 +6,7 @@ import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { createChannelMixer, createIdleLife, planArmMotion, planStanding } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, measureLegs, planArmMotion, planStanding } from 'parametric-human/solvers';
 import { createBodyEnvelope } from '../src/shared/body-envelope.mjs';
 import { planHandUse } from '../src/solvers/standing-hands.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -81,6 +81,28 @@ test('each sole lies on its own ground, on a ramp, across a slope and on a kerb'
   // Half of a sole over an edge: the foot looks for a place that holds it.
   const { feet } = planStanding(human, { seed: 4, uses: 0, ground: (x, z) => z > .05 ? -.12 : 0, mark: { surfaceY: 0 } });
   assert.ok(Math.abs(feet.left.y - feet.right.y) < .01 && Math.abs(feet.left.z) > .05, JSON.stringify(feet));
+});
+
+test('people stand with their weight over the middle of the feet, not over the ankles', async () => {
+  const bases = process.env.HUMAN_BASES, figures = bases ? await Promise.all(['female', 'male'].map(async sex => assembleHuman(await loadHuman(join(bases, sex + '_base.glb')), { level: 'crowd' }))) : [human];
+  // Segment masses and centres as in solveWholeBodyReach.
+  const parts = [['pelvis', 'spine_01', .25, .142], ['spine_01', 'spine_03', .56, .138], ['spine_03', 'neck_01', .5, .217], ['head', 'head', 0, .081],
+    ...['_l', '_r'].flatMap(s => [['thigh', 'calf', .433, .1], ['calf', 'foot', .433, .0465], ['foot', 'ball', .5, .0145], ['upperarm', 'lowerarm', .436, .028], ['lowerarm', 'hand', .43, .016], ['hand', 'hand', 0, .006]].map(([a, b, ...rest]) => [a + s, b + s, ...rest]))];
+  for (const figure of figures) {
+    const z = name => at(figure, name).z, ankles = () => (z('foot_l') + z('foot_r')) / 2, legs = measureLegs(figure.skeleton);
+    const straight = (show(figure, { surfaceY: 0 }), z('neck_01') - (z('thigh_l') + z('thigh_r')) / 2);
+    for (const planned of [false, true]) {
+      let weight = 0, trunk = 0;
+      for (let seed = 0; seed < 24; seed++) {
+        show(figure, createIdleLife({ seed, ...planned ? { standing: planStanding(figure, { seed, uses: 0 }) } : { legs } }).sample(3 + seed, { pose: { surfaceY: 0 } }).pose);
+        weight += parts.reduce((sum, [a, b, share, mass]) => sum + mass * (z(a) + share * (z(b) - z(a))), -ankles()) / 24;
+        trunk += (z('neck_01') - (z('thigh_l') + z('thigh_r')) / 2 - straight) / 24;
+      }
+      assert.ok(weight > .03 && weight < .065, `the centre of mass is ${100 * weight} cm ahead of the ankles`);
+      assert.ok(Math.abs(trunk) < .02, `the trunk leans by ${100 * trunk} cm`);
+    }
+    if (figure !== human) figure.dispose();
+  }
 });
 
 test('hands have something to do until somebody needs an arm', () => {

@@ -1,5 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { HANDSHAPES } from '../shared/hand-library.mjs';
+import { looseCurl } from '../shared/finger-coupling.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { chestTurn, pointingPlace, sampleHand } from './conversation-gesture.mjs';
 import { looseArm, measureLap, restFrame } from './conversation-hands.mjs';
@@ -44,9 +45,10 @@ export function measureConversationRig(figure) {
 const { relaxed, fist, open, flat, spread, tip_pinch: pinched } = Object.fromEntries(Object.entries(HANDSHAPES).map(([name, { angles }]) => [name, angles]));
 const controls = Object.fromEntries(digits.map(digit => [digit, [...new Set([relaxed, fist, open, flat, spread, pinched].flatMap(shape => Object.keys(shape[digit])))]]));
 
-// Finger angles from the reach of each digit, the spread and the pinch.
+// Finger angles from the reach of each digit, the spread and the pinch. A finger
+// that does nothing of its own follows the wrist, which bends to the palm here.
 function handShape(pose) {
-  const wide = pose[11], pinch = pose[12], angles = {};
+  const wide = pose[11], pinch = pose[12], angles = {}, curl = looseCurl(-pose[4]);
   digits.forEach((digit, i) => {
     const reach = pose[6 + i], out = angles[digit] = {}, held = i < 2 ? pinch : .35 * pinch;
     for (const key of controls[digit]) {
@@ -54,6 +56,7 @@ function handShape(pose) {
       let value = reach < 0 ? lerp(at(relaxed), at(fist), Math.min(1, -reach)) : lerp(at(relaxed), at(open), Math.min(1, reach));
       if (reach > 1) value = lerp(value, at(flat), Math.min(1, (reach - 1) / .3));
       if (wide > 0) value = lerp(value, at(spread), wide * Math.max(0, Math.min(1, reach)));
+      if (i && curl[key]) value += curl[key] * Math.max(0, 1 - Math.abs(reach));
       out[key] = held > 0 ? lerp(value, at(pinched), Math.min(1, held)) : value;
     }
   });

@@ -74,6 +74,25 @@ function readLoad(load) {
   };
 }
 
+// A pack, a box or a baby would pull the trunk over the hips. Whoever walks with
+// it leans until trunk, head and arms balance it: they are .678 of the body mass
+// (Winter 2009), their centre .38 of a leg length above the hips. With `behind`
+// at .22 m that gives the 7.8 and 12.6 degrees of men with a pack of 15 and 30 %
+// of their mass (Goh et al. 1998) and the 4 to 5.5 backwards of those with a baby in
+// front (Havens et al. 2024). Radians, forwards positive. Metres from the hips.
+function carriedLean(carrying, legLength) {
+  if (!carrying) return 0;
+  let turning = 0, upright = .678 * .38 * legLength;
+  for (const { share = 0, behind = .22, above = .3, ...rest } of [carrying].flat()) {
+    const [unknown] = Object.keys(rest);
+    if (unknown) throw new TypeError('Unknown ' + unknown + ' in carrying. Use share, behind, above');
+    if (!(share >= 0 && share <= 1 && Math.abs(behind) <= .6 && above >= 0 && above <= 1)) throw RangeError('Expected carrying as { share: 0 to 1 of the body mass, behind: up to .6 m, above: 0 to 1 m }');
+    turning += share * behind;
+    upright += share * above;
+  }
+  return Math.atan2(turning, upright);
+}
+
 const longest = (preferred, { stride, maxStep }) => Math.min(preferred * stride, maxStep);
 
 // Even steps in a measure where the longest step allowed is always 1.
@@ -396,7 +415,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toeOut, onward = false, gathers = 1,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -779,7 +798,7 @@ export function buildPlan({
   if (ground && steps.some(s => Math.abs(s.ledge) > .06)) stairPosture(steps, knots, seed, variability);
   const arrival = steps.length ? planArrival({ steps, knots, legLength, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
-  return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven,
+  return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
 }

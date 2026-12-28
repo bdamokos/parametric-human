@@ -16,7 +16,7 @@ import { Vector3 } from 'three';
 import { adultForm } from '../families.mjs';
 import { bell, chartAt, onHead, random, smooth } from './chart.mjs';
 import { foldShade } from './creases.mjs';
-import { lining, palmar, shift } from './tone.mjs';
+import { bloodClouds, cloudy, lining, nailBed, palmar, shift } from './tone.mjs';
 
 const { abs, hypot, max, min } = Math;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -206,7 +206,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
     return [turn, down, -folds.neck * smooth(1.7, 1, abs(turn)) * smooth(-.2, -.1, down) * smooth(.68, .5, down)];
   }
   // Little melanin lets the blood below show.
-  const light = smooth(1.2, .5, melanin);
+  const light = smooth(1.2, .5, melanin), cloud = cloudy(melanin), seen = bloodClouds(melanin);
   const next = random(seed), tan = patches(next), flush = patches(next);
   // Periorbital tone starts light in young adults (no makeup smudge), deepens gently with age,
   // and varies naturally from person to person.
@@ -282,8 +282,10 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
       if (hand + finger + fore > .3) {
         const inner = m.dot(palms[side]), wrist = at.get('hand_' + side);
         const isHand = smooth(.25, .7, hand + finger);
-        // The change from the back of the hand to the palm runs along its edge.
-        r.palm = isHand * smooth(-.12, .42, inner);
+        // Skin without hair or much pigment covers the palm alone. It ends softly, on the palm side of
+        // both edges of the hand, and over the heel of the hand on the way to the wrist.
+        const { along, length } = rays[side], down = q.copy(p).sub(wrist).dot(along) / length;
+        r.palm = isHand * smooth(.02, .62, inner) * smooth(-.02, .26, down);
         const outside = isHand * (1 - r.palm);
         r.lines = lerp(lerp(r.lines, .85, outside), .3, r.palm);
         r.fuzz = lerp(r.fuzz, .25 * (1 - finger), isHand) * (1 - r.palm);
@@ -305,7 +307,7 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
         r.lines = min(1, r.lines + .3 * knuckle);
         r.oil -= .25 * knuckle;
         r.melanin += knuckle * (.03 + .13 * melanin) + .03 * outside * melanin;
-        r.blood += .13 * knuckle + .12 * tip + (.06 - .07 * melanin) * r.palm;
+        r.blood += .13 * knuckle + .12 * tip;
         r.heat = max(r.heat, .3 * isHand);
         r.thin = .04 + .56 * finger;
         // Elbow: the skin over the point, on the outer side of the joint.
@@ -333,21 +335,22 @@ export function* regionFields({ mesh, skeleton, joints: at, pigment, rich, seed,
       }
     }
     if (folds.neck && uv && head + neck + chest > .5) back.set(onThroat(u, v), 4 * i);
-    r.melanin += (.022 + .02 * melanin) * (1 + .45 * uneven) * tan(p) * (1 - r.palm);
-    r.blood += .014 * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
+    let patch = (.022 + .02 * melanin) * (1 + .45 * uneven) * tan(p) * (1 - r.palm);
+    r.blood += .014 * seen * (1 + 2 * uneven) * flush(p) * (1 - .5 * r.palm);
     r.blood += uneven * (.1 * r.vessels * (1 + .35 * flush(p)) + .05 * r.shade);
     r.melanin += uneven * .05 * r.shade;
     if (uv && hand + finger > .5 && onNail(u, v, rich ? .7 : 1.12)) {
-      // A smooth plate over a bed that has as little pigment as the palm.
+      // A smooth plate over a bed that has little pigment.
+      patch = 0;
       Object.assign(r, { pores: 0, lines: 0, oil: .5, fuzz: 0, freckle: 0, mole: 0, melanin: 0, blood: .06, palm: 0 });
-      r.melanin = .8 * (palmar(melanin) - melanin);
+      r.melanin = .8 * (nailBed(melanin) - melanin);
     }
     r.melanin += (palmar(melanin) - melanin) * r.palm;
     zone.set([r.pores, r.lines * (1 - .3 * r.palm), r.oil, r.fuzz], 4 * i);
     flow.set([r.blush, r.heat, r.thin, r.freckle], 4 * i);
     marks.set([r.mole, r.palm, form.hollow * max(hollow(i), crease)], 3 * i);
     back[4 * i + 3] = r.sun;
-    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter), lining(pigment, c), r.inside);
+    for (let c = 0; c < 3; c++) tone[3 * i + c] = lerp(shift(r.melanin, r.blood, c, filter) * Math.exp(-patch * cloud[c]), lining(pigment, c), r.inside);
   }
   return { zone, flow, tone, marks, back };
 }

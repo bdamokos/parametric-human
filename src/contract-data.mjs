@@ -912,6 +912,7 @@ export default {
     "pupilSize",
     "hands",
     "handForce",
+    "fingerForce",
     "handRest",
     "pockets",
     "dominantHand"
