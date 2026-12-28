@@ -6,13 +6,14 @@ import { assembleHuman } from '../src/assemble.mjs';
 import { planArmMotion } from '../src/solvers/arm-motion.mjs';
 import { buildInteractionMesh, deformInteractionMesh } from '../src/solvers/interaction-mesh.mjs';
 import { loadHuman } from '../src/node/index.mjs';
-import { createSurfaceReader, found, inside, nearest } from '../src/shared/worn-surface.mjs';
+import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../src/shared/worn-surface.mjs';
 import { encloses, handSkin, poseSkin } from '../src/shared/hand-contact.mjs';
 import { FINGERS, handModel } from '../src/shared/hand-model.mjs';
 import { bodyCapsules } from '../src/solvers/body-capsules.mjs';
 import { evaluateClosePose, planClosePose } from '../src/solvers/close-pose.mjs';
 import { posing, smooth, touching } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { callsOf } from './support/work.mjs';
 
 const at = bone => bone.getWorldPosition(new Vector3()), apart = (a, b) => Math.hypot(...a.map((x, k) => x - b[k]));
 const largest = list => Math.max(...list);
@@ -103,6 +104,31 @@ test('an elbow goes where a fast swing asks for it, without jumps', () => {
   assert.ok(Math.abs(mean('up', 0) - mean('down', 0)) > .05, 'the bias has no say in the side of the elbow');
   human.dispose();
 });
+
+// Catches a search that walks the empty room round a figure again, cell by cell.
+// A hand some centimetres off its partner then looks into thousands of cells for
+// each of its points, and an assisted rise takes five minutes to plan instead
+// of one. Counted, so that no machine changes it.
+test('the nearest face is found without a walk through empty room', () => {
+  const points = [], faces = [];
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) points.push(.01 * i, .01 * j, 0);
+  for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) faces.push(5 * j + i, 5 * j + i + 1, 5 * j + i + 6, 5 * j + i, 5 * j + i + 6, 5 * j + i + 5);
+  const sheet = surfaceOf(Float64Array.from(points), faces);
+  assert.ok(nearest(sheet, .02, .02, .004, .06) && Math.abs(found.gap - .004) < 1e-9, 'a point close over the sheet');
+  // From 30 cm above it and from 5 cm. Then from far beside it, where a sheet has no inside
+  // and no outside, and from where nothing is in reach.
+  const asked = [[.02, .02, .3, .5, .3], [.02, .02, .05, .06, .05], [.3, .02, .05, .5], [.5, .5, .5, .06]];
+  const work = callsOf(Math, ['max'], () => callsOf(Map.prototype, ['get'], () => {
+    for (const [x, y, z, reach, gap] of asked) {
+      const met = nearest(sheet, x, y, z, reach);
+      assert.equal(met, gap !== undefined, `from ${x} ${y} ${z}`);
+      if (met) assert.ok(Math.abs(found.gap - gap) < 1e-4, `from ${x} ${y} ${z}: ${found.gap}`);
+    }
+  }));
+  // A walk through every cell in reach takes hundreds of thousands.
+  assert.ok(work < 3000, work + ' steps for four questions');
+});
+
 
 // --- Real people -------------------------------------------------------------
 
@@ -357,7 +383,18 @@ function riseForearms(plan, people, readers) {
 for (const [kind, times, limit] of [['dance_hold', [.262, .49, .525], .004], ['assisted_rise', [.31, .45, .48, .61, .84], .005]]) {
   for (const [one, two] of cast) test(`${kind} keeps fingertips out of the partner's grip for ${one[1]} and ${two[1]}`, { skip }, check => couple(one, two, (a, b) => {
     const people = [a, b], readers = people.map(createSurfaceReader), failures = [];
+    // Catches a plan that takes up the whole pose again for each round of fitting: the
+    // sleeves of a rise are fitted in thirteen rounds at nine moments, and with both
+    // bodies and all their clothes posed for each the plan takes twice as long.
+    // A dance hold poses them for each turn of an elbow that it tries, as often as it must.
+    let poses = 0;
+    for (const human of [a, b]) {
+      const { setPose } = human;
+      human.setPose = entry => { poses++; return setPose(entry); };
+    }
     const plan = planClosePose(a, b, { kind }), dance = kind === 'dance_hold';
+    check.diagnostic(`${poses} whole poses to plan it`);
+    if (!dance) assert.ok(poses < 60, poses + ' whole poses to plan it');
     for (const u of times) {
       const pose = evaluateClosePose(plan, plan.duration * u);
       failures.push(...thumbsThrough(people, u));
