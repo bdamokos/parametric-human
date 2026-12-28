@@ -10,6 +10,7 @@ import { trimColor } from '../shared/trim.mjs';
 import { panelFit } from '../drape.mjs';
 import { sleeveFit } from '../sleeves.mjs';
 import { shoes } from '../shoes.mjs';
+import { highFront } from './high-front.mjs';
 import { readCut } from './cut.mjs';
 import { straighten } from './cut-basics.mjs';
 import { bared, slim } from './cuff-rest.mjs';
@@ -69,6 +70,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
+        if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {
           beneath: i => atCollar?.[i] === 2,

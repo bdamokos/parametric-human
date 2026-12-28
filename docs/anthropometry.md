@@ -226,7 +226,7 @@ What stays out of reach:
 - **Hip width** is 23 mm too wide standing in the default posture. With `posture: 'sitting'` the seated width is within 3 mm for half of the people.
 - **Thumb-tip reach** runs 18 mm short on average, and more for the longest reaches. Put it in `first` when it matters.
 - **Very heavy people** (body mass index above 38) lose up to 6 cm of waist or hip circumference.
-- **Worn on top.** On short, stout people, backpack straps can cut into a jacket and a belt into the belly when they sit. A scarf or neckerchief can dip into a jacket when they turn the head or raise an arm.
+- **Worn on top.** On short, stout people a belt can cut into the belly when they sit. A scarf, a neckerchief or the straps of a backpack can dip into a jacket when they turn the head or raise an arm.
 - **Posture.** Everyone stands as straight as their [age](ageing.md) allows, as people do when they are measured. Nobody slumps.
 - **Seats.** The posed skin does not flatten. [`sitOnChair`](#on-a-chair) sinks the figure 32 mm into a hard seat, as far as flesh gives way.
 
