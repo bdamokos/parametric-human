@@ -30,6 +30,15 @@ function reliefOf(at, index, skip, wide, long, across, along) {
   const spread = (k, from, fall) => { if (top[from] - fall > top[k]) top[k] = top[from] - fall; };
   for (let k = 0; k < wide * long; k++) { if (k % wide) spread(k, k - 1, across); if (k >= wide) spread(k, k - wide, along); }
   for (let k = wide * long - 1; k >= 0; k--) { if (k % wide < wide - 1) spread(k, k + 1, across); if (k < wide * (long - 1)) spread(k, k + wide, along); }
+  // Cloth goes over the edges between these slopes in a round line.
+  const round = (step, inside) => {
+    const from = top.slice();
+    for (let k = 0; k < wide * long; k++) if (inside(k)) top[k] = .5 * from[k] + .25 * (from[k - step] + from[k + step]);
+  };
+  for (let pass = 0; pass < 2; pass++) {
+    round(1, k => k % wide && k % wide < wide - 1);
+    round(wide, k => k >= wide && k < wide * (long - 1));
+  }
   return (a, b) => {
     const u = clamp(a, 0, wide - 1.001), v = clamp(b, 0, long - 1.001), i = floor(u), j = floor(v), k = j * wide + i;
     return lerp(lerp(top[k], top[k + 1], u - i), lerp(top[k + wide], top[k + wide + 1], u - i), v - j);
@@ -76,7 +85,8 @@ export function kneesOf(figure, body, points, index, arm, legs, palette) {
       kneeLine(y, z, line);
       at[i] = sign * (bent[i] - knee.x) / STEP + 9; at[i + 1] = (line.x + .24) / STEP; at[i + 2] = line.y;
     }
-    const top = reliefOf(at, index, arm, 19, 50, 1.05 * STEP, .35 * STEP);
+    // The cloth hangs from the kneecap to both sides, off the skin beside it.
+    const top = reliefOf(at, index, arm, 19, 50, .65 * STEP, .35 * STEP);
     return { knee, top: (out, down) => top(out / STEP + 9, (down + .24) / STEP) };
   });
 }
