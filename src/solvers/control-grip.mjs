@@ -112,7 +112,7 @@ export function closeHand(skin, { position, turn, values, wish = values, touches
       const cross = facing.clone().cross(out).negate(), size = cross.length(), angle = Math.atan2(size, -facing.dot(out)), link = skin.link[own.ids.find(i => skin.link[i] >= 0) ?? own.ids[0]];
       if (size > 1e-6) {
         cross.multiplyScalar(1 / size); inHand.copy(cross).applyQuaternion(back); row.fill(0);
-        if (link >= 0) for (const h of chains[link]) for (const { index, line } of hinges[h].controls) row[index] += line.dot(inHand);
+        if (link >= 0) for (const h of chains[link]) for (const { index, line } of hinges[h].turns) row[index] += line.dot(inHand);
         row[n - 3] = cross.x; row[n - 2] = cross.y; row[n - 1] = cross.z;
         add(Math.min(angle, .6), (touch.face ?? 1) / (16 * degree) ** 2);
       }

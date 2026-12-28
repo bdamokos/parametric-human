@@ -2,7 +2,7 @@
 // way a relaxed thumb does: among all angles that put the pad on the point,
 // take those closest to a comfortable `home`.
 import { Matrix4, Vector3 } from 'three';
-import { syncHelpers } from '../shared/hand-model.mjs';
+import { BASE_ROLL, syncHelpers } from '../shared/hand-model.mjs';
 import { longNails, nailEnd, nailGap } from '../shared/nail-reach.mjs';
 
 // How much a joint resists leaving home: abduct, flex, roll, mcp, ip.
@@ -40,7 +40,8 @@ function eliminate(rows, n) {
 export function reachThumb(model, { target, normal, home, support, tap = 'pad' }) {
   const { hand } = model,
     chain = model.digits.thumb;
-  const controls = chain.flatMap(h => h.controls),
+  // On a screen the thumb turns at its base alone.
+  const controls = chain.flatMap(h => h.controls).map(c => c.control === 'roll' ? { ...c, high: BASE_ROLL } : c),
     tip = chain[2],
     n = controls.length;
   // A long nail leads the pad, so the thumb lies down until the nail is clear.

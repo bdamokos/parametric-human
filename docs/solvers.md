@@ -32,6 +32,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `createArmMotion(skeleton, options)` | The same for targets that arrive live |
 | `createTouch(human)` | [Touch, rest, press or stroke](touch.md) on named places of the face, body, clothes and the other hand |
 | `slingArm(figure, { side, height }, pose)` | The pose of [an arm in a sling](sling.md#the-pose) |
+| `createLandmarkContact(human)` | [Touch, press, brush or hold a landmark](landmark-contact.md) by name, with a hand that suits it and a report of the contact |
 | `solveTwoHandTargets(skeleton, left, right, options)` | Both wrists with one shared spine correction |
 | `solveFingerGrasp(skeleton, side, grasp)` | Shapes the fingers in the hand's own space |
 | `solveHandshape(skeleton, side, shape)`, `planHandshape`, `planHandTransition(skeleton, side, from, to)` | [Handshapes](hands.md#handshapes) whose digits meet on the figure's skin, and the clear way from one to another |

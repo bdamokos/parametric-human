@@ -11,10 +11,13 @@ export const DIGITS = ['thumb', ...FINGERS];
 // Active range of healthy adults in degrees. docs/hands.md lists the sources.
 const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
 export const HAND_LIMITS = {
-  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 55], mcp: [-8, 60], ip: [-15, 82] },
+  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 80], mcp: [-8, 60], ip: [-15, 82] },
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };
+// The thumb turns about its own length at two joints: at its base up to this
+// angle, and by whatever is left at its knuckle.
+export const BASE_ROLL = 55 * DEG;
 const axes = { spread: 'z', mcp: 'x', pip: 'x', dip: 'x', cup: 'x', abduct: 'z', flex: 'x', roll: 'y', ip: 'x' };
 const layout = {
   thumb: [['thumb_01', ['abduct', 'flex', 'roll']], ['thumb_02', ['mcp']], ['thumb_03', ['ip']]],
@@ -112,6 +115,12 @@ function build(skeleton, s) {
         hinge.controls.push(entry);
         angles.push(entry);
       }
+      // What moves this joint, for slopes: its own angles, and the rest of the roll.
+      hinge.turns = [...hinge.controls];
+      if (name === 'thumb_02') {
+        const roll = angles.find(a => a.digit === 'thumb' && a.control === 'roll');
+        hinge.turns.push(hinge.roll = { index: roll.index, sense: roll.sense, line: new Vector3() });
+      } else if (name === 'thumb_01') hinge.turns = hinge.controls.map(c => c.control === 'roll' ? { index: c.index, line: c.base = new Vector3() } : c);
       parent = hinges.push(hinge) - 1;
       digits[digit].push(hinge);
     }
@@ -127,7 +136,13 @@ function build(skeleton, s) {
       for (const c of hinge.controls) {
         c.line.copy(unitAxis[c.axis]).multiplyScalar(c.sense).applyQuaternion(hinge.local);
         if (up) c.line.applyQuaternion(up.q);
-        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * values[c.index]));
+        if (c.base) c.base.copy(c.line).multiplyScalar(values[c.index] > BASE_ROLL ? 0 : 1);
+        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * (c.base ? Math.min(BASE_ROLL, values[c.index]) : values[c.index])));
+      }
+      if (hinge.roll) {
+        const { index, sense, line } = hinge.roll, more = values[index] - BASE_ROLL;
+        line.copy(Y).multiplyScalar(more > 0 ? sense : 0).applyQuaternion(hinge.local).applyQuaternion(up.q);
+        if (more > 0) hinge.local.multiply(scratch.setFromAxisAngle(Y, sense * more));
       }
       hinge.local.multiply(hinge.post).normalize();
       hinge.p.copy(hinge.offset);
@@ -165,6 +180,10 @@ function build(skeleton, s) {
         values[controls.flex.index] = flex;
         own.premultiply(turn('z', swing).multiply(turn('x', flex)).invert());
         values[controls.roll.index] = controls.roll.sense * twist(own, 'y');
+      } else if (hinge.roll && values[hinge.roll.index] > BASE_ROLL - 1e-6) {
+        const bent = Math.atan2(y.z, y.y);
+        values[hinge.controls[0].index] = bent;
+        values[hinge.roll.index] += Math.max(0, hinge.roll.sense * twist(own.premultiply(turn('x', -bent)), 'y'));
       } else values[hinge.controls[0].index] = twist(own, 'x');
     }
     return values;
@@ -241,8 +260,8 @@ export function pointDigits(model, { dir, normal }, directions, strength = 1) {
           if (axis.length() > .05) {
             const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
             const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
-            const { low, high, sense } = model.find['thumb.roll'];
-            inHand.premultiply(about(wanted[0], sense * Math.min(high, Math.max(low, sense * eased))));
+            const { low, sense } = model.find['thumb.roll'];
+            inHand.premultiply(about(wanted[0], sense * Math.min(BASE_ROLL, Math.max(low, sense * eased))));
           }
         }
         local.copy(parent).invert().multiply(inHand);

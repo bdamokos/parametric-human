@@ -16,6 +16,7 @@ import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
+import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
@@ -225,8 +226,12 @@ test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'se
     { hand: 'left', place: 'forearm', using: 'palm', start: .3, hold: .5 },
   ]);
   const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
-  smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
-    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
+  const shown = plan => t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())])));
+  smooth('touches', shown(plan), { to: plan.duration, step: 1 / 30, ...touching });
+  // The other hand is held out, and the fingers stroke its palm.
+  const stroke = createLandmarkContact(figure).plan([{ landmark: 'opposite_palm', action: 'brush', cycles: 1 }]);
+  smooth('landmarks', shown(stroke), { to: stroke.duration, step: 1 / 30, ...touching });
   figure.dispose();
 });
 
