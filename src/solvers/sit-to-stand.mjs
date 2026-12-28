@@ -25,7 +25,7 @@ const off = .33, on = .58;
 // foot that goes first.
 function habitsOf(seed) {
   if (seed === undefined) return { lean: 0, pace: 1, firstFoot: 'left' };
-  const draw = createRandom(mixSeed(keyOf(seed), 25));
+  const draw = createRandom(mixSeed(keyOf(seed), 30));
   return { lean: 7 * (draw() - .5), pace: 1 + .14 * (draw() - .5), firstFoot: draw() < .5 ? 'left' : 'right' };
 }
 

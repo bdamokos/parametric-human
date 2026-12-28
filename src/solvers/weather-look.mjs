@@ -109,7 +109,7 @@ const looks = {
   float wetSpots = max( wetDrop( vWetPlace + wetFray, .017, wetMarks, .3 ), wetDrop( vWetPlace + wetFray + .53, .0105, .8 * wetMarks, .34 ) );
   float wetEven = smoothstep( .0022, .007, rainPixel );
   float wetIn = max( wetSoaked, mix( ( .25 * smoothstep( 0.0, .0009, wetSpots ) + .7 * smoothstep( .0004, .0036, wetSpots ) ), .7 * wetHere, wetEven ) * smoothstep( 0.0, .02, wetHere ) );
-  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .62 ), wetIn );
+  diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .62 ), wetIn * WET_DRY );
   // Water fills the valleys between the yarns, but the yarns still scatter light.
   roughnessFactor = mix( roughnessFactor, .66, .6 * wetIn );
   // Heavy with water, it clings, and creases stand up in between.
@@ -172,6 +172,8 @@ function patch(shader, kind, uniforms) {
     shader.uniforms.hairWidthDry = shader.uniforms.hairWidth;
     shader.fragmentShader = shader.fragmentShader.replace('uniform float hairWidth,', 'float hairWidth;\n      uniform float hairWidthDry,');
   }
+  // What sweat has wetted already gets no darker in the rain.
+  if (kind === 'cloth') own += `#define WET_DRY ${/\bfloat [^;]*\bwetNow =/.test(shader.fragmentShader) ? '( 1.0 - wetNow )' : '1.0'}\n`;
   shader.fragmentShader = shader.fragmentShader
     .replace('void main() {', own + 'void main() {')
     .replace('#include <lights_physical_fragment>', `${looks[kind]}

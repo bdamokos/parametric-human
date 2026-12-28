@@ -1,6 +1,6 @@
 # Driving a car and riding an e-scooter
 
-A person gets into a car, puts on the belt, steers, changes gear and looks over a shoulder. Or stands on an electric scooter, pushes off, leans into a bend and stops with one foot down. Seat, column, hands and feet are fitted to whoever sits or stands there, in whatever they wear. Everything is a function of time, so you can seek to any frame.
+An adult gets into a car, puts on the belt, steers, changes gear and looks over a shoulder. Or stands on an electric scooter, pushes off, leans into a bend and stops with one foot down. Seat, column, hands and feet are fitted to whoever sits or stands there, in whatever they wear. Everything is a function of time, so you can seek to any frame.
 
 ```js
 import { evaluateDriving, fitCarDriver, fitSeatbelt, planDriving } from 'parametric-human/solvers/driving';
