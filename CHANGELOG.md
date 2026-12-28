@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bare feet of adults [give way](docs/foot-biomechanics.md): the arch sinks under weight and rises when the toes bend back, heel, ball and toes press flat on the ground, and toes grip, lift and fan out (`parametric-human/solvers/foot-biomechanics`). `raiseHeels` rolls a posed figure onto the balls of its feet.
+- Bare [heels, soles, arches and ankles](docs/feet.md) of adults are drawn round from `live` up, with skin edges of about 5 mm instead of 15 to 20. Shoes, socks and `crowd` stay as they were.
 - Touch, press, brush or hold [twelve landmarks](docs/landmark-contact.md) of the face, chest, shoulder and other hand by name, over skin or clothes and beside glasses, with a report of how the hand lies (`createLandmarkContact`).
 - The thumb turns until its pad faces the finger it pinches, in [handshapes](docs/hands.md#handshapes), letters and grips. The fingers of `M`, `N` and `T` fold over the thumb, and a fist closes further. Places on a digit gain the face `ball`, and handshapes the field `lie`.
 - [Open footwear](docs/open-footwear.md) fits six shoe styles on intact adult feet, with moving straps, step-in and step-out motions, and independent heel heights.

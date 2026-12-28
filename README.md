@@ -118,6 +118,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground. People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
+- **Bare feet.** Arches [sink under weight and rise with the heel](docs/foot-biomechanics.md), pads press flat, and toes grip, lift and fidget.
 - **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
 - **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.
 - **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching.
@@ -170,7 +171,7 @@ assembleHuman(base, { ...recipe, level: { ms: 8 } }); // the best that fits in 8
 
 ![Three hundred different people on a square, some with a pram, walking stick or wheelchair](docs/media/crowd.webp)
 
-A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 170,000 at `live` and 280,000 from `preview` up (untextured `low` bases: 16,000, 118,000 and 193,000).
+A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 187,000 at `live` and 290,000 from `preview` up (untextured `low` bases: 16,000, 135,000 and 203,000).
 
 ![Wireframe comparison of the two face meshes, with close-ups of fingers, shoulder, knee and a single eye](docs/media/topology.webp)
 

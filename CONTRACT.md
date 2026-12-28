@@ -57,6 +57,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
+| `parametric-human/solvers/foot-biomechanics` | `createFootBiomechanics`, `raiseHeels`, `sampleToes`. See [Feet that give way](docs/foot-biomechanics.md) |
 | `parametric-human/solvers/floor` | `createFloorMotion` |
 | `parametric-human/solvers/lean` | `createLean` |
 | `parametric-human/solvers/white-cane` | `createCaneWalk` |
@@ -378,7 +379,7 @@ A level says how much work a figure may take. [The guide](docs/levels.md) shows 
 
 Base maps belong to `skin`. A base built with `--quality low` has none and stays `plain`. `layered` skin requires a normal map.
 
-Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
+Subdivision adds a curved midpoint to an edge, interpolating UVs, morphs and up to four skin influences: `round` divides the curved edges of the head and neck and the long or curved ones of an adult’s bare feet, `smooth` every edge of the body once and those of the head up to twice more. Original vertices keep their indices. Hair and accessories are fitted to the subdivided skin, clothes to the plain one.
 
 For stills, call `human.refinePaused()` after the last pose or solver update. On subdivided LOD0 it corrects midpoint drift, shades folds on physical skin and returns `true`. Otherwise it returns `false`. The operation is idempotent. Before further bone edits, clear the corrections with `setPose`.
 
