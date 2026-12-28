@@ -363,7 +363,8 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
   }
   function fold(angles, flex, lift, bend, lean, thighs) {
     // The folds behind the knee of a sitter are all there before the shank hangs straight down.
-    const creased = bend.map((b, i) => max(b, sitting(lift[i], flex[i])));
+    // Stiff denim makes none in a walk.
+    const creased = bend.map((b, i) => max(spec.style === 'denim' ? 0 : b, sitting(lift[i], flex[i])));
     const bisect = angles.map((angle, i) => angle - .5 * flex[i] * MathUtils.DEG2RAD);
     const seated = lift[0] * lift[1], [m, n] = thighs;
     ahead.set(0, -m[4] - n[4], -m[5] - n[5]).multiplyScalar(.5);
