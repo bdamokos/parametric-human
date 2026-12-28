@@ -63,11 +63,12 @@ const TRUNK = .8;
 // What a catching step does to the rest of the body: degrees that the arms go out
 // and forward and bend, that the head nods and the eyes drop, and the share of the
 // lean that the neck and the head take back, less by `loose`. The arm on the side of
-// the step moves by the share `same` of the other one.
-const START = { out: 34, ahead: 22, bend: 32, nod: 9, eyes: 14, neck: .5, head: .88, loose: .45, same: .3 };
+// the step moves by the share `same` of the other one. A hard push alone takes the arms
+// out by the share `push`.
+const START = { out: 38, ahead: 24, bend: 34, push: .35, nod: 9, eyes: 14, neck: .5, head: .88, loose: .45, same: .35 };
 // Degrees by which a free arm lifts, bends, goes in and turns the palm down, when the hand
 // comes up in front of the body for a moment.
-const HANDY = { ahead: 16, bend: 74, in: 24, turn: 45 };
+const HANDY = { ahead: 9, bend: 46, in: 26, turn: 30 };
 // What an arm does with each hold: newtons per metre, newton seconds per metre,
 // the most it gives, and the share of a push that it takes. A strap only pulls
 // back once it hangs aslant: `pull` is the weight that the hand puts on it.
@@ -364,8 +365,8 @@ const trunkAt = ({ balance, manner }, t) => { const { x, z } = balance.sample(Ma
 const stepping = (steps, t) => steps.reduce((most, { told, lift, land, back }) => back ? most : Math.max(most, smooth((t - told) / Math.max(.18, lift - told)) * (1 - smooth((t - land) / .4))), 0);
 
 // How far the arms or the head answer the catching steps, `late` by so many
-// seconds and back in `rest`.
-const answer = (steps, t, late, rest, size = () => 1) => 1 - steps.filter(s => !s.back).reduce((left, { side, told, lift, land }) => left * (1 - size(side) * smooth((t - late - Math.max(told, lift - .2)) / .3) * (1 - smooth((t - late - land) / rest))), 1);
+// seconds and back in `rest`. They go before the foot does.
+const answer = (steps, t, late, rest, size = () => 1) => 1 - steps.filter(s => !s.back).reduce((left, { side, told, land }) => left * (1 - size(side) * smooth((t - late - told) / .3) * (1 - smooth((t - late - land) / rest))), 1);
 
 const tip = ({ x, z }, share) => rotation(X, z * share).multiply(rotation(Z, -x * share));
 
@@ -384,8 +385,7 @@ function holdNow({ hold, holds: [grip], arms }, force, shoulder, aside) {
 // upright in the origin.
 function poseBody({ skeleton, rig }, plan, time, pose = {}) {
   const { arms, stood, life } = plan, { spine, neck, head, pelvis } = rig, links = [...spine, neck, head].filter(Boolean), before = links.map(aim), free = aim(pelvis);
-  // Hard pushes throw the arms further out, each in its own way.
-  const start = answer(plan.steps, time, 0, .8), low = life.crouch(time), wild = 1 + .5 * low;
+  const start = answer(plan.steps, time, 0, .8), low = life.crouch(time);
   // The balance counts from the middle of the shoes, which lies ahead of the
   // ankles. An upright body stands over it.
   const body = stand(plan, rig, time), lag = backAt(plan, Math.max(0, time - .1)), look = lookAt(plan, time), wander = pose.gaze ? 0 : 1;
@@ -397,7 +397,7 @@ function poseBody({ skeleton, rig }, plan, time, pose = {}) {
   // Free arms hang down from a trunk that leans, the one on the lower side away
   // from it, swing with the floor, and one goes out when the person steps.
   for (const side of sides) if (!pose.joints?.['shoulder_' + side[0]] && (side === plan.hold?.hand ? !graspAt(plan.releases, time).held : !plan.holds.some(h => h.side === side))) {
-    const late = side === 'left' ? .16 : .08, up = wild * answer(plan.steps, time, late, .9, foot => foot === side ? START.same : 1), lean = trunkAt(plan, Math.max(0, time - late)), hang = life.arm(side, time), busy = life.hand(side, time);
+    const late = side === 'left' ? .08 : .02, thrown = answer(plan.steps, time, late, .65, foot => foot === side ? START.same : 1), up = thrown + START.push * low * (1 - thrown), lean = trunkAt(plan, Math.max(0, time - late)), hang = life.arm(side, time), busy = life.hand(side, time) * (1 - up);
     const out = sign(side) * (START.out * degree * up + Math.max(0, sign(side) * lean.x) + Math.max(-.05, sign(side) * hang.x) + hang.out);
     carryArm(skeleton, side, rig[side].arm, rotation(Z, out).multiply(rotation(X, -1.15 * lean.z - hang.z - (START.ahead * up + HANDY.ahead * busy) * degree)).multiply(aim(rig[side].arm)));
     const fore = rotation(Y, -sign(side) * HANDY.in * degree * busy).multiply(rotation(X, -(START.bend * up + HANDY.bend * busy + hang.bend) * degree - .5 * Math.max(0, hang.z)));
