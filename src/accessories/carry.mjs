@@ -663,20 +663,23 @@ function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper
     out[i].addScaledVector(along[i], -out[i].dot(along[i])).normalize();
     return { p: centre, out: out[i], across: along[i].clone().cross(out[i]), along: along[i], half: half * taper(i / (count - 1)), thick: thick * thin(i / (count - 1)) };
   });
-  const raise = frames.map(({ p: centre, across, out: n, half: w }) => {
-    let most = 0;
-    for (const k of [-1, -.5, 0, .5, 1]) {
-      map.locate(q[0].copy(centre).addScaledVector(across, k * w), at);
-      const sink = map.read(at[0], at[1]) + lift - at[2];
-      if (sink > 0) most = Math.max(most, sink * Math.max(.3, map.ray(at[0], at[1], ray).dot(n)));
-    }
-    return Math.min(most, .02);
-  });
-  const high = raise.map((_, i) => Math.max(...raise.slice(Math.max(0, i - 2), i + 3)));
-  frames.forEach((f, i) => {
-    const near = high.slice(Math.max(0, i - 2), i + 3);
-    f.p.addScaledVector(f.out, Math.max(raise[i], near.reduce((a, b) => a + b, 0) / near.length));
-  });
+  const emerge = lift => {
+    const raise = frames.map(({ p: centre, across, out: n, half: w }) => {
+      let most = 0;
+      for (const k of [-1, -.5, 0, .5, 1]) {
+        map.locate(q[0].copy(centre).addScaledVector(across, k * w), at);
+        const sink = map.read(at[0], at[1]) + lift - at[2];
+        if (sink > 0) most = Math.max(most, sink * Math.max(.3, map.ray(at[0], at[1], ray).dot(n)));
+      }
+      return Math.min(most, .02);
+    });
+    const high = raise.map((_, i) => Math.max(...raise.slice(Math.max(0, i - 2), i + 3)));
+    frames.forEach((f, i) => {
+      const near = high.slice(Math.max(0, i - 2), i + 3);
+      f.p.addScaledVector(f.out, Math.max(raise[i], near.reduce((a, b) => a + b, 0) / near.length));
+    });
+  };
+  emerge(lift);
   // An arm at the side presses a strap that spans a hollow back onto the body.
   const press = frames.map(({ p: centre, across, out: n, half: w, thick: t }) => {
     let drop = 0, room = .05;
@@ -692,6 +695,8 @@ function lay(map, path, { count, half, thick, trim = [0, 0], lift = clear, taper
     const near = firm.slice(Math.max(0, i - 4), i + 5), drop = near.reduce((a, b) => a + b, 0) / near.length;
     f.p.addScaledVector(f.out, -Math.min(press[i][1], Math.max(drop, press[i][0])));
   });
+  // A strap pressed in from far off also slides along the body, and lands where that is fuller.
+  emerge(.0024);
   return frames;
 }
 
