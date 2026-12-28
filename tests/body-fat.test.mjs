@@ -260,9 +260,12 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.deepEqual(Object.keys(own.morphTargetDictionary), Object.keys(empty.morphTargetDictionary));
     const template = base.scene.getObjectsByProperty('isSkinnedMesh', true).find(mesh => mesh.name === own.name);
     assert.deepEqual(own.morphTargetDictionary, template.morphTargetDictionary);
-    // The mouth is reworked on every figure, so from the neck down.
-    const [now, was] = [own, template].map(mesh => mesh.geometry.attributes.position.array), { elements } = own.skeleton.boneInverses[own.skeleton.bones.findIndex(bone => bone.name === 'neck_01')].clone().invert();
-    for (let i = 0; i < was.length; i += 3) if (was[i + 1] < elements[13]) for (let k = i; k < i + 3; k++) assert.equal(now[k], was[k]);
+    // The mouth is reworked on every figure, and so are the groin and the inner thighs. What lies between, and the legs from the knee down, stay the base's own.
+    const [now, was] = [own, template].map(mesh => mesh.geometry.attributes.position.array), [neck, hip, knee] = ['neck_01', 'thigh_l', 'calf_l'].map(name => joint(make({}), name)[1]);
+    for (let i = 0; i < was.length; i += 3) {
+      const y = was[i + 1], thigh = y < hip + .12 && y > knee, far = [0, 1, 2].map(k => abs(now[i + k] - was[i + k]));
+      if (y < neck) assert.ok(thigh ? max(...far) < .025 : max(...far) === 0, `${was.slice(i, i + 3)} moved by ${far}`);
+    }
     assert.deepEqual(Object.keys(own.geometry.attributes), Object.keys(empty.geometry.attributes));
     assert.ok(!('clothed' in own.geometry.attributes));
     assert.deepEqual(fittedPositions(own), fittedPositions(empty));

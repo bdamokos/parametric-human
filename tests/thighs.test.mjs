@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Vector3 } from 'three';
+import { assembleHuman, contract } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { planSitting } from 'parametric-human/solvers';
+import { createFloorPosture } from 'parametric-human/solvers/floor-postures';
+import { gapOf, softness } from '../src/body-fat/thighs.mjs';
+import { release } from './support/release.mjs';
+
+const folder = process.env.HUMAN_BASES, { abs, min, max } = Math;
+
+// The skin in the present pose, cut into the edges of its triangles.
+function skinOf(figure, level) {
+  const mesh = figure.lod[level].find(({ material }) => material.name === contract.asset.materials.skin), point = new Vector3(), { count } = mesh.geometry.attributes.position, at = new Float64Array(3 * count);
+  figure.root.updateMatrixWorld(true);
+  for (let i = 0; i < count; i++) mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrixWorld).toArray(at, 3 * i);
+  return { at, index: (mesh.geometry.userData.fullIndex ?? mesh.geometry.index).array };
+}
+
+// Every place where an edge of the skin passes the level `value` of one axis.
+function cut({ at, index }, axis, value, visit) {
+  for (let f = 0; f < index.length; f++) {
+    const a = 3 * index[f], b = 3 * index[f % 3 === 2 ? f - 2 : f + 1], from = at[a + axis] - value, to = at[b + axis] - value;
+    if (from < 0 !== to < 0) visit(...[0, 1, 2].map(k => at[a + k] + from / (from - to) * (at[b + k] - at[a + k])));
+  }
+}
+
+// The gap between the thighs at some depths below the crotch of somebody who stands, in millimetres.
+function gaps(figure, depths, level = 0) {
+  const skin = skinOf(figure, level), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), size = figure.nativeHeight / 1.745;
+  let crotch = Infinity;
+  cut(skin, 0, 0, (_, y) => { if (y > hip.y - .2 * size) crotch = min(crotch, y); });
+  return depths.map(depth => {
+    let left = Infinity, right = Infinity;
+    cut(skin, 1, crotch - depth * size, x => { if (abs(x) < .15) x < 0 ? right = min(right, -x) : left = min(left, x); });
+    return 1000 * (left + right) / size;
+  });
+}
+
+const HEAVY = { morphs: { weight: .8, body_fat_soft: .6 } }, LEAN = { morphs: { weight: -.8 } };
+
+for (const file of folder ? await readdir(folder) : []) {
+  if (!file.endsWith('_base.glb')) continue;
+  const base = await loadHuman(join(folder, file)), make = recipe => {
+    const figure = assembleHuman(base, { level: 'crowd', ...recipe });
+    release(figure);
+    figure.setPose({});
+    return figure;
+  };
+
+  // Fault: every build stood with the same gap of 23 to 31 mm right below the crotch, like an upside-down U.
+  test(file + ' has thighs that touch on a heavy body and stand apart on a lean one', () => {
+    for (const level of [0, 1]) {
+      const [lean, usual, heavy] = [LEAN, {}, HEAVY].map(recipe => gaps(make(recipe), [.01, .02, .03, .05], level));
+      assert.ok(max(...heavy) < 4, `heavy, level ${level}: ${heavy}`);
+      assert.ok(usual[0] < 14 && usual[3] > 8 && usual[3] < 28, `usual, level ${level}: ${usual}`);
+      assert.ok(lean[3] > 25, `lean, level ${level}: ${lean}`);
+      // It opens downwards from a narrow top.
+      for (const row of [lean, usual]) assert.ok(row.every((gap, k) => !k || gap > row[k - 1]), `level ${level}: ${row}`);
+    }
+  });
+
+  // Fault: the middle of the pelvis fell back behind the thighs, and left a shelf below the belly.
+  test(file + ' goes on from the belly to the crotch without a shelf', () => {
+    const figure = make({}), skin = skinOf(figure, 0), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), size = figure.nativeHeight / 1.745;
+    const front = (x, down) => {
+      let most = -Infinity;
+      cut(skin, 0, x * size, (_, y, z) => { if (abs(y - hip.y + down * size) < .012 * size) most = max(most, z); });
+      return 1000 * (most - hip.z) / size;
+    };
+    const behind = front(.08, .06) - front(.0005, .06);
+    assert.ok(behind < (file.startsWith('female') ? 27 : 15), `the middle lies ${behind} mm behind the thigh`);
+  });
+
+  // Fault to catch: thighs brought together for standing that cut into each other when the legs bend.
+  test(file + ' keeps the thighs of a heavy body out of each other on a seat and in a deep squat', () => {
+    const figure = make(HEAVY), apart = () => {
+      const { at, index } = skinOf(figure, 0), names = figure.skeleton.bones.map(({ name }) => name), { skinIndex, skinWeight } = figure.lod[0].find(({ material }) => material.name === contract.asset.materials.skin).geometry.attributes;
+      const reach = { l: Infinity, r: -Infinity };
+      for (const i of new Set(index)) {
+        const share = { l: 0, r: 0 };
+        for (let k = 0; k < 4; k++) if (/^thigh/.test(names[skinIndex.getComponent(i, k)])) share[names[skinIndex.getComponent(i, k)].at(-1)] += skinWeight.getComponent(i, k);
+        if (share.l > .6) reach.l = min(reach.l, at[3 * i]);
+        if (share.r > .6) reach.r = max(reach.r, at[3 * i]);
+      }
+      return 1000 * (reach.l - reach.r);
+    };
+    figure.setPose(planSitting(figure, { seat: .45 }).pose);
+    assert.ok(apart() > -4, `seated ${apart()} mm`);
+    figure.setPose({});
+    const squat = createFloorPosture(figure, { posture: 'deep_squat', heels: 'flat' });
+    squat.pose();
+    assert.ok(apart() > -4, `squatting ${apart()} mm`);
+    squat.dispose();
+  });
+}
+
+test('the gap narrows with weight and fat, and closes before the softest body', () => {
+  for (const male of [false, true]) {
+    let last = Infinity;
+    for (const weight of [-1, -.5, 0, .3, .6, 1]) {
+      const gap = gapOf(softness({ weight, body_fat_soft: max(0, weight) }), male);
+      assert.ok(gap < last || gap === 0, `${gap} at ${weight}`);
+      last = gap;
+    }
+    assert.equal(last, 0);
+  }
+});
