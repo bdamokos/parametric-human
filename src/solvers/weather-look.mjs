@@ -14,27 +14,27 @@ uniform vec4 wetCanopy;
 `;
 
 const pars = head + `
-vec3 wetHash( vec3 p ) {
+vec3 rainHash( vec3 p ) {
   p = fract( p * vec3( .1031, .1030, .0973 ) );
   p += dot( p, p.yxz + 33.33 );
   return fract( ( p.xxy + p.yxx ) * p.zyx );
 }
-float wetNoise( vec3 p ) {
+float rainNoise( vec3 p ) {
   vec3 i = floor( p ), f = fract( p );
   f = f * f * ( 3.0 - 2.0 * f );
   vec2 o = vec2( 0.0, 1.0 );
-  return mix( mix( mix( wetHash( i ).x, wetHash( i + o.yxx ).x, f.x ), mix( wetHash( i + o.xyx ).x, wetHash( i + o.yyx ).x, f.x ), f.y ),
-    mix( mix( wetHash( i + o.xxy ).x, wetHash( i + o.yxy ).x, f.x ), mix( wetHash( i + o.xyy ).x, wetHash( i + 1.0 ).x, f.x ), f.y ), f.z );
+  return mix( mix( mix( rainHash( i ).x, rainHash( i + o.yxx ).x, f.x ), mix( rainHash( i + o.xyx ).x, rainHash( i + o.yyx ).x, f.x ), f.y ),
+    mix( mix( rainHash( i + o.xxy ).x, rainHash( i + o.yxy ).x, f.x ), mix( rainHash( i + o.xyy ).x, rainHash( i + 1.0 ).x, f.x ), f.y ), f.z );
 }
 // One drop in some of the cells of a grid: its height in metres where it stands
 // on the surface, round at its foot and up to \`size\` cells wide.
 float wetDrop( vec3 p, float cell, float share, float size ) {
   // Turned and bent, so that no rows of the grid show.
   p = mat3( .64, .36, .68, -.77, .29, .57, .01, -.89, .46 ) * p + .3 * cell * sin( p.zxy * ( .9 / cell ) + 1.7 );
-  vec3 i = floor( p / cell ), h = wetHash( i + 7.0 );
+  vec3 i = floor( p / cell ), h = rainHash( i + 7.0 );
   if ( h.x > share ) return 0.0;
   float r = cell * size * ( .45 + .55 * h.y );
-  vec3 d = p - ( i + .5 + ( .5 - size ) * 2.0 * ( wetHash( i + 19.0 ) - .5 ) ) * cell;
+  vec3 d = p - ( i + .5 + ( .5 - size ) * 2.0 * ( rainHash( i + 19.0 ) - .5 ) ) * cell;
   return sqrt( max( 0.0, r * r - dot( d, d ) ) );
 }
 // How much rain a surface catches. An umbrella keeps dry what the slanted rain
@@ -45,9 +45,9 @@ float wetCatch( vec3 at, vec3 out_ ) {
   if ( wetCanopy.w > 0.0 && lean > .05 ) {
     float far = dot( wetCanopy.xyz - at, wetAxis ) / lean;
     float beside = distance( at - wetWay * far, wetCanopy.xyz );
-    if ( far > 0.0 ) meets *= smoothstep( wetCanopy.w - .14, wetCanopy.w + .1, beside + .05 * wetNoise( vWetPlace * 14.0 ) );
+    if ( far > 0.0 ) meets *= smoothstep( wetCanopy.w - .14, wetCanopy.w + .1, beside + .05 * rainNoise( vWetPlace * 14.0 ) );
   }
-  return max( meets, .85 * ( 1.0 - smoothstep( .04, .34, at.y - wetFloor + .12 * wetNoise( vWetPlace * 19.0 ) ) ) );
+  return max( meets, .85 * ( 1.0 - smoothstep( .04, .34, at.y - wetFloor + .12 * rainNoise( vWetPlace * 19.0 ) ) ) );
 }
 // Tilts the normal by a height in metres.
 vec3 wetTilt( vec3 n, float height ) {
@@ -58,18 +58,18 @@ vec3 wetTilt( vec3 n, float height ) {
 }
 // Creases of cloth that clings, in metres: they hang down, fork and fade.
 float wetCrease( vec3 p ) {
-  p += .03 * vec3( wetNoise( p * 11.0 ), 0.0, wetNoise( p * 11.0 + 23.0 ) );
-  float ridge = 1.0 - abs( 2.0 * wetNoise( p * vec3( 30.0, 7.0, 30.0 ) ) - 1.0 );
-  return .009 * ridge * ridge * smoothstep( .3, .7, wetNoise( p * vec3( 9.0, 5.0, 9.0 ) + 11.0 ) );
+  p += .03 * vec3( rainNoise( p * 11.0 ), 0.0, rainNoise( p * 11.0 + 23.0 ) );
+  float ridge = 1.0 - abs( 2.0 * rainNoise( p * vec3( 30.0, 7.0, 30.0 ) ) - 1.0 );
+  return .009 * ridge * ridge * smoothstep( .3, .7, rainNoise( p * vec3( 9.0, 5.0, 9.0 ) + 11.0 ) );
 }
 // Drops that have run down, seen along one axis: a head and the thin trail that
 // it left above. Its height in metres.
 float wetRun( float across, float down, float share ) {
   const float cell = .0085, fall = .05;
   float i = floor( across / cell );
-  vec3 h = wetHash( vec3( i, 5.0, 3.0 ) );
+  vec3 h = rainHash( vec3( i, 5.0, 3.0 ) );
   float j = floor( down / fall + h.x ), t = down / fall + h.x - j;
-  vec3 g = wetHash( vec3( i, j, 11.0 ) );
+  vec3 g = rainHash( vec3( i, j, 11.0 ) );
   if ( g.x > share ) return 0.0;
   float low = .1 + .3 * g.y, above = ( t - low ) * fall, x = across - ( i + .35 + .3 * g.z ) * cell - .0007 * sin( down * 170.0 + 6.0 * h.y );
   float bulb = .0016 * .0016 - x * x - above * above * ( above > 0.0 ? .25 : 1.0 );
@@ -85,11 +85,11 @@ vec3 wetDark( vec3 dry, float back ) { return dry * ( 1.0 - back ) / ( 1.0 - bac
 const start = `
   vec3 wetOut = normalize( vNormal ) * ( gl_FrontFacing ? 1.0 : -1.0 );
   float wetHere = wetAmount * wetCatch( cameraPosition - vViewPosition * mat3( viewMatrix ), wetOut * mat3( viewMatrix ) );
-  float wetPixel = length( fwidth( vWetPlace ) );
+  float rainPixel = length( fwidth( vWetPlace ) );
 `;
 // The beads are too small to see from further off, where they only add shine.
 const beads = (coarse, fine, most, tall) => `
-  float wetNear = 1.0 - smoothstep( .0009, .0028, wetPixel );
+  float wetNear = 1.0 - smoothstep( .0009, .0028, rainPixel );
   float wetShare = min( ${most}, 1.6 * wetHere );
   float wetBead = wetNear > 0.0 ? max( wetDrop( vWetPlace, ${coarse}, wetShare, .34 ), wetDrop( vWetPlace + .37, ${fine}, wetShare, .4 ) ) : 0.0;
   if ( wetNear > 0.0 ) normal = normalize( mix( normal, wetTilt( normal, wetBead ), ${tall} * wetNear ) );
@@ -99,21 +99,21 @@ const beads = (coarse, fine, most, tall) => `
 const looks = {
   cloth: `${start}
   // Every drop marks a spot, more and more of them, and the patches join.
-  float wetPatch = wetNoise( vWetPlace * 9.0 ) * .6 + wetNoise( vWetPlace * 31.0 ) * .4;
+  float wetPatch = rainNoise( vWetPlace * 9.0 ) * .6 + rainNoise( vWetPlace * 31.0 ) * .4;
   // What faces the sky, such as the shoulders, is soaked first.
   float wetSky = mix( 1.0 + .7 * max( 0.0, ( wetOut * mat3( viewMatrix ) ).y ), 1.0, smoothstep( .55, 1.0, wetAmount ) );
   float wetSoaked = smoothstep( .2, .64, wetHere * wetSky + .6 * ( wetPatch - .5 ) );
   // Yarns draw the water out, so that a spot has a frayed edge and is darkest in the middle.
-  vec3 wetFray = .0011 * ( vec3( wetNoise( vWetPlace * 900.0 ), wetNoise( vWetPlace * 900.0 + 31.0 ), wetNoise( vWetPlace * 900.0 + 67.0 ) ) - .5 );
+  vec3 wetFray = .0011 * ( vec3( rainNoise( vWetPlace * 900.0 ), rainNoise( vWetPlace * 900.0 + 31.0 ), rainNoise( vWetPlace * 900.0 + 67.0 ) ) - .5 );
   float wetMarks = 6.0 * wetHere / ( 1.0 + 5.0 * wetHere );
   float wetSpots = max( wetDrop( vWetPlace + wetFray, .017, wetMarks, .3 ), wetDrop( vWetPlace + wetFray + .53, .0105, .8 * wetMarks, .34 ) );
-  float wetEven = smoothstep( .0022, .007, wetPixel );
+  float wetEven = smoothstep( .0022, .007, rainPixel );
   float wetIn = max( wetSoaked, mix( ( .25 * smoothstep( 0.0, .0009, wetSpots ) + .7 * smoothstep( .0004, .0036, wetSpots ) ), .7 * wetHere, wetEven ) * smoothstep( 0.0, .02, wetHere ) );
   diffuseColor.rgb = mix( diffuseColor.rgb, wetDark( diffuseColor.rgb, .62 ), wetIn );
   // Water fills the valleys between the yarns, but the yarns still scatter light.
   roughnessFactor = mix( roughnessFactor, .66, .6 * wetIn );
   // Heavy with water, it clings, and creases stand up in between.
-  float wetCling = wetIn * smoothstep( .3, .95, wetHere ) * ( 1.0 - smoothstep( .003, .009, wetPixel ) );
+  float wetCling = wetIn * smoothstep( .3, .95, wetHere ) * ( 1.0 - smoothstep( .003, .009, rainPixel ) );
   if ( wetCling > 0.0 ) normal = normalize( mix( normal, wetTilt( normal, wetCrease( vWetPlace ) ), wetCling ) );
 `,
   sheds: `${start}${beads('.0085', '.0048', '.85', '.8')}
@@ -123,7 +123,7 @@ const looks = {
 `,
   // A few drops stand on it, and some have run down.
   skin: `${start}
-  float wetNear = 1.0 - smoothstep( .0009, .0028, wetPixel ), wetBead = 0.0;
+  float wetNear = 1.0 - smoothstep( .0009, .0028, rainPixel ), wetBead = 0.0;
   if ( wetNear > 0.0 ) {
     vec3 wetFace = abs( normalize( cross( dFdx( vWetPlace ), dFdy( vWetPlace ) ) ) );
     float wetRuns = .3 * smoothstep( .4, .9, wetHere );
