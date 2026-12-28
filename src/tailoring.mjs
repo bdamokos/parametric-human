@@ -313,6 +313,15 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
     });
     return [low, high];
   }
+  // Below the shoulder the seam of a knit runs along the fold of the armpit,
+  // which opens several times its width under a raised arm. The thread fades
+  // out on the way there, and the dye of the sleeve sets in further down it.
+  const faded = slot === 'bottom' || finish || zip ? null : ({ p }, color) => {
+    if (color !== 4 && color !== 5) return 0;
+    const drop = shoulder.y - p.y, out = Math.abs(p.x) - .42 * shoulder.x - .58 * (.075 + drop);
+    return ramp(0, .055, drop) * (color === 5 ? 1 - ramp(.004, .10, out) : 1);
+  };
+  const dye = main.clone();
   function paint(ring, color) {
     if (ring.length < 3) return;
     const ids = ring.map(v => {
@@ -322,7 +331,7 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
       uv.push((v.p.x + .68 * v.p.z) / .064, (v.p.y - .37 * v.p.z) / .064);
       points.push(...v.p.toArray());
       normals.push(...v.n.clone().normalize().toArray());
-      colors.push(...palette[color].toArray());
+      colors.push(...dye.copy(palette[color]).lerp(main, faded?.(v, color) ?? 0).toArray());
       const skin = blend(v.parts);
       for (let j = 0; j < 4; j++) {
         joints.push(skin[j]?.[0] ?? 0);
