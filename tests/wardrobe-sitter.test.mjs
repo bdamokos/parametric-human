@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import test from 'node:test';
+import { Matrix4, Triangle, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { evaluateSitToStandPose, planSitting, planSitToStand } from 'parametric-human/solvers';
+import { drafts } from '../src/wardrobe/pants-fit.mjs';
+import { eye } from './support/eye.mjs';
+import { placed } from './support/showing.mjs';
+
+const seat = (raise = 88, flex = 88, abduct = 8, more) => ({ joints: { hip_l: { raise, abduct }, hip_r: { raise, abduct }, knee_l: { flex }, knee_r: { flex }, shoulder_l: { abduct: 40 }, shoulder_r: { abduct: 40 }, ...more } });
+const slot = (figure, name) => figure.lod[0].filter(m => m.visible && m.material.name === name);
+const chair = seat(), sofa = seat(106, 100, 10), { abs, max, min, round } = Math;
+
+// The skin near a joint, hidden or not, and how far a point is from it.
+function skinNear(figure, bone, reach) {
+  const [skin] = slot(figure, 'Human_skin'), points = placed(skin), { array } = skin.geometry.userData.fullIndex ?? skin.geometry.index;
+  const at = figure.bones[bone].getWorldPosition(new Vector3()), p = new Vector3(), faces = [];
+  for (let k = 0; k < array.length; k += 3) if (p.fromArray(points, 3 * array[k]).distanceTo(at) < reach) faces.push(new Triangle(...[0, 1, 2].map(c => new Vector3().fromArray(points, 3 * array[k + c]))));
+  return q => min(...faces.map(face => face.closestPointToPoint(q, p).distanceTo(q)));
+}
+
+for (const family of ['male', 'female']) {
+  const file = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, family + '_base.glb');
+  const check = (name, run) => test(`${family} ${name}`, { skip: !file }, run);
+  let base;
+  // A dressed figure, and where the stitches of the trousers lie on the flat pattern: t in
+  // quarter turns outwards round the leg from its front, d in metres down from the belt.
+  async function wear(wardrobe, build) {
+    base ??= await loadHuman(file);
+    let stitches, fit;
+    drafts.see = (_, all, cut) => { stitches = all; fit = cut; drafts.see = null; };
+    const figure = assembleHuman(base, { family, build, wardrobe });
+    drafts.see = null;
+    const [mesh] = slot(figure, 'Garment_bottom');
+    // Each stitch in the world, and as the pelvis sees it: x to the left, y up along the trunk, z forward.
+    const lie = pose => {
+      figure.setPose(pose);
+      figure.root.updateMatrixWorld(true);
+      const points = placed(mesh), { pelvis } = figure.bones;
+      const back = new Matrix4().multiplyMatrices(pelvis.matrixWorld, figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(pelvis)]).invert();
+      return stitches.map(({ id, t, d, x }) => { const here = new Vector3().fromArray(points, 3 * id); return { id, t, d, side: Math.sign(x), here, at: here.clone().applyMatrix4(back) }; });
+    };
+    return { figure, mesh, fit, stitches, lie };
+  }
+
+  // The front of the lap rose in two horns in front of the button.
+  check('the lap of a sitter leaves the front of the waistband in sight', async () => {
+    for (const id of ['jeans', 'bermuda_shorts', 'track_shorts']) {
+      const { figure, mesh, stitches, lie } = await wear([id]), top = min(...stitches.map(s => s.d)), belt = new Set(stitches.filter(s => s.d < top + .03 && abs(s.t) < .45).map(s => s.id));
+      lie(chair);
+      const from = [0, .7, 1], all = eye([mesh], from, { use: (_, i) => belt.has(i) }), now = eye([mesh], from);
+      const seen = [...all].filter(([key, { near }]) => now.get(key).near < near + .002).length / all.size;
+      assert.ok(seen > .36, `${id}: ${round(100 * seen)} % of the waistband`);
+      figure.dispose();
+    }
+  });
+
+  // The fork swung forward with the thighs, so the cloth lay flat across the gap between
+  // them. The front of the knee was a tube two centimetres off the kneecap, and behind it
+  // jeans had no folds.
+  check('jeans fall into the groin, lie on the kneecap and fold behind the knee', async () => {
+    const { figure, fit: { fork, cap }, mesh, lie } = await wear(['jeans']);
+    for (const pose of [chair, sofa]) {
+      const all = lie(pose), fly = all.filter(s => abs(s.t + .5) < .12 && abs(s.d - fork) < .02 && abs(s.at.x) < .02);
+      const low = fly.reduce((sum, s) => sum.add(s.at), new Vector3()).divideScalar(fly.length);
+      const lap = max(...all.filter(s => abs(s.at.z - low.z) < .015 && abs(s.at.x) > .05 && abs(s.at.x) < .13).map(s => s.at.y));
+      assert.ok(lap - low.y > .065, `the lap is ${round(1e3 * (lap - low.y))} mm above the fork`);
+      const from = skinNear(figure, 'calf_l', .13), off = max(...all.filter(s => s.side > 0 && abs(s.t) < .3 && abs(s.d - cap) < .05).map(s => from(s.here)));
+      assert.ok(off < .018, `the cloth is ${round(1e3 * off)} mm off the kneecap`);
+      // How much the cloth turns from face to face behind the knee, in degrees.
+      const { array } = mesh.geometry.index, sheet = new Map(all.map(s => [s.id, s])), edges = new Map();
+      let turns = 0, length = 0;
+      for (let k = 0; k < array.length; k += 3) {
+        const ids = [array[k], array[k + 1], array[k + 2]], [a, b, c] = ids.map(i => sheet.get(i));
+        if ([a, b, c].some(s => !s || s.side < 0 || s.t < 1.1 && s.t > -.4 || abs(s.d - cap) > .1)) continue;
+        const face = new Vector3().subVectors(b.at, a.at).cross(new Vector3().subVectors(c.at, a.at)).normalize();
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+          const key = min(p.id, q.id) + ',' + max(p.id, q.id), other = edges.get(key), long = p.at.distanceTo(q.at);
+          if (other) { turns += long * face.angleTo(other); length += long; } else edges.set(key, face);
+        }
+      }
+      const turn = turns / length * 180 / Math.PI;
+      assert.ok(turn > 9, `the cloth turns by ${turn.toFixed(1)} degrees behind the knee`);
+    }
+    figure.dispose();
+  });
+
+  // It ran back over the hip and forward again in a loop, and took the pocket along.
+  check('the side seam of a sitter turns forward at the hip', async () => {
+    for (const id of ['jeans', 'chinos']) {
+      const { figure, lie } = await wear([id]);
+      const [stands, ...sits] = [{}, chair, sofa].map(pose => {
+        const seam = lie(pose).filter(s => s.side > 0 && abs(s.t - 1) < .06 && s.d > .05 && s.d < .40).sort((a, b) => a.d - b.d);
+        let front = -Infinity, back = 0;
+        for (const { at } of seam) { front = max(front, at.z); back = max(back, front - at.z); }
+        return back;
+      });
+      for (const back of sits) assert.ok(back < .57 * stands, `${id}: ${round(1e3 * back)} mm back, ${round(1e3 * stands)} mm standing`);
+      figure.dispose();
+    }
+  });
+
+  // The joints that a stitch goes with change along the band and left a notch in its edge.
+  check('the top edge of the waistband stays even on a seat', async () => {
+    const { figure, lie } = await wear(['jeans']), stand = lie({}), top = min(...stand.map(s => s.d)) + .004, rise = new Map();
+    lie(chair).forEach((s, i) => { if (s.d < top) rise.set(s.side + ' ' + s.t.toFixed(2), { side: s.side, t: s.t, by: s.at.y - stand[i].at.y }); });
+    for (const a of rise.values()) {
+      const near = [...rise.values()].filter(b => b.side === a.side && abs(b.t - a.t) < .3), mean = key => near.reduce((sum, b) => sum + b[key], 0) / near.length, t = mean('t'), by = mean('by');
+      const slope = near.reduce((sum, b) => sum + (b.t - t) * (b.by - by), 0) / max(1e-9, near.reduce((sum, b) => sum + (b.t - t) ** 2, 0)), off = abs(a.by - by - slope * (a.t - t));
+      assert.ok(off < .003, `${(1e3 * off).toFixed(1)} mm out of line at ${a.t.toFixed(2)}`);
+    }
+    figure.dispose();
+  });
+
+  // The hem at the front stood up in points and came through the shirt.
+  check('the hem of shorts stays on the thigh in a deep squat', async () => {
+    for (const id of ['bermuda_shorts', 'track_shorts']) {
+      const { figure, lie, fit } = await wear([id]), all = lie(seat(112, 135, 12, { spine: { lean: 35 } })), from = skinNear(figure, 'thigh_l', .45);
+      const off = max(...all.filter(s => s.side > 0 && abs(s.t) < .4 && s.d > fit.hem - .015).map(s => from(s.here)));
+      assert.ok(off < .025, `${id} stands ${round(1e3 * off)} mm off`);
+      figure.dispose();
+    }
+  });
+
+  // Somebody who leans forward on the way down pressed the thighs through the cloth.
+  check('no thigh comes through shorts on the way down to a low sofa', async () => {
+    for (const [id, build] of [['bermuda_shorts', 'soft'], ['bermuda_shorts'], ['track_shorts']]) {
+      const { figure, mesh } = await wear(['basic_top', id], build), [skin] = slot(figure, 'Human_skin'), worn = [mesh, ...slot(figure, 'Garment_top'), skin], { skinIndex, skinWeight } = skin.geometry.attributes;
+      const thigh = Uint8Array.from({ length: skinIndex.count }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + (/^(thigh|calf)/.test(skin.skeleton.bones[skinIndex.getComponent(i, k)].name) && skinWeight.getComponent(i, k)), 0) > .5);
+      const plan = planSitToStand({ skeleton: figure.skeleton, direction: 'sit', seatHeight: .35 });
+      for (let time = 1.1; time < 2.1; time += .15) {
+        evaluateSitToStandPose(figure.skeleton, plan, time);
+        figure.root.updateMatrixWorld(true);
+        const from = [0, 1, .8], cloth = eye([mesh], from);
+        const seen = [...eye(worn, from, { use: (m, i) => m !== skin || thigh[i] })].filter(([key, { mesh: hit, near }]) => hit === skin && cloth.get(key)?.outer && near < cloth.get(key).near + .03).length * 9;
+        assert.ok(seen < 120, `${id}: ${seen} mm2 of thigh at ${time.toFixed(2)} s`);
+      }
+      figure.dispose();
+    }
+  });
+
+  // The shirt under a closed coat is not drawn. From the front one looked past the
+  // waistband into an empty coat.
+  check('a closed blazer over chinos is not hollow on a chair', async () => {
+    const { figure } = await wear(['blazer', 'chinos']), [skin] = slot(figure, 'Human_skin'), { geometry } = skin;
+    figure.setPose(planSitting(figure, { seed: 4, seat: .45 }).pose);
+    figure.root.updateMatrixWorld(true);
+    const from = [0, -.2, 1], clothes = figure.lod[0].filter(m => m.visible && m.isSkinnedMesh && /^(Garment_|Human_skin)/.test(m.material.name)), sight = eye(clothes, from), cut = geometry.index;
+    geometry.index = geometry.userData.fullIndex ?? cut;
+    const whole = eye([skin], from);
+    geometry.index = cut;
+    // Lining that is seen although the body, all of it, would be in front of it.
+    const hollow = [...sight].filter(([key, { mesh, near, outer }]) => !outer && mesh.material.name === 'Garment_outerwear' && whole.get(key)?.near > near).length * 9;
+    assert.ok(hollow < (family === 'male' ? 3300 : 600), hollow + ' mm2 of the inside');
+    figure.dispose();
+  });
+}
