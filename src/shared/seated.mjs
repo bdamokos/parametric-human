@@ -4,7 +4,8 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { bends, gap, lapCrew, lapSolver, linksOf, packed, step, straight, turns } from './lap-solver.mjs';
 import { poseGrid, shared } from './pose-grid.mjs';
-import { seatedExtras } from './seated-extra-hooks.mjs';
+
+export const seatedExtras = {};
 
 const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);

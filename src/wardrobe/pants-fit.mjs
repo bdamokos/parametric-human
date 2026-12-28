@@ -1,7 +1,6 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { RAMP } from '../body-fat/sitting.mjs';
-import { lapShapes } from '../shared/seated.mjs';
-import { seatedExtras } from '../shared/seated-extra-hooks.mjs';
+import { lapShapes, seatedExtras } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
 import { fitCuffs } from './pants-break.mjs';
 

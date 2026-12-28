@@ -1,7 +1,7 @@
 import { MathUtils } from 'three';
 import { abrasion, ankleFold, cargoFolds, hipFold, kneeFold, linenDrape } from './pants-folds.mjs';
 import { rigBlock } from './pants-block.mjs';
-import { seatedExtras } from '../shared/seated-extra-hooks.mjs';
+import { seatedExtras } from '../shared/seated.mjs';
 import { fade, span } from './pants-break.mjs';
 
 const { abs, sin, cos, exp, max, min, PI } = Math;

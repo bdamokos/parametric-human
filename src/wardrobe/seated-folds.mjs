@@ -1,4 +1,4 @@
-import { seatedExtras } from '../shared/seated-extra-hooks.mjs';
+import { seatedExtras } from '../shared/seated.mjs';
 import data from './lap-folds-data.mjs';
 import { calledUp, carry, lapDepth, laidFlat, lapFold, mirrored, turnOf, useLapFoldData } from './lap-folds.mjs';
 import { crossed, crossing, seatOf, wrapped } from './seated-extra.mjs';
