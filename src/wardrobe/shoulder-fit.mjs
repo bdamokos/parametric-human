@@ -388,8 +388,9 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       // The arm goes up ahead of the body and outwards, as one lifts it.
       const { start } = source, end = reachable(corner, !side), spin = (end[2] - start[2] + 540) % 360 - 180, level = wanted;
       const way = part => source.turn([start[0] + part * (end[0] - start[0]), start[1] + part * (end[1] - start[1]), start[2] + part * spin]);
-      const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
-        ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part))));
+      const rise = fabric.relaxedSquash ? source.along.clone().applyQuaternion(way(1)).y : 1;
+      const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, rise, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
+        ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part)), rise));
       const joints = source.frames(way(far)), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
       function* lay(level) { moved[level] = yield* bakeAll(tied[level], solved, plain, joints, work.points); }
       yield* lay(level);
