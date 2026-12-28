@@ -45,14 +45,23 @@ function look(object, ShaderLib, pattern = /./) {
 
 async function items() {
   const { ShaderLib, Vector3 } = await import('three'), { assembleHuman, library } = await import('parametric-human');
-  const { registerAdaptive } = await import('parametric-human/wardrobe/adaptive');
-  const { registerHeadwraps } = await import('parametric-human/accessories/headwear');
-  const { enableFootwearResponse } = await import('parametric-human/wardrobe/footwear');
-  const { enableSeatedFolds } = await import('parametric-human/wardrobe/seated-folds');
-  registerAdaptive(library);
-  registerHeadwraps(library);
-  enableSeatedFolds();
-  enableFootwearResponse();
+  // The comparison runs this script against both revisions. Earlier revisions
+  // may include these patterns in their default library or lack them entirely.
+  async function optional(path) {
+    try { return await import(path); }
+    catch (error) {
+      if (error.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;
+      return {};
+    }
+  }
+  const { registerAdaptive } = await optional('parametric-human/wardrobe/adaptive');
+  const { registerHeadwraps } = await optional('parametric-human/accessories/headwear');
+  const { enableFootwearResponse } = await optional('parametric-human/wardrobe/footwear');
+  const { enableSeatedFolds } = await optional('parametric-human/wardrobe/seated-folds');
+  registerAdaptive?.(library);
+  registerHeadwraps?.(library);
+  enableSeatedFolds?.();
+  enableFootwearResponse?.();
   const { syntheticHuman } = await import('../../tests/support/synthetic.mjs'), { createPhone, PHONE_MODELS } = await import('parametric-human/props/phones'), { samplePeople } = await import('parametric-human/population');
   const base = syntheticHuman(), list = [];
   const worn = (label, recipe, pattern) => list.push([label, () => {
