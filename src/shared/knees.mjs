@@ -11,6 +11,9 @@ export const kneeSkin = new WeakMap();
 
 const { abs, hypot } = Math, { smoothstep } = MathUtils;
 const v = new Vector3(), edge = new Vector3(), delta = new Vector3();
+// The fullest fitted legs first meet above 73°. Leave a margin for
+// the bowed rig, and keep an ordinary walking stride off the grid.
+const CHECK = -Math.cos(70 * Math.PI / 180);
 
 // Turn the original smooth normals by the change in the adjacent faces.
 // This leaves the detail in the normal and the identity targets intact.
@@ -131,11 +134,11 @@ function legOf({ bones, skeleton }, side, mm) {
       below.setFromMatrixPosition(foot.matrixWorld).sub(knee).normalize();
       const scale = mm * above.length() / thighDistance;
       const bend = above.normalize().dot(below);
-      if (bend < -.5 && !active) return false;
+      if (bend < CHECK && !active) return false;
       if (patches && turns.every(({ bone, last }) => last.equals(bone.quaternion))) return false;
       for (const { bone, last } of turns) last.copy(bone.quaternion);
       let pressure = 0;
-      if (bend >= -.5) {
+      if (bend >= CHECK) {
         prepare();
         y.addVectors(above, below).normalize();
         z.subVectors(above, below).normalize();
