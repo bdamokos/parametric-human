@@ -442,74 +442,70 @@ function seatDrawnGrip({ human, reader }, side, frame, parts, out, scale) {
 }
 
 // Skin and sleeves change shape together as the sitter stands. Measure the
-// fingers at intervals and interpolate their angles between those poses. With
-// `last` only the hands of that person are seated, on the sleeves as they are now,
-// and when they stay `still` only their fingers close again.
-function fitSleeveGrips(plan, last, still = false) {
+// fingers at intervals and interpolate their angles between those poses: here
+// at one of them, in the pose of that moment. With `last` only the hands of that
+// person are seated, on the sleeves as they are now, and when they stay `still`
+// only their fingers close again.
+function sleeveGripsAt(plan, u, last, still = false) {
   const fixed = last !== undefined;
-  const rows = sleeveTimes.map(u => {
-    evaluateClosePose(plan, u * plan.duration);
-    const values = plan.people.map(({ human }, i) => Object.fromEntries(sides.map(side => {
-      const previous = plan.sleeveGrips?.[i][side].find(row => row.u === u);
-      if (fixed && i !== last) return [side, previous];
-      const { human: partner, reader } = plan.people[1 - i], model = handModel(human.skeleton, side);
-      const skin = model.complete && handSkin(model.skeleton, side);
-      const anchor = sleeveAt(plan, i, side, u * plan.duration);
-      if (!skin?.members.every(list => list.length) || !anchor) return [side, null];
-      const suffix = anchor.bone.at(-1), arm = new RegExp(`^(upperarm|lowerarm).*_${suffix}$`);
-      const omit = new Set(partner.skeleton.bones.map(b => b.name).filter(name => !arm.test(name)));
-      const parts = reader.around(anchor.bone, v(), .24, omit).filter(({ kind }) => kind === 'skin' || kind === 'cloth');
-      if (!parts.length) return [side, null];
-      const frame = reader.space(anchor.bone), into = frame.clone().multiply(model.hand.matrixWorld);
-      const scale = partner.bones[anchor.bone].matrixWorld.getMaxScaleOnAxis();
-      const out = anchor.normal.clone().transformDirection(sleeveFrame(partner, anchor.bone)).transformDirection(frame);
-      const loose = anglesOf(model, i ? SHAPES.sleeve : { ...SHAPES.sleeve, thumb: SHAPES.round.thumb });
-      const grip = into => {
-        const values = Float64Array.from(loose), p = v();
-        let free = 0;
-        const gapAt = q => {
-          p.copy(q).applyMatrix4(into);
-          let gap = free = .06;
-          for (const part of parts) {
-            const met = nearest(part, p.x, p.y, p.z, .06 / scale);
-            free = Math.min(free, found.far * scale);
-            if (met) gap = Math.min(gap, found.gap * scale);
-          }
-          return gap;
-        };
-        // How far the last point was from any face, and what a step of the skin is in the metres of the gap.
-        wrapFingers(skin, values, Object.assign(gapAt, { free: () => free, size: scale * into.getMaxScaleOnAxis() }), 4);
-        return values;
-      };
-      const values = previous?.values ?? grip(into);
-      const used = previous?.lift ?? 0;
-      if (fixed && previous) {
-        if (still) return [side, { ...previous, values: grip(into) }];
-        const drawn = seatDrawnGrip(plan.people[i], side, frame, parts, out, scale);
-        // The sleeve on top follows the hand below part of the way.
-        if (!i && drawn.depth !== undefined && drawn.shift.dot(out) > 0) drawn.shift.multiplyScalar(1.6);
-        {
-          const length = drawn.shift.length(), sleeve = sleeveFrame(partner, anchor.bone).invert();
-          const seated = into.clone().setPosition(v().setFromMatrixPosition(into).addScaledVector(drawn.shift, 1 / scale));
-          const adjust = drawn.shift.transformDirection(frame.clone().invert()).transformDirection(sleeve).multiplyScalar(length).add(previous.adjust ?? v());
-          return [side, { ...previous, values: grip(seated), adjust }];
+  return plan.people.map(({ human }, i) => Object.fromEntries(sides.map(side => {
+    const previous = plan.sleeveGrips?.[i][side].find(row => row.u === u);
+    if (fixed && i !== last) return [side, previous];
+    const { human: partner, reader } = plan.people[1 - i], model = handModel(human.skeleton, side);
+    const skin = model.complete && handSkin(model.skeleton, side);
+    const anchor = sleeveAt(plan, i, side, u * plan.duration);
+    if (!skin?.members.every(list => list.length) || !anchor) return [side, null];
+    const suffix = anchor.bone.at(-1), arm = new RegExp(`^(upperarm|lowerarm).*_${suffix}$`);
+    const omit = new Set(partner.skeleton.bones.map(b => b.name).filter(name => !arm.test(name)));
+    const parts = reader.around(anchor.bone, v(), .24, omit).filter(({ kind }) => kind === 'skin' || kind === 'cloth');
+    if (!parts.length) return [side, null];
+    const frame = reader.space(anchor.bone), into = frame.clone().multiply(model.hand.matrixWorld);
+    const scale = partner.bones[anchor.bone].matrixWorld.getMaxScaleOnAxis();
+    const out = anchor.normal.clone().transformDirection(sleeveFrame(partner, anchor.bone)).transformDirection(frame);
+    const loose = anglesOf(model, i ? SHAPES.sleeve : { ...SHAPES.sleeve, thumb: SHAPES.round.thumb });
+    const grip = into => {
+      const values = Float64Array.from(loose), p = v();
+      let free = 0;
+      const gapAt = q => {
+        p.copy(q).applyMatrix4(into);
+        let gap = free = .06;
+        for (const part of parts) {
+          const met = nearest(part, p.x, p.y, p.z, .06 / scale);
+          free = Math.min(free, found.far * scale);
+          if (met) gap = Math.min(gap, found.gap * scale);
         }
+        return gap;
+      };
+      // How far the last point was from any face, and what a step of the skin is in the metres of the gap.
+      wrapFingers(skin, values, Object.assign(gapAt, { free: () => free, size: scale * into.getMaxScaleOnAxis() }), 4);
+      return values;
+    };
+    const values = previous?.values ?? grip(into);
+    const used = previous?.lift ?? 0;
+    if (fixed && previous) {
+      if (still) return [side, { ...previous, values: grip(into) }];
+      const drawn = seatDrawnGrip(plan.people[i], side, frame, parts, out, scale);
+      // The sleeve on top follows the hand below part of the way.
+      if (!i && drawn.depth !== undefined && drawn.shift.dot(out) > 0) drawn.shift.multiplyScalar(1.6);
+      {
+        const length = drawn.shift.length(), sleeve = sleeveFrame(partner, anchor.bone).invert();
+        const seated = into.clone().setPosition(v().setFromMatrixPosition(into).addScaledVector(drawn.shift, 1 / scale));
+        const adjust = drawn.shift.transformDirection(frame.clone().invert()).transformDirection(sleeve).multiplyScalar(length).add(previous.adjust ?? v());
+        return [side, { ...previous, values: grip(seated), adjust }];
       }
-      if (previous) poseSkin(skin, values);
-      const { lift, gap, depth } = seatGrip(skin, parts, into, out, scale, used, fixed);
-      // The sitter can travel further from the guide when the palm would
-      // otherwise hover or be drawn into the sleeve. Keep the shorter reach where it already seats.
-      const oldReach = previous?.reach ?? .08;
-      const miss = depth > .005 ? depth : gap - .007;
-      const reach = i && !fixed && miss > .003 ? Math.min(.16, oldReach + 1.5 * miss) : oldReach;
-      if (lift === 0 && (!previous || depth <= .003)) return [side, { u, values, lift: used, reach, adjust: previous?.adjust }];
-      const position = v().setFromMatrixPosition(into).addScaledVector(out, lift / scale);
-      const seated = grip(into.setPosition(position));
-      return [side, { u, values: seated, lift: used + lift, reach, adjust: previous?.adjust }];
-    })));
-    return values;
-  });
-  return who.map((_, i) => Object.fromEntries(sides.map(side => [side, rows.map(values => values[i][side]).filter(Boolean)])));
+    }
+    if (previous) poseSkin(skin, values);
+    const { lift, gap, depth } = seatGrip(skin, parts, into, out, scale, used, fixed);
+    // The sitter can travel further from the guide when the palm would
+    // otherwise hover or be drawn into the sleeve. Keep the shorter reach where it already seats.
+    const oldReach = previous?.reach ?? .08;
+    const miss = depth > .005 ? depth : gap - .007;
+    const reach = i && !fixed && miss > .003 ? Math.min(.16, oldReach + 1.5 * miss) : oldReach;
+    if (lift === 0 && (!previous || depth <= .003)) return [side, { u, values, lift: used, reach, adjust: previous?.adjust }];
+    const position = v().setFromMatrixPosition(into).addScaledVector(out, lift / scale);
+    const seated = grip(into.setPosition(position));
+    return [side, { u, values: seated, lift: used + lift, reach, adjust: previous?.adjust }];
+  })));
 }
 
 // A time that is on a row but for its last digit reads that row and the one before it.
@@ -548,33 +544,56 @@ function carrySleeve(human, anchor) {
 
 // The two arms hold each other, so a place on each sleeve would push both on and
 // on. The sitter's arm goes ahead, the helper takes hold of it, and then the hand
-// comes straight down on the sleeve below it. A few rounds bring the arm there.
-function fitSleevePath(plan) {
+// comes straight down on the sleeve below it. A few rounds bring the arm there:
+// this is one of them at one moment, in the pose of that moment.
+function sleevePathAt(plan, u) {
   const { a: { human: partner }, b: { human } } = Object.fromEntries(plan.people.map((person, i) => [who[i], person]));
-  for (let k = 0; k < 4; k++) {
-    const rows = sleeveTimes.map(u => {
-      const t = u * plan.duration;
-      poseClose(plan, t, true);
-      return sides.map(side => {
-        const anchor = plan.anchors[1][side];
-        if (!anchor) return null;
-        const arm = plan.script.b.arms[side], { hand, palm, bind } = handModel(human.skeleton, side), s = anchor.bone.at(-1);
-        const elbow = at(partner.bones[anchor.bone]), line = at(partner.bones['hand_' + s]).sub(elbow), long = line.length();
-        const centre = palm.along.clone().multiplyScalar(.75 * bind.middle_01.p.length()).applyMatrix4(hand.matrixWorld).sub(elbow);
-        const share = clamp(centre.dot(line.normalize()) / long, .62, .85);
-        const off = centre.addScaledVector(line, -centre.dot(line)), away = v(s === 'l' ? -1 : 1, 0, 0).applyAxisAngle(Y, plan.at.yaw * degree);
-        const found = lay(plan, 1, side, { ...arm.restOn(plan, share, clamp(off.dot(away) / Math.max(.01, off.y), .15, .7)), draft: true });
-        const fit = found ? carrySleeve(partner, found) : anchor;
-        const position = v(), turn = new Quaternion(), scale = v();
-        fit.matrix.decompose(position, turn, scale);
-        const end = place(plan, 1, side, fit), start = arm.held(plan, 1, side, t);
-        return { u, position, turn, scale, normal: fit.normal, guide: { u, shift: end.position.sub(start.position), turn: end.turn.multiply(start.turn.invert()) } };
+  const t = u * plan.duration;
+  return sides.map(side => {
+    const anchor = plan.anchors[1][side];
+    if (!anchor) return null;
+    const arm = plan.script.b.arms[side], { hand, palm, bind } = handModel(human.skeleton, side), s = anchor.bone.at(-1);
+    const elbow = at(partner.bones[anchor.bone]), line = at(partner.bones['hand_' + s]).sub(elbow), long = line.length();
+    const centre = palm.along.clone().multiplyScalar(.75 * bind.middle_01.p.length()).applyMatrix4(hand.matrixWorld).sub(elbow);
+    const share = clamp(centre.dot(line.normalize()) / long, .62, .85);
+    const off = centre.addScaledVector(line, -centre.dot(line)), away = v(s === 'l' ? -1 : 1, 0, 0).applyAxisAngle(Y, plan.at.yaw * degree);
+    const found = lay(plan, 1, side, { ...arm.restOn(plan, share, clamp(off.dot(away) / Math.max(.01, off.y), .15, .7)), draft: true });
+    const fit = found ? carrySleeve(partner, found) : anchor;
+    const position = v(), turn = new Quaternion(), scale = v();
+    fit.matrix.decompose(position, turn, scale);
+    const end = place(plan, 1, side, fit), start = arm.held(plan, 1, side, t);
+    return { u, position, turn, scale, normal: fit.normal, guide: { u, shift: end.position.sub(start.position), turn: end.turn.multiply(start.turn.invert()) } };
+  });
+}
+
+// Four rounds for the path of the sitter's arms, then the grips: twice for all
+// hands, five times for one person after the other, and once more for the fingers
+// of each. A round reads what the round before it found at the same moment and
+// at the one before. So each moment goes through all the rounds by itself, and
+// the two bodies stand there once: only their arms go through the rounds.
+function fitSleeves(plan) {
+  const lists = () => Object.fromEntries(sides.map(side => [side, []]));
+  const paths = [0, 1, 2, 3].map(() => ({ sleevePath: lists(), guide: lists() }));
+  const rounds = [[], [], [0], [1], [0], [1], [0], [0, true], [1, true]], grips = rounds.map(() => who.map(lists));
+  for (const u of sleeveTimes) {
+    const stood = {}, pose = ahead => poseClose(plan, u * plan.duration, ahead, stood);
+    paths.forEach((path, k) => {
+      Object.assign(plan, paths[k - 1] ?? { sleevePath: undefined, guide: undefined }, { sleeveGrips: undefined });
+      pose(true);
+      sleevePathAt(plan, u).forEach((row, i) => {
+        if (!row) return;
+        path.sleevePath[sides[i]].push(row);
+        path.guide[sides[i]].push(row.guide);
       });
     });
-    const each = pick => Object.fromEntries(sides.map((side, i) => [side, rows.map(row => row[i]).filter(Boolean).map(pick)]));
-    plan.sleevePath = each(row => row);
-    plan.guide = each(row => row.guide);
+    Object.assign(plan, paths[3]);
+    rounds.forEach(([last, still], r) => {
+      plan.sleeveGrips = grips[r - 1];
+      pose(false);
+      sleeveGripsAt(plan, u, last, still).forEach((hands, i) => sides.forEach(side => { if (hands[side]) grips[r][i][side].push(hands[side]); }));
+    });
   }
+  plan.sleeveGrips = grips.at(-1);
 }
 
 function sampleGuide(rows, u) {
@@ -1200,13 +1219,9 @@ export function planClosePose(a, b, options = {}) {
   delete plan.trunks;
   if (kind === 'dance_hold') fitDanceElbows(plan, t, now);
   if (kind === 'assisted_rise') {
-    fitSleevePath(plan);
-    plan.sleeveGrips = fitSleeveGrips(plan);
-    // Seating one wrist moves the sleeve the other person is holding.
-    plan.sleeveGrips = fitSleeveGrips(plan);
-    // Each hand that settles moves the sleeve the other one lies on, so they take turns.
-    for (const last of [0, 1, 0, 1, 0]) plan.sleeveGrips = fitSleeveGrips(plan, last);
-    for (const last of [0, 1]) plan.sleeveGrips = fitSleeveGrips(plan, last, true);
+    // Seating one wrist moves the sleeve the other person is holding, and each hand
+    // that settles moves the sleeve the other one lies on, so they take turns.
+    fitSleeves(plan);
     evaluateClosePose(plan, t);
   }
   return plan;
@@ -1221,9 +1236,23 @@ export function evaluateClosePose(plan, t) {
 }
 
 // With `ahead` the sitter's hand is still above the sleeve it will rest on.
-function poseClose(plan, t, ahead = false) {
+// `stood` keeps the bodies for more calls at this time: the first one fills it, and
+// for the others they stand as they did, each joint where it was before the arms moved.
+function poseClose(plan, t, ahead = false, stood) {
   const time = clamp(t, 0, plan.duration), now = read(plan, time), hands = [{}, {}];
-  const lean = plan.people.map((person, i) => stand(person, now[i], time));
+  const lean = stood?.lean ?? plan.people.map((person, i) => stand(person, now[i], time));
+  if (stood) {
+    const joints = plan.people.map(({ human }) => [human.root, ...human.skeleton.bones]);
+    if (stood.lean) joints.forEach((list, i) => {
+      list.forEach((joint, k) => {
+        joint.position.fromArray(stood.joints[i], 10 * k);
+        joint.quaternion.fromArray(stood.joints[i], 10 * k + 3);
+        joint.scale.fromArray(stood.joints[i], 10 * k + 7);
+      });
+      list[0].updateMatrixWorld(true);
+    });
+    else Object.assign(stood, { lean, joints: joints.map(list => list.flatMap(joint => [...joint.position.toArray(), ...joint.quaternion.toArray(), ...joint.scale.toArray()])) });
+  }
   const settle = (i, start, guide) => {
     const person = plan.people[i];
     for (const side of sides) {
