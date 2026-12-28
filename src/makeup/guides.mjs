@@ -3,7 +3,7 @@
 // clear edge follows a smooth curve in space instead, in metres on the resting face.
 import { Vector3 } from 'three';
 import { chartAt, onHead, uvAt } from '../skin/chart.mjs';
-import { skinFields } from '../skin/fields.mjs';
+import { numbersOf, skinFields } from '../skin/fields.mjs';
 import { eyeShape } from '../optics/anatomy.mjs';
 import { lidLine } from '../optics/lidline.mjs';
 
@@ -16,7 +16,10 @@ const upperEdge = d => .582 - .043 * max(0, 1 - (d / CORNER) ** 2) ** .6 + .005 
 const lowerEdge = d => .582 + .049 * max(0, 1 - (d / CORNER) ** 2) ** .6;
 
 /** The resting shape without the build of the person, which every map place keeps. */
-export const restOf = mesh => skinFields(mesh).place?.attribute ?? mesh.geometry.attributes.position;
+export function restOf(mesh) {
+  const { place } = skinFields(mesh);
+  return place ? numbersOf(place) : mesh.geometry.attributes.position;
+}
 
 /**
  * The resting skin with its lids half closed, as three numbers per vertex. The skin of an

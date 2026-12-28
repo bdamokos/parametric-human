@@ -16,6 +16,7 @@ import { finish } from '../src/shared/pose-grid.mjs';
 import { comparedInBranches } from './support/branches.mjs';
 import { digitDepth } from './support/digits.mjs';
 import { release } from './support/release.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
@@ -188,21 +189,21 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     const base = await loadHuman(join(folder, file)), a = assembleHuman(base), b = assembleHuman(base);
     release(a);
     release(b);
-    const { bend } = skinOf(a).material.userData.hands, { handSkin } = skinOf(a).geometry.attributes, still = bend.slice();
+    const { bend } = skinOf(a).material.userData.hands, { handJoint, handPalm } = skinFields(skinOf(a)), still = bend.slice();
     a.setPose({ joints: { elbow_l: { flex: 60 } } });
     a.setPose({});
     assert.deepEqual(bend, still, 'a pose leaves nothing behind');
     assert.notEqual(skinOf(b).material.userData.hands.bend, bend);
     // The folds of a joint are drawn by the skin that lies on it.
     const slots = new Set();
-    for (let i = 0; i < handSkin.count; i++) if (handSkin.getZ(i)) slots.add(Math.floor(handSkin.getZ(i)));
+    for (let i = 0; i < handJoint.count; i++) if (handJoint.get(i)) slots.add(Math.floor(handJoint.get(i)));
     assert.equal(slots.size, 32);
     // Catches a point between two fingers that folds with a third one, and a
     // point of the palm that takes the folds of the back.
     const { sourceEdges, sourceVertexCount } = skinOf(a).geometry.userData;
     let strays = 0;
     sourceEdges.forEach(([i, j], k) => {
-      const [p, q, m] = [i, j, sourceVertexCount + k].map(n => [handSkin.getZ(n), handSkin.getW(n) % 2]);
+      const [p, q, m] = [i, j, sourceVertexCount + k].map(n => [handJoint.get(n), handPalm.get(n)]);
       if (m[0] !== p[0] && m[0] !== q[0] && Math.abs(p[0] - q[0]) !== 1) strays++;
       if (Math.abs(m[1] - (p[1] + q[1]) / 2) > 1e-4) strays++;
     });

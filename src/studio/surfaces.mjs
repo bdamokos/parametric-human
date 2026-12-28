@@ -7,7 +7,7 @@
 // It works on the finished source of each shader, so a figure without a studio
 // has the same shaders as before.
 import { NormalBlending, ShaderChunk } from 'three';
-import { GRAIN, RELIEF } from '../skin/patterns.mjs';
+import { GRAIN, PATCHES, RELIEF } from '../skin/patterns.mjs';
 
 // Where the shader of three.js or of this library has changed, say so.
 const swap = (source, from, to) => {
@@ -101,21 +101,21 @@ const close = `float studioClose = studioGrain * smoothstep(0.10, 0.03, pixel);
 const finer = `if (studioClose > 0.0) {
         const mat2 turned = 4.1 * mat2(0.819, 0.574, -0.574, 0.819);
         vec2 tx = turned * sides.ax, ty = turned * sides.ay, at = turned * sides.a;
-        vec4 fine = (textureGrad(skinGrain, at, tx, ty) * 2.0 - 1.004) * studioClose;
+        vec4 fine = (skinPiece(GRAIN_AT, at, tx, ty) * 2.0 - 1.004) * studioClose;
         // Slopes of the turned patch, over the way that one pixel is on the skin.
         vec2 up = 0.5 * GRAIN_SLOPE * (0.7 * fine.xy * amount.x + fine.zw * amount.y) / 4.1;
         rise += vec2(dot(up, tx), dot(up, ty));
-        pit += 0.35 * studioClose * textureGrad(skinPits, at, tx, ty).xy;
+        pit += 0.35 * studioClose * skinPiece(PITS_AT, at, tx, ty).xy;
       }
-      `.replace('GRAIN_SLOPE', () => (GRAIN * RELIEF).toFixed(5));
+      `.replace('GRAIN_SLOPE', (GRAIN * RELIEF).toFixed(5)).replace('GRAIN_AT', PATCHES.grain.toFixed(5)).replace('PITS_AT', PATCHES.pits.toFixed(5));
 
 export function studioSkin(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
   let text = shader.fragmentShader;
-  text = text.replace(/textureGrad\(\s*(skinGrain|skinPits|skinSlopes|skinHeights|map)\s*,/g, 'studioGrad($1,');
+  for (const map of ['skinPattern', 'skinCrease']) text = swap(text, `textureGrad(${map},`, `studioGrad(${map},`);
   text = swap(text, '#include <common>', '#include <common>\n' + grain + room);
   if (text.includes('#include <map_fragment>')) text = swap(text, '#include <map_fragment>', swap(ShaderChunk.map_fragment, 'texture2D( map, vMapUv )', 'studioGrad( map, vMapUv, dFdx( vMapUv ), dFdy( vMapUv ) )'));
-  text = text.replace('if (lost < 1.0) {', () => close).replace('skinPit = min(1.0, dot(pit,', () => finer + 'skinPit = min(1.0, dot(pit,');
+  text = swap(swap(text, 'if (lost < 1.0) {', close), 'skinPit = (1.0 - lost)', finer + 'skinPit = (1.0 - lost)');
   text = swap(text, 'void main() {', through + 'void main() {');
   if (text.includes('#include <lights_fragment_begin>')) text = swap(text, '#include <lights_fragment_begin>', ShaderChunk.lights_fragment_begin);
   for (const name of ['lights_physical_pars_fragment', 'envmap_physical_pars_fragment']) text = text.replace(`#include <${name}>`, () => ShaderChunk[name]);

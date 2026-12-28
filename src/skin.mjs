@@ -11,7 +11,8 @@ import { pressureAmounts } from './physiology/pressure.mjs';
 import { striaePaint } from './physiology/postpartum.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
-import { grainTile, marksTile } from './skin/patterns.mjs';
+import { patternTiles } from './skin/patterns.mjs';
+import { divideOf, sealSkin, skinFields } from './skin/fields.mjs';
 import { paintTiles, planTiles, sheetParts, tileShader } from './skin/tiles.mjs';
 import { foldRelief, layerRelief, openings, paintedSkin, vellus } from './skin/film.mjs';
 import { regionFields } from './skin/regions.mjs';
@@ -182,7 +183,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     skinWet: { value: new Vector4(traits.pores * (1 + .5 * dry), sheen, 1 + .8 * dry, .028 * Math.min(1, .55 * tone.melanin)) },
     // Down is as dark as the hair of the head. Melanin also stops light that would spread.
     skinDown: { value: new Vector2(.2 * traits.fuzz / (1 + 1.6 * tone.melanin), 1.1 / (1 + .35 * tone.melanin)) },
-    skinMarks: { value: null }, skinGrain: { value: null }, skinPits: { value: null }, skinSlopes: { value: null }, skinHeights: { value: null },
+    skinPattern: { value: null }, skinCrease: { value: null }, skinDivide: { value: null },
     skinStrain: { value: null }, skinWork: { value: null }, skinTargets: { value: 0 }, skinGradient: { value: 1 },
   };
   const rich = [], layers = [], flush = new Float32Array(ZONES.length + 1), seen = bloodSeen(tone.melanin);
@@ -222,13 +223,12 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     // The lips and lids move in `position`. Pores stay where they were.
     geometry.setAttribute('skinPlace', new BufferAttribute(position.array.slice(), 3));
     yield;
-    const maps = yield* creaseMaps(fine ? 2048 : 1024, firm), marks = yield* marksTile(), grain = fine ? yield* grainTile() : { slopes: null, pits: null };
+    const creases = yield* creaseMaps(fine ? 2048 : 1024, firm), pattern = yield* patternTiles(fine);
     yield;
     const strain = strainTexture(table), work = new Float32Array(2 * TARGETS);
     cleanup.push(strain.release);
     const own = { ...uniforms, skinStrain: { value: strain.texture }, skinTargets: { value: table.width }, skinWork: { get value() { return atWork(table, mesh.morphTargetInfluences, work); } },
-      skinSlopes: { value: maps.slopes }, skinHeights: { value: maps.heights }, skinMarks: { value: marks },
-      skinGrain: { value: grain.slopes }, skinPits: { value: grain.pits }, skinGradient: { value: maps.gradient } };
+      skinPattern: { value: pattern }, skinCrease: { value: creases.texture }, skinGradient: { value: creases.gradient }, skinDivide: { value: new Vector2() } };
     // Holes of piercings, a few millimetres wide.
     const { material } = mesh, holes = paint(tone), body = holes.length || marked || drawings.length || spots.length || drawn > .02 || legs || sore ? yield* readSurface(mesh, skeleton) : null, items = body ? [...itemsOn(body), ...bareSpots(body, spots), ...holes, ...sore?.(mesh, tone) ?? []] : [];
     yield;
@@ -261,6 +261,8 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     if (ink) cleanup.push(ink.dispose);
     // The body is closed, so its inside is never in view.
     material.side = FrontSide;
+    // Skin holds no metal, so the picture of it would take a texture unit for nothing.
+    if (!material.metalness) material.metalnessMap = null;
     material.onBeforeCompile = shader => {
       skinShader(shader, own, fine, layers);
       if (tiles) tileShader(shader, tiles, () => own.skinOwn.value && share);
@@ -268,18 +270,18 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     };
     material.customProgramCacheKey = () => (fine ? 'skin-fine' : 'skin') + (drawing ? '-' + parts.length : '') + (sheens ? '-sheen' + sheens.skinSheenAt.value.length : '') + (tiles ? '-tiles' + tiles.count + '-' + tiles.sheets : '') + (ink?.key ?? '');
     material.userData.skin = { ...traits, melanin: tone.melanin, blood: tone.blood };
-    rich.push({ mesh, table, drawing, ink });
+    rich.push({ mesh, table, drawing, ink, divide: own.skinDivide.value });
     yield;
     if (fine) cleanup.push(richerSkin(mesh, table, uniforms, drawing, { ...traits, amount: traits.fuzz, melanin: tone.melanin, tone, bald, firm, ink, scale: figure.form.skin.down, flushOf, bloodNow }));
   }
   // The flush of each vertex as in the shader, without its patches.
   function flushOf(mesh) {
-    const own = flush.some(Boolean) && zones.get(mesh), { skinFlow } = mesh.geometry.attributes;
+    const own = flush.some(Boolean) && zones.get(mesh), { blush, heat } = skinFields(mesh);
     return own ? i => {
       let sum = 0;
       for (let z = 0; z < ZONES.length; z++) sum += flush[z] * own.at(i, z);
       const face = own.at(i, 0) + own.at(i, 1);
-      return sum * (1 - face + face * (.64 + .3 * skinFlow.getX(i) + .25 * skinFlow.getY(i))) + flush[ZONES.length] * own.at(i, SUN);
+      return sum * (1 - face + face * (.64 + .3 * blush.get(i) + .25 * heat.get(i))) + flush[ZONES.length] * own.at(i, SUN);
     } : null;
   }
   // Every level has the same UVs, so the copy of any of them shows what the finest has.
@@ -320,6 +322,13 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     traits, tone, uniforms, extend, zones: zoned,
     /** Whether a scar keeps hair away from a point, and whether hairs have lost their colour there, or null. */
     bald, white,
+    /** Pack what the skin carries, once every vertex of it is there. */
+    seal() {
+      for (const { mesh: { geometry }, divide } of rich) {
+        sealSkin(geometry);
+        divide.fromArray(divideOf(geometry));
+      }
+    },
     /** Strain per vertex of the finest body: pressure across the two layers of creases, and the change of area. */
     strain: () => rich.map(({ mesh, table }) => sumStrain(table, mesh.morphTargetInfluences)),
     update(entry) {
@@ -359,10 +368,9 @@ function richerSkin(mesh, table, uniforms, layers, traits) {
   let folds, paint, colour, own;
   Object.defineProperties(film, {
     displacement: { configurable: true, enumerable: true, get() {
-      const links = mesh.geometry.attributes.skinFold, rows = new Int32Array(2 * links.count);
-      for (let i = 0; i < links.count; i++) rows.set([links.getZ(i), links.getW(i)], 2 * i);
+      const { strain, creases } = skinFields(mesh), rows = Int32Array.from({ length: 2 * strain.count }, (_, k) => strain.get(k >> 1, k & 1));
       folds?.dispose();
-      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), links, uniforms.skinGive.value), traits.melanin, traits.firm);
+      const relief = foldRelief(mesh, openings(sumStrain(table, mesh.morphTargetInfluences, rows), creases, uniforms.skinGive.value), traits.melanin, traits.firm);
       folds = relief.map;
       own ??= layers ? layerRelief(layers) : [];
       const other = had.displacement?.get ? had.displacement.get.call(film) : had.displacement?.value;

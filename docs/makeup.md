@@ -59,13 +59,13 @@ Borders follow the lips and lids of each face, so they move with smiles, speech,
 
 ## Cost
 
-A look takes no vertex attribute and no texture unit. Its picture shares one with the creases of the skin and grows with the parts of the face it covers:
+A look takes one texture unit and no vertex attribute. Its picture grows with the parts of the face it covers:
 
 | Look | `layered` | `mapped` |
 | --- | --- | --- |
-| Lips only | 17 MB | 4 MB |
-| Lips and eyes | 39 MB | 10 MB |
-| Whole face | 50 MB | 13 MB |
+| Lips only | 11 MB | 3 MB |
+| Lips and eyes | 34 MB | 8 MB |
+| Whole face | 45 MB | 11 MB |
 
 It's painted in the first pose with another look, which takes up to a couple of seconds for lips and a few more for a whole face at `layered`. Poses after that cost nothing. To change looks during a film, prepare the frames ahead.
 

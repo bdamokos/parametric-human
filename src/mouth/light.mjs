@@ -3,6 +3,7 @@
 // of the lips and cheeks belongs to the skin mesh and gets the same shade, plus
 // the colour of mucosa in place of the skin tone.
 import { Vector3, Vector4 } from 'three';
+import { ATTRIBUTES } from '../skin/fields.mjs';
 import { softShadow } from '../soft-shadow.mjs';
 
 const EDGE = 1; // mm above the edges of the upper incisors
@@ -15,7 +16,7 @@ const isInside = ({ name, userData }) => INSIDE.includes(name) || Boolean(userDa
 // between the two rows lets it in, and the dark sets in along the arch, sooner
 // on the tongue and the walls than on the teeth. The lower row lies in the
 // shadow of the upper one. Behind the small hole of rounded lips all of them are in the dark.
-const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec3 mouthPlane; varying vec4 vMouth;
+const share = teeth => `uniform vec4 mouthOpening; uniform vec4 mouthGap; uniform vec3 mouthPlane;
 float mouthLight() {
   float under = ${teeth ? `smoothstep(${(EDGE - 1).toFixed(1)}, ${(EDGE - 10).toFixed(1)}, vMouth.z)` : '1.0'};
   float middle = mix(mouthOpening.y, mouthGap.y, under), tall = mix(mouthOpening.w, mouthGap.w, under);
@@ -44,10 +45,16 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
     material.onBeforeCompile = (shader, renderer) => {
       before.call(material, shader, renderer);
       Object.assign(shader.uniforms, { mouthOpening: opening, mouthGap: gap, mouthPlane: plane, toMouth: matrix, mouthHead: head });
-      shader.vertexShader = 'uniform mat4 toMouth; uniform int mouthHead; varying vec4 vMouth;\n' +
-        (lining ? 'attribute float lipDistance;\n' : '') + (lining
+      // The shader of the skin has room for the place in the mouth, and calls it vMouth.
+      const together = lining && shader.vertexShader.includes('vSkinSite'), passed = together ? '' : 'varying vec4 vMouth;\n';
+      shader.vertexShader = 'uniform mat4 toMouth; uniform int mouthHead;\n' + passed +
+        (lining && !together ? `attribute float ${ATTRIBUTES.lips};\n` : '') + (together
         ? shader.vertexShader.replace('#include <skinning_vertex>', `
-          vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, lipDistance);
+          if (vSkinPlace.y > skinDivide.y) vSkinSite.xyz = (toMouth * vec4(transformed, 1.0)).xyz;
+          #include <skinning_vertex>`)
+        : lining
+        ? shader.vertexShader.replace('#include <skinning_vertex>', `
+          vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, ${ATTRIBUTES.lips});
           #include <skinning_vertex>`)
         : shader.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
           #ifdef USE_SKINNING
@@ -55,7 +62,8 @@ export function lightMouth(figure, toMouth, levels, flat = false) {
           #else
             vMouth = vec4((toMouth * vec4(transformed, 1.0)).xyz, 1.0);
           #endif`));
-      shader.fragmentShader = share(teeth || deep && gums) + '\n' + shader.fragmentShader
+      const light = share(teeth || deep && gums) + '\n';
+      shader.fragmentShader = (together ? shader.fragmentShader.replace('void main() {', () => light + 'void main() {') : passed + light + shader.fragmentShader)
         .replace('#include <shadowmap_pars_fragment>', softShadow)
         .replace('#include <roughnessmap_fragment>', lining ? `
           float lining = smoothstep(-3.0, -7.0, vMouth.w);

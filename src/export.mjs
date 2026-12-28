@@ -7,6 +7,7 @@ import { BackSide, Color, DoubleSide, Matrix3, Matrix4, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { asCut } from './shared/cloth.mjs';
 import { floats, readTexture } from './shared/read.mjs';
+import { isSealed, looseSkin, sealedBy } from './skin/fields.mjs';
 
 export const figureFormat = Object.freeze({ name: 'parametric-human/figure', version: 1 });
 
@@ -386,7 +387,9 @@ export function describeFigure(human, { film: detailed = true, strands = detaile
     }
     part.uv = {};
     part.attributes = {};
-    for (const [key, attribute] of Object.entries(attributes)) {
+    // Packed skin goes out as plain numbers.
+    const skin = isSealed(g) ? looseSkin(g) : {};
+    for (const [key, attribute] of [...Object.entries(attributes).filter(([key]) => !sealedBy(g, key)), ...Object.entries(skin)]) {
       if (['position', 'normal', 'tangent', 'skinIndex', 'skinWeight'].includes(key)) continue;
       const values = floats(attribute);
       if (/^uv\d?$/.test(key)) part.uv[key === 'uv' ? 0 : key.slice(2)] = values;

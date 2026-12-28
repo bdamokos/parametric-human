@@ -6,7 +6,7 @@ import { Vector3 } from 'three';
 import { lidLine, sourceFaces } from '../optics/lidline.mjs';
 import { createRandom } from '../shared/random.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
-import { skinFields } from '../skin/fields.mjs';
+import { numbersOf, skinFields } from '../skin/fields.mjs';
 
 export const POINTS = 18;
 const STEP = .0015, CELL = .006, ASIDE = .004;
@@ -14,7 +14,7 @@ const { floor, hypot, max, min, sin } = Math;
 
 // The front of the face as triangles: `rest` on the base, `at` on this figure.
 function face(mesh, influences, eyes) {
-  const { geometry } = mesh, { array, count } = skinFields(mesh).place.attribute;
+  const { geometry } = mesh, { array, count } = numbersOf(skinFields(mesh).place);
   const [cx, cy, cz] = eyes.l, within = new Uint8Array(count), at = Float64Array.from(array);
   for (let i = 0; i < count; i++) within[i] = Math.abs(array[3 * i]) < .1 && array[3 * i + 1] < cy + .015 && array[3 * i + 1] > cy - .16 && array[3 * i + 2] > cz - .07 ? 1 : 0;
   geometry.morphAttributes.position?.forEach((delta, t) => {
@@ -137,7 +137,7 @@ export function tearPaths(mesh, influences, eyes, radius, seed = 1) {
 
 /** The tip of the nose on the base. */
 export function noseTip(mesh, eyes) {
-  const { attribute } = skinFields(mesh).place, tip = new Vector3(0, 0, -Infinity), p = new Vector3();
+  const attribute = numbersOf(skinFields(mesh).place), tip = new Vector3(0, 0, -Infinity), p = new Vector3();
   for (let i = 0; i < attribute.count; i++) {
     p.fromBufferAttribute(attribute, i);
     if (Math.abs(p.x) < .008 && p.y < eyes.l[1] - .015 && p.y > eyes.l[1] - .06 && p.z > tip.z) tip.copy(p);

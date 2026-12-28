@@ -9,6 +9,7 @@ import { cold, readCold } from 'parametric-human/physiology';
 import { sampleShivering, shiver } from 'parametric-human/solvers/shivering';
 import { coldShare } from '../src/physiology/cold-map.mjs';
 import { chill } from '../src/physiology/cold-shader.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 test('cold rejects what it cannot draw', () => {
   assert.throws(() => readCold({ levle: 1 }), /Unknown levle/);
@@ -94,7 +95,7 @@ for (const variant of ['female', 'male']) test('cold on the ' + variant + ' base
   const declared = program(body).vertexShader.match(/attribute [^;(]+;/g).flatMap(line => line.split(','));
   assert.ok(declared.length + ['position', 'normal', 'uv', 'color', 'skinIndex', 'skinWeight'].length <= 15, declared.join());
   // Fingertips and arms, by the joint that holds each vertex most.
-  const { skinIndex, skinWeight, skinZones } = body.geometry.attributes, share = (i, field) => coldShare(skinZones.array, i, field), bones = human.skeleton.bones;
+  const { skinIndex, skinWeight } = body.geometry.attributes, { array } = skinFields(body).zones.attribute, share = (i, field) => coldShare(array, i, field), bones = human.skeleton.bones;
   const mean = (pattern, field) => {
     let sum = 0, count = 0;
     for (let i = 0; i < skinIndex.count; i++) for (let k = 0; k < 4; k++) if (skinWeight.getComponent(i, k) > .8 && pattern.test(bones[skinIndex.getComponent(i, k)].name)) {
@@ -111,8 +112,8 @@ for (const variant of ['female', 'male']) test('cold on the ' + variant + ' base
   // The zones that sweat and flushes read stay as they are.
   const zones = human.skin.zones().get(body);
   for (let i = 0; i < zones.count; i++) {
-    for (let k = 0; k < 3; k++) assert.equal(skinZones.array[4 * i + k], zones.packed[4 * i + k]);
-    assert.equal(skinZones.array[4 * i + 3] & 0xffff, zones.packed[4 * i + 3]);
+    for (let k = 0; k < 3; k++) assert.equal(array[4 * i + k], zones.packed[4 * i + k]);
+    assert.equal(array[4 * i + 3] & 0xffff, zones.packed[4 * i + 3]);
   }
   human.setPose({});
   assert.deepEqual([...uniforms.skinCold.value.slice(0, 3)], [0, 0, 0]);

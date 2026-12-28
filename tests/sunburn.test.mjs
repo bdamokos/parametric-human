@@ -9,6 +9,7 @@ import { sweating } from 'parametric-human/sweat';
 import { erythemaDose, phototypeOf, readSunburn, skinAfterSun, sunburn } from 'parametric-human/sunburn';
 import { skinSurface } from '../src/skin/layers.mjs';
 import { face, limb } from '../src/skin/places.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 test('sunburn rejects what it cannot draw', () => {
   assert.throws(() => sunburn({ clothing: ['toga'] }), /tee/);
@@ -66,7 +67,7 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
   same();
 
   human.setPose({ surfaceY: 0, sunburn: { dose: 9, days: 1 } });
-  const { attributes, morphAttributes, morphTargetsRelative, userData } = body.geometry, { skinSun } = attributes;
+  const { attributes, morphAttributes, morphTargetsRelative, userData } = body.geometry, { sun } = skinFields(body);
   // All of the skin, also what the clothes of today hide.
   const surface = skinSurface({ geometry: { attributes, morphAttributes, morphTargetsRelative, userData, index: userData.fullIndex }, morphTargetInfluences: body.morphTargetInfluences, bindMatrix: body.bindMatrix }, human.skeleton);
   const spots = { nose: () => face(surface)([0, .4]), cheek: () => face(surface)([.14, .43]), under_chin: () => face(surface)([0, .8]), eyelid: () => face(surface)([.112, .34]),
@@ -81,7 +82,7 @@ for (const variant of ['female', 'male']) test('sun, clothes and peeling on the 
     }
     return best;
   };
-  const red = name => skinSun.getX(spot(name)), open = name => skinSun.getZ(spot(name)) > 1;
+  const red = name => sun.get(spot(name)), open = name => sun.get(spot(name), 2) > 1;
   assert.ok(red('nose') > red('cheek') && red('cheek') > 2 * red('under_chin'), ['nose', 'cheek', 'under_chin'].map(red).join());
   for (const name of ['nose', 'cheek', 'forearm', 'nape']) assert.ok(open(name), name);
   for (const name of ['chest', 'shoulder', 'shin', 'wrist', 'eyelid']) assert.ok(!open(name), name);

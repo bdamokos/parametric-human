@@ -7,6 +7,7 @@ import { loadHuman } from 'parametric-human/node';
 import { createTongueMotion } from 'parametric-human/solvers/tongue';
 import { createIceCream, createLollipop } from 'parametric-human/props/treats';
 import { body, named } from './support/mouth.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 const vec = () => new Vector3();
 const folder = process.env.HUMAN_BASES;
@@ -87,9 +88,9 @@ function intersects(a, b) {
 }
 
 function read(human, side) {
-  const skin = body(human), { lipDistance, skinIndex } = skin.geometry.attributes;
+  const skin = body(human), { skinIndex } = skin.geometry.attributes, border = skinFields(skin).lips;
   const tongue = meshPart(named(human, 'LOD0_tongue')), teeth = meshPart(named(human, 'LOD0_teeth'));
-  const lips = meshPart(skin, i => Math.abs(lipDistance.getX(i)) < 14);
+  const lips = meshPart(skin, i => Math.abs(border.get(i)) < 14);
   const bone = i => human.skeleton.bones[skinIndex.getX(i)].name;
   const palm = meshPart(skin, i => /^(thumb|index|middle|ring|pinky|hand)/.test(bone(i)) && bone(i).endsWith('_' + side));
   const pad = meshPart(skin, i => bone(i) === 'index_03_' + side);

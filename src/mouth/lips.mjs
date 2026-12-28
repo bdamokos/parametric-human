@@ -9,6 +9,7 @@ import { BufferAttribute, Vector3 } from 'three';
 import { plain } from '../geometry.mjs';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
+import { ATTRIBUTES } from '../skin/fields.mjs';
 import { chartAt, HALVES, smooth, SPAN, WHOLE } from './chart.mjs';
 import { broadLaugh, measureSlack, smile, smileOf, tightness } from './smile.mjs';
 
@@ -136,7 +137,7 @@ export function* prepareLips(mesh, positions, names, toMouth, lod, maps) {
     if (i % 8192 === 8191) yield;
     distance[i] = chartAt(uv1, i)?.[0] ?? 99;
   }
-  mesh.geometry.setAttribute('lipDistance', new BufferAttribute(distance, 1));
+  mesh.geometry.setAttribute(ATTRIBUTES.lips, new BufferAttribute(distance, 1));
   const slack = yield* measureSlack(chart, rest, deltas, wall);
   const level = {
     mesh, chart, rest, deltas, swing, place, top, flesh, n, base: position.array.slice(),

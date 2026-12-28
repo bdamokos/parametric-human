@@ -438,6 +438,8 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
       installed.push(hook);
       yield;
     }
+    // No vertex comes or goes from here on.
+    for (const { id, run } of steps(features, 'seal')) run(figure, facts, states.get(id));
     const shapeLast = function* () { for (const shape of making) yield* shape(); };
     for (const mesh of lod.flat()) if (mesh.material.name === asset.materials.skin) {
       delete mesh.geometry.attributes[CLOTHED];

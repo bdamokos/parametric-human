@@ -10,6 +10,7 @@ import { cold } from 'parametric-human/physiology';
 import { sunburn } from 'parametric-human/sunburn';
 import { sweating } from 'parametric-human/sweat';
 import { earShape, readEars } from '../src/ears/index.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 test('ear options go to the side they name, and wrong ones are refused', () => {
   assert.equal(readEars({}), null);
@@ -88,11 +89,14 @@ for (const file of adults) test(file + ' has ears of the asked form', async t =>
       assert.equal(band.material.customProgramCacheKey(), skin.material.customProgramCacheKey());
       assert.equal(band.material.version, skin.material.version);
     }
-    const [fine, coarse] = pairs.map(([, band]) => band.geometry.attributes);
-    assert.ok(fine.skinSun.array.some((v, i) => i % 4 === 0 && v > .1));
-    assert.ok(coarse.color.array.some((v, i) => i % 3 === 1 && v < .95 * pale[i]));
+    const { color } = pairs[1][1].geometry.attributes, burnt = pairs[0].map(mesh => {
+      const { sun } = skinFields(mesh);
+      return Math.max(...Array.from({ length: sun.count }, (_, i) => sun.get(i)).filter((v, i) => i % 7 === 0));
+    });
+    assert.ok(burnt[1] > .1 && burnt[1] <= burnt[0] + .01, burnt.join());
+    assert.ok(color.array.some((v, i) => i % 3 === 1 && v < .95 * pale[i]));
     human.setPose({});
-    assert.ok(!fine.skinSun && !pairs[0][1].geometry.attributes.skinSun);
+    for (const { sun } of pairs[0].map(skinFields)) for (let i = 0; i < sun.count; i++) assert.ok(!sun.get(i) && !sun.get(i, 1) && !sun.get(i, 3));
     assert.ok(pairs[1][1].geometry.attributes.color.array.every((v, i) => Math.abs(v - pale[i]) < 1e-6));
     human.dispose();
   });
