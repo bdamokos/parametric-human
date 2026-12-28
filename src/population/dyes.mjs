@@ -41,7 +41,7 @@ export function dyeOf({ sex, age, presentation }, { id, color }, hash) {
     [fair ? .5 : 1, { kind: 'full', color: light, roots: whole(8, 45, roots), seed }],
     [long || middle && !old ? 2.6 : 0, { kind: 'balayage', ...more < .4 && { color: light }, seed }],
     [long && young ? .6 : 0, { kind: 'ombre', color: light, soft: +(.3 + .4 * more).toFixed(2), seed }],
-    [young && (long || middle) ? .4 : 0, { kind: 'stripes', color: more < .6 ? light : among(BRIGHT, tone), at: [-35, 35], width: 24, seed }],
+    [young && (long || middle) ? .4 : 0, { kind: 'stripes', color: more < .6 ? light : among(BRIGHT, tone), width: 24, seed }],
     [young && long && !TIED.includes(id) ? .3 : 0, { kind: 'under', color: among(BRIGHT, tone), fade: .3, seed }],
     [young ? .9 : age < 50 ? .3 : .08, bright],
   ], which);
