@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
-import { evaluateLocomotionPose, groundSlope, planFootsteps } from 'parametric-human/solvers';
+import { createGarmentMotion, evaluateLocomotionPose, groundSlope, planFootsteps } from 'parametric-human/solvers';
 import { createMotionComposer } from 'parametric-human/solvers/composer';
 import { sampleCorridor } from 'parametric-human/solvers/corridor';
 import { syntheticHuman } from './support/synthetic.mjs';
@@ -79,6 +79,36 @@ test('two arm tasks seek independently and the held grip outranks the other goal
       assert.ok(at(bones[name]).distanceTo(expected[i][0]) < 2e-6, name);
       assert.ok(turn(bones[name]).angleTo(expected[i][1]) < 2e-5, name);
     });
+  } finally { human.dispose(); }
+});
+
+test('a low carried grip keeps the shoulder and sleeve steady through the arm swing', () => {
+  const human = assembleHuman(base, { wardrobe: ['long_sleeve'] });
+  try {
+    const { skeleton, bones } = human;
+    const walk = planFootsteps({ skeleton, targetPos: { x: 0, z: 5 }, variability: 0 });
+    const motion = createMotionComposer(human, { locomotion: walk, tasks: [
+      { channel: 'torso', goal: { roll: .058 } },
+      { channel: 'leftHand', start: .5, contact: true, goal: frame => ({
+        position: frame.point([.255, -.035, .028]),
+        fingerDir: new Vector3(.13, -.97, .23), palmNormal: new Vector3(-1, -.1, .13),
+      }) },
+    ] });
+    motion.pose(.5);
+    const start = turn(bones.upperarm_half_l);
+    motion.pose(.50001);
+    assert.ok(start.angleTo(turn(bones.upperarm_half_l)) < 1e-5, 'the shoulder cap jumps at the fade');
+    let previous;
+    for (let i = 0; i < 60; i++) {
+      const { hands } = motion.pose(1 + i / 30), arm = turn(bones.upperarm_l);
+      assert.ok(hands.left.orientationError < 1e-5, 'the palm keeps its grip');
+      if (previous) assert.ok(arm.angleTo(previous) < .3, 'the shoulder rolls over between frames');
+      previous = arm;
+    }
+    // Settling the same pose again must not move the shoulder cap.
+    const cap = turn(bones.upperarm_half_l);
+    createGarmentMotion(human).settle();
+    assert.ok(cap.angleTo(turn(bones.upperarm_half_l)) < 1e-6);
   } finally { human.dispose(); }
 });
 

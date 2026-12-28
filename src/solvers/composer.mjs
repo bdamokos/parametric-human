@@ -1,4 +1,5 @@
 import { Quaternion, Vector3 } from 'three';
+import { motionStates } from '../shared/cloth.mjs';
 import { poseWalk } from './footstep-pose.mjs';
 import { armChain, gripTarget, solveFingerGrasp, solveHandChain, solveTwoHandTargets } from './hand-ik.mjs';
 import { poseLeg, rigFor } from './locomotion-rig.mjs';
@@ -81,6 +82,21 @@ function gazeOf(tasks, frame) {
   return weight ? { target, weight, headWeight } : null;
 }
 
+// The swinging elbow can cross the new shoulder-to-wrist line. Carry the
+// arm's bend plane to the reach before its projection vanishes and flips.
+function elbowGuide(arm, position) {
+  const shoulder = at(arm.upper), elbow = at(arm.lower), upper = elbow.clone().sub(shoulder);
+  const reach = position.clone().sub(shoulder).normalize(), length = upper.length();
+  // In the calibrated arm frame X runs down the arm and Y is its hinge.
+  const frame = turn(arm.upper).multiply(arm.upperOffset.clone().invert());
+  const pole = new Vector3(0, 0, 1).applyQuaternion(frame);
+  pole.applyQuaternion(new Quaternion().setFromUnitVectors(upper.normalize(), reach));
+  // Keep the original guide while the elbow projects at least 35% of the
+  // upper arm's length onto the bending side of the reach.
+  const blend = ease(1 - upper.dot(pole) / .35);
+  return elbow.lerp(shoulder.addScaledVector(pole, length), blend);
+}
+
 function handOf(tasks, frame, side, arm) {
   const wrist = at(arm.hand), elbow = at(arm.lower), orientation = turn(arm.hand);
   let weight = 0, contact = false, attachment;
@@ -97,8 +113,7 @@ function handOf(tasks, frame, side, arm) {
     if (!share) continue;
     wrist.lerp(request.position, share);
     if (request.desired) orientation.slerp(request.desired, share);
-    if (request.elbowPole) elbow.lerp(request.elbowPole, share);
-    else elbow.lerp(at(arm.lower), share);
+    elbow.lerp(request.elbowPole ?? elbowGuide(arm, request.position), share);
     if (wish.grasp) shapes.push({ grasp: wish.grasp, share });
     if (task.contact && task.weight === 1) {
       contact = true;
@@ -211,6 +226,9 @@ export function createMotionComposer(human, { locomotion, base, tasks = [], corr
   const sequence = Array.isArray(locomotion) ? walkSequence(human, locomotion) : null;
   const ordered = tasks.map(readTask).sort(byPriority);
   const plans = Object.fromEntries(channels.map(channel => [channel, ordered.filter(task => task.channel === channel)]));
+  // Follow the arms on both sides of a fade so the shoulder cap doesn't
+  // jump when the first hand task starts or the last one releases.
+  const cloth = plans.leftHand.length || plans.rightHand.length ? motionStates.get(human) : null;
   const groups = Object.fromEntries(sides.map(side => [side, handBones(skeleton, side)]));
   for (const side of sides) {
     const set = plans[handName(side)];
@@ -256,6 +274,7 @@ export function createMotionComposer(human, { locomotion, base, tasks = [], corr
     const hands = jobs.length ? solveHands(skeleton, jobs, groups) : {};
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
+    if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
     return { ...frame, hands, torso, head, gaze, pelvisShift, corridor: passage };
   }
 
