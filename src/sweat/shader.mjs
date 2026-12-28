@@ -41,6 +41,11 @@ vec3 sweatChance(ivec2 cell, int k) {
   v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
   return vec3(v >> 8u) / 16777215.0;
 }
+// The far side of a drop is out of sight. Turned away from the eye it would mirror like glass and show as a dark slit.
+vec3 sweatFacing(vec3 n) {
+  vec3 eye = normalize(vViewPosition);
+  return normalize(n + eye * max(0.0, 0.42 - dot(n, eye)));
+}
 float sweatWave(float x, int k) {
   float i = floor(x), t = x - i;
   return 2.0 * mix(sweatChance(ivec2(int(i), 0), k).x, sweatChance(ivec2(int(i) + 1, 0), k).x, t * t * (3.0 - 2.0 * t)) - 1.0;
@@ -60,7 +65,8 @@ void sweatBeads(vec2 q, vec2 qx, vec2 qy, float share, float cell, float many, v
   d += 0.13 * r * vec2(sin(2.6 * d.y / r + 6.2832 * e.y), sin(2.2 * d.x / r + 6.2832 * c.x));
   float t = length(d) / r;
   if (t >= 1.0 || seen <= 0.0) return;
-  vec2 slope = -steep * seen * d / r;
+  // Flat on top and steep at the edge, so its middle keeps the gleam of the skin around it.
+  vec2 slope = -steep * seen * mix(0.4, 1.0, t * t) * d / r;
   dropRise += vec2(dot(slope, qx), dot(slope, qy));
   float edge = seen * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), t);
   dropCover = max(dropCover, edge);
@@ -79,19 +85,20 @@ void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float
   float age = fract(e.x + skinDrops.z * mix(0.02, 0.07, e.y)), head = 0.06 + 0.94 * (age + 0.036 * sin(26.0 * age)), left = 1.0 - smoothstep(0.86, 1.0, age);
   float bend = 0.62 * sweatWave(q.y / 0.019 + 40.0 * e.x, k + 5) + 0.38 * sweatWave(q.y / 0.0072 + 90.0 * e.y, k + 6);
   float d = q.x - (lane + 0.5 + 0.2 * bend) * WIDE, wave = sweatWave(q.y / 0.0036 + 50.0 * e.x, k + 7);
-  float width = mix(0.0006, 0.0014, e.y) * (0.85 + 0.42 * wave) * smoothstep(0.0, 0.1, y) * left, tip = (head - y) * span, ball = mix(0.0016, 0.0026, e.y) * left;
+  float width = mix(0.0006, 0.0014, e.y) * (0.85 + 0.42 * wave) * smoothstep(0.0, 0.1, y) * left, tip = (head - y) * span, ball = mix(0.0014, 0.0022, e.y) * left;
   // Behind the drop the thread stays, narrower the older it is, and at last it breaks.
-  width *= mix(1.0, 0.5, smoothstep(0.0, 0.05, tip));
+  width *= mix(1.4, 0.6, smoothstep(0.0, 0.05, tip));
   float behind = smoothstep(-0.0006, 0.0006, tip) * smoothstep(-0.8, -0.2, wave + 1.0 - 1.1 * smoothstep(0.015, 0.07, tip));
   float s = d / max(1e-5, width), soft = pixel / max(1e-5, width), seen = 1.0 - smoothstep(0.6, 1.8, soft);
-  runNear = max(runNear, behind * exp(-d * d / 9.0e-6));
-  if (behind > 0.0 && abs(s) < 1.0) {
-    vec2 slope = vec2(-0.24 * seen * behind * s, 0.0);
+  runNear = max(runNear, behind * exp(-d * d / 6.0e-6) * smoothstep(0.0, 0.1, y) * left);
+  // Where a bead stands in its way, the thread has run into it.
+  if (behind > 0.0 && abs(s) < 1.0 && dropCover < 0.3) {
+    vec2 slope = vec2(-0.17 * seen * behind * mix(0.4, 1.0, s * s) * s, 0.0);
     dropRise = vec2(dot(slope, qx), dot(slope, qy));
     float edge = seen * behind * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), abs(s));
     runCover = max(runCover, edge);
     dropRing = max(0.7 * dropRing, 0.4 * edge * s * s);
-    dropTurn = max(dropTurn, 0.24 * soft);
+    dropTurn = max(dropTurn, 0.17 * soft);
   }
   vec2 b = vec2(d, (y - head) * span) / vec2(ball, 1.45 * ball);
   // The drop at the head hangs: flat above, full below.
@@ -99,7 +106,7 @@ void sweatRuns(vec2 q, vec2 qx, vec2 qy, float share, float amount, int k, float
   float t = length(b);
   soft = pixel / ball; seen = 1.0 - smoothstep(0.8, 2.2, soft);
   if (t < 1.0 && seen > 0.0) {
-    vec2 slope = -1.0 * seen * b;
+    vec2 slope = -seen * mix(0.4, 1.0, t * t) * b;
     dropRise = vec2(dot(slope, qx), dot(slope, qy));
     float edge = seen * smoothstep(1.0, max(0.0, 1.0 - 2.0 * soft), t);
     dropCover = max(dropCover, edge);
@@ -147,8 +154,9 @@ const surface = `
       if (w.y > 0.3) sweatRuns(vec2(dot(place, out2), dot(place, down)), vec2(dot(px, out2), dot(px, down)), vec2(dot(py, out2), dot(py, down)), w.y, running, vSkinPlace.x > 0.0 ? 47 : 59, pixel);
     }
   }
-  float drops = max(dropCover, runCover);
-  vec3 dome = skinTurn(-vViewPosition, skinSmooth, dropRise, faceDirection), lens = skinTurn(-vViewPosition, normal, -0.22 * dropRise, faceDirection);
+  // A thread is a thin layer that lies in the pores like the film does. As smooth as a drop it would cut a dark slit into the gleam.
+  float drops = max(dropCover, runCover), thread = clamp(runCover - dropCover, 0.0, 1.0);
+  vec3 dome = sweatFacing(skinTurn(-vViewPosition, skinSmooth, dropRise, faceDirection)), lens = skinTurn(-vViewPosition, normal, -0.22 * dropRise, faceDirection);
   sweatNormal = normal;
   if (film > 0.002) {
     // Water shows a little more of the colour below, since less light turns back at the surface.
@@ -157,8 +165,8 @@ const surface = `
     // Beads too small to see still scatter the gleam into a broad, bright sheen.
     float patchy = clamp(film * (0.55 + 1.4 * skinPatch + 0.25 * dropLost) + 0.8 * runNear * film, 0.0, 1.0);
     sweatCoat = max(drops, patchy) * (1.0 - 0.75 * vSkinMark.z);
-    sweatRough = mix(mix(0.4, 0.23, film) + 0.08 * dropLost, sqrt(0.015 + 0.1 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops));
-    sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.95 - 0.25 * film)), dome, smoothstep(0.0, 0.4, drops)));
+    sweatRough = mix(mix(0.4, 0.23, film) + 0.08 * dropLost, sqrt(0.015 + 0.1 * dropTurn * dropTurn), smoothstep(0.0, 0.6, drops) * (1.0 - 0.8 * thread));
+    sweatNormal = normalize(mix(normalize(mix(skinSmooth, normal, 0.95 - 0.25 * film)), dome, smoothstep(0.0, 0.4, drops) * (1.0 - 0.8 * thread)));
     // A bead gathers the light on the side away from the lamp.
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
     #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
@@ -180,8 +188,11 @@ export const sweatLayer = uniforms => ({
 #if defined( USE_CLEARCOAT ) && defined( PHYSICAL )
   material.clearcoat = sweatCoat; material.clearcoatRoughness = clamp(sweatRough, 0.07, 1.0); // A bead also gathers what enters it and sends a part back from its far side.
   material.clearcoatF0 = vec3(mix(0.0201, 0.05, dropBody));
+  // Pores and creases break the film up, so seen from the side it mirrors far less than still water. Under much
+  // melanin little light comes back from below, and all that it mirrors would lie on the skin as a grey veil.
+  material.clearcoatF90 = mix(mix(0.55, 0.06, smoothstep(0.0, 0.8, skinWet.w / 0.028)), 1.0, dropCover);
   // Skin under water hardly mirrors: the two bend light almost alike.
-  material.specularColor *= 1.0 - 0.8 * sweatCoat; material.specularColorBlended *= 1.0 - 0.8 * sweatCoat;
+  material.specularColor *= 1.0 - 0.8 * sweatCoat; material.specularColorBlended *= 1.0 - 0.8 * sweatCoat; material.specularF90 *= 1.0 - 0.8 * sweatCoat;
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.
