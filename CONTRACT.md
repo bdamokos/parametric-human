@@ -288,6 +288,7 @@ All fields are optional. `setPose` takes a complete pose each frame.
 | `sunburn: { dose, days }` | [A day in the sun](docs/sunburn.md) and the days since, with the `sunburn()` plugin |
 | `makeup: { ... }` | [A look or the care of the lips](docs/makeup.md), with the `makeup()` plugin. Children and babies refuse it |
 | `tears` | [`level`, `pool`, `redness` and `tracks`](docs/tears.md#the-tears-entry-of-a-pose), each from 0 to 1, and `time` in seconds, for the `crying` plugin |
+| `reflex` | [The reflex](docs/fluids.md#reflexes) that `withReflex` put on the pose. Children and babies refuse it |
 | `hands` | [Wrist targets](docs/life.md#share-the-figure-between-layers) for `solveHandChain`. The bridge itself does not read them. |
 | `morphs`, `controls` | Per-frame expression weights and plugin inputs, respectively |
 

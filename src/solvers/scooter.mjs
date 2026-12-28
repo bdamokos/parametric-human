@@ -31,9 +31,10 @@ const PULL = 1.1, BRAKE = 1.7, ROLL = .12;
 // The pelvis on its knees, for bumps: cycles per second and damping.
 const KNEE = { rate: 2 * Math.PI * 1.5, damping: .55 };
 
-// Measures a person for a scooter and fits both hands to its grips. `front` is the
+// Measures an adult for a scooter and fits both hands to its grips. `front` is the
 // foot that stands ahead; the other one kicks.
 export function fitScooterRider(human, options = {}, { front = 'left' } = {}) {
+  if (human?.meta?.stage !== 'adult') throw new RangeError('Riding an e-scooter is for adult figures only');
   if (!sides.includes(front)) throw RangeError('Expected left or right as the foot in front');
   const scooter = readEScooter(options), rig = rigFor(human.skeleton), { bones, skeleton } = human, rear = front === 'left' ? 'right' : 'left';
   human.setPose({});

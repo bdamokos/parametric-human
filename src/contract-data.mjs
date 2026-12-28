@@ -910,6 +910,7 @@ export default {
     "sweat",
     "cold",
     "tears",
+    "reflex",
     "pupilSize",
     "hands",
     "handForce",

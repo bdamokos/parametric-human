@@ -6,7 +6,8 @@ import { assembleHuman } from 'parametric-human';
 import { personClips } from 'parametric-human/crowd';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
-import { append, createTrack, planOnward, turnAt } from '../src/solvers/track.mjs';
+import { append, createTrack, planOnward, trackAt, turnAt } from '../src/solvers/track.mjs';
+import { swayAt } from '../src/solvers/waiting.mjs';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const HZ = 30, human = assembleHuman(syntheticHuman());
@@ -142,6 +143,24 @@ test('the hips and shoulders settle over one foot while both shoes stay planted'
   assert.ok(drift.every(by => by < .0015), `the shoes move ${drift.map(by => (1000 * by).toFixed(1)).join(' and ')} mm`);
   assert.ok(Math.sign(x) * (at('pelvis').x - hips.x) > .025, 'the pelvis moves over the load-bearing leg');
   assert.ok(Math.abs((at('upperarm_l').x - shoulder.x) - (at('pelvis').x - hips.x)) > .02, 'the shoulders counterbalance the hips');
+});
+
+test('the plan of a queue knows where the weight takes the hips of people who wait', () => {
+  const { people } = planQueue({ people: [1, 2, 3].map(seed => walker({ seed, waits: [] })), path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], exit: [{ x: -1.2, z: .2 }, { x: -4, z: -2 }], service: 14, duration: 40 });
+  let most = 0;
+  for (const track of people) {
+    const act = createMeetingActor(human, track);
+    for (let t = 0; t < 40; t += .8) {
+      const state = trackAt(track, t), { x, z } = swayAt(track, t), c = Math.cos(state?.yaw), s = Math.sin(state?.yaw);
+      if (!state || track.walks.some(({ start, plan }) => t > start - .7 && t < start + plan.duration + .5)) continue;
+      act(t);
+      const hips = human.bones.pelvis.getWorldPosition(new Vector3());
+      most = Math.max(most, Math.hypot(x, z));
+      const off = Math.hypot(hips.x - state.x - x * c + z * s, hips.z - state.z - x * s - z * c);
+      assert.ok(off < .03, `the hips are ${(100 * off).toFixed(1)} cm from their place at ${t.toFixed(1)} s`);
+    }
+  }
+  assert.ok(most > .05, 'and they do move');
 });
 
 test('hands meet while people wait, and part before they walk away', () => {

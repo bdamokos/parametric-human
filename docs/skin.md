@@ -145,9 +145,9 @@ const human = assembleHuman(base, {
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
 | `smallpox_scar` | 12 mm | Vaccination against smallpox: round and sunken, with a pitted floor, an uneven edge and folds that run in from the skin around it |
-| `bruise` | 46 mm | Red, then blue and purple, then green and yellow, [by its age](fluids.md#bruises-grazes-and-cuts-over-days) |
-| `scrape` | 26 mm | Graze: fresh, crusted or healing |
-| `cut` | 24 mm | Shallow cut: fresh, crusted or healing |
+| `bruise` | 46 mm | For adults only. Red, then blue and purple, then green and yellow, [by its age](fluids.md#bruises-grazes-and-cuts-over-days) |
+| `scrape` | 26 mm | For adults only. Graze: fresh, crusted or healing |
+| `cut` | 24 mm | For adults only. Shallow cut: fresh, crusted or healing |
 | `callus` | 11 mm | Skin thickened by a tool or a pen: low, pale amber and uneven, with an edge towards the finger that runs out into the palm. [`handDetails`](hands.md#worn-joints-and-calluses) places a whole set |
 | `swollen_joint` | 17 mm | Tight, shiny, reddened skin over a finger joint |
 | `plaster` | 72 mm | Sticking plaster, in the `color` you give |

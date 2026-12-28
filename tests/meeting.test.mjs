@@ -63,6 +63,14 @@ test('a queue moves up without touching, in order, with a wheelchair, a pram, lu
   assert.deepEqual(still.people[1].waits, [], 'no room for a phone');
 });
 
+test('somebody who comes too late for the plan stays out of the queue, and the next one takes the place', () => {
+  const plan = planQueue({ people: cast(['woman', 'man', 'woman', 'man'], i => i && { arrive: [0, 1, 40, 6][i] }), path: hall(-6), entrance: [{ x: 4, z: -7 }, { x: 0, z: -6 }], service: 60, duration: 30 });
+  assert.equal(trackAt(plan.people[2], 29), null);
+  const [first, second, , last] = plan.people.map(track => trackAt(track, 29));
+  assert.ok(first.z > second.z && second.z > last.z && second.z - last.z < 1.2, 'no gap is left for them');
+  assert.ok(closestPair(plan).gap > 0);
+});
+
 // A look that lasts into the next one is cut off, and the head jumps.
 test('people who look around turn the head at ease', () => {
   const step = 1 / 60;
