@@ -174,10 +174,19 @@ export function withHardware(geometry, material) {
 }
 
 // Cloth shows both its sides. The shadow test starts a little off the side that
-// is seen, whichever way the piece was sewn.
+// is seen, whichever way the piece was sewn. Satin shines along its threads. Where
+// a raised arm shears the weave the threads have no common direction, so the shine
+// evens out there. Otherwise it flares up in single triangles.
 function seenSide(shader) {
   shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>',
     'transformedNormal = faceforward(transformedNormal, mvPosition.xyz, transformedNormal);\n#include <shadowmap_vertex>');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+#ifdef USE_ANISOTROPY
+  material.anisotropy *= smoothstep(.7, 1., 2. * length(cross(tbn[0], tbn[1])) / max(dot(tbn[0], tbn[0]) + dot(tbn[1], tbn[1]), 1e-9));
+  material.alphaT = mix(pow2(material.roughness), 1., pow2(material.anisotropy));
+  material.anisotropyT /= max(length(material.anisotropyT), 1e-6);
+  material.anisotropyB = cross(nonPerturbedNormal, material.anisotropyT);
+#endif`);
 }
 
 // The same for a garment made in short steps, which weaves the swatch in steps too.
