@@ -2,6 +2,7 @@
 // shape with inertia and slide over the measured surface of the dressed figure.
 // The strand cards ride on them, and the graphics card fits every vertex to
 // the same surface. The hair on the head itself sways on two springs.
+import { resolveGravity } from './gravity.mjs';
 import {
   Bone, BufferGeometry, Float32BufferAttribute, Matrix4, Mesh, Quaternion, Skeleton, Uint16BufferAttribute, Vector3,
 } from 'three';
@@ -303,9 +304,10 @@ const holding = ({ centre, radii, cover }) => {
 // dispose() hands them back to the figure's skeleton. Call step(dt) after
 // posing, once per frame. `weather` from createWeather blows through it.
 export function createHairPhysics(figure, {
-  gravity, stiffness = 1, damping = 1, bend = 1, anchor, reach, structure, particles = 144,
+  gravity = figure.gravity, stiffness = 1, damping = 1, bend = 1, anchor, reach, structure, particles = 144,
   colliders = extractHairColliders(figure), surface: given, substep, maxSubsteps, weather,
 } = {}) {
+  const field = resolveGravity(gravity);
   const all = [...new Set(figure.lod.flat())].filter(mesh => mesh.userData.groom);
   const hanging = all.filter(mesh => mesh.isSkinnedMesh && mesh.userData.hair?.guides?.length && mesh.geometry.userData.guide);
   if (structure && !Object.hasOwn(HAIR_STRUCTURES, structure)) throw RangeError('Unknown hair structure ' + structure);
@@ -314,7 +316,7 @@ export function createHairPhysics(figure, {
   if (all.some(mesh => mesh.geometry.attributes.hairMove)) throw new Error('This figure already has hair physics');
   const { skeleton } = figure, held = holding(all[0].userData.groom), surface = given ?? createHairSurface(figure), kind = structure ?? all[0].userData.groom.structure;
   const chains = hanging.length ? hang(figure, hanging, surface, HAIR_STRUCTURES[kind] ?? HAIR_STRUCTURES.straight,
-    { gravity, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
+    { gravity: field.vector, stiffness, damping, bend, anchor, reach, particles, colliders, substep, maxSubsteps, held }) : null;
   const wind = weather && windOn(weather, all[0].userData.groom, chains?.solver);
 
   // Each vertex gets its room off the surface and its share of the sway, which
@@ -394,7 +396,8 @@ export function createHairPhysics(figure, {
   const advance = run('step'), rest = run('settle');
   // Lay the hair over what the figure wears before the first frame. Without
   // a bag or a scarf it already hangs as it was styled.
-  if (surface.wraps) rest(.5);
+  if (!field.earth) rest();
+  else if (surface.wraps) rest(.5);
   else physics.reset();
   return physics;
 }
@@ -654,7 +657,7 @@ function hang(figure, meshes, surface, profile, { gravity, stiffness, damping, b
     if (!figure.bones[bone]) throw RangeError('Unknown collider joint ' + bone);
     return { bone: figure.bones[bone], inverse: skeleton.boneInverses[skeleton.bones.indexOf(figure.bones[bone])], a: new Vector3(...a), b: new Vector3(...b) };
   });
-  const solver = createChainSolver(chains, { surface, colliders, ...(gravity && { gravity }), ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
+  const solver = createChainSolver(chains, { surface, colliders, gravity, ...(substep && { substep }), ...(maxSubsteps && { maxSubsteps }) });
 
   const bones = rests.flat().map(() => new Bone());
   const inverses = rests.flat().map(([x, y, z]) => new Matrix4().makeTranslation(-x, -y, -z));

@@ -4,6 +4,8 @@ import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
 import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
 import { pregnancyOf } from '../shared/pregnancy.mjs';
+import { resolveGravity } from './gravity.mjs';
+import { planFreeFloat, sampleFreeFloat, poseFreeFloat } from './free-float.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
@@ -37,10 +39,11 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'carrying', 'profile', 'standing', 'pregnancy', 'gravity'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
+  if (resolveGravity(options.gravity).microgravity) return planFreeFloat(options);
   if (!options.targetPos) throw new TypeError('Expected targetPos, the place to walk to');
   const rig = options.skeleton && rigFor(options.skeleton);
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
@@ -209,7 +212,7 @@ function walkingRig(skeleton, plan) {
   if (!walks.has(rig)) walks.set(rig, new WeakMap());
   const routes = walks.get(rig);
   if (!routes.has(plan)) {
-    const tempo = Math.sqrt(L / .82);
+    const tempo = Math.sqrt(L / .82) * (plan.tempo ?? 1);
     routes.set(plan, { ...rig, tempo, contacts: new WeakMap(), heights: new Float64Array(Math.ceil(plan.duration / (GRID * tempo)) + 5).fill(NaN) });
   }
   return routes.get(plan);
@@ -329,9 +332,18 @@ function supportFlex(t, gait) {
   return low + (gait.preSwing + 4 * level - low) * clamp((t - rise) / (1 - rise + transfer)) ** 1.9;
 }
 
-// Whoever walks bent, guarding or in a mood stands at ease before and after, so
-// that the walk goes with any stance it starts from or ends in.
+// 0 while standing at either end of a walk and 1 on the way. Whoever walks bent,
+// guarding, loaded or in a mood stands at ease before and after, so that the walk
+// goes with any stance it starts from or ends in.
 const underWay = (plan, time) => smooth(time / .8) * (1 - smooth((time - plan.duration) / .9 + 1));
+
+// Ground geometry stays in world space. Lean upstream within the leg rig's
+// range of support instead of turning the floor with the gravity vector.
+function gravityLean({ x, y, z }) {
+  const horizontal = Math.hypot(x, z);
+  const tilt = Math.min(horizontal, -.29 * y) / (horizontal || 1);
+  return new Quaternion().setFromUnitVectors(Y, new Vector3(-x * tilt, -y, -z * tilt).normalize());
+}
 
 function frameAt(rig, plan, time) {
   const p = phase(plan, time, rig);
@@ -344,6 +356,7 @@ function frameAt(rig, plan, time) {
   p.wary = underWay(plan, time);
   const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0) - p.gait.tip * p.wary);
   const orient = face(pelvisYaw).multiply(rotation(Z, p.drop)).multiply(rotation(X, tilt));
+  if (plan.gravity) orient.premultiply(gravityLean(plan.gravity));
   const center = p.center.addScaledVector(left(p.yaw), p.sway);
   for (const side of sides) feet[side].hip = rig[side].offset.clone().applyQuaternion(orient);
   center.sub(feet.left.hip.clone().lerp(feet.right.hip, .5));
@@ -468,8 +481,8 @@ function balance(rig, plan, frame) {
   return frame;
 }
 
-// Match the knee to the actual reach at each end of swing. Starting
-// from a nominal toe-off angle would snap a flexed leg straight.
+// Match the knee to the actual reach at each end of swing.
+const FLEX_SAMPLE = .01;
 function flexAt(rig, plan, step, event, before = 0) {
   const sample = contact(rig, step), key = event + before;
   if (sample[key] !== undefined) return sample[key];
@@ -491,10 +504,21 @@ function body(rig, plan, frame) {
       const pushed = p.step.kind === 'walk' && p.prev?.roll ? clamp(1.1 * p.prev.push / p.prev.gait.toeOff) : 0;
       const peak = p.gait.swing * blend(.71, 1, pushed);
       // Without that push the knee goes on as it moved on the ground.
-      const lift = flexAt(rig, plan, p.step, 'lift'), length = BENT * (p.step.land - p.step.lift);
-      const gives = blend(clamp((lift - flexAt(rig, plan, p.step, 'lift', .01)) / .01 * length, -10, 45), 45, smooth(pushed));
-      const angle = t < BENT ? hermite(t / BENT, lift, peak, gives, 0)
-        : hermite((t - BENT) / (1 - BENT), peak, flexAt(rig, plan, p.step, 'land'), 0, 30);
+      const { step } = p, duration = step.land - step.lift;
+      let angle;
+      if (t < BENT) {
+        const lift = flexAt(rig, plan, step, 'lift');
+        const speed = (lift - flexAt(rig, plan, step, 'lift', FLEX_SAMPLE)) / FLEX_SAMPLE;
+        const gives = blend(clamp(speed * (BENT * duration), -10, 45), 45, smooth(pushed));
+        angle = hermite(t / BENT, lift, peak, gives, 0);
+      } else {
+        // The standing leg takes over at heel strike. Match its rate of
+        // flexion to avoid a sudden change as the heel accepts weight.
+        const land = flexAt(rig, plan, step, 'land');
+        const speed = (flexAt(rig, plan, step, 'land', -FLEX_SAMPLE) - land) / FLEX_SAMPLE;
+        const last = 1 - BENT;
+        angle = hermite((t - BENT) / last, peak, land, 0, speed * last * duration);
+      }
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);
       foot.ankle.y -= cap(0, -extra, width) * smooth(p.drive / .6);
@@ -528,6 +552,8 @@ function clearBelly(turn, front) {
   for (let i = 0; i < 4; i++) forward = clamp(forward + (front - turn(forward).z) / .4, 0, 1.1);
   return forward;
 }
+// The pelvis stays level, so the chest turns this much for each degree between hips and shoulders.
+const SPINE = 1.5;
 
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
@@ -538,10 +564,13 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   // The steps are short there, but shoulders and arms still go with the legs.
   const free = 1 + 1.1 * edge, turn = free * (p.chest ?? p.twist);
   const { wary } = p, bent = p.gait.lean * wary, guard = p.gait.guard * wary, held = key => p.gait[key] * wary * degree;
+  // What is carried leans the trunk in the same way. The arms still hang down.
+  const borne = SPINE * (plan.carriedLean ?? 0) * wary;
   const chestYaw = p.facing.chest + degree * (p.gait.thorax * turn * (1 - (p.ground?.stair ?? 0)) + (p.ground?.turn ?? 0));
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
-    .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (bent + (p.ground?.lean ?? 0))));
+    .multiply(rotation(X, degree * (1.5 * p.drive + 1.2 * p.twist ** 2) * p.gait.pace + bow + degree * (bent + (p.ground?.lean ?? 0)) + borne));
+  if (plan.gravity) chest.premultiply(gravityLean(plan.gravity));
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(chest, (i + 1) / rig.spine.length)));
   if (plan.headLead !== false && rig.neck && rig.head) {
     // Hold the head level and steady in space. Only steering turns it.
@@ -558,9 +587,10 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     const arm = rig[side], dir = sign(side);
     // Braking throws both arms a little forward.
     const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry;
-    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck'))).multiply(rotation(X, hang.back - angle - forward))
+    const folded = Math.min(1, held('fold') / (30 * degree)), upright = .8 * borne * (1 - folded);
+    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck'))).multiply(rotation(X, hang.back - angle - upright - forward))
       .multiply(rotation(Y, -dir * (hang.roll + held('fold'))));
-    const flex = rotation(X, -hang.flex - held('bend') - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace), folded = Math.min(1, held('fold') / (30 * degree));
+    const flex = rotation(X, -hang.flex - held('bend') - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace);
     let forward = 0;
     if (folded > 0) {
       const [a, b] = [[arm.arm, arm.forearm], [arm.forearm, arm.hand]].map(([from, to]) => to.b.getWorldPosition(new Vector3()).distanceTo(from.b.getWorldPosition(new Vector3())));
@@ -605,6 +635,7 @@ function plainRig(plan) {
 // Yaws in radians, to the right. `swing` is how far each arm hangs forward,
 // `bend` how much its elbow gives, `lean` how far the trunk tips forward.
 export function sampleWalk(plan, t, breadth = .6) {
+  if (plan.kind === 'float') return sampleFreeFloat(plan, t);
   const time = clamp(t, 0, plan.duration), p = phase(plan, time, { breadth }), turn = facing(plan, time);
   const { step } = p, feet = {};
   for (const side of sides) {
@@ -622,7 +653,7 @@ export function sampleWalk(plan, t, breadth = .6) {
   const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
   const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
   const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace + p.gait.bend * degree;
-  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
+  return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean) + (plan.carriedLean ?? 0) * underWay(plan, time), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
     chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
     swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
 }
@@ -646,6 +677,10 @@ function settled(rig, plan, time) {
 // Where the hips travel, without posing anything. `grounded` also takes them to
 // the height that uneven or sloping ground asks for.
 export function sampleHips(skeleton, plan, t, grounded = false) {
+  if (plan.kind === 'float') {
+    const { position, yaw } = sampleFreeFloat(plan, t);
+    return { position, yaw };
+  }
   const rig = walkingRig(skeleton, plan), frame = (grounded ? settled : frameOf)(rig, plan, clamp(t, 0, plan.duration));
   return { position: frame.center, yaw: frame.p.yaw };
 }
@@ -702,6 +737,7 @@ export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, 
 export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   giveBack(skeleton);
+  if (plan.kind === 'float') return poseFreeFloat(skeleton, plan, t, arms);
   const swings = plan.armSwing !== false, rests = arms === true && swings ? restingArms(skeleton, plan, t) : null;
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);

@@ -3,6 +3,7 @@
 import { pregnancyAmounts } from '../shared/pregnancy.mjs';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
+import { EARTH_GRAVITY, floorGravity, resolveGravity } from './gravity.mjs';
 import { planArrival } from './walk-arrival.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 import { moodyGait, readMood } from './walking-mood.mjs';
@@ -63,15 +64,35 @@ function strides(distance, preferred, pace, longest = 1.18) {
 // speed), `stride` (share of the usual step), `maxStep` (m), `both` (more double support, share of a step), `ahead`
 // (hips over the feet, m), `turn` (share of the pelvis and thorax rotation),
 // `swing` (share of the arm swing) and `face` (how far the body turns away from
-// its line of travel, radians).
+// its line of travel, radians), width (share of the usual step width) and
+// lateral (offset of the stepping line, metres to the left).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
+    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0, width = 1, lateral = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1 && width >= .5 && width <= 1.5 && Math.abs(lateral) <= .1))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, stride, maxStep, both, ahead, turn, swing, face };
+    return { pace, stride, maxStep, both, ahead, turn, swing, face, width, lateral };
   };
+}
+
+// A pack, a box or a baby would pull the trunk over the hips. Whoever walks with
+// it leans until trunk, head and arms balance it: they are .678 of the body mass
+// (Winter 2009), their centre .38 of a leg length above the hips. With `behind`
+// at .22 m that gives the 7.8 and 12.6 degrees of men with a pack of 15 and 30 %
+// of their mass (Goh et al. 1998) and the 4 to 5.5 backwards of those with a baby in
+// front (Havens et al. 2024). Radians, forwards positive. Metres from the hips.
+function carriedLean(carrying, legLength) {
+  if (!carrying) return 0;
+  let turning = 0, upright = .678 * .38 * legLength;
+  for (const { share = 0, behind = .22, above = .3, ...rest } of [carrying].flat()) {
+    const [unknown] = Object.keys(rest);
+    if (unknown) throw new TypeError('Unknown ' + unknown + ' in carrying. Use share, behind, above');
+    if (!(share >= 0 && share <= 1 && Math.abs(behind) <= .6 && above >= 0 && above <= 1)) throw RangeError('Expected carrying as { share: 0 to 1 of the body mass, behind: up to .6 m, above: 0 to 1 m }');
+    turning += share * behind;
+    upright += share * above;
+  }
+  return Math.atan2(turning, upright);
 }
 
 const longest = (preferred, { stride, maxStep }) => Math.min(preferred * stride, maxStep);
@@ -145,9 +166,11 @@ const DEFAULT_APA = { walk: .72, adjust: .58, turn: .58 };
 
 // Rest to rest, including a 0.72 s initiation: steady travel plus a start and
 // stop cost that saturates after about two metres.
-export function walkDuration(distance, legLength, speed) {
+export function walkDuration(distance, legLength, speed, { gravity } = {}) {
+  const scale = Math.sqrt(floorGravity(resolveGravity(gravity).vector) / EARTH_GRAVITY);
+  if (!scale) return distance ? Infinity : 0;
   return distance / speed + 1.32 * (1 - Math.exp(-distance * REFERENCE_LEG / legLength / .79))
-    * Math.sqrt(legLength / REFERENCE_LEG);
+    * Math.sqrt(legLength / REFERENCE_LEG) / scale;
 }
 
 // Ceiling on the body speed of a short walk: there is no room to build up
@@ -396,7 +419,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities, mood: feeling,
-  variability: varied, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toeOut, onward = false, gathers = 1,
+  variability: varied, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -407,8 +430,14 @@ export function buildPlan({
   const mood = readMood(feeling), variability = varied ?? Math.min(3, mood?.uneven ?? 1);
   if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
-  const walker = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
-  speed ??= walker.speed * (mood?.speed ?? 1) * (carried?.speedFactor ?? 1);
+  const field = resolveGravity(gravity);
+  const paceScale = Math.sqrt(floorGravity(field.vector) / EARTH_GRAVITY);
+  if (paceScale < 1e-3) throw RangeError('Grounded walking requires gravity into the floor');
+  const typical = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
+  const walker = paceScale !== 1 && abilities?.speed == null ? { ...typical, speed: typical.speed * paceScale } : typical;
+  // The calibrated shape and timing laws use Earth-equivalent speed. Measure
+  // the route in metres and scale its clock after building the step geometry.
+  speed = speed == null ? walker.speed / paceScale * (mood?.speed ?? 1) * (carried?.speedFactor ?? 1) : speed / paceScale;
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   const load = readLoad(burden), ground = readGround(surface), caution = 1 - walker.balance;
   soles ??= ground && { left: plainSole(legLength), right: plainSole(legLength) };
@@ -418,6 +447,8 @@ export function buildPlan({
   const { transfer } = gait, preferred = gait.stepLength * (1 - .18 * caution);
   stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) + (carried?.stepWidthAdd ?? 0));
   if (!(stepWidth >= .09 * small && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
+  const walkRadius = (s, variation = 0) => Math.max(.045 * small, stepWidth / 2 * (load?.(s).width ?? 1) * (1 + variation));
+  const sideShift = s => load?.(s).lateral ?? 0;
   const passingWidth = Math.max(.135 * small, .17 * legLength);
   const half = stanceWidth / 2;
   const plant = (center, yaw, side, radius = half) =>
@@ -507,7 +538,7 @@ export function buildPlan({
     const u = clamp(s / distance), angle = path.heading(u), at = s >= distance ? goal : path.at(u);
     if (ends && s >= reach) return { x: ends[which].position.x, z: ends[which].position.z, yaw: ends[which].yaw };
     const toes = angle - (s >= distance ? 0 : sign(which) * 4 * degree);
-    const p = at.clone().addScaledVector(left(angle), sign(which) * (s >= distance ? half : stepWidth / 2) + aside);
+    const p = at.clone().addScaledVector(left(angle), sign(which) * (s >= distance ? half : walkRadius(s)) + aside + (s >= distance ? 0 : sideShift(s)));
     return { x: p.x, z: p.z, yaw: toes };
   };
   // Every foothold of the route on the real surface.
@@ -564,7 +595,7 @@ export function buildPlan({
         const first = yaw + Math.sign(change) * opening * degree;
         begun = .34 * legLength;
         side = open(change);
-        place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
+        place(plant(path.at(begun / distance).addScaledVector(left(first), sideShift(begun)), first, side, walkRadius(begun)), 'walk', begun, .2);
         steps[0].opens = true;
       } else pivot(origin, heading);
     }
@@ -612,8 +643,9 @@ export function buildPlan({
       if (begun) angle = feet[other(side)].yaw + clamp(angle - feet[other(side)].yaw, -72 * degree, 72 * degree);
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
-      let radius = last || micro ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
+      let radius = last || micro ? half : walkRadius(s, vary[i]?.width);
       if (hold) center.addScaledVector(left(tangent), hold.aside);
+      if (!last && !micro) center.addScaledVector(left(tangent), sideShift(s));
       const clear = (which, r) => plant(center, angle, which, r).position.distanceTo(feet[other(which)].position) >= .14 * small;
       // A sharp bend or a combined side-step and contrary turn can put the
       // requested landing on the support. Defer that rotation until gathered.
@@ -680,7 +712,7 @@ export function buildPlan({
   // The body falls forward during initiation, never towards a target beside
   // or behind it. A pivot has nowhere to fall and only changes legs.
   const apa = enableApa && steps.length ? { start: 0, rest, side: steps[0].side,
-    end: clamp(apaDuration ?? DEFAULT_APA[kind], .55, .85) } : null;
+    end: apaDuration === undefined ? DEFAULT_APA[kind] / paceScale : clamp(apaDuration, .55, .85) } : null;
   const ahead = steps[0]?.kind === 'pivot' || !distance ? 0
     : Math.max(0, Math.cos(heading - startYaw)) * Math.min(1, distance / .55);
   // At a very slow pace the first step can last several seconds.
@@ -734,6 +766,7 @@ export function buildPlan({
     if (step.comes) step.duration *= 1 + .3 * step.comes;
     if (step.vary) step.duration *= 1 + step.vary.duration;
     if (spared && step.kind === 'walk') step.duration *= 1 + (step.side === walker.weaker.side ? .15 : -.15) * spared * step.roll;
+    step.duration /= paceScale;
     delete step.even;
   }
   // `settle` is where the first step takes over. Its own double support is
@@ -775,9 +808,10 @@ export function buildPlan({
   if (!ground) for (const [i, step] of steps.entries()) turnOut(step, steps[i + 1]);
   gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile, mood, pregnancy });
   if (ground && steps.some(s => Math.abs(s.ledge) > .06)) stairPosture(steps, knots, seed, variability);
-  const arrival = steps.length ? planArrival({ steps, knots, legLength, goal: ends ? undefined : goal }) : null;
+  const arrival = steps.length ? planArrival({ steps, knots, legLength, paceScale, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
-  return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven,
-    startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
+  return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
+    ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale },
+    startFoot: steps[0]?.side ?? null, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
 }

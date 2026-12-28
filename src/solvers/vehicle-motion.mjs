@@ -4,7 +4,7 @@
 import { sampleMotorNoise } from './motor-variability.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { clamp, degree } from './footstep-plan.mjs';
-import { gravity } from './push-force.mjs';
+import { resolveGravity } from './gravity.mjs';
 import { table } from './rolling.mjs';
 
 const HZ = 60;
@@ -23,9 +23,10 @@ export const vehicles = Object.freeze(Object.fromEntries(Object.entries({
 // stop, `seconds` that it lasts, and the `radius` of a bend, positive to the
 // left. Any number of a vehicle can be replaced, such as `braking: 2.5`.
 export function vehicleMotion(kind = 'tram', options = {}) {
-  let { legs, seed = 0, ...own } = options;
-  expectOptions(options, ['legs', 'seed', 'speed', 'acceleration', 'braking', 'jerk', 'shake', 'waves'], 'option for a ride');
+  let { legs, seed = 0, gravity, ...own } = options;
+  expectOptions(options, ['legs', 'seed', 'speed', 'acceleration', 'braking', 'jerk', 'shake', 'waves', 'gravity'], 'option for a ride');
   legs?.forEach(leg => expectOptions(leg, ['speed', 'seconds', 'radius'], 'part of a leg'));
+  const { vector } = resolveGravity(gravity);
   const v = typeof kind === 'string' ? { ...vehicles[kind], ...own } : { ...kind, ...own };
   if (!(v.acceleration > 0 && v.braking > 0 && v.jerk > 0)) throw RangeError('Expected one of ' + Object.keys(vehicles).join(', ') + ', or an acceleration, a braking and a jerk');
   legs ??= [{ speed: 0, seconds: 2 }, { speed: v.speed, seconds: v.speed / v.acceleration + 6 }, { speed: v.speed, seconds: 7, radius: v.speed ** 2 / .8 }, { speed: v.speed, seconds: 3 }, { speed: 0, seconds: v.speed / v.braking + 5 }];
@@ -47,7 +48,7 @@ export function vehicleMotion(kind = 'tram', options = {}) {
   const noise = (t, channel, size) => size && size * sampleMotorNoise(t, { seed, channel, slowest: shake.from, fastest: shake.to, fall: .9 }).value;
   const swell = (t, size, k) => size * sampleMotorNoise(t, { seed, channel: 40 + k, slowest: 1 / waves.period, fastest: 1.6 / waves.period }).value;
   const tilt = t => waves ? { roll: swell(t, waves.roll, 0), pitch: swell(t, waves.pitch, 1) } : { roll: 0, pitch: 0 };
-  return { duration, legs, vehicle: v,
+  return { duration, legs, vehicle: v, ...gravity !== undefined && { gravity: vector },
     // Speed in m/s, and the tilt of a floor on waves in degrees: `roll` with the
     // left side down, `pitch` with the front down.
     speed: t => read[0](t),
@@ -55,6 +56,6 @@ export function vehicleMotion(kind = 'tram', options = {}) {
     at(t) {
       const u = clamp(t, 0, duration), now = read[0](u), rough = .12 + .88 * clamp(now / v.speed), lean = tilt(u);
       // A floor that tips feels like one that pushes the other way.
-      return { x: now * now * read[2](u) + noise(u, 1, shake.side * rough) - gravity * Math.sin(lean.roll * degree), y: noise(u, 2, shake.up * rough), z: read[1](u) + noise(u, 3, .5 * shake.side * rough) - gravity * Math.sin(lean.pitch * degree) };
+      return { x: now * now * read[2](u) + noise(u, 1, shake.side * rough) + vector.y * Math.sin(lean.roll * degree) + vector.x * (1 - Math.cos(lean.roll * degree)), y: noise(u, 2, shake.up * rough), z: read[1](u) + noise(u, 3, .5 * shake.side * rough) + vector.y * Math.sin(lean.pitch * degree) + vector.z * (1 - Math.cos(lean.pitch * degree)) };
     } };
 }

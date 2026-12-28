@@ -11,10 +11,13 @@ export const DIGITS = ['thumb', ...FINGERS];
 // Active range of healthy adults in degrees. docs/hands.md lists the sources.
 const finger = { spread: [-20, 20], mcp: [-25, 90], pip: [0, 108], dip: [-8, 80] };
 export const HAND_LIMITS = {
-  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 55], mcp: [-8, 60], ip: [-15, 82] },
+  thumb: { abduct: [-32, 44], flex: [-24, 40], roll: [-12, 80], mcp: [-8, 60], ip: [-15, 82] },
   index: finger, middle: { ...finger, spread: [-14, 14] }, ring: { ...finger, cup: [0, 10] },
   pinky: { ...finger, spread: [-28, 22], mcp: [-25, 94], cup: [0, 25] },
 };
+// The thumb turns about its own length at two joints: at its base up to this
+// angle, and by whatever is left at its knuckle.
+export const BASE_ROLL = 55 * DEG;
 const axes = { spread: 'z', mcp: 'x', pip: 'x', dip: 'x', cup: 'x', abduct: 'z', flex: 'x', roll: 'y', ip: 'x' };
 const layout = {
   thumb: [['thumb_01', ['abduct', 'flex', 'roll']], ['thumb_02', ['mcp']], ['thumb_03', ['ip']]],
@@ -112,6 +115,12 @@ function build(skeleton, s) {
         hinge.controls.push(entry);
         angles.push(entry);
       }
+      // What moves this joint, for slopes: its own angles, and the rest of the roll.
+      hinge.turns = [...hinge.controls];
+      if (name === 'thumb_02') {
+        const roll = angles.find(a => a.digit === 'thumb' && a.control === 'roll');
+        hinge.turns.push(hinge.roll = { index: roll.index, sense: roll.sense, line: new Vector3() });
+      } else if (name === 'thumb_01') hinge.turns = hinge.controls.map(c => c.control === 'roll' ? { index: c.index, line: c.base = new Vector3() } : c);
       parent = hinges.push(hinge) - 1;
       digits[digit].push(hinge);
     }
@@ -127,7 +136,13 @@ function build(skeleton, s) {
       for (const c of hinge.controls) {
         c.line.copy(unitAxis[c.axis]).multiplyScalar(c.sense).applyQuaternion(hinge.local);
         if (up) c.line.applyQuaternion(up.q);
-        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * values[c.index]));
+        if (c.base) c.base.copy(c.line).multiplyScalar(values[c.index] > BASE_ROLL ? 0 : 1);
+        hinge.local.multiply(scratch.setFromAxisAngle(unitAxis[c.axis], c.sense * (c.base ? Math.min(BASE_ROLL, values[c.index]) : values[c.index])));
+      }
+      if (hinge.roll) {
+        const { index, sense, line } = hinge.roll, more = values[index] - BASE_ROLL;
+        line.copy(Y).multiplyScalar(more > 0 ? sense : 0).applyQuaternion(hinge.local).applyQuaternion(up.q);
+        if (more > 0) hinge.local.multiply(scratch.setFromAxisAngle(Y, sense * more));
       }
       hinge.local.multiply(hinge.post).normalize();
       hinge.p.copy(hinge.offset);
@@ -165,6 +180,10 @@ function build(skeleton, s) {
         values[controls.flex.index] = flex;
         own.premultiply(turn('z', swing).multiply(turn('x', flex)).invert());
         values[controls.roll.index] = controls.roll.sense * twist(own, 'y');
+      } else if (hinge.roll && values[hinge.roll.index] > BASE_ROLL - 1e-6) {
+        const bent = Math.atan2(y.z, y.y);
+        values[hinge.controls[0].index] = bent;
+        values[hinge.roll.index] += Math.max(0, hinge.roll.sense * twist(own.premultiply(turn('x', -bent)), 'y'));
       } else values[hinge.controls[0].index] = twist(own, 'x');
     }
     return values;
@@ -241,8 +260,8 @@ export function pointDigits(model, { dir, normal }, directions, strength = 1) {
           if (axis.length() > .05) {
             const own = X.clone().applyQuaternion(inHand), angle = Math.atan2(cross(own, axis).dot(wanted[0]), own.dot(axis));
             const eased = Math.abs(angle) > Math.PI / 2 ? angle - Math.sign(angle) * Math.PI : angle;
-            const { low, high, sense } = model.find['thumb.roll'];
-            inHand.premultiply(about(wanted[0], sense * Math.min(high, Math.max(low, sense * eased))));
+            const { low, sense } = model.find['thumb.roll'];
+            inHand.premultiply(about(wanted[0], sense * Math.min(BASE_ROLL, Math.max(low, sense * eased))));
           }
         }
         local.copy(parent).invert().multiply(inHand);
@@ -288,4 +307,85 @@ export function namedAngles(model, values) {
   const result = {};
   for (const { digit, control, index } of model.angles) (result[digit] ??= {})[control] = values[index] / DEG;
   return result;
+}
+
+// Fingers do not move alone. Their long tendons cross the wrist, so a loose
+// hand curls as the wrist bends back and opens as it drops, and tendons and
+// muscles of neighbours are joined, so a finger that bends takes them along.
+// Angles are in radians and in the order of a hand model's `angles`.
+const { max, min } = Math;
+const bends = ['mcp', 'pip', 'dip'];
+const add = (values, { index, low, high }, more) => {
+  const now = values[index];
+  // An angle that is past its limit already goes no further.
+  values[index] = min(max(high, now), max(min(low, now), now + more));
+};
+
+// Flexion for each degree by which the wrist bends back, from the passive hands
+// of 50 people between 60 degrees either way, where it is close to a straight
+// line (Su et al. 2005, Clin Biomech, doi.org/10.1016/j.clinbiomech.2005.01.002).
+const PASSIVE = { mcp: .3, pip: .425, dip: .158 }, WRIST = 60;
+
+/** How much further each joint of a loose finger bends once the wrist is bent back by `extension`, all in degrees. */
+export function looseCurl(extension) {
+  const back = max(-WRIST, min(WRIST, extension));
+  return { mcp: PASSIVE.mcp * back, pip: PASSIVE.pip * back, dip: PASSIVE.dip * back };
+}
+
+/** The angles of a loose hand whose wrist bends back by `extension`. */
+export function looseFingers(model, values, extension) {
+  if (!extension) return values;
+  const out = Float64Array.from(values), curl = looseCurl(extension / DEG);
+  for (const digit of FINGERS) for (const name of bends) {
+    const angle = model.find[digit + '.' + name];
+    if (angle) add(out, angle, curl[name] * DEG);
+  }
+  return out;
+}
+
+const dir = new Vector3(), palm = new Vector3(), swing = new Quaternion();
+/**
+ * How far the wrist bends back. `along` and `normal` point along the straight
+ * hand and out of its palm, and `turn` takes the hand from there. Bending
+ * towards the thumb or the little finger does not count.
+ */
+export function wristExtension(along, normal, turn) {
+  dir.copy(along).applyQuaternion(turn);
+  palm.copy(normal).applyQuaternion(turn).applyQuaternion(swing.setFromUnitVectors(dir, along));
+  const cos = max(-1, min(1, dir.dot(along)));
+  dir.addScaledVector(along, -cos);
+  const sin = dir.length();
+  return sin < 1e-9 ? 0 : -Math.acos(cos) * dir.dot(palm) / sin;
+}
+
+// How far a finger goes along with a neighbour that bends, as a share of that
+// bend. The middle finger follows the index by .26 in the young and .47 at 68 to
+// 84 years (van Beek et al. 2019, Exp Brain Res, doi.org/10.1007/s00221-019-05487-1),
+// here between 25 and 76. Little and ring finger depend on each other the most;
+// their share and that of the next finger but one are our choice.
+const INDEX = [.26, .47], YEARS = [25, 76], OUTER = .45, NEXT = .1;
+function dragged(a, b, age) {
+  const apart = Math.abs(a - b);
+  if (apart > 1) return apart === 2 ? NEXT : 0;
+  if (min(a, b)) return OUTER;
+  return INDEX[0] + (INDEX[1] - INDEX[0]) * max(0, min(1, (age - YEARS[0]) / (YEARS[1] - YEARS[0])));
+}
+
+/**
+ * One finger, `digit`, bends from the hand `from` to the hand `to`: the other
+ * fingers of `to` go along by their share of each joint. `age` is in years.
+ * Fingers in `held` hold or touch something and keep their place. The thumb
+ * goes its own way.
+ */
+export function dragNeighbours(model, from, to, digit, { age = YEARS[0], held = [] } = {}) {
+  const mover = FINGERS.indexOf(digit), out = Float64Array.from(to);
+  if (mover < 0) return out;
+  FINGERS.forEach((name, i) => {
+    const share = i === mover || held.includes(name) ? 0 : dragged(mover, i, age);
+    if (share) for (const bend of bends) {
+      const lead = model.find[digit + '.' + bend], angle = model.find[name + '.' + bend];
+      if (lead && angle) add(out, angle, share * (to[lead.index] - from[lead.index]));
+    }
+  });
+  return out;
 }

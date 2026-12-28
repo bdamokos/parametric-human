@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { library } from 'parametric-human';
+import { assembleHuman, library } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, prepareChild } from 'parametric-human/children';
 import { loadBaby, loadChild } from 'parametric-human/node';
@@ -40,6 +40,11 @@ import { createTerrainStance, createTerrainWalk } from 'parametric-human/solvers
 import { adaptive } from 'parametric-human/wardrobe/adaptive';
 import { wardrobeVariety } from 'parametric-human/wardrobe/variety';
 import { parts as headwraps } from '../src/accessories/headwraps.mjs';
+import { createContactIndent } from 'parametric-human/solvers/contact-indent';
+import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
+import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { createFootwear } from 'parametric-human/wardrobe/footwear';
+import { legwear } from 'parametric-human/wardrobe/legwear';
 import { createAssembler, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
 import { adultFeatures } from '../src/features/adult.mjs';
@@ -49,6 +54,7 @@ import { childForm } from '../src/minors/form.mjs';
 import { finish } from '../src/shared/pose-grid.mjs';
 import { cutIds } from '../src/population/cuts.mjs';
 import { assembleTeenager, drawTeenager, prepareTeenager, teenRecipe } from '../src/teenagers/index.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, file = id => join(folder, id + '.glb');
 const without = id => !folder ? 'set HUMAN_BASES to the folder with the GLB files' : !existsSync(file(id)) && 'no ' + id + '.glb';
@@ -72,6 +78,42 @@ const noMakeup = figure => {
   assert.equal(figure.createPoser, undefined);
   figure.setPose({ expression: {} });
 };
+const refusesAdultControllers = figure => {
+  for (const controller of [createContactIndent, createLandmarkContact, createFootwear, createFootBiomechanics]) {
+    assert.throws(() => controller(figure), /adult/i, controller.name);
+  }
+  assert.throws(() => raiseHeels(figure, { l: 12 }), /adult/i);
+  for (const garment of Object.values(legwear)) {
+    assert.throws(() => garment.install({ figure, recipe: figure.recipe, meta: figure.meta }), /adult/i);
+  }
+  const pose = { fingerForce: { right: { index: 1 } } }, before = figure.state;
+  assert.throws(() => figure.setPose(pose), /Nail force.*adult/i);
+  assert.throws(() => figure.updateControls(pose), /Nail force.*adult/i);
+  assert.equal(figure.state, before);
+};
+
+function refusesOtherFigures(young) {
+  const adult = assembleHuman(syntheticHuman(), { level: 'crowd' });
+  const indentation = createContactIndent(adult), own = adult.lod[0].find(mesh => mesh.isSkinnedMesh);
+  const footprint = { point: [0, 0, 0], normal: [0, 0, 1], radii: [.012, .015], penetration: .003 };
+  try {
+    for (const layer of young.lod) {
+      const clothing = layer.find(mesh => mesh.material.name?.startsWith('Garment_'));
+      assert.ok(clothing, 'the test figure is dressed');
+      for (const mesh of [clothing, layer.find(mesh => mesh.material.name === 'Human_skin')].filter(Boolean)) {
+        const geometry = mesh.geometry;
+        assert.throws(() => indentation.apply([{ ...footprint, mesh }]), /own meshes/);
+        assert.throws(() => indentation.apply([{ ...footprint, mesh: own, under: [mesh] }]), /own meshes/);
+        assert.equal(mesh.geometry, geometry);
+      }
+    }
+    assert.throws(() => createFootwear(adult, { parent: young.root }), /another figure/);
+    assert.throws(() => legwear.sheer_tights.install({ figure: young, meta: adult.meta, recipe: adult.recipe }), /adult base/);
+  } finally {
+    indentation.dispose();
+    adult.dispose();
+  }
+}
 
 // Every plugin of the package. The young assemblers take none, and each of these also refuses a base that isn't an adult's.
 const plugins = [cold(), makeup(), makeup({ mascara: true }), dentition({}), dentition({ gap: .5 }), braces({}), eyeConditions({ bloodshot: .5 }), crying(), earShape({ size: .5 }),
@@ -90,7 +132,7 @@ const refusesPlugins = (kind, base) => {
 // And the features of adults refuse their fields, should an assembler with them ever get such a base.
 const refusesFeatures = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
-  const adults = { chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
+  const adults = { ageing: {}, chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
   for (const [field, given] of [...Object.entries(adults), ['skin', { marks: [{ id: 'healed_self_harm_scars' }] }], ['skin', { tattoos: [{ art: 'rose' }] }]]) {
     assert.throws(() => finish(assembling(kind, base, { [field]: given }, { features: adultFeatures, library: createLibrary(), registry, form: childForm })), { name: 'RangeError', message: /adult/i }, field);
   }
@@ -129,7 +171,7 @@ for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting 
   assert.throws(() => finish(library.wardrobe.get('peacoat').install({ ...fitting, options: { open: true } })), refusal);
 });
 
-for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing of adults goes on ' + id, { skip: without(id) }, async () => {
+for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing of adults goes on ' + id, { skip: without(id) }, async t => {
   const base = await loadChild(file(id)), teenager = id !== 'child_07', assemblers = teenager ? [assembleChild, assembleTeenager] : [assembleChild];
   refusesPlugins('child', base);
   refusesFeatures('child', base);
@@ -140,16 +182,20 @@ for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing
   // Hands and feet swell at any age.
   const figure = assemblers.at(-1)(base, { level: 'crowd', swelling: { hands: .5 } });
   noMakeup(figure);
+  refusesAdultControllers(figure);
+  await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
   figure.dispose();
 });
 
-test('nothing of adults goes on a baby', { skip: without('baby') }, async () => {
+test('nothing of adults goes on a baby', { skip: without('baby') }, async t => {
   const base = await loadBaby(file('baby'));
   refusesPlugins('baby', base);
   refusesFeatures('baby', base);
   refusesTheRest([assembleBaby], base, forBabies);
   const figure = assembleBaby(base, { level: 'crowd' });
   noMakeup(figure);
+  refusesAdultControllers(figure);
+  await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
   figure.dispose();
 });
 

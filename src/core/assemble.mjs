@@ -10,7 +10,7 @@ import { CLOTHED } from '../garment.mjs';
 import { adultForm, families } from '../families.mjs';
 import { ownPoints } from '../geometry.mjs';
 import { costOf, reaches, replan } from '../ladder.mjs';
-import { finite, positive } from '../math.mjs';
+import { finite, positive, resolveGravity } from '../math.mjs';
 import { checkFields, checkNeeds, edgesAsked, resolveTargets } from '../plugins.mjs';
 import { createPoseBridge, restingHands } from '../pose-bridge.mjs';
 import { rebind } from '../rebind.mjs';
@@ -22,9 +22,9 @@ import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
 import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
-import { dents } from '../shared/own-geometry.mjs';
+import { dents, rememberFigure } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
 
 const { asset } = contract;
@@ -88,18 +88,21 @@ function setWeights(meshes, weights) {
  * assembler, `library` holds the parts a recipe can name, and `form` how the
  * figures of this kind differ from adults.
  */
-export function* assembling(kind, source, recipe = {}, { features: installable, library, registry = families, plugins = [], form = adultForm, ...fit }) {
+export function* assembling(kind, source, recipe = {}, { features: installable, library, registry = families, plugins = [], form = adultForm, gravity, ...fit }) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native, sewn } = readAsset(source, kind);
   resolveTargets(native, plugins);
   let r = { family: native.family, variant: native.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta: native }) ?? r;
   expectNames(r, contract.recipe, 'the recipe');
+  checkNailForce({ meta: native, recipe: r }, r.pose);
   const { detail, level } = detailSettings(r, native), mapped = reaches(detail, 'skin', 'mapped');
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
+  if (!adult && gravity !== undefined) throw new RangeError('Configurable gravity is for adult figures');
+  const worldGravity = gravity === undefined ? undefined : Object.freeze(resolveGravity(gravity).vector);
   // What the features read and what they tell each other. `use(id)` is what
   // another one has read, or undefined where it isn't there.
   const facts = {
@@ -198,6 +201,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     years: facts.years, pregnancy: 0, postpartum: null, swelling: null, hairLoss: null, ...Object.assign({}, ...steps(features, 'slots').map(({ id, run }) => run(states.get(id)))),
     nativeHeight: stature, reshape: [], finer: [], plugins: new Map(), state: null, get disposed() { return disposed; },
   };
+  if (worldGravity) figure.gravity = worldGravity;
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());
@@ -294,6 +298,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     if (moved) facts.follow();
   };
   figure.updateControls = entry => {
+    checkNailForce(figure, entry);
     // Take back the still's own corrections before the lips move.
     refinement?.update();
     dents.get(figure)?.lift();
@@ -367,13 +372,15 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
           yield;
         }
       };
-      const hands = [onHand(base), ...picked('near')], [often] = picked('often');
+      const hands = [onHand(base), ...picked('near')], [often] = picked('often'), [feet] = picked('feet');
       const last = figure.finer.filter(({ again }) => again).map(({ again }) => again.map(round => round(base)));
       const more = Array.from({ length: Math.max(0, ...last.map(rounds => rounds.length)) }, (_, k) => attributes => {
         const each = last.flatMap(rounds => rounds[k]?.(attributes) ?? []);
         return (a, b) => each.some(ask => ask(a, b));
       });
-      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: i => hands.some(on => on(i)), also, often, more, passes: ends.length ? 3 : 2 });
+      const divide = (all, often) => refineSkin(skin, meta.eyes, {
+        all, hands: i => hands.some(on => on(i)), also, often, more, feet, passes: ends.length || feet ? 3 : 2,
+      });
       if (round) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), often));
         yield;
@@ -456,6 +463,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // Aim the eyes of a posed figure and leave the rest as it is.
     figure.look = pose.look;
     posing = function* (entry) {
+      checkNailForce(figure, entry);
       const start = performance.now();
       figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
@@ -516,6 +524,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield* shapeLast();
     yield;
     motion.guard();
+    rememberFigure(figure);
     done = true;
     return figure;
   } finally {

@@ -210,7 +210,9 @@ function ruleOf(skin, ankle, traits, family) {
     // Under weight the heel, the ball and the outer edge lie on the floor out to their rim and spread a little.
     if (p[1] < 30) {
       const x = rim(p[2]), half = (x[1] - x[0]) / 2, aside = max(-1, min(1, (p[0] - x[0] - half) / half)), back = max(0, min(1, (at(.13) - p[2]) / (.13 * length)));
-      const span = smooth(at(.2), at(.3), p[2]) * (1 - smooth(at(.56), at(.66), p[2])), rest = (1 - toe) * (1 - span * (1 - smooth(-.25, .25, aside))) * (1 - high * span);
+      const ends = 1 - smooth(at(.56), at(.66), p[2]), span = smooth(at(.2), at(.3), p[2]) * ends;
+      // On the inner side the arch begins at the heel itself.
+      const inside = smooth(at(.12), at(.25), p[2]) * ends * (1 - smooth(-.25, .25, aside)), rest = (1 - toe) * (1 - inside) * (1 - high * span);
       const spread = 2.2 * rest * bell((p[1] - 7) / 7);
       to[1] -= 9 * (1 - .5 * back) * rest * (1 - smooth(6, 30, p[1]));
       to[0] += spread * aside ** 3;

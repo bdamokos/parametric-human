@@ -38,6 +38,7 @@ export function jointPlaces(bones, meta, identity) {
  * `(i, x, y, z, out)`, which writes how far vertex `i` goes in metres into `out`.
  * Points that lie in one place must get the same answer. Normals follow the
  * triangles. With `rest: false` the target is one that a pose drives and starts at zero.
+ * A target that a mesh already has gets the movement on top of its own.
  * Returns the metadata for a figure that has the target.
  */
 export function* addShape(meshes, meta, identity, name, movers, own, { rest = true } = {}) {
@@ -51,10 +52,12 @@ export function* addShape(meshes, meta, identity, name, movers, own, { rest = tr
       moved.set(out, 3 * i);
     }
     yield;
-    addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(turnedNormals(mesh, points, moved, identity), 3), own);
+    const turned = turnedNormals(mesh, points, moved, identity), had = mesh.morphTargetDictionary?.[name], { position, normal } = mesh.geometry.morphAttributes;
+    if (had === undefined) addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(turned, 3), own);
+    else for (const [target, by] of [[position[had], moved], [normal?.[had], turned]]) if (target) for (let i = 0; i < by.length; i++) target.array[i] += by[i];
     yield;
   }
-  return !rest ? meta : { ...meta,
+  return !rest || meta.targets.identity.includes(name) ? meta : { ...meta,
     targets: { ...meta.targets, identity: [...meta.targets.identity, name] },
     jointOffsets: { ...meta.jointOffsets, [name]: {} },
     statureOffsets: { ...meta.statureOffsets, [name]: 0 },

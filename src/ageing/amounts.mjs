@@ -68,9 +68,11 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     earLength: .2 * max(0, age - 27),
     // Van den Bosch et al. 1999, 320 people: a tenth of the opening from 45 on.
     // Park et al. 2020, 320 people: less of the eye shows each decade, most is lost in the fifties and sixties.
-    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.05 * ramp(age, 42, 82) * more('sag'),
+    eyeShorter: .1 * ramp(age, 42, 85), lowerLid: (male ? .9 : .6) * ramp(age, 40, 85) * more('sag'), upperLid: 1.1 * ramp(age, 42, 82) * more('sag'),
     hood: 1.35 * ramp(age, 30, 80) * more('sag'), bags: 1.5 * ramp(age, 28, 70) * more('sag', .8),
     hollow: loss, sag,
+    // From about 60 on, bone and fat go on shrinking and the skin that is left over hangs. Shaped by eye.
+    wasted: ramp(age, 58, 88) * more('volume'), slack: ramp(age, 58, 88) * more('sag'),
     // Breasts sink with age. Their size doesn't change with it (Coltman et al. 2017).
     chest: (male ? .3 : .85) * ramp(age, 25, 85) * more('sag'),
     // Skin of the seat and the upper arms gives way to its weight (Gonzalez 2006 for the seat). The amounts are estimates.
@@ -87,8 +89,8 @@ export function ageAmounts({ age, sex = 'female', ageing } = {}) {
     // Redness and pigment lie in patches, most on the nose and the cheeks.
     uneven: from25(sun, 48, 10),
     hands: from25(age + 10 * own.hands, 52, 9),
-    // Zappala et al. 2021: 26 degrees before 40, 33 after 60. Head: 1.6 degrees a decade.
-    stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 3 * ramp(age, 72, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
+    // Zappala et al. 2021: 26 degrees before 40, 33 after 60. The very old stoop more, by eye. Head: 1.6 degrees a decade.
+    stoop: (1.5 * ramp(age, 25, 45) + 5.5 * ramp(age, 45, 72) + 6 * ramp(age, 70, 90)) * (1 + (own.stoop > 0 ? 1.4 : 1) * own.stoop), headForward: .16 * max(0, age - 25) * (1 + own.stoop),
     // What the discs lose. The stoop takes a little more height. Sorkin et al. 1999 found 8 cm in all in women by 80 and 5 in men, more than here.
     shorter: (male ? 22 : 35) * ramp(age, 35, 80) ** 1.6 * (1 + .5 * own.stoop),
     // Panhard et al. 2012, 4,192 people: 27 % of the hair on average from 45 to 65.

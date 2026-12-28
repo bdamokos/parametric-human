@@ -15,6 +15,8 @@ function rates({ exertion, arousal }) {
     breathsPerMinute: 14 + 17 * work + 8 * alert * (1 - .5 * work),
     beatsPerMinute: 64 + 62 * work + 32 * alert * (1 - .4 * work),
     effort: work + .65 * alert * (1 - work),
+    // Work deepens a breath about threefold. Unease mostly quickens it.
+    deep: 1 + 2.2 * work + .45 * alert * (1 - work),
   };
 }
 
@@ -23,7 +25,7 @@ export const breathingRate = state => rates(state).breathsPerMinute / 60;
 
 // `size` scales the breath in hand, `before` the one before it, which the ribs
 // are still finishing at the start of the next.
-function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1, before = size) {
+function frame({ effort, deep, ...tempo }, phase, pulsePhase, cue = {}, size = 1, before = size) {
   // A short pause after the longer outflow disappears as effort rises.
   const peak = .38 + .06 * effort, end = .91 + .09 * effort;
   function volume(p) {
@@ -34,10 +36,11 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1, befo
   // A laugh spends one deep breath after the other, in jolts.
   const laugh = unit(cue.laugh), air = Math.min(laugh, unit(cue.laughAir));
   const expand = p => (intake + (1 - intake) * volume(p)) * outflow * (1 - laugh) + air;
-  const inflation = expand(phase), deep = 1 + .68 * effort + (1.1 - .68 * effort) * laugh, depth = Math.max(0, finite(size)) * deep;
-  const upper = .34 + .36 * Math.max(effort, .8 * laugh);
+  const inflation = expand(phase), full = deep + (2.1 - deep) * laugh, depth = Math.max(0, finite(size)) * full;
+  // Belly and ribs both move further with effort (Aliverti et al. 1997), the ribs a little more.
+  const upper = .34 + Math.max(.2 * effort, .29 * laugh);
   // The ribcage follows the abdomen with a small delay. Excursions in metres.
-  const late = Math.max(0, finite(phase < .035 ? before : size)) * deep, ribs = expand(wrap(phase - .035));
+  const late = Math.max(0, finite(phase < .035 ? before : size)) * full, ribs = expand(wrap(phase - .035));
   const pulse = ease(pulsePhase / .09) * (1 - ease((pulsePhase - .09) / .23));
   return {
     ...tempo, phase, pulsePhase, inflation, pulse,
@@ -48,12 +51,78 @@ function frame({ effort, ...tempo }, phase, pulsePhase, cue = {}, size = 1, befo
   };
 }
 
+// A timeline [{ at, value }] goes straight from one entry to the next.
+const checked = new WeakSet();
+function levelAt(level, t) {
+  if (typeof level === 'function') return level(t);
+  if (!Array.isArray(level)) return level;
+  if (!checked.has(level)) {
+    if (!level.length) throw RangeError('Expected a timeline with entries');
+    for (const [i, { at, value }] of level.entries()) {
+      unit(value);
+      if (i && !(finite(at) > level[i - 1].at)) throw RangeError('Expected a timeline in order of seconds');
+    }
+    finite(level[0].at);
+    checked.add(level);
+  }
+  const i = level.findIndex(({ at }) => at > t);
+  if (i <= 0) return level.at(i ? -1 : 0).value;
+  const { at, value } = level[i - 1], next = level[i], from = unit(value);
+  return from + (t - at) / (next.at - at) * (unit(next.value) - from);
+}
+const levelsAt = ({ exertion, arousal }, t) => ({ exertion: levelAt(exertion, t), arousal: levelAt(arousal, t) });
+const ratesAt = (state, t) => rates(levelsAt(state, t));
+
+// Three points per piece (Gauss) are exact between two entries of a timeline.
+const APART = Math.sqrt(.6);
+function piece(state, a, b) {
+  const middle = (a + b) / 2, half = (b - a) / 2, [first, second, third] = [-APART, 0, APART].map(x => ratesAt(state, middle + x * half));
+  const turns = name => half * (5 * first[name] + 8 * second[name] + 5 * third[name]) / 9 / 60;
+  return [turns('breathsPerMinute'), turns('beatsPerMinute')];
+}
+const add = ([a, b], [c, d]) => [a + c, b + d];
+
+// A function is added up from second 0 in fixed cells and kept, so that every
+// second has one phase, wherever a scene is entered.
+const CELL = .25, DAY = 86400;
+const kept = new WeakMap();
+function table(state) {
+  const parts = [state.exertion, state.arousal], owner = parts.find(part => typeof part === 'function');
+  if (!kept.has(owner)) kept.set(owner, []);
+  const tables = kept.get(owner);
+  let found = tables.find(({ of }) => of[0] === parts[0] && of[1] === parts[1]);
+  if (!found) {
+    tables.push(found = { of: parts, ways: [[[0, 0]], [[0, 0]]] });
+    if (tables.length > 4) tables.shift();
+  }
+  return found.ways;
+}
+
+// Turns of the breath and of the pulse since second 0.
+function turnsAt(state, t) {
+  const levels = [state.exertion, state.arousal];
+  if (levels.some(level => typeof level === 'function')) {
+    if (Math.abs(t) > DAY) throw RangeError('Expected seconds within a day of 0 for a function. Use a timeline instead');
+    const sign = t < 0 ? -1 : 1, sums = table(state)[t < 0 ? 1 : 0], k = Math.floor(Math.abs(t) / CELL);
+    while (sums.length <= k) sums.push(add(sums.at(-1), piece(state, sign * (sums.length - 1) * CELL, sign * sums.length * CELL)));
+    return add(sums[k], piece(state, sign * k * CELL, t));
+  }
+  const lines = levels.filter(Array.isArray);
+  if (!lines.length) {
+    const { breathsPerMinute, beatsPerMinute } = rates(state);
+    return [t * (breathsPerMinute / 60), t * (beatsPerMinute / 60)];
+  }
+  const low = Math.min(0, t), high = Math.max(0, t), stops = [low, ...lines.flat().map(({ at }) => at).filter(at => at > low && at < high).sort((a, b) => a - b), high];
+  const sum = stops.slice(1).reduce((sum, stop, i) => add(sum, piece(state, stops[i], stop)), [0, 0]);
+  return t < 0 ? sum.map(x => -x) : sum;
+}
+
+// `exertion` and `arousal` that change over time come as a function of seconds or
+// a timeline. A number that changes from call to call would rephase the breath.
 export function sampleBreathing(t, state = {}) {
   finite(t);
-  const tempo = rates(state);
-  const phase = wrap(state.breathPhase ?? t * breathingRate(state));
-  const pulsePhase = wrap(state.pulsePhase ?? t * (tempo.beatsPerMinute / 60));
-  return frame(tempo, phase, pulsePhase, state.breathCue, state.breathDepth);
+  const [breaths, beats] = state.breathPhase != null && state.pulsePhase != null ? [] : turnsAt(state, t);
+  return frame(ratesAt(state, t), wrap(state.breathPhase ?? breaths + (state.breathOffset ?? 0)), wrap(state.pulsePhase ?? beats), state.breathCue, state.breathDepth);
 }
 
 // Integrate a linear change of rate without rephasing the whole performance.
@@ -104,7 +173,7 @@ const still = { size: 1 };
 // createTissueMotion. `exertion` is what is left of the effort, for
 // sampleBloodFlow, and `morphs` open the mouth while the nose is not enough.
 export function sampleRecovery({ exertion, at, slower, breaths, end }, t) {
-  const now = finite(t) - at, work = exertion * left(BREATH, now, slower), { breathsPerMinute, effort } = rates({ exertion: work });
+  const now = finite(t) - at, work = exertion * left(BREATH, now, slower), { breathsPerMinute, effort, deep } = rates({ exertion: work });
   let breath, before = still, phase;
   if (now < 0) {
     phase = wrap(now * breathsPerMinute / 60);
@@ -127,7 +196,7 @@ export function sampleRecovery({ exertion, at, slower, breaths, end }, t) {
   // The pulse is the integral of its rate, so it never skips a beat.
   const beats = t => t <= 0 ? t * (64 + 62 * exertion) / 60
     : (64 * t + 62 * exertion * slower * (HEART.quick * HEART.fast * (1 - Math.exp(-t / (HEART.fast * slower))) + (1 - HEART.quick) * HEART.slow * (1 - Math.exp(-t / (HEART.slow * slower))))) / 60;
-  const out = frame({ breathsPerMinute, beatsPerMinute: 64 + 62 * exertion * left(HEART, now, slower), effort }, phase, wrap(beats(now)), undefined, breath.size, before.size);
+  const out = frame({ breathsPerMinute, beatsPerMinute: 64 + 62 * exertion * left(HEART, now, slower), effort, deep }, phase, wrap(beats(now)), undefined, breath.size, before.size);
   // Above a third of the most, air goes through the mouth too: wider on the way in.
   const open = ease((work - .22) / .5), sigh = breath.sigh ? 1 : 0, way = out.inflation;
   // Somebody spent hangs forward and straightens a little with every breath in.

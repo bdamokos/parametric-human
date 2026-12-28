@@ -1,4 +1,5 @@
 import { DataTexture, Float32BufferAttribute, LinearFilter, Matrix4 } from 'three';
+import { rememberFigureMember } from './shared/own-geometry.mjs';
 
 // Add a mesh to a figure, either rigidly to a joint or skinned to the figure's
 // skeleton. A rigid mesh in template space was authored against the base without
@@ -28,6 +29,7 @@ export function attachMesh(figure, mesh, { lod = [0, 1], bone, socket, space = '
     mesh.bind(figure.skeleton, new Matrix4());
   }
   for (const level of levels) figure.lod[level].push(mesh);
+  rememberFigureMember(figure, mesh);
   return mesh;
 }
 

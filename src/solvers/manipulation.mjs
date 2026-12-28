@@ -1,5 +1,7 @@
+import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
 import { Quaternion, Vector3 } from 'three';
-import { expectPoseNames } from '../shared/pose-names.mjs';
+import { DIGITS } from '../shared/hand-model.mjs';
+import { expectPoseNames, isAdult } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite, pinned } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
@@ -259,8 +261,13 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, ove
   return {};
 }
 
+// Newtons on either side of what two sides hold, for each kilogram: half the
+// weight over a friction of .8, with a margin of 40 %, the upper end of what
+// people keep (Johansson & Westling 1984, Exp Brain Res 56:550).
+const SQUEEZE = 1.4 * 9.81 / (2 * .8);
+
 export function planManipulation(human, object, options = {}) {
-  checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint']);
+  checkObjectOptions(options, ['hand', 'position', 'pose', 'route', 'supportPoint', 'gravity']);
   const { hand = 'right', position, route } = options;
   const initial = structuredClone(options.pose ?? {});
   expectPoseNames(initial);
@@ -270,7 +277,9 @@ export function planManipulation(human, object, options = {}) {
   handSide(hand);
   object = structuredClone(object);
   const path = readObject(object, hand);
-  const { grips, weight, effort = 0 } = path;
+  const { grips, massKg, effort = 0 } = path;
+  const field = resolveGravity(options.gravity ?? human.gravity);
+  const weight = path.weight * (field.magnitude / EARTH_GRAVITY);
   grips[0].pour = object.motion.poses?.some(p => p.pour);
   grips[0].liftToFace = object.motion.type === 'sip' || (object.motion.type === 'bite' && !object.motion.handheld);
   const feedsWithFork = object.motion.type === 'cut' && !!object.motion.course;
@@ -371,6 +380,16 @@ export function planManipulation(human, object, options = {}) {
       // After a drink the hand comes to lie nearer the body, half closed.
       if (sip) putdown[side] = restOnTable(human, side, start.clone().add(new Vector3(1.10 * x, path.baseY, -.065)), .45);
     }
+  }
+  // Newtons under each digit that holds something. The thumb bears as much as
+  // the fingers together, which share it. A turn takes a firmer grip.
+  function pressing(t, move) {
+    return Object.fromEntries(fits.map(({ side, held: near, contact, spec }) => {
+      const on = near.filter(i => contact[i] < .002);
+      const until = keepLid && !spec.part.fixed ? placed : end, closed = held ? 1 : ease((t - reach + .12) / .2) * ease((until - t + .06) / .2);
+      const firm = closed * (Math.max(1, spec.part.fixed ? 0 : SQUEEZE * massKg * (field.magnitude / EARTH_GRAVITY)) + 6 * Math.abs(move.effort ?? 0)), fingers = on.filter(i => i).length;
+      return [side, Object.fromEntries(on.map(i => [DIGITS[i], i && on.includes(0) ? firm / fingers : firm]))];
+    }));
   }
   function prepare(seconds) {
     const t = finite(seconds, 'seconds'), move = path.at(t - work);
@@ -482,6 +501,7 @@ export function planManipulation(human, object, options = {}) {
         entry.joints[name] = { ...collar, lift: (collar?.lift ?? 0) + 380 * breath.lift };
       }
     }
+    if (isAdult(human)) entry.fingerForce = { ...pressing(t, move), ...initial.fingerForce };
     human.setPose(entry);
     let walking;
     if (route) {
@@ -698,8 +718,11 @@ export function planManipulation(human, object, options = {}) {
       p.sub(target.position).applyQuaternion(delta).add(target.position.clone().lerp(actual.position, carry));
       move.rotation.premultiply(delta);
     }
-    if (setDown && t > placed)
-      p.y -= Math.min(fits[0].overhang, .5 * 9.81 * (t - placed) ** 2);
+    if (setDown && t > placed) {
+      const fall = Math.min(fits[0].overhang, .5 * field.magnitude * (t - placed) ** 2);
+      if (field.earth) p.y -= fall;
+      else if (fall) p.addScaledVector(field.vector, fall / field.magnitude);
+    }
     return { pose: entry, hands, arms, walking, eaten: move.eaten, mouthful: move.mouthful, meal: move.meal && { ...move.meal, table: start.toArray() },
       fixed: rigid(origin, writing?.paper ?? move.support?.rotation ?? identity), moving: rigid(p, move.rotation),
       angleDeg: move.angle === undefined ? undefined : move.angle / DEG, approach: move.approach,

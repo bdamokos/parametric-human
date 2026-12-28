@@ -24,6 +24,18 @@ function walk(seconds) {
 
 On an assembled figure the solver reads the sole of the shoe or bare foot the figure is wearing. Change shoes, scale or proportions, and plan again.
 
+## Carrying
+
+`carrying` leans the trunk over a load, so that the two together stay over the feet: `planFootsteps({ skeleton, targetPos, carrying: { share: .15 } })`. The lean comes in with the walk and goes out as it ends. The steps stay the same.
+
+| Field | Unit | Default | Meaning |
+| --- | --- | --- | --- |
+| `share` | – | 0 | Weight of the load as a share of body weight, 0 to 1 |
+| `behind` | m | 0.22 | How far the load lies behind the hips. A load in front is negative, such as −0.22 for a baby on the chest |
+| `above` | m | 0.3 | How far it lies above the hips |
+
+An array holds several loads.
+
 ## Ground
 
 `ground` is a height callback `(x, z) => metres`, or an object. Every field except `height` takes a callback or a constant.

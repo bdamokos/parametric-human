@@ -166,6 +166,16 @@ test('a seated pose rests its seat skin on the surface and its feet on the floor
   close(lowest(human), 0, .003);
 });
 
+test('a raised heel comes down whatever mix of abduct and twist points the thigh ahead', () => {
+  const human = assembleHuman(base, {}, { fitSupports: true, floorY: 0 });
+  // At a right angle these two turn the thigh about the same axis, against each other.
+  for (const turned of [0, 47, 80, 116]) {
+    const hip = { raise: 88, abduct: turned + 4, twist: turned }, knee = { flex: 88 };
+    human.setPose({ seat: true, surfaceY: .47, joints: { hip_l: hip, hip_r: hip, knee_l: knee, knee_r: knee } });
+    assert.ok(Math.abs(human.state.gap) < 1e-5, `abduct ${turned + 4}, twist ${turned}: ${1000 * human.state.gap} mm left`);
+  }
+});
+
 test('contact is measured on LOD0 and the display level survives', () => {
   const human = assembleHuman(base);
   human.setLOD(1);

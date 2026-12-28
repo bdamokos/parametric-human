@@ -16,16 +16,17 @@ import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
 import { createUmbrella } from 'parametric-human/props/umbrella';
+import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
 import bsl from 'parametric-human/signs/bsl';
 import {
-  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
+  appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createFootBiomechanics, createGroupActor, createIdleLife, createMeetingActor,
   createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTongueMotion, createTouch, createUmbrellaHold, createWeather, describeRider, describeWalker,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
-  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
+  planPush, planQueue, planReading, planSitToStand, planSpeech, planStanding, planSweating, raiseHeels, rideAlong, sampleBreathing, sampleConversation, sampleDrive, sampleEmphasis,
   sampleEyeLife, sampleFacialExpression, sampleGroup, sampleHandTremor, sampleMotorNoise, sampleOcularGaze, samplePhoneGesture, samplePosturalSway,
-  samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
+  samplePropelled, samplePupil, samplePushedThing, sampleShivering, sampleStance, sampleToes, sampleUpperFace, sampleViseme, shiver, thingAt, trackAt, vehicleMotion,
 } from 'parametric-human/solvers';
 import { FLOOR_POSTURES, FLOOR_SUPPORTS, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
 import { poses } from './support/catalog.mjs';
@@ -44,6 +45,11 @@ for (const [name, options] of Object.entries({
 })) test(name + ' is continuous', () => {
   const plan = planFootsteps({ skeleton, ...options });
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
+});
+
+test('a free float changes height and heading continuously', () => {
+  const plan = planFootsteps({ skeleton, gravity: 'zero', targetPos: { x: .6, y: .25, z: 1.1 }, targetYaw: .8 });
+  smooth('free float', posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, ...walking });
 });
 
 for (const grip of ['slide', 'hold']) test('a walk up stairs is continuous with a hand on the rail: ' + grip, () => {
@@ -235,8 +241,12 @@ test('hands on the body are continuous', { skip: !process.env.HUMAN_BASES && 'se
     { hand: 'left', place: 'forearm', using: 'palm', start: .3, hold: .5 },
   ]);
   const hands = joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name));
-  smooth('touches', t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
-    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: plan.duration, step: 1 / 30, ...touching });
+  const shown = plan => t => (figure.setPose(plan.pose(t)), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())])));
+  smooth('touches', shown(plan), { to: plan.duration, step: 1 / 30, ...touching });
+  // The other hand is held out, and the fingers stroke its palm.
+  const stroke = createLandmarkContact(figure).plan([{ landmark: 'opposite_palm', action: 'brush', cycles: 1 }]);
+  smooth('landmarks', shown(stroke), { to: stroke.duration, step: 1 / 30, ...touching });
   figure.dispose();
 });
 
@@ -308,7 +318,8 @@ test('faces and gaze are continuous', () => {
   smooth('moods', t => moods.sample(t).expressions, { to: 5, ...shapes });
   for (const emotion of FACIAL_EMOTIONS) {
     const plan = planFacialExpression(emotion);
-    smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: 3, ...shapes });
+    // Several breaths of a laugh, as each one hands over to the next.
+    smooth(emotion, t => sampleFacialExpression(plan, t).expressions, { to: emotion === 'belly_laugh' || emotion === 'nervous_laughter' ? 12 : 3, ...shapes });
   }
   const shifts = planGazeShifts({ seed: 2, luminance: 200, shifts: [{ t: .1, target: [1, 1.5, 1.4] }, { t: .6, target: [-.6, 1.2, 1] }] });
   // Someone reads a page and looks around, then goes on with the other.
@@ -338,6 +349,26 @@ test('sweat, wet clothes and flush come and go without a jump', () => {
     const { sweat: { level, runs, zones, cloth }, blood } = plan.at(t);
     return { level, runs, skin: Object.values(zones), cloth: Object.values(cloth.zones), blood: [blood.heat, ...Object.values(blood.regions)] };
   }, { to: 4000, step: 2, fastest: .03 });
+});
+
+// Weight that comes and goes, a heel that rises and sets down, and toes that fidget.
+test('bare feet give way without jumps', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb')), { level: 'crowd', feet: { arch: .5 } }), feet = createFootBiomechanics(figure), skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), { position } = skin.geometry.attributes;
+  const low = Array.from({ length: position.count }, (_, i) => i).filter(i => position.getY(i) < .06).filter((_, i) => i % 12 === 0), at = new Vector3();
+  const read = (state, pose) => t => {
+    figure.setPose({ surfaceY: 0 });
+    pose?.(t);
+    feet.update(state?.(t));
+    return Object.fromEntries(low.map(i => ['point ' + i, skin.getVertexPosition(i, at).applyMatrix4(skin.matrixWorld).toArray()]));
+  };
+  const wave = t => .5 - .5 * Math.cos(Math.PI * t), step = 1 / 20;
+  smooth('weight', read(t => ({ l: { load: 1.5 * wave(t) }, r: { load: 1.5 - 1.5 * wave(t) } })), { to: 1, step, fastest: .1 });
+  smooth('grip', read(t => ({ l: { grip: wave(t) }, r: { spread: wave(t), lift: 30 * wave(t) } })), { to: 1, step, fastest: .3 });
+  smooth('heels', read(null, t => raiseHeels(figure, { l: 50 * wave(t), r: 25 * wave(t) })), { to: 1, step, fastest: 1, jump: 3e-4 });
+  smooth('off the ground', read(null, t => { figure.root.position.y += .03 * wave(t); figure.root.updateMatrixWorld(true); }), { to: 1, step, fastest: .3 });
+  smooth('idle', read(t => sampleToes(t, { seed: 2, restlessness: 3 })), { to: 8, step: 1 / 10, fastest: .4 });
+  feet.dispose();
+  figure.dispose();
 });
 
 test('breath, sway and tremor are continuous', () => {
@@ -439,8 +470,8 @@ test('every export is checked for continuity or has a reason not to be', async (
     'makes the plan of a checked function another way': 'fitBabyInPushchair personClips phoneUse planBleeding planRide prepareArmMotion rideMotion',
     'lists what flies and lies at one moment, and its events. biofluids.test.mjs checks that they come once and in any order': 'playFluidEvents sampleFilm sampleFluid',
     'mixes or cuts movements, channel-mixer.test.mjs, conversation.test.mjs and speech.test.mjs check the seams': 'channelMask channelRegion claimConversation claimSpeech composeChannels',
-    'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
-      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
+    'a relation between two quantities, or a measurement': `buildInteractionMesh deformInteractionMesh armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid floorGravity footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
+      plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap resolveGravity riderOutline withThings bloodOf bruisePigments describeImpact describeJet meshSurface readFluid viscosityAt`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `createDoor readDoor babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createDesk createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
       extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readTerrain readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };

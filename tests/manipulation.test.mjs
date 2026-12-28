@@ -177,6 +177,21 @@ test('seeking before the pen touches paper removes the entire stroke', t => {
   assert.equal(visible(path.duration), done);
 });
 
+test('the pen slows in the bends of a letter and speeds up on the straights', () => {
+  const strokes = OBJECTS.pen.motion.poses.filter(({ offset }) => !offset[1]), pairs = [];
+  const step = i => strokes[i].offset.map((x, k) => x - strokes[i - 1].offset[k]), speeds = strokes.map((s, i) => i && Math.hypot(...step(i)) / s.seconds);
+  // Clear of both ends, where the pen gets up to speed.
+  for (let i = 6; i < strokes.length - 7; i++) {
+    const [a, , b] = step(i), [c, , d] = step(i + 1);
+    const bend = 2 * Math.abs(Math.atan2(a * d - b * c, a * c + b * d)) / (Math.hypot(a, b) + Math.hypot(c, d));
+    if (bend > 50) pairs.push([Math.log(bend), Math.log((speeds[i] + speeds[i + 1]) / 2)]);
+  }
+  const mean = k => pairs.reduce((sum, p) => sum + p[k], 0) / pairs.length, [x, y] = [mean(0), mean(1)];
+  const slope = pairs.reduce((sum, p) => sum + (p[0] - x) * (p[1] - y), 0) / pairs.reduce((sum, p) => sum + (p[0] - x) ** 2, 0);
+  assert.ok(slope > -.38 && slope < -.2, 'speed goes with curvature to the power of ' + slope);
+  assert.ok(Math.max(...speeds) < .15, 'the pen dashes at ' + Math.max(...speeds) + ' m/s');
+});
+
 const folder = process.env.HUMAN_BASES;
 // Default horizontal reach on the adult male base, with the work surface
 // moved to desk height or the lock raised above the elbow.

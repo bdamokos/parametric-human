@@ -31,12 +31,18 @@ export function skinMaterial(source, detail) {
 }
 
 // Surfaces under a film of saliva. The roughness is that of the tissue, the
-// clear coat is the liquid on it.
+// clear coat is the liquid on it. Saliva bends light almost like tissue (1.336
+// against 1.4 for the lining of the mouth and 1.62 for enamel), so nearly all of
+// the shine comes from its own surface. With the reflection that tissue has in
+// air, a grey veil lies over gums and tongue.
+const F0 = (a, b) => ((a - b) / (a + b)) ** 2, SALIVA = 1.336;
+// Three.js gives every clear coat an index of 1.5.
+const under = ior => ({ ior, specularIntensity: F0(ior, SALIVA) / F0(ior, 1), clearcoat: F0(SALIVA, 1) / F0(1.5, 1) });
 const wet = {
-  Human_teeth: { roughness: .3, ior: 1.6, clearcoat: .7, clearcoatRoughness: .08 },
-  Human_gums: { roughness: .42, ior: 1.4, clearcoat: .8, clearcoatRoughness: .14 },
-  Human_tongue: { roughness: .5, ior: 1.4, clearcoat: .32, clearcoatRoughness: .3 },
-  Human_throat: { roughness: .45, ior: 1.4, clearcoat: .7, clearcoatRoughness: .2 },
+  Human_teeth: { ...under(1.62), roughness: .3, clearcoatRoughness: .08 },
+  Human_gums: { ...under(1.4), roughness: .42, clearcoatRoughness: .14 },
+  Human_tongue: { ...under(1.4), roughness: .5, clearcoatRoughness: .3 },
+  Human_throat: { ...under(1.4), roughness: .45, clearcoatRoughness: .2 },
 };
 
 export function faceMaterial(source, detail) {
@@ -77,7 +83,7 @@ function bentHead({ skeleton }, eyes, least) {
 // (including the attachment samples) and the existing pose basis. Project new
 // midpoints using the two tangent planes, avoiding changes to the eyelid
 // clearance.
-export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more = [], least = 5e-5, passes = 2 } = {}) {
+export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more = [], feet, least = 5e-5, passes = 2 } = {}) {
   const source = mesh.geometry, n = source.attributes.position.count, bent = bentHead(mesh, eyes, least), rounds = [];
   if (all) rounds.push(null);
   else if (hands) rounds.push(now => {
@@ -86,13 +92,13 @@ export function* refineSkin(mesh, eyes, { all = true, hands, also, often, more =
   });
   // The head comes out the same whatever is worn, and after two passes only `also` counts.
   for (let pass = 0; pass < passes; pass++) rounds.push(now => {
-    const bends = pass < 2 && bent(now), asked = also?.(now, pass), always = pass < 2 && often?.(now);
-    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || always && !!always(a, b);
+    const bends = pass < 2 && bent(now), asked = also?.(now, pass), low = feet?.edges(now), always = pass < 2 && often?.(now);
+    return (a, b) => bends && bends(a, b) || !!asked?.(a, b) || !!low?.(a, b) || always && !!always(a, b);
   });
   if (often) rounds.push(often);
   // Last rounds for forms that are finer still.
   rounds.push(...more);
-  const { geometry, edges } = yield* divide(source, eyes, rounds);
+  const { geometry, edges } = yield* divide(source, eyes, rounds, feet);
   geometry.userData.sourceVertexCount = n;
   geometry.userData.sourceEdges = edges;
   geometry.userData.sourceIndex = source.index;
@@ -202,7 +208,7 @@ function* halve(list, n, keep) {
 // accessories fit the whole, untucked body, so that is divided along, and its
 // shape decides the curve. Returns the ends of the edges too, one pair per new
 // vertex.
-function* divide(source, eyes, rounds) {
+function* divide(source, eyes, rounds, feet) {
   const geometry = new BufferGeometry(), { fullIndex, fullPosition } = source.userData, start = source.attributes.position.count, split = [];
   let { position, normal, skinIndex, skinWeight } = source.attributes, index = source.index.array, full = fullIndex?.array;
   let whole = fullPosition === position ? undefined : fullPosition;
@@ -226,6 +232,12 @@ function* divide(source, eyes, rounds) {
       }
       centre.fromBufferAttribute(position, id);
       if (eyes && p.set(...(centre.x > 0 ? eyes.l : eyes.r)).distanceTo(centre) < .043) continue;
+      if (feet?.low(body, i, j)) {
+        const to = feet.middle(body, normal, i, j), way = to.map((v, c) => v - .5 * (body.getComponent(i, c) + body.getComponent(j, c)));
+        if (whole) position.setXYZ(id, centre.x + way[0], centre.y + way[1], centre.z + way[2]);
+        (whole ?? position).setXYZ(id, ...to);
+        continue;
+      }
       p.fromBufferAttribute(body, i);
       q.fromBufferAttribute(body, j);
       aNormal.fromBufferAttribute(normal, i);

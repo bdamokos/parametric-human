@@ -1,5 +1,6 @@
 // Generic kinematics over a Skeleton with the contract's joint names.
 // This layer never imports the assembly code, and the assembly code never imports it.
+export { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity, floorGravity } from './gravity.mjs';
 export { solveHandChain, solveTwoHandTargets, solveFingerGrasp } from './hand-ik.mjs';
 export { solveArmClearance } from '../shared/arm-clearance.mjs';
 export { solveWholeBodyReach } from './whole-body-ik.mjs';
@@ -48,6 +49,7 @@ export {
   SOFT_TISSUE_REGIONS, sampleSoftTissue, compressSoftTissue, pressureForIndentation, solveSoftTissue, solveChestMotion, createTissueMotion,
 } from './soft-tissue.mjs';
 export { HAIR_STRUCTURES, createChainSolver, createHairPhysics, createHairSurface, extractHairColliders, extractWornColliders } from './hair-physics.mjs';
+export { createFootBiomechanics, raiseHeels, sampleToes } from './foot-biomechanics.mjs';
 export { CHANNEL_REGIONS, channelRegion, channelMask, composeChannels, createChannelMixer } from './channel-mixer.mjs';
 export { createEmotionTimeline } from './emotion-timeline.mjs';
 export { planSitting } from './ways-to-sit.mjs';
@@ -69,6 +71,7 @@ export { createPocketHands } from './pocket-hands.mjs';
 export { prepareClothes } from './garment-ahead.mjs';
 export { solveGrip } from './grip.mjs';
 export { createTouch } from './touch.mjs';
+export { createLandmarkContact, LANDMARKS, LANDMARK_ACTIONS } from './landmark-contact.mjs';
 export { claimSigning, createSigner } from './signing.mjs';
 export { GRIPS as TOUCH_GRIPS } from './touch-grips.mjs';
 export { PLACE_NAMES as TOUCH_PLACES } from '../shared/touch-places.mjs';
@@ -106,3 +109,5 @@ export { createUmbrellaHold } from './rain.mjs';
 export { FLUIDS, describeImpact, describeJet, flightAt, planFluid, playFluidEvents, readFluid, sampleFilm, sampleFluid, sampleStrand, viscosityAt } from './biofluids.mjs';
 export { meshSurface, planeSurface } from './fluid-surface.mjs';
 export { BLEEDS, arterialPressure, bloodLook, bloodOf, bloodStage, bruiseAbsorption, bruisePigments, planBleeding, woundFlow, woundStage } from './bleeding.mjs';
+
+export { createContactIndent } from './contact-indent.mjs';

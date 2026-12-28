@@ -161,7 +161,7 @@ function* panel(ctx, style, extras) {
   yield;
   const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents, fit.half?.turns);
   const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
-  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
+  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [], raised = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
   const metals = [], sides = [], quarters = [], seam = [], laid = [], edges = [];
@@ -190,7 +190,7 @@ function* panel(ctx, style, extras) {
   function stitch({ a, d, lift = 0, atX }, color) {
     const drop = fit.half?.drop(a, length), row = d / length;
     if (fit.half) d = fit.half.lay(d, length, drop);
-    const side = sin(a), face = facing(a), t = d / length, gap = length - d;
+    const side = sin(a), face = facing(a), t = d / length, gap = length - d, above = max(0, lift);
     // Let the knit catch above one hip and dip in front. The pressed
     // wool hem has a much quieter fall away from the closed placket.
     if (pattern.ribbed) {
@@ -245,7 +245,10 @@ function* panel(ctx, style, extras) {
     const short = pattern.ribbed && !fit.skirt;
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
     stitches.push({ i, d: fit.half ? belt - y : d, side, face, share, bridge, roll });
-    if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+    if (t > .28) {
+      free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+      raised.push(above);
+    }
     return i;
   }
 
@@ -451,7 +454,7 @@ function* panel(ctx, style, extras) {
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
-  const data = { free: new Float32Array(free), softness: pattern.softness,
+  const data = { free: new Float32Array(free), raised: new Float32Array(raised), softness: pattern.softness, flare: fit.flare,
     held: fit.half && ((x, y, z) => fit.half.held(fit.angle(x, z)) * (1 - smoothstep(y - belt, .02, .06))),
     level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang };
   motionPanel(figure, cloth, 'tails', data);
@@ -460,12 +463,16 @@ function* panel(ctx, style, extras) {
   return { ...legs, sides, parted(cuts) {
     legs.parted(cuts);
     const count = points.length / 3, loose = new Map();
-    for (let k = 0; k < free.length; k += 4) loose.set(free[k] / 3, free.slice(k + 1, k + 4));
+    for (let k = 0; k < free.length; k += 4) loose.set(free[k] / 3, [...free.slice(k + 1, k + 4), raised[k / 4]]);
     cuts.forEach(([a, b, t], n) => {
       const from = loose.get(a), to = loose.get(b);
-      if (from && to) free.push(3 * (count + n), ...from.map((v, j) => lerp(v, to[j], t)));
+      if (!from || !to) return;
+      const [way, side, face, above] = from.map((v, j) => lerp(v, to[j], t));
+      free.push(3 * (count + n), way, side, face);
+      raised.push(above);
     });
     data.free = new Float32Array(free);
+    data.raised = new Float32Array(raised);
   } };
 }
 

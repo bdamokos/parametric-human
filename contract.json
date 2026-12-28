@@ -795,6 +795,7 @@
   "library": {
     "wardrobeSlots": [
       "underlayer",
+      "legwear",
       "top",
       "bottom",
       "outerwear",
@@ -845,6 +846,7 @@
     "pregnancy"
   ],
   "options": [
+    "gravity",
     "plugins",
     "library",
     "registry",
@@ -877,6 +879,7 @@
     "pupilSize",
     "hands",
     "handForce",
+    "fingerForce",
     "handRest",
     "pockets",
     "dominantHand"
@@ -947,6 +950,10 @@
       "planBleeding",
       "woundFlow",
       "woundStage",
+      "EARTH_GRAVITY",
+      "GRAVITY_PRESETS",
+      "resolveGravity",
+      "floorGravity",
       "createHangingSolver",
       "createHangingMotion",
       "settleHanging",
@@ -1079,6 +1086,9 @@
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders",
+      "createFootBiomechanics",
+      "raiseHeels",
+      "sampleToes",
       "sampleMotorNoise",
       "samplePosturalSway",
       "sampleStance",
@@ -1118,6 +1128,10 @@
       "createSigner",
       "claimSigning",
       "createTouch",
+      "createContactIndent",
+      "createLandmarkContact",
+      "LANDMARKS",
+      "LANDMARK_ACTIONS",
       "TOUCH_GRIPS",
       "TOUCH_PLACES",
       "prepareClothes",
@@ -1262,6 +1276,7 @@
       "unpackPeople",
       "walkClip"
     ],
+    "./wardrobe/legwear": ["legwear", "registerLegwear"],
     "./body-hair": [
       "growHair",
       "bodyHair",
@@ -1399,6 +1414,14 @@
       "planClip",
       "planQueue"
     ],
+    "./solvers/corridor": [
+      "sampleCorridor",
+      "corridorWalkLoad",
+      "applyCorridorPose"
+    ],
+    "./solvers/composer": [
+      "createMotionComposer"
+    ],
     "./solvers/scapulohumeral": [
       "shoulderYield",
       "SHOULDER_STRETCH",
@@ -1439,6 +1462,11 @@
       "createHairSurface",
       "extractHairColliders",
       "extractWornColliders"
+    ],
+    "./solvers/foot-biomechanics": [
+      "createFootBiomechanics",
+      "raiseHeels",
+      "sampleToes"
     ],
     "./solvers/conversation": [
       "conversationLookahead",
@@ -1481,6 +1509,14 @@
     "./solvers/touch": [
       "createTouch"
     ],
+    "./solvers/contact-indent": [
+      "createContactIndent"
+    ],
+    "./solvers/landmark-contact": [
+      "createLandmarkContact",
+      "LANDMARKS",
+      "LANDMARK_ACTIONS"
+    ],
     "./solvers/signing": [
       "createSigner",
       "claimSigning"
@@ -1493,6 +1529,12 @@
     ],
     "./signs/lsf": [
       "default"
+    ],
+    "./solvers/gravity": [
+      "EARTH_GRAVITY",
+      "GRAVITY_PRESETS",
+      "resolveGravity",
+      "floorGravity"
     ],
     "./solvers/garment-motion": [
       "createGarmentMotion"
@@ -1804,7 +1846,9 @@
     ],
     "./wardrobe/footwear": [
       "footwear",
-      "enableFootwearResponse"
+      "enableFootwearResponse",
+      "createFootwear",
+      "openShoes"
     ],
     "./wardrobe/workwear": [
       "workwear",

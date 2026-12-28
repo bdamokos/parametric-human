@@ -7,29 +7,31 @@ import { readAid } from '../shared/aids.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { measureLegLength } from './footstep-pose.mjs';
 import { poseLeg, rigFor, sides } from './locomotion-rig.mjs';
-import { centreOfMass, gravity, readPusher } from './push-force.mjs';
+import { EARTH_GRAVITY, floorGravity, resolveGravity } from './gravity.mjs';
+import { centreOfMass, readPusher } from './push-force.mjs';
 import { planPush, takeHold } from './push-plan.mjs';
 
 const FOOT = { lift: .15, on: .8, press: .85, tipped: 1.75, off: 1.95, down: 2.55, end: 2.7 };
 // The 23 kg that the NIOSH lifting equation allows in the best posture.
-const LIFT = 23 * gravity;
+const LIFT = 23 * EARTH_GRAVITY;
 
 // Forces in the two moments that decide it: tipping, and lifting the big
 // wheels up with the casters already on the kerb. Quasi-static, so a run-up
 // makes it easier. Margins as in `assessPush`.
-export function assessKerb({ thing: given, load, height = .1, legLength = .82, pusher: person }) {
-  const thing = readAid(given, 'handles', 'lever'), pusher = readPusher(legLength, person), { handles, lever, wheels: { fixed, casters } } = thing;
+export function assessKerb({ thing: given, load, height = .1, legLength = .82, pusher: person, gravity, yaw = 0 }) {
+  const { vector } = resolveGravity(gravity), down = floorGravity(vector), along = vector.z * Math.cos(yaw) - vector.x * Math.sin(yaw);
+  const thing = readAid(given, 'handles', 'lever'), pusher = readPusher(legLength, person, down), { handles, lever, wheels: { fixed, casters } } = thing;
   if (!casters) throw RangeError(thing.label + ' has no casters to lift over a kerb');
   if (!(height > 0 && height < .9 * fixed.r)) throw RangeError('Expected a kerb lower than the axle');
   load ??= thing.payload;
-  const weight = (thing.mass + load) * gravity, com = centreOfMass(thing, load), base = casters.z - fixed.z;
-  const moment = weight * (com[2] - fixed.z), arm = Math.hypot(handles.y - fixed.r, handles.z - fixed.z), step = fixed.z - lever.z;
+  const mass = thing.mass + load, weight = mass * down, com = centreOfMass(thing, load), base = casters.z - fixed.z;
+  const moment = Math.max(0, weight * (com[2] - fixed.z) + mass * along * (com[1] - fixed.r)), arm = Math.hypot(handles.y - fixed.r, handles.z - fixed.z), step = fixed.z - lever.z;
   // A light thing tips by the hands alone. For more, the foot can put about
   // half the body weight on the lever.
   const foot = moment / arm < .15 * pusher.weight * pusher.strength ? 0 : Math.min(.5 * pusher.weight, moment / step), pull = Math.max(0, moment - foot * step) / arm;
   const front = casters.z - casters.trail, lift = weight * (front - com[2]) / (front - handles.z);
   return { tip: Math.asin(clamp((height + .03) / base, 0, .5)) / degree, moment, foot, pull, lift,
-    margins: { pull: 1 - pull / (.35 * pusher.weight * pusher.strength), lift: 1 - lift / (LIFT * pusher.strength) } };
+    margins: { pull: pusher.weight ? 1 - pull / (.35 * pusher.weight * pusher.strength) : pull ? -Infinity : 1, lift: 1 - lift / (LIFT * pusher.strength) } };
 }
 
 // How much closer than usual someone has to stand for the foot to reach the
@@ -46,8 +48,8 @@ const at = (list, d) => ({ x: list[0][0] + d * list.dir[0], z: list[0][1] + d * 
 // `kerb` is { height, distance }: how high, and how far from the start of the
 // fixed axle along a straight route. Reads like any other push plan.
 export function planKerb({ skeleton, thing: given, load, start = [0, 0], yaw = 0, kerb: { height = .1, distance = 2.5 } = {}, beyond = 2.5,
-  foot = 'right', pusher, hands, ...rest }) {
-  const thing = readAid(given, 'handles', 'lever'), { seat, contacts, wheels: { fixed, casters } } = thing, need = assessKerb({ thing, load, height, legLength: measureLegLength(skeleton), pusher });
+  foot = 'right', pusher, hands, gravity, ...rest }) {
+  const thing = readAid(given, 'handles', 'lever'), { seat, contacts, wheels: { fixed, casters } } = thing, need = assessKerb({ thing, load, height, legLength: measureLegLength(skeleton), pusher, gravity, yaw });
   if (hands && hands !== 'both') throw RangeError('Tipping up a kerb takes both hands');
   if (!sides.includes(foot)) throw RangeError('Expected foot left or right');
   const route = Object.assign([start], { dir: [-Math.sin(yaw), Math.cos(yaw)] });
@@ -58,7 +60,7 @@ export function planKerb({ skeleton, thing: given, load, start = [0, 0], yaw = 0
   if (!(stop > .6)) throw RangeError('Start further from the kerb: the thing needs ' + (distance - stop + .6).toFixed(2) + ' m');
   // Casters come down once they are over the top.
   const over = distance - (casters.z - casters.trail - fixed.z) + .05 - stop;
-  const tip = s => hold * (1 - smooth((s - over) / .16)), common = { skeleton, thing, load, pusher, ground, ...rest };
+  const tip = s => hold * (1 - smooth((s - over) / .16)), common = { skeleton, thing, load, pusher, gravity, ground, ...rest };
   const point = d => { const p = at(route, d); return [p.x, p.z]; };
   const up = distance - stop, room = seat && load > 0 ? 1 : 0, gap = .07 * room - (need.foot ? tooFar(common, .07 * room) : 0),
     approach = planPush({ ...common, route: [point(0), point(stop)], apart: s => gap * smooth((s - stop + .7) / .6) });

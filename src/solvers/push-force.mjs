@@ -1,9 +1,10 @@
 // Forces between a person and a thing on wheels. No Three.js. Metres,
 // kilograms, newtons, seconds, radians. Sources: docs/pushing.md.
+import { EARTH_GRAVITY, floorGravity, resolveGravity } from './gravity.mjs';
 import { readAid } from '../shared/aids.mjs';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 
-export const gravity = 9.81;
+export const gravity = EARTH_GRAVITY;
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 
 // Suzuki et al. (2015): push against walking speed of five attendants with a
@@ -31,23 +32,25 @@ export function centreOfMass({ mass, com, contacts }, load) {
 }
 
 // Without a mass: a body mass index of 23.5 at the height of these legs.
-export function readPusher(legLength, person = {}) {
+export function readPusher(legLength, person = {}, down = EARTH_GRAVITY) {
   expectOptions(person, ['mass', 'strength'], 'part of a person');
   expectNumbers(person, 'a person');
   const { mass = 23.5 * (legLength / .488) ** 2, strength = 1 } = person;
   if (!(mass > 20 && mass < 300) || !(strength > 0 && strength <= 3)) throw RangeError('Invalid pusher mass or strength');
-  return { mass, strength, weight: mass * gravity, legLength };
+  return { mass, strength, weight: mass * down, legLength };
 }
 
 // Weight on the handles: the hands and forearms rest there. That fades as the
 // push grows, and strong pushes lift a little.
 export function restingWeight(push, thing, pusher) {
+  if (!pusher.weight) return 0;
   return pusher.weight * (thing.handles.lean + .06 * clamp(1 - Math.max(0, push) / (.16 * pusher.weight)));
 }
 
 // Quasi-static balance in the direction of travel. The hand force at height h
 // turns the body back about its feet, so its weight has to move ahead of them.
 export function pushPosture(push, height, reach, thing, pusher) {
+  if (!pusher.weight) return { lean: 0, press: 0 };
   const pushed = push * height / pusher.weight, rested = restingWeight(push, thing, pusher) * reach / pusher.weight;
   // Between the wheels people step in under the weight and stay upright.
   const trunk = TRUNK * pushed + (thing.handles.inside ? UPRIGHT : TRUNK) * rested, ahead = pushed + rested;
@@ -58,30 +61,42 @@ export function pushPosture(push, height, reach, thing, pusher) {
 
 // Push that keeps the thing rolling on a slope, and in a bend of the given
 // curvature, where the casters scrub.
-export function rollingForce(thing, load, slope = 0, curvature = 0) {
-  const weight = (thing.mass + load) * gravity;
+export function rollingForce(thing, load, slope = 0, curvature = 0, down = EARTH_GRAVITY) {
+  const weight = (thing.mass + load) * down;
   return weight * (thing.wheels.rolling * Math.cos(slope) * (1 + .5 * Math.min(1.5, Math.abs(curvature))) + Math.sin(slope));
 }
 
 // Can this person push this thing up this slope? Forces are modelled, and the
 // strength they are compared with was measured. Margins are shares: 0 is the
 // limit and negative is beyond it.
-export function assessPush({ thing: given, load, slope = 0, legLength = .82, pusher: person, hands = 'both' }) {
-  const thing = readAid(given, 'handles'), pusher = readPusher(legLength, person), angle = slope * Math.PI / 180;
+export function assessPush({ thing: given, load, slope = 0, legLength = .82, pusher: person, hands = 'both', gravity, yaw = 0 }) {
+  const { vector, earth } = resolveGravity(gravity), down = floorGravity(vector);
+  const thing = readAid(given, 'handles'), pusher = readPusher(legLength, person, down), angle = slope * Math.PI / 180;
+  const forward = -vector.x * Math.sin(yaw) + vector.z * Math.cos(yaw);
+  const across = vector.x * Math.cos(yaw) + vector.z * Math.sin(yaw);
   if (!(Math.abs(slope) <= 20)) throw RangeError('Expected a slope from -20 to 20 degrees');
   load ??= thing.payload;
-  const force = rollingForce(thing, load, angle), need = Math.abs(force), scale = pusher.strength * (hands === 'both' ? 1 : .6);
+  const forceAt = theta => {
+    if (earth) return rollingForce(thing, load, theta);
+    const normal = Math.max(0, down * Math.cos(theta) + forward * Math.sin(theta));
+    return (thing.mass + load) * (thing.wheels.rolling * normal + down * Math.sin(theta) - forward * Math.cos(theta));
+  };
+  const force = forceAt(angle), need = Math.abs(force), scale = pusher.strength * (hands === 'both' ? 1 : .6);
   const able = attendantPush.map(([a, b]) => scale * (a - b * SLOW)), mean = able.reduce((a, b) => a + b) / able.length;
   // The shoes hold the push and the slope of the body's own weight.
-  const friction = (need + pusher.weight * Math.sin(Math.abs(angle))) / (pusher.weight * Math.cos(angle) - restingWeight(force, thing, pusher));
+  const demand = earth ? need + pusher.weight * Math.sin(Math.abs(angle))
+    : Math.hypot(force + pusher.mass * (down * Math.sin(angle) - forward * Math.cos(angle)), across * pusher.mass);
+  const contact = (earth ? pusher.weight * Math.cos(angle) : pusher.mass * (down * Math.cos(angle) + forward * Math.sin(angle)))
+    - restingWeight(force, thing, pusher);
+  const friction = earth || contact > 1e-8 ? demand / contact : demand ? Infinity : 0;
   const steepest = (() => {
     let lo = 0, hi = 20 * Math.PI / 180;
-    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (rollingForce(thing, load, mid) < mean) lo = mid; else hi = mid; }
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (Math.abs(forceAt(mid)) < mean) lo = mid; else hi = mid; }
     return lo * 180 / Math.PI;
   })();
   const margins = { push: 1 - need / mean, friction: 1 - friction / GRIP.dry, frictionWet: 1 - friction / GRIP.wet };
   const { lean } = pushPosture(force, thing.handles.y, .4, thing, pusher);
-  return { force, start: force + SET_OFF * (thing.mass + load), lean: lean * 180 / Math.PI, friction, steepest,
+  return { force, start: force + SET_OFF * (thing.mass + load) * (down ? 1 : 0), lean: lean * 180 / Math.PI, friction, steepest,
     // How the five measured attendants compare with this demand.
     measured: { lowest: Math.min(...able), mean, highest: Math.max(...able), able: able.filter(a => a >= need).length, of: able.length },
     margins, limit: Object.entries(margins).filter(([k]) => k !== 'frictionWet').sort((a, b) => a[1] - b[1])[0][0] };

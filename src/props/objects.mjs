@@ -7,6 +7,22 @@ import { loft } from './flatware.mjs';
 import { placeSetting } from './place-setting.mjs';
 import { roll } from './roll.mjs';
 
+// Seconds for each piece of a pen stroke that takes `total` seconds in all. A
+// hand slows in the bends, with the cube root of the curvature (Lacquaniti et
+// al. 1983, Acta Psychologica 54:115), and an even speed looks uneven.
+// Lines straighter than `gentle` (1/m) go no faster, and the pen gets up to
+// speed over the first `run` metres and slows down over the last.
+function penTimes(line, total, { gentle = 35, run = .004, slowest = .35 } = {}) {
+  const last = line.length - 1, along = [0], a = new Vector3(), b = new Vector3();
+  for (let i = 1; i <= last; i++) along.push(along[i - 1] + line[i].distanceTo(line[i - 1]));
+  let bend = line.map((p, i) => i && i < last ? 2 * a.subVectors(p, line[i - 1]).angleTo(b.subVectors(line[i + 1], p)) / (along[i + 1] - along[i - 1]) : 0);
+  // A spline through points a few millimetres apart kinks a little at each.
+  bend = bend.map((x, i) => (bend[Math.max(0, i - 1)] + 2 * x + bend[Math.min(last, i + 1)]) / 4);
+  const slow = bend.map((x, i) => (gentle ** 4 + x ** 4) ** (1 / 12) / (slowest + (1 - slowest) * Math.sqrt(Math.min(1, along[i] / run, (along[last] - along[i]) / run))));
+  const times = slow.slice(1).map((x, i) => (along[i + 1] - along[i]) * (x + slow[i]) / 2), sum = times.reduce((a, b) => a + b);
+  return times.map(x => x * total / sum);
+}
+
 // A continuous cursive "hello", measured in millimetres on the sheet.
 // Seen from the writer's side, the line advances towards negative X.
 function greeting() {
@@ -19,8 +35,8 @@ function greeting() {
     [40, 4], [43, 8], [48, 9], [50, 6], [48, 1], [44, 0], [41, 3],
     [42, 7], [46, 9], [50, 7], [54, 6], [59, 9],
   ].map(([x, y]) => new Vector3(-x / 1000, 0, y / 1000));
-  const ink = new CatmullRomCurve3(points).getPoints(140);
-  return ink.map((p, i) => ({ offset: p.toArray(), seconds: i ? p.distanceTo(ink[i - 1]) / .079 : .28 }))
+  const ink = new CatmullRomCurve3(points).getPoints(140), times = penTimes(ink, 3.07);
+  return ink.map((p, i) => ({ offset: p.toArray(), seconds: i ? times[i - 1] : .28 }))
     .concat({ offset: [-.064, .009, .011], seconds: .24 });
 }
 

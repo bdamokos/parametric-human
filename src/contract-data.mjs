@@ -829,6 +829,7 @@ export default {
   "library": {
     "wardrobeSlots": [
       "underlayer",
+      "legwear",
       "top",
       "bottom",
       "outerwear",
@@ -879,6 +880,7 @@ export default {
     "pregnancy"
   ],
   "options": [
+    "gravity",
     "plugins",
     "library",
     "registry",
@@ -911,6 +913,7 @@ export default {
     "pupilSize",
     "hands",
     "handForce",
+    "fingerForce",
     "handRest",
     "pockets",
     "dominantHand"

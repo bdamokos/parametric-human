@@ -1,5 +1,6 @@
 // Fixed-step XPBD in metres. Callers supply mutable points in one frame,
 // either a skinned panel in figure space or a whole mesh in world space.
+import { EARTH_GRAVITY, resolveGravity } from '../math.mjs';
 import { Triangle, Vector3 } from 'three';
 import { createHelperDriver } from './helpers.mjs';
 import { heldSleeves } from './held-sleeve.mjs';
@@ -59,7 +60,7 @@ function stretch(edges, fallback) {
 
 export function clothSystem(points, index, config, project, separate, compliance) {
   const { pins = [], density = .24, stretchCompliance = .00001, bendCompliance = 9000,
-    creaseMemory = .4, drag = 6, gravity = [0, -9.81, 0], wind = [0, 0, 0],
+    creaseMemory = .4, drag = 6, gravity, wind = [0, 0, 0],
     dt = .01, iterations = 8 } = config;
   if (![density, dt, bendCompliance, stretchCompliance, drag, creaseMemory].every(Number.isFinite)
     || density <= 0 || dt <= 0 || bendCompliance < 0 || stretchCompliance < 0 || drag < 0
@@ -100,9 +101,9 @@ export function clothSystem(points, index, config, project, separate, compliance
     particle.w = 0;
   }
 
-  const weight = vector(gravity), decay = Math.exp(-drag * dt);
+  const { vector: weight, magnitude } = resolveGravity(gravity), decay = Math.exp(-drag * dt);
   const air = typeof wind === 'function' ? null : vector(wind);
-  const alphaS = stretchCompliance / (dt * dt), alphaB = bendCompliance / (dt * dt);
+  const alphaS = stretchCompliance / (dt * dt), alphaB = bendCompliance / (dt * dt) * Math.min(1, Math.max(.15, magnitude / EARTH_GRAVITY));
   function step(frame) {
     const flow = air ?? vector(wind(frame * dt));
     for (const item of particles) {
