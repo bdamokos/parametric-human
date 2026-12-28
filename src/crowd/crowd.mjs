@@ -446,8 +446,11 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     const seen = places(order);
     // One figure after the other works out its cloth, the nearest first, as far
     // as they may all be seen together. Not while another needs the time.
-    if (!wait && !turn.size && !runner) for (let i = 0, left = full, near = order.filter(({ hero }) => hero); i < near.length && left > 0; left -= near[i++].hero.price) {
-      if ((near[i].hero.sent || !stage) && near[i].hero.prepare(seconds)) break;
+    // First what they play now, then what else they can do.
+    if (!wait && !turn.size && !runner) {
+      let left = full;
+      const near = order.filter(({ hero }) => hero && left > 0 && (left -= hero.price, hero.sent || !stage));
+      near.some(({ hero }) => hero.prepare(seconds, false)) || near.some(({ hero }) => hero.prepare(seconds, true));
     }
     // Large things go to the GPU as soon as there is one, a figure at a time.
     if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);

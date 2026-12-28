@@ -206,7 +206,7 @@ export function createHero(root, member, human, { clips, read, things, height, b
   // The moment of the last picture, and whether the figure needs its cloth and
   // hair to catch up with it from there on.
   let clock = 0, closing = false;
-  let sent = false;
+  let sent = false, awake = false;
   // How much of the cloth comes from tapes, and for how long it has been
   // solved while nothing changed.
   let taped = 0, since = 0;
@@ -301,8 +301,15 @@ export function createHero(root, member, human, { clips, read, things, height, b
     // Whether the cloth of what it plays is still being worked out.
     get prepares() { return !!rehearsal && !rehearsal.ready(playing(clock), light()); },
     // Spend a few milliseconds on that, out of sight. False if there is nothing
-    // to do at the moment.
-    prepare: seconds => !!rehearsal && !hero.behind && !hero.waits && rehearsal.next(light(), playing(seconds), cover > 0 || closing, slice),
+    // to do at the moment. Clips that it doesn't play yet wait until there is
+    // `time`.
+    prepare(seconds, time) {
+      if (!rehearsal || hero.behind || hero.waits) return false;
+      if (awake) return rehearsal.next(light(), playing(seconds), cover > 0 || closing, slice, time);
+      // The first look of its eyes takes longer than all that follow.
+      face(seconds, member.look, null);
+      return awake = true;
+    },
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves
     // its cloth in its `turn`, only catches up when it is the `first` in line,

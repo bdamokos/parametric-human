@@ -46,12 +46,13 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
 
   const begun = level => { if (!done.has(level)) done.set(level, { folds: new Set(), rounds: new Set() }); return done.get(level); };
   const goes = clip => tapes() && person.clips[clip].loop;
-  // What to do next: the clip that plays now comes first.
-  function next(level, now, shown) {
+  // What to do next: the clip that plays now comes first, and the others only
+  // once there is `time`.
+  function next(level, now, shown, time) {
     const { folds: folded, rounds } = begun(level), names = Object.keys(clips).sort((a, b) => now.includes(b) - now.includes(a));
     const fold = clip => !folded.has(clip) && (!shown || looks.has(level) && clips[clip].baked) && { level, clip, kind: 'folds', begin: () => folds(clip, level) };
     const turn = clip => !shown && goes(clip) && !rounds.has(clip) && { level, clip, kind: 'rounds', begin: () => round(clip, tapes().get(clip)) };
-    for (const some of [names.filter(name => now.includes(name)), names]) for (const kind of [fold, turn]) for (const clip of some) {
+    for (const some of [names.filter(name => now.includes(name)), time ? names : []]) for (const kind of [fold, turn]) for (const clip of some) {
       const found = kind(clip);
       if (found) return found;
     }
@@ -99,15 +100,16 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
     },
     // Go on for some milliseconds. False if there is nothing to do right now.
     // `names` are the clips that play now, and nothing but folds goes on for a
-    // figure that is `shown`.
-    next(level, names, shown, milliseconds) {
+    // figure that is `shown`. The other clips wait until there is `time`.
+    next(level, names, shown, milliseconds, time = true) {
       // Pictures made one after the other in a plain loop would never hear from
       // a worker, so there it goes on by itself.
       if (until && heard) return false;
       until = null;
       if (task && (task.level !== level || shown && task.kind === 'rounds')) stop();
       if (task && task.level !== level) task = null;
-      task ??= next(level, names, shown);
+      if (task && !time && !names.includes(task.clip) && !busy) return false;
+      task ??= next(level, names, shown, time);
       if (!task) return false;
       const end = performance.now() + milliseconds;
       go(() => { while (step() && task && performance.now() < end); });

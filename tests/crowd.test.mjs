@@ -1709,29 +1709,31 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.ok(Math.abs(person.height - top) < .01, `${person.height} m against ${top} m`);
     const crowd = createCrowd([person]);
     assert.ok(crowd.stats.bytes < 1.5e6);
-    // Cloth is solved until the clip has gone round once more, and then shown
-    // again, as long as nothing jolts it.
+    // Cloth is worked out before the figure shows, and then only shown again, as
+    // long as nothing jolts it.
     const member = crowd.add(person, { position: [0, 0, -2.5], clip: 'walk' }), skirt = human.lod[0].find(mesh => mesh.material.name === 'Garment_bottom').geometry.attributes.position;
     crowd.promote(member, human);
     const show = (from, to, wait) => { for (let f = from; f < to; f++) crowd.update(camera, f / 60, { height: 1080, wait }); return skirt.array.slice(); };
-    show(0, 60);
-    assert.ok(member.hero.waits);
-    const [before, taped] = [show(60, 199), show(199, 200)], { solved } = member.hero;
-    assert.ok(!member.hero.waits && solved < 3, `solved until ${solved} s`);
-    const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), exact = show(199, 200, true);
+    let at = 60;
+    show(0, at);
+    assert.ok(!member.hero.shown && crowd.stats.preparing === 1);
+    while (!member.hero.shown && at < 1200) show(at, ++at);
+    const start = at / 60, [before, taped] = [show(at, at + 99), show(at + 99, at + 100)], { solved } = member.hero;
+    assert.ok(!member.hero.waits && solved < start, `shown after ${start} s and solved until ${solved} s`);
+    const far = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0), exact = show(at + 99, at + 100, true);
     assert.ok(far(taped, exact) < .02 && far(before, taped) > .001, `${far(taped, exact)} m from the solved cloth, ${far(before, taped)} m in one picture`);
-    show(200, 230);
+    show(at + 100, at + 130);
     member.look = [.9, .2];
-    show(230, 260);
+    show(at + 130, at + 160);
     assert.ok(!member.hero.waits, 'a turn of the head leaves the cloth of the round alone');
     // The lids move while the figure walks, and not with its stride.
     const skin = human.lod[0].find(mesh => mesh.morphTargetDictionary?.blink !== undefined), shut = [];
-    for (let f = 260; f < 560; f++) {
+    for (let f = at + 160; f < at + 460; f++) {
       show(f, f + 1);
       if (skin.morphTargetInfluences[skin.morphTargetDictionary.blink] > .5) shut.push(f);
     }
     assert.ok(shut.length > 1 && shut.length < 150, `${shut.length} of 300 pictures with closed eyes`);
-    for (let f = 560; f < 575; f++) {
+    for (let f = at + 460; f < at + 475; f++) {
       member.heading += .1;
       show(f, f + 1);
     }
