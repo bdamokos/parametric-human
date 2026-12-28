@@ -41,7 +41,7 @@ The planner reads the two ends of every solver from the bones as it poses them: 
 - **Same feet:** the two solvers cross-fade with a quintic weight, which has no speed and no acceleration at either end, while both legs are solved on their soles again. The join begins as soon as the feet are down and the hips have arrived, so a sitter does not wait for the walk to settle. `chain.seams` lists each join with its `start` and `end`.
 - **Other feet:** the planner adds a walk, a step or a turn on the spot to where the next solver begins.
 - **Sitting, and the next solver needs the feet:** it adds the `rise`.
-- **A hand that holds:** from the end of a `take` the fingers keep their bend, the object keeps its place in the hand and its upright, and the wrist stays where it was before the chest. Read the object's world `position` and `rotation` from `frame.objects[id]` at any time, before and after it is taken.
+- **A hand that holds:** from the end of a `take` the fingers keep their bend, the object keeps its place in the hand and its upright, and the wrist stays where it was from the shoulder, so the arm keeps its bend while the trunk leans. Read the object's world `position` and `rotation` from `frame.objects[id]` at any time, before and after it is taken.
 
 A chain that cannot be joined throws a `ChainError` that names the solver and the reason, such as a `rise` for somebody who does not sit, an object out of reach from the seat, or a chair that takes both hands to get out of while one holds a mug.
 

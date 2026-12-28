@@ -308,7 +308,7 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
     link.rest = pose(link, 0)?.objects;
     const last = pose(link, link.duration), hands = { ...stance.hands };
     // What a hand has at the end of a solver it keeps: where the object lies
-    // in it, how the fingers are bent, and where the wrist is before the chest.
+    // in it, how the fingers are bent, and where the wrist is from the shoulder.
     for (const side of sides) if (link.holds?.[side]) {
       const id = link.holds[side], thing = last?.objects?.[id], wrist = rig[side].hand.b;
       if (!thing) throw new TypeError(name + ' holds "' + id + '" and does not say where it is');
@@ -316,7 +316,7 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
       hands[side] = { holds: id, since: links.length,
         offset: new Vector3(...thing.position).sub(at(wrist)).applyQuaternion(back), turn: back.clone().multiply(new Quaternion(...thing.rotation)),
         fingers: digits[side].map(bone => bone.quaternion.clone()),
-        reach: at(wrist).sub(at(human.bones.spine_03)).applyQuaternion(heading), facing: heading.multiply(turned) };
+        reach: at(wrist).sub(at(rig[side].arm.b)).applyQuaternion(heading), facing: heading.multiply(turned) };
     }
     link.end = { ...capture(skeleton, under), support: link.support, hands, floor: stance.floor };
     const before = links.at(-1), gap = before ? apart(stance, link.begin) : 0;
@@ -371,7 +371,7 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
   }
 
   // A hand carries from the moment its solver ends: the wrist keeps its place
-  // before the chest and its facing along the way, so a cup stays upright.
+  // from the shoulder and its facing along the way, so a cup stays upright.
   const carries = [], things = {}, taken = [];
   links.forEach((link, i) => {
     for (const [hand, by] of Object.entries(link.uses ?? {})) taken.push({ hand, from: link.start, to: link.start + link.duration, by });
@@ -383,8 +383,8 @@ export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {}
       things[grip.holds].carried = { side, from };
       taken.push({ hand: side, from, by: grip.holds });
       carries.push({ side, grip, from, task: { channel: side + 'Hand', start: from, fadeIn: 1e-3, contact: true, priority: FIRST,
-        goal({ walking, human: { bones } }) {
-          const heading = face(walking.yaw), position = grip.reach.clone().applyQuaternion(heading).add(at(bones.spine_03)), quaternion = heading.multiply(grip.facing);
+        goal({ walking }) {
+          const heading = face(walking.yaw), position = grip.reach.clone().applyQuaternion(heading).add(at(rig[side].arm.b)), quaternion = heading.multiply(grip.facing);
           return { position, quaternion, transform: {
             position: grip.offset.clone().applyQuaternion(quaternion).add(position).toArray(), rotation: quaternion.clone().multiply(grip.turn).toArray() } };
         } } });
