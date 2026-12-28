@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.3.1 (28 December 2026)
+
+- [Photographic studio](docs/photo-studio.md) for Three.js (`parametric-human/studio`): five kinds of light that follow the camera, a seamless backdrop, and stills that refine themselves while nothing moves, with area shadows, light that spreads in the skin and light through ears and fingers.
+- [Hats](docs/accessories.md#hats) with fabric and trim choices, fitted or slouchy beanies, reversible baseball caps and a ponytail through the back opening. Dressed children and teenagers can wear a hat with `headwear`.
+- [Tongue gestures and contact](docs/mouth.md#gestures-and-treats) for adults, with a lollipop, waffle cone and fingertip movements.
+- [Marks of contact](docs/skin.md#after-contact) that fade within the hour: sock cuffs, waistbands, shoulder straps and pillow creases. `skin.sebum` adds shine on the forehead, nose and chin, and `breathVapor` gives the place and direction of breath in the cold.
+- [The year after a birth](docs/chest.md#after-birth) (`postpartum`) in the shape and stretch marks of an adult, and four feeding holds for a clothed adult (`nursingHold`) with an anchor for a swaddled bundle.
+- Coils and ringlets taper into fine ends. Long hair sweeps back from the brow, clipped cuts and pixie fringes soften at the hairline, and crowd bobs keep a blunt hem.
+- [Hair loss](docs/hair.md#hair-loss) progresses in place with a fixed seed. The part widens with age, short hairs return gradually after chemotherapy, and beards grey alongside scalp hair. Combed updos keep visible strands under rim light at the `preview` level.
+- Rounded lips open in an oval, close gradually along the consonant before *p*, *b* and *m*, and keep an even colour out to the corners on dark skin. Cheeks fold more softly during a broad laugh.
+- Listeners nod so that it shows, speakers vary the shapes of their hands, and the hand on the side of a target points to it.
+- Walkers lean into climbs and can take or release a stair rail midway through a flight. Fingers relax as the hand clears the rail.
+- Shorter riders in the standard manual wheelchair rest their soles on fitted footplate inserts.
+- Trousers hang straight on a shin that leans or lies, as behind a walking, running, stumbling or kneeling person. They sagged through the calf and looked bent halfway down.
+- T-shirts and raglan tops rest on the shoulder and fall straight from there. The backs of shirts, sweaters and jackets lie smoothly over the spine when somebody crouches, lifts, rides or leans forward.
+- Seated skirts and dresses keep the same folds from one height of the knees to the next. Seated shorts hang free round the thigh, and the skin goes on further up inside them. Under a coat the front of trousers and skirts goes on up over the belly, which closes the gap one saw from the front on a low seat.
+- Long sleeves clear the thickest part of the forearm on lean, muscular and heavy builds, polo collars sit closer to the neck, and jeans follow shorter legs.
+- A belt goes over the hem of a top that ends on it, with its whole buckle. The loose ends of backpack straps lie on a round flank, and the collar of the oxford shirt clears a wide neck.
+- On high shoulders, curtain bangs end on the shoulder and the chin bob is cut a little shorter.
+- [Offline](docs/offline.md) pictures show watch hands and dial markings through the crystal.
+
 ## 0.3.0 (27 December 2026)
 
 - [Load only what a page needs](docs/modules.md). `createAssembler` (`parametric-human/core`) puts figures together from the features and clothes that you import, in 127 KB with gzip where all of `parametric-human` takes 917 KB. Clothes, hair and accessories have one path per family, and `parametric-human/crowd/play` with `parametric-human/population/adults` draws a baked crowd in 39 KB. `assembleHuman` works as before.
