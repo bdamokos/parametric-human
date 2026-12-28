@@ -5,7 +5,7 @@
 - [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue and loads, with a free-float posture at zero gravity.
 - [Skin](docs/skin.md): palms and soles of dark hands have the pigment of real ones, on the palm side alone, and patches of uneven tone keep the hue of the skin. Highlights no longer change with distance. In offline renders light spreads further in fair skin than in dark skin.
 - [Vitiligo](docs/skin.md#conditions) reaches the scalp of some people, and the hair that grows from a white patch is white in every style, at every level. Large marks keep their place and size from afar, and a crowd sees the margin that tight braids have pulled out.
-- `raised_scar`, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
+- `raised_scar` for adults, a cut that [healed thick](docs/skin.md#marks-and-conditions). Keloids are lower and shine less like wet skin, burn scars have a net of soft cords, and the veins at the temple wind and fork.
 - Teeth, gums and tongue shine once, at their film of saliva.
 - [Upper lids](docs/anthropometry.md) differ a little between the eyes, and the wet line follows both. Polite smiles pull to one side as much as felt ones.
 - A deep breath moves belly and ribs alike, and the breath keeps its phase while `exertion` or `arousal` change over time.

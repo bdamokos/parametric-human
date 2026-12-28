@@ -157,8 +157,8 @@ const KINDS = {
   } },
   // A closed wound that healed thick: a firm cord along the line of the cut, which it
   // never leaves, broader and higher in some parts (Gauglitz et al. 2011, Mol Med 17:113).
-  // It flattens a little over the years.
-  raised_scar: { size: 55, at: ['shoulder', 'forearm', 'knee', 'elbow', 'upper_arm', 'jaw'], make: ({ size, strength, seed, skin, months }) => {
+  // It flattens a little over the years. A young one is still red, so it is for adults, as wounds are.
+  raised_scar: { adult: true, size: 55, at: ['shoulder', 'forearm', 'knee', 'elbow', 'upper_arm', 'jaw'], make: ({ size, strength, seed, skin, months }) => {
     const red = redness(.45 * months), dark = skin.melanin / (1 + skin.melanin), tall = min(2.2, .7 + .02 * size) * (.72 + .28 * red);
     return { reach: .5 * size + 8, paint(x, y, out) {
       const bend = .02 * size * noise(y / (.4 * size), 3, seed) + .5 * noise(y / 6, 9, seed), t = 2 * y / size, end = max(0, 1 - t * t), swell = .5 + .5 * noise(y / 11, 1, seed + 2);
@@ -374,9 +374,9 @@ export const hornLayer = { key: 'horn', colour: `
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze([...Object.keys(KINDS), ...pressureIds]);
-const surgical = Object.keys(KINDS).filter(id => KINDS[id].on);
+const grown = Object.keys(KINDS).filter(id => KINDS[id].on || KINDS[id].adult);
 /** Whether only adults can have it. */
-export const isAdultMark = id => surgical.includes(id);
+export const isAdultMark = id => grown.includes(id);
 // Contact marks have fields of their own. Scars, bruises and wounds alone change with time, and cloth has no strength.
 const takes = (id, key) => ({ months: /^(surgical|wide|raised|burn|mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$/, at: /^(?!(mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$)/, side: /^(?!(abdominal|caesarean)_scar$)/, days: /^(bruise|scrape|cut)$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };

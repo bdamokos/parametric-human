@@ -7,6 +7,7 @@ import { rigFigure } from 'parametric-human/export/formats';
 import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
+import { skin as skinFeature } from '../src/features/skin.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
 import { BLOODY, PARTS, layerTexture, skinLayers, skinSurface, vertexPaint } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
@@ -63,6 +64,13 @@ test('only a recipe that names healed self-harm scars gets them, on an adult', (
   const child = syntheticHuman();
   child.scene.userData.parametricHuman.stage = 'child';
   assert.throws(() => assembleHuman(child, { skin }, { registry: { variant() {}, get: () => ({ stage: 'child' }) } }), /adult/);
+});
+
+// The same check runs for children and teenagers. A young raised scar is red, as a wound is.
+test('a raised scar is for adults', () => {
+  const asked = { skin: { marks: [{ id: 'raised_scar', at: 'forearm' }] } };
+  skinFeature.read.marks({ ...asked, age: 30 }, { adult: true });
+  for (const [age, adult] of [[8, false], [16, false], [16, true]]) assert.throws(() => skinFeature.read.marks({ ...asked, age }, { adult }), { name: 'RangeError', message: 'raised_scar is for adult figures' });
 });
 
 const folder = process.env.HUMAN_BASES;

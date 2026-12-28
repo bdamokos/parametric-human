@@ -141,7 +141,7 @@ const human = assembleHuman(base, {
 | `surgical_scar` | 70 mm | Thin line of a closed cut, sometimes with the dots of its stitches |
 | `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
 | `burn_scar` | 80 mm | Mottled, tight skin with ridges |
-| `raised_scar` | 55 mm | Closed cut that healed thick (hypertrophic): a firm cord 1 to 2 mm high that keeps to the line of the wound |
+| `raised_scar` | 55 mm | For adults only. Closed cut that healed thick (hypertrophic): a firm cord 1 to 2 mm high that keeps to the line of the wound |
 | `keloid` | 34 mm | Raised, shining scar tissue that has grown out over the wound in lobes |
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
