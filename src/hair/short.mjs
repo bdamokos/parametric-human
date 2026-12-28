@@ -91,7 +91,7 @@ function* measureField(figure, fit, seed, sideburn = 'medium') {
     const [start, y] = outline[k - 1], [end, next] = outline[k], x = (2 * a - front - back) / (back - front + .12);
     const foot = lerp(burn, level, smoothstep(a, front, back));
     const line = lerp(y, next, smoothstep(a, start, end));
-    const cut = max(line, foot + (upper + .05 - foot) * sqrt(max(0, 1 - x * x)));
+    const cut = max(line, foot + (upper + .015 - foot) * sqrt(max(0, 1 - x * x)));
     // Let the hair below a wrap follow the nape past the arch of the ear.
     // Leave room between the ends of the fine hairs and the moving neck.
     return wrapped ? lerp(cut, max(line, -.62), smoothstep(a, back + .1, back + .65)) : cut;

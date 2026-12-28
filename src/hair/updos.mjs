@@ -32,7 +32,7 @@ const defineStyle = (id, build, options) => define(id, build, { ...options, * fo
   };
   const cover = hairlineCover(angle => {
     const a = turn(angle);
-    return lerp(hairlineHeight(angle), outline(angle) - lerp(.062, .02, smoothstep(a, ear.back - .1, ear.back + .1)) * close(aim(angle, 0)), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
+    return lerp(hairlineHeight(angle), outline(angle) - lerp(.027, .01, smoothstep(a, ear.back - .1, ear.back + .1)) * close(aim(angle, 0)), smoothstep(a, .62, .85) * (1 - smoothstep(a, 1.85, 2.1)));
   }, { soft: d => lerp(.16, .06, close(d)) });
   const { inside } = cover;
   cover.inside = Object.assign(d => inside(d), { deep: d => lerp(.13, .045, close(d)) });
@@ -618,8 +618,8 @@ function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7,
     const next = laid[(i + 1) % laid.length], turn = MathUtils.euclideanModulo(next.angle - angle, tau);
     // How far apart they are across the hair, a little way in from the edge.
     const apart = place(angle, .14).sub(place(next.angle, .14)), way = place(angle, .2).sub(place(angle, .08)).normalize();
-    const open = apart.addScaledVector(way, -apart.dot(way)).length() - .45 * (half + next.half), count = Math.ceil(open / 7);
-    if (open < 1 || open > 40) continue;
+    const open = apart.addScaledVector(way, -apart.dot(way)).length() - .45 * (half + next.half), count = Math.max(1, Math.ceil(open / 7));
+    if (open < -2 || open > 40) continue;
     for (let k = 0; k < count; k++) {
       const middle = angle + turn * (k + 1) / (count + 1), root = aim(middle, Math.max(line(middle), hairlineHeight(middle)) + .012 * more() - ahead(middle)), phase = tau * more(), end = .15 + .3 * more(), broad = 3.4 + 1.6 * more();
       yield* card(hair.cards, sweepTo(root, tieOf(root), t => lerp(.01, 1 - end, t), 9), normal, low ? 7 : studio ? 16 : 12, 0,
