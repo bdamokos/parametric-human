@@ -431,7 +431,8 @@ export function buildPlan({
   const field = resolveGravity(gravity);
   const paceScale = Math.sqrt(floorGravity(field.vector) / EARTH_GRAVITY);
   if (paceScale < 1e-3) throw RangeError('Grounded walking requires gravity into the floor');
-  const typical = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
+  // The plan sets the gravity for an age-derived speed.
+  const typical = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities, gravity: undefined });
   const walker = paceScale !== 1 && abilities?.speed == null ? { ...typical, speed: typical.speed * paceScale } : typical;
   // The calibrated shape and timing laws use Earth-equivalent speed. Measure
   // the route in metres and scale its clock after building the step geometry.

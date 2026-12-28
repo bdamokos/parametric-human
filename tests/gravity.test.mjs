@@ -56,6 +56,14 @@ test('walking keeps Froude-scaled steps and a free-float plan has no contacts', 
   assert.deepEqual(at(0).feet, first.feet);
 });
 
+test('the walking plan applies lunar gravity once to an age-derived pace', () => {
+  const options = { legLength: .85, targetPos: { x: 0, z: 8 }, variability: 0, gravity: 'moon' };
+  const expected = planFootsteps({ ...options, walker: { age: 75 } });
+  const stated = planFootsteps({ ...options, walker: { age: 75, gravity: 'moon' } });
+  assert.equal(stated.walker.speed, expected.walker.speed);
+  assert.equal(stated.duration, expected.duration);
+});
+
 test('a lunar walker speed is used once and can be reused without changing the plan', () => {
   const options = { legLength: .85, targetPos: { x: 0, z: 8 }, variability: 0, gravity: 'moon' };
   const record = plan => [JSON.stringify(plan), plan.steps.map(({ arc }) => [0, .5, 1].map(arc))];
