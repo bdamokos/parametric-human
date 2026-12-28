@@ -101,7 +101,7 @@ function frame(pose, seconds) {
 }
 ```
 
-They follow the clothes and the body closely and do not swing by themselves.
+They follow the clothes and the body closely and do not swing by themselves. A [crowd](crowd.md) fits them by itself, on doubles and on full figures.
 
 ## Hair under a helmet
 

@@ -406,7 +406,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
   }
 
   // `loading` is how many full figures still have to go to the GPU, and
-  // `preparing` how many can't show the cloth of their clip yet.
+  // `preparing` how many of those that may show can't yet for want of their cloth.
   const stats = { members: 0, triangles: 0, loading: 0, preparing: 0, shown: [], bytes: batches.reduce((sum, b) => sum + b.bytes, data.byteLength + (shade ? shade.bytes : 0)) };
   // Set everybody up for a camera and a time in seconds. `height` is the
   // height of the picture in pixels. With `wait` nothing is left for a later
@@ -447,11 +447,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     // One figure after the other works out its cloth, the nearest first, as far
     // as they may all be seen together. Not while another needs the time.
     // First what they play now, then what else they can do.
-    if (!wait && !turn.size && !runner) {
-      let left = full;
-      const near = order.filter(({ hero }) => hero && left > 0 && (left -= hero.price, hero.sent || !stage));
-      near.some(({ hero }) => hero.prepare(seconds, false)) || near.some(({ hero }) => hero.prepare(seconds, true));
-    }
+    let left = full;
+    const near = order.filter(({ hero }) => hero && !wait && left > 0 && (left -= hero.price, true)), ready = near.filter(({ hero }) => hero.sent || !stage);
+    if (!turn.size && !runner) ready.some(({ hero }) => hero.prepare(seconds, false)) || ready.some(({ hero }) => hero.prepare(seconds, true));
     // Large things go to the GPU as soon as there is one, a figure at a time.
     if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);
     for (const member of order) {
@@ -519,7 +517,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     jointMap.needsUpdate = true;
     stats.members = members.length;
     stats.loading = members.filter(({ hero }) => hero && !hero.sent).length;
-    stats.preparing = members.filter(({ hero }) => hero?.prepares).length;
+    stats.preparing = near.filter(({ hero }) => hero.prepares).length;
     return stats;
   }
 

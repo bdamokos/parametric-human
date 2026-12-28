@@ -10,23 +10,23 @@ import { loadChild } from 'parametric-human/node';
 import { doubleViews, figureViews, sides } from './support/alike.mjs';
 
 const folder = process.env.HUMAN_BASES, file = age => join(folder ?? '', `child_${age}.glb`), frame = { pixel: .02, wide: 60, tall: 90 };
-// Skin of a green that nothing else in the picture has, over warm clothes.
-const outfit = { outfit: 'dress', skinHex: '#1fb41f', hair: { id: 'bob', color: '#7a3a1a' }, colors: { top: '#c03a2a', trim: '#b03a2a', bottom: '#8a3a5a', feet: '#c8a08a', sole: '#c8b0a0' } };
-const bare = (color, i) => color[3 * i + 1] > 1.3 * Math.max(color[3 * i], color[3 * i + 2]);
+// Everything that the child wears is blue, so whatever is warmer is not clothes.
+const outfit = { outfit: 'dress', hair: { id: 'bob' }, colors: { top: '#2a4ac0', trim: '#3a4ab0', bottom: '#3a4a9a', feet: '#5a7ac8', sole: '#6a80c8' } };
+const bare = (color, i) => color[3 * i] > color[3 * i + 2];
 
 // Fails when a level cuts so many triangles, or traces its colours from so far
 // away, that skin shows where the child wears clothes.
 for (const age of ['04', '10']) test(`a child of ${+age} is dressed at every level of a crowd`, { skip: !existsSync(file(age)) }, async () => {
-  const child = assembleChild(await loadChild(file(age)), outfit), middle = new Vector3(0, .55 * child.stature, 0), full = figureViews(child, middle, frame);
-  const person = bakePerson(child, { levels: [closeLevel, ...crowdLevels], clips: { walk: figure => walkClip(figure, childGait(+age)), stand: standClip } });
+  const child = assembleChild(await loadChild(file(age)), outfit), person = bakePerson(child, { levels: [closeLevel, ...crowdLevels], clips: { walk: figure => walkClip(figure, childGait(+age)), stand: standClip } });
+  const middle = new Vector3(0, .55 * person.height, 0), full = figureViews(child, middle, frame);
   let skin = 0;
   person.levels.forEach((level, l) => {
     const double = doubleViews(level, middle, frame);
     for (const side of Object.keys(sides)) {
-      const { cover, color, wide, tall } = full[side];
+      const { cover, hair, color, wide, tall } = full[side];
       for (let y = 1; y < tall - 1; y++) for (let x = 1; x < wide - 1; x++) {
         const i = y * wide + x;
-        if (!l) skin += cover[i] === 1 && bare(color, i);
+        if (!l) skin += cover[i] === 1 && !hair[i] && bare(color, i);
         let clothed = true;
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) clothed &&= cover[i + dy * wide + dx] === 1 && !bare(color, i + dy * wide + dx);
         if (clothed) assert.ok(!bare(double[side].color, i), `level ${l} from the ${side}: skin ${((tall / 2 - y) * frame.pixel + middle.y).toFixed(2)} m up`);

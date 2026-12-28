@@ -210,24 +210,25 @@ The full figure blinks, looks about and turns its eyes ahead of its head. A clip
 
 Pass `things: [trolley]` when the person was baked with them. They then travel with the figure, and go back to where they stood in your scene on `release()`.
 
-As soon as the crowd is drawn, the buffers, textures and shaders of the figure go to the graphics card. That holds a few pictures up, so do it behind your loading screen. `crowd.update` says how many figures still have to go:
+As soon as the crowd is drawn, the buffers, textures and shaders of the figure go to the graphics card. That holds a few pictures up, so do it behind your loading screen. `crowd.update` says how many figures still have to go (`loading`), and how many of those without cloth from the bake still work theirs out (`preparing`):
 
 ```js
-while (crowd.update(camera, 0, { height: renderer.domElement.height }).loading) {
+for (let stats; !stats || stats.loading || stats.preparing;) {
+  stats = crowd.update(camera, 0, { height: renderer.domElement.height });
   renderer.render(scene, camera);
   await new Promise(requestAnimationFrame);
 }
 ```
 
-Whoever is promoted later sends everything while the member is still far away or out of view. From three quarters of that height on, cloth and hair swing in behind the double, one figure after the other and 4 ms per frame, so each is ready within a few tenths of a second. Out of view a full figure costs nothing.
+Leave out `preparing` and the walk can begin at once: the doubles stand in until their figures are ready. Whoever is promoted later sends everything while the member is still far away or out of view. From three quarters of that height on, cloth and hair swing in behind the double, one figure after the other and 4 ms per frame.
 
-Cloth from the bake is shown as it was solved there. Without it the figure solves its cloth until a clip has gone round, and then shows that round again, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
+Cloth from the bake is shown as it was solved there. Without it the figure works out the folds and one round of each clip behind its double, 4 ms per frame, the nearest figure first and the clip that it plays now before the others. Then it shows that round, which takes a fraction of a millisecond. A new clip, a sharp turn or a sudden stop swings such cloth anew, but not cloth from the bake. Hair is worked out all the time.
 
 The farther away a figure is, the fewer triangles it draws: no surface moves by more than half a pixel, and shadows take the lightest version. The shadow itself comes from the double, one mesh instead of some thirty, until the figure is one and a half times as tall as when it took over. With a sharp shadow map and a close camera, that shadow can leave a thin lit strip between sleeve and body: pass a smaller `at` to `promote`, and the figure casts its own sooner. The inside of the skin and the teeth behind shut lips are left out. A worker makes these versions in about a second after `promote`, and until then all triangles are drawn. A page that can't start a worker always draws all of them.
 
 You can promote as many members as you like. Their cloth takes turns, and the nearest become full figures until together they take 50 ms per frame by the estimate of their [levels](levels.md), which is about six at `live`. Everybody else keeps the double and fades in when there is room. Set your own limit with `createCrowd(people, { full: 30 })`. The nearest always gets its turn, however low the limit, except at `full: 0`, which draws no full figures. We expect phones and simple laptops to need that, by estimate and not by measurement. With `closeLevel` in the bake, doubles hold up to about 900 pixels.
 
-Without `cloth: true` in the bake the first steps hold pictures up, because each fold is solved when a pose first needs it. [`prepareClothes`](drape.md#solve-folds-before-they-are-needed) does that ahead of time, before somebody walks up.
+A lab coat, an apron and other [workwear](workwear.md) that goes over the clothes is laid on them for every moment of every clip, in the bake and on the full figure. That takes much longer than the cloth below, so bake people who wear it with `cloth: true`.
 
 To drive the figure yourself, bake with `live: true` and keep `read`. The member then copies the pose of the figure, whatever moved it. Move it in the function that you hand over: while that runs the figure stands on its own, as `setPose` and the solvers expect, and then the crowd puts it in the place of its member. `read` holds on to the figure and to what the bake found out about it, about 100 MB, so ask for it only for people you drive:
 

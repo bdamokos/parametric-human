@@ -49,6 +49,21 @@ test('the cloth of a walker whom nobody prepared is worked out before the figure
   assert.equal(waits, 0, 'pictures with cloth to solve');
 });
 
+// Catches a page that waits for its figures for ever, because there are more of
+// them than may be shown at a time.
+test('the crowd says when the figures that it may show have their cloth', async () => {
+  const humans = [dressed(), dressed()], crowd = createCrowd([walker()], { switches: [200], shadows: false, full: 1 }), counts = [];
+  camera.position.z = 9;
+  humans.forEach((human, i) => crowd.promote(crowd.add(walker(), { position: [i, 0, -i], clip: 'stride' }), human));
+  while (counts.length < 3000 && counts.at(-1) !== 0) {
+    counts.push(crowd.update(camera, 0, { height: 1080 }).preparing);
+    await new Promise(done => setImmediate(done));
+  }
+  assert.ok(counts[0] === 1 && counts.at(-1) === 0, `${counts[0]} at first, ${counts.at(-1)} after ${counts.length} pictures`);
+  crowd.dispose();
+  for (const human of humans) human.dispose();
+});
+
 // Catches work in short steps that another piece of work gets into, so that the
 // cloth depends on how fast the machine is.
 test('the cloth of a figure is the same however its work was spread over the pictures', async t => {
