@@ -352,7 +352,12 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
     const v = i / rows, u = 1 - v, w = smoothstep(v, 0, 1);
     ring(({ x, z }, j) => {
       const a = rim[j], b = cap[j], span = a.p.distanceTo(b.p);
-      const p = a.p.clone().lerp(b.p, w);
+      // Match the spacing of the stitches to the turn of the inner
+      // sleeve. Crowding them at the biceps makes a hook as the arm falls.
+      const inside = spec.setIn ? smoothstep(-x, .38, .92) : 0;
+      const p = a.p.clone().lerp(b.p, lerp(w, v, inside));
+      // Round the hollow between the two sewn edges without tilting either one.
+      p.x -= sign * inside * .006 * (4 * u * v) ** 2;
       const reach = u * v * span * lerp(.34, 1, smoothstep(x, -.96, .08));
       // Set the cap on the shoulder line. The line breaks sharply
       // at a tailored sleeve head and more gradually in soft cloth.

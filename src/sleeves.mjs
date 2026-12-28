@@ -7,7 +7,7 @@ import { posedPatch } from './wardrobe/posed-patch.mjs';
 import { foldRelaxation } from './wardrobe/fold-relax.mjs';
 import { armTest } from './wardrobe/patterns.mjs';
 
-export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {}) {
+export function sleeveFit(figure, mesh, depth, { long = false, jacket = false, passes = 24 } = {}) {
   const { bones } = figure, { geometry } = mesh;
   const { position } = geometry.attributes;
   const anchors = ['l', 'r'].map(s => worldPoint(bones['upperarm_' + s]));
@@ -19,7 +19,7 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
   function cap(p, i, side) {
     if (!long || !onArm(i)) return 1;
     const station = relative.copy(p).sub(anchors[side]).dot(upper[side]);
-    return 1 - MathUtils.smoothstep(station, .24, .58);
+    return 1 - MathUtils.smoothstep(station, jacket ? .37 : .24, .58);
   }
   const original = position.array.slice(), normals = geometry.attributes.normal.array.slice();
   const surface = posedPatch(mesh);
@@ -126,8 +126,11 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
         axis.copy(worldPoint(bones['lowerarm_' + s])).sub(worldPoint(bones['upperarm_' + s])).normalize();
         return up.dot(axis);
       });
-      const lift = rise.map(r => MathUtils.smoothstep(r, .32, .94)), open = rise.map(r => MathUtils.smoothstep(r, -.8, -.3));
-      if (!open[0] && !open[1]) return;
+      const open = rise.map(r => MathUtils.smoothstep(r, -.8, -.3));
+      // Canvas rounds the shoulder even at rest and bridges the armpit
+      // as soon as the arm starts to lift.
+      const lift = jacket ? open.map(w => .18 + .82 * w) : rise.map(r => MathUtils.smoothstep(r, .32, .94));
+      if (!jacket && !open[0] && !open[1]) return;
       patch ??= prepare();
       const { points, border, light, hems, folds } = patch;
       const cut = side => open[side] && hems[side];
@@ -152,7 +155,7 @@ export function sleeveFit(figure, mesh, depth, { long = false, passes = 24 } = {
       for (const side of [0, 1]) if (cut(side)) evenHem(hems[side], open[side]);
       position.needsUpdate = true;
       for (const side of [0, 1]) if (lift[side]) surface.shade(light[side], lift[side]);
-      for (const side of [0, 1]) folds[side](MathUtils.smoothstep(rise[side], .16, .68));
+      for (const side of [0, 1]) folds[side](jacket ? open[side] : MathUtils.smoothstep(rise[side], .16, .68));
     },
   };
 }

@@ -53,10 +53,13 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         for (const arm of lines) if (watches.has('wrist_' + arm.side)) arm.cuff = .83 * arm.length;
       }
       const room = lines.length ? sleeveRoom(figure.skeleton.bones, lines, slot === 'outerwear') : undefined;
-      // Folds need stitches finer than the skin has round the elbow.
+      // Folds need finer stitches around the elbow and the jacket's sleeve head.
+      const shoulders = lines.length && slot === 'outerwear'
+        ? lines.map(({ elbow, upper, upperLength }) => elbow.clone().addScaledVector(upper, -upperLength)) : null;
       const near = lines.length ? p => {
-        const { elbow } = lines[p.x < 0 ? 1 : 0];
-        return MathUtils.lerp(.0062, .016, MathUtils.smoothstep(p.distanceTo(elbow), .12, .15));
+        const side = p.x < 0 ? 1 : 0, distance = p.distanceTo(lines[side].elbow);
+        const joint = shoulders ? Math.min(distance, p.distanceTo(shoulders[side])) : distance;
+        return MathUtils.lerp(.0062, .016, MathUtils.smoothstep(joint, .12, .15));
       } : undefined;
       let drapes;
       for (const level of [0, 1]) {
@@ -108,7 +111,7 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
-        if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior, { long: Boolean(room) }));
+        if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior, { long: Boolean(room), jacket: Boolean(shoulders) }));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
