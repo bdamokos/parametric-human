@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Open footwear](docs/open-footwear.md) fits six shoe styles on intact adult feet, with moving straps, step-in and step-out motions, and independent heel heights.
+
 - [Adult legwear](docs/legwear.md) adds tights, stockings and leggings from 10 to 120 denier with fitted elastic welts and stretch-dependent sheerness.
 
 - [Corridor passing](docs/corridor-passing.md) samples local traffic and clearance to steer, turn shoulders and shorten steps.
