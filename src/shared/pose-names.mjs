@@ -18,6 +18,10 @@ export function expectPoseNames(pose) {
   expectNames(pose, contract.poseEntry, 'pose');
 }
 
+// Only adults take a pose with a reflex. Its name goes along with the pose and with its parts.
+export const REFLEX = Symbol.for('parametric-human.reflex');
+export const reflexOf = ({ reflex, morphs, joints }) => reflex ?? morphs?.[REFLEX] ?? joints?.[REFLEX];
+
 // Where a hand rests on a lap: how far along the thigh, how far in towards the
 // other one and how far its fingers turn there, on the other hand or on a rail.
 // `held` is what planSitting found there.

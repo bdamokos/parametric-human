@@ -355,9 +355,9 @@ export const hornLayer = { key: 'horn', colour: `
 
 /** Kinds of marks that a recipe can place. */
 export const skinMarkIds = Object.freeze([...Object.keys(KINDS), ...pressureIds]);
-const surgical = Object.keys(KINDS).filter(id => KINDS[id].on);
-/** Whether only adults can have it. */
-export const isAdultMark = id => surgical.includes(id);
+const grown = [...Object.keys(KINDS).filter(id => KINDS[id].on), 'healed_self_harm_scars', 'bruise', 'scrape', 'cut'];
+/** Whether only adults can have it: scars of operations on the trunk, and injuries. A plaster shows none. */
+export const isAdultMark = id => grown.includes(id);
 // Contact marks have fields of their own. Scars, bruises and wounds alone change with time, and cloth has no strength.
 const takes = (id, key) => ({ months: /^(surgical|wide|burn|mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$/, at: /^(?!(mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$)/, side: /^(?!(abdominal|caesarean)_scar$)/, days: /^(bruise|scrape|cut)$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };

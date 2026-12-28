@@ -1,6 +1,7 @@
 // Who owns which part of the body, and when. Claims are plain records on a
 // timeline, so ownership at a given second never depends on the frames before
 // it. Values are pose entries as taken by figure.setPose. Seconds throughout.
+import { reflexOf } from '../shared/pose-names.mjs';
 import { sight, throughHead } from './sightline.mjs';
 
 const finite = (x, name) => {
@@ -284,6 +285,8 @@ export function composeChannels(pose, steps, { regions = {} } = {}) {
       looks = mix(looks, 1, g);
     }
 
+    const reflex = reflexOf(frame);
+    if (reflex && [...Object.keys(frame.morphs ?? {}), ...Object.keys(above)].some(name => weight(name, regionOf(name)))) out.reflex = reflex;
     const flush = frame.blood && weight('blood', 'blood');
     if (flush) out.blood = (adds ? addControls : mixControls)(out.blood, frame.blood, flush);
 
@@ -355,7 +358,7 @@ const duration = (x, name) => {
   return x;
 };
 // How the figure stands and how large it is belongs to one pose, not to a mix.
-const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'mouth', 'blood', 'controls']);
+const mixable = new Set(['root', 'joints', 'armShare', 'armOffset', 'hands', 'handRest', 'gaze', 'eyes', 'pupilSize', 'morphs', 'tongue', 'mouth', 'blood', 'controls', 'reflex']);
 
 // Claims by the time they cover, so that a frame only reads the ones around
 // it. Longer claims go into wider slots, eight times wider at each level.
