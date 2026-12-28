@@ -12,7 +12,7 @@
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear (`planHabit`). See [habits](docs/habits.md).
 - Shirts and knits with the sleeves rolled or pushed up (`sleeves`) and tucked in, half tucked or out (`tuck`). See [styling](docs/styling.md).
 - Jackets, the peacoat, cardigan, hoodie and track top hang open over the top beneath, or part of the way (`open`). See [open fronts](docs/wardrobe.md#open-fronts).
-- Seated trousers fold across the groin, over the lap and behind the knee, their waistband stays even and their hems lie on the shoe without teeth.
+- Trousers and shorts [settle on the thighs](docs/wardrobe.md#fit-and-movement) of a sitter and dip between them, with the side seams and pockets turned forward round the hips and the waistband even and in sight. Jeans and shorts fold like chinos across the groin and over the lap, long legs lie on the kneecap and fold behind it, and the hem of shorts stays on the thigh in a squat. Hems of trousers lie on the shoe without teeth.
 - Shoes crease over the ball as the heel comes up, and foam soles give under the weight.
 - Hands stay alive while they hold a sign. The British letters B, H, S, V and W and the French F touch and change more cleanly.
 - [Waiting in line](docs/queue.md) with luggage, through `parametric-human/solvers/queue`: a case on four casters (`spinnerCase`) that rolls along beside its owner, a bag taken up and set down for a step, a deeper lean to look past the line, and `planClip` for a heel clipped by a foot or a case, with both people reacting.
