@@ -90,7 +90,8 @@ function armSlices(human) {
   const rings = [['l', 'left'], ['r', 'right']].flatMap(([s, side]) => [
     // Four fifths of a round wrist still look whole beside the hand. A wrung one goes far below.
     { name: side + ' wrist', least: .78, slices: cut('lowerarm_' + s, 'hand_' + s, 11, (i, h, length, far) => far < .06 ? Math.floor((h - length + .0475) / .0075) : -1) },
-    { name: side + ' upper arm', least: .75, slices: cut('upperarm_' + s, 'lowerarm_' + s, 10, (i, h, length, far) => far < .12 && onArm(i, s) > .5 ? Math.floor((h / length - .12) / .086) : -1) },
+    // At 73–75% the upper arms keep their natural outline in the curled and lateral poses.
+    { name: side + ' upper arm', least: .72, slices: cut('upperarm_' + s, 'lowerarm_' + s, 10, (i, h, length, far) => far < .12 && onArm(i, s) > .5 ? Math.floor((h / length - .12) / .086) : -1) },
   ]);
   const measure = () => rings.map(({ slices }) => {
     human.root.updateMatrixWorld(true);
