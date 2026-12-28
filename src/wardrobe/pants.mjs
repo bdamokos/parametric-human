@@ -1,12 +1,13 @@
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
 import { trimColor } from '../shared/trim.mjs';
+import { highFront } from './high-front.mjs';
 import { bump, dip, maternity, panelSeam } from './maternity.mjs';
 import { trouserBlock } from './pants-block.mjs';
 import { braid } from './pants-braid.mjs';
 import { trouserBreak } from './pants-break.mjs';
 import { pantsShell } from './pants-shell.mjs';
-import { ankleShare, hasTop, includePatterns } from './patterns.mjs';
+import { ankleShare, coverBeneath, hasTop, includePatterns } from './patterns.mjs';
 import { textileInSteps } from './textiles.mjs';
 
 export function pantsPattern(spec) {
@@ -28,6 +29,8 @@ export function pantsPattern(spec) {
       for (const [level, body] of bodies.entries()) {
         yield;
         shells.push({ level, ...yield* pantsShell({ figure, body, fit, spec, level, simple, own, main, trim, material, paired: hasTop(recipe) }) });
+        // The shirt under a closed coat is cut away. Leave what one sees of it above the waistband.
+        yield* highFront(figure, recipe, body, level, material, new Color(coverBeneath(recipe, { slot: 'outerwear' }).color), own, true);
       }
       if (spec.style === 'dinner') {
         const satin = yield* textileInSteps('bottom', own, simple, 'satin');

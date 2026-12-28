@@ -14,7 +14,8 @@ const height = .068, below = .04, sunk = .012, deeper = .062;
 // The piece lies below the skin, which is hidden there, so that no coat touches it.
 // From the waistband up it lies deeper, behind the strip of lining that is
 // sewn in there and swings out with a leg.
-export function* highFront(figure, recipe, body, level, material, dye, own) {
+// Between two thighs with a valley between them one sees more of it: `broad` keeps it as wide as the belly.
+export function* highFront(figure, recipe, body, level, material, dye, own, broad = false) {
   if (!coversTop(recipe) || has(recipe, 'jacket') || figure.pregnancy > 0 || !figure.atLeast('cloth', 'woven')) return;
   const belt = waist(figure), arm = armTest(figure, body), points = fittedPositions(body), out = new Map();
   // A body put together from parts has surfaces inside as well. Take the outer one.
@@ -30,7 +31,7 @@ export function* highFront(figure, recipe, body, level, material, dye, own) {
   for (let i = 0; i < position.count; i++) {
     const p = [position.getX(i), position.getY(i), position.getZ(i)], n = [normal.getX(i), normal.getY(i), normal.getZ(i)];
     const inward = Math.min(.7, deeper / Math.hypot(p[0], p[2])) * smoothstep(p[1], belt - .04, belt - .015);
-    const [x, y, z] = p.map((v, k) => v - sunk * n[k] - (k === 1 ? 0 : inward * v));
+    const [x, y, z] = p.map((v, k) => v - sunk * n[k] - (k === 1 ? 0 : k || !broad ? inward * v : .3 * inward * v));
     position.setXYZ(i, x, y, z);
     uv.push((x + .68 * z) / .064, (y - .37 * z) / .064);
     color.push(dye.r, dye.g, dye.b);
