@@ -69,6 +69,29 @@ for (const [family, coat, top] of [['female', 'field_jacket', 'oxford_shirt'], [
   });
 }
 
+test('a shirt under an open coat returns to its fitted hem after the first stride', { skip: !folder }, async t => {
+  const figure = await dress('male', ['oxford_shirt', 'chinos', { id: 'peacoat', open: 1 }]);
+  t.after(() => figure.dispose());
+  const motion = createGarmentMotion(figure);
+  const positions = figure.lod[0].filter(mesh => mesh.material.name === 'Garment_top').map(mesh => mesh.geometry.attributes.position.array);
+  const standing = positions.map(array => array.slice());
+  assert.ok(standing.length);
+
+  figure.setPose({ joints: { hip_l: { raise: 32 }, knee_l: { flex: 28 }, hip_r: { raise: -20 }, elbow_l: { flex: 32 } } });
+  motion.settle();
+  figure.setPose({});
+  motion.settle();
+
+  let drift = 0;
+  positions.forEach((array, mesh) => {
+    const before = standing[mesh];
+    for (let i = 0; i < array.length; i += 3) {
+      drift = Math.max(drift, Math.hypot(array[i] - before[i], array[i + 1] - before[i + 1], array[i + 2] - before[i + 2]));
+    }
+  });
+  assert.ok(drift < 1e-6, `shirt drifted by ${(drift * 1000).toFixed(2)} mm`);
+});
+
 test('a front opened part of the way is shut below the slider', { skip: !folder }, async () => {
   for (const [family, coat] of [['male', 'bomber_jacket'], ['female', 'field_jacket'], ['female', 'hoodie']]) {
     const gap = async open => {
