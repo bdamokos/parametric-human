@@ -260,13 +260,13 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     const at = xz(walk.body(clock)).map((x, j) => x + now.e[j]), v = XZ.map(j => rate * speed[j] + now.v[j]), a = XZ.map(j => rate ** 2 * push[j] + turning * speed[j]);
     const stop = mix(before.land, next.lift, .85), far = Math.hypot(...XZ.map(j => stand[j] - at[j])), fast = Math.hypot(...v) || 1;
     // How long the clock and the body take to come to rest without going past it.
-    const runs = 2.2 * (stop - clock) / rate, comes = clamp(2.6 * far / fast, .55, 1.2), shut = WAIT.off + WAIT.close, until = shut + event.seconds;
+    const runs = 2.2 * (stop - clock) / rate, comes = clamp(2.6 * far / fast, .55, 1.2), shut = WAIT.off + WAIT.close, closed = shut + 2 / HZ, until = closed + event.seconds + 2 / HZ;
     const land = nominal(next.land), end = xz(walk.body(next.land)).map((x, j) => x + now.home[j]), goes = clamp(2.3 * Math.abs(dot(XZ.map(j => end[j] - stand[j]), ahead)) / (WAIT.go * Math.hypot(...land.speed)), .6, 1.2);
     wait = { t, k, side: next.side, lead, from: [...now.feet[next.side]], to: XZ.map(j => place[j] - xz(before.support)[j]), shut, until, home: [...now.home], ahead, left, stand,
       clock: u => u < until ? bridge([clock, rate, turning], [stop, 0, 0], runs, u) : bridge([stop, 0, 0], [next.land, WAIT.go, 0], goes, u - until),
       body: XZ.map(j => u => bridge([at[j], v[j], a[j]], [stand[j], 0, 0], comes, u)), goes, land: next.land, lift: next.lift,
       along: u => bridge([dot(stand, ahead), 0, 0], [dot(end, ahead), WAIT.go * dot(land.speed, ahead), WAIT.go ** 2 * dot(land.push, ahead)], goes, u - until) };
-    told.push({ i: event.i, type: 'wait', t, side: lead, way: null, kind: 'wait', from: event.from, stands: [t + shut, t + until] });
+    told.push({ i: event.i, type: 'wait', t, side: lead, way: null, kind: 'wait', from: event.from, stands: [t + closed, t + closed + event.seconds] });
     return true;
   }
   // One tick of somebody who comes to a halt, stands and sets off again.

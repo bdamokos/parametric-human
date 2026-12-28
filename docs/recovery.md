@@ -44,7 +44,7 @@ Somebody who waits comes to stand less than a stride after `at`. The plan tells 
 
 ```js
 const plan = planBalanceRecovery({ skeleton, route, events: [{ type: 'wait', at: 2.4, seconds: 6 }] });
-const [{ stands: [from, until], place }] = plan.events; // both soles are down, one at place.x, place.z
+const [{ stands: [from, until], place }] = plan.events; // both soles are down
 ```
 
 A push that nobody could catch raises a `RangeError` that says when the person falls. So does an event too close to the end of the walk, and a catching step that would land on a stair or an edge. So does a push at somebody who stands and waits.
