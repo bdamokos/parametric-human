@@ -115,7 +115,8 @@ function orient(bone, world) {
 // `carries` with a bag that they set down before their feet while they queue.
 export function describeWalker(human, outline, { pushes, rider, uses, pulls, carries, hand, ...person } = {}) {
   const { length, hips } = measureLegs(human.skeleton), { gait, waits } = human, small = gait ? Math.min(1, length / .82) : 1;
-  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...gait && { ...gait, speed: naturalSpeed(length, gait.profile) }, ...waits && { waits }, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person };
+  const stage = human.meta?.stage;
+  return { outline, legLength: length, stanceWidth: MathUtils.clamp(hips.l[0] - hips.r[0], .15 * small, .4), stepWidth: .12 * small, ...gait && { ...gait, speed: naturalSpeed(length, gait.profile) }, ...waits && { waits }, ...pushes && pushing(human, outline, pushes, { rider }), ...uses && leaning(human, outline, uses, { hand }), ...pulls && pulling(human, outline, pulls, { hand }), ...carries && carrying(human, outline, carries, { hand }), ...person, ...stage && stage !== 'adult' && { stage } };
 }
 
 // The look two people give each other as they come closer, some two seconds

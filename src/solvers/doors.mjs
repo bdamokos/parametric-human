@@ -9,6 +9,7 @@
 // seconds, and degrees for what a caller sees. Sources: docs/doors.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { KNOB, LEVER, PULL_BAR, PUSH_PLATE, handleIn, leafIn, readDoor, signsOf } from '../shared/door-geometry.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { drawnHandSkin, patch, patchPoint, poseSkin } from '../shared/hand-contact.mjs';
 import { FINGERS, namedAngles } from '../shared/hand-model.mjs';
 import { createHelperDriver } from '../shared/helpers.mjs';
@@ -398,6 +399,8 @@ function poseBody(plan, t) {
 class Tight extends RangeError {}
 const spentTight = (message, options) => Object.assign(new Tight(message, options), { spent: true });
 export function planDoor(human, options = {}) {
+  if (!human?.skeleton) throw new TypeError('Expected a human from assembleHuman');
+  adultsOnly(human, 'Door poses');
   let first;
   const pull = options?.door?.opens === 'pull', type = options?.door?.handle?.type ?? 'lever';
   const tries = pull ? [[0, false, true], [0, false, true, undefined, 1], [0, false, true, undefined, 2], [0, false, true, undefined, 3], [0, true, true], [0]] : [[0]];
@@ -425,7 +428,6 @@ export function planDoor(human, options = {}) {
 }
 
 function planWith(human, options, more, other, keepHandle, spring, aside = 0) {
-  if (!human?.skeleton) throw new TypeError('Expected a human from assembleHuman');
   checkObjectOptions(options, OPTIONS);
   const { through = 1.4, hand: wish = 'auto', close = false, speed, seed = 0, walker } = options, door = readDoor(options.door), { h, s } = signsOf(door), start = options.start ?? { distance: 2 };
   if (!['auto', 'left', 'right'].includes(wish)) throw new RangeError("Expected hand 'auto', 'left' or 'right'");
@@ -1176,6 +1178,7 @@ function planWith(human, options, more, other, keepHandle, spring, aside = 0) {
 // is turned, in degrees, as createDoor(spec).set takes them.
 export function evaluateDoor(human, { own }, t) {
   if (own?.skeleton !== human?.skeleton) throw new TypeError('Expected the figure and a plan that planDoor made for it');
+  adultsOnly(human, 'Door poses');
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   const time = clamp(t, 0, own.duration);
   poseBody(own, time);

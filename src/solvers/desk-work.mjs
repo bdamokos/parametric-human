@@ -3,6 +3,7 @@
 // After that a frame is a look-up, so any second can be drawn in any order.
 // World metres, +Z away from the sitter, degrees to callers. Sources: docs/sitting.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { DIGITS, FINGERS, anglesOf, namedAngles } from '../shared/hand-model.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
@@ -238,6 +239,7 @@ const jumping = stops => t => {
 // Returns `duration`, after which it begins again, `pose(t)` for setPose, and
 // `props(t)`: the keys that are down and the place of the mouse.
 export function planDeskWork(human, options = {}) {
+  adultsOnly(human, 'Desk work');
   if (!options.backrest) return plan(human, options, 'free');
   try { return plan(human, options, 'back'); } catch (error) {
     if (!(error instanceof OutOfReach)) throw error;

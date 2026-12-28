@@ -459,8 +459,8 @@ function* hijab(context) {
 }
 
 export const parts = {
-  hijab: part('hijab', ['head'], hijab, { measure: dressedSurfaces, options: ['style', 'trim'] }),
-  turban: part('turban', ['head'], turban, { measure: () => false, options: ['volume'] }),
+  hijab: part('hijab', ['head'], hijab, { measure: dressedSurfaces, options: ['style', 'trim'], adult: true }),
+  turban: part('turban', ['head'], turban, { measure: () => false, options: ['volume'], adult: true }),
 };
 const portrait = { at: 'eyes', offset: [0, .01, -.04], az: 26, el: 4, height: .42, hair: 'short' };
 const shoulders = { at: 'eyes', offset: [0, -.11, -.04], az: 24, el: 4, height: .58, hair: 'long' };

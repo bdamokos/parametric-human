@@ -4,6 +4,7 @@
 // where the fixture stands. Metres, angles in degrees, positive left and down.
 // Sources: docs/fixtures.md.
 import { Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { holdLap } from '../shared/lap-hands.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
@@ -229,6 +230,7 @@ function extent(human, z0) {
 // `clearance`, how far the body reaches from `root` to each side and `top` above the
 // floor, and `place`, the middle of the front edge of the fixture.
 export function planFixture(human, options = {}) {
+  adultsOnly(human, 'Fixture poses');
   const { fixture, seed = 0, root = {} } = options, sizes = FIXTURES[fixture];
   if (!Object.hasOwn(FIXTURES, fixture ?? '')) throw new RangeError(`Unknown fixture ${fixture}. Expected ${Object.keys(FIXTURES).join(', ')}`);
   checkObjectOptions(options, ['fixture', 'way', 'seed', 'root', ...OPTIONS[fixture]]);

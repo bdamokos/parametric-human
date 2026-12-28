@@ -3,6 +3,7 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { tailor } from '../tailoring.mjs';
 import { armTest, castWrists, headTest, has, coversTop, hasCoat, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { seatedRise } from './pants-block.mjs';
@@ -39,6 +40,8 @@ export function upper(cut) {
   return {
     slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
+      if (cut.adult || cut.magnetic) adultsOnly(figure, 'This garment');
+      if (options.open && cut.fastening) adultsOnly(figure, 'Open outerwear');
       const spec = tucked(wornUp(cut, options), options), { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');

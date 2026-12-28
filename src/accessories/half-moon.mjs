@@ -1,12 +1,14 @@
 // MIT code · CC0 1.0 procedural geometry. Fit the bridge, pads and temples
 // to this face first. The reading segment sits below the forward sight line.
 import { MathUtils, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { parts } from './eyewear.mjs';
 
 export const readers = {
   sockets: ['head'], options: ['color', 'lens'],
   * install(context) {
     const { figure, addMesh, options } = context;
+    adultsOnly(figure, 'Half-moon reading glasses');
     const eye = figure.socket('head').worldToLocal(figure.bones.eye_l.getWorldPosition(new Vector3()));
     const k = MathUtils.clamp(Math.abs(eye.x) / .032, .85, 1.14);
     yield* parts.round_wire.install({ ...context, options: { color: '#86552b', ...options }, addMesh(mesh) {
