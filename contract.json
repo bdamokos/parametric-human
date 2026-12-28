@@ -795,6 +795,7 @@
   "library": {
     "wardrobeSlots": [
       "underlayer",
+      "legwear",
       "top",
       "bottom",
       "outerwear",
@@ -1255,6 +1256,7 @@
       "unpackPeople",
       "walkClip"
     ],
+    "./wardrobe/legwear": ["legwear", "registerLegwear"],
     "./body-hair": [
       "growHair",
       "bodyHair",

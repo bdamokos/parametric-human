@@ -829,6 +829,7 @@ export default {
   "library": {
     "wardrobeSlots": [
       "underlayer",
+      "legwear",
       "top",
       "bottom",
       "outerwear",
