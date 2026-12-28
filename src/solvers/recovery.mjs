@@ -5,6 +5,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { expectNumbers, expectOptions } from '../shared/options.mjs';
 import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { frameOfWalk, poseWalk } from './footstep-pose.mjs';
+import { handModel } from '../shared/hand-model.mjs';
 import { solveFingerGrasp } from './hand-ik.mjs';
 import { lend } from './loan.mjs';
 import { X, Z, carryArm, face, poseLeg, rigFor, rotation, setWorld, sides } from './locomotion-rig.mjs';
@@ -100,7 +101,7 @@ function placeOf(plan, skeleton, rig, t) {
     // A foot that comes down short or to the side lands flatter. The toes stay down
     // under a heel that comes up.
     const heel = foot.planted && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
-    const pitch = foot.pitch > 0 ? foot.pitch * read[side].flat(t) : foot.pitch - heel, bend = foot.toeBend + .9 * heel;
+    const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch > 0 ? foot.pitch * read[side].flat(t) : roll * foot.pitch - heel, bend = roll * foot.toeBend + .9 * heel;
     const ankle = foot.ankle.clone();
     if (pitch !== foot.pitch) {
       const a = rolled(leg, foot.pitch, foot.toeBend), b = rolled(leg, pitch, bend);
@@ -216,12 +217,17 @@ function throwArm(skeleton, rig, side, yaw, { lean }, { out, ahead, bend, held }
   setWorld(forearm, turned.clone().multiply(rotation(X, -Math.max(-.15, bend))).multiply(local));
 }
 
-// Fingers open and spread with the fright.
+// How far a hand bends back at the wrist when somebody is frightened.
+const WRIST = 32 * degree;
+
+// Fingers open and spread with the fright, and the hands bend back.
 function spreadHands(skeleton, share) {
   for (const side of sides) {
     const fingers = skeleton.bones.filter(b => /^(thumb|index|middle|ring|pinky)_/.test(b.name) && b.name.endsWith('_' + side[0])), free = fingers.map(b => b.quaternion.clone());
     solveFingerGrasp(skeleton, side, 'open_support');
     fingers.forEach((b, i) => b.quaternion.slerpQuaternions(free[i], b.quaternion.clone(), share));
-    lend(skeleton, fingers, free);
+    const { hand: bone, palm: { along, normal } } = handModel(skeleton, side), hangs = bone.quaternion.clone();
+    bone.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3().crossVectors(normal, along).normalize(), WRIST * share));
+    lend(skeleton, [bone, ...fingers], [hangs, ...free]);
   }
 }

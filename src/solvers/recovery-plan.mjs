@@ -28,25 +28,28 @@ const TRUNK = { mass: .678, height: .36, spread: .55, rate: 2 * Math.PI * .75, d
 // each metre of leg. Side by side they keep `beside`, and one may cross over in
 // front of the other by `cross` when it lands `clear` ahead of it. After a fright
 // that is not from the side each one lands `wide` further out.
-const STEP = { quick: 2.6, fast: 6, left: .07, long: 1.13, beside: .1, cross: .17, clear: .48, wide: .04 };
+const STEP = { quick: 2.6, fast: 5.2, left: .07, long: 1.13, beside: .1, cross: .17, clear: .48, wide: .04 };
 // What each step gives back of the way that the walk has been moved, ahead and
 // across, in metres.
 const BACK = { along: .03, across: .04 };
 // A toe that catches is held for so long. In the first part of the swing the foot
 // then goes over the thing, later it comes down before it.
-const TRIP = { held: .09, over: .68, down: .13, spin: 1.5, short: .4, lift: .13, after: .11 };
+const TRIP = { held: .09, over: .68, down: .07, spin: 1.5, short: .4, lift: .13, after: .11 };
 // Grip that a heel asks for as it takes the weight, how fast it still moves as it
 // lands, how hard the leg pulls it back once it answers, and how fast the trunk
 // turns back over a foot that runs away, in radians a second without any grip.
-const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6 };
+const SLIP = { needs: .3, speed: .3, answer: .19, pull: 2.3, spin: 1.6, short: .3 };
 // How much faster or slower still the first steps may be, tried in turn, and the
 // metres that the ankles may lack before the next one is tried.
 const HURRY = [1, 1.12, 1.25, 1.4, 1.55], LINGER = [1, .85, .7, .55], EASY = .45;
 // What a plan is worth less for each metre per second that a foot goes faster.
 const UNCROSS = .75;
 const RUSH = { most: 7, price: .08 };
+// And for each second that somebody is off balance for longer than this, or than
+// 1.6 times this after a push that stops the walk.
+const LONG = { most: 1, price: .5 };
 // How fast the walk runs in the steps that follow, against the free one.
-const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.3, 1.1, 1, 1], slip: [1, 1.75, .95, .9, .95], push: [1.14, 1.16, 1, .95], back: [.85, .65, .82, .95] };
+const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.55, 1.25, 1, 1], slip: [1, 1.75, .95, .9, .95], push: [1.14, 1.16, 1, .95], back: [.85, .65, .82, .95] };
 
 // `walk` gives the route: `steps`, each { side, lift, land, to, support, yaw }, its
 // `duration`, and `body(t)`, the hips as { x, z, yaw }. `height` is that of the
@@ -56,12 +59,12 @@ const PACE = { over: [1.05, 1.14, .96, .92, .96], down: [1, 1.3, 1.1, 1, 1], sli
 // after a push that takes speed out of the walk.
 export function planCatch(options) {
   let refused, best, least = Infinity;
-  const aside = options.events.some(e => e.type === 'push' && Math.abs(e.force.x) > .5 * Math.abs(e.force.z)), tries = options.events.some(e => e.type === 'push' && e.force.z < 0) ? [...LINGER, ...HURRY.slice(1)] : aside ? [...HURRY, ...LINGER.slice(1)] : HURRY;
+  const aside = options.events.some(e => e.type === 'push' && Math.abs(e.force.x) > .5 * Math.abs(e.force.z)), slows = options.events.some(e => e.type === 'push' && e.force.z < 0), tries = slows ? [...LINGER, ...HURRY.slice(1)] : aside ? [...HURRY, ...LINGER.slice(1)] : HURRY;
   // Legs that cross take their time, if that holds the body, and a foot caught in
   // between goes over the thing where it would come down too short.
   for (const way of [{ uncross: UNCROSS, over: TRIP.over }, { uncross: 1, over: TRIP.over + .17 }]) for (const hurry of best ? [] : tries) {
     try {
-      const plan = attempt(options, hurry, way), rush = goRound(plan.out, options.walk), bad = Math.max(plan.worst, EASY) + RUSH.price * Math.max(0, rush - RUSH.most);
+      const plan = attempt(options, hurry, way), rush = goRound(plan.out, options.walk), bad = Math.max(plan.worst, EASY) + RUSH.price * Math.max(0, rush - RUSH.most) + LONG.price * Math.max(0, plan.lost - LONG.most * (slows ? 1.6 : 1));
       if (bad <= EASY) return plan;
       if (bad < .85 * least || !best) { best = plan; least = bad; }
     } catch (error) { if (!(error instanceof RangeError)) throw error; refused = error; }
@@ -74,7 +77,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   const { steps, duration } = walk, w2 = gravity / height, w = Math.sqrt(w2), dt = 1 / (HZ * SUB);
   const nominal = readBody(walk), key = keyOf(seed, 77), react = REACT + .06 * (1 - balance), long = STEP.long * leg * (.8 + .2 * balance);
   const inertia = TRUNK.mass * TRUNK.height ** 2 * height * TRUNK.spread;
-  const paces = [], rates = steps.map(() => 1), flat = steps.map(() => 1), told = [], pushes = [], holds = [], slips = [], spins = [];
+  const paces = [], rates = steps.map(() => 1), flat = steps.map(() => 1), rolls = steps.map(() => 1), told = [], pushes = [], holds = [], slips = [], spins = [];
   const queue = events.map((event, i) => ({ ...event, i })).sort((a, b) => a.at - b.at);
   const now = { t: 0, clock: 0, rate: 1, turning: 0, e: [0, 0], v: [0, 0], turn: [0, 0], spin: [0, 0], feet: { left: [0, 0], right: [0, 0] }, home: [0, 0], k: 0, blind: -1, calm: -1, wide: 0, lean: 1, last: -1 };
   // A foot in the air: a curve from how it moves now to where it lands. `hops` lift
@@ -82,8 +85,8 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
   let air = null, worst = 0;
   const hops = [];
   const arms = { left: limb(), right: limb() }, out = { clock: [], ex: [], ez: [], turnX: [], turnZ: [], alarm: [], low: [], nod: [], left: track(), right: track() };
-  const flatter = { left: 1, right: 1 };
-  let alarm = 0, low = 0, nod = 0, fall = [0, 0], startle = null;
+  const flatter = { left: 1, right: 1 }, rolling = { left: 1, right: 1 };
+  let alarm = 0, lost = 0, low = 0, nod = 0, fall = [0, 0], startle = null;
 
   const axes = yaw => ({ ahead: [-Math.sin(yaw), Math.cos(yaw)], left: [Math.cos(yaw), Math.sin(yaw)] });
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
@@ -164,6 +167,8 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
       wish = wish.map((x, j) => x + clamp(much * rest[j], -.3, .3)); put = legal(wish);
     }
     put[1] += sign * s.wide * clamp((s.calm - ghost.t) / .9);
+    // The foot behind breaks its swing off when the other one slides, and comes down early.
+    if (slips.some(s => s.k === k)) put[0] -= SLIP.short;
     return { to: world(put), aside: sign * (put[1] + base[1]), legal: to => world(legal(local(to))), at: ghost.t, home: world(home), along: (put[0] + base[0]) / Math.max(.2, normal[0]) };
   }
   function send(k, given) {
@@ -182,6 +187,8 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     air = { k, side: step.side, from: now.t, at: goal.at, start: from, to, home: goal.home, p: from.p, v: from.v, a: from.a };
     if (far > .04 && !hops.some(h => h.k === k)) hops.push({ k, side: step.side, from: now.clock, till: step.land, size: Math.min(.05, .12 * far) });
     flat[k] = clamp((goal.along - .15) / .6);
+    // A foot that has the other one close ahead of it needs no push off its toes.
+    if (told.length && k + 1 < rolls.length) rolls[k + 1] = mix(.25, 1, smooth(goal.along / .7));
     // Legs that cross take longer over it, and over the step that uncrosses them.
     if (told.length && goal.aside < STEP.beside) { const slow = mix(1, uncross, clamp((STEP.beside - goal.aside) / .2)); paces[k] ??= [rates[k], rates[k + 1]]; rates[k] = paces[k][0] * mix(1, slow, .5); if (k + 1 < rates.length) rates[k + 1] = paces[k][1] * slow; }
   }
@@ -227,6 +234,8 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     note(event, { t: now.t, side: before.side, way: null, kind: 'slip', clock: now.clock });
     now.blind = now.t + react + .03;
     now.last = now.k - 1;
+    // The toes of a heel that runs away slap down.
+    flat[now.k - 1] *= .2;
     set('slip', now.k - 1);
     startle = { t: now.t, kind: 'slip', lead: other(before.side) };
     fall = [-1, 0];
@@ -261,20 +270,22 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
       s.gone = (s.gone ?? 0) + dt * s.v;
     }
     // How badly the body is off, and which way it falls.
-    const lost = Math.hypot(...lacks), { yaw } = nominal(now.clock), { ahead, left } = axes(yaw), wish = Math.max(smooth(lost / .28), startle ? .5 * bump(now.t - startle.t, .04, .3, .3) : 0);
+    const off = Math.hypot(...lacks), { yaw } = nominal(now.clock), { ahead, left } = axes(yaw), wish = Math.max(smooth(off / .28), startle ? .5 * bump(now.t - startle.t, .04, .3, .3) : 0);
     alarm += dt * (wish - alarm) / (wish > alarm ? .05 : .28);
-    if (lost > .02) fall = fall.map((x, j) => x + dt * (lacks[j] / lost - x) / .08);
+    if (alarm > .45) lost = now.t - told.at(-1).t;
+    if (off > .02) fall = fall.map((x, j) => x + dt * (lacks[j] / off - x) / .08);
     const how = HOW[startle?.kind ?? 'side'];
     low += dt * (alarm * how.dip - low) / .12; nod += dt * (alarm * how.nod - nod) / .09;
+    for (const side of ['left', 'right']) rolling[side] += dt * ((rolls[now.k + (step?.side !== side)] ?? 1) - rolling[side]) / .05;
     for (const side of ['left', 'right']) flatter[side] += dt * ((flat[steps[now.k]?.side === side && air ? now.k : now.k - 1 - (steps[now.k - 1]?.side !== side)] ?? 1) - flatter[side]) / .03;
-    worst = Math.max(worst, lost);
+    worst = Math.max(worst, off);
     swing(arms, { t: now.t, alarm, fall, startle, key });
-    if (lost > 1.1 || Math.hypot(...now.v) > 3.2) throw RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`);
+    if (off > 1.1 || Math.hypot(...now.v) > 3.2) throw RangeError(`This throws the person down, after ${now.t.toFixed(1)} s: ask less of the ${told.at(-1)?.type ?? 'walk'}`);
   }
   if (queue.length) throw RangeError(`Nothing left to ${queue[0].type} on at ${queue[0].at} s: this walk ends after ${now.t.toFixed(1)} s`);
   if (Math.hypot(...XZ.map(i => now.e[i] + now.v[i] / w - (now.feet.left[i] + now.feet.right[i]) / 2)) > .12) throw RangeError(`The walk ends before the person is steady again: let the ${told.at(-1).type} come earlier, or walk further`);
   record();
-  return { out, events: told, slips, duration: now.t, worst, end: now.home };
+  return { out, events: told, slips, duration: now.t, worst, lost, end: now.home };
 
   function still(s, step, k) { return { k, side: step.side, from: s.t, at: s.t + 1, start: { p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }, to: [...s.feet[step.side]], home: s.home, p: [...s.feet[step.side]], v: [0, 0], a: [0, 0] }; }
   // The foot that comes down before the thing it has caught on.
@@ -286,13 +297,13 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
     out.clock.push(now.clock); out.ex.push(now.e[0]); out.ez.push(now.e[1]); out.turnX.push(now.turn[0]); out.turnZ.push(now.turn[1]); out.alarm.push(alarm); out.low.push(low); out.nod.push(nod);
     for (const side of ['left', 'right']) {
       const o = out[side], a = arms[side], up = hops.reduce((sum, h) => h.side === side && now.k === h.k && now.clock > h.from && now.clock < h.till ? sum + h.size * Math.sin(Math.PI * ((now.clock - h.from) / (h.till - h.from)) ** (h.early ?? 1)) ** 2 : sum, 0);
-      o.x.push(now.feet[side][0]); o.z.push(now.feet[side][1]); o.up.push(up); o.knee.push(0); o.flat.push(flatter[side]);
+      o.x.push(now.feet[side][0]); o.z.push(now.feet[side][1]); o.up.push(up); o.knee.push(0); o.flat.push(flatter[side]); o.roll.push(rolling[side]);
       for (const key of ['out', 'ahead', 'bend']) o[key].push(a[key][0]);
       o.held.push(a.held);
     }
   }
 }
-const track = () => ({ x: [], z: [], up: [], knee: [], flat: [], out: [], ahead: [], bend: [], held: [] });
+const track = () => ({ x: [], z: [], up: [], knee: [], flat: [], roll: [], out: [], ahead: [], bend: [], held: [] });
 const limb = () => ({ out: [0, 0], ahead: [0, 0], bend: [0, 0], held: 0 });
 const other = side => side === 'left' ? 'right' : 'left';
 const mid = (a, b, u) => [mix(a[0], b[0], u), mix(a[1], b[1], u)];
@@ -391,23 +402,24 @@ function curve({ from, at, start: { p, v, a }, to }, t) {
 // `out` to the side, `ahead` for the leading arm and the other one, `bend` of the
 // elbow, and how wide they circle. A trip makes both hands reach for the floor
 // ahead, a push on the chest brings them up in front of it, one in the back
-// leaves them behind for a moment, and a slip throws one ahead and one out.
+// leaves them behind for a moment, and a slip throws one ahead and one out
+// at once, by `fling`, before the balance is lost, and `quick`er.
 const HOW = {
   trip: { dip: 1, wide: 1, lean: 1, nod: .4, out: [.4, .6], ahead: [.9, .85], bend: [.6, .8], circle: .5 },
-  slip: { dip: 1.3, wide: 1.2, lean: .8, nod: .3, out: [1.05, 1.45], ahead: [1, -.2], bend: [.4, .3], circle: 1 },
+  slip: { dip: 1.1, wide: 1.2, lean: .8, nod: .3, out: [.7, .95], ahead: [.6, -.15], bend: [1.15, .95], circle: .7, fling: .8, quick: 1.4 },
   front: { dip: 1.7, wide: 1.5, lean: .7, nod: .6, out: [.3, .4], ahead: [.85, .7], bend: [1.6, 1.5], circle: .35 },
-  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.95, 1.05], ahead: [.4, -.1], bend: [.6, .5], circle: 1.7, behind: .3 },
-  side: { dip: 1, wide: 0, lean: 1, nod: .26, out: [1.05, 1.05], ahead: [0, 0], bend: [.8, .8], circle: 1 },
+  rear: { dip: 1, wide: 1, lean: 1, nod: .15, out: [.75, .85], ahead: [.4, -.1], bend: [.8, .7], circle: 1.7, behind: .3 },
+  side: { dip: 1, wide: 0, lean: 1, nod: .26, out: [.95, .95], ahead: [0, 0], bend: [.8, .8], circle: 1 },
 };
 // The arm away from the fall goes up by `most` more and the one on its side by as
 // much less. The arm that a push holds down is pressed to the ribs by `press`.
-const ARM = { most: .4, press: .16, circle: [.42, .28], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74, stay: .5, back: .5, calm: .8 };
+const ARM = { most: .4, press: .16, circle: [.42, .28], beat: 1.45, rate: 2 * Math.PI * 1.75, damping: .74, start: .07, stay: .45, back: .5, calm: .8 };
 function swing(arms, { t, alarm, fall: [along, across], startle, key }) {
   if (!startle) return;
   const how = HOW[startle.kind], since = t - startle.t;
   for (const [side, k, slot] of [['left', 1, 0], ['right', -1, 1]]) {
     const own = j => draw(key, 10 * slot + j) - .5, big = 1 + .35 * own(1), first = startle.lead === side ? 0 : 1, held = startle.held?.side === side && startle.held.till - startle.t, late = held || first * (.05 + .05 * (own(2) + .5));
-    const share = alarm * smooth((since - late) / .12) * (1 - ARM.calm * smooth((since - ARM.stay) / ARM.back)), turn = 2 * Math.PI * (ARM.beat * since + .3 * own(3) + .35 * first), press = arms[side].held = held ? bump(since, .05, held - .05, .15) : 0;
+    const share = Math.max((how.fling ?? 0) * bump(since - late - ARM.start, .1, .14, .4), alarm * smooth((since - late) / .12)) * (1 - ARM.calm * smooth((since - ARM.stay) / ARM.back)), turn = 2 * Math.PI * (ARM.beat * since + .3 * own(3) + .35 * first), press = arms[side].held = held ? bump(since, .05, held - .05, .15) : 0;
     const goal = {
       out: share * (how.out[first] * big * (1 - ARM.most * k * across) + how.circle * ARM.circle[1] * Math.cos(turn)) - ARM.press * press,
       ahead: share * (how.ahead[first] * big + how.circle * ARM.circle[0] * Math.sin(turn)) - (how.behind ?? 0) * bump(since, .1, .06, .22),
@@ -415,7 +427,8 @@ function swing(arms, { t, alarm, fall: [along, across], startle, key }) {
     };
     for (const name in goal) {
       const x = arms[side][name];
-      x[1] += (ARM.rate ** 2 * (goal[name] - x[0]) - 2 * ARM.damping * ARM.rate * x[1]) / (HZ * SUB);
+      const rate = ARM.rate * (how.quick ?? 1);
+      x[1] += (rate ** 2 * (goal[name] - x[0]) - 2 * ARM.damping * rate * x[1]) / (HZ * SUB);
       x[0] += x[1] / (HZ * SUB);
     }
   }
