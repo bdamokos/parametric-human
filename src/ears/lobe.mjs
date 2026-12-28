@@ -8,7 +8,7 @@ import { BufferGeometry, DataTexture, Float32BufferAttribute, LatheGeometry, Lin
 import { namesake } from '../attach.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { closestOnTriangle } from '../shared/closest.mjs';
-import { ATTRIBUTES, blending } from '../skin/fields.mjs';
+import { ATTRIBUTES, blending, looseSkin, sealSkin, sealedBy } from '../skin/fields.mjs';
 import { LEVEL, earField, lobeTurn } from './shape.mjs';
 
 const { smoothstep, lerp, clamp } = MathUtils, { cos, sin, hypot, max, min, PI } = Math, mm = .001;
@@ -355,8 +355,8 @@ function dress(geometry, band, mesh, { mirror, origin, shift }) {
       return sum.map(v => v / all);
     });
   };
-  const take = (name, attribute) => {
-    const { size, smooth, mix, pack: finish } = blending(name, attribute), mixed = (k, c) => mix(...place[k], c);
+  const take = (name, attribute, corners = place) => {
+    const { size, smooth, mix, pack: finish } = blending(name, attribute), mixed = (k, c) => mix(...corners[k], c);
     let numbers;
     if (name === ATTRIBUTES.place) {
       // Pores keep their size on the new skin.
@@ -368,21 +368,38 @@ function dress(geometry, band, mesh, { mirror, origin, shift }) {
     else numbers = pack(size, ([, k], i, to) => {
       for (let c = 0; c < size; c++) to.setComponent(i, c, mixed(k, c));
     });
-    geometry.setAttribute(name, finish(numbers.array));
+    return finish(numbers.array);
+  };
+  // The vertices of the skin that the band takes after, and its corners among them.
+  const ids = [...new Set(place.flatMap(([face]) => face))], row = new Map(ids.map((id, i) => [id, i])), among = place.map(([face, share]) => [face.map(id => row.get(id)), share]);
+  const loose = {}, seen = {};
+  // Packed numbers have no mean, so sealed skin is unpacked, blended field by field and packed again.
+  const matchSealed = () => {
+    const now = looseSkin(mesh.geometry, ids);
+    for (const name of Object.keys(loose)) if (!now[name]) delete loose[name];
+    for (const [name, attribute] of Object.entries(now)) {
+      if (loose[name] && seen[name].every((v, i) => v === attribute.array[i])) continue;
+      loose[name] = take(name, attribute, among);
+      seen[name] = attribute.array;
+    }
+    sealSkin(geometry, loose);
   };
   const taken = new Map(), own = ['position', 'normal', 'skinIndex', 'skinWeight'];
   const match = () => {
     const { attributes } = mesh.geometry;
+    let packed = false;
     for (const [name, attribute] of Object.entries(attributes)) {
       const last = taken.get(name);
       if (own.includes(name) || last?.attribute === attribute && last.version === attribute.version) continue;
-      take(name, attribute);
+      if (sealedBy(mesh.geometry, name)) packed = true;
+      else geometry.setAttribute(name, take(name, attribute));
       taken.set(name, { attribute, version: attribute.version });
     }
     for (const name of taken.keys()) if (!attributes[name]) {
       geometry.deleteAttribute(name);
       taken.delete(name);
     }
+    if (packed) matchSealed();
   };
   match();
   geometry.setIndex(index);

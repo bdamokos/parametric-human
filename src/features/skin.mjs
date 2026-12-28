@@ -33,4 +33,5 @@ export const skin = defineFeature({
     if (surface) figure.skin = surface;
     return surface;
   },
+  seal: figure => figure.skin?.seal?.(),
 });

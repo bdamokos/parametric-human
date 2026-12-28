@@ -8,7 +8,7 @@
 // `marks`: freckles (red) and moles (green), each stored with its rank so that
 // a threshold shows as many as wanted, then uneven pigment (blue) and uneven
 // blood (alpha) around one half.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, RGBAFormat, RGFormat } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping } from 'three';
 import { finish, rows } from '../shared/pose-grid.mjs';
 import { random, smooth } from './chart.mjs';
 
@@ -117,8 +117,16 @@ function* measuredMarks(size = 512) {
   return [freckles, moles, pigment, blood];
 }
 
-function tile(data, size, format = RGBAFormat, anisotropy = 8) {
-  const texture = new DataTexture(data, size, size, format);
+// The patches lie above one another in one picture. An array of layers would be simpler, but some graphics
+// drivers read those without anisotropy where a shader brings its own slopes. Each patch goes on
+// above and below itself, so that wide pixels see no neighbour. In heights of a patch:
+const ROOM = { marks: .5, grain: .125, pits: .125 };
+/** Where each patch begins in the picture of `patternTiles` with the fine relief, and how high that is, in heights of a patch. */
+export const PATCHES = { marks: ROOM.marks, grain: 1 + 2 * ROOM.marks + ROOM.grain, pits: 2 + 2 * ROOM.marks + 2 * ROOM.grain + ROOM.pits, all: 3 + 2 * (ROOM.marks + ROOM.grain + ROOM.pits) };
+
+function picture(data, size, anisotropy) {
+  const texture = new DataTexture(data, size, data.length / (4 * size));
+  texture.name = 'Skin_pattern';
   texture.wrapS = texture.wrapT = RepeatWrapping;
   texture.magFilter = LinearFilter;
   texture.minFilter = LinearMipmapLinearFilter;
@@ -129,28 +137,44 @@ function tile(data, size, format = RGBAFormat, anisotropy = 8) {
   return texture;
 }
 
-let grain, marks;
-/** Slopes and pits of the fine relief. */
-export function* grainTile(size = 512) {
-  if (grain) return grain;
-  const data = new Uint8Array(4 * size * size), pits = new Uint8Array(2 * size * size), step = 2 * GRAIN / size;
+function stacked(patches, size) {
+  const row = 4 * size, data = new Uint8Array(row * size * PATCHES.all);
+  for (const [name, patch] of Object.entries(patches)) {
+    const first = size * (PATCHES[name] - ROOM[name]);
+    for (let j = 0; j < size * (1 + 2 * ROOM[name]); j++) {
+      const from = row * ((j + size * (1 - ROOM[name])) % size);
+      data.set(patch.subarray(from, from + row), row * (first + j));
+    }
+  }
+  return data;
+}
+
+// Slopes and pits of the fine relief.
+function* grainPatches(size) {
+  const data = new Uint8Array(4 * size * size), pits = new Uint8Array(4 * size * size), step = 2 * GRAIN / size;
   for (const [k, h] of (yield* measuredGrain(size)).entries()) yield* rows(size, j => {
     for (let i = 0; i < size; i++) {
       const o = j * size + i, at = (x, y) => h[(y + size) % size * size + (x + size) % size];
       const code = d => Math.round(127.5 + 127.5 * max(-1, min(1, d / step / RELIEF)));
-      pits[2 * o + k] = Math.round(255 * max(0, min(1, -h[o] / 4.5e-5)));
+      pits[4 * o + k] = Math.round(255 * max(0, min(1, -h[o] / 4.5e-5)));
       data[4 * o + 2 * k] = code(at(i + 1, j) - at(i - 1, j));
       data[4 * o + 2 * k + 1] = code(at(i, j + 1) - at(i, j - 1));
     }
   });
-  return grain ??= { slopes: tile(data, size), pits: tile(pits, size, RGFormat) };
+  return { grain: data, pits };
 }
-export function* marksTile(size = 512) {
-  if (marks) return marks;
+function* marksPatch(size) {
   const data = new Uint8Array(4 * size * size);
   for (const [k, f] of (yield* measuredMarks(size)).entries()) {
     yield;
     f.forEach((v, o) => data[4 * o + k] = Math.round(255 * max(0, min(1, v))));
   }
-  return marks ??= tile(data, size, RGBAFormat, 2); // soft spots need little
+  return data;
+}
+const patterns = [];
+/** The marks alone, or with the `fine` relief all patches in one picture: the marks, the slopes of the grain and its pits. */
+export function* patternTiles(fine, size = 512) {
+  if (patterns[+fine]) return patterns[+fine];
+  const marks = yield* marksPatch(size), data = fine ? stacked({ marks, ...yield* grainPatches(size) }, size) : marks;
+  return patterns[+fine] ??= picture(data, size, fine ? 8 : 2); // soft spots need little
 }

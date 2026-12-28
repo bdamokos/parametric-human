@@ -10,7 +10,7 @@ const owners = {
   proportions: 'proportions', hairLoss: 'hair-loss', bodyHair: 'body-hair', shaving: 'body-hair', swelling: 'swelling',
   'asymmetry.face': 'face', 'asymmetry.smile': 'face', 'asymmetry.chest': 'chest', 'asymmetry.shoulders': 'proportions', 'asymmetry.head': 'proportions',
 };
-const phases = ['applies', 'read', 'expressions', 'plugins', 'leave', 'dress', 'shape', 'slots', 'rig', 'surface', 'under', 'edges', 'seat', 'finish', 'expression', 'stand'];
+const phases = ['applies', 'read', 'expressions', 'plugins', 'leave', 'dress', 'shape', 'slots', 'rig', 'surface', 'under', 'edges', 'seat', 'finish', 'seal', 'expression', 'stand'];
 const names = (list, label) => {
   if (!Array.isArray(list) || list.some(name => typeof name !== 'string' || !name)) throw new TypeError('Expected ' + label + ' as a list of names');
   return Object.freeze([...list]);

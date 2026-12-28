@@ -3,6 +3,7 @@
 // of the lips and nostrils untouched and keeping resting faces bit-for-bit identical.
 import { smooth } from './chart.mjs';
 import { upload } from '../shared/upload.mjs';
+import { skinFields } from '../skin/fields.mjs';
 
 const { abs, hypot, max, min } = Math;
 const BLEND = .62;
@@ -15,9 +16,9 @@ const SMILE = ['smile', 'expr_smile_duchenne', 'expr_laugh'];
  * the bind-space mouth frame origin.
  */
 export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR, mouthOrigin) {
-  const { geometry } = mesh, { normal, lipDistance } = geometry.attributes;
+  const { geometry } = mesh, { normal } = geometry.attributes, { lips } = skinFields(geometry);
   const morphNormals = geometry.morphAttributes.normal, index = geometry.index?.array;
-  if (!normal || !lipDistance || !morphNormals?.length || !index || !eyeL || !eyeR) return null;
+  if (!normal || !lips || !morphNormals?.length || !index || !eyeL || !eyeR) return null;
 
   const count = normal.count;
   const ox = .5 * (eyeL.x + eyeR.x), oy = .5 * (eyeL.y + eyeR.y), oz = .5 * (eyeL.z + eyeR.z);
@@ -31,7 +32,7 @@ export function prepareCheekNormals(mesh, positions, expressionNames, eyeL, eyeR
     const hx = (positions[3 * i] - ox) * 1000;
     const hy = (positions[3 * i + 1] - oy) * 1000;
     const hz = (positions[3 * i + 2] - oz) * 1000;
-    const w = abs(hx), d = lipDistance.getX(i);
+    const w = abs(hx), d = lips.get(i);
     if (hz < -38 * yScale || w < 12 * xScale || w > 62 * xScale || hy < -96 * yScale || hy > -18 * yScale) continue;
     const notLip = smooth(8.5, 13, d);
     const inNostrilY = smooth(-49 * yScale, -41 * yScale, hy) * (1 - smooth(-24 * yScale, -18 * yScale, hy));

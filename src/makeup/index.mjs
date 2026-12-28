@@ -13,7 +13,7 @@ import { COVER, SIZE } from './film.mjs';
 import { faceGuides, lidded, restOf } from './guides.mjs';
 import { lipPainter } from './lips.mjs';
 import { linear, readMakeup, worn } from './look.mjs';
-import { addHeights, lookTexture, paintOver, WINDOWS } from './picture.mjs';
+import { lookTexture, paintOver, WINDOWS } from './picture.mjs';
 import { lookShader } from './shader.mjs';
 
 export { finishes, makeupProducts, readMakeup } from './look.mjs';
@@ -105,14 +105,7 @@ export function makeup(look = {}) {
             // So each brings those of the others, also of other plugins.
             Object.assign(shader.uniforms, { ...before, ...shader.uniforms, ...state.uniforms });
             before = shader.uniforms;
-            if (!state.parts) return;
-            const { value: heights } = shader.uniforms.skinHeights, { value: texture } = state.uniforms.skinFace;
-            state.heights = heights;
-            if (!texture.userData.heights) {
-              addHeights(texture, heights);
-              texture.userData.heights = true;
-            }
-            lookShader(shader, state.parts);
+            if (state.parts) lookShader(shader, state.parts);
           };
           material.customProgramCacheKey = () => {
             state.held = true;
@@ -133,10 +126,6 @@ export function makeup(look = {}) {
         uniforms.makeParts.value = list.map(({ window: { u, v, size }, lips, eyes }) => new Vector4(u, v, 1 / size, lips ? 1 : eyes ? .5 : 0));
         uniforms.makeSkin.value.fromArray(face().skin);
         state.parts = list.length;
-        if (state.heights && list.length) {
-          addHeights(uniforms.skinFace.value, state.heights);
-          uniforms.skinFace.value.userData.heights = true;
-        }
         // Three.js leaves the clear coat out of a material without a trace of it.
         if (material.isMeshPhysicalMaterial && list.some(({ lips }) => lips) && !material.clearcoat) material.clearcoat = COAT;
         else if (material.clearcoat === COAT && !list.some(({ lips }) => lips) && !/\+(sweat|tears)/.test(material.customProgramCacheKey())) material.clearcoat = 0;

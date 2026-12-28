@@ -30,14 +30,19 @@ export const chill = (pallor, cyanosis, melanin, ends) => BLOOD.map((oxygen, k) 
  */
 export const coldLayer = uniforms => ({
   key: 'cold', uniforms,
-  // Three numbers find room beside vectors of three, where a fourth vector would need a place of its own.
-  // `vSkinBare` is below zero on the lips.
-  vertexHead: 'varying float vSkinBumps, vSkinEnds, vSkinBare;\n',
-  vertexBody: `vSkinEnds = ${coldReader('ends')}; vSkinBumps = ${coldReader('bumps')};
-vSkinBare = ${coldReader('bare')} * (zoneShare(0) + zoneShare(1) > 0.5 ? -1.0 : 1.0);
+  // Its three numbers travel where the vectors of the skin have room: the ends beside the marks, the bumps behind the
+  // colour, and how bare palms and soles are above the greatest distance to the lips. Lips have no bumps and no
+  // skin with bumps beside them, so there the number behind the colour is how bare they are, below zero.
+  vertexBody: `{
+  float bare = ${coldReader('bare')};
+  bool face = zoneShare(0) + zoneShare(1) > 0.5;
+  vSkinMark.y = ${coldReader('ends')};
+  vColor.a = ${coldReader('bumps')} - (face ? bare : 0.0);
+  if (!face) vSkinSite.w += bare;
+}
 `,
   fragmentHead: `
-varying float vSkinBumps, vSkinEnds, vSkinBare; uniform float skinCold[4]; uniform vec2 skinColdSeen;
+uniform float skinCold[4]; uniform vec2 skinColdSeen;
 vec2 coldRise = vec2(0.0); float coldLost = 0.0, coldTop = 0.0;
 vec3 coldChance(ivec2 cell, int k) {
   uvec3 v = uvec3(cell, k) * 1664525u + 1013904223u;
@@ -74,9 +79,9 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
 {
   // Neighbouring pixels are compared out here, before any branch.
   vec3 px = dFdx(vSkinPlace.xyz), py = dFdy(vSkinPlace.xyz);
-  float pixel = max(length(px), length(py)), bumps = skinCold[0] * vSkinBumps, seen = 1.0 - smoothstep(0.00045, 0.0013, pixel);
+  float pixel = max(length(px), length(py)), bumps = skinCold[0] * max(0.0, vColor.a), seen = 1.0 - smoothstep(0.00045, 0.0013, pixel);
   // Bumps, and the dusk below, gather in faint patches of a few centimetres.
-  vec4 patches = skinTile(skinMarks, skinSides(0.04500, skinSeed.yzx, px, py));
+  vec4 patches = skinMarks(skinSides(0.04500, skinSeed.yzx, px, py));
   bumps *= clamp(0.92 + 0.4 * (patches.z - 0.5), 0.6, 1.0);
   if (bumps > 0.01) {
     coldLost = bumps * (1.0 - seen);
@@ -90,7 +95,7 @@ void coldBumps(vec2 q, vec2 qx, vec2 qy, float amount, int k, float seen) {
       if (w.z > 0.02) coldBumps(p.xy, px.xy, py.xy, bumps * w.z, side.z > 0.0 ? 15 : 16, seen);
     }
   }
-  float ends = vSkinEnds, lips = max(0.0, -vSkinBare), shows = mix(skinColdSeen.x, skinColdSeen.y, max(vSkinBare, 0.8 * lips)), pale = skinCold[1], blue = skinCold[2];
+  float ends = vSkinMark.y, lips = max(0.0, -vColor.a), shows = mix(skinColdSeen.x, skinColdSeen.y, max(vSkinSite.w - 99.0, 0.8 * lips)), pale = skinCold[1], blue = skinCold[2];
   // The whole skin pales a little, and dusk gathers at the ends.
   float dusk = blue * smoothstep(0.08, 0.95, ends + 0.3 * (patches.w - 0.5) * smoothstep(0.02, 0.4, ends));
   float lost = pale * (0.3 + 0.7 * ends) * (1.0 - ${f(1 - LEFT)} * dusk);

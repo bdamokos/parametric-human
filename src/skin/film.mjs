@@ -9,6 +9,7 @@ import { MARKS, markFields } from './patterns.mjs';
 import { raster } from './raster.mjs';
 import { BLOOD, MELANIN, veinTint } from './tone.mjs';
 import { readTexture } from '../shared/read.mjs';
+import { skinFields } from './fields.mjs';
 
 const { abs, exp, floor, max, min, round } = Math;
 const step = (a, b, x) => {
@@ -24,10 +25,10 @@ function image(data, width, format, type) {
 }
 
 /** How far the creases of both layers stand open at each vertex. The shader has the same sum. */
-export function openings(strain, fold, give) {
+export function openings(strain, creases, give) {
   const count = strain.length / 3, out = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) for (let k = 0; k < 2; k++) {
-    const press = strain[3 * i + k], rest = fold.array[4 * i + k];
+    const press = strain[3 * i + k], rest = creases.get(i, k);
     out[2 * i + k] = min(1.25, rest * exp(-9 * max(0, -press)) + (1 - .6 * rest) * give.z * step(give.x, give.y, press));
   }
   return out;
@@ -163,10 +164,10 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
   const plain = own.map(v => Uint8Array.from(linear, c => encode(c * v)));
   for (let at = 0; at < width * width; at++) for (let c = 0, k = from(at); c < 4; c++) data[4 * at + c] = c === 3 ? size > 3 ? source.data[k + 3] : 255 : plain[c][source.data[k + c]];
   // Per vertex: where it lies in the marks tile, its normal, flush, warmth, freckles, moles and tone.
-  const { normal: n, skinPlace: place, skinFlow: flow, skinMark: mark, color } = attributes, V = whole ? 14 : 11, vertex = new Float32Array(V * uv.count);
+  const { normal: n, color } = attributes, { place, blush, heat, freckle, mole } = skinFields(mesh), V = whole ? 14 : 11, vertex = new Float32Array(V * uv.count);
   for (let i = 0; i < uv.count; i++) {
-    vertex.set([place.getX(i) / MARKS + seed.x, place.getY(i) / MARKS + seed.y, place.getZ(i) / MARKS + seed.z,
-      n.getX(i), n.getY(i), n.getZ(i), flow.getX(i), flow.getY(i), flow.getW(i), mark.getX(i), flush?.(i) ?? 0], V * i);
+    vertex.set([place.get(i, 0) / MARKS + seed.x, place.get(i, 1) / MARKS + seed.y, place.get(i, 2) / MARKS + seed.z,
+      n.getX(i), n.getY(i), n.getZ(i), blush.get(i), heat.get(i), freckle.get(i), mole.get(i), flush?.(i) ?? 0], V * i);
     if (whole) vertex.set([color.getX(i), color.getY(i), color.getZ(i)], V * i + 11);
   }
   // Cover and light of the ink, as square roots because most of it is dark.
@@ -217,11 +218,11 @@ export function paintedSkin(mesh, uniforms, layers, tone, { width = 4096, whole 
  * and `downy` says that body hair brings the down of the forearms.
  */
 export function vellus(mesh, { amount, melanin, seed, bald }, arms, downy = false) {
-  const { attributes: { position, normal, skinZone }, index } = mesh.geometry, next = random(seed ^ 0x5eed), points = [], counts = [], radius = [];
+  const { attributes: { position, normal }, index } = mesh.geometry, { fuzz } = skinFields(mesh), next = random(seed ^ 0x5eed), points = [], counts = [], radius = [];
   const [a, b, c, n, at, way, q] = Array.from({ length: 7 }, () => new Vector3());
   for (let f = 0; f < index.count; f += 3) {
     const t = [0, 1, 2].map(k => index.getX(f + k));
-    const thick = (skinZone.getW(t[0]) + skinZone.getW(t[1]) + skinZone.getW(t[2])) / 3;
+    const thick = (fuzz.get(t[0]) + fuzz.get(t[1]) + fuzz.get(t[2])) / 3;
     if (thick < .02) continue;
     [a, b, c].forEach((v, k) => v.fromBufferAttribute(position, t[k]));
     const square = 5e3 * q.crossVectors(b.clone().sub(a), c.clone().sub(a)).length(); // square centimetres

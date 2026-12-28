@@ -112,14 +112,14 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
 
   human.setPose({ surfaceY: 0, makeup: { ...everything, browFill: { color: '#804020' } } });
   const [body] = bodies(human), dressed = read(body), plain = read(bodies(bare)[0]);
-  // The skin is at the limit of WebGL already, 16 textures and 16 attributes.
-  assert.equal(samplers(dressed), samplers(plain));
+  // One picture more, and no attribute.
+  assert.equal(samplers(dressed), samplers(plain) + 1);
   bodies(human).forEach((mesh, i) => assert.deepEqual(names(mesh).filter(name => name !== 'color'), names(bodies(bare)[i]).filter(name => name !== 'color')));
   assert.notEqual(dressed.key, plain.key);
   const { image } = dressed.uniforms.skinFace.value;
-  assert.equal(image.depth, 9);
+  assert.equal(image.depth, 8);
   // Three.js keeps the uniforms of the last program it built, also for one it built before, so each has to carry them all.
-  assert.ok(dressed.uniforms.skinHeights.value.isTexture);
+  assert.ok(dressed.uniforms.skinCrease.value.isTexture);
 
   // Colour sits where it belongs: the lips take the red and nothing outside them does.
   human.setPose({ surfaceY: 0, makeup: { lipstick: { color: '#c00010', coverage: 1 } } });
@@ -131,7 +131,7 @@ for (const variant of ['female', 'male']) test('a look on the ' + variant + ' ba
       if (onHead(u, v) && d < least) [least, best] = [d, [u, v]];
     }
     const [x, z] = [Math.floor((best[0] - u0) * scale * width), Math.floor((best[1] - v0) * scale * width)];
-    return data[4 * (width * width + z * width + x) + 3] / 255;
+    return data[4 * (z * width + x) + 3] / 255;
   };
   for (const s of [-.03, 0, .03]) {
     assert.ok(cover(s, .562) > .8 && cover(s, .605) > .8, 'lips at ' + s + ': ' + [cover(s, .562), cover(s, .605)]);

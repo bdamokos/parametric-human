@@ -158,6 +158,7 @@ The other fields are its steps. `state` is what `read` returned, or an empty obj
 | `* edges(base, facts, state)` | Returns `{ edges, ends, near, always }`, where the skin is divided |
 | `* seat(skin, facts, state, fine)` | Moves the points of the divided skin |
 | `* finish(figure, facts, state, fine)` | Everything is installed. Returns a hook, or nothing |
+| `seal(figure, facts, state)` | No vertex is added after this. Packs what the vertices carry for the graphics card |
 | `expression(frame, state)` | For each pose. Returns the weights of the face |
 | `stand(facts, state)` | Returns options for the pose bridge |
 

@@ -17,6 +17,7 @@ import { readTexture } from '../src/shared/read.mjs';
 import { skinShader } from '../src/skin/shader.mjs';
 import { labOf, living, pigments, rgbOf, shift } from '../src/skin/tone.mjs';
 import { waist } from '../src/wardrobe/patterns.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' is not ' + b);
 
@@ -155,7 +156,7 @@ if (folder) test('living skin on a real base', async t => {
   });
 
   await t.test('the skin of the head runs into that of the neck where their maps are cut', () => {
-    const h = make({ level: 'live', skinHex: '#d9a588' }), { position, uv, color, skinZone, skinFlow } = bodyOf(h).geometry.attributes, heads = new Map();
+    const h = make({ level: 'live', skinHex: '#d9a588' }), { position, uv, color } = bodyOf(h).geometry.attributes, fields = skinFields(bodyOf(h)), heads = new Map();
     const key = i => [position.getX(i), position.getY(i), position.getZ(i)].map(x => Math.round(1e6 * x)).join();
     const face = i => onHead(uv.getX(i), uv.getY(i)), inMouth = i => uv.getX(i) > .75 && uv.getY(i) > .86;
     for (let i = 0; i < position.count; i++) if (face(i)) heads.set(key(i), i);
@@ -164,7 +165,9 @@ if (folder) test('living skin on a real base', async t => {
       const other = !face(i) && !inMouth(i) ? heads.get(key(i)) : undefined;
       if (other === undefined) continue;
       met++;
-      for (const a of [color, skinZone, skinFlow]) for (let c = 0; c < a.itemSize; c++) close(a.getComponent(i, c), a.getComponent(other, c), .004);
+      for (let c = 0; c < 3; c++) close(color.getComponent(i, c), color.getComponent(other, c), .004);
+      // Half a step of a byte on either side.
+      for (const name of ['pores', 'lines', 'oil', 'fuzz', 'blush', 'heat', 'thin', 'freckle']) close(fields[name].get(i), fields[name].get(other), .0141);
     }
     assert.ok(met > 100, met + ' vertices on the cut');
     h.dispose();
@@ -209,9 +212,9 @@ if (folder) test('living skin on a real base', async t => {
 
   await t.test('dark skin has light palms and nails, and fair skin hardly differs', () => {
     const contrast = skinHex => {
-      const h = make({ level: 'live', skinHex }), { color, skinMark, uv } = bodyOf(h).geometry.attributes;
+      const h = make({ level: 'live', skinHex }), { color, uv } = bodyOf(h).geometry.attributes, { palm: bare } = skinFields(bodyOf(h));
       let palm = 0, palms = 0, thumb = 1, nail;
-      for (let i = 0; i < color.count; i++) if (skinMark.getY(i) > .95) {
+      for (let i = 0; i < color.count; i++) if (bare.get(i) > .95) {
         palm += color.getY(i);
         palms++;
       }
@@ -368,10 +371,10 @@ if (folder) test('living skin on a real base', async t => {
 
   await t.test('studio keeps the folds on the refined body and gives everything back', () => {
     const original = base.scene.getObjectByName('LOD0_body').geometry, names = Object.keys(original.attributes);
-    const h = make({ level: 'preview' }), { skinFold, position } = bodyOf(h).geometry.attributes;
-    assert.equal(skinFold.count, position.count);
-    for (let i = original.attributes.position.count; i < skinFold.count; i++) {
-      const rows = [skinFold.getZ(i), skinFold.getW(i)];
+    const h = make({ level: 'preview' }), { position } = bodyOf(h).geometry.attributes, { strain } = skinFields(bodyOf(h));
+    assert.equal(strain.count, position.count);
+    for (let i = original.attributes.position.count; i < strain.count; i++) {
+      const rows = [strain.get(i, 0), strain.get(i, 1)];
       assert.ok(rows.every(Number.isInteger));
     }
     h.dispose();

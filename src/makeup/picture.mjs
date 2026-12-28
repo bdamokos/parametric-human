@@ -1,6 +1,5 @@
-// The pictures of a look. The skin shader already reads one picture of the face, the
-// heights of its creases. A look puts that into an array texture and its own pictures
-// behind it, so make-up takes neither a texture unit nor a vertex attribute.
+// The pictures of a look, all in one array texture, so make-up takes one texture unit and
+// no vertex attribute.
 import { DataArrayTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, Source } from 'three';
 import { plain } from '../geometry.mjs';
 import { AXIS, chartAt, SPAN, TOP, WINDOW } from '../skin/chart.mjs';
@@ -22,10 +21,10 @@ const code = x => round(255 * max(0, min(1, x)));
  * to every part: colour and cover, then roughness, film, shine and height.
  */
 export function lookTexture(mesh, painters, width) {
-  const { attributes: { uv }, index } = mesh.geometry, rest = plain(restOf(mesh)), lids = painters.some(({ eyes }) => eyes) && lidded(mesh), texels = width * width, data = new Uint8Array(4 * texels * (1 + 2 * painters.length)), film = new Float64Array(SIZE), p = [0, 0, 0];
+  const { attributes: { uv }, index } = mesh.geometry, rest = plain(restOf(mesh)), lids = painters.some(({ eyes }) => eyes) && lidded(mesh), texels = width * width, data = new Uint8Array(8 * texels * painters.length), film = new Float64Array(SIZE), p = [0, 0, 0];
   painters.forEach(({ window, paint, eyes }, part) => {
     const points = eyes ? lids : rest;
-    const first = 4 * texels * (1 + 2 * part), second = first + 4 * texels;
+    const first = 8 * texels * part, second = first + 4 * texels;
     for (let i = 3; i < 4 * texels; i += 4) data[second + i] = 128;
     raster(uv, index.array, window, width, (at, t, w) => {
       const u = window.u + (at % width + .5) / width * window.size, v = window.v + (Math.floor(at / width) + .5) / width * window.size, [s, y] = chartAt(u, v);
@@ -46,20 +45,9 @@ export function lookTexture(mesh, painters, width) {
       data[b + 3] = round(128 + 127 * max(-1, min(1, film[HEIGHT] / RELIEF)));
     });
   });
-  const texture = new DataArrayTexture(data, width, width, 1 + 2 * painters.length);
+  const texture = new DataArrayTexture(data, width, width, 2 * painters.length);
   Object.assign(texture, { name: 'Makeup', format: RGBAFormat, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 8, colorSpace: NoColorSpace, needsUpdate: true });
   return texture;
-}
-
-/** Copy the heights of the creases into the first layer, as a mean over each texel. */
-export function addHeights(texture, { image: { data: from, width: size } }) {
-  const { data, width } = texture.image, by = size / width, count = by * by;
-  for (let j = 0; j < width; j++) for (let i = 0; i < width; i++) for (let c = 0; c < 2; c++) {
-    let sum = 0;
-    for (let y = 0; y < by; y++) for (let x = 0; x < by; x++) sum += from[2 * ((j * by + y) * size + i * by + x) + c];
-    data[4 * (j * width + i) + c] = round(sum / count);
-  }
-  texture.needsUpdate = true;
 }
 
 const decoded = Float32Array.from({ length: 256 }, (_, i) => (i /= 255) <= .04045 ? i / 12.92 : ((i + .055) / 1.055) ** 2.4);
@@ -69,7 +57,7 @@ const encoded = x => round(255 * ((x = max(0, min(1, x))) <= .0031308 ? 12.92 * 
 export function paintOver(map, texture, painters, skin) {
   const { width, height } = map.image, data = map.image.data.slice(), channels = data.length / (width * height), { data: from, width: size } = texture.image, light = skin[0] * .3 + skin[1] * .6 + skin[2] * .1, sum = [0, 0, 0, 0];
   painters.forEach(({ window: { u, v, size: wide }, lips }, part) => {
-    const layer = 4 * size * size * (1 + 2 * part), step = size / wide;
+    const layer = 8 * size * size * part, step = size / wide;
     for (let y = floor(v * height); y < (v + wide) * height; y++) for (let x = floor(u * width); x < (u + wide) * width; x++) {
       // The mean of the texels below this one.
       const x0 = max(0, floor((x / width - u) * step)), x1 = min(size, max(x0 + 1, ceil(((x + 1) / width - u) * step))), y0 = max(0, floor((y / height - v) * step)), y1 = min(size, max(y0 + 1, ceil(((y + 1) / height - v) * step)));

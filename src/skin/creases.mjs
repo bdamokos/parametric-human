@@ -6,7 +6,7 @@
 // Places and spacing follow the muscles that make the lines (Lemperle et al.
 // 2001, Plast Reconstr Surg 108:1735): frontalis, corrugator, procerus,
 // orbicularis oculi and oris, zygomaticus and mentalis.
-import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace, RGBAFormat, RGFormat } from 'three';
+import { DataTexture, LinearFilter, LinearMipmapLinearFilter, NoColorSpace } from 'three';
 import { bell, chartAt, random, smooth, UNIT, uvAt, WINDOW } from './chart.mjs';
 import { finish, rows } from '../shared/pose-grid.mjs';
 
@@ -314,24 +314,28 @@ function filtered(texture) {
 
 const maps = new Map();
 
-/** Slopes and heights of both layers, shared by all figures of one level with `firm` skin or with lines of age. */
+/**
+ * Slopes of both sets of creases, and above them in one picture their heights, shared by all
+ * figures of one level with `firm` skin or with lines of age. It is no array of two layers, as some
+ * graphics drivers read those without anisotropy where a shader brings its own slopes.
+ */
 export function* creaseMaps(size = 1024, firm = false) {
   const key = firm ? -size : size;
   if (maps.has(key)) return maps.get(key);
-  const layers = yield* measuredCreases(size, firm), slopes = new Uint8Array(4 * size * size), heights = new Uint8Array(2 * size * size);
+  const layers = yield* measuredCreases(size, firm), texels = size * size, data = new Uint8Array(8 * texels).fill(128);
   const texel = METRES * 1000 * WINDOW.size / size, code = x => Math.round(127.5 + 127.5 * max(-1, min(1, x)));
   for (const [layer, h] of layers.entries()) yield* rows(size, j => {
     for (let i = 0; i < size; i++) {
       const o = j * size + i, left = h[i ? o - 1 : o], right = h[i < size - 1 ? o + 1 : o], low = h[j ? o - size : o], high = h[j < size - 1 ? o + size : o];
-      slopes[4 * o + 2 * layer] = code((right - left) / (2 * texel * SLOPE));
-      slopes[4 * o + 2 * layer + 1] = code((high - low) / (2 * texel * SLOPE));
-      heights[2 * o + layer] = code(h[o] / DEEP);
+      data[4 * o + 2 * layer] = code((right - left) / (2 * texel * SLOPE));
+      data[4 * o + 2 * layer + 1] = code((high - low) / (2 * texel * SLOPE));
+      data[4 * (texels + o) + layer] = code(h[o] / DEEP);
     }
   });
   // Another figure may have drawn them in the meantime.
   if (maps.has(key)) return maps.get(key);
   const result = {
-    slopes: filtered(new DataTexture(slopes, size, size, RGBAFormat)), heights: filtered(new DataTexture(heights, size, size, RGFormat)),
+    texture: filtered(new DataTexture(data, size, 2 * size)),
     // Multiply a coded slope with this to get metres per unit of UV.
     gradient: SLOPE * METRES,
   };

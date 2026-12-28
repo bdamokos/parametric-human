@@ -7,6 +7,7 @@ import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { slackOf } from '../src/mouth/smile.mjs';
 import { band, seen, through } from './support/mouth.mjs';
+import { skinFields } from '../src/skin/fields.mjs';
 
 // A small child has a lip there that already touches its gums at one point.
 test('a lip bends evenly beside a point without room behind it', () => {
@@ -75,18 +76,18 @@ for (const file of files) {
     const body = human.lod[0].find(m => m.material.name === 'Human_skin');
     human.setPose({});
     const restNormals = body.geometry.attributes.normal.array.slice();
-    const lipD = body.geometry.attributes.lipDistance;
+    const { lips } = skinFields(body);
 
     human.setPose({ morphs: laugh });
     const laughNormals = body.geometry.attributes.normal.array.slice();
     let cheekChanged = 0, lipMaxDiff = 0;
-    for (let i = 0; i < lipD.count; i++) {
+    for (let i = 0; i < lips.count; i++) {
       const diff = Math.hypot(
         laughNormals[3 * i] - restNormals[3 * i],
         laughNormals[3 * i + 1] - restNormals[3 * i + 1],
         laughNormals[3 * i + 2] - restNormals[3 * i + 2],
       );
-      if (lipD.getX(i) <= 8) lipMaxDiff = Math.max(lipMaxDiff, diff);
+      if (lips.get(i) <= 8) lipMaxDiff = Math.max(lipMaxDiff, diff);
       else if (diff > 1e-4) cheekChanged++;
     }
     assert.ok(cheekChanged > 100, 'expected beside-mouth cheek normals to blend during laugh: ' + cheekChanged);
