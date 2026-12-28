@@ -6,7 +6,7 @@ import { drapeOver } from '../body-fat/apron.mjs';
 import { clothedPositions } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { jointBends, poser } from './pants-fit.mjs';
-import { groinOf, onThigh, roundHip, sideOf, thighFrames, thighTops } from './pants-seat.mjs';
+import { groinOf, onThigh, thighFrames, thighTops } from './pants-seat.mjs';
 import { armTest, waist } from './patterns.mjs';
 
 const { abs, atan2, max, min } = Math, { clamp, lerp, smoothstep } = MathUtils;
@@ -40,14 +40,14 @@ export function plainLap(figure, body, mesh, shorts) {
     // Where it lies on the flat pattern of a leg, in quarter turns outwards from the front.
     const below = smoothstep(d, rise, fork), t = lerp(atan2(abs(x), z) * 3 / Math.PI - .5, atan2(abs(x) - hip.x, z) * 2 / Math.PI, below);
     // What the hem folds back inside stays under the cloth outside of it.
-    const under = shorts ? clamp(z - drape(x, rise - d) - outside[side](abs(x) - hip.x, d - rise), -.02, 0) * smoothstep(d, hem - .05, hem - .03) * smoothstep(z, 0, .03) : 0, face = z - under;
+    const under = shorts ? clamp(z - drape(x, rise - d) - outside[side](abs(x) - hip.x, d - rise), -.007, 0) * smoothstep(d, hem - .05, hem - .03) * smoothstep(z, 0, .03) : 0, face = z - under;
     const low = shorts ? .068 * smoothstep(d, hem - .16, hem - .04) : 0;
     const lap = smoothstep(face, .008 - low, .076 + .2 * low) * smoothstep(d, BAND, .085) * (shorts ? 1 - smoothstep(-t, 0, .55) * smoothstep(d, hem - .22, hem - .06) : 1 - smoothstep(d, near, reach));
-    const stitch = { t, x, d, z: face }, groin = groinOf({ fork }, BAND, stitch), bend = sideOf({ rise, fork }, BAND, stitch);
-    if (!(lap || groin.share || bend.share)) continue;
+    const stitch = { t, x, d, z: face }, groin = groinOf({ fork }, BAND, stitch);
+    if (!(lap || groin.share)) continue;
     const end = min(.445, cap - .06), u = clamp((d - BAND) / (end - BAND), 0, 1), slide = .62 * u + .38 * u * u, start = front + .006 - .026 * (x / hip.x) ** 2;
     const lies = min(face - drape(x, rise - d), tops[side](abs(x) - hip.x, lerp(start, far, slide)) + (shorts ? .013 : .010)) + under;
-    points.push({ id, side, x, base: x, z: face, lap, groin, bend, start, slide, lies, turn: smoothstep(d - BAND, 0, shorts ? .169 : .238),
+    points.push({ id, x, base: x, lap, groin, start, slide, lies, turn: smoothstep(d - BAND, 0, shorts ? .169 : .238),
       across: lerp(smoothstep(x, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)) });
   }
   const ids = points.map(({ id }) => id), skin = poser(mesh, ids), bends = jointBends(mesh.skeleton, legs), frames = thighFrames(mesh.skeleton, legs);
@@ -63,10 +63,10 @@ export function plainLap(figure, body, mesh, shorts) {
       }
       if (!max(...lift)) return;
       skin.pose(toPelvis, blends);
-      const thighs = frames(toPelvis, blends), [m, n] = thighs;
+      const [m, n] = frames(toPelvis, blends);
       points.forEach((point, i) => {
-        const { side, across } = point, by = lerp(lift[1], lift[0], across), lap = by * point.lap, groin = by * point.groin.share, turned = by * point.bend.share;
-        if (!(lap || groin || turned)) return;
+        const { across } = point, by = lerp(lift[1], lift[0], across), lap = by * point.lap, groin = by * point.groin.share;
+        if (!(lap || groin)) return;
         skin.read(i, p);
         was.copy(p);
         const top = hip.y + rise - BAND - .009;
@@ -76,7 +76,6 @@ export function plainLap(figure, body, mesh, shorts) {
           if (across < 1) onThigh(n, legs[1].hip, point, far, 1 - across, place);
           p.set(lerp(p.x, place.x, lap * point.turn), lerp(p.y, lerp(top, place.y, point.turn), lap), lerp(p.z, lerp(hip.z + point.start, place.z, point.turn), lap));
         }
-        if (turned) p.lerp(roundHip(thighs[side], legs[side].hip, point, place), turned);
         if (groin) {
           const { along, up, down, out } = point.groin;
           p.lerp(place.set(.5 * point.x, lerp(top, hip.y + .5 * (up * (m[7] + n[7]) - along * (m[4] + n[4])), down), hip.z + lerp(point.start, .5 * (up * (m[8] + n[8]) - along * (m[5] + n[5])), down) + out), groin);

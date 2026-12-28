@@ -207,7 +207,8 @@ export function hangSeat(figure, geometry, inset) {
   light();
   const bends = hipBends(figure.skeleton), hanging = position.array.slice();
   let drawn = false, lap = null;
-  const draw = (taut, press, ...bent) => {
+  // Only a pose that has been taken has a lap: `bent` tells which.
+  const draw = (taut, press, bent) => {
     if (lap) position.array.set(hanging);
     settle(taut);
     if (pressed) for (let i = 0; i < count; i++) if (own[i]) {
@@ -216,10 +217,10 @@ export function hangSeat(figure, geometry, inset) {
       position.setY(i, at[3 * i + 1] + by * pressed[3 * i + 1]);
       position.setZ(i, position.getZ(i) + by * pressed[3 * i + 2]);
     }
-    if (hung) lap?.lay(...bent);
+    if (hung && bent) lap?.lay(...bent);
   };
-  const lay = (taut, press) => {
-    draw(taut, press);
+  const lay = (taut, press, bent) => {
+    draw(taut, press, bent);
     const { normal } = geometry.attributes, before = normal.array.slice();
     light(taut);
     for (let i = 0; i < count; i++) if (!own[i]) for (let k = 3 * i; k < 3 * i + 3; k++) normal.array[k] = before[k];
@@ -246,7 +247,7 @@ export function hangSeat(figure, geometry, inset) {
     sit() { this.afterPose(); },
     lap(raise, flex, blends) {
       const live = position.array.slice(), taut = smoothstep(raise, 15, 75), heavy = smoothstep(raise, ...RAMP);
-      draw(() => taut, () => heavy, raise, blends);
+      draw(() => taut, () => heavy, [raise, blends]);
       const shape = position.array.slice();
       position.array.set(live);
       return shape;
@@ -255,7 +256,7 @@ export function hangSeat(figure, geometry, inset) {
       const { l, r } = bends(), [left, right] = [l, r].map(bend => smoothstep(bend, 15, 75)), [heavy, light] = [l, r].map(bend => smoothstep(bend, ...RAMP));
       if (still() || !left && !right) return this.update();
       drawn = true;
-      lay(side => lerp(right, left, side), side => lerp(light, heavy, side));
+      lay(side => lerp(right, left, side), side => lerp(light, heavy, side), []);
     },
   };
 }

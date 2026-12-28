@@ -135,6 +135,20 @@ for (const family of ['male', 'female']) {
     }
   });
 
+  // Plain cloth kept the lap of the last seat on someone who stands again, up to 17 cm in front of the thighs.
+  check('trousers and shorts hang after a seat as they did before', async () => {
+    base ??= await loadHuman(file);
+    for (const id of ['trousers', 'basic_shorts', 'jeans', 'bermuda_shorts']) {
+      const figure = assembleHuman(base, { family, wardrobe: [id] }), [mesh] = slot(figure, 'Garment_bottom');
+      const stand = () => { figure.setPose({}); figure.root.updateMatrixWorld(true); return placed(mesh); };
+      const before = stand();
+      figure.setPose(sofa);
+      const off = stand().reduce((most, v, k) => max(most, abs(v - before[k])), 0);
+      assert.ok(off < 1e-6, `${id}: ${(1000 * off).toFixed(1)} mm`);
+      figure.dispose();
+    }
+  });
+
   // The hem at the front stood up in points and came through the shirt.
   check('the hem of shorts stays on the thigh in a deep squat', async () => {
     for (const id of ['bermuda_shorts', 'track_shorts']) {
