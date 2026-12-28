@@ -40,6 +40,9 @@ const KINDS = {
   under: { height: [.5, share] },
 };
 
+// These lighten the hair by a few levels when they are given no colour.
+const LIFTS = ['highlights', 'balayage', 'ombre'];
+
 /** Reads `hair.dye` into a list of layers, from the first dye to the last. */
 export function readDye(dye) {
   if (dye == null) return [];
@@ -50,8 +53,8 @@ export function readDye(dye) {
     const { kind, color, ...rest } = item, takes = Object.hasOwn(KINDS, kind) && { ...common, ...KINDS[kind] };
     if (!takes) throw new RangeError('Unknown kind ' + kind + ' of ' + label + '. Expected ' + Object.keys(KINDS).join(', '));
     expectNames(rest, Object.keys(takes), label);
-    const colors = [color].flat();
-    if (!colors.length || colors.length > 4 || !colors.every(c => typeof c === 'string' && HEX.test(c))) throw new TypeError('Expected ' + label + '.color as #rrggbb or a list of up to four');
+    const colors = color === undefined && LIFTS.includes(kind) ? [] : [color].flat();
+    if (color !== undefined && !colors.length || colors.length > 4 || !colors.every(c => typeof c === 'string' && HEX.test(c))) throw new TypeError('Expected ' + label + '.color as #rrggbb or a list of up to four');
     return { kind, colors, ...Object.fromEntries(Object.entries(takes).map(([name, [usual, check]]) => [name, check(rest[name] ?? usual, label + '.' + name)])) };
   });
 }
@@ -66,26 +69,30 @@ function chance(id, use) {
 // Differs from one place on the scalp to the next, about every two centimetres.
 const patchy = ({ x, y, z }, seed) => .5 + .5 * sin(17 * x + 5 * z + 2.1 * seed) * sin(19 * z - 7 * y + 1.3 * seed + 1) ;
 
-// The same number for all the hair that runs beside each other to a tie, by its
-// direction about it. It changes every few millimetres at the hairline.
-const streak = (turn, seed) => {
-  const at = MathUtils.euclideanModulo(turn, tau) / tau * 260, k = floor(at);
-  return lerp(chance(k, seed + 31), chance((k + 1) % 260, seed + 31), smoothstep(at - k, .25, .75));
+// The same number for all the hair that runs beside each other to a tie, by where
+// its line leaves the hairline. It fades from one strand to the next, 4 mm apart, and
+// `use` gives a coarser or finer weave besides.
+const weave = (turn, count, use) => {
+  const at = MathUtils.euclideanModulo(turn, tau) / tau * count, k = floor(at);
+  return lerp(chance(k % count, use), chance((k + 1) % count, use), smoothstep(at - k, 0, 1));
 };
+const streak = (turn, seed) => .7 * weave(turn, 150, seed + 31) + .3 * weave(turn, 390, seed + 32);
 
 // How much of a layer strand `s` has taken `d` of its `long` millimetres from the
 // scalp. `s.many` stands for a lock of many hairs, which shows their average.
 const COVER = {
   full: () => () => 1,
-  highlights: ({ share, around, seed }) => s => {
+  highlights: ({ share, around, seed }) => (s, d) => {
+    // A foil starts a little way from the skin.
     const face = smoothstep(s.root.z, .1, .75) * (1 - .4 * smoothstep(abs(s.bearing), 1, 2.4)), top = smoothstep(s.root.y, .3, .8);
     const where = { all: .55 + .4 * face + .45 * top, face: 1.9 * face, top: 1.7 * top }[around];
     const part = min(1, share * where * (.6 + .8 * patchy(s.root, seed)));
-    if (s.many) return part;
-    // A foil takes some hairs of a bundle and leaves others, more at one edge than at the other.
-    const drawn = s.turn === undefined ? chance(s.id, seed) : streak(s.turn, seed), taken = 1 - smoothstep(drawn, 1.1 * part - .1, 1.1 * part + .1);
-    const [a, b] = [chance(s.id, seed + 21), chance(s.id, seed + 22)];
-    return lerp(.3 * part, .92, taken) * (1 - .65 * lerp(a, b, s.across) ** 1.5);
+    const begun = .12 + .88 * smoothstep(d, 3, 18);
+    if (s.many) return part * begun;
+    if (s.turn !== undefined) return begun * lerp(.25 * part, .85, 1 - smoothstep(streak(s.turn, seed), .18 + .62 * part - .16, .18 + .62 * part + .16));
+    // It takes some hairs of a bundle and leaves others, more at one edge than at the other.
+    const taken = 1 - smoothstep(chance(s.id, seed), 1.1 * part - .1, 1.1 * part + .1), [a, b] = [chance(s.id, seed + 21), chance(s.id, seed + 22)];
+    return begun * lerp(.3 * part, .9, taken) * (1 - .65 * lerp(a, b, s.across) ** 1.5);
   },
   balayage: ({ share, start, seed }) => (s, d, long) => {
     const face = smoothstep(cos(s.bearing), .2, .8), from = start - .12 * face + .34 * (patchy(s.root, seed) - .5) + (s.many ? 0 : .22 * (chance(s.id, seed) - .5));
@@ -109,7 +116,7 @@ const BLEACHED = new Color('#e3cb9c'), WHITE = new Color(1, 1, 1);
 // The colour of one layer on strand `s`. Highlights are mixed from two or three
 // neighbouring tones, and no two strands take a dye alike.
 function toneOf({ kind, colors, fade, seed }, natural) {
-  const given = colors.map(c => new Color(c)), [first] = given;
+  const given = colors.length ? colors.map(c => new Color(c)) : [natural.clone().lerp(BLEACHED, .3)], [first] = given;
   const tones = given.length > 1 || kind !== 'highlights' && kind !== 'balayage' ? given : [first, first, first.clone().lerp(natural, .3), first.clone().lerp(luma(first) > luma(natural) ? WHITE : natural, .12)];
   const mean = tones.reduce((sum, c) => sum.add(c), new Color(0, 0, 0)).multiplyScalar(1 / tones.length);
   return (s, d, long, out) => {
@@ -158,7 +165,7 @@ const layer = (natural, given) => {
 
 // Hair that is gathered comes from the hairline all round. By the direction about
 // the tie: how far the hairline is from it and where, `far` in radians.
-function gathered(ties, height) {
+function gathered(ties, height, flow) {
   const fields = ties.map(tie => {
     const a = new Vector3(1, 0, 0).addScaledVector(tie, -tie.x).normalize(), b = tie.clone().cross(a), d = new Vector3();
     const at = (turn, arc) => d.copy(tie).multiplyScalar(cos(arc)).addScaledVector(a, sin(arc) * cos(turn)).addScaledVector(b, sin(arc) * sin(turn)).normalize();
@@ -174,7 +181,45 @@ function gathered(ties, height) {
       const k = MathUtils.euclideanModulo(turn, tau) / tau * 96, i = floor(k);
       return lerp(far[i % 96], far[(i + 1) % 96], k - i);
     };
-    return { tie, reach, turnOf: v => atan2(v.dot(b), v.dot(a)), root: turn => at(turn, reach(turn) - .02).clone() };
+    // Combed hair bends on its way. `lines` holds, for rings about the tie, the
+    // direction in which the hair that crosses there left the hairline.
+    const rings = 28, spokes = 120, lines = flow && Array.from({ length: rings }, () => []);
+    if (flow) for (let k = 0; k < 480; k++) {
+      const turn = tau * k / 480, from = at(turn, reach(turn)).clone();
+      let last;
+      for (let s = 0; s <= 60; s++) {
+        const p = flow(from, tie, s / 60), ring = acos(clamp(p.dot(tie), -1, 1)) / PI * rings, way = atan2(p.dot(b), p.dot(a));
+        if (last) for (let r = floor(last.ring); r > ring && r >= 0; r--) {
+          const between = way - last.way - tau * Math.round((way - last.way) / tau);
+          lines[r]?.push({ way: last.way + between * (last.ring - r) / (last.ring - ring), turn });
+        }
+        last = { ring, way };
+      }
+    }
+    const table = lines?.map((found, r) => found.length ? Array.from({ length: spokes }, (_, k) => {
+      let x = 0, y = 0;
+      for (const { way, turn } of found) {
+        const off = way - tau * k / spokes, near = Math.exp(400 * (cos(off) - 1));
+        x += near * cos(turn);
+        y += near * sin(turn);
+      }
+      return x || y ? atan2(y, x) : tau * k / spokes;
+    }) : null);
+    // Where the line through `v` left the hairline.
+    const lineOf = v => {
+      const turn = atan2(v.dot(b), v.dot(a));
+      if (!table) return turn;
+      const ring = clamp(acos(clamp(v.dot(tie), -1, 1)) / PI * rings, 0, rings - 1.001), k = MathUtils.euclideanModulo(turn, tau) / tau * spokes, i = floor(k), r = floor(ring);
+      let x = 0, y = 0;
+      for (const [q, m] of [[r, 1 - ring + r], [r + 1, ring - r]]) for (const [j, n] of [[i, 1 - k + i], [i + 1, k - i]]) {
+        const own = table[q]?.[j % spokes];
+        if (own === undefined) continue;
+        x += m * n * cos(own);
+        y += m * n * sin(own);
+      }
+      return x || y ? atan2(y, x) : turn;
+    };
+    return { tie, reach, lineOf, turnOf: v => atan2(v.dot(b), v.dot(a)), root: turn => at(turn, reach(turn) - .02).clone() };
   });
   return d => fields.reduce((best, field) => field.tie.dot(d) > best.tie.dot(d) ? field : best);
 }
@@ -227,7 +272,7 @@ function addRows(part, cards, cuts, mirrored) {
 export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, structure, mirrored }) {
   const { centre, radii } = fit, size = (radii.x + radii.y + radii.z) / 3, paint = layers.map(given => layer(natural, given));
   const p = new Vector3(), d = new Vector3(), at = (positions, i, out = d) => out.fromArray(positions, 3 * i).sub(centre).divide(radii);
-  const field = crown.ties && gathered(crown.ties, height), line = crown.parting?.map(q => q.clone().sub(centre).divide(radii).normalize());
+  const field = crown.ties && gathered(crown.ties, height, crown.flow), line = crown.parting?.map(q => q.clone().sub(centre).divide(radii).normalize());
   const spans = new Map([crown, lengths].map(hair => [hair, hair.guides.map(({ points, count }) => points.reduce((sum, q, i) => sum + (i && q.distanceTo(points[i - 1]) / count), 0))]));
   // How long the hair is that hangs free, or that is wound up in a knot.
   const free = [crown, lengths].reduce((most, hair) => hair.marks.reduce((most, { guide, tie }) => guide >= 0 && (tie || !field) ? max(most, spans.get(hair)[guide]) : most, most), 0);
@@ -302,7 +347,10 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
           turn = atan2(d.x, d.z);
         }
         const strand = strandAt(id, root, turn, false);
-        if (field) strand.turn = field(root).turnOf(root);
+        if (field) {
+          at(positions, start + floor(rows / 2) * across).normalize();
+          strand.turn = field(d).lineOf(d);
+        }
         visit(card, strand, field ? lying : standing ? i => [standing(i), 90] : i => [runs[floor((i - start) / across)], max(length, free)]);
       }
     }
@@ -338,6 +386,10 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       yield* placed(({ start, across, rows }, strand, place) => {
         for (let i = start; i < start + across * rows; i++) {
           strand.across = across > 3 ? .3 : (i - start) % across / (across - 1);
+          if (strand.turn !== undefined) {
+            at(positions, i).normalize();
+            strand.turn = field(d).lineOf(d);
+          }
           put(i, strand, ...place(i));
         }
       });

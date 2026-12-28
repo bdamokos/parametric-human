@@ -492,6 +492,7 @@ function* card(cards, curve, rest, steps, lane, half, lift, drift, edge, roll = 
 function* groom(hair, fit, low, ties, skin, { volume = 1, parting = 0, seed = 7, studio = false } = {}) {
   const { centre, radii, offset } = fit, { top, front, back, wide } = skin.ear;
   hair.ties = ties.map(tie => tie.clone());
+  hair.flow = flow;
   const tieOf = root => ties.length < 2 || root.x >= parting ? ties[0] : ties[1];
   if (!hair.cards) {
     yield* cap(hair, fit, { axis: ties[0].y, tied: true }, low);
