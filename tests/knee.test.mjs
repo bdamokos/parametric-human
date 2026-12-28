@@ -25,6 +25,20 @@ test('bending and straightening a knee keeps the skin of a second figure intact'
   unchanged(a, first, 'the straight leg changed');
 });
 
+test('a short hem follows the bend and returns to the same cut', t => {
+  const human = assembleHuman(syntheticHuman(), { wardrobe: [{ id: 'basic_shorts', leg: .92 }] });
+  t.after(() => human.dispose());
+  const cloth = human.lod[0].find(m => m.material.name === 'Garment_bottom');
+  const read = flex => {
+    human.setPose(pose(flex));
+    return cloth.geometry.attributes.position.array.slice();
+  };
+  const straight = read(0), bent = read(129);
+  assert.ok(bent.some((v, i) => Math.abs(v - straight[i]) > .001));
+  assert.deepEqual(read(0), straight);
+  assert.deepEqual(read(129), bent);
+});
+
 for (const family of folder ? ['male', 'female'] : []) for (const build of ['lean', 'default', 'soft']) {
   test(`deep knee bends keep both pads round and in contact on the ${build} ${family} leg`, async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {

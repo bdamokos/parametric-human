@@ -7,6 +7,7 @@ import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock, frontPocket } from './pants-trim.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { draftLeg } from './pants-break.mjs';
+import { followKnees } from './knee-fit.mjs';
 import { bendFit } from './pants-fit.mjs';
 
 // Match the irregular top edge to the regular waistband. Both rings are
@@ -159,5 +160,12 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     const over = within(i);
     if (over < .09) at.addScaledVector(axisOf(legOf(i)), over);
   }) });
-  return { update, afterPose, sit, dispose };
+  if (figure.meta.stage !== 'adult') return { update, afterPose, sit, dispose };
+  const knees = followKnees(mesh);
+  return {
+    update() { knees.update(); update(); },
+    afterPose() { knees.update(); afterPose(); knees.afterPose(); },
+    sit() { knees.update(); sit(); knees.afterPose(); },
+    dispose,
+  };
 }

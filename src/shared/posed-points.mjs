@@ -42,19 +42,21 @@ export function skinner(mesh, ids, fitted) {
   const links = Uint16Array.from(joints), shares = Float32Array.from(weights);
   const m = new Float64Array(12 * used.length), rest = fitted ?? new Float64Array(3 * n);
   // A solver may supply a fixed cut of skin, before its own corrections.
-  let shape = null, groups = null, stale = true, version;
+  let shape = null, groups = null, stale = true, version, source = position;
   const read = () => {
     if (fitted) return;
     const now = mesh.morphTargetInfluences ?? [], morphs = now.some(Boolean);
-    if (morphs && version === position.version && shape?.every((v, i) => v === now[i])) return;
-    version = position.version;
+    const current = morphs ? mesh.geometry.attributes.position : position;
+    if (morphs && current === source && version === source.version && shape?.every((v, i) => v === now[i])) return;
+    source = current;
+    version = current.version;
     shape = morphs ? [...now] : null;
     if (morphs) {
       for (let i = 0; i < n; i++) Mesh.prototype.getVertexPosition.call(mesh, ids[i], morphed).toArray(rest, 3 * i);
       stale = true;
       return;
     }
-    const { array } = position;
+    const { array } = mesh.geometry === geometry ? position : mesh.geometry.attributes.position;
     for (let i = 0, k = 0; i < n; i++) for (let a = 0, o = 3 * ids[i]; a < 3; a++, k++) {
       const v = array[o + a];
       if (rest[k] !== v) { rest[k] = v; stale = true; }

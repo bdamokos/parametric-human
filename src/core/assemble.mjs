@@ -432,10 +432,10 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield;
     if (adult && skin) {
       const levels = [...new Set(lod.flat().filter(mesh => mesh.material.name === asset.materials.skin))];
-      if (!figure.reshape.length) for (const mesh of levels) {
-        if (mesh !== skin || !refinement && !mesh.geometry.userData.reshaped) ownPoints(mesh, facts.own);
-      }
-      installed.push(knees(figure, levels));
+      // Share the template until the first bend that needs its own points.
+      installed.push(knees(figure, levels, mesh => {
+        if (!figure.reshape.length && (mesh !== skin || !refinement && !mesh.geometry.userData.reshaped)) ownPoints(mesh, facts.own);
+      }));
       yield;
     }
     // Last, because it moves the lips of the meshes as they will be drawn. While

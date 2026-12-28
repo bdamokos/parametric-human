@@ -52,9 +52,9 @@ function probe(faces, rest, points) {
     const px = b.x - a.x, py = b.y - a.y, qx = c.x - a.x, qy = c.y - a.y;
     const det = px * qy - py * qx;
     if (thigh ? det >= 0 : det <= 0) continue;
-    const start = x => Math.ceil(x / 4) * 4;
-    for (let y = max(72, start(min(a.y, b.y, c.y))); y <= min(208, max(a.y, b.y, c.y)); y += 4) {
-      for (let x = max(-56, start(min(a.x, b.x, c.x))); x <= min(56, max(a.x, b.x, c.x)); x += 4) {
+    const start = x => Math.ceil(x / 2) * 2;
+    for (let y = max(72, start(min(a.y, b.y, c.y))); y <= min(208, max(a.y, b.y, c.y)); y += 2) {
+      for (let x = max(-56, start(min(a.x, b.x, c.x))); x <= min(56, max(a.x, b.x, c.x)); x += 2) {
         const u = ((x - a.x) * qy - (y - a.y) * qx) / det;
         const v = ((y - a.y) * px - (x - a.x) * py) / det;
         if (u < 0 || v < 0 || u + v > 1) continue;
@@ -74,11 +74,11 @@ export function leftKnee(human, level = 0) {
   const { geometry: { index, attributes: { position, skinIndex, skinWeight } }, skeleton } = mesh;
   const joint = name => human.bones[name + '_l'].getWorldPosition(new Vector3());
   const knee = joint('calf'), ids = [], faces = [], rest = [], local = [], map = new Map();
-  const leg = skeleton.bones.map(b => /^(thigh|calf).*_l$/.test(b.name));
+  const leg = skeleton.bones.map(b => /^(thigh|calf|foot).*_l$/.test(b.name));
   for (let i = 0; i < position.count; i++) {
     if (![0, 1, 2, 3].some(k => skinWeight.getComponent(i, k) && leg[skinIndex.getComponent(i, k)])) continue;
     const p = mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld).sub(knee).multiplyScalar(1000);
-    if (p.x + knee.x * 1000 <= 0 || abs(p.y) > 280 || abs(p.z) > 160) continue;
+    if (p.x + knee.x * 1000 <= 0 || abs(p.y) > 340 || abs(p.z) > 160) continue;
     map.set(i, ids.length);
     ids.push(i);
     rest.push(p);

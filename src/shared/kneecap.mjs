@@ -6,7 +6,7 @@ const bell = x => Math.exp(-x * x);
 
 // Profile in the plane of the bend, in mm down the leg and forwards.
 // Measure the cover over each landmark on the fitted, straight knee.
-export function cover(points) {
+function cover(points) {
   function sample(at, width, fallback) {
     let high = 0;
     for (const { across, along, back } of points) {
@@ -24,7 +24,7 @@ function face(a, b) {
 
 // The kneecap follows two thirds of the turn, the tibial tuberosity all
 // of it. Meet the three tangents with a rounded transition over the tendon.
-export function kneecap({ cap, shin, thigh }, half, pressure) {
+function profile({ cap, shin, thigh }, half, pressure) {
   const turn = half / 3, angle = Math.atan2(-23.6, 54.6) + turn + .10 * smoothstep(half, .60, 1.10);
   const radius = 45 + clamp(cap - 54.6, -30, 10);
   const at = d => [radius * sin(angle) + d * cos(turn), radius * cos(angle) - d * sin(turn)];
@@ -46,6 +46,7 @@ export function kneecap({ cap, shin, thigh }, half, pressure) {
     const depth = r * cos(a) - 40 - corner - (down - u) * sin(a) + p.y;
     const along = -p.z + 24 * Math.tanh(slide / 24), ahead = -p.y + 14 * Math.tanh(depth / 14);
     const length = hypot(along, ahead);
+    if (length < 15) return;
     let goal = Infinity;
     for (const face of faces) {
       const by = (face.x * along + face.y * ahead) / length;
@@ -53,6 +54,7 @@ export function kneecap({ cap, shin, thigh }, half, pressure) {
       const to = face.d / by, near = max(0, 1 - abs(goal - to) / 17);
       goal = min(goal, to) - near * near * 17 / 4;
     }
+    if (goal === Infinity) return;
     const t = ((along - apex[0]) * dx + (ahead - apex[1]) * dy) / (dx * dx + dy * dy);
     const below = smoothstep(t, -.1, .32), side = lerp(22, 14, below);
     goal -= width * width / lerp(108, 91, below) + lerp(2, 3.8, below) * smoothstep(width, side - 5, side + 10);
@@ -69,7 +71,8 @@ export function kneecap({ cap, shin, thigh }, half, pressure) {
 // Spread the pressure of the three landmarks across their soft cover.
 // A single interpolation of displacement from the fine skin keeps the
 // front of the cap rounded on both levels.
-export function cushion(levels) {
+export function kneecap(levels) {
+  const landmarks = cover(levels[0]);
   const close = p => p.facing < -.05 && abs(p.along) < 155;
   const source = levels[0].filter(close), samples = [];
   for (const points of levels) for (const p of points) if (close(p)) {
@@ -84,7 +87,8 @@ export function cushion(levels) {
     }
     if (sum) samples.push({ p, near, sum });
   }
-  return shape => {
+  return (half, pressure) => {
+    const shape = profile(landmarks, half, pressure);
     for (const q of source) shape(q);
     for (const { p, near, sum } of samples) {
       let lift = 0, slide = 0;

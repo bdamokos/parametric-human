@@ -10,6 +10,7 @@ import { trimColor } from '../shared/trim.mjs';
 import { panelFit } from '../drape.mjs';
 import { sleeveFit } from '../sleeves.mjs';
 import { shoes } from '../shoes.mjs';
+import { followKnees } from './knee-fit.mjs';
 import { highFront } from './high-front.mjs';
 import { readCut } from './cut.mjs';
 import { straighten } from './cut-basics.mjs';
@@ -68,6 +69,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
+        if (slot === 'bottom' && figure.meta.stage === 'adult') fits[level].push(followKnees(mesh));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);

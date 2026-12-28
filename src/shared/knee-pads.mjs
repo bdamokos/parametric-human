@@ -3,7 +3,6 @@
 // height of a pad is positive towards its neighbour, so the two heights
 // add up to the overlap. Which pad a triangle belongs to is fixed at rest.
 import { MathUtils } from 'three';
-import { kneecap, cushion } from './kneecap.mjs';
 
 const { min, max, abs, exp, tanh, log1p } = Math, { smoothstep, lerp } = MathUtils;
 const STEP = 3, HALF = 35, WIDTH = 2 * HALF + 1, LENGTH = 86;
@@ -33,7 +32,6 @@ function heights(pad, points, triangles) {
 }
 
 // Average the displaced cross-section over the length of a shoulder.
-
 function press(pad, area, load) {
   let total = 0;
   for (let j = 0, k = 0; j < LENGTH; j++) {
@@ -68,7 +66,7 @@ function spread(p, load) {
   const tip = bell((y - 44) / 24) * bell((z - 8) / 25) * smoothstep(back, 8, 22) * smoothstep(x, 21, 40);
   p.x += tip * min(1, pressure * 1.35) * log1p(exp((61 - p.x) / 4)) * 3.1;
   const roll = smoothstep(-along, 0, 43) * smoothstep(abs(x), 10, 48) * smoothstep(back, -4, 39);
-  p.z -= roll * bell((y - 69) / 42) * pressure ** .59 * bell((z - 20) / 31) * 10.8;
+  p.z -= roll * bell((y - 69) / 42) * pressure ** .59 * bell((z - 20) / 31) * (5 + 5.8 * smoothstep(x, -32, 24));
   const edge = bell((y - 44) / 18) * smoothstep(back, 6, 24) * smoothstep(x, 20, 40);
   const mid = 2.5 + .165 * (y - 38);
   const from = p.z - mid;
@@ -77,19 +75,25 @@ function spread(p, load) {
   p.x += soften * (1.6 * bell(from / 7) + log1p(exp((57 - p.x) / 3)) * 2);
 }
 
-// Sample penetration, not height: a missing corner contributes no force,
-// and a free point never gets pulled onto the other pad.
-function compress(p, pad, sin, cos, allowance) {
-  const { x, y, z, along, back } = p;
-  const reach = smoothstep(abs(along), 2, 20) * smoothstep(back, -2, 10) * smoothstep(y, 37, 71);
-  if (!reach || y >= STEP * (LENGTH - 1) || abs(x) >= HALF * STEP) return;
+// Sample the penetration. A missing grid corner contributes no force.
+function penetration({ x, y, z, along }, pad) {
+  if (y <= 0 || y >= STEP * (LENGTH - 1) || abs(x) >= HALF * STEP) return 0;
   const s = along > 0 ? 1 : -1, u = x / STEP + HALF, v = y / STEP, i = Math.floor(u), j = Math.floor(v);
   const k = (s > 0 ? WIDTH * LENGTH : 0) + j * WIDTH + i, a = u - i, b = v - j;
-  const d = lerp(lerp(max(0, pad[k] - s * z), max(0, pad[k + 1] - s * z), a),
+  return lerp(lerp(max(0, pad[k] - s * z), max(0, pad[k + 1] - s * z), a),
     lerp(max(0, pad[k + WIDTH] - s * z), max(0, pad[k + WIDTH + 1] - s * z), a), b);
+}
+
+// Coarser triangles bridge the convex rim. Leave room for the error of
+// the chord between vertices when both levels sample the fine field.
+function compress(p, pad, sin, cos, allowance) {
+  const { y, z, along, back } = p;
+  const reach = smoothstep(abs(along), 2, 20) * smoothstep(back, -2, 10) * smoothstep(y, 37, 71);
+  if (!reach) return;
+  const d = penetration(p, pad), s = along > 0 ? 1 : -1;
   if (!d) return;
-  // Keep at least two fifths
-  // of the depth of the pad under its bone, measured perpendicular to it.
+  // Measure pad thickness perpendicular to the corresponding bone.
+  // Leave two fifths under it, including a margin for the rig's bow.
   const share = s > 0 ? .47 : .53;
   const limit = (y * cos - .415 * back) / sin - s * z;
   p.z += s * min(max(0, limit), (d + allowance * Math.expm1(-d / allowance)) * reach * share);
@@ -97,24 +101,26 @@ function compress(p, pad, sin, cos, allowance) {
 
 export function kneePads() {
   const pad = new Float64Array(2 * WIDTH * LENGTH), area = new Float64Array(LENGTH), load = new Float64Array(LENGTH);
-  return (levels, triangles, sin, cos, cover) => {
+  return (levels, triangles, sin, cos) => {
     heights(pad, levels[0], triangles);
     const pressure = press(pad, area, load);
     if (!pressure) return false;
     for (const points of levels) for (const p of points) {
       spread(p, load);
+      // Bone blending alone can flatten the underside of the thigh.
+      // Let the rim spread back instead of pulling clear skin down.
       if (p.along > 20 && p.back > 0) {
-        const short = max(0, .415 * p.back + p.z * sin - p.y * cos);
-        const support = smoothstep(p.along, 24, 46) * smoothstep(p.back, 8, 24);
-        p.z -= support * short / sin;
+        const thickness = p.y * cos - p.z * sin;
+        const short = max(0, .415 * p.back - thickness);
+        const support = smoothstep(p.along, 37, 46) * smoothstep(p.back, 8, 24)
+          * smoothstep(p.y, 34, 54) * smoothstep(thickness, 0, 9);
+        p.y += support * short / cos;
       }
     }
     heights(pad, levels[0], triangles);
-    const front = kneecap(cover, Math.atan2(sin, cos), .82 * pressure);
     for (const points of levels) for (const p of points) {
-      compress(p, pad, sin, cos, points === levels[0] ? 6.5 : 16);
-
+      compress(p, pad, sin, cos, points === levels[0] ? 6.5 : 20);
     }
-    (levels.cushion ??= cushion(levels))(front);
+    return pressure;
   };
 }
