@@ -94,7 +94,7 @@ Each is at `parametric-human/features/` followed by its id.
 | `body-fat` | [`bodyFat`, `glutes`](body-fat.md) | |
 | `feet` | [`feet`, `toenails`](feet.md) | `skin`, `nails` |
 | `navel` | [`navel`](navel.md) | |
-| `pregnancy` | `pregnancy` | `chest`, `proportions` |
+| `pregnancy` | `pregnancy`, [`postpartum`](chest.md#after-birth) | `chest`, `proportions` |
 | `swelling` | [`swelling`](veins.md) | |
 
 `features/adult` has all of them as `adultFeatures`, and each by name. A feature without those it needs throws when the assembler is made. The order of the list has no effect.

@@ -19,6 +19,7 @@ const human = assembleHuman(base, {
 | `moles` | 0–1 | 0.3 | How many moles show |
 | `pores` | 0–2 | 1 | Depth of the pores |
 | `oil` | 0–1 | 0.4 | Shine, strongest on the forehead, nose and chin |
+| `sebum` | 0–1 | 0 | Extra shine on the forehead, nose and chin |
 | `fuzz` | 0–1 | 0.5 | Down on the jaw, cheeks and forearms |
 | `creases` | 0–2 | 1 | Depth of all folds |
 | `lips` | 0–1 | 0.5 | Colour of the lips, from as pale as the skin around them to a deep red |
@@ -97,6 +98,23 @@ Each colour is taken apart into melanin and blood, and every local change adds o
 The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. How they branch and wind follows from `seed`. The left side differs from the right.
 
 A vein takes red out of the light that returns through the skin. On fair skin it looks blue-green. Under more melanin the colour fades and the relief remains.
+
+## After contact
+
+Add a temporary print to `skin.marks` when the contact ends. For example, `{ id: 'sock_cuff', minutesSinceRelease: 20, strength: 1 }` leaves a shallow indentation with a fading flush. Set the elapsed time in the recipe when assembling a still. The centre is pale at release, then colour returns before the groove smooths out.
+
+| `id` | Placement | Default side |
+| --- | --- | --- |
+| `sock_cuff` | A ribbed band around the lower calf | Both |
+| `waistband` | Around the abdomen and hips | No side |
+| `shoulder_strap` | Over the shoulder between the neck and arm | Both |
+| `pillow_crease` | A branching crease across the cheek towards the temple | One, chosen by the skin seed |
+
+`minutesSinceRelease` starts at 0. The print disappears after 15 to 45 minutes according to `strength` (0 to 1, default 0.8). Set `side` to `'left'` or `'right'` for a single cuff, strap or pillow crease. These prints take only those fields and `id`.
+
+`skin.sebum` adds shine on the forehead, nose and chin without changing the cheeks or the skin colour. The added shine is visible in WebGL on mapped and layered skin. The film exporter carries the pigment and relief of the prints.
+
+For visible breath, call `breathVapor(human, { temperatureC: -4, exhale: 0.7 })` after posing. This function from `parametric-human` returns the midpoint of the lips as `position` in world metres, unit vectors `direction` and `up`, the mouth opening `openingMm` and a relative `emission` from 0 to 1 for your particle renderer. It returns `null` at 10 °C or warmer or when `exhale` is 0. Supply `exhale` from 0 to 1.
 
 ## Marks and conditions
 
@@ -273,3 +291,5 @@ LOD1 carries the regional tone and the large marks. `mesh.userData.film` on the 
 The layout of the folds follows Lemperle et al. (2001). Regional pores follow Flament et al. (2015), oil Youn et al. (2002) and down Otberg et al. (2004). The range of colours starts from Coetzee and Perrett (2014), Xiao et al. (2017), Jung et al. (2017) and Wang et al. (2015), and from spectra of 100 forearms by the National Institute of Standards and Technology (Cooksey et al. 2017, [doi:10.18434/M38597](https://doi.org/10.18434/M38597)), converted to CIELAB here in December 2026. Differences between forehead, cheek, hand and arm follow the first two. Colour separation follows Tsumura et al. (2003), and light in the skin Penner (2011) and Jimenez et al. (2015). Full references are beside the values in [`src/skin/`](../src/skin).
 
 `node --test tests/skin.test.mjs` checks traits, pigments and blood. With `HUMAN_BASES=build` it also checks folds, palms, nails and film data on a real figure.
+
+The quick return of colour follows the [response of skin blood flow to brief compression](https://pubmed.ncbi.nlm.nih.gov/32212024/). The longer fade times for clothing and pillow marks are visual estimates.

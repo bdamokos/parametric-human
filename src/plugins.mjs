@@ -6,7 +6,7 @@ const core = new Set([...contract.targets.identity, ...contract.targets.expressi
 // The features that take care of a recipe field, so that an assembler without one can say what is missing.
 const owners = {
   skin: 'skin', irisHex: 'optics', pupilSize: 'optics', brows: 'optics', speaking: 'mouth', nails: 'nails', face: 'face', ageing: 'ageing',
-  chest: 'chest', underlayer: 'chest', bodyFat: 'body-fat', glutes: 'body-fat', feet: 'feet', toenails: 'feet', navel: 'navel', pregnancy: 'pregnancy',
+  chest: 'chest', underlayer: 'chest', bodyFat: 'body-fat', glutes: 'body-fat', feet: 'feet', toenails: 'feet', navel: 'navel', pregnancy: 'pregnancy', postpartum: 'pregnancy',
   proportions: 'proportions', hairLoss: 'hair-loss', bodyHair: 'body-hair', shaving: 'body-hair', swelling: 'swelling',
   'asymmetry.face': 'face', 'asymmetry.smile': 'face', 'asymmetry.chest': 'chest', 'asymmetry.shoulders': 'proportions', 'asymmetry.head': 'proportions',
 };

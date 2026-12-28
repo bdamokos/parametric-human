@@ -34,7 +34,7 @@ const { asset } = contract;
 // that isn't named here comes after the others of its phase.
 const ORDER = {
   read: ['chest', 'marks', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
-  shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'stance', 'pregnancy', 'swelling', 'proportions'],
+  shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
   surface: ['skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
   finish: ['mouth', 'hands'],
@@ -195,7 +195,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   facts.stature = stature;
   const figure = {
     root, bones, skeleton, lod, meta, form, level, detail, atLeast: (part, name) => reaches(detail, part, name), recipe: r, features: active, skinHex: drawn,
-    years: facts.years, pregnancy: 0, swelling: null, hairLoss: null, ...Object.assign({}, ...steps(features, 'slots').map(({ id, run }) => run(states.get(id)))),
+    years: facts.years, pregnancy: 0, postpartum: null, swelling: null, hairLoss: null, ...Object.assign({}, ...steps(features, 'slots').map(({ id, run }) => run(states.get(id)))),
     nativeHeight: stature, reshape: [], finer: [], plugins: new Map(), state: null, get disposed() { return disposed; },
   };
   const clothes = new Set(), motion = registerMotion(figure, clothes);

@@ -7,6 +7,8 @@ import { releaseShared, shareGeometry } from './geometry.mjs';
 import { fine } from './face-features.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
+import { pressureAmounts } from './physiology/pressure.mjs';
+import { striaePaint } from './physiology/postpartum.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { grainTile, marksTile } from './skin/patterns.mjs';
@@ -98,7 +100,8 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ at }) => at === 'buttock')) throw new RangeError('Marks at buttock are for adult figures');
   const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
-  const mapped = reaches(detail, 'skin', 'mapped'), marked = patches.length || traits.marks.length || skinConditions.some(name => traits[name]);
+  const mapped = reaches(detail, 'skin', 'mapped'), recovery = figure.postpartum;
+  const marked = patches.length || recovery?.striae || traits.marks.some(mark => mark.minutesSinceRelease === undefined || pressureAmounts(mark).depth) || skinConditions.some(name => traits[name]);
   // The skin over the veins of the hands gets thinner with age. Swelling hides them, and the tendons.
   const flat = 1 - .8 * (figure.swelling?.hands ?? 0), drawn = (traits.veins + .6 * (1 - traits.veins) * (years?.hands ?? 0)) * flat;
   const legs = traits.varicose || traits.spider_veins;
@@ -115,7 +118,12 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     const { chest } = figure, middle = chest?.middle(side), fold = middle && chest.fold(side);
     return middle && { point: on === 'fold' ? fold : middle, down: Math.max(20, 1080 * middle.distanceTo(fold) - 18) };
   };
-  const itemsOn = surface => [...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone, apex: operated }), ...paintConditions(surface, traits, { seed: traits.seed, skin: { ...tone, adult: figure.meta.stage === 'adult' } }), ...paintPatches(surface, patches, figure)];
+  const itemsOn = surface => [
+    ...paintMarks(surface, traits.marks, { seed: traits.seed, skin: tone, apex: operated }),
+    ...paintConditions(surface, traits, { seed: traits.seed, skin: { ...tone, adult: figure.meta.stage === 'adult' } }),
+    ...paintPatches(surface, patches, figure),
+    ...(recovery?.striae ? striaePaint(surface, recovery, traits.seed, tone) : []),
+  ];
   const drawings = traits.tattoos.length ? yield* tattooing.draw(traits.tattoos, traits.seed) : [];
   // A body without pictures of its own takes the large marks into its vertex colours.
   const stain = (mesh, colour) => {

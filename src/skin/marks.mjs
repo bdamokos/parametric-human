@@ -3,6 +3,7 @@
 // millimetres: `x` to the right and `y` up as an onlooker sees it. It adds to
 // the two pigments of the skin (blood, melanin), so the same redness turns
 // brown or purple on dark skin, and it can have height, shine and lost pores.
+import { paintPressure, pressureIds, readPressure, sebum } from '../physiology/pressure.mjs';
 import { expectOptions } from '../shared/options.mjs';
 import { cellulite } from './cellulite.mjs';
 import { bell, random, smooth } from './chart.mjs';
@@ -318,17 +319,18 @@ export const hornLayer = { key: 'horn', colour: `
 ` };
 
 /** Kinds of marks that a recipe can place. */
-export const skinMarkIds = Object.freeze(Object.keys(KINDS));
+export const skinMarkIds = Object.freeze([...Object.keys(KINDS), ...pressureIds]);
 const surgical = Object.keys(KINDS).filter(id => KINDS[id].on);
 /** Whether only adults can have it. */
 export const isAdultMark = id => surgical.includes(id);
-// Scars and bruises alone change with time, and cloth has no strength.
+// Contact marks have fields of their own. Scars and bruises alone change with time, and cloth has no strength.
 const takes = (id, key) => ({ months: /^(surgical|wide|burn|mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$/, at: /^(?!(mastectomy|chest_masculinisation|inframammary|anchor|lollipop|abdominal|caesarean)_scar$)/, side: /^(?!(abdominal|caesarean)_scar$)/, days: /^bruise$/, strength: /^(?!plaster)/, color: /^plaster$/ })[key]?.test(id) ?? true;
 const RANGE = { size: [1, 200], strength: [0, 1], turn: [-360, 360], months: [0, 1200], days: [0, 30], seed: [0, 2 ** 32] };
 /** Complete one entry of `skin.marks`. */
 export function skinMark(given, number) {
   const name = 'skin.marks[' + number + ']';
   if (given === null || typeof given !== 'object' || Array.isArray(given)) throw new TypeError('Expected ' + name + ' as an object');
+  if (pressureIds.includes(given.id)) return readPressure(given);
   if (!Object.hasOwn(KINDS, given.id)) throw new RangeError(name + '.id is ' + given.id + ', not one of ' + skinMarkIds.join(', '));
   const kind = KINDS[given.id], mark = { id: given.id, at: null, side: null, size: kind.size, strength: .8, turn: 0, shift: [0, 0], months: 48, days: 3 }, fields = ['at', 'side', 'shift', ...Object.keys(RANGE), 'color'].filter(key => takes(mark.id, key));
   expectOptions(given, ['id', ...fields], 'field of a ' + mark.id);
@@ -431,6 +433,7 @@ function operated(surface, mark, i, seed, skin, apex) {
 /** Paint for each mark, for `skinLayers`. `apex` finds the chest and its fold on one side. */
 export function paintMarks(surface, marks, { seed, skin, apex }) {
   return marks.flatMap((mark, i) => {
+    if (pressureIds.includes(mark.id)) return paintPressure(surface, mark, (seed + 7919 * (i + 1)) >>> 0, skin);
     const kind = KINDS[mark.id], places = kind.on ? operated(surface, mark, i, seed, skin, apex) : [];
     if (kind.make && !kind.on) {
       const { own, frame } = settle(surface, mark, i, seed);
@@ -554,6 +557,7 @@ const FIELDS = [vitiligo, cellulite], SPREAD = {
     return Object.assign(list, { wide: .16, apart: 40 });
   },
   cellulite,
+  sebum,
 };
 /** The bands of one site: how far they reach, and `at(x, y, wide, soft)`, which gives how clear one is there and how far from its middle. */
 function stretchBands(seed, strength) {

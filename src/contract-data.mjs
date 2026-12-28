@@ -871,6 +871,7 @@ export default {
     "navel",
     "underlayer",
     "asymmetry",
+    "postpartum",
     "speaking",
     "restingHands",
     "level",
