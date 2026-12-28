@@ -21,7 +21,6 @@ import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
 import { lightInside } from '../shared/inside.mjs';
-import { knees } from '../shared/knees.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
@@ -38,7 +37,7 @@ const ORDER = {
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
   surface: ['skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
-  finish: ['mouth', 'hands'],
+  finish: ['body-fat', 'mouth', 'hands'],
 };
 
 // The steps of a phase as `{ id, run }` in their order. A feature gives one function, or several under names of their own.
@@ -430,14 +429,6 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield;
     yield* refine();
     yield;
-    if (adult && skin) {
-      const levels = [...new Set(lod.flat().filter(mesh => mesh.material.name === asset.materials.skin))];
-      // Share the template until the first bend that needs its own points.
-      installed.push(knees(figure, levels, mesh => {
-        if (!figure.reshape.length && (mesh !== skin || !refinement && !mesh.geometry.userData.reshaped)) ownPoints(mesh, facts.own);
-      }));
-      yield;
-    }
     // Last, because it moves the lips of the meshes as they will be drawn. While
     // the figure is put together, its hands take shape once the joints are set.
     const making = [];

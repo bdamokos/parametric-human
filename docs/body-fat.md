@@ -53,3 +53,9 @@ Each trait of `glutes` runs from -1 to 1.
 Buttocks sink with weight, age and lost weight ([Gonzalez 2006](https://doi.org/10.1007/s00266-005-0051-y), 87 patients), so [`age`](ageing.md) lowers them, and loosens the skin of the upper arms. `ageing.sag` sets how much. The amounts are estimates.
 
 When a hip bends, the crease goes, the buttock flattens and widens, and the lower valley opens. Each side follows its own hip joint each time `setPose` runs, from 20° of bend and in full at 90°. On a level seat the underside is pressed flat, so that buttocks and thighs rest on one plane, about 25 cm long. The top of a full thigh sinks a little. Where clothes settle in every pose (`motion: 'settled'`, the default from the `live` [level](levels.md) up), trousers follow both. With `motion: 'joints'`, as at `crowd`, they keep their cut, and someone with full buttocks sits a few centimetres higher on them. `setPose` finds the height of the figure from that.
+
+## Deep knee bends
+
+When the calf meets the back of the thigh, both give way and widen at the sides. A fuller leg can make contact earlier in the bend. The two levels of detail use the same contact area, measured on the detailed skin. Fitted trousers and shorts follow the change.
+
+`assembleHuman` includes this behaviour even when the recipe omits `bodyFat` and `glutes`. With a [custom assembler](modules.md), include the `bodyFat` feature.
