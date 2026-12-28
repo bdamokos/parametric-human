@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { hang } from '../shared/arm-clearance.mjs';
+import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
 import { track, mix } from './motion-track.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
@@ -86,6 +86,7 @@ function footTrack(plan, side) {
 function upper(rig, plan, motion, orient, shapeHand) {
   const { yaw, armSwing, headLead } = plan, { pulse, drive, gait } = motion;
   const chestYaw = yaw - gait.chest * pulse * degree;
+  const skeleton = rig.pelvis.skeleton;
   const frame = face(chestYaw).multiply(rotation(Z, -.37 * motion.list)).multiply(rotation(X, gait.lean * drive * degree));
   rig.spine.forEach((link, i) => setWorld(link, orient.clone().slerp(frame, (i + 1) / rig.spine.length)));
   if (headLead !== false && rig.head && rig.neck) {
@@ -99,7 +100,7 @@ function upper(rig, plan, motion, orient, shapeHand) {
     const turn = frame.clone().multiply(rotation(Z, dir * (hang.abduct + drive * mix(.02, .10, gait.run))))
       .multiply(rotation(X, hang.back - drive * (gait.swing * swing - 2 * gait.run) * degree))
       .multiply(rotation(Y, -dir * mix(hang.roll, .16 + .14 * swing, gait.run)));
-    carryArm(rig.pelvis.skeleton, side, arm.arm, turn);
+    carryArm(skeleton, side, arm.arm, turn);
     const bend = mix(hang.flex + drive * (13 + 9 * swing) * degree, (92.5 + 6 * swing) * degree, gait.run);
     turn.multiply(rotation(X, -bend)).multiply(rotation(Y, dir * mix(hang.supinate, .30, gait.run)));
     setWorld(arm.forearm, turn);
@@ -107,6 +108,7 @@ function upper(rig, plan, motion, orient, shapeHand) {
     setWorld(arm.hand, turn);
     shapeHand?.(side, drive * (.08 + .44 * gait.run));
   }
+  if (motion.arms) hangArms(skeleton, {}, motion.arms);
   return chestYaw;
 }
 
@@ -209,10 +211,47 @@ function cubic(u, a, b, v, w) {
   return mix(a, b, smooth(u)) + u * (1 - u) * ((1 - u) * v - u * w);
 }
 
+// The contact search can change its answer as it crosses garment seams.
+// Sample it against known poses and interpolate the two angular corrections
+// per arm, so those changes do not become jumps in a wrist's velocity.
+function armTrack(rig, plan, frame) {
+  const { armSwing } = plan;
+  if (armSwing === false || armSwing.left === false && armSwing.right === false) return () => null;
+  const beats = Math.ceil(plan.duration / (.08 * plan.scale)), keys = [];
+  for (let i = 0; i <= beats; i++) {
+    const t = plan.duration * i / beats, pose = frame(t);
+    let angles = {};
+    if (pose.gait.run < 1) {
+      const center = plan.startPos.clone().addScaledVector(plan.forward, plan.at(t).distance);
+      center.y = plan.height + rig.legLength;
+      seat(rig, center, pose.orient);
+      upper(rig, plan, pose, pose.orient);
+      angles = weighArms(rig.pelvis.skeleton, { ...armSwing, swing: pose.drive });
+    }
+    const values = sides.flatMap(side => [angles[side]?.lift ?? 0, angles[side]?.tilt ?? 0]);
+    keys.push([t, values]);
+  }
+  const at = track(keys);
+  return (time, run) => {
+    if (run >= 1) return null;
+    const values = at(time), share = 1 - run, arms = {};
+    sides.forEach((side, i) => {
+      const lift = values[i * 2], tilt = values[i * 2 + 1];
+      if (lift || tilt) arms[side] = { lift: lift * share, tilt: tilt * share };
+    });
+    return arms;
+  };
+}
+
 function prepare(rig, plan) {
   const tracks = Object.fromEntries(sides.map(side => [side, footTrack(plan, side)]));
   const step = plan.steps, phaseAt = track(step.map((s, i) => [s.land, i]));
-  const frame = t => frameAt(plan, tracks, phaseAt, rig, t);
+  const raw = t => frameAt(plan, tracks, phaseAt, rig, t), arms = armTrack(rig, plan, raw);
+  const frame = t => {
+    const pose = raw(t);
+    pose.arms = arms(t, pose.gait.run);
+    return pose;
+  };
   const y = (t, knee, side) => level(rig, plan, frame(t), t, knee, side);
   const flight = plan.flights.map(({ from, to, step: i }) => {
     const h = Math.min(y(from, 20, step[i].side), y(to, 18, step[i + 1].side)) - .003 * plan.legLength;
