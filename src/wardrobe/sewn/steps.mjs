@@ -225,7 +225,8 @@ function armhole({ geometry }, garment, { ids: own }, first) {
 export function* steps(figure, garment) {
   const { mesh, cloth, long, rest, seam } = garment, { geometry } = mesh, { skeleton, bones } = figure, sides = place(figure, garment), tube = outline(rest, seam, cloth);
   yield;
-  const arms = riding(garment, sides, tube.axis), elbows = long ? yield* fold(figure, garment, sides) : [], ends = long ? [] : arms.map(({ side }) => pushed(figure, garment, sides[side]));
+  const room = figure.meta.stage === 'adult' ? rollRoom(figure, mesh, { cut: rest }) : undefined;
+  const arms = riding(garment, sides, tube.axis), elbows = long ? yield* fold(figure, garment, sides, room) : [], ends = long ? [] : arms.map(({ side }) => pushed(figure, garment, sides[side]));
   yield;
   const total = new Float32Array(rest.length / 3), moved = new Uint8Array(total.length), turns = new Float32Array(total.length), own = new Float32Array(total.length), free = Float32Array.from(seam, s => 1 - smoothstep(s, -2200, -600)), height = new Float32Array(total.length);
   for (const { ids, sleeve, pit } of arms) for (const i of [...ids, ...sleeve, ...pit]) moved[i] = 1;
@@ -235,7 +236,6 @@ export function* steps(figure, garment) {
     own[i] = tube.at(turns[i], rest[3 * i + 1]);
   }
   const body = Uint32Array.from(moved.keys()).filter(i => moved[i] && seam[i] < 0), { shade, first } = shading(mesh, garment, moved), holes = arms.map(({ side }) => armhole(mesh, garment, sides[side], first)), matrices = new Float64Array(12 * skeleton.bones.length);
-  const room = figure.meta.stage === 'adult' && rollRoom(figure, mesh, rest);
   const chest = new Matrix4(), limb = new Matrix4(), d = new Vector3(), at = name => skeleton.bones.indexOf(bones[name]), breast = at('spine_03'), joints = arms.map(({ side }) => at('upperarm_' + side));
   // From 0 on a hanging arm to 1 on one held straight up.
   function raised({ upper }, j) {
@@ -286,7 +286,7 @@ const wide = {
   thin: .90, point: 0, taut: .35, stiff: .009, swell: .34,
   wave: .036, depth: .0075, sharp: .55, cross: .12, wander: .30,
 };
-function* fold(figure, garment, sides) {
+function* fold(figure, garment, sides, room) {
   const { mesh, rest, seam, cloth } = garment, v = new Vector3(), arms = sleeveData(figure, { long: true, weave: 'oxford' });
   const drapes = {}, data = arms.map(arm => {
     const { ids } = sides[arm.side];
@@ -298,7 +298,7 @@ function* fold(figure, garment, sides) {
     const profile = sleeveProfile(mesh, rest, arm);
     if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, { ...sleeveFabric({ weave: 'oxford' }), ...wide });
   }
-  const fits = elbowFit({ mesh, data }, drapes, 0);
+  const fits = elbowFit({ mesh, data }, drapes, 0, room);
   // All bends at once, so that no pose has to wait for its folds.
   const worn = fits.filter(fit => drapes[fit.side]), { position: { array: p }, normal: { array: n } } = mesh.geometry.attributes;
   for (const fit of worn) yield* fit.ahead();

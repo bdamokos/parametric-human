@@ -100,9 +100,10 @@ function garment(slot, color, pattern, { trim, length = [], long = false } = {})
         if (lines.length) {
           limbWeights(figure.skeleton, geometry.attributes, lines);
           drapes ??= closeDrapes(figure, mesh, lines, close);
-          elbows[level] = closeElbow(mesh, lines, drapes, level);
+          const room = rollRoom(figure, mesh);
+          elbows[level] = closeElbow(mesh, lines, drapes, level, room);
           motionPanel(figure, mesh, 'sleeve', elbows[level]);
-          rooms[level].push(rollRoom(figure, mesh));
+          rooms[level].push(room);
           yield;
         }
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.

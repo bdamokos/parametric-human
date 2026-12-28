@@ -167,9 +167,10 @@ export function upper(spec) {
         for (const panel of panels) {
           yield;
           const level = Number(!figure.lod[0].includes(panel.mesh));
-          panel.data = elbowFit(panel, drapes, level);
+          const room = figure.meta.stage === 'adult' ? rollRoom(figure, panel.mesh, { holds: true }) : undefined;
+          panel.data = elbowFit(panel, drapes, level, room);
           arms[level].push(...panel.data);
-          if (figure.meta.stage === 'adult') rooms[level].push(rollRoom(figure, panel.mesh));
+          if (room) rooms[level].push(room);
         }
         for (const [level, { body, skin }] of long ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));

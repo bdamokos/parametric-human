@@ -160,7 +160,7 @@ export function elbowDrape({ bones }, arm, profile, fabric) {
 // height above the averaged cloth. At every solved bend, store how far the
 // drape carries it from the skinned cut, in the frame of the limb it lies on.
 // A pose then only blends those displacements.
-export function elbowFit({ mesh, data }, drapes, level) {
+export function elbowFit({ mesh, data }, drapes, level, room) {
   const { position, normal, skinIndex, skinWeight } = mesh.geometry.attributes, { bones, boneInverses } = mesh.skeleton;
   // The cut belongs to the pattern. The state immediately before
   // the drape can already include a seated lap or a raised shoulder.
@@ -316,6 +316,7 @@ export function elbowFit({ mesh, data }, drapes, level) {
         // makes room for the forearm itself.
         if (raised) for (let j = 0; j < cap.length; j++) if (cap[j]) for (let k = 6 * j; k < 6 * j + 6; k++) blend[k] *= 1 - raised * cap[j];
         if (roll) unwind(blend, roll);
+        room?.fold(arm.side, patch.ids, blend);
         carry(blend);
       } else restore();
       return degrees;
@@ -414,8 +415,8 @@ export function closeDrapes(figure, mesh, lines, fabric) {
     return profile ? [[arm.side, elbowDrape(figure, arm, profile, fabric)]] : [];
   }));
 }
-export function closeElbow(mesh, lines, drapes, level) {
-  return elbowFit({ mesh, data: lines }, drapes, level).map(fit => {
+export function closeElbow(mesh, lines, drapes, level, room) {
+  return elbowFit({ mesh, data: lines }, drapes, level, room).map(fit => {
     let relax, eased = null;
     function ease() {
       const degrees = drapes[fit.side]?.bend() ?? 0;
