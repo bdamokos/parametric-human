@@ -108,7 +108,7 @@
     "./wardrobe/pants": "./src/library/wardrobe/pants.mjs",
     "./wardrobe/skirts": "./src/wardrobe/skirts.mjs",
     "./wardrobe/evening": "./src/wardrobe/evening.mjs",
-    "./wardrobe/footwear": "./src/footwear/index.mjs",
+    "./wardrobe/footwear": "./src/footwear/public.mjs",
     "./wardrobe/workwear": "./src/workwear/index.mjs",
     "./hair/short": "./src/library/hair/short.mjs",
     "./hair/medium": "./src/library/hair/medium.mjs",
