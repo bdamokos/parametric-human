@@ -29,7 +29,7 @@ On an assembled figure the solver reads the sole of the shoe or bare foot the fi
 Set `gait: 'auto'` to let a route on firm, level ground accelerate from standing through a walk into a run and brake back to standing. Plan a straight route with room to build speed and slow down. If the route is too short to run or the requested pace is below the transition speed, the figure walks.
 
 ```js
-const route = planFootsteps({
+const runningRoute = planFootsteps({
   skeleton: human.skeleton,
   targetPos: { x: 0, z: 20 },
   gait: 'auto',
@@ -37,7 +37,7 @@ const route = planFootsteps({
   strike: 'midfoot',
 });
 function move(seconds) {
-  return evaluateLocomotionPose(human.skeleton, route, seconds);
+  return evaluateLocomotionPose(human.skeleton, runningRoute, seconds);
 }
 ```
 
