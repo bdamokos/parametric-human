@@ -299,7 +299,7 @@ function* coat(hair, field, low, studio, {
 
 // The opaque layer under the cards, from the crown out to `edge` inside the
 // hairline, where it drops to the skin. Without cards it is the whole style.
-function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside, temples }) {
+function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside, temples, sink = () => 0 }) {
   const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : temples ? low ? 96 : 128 : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
   // Average the outline, so that no facet has to bridge a sideburn or a temple.
   function rim(angle) {
@@ -314,10 +314,10 @@ function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, b
     const rimArc = Math.acos(rim(angle));
     const arc = t * (temples ? lerp(1.53 - .48 * cos(angle), rimArc, smoothstep(t, .55, 1)) : rimArc);
     const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
-    return field.at(d, (drop ? 1 : max(1.5, height(d, field.inside(d)))) + (low ? 1.2 : 0));
+    return field.at(d, (drop ? 1 : max(1.5, height(d, field.inside(d)))) + (low ? 1.2 - sink(d) : 0));
   }
   // Under the thin hair towards the hairline it is as light as that.
-  const light = t => hair.cards ? a => lerp(shade(a), 1.35, smoothstep(t, .55, .85)) : shade;
+  const light = t => hair.cards ? a => lerp(shade(a), 1.05, smoothstep(t, .55, .85)) : shade;
   hair.row(1, () => point(0, 0), true, shade);
   for (let k = 1; k <= rings; k++) hair.row(count, angle => point(tau - angle, k / rings), false, light(k / rings));
   hair.row(count, angle => point(tau - angle, 1, true), false, light(1));
@@ -361,8 +361,11 @@ const softNape = (field, cover) => Object.assign(d => lerp(cover(d), .74 * smoot
 function cut({ field: reshape = field => field, ...spec }) {
   const build = function* ({ crown, lengths, fit, low, studio, figure, options }) {
     const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
-    const { length, edge = a => .15 + .2 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
-    if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside } : {
+    const { length, edge = a => .23 + .12 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
+    if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside,
+      // A few coarse cards leave it bare on the clipped sides, a smooth plate with an
+      // edge. There it goes under the skin, which carries follicles.
+      sink: d => spec.temples ? 0 : 9 * (1 - smoothstep(blend(d), .04, .2)) } : {
       edge: spec.solid ?? (() => .05),
       temples: spec.temples,
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
@@ -440,7 +443,9 @@ function cut({ field: reshape = field => field, ...spec }) {
   };
   const follicles = function* ({ fit, figure, options }) {
     const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn));
-    const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.outline));
+    const cover = spec.cover ? spec.cover(field) : softNape(field, hairlineCover(field.outline, { depth: .92 }));
+    // What the scissors or clippers grade to nothing thins out hair by hair.
+    cover.inside = Object.assign(d => field.inside(d), { deep: spec.graded ?? (d => .13 + .28 * nape(d)), apart: d => lerp(spec.bare ? .6 : .76, 1, smoothstep(spec.length(d, field.inside(d)), 6, 22)) });
     return spec.beside ? partedCover(cover, spec.beside) : cover;
   };
   return { build, follicles, options: ['sideburn'] };
@@ -456,7 +461,7 @@ const graded = (d, rim, short, long, band) => tapered(rim, lerp(short, 2, nape(d
 // factor on every step down the nape, or it would seem to end in a ledge.
 const thinned = (d, rim) => 10 ** (-1.7 * smoothstep(-d.z, .2, .7) * (1 - clamp(rim / .42, 0, 1)));
 // The backing under it ends higher up, on no even line.
-const raised = a => .15 + (.28 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8);
+const raised = a => .25 + (.18 + .05 * sin(13 * a) + .03 * sin(29 * a + 1)) * smoothstep(-cos(a), .3, .8);
 
 // An even clipper length straight on the skin, which shows through it. The
 // hairline thins out over a centimetre.
@@ -539,6 +544,7 @@ const fade = cut({
   strands: l => l > 26 ? 4 : l > 15 ? 2 : 1, width: l => clamp(.15 * l, 3.2, 4.5),
   // From bare skin over the ears and nape to the full tone of the short sides.
   field: fadeField,
+  graded: d => lerp(.55, .2, smoothstep(d.z, .5, .8)),
   cover: field => Object.assign(d => .97 * smoothstep(field.inside(d), -.02, lerp(.3 + .06 * smoothstep(-d.z, 0, .5), .1, smoothstep(d.z, .5, .8))) ** 1.2, { reach: 3.2 }),
   bare: true,
   edge: a => .38 + .035 * sin(3 * a + 1), solid: () => .2,

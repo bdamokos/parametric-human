@@ -131,7 +131,7 @@ function greying({ r, g, b }) {
 
 // Every hair of the strand cards of one mesh.
 function cardStrands(mesh, { spacing, density, seed }) {
-  const { hair } = mesh.material.userData, { uv, color, position, aged } = mesh.geometry.attributes, points = world(mesh);
+  const { hair } = mesh.material.userData, { uv, color, position, aged, rooted } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
   const mixed = aged && hair.white ? () => 1 : greying(base);
   const out = { points: [], counts: [], radius: [], color: [] };
@@ -232,14 +232,29 @@ function cardStrands(mesh, { spacing, density, seed }) {
       a.copy(b);
     }
     const widths = Array.from({ length: rows }, (_, r) => .5 * v.fromBufferAttribute(position, start + r * across).distanceTo(w.fromBufferAttribute(position, start + r * across + last)));
+    // The stretch of a hair between the place where it starts at the hairline and
+    // where it ends beyond, in the same order as on the live cards.
+    const started = ({ start: root, end, warm }) => {
+      const order = ((warm - WARMTH[0]) / (WARMTH[1] - WARMTH[0]) + rooted.getY(start)) % 1, last = rows - 1;
+      let from = end, to = root;
+      for (let k = 0; k <= 16; k++) {
+        const v = lerp(root, end, k / 16), s = clamp(reached(down, v), 0, 1) * last, i = min(floor(s), last - 1);
+        if (1.0001 - lerp(rooted.getX(start + i * across), rooted.getX(start + (i + 1) * across), s - i) <= order) { if (to > root) break; else continue; }
+        from = min(from, v);
+        to = v;
+      }
+      return [from, to];
+    };
     const wide = widths[floor(rows / 2)] || 1e-6, widest = max(...widths);
     for (const strand of bundle(hair.kind, lane)) {
       if (density < 1 && random() > density) continue;
-      const span = strand.end - strand.start, from = reached(down, strand.start), to = reached(down, strand.end), first = share(course, from), run = share(course, to) - first;
+      const [begin, end] = rooted ? started(strand) : [strand.start, strand.end], span = end - begin;
+      if (span < .12 * (strand.end - strand.start)) continue;
+      const from = reached(down, begin), to = reached(down, end), first = share(course, from), run = share(course, to) - first;
       // A hair weaves about the course of its card, so it is a little longer.
       const steps = max(3, ceil(max(1.6 * (share(runs, to) - share(runs, from) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
       const thick = min(.00007, widen * clamp(.62 * strand.radius * wide, thinnest, thickest));
-      const row = start + min(rows - 1, floor(reached(down, strand.start + .5 * span) * rows)) * across;
+      const row = start + min(rows - 1, floor(reached(down, begin + .5 * span) * rows)) * across;
       add(strand, steps, thick, row, (f, p) => {
         const at = reached(course, first + f * run), [x, z] = strand.at(share(down, at));
         along(half, at, b);

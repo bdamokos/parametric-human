@@ -449,7 +449,7 @@ function cut(spec, weigh) {
       crown.cards.ribbon(low ? 4 : 9, i % 6 === 5 ? 3 : i % 6 === 4 ? 2 : i % 2, t => {
         const turn = a + swept * t, p = offset(dir(spec.tuck * turn, Math.max(h - .05 * t, least * smoothstep(turn, 1.25, 1.55))), low ? 5.8 + 2 * smoothstep(t, 0, .4) : 2.5 + 5.3 * smoothstep(t, 0, .3));
         const n = p.clone().sub(centre).normalize(), up = v(0, 1, 0).addScaledVector(n, -n.y).normalize();
-        return u => p.clone().addScaledVector(up, half * (.06 + .94 * smoothstep(t, 0, .45)) * u);
+        return u => p.clone().addScaledVector(up, half * (.5 + .5 * smoothstep(t, 0, .45)) * u);
       });
       // Their roots show, one behind the other. They are no darker than the rest.
       for (let k = start; k < colors.length / 3; k++) {
