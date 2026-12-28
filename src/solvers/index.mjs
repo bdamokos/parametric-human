@@ -94,3 +94,5 @@ export { findWay } from './drive-route.mjs';
 export { bodyCapsules } from './body-capsules.mjs';
 export { createHangingSolver } from '../shared/hanging.mjs';
 export { createHangingMotion, settleHanging } from './hanging-motion.mjs';
+export { evaluateCarEntry, planCarEntry, checkSeatbelt, fitSeatbelt, fitCarDriver, planDriving, evaluateDriving } from './driving.mjs';
+export { fitScooterRider, planScooterRide, evaluateScooterRide } from './scooter.mjs';

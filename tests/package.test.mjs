@@ -107,6 +107,7 @@ sweat-rates
 touch-places
 trunk-load
 upload
+vehicle
 worn-surface
 `.trim().split('\n');
 

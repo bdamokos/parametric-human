@@ -128,6 +128,8 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 **Mobility aids.** Push [wheelchairs](docs/wheelchair.md) by their rims, drive [power chairs and scooters](docs/driving.md) by joystick or tiller, use [sticks, crutches and walkers](docs/walking-aids.md), push [prams, rollators and chairs](docs/pushing.md) over slopes and kerbs, or ride [on a bus or train](docs/passengers.md). [Describe custom aids](docs/aids.md) as plain records.
 
+**Cars and e-scooters.** [Get into a car](docs/vehicles.md) under its roof, belt up over any chest or coat, steer hand over hand, change gear and check a mirror, or kick off on an e-scooter and lean into a bend.
+
 ## Faces and speech
 
 ![Neutral face, isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)

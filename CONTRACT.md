@@ -74,6 +74,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
+| `parametric-human/props/vehicle` | `CAR`, `readCar`, `createCar`, `moveCar`, `E_SCOOTER`, `readEScooter`, `createEScooter`, `moveEScooter`, `createSeatbelt`, `moveSeatbelt`. See [Vehicles](docs/vehicles.md) |
+| `parametric-human/solvers/driving` | `fitCarDriver`, `planDriving`, `evaluateDriving`, `planCarEntry`, `evaluateCarEntry`, `fitSeatbelt`, `checkSeatbelt` |
+| `parametric-human/solvers/scooter` | `fitScooterRider`, `planScooterRide`, `evaluateScooterRide` |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
 | `parametric-human/wardrobe/workwear` | `workwear`, `registerWorkwear`, `fitWorkwear`. Opt-in clothes and accessories. See [Workwear](docs/workwear.md) |
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |

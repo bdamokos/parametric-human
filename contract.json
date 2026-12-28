@@ -1142,7 +1142,17 @@
       "bodyCapsules",
       "claspHands",
       "planHandInHand",
-      "evaluateHandInHand"
+      "evaluateHandInHand",
+      "evaluateCarEntry",
+      "planCarEntry",
+      "checkSeatbelt",
+      "fitSeatbelt",
+      "fitCarDriver",
+      "planDriving",
+      "evaluateDriving",
+      "fitScooterRider",
+      "planScooterRide",
+      "evaluateScooterRide"
     ],
     "./sunburn": [
       "sunburn",
@@ -1888,6 +1898,32 @@
     ],
     "./props/kiosk": [
       "createKioskProps"
+    ],
+    "./props/vehicle": [
+      "CAR",
+      "E_SCOOTER",
+      "readCar",
+      "readEScooter",
+      "createCar",
+      "moveCar",
+      "createEScooter",
+      "moveEScooter",
+      "createSeatbelt",
+      "moveSeatbelt"
+    ],
+    "./solvers/driving": [
+      "evaluateCarEntry",
+      "planCarEntry",
+      "checkSeatbelt",
+      "fitSeatbelt",
+      "fitCarDriver",
+      "planDriving",
+      "evaluateDriving"
+    ],
+    "./solvers/scooter": [
+      "fitScooterRider",
+      "planScooterRide",
+      "evaluateScooterRide"
     ]
   },
   "presets": {
