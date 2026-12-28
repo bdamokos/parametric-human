@@ -47,6 +47,7 @@ Skeletal solvers accept a Three.js `Skeleton` with the [contract’s joint names
 | `planQueue`, `planPassing`, `yieldTo`, `measureOutline`, `createMeetingActor` | [Queues, corridors and doorways](meeting.md) with people who keep their feet planted and don't touch |
 | `planGroup`, `sampleGroup`, `createGroupActor` | [Groups in conversation](groups.md): two to eight people who stand, turn to who speaks and make room |
 | `planHandInHand(options)`, `evaluateHandInHand(plan, t)` and `claspHands` | [Two people walk hand in hand](children.md#hand-in-hand), whatever their heights. From `parametric-human/solvers/hand-holding` |
+| `planHandshake`, `planHandover`, `planGuiding`, each with its `evaluate…` | [Two people together](encounters.md): shaking hands, passing something on, a sighted guide. From `parametric-human/solvers/encounters` |
 | `planSitToStand(options)` and `evaluateSitToStandPose(skeleton, plan, t)` | [Stand up or sit down](#chair-transfers) with optional hand support. |
 | `shoulderGirdle(skeleton)` | Collarbone, blade and arm as [one mechanism](shoulder.md), for solvers that turn an arm themselves |
 | `shoulderRhythm`, `armPlane`, `clavicleDelta`, `scapulaDelta` | The shoulder rhythm behind it. Also available without imports as `parametric-human/solvers/scapulohumeral`. |

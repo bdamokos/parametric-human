@@ -1169,6 +1169,12 @@
       "checkDriver",
       "findWay",
       "bodyCapsules",
+      "planHandshake",
+      "evaluateHandshake",
+      "planHandover",
+      "evaluateHandover",
+      "planGuiding",
+      "evaluateGuiding",
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand",
@@ -1530,6 +1536,14 @@
       "childStature",
       "drawChild",
       "statureRegions"
+    ],
+    "./solvers/encounters": [
+      "planHandshake",
+      "evaluateHandshake",
+      "planHandover",
+      "evaluateHandover",
+      "planGuiding",
+      "evaluateGuiding"
     ],
     "./babies": [
       "BABY_MODES",

@@ -501,7 +501,7 @@ function solve(r, goals, options) {
 }
 
 // For arm-motion.mjs, which follows the same arm through time.
-export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, poseDigits, orient };
+export const armChain = { rig, request, setup, bodyAxes, collar, circle, bender, place, obstacles, clearance, poseDigits, orient };
 
 function inRoom(target) {
   if (target.frame || target.over) throw new TypeError('A target on a joint needs planArmMotion or createArmMotion');

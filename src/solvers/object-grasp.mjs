@@ -503,8 +503,8 @@ function lateral({ skin, scale, side, spec, parts }) {
   return { wrist, turn, values, held: [0, 1], spots, open, retreat: new Vector3(0, 0, -.09) };
 }
 function opposed({ skin, scale, side, spec, parts, size }) {
-  const { part, point, normal, style } = spec;
-  const grip = solveGrip(part, { side, point, normal, style, handLength: size / .455, trim: parts.filter(p => p !== part) });
+  const { part, point, normal, style, reverse } = spec;
+  const grip = solveGrip(part, { side, point, normal, style, reverse, handLength: size / .455, trim: parts.filter(p => p !== part) });
   if (!grip) throw RangeError('No opposed grip on ' + part.id);
   const target = gripTarget(grip);
   solveFingerGrasp(skin.model.skeleton, side, target.grasp);
