@@ -201,8 +201,8 @@ export function* bodice(ctx, cover) {
   const fitted = tailored && isFitted(ctx);
   yield;
   const skinBelow = nearestSkin(ctx.body, .06);
-  const radius = shoulder.x + (setIn || fitted ? .046 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
-  const top = span + (fitted ? .071 : setIn ? .065 : tailored ? .062 : .050 + .006 * heavy);
+  const radius = shoulder.x + (fitted ? .046 : setIn ? .040 : tailored ? .031 : close ? .008 : .014 + .010 * heavy);
+  const top = span + (fitted ? .071 : tailored ? .062 : .050 + .006 * heavy);
   const last = section(pit);
   const split = .375;
   function edge(u, face) {
@@ -233,7 +233,7 @@ export function* bodice(ctx, cover) {
         // A coat carries the yoke out to the point of the shoulder. Keep
         // the armhole shallow at the front and leave room for the blade.
         const hollow = fitted ? .021 : .023 + .006 * heavy;
-        const scoop = setIn ? .004 : hollow;
+        const scoop = setIn ? .009 : hollow;
         const sideX = lerp(last.width, radius, t) - scoop * arch;
         const crown = tailored ? .082 : close ? .073 : (ctx.spec.long ? .080 : .082) + .010 * heavy;
         const edgeShare = setIn ? smoothstep(amount, .58, 1) : 0;

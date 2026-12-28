@@ -11,6 +11,19 @@ const { sin, cos, hypot, PI, max, min } = Math;
 const bell = d => Math.exp(-d * d);
 const fold = d => bell(d) - .56 * bell(d + 1.55);
 
+// Two short pulls from the front of the armpit. Press them into the
+// eased cloth so that gathering the sleeve head does not iron them out.
+// Work in the upper arm's cutting plane, reflected for the other sleeve.
+export function coatDrag(p, shoulder, axis) {
+  const dx = Math.abs(p.x) - shoulder.x, dy = p.y - shoulder.y;
+  const out = dy * axis.x - dx * axis.y, down = dx * axis.x + dy * axis.y;
+  const front = smoothstep(p.z - shoulder.z, .018, .049) * (1 - smoothstep(down, .12, .15));
+  if (!front) return 0;
+  const crease = down + .56 * out;
+  return front * bell((out - .002) / .046) * (.0054 * fold((crease - .084) / .013)
+    + .0026 * fold((crease - .055 + .23 * out) / .012));
+}
+
 // Turn tightly over the point of the elbow but leave a longer run
 // inside. Concentrating the whole ring at the hinge inverts the crook.
 function elbowTurn(t, end, z, inside, outside) {

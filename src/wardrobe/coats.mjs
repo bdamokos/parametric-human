@@ -7,13 +7,11 @@ import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
 import { armTest } from './patterns.mjs';
-import { sleevePadding } from './sleeve-pattern.mjs';
+import { coatDrag, sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
 
 const { smoothstep, lerp } = MathUtils;
 const sides = [-1, 1];
-const bell = x => Math.exp(-x * x);
-const fold = d => bell(d) - .6 * bell(d + 1.5);
 const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 
 // Work along the surface normal so changes in fullness carry round the
@@ -33,24 +31,19 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         const x = .18 * Math.abs(p.x) / shoulder.x, y = .47 * (p.y - belt) / (neck.y - belt);
         let fullness = padding + cut(x, y, inset[i]);
         n.fromBufferAttribute(normal, i);
-        const dx = Math.abs(p.x) - shoulder.x, dy = p.y - shoulder.y;
-        const out = dy * axis.x - dx * axis.y, down = dx * axis.x + dy * axis.y;
         // Canvas supports the shoulder slope, but ends at the sleeve head.
         if (spec.setIn) {
-          const cap = smoothstep(x, .141, .194) * smoothstep(y, .28, .36);
-          const crown = smoothstep(p.y - shoulder.y, .008, .067) * (1 - smoothstep(x, .193, .236));
+          const cap = smoothstep(x, .123, .192) * smoothstep(y, .28, .36);
+          const crown = smoothstep(p.y - shoulder.y, .008, .067) * (1 - smoothstep(x, .175, .222));
           fullness *= 1 - cap * (1 - crown);
-          // Press two shallow diagonal folds into the front after easing.
-          // Their ends run together at the pit and die out on the outer arm.
-          const crease = down + .56 * out;
-          const strain = smoothstep(p.z - shoulder.z, .018, .049) * bell((out - .002) / .046);
-          fullness += strain * (.0054 * fold((crease - .084) / .013) + .0026 * fold((crease - .055 + .23 * out) / .012));
+          fullness += coatDrag(p, shoulder, axis);
         }
         if (padding) {
           // Taper the batting across both sides of the armhole. A step
           // at the seam can bury the upper sleeve in the padded shell.
-          const inside = -out;
-          const cap = 1 - smoothstep(down, .145, .22);
+          const dx = Math.abs(p.x) - shoulder.x, dy = p.y - shoulder.y;
+          const inside = dx * axis.y - dy * axis.x;
+          const cap = 1 - smoothstep(dx * axis.x + dy * axis.y, .145, .22);
           fullness *= 1 - cap * smoothstep(inside, -.018, .020) * smoothstep(dx, -.085, -.030);
           if (onArm(i)) fullness *= (1 - smoothstep(inside, -.012, .032)) * fill(i, p, n);
         }
@@ -66,6 +59,7 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
   });
 }
 
+const bell = x => Math.exp(-x * x);
 const shoulderPad = (x, y) => bell((x - .167) / .064) * smoothstep(y, .335, .423);
 const waist = (x, y) => (1 - smoothstep(x, .155, .205)) * bell((y - .105) / .084);
 
