@@ -2,7 +2,7 @@
 // and over both shoulders, bound edges and a zip or hook-and-loop front.
 import { Color, MeshStandardMaterial } from 'three';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
-import { Cloth, clamp, columns, hang, lerp, smooth, tau, vec } from './form.mjs';
+import { Cloth, clamp, columns, hang, lerp, smooth, step, tau, vec } from './form.mjs';
 import { along, curve, place } from './sew.mjs';
 import { zipper } from './notions.mjs';
 
@@ -10,17 +10,28 @@ const { abs, sin, cos, min, PI } = Math;
 const quarter = columns / 4, half = columns / 2;
 
 // The edges of one half of the vest, on the side `way`, as places on the tube.
-function outline(form, cloth, way, hem) {
-  const { body, neck } = form, s = way > 0 ? 'l' : 'r', tip = form.local(form.at['upperarm_' + s]), out = [0, 0, 0], p = vec();
+function outline(form, cloth, way) {
+  const { body } = form, s = way > 0 ? 'l' : 'r', tip = form.local(form.at['upperarm_' + s]), out = [0, 0, 0], p = vec();
   const locate = (x, y, z) => { form.world(x, y, z, p); body.locate(p.x, p.y, p.z, false, out); return [out[0], out[1]]; };
-  const near = u => (way > 0 ? u : u > quarter / 2 ? u - columns : u);
   const x = abs(tip.x), inner = .092, outer = lerp(inner, x, .74);
+  const overhead = smooth(p.subVectors(form.at['lowerarm_' + s], form.at['upperarm_' + s]).normalize().dot(body.up), .1, .7);
   // Armhole: an oval round the joint, from under the arm to the shoulder seam.
   const armhole = back => curve(Array.from({ length: 9 }, (_, i) => {
     const a = i / 8 * PI, z = sin(a) * (back ? -.082 : .074);
     return [way * (lerp(x - .012, outer, smooth(i / 8, .1, .9)) - .012 * sin(a)), tip.y - .052 - .1 * cos(a), tip.z * (1 - i / 8) + z];
-  }), 24).map(q => locate(...q));
-  return { locate, near, armhole, inner, outer, tip };
+  }), 24).map(([x, y, z]) => {
+    // A ray to the seam can land well out on a padded sleeve. Walk back
+    // over the cloth to the cut width, keeping the armhole on its surface.
+    const start = locate(x, y, z);
+    let spot = start;
+    for (let pass = 0; pass < 6 && overhead < 1; pass++) {
+      const q = form.local(cloth.point(...spot, p));
+      if (way * (q.x - x) < .001) break;
+      spot = locate(x, q.y, q.z);
+    }
+    return spot.map((a, k) => lerp(a, start[k], overhead));
+  });
+  return { locate, armhole, inner };
 }
 
 export function* vest({ figure, form, work, options, own }) {
@@ -56,17 +67,40 @@ export function* vest({ figure, form, work, options, own }) {
       const a = u / columns * tau, low = smooth(v, body.top + 14, waist + 6);
       return low * (.0022 + .0022 * sin(7 * a + 1.3) + .0016 * sin(13 * a + .05 * v));
     } });
-    const skin = new Cloth(body, map);
-    // On a seated wearer the front ends at the lap.
+    // Let the bound shoulder rest on the sleeve without using up the
+    // clearance for its folds.
+    for (let v = 0; v < pit; v++) for (let u = 0; u < columns; u++) {
+      const k = v * columns + u, cap = smooth(abs(sin(u / columns * tau)), .6, .92) * smooth(pit - v, 4, 12);
+      map[k] -= cap * clamp(map[k] - body.map[k] - .006, 0, .005);
+    }
+    // At the inside of a bend the rows converge on the pivot. The short
+    // front hangs straight down to the lap, instead of turning along it.
+    const bend = Math.floor(body.row(body.spans[0].length)), stop = body.row(hip - .05);
+    const straight = u => smooth(cos(u / columns * tau), .15, .75);
+    const skin = new Cloth(body, map, points => {
+      if (!seated) return;
+      const p = vec(), q = vec();
+      for (let u = 0; u < columns; u++) {
+        const w = seated * straight(u);
+        if (!w) continue;
+        p.fromArray(points, 3 * (bend * columns + u));
+        for (let v = bend + 1; v < body.rows; v++) {
+          const i = 3 * (v * columns + u);
+          p.addScaledVector(body.up, -step);
+          q.fromArray(points, i).lerp(p, w).toArray(points, i);
+        }
+      }
+    });
+    const fold = form.fold - 3;
     const ends = past => u => {
-      const free = skin.below(u, waist, long), ahead = .5 + .5 * cos(u / columns * tau);
-      return lerp(free, min(free, form.fold + past), seated * smooth(ahead, .2, .55));
+      const free = skin.below(u, waist, long), lap = lerp(fold, stop, straight(u));
+      return lerp(free, min(free, lap + past), seated * smooth(cos(u / columns * tau), -.6, .1));
     };
-    const hem = ends(-3), level = ends(4);
+    const hem = ends(0), level = ends(7);
     const gap = skin.beside(0, waist, .006), lap = -skin.beside(0, waist, .032), high = .0036;
     let front;
     for (const { way, back, panel, armhole, neck, hem: low, bands } of halves) {
-      const cut = outline(form, skin, way, hem), over = lapped && !back && way > 0, middle = back ? way * half : way * gap, side = way * quarter, up = s => (over ? high * (1 - smooth(s, .12, .4)) : 0);
+      const cut = outline(form, skin, way), over = lapped && !back && way > 0, middle = back ? way * half : way * gap, side = way * quarter, up = s => (over ? high * (1 - smooth(s, .12, .4)) : 0);
       const turn = u => { u -= columns * Math.round((u - side) / columns); return u; };
       const edgeArm = cut.armhole(back).map(([u, v]) => [turn(u), v]), under = edgeArm[0];
       for (let pass = 0; pass < 8; pass++) for (let i = 1; i < edgeArm.length - 1; i++) for (const k of [0, 1]) edgeArm[i][k] = .25 * edgeArm[i - 1][k] + .5 * edgeArm[i][k] + .25 * edgeArm[i + 1][k];
@@ -93,16 +127,16 @@ export function* vest({ figure, form, work, options, own }) {
       neck.lay(run(sample(40, t => at(0, lerp(knee, 1, t))), .0065, .0016 + up(0)));
       if (over) rim.lay(run(sample(40, t => at(0, lerp(.004, knee, t))), .0065, .0016 + up(0)));
       low.lay(run(sample(24, s => at(s, .012)), .0065, s => .0016 + up(s)));
-// One tape runs over the shoulder from hem to hem.
+      // One tape runs over the shoulder from hem to hem.
       const strip = sample(56, t => at(lerp(.46, .5, t), lerp(.02, 1, t)));
-      if (back) halves.find(half => half.way === way && !half.back).brace.lay(along(skin, [...front, ...strip.toReversed().slice(1)], .025, t => .0027 + .0022 * smooth(1 - 2 * abs(t - .5), .75, .92)));
+      if (back) halves.find(half => half.way === way && !half.back).brace.lay(along(skin, [...front, ...strip.toReversed().slice(1)], .025, .0027));
       else front = strip;
       bands.forEach((band, k) => band.lay(run(sample(30, s => {
         const u = lerp(over ? lap : middle, side, s), base = skin.below(u, (k ? level : hem)(u), -.055 - .13 * k);
         return [u, base];
       }), .025, s => .0033 + .0001 * k + up(s))));
     }
-    close?.lay(skin, t => [0, lerp(hem(0) - .5, outlineTop(form, skin), t)], .0046);
+    close?.lay(skin, t => [0, lerp(hem(0) - .5, outlineTop(form, skin), t)], .006);
     // The bands and the lapped edge are part of the thickness.
     form.cover({ map }, (u, v) => v < hem(u) + 1, u => .0036 + (lapped ? high * (1 - smooth(abs(columns / 2 - (u + columns / 2) % columns) / quarter, .12, .4)) : 0));
   };

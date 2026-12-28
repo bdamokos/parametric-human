@@ -80,6 +80,30 @@ const outfits = [
   { wardrobe: ['scrub_top', 'scrub_trousers', 'lab_coat'], accessories: ['id_lanyard'] },
   { wardrobe: ['cable_sweater', 'chinos', { id: 'lab_coat', closed: false }] },
 ];
+if (bases.includes('male_base.glb')) test('the vest stays on the shoulders and its zip reaches below the belt when seated', async t => {
+  registerWorkwear();
+  const human = assembleHuman(await loadHuman(join(folder, 'male_base.glb')), {
+    family: 'male', level: 'live', wardrobe: ['bomber_jacket', 'cargo_pants', 'work_boot'], accessories: ['hi_vis_vest', 'utility_belt'],
+  });
+  t.after(() => human.dispose());
+  const motion = createGarmentMotion(human), at = name => human.bones[name].getWorldPosition(new Vector3());
+  const points = name => {
+    const mesh = human.lod[0].find(m => m.material.name === 'Accessory_' + name);
+    return Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+  };
+  const settle = () => { motion.reset(); motion.settle(); fitWorkwear(human); human.root.updateMatrixWorld(true); };
+  human.setPose({ joints: { shoulder_l: { abduct: 14 }, shoulder_r: { abduct: 14 }, elbow_l: { flex: 8 }, elbow_r: { flex: 8 } } });
+  settle();
+  const shoulder = at('upperarm_l'), edge = points('hi_vis_vest_binding').filter(p => Math.abs(p.y - shoulder.y) < .085);
+  assert.ok(edge.length && Math.max(...edge.map(p => Math.abs(p.x))) < shoulder.x, 'armhole rides out over the sleeve');
+  human.setPose({});
+  moves.sat(human);
+  settle();
+  const front = at('spine_01').z, belt = points('utility_belt_webbing').filter(p => Math.abs(p.x) < .03 && p.z > front);
+  const bottom = list => Math.min(...list.map(p => p.y));
+  assert.ok(belt.length && bottom(points('hi_vis_vest_zip_tape')) < bottom(belt), 'front folds up above the buckle');
+});
+
 // A patch of up to 1 cm² may show at a seam.
 const seam = 11;
 for (const file of bases) test(file + ' nothing beneath comes through a layer, standing, reaching, sitting or walking', async () => {

@@ -36,10 +36,11 @@ export function* coat({ figure, form, work, options, own, undo }) {
   const pens = [['#1d3f91', -13], ['#a32020', -2]].map(([tone, x]) => work.solid(hard, [new CylinderGeometry(3, 3, 20, 12).translate(x, 8, 1), plate(2.6, 15, 1.2, { r: 1 }).translate(x, 9, 4.2)], 'spine_03', { color: new Color(tone) }));
   const count = 5, buttons = Array.from({ length: count }, () => [work.solid(hard, [button(8.6, 3)], null, { color: new Color('#bdb7a6') }), work.solid(hard, holes(8.6, 3), null, { color: new Color('#4a473f') })]);
   const backSeam = work.tape(thread, 60, { color: seam, thick: .0004, spans: 1 });
+  work.lap = pieces.flatMap(({ front, pocket }) => [front, pocket]);
   yield;
   undo.push(form.enclose(mesh => sleeved(figure, mesh)));
   let drop;
-  return function fit() {
+  return function fit(_, { contact = false } = {}) {
     const { body: tube, hip, flexed, neck, at } = form, waistY = -form.local(at.spine_01).y - .01, waist = tube.level(waistY), chest = form.local(at.spine_03).y;
     const seated = smooth(flexed, .6, 1.2), thigh = at.thigh_l.distanceTo(at.calf_l), stride = smooth(abs(at.calf_l.clone().sub(at.calf_r).dot(form.front)), .08, .5) * (1 - seated);
     drop ??= (hip - waistY + thigh * 1.04 + .14) * long;
@@ -55,7 +56,9 @@ export function* coat({ figure, form, work, options, own, undo }) {
     const buttonRow = locate([0, chest - .035, .14])[1], last = skin.below(0, waist, .24);
     const edge = (way, v) => {
       const down = clamp((v - buttonRow) / (tube.row(hip + .3) - buttonRow), 0, 1.3);
-      if (!closed) return way * lerp(.032, .075 + .03 * stride - .02 * seated, down);
+      // Keep a thumb from curling under the turned edge of an open front
+      // as the hand settles. The extra allowance is only for contact.
+      if (!closed) return way * (lerp(.032, .075 + .03 * stride - .02 * seated, down) - (contact ? .008 : 0));
       return -way * .019 + way * smooth(v, last, last + 40) * (.012 + .05 * stride + .03 * seated);
     };
     const collarX = .077, tipOf = {};

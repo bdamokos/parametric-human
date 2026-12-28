@@ -129,7 +129,7 @@ export function clothedBody(skeleton, level) {
   const { tree, flats } = region, parts = region.body, soft = parts.some(({ gives }) => gives);
   parts.forEach((part, i) => part.bounds(region.groups[i], tree.boxes));
   tree.fit(mark, (group, boxes) => parts[group.part].take(group, boxes));
-  let reliefs;
+  let reliefs, lap;
   return {
     // Orthographically project the nearby triangles into a grid in the
     // thigh plane. Each fingertip query needs only a 2D barycentric lookup.
@@ -149,7 +149,7 @@ export function clothedBody(skeleton, level) {
       // Cells, their triangles one after the other, and the height of each cell.
       const half = 44, side = 2 * half, first = new Int32Array(side * side).fill(-1), top = new Float64Array(side * side).fill(-Infinity), next = [], which = [], tris = [];
       const made = new Uint8Array(tiles * tiles), relief = ++turn, ways = [normal, x, y, ups[0]];
-      function draw(points, flat, ids, faces) {
+      function draw(points, flat, ids, faces, both = false) {
         for (let k = 0; k < ids.length; k++) {
           const i = 3 * ids[k];
           flat[i + 2] = -1;
@@ -165,7 +165,7 @@ export function clothedBody(skeleton, level) {
           const au = flat[a], av = flat[a + 1], bu = flat[b], bv = flat[b + 1], cu = flat[c], cv = flat[c + 1];
           const du = bu - au, dv = bv - av, eu = cu - au, ev = cv - av;
           const det = du * ev - dv * eu;
-          if (det > -1e-14) continue;
+          if (both ? Math.abs(det) < 1e-14 : det > -1e-14) continue;
           const own = tris.length, crest = Math.max(ah, bh, ch) + 1e-6;
           tris.push(au, av, ah, du / det, dv / det, eu / det, ev / det, bh - ah, ch - ah);
           // How much it rises over a cell each way, and from the middle to a corner.
@@ -192,6 +192,13 @@ export function clothedBody(skeleton, level) {
             draw(parts[group.part].points, flats[group.part], group.ids, group.faces);
           }
         }
+      }
+      const worn = wornLevels.get(skeleton);
+      if (worn?.lap) {
+        // These outer panels are fitted once for both hands. Mirrored
+        // pattern pieces have opposite winding before they become meshes.
+        lap ??= worn.quietly(worn.lap);
+        for (const part of lap) draw(part.points, part.flat, part.ids, part.faces, true);
       }
       if (hand) for (const part of region.hands[hand[0]]) draw(part.pose(), part.flat, part.ids, part.faces);
       const over = (px, py, pz) => {

@@ -234,7 +234,7 @@ function spread(map, rows, reach) {
 
 // A cloth on a tube: a distance for every place, with points and normals.
 export class Cloth {
-  constructor(tube, map) {
+  constructor(tube, map, shape) {
     const { rows } = tube, n = columns * rows;
     this.tube = tube;
     this.map = map;
@@ -249,6 +249,7 @@ export class Cloth {
       this.p[k + 1] = foot.y + r * way.y;
       this.p[k + 2] = foot.z + r * way.z;
     }
+    shape?.(this.p);
     const { p } = this;
     for (let v = 0; v < rows; v++) for (let u = 0; u < columns; u++) {
       const a = 3 * (v * columns + wrap(u + 1)), b = 3 * (v * columns + wrap(u - 1)), c = 3 * (max(0, v - 1) * columns + u), d = 3 * (min(rows - 1, v + 1) * columns + u);
