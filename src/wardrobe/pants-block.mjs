@@ -5,7 +5,7 @@ import { cutting, clothedPositions, skinBlender } from '../garment.mjs';
 import { DOWN, worldPoint } from '../math.mjs';
 import { isFitted, readCut, shaping } from './cut.mjs';
 import { armTest, has, waist } from './patterns.mjs';
-import { kneesOf, thighTops } from './pants-seat.mjs';
+import { kneesOf, thighTops, uprightSeat } from './pants-seat.mjs';
 
 const { abs, max, min, atan2, PI } = Math;
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -113,11 +113,12 @@ export function trouserBlock(figure, body, spec, share, { break: cut, ...options
   const oval = stack ? .015 : 0;
   const depth = slant + (tapered ? max(opening + .011, heel + .019) : opening + .009);
   const advance = slant + (tapered ? clamp(max(opening + .011, heel + .019) - heel - .019, 0, .009) : 0);
+  const palette = uprightSeat(figure);
   return { drape, sitter: sitterOf(figure), fitted: isFitted({ figure, options }), shape, belt, rise, fork, cap, hem, width, kneeWidth, opening, boots, stack, shorts: spec.shorts,
     band: spec.riseAt && spec.waist, release: spec.riseAt && .116,
     tapered, offset, depth, advance, oval, contact: aboveAnkle - .012,
     hike: spec.shorts ? .041 : 0, under: reachOfLegs(points, arm, belt, hip), over: reachOfLegs(points, arm, belt, hip, 1, drape),
-    tops: thighTops(points, skin, arm, [left, right], drape), knees: spec.shorts ? null : kneesOf(figure, body, points, skin, arm, [left, right]),
+    tops: thighTops(points, skin, arm, [left, right], drape), palette, knees: spec.shorts ? null : kneesOf(figure, body, points, skin, arm, [left, right], palette),
     taut: [], front: front + ease, back: back - ease, coat: has(figure.recipe, 'blazer', 'peacoat', 'field_jacket', 'dinner_jacket'), legs: [left, right] };
 }
 

@@ -62,14 +62,14 @@ export function kneeLine(y, z, out) {
   if (z >= 0 && y >= 0) return out.set(Math.atan2(z, y) * .06, Math.sqrt(y * y + z * z), 0);
   return z < 0 ? out.set(z, y, 0) : out.set(ROUND - y, z, 0);
 }
-export function kneesOf(figure, body, points, index, arm, legs) {
-  const { rest, frames, joints } = legsOf(figure, 0), set = frames(90, 90), palette = sitterOf(figure)?.palette ?? joints(set), { skinIndex, skinWeight } = body.geometry.attributes;
+export function kneesOf(figure, body, points, index, arm, legs, palette) {
+  const { rest, frames } = legsOf(figure, 0), set = frames(90, 90), { skinIndex, skinWeight } = body.geometry.attributes;
   const bent = new Float32Array(points.length), at = new Float32Array(points.length), line = new Vector3();
   for (let i = 0; i < points.length; i += 3) for (let k = 0; k < 4; k++) {
     const w = skinWeight.getComponent(i / 3, k), m = 12 * skinIndex.getComponent(i / 3, k);
     if (w) for (let r = 0; r < 3; r++) bent[i + r] += w * (palette[m + r] * points[i] + palette[m + 3 + r] * points[i + 1] + palette[m + 6 + r] * points[i + 2] + palette[m + 9 + r]);
   }
-  return { palette, tops: legs.map(({ side, sign }) => {
+  return legs.map(({ side, sign }) => {
     const knee = rest['calf_' + side].clone().applyMatrix4(set['thigh_' + side]);
     for (let i = 0; i < points.length; i += 3) {
       const y = bent[i + 1] - knee.y, z = bent[i + 2] - knee.z;
@@ -78,7 +78,43 @@ export function kneesOf(figure, body, points, index, arm, legs) {
     }
     const top = reliefOf(at, index, arm, 19, 50, 1.05 * STEP, .35 * STEP);
     return { knee, top: (out, down) => top(out / STEP + 9, (down + .24) / STEP) };
-  }) };
+  });
+}
+
+// Hips and knees at right angles, as the blend of every joint.
+export function uprightSeat(figure) {
+  const { frames, joints } = legsOf(figure, 0);
+  return sitterOf(figure)?.palette ?? joints(frames(90, 90));
+}
+
+// The skin under a waistband goes with four joints at most, and which ones changes from
+// place to place. On a sitter the band would show that as notches in its edge. The way of
+// each stitch from the standing to the seated band, made even along it. `way` holds these.
+const WALES = 48;
+export function evenBand(near, way) {
+  const sums = [0, 1].map(() => new Float64Array(4 * (WALES + 1))), at = t => clamp((t + .5) / 3, 0, 1) * WALES;
+  near.forEach(({ x, t }, i) => {
+    const row = sums[x < 0 ? 1 : 0], k = 4 * Math.round(at(t));
+    row[k]++;
+    for (let c = 0; c < 3; c++) row[k + 1 + c] += way[3 * i + c];
+  });
+  // A straight line through what lies near, as the band has ends at the fly and at the back.
+  const even = sums.map(row => Array.from({ length: WALES + 1 }, (_, k) => {
+    let n = 0, u = 0, uu = 0;
+    const v = [0, 0, 0], uv = [0, 0, 0];
+    for (let j = max(0, k - 12); j <= min(WALES, k + 12); j++) {
+      if (!row[4 * j]) continue;
+      const w = Math.exp(-(((j - k) / 4.5) ** 2)), d = j - k;
+      n += w; u += w * d; uu += w * d * d;
+      for (let c = 0; c < 3; c++) { const m = row[4 * j + 1 + c] / row[4 * j]; v[c] += w * m; uv[c] += w * d * m; }
+    }
+    const det = n * uu - u * u;
+    return v.map((sum, c) => det > 1e-9 ? (uu * sum - u * uv[c]) / det : n ? sum / n : 0);
+  }));
+  return near.map(({ x, t }, i) => {
+    const line = even[x < 0 ? 1 : 0], u = at(t), k = min(WALES - 1, floor(u));
+    return [0, 1, 2].map(c => lerp(line[k][c], line[k + 1][c], u - k) - way[3 * i + c]);
+  });
 }
 
 // The two thighs as they stand, seen from the pelvis: where a step outwards, down and
