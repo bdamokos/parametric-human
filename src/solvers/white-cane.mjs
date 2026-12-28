@@ -123,7 +123,9 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     if (reaching) {
       // Keep the shaft clear of the legs and let the hand follow the
       // tip forward when it sounds a lower surface.
-      held.addScaledVector(forward, .045 * leg);
+      const close = Math.min(.25 * leg, Math.max(0, .66 * leg - Math.hypot(position.x - tip.x, position.z - tip.z)));
+      held.addScaledVector(forward, .045 * leg - .25 * close);
+      held.addScaledVector(left(yaw), k * .30 * close);
       const dip = position.y + carryRise - (tip.y + riseFor());
       held.addScaledVector(forward, Math.min(.09, .90 * Math.max(0, dip - .012)));
     }

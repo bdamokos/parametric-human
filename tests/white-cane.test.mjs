@@ -185,26 +185,8 @@ for (const family of ['male', 'female']) {
     t.after(() => contact.dispose());
     const { roller, tipRadius } = contact.prop.userData;
     const line = new Line3(), p = V(), q = V(), bagBounds = new Box3();
-    let previous, travelled = 0, rolled = 0, expectedRoll = 0, angle = 0;
-    const directions = new Set();
-    for (let i = 0; i <= 192; i++) {
-      const frame = contact.sample(i / 192 * contact.duration);
-      const { tip, tipCenter, grip, yaw } = frame;
-      const gap = tip.y - ground(tip.x, tip.z);
-      assert.ok(Math.abs(gap) < .003, 'uneven ground contact ' + gap + ' at ' + frame.time);
-      if (previous) {
-        const travel = tip.clone().sub(previous);
-        const shaft = grip.clone().sub(tipCenter).normalize();
-        const tangent = tipCenter.clone().sub(tip).normalize().cross(shaft);
-        expectedRoll += Math.abs(travel.dot(tangent) / (tipRadius * Math.max(.12, tangent.lengthSq())));
-        const turned = roller.rotation.y - angle;
-        travelled += travel.length();
-        rolled += Math.abs(turned);
-        if (Math.abs(turned) > .3) directions.add(Math.sign(turned));
-      }
-      previous = tip;
-      angle = roller.rotation.y;
-      if (i % 4) continue;
+    function assertRoom(frame) {
+      const { grip, tipCenter, yaw } = frame;
       line.set(grip, tipCenter);
       for (const mesh of garment) {
         let distance = Infinity;
@@ -222,6 +204,28 @@ for (const family of ['male', 'female']) {
       bagBounds.setFromObject(bag);
       for (let j = 0; j <= 32; j++)
         assert.ok(bagBounds.distanceToPoint(line.at(j / 32, p)) > .033, 'carried bag clearance');
+    }
+    let previous, travelled = 0, rolled = 0, expectedRoll = 0, angle = 0;
+    const directions = new Set();
+    for (let i = 0; i <= 192; i++) {
+      const frame = contact.sample(i / 192 * contact.duration);
+      const { tip, tipCenter, grip } = frame;
+      const gap = tip.y - ground(tip.x, tip.z);
+      assert.ok(Math.abs(gap) < .003, 'uneven ground contact ' + gap + ' at ' + frame.time);
+      if (previous) {
+        const travel = tip.clone().sub(previous);
+        const shaft = grip.clone().sub(tipCenter).normalize();
+        const tangent = tipCenter.clone().sub(tip).normalize().cross(shaft);
+        expectedRoll += Math.abs(travel.dot(tangent) / (tipRadius * Math.max(.12, tangent.lengthSq())));
+        const turned = roller.rotation.y - angle;
+        travelled += travel.length();
+        rolled += Math.abs(turned);
+        if (Math.abs(turned) > .3) directions.add(Math.sign(turned));
+      }
+      previous = tip;
+      angle = roller.rotation.y;
+      if (i % 4) continue;
+      assertRoom(frame);
     }
     assert.ok(travelled > 4);
     assert.equal(directions.size, 2, 'the axial roller turns in both sweep directions');
@@ -259,6 +263,7 @@ for (const family of ['male', 'female']) {
         for (let i = 1; i <= 144; i++) {
           const next = walk.sample(i / 144 * walk.duration);
           assert.ok(next.tip.distanceTo(past.tip) < .095, 'continuous probe motion at ' + next.time);
+          if (i % 3 === 0) assertRoom(next);
           if (!next.checking) {
             const gap = next.tip.y - ground(next.tip.x, next.tip.z);
             assert.ok(Math.abs(gap) < .003, kind + ' ground contact at ' + next.time + ': ' + gap);

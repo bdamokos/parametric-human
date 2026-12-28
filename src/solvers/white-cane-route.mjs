@@ -16,14 +16,29 @@ function crossing(a, b, changed) {
   return a.clone().lerp(b, (lo + hi) / 2);
 }
 
+function shoeRoom(plan, pose, radius) {
+  function box(plant, sole) {
+    const { points, front, back } = sole;
+    return { p: plant.position, yaw: plant.yaw, front, back,
+      left: Math.max(...points.map(p => p.x)), right: Math.min(...points.map(p => p.x)) };
+  }
+  const other = pose.side === 'left' ? 'right' : 'left';
+  const shoes = [box(pose.from, plan.soles[pose.side]), box(pose.support, plan.soles[other])];
+  return p => shoes.every(({ p: centre, yaw, front, back, left, right }) => {
+    const x = p.x - centre.x, z = p.z - centre.z, c = Math.cos(yaw), s = Math.sin(yaw);
+    const across = x * c + z * s, along = z * c - x * s;
+    return Math.hypot(across - clamp(across, right, left), along - clamp(along, back, front)) >= radius + .024;
+  });
+}
+
 function findChecks(plan, at, floor, tactile, radius) {
   const events = [];
   if (!plan.steps.length) return events;
   // Double support starts at contact and ends at the next toe-off.
   const windows = plan.steps.map((s, j) => ({ land: s.land, lift: plan.steps[j + 1]?.lift ?? plan.duration,
-    from: s.to.position, support: s.support.position }));
+    side: s.side, from: s.to, support: s.support }));
   const opening = plan.steps[0];
-  windows.unshift({ land: 0, lift: opening.lift, from: opening.from.position, support: opening.support.position });
+  windows.unshift({ land: 0, lift: opening.lift, side: opening.side, from: opening.from, support: opening.support });
   const first = opening.from.position.clone().lerp(opening.support.position, .5).setY(0);
   const firstTip = at(0);
   const initial = Math.ceil(first.distanceTo(firstTip.clone().setY(0)) / .012);
@@ -44,9 +59,9 @@ function findChecks(plan, at, floor, tactile, radius) {
 
     // The feet get as far as double support on the near side of a kerb.
     const onFarSide = p => step && Math.abs(floor(p.x, p.z) - hi) < Math.abs(floor(p.x, p.z) - lo);
-    const firstFar = windows.findIndex(w => w.land >= time && (onFarSide(w.from) || onFarSide(w.support)));
+    const firstFar = windows.findIndex(w => w.land >= time && (onFarSide(w.from.position) || onFarSide(w.support.position)));
     const windowsNear = windows.slice(0, firstFar < 0 ? windows.length : firstFar)
-      .filter(w => !onFarSide(w.from) && !onFarSide(w.support));
+      .filter(w => !onFarSide(w.from.position) && !onFarSide(w.support.position));
     let support = windowsNear.find(w => w.lift > time) ?? windowsNear.at(-1);
     // Let the last near-side step come in before sounding a drop. The
     // traveller reaches down with the cane from a stance closer to the lip.
@@ -66,13 +81,29 @@ function findChecks(plan, at, floor, tactile, radius) {
     if (towards.lengthSq() < 1e-8) continue;
     towards.normalize();
     edge.y = lo;
-    const near = edge.clone().addScaledVector(towards, -(step ? radius + .001 : .008));
+    const sensed = edge.clone().addScaledVector(towards, -(step ? radius + .001 : .008));
+    let near = sensed.clone();
+    if (step && dy < 0 && plan.soles) {
+      // As the trailing foot comes in, sound the same lip just beside
+      // the shoe. Stay on that boundary when it curves or meets a ramp.
+      const clear = shoeRoom(plan, support, radius);
+      const along = new Vector3(towards.z, 0, -towards.x);
+      for (let i = 1; i <= 8 && !clear(near); i++) {
+        for (const dir of [-1, 1]) {
+          const candidate = sensed.clone().addScaledVector(along, dir * i * .02);
+          if (!onFarSide(candidate) && onFarSide(candidate.clone().addScaledVector(towards, 2 * radius + .025)) && clear(candidate)) {
+            near = candidate;
+            break;
+          }
+        }
+      }
+    }
     near.y = floor(near.x, near.z);
     const reach = step ? .065 + .36 * Math.abs(dy) : .064;
-    const far = edge.clone().addScaledVector(towards, reach);
+    const far = near.clone().addScaledVector(towards, reach + (step ? radius + .001 : .008));
     far.y = floor(far.x, far.z);
     const kind = step ? dy > 0 ? 'kerb-up' : 'kerb-down' : 'tactile';
-    events.push({ kind, edge, towards, near, far, stop, found: Math.min(time, stop) });
+    events.push({ kind, edge, towards, sensed, near, far, stop, found: Math.min(time, stop) });
   }
   return events;
 }
@@ -146,7 +177,8 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect) {
     const e = events.find(e => time >= e.hit - .10 && time <= e.release);
     if (!e) return raw;
     if (time < e.arrival) {
-      point.lerp(e.near, smooth((time - e.hit + .10) / .10));
+      point.lerp(e.sensed, smooth((time - e.hit + .10) / .10));
+      if (time > e.hit) point.lerp(e.near, smooth((time - e.hit) / (e.arrival - e.hit)));
       point.y = floor(point.x, point.z);
     } else if (time <= e.departure) {
       return { ...raw, point: probe(e, (time - e.arrival) / check, floor), event: e, checking: true };
