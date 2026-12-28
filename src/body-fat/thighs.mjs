@@ -3,8 +3,9 @@
 // soft one the thighs touch. It is written into the points of the figure, since
 // nothing of it changes once the figure is made.
 import { MathUtils, Quaternion, Vector3 } from 'three';
-import { ownPoints, plain, turnedNormals } from '../geometry.mjs';
+import { plain, turnedNormals } from '../geometry.mjs';
 import { DOWN } from '../math.mjs';
+import { ownMesh } from '../mouth/fitted.mjs';
 import { jointPlaces, pointsNow, skinMeshes } from '../shared/body-shape.mjs';
 import { landmarksOf } from './landmarks.mjs';
 import { Y, Z, before, bell, chain } from './steps.mjs';
@@ -39,8 +40,8 @@ function groinSteps(soft, apron, { crotch }) {
   ];
 }
 
-// Where the points of a mesh stand once the legs hang straight, as `[across, height]` of each, with the arms left out.
-function standing({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton: { bones } }, points, place) {
+/** Where the points of a mesh stand once the legs hang straight, as `[across, height]` of each, with the arms left out. */
+export function standing({ geometry: { attributes: { skinIndex, skinWeight } }, skeleton: { bones } }, points, place) {
   const turns = { l: 1, r: 1 }, count = points.length / 3, out = new Float64Array(2 * count).fill(NaN), p = new Vector3(), q = new Vector3(), whole = new Quaternion();
   for (const side in turns) {
     const [hip, knee] = ['thigh_', 'calf_'].map(name => new Vector3(...place(name + side)));
@@ -90,13 +91,15 @@ function closing(stand, index, { crotch, hip, size }, gap) {
     const d = (k - ABOVE) * ROW, open = gap / 2 + .32 * .02 * log(1 + exp((d - lerp(.10, .055, smoothstep(gap, 0, .03))) / .02));
     // Narrow at the top, and from there down as near as the build brings them. Soft thighs press a little, so that no light falls between them.
     const want = max(-.002, least(even[k], open, .003)) * lerp(.3, 1, smoothstep(d, 0, .035));
-    by[k] = (inner[k] - want) * (1 - smoothstep(d, .2, .3));
+    if (inner[k] < .15) by[k] = (inner[k] - want) * (1 - smoothstep(d, .2, .3));
   }
   return { inner, by, row };
 }
 
 /** Shape the groin and the inner thighs of a figure in its bind pose, on points of its own. */
 export function* shapeThighs({ root, bones, meshes }, meta, identity, { bodyFat }, own) {
+  // A stand-in made of simple limbs, without a mouth, has no groin either.
+  if (!meta.mouth) return;
   root.updateMatrixWorld(true);
   const place = jointPlaces(bones, meta, identity), { all, finest } = skinMeshes(meshes), start = pointsNow(finest, identity), marks = landmarksOf(finest, start, place, meta.family);
   yield;
@@ -123,7 +126,7 @@ export function* shapeThighs({ root, bones, meshes }, meta, identity, { bodyFat 
     }
     yield;
     const [tilt] = turnedNormals(mesh, from, [by], identity);
-    ownPoints(mesh, own);
+    ownMesh(mesh, own);
     const { position, normal } = mesh.geometry.attributes, { fullPosition } = mesh.geometry.userData;
     for (let i = 0; i < position.count; i++) if (by[3 * i] || by[3 * i + 1] || by[3 * i + 2] || tilt[3 * i] || tilt[3 * i + 1] || tilt[3 * i + 2]) {
       position.setXYZ(i, position.getX(i) + by[3 * i], position.getY(i) + by[3 * i + 1], position.getZ(i) + by[3 * i + 2]);

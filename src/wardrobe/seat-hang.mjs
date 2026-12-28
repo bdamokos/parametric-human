@@ -9,6 +9,7 @@ import { worldPoint } from '../math.mjs';
 import { lapEase } from '../body-fat/apron.mjs';
 import { RAMP, sitterOf } from '../body-fat/sitting.mjs';
 import { before } from '../body-fat/steps.mjs';
+import { standing } from '../body-fat/thighs.mjs';
 import { clings } from './maternity.mjs';
 import { hipBends } from '../shared/hip-bend.mjs';
 
@@ -147,16 +148,22 @@ export function closeFork(figure, geometry) {
   let fork = Infinity;
   for (let i = 0; i < position.count; i++) if (abs(position.getX(i)) < .004 * size && position.getY(i) > hip - .2 * size) fork = min(fork, position.getY(i));
   if (fork === Infinity) return;
-  // How far the legs keep from the middle, by height below the seam.
+  // How far the legs keep from the middle, by height below the seam: as they are cut, and on somebody who stands, whose legs come in.
+  const place = name => worldPoint(figure.bones[name]).toArray(), stand = standing({ geometry, skeleton: figure.skeleton }, position.array, place), reach = [];
   for (let i = 0; i < position.count; i++) {
-    const r = Math.round((fork - position.getY(i)) / step);
-    for (const k of [r - 1, r, r + 1]) if (k >= 0 && k < 24) inner[k] = min(inner[k] ?? Infinity, abs(position.getX(i)));
+    const r = Math.round((fork - position.getY(i)) / step), x = position.getX(i);
+    for (const k of [r - 1, r, r + 1]) if (k >= 0 && k < 24) {
+      inner[k] = min(inner[k] ?? Infinity, abs(x));
+      if (stand[2 * i] === stand[2 * i]) reach[k] = min(reach[k] ?? Infinity, Math.sign(x) * stand[2 * i]);
+    }
   }
   for (let i = 0; i < position.count; i++) {
     const below = fork - position.getY(i), at = below / step, r = Math.floor(at), x = position.getX(i);
-    if (r < 0 || r > 22 || inner[r + 1] === undefined) continue;
-    const gap = max(0, lerp(inner[r], inner[r + 1], at - r)), lap = .002 * size * smoothstep(below, 0, .008 * size);
-    position.setX(i, x - Math.sign(x) * min(gap + lap, .03 * size) * (1 - smoothstep(below, .025 * size, .10 * size)) * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
+    if (r < 0 || r > 22 || inner[r + 1] === undefined || reach[r + 1] === undefined) continue;
+    const gap = max(0, lerp(inner[r], inner[r + 1], at - r)), lap = .002 * size * smoothstep(below, 0, .008 * size), by = lerp(reach[r], reach[r + 1], at - r) + lap;
+    // Cloth that would go on past the middle, into the other leg, comes back to it.
+    const move = by > 0 ? min(by, .03 * size) * (1 - smoothstep(below, .025 * size, .10 * size)) : max(by, -.02 * size) * smoothstep(below, 0, .02 * size) * (1 - smoothstep(at, 16, 22));
+    position.setX(i, x - Math.sign(x) * move * (1 - smoothstep(abs(x) - gap, .005 * size, .07 * size)));
   }
   position.needsUpdate = true;
 }

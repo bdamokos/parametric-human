@@ -183,9 +183,11 @@ for (const file of folder ? await readdir(folder) : []) {
     assert.deepEqual(read(), [0, 0]);
     // The free seat moves by millimetres. Only the underside, which the seat presses, goes further. Nothing moves on the other thigh.
     const mesh = skinOf(figure), { position } = mesh.geometry.morphAttributes, left = position[mesh.morphTargetDictionary.seat_l].array, points = fittedPositions(mesh), [, hip, middle] = joint(figure, 'thigh_l');
+    // Front and back are told apart on the base, whose groin lies further back than that of the figure.
+    const plain = base.scene.getObjectsByProperty('isSkinnedMesh', true).find(({ name }) => name === mesh.name).geometry.attributes.position.array;
     for (let i = 0; i < left.length; i += 3) {
       const far = hypot(left[i], left[i + 1], left[i + 2]);
-      assert.ok(far < (points[i + 1] < hip + .02 && points[i + 2] < middle + .12 ? .06 : .016), 'moves ' + far + ' at ' + points.slice(i, i + 3));
+      assert.ok(far < (points[i + 1] < hip + .02 && Math.min(points[i + 2], plain[i + 2]) < middle + .12 ? .06 : .016), 'moves ' + far + ' at ' + points.slice(i, i + 3));
       if (points[i] < -.03) assert.equal(far, 0);
     }
   });
