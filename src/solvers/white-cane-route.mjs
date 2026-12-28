@@ -166,7 +166,8 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect, han
     // The usual arc can be back on the near side at the end of the pause.
     const next = events[i + 1];
     const end = next ? Math.min(timing.duration, next.hit - .11) : timing.duration;
-    event.release = Math.min(end, event.departure + (event.kind === 'kerb-down' ? .93 : .42));
+    const recovery = event.kind === 'kerb-down' ? .93 : event.kind === 'tactile' ? .51 : .42;
+    event.release = Math.min(end, event.departure + recovery);
     if (event.kind === 'tactile') continue;
     const latest = Math.min(end, event.departure + 1.15);
     while (event.release < latest) {

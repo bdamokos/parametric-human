@@ -196,7 +196,7 @@ for (const family of ['male', 'female']) {
           mesh.getVertexPosition(j, p).applyMatrix4(mesh.matrixWorld);
           distance = Math.min(distance, p.distanceTo(line.closestPointToPoint(p, true, q)));
         }
-        assert.ok(distance > .033, mesh.material.name + ' to shaft ' + distance + ' at ' + frame.time);
+        assert.ok(distance > .033, (frame.event ?? 'Walking') + ': ' + mesh.material.name + ' to shaft ' + distance + ' at ' + frame.time);
       }
       const wrist = world(human.bones['hand_' + free[0]]);
       bag.rotation.y = -yaw + sideSign * Math.PI / 2;
