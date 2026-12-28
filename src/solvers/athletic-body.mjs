@@ -8,38 +8,15 @@ import { handSkin, patch, patchPoint, poseSkin, relax, restingHand } from '../sh
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
 import { solveFingerGrasp, solveHandChain } from './hand-ik.mjs';
+import { mix, track } from './motion-track.mjs';
+import { MASS } from './segment-mass.mjs';
 import { giveBack } from './loan.mjs';
 import { X, Y, Z, sides, carryArm, face, poseLeg, rigFor, rotation, setWorld } from './locomotion-rig.mjs';
 import { FLOOR, adult, dress, hipsOver, layFoot, lower, readTerrain, restFoot } from './terrain-feet.mjs';
 import { finite, known } from './vectors.mjs';
 
-export const mix = (a, b, t) => a + (b - a) * t;
+export { mix, track };
 export const other = side => side === 'left' ? 'right' : 'left';
-
-// A calm curve through [[seconds, value], ...], numbers or lists. It never goes
-// beyond its keys, rests where two of them are equal and keeps its speed
-// elsewhere (Fritsch and Carlson's monotone cubic).
-export function track(keys) {
-  const list = Array.isArray(keys[0][1]), n = keys.length, at = keys.map(([t]) => t), rows = keys.map(([, v]) => list ? v : [v]);
-  if (n === 1) return () => keys[0][1];
-  const slopes = rows[0].map((_, c) => {
-    const d = [], m = [];
-    for (let i = 0; i < n - 1; i++) d.push((rows[i + 1][c] - rows[i][c]) / (at[i + 1] - at[i]));
-    for (let i = 0; i < n; i++) {
-      if (!i || i === n - 1 || d[i - 1] * d[i] <= 0) { m.push(0); continue; }
-      const h = at[i] - at[i - 1], k = at[i + 1] - at[i], a = 2 * k + h, b = k + 2 * h;
-      m.push((a + b) / (a / d[i - 1] + b / d[i]));
-    }
-    return m;
-  });
-  return t => {
-    let i = 0;
-    while (i < n - 2 && at[i + 1] < t) i++;
-    const h = at[i + 1] - at[i], u = clamp((t - at[i]) / h), w = u * u * (3 - 2 * u);
-    const out = rows[i].map((a, c) => mix(a, rows[i + 1][c], w) + h * u * (1 - u) * ((1 - u) * slopes[c][i] - u * slopes[c][i + 1]));
-    return list ? out : out[0];
-  };
-}
 
 // An arm by where the upper arm and the forearm point, each [out from the body,
 // up, ahead] in the frame of the chest. Curves run over the turn and the bend, so
@@ -65,10 +42,7 @@ const basis = (x, y, z) => new Quaternion().setFromRotationMatrix(new Matrix4().
 // The same arm on the other side of the body.
 const mirrored = q => new Quaternion(q.x, -q.y, -q.z, q.w);
 
-// Shares of the body mass and where along each part its centre lies, from
-// Winter, Biomechanics and Motor Control of Human Movement, table 4.1.
-const MASS = { trunk: [.497, .5], head: [.081, 0], upper: [.028, .436], fore: [.016, .43], hand: [.006, 1.3], thigh: [.1, .433], shank: [.0465, .433], foot: [.0145, .5] };
-export const G = 9.81;
+export { EARTH_GRAVITY as G } from './segment-mass.mjs';
 export const REST = { upper: [.13, -1, -.05], fore: [.08, -1, .27], roll: 8 };
 const point = b => b.getWorldPosition(new Vector3());
 

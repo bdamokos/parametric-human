@@ -6,6 +6,8 @@ import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
 import { pregnancyOf } from '../shared/pregnancy.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
+import { runningPlan } from './running-plan.mjs';
+import { runningPose } from './running-pose.mjs';
 import { mixGait } from './walking-profile.mjs';
 import { restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
@@ -37,12 +39,19 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy', 'gait', 'strike'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
   if (!options.targetPos) throw new TypeError('Expected targetPos, the place to walk to');
   const rig = options.skeleton && rigFor(options.skeleton);
+  if (options.gait !== undefined && !['walk', 'auto'].includes(options.gait)) throw new RangeError('Expected walk or auto gait');
+  if (options.strike !== undefined && options.gait !== 'auto') throw new RangeError('Strike requires auto gait');
+  if (options.gait === 'auto') {
+    const run = runningPlan(options, rig?.legLength ?? options.legLength);
+    if (run.kind === 'run') return run;
+    options = { ...options, speed: run.speed };
+  }
   return buildPlan({ ...options, stepWidth: options.stepWidth ?? options.stanceWidth,
     pregnancy: options.pregnancy ?? pregnancyOf(options.skeleton),
     legLength: rig ? rig.legLength : options.legLength, soles: rig ? { left: rig.left.under, right: rig.right.under } : undefined });
@@ -702,6 +711,7 @@ export const evaluateLocomotionPose = (skeleton, plan, t) => poseWalk(skeleton, 
 export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   if (!Number.isFinite(t)) throw TypeError('Expected time in seconds');
   giveBack(skeleton);
+  if (plan.kind === 'run') return runningPose(skeleton, plan, clamp(t, 0, plan.duration), (side, share) => closeHand(skeleton, side, share));
   const swings = plan.armSwing !== false, rests = arms === true && swings ? restingArms(skeleton, plan, t) : null;
   const rig = walkingRig(skeleton, plan);
   const time = clamp(t, 0, plan.duration);
