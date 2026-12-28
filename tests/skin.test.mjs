@@ -198,17 +198,19 @@ if (folder) test('living skin on a real base', async t => {
     h.dispose();
   });
 
-  await t.test('the light skin of a palm stays off the back of the hand and ends softly at the wrist', () => {
-    const h = make({ level: 'live', skinHex: '#4b2b20' }), body = bodyOf(h), { position, normal, skinMark } = body.geometry.attributes, p = new Vector3(), n = new Vector3();
+  await t.test('the light skin of a palm stays off the back of the hand and ends softly at the wrist', t => {
+    const h = make({ level: 'live', skinHex: '#4b2b20' }), body = bodyOf(h), { position, normal } = body.geometry.attributes, p = new Vector3(), n = new Vector3();
+    t.after(() => h.dispose());
+    const { palm: bare } = skinFields(body);
     const at = name => new Vector3().setFromMatrixPosition(body.skeleton.boneInverses[body.skeleton.bones.findIndex(b => b.name === name)].clone().invert());
     const wrist = at('hand_l'), along = at('middle_01_l').sub(wrist), length = along.length(), out = at('pinky_01_l').sub(at('index_01_l')).cross(along).normalize();
     const palm = [], back = [], edge = [];
     for (let i = 0; i < position.count; i++) {
       const v = p.fromBufferAttribute(position, i).sub(wrist).dot(along) / length ** 2, side = n.fromBufferAttribute(normal, i).dot(out);
       if (p.length() > 1.3 * length || v < -.3 || v > .9) continue;
-      if (side > .8) (palm[Math.floor(10 * v) + 3] ??= []).push(skinMark.getY(i));
-      if (side < -.35) back.push(skinMark.getY(i));
-      if (Math.abs(side - .2) < .1 && v > .3) edge.push(skinMark.getY(i));
+      if (side > .8) (palm[Math.floor(10 * v) + 3] ??= []).push(bare.get(i));
+      if (side < -.35) back.push(bare.get(i));
+      if (Math.abs(side - .2) < .1 && v > .3) edge.push(bare.get(i));
     }
     assert.ok(back.length > 100 && Math.max(...back) < .1, 'light on the back of the hand: ' + Math.max(...back));
     const sides = edge.reduce((sum, v) => sum + v) / edge.length;
@@ -217,7 +219,6 @@ if (folder) test('living skin on a real base', async t => {
     assert.ok(mean[1] < .02 && Math.min(...mean.slice(6)) > .9, 'from the wrist to the fingers: ' + mean.map(v => v.toFixed(2)));
     // Rows are a tenth of the palm, 9 mm.
     assert.ok(Math.max(...steps) < .65, 'a cuff at the wrist: ' + mean.map(v => v.toFixed(2)));
-    h.dispose();
   });
 
   await t.test('the skin of the head runs into that of the neck where their maps are cut', () => {
