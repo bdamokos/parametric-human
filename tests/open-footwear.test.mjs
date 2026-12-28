@@ -204,6 +204,26 @@ test('both hands operate a planted shoe buckle and return to the same standing p
   }
 });
 
+test('slingback forearms and wrists turn continuously during the reach and rise', { skip }, async t => {
+  const { figure, controller } = await setup(t, 'male', { wardrobe: ['basic_top', 'track_shorts'] });
+  const shoe = controller.makeShoe('slingback', 'left');
+  const position = figure.bones.foot_l.getWorldPosition(new Vector3()).add(new Vector3(.012, 0, .20));
+  controller.setDown(shoe, { position });
+  const plan = controller.planTransfer(shoe);
+  const joints = ['lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'];
+  for (const [start, end] of [[.532, .550], [.950, .966]]) {
+    let previous;
+    for (let u = start; u <= end; u += .0005) {
+      const { phase } = controller.update({ transfer: plan, time: u * plan.duration });
+      const next = joints.map(name => figure.bones[name].getWorldQuaternion(new Quaternion()));
+      if (previous) next.forEach((angle, i) => {
+        assert.ok(angle.angleTo(previous[i]) < .16, `${joints[i]} snapped during ${phase} at ${u}`);
+      });
+      previous = next;
+    }
+  }
+});
+
 test('seeking past an unreachable buckle leaves the shoe detached on the floor', { skip }, async t => {
   const { figure, controller } = await setup(t);
   const shoe = controller.makeShoe('sandal', 'left');

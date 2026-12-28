@@ -269,7 +269,15 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   const oriented = basis(down, away.clone().negate()).multiply(hand.palm);
   if (brace && outer && !heel) oriented.premultiply(rotation(Y, .28 * (1 - nearFloor)));
   const other = rig[foot === 'left' ? 'right' : 'left'];
-  const clear = q => clearFingers(rig, rig[foot], other, hand, contact.point, pad, q, floorY);
+  // Once the wrist has left the shoe, steer it by its actual position.
+  // A clearance correction around the abandoned grip can twist it back.
+  const active = smoothstep(weight, .6, .9);
+  const clear = q => {
+    if (!active) return;
+    const candidate = q.clone();
+    clearFingers(rig, rig[foot], other, hand, contact.point, pad, candidate, floorY);
+    q.slerp(candidate, active);
+  };
   // The heel strap starts on the far side of the foot. Preserve that
   // fingertip approach while the tab swings around the heel.
   if (sling) clear(oriented);
@@ -291,7 +299,17 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   chain.free.multiply(rotation(Z, .11 * sign(side)));
   chain.forearm.premultiply(rotation(forward, .11 * sign(side)));
   const release = 1 - smoothstep(weight, .08, 1);
-  const palm = freeHand(chain).slerp(oriented.clone().multiply(chain.arm.hand.q.clone().invert()), hold);
+  // Interpolate the wrist in the same rotating frame as the forearm.
+  // Otherwise the two shortest arcs can take opposite sides of a half
+  // turn while the sling is still on the ground.
+  const roll = sling ? sign(foot) * 1.75 * nearFloor : 0;
+  const goal = oriented.clone().multiply(chain.arm.hand.q.clone().invert());
+  const palm = freeHand(chain);
+  if (sling) {
+    const reference = palm.clone().multiply(rotation(Y, roll));
+    const local = reference.invert().multiply(goal);
+    palm.multiply(rotation(Y, roll * hold)).multiply(new Quaternion().slerp(local, hold));
+  } else palm.slerp(goal, hold);
   const wrist = contact.point.clone().addScaledVector(pad.clone().applyQuaternion(oriented), -rig.scale);
   // Hold opposite edges of the hardware when the hands meet.
   const apart = contact.point.clone().sub((brace ? pinch : stabilize).point).normalize();
@@ -313,6 +331,13 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
   // the ankle from the rear and reach the raised pin from in front.
   const pass = rig.legLength * smoothstep(weight, .28, .67) * (1 - smoothstep(weight, .73, .98));
   const arc = rig.legLength * 4 * release * (1 - release);
+  // On the way up, clear the shin before swinging out beside the knee.
+  if (heel && part) {
+    const retreat = part * arc * (1 - smoothstep(release, .36, .86));
+    path.addScaledVector(forward, -.12 * retreat)
+      .addScaledVector(out, -.22 * retreat)
+      .addScaledVector(Y, .13 * retreat);
+  }
   path.addScaledVector(forward, .17 * arc + pass * lerp(.19, -.12, rear))
     .addScaledVector(out, .15 * arc + .18 * pass * rear - .37 * pass * cross)
     .addScaledVector(Y, .14 * arc);
@@ -341,12 +366,10 @@ function placeHand(rig, hand, side, axes, spans, contact, { foot, style, weight,
     path.add(lever).sub(lever.applyQuaternion(q));
     palm.premultiply(q);
   }
-  // Both arms turn with the sling. Keep the forearm on the same side
-  // of a half turn as the heel strap lifts, so pronation is continuous.
   if (sling) {
-    const roll = rotation(Y, sign(foot) * 1.75 * hold * nearFloor);
-    chain.free.multiply(roll);
-    chain.forearm.multiply(roll);
+    const turn = rotation(Y, roll * hold);
+    chain.free.multiply(turn);
+    chain.forearm.multiply(turn);
   }
   let placed = reachArm(chain, path, palm, release);
   const turn = clearElbow(rig, chain, spans, placed, release);
