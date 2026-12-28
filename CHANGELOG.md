@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- [Skin](docs/skin.md): palms and soles of dark hands have the pigment of real ones, on the palm side alone, and patches of uneven tone keep the hue of the skin. Highlights no longer change with distance. In offline renders light spreads further in fair skin than in dark skin.
+- Teeth, gums and tongue shine once, at their film of saliva.
+- [Upper lids](docs/anthropometry.md) differ a little between the eyes, and the wet line follows both. Polite smiles pull to one side as much as felt ones.
+- A deep breath moves belly and ribs alike, and the breath keeps its phase while `exertion` or `arousal` change over time.
+- Old people can hold hands, loose fingers follow the [wrist](docs/hands.md), and a tapping finger draws its neighbours along.
+- Nail beds redden and pale under [the force of a finger](docs/hands.md) (`fingerForce`), on phones and on what a hand holds.
+- [Walkers](docs/walking.md) lean over a load (`carrying`).
+- Eyes stay on their target through an idle turn of the head, laughing lids move without jumps, the head tips back as the jaw opens for food, and a pen slows down in the bends.
 - [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more.
 - Older [hands](docs/ageing.md) are thinner: the back sinks between the bones and beside the thumb, and tendons, middle joints and the end of the ulna stand out.
 - Short coils keep the head round as they thin with age. The skin over knuckles, elbows and knees has its tone and lines in the right place on figures that stoop or have other proportions.
