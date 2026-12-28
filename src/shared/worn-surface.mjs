@@ -180,16 +180,16 @@ function region(r, kind, { centre, radius, skip, axes }) {
   const part = { kind, mesh, points, faces: Uint32Array.from(faces), normals, keep, vertices: Uint32Array.from(used) };
   if (kind === 'hair') return part;
   // Edges that only one face uses. Vertices split by a seam in the texture
-  // count as one.
-  const weld = new Map(), id = new Map(), edges = new Map();
+  // count as one: the first that has their place, to a micrometre.
+  const id = new Int32Array(r.count).fill(-1), mask = 2 ** Math.ceil(Math.log2(2 * used.length + 2)) - 1, slots = new Int32Array(mask + 1).fill(-1), edges = new Map();
+  const micro = k => Math.round(points[k] * 1e6);
   const same = i => {
-    let v = id.get(i);
-    if (v === undefined) {
-      const at = Math.round(points[3 * i] * 1e6) + ',' + Math.round(points[3 * i + 1] * 1e6) + ',' + Math.round(points[3 * i + 2] * 1e6);
-      if (!weld.has(at)) weld.set(at, i);
-      id.set(i, v = weld.get(at));
-    }
-    return v;
+    if (id[i] >= 0) return id[i];
+    const x = micro(3 * i), y = micro(3 * i + 1), z = micro(3 * i + 2);
+    let slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & mask;
+    for (let j; (j = slots[slot]) >= 0; slot = slot + 1 & mask) if (micro(3 * j) === x && micro(3 * j + 1) === y && micro(3 * j + 2) === z) return id[i] = j;
+    slots[slot] = i;
+    return id[i] = i;
   };
   const edge = (a, b) => { a = same(a); b = same(b); return a < b ? a * 4194304 + b : b * 4194304 + a; };
   for (let f = 0; f < count; f++) if (keep[f]) for (let k = 0; k < 3; k++) {
