@@ -185,14 +185,25 @@ for (const family of ['male', 'female']) {
     t.after(() => contact.dispose());
     const { roller, tipRadius } = contact.prop.userData;
     const line = new Line3(), p = V(), q = V(), bagBounds = new Box3();
-    let previous, travelled = 0;
+    let previous, travelled = 0, rolled = 0, expectedRoll = 0, angle = 0;
+    const directions = new Set();
     for (let i = 0; i <= 192; i++) {
       const frame = contact.sample(i / 192 * contact.duration);
       const { tip, tipCenter, grip, yaw } = frame;
       const gap = tip.y - ground(tip.x, tip.z);
       assert.ok(Math.abs(gap) < .003, 'uneven ground contact ' + gap + ' at ' + frame.time);
-      if (previous) travelled += tip.distanceTo(previous);
+      if (previous) {
+        const travel = tip.clone().sub(previous);
+        const shaft = grip.clone().sub(tipCenter).normalize();
+        const tangent = tipCenter.clone().sub(tip).normalize().cross(shaft);
+        expectedRoll += Math.abs(travel.dot(tangent) / (tipRadius * Math.max(.12, tangent.lengthSq())));
+        const turned = roller.rotation.y - angle;
+        travelled += travel.length();
+        rolled += Math.abs(turned);
+        if (Math.abs(turned) > .3) directions.add(Math.sign(turned));
+      }
       previous = tip;
+      angle = roller.rotation.y;
       if (i % 4) continue;
       line.set(grip, tipCenter);
       for (const mesh of garment) {
@@ -213,7 +224,8 @@ for (const family of ['male', 'female']) {
         assert.ok(bagBounds.distanceToPoint(line.at(j / 32, p)) > .033, 'carried bag clearance');
     }
     assert.ok(travelled > 4);
-    assert.ok(Math.abs(roller.rotation.x * tipRadius - travelled) < .05, 'rolling distance matches tip travel');
+    assert.equal(directions.size, 2, 'the axial roller turns in both sweep directions');
+    assert.ok(Math.abs(rolled - expectedRoll) < .07 * expectedRoll, 'rotation follows transverse tip travel');
 
     assert.ok(contact.taps.length >= 5);
     for (const tap of contact.taps) {
@@ -257,11 +269,11 @@ for (const family of ['male', 'female']) {
         assert.ok(finish.feet.left.plant.position.z > edge && finish.feet.right.plant.position.z > edge);
         const moment = event.pause + .31, saved = walk.sample(moment);
         const bones = human.skeleton.bones.map(b => b.quaternion.clone());
-        const roll = walk.prop.userData.roller.rotation.x;
+        const roll = walk.prop.userData.roller.rotation.y;
         walk.sample(walk.duration);
         walk.sample(.1);
         near(walk.sample(moment).tip, saved.tip, 1e-6, 'same edge probe after a seek');
-        assert.equal(walk.prop.userData.roller.rotation.x, roll);
+        assert.equal(walk.prop.userData.roller.rotation.y, roll);
         for (const [i, bone] of human.skeleton.bones.entries()) {
           assert.ok(bone.quaternion.angleTo(bones[i]) < 1e-6, 'same pose after a seek: ' + bone.name);
         }

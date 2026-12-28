@@ -69,44 +69,32 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
     return point;
   };
   marker('grip', 0);
-  let holder, roller, link;
+  let roller;
   function fitTip(y) {
-    const ferrule = tip === 'roller' ? .027 : tip === 'pencil' ? .017 : .008;
+    const ferrule = tip === 'roller' ? .019 : tip === 'pencil' ? .017 : .008;
     tube('Tip ferrule', y + ferrule, y + ferrule + .017, .0063, .0079, metal);
     marker('tip-center', y);
     if (tip === 'roller') {
-      holder = new Group();
-      holder.name = 'Roller swivel';
-      holder.position.y = y;
-      segment.add(holder);
-      const carrier = new Group(), parent = segment;
-      segment = holder;
-      const fork = new CatmullRomCurve3([[-.020, 0, 0], [-.022, .019, 0], [-.013, .030, 0],
-        [0, .034, 0], [.013, .030, 0], [.022, .019, 0], [.020, 0, 0]].map(p => new Vector3(...p)));
-      mesh('Roller fork', new TubeGeometry(fork, [26, 16, 10][lod], .0031, 8), metal, 0);
-      link = tube('Swivel pin', .031, .040, .0054, .0054, metal);
-      carrier.name = 'Marshmallow roller';
-      holder.add(carrier);
-      roller = carrier;
-      segment = carrier;
-      // Rounded white rolling barrel with recessed hubs and a contrasting tread seam.
-      const profile = [[0, -.018], [.010, -.018], [.018, -.015], [.023, -.010],
-        [tipRadius, -.004], [tipRadius, .004], [.023, .010], [.018, .015], [.010, .018], [0, .018]];
-      const barrel = mesh('Nylon roller barrel', new LatheGeometry(profile.map(p => new Vector2(...p)), radial), nylon, 0);
-      barrel.rotation.z = Math.PI / 2;
+      const parent = segment;
+      roller = new Group();
+      roller.name = 'Marshmallow roller';
+      roller.position.y = y;
+      segment.add(roller);
+      segment = roller;
+      // The bearing shares the shaft axis. A round lower profile
+      // keeps the contact radius as the traveller inclines the cane.
+      const round = Array.from({ length: rings + 1 }, (_, i) => {
+        const a = i / rings * Math.PI / 2;
+        return new Vector2(tipRadius * Math.sin(a), -tipRadius * Math.cos(a));
+      });
+      const cap = [[tipRadius, .007], [.023, .017], [.018, .022], [.011, .023], [0, .023]]
+        .map(p => new Vector2(...p));
+      mesh('Nylon roller barrel', new LatheGeometry([...round, ...cap], radial), nylon, 0);
+      tube('Bearing seal', .0225, .0245, .0105, .0105, texture);
       if (lod < 2) {
-        for (const x of [-.018, .018]) {
-          const hub = tube('Recessed axle hub', -.001, .001, .008, .008, metal);
-          hub.rotation.z = Math.PI / 2;
-          hub.position.x = x;
-        }
-        // Three small molded radial recesses make rotation visible from the side.
-        for (let i = 0; i < 3; i++) {
-          const angle = 2 * Math.PI * i / 3;
-          const hole = mesh('Hub recess', new SphereGeometry(.0015, 6, 4), texture, Math.cos(angle) * .013);
-          hole.position.x = .0159;
-          hole.position.z = Math.sin(angle) * .013;
-        }
+        const mark = mesh('Molded roller mark', new SphereGeometry(.0015, 8, 6), texture, .0165);
+        mark.position.z = .0224;
+        mark.scale.z = .28;
       }
       segment = parent;
     } else {
@@ -123,7 +111,7 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
     for (let i = 0; i < pieces; i++) {
       const section = new Group();
       section.name = 'Folding section ' + (i + 1);
-      const top = starts[i], bottom = starts[i + 1] ?? -reach + (tip === 'roller' ? .038 : .015);
+      const top = starts[i], bottom = starts[i + 1] ?? -reach + (tip === 'roller' ? .031 : .015);
       const column = i * .021;
       section.position.set(folded ? column : 0, folded ? (i % 2 ? -span : 0) : top, 0);
       if (folded && i % 2) section.rotation.z = Math.PI;
@@ -150,7 +138,7 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
   } else {
     tube('White upper shaft', joint, -.070, .0066, .0066, enamel);
     tube('Anodised telescoping collar', joint - .010, joint + .011, .0081, .0076, metal);
-    tube('Lower shaft', -reach + (tip === 'roller' ? .038 : .015), joint, .0049, .0049, enamel);
+    tube('Lower shaft', -reach + (tip === 'roller' ? .031 : .015), joint, .0049, .0049, enamel);
     tube(modern ? 'Reflective red band' : 'Red visibility band', -reach + .022, -reach + .160, .00505, .00505, reflector);
     if (modern) tube('Reflective white band', joint - .067, joint - .026, .00507, .00507, tape);
     fitTip(-reach);
@@ -173,7 +161,7 @@ export function createWhiteCane({ length, fit, variant, folded = false, tip = 'n
     tube('Lanyard eyelet', gripTop - .002, gripTop + .004, .005, .0065, rubber);
   }
 
-  cane.userData = { length, reach, gripRadius, tipRadius, variant: variant ?? 'rigid', folded, tip, lod, roller, holder, link, loop, dispose() {
+  cane.userData = { length, reach, gripRadius, tipRadius, variant: variant ?? 'rigid', folded, tip, lod, roller, loop, dispose() {
     cane.removeFromParent();
     cane.traverse(part => part.geometry?.dispose());
     for (const finish of [rubber, texture, enamel, reflector, metal, nylon, tape]) finish?.dispose();

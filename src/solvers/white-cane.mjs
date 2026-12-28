@@ -40,7 +40,7 @@ function sweep(marks, time) {
   return { side, lift, anchor: end.point, planted, tap: time === b.time ? b.lead : undefined };
 }
 
-function putCane(prop, { position, quaternion }, roll, normal) {
+function putCane(prop, { position, quaternion }, roll) {
   if (prop.parent) {
     prop.position.copy(prop.parent.worldToLocal(position.clone()));
     prop.quaternion.copy(prop.parent.getWorldQuaternion(new Quaternion()).invert().multiply(quaternion));
@@ -50,32 +50,16 @@ function putCane(prop, { position, quaternion }, roll, normal) {
     prop.quaternion.copy(quaternion);
     prop.scale.setScalar(1);
   }
-  const { loop, roller, holder, link } = prop.userData;
-  const local = quaternion.clone().invert();
+  const { loop, roller } = prop.userData;
   if (loop) {
     // The cord hangs from the cap in world gravity as the wrist turns.
-    const vertical = Y.clone().applyQuaternion(local);
+    const vertical = Y.clone().applyQuaternion(quaternion.clone().invert());
     const across = new Vector3(1, 0, 0).projectOnPlane(vertical);
     if (across.lengthSq() < 1e-8) across.set(0, 0, 1).projectOnPlane(vertical);
     across.normalize();
     loop.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(across, vertical, across.clone().cross(vertical)));
   }
-  if (holder && roll) {
-    const travel = roll.tangent.clone().projectOnPlane(normal);
-    if (travel.lengthSq() < 1e-10) travel.set(0, 0, 1).projectOnPlane(normal);
-    travel.normalize();
-    const axle = normal.clone().cross(travel);
-    holder.quaternion.copy(local).multiply(new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(axle, normal, travel)));
-    if (link) {
-      const crown = new Vector3(0, .031, 0);
-      const socket = new Vector3(0, .040, 0).applyQuaternion(holder.quaternion.clone().invert());
-      const pin = socket.clone().sub(crown);
-      link.position.copy(crown).lerp(socket, .5);
-      link.scale.y = pin.length() / link.geometry.parameters.height;
-      link.quaternion.setFromUnitVectors(Y, pin.normalize());
-    }
-    roller.rotation.x = roll.angle;
-  }
+  if (roller && roll !== undefined) roller.rotation.y = roll;
   prop.updateWorldMatrix(true, true);
 }
 
@@ -121,13 +105,41 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     const sw = sweep(marks, time), point = tipAt(position, yaw, sw.side);
     if (!contact && sw.anchor) point.lerp(sw.anchor, sw.planted);
     point.y = floor(point.x, point.z);
-    return { point, sw };
+    return { point, sw, position, yaw };
   }
   const route = planCaneRoute(plan, time => {
     const { position, yaw } = sampleHips(skeleton, plan, time);
     return nominal(time, position, yaw);
   }, floor, tactile, tipRadius, detect && Boolean(plan.ground || tactile));
-  const roll = contact && prop.userData.roller ? rollCaneRoute(route, tipRadius) : null;
+  function surfaceNormal(point, event) {
+    const n = contact && !event && plan.ground ? new Vector3(...plan.ground.at(point.x, point.z).normal) : Y;
+    return n.y >= .65 ? n : Y;
+  }
+  function gripAt(position, yaw, stroke, tip, reaching) {
+    const forward = forwardAt(yaw);
+    const held = position.clone().addScaledVector(left(yaw), (.115 * k + .072 * stroke) * leg)
+      .addScaledVector(forward, .37 * leg);
+    const riseFor = () => Math.sqrt(Math.max(0, reach ** 2 - Math.hypot(held.x - tip.x, held.z - tip.z) ** 2));
+    if (reaching) {
+      // Keep the shaft clear of the legs and let the hand follow the
+      // tip forward when it sounds a lower surface.
+      held.addScaledVector(forward, .045 * leg);
+      const dip = position.y + carryRise - (tip.y + riseFor());
+      held.addScaledVector(forward, Math.min(.09, .90 * Math.max(0, dip - .012)));
+    }
+    held.y = tip.y + riseFor();
+    return held;
+  }
+  const roll = contact && prop.userData.roller ? rollCaneRoute(route, (frame, travel) => {
+    const { point, position, yaw, sw, event } = frame;
+    const normal = surfaceNormal(point, event);
+    const centre = point.clone().addScaledVector(normal, tipRadius);
+    const shaft = gripAt(position, yaw, sw.side, centre, true).sub(centre).normalize();
+    const tangent = normal.clone().cross(shaft);
+    // Only the component the axial bearing can roll contributes. The
+    // nearly vertical tip can slip instead of spinning around its point.
+    return -travel.dot(tangent) / (tipRadius * Math.max(.12, tangent.lengthSq()));
+  }) : null;
   const borrowed = [];
   skeleton.getBoneByName('clavicle_' + key).traverse(bone => { if (bone.isBone) borrowed.push(bone); });
   let disposed = false;
@@ -139,29 +151,14 @@ export function createCaneWalk(human, { createProp, side = 'right', length, armS
     const body = evaluateLocomotionPose(skeleton, plan, route.at(time));
     const free = borrowed.map(bone => bone.quaternion.clone());
     const { point, sw, event, checking } = route.tip(time, nominal(body.time, body.pelvis, body.yaw));
-    const surface = contact && !event && plan.ground ? new Vector3(...plan.ground.at(point.x, point.z).normal) : Y;
-    const normal = surface.y >= .65 ? surface : Y;
+    const normal = surfaceNormal(point, event);
     const tip = point.clone().addScaledVector(normal, tipRadius + (contact || event ? 0 : sw.lift));
-    const held = body.pelvis.clone().addScaledVector(left(body.chestYaw), (.115 * k + .072 * sw.side) * leg)
-      .addScaledVector(forwardAt(body.chestYaw), .37 * leg);
-    if (contact || event) {
-      // Keep the shaft in front of the thighs, and keep it outside the
-      // lane of a bag carried in the opposite hand.
-      held.addScaledVector(forwardAt(body.chestYaw), .045 * leg);
-    }
-    const riseFor = () => Math.sqrt(Math.max(0, reach ** 2 - Math.hypot(held.x - tip.x, held.z - tip.z) ** 2));
-    // As the tip sounds a lower surface, let the hand follow forward
-    // enough to keep the forearm from hanging at the end of its reach.
-    if (contact || event) {
-      const dip = body.pelvis.y + carryRise - (tip.y + riseFor());
-      held.addScaledVector(forwardAt(body.chestYaw), Math.min(.09, .90 * Math.max(0, dip - .012)));
-    }
-    held.y = tip.y + riseFor();
+    const held = gripAt(body.pelvis, body.chestYaw, sw.side, tip, contact || event);
 
     const elbowPole = at(arm.b).add(new Vector3(.20 * k, -.34, -.22).multiplyScalar(leg).applyQuaternion(face(body.chestYaw)));
     const attached = grip.hold(held, tip, forwardAt(body.chestYaw), elbowPole);
     lend(skeleton, borrowed, free);
-    putCane(prop, attached, roll?.(time), normal);
+    putCane(prop, attached, roll?.(time));
     const tipCenter = attached.position.clone().addScaledVector(attached.shaft, -reach);
     const tipBottom = tipCenter.clone().addScaledVector(normal, -tipRadius);
     return { ...body, time, walkTime: body.time, event: event?.kind, checking: Boolean(checking), grip: attached.position, tip: tipBottom, tipCenter, arm: attached.arm, tap: sw.tap };

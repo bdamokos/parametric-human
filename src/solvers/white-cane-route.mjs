@@ -163,26 +163,19 @@ export function planCaneRoute(plan, nominal, floor, tactile, radius, detect) {
   return { ...timing, events, tip };
 }
 
-export function rollCaneRoute(route, radius) {
+export function rollCaneRoute(route, turn) {
   const count = Math.max(1, Math.ceil(route.duration / searchInterval));
   const increment = route.duration / count;
-  const points = [], distance = new Float64Array(count + 1);
-  for (let i = 0; i <= count; i++) {
-    const now = route.tip(i * increment), point = now.point;
-    const before = points.at(-1);
-    if (before) distance[i] = distance[i - 1] + (now.checking && now.event.kind !== 'tactile' ? 0 : point.distanceTo(before));
-    points.push(point);
-  }
-  const tangent = [];
-  let facing = new Vector3(0, 0, 1);
-  for (let i = 0; i <= count; i++) {
-    const heading = points[Math.min(i + 1, count)].clone().sub(points[Math.max(0, i - 1)]);
-    if (Math.hypot(heading.x, heading.z) > .0001) facing = heading.normalize();
-    tangent.push(facing);
+  const angle = new Float64Array(count + 1);
+  let before = route.tip(0).point;
+  for (let i = 1; i <= count; i++) {
+    const frame = route.tip(i * increment), point = frame.point;
+    const inAir = frame.checking && frame.event.kind !== 'tactile';
+    angle[i] = angle[i - 1] + (inAir ? 0 : turn(frame, point.clone().sub(before)));
+    before = point;
   }
   return time => {
     const x = increment ? clamp(time / increment, 0, count) : 0, i = Math.min(count - 1, Math.floor(x));
-    return { angle: lerp(distance[i], distance[i + 1], x - i) / radius,
-      tangent: tangent[i].clone().lerp(tangent[i + 1], x - i) };
+    return lerp(angle[i], angle[i + 1], x - i);
   };
 }
