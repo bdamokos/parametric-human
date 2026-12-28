@@ -156,7 +156,7 @@ function* panel(ctx, style, extras) {
   yield;
   const fine = !simple && !level, cols = columns(fine ? 88 : 56, pattern.vents);
   const rows = pattern.ribbed ? [] : courses(style, pattern, length, fine);
-  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [];
+  const points = [], indices = [], colors = [], uv = [], joints = [], weights = [], stitches = [], free = [], raised = [];
   // Where the open quarters go: a stitch, how far across and forward, and how
   // much of the lift of the fingers it follows.
   const metals = [], quarters = [], seam = [], laid = [], edges = [];
@@ -183,7 +183,7 @@ function* panel(ctx, style, extras) {
   }
 
   function stitch({ a, d, lift = 0, atX }, color) {
-    const side = sin(a), face = facing(a), t = d / length, gap = length - d;
+    const side = sin(a), face = facing(a), t = d / length, gap = length - d, above = max(0, lift);
     // Let the knit catch above one hip and dip in front. The pressed
     // wool hem has a much quieter fall away from the closed placket.
     if (pattern.ribbed) {
@@ -233,7 +233,10 @@ function* panel(ctx, style, extras) {
     const short = pattern.ribbed && !fit.skirt;
     const roll = short ? .026 * smoothstep(-face, .15, .81) * smoothstep(t, .07, .96) : 0;
     stitches.push({ i, d, side, face, share, bridge, roll });
-    if (t > .28) free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+    if (t > .28) {
+      free.push(i * 3, ((t - .28) / .72) ** 2, side, cos(a));
+      raised.push(above);
+    }
     return i;
   }
 
@@ -421,7 +424,7 @@ function* panel(ctx, style, extras) {
   // Contact is measured before the fabric is arranged over the lap.
   cloth.userData.contact = false;
   const legs = followLegs(ctx, cloth, fit, stitches);
-  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), softness: pattern.softness,
+  motionPanel(figure, cloth, 'tails', { free: new Float32Array(free), raised: new Float32Array(raised), softness: pattern.softness, flare: fit.flare,
     level, belt, length, pelvis, forepart, edges, start: pattern.vents?.find(v => !v.a)?.start, quarters: Float32Array.from(quarters), seam, centre: fit.hip.z, hang: legs.hang });
   // What a coat that is worn open has to draw aside below the waist.
   if (parts) legs.front = { length, faces: shellFaces, mouths, refit: legs.refit };

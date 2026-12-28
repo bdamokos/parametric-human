@@ -315,7 +315,7 @@ export function createChain(spec, { gravity, step }) {
   // A bead pulls it to a point.
   const folds = foldsOf(stiffness), pointed = foldsOf(Math.min(stiffness, .3));
   // Where the nodes were built, now and a step ago, and how firmly they are held there.
-  const heavy = gravity.length() || 1, seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
+  const seats = new Float64Array(3 * n), seated = new Float64Array(3 * n), upward = hold && v3(hold.up).normalize();
   function sit(t) {
     const whole = base.frames[0], seat = (points, ago) => {
       basis(ago);
@@ -323,7 +323,10 @@ export function createChain(spec, { gravity, step }) {
     };
     seat(seated, whole ? Math.min(whole, t + step) : 0);
     seat(seats, t);
-    return MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / (gravity.length() || 1), .9, .98);
+    const weight = gravity.length();
+    // A fitted necklace still meets the neck in free float. A soft nape
+    // support carries it with the wearer while the front remains loose.
+    return weight ? MathUtils.smoothstep(-a.copy(upward).applyQuaternion(nowTurn).dot(gravity) / weight, .9, .98) : .32;
   }
   // What swings goes along with its neighbours, so that a taut chain doesn't catch
   // with one link on an edge that it crosses.
@@ -337,7 +340,7 @@ export function createChain(spec, { gravity, step }) {
   }
   function advance(t, keep, sweeps) {
     run(keep);
-    const firm = steady = hold ? sit(t) : 0;
+    const firm = steady = hold ? sit(t) : 0, heavy = gravity.length() || 1;
     if (!hold) basis(t);
     const h2 = step * step;
     for (let i = 0; i < n; i++) {
@@ -474,6 +477,7 @@ export function createChain(spec, { gravity, step }) {
     return { place: out => at(x, bead.u, out), turn: out => turnAt(turns, bead.u, out), seen: out => at(shown, drawn(), out), seenTurn: out => turnAt(shownTurns, drawn(), out) };
   }
 
+  const floatUp = new Vector3(0, 1, 0), floatOut = new Vector3();
   const body = {
     chain: true, anchor, objects: [anchor, ...held.map(({ track }) => track.object)], contacts, ready: false, asleep: false, parent: null, targets, length: total * longer, count: n,
     points: shown, radius, spots: x, closed,
@@ -504,6 +508,28 @@ export function createChain(spec, { gravity, step }) {
       basis(0);
       form(shaped, shapedTurns);
       x.set(shaped);
+      if (!gravity.lengthSq() && (held.length || hold)) {
+        // Rotate the loose part of the necklace or chain out from its
+        // suspension. The length and contact constraints then find its shape.
+        const up = a.copy(upward || floatUp).applyQuaternion(nowTurn);
+        floatOut.set(0, 0, 1).applyQuaternion(nowTurn).projectOnPlane(up).normalize();
+        out.crossVectors(up, floatOut).normalize();
+        const length = total * longer, distance = new Float64Array(n);
+        for (let i = 1; i < n; i++) distance[i] = distance[i - 1] + sizes[i - 1];
+        for (let i = 0; i < n; i++) if (light[i]) {
+          let nearest, span = closed ? Math.min(distance[i], length - distance[i]) : distance[i];
+          if (held.length) span = Infinity;
+          for (const hold of held) {
+            const direct = Math.abs(distance[i] - distance[hold.node]);
+            const away = closed ? Math.min(direct, length - direct) : direct;
+            if (away < span) { span = away; nearest = hold; }
+          }
+          if (nearest) nearest.track.place(0, from);
+          else from.copy(rest[0]).multiplyScalar(size).applyQuaternion(nowTurn).add(nowPlace);
+          q.setFromAxisAngle(out, -.43 * MathUtils.smoothstep(span, .04 * length, .40 * length));
+          b.fromArray(x, 3 * i).sub(from).applyQuaternion(q).add(from).toArray(x, 3 * i);
+        }
+      }
       v.fill(0);
       for (const bead of beads) { bead.u = bead.node; bead.speed = 0; }
       for (const near of nearest) near.fill(-1);

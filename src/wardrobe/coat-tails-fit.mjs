@@ -81,7 +81,7 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
   }
   rim.sort((a, b) => a.a - b.a);
   const pelvis = figure.skeleton.bones.indexOf(figure.bones.pelvis);
-  const flare = pleats ? .033 : skirt ? .017 : bellows ? .015 : .004;
+  const flare = { size: pleats ? .033 : skirt ? .017 : bellows ? .015 : .004, from: bellows ? .165 : .24, to: bellows ? .27 : .33 };
   return { tailored, hip, rise, length, belt, pelvis, width, front, back, angle, waist, rim, sleeve,
     skirt, flare, palm, hipRoom, joggers, wide, bellows };
 }
@@ -91,7 +91,7 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
 export function section(fit, d) {
   const { waist } = fit;
   const t = smoothstep(d, -.037, .182);
-  const flare = fit.flare * smoothstep(d, fit.bellows ? .165 : .24, fit.bellows ? .27 : .33)
+  const flare = fit.flare.size * smoothstep(d, fit.flare.from, fit.flare.to)
     + (fit.wide ? .009 * smoothstep(d, .14, .23) : 0);
   const hip = fit.hipRoom * smoothstep(d, .016, .112) * (1 - smoothstep(d, .135, .282));
   const width = lerp(waist.width, fit.width, t) + flare + hip;

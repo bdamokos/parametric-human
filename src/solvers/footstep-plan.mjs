@@ -3,6 +3,7 @@
 import { pregnancyAmounts } from '../shared/pregnancy.mjs';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { sampleGait, sampleMotorNoise } from './motor-variability.mjs';
+import { EARTH_GRAVITY, floorGravity, resolveGravity } from './gravity.mjs';
 import { planArrival } from './walk-arrival.mjs';
 import { naturalSpeed, walkingProfile } from './walking-profile.mjs';
 import { plainSole, readGround, restSole } from './ground.mjs';
@@ -164,9 +165,11 @@ const DEFAULT_APA = { walk: .72, adjust: .58, turn: .58 };
 
 // Rest to rest, including a 0.72 s initiation: steady travel plus a start and
 // stop cost that saturates after about two metres.
-export function walkDuration(distance, legLength, speed) {
+export function walkDuration(distance, legLength, speed, { gravity } = {}) {
+  const scale = Math.sqrt(floorGravity(resolveGravity(gravity).vector) / EARTH_GRAVITY);
+  if (!scale) return distance ? Infinity : 0;
   return distance / speed + 1.32 * (1 - Math.exp(-distance * REFERENCE_LEG / legLength / .79))
-    * Math.sqrt(legLength / REFERENCE_LEG);
+    * Math.sqrt(legLength / REFERENCE_LEG) / scale;
 }
 
 // Ceiling on the body speed of a short walk: there is no room to build up
@@ -415,7 +418,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, carrying, short = 0, standing, toeOut, onward = false, gathers = 1, gravity,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -425,8 +428,13 @@ export function buildPlan({
     throw RangeError('Invalid leg length, yaw, weight bias or stance width');
   if (!(variability >= 0 && variability <= 3)) throw RangeError('Expected variability from 0 to 3');
   if (apaDuration !== undefined && !Number.isFinite(apaDuration)) throw RangeError('Invalid APA duration');
+  const field = resolveGravity(gravity);
+  const paceScale = Math.sqrt(floorGravity(field.vector) / EARTH_GRAVITY);
+  if (paceScale < 1e-3) throw RangeError('Grounded walking requires gravity into the floor');
   const walker = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
-  speed ??= walker.speed * (carried?.speedFactor ?? 1);
+  // The calibrated shape and timing laws use Earth-equivalent speed. Measure
+  // the route in metres and scale its clock after building the step geometry.
+  speed = speed === undefined ? walker.speed * (carried?.speedFactor ?? 1) : speed / paceScale;
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   const load = readLoad(burden), ground = readGround(surface), caution = 1 - walker.balance;
   soles ??= ground && { left: plainSole(legLength), right: plainSole(legLength) };
@@ -701,7 +709,7 @@ export function buildPlan({
   // The body falls forward during initiation, never towards a target beside
   // or behind it. A pivot has nowhere to fall and only changes legs.
   const apa = enableApa && steps.length ? { start: 0, rest, side: steps[0].side,
-    end: clamp(apaDuration ?? DEFAULT_APA[kind], .55, .85) } : null;
+    end: apaDuration === undefined ? DEFAULT_APA[kind] / paceScale : clamp(apaDuration, .55, .85) } : null;
   const ahead = steps[0]?.kind === 'pivot' || !distance ? 0
     : Math.max(0, Math.cos(heading - startYaw)) * Math.min(1, distance / .55);
   // At a very slow pace the first step can last several seconds.
@@ -755,6 +763,7 @@ export function buildPlan({
     if (step.comes) step.duration *= 1 + .3 * step.comes;
     if (step.vary) step.duration *= 1 + step.vary.duration;
     if (spared && step.kind === 'walk') step.duration *= 1 + (step.side === walker.weaker.side ? .15 : -.15) * spared * step.roll;
+    step.duration /= paceScale;
     delete step.even;
   }
   // `settle` is where the first step takes over. Its own double support is
@@ -796,9 +805,10 @@ export function buildPlan({
   if (!ground) for (const [i, step] of steps.entries()) turnOut(step, steps[i + 1]);
   gaits({ steps, knots, gait, legLength, speed, caution, distance, preferred, walker, profile, pregnancy });
   if (ground && steps.some(s => Math.abs(s.ledge) > .06)) stairPosture(steps, knots, seed, variability);
-  const arrival = steps.length ? planArrival({ steps, knots, legLength, goal: ends ? undefined : goal }) : null;
+  const arrival = steps.length ? planArrival({ steps, knots, legLength, paceScale, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
-  return { kind, apa, cruise, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
-    startFoot: steps[0]?.side ?? null, legLength, preferred, speed, stanceWidth, stepWidth, weightBias,
+  return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker: paceScale === 1 ? walker : { ...walker, speed: walker.speed * paceScale }, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
+    ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale },
+    startFoot: steps[0]?.side ?? null, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };
 }

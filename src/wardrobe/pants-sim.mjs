@@ -4,7 +4,8 @@
 //
 // Everything is measured from the ankle in the frame of the straight
 // shin, so the panel skins as before and only inherits a displacement.
-import { MathUtils, Quaternion } from 'three';
+import { resolveGravity } from '../shared/gravity.mjs';
+import { MathUtils, Quaternion, Vector3 } from 'three';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { cos, floor, hypot, max, min, sin, sqrt, PI } = Math;
@@ -54,7 +55,8 @@ function inSteps(work) {
 }
 
 // One leg's shell. The draft supplies its rest shape in metres.
-export function legShell({ draft, lower, sign, ball }, colliders, spec) {
+export function legShell({ draft, lower, sign, ball }, colliders, spec, gravity) {
+  const { vector, earth, magnitude } = resolveGravity(gravity);
   const { density, bend, weft, bias, grip, hem = .0076 } = cloths[spec.weave];
   const rest = Float64Array.from(draft);
   let x = rest.slice(), v = new Float64Array(rest.length);
@@ -234,9 +236,10 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
   let stick = grip;
   // The kneecap pulls the front of the leg up. Behind the knee there is slack.
   const rise = Array.from({ length: cols }, (_, i) => lerp(.1, 1, smoothstep(sin(2 * PI * i / cols), -.8, .5)));
-  const old = x.slice(), turned = new Quaternion();
+  const old = x.slice(), turned = new Quaternion(), turnLoad = new Quaternion(), direction = new Vector3(), vertical = new Vector3(0, -1, 0);
   function run(steps, sweeps, from, to, loose, first = 1, last = steps) {
     const { down } = to;
+    const load = earth ? down : vector.clone().applyQuaternion(turnLoad.setFromUnitVectors(vertical, direction.fromArray(down))).divideScalar(magnitude || 1).toArray();
     const keep = .90;
     for (let step = first; step <= last; step++) {
       const ramp = smoothstep(step / steps, 0, .5);
@@ -252,7 +255,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
         }
         const across = lerp(1, swing, smoothstep(i / count, 0, .3));
         for (let m = 0; m < 3; m++) {
-          v[k + m] = clamp(keep * v[k + m] + 9.81 * dt * down[m] * (m === 1 && down[1] < 0 ? 1 : across), -.8, .8);
+          v[k + m] = clamp(keep * v[k + m] + magnitude * dt * load[m] * (m === 1 && load[1] < 0 ? 1 : across), -.8, .8);
           x[k + m] += v[k + m] * dt;
         }
       }

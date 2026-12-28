@@ -8,7 +8,8 @@ import { clamp, degree, smooth } from './footstep-plan.mjs';
 import { readGround } from './ground.mjs';
 import { X, Z, face, rigFor, rotation } from './locomotion-rig.mjs';
 import { PUSH_DEFAULTS, pushCycle, recoveryOut } from './push-cycle.mjs';
-import { gravity, readPusher } from './push-force.mjs';
+import { floorGravity, resolveGravity } from './gravity.mjs';
+import { readPusher } from './push-force.mjs';
 import { blur, forearmTo, measureArms } from './push-plan.mjs';
 import { carryRider, fitRider } from './ride.mjs';
 import { table } from './rolling.mjs';
@@ -101,7 +102,7 @@ const leanFor = ({ ready }, slope) => slope > 0 ? ready + STEEPER * slope : read
 
 // Lean against a steady stroke on a slope, and the dip that the trunk adds where
 // that is little.
-const strokeLean = (chair, mass, slope, pusher) => against(mass * (gravity * (chair.wheels.rolling * Math.cos(slope) + Math.sin(slope)) * 1.6 + .5), pusher);
+const strokeLean = (mass, drag, pusher) => against(mass * (drag * 1.6 + .5), pusher);
 const dipOf = push => Math.max(0, DIP - push);
 // Share of the dip at time u of a cycle: down from just before the catch until
 // shortly before the release, and up while the hands go back.
@@ -115,12 +116,12 @@ function dipAt(pushes, u) {
 // What the strokes have to be on this leg: a ramp takes a slower pace, a short
 // way back of the hands along the rim, and no coasting. In a turn on the spot
 // one hand pushes and the other pulls, from an upright trunk.
-function strokes({ chair, slope, mass, speed, pusher, recovery, reach, turn, options }) {
-  const drag = gravity * (chair.wheels.rolling * Math.cos(slope) + Math.sin(slope)), up = slope > 2 * degree;
-  const pace = Math.min(speed, POWER * pusher.strength / Math.max(1, mass * drag)), lean = leanFor(reach, slope), push = strokeLean(chair, mass, slope, pusher), dip = dipOf(push);
+function strokes({ chair, slope, drag, mass, speed, pusher, recovery, reach, turn, options }) {
+  const up = slope > 2 * degree;
+  const pace = Math.min(speed, POWER * pusher.strength / Math.max(1, mass * drag)), lean = leanFor(reach, slope), push = strokeLean(mass, drag, pusher), dip = dipOf(push);
   const both = turn && reach.limits(0, 0), way = reach.limits(lean + .1 * dip + .25 * push, lean + .72 * dip + .4 * push);
   return { limits: turn ? { ...both, back: Math.min(both.back, -2 * degree) } : up ? { ...way, front: Math.min(way.front, 48 * degree) } : way, drop: reach.drop, speed: pace, coastDecel: Math.max(.08, drag), style: recovery ?? (up ? 'arc' : 'semicircular'),
-    ...turn && { outboard: .03 }, ...up && { recovery: clamp(.44 * pace / drag, .28, .5), maxGlide: .3 },
+    ...turn && { outboard: .03 }, ...up && { recovery: clamp(.44 * pace / Math.max(1e-6, drag), .28, .5), maxGlide: .3 },
     ...!turn && slope === 0 && { brakeDecel: 3.2 }, hold: slope !== 0, ...options };
 }
 
@@ -164,12 +165,15 @@ function swingCasters({ wheels: { casters, fixed } }, forward, right, begin) {
   return out;
 }
 
-export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed, recovery, person, load = 0, stroke = {}, back, risers, seed = 1 }) {
+export function planPropel({ rider: human, chair: given = 'wheelchair', route, startYaw, ground: surface, speed, recovery, person, load = 0, stroke = {}, back, risers, seed = 1, gravity = human?.gravity }) {
   const chair = readAid(given, 'rims', 'seat');
+  const field = resolveGravity(gravity).vector, down = floorGravity(field);
+  if (down < 1e-5) throw new RangeError('Wheel propulsion requires gravity into the floor');
+  const along = yaw => field.z * Math.cos(yaw) - field.x * Math.sin(yaw);
   if (speed !== undefined && !(speed >= .2 && speed <= 2.5)) throw RangeError('Expected a speed from 0.2 to 2.5 m/s');
   const points = (route ?? []).map(p => Array.isArray(p) ? { x: p[0], z: p.at(-1) } : p);
   if (points.length < 2 || !points.every(p => Number.isFinite(p.x) && Number.isFinite(p.z))) throw TypeError('Expected at least two finite route points');
-  const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person), mass = chair.mass + pusher.mass + load;
+  const rig = rigFor(human.skeleton), arms = measureArms(human.skeleton, rig), pusher = readPusher(rig.legLength, person, down), mass = chair.mass + pusher.mass + load;
   const fit = fitRider(human, chair, { hands: 'free', slouch: 1.2, back, risers: risers ?? chair === readAid('wheelchair') }), reach = rimReach(human, fit, chair, arms);
   const ground = surface && readGround(surface), height = (x, z) => ground ? ground.height(x, z) : 0;
   const pieces = [];
@@ -185,19 +189,20 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
     const slope = Math.atan2(height(b.x, b.z) - height(a.x, a.z), length);
     legs.push({ kind: 'straight', from: { ...a, yaw }, forward: length, right: 0, slope: Math.abs(slope) < .02 ? 0 : slope });
   }
+  const dragOf = ({ slope, from }) => down * (chair.wheels.rolling * Math.cos(slope) + Math.sin(slope)) - along(from.yaw) * Math.cos(slope);
   // From the last to the first, as the hands go from one stretch straight to
   // where the next one begins.
   for (let i = legs.length - 1; i >= 0; i--) {
-    const { kind, forward, right, slope } = legs[i], segment = { kind, signedLength: forward, dyaw: -right }, runs = ({ slope }) => slope < -chair.wheels.rolling;
+    const { kind, forward, right, slope } = legs[i], segment = { kind, signedLength: forward, dyaw: -right }, runs = leg => leg.kind !== 'pivot' && (field.x || field.z ? dragOf(leg) < 0 : leg.slope < -chair.wheels.rolling);
     const cruise = speed ?? (slope ? .9 : 1.07);
     legs[i].cycle = runs(legs[i]) ? descend(chair, segment, slope, Math.min(cruise, 1), reach.limits(leanFor(reach, slope), leanFor(reach, slope)))
-      : pushCycle(chair, segment, strokes({ chair, slope, mass, speed: cruise, pusher, recovery, reach, turn: kind === 'pivot', options: { seed: seed === null ? null : `${seed} ${i}`, follows: i > 0 && !runs(legs[i - 1]), leads: next, ...stroke } }));
+      : pushCycle(chair, segment, strokes({ chair, slope, drag: dragOf(legs[i]), mass, speed: cruise, pusher, recovery, reach, turn: kind === 'pivot', options: { seed: seed === null ? null : `${seed} ${i}`, follows: i > 0 && !runs(legs[i - 1]), leads: next, ...stroke } }));
     next = legs[i].cycle.begins ?? null;
   }
   for (const { kind, from, forward, right, slope, cycle } of legs) {
     const swing = swingCasters(chair, forward, right, casters), last = cycle.sample(1);
     pieces.push({ kind, start: time, end: time += cycle.duration, cycle, from, forward, right, slope, spin, swing,
-      dip: kind === 'pivot' || slope < -chair.wheels.rolling ? 0 : dipOf(strokeLean(chair, mass, slope, pusher)), pushes: cycle.phases.filter(p => p.kind === 'push') });
+      dip: kind === 'pivot' || cycle.phases[0]?.kind === 'slide' ? 0 : dipOf(strokeLean(mass, dragOf({ slope, from }), pusher)), pushes: cycle.phases.filter(p => p.kind === 'push') });
     spin = { left: spin.left + last.L.wheelAngle, right: spin.right + last.R.wheelAngle };
     if (swing) casters = { left: swing.left.end, right: swing.right.end };
   }
@@ -213,8 +218,8 @@ export function planPropel({ rider: human, chair: given = 'wheelchair', route, s
   for (let i = 0; i < n; i++) {
     const t = i / HZ, { piece } = moment(plan, t), e = .5 / HZ, [a, b] = [-e, e].map(d => moment(plan, clamp(t + d, piece.start, piece.end)).state.speed);
     const { state } = moment(plan, t), held = [state.L, state.R].some(h => h.contact || h.sliding), way = piece.kind === 'pivot' ? 1 : Math.sign(piece.forward);
-    const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * gravity * chair.wheels.rolling : 0;
-    force.push(held ? mass * ((b - a) * HZ * way + drag + (piece.kind === 'pivot' ? 0 : gravity * Math.sin(piece.slope))) : 0);
+    const drag = state.speed > 1e-3 ? piece.kind === 'pivot' ? .4 : way * down * chair.wheels.rolling : 0;
+    force.push(held ? mass * ((b - a) * HZ * way + drag + (piece.kind === 'pivot' ? 0 : down * Math.sin(piece.slope) - along(piece.from.yaw) * Math.cos(piece.slope))) : 0);
   }
   const uphillStart = pieces[0].slope > 2 * degree;
   const active = blur(force.map((_, i) => (uphillStart || i > .42 * HZ) && i < upright * HZ ? 1 : 0), 20), posture = blur(force.map((_, i) => { const { piece } = moment(plan, i / HZ); return i / HZ >= seated[pieces.indexOf(piece)] ? 0 : leanFor(reach, piece.slope); }), 20);

@@ -880,6 +880,7 @@ export default {
     "pregnancy"
   ],
   "options": [
+    "gravity",
     "plugins",
     "library",
     "registry",

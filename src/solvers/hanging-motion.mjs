@@ -7,11 +7,13 @@ export { settleHanging };
 
 // `extra` are more pendulums for the same clock, as shared/hanging.mjs
 // describes them, such as a tag on something that the figure carries.
-export function createHangingMotion(figure, { extra = [] } = {}) {
+export function createHangingMotion(figure, { extra = [], gravity = figure?.gravity } = {}) {
   if (figure?.meta?.stage !== 'adult') throw new RangeError('Hanging motion is for adult figures');
-  const record = hangingOf(figure), solver = record?.solver, more = extra.length ? createHangingSolver() : null;
+  const record = hangingOf(figure), solver = record?.solver, more = extra.length ? createHangingSolver({ gravity }) : null;
   if (record?.moving) throw new Error('This figure already has a hanging motion');
   for (const body of extra) more.add(body);
+  const prior = solver?.gravity;
+  if (gravity !== undefined) solver?.setGravity(gravity);
   const all = [solver, more].filter(Boolean), token = {};
   if (record) record.moving = token;
   const pose = () => {
@@ -39,6 +41,7 @@ export function createHangingMotion(figure, { extra = [] } = {}) {
     dispose() {
       if (!record || record.moving !== token) return;
       record.moving = null;
+      if (gravity !== undefined) solver.setGravity(prior);
       settleHanging(figure);
     },
   };

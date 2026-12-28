@@ -17,6 +17,7 @@ import { rebind } from '../rebind.mjs';
 import { calibrate } from '../shared/arm-clearance.mjs';
 import { registerMotion } from '../shared/cloth.mjs';
 import { onHand } from '../shared/fingertips.mjs';
+import { resolveGravity } from '../shared/gravity.mjs';
 import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
@@ -88,7 +89,7 @@ function setWeights(meshes, weights) {
  * assembler, `library` holds the parts a recipe can name, and `form` how the
  * figures of this kind differ from adults.
  */
-export function* assembling(kind, source, recipe = {}, { features: installable, library, registry = families, plugins = [], form = adultForm, ...fit }) {
+export function* assembling(kind, source, recipe = {}, { features: installable, library, registry = families, plugins = [], form = adultForm, gravity, ...fit }) {
   expectNames(fit, contract.options, 'the options');
   const { scene, meta: native, sewn } = readAsset(source, kind);
   resolveTargets(native, plugins);
@@ -100,6 +101,8 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
   const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
+  if (!adult && gravity !== undefined) throw new RangeError('Configurable gravity is for adult figures');
+  const worldGravity = gravity === undefined ? undefined : Object.freeze(resolveGravity(gravity).vector);
   // What the features read and what they tell each other. `use(id)` is what
   // another one has read, or undefined where it isn't there.
   const facts = {
@@ -198,6 +201,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     years: facts.years, pregnancy: 0, postpartum: null, swelling: null, hairLoss: null, ...Object.assign({}, ...steps(features, 'slots').map(({ id, run }) => run(states.get(id)))),
     nativeHeight: stature, reshape: [], finer: [], plugins: new Map(), state: null, get disposed() { return disposed; },
   };
+  if (worldGravity) figure.gravity = worldGravity;
   const clothes = new Set(), motion = registerMotion(figure, clothes);
   const jointShift = name => Object.entries(meta.jointOffsets).reduce((sum, [target, offsets]) =>
     offsets[name] && identity[target] ? sum.addScaledVector(new Vector3().fromArray(offsets[name]), identity[target]) : sum, new Vector3());

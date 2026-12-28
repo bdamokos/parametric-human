@@ -5,7 +5,7 @@ import { createHangingSolver } from './hanging.mjs';
 const records = new WeakMap();
 export const hangingOf = figure => records.get(figure);
 export function hangingFor(figure) {
-  if (!records.has(figure)) records.set(figure, { solver: createHangingSolver({ posed: true }), moving: null });
+  if (!records.has(figure)) records.set(figure, { solver: createHangingSolver({ posed: true, gravity: figure.gravity }), moving: null });
   return records.get(figure);
 }
 

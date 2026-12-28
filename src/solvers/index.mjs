@@ -1,5 +1,6 @@
 // Generic kinematics over a Skeleton with the contract's joint names.
 // This layer never imports the assembly code, and the assembly code never imports it.
+export { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity, floorGravity } from './gravity.mjs';
 export { solveHandChain, solveTwoHandTargets, solveFingerGrasp } from './hand-ik.mjs';
 export { solveArmClearance } from '../shared/arm-clearance.mjs';
 export { solveWholeBodyReach } from './whole-body-ik.mjs';
