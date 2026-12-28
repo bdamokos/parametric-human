@@ -92,13 +92,14 @@ const chair = createAid(attendant.aid), push = createMeetingActor(human, track);
 const ride = createRiderActor(friend, track);   // sits in what the attendant pushes
 
 function draw(seconds) {
-  const { thing } = push(seconds);               // `aids.left` or `aids.right` for a stick
-  ride(seconds);
-  moveAid(chair, thing);
+  push(seconds);
+  moveAid(chair, ride(seconds).thing);
 }
 ```
 
 `thingAt(track, seconds)` gives the same without a figure: position, turn, and how far each wheel has rolled and each caster has swung.
+
+For someone driving the standard manual chair, use the `thing` from `createRiderActor` when drawing the chair so that `moveAid` can place any [fitted footplate inserts](wheelchair.md#plan-a-drive). A pushed rider can request them with `createRiderActor(human, track, { risers: true })`.
 
 For anything else, `withThings(outline, thing, …)` adds boxes `[[x, y, z], [x, y, z]]` in the frame of the person. A thing with `grips: [x, z]` is held with both hands. A thing with `on: 'chest'` turns with the shoulders, like a backpack. A thing with `trail` rolls that far behind the hand.
 

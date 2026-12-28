@@ -158,6 +158,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 
 See the [solver guide](docs/solvers.md) for units and conventions.
 
+[`planHandrail`](docs/walking.md#a-hand-on-the-rail) takes a `rail` policy. Use `'hold'` for the whole flight, `'off'` to leave the rail alone, `{ from, to }` for an inclusive range of treads on that flight, counted in travel order from 1, or `'auto'` for a seeded choice. The `grip` option controls how the hand holds the rail.
+
 `three` is a peer dependency. All modules except `parametric-human/node` run in browsers and Node.
 
 ## Rig

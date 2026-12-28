@@ -10,7 +10,7 @@ import { plain } from '../geometry.mjs';
 import { markMoved } from '../shared/lowest.mjs';
 import { upload } from '../shared/upload.mjs';
 import { chartAt, HALVES, smooth, SPAN, WHOLE } from './chart.mjs';
-import { measureSlack, smile, smileOf, tightness } from './smile.mjs';
+import { broadLaugh, measureSlack, smile, smileOf, tightness } from './smile.mjs';
 
 export { chartAt, HALVES, smooth };
 
@@ -232,7 +232,12 @@ export function solveLips(level, weights, jaw, maps, slide = 0) {
   // A smile bares the teeth and holds the corners while the jaw drops.
   // A child's lower lip has to clear the tips of the upper teeth on a shorter way.
   const smiles = smile(level, weights, level.smiled, maps.spaced ? 1.3 : 1), leans = lean(level, weights, level.smiled);
-  if (smiles || leans) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
+  const laugh = level.cheek && broadLaugh(weights);
+  if (laugh) for (const [q, y, z] of level.cheek) {
+    level.smiled[q + 1] += laugh * y;
+    level.smiled[q + 2] += laugh * z;
+  }
+  if (smiles || leans || laugh) for (let i = 0; i < points.length; i++) points[i] += level.smiled[i];
   sections(level);
   let raised = 0, apart;
   if (seal) {

@@ -6,6 +6,7 @@ import { BufferAttribute, Matrix4, Quaternion, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { releaseShared, shareGeometry } from './geometry.mjs';
 import { prepareCheekNormals } from './mouth/cheek-normals.mjs';
+import { fitCheek } from './mouth/cheek.mjs';
 import { prepareLips, SEAL, solveLips, writeLips } from './mouth/lips.mjs';
 import { filmMouth } from './mouth/film.mjs';
 import { evenRow, fitted } from './mouth/fitted.mjs';
@@ -76,9 +77,12 @@ export function* createMouth(figure) {
       releaseShared(geometry, source);
     });
     yield;
-    levels.push(yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered));
+    const lips = yield* prepareLips(mesh, positions, targets.expression, toMouth, level, covered);
+    levels.push(lips);
     throats.push(createThroat(mesh, positions, joints, meta.family, k));
-    const smoother = prepareCheekNormals(mesh, positions, targets.expression, eyeL, eyeR, origin);
+    const cheek = figure.form.laughFolds ? yield* fitCheek(lips, frame, eyeL, eyeR) : null;
+    lips.cheek = cheek?.patch;
+    const smoother = prepareCheekNormals(mesh, positions, targets.expression, eyeL, eyeR, origin, cheek?.shade);
     if (smoother) cheekNormals.push(smoother);
   }
   yield;

@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman } from 'parametric-human/node';
 import { slackOf } from '../src/mouth/smile.mjs';
-import { band, seen, through } from './support/mouth.mjs';
+import { band, body, seen, through } from './support/mouth.mjs';
 
 // A small child has a lip there that already touches its gums at one point.
 test('a lip bends evenly beside a point without room behind it', () => {
@@ -25,7 +26,8 @@ const files = bases.filter(name => /^(female|male)_base\.glb$/.test(name));
 const laugh = { expr_smile_duchenne: 1, jaw_open: .35, expr_lower_lip_depress: .75, expr_upper_lip_raise_l: .4, expr_upper_lip_raise_r: .4 };
 
 for (const file of files) {
-  const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'live' });
+  const base = await loadHuman(join(folder, file));
+  const human = assembleHuman(base, { level: 'live' });
   const corners = (morphs, level) => {
     human.setPose({ morphs });
     const seam = band(human, -1.5, 1.5, undefined, level);
@@ -97,6 +99,55 @@ for (const file of files) {
     let restMaxDiff = 0;
     for (let i = 0; i < restNormals.length; i++) restMaxDiff = Math.max(restMaxDiff, Math.abs(afterRest[i] - restNormals[i]));
     assert.equal(restMaxDiff, 0, 'returning to rest must restore exact resting normals: ' + restMaxDiff);
+  });
+
+  // Smoothing shading normals can hide a steep wall in soft light. Measure
+  // how far the drawn triangles turn, and how much skin turns away from a
+  // light above and to the side of each cheek.
+  test(file + ' a broad laugh lifts the older cheek without a shelf beside the nose', t => {
+    const older = assembleHuman(base, {
+      age: 75, level: 'live', face: { cheeks: .5, cheekbones: .5, mouth_width: .8 },
+      morphs: { face_narrow: .5, weight: 1, body_fat_soft: 1 },
+    });
+    t.after(() => older.dispose());
+    const skin = body(older), { index, attributes: { position, normal, lipDistance } } = skin.geometry;
+    const start = [position, normal].map(attr => attr.array.slice());
+    const eye = side => older.bones['eye_' + side].getWorldPosition(new Vector3());
+    const centre = eye('l').lerp(eye('r'), .5);
+    const at = i => skin.getVertexPosition(i, new Vector3()).applyMatrix4(skin.matrixWorld).sub(centre).multiplyScalar(1000);
+    const rest = new Map(), moved = new Map();
+    for (let i = 0; i < position.count; i++) {
+      if (lipDistance.getX(i) <= 8.5) continue;
+      const p = at(i), x = Math.abs(p.x);
+      if (x > 21 && x < 55 && p.y < -25 && p.y > -72 && p.z > -12) rest.set(i, p);
+    }
+    older.setPose({ morphs: { expr_smile_duchenne: 1, expr_laugh: 1, expr_jaw_drop: .5, expr_lid_tighten: .55 } });
+    let lift = 0, count = 0;
+    for (const [i, p] of rest) {
+      const q = at(i);
+      moved.set(i, q);
+      // The apple of the cheek under the outer half of the eye still rises.
+      if (Math.abs(p.x) >= 32 && Math.abs(p.x) < 50 && p.y < -30 && p.y >= -48 && p.z > 0) {
+        lift += q.y - p.y;
+        count++;
+      }
+    }
+    assert.ok(lift / count > 6, `cheek rose ${lift / count} mm`);
+    let worst = 1, area = 0, away = 0;
+    for (let k = 0; k < index.count; k += 3) {
+      const a = index.getX(k), b = index.getX(k + 1), c = index.getX(k + 2);
+      if (!rest.has(a) || !rest.has(b) || !rest.has(c)) continue;
+      const before = new Triangle(rest.get(a), rest.get(b), rest.get(c));
+      const after = new Triangle(moved.get(a), moved.get(b), moved.get(c));
+      const n = after.getNormal(new Vector3());
+      worst = Math.min(worst, before.getNormal(new Vector3()).dot(n));
+      area += after.getArea();
+      if (n.dot(new Vector3(Math.sign(after.a.x) * 2.2, 1.85, 1.35)) < 0) away += after.getArea();
+    }
+    assert.ok(worst > .4, `steepest facet turned ${Math.acos(worst) * 180 / Math.PI} degrees`);
+    assert.ok(away / area < .12, `${100 * away / area}% turns away from the light`);
+    older.setPose({});
+    for (const [k, attr] of [position, normal].entries()) assert.ok(start[k].every((v, i) => v === attr.array[i]), 'changed at rest');
   });
 }
 

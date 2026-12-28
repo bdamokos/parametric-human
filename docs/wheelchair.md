@@ -45,6 +45,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 - `speed`: the cruise, 0.9 m/s by default. Short arms and ramps make it slower.
 - `recovery`: [the way back of the hands](#four-ways-back).
 - `person`: `{ mass, strength }`, and `load` for luggage in kilograms.
+- `risers`: fit rubber inserts under the soles of riders with short lower legs. Defaults to `true` for the standard manual chair and `false` for a custom record.
 - `seed`: a number that varies the strokes in time, reach and speed, and between left and right, with a longer glide after every few of them. `null` makes them all alike.
 - `stroke`: any option of `pushCycle`.
 
@@ -54,7 +55,7 @@ Lengths are in metres, forces in newtons, times in seconds and angles in radians
 - `phase` of the left hand: `rest`, `grasp`, `push`, `release`, `recovery`, `catch`, `brake`, `slide`.
 - `lean` of the trunk from upright, and `force`: `push` at the tyres, `left` and `right` round the rims.
 
-`samplePropelled(plan, seconds)` gives the chair alone. `plan.reach.elbow` is the bend of the elbow with the hand on top of the rim. A chair that fits its user has 60 to 80°.
+`samplePropelled(plan, seconds)` gives the chair alone. Both chair states carry any fitted risers. Pass the state to `moveAid` to place the inserts on the light or built wheelchair. `plan.reach.elbow` is the bend of the elbow with the hand on top of the rim. A chair that fits its user has 60 to 80°.
 
 ## Four ways back
 
