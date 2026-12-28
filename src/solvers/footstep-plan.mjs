@@ -64,15 +64,16 @@ function strides(distance, preferred, pace, longest = 1.18) {
 // speed), `stride` (share of the usual step), `maxStep` (m), `both` (more double support, share of a step), `ahead`
 // (hips over the feet, m), `turn` (share of the pelvis and thorax rotation),
 // `swing` (share of the arm swing) and `face` (how far the body turns away from
-// its line of travel, radians), width (share of the usual step width) and
-// lateral (offset of the stepping line, metres to the left).
+// its line of travel, radians), `width` (share of the usual step width),
+// `lateral` (offset of the stepping line, metres to the left) and `stiff` (how
+// much less the knee bends in swing, degrees, for weight that the hands carry).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0, width = 1, lateral = 0 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1 && width >= .5 && width <= 1.5 && Math.abs(lateral) <= .1))
+    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0, width = 1, lateral = 0, stiff = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1 && width >= .5 && width <= 1.5 && Math.abs(lateral) <= .1 && stiff >= 0 && stiff <= 20))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, stride, maxStep, both, ahead, turn, swing, face, width, lateral };
+    return { pace, stride, maxStep, both, ahead, turn, swing, face, width, lateral, stiff };
   };
 }
 
@@ -288,8 +289,11 @@ function gaits({ steps, knots, gait, legLength, speed, caution, distance, prefer
     const slower = step.stride < 1 ? step.load.pace : 1;
     let own = care > caution + .01 || slower < 1 ? moodyGait(walkingProfile(legLength, speed * slower * (1 - .35 * (care - caution)), { caution: care, profile, pregnancy }), mood) : gait;
     if (step.load) {
-      const { both, turn, swing, ahead } = step.load;
+      const { both, turn, swing, ahead, stiff } = step.load;
       own = { ...own, transfer: own.transfer + both, pelvis: own.pelvis * turn, thorax: own.thorax * turn, shoulder: own.shoulder * swing, elbow: swing };
+      // Arms that carry weight spare the knee as the foot lands. It leaves the
+      // floor straighter too, so the heel rises less and the toes still clear.
+      if (stiff) own = { ...own, loading: own.loading - .6 * stiff, preSwing: own.preSwing - .45 * stiff, swing: own.swing - stiff, toeOff: own.toeOff - .2 * stiff };
       if (i < steps.length - 1) knots[i + 1].press = ahead;
       if (!i) knots[0].press = ahead;
     }

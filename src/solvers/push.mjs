@@ -17,8 +17,9 @@ export { assessPush, attendantPush } from './push-force.mjs';
 const sign = side => side === 'left' ? 1 : -1;
 const at = b => b.getWorldPosition(new Vector3());
 const soft = (x, limit) => limit * Math.tanh(x / limit);
-// Share of the arm that the hands may use: the elbows keep a bend of 20°.
-const STRAIGHT = .98;
+// Share of the arm that the hands may use: the elbows keep a bend of 20°, or of
+// 16° where they reach down for grips between the wheels.
+const straight = ({ thing: { handles } }) => handles.inside ? .99 : .98;
 
 // The thing alone at time t. A crowd or a still can use this without a figure.
 export function samplePushedThing(plan, t) {
@@ -64,13 +65,13 @@ export function gripFrame({ handles }, hold, side, forearm, palm) {
 
 // A thing that runs ahead takes the shoulders along before the arms are quite
 // straight: the wanted lean, or the least that still reaches, joined smoothly.
-function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pelvisYaw }, object, lean, crouch) {
-  const length = arms.upper + arms.fore, turned = face(-pelvisYaw), low = -.35;
+function reachingLean(part, { pelvis, pelvisYaw }, object, lean, crouch) {
+  const { arms, thing: { handles }, grip, holding } = part, most = straight(part) * (arms.upper + arms.fore), turned = face(-pelvisYaw), low = -.35;
   const least = Math.max(...holding.map(side => {
     const k = sign(side), hand = new Vector3(k * (handles.x + (handles.type === 'bar' ? 0 : .04)), handles.y + grip.up, handles.z - grip.back).applyQuaternion(object.quaternion).add(object.position)
       .sub(pelvis).applyQuaternion(turned);
     // The shoulder moves with the arm.
-    const short = a => { const { y, z } = shouldersAt(arms, a, crouch), up = hand.y - y, on = hand.z - z, own = arms.shift({ x: 0, y: up, z: on }); return Math.hypot(hand.x - k * arms.half, up - own.y + .006, on - own.z) - STRAIGHT * length; };
+    const short = a => { const { y, z } = shouldersAt(arms, a, crouch), up = hand.y - y, on = hand.z - z, own = arms.shift({ x: 0, y: up, z: on }); return Math.hypot(hand.x - k * arms.half, up - own.y + .006, on - own.z) - most; };
     let [a, b] = [low, .6];
     if (short(a) <= 0) return a;
     for (let i = 0; i < 16; i++) { const mid = (a + b) / 2; if (short(mid) > 0) a = mid; else b = mid; }
@@ -82,9 +83,9 @@ function reachingLean({ arms, thing: { handles }, grip, holding }, { pelvis, pel
 
 // The rest of that lean, from the shoulders as they are: sway and a turn of the
 // chest take one of them back.
-function missingLean(skeleton, rig, { thing, holding, arms }, object) {
+function missingLean(skeleton, rig, part, object) {
   restShoulders(skeleton);
-  const back = object.quaternion.clone().invert(), length = arms.upper + arms.fore, girdle = shoulderGirdle(skeleton), chest = girdle.chestTurn(new Quaternion()).invert().multiply(object.quaternion);
+  const { thing, holding, arms } = part, back = object.quaternion.clone().invert(), girdle = shoulderGirdle(skeleton), chest = girdle.chestTurn(new Quaternion()).invert().multiply(object.quaternion);
   const over = Math.max(...holding.map(side => {
     const joint = () => at(rig[side].arm.b).sub(object.position).applyQuaternion(back), shoulder = joint(), k = sign(side);
     let hand = gripFrame(thing, holding, side, new Vector3(0, -.5, 1), arms.palm);
@@ -92,7 +93,7 @@ function missingLean(skeleton, rig, { thing, holding, arms }, object) {
     // The shoulder moves with the arm.
     girdle.set(side, girdle.rhythm(side, girdle.aim(side, hand.clone().sub(shoulder).normalize().applyQuaternion(chest)), girdle.controls[side[0]]));
     return hand.distanceTo(joint());
-  })) - STRAIGHT * length, w = .006;
+  })) - straight(part) * (arms.upper + arms.fore), w = .006;
   return w * Math.log1p(Math.exp(clamp(over / w, -30, 30))) / (.9 * arms.trunk);
 }
 
@@ -199,9 +200,11 @@ export function evaluatePush(skeleton, plan, t, { look } = {}) {
   if (tipped) stoop(rig, part, body, object, tipped);
   // Holding back, people sit into it: softer knees and a rounder back.
   const sit = (1 - tipped) * smooth(-effort / (.09 * pusher.weight));
-  if (sit) lower(rig.pelvis.b, body, .036 * rig.legLength * sit);
+  // So do people who stoop to low grips, a little.
+  const bowed = part.stoop > 0 ? .006 * smooth(part.stoop / (12 * degree)) * (1 - sit) : 0;
+  if (sit || bowed) lower(rig.pelvis.b, body, (.036 * sit + bowed) * rig.legLength);
   const crouch = tipped + .45 * sit;
-  let lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean, crouch);
+  let lean = reachingLean(part, body, object, (1 - .7 * tipped) * pushPosture(effort, thing.handles.y, part.reach, thing, pusher).lean + (part.stoop ?? 0), crouch);
   const { b } = rig.pelvis, hips = b.quaternion.clone();
   poseTrunk(rig, body, object, lean, look, crouch);
   lean += missingLean(skeleton, rig, part, object);
