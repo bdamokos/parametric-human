@@ -75,6 +75,19 @@ test('a clip leaves the plan it is given alone, and the line stays apart', () =>
   assert.ok(found >= 13, `only ${found} of 16 lines let a heel be clipped`);
 });
 
+test('a clipped heel interrupts weight shifts only for the reaction', () => {
+  const line = pair(2), { clips: [{ at }] } = planClip(line, { at: 2 });
+  const early = { from: 0, until: .4, x: .03, tilt: .06 };
+  const during = { from: at - .1, until: at + .5, x: .04, tilt: .09 };
+  const late = { from: at + 6, until: at + 7, x: -.03, tilt: -.06 };
+  const shifts = [early, during, late];
+  for (const track of line.people) track.shifts = shifts;
+
+  const plan = planClip(line, { at });
+  for (const track of plan.people) assert.deepEqual(track.shifts, [early, late]);
+  for (const track of line.people) assert.deepEqual(track.shifts, [early, during, late]);
+});
+
 test('feet that carry stay where they are, and both stand as before in the end', () => {
   for (const [seed, more] of [[2, {}], [5, { rolls: spinnerCase }]]) {
     const line = pair(seed, more), plan = planClip(line, { at: 2 }), [{ at: contact }] = plan.clips;
