@@ -189,10 +189,26 @@ function reach(rig, feet, offsets, center, bend, candidates) {
   return top;
 }
 
-function level(rig, plan, frame, time, bend, side) {
+function supportRange(motion, length) {
+  // Keep some knee flexion as support transfers during the walk. Near full
+  // extension a small rise of the pelvis can produce a large change in knee speed.
+  const walking = motion.drive * (1 - motion.gait.run);
+  return { bend: mix(7, 18, walking) * degree, rounding: mix(.012, .022, walking) * length,
+    release: mix(.19, .32, walking) };
+}
+
+function supportCeiling(leg, foot, offset, center, range, length) {
+  const hip = center.clone().add(offset);
+  const released = foot.swing === null ? 0 : smooth(Math.min(foot.swing, 1 - foot.swing) / range.release);
+  return hipsOver(leg, foot, hip, range.bend) - offset.y + .26 * released * length;
+}
+
+function level(rig, plan, frame, time, bend, side, flightEdge) {
   const { feet, offsets, orient } = frame;
-  const aim = plan.startPos.clone().addScaledVector(plan.forward, plan.at(time).distance).addScaledVector(plan.across, frame.sway);
+  const aim = plan.startPos.clone().addScaledVector(plan.forward, plan.at(time).distance)
+    .addScaledVector(plan.across, flightEdge ? 0 : frame.sway);
   const candidates = side ? [side] : sides.filter(s => feet[s].planted);
+  const range = flightEdge ? supportRange(frame, plan.legLength) : null;
   const center = aim.clone();
   center.y = reach(rig, feet, offsets, center, bend, candidates);
   seat(rig, center, orient);
@@ -203,6 +219,12 @@ function level(rig, plan, frame, time, bend, side) {
     center.x += aim.x - mass.x;
     center.z += aim.z - mass.z;
     center.y = reach(rig, feet, offsets, center, bend, candidates);
+    // At a flight edge both feet must be inside the range used by the stance
+    // solver. Leave room for its rounding so it can meet the arc at speed.
+    if (range) for (const side of sides) {
+      const cap = supportCeiling(rig[side], feet[side], offsets[side], center, range, plan.legLength);
+      center.y = Math.min(center.y, cap - range.rounding);
+    }
   }
   return massOf(rig, plan, center, offsets, feet, bodyMass).y;
 }
@@ -252,9 +274,9 @@ function prepare(rig, plan) {
     pose.arms = arms(t, pose.gait.run);
     return pose;
   };
-  const y = (t, knee, side) => level(rig, plan, frame(t), t, knee, side);
+  const y = (t, knee, side, flightEdge = false) => level(rig, plan, frame(t), t, knee, side, flightEdge);
   const flight = plan.flights.map(({ from, to, step: i }) => {
-    const h = Math.min(y(from, 20, step[i].side), y(to, 18, step[i + 1].side)) - .003 * plan.legLength;
+    const h = Math.min(y(from, 20, step[i].side, true), y(to, 18, step[i + 1].side, true)) - .003 * plan.legLength;
     const a = plan.at(from).distance, b = plan.at(to).distance;
     return { from, to, h, a, speed: (b - a) / (to - from) };
   });
@@ -320,12 +342,7 @@ export function runningPose(skeleton, plan, time, shapeHand) {
   seat(rig, center, orient);
   const chestYaw = upper(rig, plan, motion, orient, shapeHand);
   const bodyMass = upperMass(rig, center, offsets);
-  // Keep some knee flexion as support transfers during the walk. Near full
-  // extension a small rise of the pelvis can produce a large change in knee speed.
-  const walking = motion.drive * (1 - motion.gait.run);
-  const supportBend = mix(7, 18, walking) * degree;
-  const reachRounding = mix(.012, .022, walking) * plan.legLength;
-  const release = mix(.19, .32, walking);
+  const range = supportRange(motion, plan.legLength);
 
   // The limbs swing about the pelvis, so a ballistic pelvis alone would
   // accelerate the body's actual centre of mass. Solve for the pelvis from
@@ -334,10 +351,8 @@ export function runningPose(skeleton, plan, time, shapeHand) {
     const miss = aim.clone().sub(massOf(rig, plan, center, offsets, feet, bodyMass));
     const next = center.clone().add(miss);
     if (!active) for (const side of sides) {
-      const foot = feet[side], hip = next.clone().add(offsets[side]);
-      const near = foot.swing === null ? 0 : smooth(Math.min(foot.swing, 1 - foot.swing) / release);
-      const cap = hipsOver(rig[side], foot, hip, supportBend) - offsets[side].y + .26 * near * plan.legLength;
-      next.y = lower(next.y, cap, reachRounding);
+      const cap = supportCeiling(rig[side], feet[side], offsets[side], next, range, plan.legLength);
+      next.y = lower(next.y, cap, range.rounding);
     }
     if (center.distanceToSquared(next) < 1e-18) break;
     center.copy(next);
