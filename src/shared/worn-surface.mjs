@@ -161,7 +161,7 @@ function region(r, kind, { centre, radius, skip, axes }) {
     return joints[best];
   };
   for (let f = 0; f < count; f++) {
-    const [a, b, c] = [3 * faces[3 * f], 3 * faces[3 * f + 1], 3 * faces[3 * f + 2]], P = points;
+    const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2], P = points;
     const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
     const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z);
     if (l < 1e-12) continue;
@@ -176,12 +176,18 @@ function region(r, kind, { centre, radius, skip, axes }) {
     const ox = gx - t * d.x, oy = gy - t * d.y, oz = gz - t * d.z;
     if (normals[3 * f] * ox + normals[3 * f + 1] * oy + normals[3 * f + 2] * oz < -.25 * Math.hypot(ox, oy, oz)) keep[f] = 0;
   }
-  const used = [...new Set(faces.filter((_, k) => keep[Math.floor(k / 3)]))];
+  // The points of the faces that stay, each once, in the order the faces name them.
+  // Below nothing marks one of them, as long as no point stands for it.
+  const id = new Int32Array(r.count), used = [];
+  for (let k = 0; k < faces.length; k++) if (keep[Math.floor(k / 3)] && !id[faces[k]]) {
+    id[faces[k]] = -1;
+    used.push(faces[k]);
+  }
   const part = { kind, mesh, points, faces: Uint32Array.from(faces), normals, keep, vertices: Uint32Array.from(used) };
   if (kind === 'hair') return part;
   // Edges that only one face uses. Vertices split by a seam in the texture
   // count as one: the first that has their place, to a micrometre.
-  const id = new Int32Array(r.count).fill(-1), mask = 2 ** Math.ceil(Math.log2(2 * used.length + 2)) - 1, slots = new Int32Array(mask + 1).fill(-1), edges = new Map();
+  const mask = 2 ** Math.ceil(Math.log2(2 * used.length + 2)) - 1, slots = new Int32Array(mask + 1).fill(-1);
   const micro = k => Math.round(points[k] * 1e6);
   const same = i => {
     if (id[i] >= 0) return id[i];
@@ -191,15 +197,21 @@ function region(r, kind, { centre, radius, skip, axes }) {
     slots[slot] = i;
     return id[i] = i;
   };
-  const edge = (a, b) => { a = same(a); b = same(b); return a < b ? a * 4194304 + b : b * 4194304 + a; };
-  for (let f = 0; f < count; f++) if (keep[f]) for (let k = 0; k < 3; k++) {
-    const e = edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3]);
-    edges.set(e, (edges.get(e) ?? 0) + 1);
-  }
+  // Where an edge is counted, whichever way round it is named: a table of its own, since a Map is slow with numbers this large.
+  const most = 2 ** Math.ceil(Math.log2(6 * count + 2)) - 1, ends = new Float64Array(most + 1).fill(-1), uses = new Uint8Array(most + 1);
+  const edge = (a, b) => {
+    a = same(a); b = same(b);
+    const low = Math.min(a, b), high = Math.max(a, b), key = low * 4194304 + high;
+    let slot = (Math.imul(low, 73856093) ^ Math.imul(high, 19349663)) & most;
+    while (ends[slot] !== key && ends[slot] >= 0) slot = slot + 1 & most;
+    ends[slot] = key;
+    return slot;
+  };
+  for (let f = 0; f < count; f++) if (keep[f]) for (let k = 0; k < 3; k++) uses[edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])]++;
   const open = new Uint8Array(count), box = new Int32Array(6 * count), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let f = 0; f < count; f++) {
     if (!keep[f]) continue;
-    for (let k = 0; k < 3; k++) if (edges.get(edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])) === 1) open[f] |= 1 << k;
+    for (let k = 0; k < 3; k++) if (uses[edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])] === 1) open[f] |= 1 << k;
     for (let k = 0; k < 3; k++) {
       const x = points[3 * faces[3 * f] + k], y = points[3 * faces[3 * f + 1] + k], z = points[3 * faces[3 * f + 2] + k];
       const lo = box[6 * f + k] = Math.floor(Math.min(x, y, z) / CELL), hi = box[6 * f + 3 + k] = Math.floor(Math.max(x, y, z) / CELL);
@@ -236,8 +248,9 @@ export const surfaceOf = (points, faces) => region({ points, index: faces, count
 function ballsOf({ faces, points: P }) {
   const count = faces.length / 3, balls = new Float64Array(4 * count);
   for (let f = 0; f < count; f++) {
-    const ids = [3 * faces[3 * f], 3 * faces[3 * f + 1], 3 * faces[3 * f + 2]], at = [0, 1, 2].map(k => (P[ids[0] + k] + P[ids[1] + k] + P[ids[2] + k]) / 3);
-    balls.set([...at, Math.max(...ids.map(i => Math.hypot(P[i] - at[0], P[i + 1] - at[1], P[i + 2] - at[2]))) + 1e-6], 4 * f);
+    const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2];
+    const x = balls[4 * f] = (P[a] + P[b] + P[c]) / 3, y = balls[4 * f + 1] = (P[a + 1] + P[b + 1] + P[c + 1]) / 3, z = balls[4 * f + 2] = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
+    balls[4 * f + 3] = Math.max(Math.hypot(P[a] - x, P[a + 1] - y, P[a + 2] - z), Math.hypot(P[b] - x, P[b + 1] - y, P[b + 2] - z), Math.hypot(P[c] - x, P[c + 1] - y, P[c + 2] - z)) + 1e-6;
   }
   return balls;
 }
