@@ -70,13 +70,16 @@ function chance(id, use) {
 const patchy = ({ x, y, z }, seed) => .5 + .5 * sin(17 * x + 5 * z + 2.1 * seed) * sin(19 * z - 7 * y + 1.3 * seed + 1) ;
 
 // The same number for all the hair that runs beside each other to a tie, by where
-// its line leaves the hairline. It fades from one strand to the next, 4 mm apart, and
-// `use` gives a coarser or finer weave besides.
+// its line leaves the hairline. `count` is how often it changes round the head: cards
+// that lie over each other are up to 14 mm wide and must agree on what they show.
 const weave = (turn, count, use) => {
   const at = MathUtils.euclideanModulo(turn, tau) / tau * count, k = floor(at);
   return lerp(chance(k % count, use), chance((k + 1) % count, use), smoothstep(at - k, 0, 1));
 };
-const streak = (turn, seed) => .7 * weave(turn, 150, seed + 31) + .3 * weave(turn, 390, seed + 32);
+const streak = (turn, seed) => .7 * weave(turn, 25, seed + 31) + .3 * weave(turn, 60, seed + 32);
+
+// The luck of strand `s`. Combed hair lies in many layers, so there neighbours share it.
+const drawn = (s, use) => s.turn === undefined ? chance(s.id, use) : weave(s.turn, 60, use);
 
 // How much of a layer strand `s` has taken `d` of its `long` millimetres from the
 // scalp. `s.many` stands for a lock of many hairs, which shows their average.
@@ -89,18 +92,18 @@ const COVER = {
     const part = min(1, share * where * (.6 + .8 * patchy(s.root, seed)));
     const begun = .12 + .88 * smoothstep(d, 3, 18);
     if (s.many) return part * begun;
-    if (s.turn !== undefined) return begun * lerp(.25 * part, .85, 1 - smoothstep(streak(s.turn, seed), .18 + .62 * part - .16, .18 + .62 * part + .16));
+    if (s.turn !== undefined) return begun * lerp(.4 * part, min(.85, .2 + 1.2 * part), 1 - smoothstep(streak(s.turn, seed), .15 + .7 * part - .22, .15 + .7 * part + .22));
     // It takes some hairs of a bundle and leaves others, more at one edge than at the other.
     const taken = 1 - smoothstep(chance(s.id, seed), 1.1 * part - .1, 1.1 * part + .1), [a, b] = [chance(s.id, seed + 21), chance(s.id, seed + 22)];
-    return begun * lerp(.3 * part, .9, taken) * (1 - .65 * lerp(a, b, s.across) ** 1.5);
+    return begun * lerp(.4 * part, .85, taken) * (1 - .6 * lerp(a, b, s.across) ** 1.5);
   },
   balayage: ({ share, start, seed }) => (s, d, long) => {
-    const face = smoothstep(cos(s.bearing), .2, .8), from = start - .12 * face + .34 * (patchy(s.root, seed) - .5) + (s.many ? 0 : .22 * (chance(s.id, seed) - .5));
-    const taken = min(1, share * (1 + .25 * face)), some = s.many ? taken : +(chance(s.id, seed + 40) < taken);
+    const face = smoothstep(cos(s.bearing), .2, .8), from = start - .12 * face + .34 * (patchy(s.root, seed) - .5) + (s.many ? 0 : .22 * (drawn(s, seed) - .5));
+    const taken = min(1, share * (1 + .25 * face)), some = s.many ? taken : 1 - smoothstep(drawn(s, seed + 40), taken - .01, taken + .01);
     return max(some, .25) * smoothstep(d / long, from, from + .42);
   },
   ombre: ({ start, soft, seed }) => (s, d, long) => {
-    const from = start + (.04 + .1 * soft) * ((s.many ? patchy(s.root, seed) : chance(s.id, seed)) - .5), half = max(.5 * soft, .004);
+    const from = start + (.04 + .1 * soft) * ((s.many ? patchy(s.root, seed) : drawn(s, seed)) - .5), half = max(.5 * soft, .004);
     return smoothstep(d / long, from - half, from + half);
   },
   stripes: ({ at, width }) => ({ bearing, size }) => max(...at.map(a => {
@@ -115,16 +118,25 @@ const COVER = {
 const BLEACHED = new Color('#e3cb9c'), WHITE = new Color(1, 1, 1);
 // The colour of one layer on strand `s`. Highlights are mixed from two or three
 // neighbouring tones, and no two strands take a dye alike.
-function toneOf({ kind, colors, fade, seed }, natural) {
+function tonesOf({ kind, colors }, natural) {
   const given = colors.length ? colors.map(c => new Color(c)) : [natural.clone().lerp(BLEACHED, .3)], [first] = given;
   const tones = given.length > 1 || kind !== 'highlights' && kind !== 'balayage' ? given : [first, first, first.clone().lerp(natural, .3), first.clone().lerp(luma(first) > luma(natural) ? WHITE : natural, .12)];
   const mean = tones.reduce((sum, c) => sum.add(c), new Color(0, 0, 0)).multiplyScalar(1 / tones.length);
+  return { tones, mean };
+}
+function toneOf({ kind, colors, fade, seed }, natural) {
+  const { tones, mean } = tonesOf({ kind, colors }, natural);
   return (s, d, long, out) => {
-    out.copy(s.many ? mean : tones[floor(chance(s.id, seed + 7) * tones.length)]);
-    out.multiplyScalar(s.many ? 1 : .94 + .12 * chance(s.id, seed + 11));
+    if (s.many) out.copy(mean);
+    else if (s.turn === undefined) out.copy(tones[floor(chance(s.id, seed + 7) * tones.length)]).multiplyScalar(.94 + .12 * chance(s.id, seed + 11));
+    else {
+      const at = weave(s.turn, 34, seed + 7) * (tones.length - 1), k = min(floor(at), tones.length - 2);
+      out.copy(k < 0 ? tones[0] : tones[k]);
+      if (k >= 0) out.lerp(tones[k + 1], at - k);
+    }
     if (fade) {
       // The ends have been washed most often. Every strand holds the colour differently.
-      const uneven = .55 + .5 * (d / long) + .8 * ((s.many ? .5 : chance(s.id, seed + 13)) - .5) + .5 * (patchy(s.root, seed + 3) - .5);
+      const uneven = .55 + .5 * (d / long) + .8 * ((s.many ? .5 : drawn(s, seed + 13)) - .5) + .5 * (patchy(s.root, seed + 3) - .5);
       out.lerp(BLEACHED, clamp(fade * uneven, 0, .95));
     }
     return out;
@@ -136,7 +148,7 @@ function toneOf({ kind, colors, fade, seed }, natural) {
 function grownOut({ roots, seed }) {
   if (!roots) return () => 1;
   return (s, d) => {
-    const end = roots * (.86 + .16 * patchy(s.root, seed + 5) + (s.many ? .1 : .2 * chance(s.id, seed + 17))), soft = 1.5 + .16 * roots;
+    const end = roots * (.86 + .16 * patchy(s.root, seed + 5) + (s.many ? .1 : .2 * drawn(s, seed + 17))), soft = 1.5 + .16 * roots;
     return smoothstep(d, end - soft, end + soft);
   };
 }
@@ -147,7 +159,7 @@ const layer = (natural, given) => {
     const known = new Map();
     return (s, d, long, out) => {
       const { root: { x, y, z }, side, bearing } = s;
-      const got = own({ root: { x, y, z }, side, angle: bearing * 180 / PI, strand: s.many ? .5 : chance(s.id, 0), distance: d, length: long });
+      const got = own({ root: { x, y, z }, side, angle: bearing * 180 / PI, strand: s.many ? .5 : drawn(s, 0), distance: d, length: long });
       if (got == null) return 0;
       if (typeof got !== 'string' || !HEX.test(got)) throw new TypeError('Expected the function in hair.dye to return #rrggbb or nothing');
       if (!known.has(got)) known.set(got, new Color(got));
@@ -227,6 +239,18 @@ function gathered(ties, height, flow) {
 /** The colour of the roots in the skin where a fresh dye covers all of the hair, or nothing. */
 export const atRoot = layers => layers.findLast(({ kind, roots }) => kind === 'full' && !roots)?.colors[0];
 
+/**
+ * The colour of the last highlights as a multiple of the hair they were woven into,
+ * or nothing. The material shows them hair by hair, where `part.foil` holds their share
+ * and a number for the card.
+ */
+export function foiled(layers, natural) {
+  const last = layers.findLastIndex(({ kind }) => kind === 'highlights');
+  if (last < 0) return undefined;
+  const under = layers.slice(0, last).findLast(({ kind }) => kind === 'full'), below = under ? new Color(under.colors[0]) : natural, own = tonesOf(layers[last], natural).mean;
+  return new Vector3(...['r', 'g', 'b'].map(c => own[c] / max(below[c], .004)));
+}
+
 /** Turns the shaded tone of a dyed part into its colour, as a multiple of the `natural` one. */
 export function tinted({ colors, dyed }, natural) {
   natural.toArray().forEach((c, k) => {
@@ -294,17 +318,20 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
     d.copy(ahead).sub(centre);
     return { lead: 0, strand: strandAt(id, root, atan2(d.x, d.z), many) };
   }
-  const tone = new Color(), mixed = new Color();
+  const tone = new Color(), mixed = new Color(), woven = layers.findLastIndex(({ kind }) => kind === 'highlights');
+  let foil = 0;
   for (const part of parts) {
     const hair = part === crown || part === crown.cards ? crown : lengths, own = spans.get(hair);
     const mix = (strand, distance, long) => {
       let left = 1;
+      foil = 0;
       mixed.copy(natural);
-      for (const lay of paint) {
+      for (const [k, lay] of paint.entries()) {
         const taken = clamp(lay(strand, distance, max(long, distance, 1), tone), 0, 1);
         if (!taken) continue;
         mixed.lerp(tone, taken);
         left *= 1 - taken;
+        foil = k === woven ? taken : foil * (1 - taken);
       }
       return 1 - left;
     };
@@ -377,9 +404,10 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
       });
       if (cuts.size) addRows(part, cards, cuts, mirrored);
     }
-    const { positions, bind, source } = part, count = positions.length / 3, dyed = part.dyed = new Float32Array(3 * count), covered = part.covered = new Float32Array(count);
+    const { positions, bind, source } = part, count = positions.length / 3, dyed = part.dyed = new Float32Array(3 * count), covered = part.covered = new Float32Array(count), foils = part.uv && woven >= 0 ? part.foil = new Float32Array(2 * count) : null;
     const put = (i, strand, distance, long) => {
       covered[i] = mix(strand, distance, long);
+      if (foils) foils.set([foil, chance(strand.id, 3)], 2 * i);
       mixed.toArray(dyed, 3 * i);
     };
     if (part.uv) {

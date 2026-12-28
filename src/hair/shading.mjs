@@ -94,7 +94,7 @@ const parting = `
 const EDGE = '.33';
 
 function compile(shader) {
-  const { flow, width, under, motion, white, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
+  const { flow, width, under, motion, white, foil, kind, parted, reflection = 1, light = lightness(this.color) } = this.userData.hair;
   shader.uniforms.hairWidth = { value: width };
   shader.uniforms.hairReflection = { value: reflection };
   shader.uniforms.hairSheen = { value: under ? .25 : 1 };
@@ -108,15 +108,28 @@ function compile(shader) {
       vStrand = ( modelViewMatrix * vec4( strandDirection, 0.0 ) ).xyz;
       vOpen = strand.w;`)
     .replace('#include <shadowmap_vertex>', shadow);
+  if (foil) {
+    // The vertex colour holds the average here as well. Up close a foil shows as single
+    // hairs and strands of two or three millimetres, from further off as that average.
+    shader.uniforms.hairFoil = { value: foil };
+    shader.fragmentShader = `uniform vec3 hairFoil;
+      float foilHash( float n ) { return fract( sin( n * 12.9898 + floor( 997.0 * vAged.z + .5 ) * 78.233 ) * 43758.5453 ); }
+    ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
+        float at = vMapUv.x * 16.0, cell = floor( at ), hair = abs( 2.0 * fract( rank + vAged.z + .37 ) - 1.0 );
+        float order = mix( hair, mix( foilHash( cell ), foilHash( cell + 1.0 ), smoothstep( .1, .9, at - cell ) ), ${/straight|wavy/.test(kind) ? '.6' : '.0'} );
+        float foil = mix( smoothstep( order - .2, order + .2, vAged.w * 1.4 - .2 ), vAged.w, smoothstep( .3, .9, fwidth( at ) ) );
+        diffuseColor.rgb *= mix( vec3( 1.0 ), hairFoil, foil ) / mix( vec3( 1.0 ), hairFoil, vAged.w );
+      }`);
+  }
   if (white) {
     // The vertex colour holds the average of white hairs and hairs with
     // pigment. Up close each hair is one or the other: its warmth, the same
     // along its length, ranks it. Offset the white hairs in each tuft so
     // thinning never selects only the white fibres of the same atlas lane.
     shader.uniforms.hairWhite = { value: white };
-    shader.vertexShader = 'attribute vec3 aged;\nvarying vec3 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
-    shader.fragmentShader = `varying vec3 vAged;
-      uniform vec3 hairWhite;
+    shader.fragmentShader = `uniform vec3 hairWhite;
       float hairHash( vec2 p ) { return fract( sin( dot( p, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 ); }
     ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -136,6 +149,11 @@ function compile(shader) {
         float strands = smoothstep( turn - .12, turn + .12, left * 1.24 - .12 ) * ( 1.0 - smoothstep( wide - .3, wide + .1, beside ) );
         diffuseColor.a = mix( diffuseColor.a * ( 1.0 - smoothstep( -.12, .12, rank - 1.12 + 1.24 * vAged.y ) ), mix( left, strands, smoothstep( .03, .15, vAged.y ) ), blend );
       }`);
+  }
+  if (white || foil) {
+    const size = foil ? 'vec4' : 'vec3';
+    shader.vertexShader = 'attribute ' + size + ' aged;\nvarying ' + size + ' vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
+    shader.fragmentShader = 'varying ' + size + ' vAged;\n' + shader.fragmentShader;
   }
   if (motion) {
     Object.assign(shader.uniforms, motion);
@@ -228,7 +246,7 @@ function shaded(material, hair) {
   // for whoever draws them as one.
   material.userData.shine = .3;
   material.onBeforeCompile = compile;
-  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '') + (hair.parted ? 'p' : '');
+  material.customProgramCacheKey = () => 'hair' + (hair.flow ? 1 : 0) + (hair.motion ? hair.under ? 'mu' : 'm' : '') + (hair.white ? 'w' : '') + (hair.foil ? 'f' + hair.kind : '') + (hair.parted ? 'p' : '');
   return material;
 }
 

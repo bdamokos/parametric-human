@@ -15,7 +15,7 @@ import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
 import { compress, coverFor, pressures, sag, sampledScalp } from './cover.mjs';
-import { atRoot, dyeHair, readDye, tinted } from './dye.mjs';
+import { atRoot, dyeHair, foiled, readDye, tinted } from './dye.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
@@ -265,7 +265,7 @@ export const carriers = ['spine_03', 'neck_01'];
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
 // `strand` come from the shading of the whole groom.
-export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4), aged, dyed, covered }, figure, fit, weight) {
+export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4), aged, dyed, covered, foil }, figure, fit, weight) {
   const g = new BufferGeometry().setIndex(triangles), n = positions.length / 3, at = new Float32Array(3 * n);
   const indices = weight && new Uint16Array(4 * n), weights = weight && new Float32Array(4 * n);
   const head = figure.skeleton.bones.indexOf(figure.bones.head), { x: ox, y: oy, z: oz } = weight ? fit.origin : { x: 0, y: 0, z: 0 };
@@ -294,7 +294,13 @@ export function geometry({ positions, triangles, colors, uv, bind, normals = new
     g.setAttribute('skinWeight', new BufferAttribute(weights, 4));
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 3));
+  // Hairs of a card that are white or woven in with highlights: their share, the share
+  // that is lost, a number for the tuft and the share of the highlights.
+  if (uv && foil) {
+    const both = new Float32Array(4 * n);
+    for (let i = 0; i < n; i++) both.set(aged ? [aged[3 * i], aged[3 * i + 1], aged[3 * i + 2], foil[2 * i]] : [0, 0, foil[2 * i + 1], foil[2 * i]], 4 * i);
+    g.setAttribute('aged', new BufferAttribute(both, 4));
+  } else if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 3));
   // Not vertex attributes either: single strands change colour along their length.
   if (uv && dyed) g.userData.dye = { colour: dyed, covered };
   // Not a vertex attribute. A motion solver reads which guide each vertex of
@@ -848,7 +854,7 @@ export function defineStyle(id, build, {
       yield;
       const tone = new Color(aged ? aged.root : color), light = lightness(tone);
       material.userData.hair.light = light;
-      if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
+      if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white }, dye.length && { foil: foiled(dye, natural) });
       // A hat holds the hair above its rim.
       if (cover?.rim) {
         fit.cover = groom.cover = cover;

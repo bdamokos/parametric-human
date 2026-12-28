@@ -133,8 +133,8 @@ function greying({ r, g, b }) {
 function cardStrands(mesh, { spacing, density, seed }) {
   const { hair } = mesh.material.userData, { uv, color, position, aged } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
-  const mixed = aged && hair.white ? () => 1 : greying(base);
-  const { dye } = mesh.geometry.userData, out = { points: [], counts: [], radius: [], color: [], ...dye && { colors: [] } };
+  const { dye } = mesh.geometry.userData, foil = dye && hair.foil, mixed = foil || aged && hair.white ? () => 1 : greying(base);
+  const out = { points: [], counts: [], radius: [], color: [], ...dye && { colors: [] } };
   const { coil } = structures[hair.kind], turned = coil ? 7 : 0;
   const axis = new Vector3(), a = new Vector3(), b = new Vector3(), normal = new Vector3(), before = new Vector3();
   // The course of one hair and its colour, seen through that of the mesh.
@@ -166,6 +166,11 @@ function cardStrands(mesh, { spacing, density, seed }) {
       const share = aged.getX(row);
       pale = share * 1.0001 > order ? 1 : 0;
       ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, hair.white.getComponent(k), pale) / lerp(1, hair.white.getComponent(k), share); });
+    }
+    if (foil) {
+      // Each hair was in the foil or it was not, as on the cards.
+      const share = aged.getW(row), taken = clamp((1.2 * share - Math.abs(2 * ((rank + aged.getZ(row) + .37) % 1) - 1)) / .2 + .5, 0, 1);
+      ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, foil.getComponent(k), taken) / lerp(1, foil.getComponent(k), share); });
     }
     tint.multiplyScalar(mixed(clamp(rank, 0, 1)));
     out.color.push(tint.r * strand.tone * strand.warm, tint.g * strand.tone, tint.b * strand.tone / strand.warm);
