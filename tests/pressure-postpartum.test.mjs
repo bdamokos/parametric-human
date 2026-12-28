@@ -8,7 +8,8 @@ import { assembleHuman, breathVapor, fittedPositions, nursingHold } from 'parame
 import { assembleChild } from 'parametric-human/children';
 import { loadChild, loadHuman, parseGLB } from 'parametric-human/node';
 import { pressureAmounts, pressureIds } from '../src/physiology/pressure.mjs';
-import { readPostpartum, striaePaint } from '../src/physiology/postpartum.mjs';
+import { readPostpartum } from '../src/physiology/postpartum.mjs';
+import { striaePaint } from '../src/skin/striae.mjs';
 import { skinTraits } from '../src/skin.mjs';
 import { skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintConditions, paintMarks } from '../src/skin/marks.mjs';

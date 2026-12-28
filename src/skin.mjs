@@ -8,7 +8,6 @@ import { fine } from './face-features.mjs';
 import { reaches } from './ladder.mjs';
 import { finite } from './math.mjs';
 import { pressureAmounts } from './physiology/pressure.mjs';
-import { striaePaint } from './physiology/postpartum.mjs';
 import { random } from './skin/chart.mjs';
 import { creaseMaps, isFirm, lasting, ownLines } from './skin/creases.mjs';
 import { patternTiles } from './skin/patterns.mjs';
@@ -23,6 +22,7 @@ import { layering, layerTexture, readSurface, skinSurface, vertexPaint } from '.
 import { anyLarge, paintPatches, sheenUniforms } from './skin/extra.mjs';
 import { bareSpots, hairTest, hornLayer, paintConditions, paintMarks, plasters, skinConditions, skinMark, visibleFar } from './skin/marks.mjs';
 import { plaster } from './skin/plaster.mjs';
+import { striaePaint } from './skin/striae.mjs';
 import { tan } from './skin/tan.mjs';
 import { paintingVeins } from './skin/veins.mjs';
 import { legVeins } from './skin/leg-veins.mjs';

@@ -29,6 +29,12 @@ function youngSkin(age) {
 const youngEyes = age => age > 13 ? { eye_opening: youngFace.eye_opening * (1 - MathUtils.smoothstep(age, 13, 17)) } : {};
 
 const own = (table, name) => Object.hasOwn(table, name);
+// A part of a recipe is its ID alone or an object with one.
+function idOf(part, what) {
+  const id = typeof part === 'string' ? part : part?.id;
+  if (typeof id !== 'string') throw new TypeError('Expected ' + what + ' as an ID or { id, ...options }');
+  return id;
+}
 
 // The scene and the metadata of a base.
 export function childMeta(base) {
@@ -50,10 +56,10 @@ export function* assembleDressed({ scene, meta }, child, fit, { form, manner, te
     if (!own(cloth, slot)) throw new RangeError('Outfit ' + outfit + ' has no part ' + slot);
     if (!/^#[0-9a-f]{6}$/i.test(value)) throw new TypeError('Expected the colour of ' + slot + ' as #rrggbb');
   }
-  const style = typeof hair === 'string' ? hair : hair?.id;
+  const style = idOf(hair, 'hair');
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
   if (headwear != null) {
-    const hat = typeof headwear === 'string' ? headwear : headwear.id;
+    const hat = idOf(headwear, 'headwear');
     if (!childHeadwear.includes(hat)) throw new RangeError('Unknown headwear ' + hat + ' for a child');
     recipe.accessories = [headwear];
   }

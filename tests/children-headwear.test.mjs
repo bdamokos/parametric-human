@@ -26,5 +26,6 @@ for (const [k, file] of files.entries()) test(file + ' fits a hat on the dressed
   }
   child.dispose();
   assert.throws(() => assembleChild(base, { headwear: 'watch' }), /headwear/);
+  assert.throws(() => assembleChild(base, { headwear: { color: '#335577' } }), /Expected headwear as an ID/);
   assert.throws(() => assembleChild(base, { accessories: ['watch'] }), /accessories/);
 });

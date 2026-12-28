@@ -58,7 +58,7 @@ function closure(from, found = new Set([from])) {
 const homes = {
   skin: /^src\/skin\.mjs$/, optics: /^src\/optics\.mjs$/, mouth: /^src\/mouth\.mjs$/, nails: /^src\/hands\/nail-art\.mjs$/, hands: /^src\/hands\/(relief|round)\.mjs$/,
   face: /^src\/face-shape\.mjs$/, ageing: /^src\/ageing\/(face|posture)\.mjs$/, chest: /^src\/chest\.mjs$/, 'body-fat': /^src\/body-fat\//, feet: /^src\/feet\//,
-  navel: /^src\/navel\.mjs$/, pregnancy: /^src\/pregnancy\/shape\.mjs$/, proportions: /^src\/proportions\.mjs$/, 'hair-loss': /^src\/hair\/loss\.mjs$/,
+  navel: /^src\/navel\.mjs$/, pregnancy: /^src\/(pregnancy\/shape|physiology\/postpartum)\.mjs$/, proportions: /^src\/proportions\.mjs$/, 'hair-loss': /^src\/hair\/loss\.mjs$/,
   'body-hair': /^src\/body-hair\/index\.mjs$/, swelling: /^src\/physiology\/swelling\.mjs$/,
 };
 
