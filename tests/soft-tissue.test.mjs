@@ -114,7 +114,10 @@ test('surface motion is reversible, isolated across clones and matching on both 
     assert.equal(g.morphAttributes, original.morphAttributes);
     assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary.blink], .7);
     assert.equal(mesh.morphTargetInfluences[mesh.morphTargetDictionary.height_delta], .6);
-    assert.equal(b.lod[k].find(m => m.name === mesh.name).geometry, original);
+    // Each figure has arm weights of its own. The points and shapes are shared, and stay at rest.
+    const other = b.lod[k].find(m => m.name === mesh.name).geometry;
+    assert.equal(other.attributes.position, original.attributes.position);
+    assert.equal(other.morphAttributes, original.morphAttributes);
     assert.deepEqual(original.attributes.position.array, before[k]);
     let expansion = 0, sag = 0;
     for (let i = 0; i < posed[k].length; i += 3) {
