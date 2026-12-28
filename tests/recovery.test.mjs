@@ -1,0 +1,176 @@
+import { join } from 'node:path';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { loadHuman } from 'parametric-human/node';
+import { evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
+import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
+import { syntheticHuman } from './support/synthetic.mjs';
+
+const human = assembleHuman(syntheticHuman()), sides = ['left', 'right'];
+const route = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 9 }, seed: 3 });
+const plan = (...events) => planBalanceRecovery({ skeleton: human.skeleton, route, events });
+const at = (figure, name) => figure.bones[name].getWorldPosition(new Vector3());
+const pose = (figure, p, t) => { const frame = evaluateBalanceRecovery(figure.skeleton, p, t); figure.root.updateMatrixWorld(true); return frame; };
+// Every moment of two strides, so that events come at every part of a step.
+const moments = Array.from({ length: 12 }, (_, i) => 2 + .08 * i), shoves = { left: { x: 1 }, right: { x: -1 }, behind: { z: 1 }, front: { z: -1 } };
+const shove = (way, size, more) => ({ type: 'push', at: 2.2, force: Object.fromEntries(Object.entries(shoves[way]).map(([key, x]) => [key, size * x])), ...more });
+
+test('a trip, a slip and a shove from any side are caught at any moment of a step', () => {
+  for (const [name, event] of [['trip', { type: 'trip' }], ['slip', { type: 'slip', friction: .02 }], ...Object.keys(shoves).map(way => [way, shove(way, way === 'behind' ? 200 : 100)])]) {
+    for (const t of moments) {
+      const p = plan({ ...event, at: t }), said = `${name} at ${t.toFixed(2)} s: `;
+      assert.ok(p.worst < 1, said + p.worst);
+      // Two seconds later it is over, and the walk comes to a rest near its goal.
+      const [then] = p.events;
+      for (let s = then.at + 2.5; s < p.duration; s += .1) assert.ok(sampleBalanceRecovery(p, s).alarm < .45, said + 'still off balance at ' + s.toFixed(1));
+      assert.ok(Math.hypot(p.end.x, p.end.z) < .35, said + JSON.stringify(p.end));
+      assert.ok(Math.abs(p.duration - route.duration) < 1.6, said + p.duration);
+    }
+  }
+});
+
+test('a foot on the floor stays where it is, and only the shoe on ice slides', () => {
+  for (const event of [{ type: 'trip', at: 2.2 }, { type: 'trip', at: 2.46 }, { type: 'slip', at: 2.2 }, ...Object.keys(shoves).map(way => shove(way, 120))]) {
+    const p = plan(event), slid = {}, before = {};
+    for (let t = 2; t < 5; t += 1 / 60) {
+      const { feet, planted } = pose(human, p, t);
+      for (const side of sides) {
+        // The ball of the foot is what stays when the heel comes up.
+        const ball = at(human, 'ball_' + side[0]), flat = planted[side] && Math.abs(feet[side].pitch) < .01;
+        assert.ok(ball.y > -.002, `${event.type}: the ${side} foot is ${ball.y} below the floor at ${t}`);
+        if (flat && before[side]) slid[side] = (slid[side] ?? 0) + Math.hypot(ball.x - before[side].x, ball.z - before[side].z);
+        before[side] = flat ? ball : null;
+      }
+    }
+    const [{ side, slid: far }] = p.events;
+    for (const each of sides) if (event.type !== 'slip' || each !== side) assert.ok((slid[each] ?? 0) < .004, `${JSON.stringify(event)}: ${each} slides by ${slid[each]}`);
+    if (event.type === 'slip') assert.ok(far > .03 && far < .3 && Math.abs(slid[side] - far) < .05, `slides ${far}, ${slid[side]}`);
+  }
+});
+
+test('a toe caught early goes over the thing, one caught late comes down before it', () => {
+  const [over, down] = [plan({ type: 'trip', at: 2.2 }), plan({ type: 'trip', at: 2.46 })];
+  assert.deepEqual([over, down].map(p => p.events[0].way), ['over', 'down']);
+  assert.equal(over.events[0].side, down.events[0].side);
+  const highest = (p, side) => { let most = 0; const [{ at: t }] = p.events; for (let s = t; s < t + .4; s += .02) { pose(human, p, s); most = Math.max(most, at(human, 'foot_' + side[0]).y); } return most; };
+  const { side } = over.events[0];
+  assert.ok(highest(over, side) > highest(down, side) + .05, 'goes over with ' + highest(over, side) + ' against ' + highest(down, side));
+  // The foot that comes down early lands short of the thing.
+  const { at: t, place } = down.events[0];
+  let landed = t;
+  while (!sampleBalanceRecovery(down, landed).planted[side]) landed += .01;
+  assert.ok(landed - t < .3, 'lands after ' + (landed - t));
+  const short = place.z - pose(human, down, landed).feet[side].ankle.z;
+  assert.ok(short > -.06, 'lands ' + short + ' short');
+  assert.equal(plan({ type: 'trip', at: 2.46, way: 'over' }).events[0].way, 'over');
+});
+
+test('trunk and arms work against the fall', () => {
+  const most = (p, read, from = 0, to = 1) => { let sum = 0; for (let t = p.events[0].at + from; t < p.events[0].at + to; t += .02) sum += read(sampleBalanceRecovery(p, t), t); return sum * .02; };
+  // A trip bends the trunk ahead, a slip and a push from the front bend it back.
+  assert.ok(most(plan({ type: 'trip', at: 2.2 }), s => s.turn.z) > .05);
+  assert.ok(most(plan({ type: 'slip', at: 2.2 }), s => s.turn.z) < -.02);
+  assert.ok(most(plan(shove('front', 140)), s => s.turn.z) < -.02);
+  // The arm on the other side of a fall goes further out, once the push lets go of it.
+  for (const way of ['left', 'right']) {
+    const p = plan(shove(way, 130)), out = side => most(p, (_, t) => { pose(human, p, t); const s = side[0], a = at(human, 'upperarm_' + s), h = at(human, 'hand_' + s); return Math.abs(h.x - a.x); }, .3, .6);
+    assert.ok(out(way === 'left' ? 'right' : 'left') > 1.1 * out(way), way + ': ' + out('left') + ' and ' + out('right'));
+  }
+  // A stronger push takes a longer way, and one to the left ends up to the left.
+  const away = size => { const p = plan(shove('left', size)); return sampleBalanceRecovery(p, 3.4).away.x; };
+  assert.ok(away(60) > .02 && away(130) > away(60) + .05, away(60) + ' and ' + away(130));
+});
+
+test('before it happens the walk is the walk, and one after another is caught too', () => {
+  const p = plan({ type: 'slip', at: 4 }, { type: 'trip', at: 2.2 });
+  assert.deepEqual(p.events.map(e => e.type), ['trip', 'slip']);
+  for (const t of [0, 1.1, 2.1]) {
+    pose(human, p, t);
+    const now = human.skeleton.bones.map(bone => bone.matrixWorld.toArray());
+    evaluateLocomotionPose(human.skeleton, route, t);
+    human.root.updateMatrixWorld(true);
+    human.skeleton.bones.forEach((bone, i) => bone.matrixWorld.toArray().forEach((x, k) => assert.ok(Math.abs(x - now[i][k]) < 1e-9, bone.name + ' at ' + t)));
+  }
+  // The same seed gives the same movement, another one other arms.
+  const arms = seed => { const q = planBalanceRecovery({ skeleton: human.skeleton, route, events: [{ type: 'trip', at: 2.2 }], seed }); pose(human, q, 2.6); return at(human, 'hand_l').toArray(); };
+  assert.deepEqual(arms(1), arms(1));
+  assert.notDeepEqual(arms(1), arms(2));
+});
+
+test('what cannot be caught is refused with a reason', () => {
+  assert.throws(() => plan(shove('left', 600)), /throws the person down, after \d\.\d s: ask less of the push/);
+  assert.throws(() => plan({ type: 'trip', at: 60 }), /Nothing left to trip on/);
+  assert.throws(() => plan({ type: 'slip', at: 2, friction: .5 }), /friction from 0 to 0\.25/);
+  assert.throws(() => plan({ type: 'fall', at: 2 }), /trip, slip, push/);
+  assert.throws(() => plan({ type: 'trip', at: 2, side: 'left' }), /side/);
+  assert.throws(() => plan({ type: 'trip' }), /the second `at`/);
+  assert.throws(() => plan(), /list with a trip, a slip or a push/);
+  const stairs = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 4 }, ground: groundStairs({ rise: .17, run: .29, count: 6, start: 1 }) });
+  assert.throws(() => planBalanceRecovery({ skeleton: human.skeleton, route: stairs, events: [shove('behind', 200, { at: 3 })] }), /on a step or an edge/);
+});
+
+// The lines through the middle of both shoes, from heel to toe, and of both shins.
+const nearest = ([a, b], [c, d]) => { let least = Infinity; const way = d.clone().sub(c); for (let i = 0; i <= 12; i++) { const p = a.clone().lerp(b, i / 12), u = Math.min(1, Math.max(0, p.clone().sub(c).dot(way) / way.lengthSq())); least = Math.min(least, p.distanceTo(c.clone().addScaledVector(way, u))); } return least; };
+const leg = (figure, s) => { const [ankle, ball, knee] = ['foot_', 'ball_', 'calf_'].map(name => at(figure, name + s)), way = ball.clone().sub(ankle).setY(0).normalize(); return { shoe: [ankle.clone().addScaledVector(way, -.05).setY(ball.y + .01), ball.clone().addScaledVector(way, .07)], shin: [ankle, knee] }; };
+function clearance(figure, p, from, to) {
+  const least = { shoes: Infinity, legs: Infinity };
+  for (let t = from; t < to; t += 1 / 60) {
+    pose(figure, p, t);
+    const [l, r] = ['l', 'r'].map(s => leg(figure, s));
+    least.shoes = Math.min(least.shoes, nearest(l.shoe, r.shoe));
+    least.legs = Math.min(least.legs, nearest(l.shoe, r.shin), nearest(r.shoe, l.shin), nearest(l.shin, r.shin));
+  }
+  return least;
+}
+
+test('legs that cross after a push from the side go round each other', () => {
+  for (const way of ['left', 'right']) for (let i = 0; i < 13; i++) {
+    const t = 2 + .08 * i, { shoes, legs } = clearance(human, plan(shove(way, 110, { at: t })), t, t + 1.6), said = `${way} at ${t.toFixed(2)} s: `;
+    assert.ok(shoes > .11, said + 'the shoes come within ' + shoes);
+    assert.ok(legs > .08, said + 'the legs come within ' + legs);
+  }
+});
+
+test('hands and pace answer each fright in their own way', () => {
+  // How far the hands are ahead of the shoulders, later than the event by `after`.
+  const ahead = (p, after) => { pose(human, p, p.events[0].at + after); return ['l', 'r'].map(s => at(human, 'hand_' + s).z - at(human, 'upperarm_' + s).z); };
+  const trip = plan({ type: 'trip', at: 2.2 }), front = plan(shove('front', 130)), behind = plan(shove('behind', 180));
+  for (const [name, p] of Object.entries({ trip, front })) assert.ok(Math.min(...ahead(p, .5)) > .1, name + ': ' + ahead(p, .5));
+  assert.ok(Math.min(...ahead(behind, .2)) < -.1, 'behind: ' + ahead(behind, .2));
+  // A push on the chest breaks the stride off.
+  const pace = (p, after) => (sampleBalanceRecovery(p, 2.2 + after + .2).clock - sampleBalanceRecovery(p, 2.2 + after).clock) / .2;
+  assert.ok(pace(front, .6) < .75, 'still walks at ' + pace(front, .6));
+  assert.ok(pace(behind, .6) > 1, 'walks at ' + pace(behind, .6));
+});
+
+// Real legs have other lengths and real shoes other soles.
+test('the feet of a dressed person keep their hold in a recovery', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  for (const sex of ['female', 'male']) {
+    const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, sex + '_base.glb')), { wardrobe: ['hoodie', 'jeans', 'court_sneaker'] });
+    figure.setPose({ surfaceY: 0 });
+    const walk = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 6 }, seed: 1 });
+    for (const event of [{ type: 'trip', at: 2.2 }, { type: 'trip', at: 2.46 }, { type: 'slip', at: 2.2 }, ...Object.keys(shoves).map(way => shove(way, 120))]) {
+      const p = planBalanceRecovery({ skeleton: figure.skeleton, route: walk, events: [event] }), before = {};
+      for (let t = 2.1; t < 4.2; t += 1 / 15) {
+        const { feet, planted } = pose(figure, p, t);
+        for (const side of sides) {
+          const s = side[0], ball = at(figure, 'ball_' + s), knee = at(figure, 'calf_' + s), foot = at(figure, 'foot_' + s), said = `${sex}, ${JSON.stringify(event)}, ${side} at ${t.toFixed(2)}: `;
+          // The leg gets to the place its foot was given.
+          assert.ok(foot.distanceTo(feet[side].ankle) < .004, said + 'the leg is ' + foot.distanceTo(feet[side].ankle) + ' short');
+          const shin = foot.clone().sub(knee).angleTo(ball.clone().sub(foot)) * 180 / Math.PI;
+          assert.ok(shin < 101, said + 'the ankle bends to ' + shin);
+          const flat = planted[side] && Math.abs(feet[side].pitch) < .01;
+          if (flat && before[side] && !(event.type === 'slip' && side === p.events[0].side)) assert.ok(ball.distanceTo(before[side]) < .003, said + 'slides by ' + ball.distanceTo(before[side]));
+          before[side] = flat ? ball : null;
+        }
+      }
+    }
+    for (const way of ['left', 'right']) for (const t of [2.4, 2.64]) {
+      const { shoes, legs } = clearance(figure, planBalanceRecovery({ skeleton: figure.skeleton, route: walk, events: [shove(way, 110, { at: t })] }), t, t + 1.4);
+      assert.ok(shoes > .11 && legs > .08, `${sex}, ${way} at ${t}: ${shoes} between the shoes, ${legs} between the legs`);
+    }
+    figure.dispose();
+  }
+});

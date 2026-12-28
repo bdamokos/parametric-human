@@ -1194,7 +1194,10 @@
       "evaluateDriving",
       "fitScooterRider",
       "planScooterRide",
-      "evaluateScooterRide"
+      "evaluateScooterRide",
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./sunburn": [
       "sunburn",
@@ -1625,6 +1628,11 @@
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand"
+    ],
+    "./solvers/recovery": [
+      "planBalanceRecovery",
+      "sampleBalanceRecovery",
+      "evaluateBalanceRecovery"
     ],
     "./solvers/speech": [
       "planSpeech",
