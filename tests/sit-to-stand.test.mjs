@@ -243,6 +243,22 @@ test('the pose bridge restores the original pelvis after an absolute transfer', 
   human.dispose();
 });
 
+test('a chair rise keeps crowd clothes in their cut while measuring the seat', t => {
+  const human = assembleHuman(base, { level: 'crowd', wardrobe: ['breton', 'chinos'] });
+  t.after(() => human.dispose());
+  const { skeleton } = human, plan = planSitToStand({ skeleton });
+  const positions = [...new Set(human.lod.flat())].filter(mesh => /^Garment_/.test(mesh.material.name))
+    .map(mesh => mesh.geometry.attributes.position.array);
+  const cut = positions.map(array => array.slice());
+  assert.ok(cut.length);
+
+  for (const progress of [0, .2, .4, .6, .8, 1]) evaluateSitToStandPose(skeleton, plan, progress * plan.duration);
+  const unchanged = () => positions.every((array, mesh) => array.every((value, i) => value === cut[mesh][i]));
+  assert.ok(unchanged(), 'the solver deformed the crowd cloth buffers');
+  human.setPose({});
+  assert.ok(unchanged(), 'the crowd cloth buffers changed after returning to rest');
+});
+
 test('invalid chair, timing and scale changes fail before sampling', () => {
   const human = assembleHuman(base);
   const { skeleton, root } = human;

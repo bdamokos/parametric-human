@@ -100,7 +100,8 @@ function react(clip, moves, state, t) {
 
 // Leave out what somebody would do with their feet, eyes and hands meanwhile.
 function interrupted(track, at, duration, { react: own, shove, ...how }) {
-  const from = at - BEFORE, until = at + AFTER, { shuffles = [], peeks = [], waits = [] } = track, kept = [];
+  const from = at - BEFORE, until = at + AFTER, { shuffles = [], peeks = [], shifts, waits = [] } = track, kept = [];
+  const outside = event => event.until < from || event.from > until;
   for (let i = 0; i < shuffles.length; i += 2) if (shuffles[i + 1].at + .6 < from || shuffles[i].at - .8 > until) kept.push(shuffles[i], shuffles[i + 1]);
   // Hands let go at the contact, and some take up the same again.
   const hands = waits.flatMap(wait => {
@@ -111,7 +112,8 @@ function interrupted(track, at, duration, { react: own, shove, ...how }) {
     return parts;
   });
   const both = (a, b) => (a && b ? (...args) => { a(...args); return b(...args); } : a ?? b);
-  return { ...track, ...how, placed: new Map(), shuffles: kept, waits: hands, peeks: peeks.filter(peek => peek.until < from || peek.from > until), react: both(track.react, own), calm: max(track.calm ?? 0, min(until, duration)),
+  return { ...track, ...how, placed: new Map(), shuffles: kept, waits: hands, peeks: peeks.filter(outside),
+    ...shifts && { shifts: shifts.filter(outside) }, react: both(track.react, own), calm: max(track.calm ?? 0, min(until, duration)),
     ...shove && { shove: t => { const was = track.shove?.(t), now = shove(t); return was ? Object.fromEntries(Object.entries(now).map(([key, value]) => [key, value + was[key]])) : now; } } };
 }
 
@@ -173,6 +175,7 @@ export function planClip(plan, options = {}) {
   known(options, ['front', 'behind', 'at', 'by', 'side', 'hop', 'strength', 'gesture'], 'planClip');
   const { people, duration } = plan, { front = 0, at = 0, side, strength = 1, gesture = true } = options, behind = options.behind ?? people.findIndex((track, i) => i > front && !track.mate), pair = [people[front], people[behind]];
   if (pair.some(track => !track) || front === behind) throw RangeError('`front` and `behind` are places of two people in the line');
+  if (pair.some(({ person }) => person.stage !== undefined && person.stage !== 'adult')) throw new RangeError('Clipped-heel reactions are for adult figures only');
   const [a, b] = pair, by = options.by ?? (b.person.rolls ? 'case' : 'foot');
   if (!(by in MOST)) throw RangeError("Expected `by` as 'foot' or 'case'");
   if (by === 'case' && !b.person.rolls) throw RangeError('The one behind needs a case beside them: describeQueuer with `rolls`');

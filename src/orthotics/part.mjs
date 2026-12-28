@@ -2,6 +2,7 @@
 // after each pose.
 import { Color } from 'three';
 import { motionStates } from '../shared/cloth.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { made } from '../shared/pose-grid.mjs';
 
@@ -33,6 +34,7 @@ export function orthosis(make, options, sockets = ['waist']) {
   return {
     sockets, options: ['color', ...options],
     * install({ figure, socket, options: given, addMesh, own }) {
+      adultsOnly(figure, 'Orthotics');
       const side = options.includes('side') ? choose(given.side ?? 'l', ['l', 'r', 'both'], 'side') : null;
       const lay = yield* made(make({ figure, socket, options: given, addMesh, own, sides: side === 'both' ? ['l', 'r'] : [side] }));
       const fit = () => still(figure, lay);
@@ -45,6 +47,7 @@ export function orthosis(make, options, sockets = ['waist']) {
 
 /** Fit all parts of a figure again after its joints, face or clothes moved without setPose. */
 export function fitOrthotics(figure) {
+  adultsOnly(figure, 'Orthotics');
   for (const fit of fittings.get(figure) ?? []) fit();
   return figure;
 }

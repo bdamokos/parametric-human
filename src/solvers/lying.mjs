@@ -5,6 +5,7 @@
 // figure's own skin and clothes. Metres, degrees.
 // Sources: docs/lying.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { rollFrom, shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { sampleBreathing } from './breathing.mjs';
 import { eachWornPoint, gapBetween, lyingDouble } from './lying-body.mjs';
@@ -174,6 +175,7 @@ function measureBed(human, ground, local) {
 //   pillow          { x, z, yaw, height, length, width, angle } or false
 //   support         { part: gap to what the part rests on } in metres
 export function planLying(human, options = {}) {
+  adultsOnly(human, 'Lying poses');
   const o = read(options), { way, side, softness, angle, surface, root } = o;
   const onSide = ['lateral', 'curled'].includes(way);
   const noise = channel => sampleMotorNoise(0, { seed: 'lie ' + o.seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));

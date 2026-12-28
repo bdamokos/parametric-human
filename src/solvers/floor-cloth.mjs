@@ -77,6 +77,7 @@ export function createFloorCloth(human, floorY) {
   // `at` is how far along the movement is, from 0 to 1.
   function lay(at, level = state?.level() ?? 0) {
     undo();
+    if (human.level?.parts.motion === 'joints') return;
     if (state) state.floor = own;
     if (skirt && shots.length) {
       skirt.wear(...between(at), level);

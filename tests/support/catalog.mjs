@@ -119,7 +119,7 @@ const accessoryMeshes = human => human.lod.flat().filter(m => m.material.name.st
 // (an ear post), `hair` a style to wear with it, `wardrobes` the outfits to
 // try and `inPoses` the poses from the list above. `note` tells suites of the
 // same parts apart by name.
-export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'], note = '' } = {}) {
+export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised', 'seated'], note = '', catalog = accessoryCatalog } = {}) {
   const label = entries.map(entry => entry.id).join(', ');
   const picks = entries.flatMap(({ id, sockets, options }) =>
     (sockets ?? library.accessories.get(id).sockets).map(socket => ({ id, socket, ...options })));
@@ -128,7 +128,7 @@ export function accessorySuite(entries, { inPoses = ['neutral', 'turn', 'raised'
   attached.add(same);
   if (!seen) test('accessories ' + label + note + ' attach to their sockets and dispose', () => {
     for (const { id } of entries) {
-      const entry = accessoryCatalog.find(item => item.id === id);
+      const entry = catalog.find(item => item.id === id);
       assert.ok(entry?.label && entry.group && entry.family && entry.shot, id + ' needs a catalog entry');
     }
     // Hair and clothes where they meet the part.
