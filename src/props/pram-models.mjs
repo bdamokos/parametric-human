@@ -1,6 +1,6 @@
 // MIT code · CC0 1.0 procedural geometry. Light models of a pram and a pushchair,
 // drawn from their records, and the harness on a rider. Metres.
-import { CatmullRomCurve3, MathUtils } from 'three';
+import { CatmullRomCurve3, Group, MathUtils } from 'three';
 import { layOnSeat } from './aid-clothes.mjs';
 import { harness, lying, wearHarness } from './aid-harness.mjs';
 import { forkSocket, pivot } from './aid-joints.mjs';
@@ -72,9 +72,9 @@ function chassis(b, thing) {
 }
 
 // The bed of the carrycot, in the frame of the pram: the top of its mattress,
-// half its width and length about `z`, and the edge of the apron. The head lies
-// under the hood, at +z.
-export const pramBed = Object.freeze({ y: .685, z: .02, halfWidth: .158, halfLength: .36, apron: .04 });
+// half its width and length about `z`, the edge of the apron and the point that
+// the carrycot rocks about. The head lies under the hood, at +z.
+export const pramBed = Object.freeze({ y: .685, z: .02, halfWidth: .158, halfLength: .36, apron: .04, hinge: Object.freeze([0, .64, .02]) });
 
 function carrycot(b) {
   const n = 40, y0 = .63, l = .40, w = .185, mid = pramBed.z;
@@ -188,9 +188,20 @@ function belts(root, thing, detail, materials) {
   root.add(b.group(materials, 'harness'));
 }
 
+// The carrycot turns about the joints that hold it, so that `moveAid` can rock it.
+function cot(root, thing, detail, materials) {
+  const b = builder(detail);
+  carrycot(b);
+  const shell = b.group(materials, 'carrycot_shell'), hung = new Group();
+  hung.name = 'carrycot';
+  hung.position.set(...pramBed.hinge);
+  shell.position.copy(hung.position).negate();
+  root.add(hung.add(shell));
+}
+
 const tyres = [.042, .032];
 export const prams = {
-  pram: onWheels({ tyres, frame(b, thing) { chassis(b, thing); carrycot(b); } }),
+  pram: onWheels({ tyres, frame: chassis, more: cot }),
   pushchair: onWheels({ tyres, frame(b, thing) { chassis(b, thing); childSeat(b, thing); }, more: belts }),
 };
 

@@ -7,7 +7,7 @@ import {
   Matrix4, MeshBasicMaterial, MeshDepthMaterial, MeshStandardMaterial, RED_GREEN_RGTC2_Format, OrthographicCamera, RGBADepthPacking, RGBAFormat, RGB_S3TC_DXT1_Format, Sphere, SRGBColorSpace, UnsignedByteType, Vector3,
 } from 'three';
 import { decodeBlocks } from './atlas.mjs';
-import { bakedClips } from './keys.mjs';
+import { bakedClips, hairStyle } from './keys.mjs';
 import { turnDouble } from './look.mjs';
 import { partly, partOfPixel, samplesOf } from './veil.mjs';
 
@@ -343,6 +343,9 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     if (!members.includes(member)) throw new TypeError('Expected a member of this crowd');
     if (!createHero) throw new RangeError('This crowd has baked people alone. For full figures, take createCrowd from parametric-human/crowd');
     if (member.hero) throw new Error(`${member.person.name} already has a full figure. Release it first`);
+    const style = member.person.hairStyle;
+    if (style !== undefined && style !== hairStyle(human))
+      throw new RangeError(`Expected the same hair style for ${member.person.name} as in the bake (${style ?? 'none'})`);
     for (const name in clips) clipOf(member.person, name);
     const own = { ...!read && bakedClips(member.person, human, things), ...Object.fromEntries(Object.entries(clips).map(([name, clip]) => [name, typeof clip === 'function' ? clip(human) : clip])) };
     if (!read && !Object.keys(own).length) throw new TypeError(`No clip of ${member.person.name} was baked with \`settle\`. Pass its \`clips\` again, or \`read\` from the bake`);

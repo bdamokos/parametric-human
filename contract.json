@@ -958,6 +958,12 @@
       "hardwarePresets",
       "slingArm",
       "solveWholeBodyReach",
+      "planBoxLift",
+      "evaluateBoxLift",
+      "planCycling",
+      "evaluateCycling",
+      "planDogWalk",
+      "evaluateDogWalk",
       "planFootsteps",
       "measureOutline",
       "withThings",
@@ -1940,6 +1946,23 @@
     ],
     "./solvers/rain": [
       "createUmbrellaHold"
+    ],
+    "./props/activities": [
+      "createBicycle",
+      "createCarryBox",
+      "createDogLeash"
+    ],
+    "./solvers/box-lift": [
+      "planBoxLift",
+      "evaluateBoxLift"
+    ],
+    "./solvers/cycling": [
+      "planCycling",
+      "evaluateCycling"
+    ],
+    "./solvers/dog-walk": [
+      "planDogWalk",
+      "evaluateDogWalk"
     ]
   },
   "presets": {

@@ -13,6 +13,7 @@ import { sendAhead } from '../src/crowd/ahead.mjs';
 import { bakeAtlas, compress, decodeBlocks, stopper } from '../src/crowd/atlas.mjs';
 import { partClothes } from '../src/crowd/away.mjs';
 import { openPose } from '../src/crowd/bake.mjs';
+import { unwrap } from '../src/crowd/charts.mjs';
 import { liveFace } from '../src/crowd/face.mjs';
 import { follow, freeJoints, shareAnew } from '../src/crowd/motion.mjs';
 import { createRays } from '../src/crowd/rays.mjs';
@@ -44,6 +45,18 @@ const share = (level, wanted) => {
   return hits / (rgba.length / 4);
 };
 const red = (r, g, b) => r > 200 && g < 90 && b < 60;
+
+test('a small detail keeps its texel density beside a larger chart', () => {
+  const mesh = {
+    position: Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 2, 0, 0, 2, 1, 0),
+    index: Uint32Array.of(0, 1, 2, 1, 3, 2, 1, 4, 3, 4, 5, 3),
+  };
+  const { uv, index, charts } = unwrap(mesh, 128, t => t < 2 ? 2.5 : 1, Uint8Array.of(1, 1, 0, 0));
+  const edge = (a, b) => Math.hypot(uv[2 * a] - uv[2 * b], uv[2 * a + 1] - uv[2 * b + 1]);
+  assert.equal(charts, 2);
+  assert.ok(Math.abs(edge(index[0], index[1]) / edge(index[6], index[7]) - 2.5) < 1e-5);
+  assert.ok(uv.every(x => x >= 0 && x <= 1));
+});
 
 test('a bake takes whatever the figure wears and survives packing', () => {
   const plain = assembleHuman(syntheticHuman()), hatted = assembleHuman(syntheticHuman(), {}, { plugins: [crate] });
@@ -213,6 +226,19 @@ test('a chair, a rollator and a pram stay in one piece while their wheels turn',
     thing.position.set(0, 0, 0);
     thing.quaternion.identity();
     box.setFromObject(thing).expandByScalar(.01);
+    // Both tyres must survive the cut to crowd size. A rotating hub alone
+    // passes the joint checks below but leaves the chair floating on its forks.
+    if (kind === 'wheelchair') {
+      const { x, z, trail, r } = thing.userData.aid.wheels.casters;
+      for (const side of [-1, 1]) {
+        let low = Infinity;
+        for (let i = 0; i < level.position.length; i += 3) {
+          w.fromArray(level.position, i).applyMatrix4(inThing);
+          if (Math.abs(w.x - side * x) < r / 2 && Math.abs(w.z - (z - trail)) < r / 2) low = Math.min(low, w.y);
+        }
+        assert.ok(Math.abs(low) < r / 3, `caster at x=${side * x} ends ${low} m above ground`);
+      }
+    }
     // A turn that the clip doesn't finish must not flatten a wheel where the round closes.
     for (let f = 0; f < frames; f++) joints.forEach((name, j) => { if (/^(thing|part)_/.test(name)) assert.ok(at(j, f).determinant() > .8, `${kind}: ${name} shrinks to ${matrix.determinant()} in frame ${f}`); });
     let above = 0, off = 0;
@@ -590,6 +616,17 @@ test('when too many people are close, the largest on screen keep the fine level'
   assert.equal(crowd.stats.shown[0], 2);
   assert.throws(() => { for (let i = 0; i < 9; i++) crowd.add(people[0]); }, /room for 8/);
   crowd.dispose();
+});
+
+test('a different hair silhouette cannot pop in as a member approaches', t => {
+  const base = syntheticHuman(), bare = assembleHuman(base), short = assembleHuman(base, { hair: 'short' });
+  const people = unpackPeople(packPeople([bakePerson(short, { levels: small, clips: { nod } })]));
+  const crowd = createCrowd(people, options), member = crowd.add(people[0]);
+  const matching = assembleHuman(base, { hair: { id: 'short' } });
+  t.after(() => { crowd.dispose(); bare.dispose(); short.dispose(); matching.dispose(); });
+  assert.throws(() => crowd.promote(member, bare, { clips: { nod } }), /hair style.*short/);
+  const release = crowd.promote(member, matching, { clips: { nod } });
+  release();
 });
 
 test('a member who comes close becomes the full figure in the same pose', () => {
@@ -1477,6 +1514,29 @@ test('the buckle on a strap swings with the strap, the buttons of the same metal
     layers.set(key, new Set([...layers.get(key) ?? [], layer]));
   });
   assert.deepEqual(['Dress', 'Strap', 'buckle', 'button'].map(key => [...layers.get(key)]), [[0], [2], [2], [0]]);
+});
+
+test('a bag strap and its edges have one surface even when the strap stays over the coat', () => {
+  const clothes = definePlugin({
+    id: 'clothes',
+    install({ addMesh, own }) {
+      const add = (name, geometry) => addMesh(new Mesh(own(geometry), own(new MeshStandardMaterial({ name }))), { bone: 'pelvis', space: 'template' });
+      add('Coat', new BoxGeometry(.3, .5, .2, 6, 10, 4).translate(0, 1, 0));
+      add('Accessory_crossbody_bag_strap', new BoxGeometry(.03, .3, .004, 4, 20, 1).translate(.1, .95, .106));
+      add('Accessory_crossbody_bag_edge_strap', new BoxGeometry(.002, .3, .004, 1, 20, 1).translate(.115, .95, .106));
+      add('Buckle', new BoxGeometry(.035, .02, .004, 6, 4, 1).translate(.1, .95, .112));
+    },
+  });
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [clothes] });
+  human.setPose({ surfaceY: 0 });
+  const soup = gather(human);
+  partClothes(soup, createRays(soup), []);
+  human.dispose();
+  const layers = name => [...new Set(soup.layer.filter((_, t) => soup.parts[soup.part[t]].name === name))];
+  assert.deepEqual(layers('Coat'), [0]);
+  assert.deepEqual(layers('Accessory_crossbody_bag_strap'), [2]);
+  assert.deepEqual(layers('Accessory_crossbody_bag_edge_strap'), [2]);
+  assert.deepEqual(layers('Buckle'), [2]);
 });
 
 test('a strap that slides over a dress stays in front of it and leaves no print behind', () => {

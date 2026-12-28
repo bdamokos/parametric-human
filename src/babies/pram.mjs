@@ -82,8 +82,8 @@ function lag(motion, t) {
   return sum;
 }
 
-// The baby at time t in the `thing` that `evaluatePush` or `samplePushedThing`
-// returned. `life` is an idle life to blink with, `look` a point in the world
+// The baby at time t in the `thing` that `evaluatePush`, `samplePushedThing` or
+// `evaluatePassenger` returned. `life` is an idle life to blink with, `look` a point in the world
 // to look at and `motion` that of `rideMotion(plan)`, which sways the head.
 export function evaluateBabyInPram(baby, fit, thing, t, options = {}) {
   checkTime(t);
@@ -103,7 +103,15 @@ export function evaluateBabyInPram(baby, fit, thing, t, options = {}) {
     more['wrist_' + s] = { flex: move(9 + i, 5, .17) };
     more['knee_' + s] = { flex: move(11 + i, blanket ? 1 : 6, .19) };
   });
-  const position = fit.position.clone().applyQuaternion(thing.quaternion).add(thing.position), quaternion = thing.quaternion.clone().multiply(fit.quaternion).normalize();
+  const position = fit.position.clone(), quaternion = fit.quaternion.clone(), rock = thing.parts?.carrycot;
+  // In a vehicle the carrycot rocks on the chassis, and the baby with it.
+  if (rock) {
+    const hinge = V(...pramBed.hinge), turn = new Quaternion().setFromAxisAngle(V(...rock.axis), rock.angle);
+    position.sub(hinge).applyQuaternion(turn).add(hinge);
+    quaternion.premultiply(turn);
+  }
+  position.applyQuaternion(thing.quaternion).add(thing.position);
+  quaternion.premultiply(thing.quaternion).normalize();
   let entry = { ...fit.entry, joints: nudge(fit.entry.joints, more) };
   if (look && !asleep) {
     if (!look.isVector3) throw new TypeError('Expected look as a Vector3');

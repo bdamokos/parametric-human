@@ -48,7 +48,7 @@ export const PUSH_DEFAULTS = Object.freeze({
   drop: 0.07,             // m, depth below the rim of 'semicircular' and 'double-loop'
   skim: 0.02,             // m, height of an 'arc' over the rim
   rise: 0.12,             // m, height of a loop over the rim
-  outboard: 0.045,        // m, lateral clearance of the recovery path
+  outboard: 0.045,        // m, scale of the lateral clearance on recovery
   hop: 0.015,             // m, clearance when re-placing a hand on a stopped wheel
   hold: false,            // re-place one hand at a time, as on a slope
   follows: false,         // the hands are already where the first push begins
@@ -78,6 +78,12 @@ const dS5 = t => 30 * t * t * (t - 1) * (t - 1);
 const bump = t => 64 * (t * (1 - t)) ** 3;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
+// Clear the sidewall early and stay outside it as the fingers close again.
+// The lateral path has zero speed and acceleration at both contacts.
+export const recoveryOut = (t, outboard) => {
+  const clear = S5(clamp(t / .31, 0, 1)) * S5(clamp((1 - t) / .31, 0, 1));
+  return outboard * (.35 * bump(t) + .85 * clear);
+};
 
 function finite(x, name) {
   if (!Number.isFinite(x)) throw new TypeError(`${name} must be a finite number`);
@@ -447,10 +453,9 @@ export function pushCycle(chair, segment, options = {}) {
       const v0 = ph.omega0 * T, v1 = ph.omega1 * T, from = ph.mA + ahead[side] + apart, to = ph.mB + ahead[side] + k * ph.nextApart;
       const { m: mm, dm } = T > 3 * FOLLOW ? waitingPath(from, ph.omega0, to, ph.omega1, T, tau * T)
         : { m: hermite5(from, v0, to, v1, tau), dm: hermite5d(from, v0, to, v1, tau) / T };
-      const b = bump(tau);
       const lift = ph.deep * RECOVERY[o.style](tau, o);
       const gr = tau < 0.3 ? lerp(0.5, 0, S3(tau / 0.3)) : tau > 0.7 ? lerp(0, 0.55, S3((tau - 0.7) / 0.3)) : 0;
-      return { m: mm, dm, lift, out: o.outboard * b, grip: gr, contact: false, phase: 'recovery' };
+      return { m: mm, dm, lift, out: recoveryOut(tau, o.outboard), grip: gr, contact: false, phase: 'recovery' };
     }
     // Stopped wheel: grasp, settle, rest (hand on rim) or reach/return (hand hops over the rim).
     const s5 = S5(tau);

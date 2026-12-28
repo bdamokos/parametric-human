@@ -41,6 +41,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/signs/dgs` | `default`: the same for German Sign Language |
 | `parametric-human/signs/lsf` | `default`: the same for French Sign Language |
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
+| `parametric-human/solvers/dog-walk` | `planDogWalk`, `evaluateDogWalk` |
+| `parametric-human/solvers/box-lift` | `planBoxLift`, `evaluateBoxLift` |
+| `parametric-human/solvers/cycling` | `planCycling`, `evaluateCycling` |
+| `parametric-human/props/activities` | `createDogLeash`, `createCarryBox`, `createBicycle`. See [Everyday activities](docs/activities.md) |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
 | `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |

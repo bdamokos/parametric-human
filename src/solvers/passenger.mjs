@@ -35,6 +35,8 @@ const IDLE = { x: .016, z: .008 };
 // How far the knees let the body down while the hands take load, as a share of the
 // leg. An arm that hangs on a strap straightens with it.
 const BRACE = .035;
+// After bracing, a rider on a pole settles back onto the legs.
+const POLE_SETTLE = { time: 1, keep: .25 };
 // The hips answer a push at once, and the trunk follows with this share of the lean.
 const TRUNK = .8;
 // What a catching step does to the rest of the body: degrees that the arms go out
@@ -112,7 +114,26 @@ export function planPassenger(options) {
   if (held) checkHold(human, ride(() => ({}), .1, holds));
   if (!held) return ride(own, duration, holds);
   try { return checkRide(human, ride(own, duration, holds)); } catch (error) { if (!(error instanceof RangeError)) throw error; }
-  return checkRide(human, ride(own, duration, firm()));
+  try { return checkRide(human, ride(own, duration, firm())); } catch (error) {
+    // When placing the hold ourselves, choose a spot within easier
+    // reach before the ride starts. A fixed hold must stay where it is.
+    if (!(error instanceof RangeError) || typeof hold !== 'string' || thing) throw error;
+    const [x, y, z] = held.at, arm = arms.upper + arms.fore;
+    const at = [x, y - (hold === 'pole' ? 0 : .10 * arm), z - (hold === 'strap' ? 0 : .12 * arm)];
+    try {
+      const alternate = planPassenger({ ...options, hold: { ...held, at } });
+      // On the last attempt replay the whole ride. A hand may keep its
+      // place by switching elbows abruptly, especially under a strap.
+      const sample = handAt(human, alternate);
+      let last;
+      for (let i = 0; i <= Math.ceil(duration * 60); i++) {
+        const { elbow, positionError } = sample(Math.min(i / 60, duration));
+        if (positionError > .002 || last && elbow.distanceTo(last) > .06) throw error;
+        last = elbow.clone();
+      }
+      return alternate;
+    } catch (retry) { throw retry instanceof RangeError ? error : retry; }
+  }
 }
 
 const handAt = (human, plan) => t => evaluatePassenger(human, { ...plan, place: { x: 0, z: 0, yaw: 0 } }, t).hands[plan.hold.hand];
@@ -131,7 +152,14 @@ function checkHold(human, plan) {
 // far or moves away, or keeps it only where the arm would brush past the head.
 function checkRide(human, plan) {
   const hand = handAt(human, { ...plan, strict: true }), far = ({ lean, x, z }) => Math.hypot(lean.x, lean.z) > .2 || Math.hypot(x, z) > .1;
-  for (let t = 0; t < plan.duration; t += 1 / 60) if ((plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6) || far(plan.balance.sample(t))) && hand(t).positionError > .002) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+  let last;
+  for (let t = 0; t < plan.duration; t += 1 / 60) {
+    const nearStep = plan.steps.some(({ lift, land, back }) => !back && t > lift - .15 && t < land + .6);
+    if (!nearStep && !far(plan.balance.sample(t))) { last = null; continue; }
+    const { elbow, positionError } = hand(t);
+    if (positionError > .002 || last && elbow.distanceTo(last) > .06) throw RangeError(`This tears the hand off its hold, after ${t.toFixed(1)} s: ask less of the floor`);
+    last = elbow.clone();
+  }
   return plan;
 }
 
@@ -170,7 +198,20 @@ function settle(plan, rig) {
   const step = 1 / 60, near = 10, count = Math.ceil(plan.duration / step) + 1, lows = Array.from({ length: count }, (_, i) => legs(plan, rig, Math.min(plan.duration, i * step)).low);
   // Who holds on goes down against the push, by the share that the hands take of
   // what they can.
-  const most = plan.holds.reduce((sum, h) => sum + h.most.x, 0), down = lows.map((_, i) => !most ? 0 : BRACE * rig.legLength * smooth(plan.balance.sample(Math.min(plan.duration, i * step)).forces.reduce((sum, f) => sum + Math.hypot(...Object.values(f)), 0) / most));
+  const most = plan.holds.reduce((sum, h) => sum + h.most.x, 0), pole = plan.holds.length === 1 && plan.holds[0].type === 'pole';
+  let slow = { x: 0, z: 0 };
+  const down = lows.map((_, i) => {
+    if (!most) return 0;
+    const forces = plan.balance.sample(Math.min(plan.duration, i * step)).forces;
+    let load = forces.reduce((sum, { x, z }) => sum + Math.hypot(x, z), 0);
+    if (pole) {
+      const { x, z } = forces[0];
+      slow.x += (x - slow.x) * step / POLE_SETTLE.time;
+      slow.z += (z - slow.z) * step / POLE_SETTLE.time;
+      load = POLE_SETTLE.keep * load + (1 - POLE_SETTLE.keep) * Math.min(load, Math.hypot(x - slow.x, z - slow.z));
+    }
+    return BRACE * rig.legLength * smooth(load / most);
+  });
   const around = (list, i, each) => { for (let k = -near; k <= near; k++) each(list[clamp(i + k, 0, count - 1)], k); };
   const least = lows.map((_, i) => { let low = Infinity; around(lows, i, x => { low = Math.min(low, x); }); return low; });
   return table(least.map((_, i) => { let sum = 0, all = 0; around(least, i, (x, k) => { const w = (1 - (k / (near + 1)) ** 2) ** 2; sum += w * (x - down[clamp(i + k, 0, count - 1)]); all += w; }); return sum / all; }), step);
@@ -184,7 +225,11 @@ function stand(plan, rig, t) {
 }
 
 // How far the trunk leans at time t.
-const trunkAt = ({ balance, manner }, t) => { const { x, z } = balance.sample(Math.max(0, t - manner.trunk)).lean; return { x: TRUNK * x, z: TRUNK * z }; };
+const trunkAt = ({ balance, manner, steps }, t) => {
+  const preparing = stepping(steps, t);
+  const { x, z } = balance.sample(Math.max(0, t - manner.trunk * (1 - preparing))).lean;
+  return { x: TRUNK * x, z: TRUNK * z };
+};
 
 // 1 while a foot catches the body, and soon before and after.
 const stepping = (steps, t) => steps.reduce((most, { lift, land, back }) => back ? most : Math.max(most, smooth((t - lift + .28) / .28) * (1 - smooth((t - land) / .4))), 0);
@@ -302,7 +347,7 @@ export function evaluatePassenger(human, plan, t, options = {}) {
   if (stood) {
     const object = { position: new Vector3(0, 0, stood.at), quaternion: tip(stood.parked.lean(time), 1) }, targets = handleTargets(rig, { ...stood, arms }, object);
     for (const side of stood.holding) hands[side] = solveHandChain(skeleton, side, targets[side], grip);
-    result.thing = { position: into(object.position), quaternion: quaternion.clone().multiply(object.quaternion) };
+    result.thing = { position: into(object.position), quaternion: quaternion.clone().multiply(object.quaternion), ...stood.parked.parts && { parts: stood.parked.parts(time) } };
   }
   // Into the vehicle, and along with it.
   root.quaternion.copy(quaternion); root.position.copy(position); root.updateMatrixWorld(true);

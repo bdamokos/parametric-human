@@ -10,6 +10,7 @@ import { BABY_MONTHS, assembleBaby, babyLength, babyRecipe, babyWeight, drawBaby
 import { bakePerson } from 'parametric-human/crowd';
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
+import { createAid, moveAid } from 'parametric-human/props/aids';
 import { pramBed } from '../src/props/aids-wheeled.mjs';
 import { evaluateLocomotionPose, evaluatePush, planFootsteps, planPush } from 'parametric-human/solvers';
 
@@ -155,6 +156,17 @@ for (const [family, wardrobe] of [['female', ['oxford_shirt', 'peacoat', 'chinos
       assert.ok(Math.abs(p.x) < pramBed.halfWidth + .02 && Math.abs(p.z - pramBed.z) < pramBed.halfLength && p.y > pramBed.y - .03 && p.y < pramBed.y + .25,
         baby.skeleton.bones[i].name + ' outside the pram at ' + p.toArray().map(x => x.toFixed(3)));
     });
+    const pram = createAid('pram', { level: 'crowd' }), cot = pram.getObjectByName('carrycot'), { thing } = evaluatePush(skeleton, push, 1);
+    const inCot = carrycot => {
+      const rocked = { ...thing, parts: { ...thing.parts, ...carrycot && { carrycot } } };
+      moveAid(pram, rocked);
+      pram.updateMatrixWorld(true);
+      evaluateBabyInPram(baby, lying, rocked, 1);
+      return baby.skeleton.bones.map(bone => cot.worldToLocal(at(bone)));
+    };
+    const still = inCot();
+    inCot({ axis: [.6, 0, .8], angle: .035 }).forEach((p, i) => assert.ok(p.distanceTo(still[i]) < 1e-6, baby.skeleton.bones[i].name + ' does not rock with the carrycot'));
+    pram.userData.dispose();
 
     for (const style of ['cradle', 'shoulder']) {
       stand();
