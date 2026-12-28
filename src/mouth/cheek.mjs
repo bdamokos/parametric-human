@@ -2,7 +2,6 @@
 // In the upper fold the same tissue can sit forward at rest with age and be
 // lifted again by the smile target. Fit one surface through those two shapes.
 import { Vector3 } from 'three';
-import { AGED } from '../ageing/face.mjs';
 import { smooth } from './chart.mjs';
 import { smile } from './smile.mjs';
 
@@ -59,7 +58,8 @@ export function* fitCheek(level, frame, eyeL, eyeR) {
   const { mesh, chart, rest, deltas } = level;
   const { geometry, morphTargetDictionary: names } = mesh;
   if (!eyeL || !eyeR || !deltas.has('expr_laugh') || !geometry.index) return;
-  const age = geometry.morphAttributes.position[names[AGED]], eye = eyeL.clone().lerp(eyeR, .5);
+  // The shape that `ageing/face.mjs` adds, if it is there.
+  const age = geometry.morphAttributes.position[names.aged], eye = eyeL.clone().lerp(eyeR, .5);
   const inverse = frame.clone().invert().elements;
   // Include what the mouth adds to the expression targets as the jaw drops.
   const peak = new Float64Array(rest.length);

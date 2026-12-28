@@ -14,10 +14,11 @@ import { assembleBaby, evaluateBabyHold, evaluateBabyInPram, evaluateBabySling, 
 import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
+import { createIceCream } from 'parametric-human/props/treats';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
-  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTouch, describeRider, describeWalker,
+  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTongueMotion, createTouch, describeRider, describeWalker,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
@@ -199,6 +200,18 @@ test('hands on a phone are continuous', { skip: !process.env.HUMAN_BASES && 'set
     smooth(JSON.stringify(options), t => (motion.sample(t), figure.root.updateMatrixWorld(true),
       Object.fromEntries(hands.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, ...touching });
   }
+  figure.dispose();
+});
+
+// The opening of the mouth and the blade come from the skin of a real face.
+test('the tongue is continuous from one rest to the next', { skip: !process.env.HUMAN_BASES && 'set HUMAN_BASES to the folder with the GLB files' }, async () => {
+  const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'))), tongue = createTongueMotion(figure), cone = createIceCream();
+  const ways = { 'ice cream': tongue.lick(cone), 'a fingertip': tongue.lick('finger', { hand: 'left' }) };
+  for (const name of ['upper', 'lower', 'playful', 'concentration']) ways[name] = phase => tongue.gesture(name, phase);
+  const spots = [...joints.filter(name => /hand|index|thumb|lowerarm|head/.test(name)), 'jaw', ...[1, 2, 3, 4].map(k => 'tongue_0' + k)];
+  for (const [name, show] of Object.entries(ways)) smooth(name, t => (show(t / 2), figure.root.updateMatrixWorld(true),
+    Object.fromEntries(spots.map(name => [name, figure.bones[name].getWorldPosition(new Vector3())]))), { to: 2, step: 1 / 30, fastest: 1 });
+  cone.dispose();
   figure.dispose();
 });
 
@@ -404,7 +417,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'a relation between two quantities, or a measurement': `armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase`,
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));
