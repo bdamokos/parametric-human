@@ -118,8 +118,12 @@ export function createLibrary({ wardrobe = {}, hair = {}, facialHair = {}, acces
     // Tell the parts which cuts they go with: a coat covers a top.
     select: recipe => selectPatterns(recipe, library.wardrobe),
   };
-  for (const [kind, parts] of Object.entries({ wardrobe, hair, facialHair, accessories })) {
+  addParts(library, { wardrobe, hair, facialHair, accessories });
+  return Object.freeze(library);
+}
+
+export function addParts(library, groups) {
+  for (const [kind, parts] of Object.entries(groups)) {
     for (const [id, part] of Object.entries(parts)) library[kind].register(id, part);
   }
-  return Object.freeze(library);
 }
