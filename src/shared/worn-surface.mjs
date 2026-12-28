@@ -137,7 +137,6 @@ export function closest(P, a, b, c, px, py, pz) {
 }
 
 const CELL = .01;
-const key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
 
 // Faces of one mesh near the place, sorted into a grid.
 function region(r, kind, { centre, radius, skip, axes }) {
@@ -197,23 +196,37 @@ function region(r, kind, { centre, radius, skip, axes }) {
     const e = edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3]);
     edges.set(e, (edges.get(e) ?? 0) + 1);
   }
-  const open = new Uint8Array(count), cells = new Map();
+  const open = new Uint8Array(count), box = new Int32Array(6 * count), low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
   for (let f = 0; f < count; f++) {
     if (!keep[f]) continue;
     for (let k = 0; k < 3; k++) if (edges.get(edge(faces[3 * f + k], faces[3 * f + (k + 1) % 3])) === 1) open[f] |= 1 << k;
-    const lo = [0, 0, 0], hi = [0, 0, 0];
     for (let k = 0; k < 3; k++) {
       const x = points[3 * faces[3 * f] + k], y = points[3 * faces[3 * f + 1] + k], z = points[3 * faces[3 * f + 2] + k];
-      lo[k] = Math.floor(Math.min(x, y, z) / CELL);
-      hi[k] = Math.floor(Math.max(x, y, z) / CELL);
-    }
-    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
-      const at = key(x, y, z), list = cells.get(at);
-      if (list) list.push(f);
-      else cells.set(at, [f]);
+      const lo = box[6 * f + k] = Math.floor(Math.min(x, y, z) / CELL), hi = box[6 * f + 3 + k] = Math.floor(Math.max(x, y, z) / CELL);
+      if (lo < low[k]) low[k] = lo;
+      if (hi > high[k]) high[k] = hi;
     }
   }
-  return { ...part, open, cells, seen: new Uint32Array(count), stamp: 0 };
+  // The faces of every cell of the box around them, cell after cell in one
+  // list: empty room costs a look, not a search.
+  const [x0, y0, z0] = low, nx = Math.max(0, high[0] - x0 + 1), ny = Math.max(0, high[1] - y0 + 1), nz = Math.max(0, high[2] - z0 + 1);
+  const start = new Uint32Array(nx * ny * nz + 2);
+  const each = visit => {
+    for (let f = 0; f < count; f++) {
+      if (!keep[f]) continue;
+      const b = 6 * f;
+      for (let x = box[b] - x0; x <= box[b + 3] - x0; x++) for (let y = box[b + 1] - y0; y <= box[b + 4] - y0; y++) {
+        const row = (x * ny + y) * nz - z0;
+        for (let z = box[b + 2]; z <= box[b + 5]; z++) visit(row + z, f);
+      }
+    }
+  };
+  // Count two places on, so that filling a cell moves its start to its end, which is the start of the next.
+  each(c => { start[c + 2]++; });
+  for (let c = 2; c < start.length; c++) start[c] += start[c - 1];
+  const list = new Uint32Array(start.at(-1));
+  each((c, f) => { list[start[c + 1]++] = f; });
+  return { ...part, open, grid: { x0, y0, z0, sx: nx, sy: ny, sz: nz, start, list }, seen: new Uint32Array(count), stamp: 0 };
 }
 
 // Skin given by its points and faces alone, as one such region.
@@ -235,7 +248,7 @@ function ballsOf({ faces, points: P }) {
 // `hint` is a face that is probably near.
 export const found = { far: 0, gap: 0, face: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, u: 0, v: 0, w: 0 };
 export function nearest(part, x, y, z, reach, hint = -1) {
-  const { cells, points: P, faces, normals, open, seen } = part, stamp = ++part.stamp;
+  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, normals, open, seen } = part, stamp = ++part.stamp;
   // Fine skin has hundreds of faces in a cell. Most are ruled out by the ball
   // around them, and more so when the search starts from a face close by.
   const balls = part.balls ??= ballsOf(part);
@@ -262,20 +275,22 @@ export function nearest(part, x, y, z, reach, hint = -1) {
   };
   if (hint >= 0) look(hint);
   const off = (c, at) => Math.max(c * CELL - at, at - (c + 1) * CELL, 0);
-  for (let ring = 0; ring <= rings; ring++) {
+  // Rings of cells round the point, the nearest first, and of each only what is in the box.
+  const i0 = x0 - cx, i1 = i0 + sx - 1, j0 = y0 - cy, j1 = j0 + sy - 1, k0 = z0 - cz, k1 = k0 + sz - 1;
+  for (let ring = Math.max(0, i0, -i1, j0, -j1, k0, -k1); ring <= rings; ring++) {
     if (ring && (ring - 1) * CELL > near) break;
-    for (let i = -ring; i <= ring; i++) {
+    for (let i = Math.max(-ring, i0), iEnd = Math.min(ring, i1); i <= iEnd; i++) {
       const ex = off(cx + i, x);
       if (ex > near) continue;
-      for (let j = -ring; j <= ring; j++) {
+      for (let j = Math.max(-ring, j0), jEnd = Math.min(ring, j1); j <= jEnd; j++) {
         const ey = off(cy + j, y);
         if (ex * ex + ey * ey > near * near) continue;
-        const shell = Math.max(Math.abs(i), Math.abs(j)) === ring;
+        const shell = Math.max(Math.abs(i), Math.abs(j)) === ring, row = ((i - i0) * sy + j - j0) * sz - k0;
         for (let k = -ring; k <= ring; k += shell || !ring ? 1 : 2 * ring) {
+          if (k < k0 || k > k1) continue;
           const ez = off(cz + k, z);
           if (ex * ex + ey * ey + ez * ez > near * near) continue;
-          const list = cells.get(key(cx + i, cy + j, cz + k));
-          if (list) for (const f of list) if (seen[f] !== stamp) look(f);
+          for (let n = start[row + k], end = start[row + k + 1]; n < end; n++) if (seen[list[n]] !== stamp) look(list[n]);
         }
       }
     }
@@ -300,14 +315,15 @@ export function nearest(part, x, y, z, reach, hint = -1) {
 // Is a point inside closed skin? A ray leaves it once more than it enters it,
 // also where fingers fold over each other and press together.
 export function inside(part, x, y, z, out, limit = .12) {
-  const { cells, points: P, faces, seen } = part, stamp = ++part.stamp;
+  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, seen } = part, stamp = ++part.stamp;
   // Off the axes and edges of the mesh, so that it meets no corner.
   const dx = out.x + .0137, dy = out.y - .0091, dz = out.z + .0113, o = [x, y, z], d = [dx, dy, dz];
   const at = o.map(v => Math.floor(v / CELL)), step = d.map(Math.sign), next = d.map((v, k) => v ? ((at[k] + (v > 0)) * CELL - o[k]) / v : Infinity), each = d.map(v => CELL / Math.abs(v));
   let sum = 0;
   for (let t = 0; t <= limit;) {
-    const list = cells.get(key(...at));
-    if (list) for (const f of list) {
+    const i = at[0] - x0, j = at[1] - y0, h = at[2] - z0, cell = i >= 0 && i < sx && j >= 0 && j < sy && h >= 0 && h < sz ? (i * sy + j) * sz + h : -1;
+    if (cell >= 0) for (let n = start[cell]; n < start[cell + 1]; n++) {
+      const f = list[n];
       if (seen[f] === stamp) continue;
       seen[f] = stamp;
       const a = 3 * faces[3 * f], b = 3 * faces[3 * f + 1], c = 3 * faces[3 * f + 2];
@@ -331,10 +347,12 @@ export function inside(part, x, y, z, out, limit = .12) {
 // Is a point under a sheet, seen from outside along `out`? Beside the edge of a
 // scarf or a lapel nothing covers it.
 export function covered(part, x, y, z, out, limit = .035) {
-  const { cells, points: P, faces, normals, seen } = part, stamp = ++part.stamp;
+  const { grid: { x0, y0, z0, sx, sy, sz, start, list }, points: P, faces, normals, seen } = part, stamp = ++part.stamp;
   for (let t = 0; t <= limit; t += .5 * CELL) {
-    const list = cells.get(key(Math.floor((x + t * out.x) / CELL), Math.floor((y + t * out.y) / CELL), Math.floor((z + t * out.z) / CELL)));
-    if (list) for (const f of list) {
+    const i = Math.floor((x + t * out.x) / CELL) - x0, j = Math.floor((y + t * out.y) / CELL) - y0, k = Math.floor((z + t * out.z) / CELL) - z0;
+    if (i < 0 || i >= sx || j < 0 || j >= sy || k < 0 || k >= sz) continue;
+    for (let cell = (i * sy + j) * sz + k, n = start[cell]; n < start[cell + 1]; n++) {
+      const f = list[n];
       if (seen[f] === stamp) continue;
       seen[f] = stamp;
       const nx = normals[3 * f], ny = normals[3 * f + 1], nz = normals[3 * f + 2], nd = nx * out.x + ny * out.y + nz * out.z;
