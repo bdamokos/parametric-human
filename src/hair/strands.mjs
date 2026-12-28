@@ -50,13 +50,39 @@ function matted({ start, across, rows }, { attributes: { position } }) {
   return floor(bundle('matted', 0).length * length / .012);
 }
 
+// The part of a hair between the place where it starts at the hairline and where
+// it ends beyond, in the same order as on the live cards. `down` is where the rows
+// of the card lie, from 0 at the root to 1. Too short a rest is no hair.
+function stretch({ start: root, end, warm }, { start, across, rows }, down, rooted) {
+  if (!rooted) return [root, end];
+  const order = ((warm - WARMTH[0]) / (WARMTH[1] - WARMTH[0]) + rooted.getY(start)) % 1, missing = r => rooted.getX(start + r * across);
+  let from = end, to = root;
+  for (let k = 0; k <= 16; k++) {
+    const v = lerp(root, end, k / 16), s = clamp(reached(down, v), 0, 1) * (rows - 1), i = min(floor(s), rows - 2);
+    if (1.0001 - lerp(missing(i), missing(i + 1), s - i) > order) {
+      from = min(from, v);
+      to = v;
+    } else if (to > root) break;
+  }
+  return to - from < .12 * (end - root) ? [root, root] : [from, to];
+}
+
 // All the hairs the cards of a mesh stand for.
 const totals = new WeakMap();
 function total({ geometry, material }) {
-  const { position } = geometry.attributes;
+  const { position, uv, rooted } = geometry.attributes;
   if (!totals.has(position)) {
     const { kind } = material.userData.hair;
-    totals.set(position, cardsOf(geometry.attributes.uv.array).reduce((sum, card) => sum + (card.across > 3 ? matted(card, geometry) : bundle(kind, card.lane).length), 0));
+    let sum = 0;
+    for (const card of cardsOf(uv.array)) {
+      const down = Array.from({ length: card.rows }, (_, r) => uv.getY(card.start + r * card.across));
+      if (card.across > 3) sum += matted(card, geometry);
+      else for (const strand of bundle(kind, card.lane)) {
+        const [from, to] = stretch(strand, card, down, rooted);
+        if (to > from) sum++;
+      }
+    }
+    totals.set(position, sum);
   }
   return totals.get(position);
 }
@@ -232,24 +258,11 @@ function cardStrands(mesh, { spacing, density, seed }) {
       a.copy(b);
     }
     const widths = Array.from({ length: rows }, (_, r) => .5 * v.fromBufferAttribute(position, start + r * across).distanceTo(w.fromBufferAttribute(position, start + r * across + last)));
-    // The stretch of a hair between the place where it starts at the hairline and
-    // where it ends beyond, in the same order as on the live cards.
-    const started = ({ start: root, end, warm }) => {
-      const order = ((warm - WARMTH[0]) / (WARMTH[1] - WARMTH[0]) + rooted.getY(start)) % 1, last = rows - 1;
-      let from = end, to = root;
-      for (let k = 0; k <= 16; k++) {
-        const v = lerp(root, end, k / 16), s = clamp(reached(down, v), 0, 1) * last, i = min(floor(s), last - 1);
-        if (1.0001 - lerp(rooted.getX(start + i * across), rooted.getX(start + (i + 1) * across), s - i) <= order) { if (to > root) break; else continue; }
-        from = min(from, v);
-        to = v;
-      }
-      return [from, to];
-    };
     const wide = widths[floor(rows / 2)] || 1e-6, widest = max(...widths);
     for (const strand of bundle(hair.kind, lane)) {
       if (density < 1 && random() > density) continue;
-      const [begin, end] = rooted ? started(strand) : [strand.start, strand.end], span = end - begin;
-      if (span < .12 * (strand.end - strand.start)) continue;
+      const [begin, end] = stretch(strand, card, down, rooted), span = end - begin;
+      if (!span) continue;
       const from = reached(down, begin), to = reached(down, end), first = share(course, from), run = share(course, to) - first;
       // A hair weaves about the course of its card, so it is a little longer.
       const steps = max(3, ceil(max(1.6 * (share(runs, to) - share(runs, from) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));

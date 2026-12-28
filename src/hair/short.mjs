@@ -299,7 +299,7 @@ function* coat(hair, field, low, studio, {
 
 // The opaque layer under the cards, from the crown out to `edge` inside the
 // hairline, where it drops to the skin. Without cards it is the whole style.
-function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside, temples, sink = () => 0 }) {
+function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, beside, temples, sides = () => -1 }) {
   const count = hair.cards ? (low ? 56 : hair.cards.studio ? 96 : 72) : temples ? low ? 96 : 128 : low ? 64 : 96, rings = hair.cards ? (low ? 12 : hair.cards.studio ? 26 : 20) : low ? 16 : 26;
   // Average the outline, so that no facet has to bridge a sideburn or a temple.
   function rim(angle) {
@@ -308,13 +308,13 @@ function shell(hair, field, low, { height, edge = () => .05, shade = () => .6, b
     if (temples) return clamp(field.outline(angle) + .015 - .055 * field.beside(angle), -.95, .95);
     let sum = 0;
     for (let k = -3; k <= 3; k++) sum += (field.outline(angle + .06 * k) + edge(angle + .06 * k)) / 7;
-    return clamp(max(sum, field.shelf(angle)), -.95, .95);
+    return clamp(max(sum, field.shelf(angle), low ? sides(angle) : -1), -.95, .95);
   }
   function point(angle, t, drop) {
     const rimArc = Math.acos(rim(angle));
     const arc = t * (temples ? lerp(1.53 - .48 * cos(angle), rimArc, smoothstep(t, .55, 1)) : rimArc);
     const d = v(sin(arc) * sin(angle), cos(arc), sin(arc) * cos(angle));
-    return field.at(d, (drop ? 1 : max(1.5, height(d, field.inside(d)))) + (low ? 1.2 - sink(d) : 0));
+    return field.at(d, (drop ? 1 : max(1.5, height(d, field.inside(d)))) + (low ? 1.2 : 0));
   }
   // Under the thin hair towards the hairline it is as light as that.
   const light = t => hair.cards ? a => lerp(shade(a), 1.05, smoothstep(t, .55, .85)) : shade;
@@ -363,9 +363,9 @@ function cut({ field: reshape = field => field, ...spec }) {
     const field = reshape(yield* measureField(figure, fit, spec.seed, options.sideburn)), volume = (d, rim) => spec.volume(d, rim) * crowned(d);
     const { length, edge = a => .23 + .12 * smoothstep(-cos(a), .3, .8), soft = .09, taper = .04, wisps = 700, down = 900 } = spec;
     if (!crown.cards || !spec.bare) shell(crown, field, low, crown.cards ? { edge, height: (d, rim) => .3 * volume(d, rim) * sunk(d) * (spec.bed?.(d) ?? 1), beside: spec.beside,
-      // A few coarse cards leave it bare on the clipped sides, a smooth plate with an
-      // edge. There it goes under the skin, which carries follicles.
-      sink: d => spec.temples ? 0 : 9 * (1 - smoothstep(blend(d), .04, .2)) } : {
+      // A few coarse cards would leave it bare on the clipped sides, a smooth plate
+      // with an edge. The skin carries follicles there.
+      sides: a => spec.temples ? -1 : .47 - .12 * max(0, cos(a)) - lowered(a) + .03 * sin(7 * a + 1) + .02 * sin(17 * a) } : {
       edge: spec.solid ?? (() => .05),
       temples: spec.temples,
       height: (d, rim) => ((low || studio ? .85 : .93) + .05 * sin(29 * d.x + 3 * d.y) * sin(23 * d.z)) * volume(d, rim) * smoothstep(rim, -.02, .12) + 1,
