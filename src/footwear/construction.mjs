@@ -1,5 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { skinBlender, transferring } from '../garment.mjs';
+import { stiffen } from './give.mjs';
 
 const { cos, sin, PI } = Math;
 const { lerp, euclideanModulo, clamp, smoothstep } = MathUtils;
@@ -36,7 +37,7 @@ function wrinkles(last, u, v, row) {
 // including at the seam behind the heel and between the two lace stays.
 export function pair(body, simple) {
   const anchors = [], bindings = [], positions = [], colors = [], uv = [], indices = [];
-  const cords = [], metalness = [];
+  const cords = [], metalness = [], parts = [], places = [];
   const face = (a, b, c) => indices.push(a, b, c);
   function strip(a, b, close = false) {
     for (let i = 0; i < a.length - (close ? 0 : 1); i++) {
@@ -52,12 +53,14 @@ export function pair(body, simple) {
     for (let j = 0; j <= rows; j++) for (let i = 0; i < columns; i++) {
       anchors.push(...ring(i * tau / columns, j).toArray());
     }
-    function vertex(p, color, [theta, row], grain = false) {
+    function vertex(p, color, [theta, row], grain = false, base = false) {
       const col = euclideanModulo(theta * columns / tau, columns);
       const j = clamp(Math.floor(row), 0, rows - 1), i = Math.floor(col);
       const k = start + columns * j, a = k + i, b = k + (i + 1) % columns;
       const x = col - i, y = clamp(row - j, 0, 1);
       bindings.push([[a, (1 - x) * (1 - y)], [b, x * (1 - y)], [a + columns, (1 - x) * y], [b + columns, x * y]]);
+      parts.push(row > 0 ? +base : 2);
+      places.push({ last, theta, row });
       let dye = 1;
       if (leather && row > 0) {
         const u = sin(theta), v = cos(theta);
@@ -202,6 +205,7 @@ export function pair(body, simple) {
         if (joint.name.endsWith(opposite)) skinWeight.setComponent(i, j, 0);
       }
     }
+    stiffen(attributes, body.skeleton);
     yield;
     const blend = skinBlender(attributes);
     const joints = new Uint16Array(bindings.length * 4), weights = new Float32Array(bindings.length * 4);
@@ -220,7 +224,16 @@ export function pair(body, simple) {
     mesh.computeVertexNormals();
     return mesh;
   }
-  return { shoe, finish, cords };
+  // Share of the creases that each vertex keeps. A pattern lists the pieces that
+  // hardly crease in `last.firm`, as functions of the place on the upper.
+  // The free ends of the laces move by themselves.
+  function pliable() {
+    const share = Float32Array.from(places, ({ last, theta, row }) =>
+      (last.firm ?? []).reduce((left, firm) => left * (1 - firm(theta > PI ? theta - 2 * PI : theta, row)), 1));
+    for (const { start, sides, rings } of cords) share.fill(0, start, start + sides * rings);
+    return share;
+  }
+  return { shoe, finish, cords, parts, pliable };
 }
 
 // Roll the lip inwards and turn the lining down inside the opening.
@@ -233,15 +246,15 @@ export function shell({ last, simple, surface, vertex, strip }, base, { main, li
       p.x -= inset * sin(a);
       p.z -= inset * cos(a);
       p.y += up;
-      return vertex(p, color, [a, row], true);
+      return vertex(p, color, [a, row], true, true);
     });
     strip(previous, loop, true);
     previous = loop;
   }
   for (let j = 0; j <= rows; j++) {
     course(j, main);
-    if (simple || !(dress || court)) continue;
-    const steps = j >= 2 && j < 7 ? 6 : rows > 10 && j >= 7 && j < 12 ? 4 : 1;
+    if (simple) continue;
+    const steps = j >= 2 && j < 7 ? 8 : (dress || court) && rows > 10 && j >= 7 && j < 12 ? 4 : 1;
     for (let i = 1; i < steps; i++) course(j + i / steps, main);
   }
   course(rows, main, roll * .36, .0014);

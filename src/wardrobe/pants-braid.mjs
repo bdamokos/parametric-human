@@ -12,7 +12,7 @@ const section = [[-8, .03, .48], [-7.8, 1.24, .81], [-7.2, 1.91, 1.14],
   [6.4, 1.39, .87], [7.2, 1.91, 1.14], [7.8, 1.24, .81], [8, .03, .48]];
 
 export function* braid({ figure, body, fit, spec, level, simple, own, main, trim, satin }) {
-  const rim = yield* waistEdge(figure, body, fit.belt), coarse = level || simple;
+  const rim = yield* waistEdge(figure, body, fit.belt, true), coarse = level || simple;
   const cut = cutter(figure, fit, rim, spec, main, trim);
   const rows = courses(fit, spec, coarse).filter(row => row.d > spec.waist).slice(0, -1);
   const profile = coarse ? section.filter((_, i) => [0, 2, 5, 8, 10].includes(i)) : section;
@@ -67,7 +67,7 @@ export function* braid({ figure, body, fit, spec, level, simple, own, main, trim
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const mesh = bindGarment(figure, geometry, satin, { lod: level });
-  const bend = bendFit(mesh, fit, spec.waist, rim, stitches, hem);
+  const bend = bendFit(mesh, fit, spec, rim, stitches, hem);
   motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest: bend.rest, cuffs: bend.cuffs, boots: fit.boots, contact: fit.contact });
   return bend;
 }

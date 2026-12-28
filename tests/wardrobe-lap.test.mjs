@@ -303,3 +303,37 @@ for (const file of (folder ? await readdir(folder) : []).filter(f => /^(fe)?male
     }
   });
 }
+
+for (const family of ['male', 'female']) {
+  const file = process.env.HUMAN_BASES && join(process.env.HUMAN_BASES, family + '_base.glb');
+  test(family + ' trousers fold over the lap and behind the knee, stay out of the legs and hang smooth again', { skip: !file }, async () => {
+    const base = await loadHuman(file);
+    for (const id of ['chinos', 'pleated_trousers']) {
+      const figure = assembleHuman(base, { wardrobe: [id] }), [mesh] = slot(figure, 0, 'Garment_bottom');
+      figure.setPose({});
+      const hung = mesh.geometry.attributes.position.array.slice();
+      figure.setPose(sit());
+      // How often the cloth turns: the angle between faces that share an edge,
+      // over the thigh from the groin to the knee.
+      const hip = joint(figure, 'thigh_l'), knee = joint(figure, 'calf_l'), edges = new Map();
+      let turns = 0, length = 0;
+      const { index } = mesh.geometry, corners = Array.from({ length: mesh.geometry.attributes.position.count }, (_, i) =>
+        mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld));
+      for (let k = 0; k < index.count; k += 3) {
+        const ids = [0, 1, 2].map(c => index.getX(k + c)), [a, b, c] = ids.map(i => corners[i]);
+        if (a.x < .02 || a.z < hip.z + .04 || a.z > knee.z - .06 || a.y < hip.y) continue;
+        const face = new Vector3().subVectors(b, a).cross(new Vector3().subVectors(c, a)).normalize();
+        for (const [i, j] of [[0, 1], [1, 2], [2, 0]]) {
+          const key = Math.min(ids[i], ids[j]) + ',' + Math.max(ids[i], ids[j]), other = edges.get(key), long = corners[ids[i]].distanceTo(corners[ids[j]]);
+          if (other) { turns += long * face.angleTo(other); length += long; } else edges.set(key, face);
+        }
+      }
+      const turn = turns / length * 180 / Math.PI;
+      assert.ok(turn > 10, id + ' lies smooth over the thigh, ' + turn + ' degrees');
+      assert.ok(showing(figure, 0, [mesh]).length === 0, id + ' shows skin on the lap');
+      figure.setPose({});
+      assert.deepEqual(mesh.geometry.attributes.position.array, hung, id + ' keeps its folds standing up');
+      figure.dispose();
+    }
+  });
+}

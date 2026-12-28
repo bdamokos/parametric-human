@@ -185,7 +185,7 @@ A bare textured figure (`standard` base) has about 16,000 triangles at `crowd`, 
 ## Limits
 
 - In close-ups, skin looks waxy and cloth too smooth, including in Cycles. Figures look best from the chest up or wider.
-- Seated trousers have fewer folds than real ones, and a pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Sweater and coat sleeves barely crease in a sharply bent elbow ([#68](https://github.com/bdamokos/parametric-human/issues/68)).
+- A pleated skirt under a coat can show skin beside the knee ([#52](https://github.com/bdamokos/parametric-human/issues/52)). Sweater and coat sleeves barely crease in a sharply bent elbow ([#68](https://github.com/bdamokos/parametric-human/issues/68)).
 - No deaf signer has reviewed the [three manual alphabets](docs/signing.md) yet.
 
 ## Extending the library

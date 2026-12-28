@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Seated trousers fold across the groin, over the lap and behind the knee, their waistband stays even and their hems lie on the shoe without teeth.
+- Shoes crease over the ball as the heel comes up, and foam soles give under the weight.
+- Hands stay alive while they hold a sign. The British letters B, H, S, V and W and the French F touch and change more cleanly.
 - [Waiting in line](docs/queue.md) with luggage, through `parametric-human/solvers/queue`: a case on four casters (`spinnerCase`) that rolls along beside its owner, a bag taken up and set down for a step, a deeper lean to look past the line, and `planClip` for a heel clipped by a foot or a case, with both people reacting.
 - People [lie](docs/lying.md) on their back, front or side, curl up or lean back in bed. Body, head and limbs settle on the mattress and the pillow, which give way (`planLying`).
 - [Doors](docs/doors.md) with a lever, knob or pull bar (`createDoor`), and people who walk up, push or pull them open and go through (`planDoor`).
