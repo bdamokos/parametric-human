@@ -9,7 +9,7 @@
 - [Dog walks, two-handed box lifts and cycling](docs/activities.md) with a leash, cardboard box and bicycle that follow the figure.
 - [Adults crouch, kneel and pick things up from the floor](CONTRACT.md#everyday-movement), lean on walls and counters, walk with a white cane, and press buttons or tap cards at a reader, standing or from a manual wheelchair.
 - [Liquids](docs/fluids.md) (`planFluid`, `createFluidMesh`): jets that break into drops, sprays, splashes, runs that follow the skin, and puddles, for water, juice, saliva, tears, mucus and blood, with events for sound and contact.
-- [Bleeding](docs/fluids.md#bleeding) for first-aid training and film (`planBleeding`): arteries that spurt with the heart, veins, grazes and nosebleeds. Blood clots, dries and turns brown. [Bruises, grazes and cuts](docs/fluids.md#bruises-grazes-and-cuts-over-days) change by the day on every skin tone, and `cut` is a new skin mark.
+- [Bleeding](docs/fluids.md#bleeding) for first-aid training and film (`planBleeding`): arteries that spurt with the heart, veins, grazes and nosebleeds. Blood clots, dries and turns brown. [Bruises, grazes and cuts](docs/fluids.md#bruises-grazes-and-cuts-over-days) change by the day on every skin tone, and `cut` is a new skin mark. Liquids on a body, bleeding, injuries and reflexes are for adult figures.
 - [Reflexes](docs/fluids.md#reflexes) (`parametric-human/physiology/reflexes`): spitting, drooling, coughing, sneezing, belching, vomiting and flatulence as poses, breath, sound events and liquid.
 - People [get up from a seat and sit down](docs/solvers.md#who-gets-up) as their strength and the height of the seat ask: hands on the thighs or the armrests, a deeper lean, more time (`walker` in `planSitToStand`, and by age in `chairTransfer`). A `seed` gives somebody the same habits on every chair.
 - Walkers rise and fall as much as measured, with a knee that stretches early in the step. Behind a pram, wheelchair or rollator the pelvis tips forward with the trunk, and on crutches or a walking frame the trunk turns less than in a free walk.
@@ -21,6 +21,7 @@
 
 Changes to existing calls:
 
+- Children and teenagers refuse the skin marks `bruise` and `scrape`. A `plaster` stays.
 - `planPropel` rolls at 1.07 m/s on level ground without a `speed`, where it took 0.9 m/s. Slopes keep 0.9 m/s.
 - `promote` of a crowd refuses a figure whose hairstyle differs from the baked one.
 - The npm package takes 5.5 MB in place of 10.2 MB. It no longer has the tests and the pictures of the docs.

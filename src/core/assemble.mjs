@@ -17,6 +17,7 @@ import { rebind } from '../rebind.mjs';
 import { calibrate } from '../shared/arm-clearance.mjs';
 import { registerMotion } from '../shared/cloth.mjs';
 import { onHand } from '../shared/fingertips.mjs';
+import { claimParts, refuseReflex } from '../shared/grown.mjs';
 import { setRestingHands } from '../shared/hand-library.mjs';
 import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
@@ -99,6 +100,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
   r = { ...r, morphs: { ...preset('build', r.build), ...r.morphs } };
+  refuseReflex(r.pose ?? {}, native);
   const adult = native.stage === 'adult', identity = {}, states = new Map(), cleanup = [];
   // What the features read and what they tell each other. `use(id)` is what
   // another one has read, or undefined where it isn't there.
@@ -175,6 +177,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     }
   });
   for (const object of remove) object.removeFromParent();
+  claimParts(root, lod, native.stage);
   yield;
   const parts = { root, bones, meshes, form }, calmed = yield* form.settle?.(parts, facts.meta, identity, facts.own) ?? [];
   yield;
@@ -274,6 +277,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   };
   const uneven = steps(features, 'expression');
   function shapeFace(entry) {
+    refuseReflex(entry, native);
     let frame = { ...resting };
     // A played expression goes on top of the one the person has at rest.
     for (const [name, value] of Object.entries(entry.morphs ?? {})) {
@@ -454,6 +458,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // Aim the eyes of a posed figure and leave the rest as it is.
     figure.look = pose.look;
     posing = function* (entry) {
+      refuseReflex(entry, native);
       const start = performance.now();
       figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.
@@ -514,6 +519,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield* shapeLast();
     yield;
     motion.guard();
+    claimParts(root, lod, native.stage);
     done = true;
     return figure;
   } finally {

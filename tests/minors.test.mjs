@@ -1,14 +1,14 @@
 // What nobody under age gets, on the bases of real figures, and that whoever asks for
-// adults alone gets the same adults. The figures need HUMAN_BASES with child_07.glb,
-// child_15_female.glb, child_17_male.glb and baby.glb.
+// adults alone gets the same adults. The figures need HUMAN_BASES with the bases of
+// children, teenagers and babies, and female_base.glb.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { library } from 'parametric-human';
+import { assembleHuman, library } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, prepareChild } from 'parametric-human/children';
-import { loadBaby, loadChild } from 'parametric-human/node';
+import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
 import { samplePeople } from 'parametric-human/population';
 import { samplePeople as sampleAdults } from '../src/population/adults.mjs';
 import { sunburn } from 'parametric-human/sunburn';
@@ -22,6 +22,9 @@ import { makeup } from 'parametric-human/makeup';
 import { braces } from 'parametric-human/mouth/braces';
 import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
+import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
+import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
+import { planFluid } from 'parametric-human/solvers';
 import { crying } from 'parametric-human/tears';
 import { createAssembler, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
@@ -73,9 +76,39 @@ const refusesPlugins = (kind, base) => {
 const refusesFeatures = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
   const adults = { chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
-  for (const [field, given] of [...Object.entries(adults), ['skin', { marks: [{ id: 'healed_self_harm_scars' }] }], ['skin', { tattoos: [{ art: 'rose' }] }]]) {
+  for (const [field, given] of [...Object.entries(adults), ...['healed_self_harm_scars', 'bruise', 'scrape', 'cut'].map(id => ['skin', { marks: [{ id }] }]), ['skin', { tattoos: [{ art: 'rose' }] }]]) {
     assert.throws(() => finish(assembling(kind, base, { [field]: given }, { features: adultFeatures, library: createLibrary(), registry, form: childForm })), { name: 'RangeError', message: /adult/i }, field);
   }
+};
+
+// Water, blood and reflexes, on whatever a caller can take hold of.
+const refusal = { name: 'RangeError', message: /adult figures only/ };
+const drop = () => createFluidMesh(planFluid({ fluid: 'water', at: [0, 1, 0], speed: 1, duration: .05, settle: .1 }));
+const retching = planReflex('vomit', { strength: 1 }), sick = retching.bursts[0].t + .05;
+const refusesFluids = (figure, base) => {
+  assert.throws(() => figureOpenings(figure), refusal);
+  assert.throws(() => figureSurface(figure), refusal);
+  // Posing as an adult, as a mesh by itself, and as one whose owner nobody knows.
+  assert.throws(() => figureSurface({ ...figure, meta: { ...figure.meta, stage: 'adult' } }), refusal);
+  const loaded = [];
+  base.scene.traverse(object => object.isMesh && loaded.push(object));
+  for (const mesh of [...new Set(figure.lod.flat())].flatMap(mesh => [mesh, mesh.clone()]).concat(loaded)) assert.throws(() => figureSurface(mesh), refusal, mesh.name);
+  for (const part of [figure.root, figure.bones.head]) {
+    const { object, update, dispose } = drop();
+    part.add(object);
+    assert.throws(() => update(0), refusal);
+    dispose();
+  }
+};
+const refusesReflexes = figure => {
+  const refusal = { name: 'RangeError', message: /^The reflex \w+ is for adult figures only/ };
+  for (const kind of Object.keys(REFLEXES)) {
+    const plan = planReflex(kind), at = plan.start + .4 * plan.duration, pose = withReflex({}, plan, at), { morphs, joints } = sampleReflex(plan, at);
+    for (const entry of [pose, structuredClone(pose), { ...pose, gaze: { yaw: 5 } }, { morphs }, { joints }, { morphs: { ...morphs, blink: 0 } }]) assert.throws(() => figure.setPose(entry), refusal, kind);
+    assert.throws(() => figure.updateControls(pose), refusal, kind);
+    assert.throws(() => figure.updateOptics(pose), refusal, kind);
+  }
+  figure.setPose({ morphs: { blink: .5 } });
 };
 
 test('the fields that the young may have are all fields of adults', () => {
@@ -104,6 +137,35 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async () => 
   refusesTheRest([assembleBaby], base, forBabies);
   const figure = assembleBaby(base, { level: 'crowd' });
   noMakeup(figure);
+  figure.dispose();
+});
+
+for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'child_15_female', 'child_15_male', 'child_17_female', 'child_17_male', 'baby']) {
+  test('no liquids, reflexes or injuries for ' + id, { skip: without(id) }, async () => {
+    const baby = id === 'baby', base = await (baby ? loadBaby : loadChild)(file(id)), assemblers = baby ? [assembleBaby] : +id.slice(6, 8) > 13 ? [assembleChild, assembleTeenager] : [assembleChild];
+    for (const assemble of [...assemblers, assembleHuman, createAssembler({ features: adultFeatures }).assemble]) {
+      for (const mark of ['bruise', 'scrape', 'cut']) assert.throws(() => assemble(base, { level: 'crowd', skin: { marks: [{ id: mark, days: 2 }] } }), baby ? /^RangeError: Unknown skin|of an adult/ : /adult/, mark);
+      assert.throws(() => assemble(base, { level: 'crowd', pose: withReflex({}, retching, sick) }), baby ? /^RangeError: Unknown pose|of an adult/ : /adult/);
+    }
+    // A plaster is fine.
+    const figure = assemblers.at(-1)(base, { level: 'crowd', ...!baby && { skin: { marks: [{ id: 'plaster', at: 'forearm' }] } } });
+    refusesFluids(figure, base);
+    refusesReflexes(figure);
+    figure.dispose();
+  });
+}
+
+test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s', { skip: without('female_base') }, async () => {
+  const base = await loadHuman(file('female_base')), figure = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }), shirt = figure.lod[0].find(mesh => mesh.material.name.startsWith('Garment_'));
+  assert.ok(figureOpenings(figure).mouth.at[1] > 1.3 && figureSurface(figure).faces.length && figureSurface(shirt).faces.length);
+  assert.throws(() => figureSurface(shirt.clone()), refusal);
+  base.scene.traverse(object => object.isMesh && assert.throws(() => figureSurface(object), refusal));
+  const { object, update, dispose } = drop();
+  figure.bones.head.add(object);
+  update(0);
+  dispose();
+  figure.setPose(withReflex({}, retching, sick));
+  assert.ok(figure.entry.joints.spine.lean > 20);
   figure.dispose();
 });
 
