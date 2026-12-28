@@ -82,28 +82,43 @@ export function baseline(rig) {
 }
 
 export function solveLegs(rig, base, targets, weightShift) {
-  const { from, pelvis } = base;
-  const [left, right] = sides.map(side => targets[side].ankle.y - base.legs[side].ankle.y);
+  const { from, pelvis, posture } = base;
+  // Fade out the original stance as the knee or seat takes the load.
+  // Retain insole corrections, but don't lift the hips with the rear step.
+  const { stance = targets, standing = 1 } = posture ?? {};
+  const [left, right] = sides.map(side => targets[side].ankle.y - base.legs[side].ankle.y - (targets[side].stepRise ?? 0));
   const balance = from.clone().add(weightShift);
-  const weight = targets.left.support / Math.max(1e-6, targets.left.support + targets.right.support);
-  balance.y += lerp(right, left, targets.left.support || targets.right.support ? weight : .5);
+  const weight = stance.left.support / Math.max(1e-6, stance.left.support + stance.right.support);
+  balance.y += standing * lerp(right, left, stance.left.support || stance.right.support ? weight : .5);
   const hipAxis = base.legs.left.hip.clone().sub(base.legs.right.hip);
-  const roll = MathUtils.clamp((left - right) * Math.min(targets.left.support, targets.right.support) / hipAxis.length() * .30, -.15, .15);
+  const roll = standing * MathUtils.clamp((left - right) * Math.min(stance.left.support, stance.right.support) / hipAxis.length() * .30, -.15, .15);
   const q = rotation(hipAxis.clone().cross(Y).normalize(), roll);
   const shifts = {};
+  let ceiling = Infinity;
   for (const side of sides) {
     const { ankle } = targets[side], leg = rig[side];
     const shift = shifts[side] = base.legs[side].hip.clone().sub(from).applyQuaternion(q);
     const dx = balance.x + shift.x - ankle.x, dz = balance.z + shift.z - ankle.z;
-    balance.y = Math.min(balance.y, ankle.y - shift.y + Math.sqrt(Math.max(1e-6, (leg.a + leg.b - .0015) ** 2 - dx * dx - dz * dz)));
+    ceiling = Math.min(ceiling, ankle.y - shift.y + Math.sqrt(Math.max(1e-6, (leg.a + leg.b - .0015) ** 2 - dx * dx - dz * dz)));
   }
-  pelvis.position.copy(balance).applyMatrix4(new Matrix4().copy(pelvis.parent.matrixWorld).invert());
-  setWorld(rig.pelvis, q.multiply(base.turn));
-  for (const side of sides) {
-    const target = targets[side], hip = shifts[side].add(balance);
-    target.knee = aimLeg(rig[side], target, hip, target.heading);
+  balance.y = Math.min(balance.y, ceiling);
+  const inverse = new Matrix4().copy(pelvis.parent.matrixWorld).invert();
+  q.multiply(base.turn);
+  // A seated or kneeling transfer can also rest on the posed surface of
+  // the body. Refit that contact when the ankle moves within the shoe.
+  for (let pass = 0; ; pass++) {
+    pelvis.position.copy(balance).applyMatrix4(inverse);
+    setWorld(rig.pelvis, q);
+    for (const side of sides) {
+      const target = targets[side], hip = shifts[side].clone().add(balance);
+      target.knee = aimLeg(rig[side], target, hip, target.heading);
+    }
+    pelvis.updateWorldMatrix(true, true);
+    if (!posture?.adjust) break;
+    const change = Math.min(ceiling - balance.y, posture.adjust(pass));
+    if (pass === 4 || !Number.isFinite(change) || Math.abs(change) < .00004 * rig.scale) break;
+    balance.y += change;
   }
-  pelvis.updateWorldMatrix(true, true);
 }
 
 export function seated(last, bed, origin, q, tip, slide, support, flex = 0) {

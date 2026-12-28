@@ -145,6 +145,8 @@ function wrap(line, loose, centre, arch, ankle, lift) {
 // follows increasing stations of the fitted contour, the tongue decreasing.
 export function belt(kit, strap, names, width, columns) {
   const arch = kit.style === 'mary_jane', ankle = kit.style === 'sandal';
+  // Hold the leather behind the buckle, leaving room for the threading hand.
+  const braceDistance = arch ? .023 : ankle ? .017 : .036;
   const rigid = kit.root.children.filter(o => o.isMesh);
   const halves = names.map((name, i) => {
     const n = columns[i];
@@ -235,7 +237,7 @@ export function belt(kit, strap, names, width, columns) {
         if (fitted) fit(p, fitted * (ankle ? 1 : smoothstep(u, 0, .12)));
       });
       if (isTab) {
-        brace = fromTip(span, .017);
+        brace = fromTip(span, braceDistance);
         hardware.update(state, fromTip(span, .010));
       } else {
         grip = fromTip(span, held);

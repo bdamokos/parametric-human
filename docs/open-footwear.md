@@ -49,8 +49,16 @@ footwear.update({ transfer: takeOff, time: takeOff.duration * .3 });
 footwear.finishTransfer(takeOff);
 ```
 
-Sample a transfer in seconds, up to its duration, while keeping the same underlying standing pose. The foot nudges a tipped slip-on upright before stepping in. For a buckled shoe, the person plants the foot, bends down, steadies the buckle with one hand and threads the strap with the other. When taking it off, both hands undo the fastening and the loose strap drops before the foot slides out. A transfer defaults to 6.4 seconds for a buckled style and 2.8 seconds for a slip-on. An optional `duration` changes the playback time.
+Sample a transfer in seconds, up to its duration, while keeping the same underlying standing pose. For a slip-on, the person stays standing and can nudge a tipped shoe upright with their foot before stepping in. For a buckled shoe, the person plants the working foot on the sole and lowers the opposite knee to the floor. One hand steadies the buckle while the other threads the strap and seats the pin. When taking it off, both hands release the fastening and let the loose strap drop before the foot slides out. A transfer defaults to 6.4 seconds for a buckled style and 2.8 seconds for a slip-on. An optional `duration` changes the playback time.
 
-`finishTransfer` commits the final state. A buckled transfer requires both hands to reach the fastening. If they cannot reach, the controller restores the shoe and person to their standing setup and raises an error. The foot holds its landing position until you supply a new base pose or a walk frame. The shoe stays in the scene and may be worn again. Release one shoe with `remove(shoe)`. Call `footwear.dispose()` before disposing the person to release the geometry and restore the skin buffers.
+For a seated buckle transfer, pass `seatHeight` in metres above the shoe's floor to `planTransfer`. Use a low stool with open space beneath the seat so the foot can withdraw. The returned `seat` point gives the world position of the supporting surface beneath the hips, so you can position the stool in the scene. The controller keeps the person seated after `finishTransfer`. Pass the same height when planning to take the shoe off from the stool. A new base pose or a walk frame ends the seated pose.
+
+```js
+const seatedPutOn = footwear.planTransfer(leftShoe, { action: 'don', seatHeight: .27 });
+const { seat } = footwear.update({ transfer: seatedPutOn, time: 0 });
+stool.position.copy(seat); // Stool mesh origin is the centre of its top surface.
+```
+
+`finishTransfer` commits the final state. A buckled transfer requires both hands to reach the fastening. If they cannot reach, the controller restores the preceding pose and shoe placement and raises an error. The foot holds its landing position until you supply a new base pose or a walk frame. The shoe stays in the scene and may be worn again. Release one shoe with `remove(shoe)`. Call `footwear.dispose()` before disposing the person to release the geometry and restore the skin buffers.
 
 The procedural shoe patterns and meshes are provided under [CC0](../LICENSE-CC0).
