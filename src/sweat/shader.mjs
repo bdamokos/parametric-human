@@ -170,8 +170,10 @@ const surface = `
     // A bead gathers the light on the side away from the lamp.
     normal = normalize(mix(normal, lens, smoothstep(0.0, 0.4, drops)));
     #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
-      roughnessFactor = mix(roughnessFactor, sweatRough, 0.8 * sweatCoat);
-      normal = normalize(mix(normal, dome, drops * mix(0.6, 0.25, thread)));
+      // Beads of a pixel or two would glitter, so they melt into the film.
+      float tiny = smoothstep(0.1, 0.3, dropTurn);
+      roughnessFactor = mix(roughnessFactor, max(sweatRough, 0.34 * tiny), 0.8 * sweatCoat);
+      normal = normalize(mix(normal, dome, drops * mix(0.6, 0.25, thread) * (1.0 - 0.7 * tiny)));
     #endif
   }
 }
@@ -194,8 +196,12 @@ export const sweatLayer = uniforms => ({
   // Skin under water hardly mirrors: the two bend light almost alike.
   material.specularColor *= 1.0 - 0.8 * sweatCoat; material.specularColorBlended *= 1.0 - 0.8 * sweatCoat; material.specularF90 *= 1.0 - 0.8 * sweatCoat;
 #else
-  // Without a coat of its own a bead would lose the gleam around it, and show as a brown dot on dark skin.
-  material.specularColor = mix(material.specularColor, vec3(0.09), dropCover); material.specularColorBlended = mix(material.specularColorBlended, vec3(0.09), dropCover);
+  // Skin without a coat of its own mirrors as little as water does where it is wet, least under much melanin.
+  float sweatDark = smoothstep(0.0, 0.8, skinWet.w / 0.028), sweatWet = smoothstep(0.0, 0.5, vSkinMoist.x), sweatBead = dropCover * (1.0 - 0.7 * smoothstep(0.1, 0.3, dropTurn));
+  // A bead gleams at its rim, or it would show as a brown dot. Its flat middle does so little, or it would lie there as a pale flake in the shade.
+  vec3 sweatFilm = vec3(mix(0.034, 0.02, sweatDark)), sweatGlint = vec3(mix(0.05, 0.13, dropRing));
+  material.specularColor = mix(mix(material.specularColor, sweatFilm, sweatWet), sweatGlint, sweatBead); material.specularColorBlended = mix(mix(material.specularColorBlended, sweatFilm, sweatWet), sweatGlint, sweatBead);
+  material.specularF90 = mix(mix(1.0, mix(0.55, 0.06, sweatDark), sweatWet), 0.6, sweatBead);
 #endif
 `,
   // The clear coat of the material becomes the water. Without a trace of it three.js leaves it out.
