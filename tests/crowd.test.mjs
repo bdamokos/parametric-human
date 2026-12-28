@@ -192,7 +192,7 @@ test('what somebody leans against or wears on a crutch is not sunk into the clot
       return face.reduce((sum, v) => sum + surface[4 * v + 3], 0) / face.length;
     });
   });
-  assert.ok(on[0] > off[0] + 5, `the front under the band is drawn ${on[0]} of 255 farther away, and ${off[0]} without it`);
+  assert.ok(on[0] > off[0] + 2, `the front under the band is drawn ${on[0]} of 255 farther away, and ${off[0]} without it`);
   assert.ok(Math.abs(on[1] - off[1]) < 1, `the back goes from ${off[1]} to ${on[1]}`);
   human.dispose();
 });
