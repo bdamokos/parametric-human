@@ -6,7 +6,7 @@ import { motionShader } from '../shared/hair-motion.mjs';
 import {
   CustomBlending, DoubleSide, LessDepth, MathUtils, Mesh, MeshStandardMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderChunk, SkinnedMesh, Vector3, ZeroFactor,
 } from 'three';
-import { atlas, WARMTH } from './fibres.mjs';
+import { atlas, FOILS, WARMTH } from './fibres.mjs';
 
 const { abs, floor, max, min, exp, sqrt } = Math, hypot = (x, y, z) => sqrt(x * x + y * y + z * z);
 
@@ -110,20 +110,27 @@ function compile(shader) {
     .replace('#include <shadowmap_vertex>', shadow);
   if (foil) {
     // The vertex colour holds the average here as well. Up close a foil shows as single
-    // hairs and strands of a millimetre or two, from further off as that average. Colour from
-    // the hairs beside it always takes off some of the contrast.
+    // hairs and strands of a millimetre or two, from further off as that average. Each
+    // takes the dye a little differently, and at the ends of a card they run into the
+    // average, so that none stops short.
     shader.uniforms.hairFoil = { value: foil };
     shader.fragmentShader = `uniform vec3 hairFoil;
-      float foilHash( float n ) { return fract( sin( n * 12.9898 + floor( 997.0 * vAged.z + .5 ) * 78.233 ) * 43758.5453 ); }
+      float foilHash( float n, float card ) { return fract( sin( mod( n, ${FOILS}.0 ) * 12.9898 + card * 78.233 ) * 43758.5453 ); }
     ` + shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       {
         float rank = ( sampledDiffuseColor.r / max( sampledDiffuseColor.g, .01 ) - ${WARMTH[0]} ) / ${(WARMTH[1] - WARMTH[0]).toFixed(2)};
-        float at = vMapUv.x * 28.0, cell = floor( at ), hair = abs( 2.0 * fract( rank + vAged.z + .37 ) - 1.0 );
+        // A number from 1 on is the line on the scalp that combed hair lies along, the
+        // same for all cards there. Other cards have a number of their own below 1.
+        bool combed = vAged.z >= 1.0;
+        float at = combed ? vAged.z * ${FOILS}.0 : vMapUv.x * 28.0, card = combed ? 7.0 : floor( 997.0 * vAged.z + .5 );
+        float cell = floor( at ), beside = smoothstep( .1, .9, at - cell ), hair = abs( 2.0 * fract( rank + ( combed ? 0.0 : vAged.z ) + .37 ) - 1.0 );
         // Hairs that wind have only themselves. The others lie in strands, whose order is
         // not even, and the level makes up for that.
-        ${/straight|wavy/.test(kind) ? `float order = mix( hair, mix( foilHash( cell ), foilHash( cell + 1.0 ), smoothstep( .1, .9, at - cell ) ), .5 );
-        float level = .5 + .1 * log( ( vAged.w + .003 ) / ( 1.003 - vAged.w ) );` : 'float order = hair, level = vAged.w * 1.24 - .12;'}
-        float foil = mix( smoothstep( order - .16, order + .16, level ), vAged.w, max( .3, smoothstep( .3, .9, fwidth( at ) ) ) );
+        ${/straight|wavy/.test(kind) ? `float order = mix( hair, mix( foilHash( cell, card ), foilHash( cell + 1.0, card ), beside ), combed ? .7 : .5 );
+        float share = min( .97, 1.2 * vAged.w ), level = .5 + .1 * log( ( share + .003 ) / ( 1.003 - share ) );` : 'float order = hair, level = vAged.w * 1.5 - .12;'}
+        float pale = mix( .6, 1.0, mix( fract( 7.0 * rank ), mix( foilHash( cell, card + 1.0 ), foilHash( cell + 1.0, card + 1.0 ), beside ), .6 ) );
+        float ends = max( 1.0 - smoothstep( .0, .12, vMapUv.y ), smoothstep( .72, .98, vMapUv.y ) );
+        float foil = mix( pale * smoothstep( order - .16, order + .16, level ), vAged.w, max( max( .2, ends ), smoothstep( .3, .9, fwidth( at ) ) ) );
         diffuseColor.rgb *= mix( vec3( 1.0 ), hairFoil, foil ) / mix( vec3( 1.0 ), hairFoil, vAged.w );
       }`);
   }
@@ -143,7 +150,7 @@ function compile(shader) {
         // From further off the hairs of the texture run together. Strands of one
         // to three pixels take their place, or thin hair would be a grey veil.
         float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
-        vec2 lane = vec2( floor( lanes ), floor( 997.0 * vAged.z + .5 ) );
+        vec2 lane = vec2( floor( lanes ), ${foil ? 'vAged.z >= 1.0 ? 7.0 : ' : ''}floor( 997.0 * vAged.z + .5 ) );
         float turn = hairHash( lane ), pale = hairHash( lane + 31.0 );
         float order = abs( 2.0 * fract( rank + vAged.z ) - 1.0 );
         float white = mix( smoothstep( order - .12, order + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .3 ), blend );

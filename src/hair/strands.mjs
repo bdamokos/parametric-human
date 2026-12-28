@@ -5,7 +5,7 @@
 // the strands with them, and both have the same outline, tone and clumps.
 import { Color, MathUtils, Vector3 } from 'three';
 import { generator } from '../strands.mjs';
-import { bundle, structures, WARMTH } from './fibres.mjs';
+import { bundle, FOILS, structures, WARMTH } from './fibres.mjs';
 import { compress } from './cover.mjs';
 import { coverAt } from './scalp.mjs';
 import { cardsOf } from './thin.mjs';
@@ -129,6 +129,12 @@ function greying({ r, g, b }) {
   };
 }
 
+// The same number from 0 to 1 for all hairs that lie along one line of the comb.
+const lined = line => {
+  const x = Math.sin(Math.floor(line * FOILS) % FOILS * 12.9898 + 546.231) * 43758.5453;
+  return x - Math.floor(x);
+};
+
 // Every hair of the strand cards of one mesh.
 function cardStrands(mesh, { spacing, density, seed }) {
   const { hair } = mesh.material.userData, { uv, color, position, aged } = mesh.geometry.attributes, points = world(mesh);
@@ -139,7 +145,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
   const axis = new Vector3(), a = new Vector3(), b = new Vector3(), normal = new Vector3(), before = new Vector3();
   // The course of one hair and its colour, seen through that of the mesh.
   // `along` is where the hair starts and ends on its card, for a dye that changes on the way.
-  function add(strand, steps, thick, row, place, along) {
+  function add(strand, steps, thick, row, place, along, line = aged?.getZ(row)) {
     const rank = (strand.warm - WARMTH[0]) / (WARMTH[1] - WARMTH[0]);
     if (aged && rank > 1.0001 - aged.getY(row)) return;
     // The points are spread by what the hair measures, so that no piece of it
@@ -169,7 +175,8 @@ function cardStrands(mesh, { spacing, density, seed }) {
     }
     if (foil) {
       // Each hair was in the foil or it was not, as on the cards.
-      const share = aged.getW(row), taken = clamp((1.2 * share - Math.abs(2 * ((rank + aged.getZ(row) + .37) % 1) - 1)) / .2 + .5, 0, 1);
+      const share = aged.getW(row), own = Math.abs(2 * ((rank + line + .37) % 1) - 1), order = line < 1 ? own : .3 * own + .7 * lined(line);
+      const level = line < 1 ? share : .5 + .1 * Math.log((share + .003) / (1.003 - share)), taken = clamp((1.2 * (level - .5) + .5 - order) / .2 + .5, 0, 1) * (.65 + .35 * clamp(rank, 0, 1));
       ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, foil.getComponent(k), taken) / lerp(1, foil.getComponent(k), share); });
     }
     tint.multiplyScalar(mixed(clamp(rank, 0, 1)));
@@ -265,7 +272,7 @@ function cardStrands(mesh, { spacing, density, seed }) {
         along(half, at, b);
         const reach = b.length();
         along(mid, at, p).addScaledVector(b, x).add(along(left, at, axis).multiplyScalar(x * x)).addScaledVector(along(outward, at, normal), z * reach);
-      }, passed);
+      }, passed, aged && across < 4 ? lerp(aged.getZ(row), aged.getZ(row + across - 1), .5 + .5 * strand.at(.5)[0]) : undefined);
     }
   }
   return pack(out, hair.width);

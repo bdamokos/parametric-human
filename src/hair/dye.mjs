@@ -86,11 +86,11 @@ const drawn = (s, use) => s.turn === undefined ? chance(s.id, use) : weave(s.tur
 const COVER = {
   full: () => () => 1,
   highlights: ({ share, around, seed }) => (s, d) => {
-    // A foil starts a little way from the skin.
+    // A foil starts a little way from the skin and gets fairer in the lengths.
     const face = smoothstep(s.root.z, .1, .75) * (1 - .4 * smoothstep(abs(s.bearing), 1, 2.4)), top = smoothstep(s.root.y, .3, .8);
     const where = { all: .55 + .4 * face + .45 * top, face: 1.9 * face, top: 1.7 * top }[around];
     const part = min(1, share * where * (.6 + .8 * patchy(s.root, seed)));
-    const begun = .12 + .88 * smoothstep(d, 3, 18);
+    const begun = (.12 + .88 * smoothstep(d, 3, 18)) * (.7 + .3 * smoothstep(d, 15, 110));
     if (s.many) return part * begun;
     if (s.turn !== undefined) return begun * min(.88, part * lerp(.15, 1.95, smoothstep(streak(s.turn, seed), .25, .75)));
     // It takes some hairs of a bundle and leaves others, more at one edge than at the other.
@@ -106,8 +106,8 @@ const COVER = {
     const from = start + (.04 + .1 * soft) * ((s.many ? patchy(s.root, seed) : drawn(s, seed)) - .5), half = max(.5 * soft, .004);
     return smoothstep(d / long, from - half, from + half);
   },
-  stripes: ({ at, width }) => ({ bearing, size }) => max(...at.map(a => {
-    const off = abs(MathUtils.euclideanModulo(bearing - a + PI, tau) - PI) * size;
+  stripes: ({ at, width }) => ({ hangs, size }) => max(...at.map(a => {
+    const off = abs(MathUtils.euclideanModulo(hangs - a + PI, tau) - PI) * size;
     return 1 - smoothstep(off, .5 * width - 3, .5 * width + 3);
   })),
   split: ({ side }) => s => +(s.side === side),
@@ -115,11 +115,16 @@ const COVER = {
 };
 
 // Bleached hair, which a bright colour washes back to.
-const BLEACHED = new Color('#e3cb9c'), WHITE = new Color(1, 1, 1);
+const BLEACHED = new Color('#e3cb9c'), WARM = new Color('#a8703f'), WHITE = new Color(1, 1, 1);
+// A few levels lighter. Dark hair turns brown on the way, fair hair goes to blonde.
+const lifted = natural => {
+  const fair = smoothstep(luma(natural), .04, .22);
+  return natural.clone().lerp(WARM.clone().lerp(BLEACHED, fair), lerp(.5, .35, fair));
+};
 // The colour of one layer on strand `s`. Highlights are mixed from two or three
 // neighbouring tones, and no two strands take a dye alike.
 function tonesOf({ kind, colors }, natural) {
-  const given = colors.length ? colors.map(c => new Color(c)) : [natural.clone().lerp(BLEACHED, .24)], [first] = given;
+  const given = colors.length ? colors.map(c => new Color(c)) : [lifted(natural)], [first] = given;
   const tones = given.length > 1 || kind !== 'highlights' && kind !== 'balayage' ? given : [first, first, first.clone().lerp(natural, .3), first.clone().lerp(luma(first) > luma(natural) ? WHITE : natural, .12)];
   const mean = tones.reduce((sum, c) => sum.add(c), new Color(0, 0, 0)).multiplyScalar(1 / tones.length);
   return { tones, mean };
@@ -306,7 +311,10 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
     const near = line.reduce((best, q) => abs(q.z - root.z) < abs(best.z - root.z) ? q : best);
     return root.x > near.x ? 'left' : 'right';
   };
-  const strandAt = (id, root, bearing, many) => ({ id, root, bearing, side: sideOf(root, bearing), size, many, across: .5 });
+  // Parted hair falls to the side. The first lock beside the face counts as 45 degrees.
+  const first = field || !free || !line ? PI / 4 : lengths.marks.reduce((least, { guide, ahead }) => guide < 0 ? least : min(least, abs(atan2(ahead.x - centre.x, ahead.z - centre.z))), 1.2);
+  const hanging = turn => sign(turn) * (abs(turn) < first ? abs(turn) * PI / 4 / first : PI - (PI - abs(turn)) * .75 * PI / (PI - first));
+  const strandAt = (id, root, bearing, many) => ({ id, root, bearing, hangs: hanging(bearing), side: sideOf(root, bearing), size, many, across: .5 });
   // The hair a mark speaks for: where it grows, and how far it has come before it hangs free.
   function markedAt(hair, k, id, many) {
     const { from, ahead, tie } = hair.marks[k];
@@ -407,16 +415,19 @@ export function* dyeHair(layers, { crown, lengths, parts, fit, natural, height, 
     const { positions, bind, source } = part, count = positions.length / 3, dyed = part.dyed = new Float32Array(3 * count), covered = part.covered = new Float32Array(count), foils = part.uv && woven >= 0 ? part.foil = new Float32Array(2 * count) : null;
     const put = (i, strand, distance, long) => {
       covered[i] = mix(strand, distance, long);
-      if (foils) foils.set([foil, chance(strand.id, 3)], 2 * i);
+      if (foils) foils.set([foil, strand.turn === undefined ? .999 * chance(strand.id, 3) : 2 + strand.turn / tau], 2 * i);
       mixed.toArray(dyed, 3 * i);
     };
     if (part.uv) {
       yield* placed(({ start, across, rows }, strand, place) => {
+        const middle = strand.turn;
         for (let i = start; i < start + across * rows; i++) {
           strand.across = across > 3 ? .3 : (i - start) % across / (across - 1);
           if (strand.turn !== undefined) {
             at(positions, i).normalize();
-            strand.turn = field(d).lineOf(d);
+            const turn = field(d).lineOf(d);
+            // A card across the seam goes on counting.
+            strand.turn = turn - tau * Math.round((turn - middle) / tau);
           }
           put(i, strand, ...place(i));
         }

@@ -30,6 +30,8 @@ export const structures = {
 
 /** Least and greatest warmth of a hair, evenly spread: red over green in the atlas. */
 export const WARMTH = [.94, 1.04];
+/** Strands of dyed hair side by side in hair that is combed to a tie, all round. */
+export const FOILS = 400;
 
 const bundles = new Map();
 export function bundle(kind, lane) {

@@ -112,7 +112,7 @@ hair: { id: 'long_layers', color: '#231a15', dye: [{ kind: 'ombre', color: '#8a5
 | `highlights` | Fine strands from near the root to the tip, more of them round the face and on top. A darker `color` gives lowlights | `share: .3`, `around: 'all'`, `'face'` or `'top'` |
 | `balayage` | Painted lighter towards the tips, from a different height on each lock | `share: .8`, `start: .4` |
 | `ombre` | One change along the length. `soft: 0` gives dipped tips | `start: .5`, `soft: .3` |
-| `stripes` | Broad strands that grow at these angles from the middle of the forehead, positive to the left of the figure | `at: [-45, 45]` degrees, `width: 30` mm |
+| `stripes` | Broad strands at these angles from the middle of the forehead, positive to the left of the figure. In parted hair 45 is the first lock beside the face | `at: [-45, 45]` degrees, `width: 30` mm |
 | `split` | One half of the head, along the parting | `side: 'left'` or `'right'` |
 | `under` | The layer below the top hair, seen where it falls open or is tied up | `height: .5`, from ear to crown |
 

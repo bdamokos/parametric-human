@@ -295,10 +295,10 @@ export function geometry({ positions, triangles, colors, uv, bind, normals = new
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   // Hairs of a card that are white or woven in with highlights: their share, the share
-  // that is lost, a number for the tuft and the share of the highlights.
+  // that is lost, a number for the tuft or its line on the scalp, and the share of the highlights.
   if (uv && foil) {
     const both = new Float32Array(4 * n);
-    for (let i = 0; i < n; i++) both.set(aged ? [aged[3 * i], aged[3 * i + 1], aged[3 * i + 2], foil[2 * i]] : [0, 0, foil[2 * i + 1], foil[2 * i]], 4 * i);
+    for (let i = 0; i < n; i++) both.set([aged?.[3 * i] ?? 0, aged?.[3 * i + 1] ?? 0, foil[2 * i + 1], foil[2 * i]], 4 * i);
     g.setAttribute('aged', new BufferAttribute(both, 4));
   } else if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 3));
   // Not vertex attributes either: single strands change colour along their length.
