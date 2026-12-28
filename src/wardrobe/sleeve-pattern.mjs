@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import { fittedPositions } from '../garment.mjs';
 import { isFitted } from './cut.mjs';
+import { shaftRoll } from '../shared/arm-shaft.mjs';
 import { armTest, castWrists } from './patterns.mjs';
 import { jersey } from './foundation.mjs';
 import { worldPoint, Z } from '../math.mjs';
@@ -12,8 +13,8 @@ const fold = d => bell(d) - .56 * bell(d + 1.55);
 
 // Turn tightly over the point of the elbow but leave a longer run
 // inside. Concentrating the whole ring at the hinge inverts the crook.
-function elbowTurn(t, end, z, fitted, inside) {
-  const span = min(lerp(.091, inside, smoothstep(z, -.82, fitted ? .35 : .54)), end - .009);
+function elbowTurn(t, end, z, inside, outside) {
+  const span = min(lerp(outside, inside, smoothstep(z, -.82, .54)), end - .009);
   const x = MathUtils.clamp(t / span, -1, 1);
   return .5 + x * (.625 - .125 * x ** 4);
 }
@@ -67,8 +68,9 @@ export function sleeveData(figure, spec) {
   return spec.long ? ['l', 'r'].map(side => armLine(figure, side, spec)) : [];
 }
 
-// How much of the elbow's bend each joint makes.
-export const forearmShares = bones => bones.map(b => /^lowerarm_(half_|fold_)?[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
+// How much of the elbow's bend each joint makes. A close cuff goes partly with
+// the hand, which the forearm carries.
+export const forearmShares = bones => bones.map(b => /^(lowerarm_(half_|fold_)?|hand_)[lr]$/.test(b.name) ? b.name.includes('_half_') ? .5 : 1 : 0);
 
 // Padding laid along the normals of two tight folds can cross itself
 // even on a straight arm. Lay the batting radially here, grading it
@@ -220,14 +222,17 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   const end = long ? arm.cuff : (sleeve - 1) * length;
   const band = long ? .030 : spec.rolled ? .042 : .016, start = min(-.55 * length, end - band - .019);
   const joint = name => figure.skeleton.bones.indexOf(figure.bones[name + '_' + side]);
-  const half = joint('upperarm_half'), upperTwist = joint('upperarm_twist_01'), lowerTwist = joint('upperarm_twist_02');
   const shoulder = joint('upperarm'), lower = joint('lowerarm');
+  const half = joint('upperarm_half'), twist01 = joint('upperarm_twist_01'), twist02 = joint('upperarm_twist_02');
+  const upperTwist = twist01 < 0 ? shoulder : twist01, lowerTwist = twist02 < 0 ? shoulder : twist02;
   const line = measure(figure, body, arm, end);
   const jacket = slot === 'outerwear', soft = weave === 'fleece' || weave === 'cashmere';
-  // Heavy wool and batting need the longer turn inside the elbow.
+  // Soft knits turn more gradually. Heavy wool and batting also need more
+  // length inside the elbow.
   const thick = weave === 'melton' || weave === 'nylon';
   const quilted = jacket && weave === 'nylon';
-  const innerSpan = thick ? .158 : jacket ? .125 : .149;
+  const innerSpan = thick ? .146 : jacket ? .111 : soft ? .149 : .143;
+  const outerSpan = soft ? .091 : .085;
   const suit = weave === 'hopsack', fineKnit = weave === 'cashmere';
   const stiff = jacket && ['hopsack', 'tweed', 'melton', 'wool', 'denim'].includes(weave);
   const slack = smoothstep(ease, .008, .020), split = side === (stiff || soft ? 'l' : 'r');
@@ -242,6 +247,12 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
   // crease across the crook, with no abrupt change in grain at the joint.
   const shaped = suit || fineKnit || weave === 'crepe';
   const opening = line(end).r + (.006 + .52 * ease) * (stiff ? 1.06 : soft ? .68 : .81);
+  const forearmCuff = long && sleeve <= .70 && jersey(spec);
+  const roll = long && figure.meta?.stage === 'adult' ? shaftRoll : station => {
+    const first = smoothstep(station, ...long ? [0, .2] : [.28, .55]);
+    const last = smoothstep(station, ...long ? [.1, .4] : [.58, .95]);
+    return [1 - first, first - last, last];
+  };
   const circumference = n => Array.from({ length: n }, (_, j) => {
     const a = 2 * PI * j / n;
     return { x: cos(a), z: sin(a), j };
@@ -277,24 +288,28 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
     // inward facing still has to clear the full biceps on rotation.
     const tuck = fitted && !long ? .0038 * smoothstep(d, .022, .051) : 0;
     const middle = line(t), cut = lerp(middle.r + room - taper, opening, .69 * fall + .31 * fall * fall) - tuck;
-    // A ribbed cuff hugs the wrist and gathers the sleeve above it.
-    const snug = ribbed ? smoothstep(-d, -band - .020, -band + .002) : 0;
-    const wrist = max(middle.r + .0042, middle.reach + (ribbed ? .0044 : .0028)) + (jacket ? .0033 : 0) + (level ? .0013 : 0);
+    // A ribbed cuff hugs the wrist. Short stretch knits draw in at the
+    // folded edge only, preserving room where the forearm bends.
+    const snug = ribbed ? smoothstep(-d, -band - .020, -band + .002)
+      : forearmCuff ? 1 - smoothstep(d, .002, .028) : 0;
+    const wrist = max(middle.r + (forearmCuff ? .006 : .0042), middle.reach + (ribbed || forearmCuff ? .0044 : .0028))
+      + (jacket ? .0033 : 0) + (level ? .0013 : 0);
     // The turned hem of a short sleeve lies right against the biceps.
     // The taper of a long one gives way to the thickest part of the forearm.
     const sewn = lerp(cut, min(cut, wrist), snug), flesh = middle.reach + (level ? .0075 : .005);
     const radius = long ? sewn + smoothstep(t, -.07, .04) * max(0, flesh - sewn) : max(cut, middle.reach + (level ? .0065 : .004));
     return ({ x, z, j }) => {
-      const angle = long ? elbowTurn(t, end, z, jacket && !thick, innerSpan) : 0;
+      const angle = long ? elbowTurn(t, end, z, innerSpan, outerSpan) : 0;
       arm.frame(angle, along, across, front);
       // The deltoid rolls off earlier at the front of the upper arm.
       const shoulderRun = 1 + t / length + .034 * z + .018 * x;
       const helper = half < 0 ? 0 : .85 * (1 - smoothstep(shoulderRun, .06, .36));
       const flex = long ? angle : smoothstep(t + .012 * x + .008 * z, -.089, .063);
-      // A long sleeve takes up the roll of the arm just below the cap. It has all of
-      // it where a bent forearm folds the cloth. A short one lies on the skin and turns with it.
-      const rest = (1 - helper) * (1 - flex), first = smoothstep(shoulderRun, ...long ? [0, .2] : [.28, .55]), last = smoothstep(shoulderRun, ...long ? [.1, .4] : [.58, .95]);
-      const skin = [[upperTwist, rest * (1 - first)], [lowerTwist, rest * (first - last)], [shoulder, rest * last], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
+      // At the elbow the cloth moves with the hinge. Along a long adult
+      // sleeve, build the twist on the same axis as the arm inside it.
+      const rest = (1 - helper) * (1 - flex);
+      const [cap, middleRoll, shaft] = roll(shoulderRun);
+      const skin = [[upperTwist, rest * cap], [lowerTwist, rest * middleRoll], [shoulder, rest * shaft], [half, helper * (1 - flex)], [lower, flex]].filter(([, w]) => w);
       const loose = smoothstep(d, band + .003, band + .026);
       // The seam above the wrist braces a bank of folds. A slight
       // twist drags them further up the rear than the face of the arm.

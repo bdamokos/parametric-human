@@ -117,7 +117,7 @@ export function foldArms({ shoulders, upper, lower, palm, gap, radii, held, slee
   let x, best = Infinity;
   for (const from of starts) {
     let at = from, now = cost(at);
-    for (let step = .16; step > .01;) {
+    for (let step = .16; step > .002;) {
       let better = false;
       for (let i = 0; i < at.length; i++) for (const by of [step, -step]) {
         const next = [...at], c = (next[i] += by, cost(next));

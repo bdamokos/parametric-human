@@ -43,9 +43,11 @@ export function fabric(slot, own, simple = false, color = 0xffffff) {
 }
 
 // Split the longer edges so gathered fabric can bend between body landmarks.
-// Share midpoints, skin influences and distance to the cut edge.
-function* refine(geometry, inset, seam) {
-  const { position, skinIndex, skinWeight } = geometry.attributes;
+// Share midpoints, skin influences and distance to the cut edge. `least` gives
+// the length that may stay whole at a point, where a finer cloth is wanted. Its
+// new points keep to the round of the limb.
+function* refine(geometry, inset, seam, least) {
+  const { position, normal, skinIndex, skinWeight } = geometry.attributes, m = new Vector3(), n = new Vector3();
   const points = [...position.array], joints = [...skinIndex.array], weights = [...skinWeight.array];
   const blend = skinBlender(geometry.attributes), triangles = [], midpoints = new Map();
   const p = new Vector3(), q = new Vector3();
@@ -54,10 +56,17 @@ function* refine(geometry, inset, seam) {
     if (midpoints.has(key)) return midpoints.get(key);
     p.fromBufferAttribute(position, a);
     q.fromBufferAttribute(position, b);
-    if (p.distanceToSquared(q) < .016 ** 2) return -1;
+    const whole = least?.(m.addVectors(p, q).multiplyScalar(.5)) ?? .016;
+    if (p.distanceToSquared(q) < whole ** 2) return -1;
+    if (whole < .016) {
+      m.fromBufferAttribute(normal, a);
+      n.fromBufferAttribute(normal, b);
+      const rise = MathUtils.clamp(p.clone().sub(q).dot(m.clone().sub(n)) / 8, -.0015, .0015);
+      m.add(n).normalize().multiplyScalar(rise);
+    } else m.setScalar(0);
     const id = inset.push((inset[a] + inset[b]) * .5) - 1;
     if (seam) seam.push((seam[a] + seam[b]) * .5);
-    points.push(...p.lerp(q, .5).toArray());
+    points.push(...p.lerp(q, .5).add(m).toArray());
     const skin = blend([[a, .5], [b, .5]]);
     for (let i = 0; i < 4; i++) {
       joints.push(skin[i]?.[0] ?? 0);
@@ -120,6 +129,7 @@ function drape(figure, geometry, inset, slot, full) {
   const { position, normal } = geometry.attributes;
   const shoulder = worldPoint(figure.bones.upperarm_l), belt = worldPoint(figure.bones.spine_01).y + .012;
   const knee = worldPoint(figure.bones.calf_l), ankle = worldPoint(figure.bones.foot_l);
+  const long = full && figure.meta.stage === 'adult';
   // Jersey stretched over a belly lies close and without folds.
   const taut = jacket || trousers ? 0 : clings(figure), calm = 1 - .95 * taut;
   const p = new Vector3(), n = new Vector3(), way = new Vector3();
@@ -181,8 +191,11 @@ function drape(figure, geometry, inset, slot, full) {
         const out = arm && sleeve(p, i, way);
         shift = (1 - arm) * (shift + (1 - taut) * settled(d));
         p.addScaledVector(way, arm * out);
-      } else shift += arm * ((full ? .009 : .007) + free * (.005 * pleat(d - .053 + .20 * z, .018)
-        + .005 * pleat(d - .112 - .17 * z, .023)));
+      } else {
+        const folded = .005 * pleat(d - .053 + .20 * z, .018) + .005 * pleat(d - .112 - .17 * z, .023);
+        // The solver of a close sleeve adds the folds of a bent elbow.
+        shift += arm * (long ? .0025 + .32 * free * folded : (full ? .009 : .007) + free * folded);
+      }
       // The folded neck band sits closer to the neck than the yoke.
       if (jacket && y > shoulder.y - .06 && x < .135) {
         shift += (.0025 * pleat(d - .034, .009) - .0025 * (1 - ramp(0, .029, d))) *
@@ -253,8 +266,8 @@ function rimOf(index, vertices, test) {
 
 // Cut the colour boundaries into the triangles. A narrow zip or cuff could
 // otherwise disappear between adjacent vertices on the coarser mesh.
-export function* tailor(figure, geometry, inset, level, slot, main, trim, full, finish) {
-  if (!level) yield* refine(geometry, inset, finish?.seam);
+export function* tailor(figure, geometry, inset, level, slot, main, trim, full, finish, least) {
+  if (!level) yield* refine(geometry, inset, finish?.seam, least);
   const { shoulder, belt } = finish?.shaped
     ? { shoulder: worldPoint(figure.bones.upperarm_l), belt: worldPoint(figure.bones.spine_01).y + .012 }
     : drape(figure, geometry, inset, slot, full);

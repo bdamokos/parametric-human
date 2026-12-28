@@ -14,6 +14,7 @@ import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
+import { rollRoom } from './roll-room.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
@@ -87,7 +88,7 @@ export function upper(cut) {
       const hip = seatedTuck && worldPoint(figure.bones.thigh_l);
       const rise = seatedTuck && (z => seatedRise(z - hip.z));
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
-      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
+      const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], rooms = [[], []], cuffs = [[], []];
       let web, trunk, net, parted;
       const watches = watchedWrists(recipe);
       for (const level of [0, 1]) {
@@ -169,6 +170,7 @@ export function upper(cut) {
           // Again in the same pose, they start from the cloth as cut.
           sleeves.release(level);
           web.hang(level);
+          for (const room of rooms[level]) room.hang();
           for (const arm of arms[level]) arm.hang(web.raised(level, arm.side));
           web.clear(level, side => arms[level].find(arm => arm.side === side)?.divide());
           for (const cuff of cuffs[level]) cuff.hang();
@@ -176,6 +178,7 @@ export function upper(cut) {
         release(level) {
           for (const cuff of cuffs[level]) cuff.release();
           for (const arm of arms[level]) arm.release();
+          for (const room of rooms[level]) room.release();
           web.release(level);
         },
         *ahead(level) {
@@ -188,7 +191,7 @@ export function upper(cut) {
         if (!panels) return;
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-        web = yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, long, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers. The sleeves
@@ -203,8 +206,10 @@ export function upper(cut) {
         for (const panel of panels) {
           yield;
           const level = Number(!figure.lod[0].includes(panel.mesh));
-          panel.data = elbowFit(panel, drapes, level);
+          const room = figure.meta.stage === 'adult' ? rollRoom(figure, panel.mesh, { holds: true }) : undefined;
+          panel.data = elbowFit(panel, drapes, level, room);
           arms[level].push(...panel.data);
+          if (room) rooms[level].push(room);
         }
         for (const [level, { body, skin }] of long && !spec.up ? levels.entries() : []) {
           const layers = panels.filter(panel => figure.lod[level].includes(panel.mesh));

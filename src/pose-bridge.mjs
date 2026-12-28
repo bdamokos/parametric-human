@@ -261,7 +261,7 @@ export function createPoseBridge(figure, options = {}, hands = finish(restingHan
     for (const [s] of sides) {
       const { lift, protract } = joints['clavicle_' + s] ?? {}, side = s === 'l' ? 'left' : 'right', push = entry.handForce?.[side];
       const controls = girdle.controls[s] = {
-        lift, protract, dominant: entry.dominantHand === side,
+        lift, protract, dominant: entry.dominantHand === side, axial: joints['shoulder_' + s]?.twist,
         force: push && new Vector3().fromArray(push).applyQuaternion(chain(world, chest).invert()),
       };
       girdle.pose(s, toChest.clone().multiply(frames['upperarm_' + s]), controls);

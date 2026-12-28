@@ -35,17 +35,20 @@ function sleeveWork() {
 
   // One half of the closed arm, mirrored about the bisector. a runs from
   // the joint along the limb, w from its axis towards the crook.
-  function halfArm(profile, { point, taut, fill = 0, thin = 1 }, sign, half, reach) {
+  function halfArm(profile, { point, taut, fill = 0, thin = 1, hug = 0 }, sign, half, reach) {
     const T = tan(half), alpha = PI / 2 - half, C = cos(half), S = sin(half);
-    const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, PI / 4));
-    const mean = t => {
-      const f = min(cells, max(0, t * cells / span)), i = floor(f);
-      return girth[i] + (f - i) * (girth[i + 1] - girth[i]);
+    const measured = q => {
+      const girth = Float64Array.from({ length: cells + 2 }, (_, i) => radius(profile, sign * i * span / cells, q));
+      return t => {
+        const f = min(cells, max(0, t * cells / span)), i = floor(f);
+        return girth[i] + (f - i) * (girth[i + 1] - girth[i]);
+      };
     };
-    const r0 = mean(0);
+    const mean = measured(PI / 4), flat = measured(PI), r0 = mean(0);
     const closing = smoothstep(alpha, .55, 1.35);
     // A wide sleeve hangs clear of the arm until the elbow draws its back tight.
-    const drawn = lerp(1, thin, smoothstep(alpha, .1, .8)), back = a => mean(a) * lerp(drawn, 1, smoothstep(a, .02, .16)), heel = back(0);
+    // A forearm is flat behind, and cloth that hugs it lies as flat there.
+    const drawn = lerp(1, thin, smoothstep(alpha, .1, .8)), back = a => lerp(mean(a), min(mean(a), flat(a)), hug) * lerp(drawn, 1, smoothstep(a, .02, .16)), heel = back(0);
     const crook = lerp(r0 / max(S, .6), .42 * r0, smoothstep(alpha, .35, 1.30));
     // The free inside line, up to where it meets the other half.
     const inner = (a, bias, tau) => softMin(mean(a), max(0, a * T + bias), .012 * smoothstep(tau, 0, .03) + 1e-6);
@@ -120,7 +123,7 @@ function sleeveWork() {
   // lengths come from the cut and never change. detail multiplies the threads
   // each way: 1 poses in milliseconds, 3 resolves every crease for a still.
   function sleeveShell(profile, { cuff, length, seed = 1, fabric, detail = 1 }) {
-    const { stiff, swell, depth, slack, gap } = fabric;
+    const { stiff, swell, depth, slack, gap, sharp, taut, spread = 1 } = fabric;
     const M = 20 * round(3 * detail), O = 3 * M, from = -(length - .035), n = round((cuff - from) / (.0055 / detail));
     const step = (cuff - from) / n, rows = n + 1, count = rows * M, iterations = round(14 * detail);
     const P = new Float64Array(3 * count), D = new Float64Array(3 * count);
@@ -204,14 +207,15 @@ function sleeveWork() {
       let press = 0;
       for (let t = cuff - .05; t <= cuff; t += .01) press = max(press, C * radius(profile, t, PI / 2) + .003 - t * S);
       // Start with each section lying between the outside line and the crook.
-      const shut = smoothstep(PI / 2 - half, .12, 1.0);
+      const alpha = PI / 2 - half;
+      const shut = smoothstep(alpha, .12, 1.0), deepFlex = smoothstep(alpha, .72, 1.04);
       for (let j = 0; j < rows; j++) {
         const t = from + j * step, limb = limbs[t > 0 ? 1 : 0], tau = abs(t), sg = limb.sign;
         const [ao, wo] = limb.outer(tau);
         const ai = tau + limb.crook * C * bell(tau / .062);
         const wi = tau < 1e-9 ? ai * T : limb.inner(ai, sg * press * smoothstep(ai, .055, .165) / C, tau);
         const R = limb.mean(tau), deep = hypot(ai - ao, wi - wo) / 2;
-        const squash = min(1, deep / R), wide = sqrt(max(1, 2 - squash * squash));
+        const squash = min(1, deep / R), wide = lerp(1, sqrt(max(1, 2 - squash * squash)), spread);
         const turn = lerp(roll[0], roll[1], smoothstep(t, -.06, .06));
         for (let i = 0; i < M; i++) {
           const q = 2 * PI * i / M + turn, r = cut[j * M + i];
@@ -247,7 +251,16 @@ function sleeveWork() {
         const o = j * M + i, k = 3 * o, t = from + j * step;
         // Folds pressed together in the crook have less room to stand.
         const packed = o + M < count ? hypot(way0(k, 0), way0(k, 1), way0(k, 2)) / step : 1;
-        const lift = shut * relief[o] * lerp(.12, 1, min(1, 1.3 * packed)) * pattern(t, 2 * PI * i / M + lerp(roll[0], roll[1], smoothstep(t, -.06, .06)));
+        const q = 2 * PI * i / M + lerp(roll[0], roll[1], smoothstep(t, -.06, .06));
+        const folds = pattern(t, q);
+        const inner = smoothstep(sin(q), -.15, .75);
+        const crook = (sharp < 0 ? 0 : .42) * inner * bell(t / .073) * folds;
+        // The free cloth above compressed folds lifts in a wider, diagonal
+        // buckle. It stops before the armhole and keeps the back taut.
+        const lead = (t + .092 - .019 * seed * cos(q)) / .020;
+        const buckle = (sharp < 0 ? 0 : .25) * inner * (bell(lead) - .55 * bell(lead - 1.45));
+        const lift = shut * relief[o] * lerp(.12, 1, min(1, 1.3 * packed))
+          * (folds + deepFlex * (crook + buckle * (.6 + .4 * taut)));
         P[k] += lift * N[k]; P[k + 1] += lift * N[k + 1]; P[k + 2] += lift * N[k + 2];
       }
       const start = P.slice();
@@ -259,7 +272,7 @@ function sleeveWork() {
           const a = i * span / cells, R = .84 * limb.back(a);
           lo[i] = -(limb.core - .02) * limb.back(a) - .8 * limb.bulge(a);
           hi[i] = max(.25 * R, softMin(R, max(0, a * T + limb.sign * press * smoothstep(a, .055, .165) / C) - .001, .01));
-          wide[i] = .97 * R * sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2));
+          wide[i] = .97 * R * lerp(1, sqrt(max(1, 2 - ((hi[i] - lo[i]) / (2 * R)) ** 2)), spread);
         }
         return { lo, hi, wide };
       });
