@@ -259,6 +259,7 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   const { part = 0, hem = 420, front = 330, layered = 0, wave, fringe, tied } = look;
   const random = generator(look.seed), jitter = amount => amount * (2 * random() - 1);
   const locks = [];
+  let knot;
   // Waves run through neighbouring locks together, but never in step.
   const waved = x => wave && { size: wave.size * (1 + jitter(.25)), length: wave.length * (1 + jitter(.12)), phase: .004 * x + jitter(1.3), twist: jitter(.6), start: jitter(38), onset: 15 + 85 * random() };
   // A shallow U across the back.
@@ -378,7 +379,8 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   if (tied) {
     // Comb the top section from the hairline to a tie, and let it fall as a
     // small tail over the lengths.
-    const tie = v(0, .6, -.8), gather = 10.5, at = fit.offset(tie, gather);
+    const tie = v(0, .6, -.8), gather = 10.5, at = knot = fit.offset(tie, gather);
+    crown.ties = [tie.clone()];
     for (let i = 0; i < 23; i++) {
       yield;
       const angle = lerp(-1.16, 1.16, i / 22);
@@ -415,6 +417,7 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   }
   function* draw({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) {
     yield;
+    lengths.tie = knot && shape.key.startsWith('tail') ? knot : undefined;
     const hair = scalp ? crown : lengths, loose = !hair.cards && look === original && spec.way === 1;
     // Compare the solid cut to the visible fringe of the cards. Their
     // last few centimetres are only isolated strands over the chest.

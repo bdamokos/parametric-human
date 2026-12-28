@@ -35,7 +35,7 @@ export function cardsOf(uv) {
 // follow.
 export function keep(part, kept) {
   const count = part.positions.length / 3;
-  for (const [key, size] of [['positions', 3], ['colors', 3], ['uv', 2], ['bind', 2], ['normals', 3], ['strand', 4]]) {
+  for (const [key, size] of [['positions', 3], ['colors', 3], ['uv', 2], ['bind', 2], ['normals', 3], ['strand', 4], ['dyed', 3], ['covered', 1], ['source', 1]]) {
     const from = part[key];
     if (!from) continue;
     const to = Array.isArray(from) ? new Array(size * kept.length) : new from.constructor(size * kept.length);

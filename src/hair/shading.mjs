@@ -333,13 +333,21 @@ function outward(p, triangles, normals) {
 // Works in millimetres. Writes `normals`, `strand` and depth-shaded colours
 // into each part. `light` is how light the hair is, from black at 0 to white at 1.
 // `tint` is its colour. Light that went through more fair hair is warmer, not only
-// weaker, so its depths turn brown instead of grey.
+// weaker, so its depths turn brown instead of grey. Where a part is `dyed` the
+// colour of the dye does the same.
 const margin = 8, directions = [[0, 1, 0], [.8, .6, 0], [-.8, .6, 0], [0, .6, .8], [0, .6, -.8], [.9, -.2, .4], [-.9, -.2, .4], [.9, -.2, -.4], [-.9, -.2, -.4]];
 // The cells that light from each direction crosses on its way in, and how much
 // of the way each stands for. They stay within the margin of the grid.
 const crossed = directions.flatMap(d => [1.3, 2.4, 3.8, 5.6].map(step => [d.map(x => Math.round(step * x)), step < 2 ? 1 : 1.5]));
 export function* shade(parts, { centre, radii }, light = 0, tint) {
-  const strongest = tint && max(tint.r, tint.g, tint.b), warm = (tint?.toArray() ?? [1, 1, 1]).map(c => 1 + 1.5 * light * (1 - c / (strongest || 1)));
+  const warmth = (colour, light) => colour.map(c => 1 + 1.5 * light * (1 - c / (max(...colour) || 1)));
+  const usual = { light, deep: shadeOf(light), backing: 1 - .8 * light, rooted: 1 - .5 * light, warm: warmth(tint?.toArray() ?? [1, 1, 1], light) };
+  const toned = ({ dyed, covered }, i) => {
+    const own = dyed && covered[i] > .01 && tint?.toArray().map((c, k) => MathUtils.lerp(c, dyed[3 * i + k], covered[i]));
+    if (!own) return usual;
+    const light = lightness({ r: own[0], g: own[1], b: own[2] });
+    return { light, deep: shadeOf(light), backing: 1 - .8 * light, rooted: 1 - .5 * light, warm: warmth(own, light) };
+  };
   // Solid locks are too coarse to need the finer grid.
   const cell = parts.some(part => part.uv) ? 7 : 10;
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
@@ -419,7 +427,7 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
   }
   const around = [0, 1, nx, nx + 1, layer, layer + 1, layer + nx, layer + nx + 1], aims = new Float32Array(3 * ways), slants = new Float32Array(ways), view = new Float32Array(wide);
   directions.forEach((d, m) => { aims.set(d, 3 * m); slants[m] = 1 + .5 * d[1]; });
-  const deep = shadeOf(light), backing = 1 - .8 * light, rooted = 1 - .5 * light, cards = parts.some(part => part.uv);
+  const cards = parts.some(part => part.uv);
   const n = new Vector3(), g = new Vector3(), t = new Vector3(), sky = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
@@ -505,6 +513,7 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
       // A strand at the surface still has half of the groom behind it.
       // Fine hair in front of the hairline lies in the open.
       // Light goes through fair hair: what shows between its strands is not black.
+      const { light, deep, backing, rooted, warm } = toned(part, i);
       const open = strand[4 * i + 3] = max(fine && i >= fine.start && i < fine.end ? .62 + .23 * uv[2 * i + 1] : cards ? (uv ? .4 : .5) * light : 0, reached[i] = min(1, 1.25 * seen));
       const value = deep + (1 - deep) * open;
       // So are its roots.

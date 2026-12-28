@@ -15,12 +15,13 @@ import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
 import { compress, coverFor, pressures, sag, sampledScalp } from './cover.mjs';
+import { atRoot, dyeHair, readDye, tinted } from './dye.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
 import { bends, simplify, trim, unbury } from './thin.mjs';
 
-const { sin, cos, abs, floor, PI } = Math, { lerp, smoothstep } = MathUtils;
+const { sin, cos, abs, floor, max, PI } = Math, { lerp, smoothstep } = MathUtils;
 export const v = (x, y, z) => new Vector3(x, y, z);
 export const tau = PI * 2;
 
@@ -188,7 +189,7 @@ export function* measureReach(fit) {
 // Rows form circular sections from root to tip. At either end a single
 // vertex closes the section without a ring of zero-area triangles.
 export const guideSamples = 9;
-export function surface(cards) {
+export function surface(cards, marks = null) {
   const positions = [], triangles = [], colors = [], bind = [], guides = [], keys = new Map();
   // The neighbours of each vertex towards the root and the tip.
   const grain = [];
@@ -216,6 +217,12 @@ export function surface(cards) {
     previous = start;
   }
 
+  // Notes for the vertices from here on where their hair grows, for its dye: from
+  // `from`, on its way to `ahead`, or out of the knot at `hair.tie`.
+  function mark(from, ahead = from) {
+    marks?.push({ from: from.clone(), ahead: ahead.clone(), tie: hair.tie?.clone(), guide: marks.at(-1)?.guide ?? -1, solid: positions.length / 3, card: (cards?.positions.length ?? 0) / 3 });
+  }
+
   // Guide chains for motion. Locks that share a key swing together on the
   // average of their centrelines. Without a key a lock has its own guide.
   function guide(key, path) {
@@ -226,6 +233,10 @@ export function surface(cards) {
     const index = key === undefined ? guides.length - 1 : keys.get(key), chain = guides[index];
     chain.points.forEach((p, i) => p.add(path(i / (guideSamples - 1))));
     chain.count++;
+    if (marks) {
+      mark(path(0), path(.35));
+      marks.at(-1).guide = index;
+    }
     return index;
   }
   // Rows added from here on follow guide `index` at `t` along it. -1 releases.
@@ -233,7 +244,8 @@ export function surface(cards) {
     current = index;
     along = t;
   }
-  return { row, positions, triangles, colors, cards, bind, grain, guides, guide, follow };
+  const hair = { row, positions, triangles, colors, cards, bind, grain, guides, guide, follow, mark, marks };
+  return hair;
 }
 
 
@@ -253,7 +265,7 @@ export const carriers = ['spine_03', 'neck_01'];
 // Millimetres in the head frame become metres in the head socket, or, with a
 // weight rule, a skin shared between the head and the carriers. `normals` and
 // `strand` come from the shading of the whole groom.
-export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4), aged }, figure, fit, weight) {
+export function geometry({ positions, triangles, colors, uv, bind, normals = new Float32Array(positions.length), strand = new Float32Array(positions.length / 3 * 4), aged, dyed, covered }, figure, fit, weight) {
   const g = new BufferGeometry().setIndex(triangles), n = positions.length / 3, at = new Float32Array(3 * n);
   const indices = weight && new Uint16Array(4 * n), weights = weight && new Float32Array(4 * n);
   const head = figure.skeleton.bones.indexOf(figure.bones.head), { x: ox, y: oy, z: oz } = weight ? fit.origin : { x: 0, y: 0, z: 0 };
@@ -283,6 +295,8 @@ export function geometry({ positions, triangles, colors, uv, bind, normals = new
   }
   if (uv) g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   if (uv && aged) g.setAttribute('aged', new BufferAttribute(aged, 3));
+  // Not vertex attributes either: single strands change colour along their length.
+  if (uv && dyed) g.userData.dye = { colour: dyed, covered };
   // Not a vertex attribute. A motion solver reads which guide each vertex of
   // the free lengths follows, and how far along it.
   if (weight && bind) {
@@ -628,8 +642,9 @@ export function stations(path) {
 // The body of a lock that starts among others is `sink` millimetres deeper at
 // its root, so that its blunt end does not show between them. `at` spaces the
 // rows, evenly unless given.
-export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s, { backingEnd = .82, blunt = false } = {}) {
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s, { backingEnd = .82, blunt = false, grows } = {}) {
   const { row, cards } = hair, guide = hair.guide(key, path);
+  if (grows) hair.mark(grows);
   const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
   // Under cards the body stops short, so that the lock ends in strands.
@@ -766,17 +781,26 @@ function mirror(part) {
     for (const p of parting ?? []) p.x *= -1;
   }
   for (const { points } of part.guides ?? []) for (const p of points) p.x *= -1;
+  for (const p of [...part.ties ?? [], ...(part.marks ?? []).flatMap(({ from, ahead, tie }) => [from, ahead, tie])]) if (p) p.x *= -1;
+}
+
+// Writes down for each vertex which mark speaks for it, before any of them go.
+function sourced(hair) {
+  for (const [part, key] of [[hair, 'solid'], [hair.cards, 'card']]) if (part) {
+    part.source = new Int32Array(part.positions.length / 3).fill(-1);
+    hair.marks.forEach((mark, k) => part.source.fill(k, mark[key]));
+  }
 }
 
 // Give the first two to four centimetres along the guide chains the colour `root`.
-function growOut({ bind, colors }, guides, dye, root) {
+function growOut({ bind, colors, covered }, guides, dye, root) {
   const ratio = [root.r / Math.max(dye.r, .002), root.g / Math.max(dye.g, .002), root.b / Math.max(dye.b, .002)];
   const spans = guides.map(({ points, count }) => points.reduce((sum, p, i) => sum + (i && p.distanceTo(points[i - 1]) / count), 0));
   for (let i = 0; i < colors.length; i++) {
     const [guide, t] = [0, 1].map(j => bind[2 * Math.floor(i / 3) + j]);
     if (!(guide >= 0)) continue;
     const grown = 24 + 14 * (.618 * guide % 1);
-    colors[i] *= lerp(ratio[i % 3], 1, smoothstep(t * spans[guide], grown - 8, grown + 8));
+    colors[i] *= lerp(ratio[i % 3], 1, max(covered?.[floor(i / 3)] ?? 0, smoothstep(t * spans[guide], grown - 8, grown + 8)));
   }
 }
 
@@ -807,9 +831,9 @@ export function defineStyle(id, build, {
   follicles = () => hairlineCover(hairlineHeight), options = [], grown = ({ color }) => color, haze = false, overEars = false,
 } = {}) {
   return {
-    families, options: ['color', 'mirror', 'wig', ...options],
+    families, options: ['color', 'dye', 'mirror', 'wig', ...options],
     install: inLine(function* ({ figure, options, addMesh, own }) {
-      const cover = coverFor(figure.recipe);
+      const cover = coverFor(figure.recipe), dye = readDye(options.dye), natural = new Color(options.color ?? tint);
       // Hair gathered entirely under a wrap needs no strands or scalp layer.
       if (cover?.gather === 'all' || (cover?.gather === 'long' && !cropped)) return;
       const fit = yield* measureScalp(figure), meshes = [];
@@ -833,12 +857,13 @@ export function defineStyle(id, build, {
       for (const lod of [0, 1]) {
         const low = lod === 1;
         yield;
-        const create = () => surface(detailed ? cards(studio, low) : null);
+        const create = () => surface(detailed ? cards(studio, low) : null, dye.length ? [] : null);
         const crown = create(), lengths = create();
         yield* made(build({ id, crown, lengths, fit, low, detailed, studio, options, figure }));
         yield;
         const parts = [crown, crown.cards, lengths, lengths.cards].filter(part => part?.triangles.length);
         if (!parts.length) continue;
+        if (dye.length) for (const hair of [crown, lengths]) sourced(hair);
         if (fibres && fibres.userData.hair.kind === 'straight') for (const part of parts) if (part.uv) trim(part, tips);
         const spare = detailed && !studio && !low ? parts.filter(part => part.uv) : [];
         for (const part of spare) {
@@ -846,6 +871,7 @@ export function defineStyle(id, build, {
           yield;
         }
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
+        if (dye.length) yield* dyeHair(dye, { crown, lengths, parts, fit, natural, height: hairlineHeight, structure, mirrored: !!options.mirror });
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
         const p = v(), pressed = cover && parts.map(part => {
@@ -886,6 +912,7 @@ export function defineStyle(id, build, {
           if (part.afterTrim) yield* part.afterTrim(part);
           yield;
         }
+        for (const part of parts) if (part.dyed) tinted(part, natural);
         if (regrown !== color) for (const part of parts) growOut(part, lengths.guides, new Color(color), new Color(regrown));
         if (aged) for (const part of parts) {
           yield* aged.apply(part, lengths.triangles.length > 0, structure === 'tail' || structure === 'braid', structure === 'coily' && !lengths.triangles.length);
@@ -933,7 +960,7 @@ export function defineStyle(id, build, {
       const roots = yield* made(follicles({ fit, figure, options })), other = new Vector3();
       const drawn = options.mirror ? Object.assign(d => roots(other.set(-d.x, d.y, d.z)), roots) : roots;
       const seen = aged ? aged.roots(drawn) : drawn;
-      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen });
+      return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : atRoot(dye) ?? (aged ? aged.root : color), cover: seen });
     }),
   };
 }

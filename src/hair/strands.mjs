@@ -134,11 +134,12 @@ function cardStrands(mesh, { spacing, density, seed }) {
   const { hair } = mesh.material.userData, { uv, color, position, aged } = mesh.geometry.attributes, points = world(mesh);
   const random = generator(seed), base = mesh.material.color, tint = new Color(), widen = 1 / sqrt(density);
   const mixed = aged && hair.white ? () => 1 : greying(base);
-  const out = { points: [], counts: [], radius: [], color: [] };
+  const { dye } = mesh.geometry.userData, out = { points: [], counts: [], radius: [], color: [], ...dye && { colors: [] } };
   const { coil } = structures[hair.kind], turned = coil ? 7 : 0;
   const axis = new Vector3(), a = new Vector3(), b = new Vector3(), normal = new Vector3(), before = new Vector3();
   // The course of one hair and its colour, seen through that of the mesh.
-  function add(strand, steps, thick, row, place) {
+  // `along` is where the hair starts and ends on its card, for a dye that changes on the way.
+  function add(strand, steps, thick, row, place, along) {
     const rank = (strand.warm - WARMTH[0]) / (WARMTH[1] - WARMTH[0]);
     if (aged && rank > 1.0001 - aged.getY(row)) return;
     // The points are spread by what the hair measures, so that no piece of it
@@ -158,14 +159,24 @@ function cardStrands(mesh, { spacing, density, seed }) {
     out.counts.push(steps + 1);
     tint.copy(base);
     if (color) tint.setRGB(tint.r * color.getX(row), tint.g * color.getY(row), tint.b * color.getZ(row));
+    let pale = 0;
     if (aged && hair.white) {
       // The order of greying varies by tuft, just as on the live cards.
       const order = Math.abs(2 * ((rank + aged.getZ(row)) % 1) - 1);
-      const share = aged.getX(row), pale = share * 1.0001 > order ? 1 : 0;
+      const share = aged.getX(row);
+      pale = share * 1.0001 > order ? 1 : 0;
       ['r', 'g', 'b'].forEach((c, k) => { tint[c] *= lerp(1, hair.white.getComponent(k), pale) / lerp(1, hair.white.getComponent(k), share); });
     }
     tint.multiplyScalar(mixed(clamp(rank, 0, 1)));
     out.color.push(tint.r * strand.tone * strand.warm, tint.g * strand.tone, tint.b * strand.tone / strand.warm);
+    if (!dye) return;
+    // The same light and shade all along, but the colour of the dye at each point.
+    const at = (i, k) => dye.colour[3 * i + k] + (pale ? (1 - dye.covered[i]) * base.getComponent(k) * (hair.white.getComponent(k) - 1) : 0);
+    const own = out.color.slice(-3);
+    for (let k = 0; k <= steps; k++) {
+      const [i, j, f] = along ? along(reached(course, k / steps * course[fine])) : [row, row, 0];
+      for (let c = 0; c < 3; c++) out.colors.push(own[c] * lerp(at(i, c), at(j, c), f) / max(at(row, c), 1e-4));
+    }
   }
   for (const card of cardsOf(uv.array)) {
     if (card.across > 3) {
@@ -239,20 +250,25 @@ function cardStrands(mesh, { spacing, density, seed }) {
       // A hair weaves about the course of its card, so it is a little longer.
       const steps = max(3, ceil(max(1.6 * (share(runs, to) - share(runs, from) + weave(strand) * widest) / spacing, span * bend / .3, turned * coil * span)));
       const thick = min(.00007, widen * clamp(.62 * strand.radius * wide, thinnest, thickest));
-      const row = start + min(rows - 1, floor(reached(down, strand.start + .5 * span) * rows)) * across;
+      const row = start + min(rows - 1, floor(reached(down, strand.start + .5 * span) * rows)) * across, beside = across > 2 ? 1 : strand.at(.5)[0] > 0 ? 1 : 0;
+      const passed = f => {
+        const s = reached(course, first + f * run) * (rows - 1), k = min(rows - 2, floor(s)), i = start + k * across + beside;
+        return [i, i + across, s - k];
+      };
       add(strand, steps, thick, row, (f, p) => {
         const at = reached(course, first + f * run), [x, z] = strand.at(share(down, at));
         along(half, at, b);
         const reach = b.length();
         along(mid, at, p).addScaledVector(b, x).add(along(left, at, axis).multiplyScalar(x * x)).addScaledVector(along(outward, at, normal), z * reach);
-      });
+      }, passed);
     }
   }
   return pack(out, hair.width);
 }
 
-const pack = ({ points, counts, radius, color }, roughness) => ({
+const pack = ({ points, counts, radius, color, colors }, roughness) => ({
   space: 'world', points: Float32Array.from(points), counts: Uint32Array.from(counts), radius: Float32Array.from(radius), color: Float32Array.from(color), roughness,
+  ...colors && { colors: Float32Array.from(colors) },
 });
 
 // About how many follicles of a layer carry a hair.
@@ -327,12 +343,15 @@ const amount = mesh => mesh.material.userData.follicles ? rooted(mesh) : total(m
 // Keeps `most` of the strands, taken evenly from the list. Which ones depends
 // only on their number, which a pose doesn't change.
 function thin(strands, most) {
-  const { points, counts, radius, color } = strands, n = counts.length;
+  const { points, counts, radius, color, colors } = strands, n = counts.length;
   if (n <= most) return strands;
-  const kept = { points: [], counts: [], radius: [], color: [] };
+  const kept = { points: [], counts: [], radius: [], color: [], ...colors && { colors: [] } };
   for (let k = 0, at = 0; k < n; at += counts[k++]) {
     if (floor((k + 1) * most / n) === floor(k * most / n)) continue;
-    for (let i = 3 * at; i < 3 * (at + counts[k]); i++) kept.points.push(points[i]);
+    for (let i = 3 * at; i < 3 * (at + counts[k]); i++) {
+      kept.points.push(points[i]);
+      if (colors) kept.colors.push(colors[i]);
+    }
     for (let i = at; i < at + counts[k]; i++) kept.radius.push(radius[i]);
     kept.counts.push(counts[k]);
     kept.color.push(color[3 * k], color[3 * k + 1], color[3 * k + 2]);
@@ -367,12 +386,20 @@ export function meshStrands(mesh, { human, limit = 250000, spacing = .007, seed 
   return strands;
 }
 
+function perPoint({ points, counts, color }) {
+  const colors = new Float32Array(points.length);
+  for (let k = 0, at = 0; k < counts.length; at += 3 * counts[k++]) for (let i = 0; i < 3 * counts[k]; i++) colors[at + i] = color[3 * k + i % 3];
+  return colors;
+}
+
 // All the hair of a figure in its present pose, cloth and motion included:
 // { space: 'world', points, counts, radius, color, roughness }. `points` holds
 // xyz in metres, `counts` the points of each strand, `radius` metres per point,
-// `color` linear RGB per strand.
+// `color` linear RGB per strand. Dyed hair also has `colors`, linear RGB per point.
 export function hairStrands(human, options) {
   const parts = shown(human).map(mesh => meshStrands(mesh, { ...options, human }));
+  // The roots in the skin have one colour each.
+  if (parts.some(part => part.colors)) for (const part of parts) part.colors ??= perPoint(part);
   const join = (key, Type) => {
     const all = new Type(parts.reduce((sum, part) => sum + part[key].length, 0));
     let at = 0;
@@ -385,5 +412,6 @@ export function hairStrands(human, options) {
   return {
     space: 'world', points: join('points', Float32Array), counts: join('counts', Uint32Array), radius: join('radius', Float32Array),
     color: join('color', Float32Array), roughness: parts[0]?.roughness ?? .4,
+    ...parts.some(part => part.colors) && { colors: join('colors', Float32Array) },
   };
 }
