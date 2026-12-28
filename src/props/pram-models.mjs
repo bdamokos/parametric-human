@@ -192,8 +192,8 @@ function belts(root, thing, detail, materials) {
 function cot(root, thing, detail, materials) {
   const b = builder(detail);
   carrycot(b);
-  const shell = b.group(materials, 'carrycot_shell'), hung = new Group();
-  hung.name = 'carrycot';
+  const shell = b.group(materials, 'cot_shell'), hung = new Group();
+  hung.name = 'cot';
   hung.position.set(...pramBed.hinge);
   shell.position.copy(hung.position).negate();
   root.add(hung.add(shell));

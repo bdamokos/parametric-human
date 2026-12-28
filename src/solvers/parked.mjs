@@ -9,7 +9,7 @@ const HZ = 60;
 // Tyres and frame as a spring: cycles per second and damping. Rubber on the
 // floor of a vehicle holds this share of the weight on it.
 const TYRES = { rate: 2 * Math.PI * 2.8, damping: .3 }, RUBBER = .6;
-// The carrycot sways on the chassis, on a softer suspension than the tyres.
+// The cot of a pram sways on the chassis, on a softer suspension than the tyres.
 const COT = { rate: 2 * Math.PI * 1.2, damping: .45, limit: 2 * Math.PI / 180 };
 // Newtons with which hands or feet keep it from sliding.
 const HANDS = 120;
@@ -55,7 +55,7 @@ export function parkThing(thing, { load = thing.payload, lean = 0, board = false
     const [across, along] = cot.lists.map(list => table(list, 1 / HZ));
     result.parts = t => {
       const x = along(t), z = -across(t), angle = Math.hypot(x, z);
-      return { carrycot: { axis: angle > 0 ? [x / angle, 0, z / angle] : [1, 0, 0], angle: COT.limit * Math.tanh(angle / COT.limit) } };
+      return { cot: { axis: angle > 0 ? [x / angle, 0, z / angle] : [1, 0, 0], angle: COT.limit * Math.tanh(angle / COT.limit) } };
     };
   }
   return result;

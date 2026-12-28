@@ -261,7 +261,7 @@ test('with a pram, a rollator or a seat on wheels the hands stay on, and nothing
 
 test('the parked pram lets its carrycot rock separately from the handle and wheels', () => {
   const plan = planPassenger({ human, motion: push(1.2), thing: 'pram' });
-  const model = createAid(plan.thing, { level: 'crowd' }), cot = model.getObjectByName('carrycot'), wheel = model.getObjectByName('fixed_left');
+  const model = createAid(plan.thing, { level: 'crowd' }), cot = model.getObjectByName('cot'), wheel = model.getObjectByName('fixed_left');
   const rest = wheel.quaternion.clone();
   const peak = evaluatePassenger(human, plan, 2);
   moveAid(model, peak.thing);

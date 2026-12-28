@@ -156,9 +156,9 @@ for (const [family, wardrobe] of [['female', ['oxford_shirt', 'peacoat', 'chinos
       assert.ok(Math.abs(p.x) < pramBed.halfWidth + .02 && Math.abs(p.z - pramBed.z) < pramBed.halfLength && p.y > pramBed.y - .03 && p.y < pramBed.y + .25,
         baby.skeleton.bones[i].name + ' outside the pram at ' + p.toArray().map(x => x.toFixed(3)));
     });
-    const pram = createAid('pram', { level: 'crowd' }), cot = pram.getObjectByName('carrycot'), { thing } = evaluatePush(skeleton, push, 1);
-    const inCot = carrycot => {
-      const rocked = { ...thing, parts: { ...thing.parts, ...carrycot && { carrycot } } };
+    const pram = createAid('pram', { level: 'crowd' }), cot = pram.getObjectByName('cot'), { thing } = evaluatePush(skeleton, push, 1);
+    const inCot = swing => {
+      const rocked = { ...thing, parts: { ...thing.parts, ...swing && { cot: swing } } };
       moveAid(pram, rocked);
       pram.updateMatrixWorld(true);
       evaluateBabyInPram(baby, lying, rocked, 1);

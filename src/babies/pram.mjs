@@ -103,7 +103,7 @@ export function evaluateBabyInPram(baby, fit, thing, t, options = {}) {
     more['wrist_' + s] = { flex: move(9 + i, 5, .17) };
     more['knee_' + s] = { flex: move(11 + i, blanket ? 1 : 6, .19) };
   });
-  const position = fit.position.clone(), quaternion = fit.quaternion.clone(), rock = thing.parts?.carrycot;
+  const position = fit.position.clone(), quaternion = fit.quaternion.clone(), rock = thing.parts?.cot;
   // In a vehicle the carrycot rocks on the chassis, and the baby with it.
   if (rock) {
     const hinge = V(...pramBed.hinge), turn = new Quaternion().setFromAxisAngle(V(...rock.axis), rock.angle);
