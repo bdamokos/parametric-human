@@ -315,7 +315,7 @@ function supportHand(skeleton, rig, side, plan, motion, body, clothes, { felt = 
   // Turn the palm and drape the fingers ahead of wrist contact. Fingers that held
   // an armrest open while the hand is still close to it.
   const way = felt.way ?? {}, position = letGo(skeleton, side, chain, way.known ? null : clothes(), start, { release, under: Math.max(release, rest * (1 - rest)), target, away, lift, way,
-    turned: settling ? release ** 3 : rail ? smooth(release / .62) : release, fingers: rail && rest === 1 ? ramp(release, 0, .44) : undefined,
+    turned: settling ? release ** 3 : release, fingers: rail && rest === 1 ? ramp(release, 0, .44) : undefined,
     palm: settling && rotation(across, -dir * .18 * Math.sin(Math.PI * release)) });
   note.way = [way.height, way.turn];
   return { position, contact: null, gap: null, release };
