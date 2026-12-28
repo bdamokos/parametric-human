@@ -12,7 +12,6 @@ const { smoothstep, clamp, lerp, degToRad, radToDeg } = MathUtils;
 const X = new Vector3(1, 0, 0), Y = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0), ONE = new Vector3(1, 1, 1);
 const sides = ['l', 'r'];
 // What carries the cloth of a lap.
-const xAxis = new Vector3(1, 0, 0);
 export const limbs = ['pelvis', 'thigh_l', 'calf_l', 'thigh_r', 'calf_r'];
 
 // The grid: how far a hip is raised, how far its knee is bent, and how far the
@@ -444,7 +443,7 @@ export function* seatedCloth(figure, { cols, rows, pattern, free, parted = () =>
   function pull(raise, lean, yaw) {
     const tilt = degToRad(lean), weight = field.clone();
     if (tilted) weight.applyAxisAngle(Y, -degToRad(yaw));
-    const gravity = earth ? [0, -Math.cos(tilt), Math.sin(tilt)] : weight.applyAxisAngle(xAxis, -tilt).divideScalar(EARTH_GRAVITY).toArray();
+    const gravity = earth ? [0, -Math.cos(tilt), Math.sin(tilt)] : weight.applyAxisAngle(X, -tilt).divideScalar(EARTH_GRAVITY).toArray();
     return { gravity, weight: magnitude / EARTH_GRAVITY, ahead: [0, -Math.cos(degToRad(raise)), Math.sin(degToRad(raise))] };
   }
   function* overKnee(at) {
