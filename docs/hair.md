@@ -106,7 +106,7 @@ The last five columns are triangle counts on the female base, rounded to the nea
 
 The sizes include mipmaps. Each figure adds 1.4 MB for its [follicles](#follicles). Strands thin out towards the hairline to soften it. A recessed solid backing fills gaps at a distance.
 
-[The hair shader](../src/hair/shading.mjs) lights each strand along its direction with the two highlights of a hair fibre, a clear one at the root side and a coloured one towards the tip. Every vertex carries the share of the sky that reaches it through the hair around it, measured on the finished style, so partings, the inside of a curl and the underside of long hair are dark without extra passes. A pixel has only four samples to show the thin hairs at an edge, so LOD0 draws the cards of `afro`, `twist_out`, `short_curls`, `curly_bob`, `long_curls` and `locs` a second time and blends them into the samples left open. That second layer is a child of the mesh of the cards, is not part of `human.lod` and stays out of exports.
+[The hair shader](../src/hair/shading.mjs) lights each strand along its direction with the two highlights of a hair fibre, a clear one at the root side and a coloured one towards the tip. Every vertex carries the share of the sky that reaches it through the hair around it, measured on the finished style, so partings, the inside of a curl and the underside of long hair are dark without extra passes. A pixel has only four samples to show the thin hairs at an edge, so LOD0 draws the cards of `afro`, `twist_out`, `short_curls`, `curly_bob`, `long_curls` and `locs`, and those along the hairline of every other style, a second time and blends them into the samples left open. That second layer is a child of the mesh of the cards, is not part of `human.lod` and stays out of exports.
 
 The vertex colours carry the shading of the strands and their backing for renderers without the shader. On export, multiply the card texture’s linear RGB by the linear vertex colour and material tint (`color`). Preserve the UVs (V runs from root to tip), double-sided rendering, alpha testing at 0.35 and depth writes. `human.dispose()` releases the geometries, materials and texture.
 
@@ -177,6 +177,8 @@ bpy.context.collection.objects.link(bpy.data.objects.new('Hair', hair))
 
 With cards at LOD0, a style has short, fine hairs along its exposed hairline. On `buzz`, `fade` and `locs` the [follicles](#follicles) draw that edge instead. They sweep back at the temples, lean forward on the sideburns and turn in towards the middle at the nape. Most roots sit just inside the hairline. Strands get shorter and sparser towards bare skin.
 
+On every style with cards the hairs of a card start one after the other, over the first centimetre inside the hairline and up to two centimetres along the card. Both levels of detail thin out in the same way. On short cuts LOD1 leaves the clipped sides to the follicles and a few cards, and gives them the brightness of LOD0.
+
 - Clipped and gathered hair follows the fitted outline of the ears, a few millimetres off the rim. Baby hairs stay within the local clipper length.
 - A parting shows the scalp between the roots, on loose hair, short cuts and tied hair alike. On short cuts it closes before the brow.
 - Without a fringe, medium and long hair grows out of the forehead as fine hairs that get denser further in and sweep into the lengths on their side of the parting.
@@ -186,7 +188,7 @@ With cards at LOD0, a style has short, fine hairs along its exposed hairline. On
 
 Cards darken towards the roots. A seeded generator gives the same recipe the same hairline and partings. On combed and tied styles, six flyaways (14 when `dense`) rise above the crown. The short cuts vary their loose hairs with the length of the cut.
 
-For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates.
+For tools that inspect a hairstyle, `userData.fine` on the crown cards gives the vertex ranges `[start, strays)` for baby hairs and `[strays, end)` for crown flyaways. On the cards of loose lengths, `userData.temples` lists the `[start, end)` ranges of the temple wisps. Where present, `userData.parting` gives the line of the parting in crown mesh coordinates. The attribute `rooted` of a card mesh holds, for each vertex, the share of hairs that have not started there, a random number of the card and how far the vertex belongs to the blended edge.
 
 ### Baby hairs
 

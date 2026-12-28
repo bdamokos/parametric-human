@@ -30,7 +30,7 @@ const grown = { free: [3, 15], held: [14, 36] };
 // reach of the scalp and `free` marks lengths. A level without `blended` strands keeps
 // them all solid.
 export function* feather(part, { inside, skin, fit, free, blended }) {
-  const { positions, uv, fine, temples = [] } = part, count = positions.length / 3, rooted = part.rooted = new Float32Array(3 * count);
+  const { positions, uv, bind, fine, temples = [] } = part, count = positions.length / 3, rooted = part.rooted = new Float32Array(3 * count);
   const random = generator(9311), p = new Vector3(), before = new Vector3(), d = new Vector3();
   const within = (ranges, i) => ranges.some(([from, to]) => i >= from && i < to), single = fine ? [[fine.start, fine.end], ...fine.grown ? [fine.grown] : []] : [];
   let done = 0;
@@ -49,9 +49,11 @@ export function* feather(part, { inside, skin, fit, free, blended }) {
     for (let row = 0; row < rows; row++) {
       if (sleeve) {
         // A mat that starts on the scalp gathers its hairs from the skin round it.
+        // Nothing but its guide tells one mat from the next.
+        const at = 2 * (start + row * across), next = !row || bind[at] !== bind[at - 2];
         middle(row, p);
-        if (row) way += p.distanceTo(before);
-        else mat = d.copy(p).sub(fit.centre).divide(fit.radii).length() - (skin?.(d.normalize())?.reach ?? 1) < .08;
+        way = next ? 0 : way + p.distanceTo(before);
+        if (next) mat = d.copy(p).sub(fit.centre).divide(fit.radii).length() - (skin?.(d.normalize())?.reach ?? 1) < .15;
         before.copy(p);
         share = mat ? smoothstep(way, -3, 9) : 1;
       }
