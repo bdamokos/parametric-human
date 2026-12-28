@@ -5,6 +5,9 @@ import { assembleHuman, createHelperDriver } from 'parametric-human';
 import { evaluateLocomotionPose } from 'parametric-human/solvers';
 import { ChainError, planChain } from 'parametric-human/solvers/chain';
 import { evaluateSitToStandPose } from 'parametric-human/solvers/sit-to-stand';
+import { loadHuman } from 'parametric-human/node';
+import { diningObject } from 'parametric-human/props/dining';
+import { join } from 'node:path';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const base = syntheticHuman();
@@ -157,4 +160,69 @@ test('two tasks for one hand never meet in a pose between them', t => {
     { id: 'show', hand: 'left', start: 2, end: 4, priority: 2, goal: reach([.2, .1, .4]) },
     { id: 'wave', hand: 'left', start: 1, end: 3, must: true, goal: reach([.3, .35, .25]) },
   ] }), error => error instanceof ChainError && /^"wave" cannot be done: the left hand has "show" until 4\.0 s/.test(error.message));
+});
+
+// The hand and the mug need the skin of a built body.
+const folder = process.env.HUMAN_BASES;
+const mugOn = [.72, .6, 2.23], seat = { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 };
+const five = [{ walk: {} }, { sit: seat }, { take: { object: diningObject('mug'), position: mugOn, id: 'mug' } }, { rise: {} }, { walk: { to: { x: -1.2, z: .4 } } }];
+const dressed = family => ({ wardrobe: ['long_sleeve', family === 'female' ? 'jeans' : 'chinos', family === 'female' ? 'court_sneaker' : 'derby'] });
+
+if (folder) for (const family of ['female', 'male']) test('walk, sit down, take the mug, get up and walk on with it in the hand (' + family + ')', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), dressed(family));
+  t.after(() => human.dispose());
+  const chain = planChain(human, five, { base: { surfaceY: 0 } }), { bones } = human;
+  assert.deepEqual(chain.links.map(link => link.name), ['walk', 'sit', 'take', 'rise', 'walk']);
+  const [, sit, take, rise, on] = chain.links, taken = take.start + take.duration;
+  assert.equal(on.plan.armSwing.right, false, 'the arm with the mug swings');
+  const up = new Vector3(0, 1, 0), step = 1 / 60;
+  const worst = { slide: 0, seated: 0, tilt: 0, loose: 0, leap: 0, jump: 0, miss: 0 };
+  let before, speed, mugBefore, resting, lap;
+  for (let time = 0; time <= chain.duration; time += step) {
+    const frame = chain.pose(time), mug = frame.objects.mug, place = new Vector3(...mug.position), hips = at(bones.pelvis);
+    const feet = soles.map(name => at(bones[name]));
+    if (time < take.start) assert.ok(place.distanceTo(new Vector3(...mugOn)) < 1e-6, 'the mug moves on the table before anybody takes it');
+    // While the sitter takes the mug the feet stay as the sit-down left them, and the hips stay on the seat.
+    if (time > chain.seams[1].start && time <= taken) {
+      resting ??= feet;
+      lap ??= hips;
+      worst.slide = Math.max(worst.slide, ...feet.map((foot, i) => foot.distanceTo(resting[i])));
+      worst.seated = Math.max(worst.seated, hips.distanceTo(lap));
+    }
+    if (time >= taken) {
+      // In the hand: upright, and where the fingers closed on it.
+      const wrist = at(bones.hand_r), held = place.clone().sub(wrist).applyQuaternion(turn(bones.hand_r).invert());
+      worst.tilt = Math.max(worst.tilt, up.clone().applyQuaternion(new Quaternion(...mug.rotation)).angleTo(up));
+      worst.loose = Math.max(worst.loose, held.distanceTo(take.end.hands.right.offset));
+      worst.miss = Math.max(worst.miss, frame.hands.right.positionError);
+    }
+    if (before) {
+      const now = hips.clone().sub(before).divideScalar(step);
+      if (speed) worst.jump = Math.max(worst.jump, now.distanceTo(speed));
+      speed = now;
+      worst.leap = Math.max(worst.leap, place.distanceTo(mugBefore));
+    }
+    before = hips;
+    mugBefore = place;
+  }
+  t.diagnostic(family + ' ' + JSON.stringify(worst, (key, value) => typeof value === 'number' ? +value.toFixed(4) : value)
+    + ' links ' + chain.links.map(link => link.name + ' ' + link.start.toFixed(2) + '+' + link.duration.toFixed(2)).join(', '));
+  assert.ok(worst.slide < .0005, 'a foot slides ' + (1000 * worst.slide).toFixed(1) + ' mm under the sitter');
+  assert.ok(worst.seated < .04, 'the hips slide ' + (1000 * worst.seated).toFixed(0) + ' mm on the seat');
+  assert.ok(worst.loose < .001, 'the mug shifts ' + (1000 * worst.loose).toFixed(1) + ' mm in the hand');
+  assert.ok(worst.tilt < .12, 'the mug tips ' + (worst.tilt * 180 / Math.PI).toFixed(0) + ' degrees');
+  assert.ok(worst.miss < .02, 'the hand is ' + (1000 * worst.miss).toFixed(0) + ' mm from where it carries');
+  // The mug never leaps: the fastest it goes is a walk, about 3 cm in a sixtieth of a second.
+  assert.ok(worst.leap < .04, 'the mug leaps ' + (1000 * worst.leap).toFixed(0) + ' mm between two frames');
+  assert.ok(worst.jump < .12, 'the hips change speed by ' + worst.jump.toFixed(2) + ' m/s within a frame');
+  assert.ok(sit.start < rise.start && taken <= rise.start + .5);
+});
+
+if (folder) test('what cannot be taken is refused with the reason', async t => {
+  const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), dressed('female'));
+  t.after(() => human.dispose());
+  const far = [{ walk: {} }, { sit: seat }, { take: { object: diningObject('mug'), position: [1.6, .6, 2.23], id: 'mug' } }];
+  assert.throws(() => planChain(human, far, { base: { surfaceY: 0 } }), error => error instanceof ChainError && /^Cannot take "mug": /.test(error.message));
+  const twice = [...five.slice(0, 3), { take: { object: diningObject('glass'), position: [.72, .6, 2.05], id: 'glass' } }];
+  assert.throws(() => planChain(human, twice, { base: { surfaceY: 0 } }), error => error instanceof ChainError && /The right hand cannot take "glass": it holds "mug"/.test(error.message));
 });
