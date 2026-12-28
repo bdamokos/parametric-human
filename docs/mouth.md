@@ -63,6 +63,39 @@ figure.setPose({ morphs: { jaw_open: .3, expr_lip_seal: 1 }, mouth: { side: 3, s
 
 Where the tongue meets a tooth, the palate or the floor, it flattens against it. The sides of a raised tongue press against the upper teeth. The floor of the mouth comes up under a tip that rises.
 
+## Gestures and treats
+
+Use `createTongueMotion(human)` on an adult. Each call poses the figure, including the jaw and lips. Pass the rest of the pose as the last argument. The next ordinary `human.setPose(entry)` returns control to speech or an expression.
+
+```js
+import { createTongueMotion } from 'parametric-human/solvers/tongue';
+import { createIceCream, createLollipop } from 'parametric-human/props/treats';
+
+const tongue = createTongueMotion(figure);
+tongue.pose({ protrusion: .85, sweep: -.6, curl: .5 });
+tongue.gesture('upper', .45);
+
+const cone = createIceCream({ color: '#ffc6af' });
+scene.add(cone.root);
+const taste = tongue.lick(cone, { hand: 'left' });
+function drawTaste(phase) {
+  taste(phase, { surfaceY: 0 });
+  renderer.render(scene, camera);
+}
+drawTaste(.5);
+cone.dispose();
+```
+
+| Call | Controls |
+| --- | --- |
+| `pose(controls, entry)` | `protrusion` from 0 (rest) to 1 (full reach). `sweep`, `elevation` and `curl` from −1 to 1. Positive moves left, raises the blade or turns the tip up. Choose `lip: 'upper'` or `'lower'` to slide along the fitted lip with `sweep`. |
+| `gesture(name, phase, entry)` | `'playful'` sticks the tongue out, `'concentration'` holds it to one side, `'upper'` and `'lower'` sweep a lip. |
+| `lick(item, { hand })` | Returns a function of `(phase, entry)`. Choose a treat, `'finger'` for the index tip or `'papercut'` for a closer look at the pad. The hand defaults to `'right'`. |
+
+Advance phase from 0 to 1 for a complete reach, stroke and withdrawal. Prepare the grip once, then sample in any order. Keep the treat in the scene while using it. `createLollipop({ flat: true })` makes a disc and `createLollipop()` a ball. Both treats accept `radius` and `color`. Set `stickLength` and `stickRadius` for the lollipop or `coneHeight` for the waffle cone. Lengths are in metres.
+
+For another surface, supply `target` instead of `lip`. Pass a world point as a `Vector3` or `[x, y, z]` in metres, or a function returning `{ point, normal }` after the head moves. The normal points out of a convex surface towards the tongue. Both `target` and `lip` default to full protrusion. An active pose returns the four joint positions and tip in `path`, with `tip` and the requested `target` in world coordinates. `error` measures tip-to-target distance in metres. A distant target stops the tip at the edge of its reach.
+
 ## Speech
 
 `articulate(weights, expression)` blends the 15 mouth shapes that speech tools commonly name and returns `{ morphs, tongue }` for `setPose`. The optional second argument holds expression weights. Speech takes over how far they open or press the lips, and the rest of the face stays.

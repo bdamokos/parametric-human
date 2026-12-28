@@ -47,6 +47,8 @@
     "./hands/wear": "./src/hands/wear.mjs",
     "./hair/hairline": "./src/hair/hairline.mjs",
     "./studio": "./src/studio/index.mjs",
+    "./props/treats": "./src/props/treats.mjs",
+    "./solvers/tongue": "./src/solvers/tongue.mjs",
     "./examples/tattoo": "./examples/plugins/tattoo.mjs",
     "./node/adult": "./src/node/adult.mjs",
     "./node/figure": "./src/node/figure.mjs",

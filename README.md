@@ -127,6 +127,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ![Neutral face, isolated morphs, a gaze target and five samples from the expression engine](docs/media/expressions.webp)
 
 - **Speech.** Pass [IPA](docs/speech.md) in any language, plain text (English, French, Hungarian or Vietnamese) or a recording with its text or IPA; lips, jaw and tongue [form sounds](docs/mouth.md) on the teeth.
+- **Tongue.** [Curl the tip or sweep a lip](docs/mouth.md#gestures-and-treats), raise a lollipop or cone for a taste, or touch a fingertip to the tongue.
 - **Conversation.** [Gestures, gaze and listening](docs/conversation.md) follow speech stress and pauses.
 - **Expressions.** The [expression engine](docs/facial-expression.md) blends emotions over time, such as worry behind a polite smile above.
 - **Photographs.** A [studio](docs/photo-studio.md) with five kinds of light refines the picture on the canvas while nothing moves: soft shadows of real lamps, light inside the skin and through the ears.

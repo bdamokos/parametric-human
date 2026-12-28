@@ -935,6 +935,7 @@
       "solveGrip",
       "solveHandshape",
       "planDining",
+      "createTongueMotion",
       "planManipulation",
       "createPhoneInteraction",
       "createPocketHands",
@@ -1849,6 +1850,13 @@
       "closeShadow",
       "createPhotoStudio",
       "studioPresets"
+    ],
+    "./props/treats": [
+      "createLollipop",
+      "createIceCream"
+    ],
+    "./solvers/tongue": [
+      "createTongueMotion"
     ]
   },
   "presets": {
