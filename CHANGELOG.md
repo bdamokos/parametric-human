@@ -8,12 +8,12 @@
 - The smile fold of older faces runs on round the corner of the mouth, live and in films.
 - A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness.
 - `seated_trousers` with a raised back, longer legs and a thigh pocket within reach while seated, and a `magnetic_shirt` with a shorter front and a concealed fastening.
-- Legs cross knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). Hands, trousers and skirts lie over the crossed legs. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`). See [sitting](docs/sitting.md).
+- Legs cross knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). Call `enableSeatedFolds()` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit skirts, dresses and trousers over crossed legs. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`). See [sitting](docs/sitting.md).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear (`planHabit`). See [habits](docs/habits.md).
 - Shirts and knits with the sleeves rolled or pushed up (`sleeves`) and tucked in, half tucked or out (`tuck`). See [styling](docs/styling.md).
 - Jackets, the peacoat, cardigan, hoodie and track top hang open over the top beneath, or part of the way (`open`). See [open fronts](docs/wardrobe.md#open-fronts).
-- Seated trousers fold across the groin, over the lap and behind the knee, their waistband stays even and their hems lie on the shoe without teeth.
-- Shoes crease over the ball as the heel comes up, and foam soles give under the weight.
+- `enableSeatedFolds()` also adds folds across the groin, over the lap and behind the knee of long trousers in seated poses. The waistband stays even and the hems lie on the shoe without teeth.
+- Call `enableFootwearResponse()` from `parametric-human/wardrobe/footwear` before assembling the figure to crease shoes over the ball as the heel comes up and compress foam soles under the weight.
 - Hands stay alive while they hold a sign. The British letters B, H, S, V and W and the French F touch and change more cleanly.
 - [Waiting in line](docs/queue.md) with luggage, through `parametric-human/solvers/queue`: a case on four casters (`spinnerCase`) that rolls along beside its owner, a bag taken up and set down for a step, a deeper lean to look past the line, and `planClip` for a heel clipped by a foot or a case, with both people reacting.
 - People [lie](docs/lying.md) on their back, front or side, curl up or lean back in bed. Body, head and limbs settle on the mattress and the pillow, which give way (`planLying`).
