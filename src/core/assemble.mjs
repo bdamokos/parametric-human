@@ -367,13 +367,15 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
           yield;
         }
       };
-      const hands = [onHand(base), ...picked('near')], [often] = picked('often');
+      const hands = [onHand(base), ...picked('near')], [often] = picked('often'), [feet] = picked('feet');
       const last = figure.finer.filter(({ again }) => again).map(({ again }) => again.map(round => round(base)));
       const more = Array.from({ length: Math.max(0, ...last.map(rounds => rounds.length)) }, (_, k) => attributes => {
         const each = last.flatMap(rounds => rounds[k]?.(attributes) ?? []);
         return (a, b) => each.some(ask => ask(a, b));
       });
-      const divide = (all, often) => refineSkin(skin, meta.eyes, { all, hands: i => hands.some(on => on(i)), also, often, more, passes: ends.length ? 3 : 2 });
+      const divide = (all, often) => refineSkin(skin, meta.eyes, {
+        all, hands: i => hands.some(on => on(i)), also, often, more, feet, passes: ends.length || feet ? 3 : 2,
+      });
       if (round) {
         installed.push(refinement = yield* divide(reaches(detail, 'body', 'smooth'), often));
         yield;

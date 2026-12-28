@@ -27,7 +27,7 @@ A named level always takes the same steps, so everybody gets the same detail wha
 
 | Part | Steps, light to rich | `crowd` | `live` | `preview` | `still` | `film` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `body` | `coarse`, `full`, `round` (head and neck subdivided), `smooth` (all of it), `displaced` | `coarse` | `round` | `smooth` | `smooth` | `displaced` |
+| `body` | `coarse`, `full`, `round` (head, neck and bare adult feet subdivided), `smooth` (all of it), `displaced` | `coarse` | `round` | `smooth` | `smooth` | `displaced` |
 | `skin` | `plain`, `mapped`, `layered` | `plain` | `mapped` | `layered` | `layered` | `layered` |
 | `eyes` | `painted`, `layered`, `fine` | `painted` | `layered` | `fine` | `fine` | `fine` |
 | `hair` | `solid`, `cards`, `dense`, `strands` | `solid` | `cards` | `dense` | `strands` | `strands` |
