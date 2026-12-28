@@ -175,6 +175,27 @@ const stoops = (person, low) => {
 };
 test('people stoop over a rollator as its grips go down', () => { stoops(human, [0, .01, .02, .03]); });
 
+// Catches hands that open and close on the levers in the middle of a walk, and a
+// thumb that lets go of the grip as the fingers brake.
+test('people brake a rollator to stop it or hold it on a slope, with the thumbs round the grips', () => {
+  const thumb = r => at(bones.thumb_03_l).sub(r.thing.position).applyQuaternion(r.thing.quaternion.clone().invert());
+  for (const [options, wanted] of [[{ route: [[0, 0], [0, 3], [3, 3]] }, [.2, 0]], [{ ground: groundSlope({ pitch: -4.8, start: 1 }) }, [.2, .3]]]) {
+    const p = plan('rollator', options), end = p.read.position(p.duration + 1), seen = { stop: 0, middle: 0 }, home = new Vector3();
+    let off = 0, was = 0;
+    for (const { t, r } of frames(p, 1 / 30)) {
+      const s = r.thing.distance, when = s > 2.5 && s < end - 1.5 ? 'middle' : 'stop';
+      seen[when] = Math.max(seen[when], r.squeeze);
+      if (s < .8 && !options.ground || t < .2) assert.equal(r.squeeze, 0, 'brakes at ' + t.toFixed(2));
+      assert.ok(Math.abs(r.squeeze - was) < .2, `the levers snap by ${r.squeeze - was} at ${t.toFixed(2)}`);
+      was = r.squeeze;
+      const now = thumb(r).sub(at(bones.hand_l).sub(r.thing.position).applyQuaternion(r.thing.quaternion.clone().invert()));
+      if (!t) home.copy(now); else off = Math.max(off, Math.abs(now.length() - home.length()));
+    }
+    assert.ok(seen.stop > wanted[0] && (wanted[1] ? seen.middle > wanted[1] : !seen.middle), JSON.stringify(seen));
+    assert.ok(off < .002, `the thumbs open by ${off} m`);
+  }
+});
+
 test('nothing about the body jumps from one frame to the next', () => {
   const plans = [planKerb({ skeleton, thing: 'wheelchair', load: 70, kerb: { height: .1, distance: 2.5 }, seed: 3 }), planKerb({ skeleton, thing: 'pram', kerb: { height: .12, distance: 2.5 }, seed: 3 }),
     plan('wheelchair'), plan('rollator', { route: [[0, 0], [0, 3], [3, 3]] }), plan('rollator', { handleHeight: .8, walker: frail })], dt = 1 / 60;

@@ -136,7 +136,7 @@ const double = bakePerson(human, { things: [pram], clips: { walk } });
 3. **Steps.** The walking solver places the feet with that pace, shorter steps and a longer double support under load. The body stands as far back as nearly straight arms allow, so that the shoes stay behind the wheels.
 4. **Force.** The arms act as a damped spring between the hips and the handles. The thing is integrated at 240 Hz from the force in the hands, its mass, the rolling resistance and the slope. Behind a heavy thing the lean comes first, and the wheels wait for the first step. A light one goes with the hips. Standing on a slope, the hands hold what the wheels do not.
 5. **Posture.** The hand force turns the body back about its feet, so its weight moves ahead of them until the two balance: 62% of that by leaning the trunk and the rest by the hips. Between the grips of a rollator they step in under the weight on their hands and stay upright, and the knee bends 4 to 11° less in swing, more so with age, weak legs or poor balance. The pelvis tips forward with the trunk, 1.3 to 2.6° further than in a free walk on level ground and up to 6° further on a steep ramp. Holding a chair back, people straighten the arms, bend the knees and take short steps.
-6. **Hands.** Both wrists are solved onto the handles in every frame.
+6. **Hands.** Both wrists are solved onto the handles in every frame. Behind a rollator the fingers draw the brake levers to stop and to hold it on the way down a slope, with the thumbs round the grips.
 
 Planning takes 20 ms to 1.5 s, longest on slopes. A frame takes 0.2 to 0.7 ms.
 
