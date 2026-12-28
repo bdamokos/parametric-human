@@ -1,11 +1,11 @@
 // What people do with their hands and eyes while they wait. A plan decides it
 // once, from the outlines, so nobody reaches into the one ahead.
-import { sampleMotorNoise } from './motor-variability.mjs';
+import { sampleMotorNoise, sampleStance } from './motor-variability.mjs';
 import { mixSeed } from '../shared/random.mjs';
 import { keyOf } from '../shared/seeded.mjs';
 import { HANDLING } from './bag.mjs';
 import { outlineGap } from './outline.mjs';
-import { mayMeet, outlineAt, TICK } from './track.mjs';
+import { mayMeet, outlineAt, swayingAt, TICK, walkAt } from './track.mjs';
 import { known, smoothstep as ease } from './vectors.mjs';
 
 // Even numbers from 0 to 1 for a seed and a place in the list.
@@ -73,27 +73,35 @@ function worthwhile(tracks, a, b) {
   for (let k = a; k <= b; k++) if (k === b || !(k % STILL) || walks.some(([from, until]) => k >= from && k <= until)) ticks.push(k);
   return ticks;
 }
-// Whether somebody else is closer than `CLEAR` at one of the ticks.
+// Whether somebody else is closer than `CLEAR` at one of the ticks, with
+// everybody over the middle between their feet or where the weight takes them.
+// Two who sway towards each other come up to `SWAYS` closer.
+const SWAYS = .3;
 function crowded(track, near, ticks) {
   return ticks.some(k => {
     const own = outlineAt(track, k);
     return own && near.some(other => {
       const parts = outlineAt(other, k);
-      return parts && mayMeet(own, parts, CLEAR) && outlineGap(own, parts, CLEAR) < CLEAR;
+      if (!parts || !mayMeet(own, parts, CLEAR + SWAYS)) return false;
+      return outlineGap(own, parts, CLEAR) < CLEAR || outlineGap(swayingAt(track, k), swayingAt(other, k), CLEAR) < CLEAR;
     });
   });
+}
+function forget({ placed }, ticks) {
+  for (let k = ticks[0]; k <= ticks.at(-1); k += .5) placed.delete(k);
+  placed.delete(ticks.at(-1) + .5);
 }
 
 // Add something to a list of a track if nobody comes too close for it.
 function fits(track, near, list, wait) {
-  const ticks = worthwhile([track, ...near], Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK)), forget = () => { for (let n = ticks[0]; n <= ticks.at(-1); n++) track.placed.delete(n); };
+  const ticks = worthwhile([track, ...near], Math.max(0, Math.floor(wait.from / TICK)), Math.ceil(wait.until / TICK));
   // Whoever reads a phone may be drawn without one.
   for (const way of new Set([withoutPhone(wait), wait])) {
     list.push(way);
-    forget();
+    forget(track, ticks);
     if (crowded(track, near, ticks)) {
       list.pop();
-      forget();
+      forget(track, ticks);
       return false;
     }
     if (way !== wait) list.pop();
@@ -215,12 +223,12 @@ export function planSteps(tracks, duration) {
         if (back - t < 2) break;
         const { position: { x, z }, yaw: turned } = feet[side], out = side === 'left' ? 1 : -1, ahead = small * (draw(seed, 274, t) < .5 ? -1 : 1) * (.05 + .06 * draw(seed, 275, t)), aside = out * small * (.005 + .05 * draw(seed, 276, t));
         const from = { x, z, yaw: turned }, to = { x: x + aside * Math.cos(yaw) - ahead * Math.sin(yaw), z: z + aside * Math.sin(yaw) + ahead * Math.cos(yaw), yaw: turned - out * (.16 * draw(seed, 277, t) - .03) };
-        const pair = [{ side, at: t, from, to }, { side, at: back, from: to, to: from }], ticks = worthwhile([track, ...near], Math.floor(t / TICK), Math.ceil((back + STEP) / TICK)), forget = () => { for (let n = ticks[0]; n <= ticks.at(-1); n++) track.placed.delete(n); };
+        const pair = [{ side, at: t, from, to }, { side, at: back, from: to, to: from }], ticks = worthwhile([track, ...near], Math.max(0, Math.floor((t - OVER) / TICK)), Math.ceil((back + STEP + BACK) / TICK));
         track.shuffles.push(...pair);
-        forget();
+        forget(track, ticks);
         if (crowded(track, near, ticks)) {
           track.shuffles.length -= 2;
-          forget();
+          forget(track, ticks);
         }
         t = back + every(t);
       }
@@ -284,6 +292,20 @@ export function stepAt({ shuffles }, t) {
 // the left one (1).
 export function weightAt({ shuffles }, t) {
   return (shuffles ?? []).reduce((sum, { side, at }) => sum + (side === 'left' ? -1 : 1) * Math.min(ease((t - at + OVER) / OVER), ease((at + STEP + BACK - t) / BACK)), 0);
+}
+
+// Where the hips of somebody who stands are, to the left of the middle between
+// the feet (x) and ahead of it (z), in metres. The weight goes from one leg to
+// the other as in `createIdleLife`, forward and back by as much as the feet
+// are apart that way.
+const SIDEWAYS = .25, AHEAD = .4, SETTLE = .5, LEAVE = .7;
+export function swayAt(track, t) {
+  const { person: { seed = 0, restlessness, stanceWidth = .18 }, walks } = track, walk = walkAt(track, t), { start, plan, late } = walk, next = walks[walks.indexOf(walk) + 1];
+  const still = (start === -Infinity ? 1 : ease((t - start - plan.duration - (late?.(t) ?? 0)) / SETTLE)) * (next ? ease((next.start - t) / LEAVE) : 1);
+  if (!still) return { x: 0, z: 0 };
+  // Hips go little further than over one foot.
+  const load = sampleStance(t, { seed, restlessness }).load + .55 / SIDEWAYS * weightAt(track, t), over = Math.max(0, Math.abs(load) - 1), much = still * (load - Math.sign(load) * (over - .3 * Math.tanh(over / .3)));
+  return { x: SIDEWAYS * stanceWidth * much, z: AHEAD * (plan.apart ?? 0) * much };
 }
 
 // How long the head takes for a turn of an angle, in seconds, for somebody in

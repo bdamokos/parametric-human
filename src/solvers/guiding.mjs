@@ -67,7 +67,7 @@ function sleeveOf({ human, side, shoulder, elbow, upper }, wide) {
 export function planGuiding(guide, guided, { points, side = 'left', speed, seed = 0, variability = {}, ...more } = {}) {
   expectOptions(more, ['points', 'side', 'speed', 'seed', 'variability'], 'option');
   expectOptions(variability, ['guide', 'guided'], 'person in variability');
-  checkPair(guide, guided);
+  checkPair(guide, guided, 'Sighted guiding');
   if (!Array.isArray(points) || points.length < 2) throw new TypeError('Expected at least two points { x, z }');
   if (!opposite[side]) throw new RangeError('Expected side as left or right');
   for (const human of [guide, guided]) human.setPose({ surfaceY: 0 });
