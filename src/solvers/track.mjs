@@ -54,8 +54,8 @@ function standAt(person, { x, z, yaw, feet }) {
 }
 
 // Hands that push, pull or lean on a stick don't swing, and the feet stay behind the wheels.
-export function burden({ outline, maxStep, support, bag, hand = support?.hand ?? bag?.hand }, load) {
-  return { ...(outline.grips || hand) && { armSwing: !outline.grips && { left: hand !== 'left', right: hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => { const own = load?.(s); return { ...own, maxStep: Math.min(maxStep, own?.maxStep ?? Infinity) }; } : load } };
+export function burden({ outline, maxStep, stiff, support, bag, hand = support?.hand ?? bag?.hand }, load) {
+  return { ...(outline.grips || hand) && { armSwing: !outline.grips && { left: hand !== 'left', right: hand !== 'right' } }, ...(load || maxStep) && { load: maxStep ? s => { const own = load?.(s); return { ...own, maxStep: Math.min(maxStep, own?.maxStep ?? Infinity), ...stiff && { stiff } }; } : load } };
 }
 
 export function walkAt({ walks }, t) {
