@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Quaternion, Vector3 } from 'three';
 import { assembleHuman, createHelperDriver } from 'parametric-human';
-import { evaluateLocomotionPose } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, groundStairs } from 'parametric-human/solvers';
 import { ChainError, planChain } from 'parametric-human/solvers/chain';
 import { evaluateSitToStandPose } from 'parametric-human/solvers/sit-to-stand';
 import { loadHuman } from 'parametric-human/node';
@@ -201,6 +201,28 @@ test('a hand that brings its own solver has it to the end, and the other hand ge
   const frame = chain.pose(1.5);
   assert.ok(frame.hands.right.position.distanceTo(frame.point([-.28, .15, .3])) < .015, 'the right hand is not on its goal');
   assert.throws(() => planChain(human, stages, { tasks: [{ id: 'both', hand: 'left', goal: reach, solve: raise(human) }] }), /Only a hand task brings its own solver/);
+});
+
+test('up a flight of stairs the chain keeps the height of the last step, with tasks on top', t => {
+  const human = assembleHuman(base);
+  t.after(() => human.dispose());
+  const flight = { rise: .16, run: .3, count: 6, start: 1.2 }, ground = groundStairs(flight), top = flight.rise * flight.count;
+  const reach = (frame, hand) => ({ position: frame.point([hand === 'left' ? .2 : -.2, .3, .3]) });
+  const chain = planChain(human, [{ walk: { to: { x: 0, z: 4 }, ground } }, { stay: { for: 1 } }], { tasks: [
+    { id: 'phone', hand: 'right', start: 1, end: 3, goal: reach },
+    { id: 'strap', hand: ['right', 'left'], start: 2, duration: 1, wait: 3, goal: reach },
+  ] });
+  assert.deepEqual(chain.report.map(({ outcome, hand, start }) => [outcome, hand, start]), [['as asked', 'right', 1], ['later', 'right', 3]]);
+  const { bones } = human, [walk, stay] = chain.links, sole = walk.begin.feet.left.ankle.y;
+  // Somebody who stays at the top stands on the top, not on the floor the chain began on.
+  for (const seconds of [chain.seams[0].start, stay.start + .5, chain.duration]) {
+    chain.pose(seconds);
+    for (const name of ['foot_l', 'foot_r']) assert.ok(Math.abs(at(bones[name]).y - top - sole) < .002, name + ' is ' + (at(bones[name]).y - top).toFixed(3) + ' m above the landing at ' + seconds.toFixed(2) + ' s');
+  }
+  // On the way up the hand is on its goal while the hips climb.
+  const frame = chain.pose(2.5);
+  assert.ok(frame.hands.right.position.distanceTo(frame.point([-.2, .3, .3])) < .015);
+  assert.ok(at(bones.pelvis).y > walk.begin.position.y + .05, 'the hips have not begun to climb at 2.5 s');
 });
 
 // The hand and the mug need the skin of a built body.
