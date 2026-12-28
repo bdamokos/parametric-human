@@ -3,10 +3,10 @@
 // grip, lift and fan out. Optional, for adult feet. See docs/foot-biomechanics.md.
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
-import { footbeds, footMotion } from '../shared/foot-contact.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
 import { baseGeometry, copyShape, dents, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
+import { footbeds, footMotion } from '../shared/sole-profile.mjs';
 import { upload } from '../shared/upload.mjs';
 import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
 import { readGround } from './ground.mjs';
