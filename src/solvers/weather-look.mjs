@@ -159,7 +159,7 @@ const looks = {
   roughnessFactor = mix( roughnessFactor, .3, .78 * wetFilm );
   #if ! defined( USE_CLEARCOAT ) || ! defined( PHYSICAL )
     normal = normalize( mix( normal, wetTop, .5 * wetOn ) );
-    roughnessFactor = mix( roughnessFactor, .14, wetOn * ( 1.0 - wetTrail ) );
+    roughnessFactor = mix( roughnessFactor, .18, wetOn * ( 1.0 - wetTrail ) );
   #endif
 `,
   hair: `${start}
@@ -182,6 +182,10 @@ const drops = `
   material.clearcoatF90 = mix( material.clearcoatF90, mix( 1.0, .3, wetTrail ), wetOn );
   // Skin under water hardly mirrors: the two bend light almost alike.
   material.specularColor *= 1.0 - .8 * wetOn; material.specularColorBlended *= 1.0 - .8 * wetOn; material.specularF90 *= 1.0 - .8 * wetOn;
+#else
+  // Skin without a coat gleams more there itself, most along the far edge of a drop.
+  vec3 wetGlint = vec3( mix( .08 + .2 * clamp( - wetLens, 0.0, 1.0 ), .05, wetTrail ) );
+  material.specularColor = mix( material.specularColor, wetGlint, wetOn ); material.specularColorBlended = mix( material.specularColorBlended, wetGlint, wetOn );
 #endif
 `;
 
