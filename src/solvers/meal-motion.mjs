@@ -197,6 +197,12 @@ export function mealPath(motion, hand, ease) {
       if (course && !cut) {
         const idle = Math.max(ease((close - BITE - .40) / 1.25), 1 - ease(t / .68));
         const rest = aside(elapsed);
+        // The wrist comes back first, then eases down and rolls inward
+        // once the empty utensil clears the dish.
+        const settle = Math.max(1 - ease(t / .48), ease((close - BITE - 1.20) / .76));
+        rest.offset.y += .008 * (1 - settle);
+        rest.offset.z -= .016 * settle;
+        rest.rotation.multiply(new Quaternion().setFromAxisAngle(shaftAxis, s * .13 * settle));
         offset.lerp(rest.offset, idle);
         rotation.slerp(rest.rotation, idle);
       }

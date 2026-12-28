@@ -1,12 +1,12 @@
 // People in the plans of queues and corridors who ride, push or lean on something.
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
-import { Vector3 } from 'three';
+import { Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { personClips } from 'parametric-human/crowd';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { closestPair, createMeetingActor, createRiderActor, describeRider, describeWalker, measureOutline, planPassing, planQueue, thingAt } from 'parametric-human/solvers';
-import { append, createTrack, planOnward } from '../src/solvers/track.mjs';
+import { append, createTrack, planOnward, turnAt } from '../src/solvers/track.mjs';
 import { lowChair, syntheticHuman } from './support/synthetic.mjs';
 
 const HZ = 30, human = assembleHuman(syntheticHuman());
@@ -100,6 +100,48 @@ test('someone who is pushed sits in the chair, and a stick stands still while th
     last = { planted: left.planted, position: left.position.clone(), hand };
   }
   assert.ok(last.position.distanceTo(first) > .3, 'it comes along to the counter');
+});
+
+test('a cane user turns a shoulder while keeping the same grip and tip through the pass', () => {
+  const people = [walker({ uses: 'stick', hand: 'left', seed: 22 }), walker({ from: 'end', enter: 1, seed: 23 })];
+  const scene = planPassing({ people, path: [{ x: 0, z: 0 }, { x: 0, z: 10 }], width: 1.85, duration: 16 });
+  const [track] = scene.people;
+  assert.ok(closestPair(scene).gap > 0);
+  assert.ok(track.turns.length, 'the cane user makes room');
+  const draw = createMeetingActor(human, track), plain = createMeetingActor(human, { ...track, turns: [] });
+  const at = track.turns[0].at, spine = () => human.bones.spine_03.getWorldQuaternion(new Quaternion());
+  const sample = (actor, t) => {
+    const { aids: { left: cane } } = actor(t), hand = knuckle('left', cane);
+    return { cane, hand, chest: spine() };
+  };
+  let turn = 0, planted = 0;
+  for (let t = at - 1; t < at + .8; t += 1 / HZ) {
+    const before = sample(plain, t), after = sample(draw, t);
+    assert.ok(after.cane.position.distanceTo(before.cane.position) < .001, 'the stick follows the same tip path');
+    assert.ok(after.hand.distanceTo(before.hand) < .003, 'the grip stays in place');
+    const yaw = turnAt(track, t)?.angle ?? 0;
+    const expected = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -yaw).multiply(before.chest);
+    assert.ok(after.chest.angleTo(expected) < .02, `the chest keeps the planned turn at ${t.toFixed(2)} s`);
+    const angle = after.chest.angleTo(before.chest);
+    turn = Math.max(turn, angle);
+    if (after.cane.planted && angle > .06) planted++;
+  }
+  assert.ok(turn > .1 && planted > 3, `the cane user turns ${turn} rad, through ${planted} planted samples`);
+});
+
+test('the hips and shoulders settle over one foot while both shoes stay planted', () => {
+  const { people: [track] } = planQueue({ people: [walker({ seed: 10, waits: [] })], path: [{ x: 0, z: 0 }, { x: 0, z: -4 }], duration: 16 });
+  assert.ok(track.shifts.length, 'the queue has a weight transfer');
+  const draw = createMeetingActor(human, track), plain = createMeetingActor(human, { ...track, shifts: [] });
+  const { from, until, x } = track.shifts[0], t = (from + until) / 2;
+  const at = name => human.bones[name].getWorldPosition(new Vector3()), feet = () => ['ball_l', 'ball_r'].map(at);
+  plain(t);
+  const shoes = feet(), hips = at('pelvis'), shoulder = at('upperarm_l');
+  draw(t);
+  const drift = feet().map((foot, i) => foot.distanceTo(shoes[i]));
+  assert.ok(drift.every(by => by < .0015), `the shoes move ${drift.map(by => (1000 * by).toFixed(1)).join(' and ')} mm`);
+  assert.ok(Math.sign(x) * (at('pelvis').x - hips.x) > .025, 'the pelvis moves over the load-bearing leg');
+  assert.ok(Math.abs((at('upperarm_l').x - shoulder.x) - (at('pelvis').x - hips.x)) > .02, 'the shoulders counterbalance the hips');
 });
 
 test('hands meet while people wait, and part before they walk away', () => {
@@ -199,7 +241,7 @@ test('the hips stay level for somebody who steps into a turn', () => {
     append(track, planOnward(track, 0, { targetPos, targetYaw: turn, speed: 1.1 }));
     return { draw: createMeetingActor(human, track), until: track.walks[1].plan.duration };
   };
-  for (const [turn, far] of [[1.2, 1.6], [2.6, 3]]) {
+  for (const [turn, far] of [[1.2, 1.6], [2.6, 3], [Math.PI, 3], [-Math.PI, 3]]) {
     human.setPose({});
     const { draw, until } = act(turn, far);
     let last, speed;

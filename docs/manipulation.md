@@ -27,7 +27,7 @@ All parts share one local coordinate system. Its origin is the pivot. Place it w
 
 Give one handle to the active hand and optionally a second to the opposite hand. A handle names a part and describes the contact. A `wrap` takes a cylinder. Its `offset` in metres moves the palm along the cylinder from its centre. A horizontal cylinder runs along X. Allow about 90 mm of clear length and a diameter below the hand’s span.
 
-A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). Read the accumulated turn in degrees from `frame.angleDeg`. Positive rotation about +Y is counterclockwise from above, with either hand. For a coaxial round handle the fingers lift and reset between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Set `pitch` in metres per revolution to move along the thread while turning. The lid stays where it is during each regrip. Optional `rise` in metres lifts it clear after the last turn.
+A `turn` moves the unfixed parts around a unit `axis` by `angleDeg` (right-hand rule). Read the accumulated turn in degrees from `frame.angleDeg`. Positive rotation about +Y is counterclockwise from above, with either hand. For a coaxial round handle the fingers lift and reset between strokes no larger than `strokeDeg`. Use `torqueNm` for starting resistance. Set `pitch` in metres per revolution to move along the thread while turning. The lid stays where it is during each regrip. Optional `rise` gives the lift in metres. On a jar, the hand begins lifting during the last few degrees of the turn, then carries the lid clear.
 
 On a threaded cap, set `motion.seed` to vary the length and timing of successive turns. The first turn uses the full available stroke. The last turns use up the remaining angle, with a shorter final push. Changing the seed varies the rhythm while replaying the same seed gives the same poses.
 
@@ -110,7 +110,7 @@ A lever has a horizontal rail offset from its pivot. Use a `wrap` on the rail an
 
 For a drawer, give the front and bar separate parts that move together. Use a `wrap` on a horizontal bar along X, with a `path` that pulls towards the person along −Z. If the front blocks a full grip, the fingers can hook over the bar from above. Leave room for them behind the bar and above it as the hand lets go.
 
-For a key, put its bow at the origin and the blade along +Z. Use `style: 'lateral'` and give the bow box half extents with the thin dimension along Y. The thumb and the side of the folded index finger oppose one another. The active hand keeps its purchase on the bow through the turn.
+For a key, put its bow at the origin and the blade along +Z. Use `style: 'lateral'` and give the bow box half extents with the thin dimension along Y. The thumb and the side of the folded index finger oppose one another. The grip follows the two flat faces through the turn. The blade stays on the lock axis while the wrist adjusts to keep the thumb and index in contact.
 
 For a movable object set `motion.carry` to a translation, for example `[0, .03, -.05]` to raise it 30 mm and bring it 50 mm closer. Both parts travel together before the turn and return together afterwards. `fixed` then means fixed relative to the supporting hand. A larger `massKg` slows pickup and increases trunk involvement. `torqueNm` lengthens the first hold and the first turn.
 

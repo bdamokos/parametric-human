@@ -37,6 +37,9 @@ const thumbs = {
 // How far the wrist lies past the mouth when the hand is all the way in, and
 // how far the hand travels, as shares of its length.
 const seat = { in: .02, out: -.34 }, travel = 1.02;
+// In a sewn pouch even a hand with the thumb hanging over the rim can slide
+// in past its middle knuckles. With the thumb in, it already fills the pouch.
+const pouchSeat = -.12;
 // How far the hand presses into what is under it.
 const usualSink = .009;
 const on = (pocket, side) => pocket.side === side[0] || pocket.side === 'both';
@@ -174,7 +177,8 @@ export function createPocketHands(figure, options = {}) {
     const values = anglesOf(model, { ...shapes[pocket.hand ?? 'flat'], thumb: thumbs[thumb] }, anglesOf(model, HANDSHAPES.relaxed.angles));
     const posed = poseSkin(skin, values), size = 2.2 * skin.size, heading = pocket.heading;
     // The right hand comes into a pouch from its other side.
-    const way = pocket.side === 'both' && side === 'right' ? -1 : 1, mouth = line.at(pocket.entry ?? .56);
+    const thumbOverPouch = thumb === 'out' && pocket.sewn && pocket.side === 'both';
+    const way = pocket.side === 'both' && side === 'right' ? -1 : 1, mouth = line.at((pocket.entry ?? .56) - (thumbOverPouch ? .06 : 0));
     const ds = -way * Math.sin(heading), dy = -Math.cos(heading);
     mouth[0] *= way;
     // No finger goes past the bottom of the bag or its front edge.
@@ -182,7 +186,7 @@ export function createPocketHands(figure, options = {}) {
     for (let i = 1; i < posed.length; i += 3) long = Math.max(long, posed[i]);
     const at = d => [mouth[0] + d * ds, mouth[1] + d * dy];
     const radius = d => find(...at(d))?.r, spot = [0, 0, 0], tip = new Vector3();
-    let bag = Math.min(size * seat[thumb] + long, pocket.bag ?? Infinity);
+    let bag = Math.min(size * (thumbOverPouch ? pouchSeat : seat[thumb]) + long, pocket.bag ?? Infinity);
     if (Number.isFinite(front)) for (const ahead = chart.out(at(bag / 2)[0], new Vector3()); bag > .06; bag -= .004) {
       chart.from(...mouth, radius(0) ?? .12, tip);
       tip.x += chart.sign * bag * ds * ahead.z; tip.z -= chart.sign * bag * ds * ahead.x;

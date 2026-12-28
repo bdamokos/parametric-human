@@ -227,22 +227,28 @@ if (bases) test('a thumb stays outside a pocket only where nothing hangs over it
 
 // The head leans and turns while people stand. A target on it goes along. One in
 // the room ended up inside the neck for this seed, and the elbow jumped 44 cm.
-for (const jacket of bases ? ['oxford_shirt', 'denim_jacket'] : []) test(`folded arms in ${jacket}: a hand goes to the ear and back without a jump`, async t => {
+const toEar = [['oxford_shirt', 'crossed', 5], ['denim_jacket', 'crossed', 5], ['oxford_shirt', 'behind', 1]];
+for (const [jacket, use, seed] of bases ? toEar : []) test(`${use} in ${jacket}: a hand goes to the ear and back without a jump`, async t => {
   const human = assembleHuman(await loadHuman(join(bases, 'male_base.glb')), { level: 'crowd', wardrobe: [jacket, 'chinos', 'derby'] });
   t.after(() => human.dispose());
   show(human, {});
   const { head } = human.bones, inHead = head.matrixWorld.clone().invert(), eye = at(human, 'eye_l'), towards = (...d) => new Vector3(...d).transformDirection(inHead).toArray();
   const ear = { frame: 'head', position: head.worldToLocal(new Vector3(.13, eye.y - .13, eye.z - .06)).toArray(), palmNormal: towards(-1, 0, .1), fingerDir: towards(-.15, 1, -.25) };
-  const seed = 5, standing = planStanding(human, { seed, uses: ['crossed'] }), idle = createIdleLife({ seed, standing, way: 1 }), mixer = createChannelMixer({ layers: { task: {} } });
+  const standing = planStanding(human, { seed, uses: [use] }), idle = createIdleLife({ seed, standing, way: 1 }), mixer = createChannelMixer({ layers: { task: {} } });
   mixer.claim('task', { channels: ['hand_l'], at: 21, until: 23 });
   const pose = seconds => idle.sample(20 + seconds, { pose: { surfaceY: 0 }, mixer, layers: { task: { hands: { hand_l: ear } } } }).pose;
   const plan = planArmMotion(human.skeleton, seconds => pose(seconds).hands, { to: 5, pose: seconds => show(human, pose(seconds)) });
   const step = rate => {
     let most = 0;
-    for (let i = .9 * rate, before; i <= 4.5 * rate; i++) {
+    for (let i = use === 'behind' ? 0 : .9 * rate, before, previous; i <= 4.5 * rate; i++) {
       show(human, pose(i / rate));
       plan.solve(i / rate);
       const now = at(human, 'lowerarm_l');
+      if (use === 'behind') {
+        const wrist = at(human, 'hand_l');
+        if (previous) assert.ok(wrist.distanceTo(previous) * rate < 3.9, 'the wrist rushes around the hip');
+        previous = wrist;
+      }
       if (before) most = Math.max(most, now.distanceTo(before));
       before = now;
     }
@@ -293,5 +299,28 @@ if (bases) test('folded hands lie in front of a skirt', async t => {
     }
     const deep = Math.max(...joints.map((q, k) => front[k] - q.z));
     assert.ok(deep < .005, `${use} ${seed}: a hand is ${1000 * deep} mm in the skirt`);
+  }
+});
+
+test('after a long stand the free foot lifts, settles in a new place and stays put', () => {
+  const standing = planStanding(human, { seed: 3, uses: 0 }), { side, at: start, duration, period } = standing.change;
+  const idle = createIdleLife({ standing, seed: 3 }), free = 'foot_' + side[0], support = side === 'left' ? 'foot_r' : 'foot_l';
+  const read = t => {
+    show(human, idle.sample(t, { pose: { surfaceY: 0 } }).pose);
+    return { free: at(human, free), support: at(human, support), hips: at(human, 'pelvis') };
+  };
+  const still = read(start - 2), landed = read(start + 4), up = read(start + .45 * duration);
+  assert.ok(up.free.y > still.free.y + .015);
+  assert.ok(landed.free.distanceTo(still.free) > .035);
+  assert.ok(read(start + period - 4).free.distanceTo(landed.free) < .001);
+  assert.ok(read(start + period + 2).free.distanceTo(still.free) < .001);
+  assert.ok(Math.abs(up.hips.x - up.support.x) < Math.abs(up.hips.x - up.free.x));
+  const held = createIdleLife({ standing, seed: 3, restlessness: 0 });
+  show(human, held.sample(start + .45 * duration, { pose: { surfaceY: 0 } }).pose);
+  assert.ok(at(human, free).distanceTo(still.free) < .001, 'a fixed stance must keep both feet on the floor');
+  for (let k = -40; k < 60; k++) {
+    const p = read(start + k / 30);
+    assert.ok(p.support.distanceTo(still.support) < .001, 'the supporting foot slides');
+    assert.ok(p.free.y > still.free.y - .001, 'the free foot goes through the floor');
   }
 });

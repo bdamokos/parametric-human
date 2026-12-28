@@ -80,6 +80,37 @@ function comfort(arm) {
     + .56 * arm.wristFlex ** 2 + 2.2 * arm.wristDeviation ** 2 + .26 * arm.pronation ** 2;
 }
 
+// Find room at the wrist and forearm by swivelling the elbow on the
+// shoulder–wrist circle. Account for the combined 3D bend as well as roll.
+function lidElbow(model, target, arm, easy) {
+  const { shoulder, position } = arm;
+  const axis = position.clone().sub(shoulder).normalize();
+  if (!axis.lengthSq()) return easy;
+  const along = model.palm.along.clone().applyQuaternion(target.quaternion);
+  const palm = model.palm.normal.clone().applyQuaternion(target.quaternion);
+  const initial = easy.elbow.clone().sub(shoulder);
+  const elbow = new Vector3(), upper = new Vector3(), fore = new Vector3(), normal = new Vector3();
+  const swing = new Quaternion();
+  let best = Infinity, chosen = 0;
+  for (const degrees of [0, -4, 4, -8, 8, -12, 12, -16, 16, -24, 24, -32, 32, -40, 40]) {
+    elbow.copy(initial).applyAxisAngle(axis, degrees * DEG).add(shoulder);
+    fore.copy(position).sub(elbow).normalize();
+    upper.copy(elbow).sub(shoulder).normalize();
+    const lift = Math.acos(clamp(-upper.y, -1, 1)) / DEG;
+    const bend = along.angleTo(fore) / DEG;
+    normal.copy(palm).applyQuaternion(swing.setFromUnitVectors(along, fore));
+    const roll = 180 - normal.angleTo(upper.cross(fore).multiplyScalar(-model.sign)) / DEG;
+    const cost = Math.max(0, bend - 34) ** 2 + Math.max(0, roll - 78) ** 2
+      + 2 * Math.max(0, lift - 61) ** 2 + .02 * degrees ** 2;
+    if (cost < best) {
+      best = cost;
+      chosen = degrees;
+    }
+    if (best === 0) break;
+  }
+  return { elbow: initial.applyAxisAngle(axis, chosen * DEG).add(shoulder), cost: easy.cost + .12 * best };
+}
+
 function reachLimit(arm, target) {
   const delta = target.position.clone().sub(arm.shoulder);
   if (delta.z < -.12) return 'The handle is behind the shoulder. Turn to face it.';
@@ -100,7 +131,7 @@ function reachLimit(arm, target) {
 // closing on a different diagonal before giving up on the placement.
 function* purchases(human, side, handle, parts, motion) {
   const rail = handle.style === 'wrap' && handle.part.horizontal && !handle.part.yaw;
-  const tips = handle.style === 'lateral' ? [15, 27, 38, 45, 0]
+  const tips = handle.style === 'lateral' ? [15, 11, 18, 27, 38, 45, 0]
     : handle.style === 'press' ? [15, 30, 45, 0]
     : motion.type === 'sip' ? [-10, -18, -26, 0, 12, 20, 30]
     : handle.style === 'loop' && handle.thumbRest ? [10, 20, 30]
@@ -158,7 +189,7 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, ove
   for (const t of checkpoints) {
     const { origin, move, p } = prepare(t);
     frames.push({ origin, move, p });
-    fits.forEach(({ side, spec }, i) => {
+    fits.forEach(({ side, spec, model, palm }, i) => {
       const base = spec.part.fixed ? move.support?.rotation ?? new Quaternion() : move.handRotation ?? move.rotation;
       const elbowPole = elbowHint(human, side, spec);
       for (const option of candidates[i]) {
@@ -169,7 +200,9 @@ function choosePurchase(human, fits, checkpoints, prepare, parts, closeRail, ove
         const arm = solveHandChain(human.skeleton, side, target, { spine: false });
         option.residual = Math.max(option.residual, arm.positionError + .16 * arm.orientationError);
         if (option.residual > .001) option.limit = reachLimit(arm, target);
-        let cost = overLid && !i ? easyElbow(human.skeleton, side, target, arm).cost : elbowPole || spec.highLock ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
+        let easy = overLid && !i ? easyElbow(human.skeleton, side, target, arm) : null;
+        if (easy && palm !== undefined) easy = lidElbow(model, target, arm, easy);
+        let cost = easy ? easy.cost : elbowPole || spec.highLock ? comfort(arm) : arm.wristFlex ** 2 + 5 * arm.wristDeviation ** 2 + .4 * arm.pronation ** 2;
         // The pinning grip cannot turn in the hand. Favour a side
         // approach when coming straight in would fold the wrist back.
         if (spec.serving && spec.style === 'cutting') cost += 5 * (arm.wristFlex ** 2 + arm.wristDeviation ** 2);
@@ -253,7 +286,8 @@ export function planManipulation(human, object, options = {}) {
   const sip = object.motion.type === 'sip';
   const lips = sip || object.motion.type === 'bite' || feedsWithFork ? lipReader(human) : null;
   const held = object.motion.held === true;
-  const wall = grips[0].part.horizontal || ['press', 'lateral'].includes(grips[0].style);
+  const lateral = grips[0].style === 'lateral';
+  const wall = grips[0].part.horizontal || lateral || grips[0].style === 'press';
   const { pose, low, lean: workingLean, bend: crouch } =
     stance(human, initial, start, grips.at(-1), wall, held && !object.motion.ink, sip);
   const sign = hand === 'right' ? -1 : 1;
@@ -312,6 +346,7 @@ export function planManipulation(human, object, options = {}) {
     if (first.done) throw first.value;
     return first.value;
   });
+  const wideLid = overLid && lift > 0 && fits[0].palm !== undefined;
   const setDown = keepLid && !held && lift > 0 && fits[0].narrow && object.motion.axis[1] > .99;
   const placed = end + (setDown ? .58 : 0);
   // A hand that has put down a drink takes its time on the way back.
@@ -346,6 +381,7 @@ export function planManipulation(human, object, options = {}) {
     const carryTime = lift + (setDown ? .32 : 0);
     const carry = lift ? ease((t - reach) / carryTime) * ease((end - t) / carryTime) : 0;
     const origin = start.clone().addScaledVector(path.carry, carry);
+    const freed = wideLid ? ease((move.lifted * object.motion.rise - clearance) / .04) : 0;
     if (keepLid && lift && grips.length === 2) {
       // The supporting hand draws the jar in and yields a little under
       // torque. Both pieces share this rotation, so the screw advances
@@ -353,23 +389,30 @@ export function planManipulation(human, object, options = {}) {
       const load = move.effort * carry;
       const shift = move.counter * carry;
       const give = setDown ? .25 * load + .075 * shift : .085 * load;
-      const counter = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.sign(path.step) * give);
+      // The supporting hand yields against the screw's turn before the
+      // lid can move alone, taking some rotation out of the working wrist.
+      const follow = wideLid ? 8 * DEG * ease(move.stroke) * (1 - freed) : 0;
+      const counter = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.sign(path.step) * (give + follow));
       origin.z -= .015 * carry + .012 * load + .004 * shift;
       origin.x += sign * (.009 * load + .005 * shift);
       move.support = { rotation: counter, offset: new Vector3() };
       move.rotation.premultiply(counter);
       move.handRotation.premultiply(counter);
     }
-    const away = setDown ? end - lift - .12 : end;
+    // A wide lid starts moving outwards once it has risen clear of the rim.
+    const away = setDown ? end - lift - .12 : wideLid ? end - lift - .19 : end;
     const lower = ease((t - away - .27) / (setDown ? placed - away - .27 : .65));
     if (overLid && lift) {
       // Tip the lid towards the hand that turns it and a little to the chest.
       // That forearm then comes in line with its hand while the elbow hangs,
       // and the wrist of the hand around the vessel straightens as well. The
-      // tilt comes ahead of the lift, before the first turn takes effect. The
-      // loose lid keeps it when the vessel goes down, until it is put down too.
-      const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share * (2 - share));
-      const vessel = tip(carry), lid = t > end - carryTime ? tip(1 - lower) : vessel;
+      // tilt comes ahead of the lift, before the first turn takes effect.
+      // Once the lid clears the rim, the vessel can come upright on its own.
+      const tip = share => new Quaternion().setFromAxisAngle(new Vector3(-Math.cos(65 * DEG), 0, -sign * Math.sin(65 * DEG)), 22 * DEG * share);
+      const vesselShare = carry * (1 - freed);
+      const vessel = tip(vesselShare * (2 - vesselShare));
+      // As it comes down, flatten the wide lid with the lowering forearm.
+      const lid = t > end - carryTime ? tip(1 - (wideLid ? lower : lower ** 2)) : tip(carry * (2 - carry));
       move.support ??= { rotation: new Quaternion(), offset: new Vector3() };
       move.support.rotation.premultiply(vessel);
       move.rotation.premultiply(lid);
@@ -377,19 +420,19 @@ export function planManipulation(human, object, options = {}) {
       move.offset.applyQuaternion(lid);
     }
     const p = origin.clone().add(writing ? move.offset.clone().applyQuaternion(writing.paper) : move.offset);
-    if (keepLid && !held && object.motion.axis[1] > .99 && t > away) {
+    if (keepLid && !held && object.motion.axis[1] > .99 && (t > away || freed)) {
       // Move sideways before lowering the lid. Let the wrist unwind
       // once it clears the jar, keeping the lid fixed in the fingers.
       const lid = grips[0].part;
       const width = Math.max(...grips.map(g => g.part.radius ?? 0));
       const aside = ease((t - away) / .76);
       // Leave space between the cap and the resting index finger.
-      p.x += sign * (setDown ? width + .05 : .075 + 2 * width) * aside;
-      p.z -= .069 * aside;
+      p.x += sign * (setDown ? width + .05 : wideLid ? width + .073 : .075 + 2 * width) * aside;
+      p.z -= (wideLid ? .034 : .069) * aside;
       const bottom = (lid.center?.[1] ?? 0) - (lid.height ?? 0) / 2;
       const restY = start.y + path.baseY - bottom + (setDown ? fits[0].overhang : .048);
       p.y += Math.min(0, restY - p.y) * lower;
-      const relax = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -.6 * path.step * aside);
+      const relax = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -.6 * path.step * (wideLid ? freed : aside));
       move.handRotation.premultiply(relax);
       move.rotation.premultiply(relax);
     }
@@ -452,6 +495,8 @@ export function planManipulation(human, object, options = {}) {
     return { origin, move, p, entry, walking, t, stroke };
   }
   const checks = [reach, ...path.checkpoints.map(t => t + work), end];
+  if (lateral && object.motion.type === 'turn')
+    checks.push(work + (path.checkpoints[1] + path.checkpoints[2]) / 2);
   let facing;
   while (!writing) {
     const result = choosePurchase(human, fits, checks, prepare, path.parts, closeRail, overLid);
@@ -594,15 +639,18 @@ export function planManipulation(human, object, options = {}) {
   const planArms = retry => planArmMotion(human.skeleton, () => frame.targets, {
     to: duration, step: 1 / 15, spine: false, pose(t) {
       frame = aim(t);
-      if (!retry && !writing && !keepLid && !(sip && !held) && !grips[0].pour) return;
+      if (!retry && !writing && !keepLid && !lateral && !(sip && !held) && !grips[0].pour) return;
       // Guide the whole path through grasps that leave some wrist travel.
       // A feasible elbow at one instant supplies a preference only. The
       // planner smooths it along with the reach and the other arm.
       const side = retry ?? hand;
       const target = frame.targets[side];
       const arm = solveHandChain(human.skeleton, side, target, { spine: false });
-      const pole = overLid && side === hand ? easyElbow(human.skeleton, side, target, arm).elbow : arm.elbow.clone();
-      if (!retry && !overLid) {
+      let pole = arm.elbow.clone();
+      if (overLid && side === hand) {
+        const easy = easyElbow(human.skeleton, side, target, arm);
+        pole = wideLid ? lidElbow(fits[0].model, target, arm, easy).elbow : easy.elbow;
+      } else if (!retry && !overLid && !lateral) {
         const along = fits[0].model.palm.along.clone().applyQuaternion(target.quaternion);
         const straight = target.position.clone().addScaledVector(along, -arm.elbow.distanceTo(arm.position));
         pole.lerp(straight, fits[0].spec.glass ? .50 : sip ? .61 : .38);
@@ -614,7 +662,23 @@ export function planManipulation(human, object, options = {}) {
   function sample(seconds) {
     frame = aim(seconds);
     const { origin, move, p, entry, walking, t, hands, targets } = frame;
-    const arms = motion.solve(t);
+    let arms = motion.solve(t);
+    if (lateral) {
+      // When the wrist gives a little on the turn, the narrow pinch can
+      // shift across the bow's thickness even with the wrist in place.
+      // Centre the pinch along the bow's normal and leave the key in its lock.
+      const { spec } = fits[0], target = targets[hand], actual = arms[hand];
+      const centre = vec(spec.part.center ?? [0, 0, 0]).applyQuaternion(move.rotation).add(p);
+      const normal = new Vector3(0, 1, 0).applyQuaternion(move.rotation);
+      const carried = centre.clone().sub(target.position).applyQuaternion(target.quaternion.clone().invert())
+        .applyQuaternion(actual.quaternion).add(actual.position);
+      const correction = clamp(centre.sub(carried).dot(normal), -.002, .002)
+        * target.contact * ease(1 - hands[hand].open / .18);
+      if (Math.abs(correction) > .00003) {
+        target.position.addScaledVector(normal, correction);
+        arms = motion.solve(t);
+      }
+    }
     for (const side of Object.keys(targets)) arms[side].orientationError /= DEG;
     // Keep the planned elbow path even at a wrist limit. In free space
     // the tool, vessel or loose lid follows the grip. At the table its

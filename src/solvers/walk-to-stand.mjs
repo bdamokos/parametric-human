@@ -38,10 +38,14 @@ export function createArrival(human, { route, seed = 0, ...options }) {
   if (!standing || !arrival) throw new TypeError('Expected a route planned with `standing`');
   const { skeleton } = human, { mark } = standing, tempo = arrival.time;
   const place = { root: { x: targetPos.x, z: targetPos.z, yaw: -targetYaw }, surfaceY: mark?.surfaceY ?? 0 };
-  const idle = createIdleLife({ seed, standing, ...options }), drive = createHelperDriver(human), girdle = shoulderGirdle(skeleton);
+  const drive = createHelperDriver(human), girdle = shoulderGirdle(skeleton);
   // The hips begin to give as the braking foot has landed. The last one lands
   // on the way, and the stance is there about as long after it.
   const start = arrival.start, end = arrival.feet + 1.5 * tempo, shift = clockOf(standing, seed, arrival.feet - .25 * tempo);
+  // Count any small steps from this arrival, independently of the clock
+  // chosen for the hands.
+  const waiting = standing.change ? { ...standing, change: { ...standing.change, at: standing.change.at + shift + end } } : standing;
+  const idle = createIdleLife({ seed, standing: waiting, ...options });
   const upper = skeleton.bones.filter(b => !legBones.test(b.name) && b.name !== 'pelvis'), kept = upper.map(() => new Quaternion());
   const pelvis = skeleton.getBoneByName('pelvis'), hips = { p: new Vector3(), q: new Quaternion() }, p = new Vector3(), q = new Quaternion();
 

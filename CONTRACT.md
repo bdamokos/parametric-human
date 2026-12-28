@@ -24,7 +24,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
 | `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders` |
-| `parametric-human/solvers/idle-life` | `createIdleLife` |
+| `parametric-human/solvers/idle-life` | `createIdleLife`. See [Ordinary ways to stand](docs/life.md#ordinary-ways-to-stand) |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
 | `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |
 | `parametric-human/solvers/portrait-attention` | `createPortraitAttention`, `sampleEyeLife` |
@@ -43,7 +43,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/blood-flow` | `sampleBloodFlow`, `stepBloodFlow` |
 | `parametric-human/solvers/shivering` | `shiver`, `sampleShivering`. See [Cold](docs/cold.md#shivering) |
 | `parametric-human/solvers/sweating` | `planSweating`. See [Hours of work and rest](docs/sweat.md#hours-of-work-and-rest) |
-| `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose` |
+| `parametric-human/solvers/sit-to-stand` | `planSitToStand`, `evaluateSitToStandPose`. See [Chair transfers](docs/solvers.md#chair-transfers) |
 | `parametric-human/solvers/floor` | `createFloorMotion` |
 | `parametric-human/solvers/lean` | `createLean` |
 | `parametric-human/solvers/white-cane` | `createCaneWalk` |
@@ -64,11 +64,11 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/dining` | `diningObject` |
-| `parametric-human/solvers/dining` | `planDining` |
+| `parametric-human/solvers/dining` | `planDining`. See [Meals](docs/dining.md) |
 | `parametric-human/props/treats` | `createLollipop`, `createIceCream` |
 | `parametric-human/solvers/tongue` | `createTongueMotion` |
 | `parametric-human/props/objects` | `OBJECTS`, `createObjectProp` |
-| `parametric-human/solvers/manipulation` | `planManipulation` |
+| `parametric-human/solvers/manipulation` | `planManipulation`. See [Handling objects](docs/manipulation.md) |
 | `parametric-human/studio` | `createPhotoStudio`, `studioPresets`, `PausedRefinement`, `closeShadow`. See the [photographic studio](docs/photo-studio.md) |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
@@ -95,7 +95,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/hair/hairline` | `babyHairs`. See [Baby hairs](docs/hair.md#baby-hairs) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
-| `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) |
+| `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) and [wrist targets](docs/life.md#hands-that-reach) |
 | `parametric-human/solvers/scapulohumeral` | `shoulderRhythm`, `armPlane`, `shoulderYield`, `clavicleDelta`, `scapulaDelta`, `SHOULDER_REST`, `SHOULDER_RAISED`, `SHOULDER_STRETCH`. No imports |
 | `parametric-human/node` | `parseGLB(bytes)`, `loadHuman(path, options)`, [`loadChild(path)`](docs/children.md), `loadBaby(path)`, `verifyAsset(bytes, options)`, [`writeFigure(figure, folder)`](docs/offline.md). Pass `{ extensions: true }` for bases with extra targets |
 | `parametric-human/node/adult` | `loadHuman`, `parseGLB`, `verifyAsset` |

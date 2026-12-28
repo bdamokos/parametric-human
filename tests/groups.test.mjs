@@ -305,6 +305,7 @@ test('hands come out from behind the back before a gesture', () => {
 
 test('names the shapes and options there are', () => {
   assert.throws(() => planGroup({ people: cast([man, woman]), shape: 'triangle' }), /circle/);
+  assert.throws(() => planGroup({ people: cast([man, woman]), turns: [], duration: Infinity }), /duration/);
   assert.throws(() => planGroup({ people: cast([man, woman]), spacing: 1 }), /relation/);
   assert.throws(() => planGroup({ people: cast([man, woman]), turns: [{ speaker: 2, at: 1, until: 3 }] }), /0 to 1/);
 });
@@ -387,4 +388,71 @@ test('a member of a crowd turns head and shoulders like the figure in its place'
   assert.ok(most > 15, 'nobody looked aside');
   crowd.dispose();
   human.dispose();
+});
+
+test('one neighbour exchanges a greeting and a goodbye, and the ring closes around the remaining three', () => {
+  const guest = goes(comes(woman, 3, -3, -1), 16, -4, 1);
+  const plan = planGroup({ people: cast([man, woman, man, guest]), turns: [], duration: 28, seed: 2 });
+  for (const kind of ['hello', 'goodbye']) {
+    const mine = plan.responses[3].find(c => c.kind === kind), reply = plan.responses[mine.to].find(c => c.kind === kind && c.to === 3);
+    assert.ok(kind === 'hello' ? reply.at < mine.at : reply.at > mine.at);
+    for (const [i, cue] of [[3, mine], [mine.to, reply]]) {
+      const t = cue.at + .3, sampled = sampleGroup(plan, i, t);
+      assert.equal(sampled.looksAt, cue.to);
+      assert.ok(sampled.nod > 7 && sampled.head[1] > sampleGroup(plan, i, cue.at).head[1] + 5);
+      assert.deepEqual(sampleGroup(plan, i, t), sampled);
+    }
+  }
+  assert.ok(plan.glances.some(list => list.some(g => g.at > 21)), 'attention froze after the departure');
+  // A vacant quarter of a four-person ring used to leave a gap of nearly
+  // half a circle. Each neighbour should take some of that space.
+  const leaving = planGroup({ people: cast([man, woman, goes(man, 9, 4, 3), woman]), duration: 20, seed: 7 });
+  const centre = leaving.middles.at(-1), angles = [0, 1, 3].map(i => {
+    const { x, z } = sampleGroup(leaving, i, 19);
+    return Math.atan2(x - centre.x, z - centre.z);
+  }).sort((a, b) => a - b);
+  assert.ok(angles.every((a, k) => (angles[(k + 1) % 3] - a + 2 * Math.PI) % (2 * Math.PI) < 145 * Math.PI / 180));
+});
+
+test('a neighbour with a free hand raises it in greeting, then lets it fall', t => {
+  const human = assembleHuman(syntheticHuman());
+  t.after(() => human.dispose());
+  const person = describeWalker(human, measureOutline(human));
+  const people = [1, 2, 3, 4].map(seed => ({ ...person, seed }));
+  Object.assign(people[3], { arrive: 3, from: { x: -3, z: -1 } });
+  const plan = planGroup({ people, turns: [], seed: 2, duration: 16 });
+  const host = plan.responses[3].find(c => c.kind === 'hello').to;
+  const { at } = plan.responses[host].find(c => c.kind === 'hello');
+  const draw = createGroupActor(human, plan, host);
+  const height = t => {
+    draw(t);
+    const y = name => human.bones[name].getWorldPosition(new Vector3()).y;
+    return y('hand_r') - y('upperarm_r');
+  };
+  assert.ok(height(at - .8) < -.3);
+  assert.ok(height(at + .3) > -.05);
+  assert.ok(height(at + 1.5) < -.3);
+  assert.ok(height(at + .3) > -.05, 'the greeting survives a seek');
+  assert.ok(draw(at + .2).pose.morphs.smile > .3);
+  assert.ok((draw(at + 1.6).pose.morphs.smile ?? 0) < .1);
+  assert.equal(draw(at + .2, { face: { expressions: { smile: .08 } } }).pose.morphs.smile, .08);
+});
+
+test('listeners answer a long turn at their own moments and keep looking at the speaker', () => {
+  const plan = planGroup({ people: cast([woman, man, woman]), turns: [{ speaker: 0, at: 0, until: 50 }], duration: 50, seed: 2 });
+  const first = [];
+  for (let i = 1; i < 3; i++) {
+    const times = [];
+    for (let t = 0; t < 50; t += .12) {
+      const { nod, looksAt } = sampleGroup(plan, i, t);
+      if (nod > 4) {
+        times.push(t);
+        assert.equal(looksAt, 0);
+        assert.equal(sampleGroup(plan, 0, t).nod, 0);
+      }
+    }
+    assert.ok(times.length, `listener ${i} never nodded`);
+    first.push(times[0]);
+  }
+  assert.notEqual(first[0], first[1]);
 });

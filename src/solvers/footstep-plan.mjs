@@ -393,7 +393,7 @@ export function buildPlan({
   leftFoot, rightFoot, weightBias = 0, waypoints = [], armSwing = true,
   profile = 'adult', stanceWidth, pregnancy = 0, enableApa = true, apaDuration,
   headLead = true, speed, stepWidth, walker: abilities,
-  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toes, toeOut, onward = false, gathers = 1,
+  variability = 1, seed = 0, ground: surface, soles, load: burden, short = 0, standing, toeOut, onward = false, gathers = 1,
 }) {
   const small = girth(legLength, profile), carried = pregnancyAmounts(pregnancy)?.gait;
   // A pregnancy widens and slows what the caller leaves open.
@@ -553,7 +553,11 @@ export function buildPlan({
     let begun = 0;
     if (!micro && Math.abs(heading - yaw) > 65 * degree) {
       if (onward && !ground && distance > 1.4 * legLength) {
-        const change = heading - yaw, first = yaw + Math.sign(change) * 45 * degree;
+        // In an about-face, open the first foot further. Otherwise the next
+        // foot still points across the way at push-off, pulling the pelvis
+        // down as the leg reaches its limit.
+        const change = heading - yaw, opening = 45 + 20 * smooth((Math.abs(change) / degree - 140) / 35);
+        const first = yaw + Math.sign(change) * opening * degree;
         begun = .34 * legLength;
         side = open(change);
         place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
@@ -644,12 +648,11 @@ export function buildPlan({
       }
     }
   }
-  // Where they stand each foot points out by its own angle, in degrees.
-  const fresh = !steps.length && !leftFoot && !rightFoot;
-  if (fresh && toes) apart = short;
-  if (toes) for (const which of ['left', 'right']) {
-    if (fresh) feet[which].position.addScaledVector(new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw)), sign(which) * short / 2);
-    if (fresh || steps.some(({ to }) => to === feet[which])) feet[which].yaw -= sign(which) * toes[which] * degree;
+  // Where a person stands from the start, one foot can be a little ahead.
+  if (!steps.length && !leftFoot && !rightFoot && toeOut && short) {
+    apart = short;
+    const ahead = new Vector3(-Math.sin(startYaw), 0, Math.cos(startYaw));
+    for (const side of ['left', 'right']) feet[side].position.addScaledVector(ahead, sign(side) * short / 2);
   }
   // `toeOut` turns each foot out by its own angle where the walk ends. Heading
   // and gathering have used the feet as if they were straight.

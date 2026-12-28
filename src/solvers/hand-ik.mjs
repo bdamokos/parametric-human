@@ -297,7 +297,7 @@ function circle(g, target, axes) {
   // A C1 transition over the final fraction of a millimetre. At full
   // extension the elbow radius goes to zero with finite velocity.
   const length = a + b, zone = length * .002;
-  const distance = Math.max(min, diff.length());
+  const asked = diff.length(), distance = Math.max(min, asked);
   const d = distance < length - zone ? distance
     : length - Math.max(0, length + zone - distance)**2 / (4 * zone);
   const axis = unit(diff, axes.z), wrist = shoulder.clone().addScaledVector(axis, d);
@@ -307,7 +307,7 @@ function circle(g, target, axes) {
   const pole = axes.x.clone().multiplyScalar(.53 * arm.sign).sub(axes.y)
     .addScaledVector(axes.z, -.33 + 1.16 * axis.dot(axes.y));
   const p = unit(project(pole, axis), unit(cross(axis, axes.y), axes.x));
-  return { wrist, axis, centre, radius, p, tangent: cross(axis, p),
+  return { wrist, axis, centre, radius, p, tangent: cross(axis, p), short: distance - asked,
     elbowFlex: Math.acos(clamp((d*d - a*a - b*b) / (2*a*b), Math.cos(flexMax), 1)) };
 }
 
