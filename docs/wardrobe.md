@@ -59,7 +59,7 @@ An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in
 
 ### Dressing for a seated pose
 
-Try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
+Import `registerAdaptive` from `parametric-human/wardrobe/adaptive` and call it once to add both garments to the library. Then try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
 
 | ID | Cut and options |
 | --- | --- |

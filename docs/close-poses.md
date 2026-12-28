@@ -5,7 +5,7 @@
 ```js
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateClosePose, planClosePose } from 'parametric-human/solvers';
+import { evaluateClosePose, planClosePose } from 'parametric-human/solvers/close-pose';
 
 const a = assembleHuman(await loadHuman('build/female_base.glb'), { wardrobe: ['breton', 'chinos', 'court_sneaker'] });
 const b = assembleHuman(await loadHuman('build/male_base.glb'), { heightScale: 1.07, wardrobe: ['oxford_shirt', 'chinos', 'court_sneaker'] });
@@ -42,7 +42,7 @@ The dancers' joined hands share a frame and keep the same palm-to-palm clasp thr
 The mesh is there for poses of your own, with any number of bodies:
 
 ```js
-import { buildInteractionMesh, deformInteractionMesh } from 'parametric-human/solvers';
+import { buildInteractionMesh, deformInteractionMesh } from 'parametric-human/solvers/interaction-mesh';
 
 // Each figure contributes a pelvis, a chest, two shoulders and a left wrist.
 const mesh = buildInteractionMesh([

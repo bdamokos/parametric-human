@@ -3,7 +3,7 @@
 `planGesture` lays a yawn, a cough, a sneeze, a stretch or rubbed eyes over any pose, standing or seated.
 
 ```js
-import { planGesture } from 'parametric-human/solvers';
+import { planGesture } from 'parametric-human/solvers/gestures-physio';
 
 const yawn = planGesture(human, { kind: 'yawn', hand: 'right', pose: { surfaceY: 0 } });
 human.setPose(yawn.pose(2.4)); // any second, in any order

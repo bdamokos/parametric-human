@@ -5,7 +5,7 @@
 ```js
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { planHabit } from 'parametric-human/solvers';
+import { planHabit } from 'parametric-human/solvers/habits';
 
 const human = assembleHuman(await loadHuman('build/female_base.glb'), { hair: 'chignon', wardrobe: ['breton', 'jeans'], accessories: ['round_wire'] });
 const habit = planHabit(human, { habit: 'glasses_off', hand: 'right', start: 1 });

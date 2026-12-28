@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
+import { headwrapsCatalog, registerHeadwraps } from 'parametric-human/accessories/headwear';
 import { loadHuman } from 'parametric-human/node';
 import { accessoryCatalog } from '../../src/accessories.mjs';
 import { facialHairCatalog } from '../../src/facial-hair.mjs';
@@ -18,6 +19,7 @@ import { heroes } from './style-heroes.mjs';
 
 const [, , out, pattern = '.', list] = process.argv;
 if (!out) throw new Error('Usage: style-capture.mjs <out> [pattern]');
+registerHeadwraps();
 mkdirSync(out, { recursive: true });
 const select = new RegExp(pattern), bases = {};
 const base = async family => bases[family] ??= await loadHuman(join(process.env.HUMAN_BASES ?? 'build', family + '_base.glb'));
@@ -75,7 +77,7 @@ for (const entry of hairCatalog) {
 // One or more close-ups of each accessory. `shot` (or a list in `shots`) is
 // { at, offset, az, el, height, pose, outfit, hair, socket, options, wear }.
 // `at` is 'eyes', a bone or a socket. `wear` lists further accessories.
-for (const entry of accessoryCatalog) {
+for (const entry of [...accessoryCatalog, ...headwrapsCatalog]) {
   for (const [i, shot] of (entry.shots ?? [entry.shot]).entries()) {
     const name = 'acc-' + entry.id + (i ? '-' + (i + 1) : '');
     if (!select.test(name)) continue;

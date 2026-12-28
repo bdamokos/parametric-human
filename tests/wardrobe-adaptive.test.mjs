@@ -7,6 +7,9 @@ import { loadHuman } from 'parametric-human/node';
 import { eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
+
+registerAdaptive();
 
 const both = (joint, value) => ({ [joint + '_l']: value, [joint + '_r']: value });
 const standing = { surfaceY: 0, joints: both('shoulder', { abduct: 13 }) };
