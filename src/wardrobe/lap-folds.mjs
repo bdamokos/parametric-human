@@ -3,7 +3,6 @@
 // its smooth shape once and stores how far each spot moves, by its place on the
 // flat pattern. The bends of the hips and the knees then call the folds up.
 import { MathUtils } from 'three';
-import stored from './lap-folds-data.mjs';
 
 const { lerp, smoothstep } = MathUtils;
 const { cos, floor, max, min, sin } = Math;
@@ -31,7 +30,13 @@ export function carry(out, x, y, z, angle) {
 // How far the folds are out at a spot, from the bends of its own leg.
 export const calledUp = (raise, bend, d, { cap }) => lerp(raise, bend, smoothstep(d, cap - .17, cap - .05));
 
-let nets;
+let stored, nets;
+export function useLapFoldData(data) {
+  if (stored === data) return;
+  stored = data;
+  nets = null;
+}
+
 function read() {
   if (nets) return nets;
   const bytes = Uint8Array.from(atob(stored), c => c.charCodeAt(0)), values = new Int8Array(bytes.buffer), size = 3 * courses * net.round;
@@ -41,6 +46,7 @@ function read() {
 export const mirrored = ({ style }) => style === 'linen' || style === 'pleated';
 // Displacement of a spot of one leg in the frame of its limb, or null.
 export function lapFold(side, t, d, fit, flip) {
+  if (!stored) return null;
   const values = read()[flip ? 1 - side : side], y = courseAt(d, fit), x = (t + 1) * net.round / 4;
   const j = min(courses - 2, floor(y)), i = floor(x), out = [0, 0, 0];
   if (y >= courses - 1) return null;

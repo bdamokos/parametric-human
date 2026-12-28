@@ -7,6 +7,7 @@ import {
 import { contract } from '../contract.mjs';
 import { fittedPositions } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { finish, made } from '../shared/pose-grid.mjs';
 
 export { clock, setWatchTime } from './clock.mjs';
@@ -37,10 +38,11 @@ export const dressedSurfaces = (socket, material) => material === skin || materi
 // socket metres for parts that build their own meshes. A generator builds in
 // short steps. `options` lists what a recipe may set besides the colour. A part
 // that goes on after it is built returns { hook } with its afterPose or dispose.
-export function part(id, sockets, make, { measure = classicSurfaces, options = [] } = {}) {
+export function part(id, sockets, make, { measure = classicSurfaces, options = [], adult = false } = {}) {
   return {
     sockets, options: ['color', ...options],
     * install({ figure, socket, options, addMesh, own }) {
+      if (adult) adultsOnly(figure, id);
       const frame = figure.socket(socket).matrixWorld.clone().invert();
       const local = bone => worldPoint(figure.bones[bone]).applyMatrix4(frame).multiplyScalar(1000);
       // Skin that a plugin adds, such as a free lobe, counts as skin.

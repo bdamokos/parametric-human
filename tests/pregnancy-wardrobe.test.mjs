@@ -12,6 +12,9 @@ import { motionPanels } from '../src/shared/cloth.mjs';
 import { armTest } from '../src/wardrobe/patterns.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
+
+registerAdaptive();
 
 const { abs, atan2, ceil, hypot, max, min, PI } = Math, step = .012, turns = 72;
 

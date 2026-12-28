@@ -5,6 +5,9 @@ import { Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+
+enableWardrobeStyling();
 
 const folder = process.env.HUMAN_BASES, step = .004, size = 480;
 const dress = async (family, wardrobe) => assembleHuman(await loadHuman(join(folder, family + '_base.glb')), { family, wardrobe, level: 'preview' });

@@ -173,6 +173,7 @@ export function planClip(plan, options = {}) {
   known(options, ['front', 'behind', 'at', 'by', 'side', 'hop', 'strength', 'gesture'], 'planClip');
   const { people, duration } = plan, { front = 0, at = 0, side, strength = 1, gesture = true } = options, behind = options.behind ?? people.findIndex((track, i) => i > front && !track.mate), pair = [people[front], people[behind]];
   if (pair.some(track => !track) || front === behind) throw RangeError('`front` and `behind` are places of two people in the line');
+  if (pair.some(({ person }) => person.stage !== undefined && person.stage !== 'adult')) throw new RangeError('Clipped-heel reactions are for adult figures only');
   const [a, b] = pair, by = options.by ?? (b.person.rolls ? 'case' : 'foot');
   if (!(by in MOST)) throw RangeError("Expected `by` as 'foot' or 'case'");
   if (by === 'case' && !b.person.rolls) throw RangeError('The one behind needs a case beside them: describeQueuer with `rolls`');

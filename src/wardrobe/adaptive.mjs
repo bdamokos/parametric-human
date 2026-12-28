@@ -1,4 +1,5 @@
 import { Color, MathUtils, Vector3 } from 'three';
+import { library as standard } from '../library/default.mjs';
 import { triangleCells } from '../shared/closest.mjs';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
@@ -260,3 +261,13 @@ export const adaptive = {
     band: seatedBand, finish: seatedTrim, fold: seatedFold,
   }),
 };
+
+const registered = new WeakSet();
+
+/** Add both adaptive garments to the built-in wardrobe or one of your own. */
+export function registerAdaptive(library = standard) {
+  if (registered.has(library)) return library;
+  for (const [id, piece] of Object.entries(adaptive)) library.wardrobe.register(id, piece);
+  registered.add(library);
+  return library;
+}

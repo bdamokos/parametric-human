@@ -12,6 +12,9 @@ import { planDeskWork } from '../src/solvers/desk-work.mjs';
 import { planLounging } from '../src/solvers/lounging.mjs';
 import { daily, posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
+
+enableSeatedFolds();
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
 const show = (human, pose) => (human.setPose(pose), human.root.updateMatrixWorld(true));

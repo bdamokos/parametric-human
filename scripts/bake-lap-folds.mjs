@@ -12,10 +12,12 @@ import { assembleHuman } from '../src/index.mjs';
 import { loadHuman } from '../src/node/index.mjs';
 import { drafts } from '../src/wardrobe/pants-fit.mjs';
 import { calledUp, carry, courseAt, courses, net, turnOf, unit } from '../src/wardrobe/lap-folds.mjs';
+import { enableSeatedFolds } from '../src/wardrobe/seated-folds.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const family = process.argv[2] ?? 'male', seen = new Map();
 const TUNE = { surplus: .5, out: .024, into: .011, bend: .02, hold: .001, gain: 1, belt: .075, bag: .20, rounds: 2400, seed: 3, ...JSON.parse(process.env.TUNE ?? '{}') };
+enableSeatedFolds();
 drafts.see = (mesh, stitches, fit) => seen.set(mesh, { stitches, fit });
 const figure = assembleHuman(await loadHuman(join(process.env.HUMAN_BASES, family + '_base.glb')), { level: 'live', wardrobe: ['basic_top', 'chinos', 'derby'] });
 const mesh = figure.lod[0].find(m => m.material.name === 'Garment_bottom'), { stitches, fit } = seen.get(mesh), bent = 88;

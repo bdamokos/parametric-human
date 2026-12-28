@@ -24,6 +24,7 @@ import { solveStanding } from './standing.mjs';
 import { closeScripts } from './close-scripts.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { drapes } from '../shared/cloth.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { encloses, handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf, FINGERS, handModel, syncHelpers } from '../shared/hand-model.mjs';
 import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../shared/worn-surface.mjs';
@@ -980,7 +981,10 @@ function clearElbow(plan, i, side, t, now, hung) {
 export function planClosePose(a, b, options = {}) {
   const names = ['kind', 'at', 'duration', 'seed', 'press', 'seatHeight'];
   checkObjectOptions(options, names);
-  for (const human of [a, b]) if (!human?.setPose || !human.skeleton) throw new TypeError('Expected two people of assembleHuman');
+  for (const human of [a, b]) {
+    if (!human?.setPose || !human.skeleton) throw new TypeError('Expected two people of assembleHuman');
+    adultsOnly(human, 'Close poses');
+  }
   if (a === b) throw new TypeError('Expected two different people');
   const { kind = 'embrace', at: spot = {}, seed = 0, press = .006, seatHeight } = options;
   if (!Object.hasOwn(closeScripts, kind)) throw new RangeError(`Unknown kind ${kind}. Expected ${Object.keys(closeScripts).join(', ')}`);
@@ -1172,6 +1176,7 @@ export function planClosePose(a, b, options = {}) {
 export function evaluateClosePose(plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   if (!plan?.track) throw new TypeError('Expected a plan of planClosePose');
+  for (const { human } of plan.people) adultsOnly(human, 'Close poses');
   return poseClose(plan, t);
 }
 

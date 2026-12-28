@@ -23,6 +23,23 @@ import { braces } from 'parametric-human/mouth/braces';
 import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
 import { crying } from 'parametric-human/tears';
+import { fitOrthotics, orthotics } from 'parametric-human/accessories/orthotics';
+import { variety as accessoriesVariety } from 'parametric-human/accessories/variety';
+import { createCatch, createJump, createStepDown, createStretch, createThrow } from 'parametric-human/solvers/athletic';
+import { evaluateClosePose, planClosePose } from 'parametric-human/solvers/close-pose';
+import { planDeskWork } from 'parametric-human/solvers/desk-work';
+import { evaluateDoor, planDoor } from 'parametric-human/solvers/doors';
+import { planFixture } from 'parametric-human/solvers/fixtures';
+import { createFloorPosture, floorToStand, standToFloor } from 'parametric-human/solvers/floor-postures';
+import { planGesture } from 'parametric-human/solvers/gestures-physio';
+import { planHabit } from 'parametric-human/solvers/habits';
+import { planLounging } from 'parametric-human/solvers/lounging';
+import { planLying } from 'parametric-human/solvers/lying';
+import { createQueueActor, describeQueuer, planClip } from 'parametric-human/solvers/queue';
+import { createTerrainStance, createTerrainWalk } from 'parametric-human/solvers/terrain';
+import { adaptive } from 'parametric-human/wardrobe/adaptive';
+import { wardrobeVariety } from 'parametric-human/wardrobe/variety';
+import { parts as headwraps } from '../src/accessories/headwraps.mjs';
 import { createAssembler, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
 import { adultFeatures } from '../src/features/adult.mjs';
@@ -52,6 +69,7 @@ const refusesTheRest = (assemblers, base, allowed) => {
 };
 const noMakeup = figure => {
   assert.throws(() => figure.setPose({ makeup: {} }), { name: 'RangeError', message: /^Makeup is for adults/ });
+  assert.equal(figure.createPoser, undefined);
   figure.setPose({ expression: {} });
 };
 
@@ -81,6 +99,34 @@ const refusesFeatures = (kind, base) => {
 test('the fields that the young may have are all fields of adults', () => {
   assert.deepEqual([...forYoung, ...forBabies].filter(name => !recipe.includes(name)), []);
   assert.ok(['plugins', 'library', 'registry'].every(name => options.includes(name)));
+});
+
+// Every guard has to run before a planner poses a figure or a part reads its
+// sockets, skin, garment layers or hair. The stubs have no drawable geometry.
+for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting entry points refuse ' + stage + ' before touching the figure', () => {
+  const refusal = /adult/i;
+  const touched = () => assert.fail('The entry point touched the figure before checking its stage');
+  const figure = { meta: { stage }, skeleton: {}, setPose: touched, socket: touched };
+  const other = { ...figure, meta: { stage: 'adult' } };
+  const person = { stage };
+  const solvers = [
+    createCatch, createJump, createStepDown, createStretch, createThrow,
+    createTerrainStance, createTerrainWalk,
+    createFloorPosture, floorToStand, standToFloor,
+    planDeskWork, planDoor, planFixture, planGesture, planHabit, planLounging, planLying,
+    describeQueuer, createQueueActor, fitOrthotics,
+  ];
+  for (const solve of solvers) assert.throws(() => solve(figure), refusal, solve.name);
+  assert.throws(() => planClosePose(figure, other), refusal);
+  assert.throws(() => planClosePose(other, figure), refusal);
+  assert.throws(() => evaluateClosePose({ track: [], people: [{ human: figure }] }, 0), refusal);
+  assert.throws(() => evaluateDoor(figure, { own: { skeleton: figure.skeleton } }, 0), refusal);
+  assert.throws(() => planClip({ people: [{ person }, { person: {} }] }, { front: 0, behind: 1 }), refusal);
+
+  const parts = { ...orthotics.accessories, ...accessoriesVariety, ...headwraps, ...adaptive, ...wardrobeVariety };
+  const fitting = { figure, options: {}, own: touched, addMesh: touched };
+  for (const [id, part] of Object.entries(parts)) assert.throws(() => finish(part.install(fitting)), refusal, id);
+  assert.throws(() => finish(library.wardrobe.get('peacoat').install({ ...fitting, options: { open: true } })), refusal);
 });
 
 for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing of adults goes on ' + id, { skip: without(id) }, async () => {

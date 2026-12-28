@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, MathUtils, Uint16BufferAttribute } from 'three';
 import { skinBlender, transferring } from '../garment.mjs';
-import { stiffen } from './give.mjs';
+import { footwearResponse } from './response-hooks.mjs';
 
 const { cos, sin, PI } = Math;
 const { lerp, euclideanModulo, clamp, smoothstep } = MathUtils;
@@ -205,7 +205,7 @@ export function pair(body, simple) {
         if (joint.name.endsWith(opposite)) skinWeight.setComponent(i, j, 0);
       }
     }
-    stiffen(attributes, body.skeleton);
+    footwearResponse.stiffen?.(attributes, body.skeleton);
     yield;
     const blend = skinBlender(attributes);
     const joints = new Uint16Array(bindings.length * 4), weights = new Float32Array(bindings.length * 4);

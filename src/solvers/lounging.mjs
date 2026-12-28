@@ -2,6 +2,7 @@
 // the shoulders rest on the backrest and the legs are out in front. The seat gives
 // under the hips and the thighs. Metres, degrees. Sources: docs/sitting.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { holdLap } from '../shared/lap-hands.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
 import { measureLegs } from './footstep-pose.mjs';
@@ -28,6 +29,7 @@ const LOOSE = { index: { mcp: 12, pip: 20, dip: 9, spread: 3 }, middle: { mcp: 1
 // upper leg is. `look` is 'ahead', or 'down' at something in the hands.
 // Returns `pose`, the entry for setPose, with what was picked.
 export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, look = 'ahead', root = {}, ...unknown } = {}) {
+  adultsOnly(human, 'Lounging poses');
   checkObjectOptions(unknown, ['sofa', 'seed', 'legs', 'arms', 'side', 'look', 'root']);
   const { seat = .43, depth = .56, lean = 14, give = .06, height = .42, armrests = {}, ...rest } = sofa;
   checkObjectOptions(rest, ['seat', 'depth', 'lean', 'give', 'height', 'armrests']);
