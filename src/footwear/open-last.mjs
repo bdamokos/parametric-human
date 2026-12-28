@@ -346,6 +346,9 @@ export function skinFit(figure, lasts) {
   const left = lasts.left, right = lasts.right, copies = new Map();
   const meshList = figure.lod.flat().filter(mesh => mesh === skinMesh([mesh]) || mesh.name.endsWith('_toenails'));
   let past = [];
+  function follow(mesh, before, after) {
+    for (const worn of figure.plugins.values()) worn.followFootFit?.(mesh, before, after);
+  }
   function own(mesh) {
     const source = mesh.geometry, geometry = shareGeometry(source);
     geometry.groups = source.groups.map(group => ({ ...group }));
@@ -402,12 +405,14 @@ export function skinFit(figure, lasts) {
         normal.setXYZ(i, p.x, p.y, p.z);
       }
       position.needsUpdate = normal.needsUpdate = true;
+      follow(mesh, a, position);
     }
   }
   function dispose() {
     for (const [mesh, { source, geometry }] of copies) {
       if (mesh.geometry === geometry) mesh.geometry = source;
       releaseShared(geometry, source);
+      follow(mesh);
     }
     copies.clear();
   }

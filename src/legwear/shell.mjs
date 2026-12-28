@@ -49,6 +49,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
   });
   const skin = skinBlender(body.geometry.attributes);
   const p = new Vector3(), q = new Vector3(), n = new Vector3();
+  const shoeStitches = [];
   function vertex(a, b, y, leg) {
     const key = a === b ? a : a + '/' + b + '/' + y;
     if (made.has(key)) return made.get(key);
@@ -83,6 +84,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
       weights.push(blend[j]?.[1] ?? 0);
     }
     const i = made.size;
+    if (y < ankle.y + .17) shoeStitches.push({ i, a, b, t });
     made.set(key, i);
     return i;
   }
@@ -127,6 +129,7 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
     .setIndex(faces);
   geometry.computeVertexNormals();
   const bind = seat.length && geometry.attributes.position.array.slice(), influence = seat.map(() => NaN);
+  const fit = [], restored = [], pointsOf = geometry.attributes.position;
   return { geometry, welt, made, shapeSeat() {
     if (!seat.some(({ target }, j) => influence[j] !== body.morphTargetInfluences[target])) return;
     const { position } = geometry.attributes;
@@ -136,6 +139,27 @@ function clothGeometry(points, normals, triangles, body, legs, pattern, outer, e
       if (by) for (let k = 0; k < bind.length; k++) position.array[k] += by * delta[k];
     }
     return true;
+  }, readFootFit(before, after) {
+    fit.length = 0;
+    if (!after) return;
+    const change = (vertex, c) => after.getComponent(vertex, c) - before.getComponent(vertex, c);
+    for (const { i, a, b, t } of shoeStitches) {
+      p.set(...[0, 1, 2].map(c => lerp(change(a, c), change(b, c), t)));
+      if (p.lengthSq()) fit.push({ i, offset: p.clone() });
+    }
+  }, deformFeet() {
+    for (const { i, offset } of fit) {
+      p.fromBufferAttribute(pointsOf, i);
+      restored.push({ i, point: p.clone() });
+      p.add(offset);
+      pointsOf.setXYZ(i, p.x, p.y, p.z);
+    }
+    return restored.length > 0;
+  }, restoreFeet() {
+    const moved = restored.length > 0;
+    for (const { i, point } of restored) pointsOf.setXYZ(i, point.x, point.y, point.z);
+    restored.length = 0;
+    return moved;
   } };
 }
 

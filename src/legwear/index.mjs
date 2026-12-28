@@ -42,7 +42,7 @@ function part(id, pattern) {
       }
       const { material, denier } = legwearMaterial(id, options, pattern);
       own(material);
-      const legs = cutLines(figure, pattern), layers = [];
+      const legs = cutLines(figure, pattern), layers = [], onFootFit = new Map();
       return {
         * ready() {
           for (const [level, meshes] of figure.lod.entries()) {
@@ -64,12 +64,20 @@ function part(id, pattern) {
             mesh.visible = body.visible;
             const fold = kneeFold(mesh, legs, coversKnee ? { mesh: body, stitches: shell.stitches } : null);
             const stretch = stretchOf(figure, mesh, denier, shell.welt);
+            const redraw = () => {
+              mesh.geometry.attributes.position.needsUpdate = true;
+              mesh.geometry.computeVertexNormals();
+            };
+            onFootFit.set(body, (before, after) => {
+              const returned = shell.restoreFeet();
+              shell.readFootFit(before, after);
+              if (shell.deformFeet() || returned) redraw();
+              stretch();
+            });
             layers.push(() => {
+              const returned = shell.restoreFeet();
               const restored = fold.reset(), seated = shell.shapeSeat(), bent = fold.apply();
-              if (restored || seated || bent) {
-                mesh.geometry.attributes.position.needsUpdate = true;
-                mesh.geometry.computeVertexNormals();
-              }
+              if (shell.deformFeet() || returned || restored || seated || bent) redraw();
               stretch();
             });
             yield;
@@ -77,6 +85,9 @@ function part(id, pattern) {
         },
         posed() {
           for (const update of layers) update();
+        },
+        followFootFit(body, before, after) {
+          onFootFit.get(body)?.(before, after);
         },
       };
     },
