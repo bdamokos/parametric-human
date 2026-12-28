@@ -261,6 +261,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       part.mesh = levels[level][i];
       part.carry = skinned(part.mesh.geometry.attributes, part.ids);
       if (part.foot) part.foot.rest = skinned(shell, part.foot.stays);
+      // Cloth near an armpit unfolds there. A collar and the edges down the front, whose own folds may cross, stay as sewn.
+      if (!i) part.free = part.held.map((h, n) => .6 * (1 - smoothstep(h, 0, .5)) * smoothstep(part.points[3 * n] / net.pit.x, .45, .65));
       yield;
     }
     return parts.filter(part => part.ids.length);
@@ -324,14 +326,13 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   // Draws stitches that pass through each other towards those around them, a
   // little further out each time, until they lie in order. The blend with the
   // turns beside this one presses a crease less far, and stitches that cross
-  // there need the same. More rounds than it takes leave them room. The collar, whose
-  // own folds may cross, stays where it is sewn (`held`), and nothing goes in towards
-  // the skin against the normals `lit`.
-  function* unfold(place, own, crossed, { faces, beside, twins }, held, lit) {
+  // there need the same. More rounds than it takes leave them room. Each stitch moves as
+  // far as it is `free`, and none goes in towards the skin against the normals `lit`.
+  function* unfold(place, own, crossed, { faces, beside, twins }, free, lit) {
     const loose = new Float64Array(beside.length), next = new Float64Array(place.length), far = [];
     for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
     for (let k = 0; k < next.length; k++) next[k] = own[k] + .8 * (place[k] - own[k]);
-    const free = held.map(h => .6 * (1 - smoothstep(h, 0, .5))), loosen = ids => {
+    const loosen = ids => {
       let any = false;
       for (const n of ids) if (free[n]) { loose[n] = 1; any = true; }
       return any;
@@ -384,7 +385,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
       const crossed = tangled(place, faces);
       if (!crossed.size || again) {
-        yield* unfold(place, own, crossed, shell.knots, shell.held, shell.carry(solved[2], shell.light, new Float64Array(place.length), true));
+        yield* unfold(place, own, crossed, shell.knots, shell.free, shell.carry(solved[2], shell.light, new Float64Array(place.length), true));
         for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
         break;
       }
