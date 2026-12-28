@@ -393,6 +393,23 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return turn;
   }
 
+  // Where a member was as seen from the camera, and how that changes in metres a
+  // second, evened out so that a swaying camera heads the same way all along.
+  const ways = new WeakMap(), soon = 8;
+  // How close the camera comes to a member within the next seconds, if both
+  // go on as they do.
+  function approach(member, eye, seconds) {
+    const now = at.copy(member.position).applyMatrix4(root.matrixWorld).sub(eye), way = ways.get(member), dt = seconds - way?.seconds;
+    if (dt > 0 && dt < .5) {
+      view.subVectors(now, way.at).divideScalar(dt);
+      way.speed ? way.speed.lerp(view, -Math.expm1(-dt)) : way.speed = view.clone();
+      way.at.copy(now);
+      way.seconds = seconds;
+    } else if (dt !== 0) ways.set(member, { at: now.clone(), seconds, speed: null });
+    const speed = ways.get(member).speed, fast = speed?.lengthSq();
+    return fast ? now.addScaledVector(speed, Math.max(0, Math.min(soon, -now.dot(speed) / fast))).length() : now.length();
+  }
+
   // The nearest become full figures. Whoever is one already keeps the place
   // until somebody is clearly nearer.
   function places(order) {
@@ -444,11 +461,14 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     });
     for (let l = heights.length - 2; l >= 0; l--) heights[l] = Math.max(heights[l], heights[l + 1] * (1 + overlap));
     const seen = places(order);
-    // One figure after the other works out its cloth, the nearest first, as far
-    // as they may all be seen together. Not while another needs the time.
+    // One figure after the other works out its cloth, as far as they may all be
+    // seen together. First whom the camera is heading for: people who only pass
+    // by are gone before theirs is done. Those out of view come last, and
+    // nobody has a turn while another needs the time.
     // First what they play now, then what else they can do.
     let left = full;
-    const near = order.filter(({ hero }) => hero && !wait && left > 0 && (left -= hero.price, true)), ready = near.filter(({ hero }) => hero.sent || !stage);
+    const course = wait ? [] : order.filter(({ hero }) => hero).map(member => ({ member, least: approach(member, eye, seconds) })).sort((a, b) => b.member.inView - a.member.inView || a.least - b.least);
+    const near = course.flatMap(({ member }) => (left > 0 && (left -= member.hero.price, true) ? member : [])), ready = near.filter(({ hero }) => hero.sent || !stage);
     if (!turn.size && !runner) ready.some(({ hero }) => hero.prepare(seconds, false)) || ready.some(({ hero }) => hero.prepare(seconds, true));
     // Large things go to the GPU as soon as there is one, a figure at a time.
     if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);

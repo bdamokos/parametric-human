@@ -49,6 +49,30 @@ test('the cloth of a walker whom nobody prepared is worked out before the figure
   assert.equal(waits, 0, 'pictures with cloth to solve');
 });
 
+// Catches work that goes to people who are about to pass the camera, or have,
+// so that the one it walks up to is still a double when it gets there.
+test('the cloth of whom the camera walks up to comes before that of people who pass by', async () => {
+  const humans = Array.from({ length: 3 }, dressed), crowd = createCrowd([walker()], { switches: [200], shadows: false, full: 1 }), [met, passed, behind] = humans.map(human => {
+    const member = crowd.add(walker(), { clip: 'stride' });
+    crowd.promote(member, human);
+    return member;
+  });
+  let done = NaN;
+  for (let f = 0; f < 480 && Number.isNaN(done); f++) {
+    const t = f / 60;
+    camera.position.z = 9 - t;
+    met.position.set(.2, 0, -4 + t / 2);
+    passed.position.set(1.2, 0, 3 + t);
+    behind.position.set(-1, 0, 10 + t);
+    crowd.update(camera, t, { height: 1080 });
+    if (!met.hero.prepares) done = t;
+    await new Promise(done => setImmediate(done));
+  }
+  assert.ok(done < 8 && passed.hero.prepares && behind.hero.prepares, `done after ${done} s, passer-by ${passed.hero.prepares ? 'later' : 'first'}, one behind the camera ${behind.hero.prepares ? 'later' : 'first'}`);
+  crowd.dispose();
+  for (const human of humans) human.dispose();
+});
+
 // Catches a page that waits for its figures for ever, because there are more of
 // them than may be shown at a time.
 test('the crowd says when the figures that it may show have their cloth', async () => {
