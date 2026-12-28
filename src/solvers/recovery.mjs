@@ -121,7 +121,7 @@ function placeOf(plan, skeleton, rig, t) {
     // A foot that comes down short or to the side lands flatter. The toes stay down
     // under a heel that comes up.
     const heel = foot.planted && read[side].off(t) < .5 && plan.heel ? plan.heel[side](t) * begun(plan, t) * smooth(1 - foot.pitch / .08) : 0;
-    const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch > 0 ? foot.pitch * read[side].flat(t) : roll * foot.pitch - heel, bend = roll * foot.toeBend + .9 * heel;
+    const roll = foot.pitch < 0 ? read[side].roll(t) : 1, pitch = foot.pitch * (foot.pitch > 0 ? read[side].flat(t) : roll) - heel, bend = roll * foot.toeBend + .9 * heel;
     const ankle = foot.ankle.clone(), planted = foot.planted && read[side].off(t) < .5;
     if (pitch !== foot.pitch) {
       const a = rolled(leg, foot.pitch, foot.toeBend), b = rolled(leg, pitch, bend);
@@ -129,7 +129,7 @@ function placeOf(plan, skeleton, rig, t) {
     }
     ankle.x += moved[side].x; ankle.z += moved[side].z; ankle.y += read[side].up(t);
     if (plan.rises) ankle.y += plan.rises[side](t);
-    now[side] = { ...foot, planted, pitch, toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
+    now[side] = { ...foot, planted, pitch: pitch - (!planted && plan.hang ? plan.hang[side](t) : 0), toeBend: bend, ankle, hip: leg.offset.clone().applyQuaternion(tilted).add(middle), before: { hip: foot.hip.clone().add(center), ankle: foot.ankle } };
   }
   return { clock, p, feet: now, center: middle, orient: tilted, e, turn, lean, still, alarm: read.alarm(t) };
 }
@@ -185,21 +185,30 @@ function settle(plan, skeleton, rig, slips) {
   const need = Array.from({ length: count }, (_, i) => { if (i < from) return 0; const { feet } = placeOf(plan, skeleton, rig, i * step); return Math.max(...sides.map(side => more(rig[side], feet[side]))); });
   plan.drop = table(calm(widest(need)), step);
   // With the hips that low the shin leans further than an ankle bends, so the
-  // heel comes up some more.
+  // heel comes up some more. The toes of a foot in the air hang down as far as
+  // the ground lets them.
+  const hang = {};
   for (const side of sides) {
     let flat = 0;
-    const { a, b } = rig[side], bent = Array.from({ length: count }, (_, i) => {
+    const { a, b } = rig[side], hangs = Array(count).fill(0), bent = Array.from({ length: count }, (_, i) => {
       if (i < from) return 0;
-      const t = i * step, { hip, ankle, planted, pitch, yaw } = placeOf(plan, skeleton, rig, t).feet[side];
+      const t = i * step, { hip, ankle, planted, pitch, yaw, toeBend } = placeOf(plan, skeleton, rig, t).feet[side];
       // A shoe that slides stays on its sole.
       flat = planted && pitch <= .02 && !slips.some(s => s.side === side && t > s.from && t < s.stop + .1) ? flat + step : 0;
-      if (!flat) return 0;
+      if (!flat && planted) return 0;
       const up = hip.y - ankle.y - plan.drop(t) - GIVE * rig.legLength * plan.read.low(t), ahead = (hip.x - ankle.x) * -Math.sin(yaw) + (hip.z - ankle.z) * Math.cos(yaw), far = Math.min(a + b - 1e-4, Math.hypot(up, ahead));
       const shin = Math.atan2(ahead, up) + Math.acos(clamp((b * b + far * far - a * a) / (2 * b * far), -1, 1));
+      if (!planted) {
+        const free = ankle.y - (plan.route.ground?.height(ankle.x, ankle.z) ?? 0) - rolled(rig[side], pitch, toeBend).height;
+        hangs[i] = Math.min(1.2 * Math.max(0, shin + pitch - ANKLE), Math.max(0, free - .015) / .15);
+        return 0;
+      }
       return heels[side][i] + 1.3 * Math.max(0, shin + pitch - ANKLE) * smooth(flat / .15) * smooth(ahead / (.15 * rig.legLength) + 1);
     });
     plan.heel[side] = table(calm(bent.map((x, i) => Math.max(x, heels[side][i])), 6), step);
+    hang[side] = table(calm(hangs, 3), step);
   }
+  plan.hang = hang;
 }
 
 // Nothing gives way before it happens.
@@ -246,7 +255,7 @@ export function evaluateBalanceRecovery(skeleton, plan, t) {
     setWorld(forearm, lower);
   }
   if (swings) for (const side of sides) throwArm(skeleton, rig, side, p.yaw, now, Object.fromEntries(['out', 'ahead', 'bend', 'held'].map(key => [key, read[side][key](time)])));
-  if (swings && alarm > .02) spreadHands(skeleton, .8 * smooth(alarm / .7));
+  if (swings && alarm > .02) spreadHands(skeleton, .8 * smooth((alarm - .02) / .68));
   pelvis.b.updateWorldMatrix(true, true);
   return { ...walked, ...told, feet, pelvis: center, lean: { x: lean.x / degree, z: lean.z / degree } };
 }

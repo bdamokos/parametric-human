@@ -206,6 +206,31 @@ test('a hard jolt is lived through with a step, and a hand that is torn off take
   assert.throws(() => planPassenger({ human, motion, hold: 'strap', letGo: false }), /tears the hand off its hold|even with a hold/);
 });
 
+// Catches a rider who crouches, leans or lifts a foot before a jolt that nobody could know of.
+test('nobody gets ready for a sudden jolt, and the feet answer it after a quarter of a second', () => {
+  for (const hold of ['pole', 'strap', null]) for (const seed of [0, 1]) {
+    const jolt = slanted(3.5, 150, .4), bones = ['pelvis', 'head', 'hand_l', 'foot_l', 'foot_r'].map(name => human.bones[name]);
+    const [calm, hit] = [{ duration: jolt.duration, at: () => ({ x: 0, z: 0 }) }, jolt].map(motion => planPassenger({ human, motion, hold, seed }));
+    for (const t of [.2, .5, .8, .95, 1.02]) {
+      const [before, now] = [calm, hit].map(plan => { evaluatePassenger(human, plan, t); return bones.map(at); }), far = Math.max(...now.map((p, i) => p.distanceTo(before[i])));
+      assert.ok(far < .004, `${hold}: moves by ${far} m at ${t} s, before the jolt at 1 s`);
+    }
+    const first = Math.min(...hit.steps.map(s => s.lift));
+    assert.ok(first > 1.2 && first < 1.7, `${hold}: a foot comes up ${first - 1} s after the jolt`);
+  }
+});
+
+// Catches a rider with a pole in the hand who trips about with one small step after the other.
+test('with a hand on a pole a jolt takes a step at most now and then, and no foot goes up and down on the spot', () => {
+  let taken = 0;
+  for (const turn of [0, 45, 90, 135, 180, 225, 270, 315]) {
+    const { steps } = planPassenger({ human, motion: slanted(2.5, turn, .5), hold: 'pole' }), caught = steps.filter(s => !s.back);
+    taken += caught.length;
+    for (const { side, from, to, lift } of caught) assert.ok(Math.hypot(to.x - from.x, to.z - from.z) > .08, `the ${side} foot steps ${Math.hypot(to.x - from.x, to.z - from.z)} m at ${lift} s`);
+  }
+  assert.ok(taken < 5, taken + ' steps in eight jolts');
+});
+
 // Catches a rider whose face runs into the hand that holds the pole, and a foot that taps down and
 // goes back at once.
 test('thrown at a pole people keep the face clear of the hand, and a foot that catches them stands', () => {

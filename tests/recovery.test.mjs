@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Bone, Object3D, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateLocomotionPose, groundStairs, planFootsteps } from 'parametric-human/solvers';
+import { evaluateLocomotionPose, groundCobbles, groundSlope, groundStairs, planFootsteps } from 'parametric-human/solvers';
 import { evaluateBalanceRecovery, planBalanceRecovery, sampleBalanceRecovery } from 'parametric-human/solvers/recovery';
 import { syntheticHuman } from './support/synthetic.mjs';
 
@@ -67,6 +67,52 @@ test('a toe caught early goes over the thing, one caught late comes down before 
   assert.equal(plan({ type: 'trip', at: 2.46, way: 'over' }).events[0].way, 'over');
 });
 
+// The fault: the leg behind swings on over a foot that slides away, as if nothing had happened.
+test('when a heel slips the foot behind comes down early, flat and behind it', () => {
+  for (const moment of [2, 2.24, 2.48, 2.72]) {
+    const p = plan({ type: 'slip', at: moment }), [{ at: heel, side }] = p.events, behind = sides.find(s => s !== side);
+    let t = heel + .2;
+    while (!sampleBalanceRecovery(p, t).planted[behind]) t += .01;
+    const { feet } = pose(human, p, t);
+    assert.ok(t - heel > .25 && t - heel < .45, `it lands ${t - heel} s after the heel`);
+    assert.ok(feet[side].ankle.z - feet[behind].ankle.z > .02, `it lands ${feet[side].ankle.z - feet[behind].ankle.z} m behind the foot that slides`);
+    assert.ok(Math.abs(feet[behind].pitch) < .15, 'it lands on ' + feet[behind].pitch);
+  }
+});
+
+// The fault: the arms circle on for seconds, while the feet walk as before.
+test('the arms fly out at once and are back in the walk soon after', () => {
+  const hands = () => ['l', 'r'].map(s => at(human, 'hand_' + s).sub(at(human, 'pelvis')));
+  for (const event of [{ type: 'trip', at: 2.2 }, { type: 'trip', at: 2.46 }, { type: 'slip', at: 2.2 }, shove('left', 110), shove('behind', 150)]) {
+    const p = plan(event), [{ at: start }] = p.events, name = JSON.stringify(event);
+    const out = after => { const { clock } = pose(human, p, start + after), now = hands(); evaluateLocomotionPose(human.skeleton, route, clock); human.root.updateMatrixWorld(true); return hands().map((hand, i) => hand.distanceTo(now[i])); };
+    const most = Math.max(...[.25, .35, .45, .55].flatMap(out)), late = Math.max(...out(2.2));
+    assert.ok(most > .15, `${name}: the hands go out by ${most} m`);
+    assert.ok(late < .06, `${name}: a hand is still ${late} m away after 2.2 s`);
+  }
+});
+
+// The fault: a foot that lands elsewhere than the walk has it dips into a slope or hangs over a kerb.
+test('on slopes, cobbles and kerbs the feet find the floor', () => {
+  const grounds = { up: groundSlope({ pitch: 5 }), down: groundSlope({ pitch: -5 }), aside: groundSlope({ roll: 4 }), cobbles: groundCobbles({ seed: 2 }), kerb: groundStairs({ rise: .13, run: 3, count: 1, start: 3.1 }) };
+  for (const [name, ground] of Object.entries(grounds)) {
+    const uneven = planFootsteps({ skeleton: human.skeleton, targetPos: { x: 0, z: 7 }, seed: 1, ground });
+    // Nobody catches a balance on the edge of a kerb.
+    for (const event of [{ type: 'wait', at: 2.1, seconds: 1 }, ...name === 'kerb' ? [{ type: 'wait', at: 2.5 }] : [{ type: 'trip', at: 2.6 }, { type: 'slip', at: 2.2 }]]) {
+      const p = planBalanceRecovery({ skeleton: human.skeleton, route: uneven, events: [event] });
+      for (let t = p.events[0].at - .2; t < p.events[0].at + 3; t += 1 / 30) {
+        const stands = [-.15, 0, .15].map(late => sampleBalanceRecovery(p, t + late).planted);
+        pose(human, p, t);
+        for (const side of sides) {
+          const { x, y, z } = at(human, 'ball_' + side[0]), up = y - uneven.ground.height(x, z);
+          assert.ok(up > .01, `${name}, ${event.type}: the ${side} foot is ${.03 - up} m in the ground at ${t}`);
+          if (stands.every(planted => planted[side])) assert.ok(up < .06, `${name}, ${event.type}: the ${side} foot is ${up} m above the ground at ${t}`);
+        }
+      }
+    }
+  }
+});
+
 // The fault: somebody who waits at a kerb freezes in mid-stride, with the heel behind in the air.
 test('who waits closes the feet, stands on both soles and then walks on along the route', () => {
   const winding = planFootsteps({ skeleton: human.skeleton, waypoints: [{ x: 0, z: 3 }, { x: 1.5, z: 5.5 }], targetPos: { x: 4, z: 7 }, seed: 2 });
@@ -84,13 +130,16 @@ test('who waits closes the feet, stands on both soles and then walks on along th
       if (t > from + .4 && last) assert.ok(Math.hypot(x - last.x, z - last.z) < .002, 'the hips move on at ' + t);
       last = { x, z };
     }
+    // Read backwards it is the same.
+    const [a, b] = [from - .3, until + .4].map(t => { pose(human, p, t); return at(human, 'hand_l'); });
+    pose(human, p, until + .4); assert.deepEqual(at(human, 'hand_l'), b); pose(human, p, from - .3); assert.deepEqual(at(human, 'hand_l'), a);
     // The hips neither jump nor go back, and each later step lands where the route has it.
     for (let t = at0 - .3, before; t < until + 2; t += 1 / 60) { const { pelvis: { x, y, z } } = pose(human, p, t); if (before) fast = Math.max(fast, Math.hypot(x - before[0], y - before[1], z - before[2]) * 60); before = [x, y, z]; }
     assert.ok(fast < 1.9, 'the hips go ' + fast);
     assert.ok(Math.hypot(p.end.x, p.end.z) < .03, 'ends ' + JSON.stringify(p.end));
     assert.ok(p.duration - way.duration > 2.2 && p.duration - way.duration < 4, 'takes ' + (p.duration - way.duration));
   }
-  // Who has just tripped finds the balance first. A shove at somebody who stands is for planStandingBalance().
+  // Who has just tripped finds the balance first. A shove at somebody who stands is refused.
   const [trip, wait] = plan({ type: 'trip', at: 2.2 }, { type: 'wait', at: 2.4 }).events;
   assert.ok(wait.at > trip.at + 1, 'waits at ' + wait.at);
   assert.throws(() => plan({ type: 'wait', at: 2.2 }, shove('left', 80, { at: 3.5 })), /stands/);

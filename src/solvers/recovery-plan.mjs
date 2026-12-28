@@ -305,7 +305,7 @@ function attempt({ walk, events, height, leg, mass, balance = 1, seed = 0 }, hur
       standBy();
       alarm -= dt * alarm / .28; low += dt * (0 - low) / .12; nod += dt * (0 - nod) / .09;
       swing(arms, { t: now.t, alarm, fall, startle, key });
-      if (queue[0]?.type === 'push' && wait && queue[0].at < now.t) throw RangeError(`The push at ${queue[0].at} s meets somebody who stands: planStandingBalance() catches that`);
+      if (queue[0]?.type === 'push' && wait && queue[0].at < now.t) throw RangeError(`The push at ${queue[0].at} s meets somebody who stands and waits: give it a time before or after the wait`);
       continue;
     }
     const step = steps[now.k];

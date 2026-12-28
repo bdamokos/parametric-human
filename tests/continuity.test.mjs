@@ -60,9 +60,9 @@ for (const [name, ground] of Object.entries({ 'down stairs': stairs(-.17), 'over
   smooth(name, posed(t => evaluateLocomotionPose(skeleton, plan, t)), { to: plan.duration, step: 1 / 30, ...walking });
 });
 
-test('a trip, a slip and a shove are caught without jumps', () => {
+test('a trip, a slip, a shove and a wait go without jumps', () => {
   const route = planFootsteps({ skeleton, targetPos: { x: 0, z: 6 }, seed: 3 });
-  for (const event of [{ type: 'trip', way: 'over' }, { type: 'trip', at: 2.46 }, { type: 'slip' }, { type: 'push', force: { x: 120 } }, { type: 'push', force: { z: -120 } }]) {
+  for (const event of [{ type: 'trip', way: 'over' }, { type: 'trip', at: 2.46 }, { type: 'slip' }, { type: 'push', force: { x: 120 } }, { type: 'push', force: { z: -120 } }, { type: 'wait', seconds: 1 }]) {
     const plan = planBalanceRecovery({ skeleton, route, events: [{ at: 2.2, ...event }] }), name = JSON.stringify(event), from = 2, to = Math.min(5, plan.duration);
     // A foot that catches the balance and an arm thrown out are quicker than in a walk.
     smooth(name, posed(t => evaluateBalanceRecovery(skeleton, plan, t)), { from, to, step: 1 / 30, fastest: 8 });
