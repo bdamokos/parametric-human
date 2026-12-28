@@ -636,11 +636,19 @@ export function encloses(skin, r, x, y, z) {
   const { posed: P, faces, region } = skin, sheet = (skin.sheets ??= [])[r] ??= sheetOf(faces.filter(f => f.some(k => region[k] === r)).flat());
   const { own, corners, far } = sheet;
   // Six faces share a corner: its way to the point is measured once.
+  let near = 0;
   for (let k = 0, n = 0; k < own.length; k++, n += 4) {
     const i = own[k], ax = P[i] - x, ay = P[i + 1] - y, az = P[i + 2] - z;
     far[n] = ax; far[n + 1] = ay; far[n + 2] = az;
     far[n + 3] = Math.sqrt(ax * ax + ay * ay + az * az);
+    if (far[n + 3] < far[near + 3]) near = n;
   }
+  // A point with the whole sheet on one side of it, the side of its nearest corner,
+  // sees the sheet in half the sky at most: it is outside, and most points are.
+  const ux = far[near], uy = far[near + 1], uz = far[near + 2];
+  let n = 0;
+  while (n < far.length && far[n] * ux + far[n + 1] * uy + far[n + 2] * uz > 0) n += 4;
+  if (n === far.length) return false;
   let sum = 0;
   for (let f = 0; f < corners.length; f += 3) {
     const a = corners[f], b = corners[f + 1], c = corners[f + 2];

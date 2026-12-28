@@ -129,6 +129,49 @@ test('the nearest face is found without a walk through empty room', () => {
   assert.ok(work < 3000, work + ' steps for four questions');
 });
 
+// Catches a shortcut that calls a point outside a finger when it is in it. The
+// test of a point in a sheet of skin first looks for a plane that parts the two,
+// and only without one adds up how much of the sky the sheet takes. A finger is
+// bent, and open where it joins the hand, with a rim that is not flat: there a
+// plane is easily found for a point that is just inside.
+test('a point that a plane parts from a bent finger is outside it', () => {
+  const rings = 28, round = 14, bend = 150 * Math.PI / 180, long = .03, thick = .008, posed = [], faces = [];
+  for (let k = 0; k <= rings; k++) for (let n = 0; n < round; n++) {
+    // The first ring waves like the web between two fingers.
+    const turn = 2 * Math.PI * n / round, along = bend * k / rings + (k ? 0 : .12 * Math.cos(2 * turn)), out = long + thick * Math.cos(turn);
+    posed.push(out * Math.cos(along), out * Math.sin(along), thick * Math.sin(turn));
+  }
+  const tip = posed.length / 3;
+  posed.push(long * Math.cos(bend) - thick * Math.sin(bend), long * Math.sin(bend) + thick * Math.cos(bend), 0);
+  for (let k = 0; k < rings; k++) for (let n = 0; n < round; n++) {
+    const a = k * round + n, b = k * round + (n + 1) % round;
+    faces.push([a, b, b + round], [a, b + round, a + round]);
+  }
+  for (let n = 0; n < round; n++) faces.push([rings * round + n, rings * round + (n + 1) % round, tip]);
+  const skin = { posed: Float64Array.from(posed), faces, region: new Uint8Array(tip + 1).fill(1) };
+  // How much of the sky the faces take from a point, each from its own side, over two.
+  const sky = (x, y, z) => faces.reduce((sum, ids) => {
+    const [a, b, c] = ids.map(i => new Vector3(posed[3 * i] - x, posed[3 * i + 1] - y, posed[3 * i + 2] - z)), [A, B, C] = [a, b, c].map(p => p.length());
+    return sum + Math.atan2(a.dot(b.clone().cross(c)), A * B * C + a.dot(b) * C + a.dot(c) * B + b.dot(c) * A);
+  }, 0);
+  // Outside along the middle of the finger the sum is nothing, and inside it is all of the sky. Turn the faces if they face inwards.
+  const middle = [long * Math.cos(bend / 2), long * Math.sin(bend / 2), 0];
+  if (sky(...middle) < 0) faces.forEach(ids => ids.reverse());
+  assert.ok(Math.abs(sky(...middle) - 2 * Math.PI) < .2, 'the middle of the finger is inside: ' + sky(...middle));
+  let seed = 7, within = 0, mouth = 0;
+  const draw = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (let k = 0; k < 6000; k++) {
+    // Most of them round the open end, where it is closest.
+    const near = k % 3 ? .012 : .06, [x, y, z] = k % 3 ? [long + near * (2 * draw() - 1), near * (2 * draw() - 1), near * (2 * draw() - 1)] : [near * (2 * draw() - 1), near * draw(), .02 * (2 * draw() - 1)];
+    const sum = sky(x, y, z);
+    // On the skin itself either answer is right.
+    if (Math.abs(sum - Math.PI) < 1e-6) continue;
+    const is = encloses(skin, 1, x, y, z);
+    assert.equal(is, sum > Math.PI, `at ${[x, y, z].map(n => n.toFixed(4)).join(' ')}, where the finger takes ${sum.toFixed(3)} of the sky`);
+    if (is) { within++; if (k % 3) mouth++; }
+  }
+  assert.ok(within > 300 && mouth > 100, `${within} points inside, ${mouth} of them by the open end`);
+});
 
 // --- Real people -------------------------------------------------------------
 
