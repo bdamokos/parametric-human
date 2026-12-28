@@ -14,7 +14,7 @@ import { finish, made } from '../shared/pose-grid.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
-import { compress, coverFor, pressures, sampledScalp } from './cover.mjs';
+import { compress, coverFor, pressures, sag, sampledScalp } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
@@ -850,7 +850,7 @@ export function defineStyle(id, build, {
           // A tail threaded through a cap is outside, including its guide.
           if (lengths.threaded && (part === lengths || part === lengths.cards)) return null;
           const { positions, uv } = part, pressure = pressures(part, fit, cover);
-          const slack = (low ? 1.2 : 0) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
+          const slack = sag(cover, low) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
           for (let i = 0; i < moved.length; i++) {
             moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack, pressure?.[i])).distanceTo(p.fromArray(positions, 3 * i));
             from.toArray(positions, 3 * i);

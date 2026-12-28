@@ -94,6 +94,10 @@ export function pressures({ positions, triangles }, fit, cover) {
   return full;
 }
 
+// Coarse hair sags between its points, so it gets this many millimetres more.
+// Under a hat it has less to spare: its large faces would come out at the band.
+export const sag = (cover, low) => !low ? 0 : cover.rim ? .5 : 1.2;
+
 // Move one point, in millimetres in the head frame, inside the cover. The
 // mapping is monotonic, so layered cards keep their order under the hat.
 // Coarse geometry sags between its points: give it `slack` millimetres.

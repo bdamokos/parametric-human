@@ -82,7 +82,7 @@ function extrema(surface, items, tone) {
 if (folder) test('pressure, shine and stretch marks share the skin layers on both bases', async t => {
   for (const sex of ['female', 'male']) await t.test(sex, async () => {
     const base = await loadHuman(join(folder, sex + '_base.glb'));
-    assert.throws(() => assembleHuman(base, { age: 17, postpartum: { weeks: 0 } }), /adult/);
+    assert.throws(() => assembleHuman(base, { age: 17, postpartum: { weeks: 0 } }), /from 18/);
     assert.throws(() => assembleHuman(base, { pregnancy: 20, postpartum: { weeks: 3 } }), /either pregnancy or postpartum/);
     const make = recipe => assembleHuman(base, { level: 'live', ...recipe });
     const clean = make(), plain = budget(clean);

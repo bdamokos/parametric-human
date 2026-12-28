@@ -11,7 +11,7 @@ import { generator, strandCards } from '../strands.mjs';
 import { measureLine, measureSkin, scalpOf, settle } from './short.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
-import { compress, pressures, under } from './cover.mjs';
+import { compress, pressures, sag, under } from './cover.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 import { keep } from './thin.mjs';
@@ -375,7 +375,7 @@ function* dropLoose(cards, figure, fit, low, pressed = false) {
     const pressure = pressures(cards, fit, fit.cover), point = v();
     positions = positions.slice();
     for (let i = 0; i < pressure.length; i++) {
-      compress(point.fromArray(positions, 3 * i), fit, fit.cover, low ? 1.2 : 0, pressure[i]).toArray(positions, 3 * i);
+      compress(point.fromArray(positions, 3 * i), fit, fit.cover, sag(fit.cover, low), pressure[i]).toArray(positions, 3 * i);
     }
   }
   const { at, inside } = yield* measureSkin(figure, fit), cell = 3, cells = new Map(), key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
@@ -668,10 +668,10 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   yield;
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
   // The wide live cards on long curls can cut inside a turn as they
-  // swing past the ear. Give them room up to the temple as well as over
+  // swing past the ear. Give them more room, up to the temple as well as over
   // the jaw and dressed shoulder.
-  const pastShoulders = tip(PI) < body.shoulder;
-  lift(body, hair, 10, pastShoulders && plain(hair) && !low ? body.top - 95 : body.chin + 40, 4);
+  const wide = tip(PI) < body.shoulder && plain(hair) && !low;
+  lift(body, hair, wide ? 14 : 10, wide ? body.top - 95 : body.chin + 40, 4);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
