@@ -115,7 +115,6 @@ function render(shoe, points, { fasten, worn, ankleY, tip = 0, entry = 0, buckle
 }
 
 const down = new Vector3(0, -1, 0);
-const gravityIn = q => down.clone().applyQuaternion(q.clone().invert());
 function worldContact(root, contact) {
   return {
     point: root.localToWorld(contact.point.clone()),
@@ -162,6 +161,8 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
   const rig = rigFor(figure.skeleton), owned = new Map(), worn = {}, landed = {};
   const lasts = Object.fromEntries(sides.map(side => [side, measureLast(figure, side, rig.scale)]));
   const skin = skinFit(figure, lasts), transfers = new WeakMap();
+  const downWorld = (figure.gravity ?? down).clone().normalize();
+  const gravityIn = q => downWorld.clone().applyQuaternion(q.clone().invert());
   const joints = [rig.pelvis.b, ...sides.flatMap(side => ['hip', 'knee', 'foot', 'toe'].flatMap(link => {
     const { b, half } = rig[side][link];
     return half ? [b, half] : [b];

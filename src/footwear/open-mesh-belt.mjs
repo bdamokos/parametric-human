@@ -19,6 +19,8 @@ function operation({ fasten: f, buckle: b }) {
 // Rest on the plane supporting the rigid part of this shoe, including
 // when it lies on its side. Never use last frame's loose leather as a prop.
 function ground(rigid, gravity) {
+  const falls = !gravity || gravity.lengthSq() > 0;
+  if (!falls) return { normal: up, height: -Infinity, falls };
   const normal = gravity?.lengthSq() ? gravity.clone().normalize().negate() : up;
   let height = 0;
   if (normal.y < .9999) {
@@ -29,13 +31,13 @@ function ground(rigid, gravity) {
       for (let i = 0; i < attr.count; i++) height = min(height, p.fromBufferAttribute(attr, i).dot(normal));
     }
   }
-  return { normal, height };
+  return { normal, height, falls };
 }
 
 // Lay out a strip by arc length. Below the attachment it falls freely,
 // then turns into the supporting plane, retaining a little curl at the tip.
 function fall(line, anchor, length, floor, side, turn) {
-  const { normal, height } = floor, last = line.length - 1;
+  const { normal, height, falls } = floor, last = line.length - 1;
   const step = length / last, t = vector(), down = vector();
   line[0].copy(anchor);
   for (let i = 1; i <= last; i++) {
@@ -47,13 +49,13 @@ function fall(line, anchor, length, floor, side, turn) {
     if (t.lengthSq() < 1e-5) t.set(0, 1, 0).projectOnPlane(normal);
     const gap = max(0, p.dot(normal) - height - .001);
     const bend = side ? 1.21 * smoothstep(s, .003, .029) : lerp(-.52, 1.15, smoothstep(s, .005, .044));
-    const pitch = min(bend, Math.atan(gap / .008));
+    const pitch = falls ? min(bend, Math.atan(gap / .008)) : 0;
     down.copy(normal).multiplyScalar(-sin(pitch));
     p.addScaledVector(t.normalize(), step * cos(pitch)).addScaledVector(down, step);
   }
   // The doubled end is stiffer than the belt. Leave a small arch for
   // the thumb while allowing the weight of the fitting to turn it down.
-  if (side) for (let i = 1; i <= last; i++) {
+  if (side && falls) for (let i = 1; i <= last; i++) {
     const d = (last - i) * step, p = line[i];
     const fold = (1 - smoothstep(d, .015, .040)) * smoothstep(i * step, 0, .019);
     const rise = .005 + .004 * smoothstep(d, .002, .014);
@@ -249,7 +251,7 @@ export function belt(kit, strap, names, width, columns) {
 }
 
 export function lowerStay(spine, lift, floor) {
-  if (lift === 1) return;
+  if (lift === 1 || !floor.falls) return;
   const loose = row(spine.length), length = distance(spine).at(-1);
   fall(loose, spine[0], length, floor, 0, 0);
   // The sewn base starts upright. On a low sole the excess length

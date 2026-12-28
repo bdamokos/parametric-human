@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Ray, Vector3 } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, Object3D, Quaternion, Ray, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
@@ -86,6 +86,26 @@ if (process.env.HUMAN_BASES) test('a sandal and a slipper stay finite on feet wi
       });
     }
   }
+});
+
+if (process.env.HUMAN_BASES) test('an open shoe strap falls in the figure’s gravity and rests in zero gravity', async t => {
+  const base = await loadHuman(join(process.env.HUMAN_BASES, 'female_base.glb'));
+  function strap(gravity) {
+    const human = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }, { gravity });
+    const footwear = createFootwear(human);
+    t.after(() => { footwear.dispose(); human.dispose(); });
+    const shoe = footwear.makeShoe('mary_jane', 'left');
+    footwear.setDown(shoe, { position: [.2, 0, .3], rotation: new Quaternion(), fasten: 0 });
+    const tongue = shoe.root.getObjectByName('Instep tongue');
+    assert.ok(tongue?.isMesh);
+    return tongue.geometry.attributes.position.array.slice();
+  }
+  const earth = strap(), left = strap([-9.81, 0, 0]), right = strap([9.81, 0, 0]), weightless = strap(0);
+  assert.deepEqual(earth, strap('earth'));
+  for (const shape of [left, right, weightless]) assert.ok(shape.every(Number.isFinite));
+  assert.notDeepEqual(left, right);
+  assert.notDeepEqual(left, weightless);
+  assert.notDeepEqual(right, weightless);
 });
 
 test('static tissue load follows the world direction and spring history converges to zero', () => {
