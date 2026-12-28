@@ -122,7 +122,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
 - **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.
 - **Everyday life.** People [lie down](docs/lying.md) on a bed or a raised backrest, [go through doors](docs/doors.md) with a lever, a knob or a bar, [use a toilet or a basin](docs/fixtures.md), [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) and [hug, dance or help each other up](docs/close-poses.md).
-- **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching.
+- **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching. In [a line with luggage](docs/queue.md) a case rolls along, and a clipped heel makes both people react.
 - **Meals and objects.** [Meals](docs/dining.md) cover biting a breadstick or a roll, eating with cutlery and sipping. [Manipulation](docs/manipulation.md) covers turning keys, opening jars, writing and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
 - **[Street props](docs/street.md).** Carry a camera, yoga mat or shopping basket.
 - **[Dress accessories](docs/variety-accessories.md).** Fit reading glasses, a knit bow tie or a claw clip.

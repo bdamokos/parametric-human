@@ -1360,6 +1360,7 @@
     "./props/luggage": [
       "createTravelPack",
       "createTrolleyCase",
+      "spinnerCase",
       "travelPack",
       "trolleyCase",
       "moveAid"
@@ -1399,6 +1400,13 @@
     "./solvers/phone-interaction": [
       "createPhoneInteraction",
       "samplePhoneGesture"
+    ],
+    "./solvers/queue": [
+      "closestPair",
+      "createQueueActor",
+      "describeQueuer",
+      "planClip",
+      "planQueue"
     ],
     "./solvers/scapulohumeral": [
       "shoulderYield",

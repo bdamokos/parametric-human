@@ -47,10 +47,12 @@ function habits({ seed = 0, room, patience, notice }) {
 // Nobody stands quite in line. At every place people stop a little to one side
 // and face a little away from the one ahead, and two who belong together turn
 // to each other. In metres to the own left and in radians to the right.
-function stray({ seed = 0, outline, bag }, k, towards) {
+function stray({ seed = 0, outline, bag, lifts }, k, towards) {
   const draw = channel => clamp(sampleMotorNoise(7.3 * k, { seed, channel }).value, -2, 2), turn = draw(204);
   // Who steers or leans on something keeps straight behind it.
   if (!canTurn(outline) && !bag) return { aside: 0, turn: 0 };
+  // Keep the pack in the path of both shoes on the next step up.
+  if (bag && !lifts) return { aside: .015 * draw(205), turn: .035 * turn };
   return towards ? { aside: 0, turn: -towards * (.45 + .12 * turn) } : { aside: .055 * draw(205), turn: .1 * turn + .11 * turn * Math.abs(turn) };
 }
 
@@ -143,12 +145,13 @@ export function planQueue(plan) {
     // Walk as soon as nobody is in the way, from `earliest` on.
     const go = (move, earliest, options, soon = duration) => {
       // A bag goes along in the hand, or over the floor before the feet.
-      const lifted = move.leaves || move.from === null, bag = person.bag && (lifted ? { bag: move.leaves ? 'carry' : 'floor', sets: !move.leaves } : { bag: 'push' });
+      const lifted = move.leaves || move.from === null || person.lifts, bag = person.bag && (lifted ? { bag: move.leaves ? 'carry' : 'floor', sets: !move.leaves } : { bag: 'push' });
       // The steps get shorter before a stop, so that nobody lunges into it.
       const from = track.walks.at(-1).plan.targetPos, way = polyline([from, ...options.waypoints ?? [], options.targetPos]).length, legs = person.legLength, gentle = !move.leaves && !person.outline.rides && burden(person, s => ({ maxStep: legs * (LAST + SHORTER * Math.max(0, way - s)) }));
       const { plan } = planOnward(track, 0, { ...gentle, ...options, ...bag && !lifted && { armSwing: undefined, speed: Math.min(NUDGE, options.speed) } });
       const { targetPos, targetYaw } = plan, still = createTrack(person, { ...targetPos, yaw: targetYaw, feet: plan.feet }), mates = mate ? [mate] : [], known = [new Map(), new Map()];
-      for (let start = Math.max(earliest, free); start < duration; start += TICK) {
+      // Whoever moves their bag by hand takes it up first.
+      for (let start = Math.max(earliest, free) + (bag && person.lifts && move.from ? HANDLING : 0); start < duration; start += TICK) {
         const walk = { start, plan, ...bag }, end = start + plan.duration, from = Math.ceil(start / TICK), there = Math.ceil(end / TICK) + 1;
         // Those who belong together may brush each other's sleeves.
         const last = Math.ceil((end + 20) / TICK), next = Math.min(last, Math.ceil(soon / TICK));

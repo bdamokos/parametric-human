@@ -25,6 +25,7 @@
     "./props/everyday": "./src/props/everyday.mjs",
     "./props/dining": "./src/props/dining.mjs",
     "./solvers/dining": "./src/solvers/dining.mjs",
+    "./solvers/queue": "./src/solvers/queueing.mjs",
     "./props/objects": "./src/props/objects.mjs",
     "./solvers/manipulation": "./src/solvers/manipulation.mjs",
     "./props/aids": "./src/props/aids.mjs",
