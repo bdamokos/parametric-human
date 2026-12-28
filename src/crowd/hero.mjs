@@ -315,9 +315,11 @@ export function createHero(root, member, human, { clips, read, things, height, b
     prepare(seconds, time) {
       if (!rehearsal || hero.behind || hero.waits) return false;
       const end = performance.now() + slice;
-      if (!cover) while (fresh.length && performance.now() < end) fresh.shift()(seconds);
-      const rest = end - performance.now();
-      return rest <= 0 || rehearsal.next(light(), playing(seconds), cover > 0 || closing, rest, time);
+      while (fresh.length && !cover) {
+        fresh.shift()(seconds);
+        if (performance.now() >= end) return true;
+      }
+      return rehearsal.next(light(), playing(seconds), cover > 0 || closing, end, time);
     },
     // Bring the figure to a moment and return how much of it is seen. `wait`
     // gets it ready at once, however long that takes. Otherwise it only solves

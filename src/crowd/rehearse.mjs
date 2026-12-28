@@ -104,10 +104,10 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
       const { folds: folded, rounds } = begun(level);
       return names.every(clip => folded.has(clip) && (!goes(clip) || rounds.has(clip)));
     },
-    // Go on for some milliseconds. False if there is nothing to do right now.
+    // Go on until `end`, for a step at least. False if there is nothing to do right now.
     // `names` are the clips that play now, and nothing but folds goes on for a
     // figure that is `shown`. The other clips wait until there is `time`.
-    next(level, names, shown, milliseconds, time = true) {
+    next(level, names, shown, end, time = true) {
       // Pictures made one after the other in a plain loop would never hear from
       // a worker, so there it goes on by itself.
       if (until && heard) return false;
@@ -117,7 +117,6 @@ export function createRehearsal(human, { clips, person, flow, settles, tapes, po
       if (task && !time && !names.includes(task.clip) && !busy) return false;
       task ??= next(level, names, shown, time);
       if (!task) return false;
-      const end = performance.now() + milliseconds;
       go(() => { while (step() && task && performance.now() < end); });
       return true;
     },

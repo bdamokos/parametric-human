@@ -10,21 +10,21 @@ import { syntheticHuman } from './support/synthetic.mjs';
 
 const small = [{ triangles: 1200, texels: 128, reach: .03, samples: 1 }, { triangles: 300, texels: 64, reach: .06, samples: 1 }];
 const camera = new PerspectiveCamera(40, 16 / 9, .1, 200);
-camera.position.set(0, 1, 0);
-camera.updateMatrixWorld();
+camera.position.set(0, 1, 9);
 const step = angle => (human, t) => human.setPose({ surfaceY: 0, joints: { hip_l: { raise: angle * Math.sin(2 * Math.PI * t) }, hip_r: { raise: -angle * Math.sin(2 * Math.PI * t) } } });
 const clips = { stride: { duration: 1, frames: 10, settle: .3, pose: step(28) }, sway: { duration: 1, frames: 10, settle: .3, pose: step(9) } };
 const dressed = () => assembleHuman(syntheticHuman(), { wardrobe: ['basic_top', 'a_line_skirt'] });
 let person;
 const walker = () => person ??= bakePerson(dressed(), { levels: small, clips });
 
-// Somebody walks towards the camera for some seconds at sixty pictures each.
+// The camera comes up to somebody for some seconds at sixty pictures each.
 // `see` looks at every picture, and `between` runs between two of them.
-async function approach({ see, between = () => {}, seconds = 8 }) {
-  const human = dressed(), crowd = createCrowd([walker()], { switches: [200], shadows: false }), member = crowd.add(walker(), { position: [0, 0, -9], clip: 'stride' });
+async function approach({ see, between = () => {}, seconds = 8, speed = .8 }) {
+  const human = dressed(), crowd = createCrowd([walker()], { switches: [200], shadows: false }), member = crowd.add(walker(), { position: [0, 0, 0], clip: 'stride' });
   crowd.promote(member, human);
   for (let f = 0; f < 60 * seconds; f++) {
-    member.position.z = Math.min(-2.5, .8 * f / 60 - 9);
+    camera.position.z = Math.max(2.5, 9 - speed * f / 60);
+    camera.updateMatrixWorld();
     crowd.update(camera, f / 60, { height: 1080 });
     see({ f, human, member, crowd });
     await between(human, f);
@@ -38,7 +38,7 @@ async function approach({ see, between = () => {}, seconds = 8 }) {
 // over, or that never gets that done.
 test('the cloth of a walker whom nobody prepared is worked out before the figure shows', async () => {
   let first = NaN, waits = 0, before = 0, solved;
-  await approach({ see({ f, member: { hero }, crowd: { stats } }) {
+  await approach({ speed: 5, see({ f, member: { hero }, crowd: { stats } }) {
     if (!hero.shown) before += stats.preparing;
     else if (Number.isNaN(first)) {
       first = f;
