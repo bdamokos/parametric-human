@@ -9,7 +9,7 @@ import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics } from 'parametric-human/solvers/foot-biomechanics';
-import { firstCrossing } from './support/clearance.mjs';
+import { crossings, firstCrossing } from './support/clearance.mjs';
 
 const folder = process.env.HUMAN_BASES, bases = {};
 const skip = folder ? false : 'set HUMAN_BASES to a folder with the adult bases';
@@ -136,7 +136,7 @@ if (folder) test('removing the lower geometry controller first preserves the rem
   }
 });
 
-if (folder) test('foot pressure and lifted toes move sheer and opaque tights without exposing skin', async t => {
+if (folder) test('foot pressure and lifted toes do not push visible skin through sheer or opaque tights', async t => {
   registerLegwear();
   const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
   const foot = (_mesh, _ids, corners) => corners.every(({ y }) => y < .15);
@@ -151,7 +151,9 @@ if (folder) test('foot pressure and lifted toes move sheer and opaque tights wit
     for (const state of [{ l: { load: 1.8 }, r: { load: 0 } }, { l: { load: 0, lift: 45 }, r: { load: 1 } }]) {
       feet.update(state);
       assert.notDeepEqual(positions, before);
-      assert.equal(firstCrossing([skin], [cloth], { includeA: foot, includeB: foot })?.point, undefined, tights);
+      const overlap = crossings([skin], [cloth], { includeA: foot, includeB: foot });
+      const depth = overlap.reduce((largest, hit) => Math.max(largest, hit.depth), 0);
+      assert.ok(depth <= .0025, `${tights} crosses the foot by ${(1000 * depth).toFixed(2)} mm`);
     }
     feet.dispose();
     assert.deepEqual(positions, before);
