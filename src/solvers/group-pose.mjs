@@ -161,7 +161,7 @@ const busy = ({ moves }, from, to) => moves.some(({ at, until }) => at - .7 < to
 function wave(mixer, track, cues, rests, spans) {
   const { outline, support, bag } = track.person;
   if (outline.grips || outline.rides || support || bag) return {};
-  const waves = cues.filter(({ kind, at }) => kind !== 'listen' && !busy(track, at - .7, at + 1.2)
+  const waves = cues.filter(({ kind, at }) => ['hello', 'goodbye'].includes(kind) && !busy(track, at - .7, at + 1.2)
     && !rests.some(r => r.at < at + 2 && r.until > at - 1.5)
     && !spans.some(r => r.from < at + 2 && r.to > at - 1.5));
   if (!waves.length) return {};

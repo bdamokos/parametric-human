@@ -200,8 +200,8 @@ export function append(track, walk) {
 }
 
 // Smallest gap to any of the others from tick `a` to `b`, and when. Only gaps
-// under `within` metres are found.
-export function closest(track, others, a, b, within = .5) {
+// under `within` metres are found. The search ends at a gap under `enough`.
+export function closest(track, others, a, b, within = .5, enough = -Infinity) {
   let gap = Infinity, tick = null, who = null;
   const there = others.filter(({ link, from, until }) => link || from <= b * TICK && until >= a * TICK);
   for (let k = a; k <= b; k++) {
@@ -209,8 +209,9 @@ export function closest(track, others, a, b, within = .5) {
     if (own) for (const other of there) {
       const parts = outlineAt(other, k);
       if (!parts || !mayMeet(own, parts, Math.min(gap, within))) continue;
-      const d = outlineGap(own, parts, gap);
-      if (d < gap) [gap, tick, who] = [d, k, other];
+      const d = outlineGap(own, parts, Math.min(gap, within));
+      if (d < Math.min(gap, within)) [gap, tick, who] = [d, k, other];
+      if (gap < enough) return { gap, time: k * TICK, who };
     }
   }
   return { gap, time: tick === null ? null : tick * TICK, who };
