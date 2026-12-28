@@ -1,6 +1,7 @@
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { X, Y, rigFor, rotation, sides } from '../shared/limb-rig.mjs';
 import { motionStates } from '../shared/cloth.mjs';
+import { acceptsFigureObject } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
 import { createBucklePose } from './open-buckle-pose.mjs';
 import { buildOpenShoe } from './open-geometry.mjs';
@@ -156,6 +157,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
   if (!figure?.skeleton || !isAdult(figure) || figure.disposed) throw new TypeError('Footwear needs an assembled adult');
   floorAt(floorY);
   if (!parent?.isObject3D) throw new TypeError('Expected a footwear parent Object3D');
+  if (!acceptsFigureObject(figure, parent)) throw new RangeError('Footwear cannot be attached to another figure');
   figure.root.updateWorldMatrix(true, true);
   const rig = rigFor(figure.skeleton), owned = new Map(), worn = {}, landed = {};
   const lasts = Object.fromEntries(sides.map(side => [side, measureLast(figure, side, rig.scale)]));
@@ -205,6 +207,7 @@ export function createFootwear(figure, { parent = figure?.root?.parent ?? figure
 
   function makeShoe(style, side, { colors, soleHeight, heelHeight, upperOpacity = 1 } = {}) {
     ready();
+    if (!acceptsFigureObject(figure, parent)) throw new RangeError('Footwear cannot be attached to another figure');
     if (!Object.hasOwn(openShoes, style)) throw new RangeError('Unknown open footwear style ' + style);
     if (!sides.includes(side)) throw new RangeError('Expected left or right');
     finite(upperOpacity, .12, 1, 'upperOpacity');

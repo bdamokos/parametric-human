@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { library } from 'parametric-human';
+import { assembleHuman, library } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, prepareChild } from 'parametric-human/children';
 import { loadBaby, loadChild } from 'parametric-human/node';
@@ -37,6 +37,7 @@ import { childForm } from '../src/minors/form.mjs';
 import { finish } from '../src/shared/pose-grid.mjs';
 import { cutIds } from '../src/population/cuts.mjs';
 import { assembleTeenager, drawTeenager, prepareTeenager, teenRecipe } from '../src/teenagers/index.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES, file = id => join(folder, id + '.glb');
 const without = id => !folder ? 'set HUMAN_BASES to the folder with the GLB files' : !existsSync(file(id)) && 'no ' + id + '.glb';
@@ -73,6 +74,28 @@ const refusesAdultControllers = figure => {
   assert.equal(figure.state, before);
 };
 
+function refusesOtherFigures(young) {
+  const adult = assembleHuman(syntheticHuman(), { level: 'crowd' });
+  const indentation = createContactIndent(adult), own = adult.lod[0].find(mesh => mesh.isSkinnedMesh);
+  const footprint = { point: [0, 0, 0], normal: [0, 0, 1], radii: [.012, .015], penetration: .003 };
+  try {
+    for (const layer of young.lod) {
+      const clothing = layer.find(mesh => mesh.material.name?.startsWith('Garment_'));
+      assert.ok(clothing, 'the test figure is dressed');
+      for (const mesh of [clothing, layer.find(mesh => mesh.material.name === 'Human_skin')].filter(Boolean)) {
+        const geometry = mesh.geometry;
+        assert.throws(() => indentation.apply([{ ...footprint, mesh }]), /own meshes/);
+        assert.throws(() => indentation.apply([{ ...footprint, mesh: own, under: [mesh] }]), /own meshes/);
+        assert.equal(mesh.geometry, geometry);
+      }
+    }
+    assert.throws(() => createFootwear(adult, { parent: young.root }), /another figure/);
+  } finally {
+    indentation.dispose();
+    adult.dispose();
+  }
+}
+
 // Every plugin of the package. The young assemblers take none, and each of these also refuses a base that isn't an adult's.
 const plugins = [cold(), makeup(), makeup({ mascara: true }), dentition({}), dentition({ gap: .5 }), braces({}), eyeConditions({ bloodshot: .5 }), crying(), earShape({ size: .5 }),
   earShape({ stretched: { l: 8 } }), handDetails({ calluses: .5 }), babyHairs(), sweating(), sunburn(),
@@ -101,7 +124,7 @@ test('the fields that the young may have are all fields of adults', () => {
   assert.ok(['plugins', 'library', 'registry'].every(name => options.includes(name)));
 });
 
-for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing of adults goes on ' + id, { skip: without(id) }, async () => {
+for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing of adults goes on ' + id, { skip: without(id) }, async t => {
   const base = await loadChild(file(id)), teenager = id !== 'child_07', assemblers = teenager ? [assembleChild, assembleTeenager] : [assembleChild];
   refusesPlugins('child', base);
   refusesFeatures('child', base);
@@ -113,10 +136,11 @@ for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing
   const figure = assemblers.at(-1)(base, { level: 'crowd', swelling: { hands: .5 } });
   noMakeup(figure);
   refusesAdultControllers(figure);
+  await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
   figure.dispose();
 });
 
-test('nothing of adults goes on a baby', { skip: without('baby') }, async () => {
+test('nothing of adults goes on a baby', { skip: without('baby') }, async t => {
   const base = await loadBaby(file('baby'));
   refusesPlugins('baby', base);
   refusesFeatures('baby', base);
@@ -124,6 +148,7 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async () => 
   const figure = assembleBaby(base, { level: 'crowd' });
   noMakeup(figure);
   refusesAdultControllers(figure);
+  await t.test('another figure cannot indent skin or clothes or attach shoes here', () => refusesOtherFigures(figure));
   figure.dispose();
 });
 

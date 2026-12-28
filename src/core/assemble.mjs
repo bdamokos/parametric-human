@@ -22,7 +22,7 @@ import { createHeld } from '../shared/held.mjs';
 import { restHanging } from '../shared/hung.mjs';
 import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
-import { dents } from '../shared/own-geometry.mjs';
+import { dents, rememberFigure } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
 import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
@@ -522,6 +522,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     yield* shapeLast();
     yield;
     motion.guard();
+    rememberFigure(figure);
     done = true;
     return figure;
   } finally {

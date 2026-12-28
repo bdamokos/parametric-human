@@ -27,6 +27,8 @@ function pressButtonPad(point, normal, tangent, penetration) {
 
 Call `clear()` before changing the pose, LOD, wardrobe or contact measurements. Apply the whole contact list after fitting and render with the latest result. `apply([])` releases all contacts. `dispose()` restores the source geometry and releases the controller's buffers. Use one controller per figure and pass the meshes from the LOD you intend to render.
 
+Every mesh in a contact stack must belong to that figure or be a loose prop outside any figure's hierarchy.
+
 ## Shape the footprint
 
 | Kind | Placement and shape |

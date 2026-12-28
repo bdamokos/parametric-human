@@ -1,14 +1,18 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, { after } from 'node:test';
 import {
   Bone, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Skeleton, SkinnedMesh,
   Uint8BufferAttribute, Uint16BufferAttribute, Vector3,
 } from 'three';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
+import { assembleHuman } from 'parametric-human';
 import { readField } from '../src/solvers/contact-indent-field.mjs';
 import { paint, sample } from '../src/solvers/contact-indent-mesh.mjs';
+import { syntheticHuman } from './support/synthetic.mjs';
 
-const controller = () => createContactIndent({ meta: { stage: 'adult' } });
+const human = assembleHuman(syntheticHuman(), { level: 'crowd' });
+after(() => human.dispose());
+const controller = () => createContactIndent(human);
 const contact = (mesh, point = [0, 0, 0]) =>
   ({ mesh, point, normal: [0, 0, 1], radii: [.020, .024], kind: 'fabric', penetration: .003 });
 const close = (a, b, epsilon = 1e-7) => assert.ok(Math.abs(a - b) < epsilon, a + ' differs from ' + b);
