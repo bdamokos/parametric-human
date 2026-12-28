@@ -208,16 +208,23 @@ export function createStanceMotion(body, { stops, near, far, sits = [], hands, d
     clear(solver);
     if (wayOut) { avoid(solver, wayOut); clear(solver); }
   }
-  // A hand that rests on the floor may have cloth under it.
+  // A hand that rests on the floor may have cloth over and under it.
   function lieOn(solver, bed) {
     for (const hand of LEGS) {
-      const { first, moves } = hands[hand];
-      for (const [hold, t] of new Map([[first, 0], ...moves.map(({ to, sure = duration }) => [to, sure])])) {
-        if (!hold.rests) continue;
-        pose(t);
-        solver.go(hand, hold, hold, 1);
-        const up = bed(t / duration)(solver.skinOf(hand));
-        for (const { wrist, elbow } of [hold, hold.still]) { wrist.y += up; elbow.y += up; }
+      const { first, moves } = hands[hand], done = new Set();
+      let last = null;
+      for (const { to: hold, sure = duration, roll } of [{ to: first, sure: 0 }, ...moves]) {
+        if (hold.rests && !done.has(hold)) {
+          done.add(hold);
+          // A hand that only rolls on stays where its fingertips are.
+          if (roll && last) solver.tip(hand, last, hold);
+          else {
+            pose(sure);
+            solver.go(hand, hold, hold, 1);
+            solver.shift(hand, hold, bed(sure / duration)(solver.skinOf(hand)));
+          }
+        }
+        last = hold.rests ? hold : null;
       }
     }
   }

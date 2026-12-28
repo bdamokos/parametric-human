@@ -28,6 +28,8 @@ const REACH = .16;
 const SLOPE = 1.2, UNDER = .009;
 // How high cloth is that lies on the floor, and how near a hand that lies on it.
 const FLOOR = .05, BED = .012;
+// How high over a hand cloth is that this presses down, or else that falls on it.
+const LAID = .03, TENT = .12;
 // How far drawn cloth may stick out through what lies on it.
 const THROUGH = .03;
 // Cloth is not drawn under a crease in other cloth this close to it, this many
@@ -507,18 +509,20 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
   // gets out straight down, or into the cloth where that turns away on the side of
   // the leg: `way`, with how much of it counts.
   let hands = [];
-  function depthIn({ points, centre, to, share }, X, Y, Z, x, y, z, under, way) {
+  function depthIn({ points, centre, to, share, most }, X, Y, Z, x, y, z, under, way) {
     if ((X - centre.x) ** 2 + (Y - centre.y) ** 2 + (Z - centre.z) ** 2 > REACH ** 2) return -1;
     const inwards = -(x * to.x + y * to.y + z * to.z);
     if (inwards < 0) return -1;
-    let dx = to.x - x, dy = to.y - y, dz = to.z - z, deepest = -1;
+    let dx = to.x - x, dy = to.y - y, dz = to.z - z, deepest = -1, far = 0;
     const l = 1 / (sqrt(dx * dx + dy * dy + dz * dz) + 1e-9);
     dx *= l; dy *= l; dz *= l;
     for (let q = 0; q < points.length; q += 3) {
       const a = points[q] - X, b = points[q + 1] - Y, c = points[q + 2] - Z, t = a * dx + b * dy + c * dz;
-      if (t > deepest) deepest = max(deepest, t - SLOPE * max(0, sqrt(max(0, a * a + b * b + c * c - t * t)) - under));
+      if (t <= deepest) continue;
+      const depth = t - SLOPE * max(0, sqrt(max(0, a * a + b * b + c * c - t * t)) - under);
+      if (depth > deepest) { deepest = depth; far = t; }
     }
-    way[0] = dx; way[1] = dy; way[2] = dz; way[3] = share * ease(inwards, 0, .3) * (1 - ease(deepest, .05, .09));
+    way[0] = dx; way[1] = dy; way[2] = dz; way[3] = share * ease(inwards, 0, .3) * (1 - ease(far, most, 2 * most));
     return deepest;
   }
 
@@ -589,6 +593,16 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
       if (j <= rows) for (let i = 0, n = max(held, j) * AROUND; i < AROUND; i++, n++) sum += thick(n) + (below.length ? 0 : .5 * ROOM - BETWEEN);
       return sum / AROUND;
     },
+    // How many points of a hand on the floor it falls over, if that goes aside so far.
+    falls(points, x, z) {
+      return points.reduce((sum, q) => {
+        for (let n = sewn; n < count; n++) {
+          const high = nodes[4 * n + 1] - q.y;
+          if (high > LAID && high < TENT && (q.x + x - nodes[4 * n]) ** 2 + (q.z + z - nodes[4 * n + 2]) ** 2 < BED * BED) return sum + 1;
+        }
+        return sum;
+      }, 0);
+    },
     // How thick it is under a hand on the floor, if it lies there.
     bed(points) {
       let most = 0;
@@ -599,25 +613,25 @@ export function createNet(human, body, floorY, { panels, top, length: given, sew
       }
       return most;
     },
-    // Goes down with a hand that lies on it, on a leg or the floor in the
-    // direction `to`, and stays `above` what is between them. The points are all
-    // over the hand.
-    pressed(points, centre, to, share, above, legs) {
-      const { out, of } = posed, hand = { points, centre, to, share, above, legs }, way = [0, 0, 0, 0];
-      let most = 0;
+    // Goes down with a hand that lies on it, with its `points` all over it, in the
+    // direction `to` and as far as `most`, by a `share`. It stays `above` what is
+    // between them and out of the legs.
+    pressed(hand) {
+      const { out, of } = posed, { above, legs } = hand, way = [0, 0, 0, 0];
+      let thickest = 0;
       for (let n = sewn; n < count; n++) {
         const k = 4 * n, o = of(n), deepest = depthIn(hand, nodes[k], nodes[k + 1], nodes[k + 2], out[o], out[o + 1], out[o + 2], UNDER, way);
         if (deepest < -.02) continue;
         nodes[k + 3] = max(nodes[k + 3], 2 - 2 * ease(-deepest, 0, .02));
-        most = max(most, thick(n));
+        thickest = max(thickest, thick(n));
         const by = (deepest + above + proudAt(2) * proud[n]) * way[3];
         if (!(by > 0)) continue;
         for (let e = 0; e < 3; e++) point[e] = nodes[k + e] + by * way[e];
         outside(legs, .5 * ROOM + deepAt(2) * deep[n]);
         nodes[k] = point[0]; nodes[k + 1] = max(floorY + OVER, point[1]); nodes[k + 2] = point[2];
       }
-      if (most) hands.push(hand);
-      return most;
+      if (thickest) hands.push(hand);
+      return thickest;
     },
     // Between two moments cloth may have come through what it lies on: the body, as
     // it is drawn, and the nets below.

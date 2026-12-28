@@ -111,23 +111,17 @@ export function createFloorHands(body, lap = { feel: () => clothedBody(body.skel
       const along = room(V(sign * Math.sin(turn), 0, Math.cos(turn)));
       const goal = V(want.at[0], .05, want.at[1]);
       let lift = (want.tips ?? 0) * Math.PI / 180, miss = 0;
-      const lay = () => {
-        for (let pass = 0; pass < 18; pass++) {
-          const { orientationError = 0, position } = solveHandChain(skeleton, name, { position: point(goal), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),
-            elbowPole: point(pole), elbowFixed: true, grasp: 'flat_palm' }, { spine: false });
-          arm.hand.b.updateWorldMatrix(true, true);
-          miss = position.distanceTo(point(goal)) / L;
-          // A wrist that bends back no further brings the heel of the hand up.
-          const stiff = orientationError > .02 && lift < .9, gap = body.low('hand', hand) + (goal.y - body.local(position).y);
-          if (stiff) lift += Math.min(1.3 * orientationError, .3);
-          goal.y -= gap;
-          if (!stiff && Math.abs(gap) < 1e-5) break;
-        }
-      };
-      lay();
-      // Beside a leg it stays out of the cloth that lies on that.
-      const aside = lap.beside?.(skinOf(hand));
-      if (aside?.length() > 1e-4) { goal.add(body.local(point(goal).add(aside)).sub(goal)); lay(); }
+      for (let pass = 0; pass < 18; pass++) {
+        const { orientationError = 0, position } = solveHandChain(skeleton, name, { position: point(goal), fingerDir: along.clone().multiplyScalar(Math.cos(lift)).addScaledVector(DOWN, Math.sin(lift)), palmNormal: DOWN.clone().multiplyScalar(Math.cos(lift)).addScaledVector(along, -Math.sin(lift)),
+          elbowPole: point(pole), elbowFixed: true, grasp: 'flat_palm' }, { spine: false });
+        arm.hand.b.updateWorldMatrix(true, true);
+        miss = position.distanceTo(point(goal)) / L;
+        // A wrist that bends back no further brings the heel of the hand up.
+        const stiff = orientationError > .02 && lift < .9, gap = body.low('hand', hand) + (goal.y - body.local(position).y);
+        if (stiff) lift += Math.min(1.3 * orientationError, .3);
+        goal.y -= gap;
+        if (!stiff && Math.abs(gap) < 1e-5) break;
+      }
       return { ...read(hand, 'floor'), rests: true, miss };
     }
     // At a point in front, in leg lengths of the plan.
@@ -178,6 +172,24 @@ export function createFloorHands(body, lap = { feel: () => clothedBody(body.skel
     const wrist = tipsOf(hand, a).lerp(tipsOf(hand, b), u).sub(along(hand, turn)).addScaledVector(DOWN, -up * L);
     return set(hand, { from: a.from, wrist, swivel: mix(a.swivel, b.swivel, u), turn, fingers: a.fingers.map((v, i) => mix(v, b.fingers[i], u)) });
   }
+  // A hand that rests on the floor moves `way` there, up by the height of that. The
+  // heel comes up again if the wrist bends back no further.
+  function shift(hand, hold, way) {
+    const { wrist, elbow, turn, fingers } = place(hold), across = V().crossVectors(fingersOf(turn), palmOf(turn)), pitch = new Quaternion();
+    for (const p of [wrist, elbow]) p.add(way);
+    for (let pass = 0, lift = 0; pass < 18; pass++) {
+      const now = pitch.setFromAxisAngle(across, lift).clone().multiply(turn);
+      const { orientationError = 0, position } = solveHandChain(skeleton, names[hand], { position: wrist, fingerDir: fingersOf(now), palmNormal: palmOf(now), elbowPole: elbow, elbowFixed: true }, { spine: false });
+      models[hand].apply(fingers);
+      models[hand].hand.updateWorldMatrix(false, true);
+      const stiff = orientationError > .02 && lift < .9, gap = L * body.low('hand', hand) - way.y + wrist.y - position.y;
+      if (stiff) lift += Math.min(1.3 * orientationError, .3);
+      wrist.y -= gap;
+      if (!stiff && Math.abs(gap) < 1e-5) break;
+    }
+    Object.assign(hold, read(hand, 'floor'));
+    Object.assign(hold.still, read(hand, 'floor'));
+  }
   // Whether a hand still reaches its hold with the wrist it has.
   function holds(hand, hold) {
     const goal = reachOf(hand, hold), { position, orientationError = 0 } = set(hand, goal);
@@ -194,5 +206,5 @@ export function createFloorHands(body, lap = { feel: () => clothedBody(body.skel
   }
   // What `find` finds, with the same place in the room.
   const keep = (hand, ...rest) => ({ ...find(hand, ...rest), still: read(hand, 'floor') });
-  return { find: keep, tip, roll, go, holds, skinOf, low: hand => body.low('hand', hand) };
+  return { find: keep, tip, roll, go, shift, holds, skinOf, low: hand => body.low('hand', hand) };
 }

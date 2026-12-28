@@ -18,9 +18,9 @@ const THICK = .006, RATE = 20, BACK = .4;
 // The time of one small step of the nets.
 const STEP = 1 / 120;
 // How far from a leg a hand still lies on it, in metres, and how far it goes up at most to do so.
-const ON = [.2, .26], RISE = .05;
-// About how thick half a thigh is, and how high a hand is that lies on the floor.
-const THIGH = .07, LOW = [.08, .12];
+const ON = [.2, .26], RISE = .05, ASIDE = .12;
+// How high a hand is that lies on the floor.
+const LOW = [.08, .12], DOWN = new Vector3(0, -1, 0);
 const p = new Vector3(), blend = new Matrix4(), joint = new Matrix4(), turn = new Matrix3();
 
 // The skin matrix of a vertex, without its place.
@@ -116,13 +116,38 @@ export function createFloorCloth(human, floorY) {
     const at = frame();
     nets.forEach((net, k) => net.spread(at, a[k], b[k], u));
   }
+  // The way from a point to the middle of the nearest leg.
+  const links = ['l', 'r'].flatMap(s => [['thigh_', 'calf_'], ['calf_', 'foot_']].map(ends => ends.map(name => bone(name + s)))), along = new Vector3(), foot = new Vector3();
+  function toLeg(point) {
+    const way = new Vector3(Infinity, 0, 0);
+    for (const [upper, lower] of links) {
+      l.setFromMatrixPosition(upper.matrixWorld); along.setFromMatrixPosition(lower.matrixWorld).sub(l);
+      foot.copy(l).addScaledVector(along, Math.min(1, Math.max(0, r.subVectors(point, l).dot(along) / along.lengthSq()))).sub(point);
+      if (foot.lengthSq() < way.lengthSq()) way.copy(foot);
+    }
+    return way;
+  }
   // How a hand among the cloth gets out of it.
   const wayOut = nets.length ? at => {
     spread(between(at));
     return points => nets.map(net => net.wayOut(points)).reduce((most, way) => way.lengthSq() > most.lengthSq() ? way : most);
   } : null;
-  // How thick the cloth is that lies on the floor under some points of a hand.
-  const bed = nets.length ? at => { spread(between(at)); return points => nets.reduce((sum, net) => sum + net.bed(points), 0); } : null;
+  // How a hand on the floor comes to lie on the cloth: away from the leg until none
+  // falls over it, and up by what is under it.
+  const bed = nets.length ? at => {
+    spread(between(at));
+    return points => {
+      const centre = points.reduce((sum, q) => sum.add(q), new Vector3()).divideScalar(points.length), way = toLeg(centre).setY(0).normalize().negate();
+      let far = 0, least = Infinity;
+      for (let by = 0; by <= ASIDE && least > .03 * points.length; by += .005) {
+        const over = nets.reduce((sum, net) => sum + net.falls(points, by * way.x, by * way.z), 0);
+        if (over < least) { least = over; far = by; }
+      }
+      way.multiplyScalar(far);
+      const there = points.map(q => q.clone().add(way));
+      return way.setY(nets.reduce((sum, net) => sum + net.bed(there), 0));
+    };
+  } : null;
 
   // ---- Hands on the cloth
 
@@ -148,16 +173,6 @@ export function createFloorCloth(human, floorY) {
     });
   }
   const thickness = along => nets.reduce((sum, net) => sum + net.thickAt(net.belt - waist + along * (waist - kneel)), 0);
-  function outOfLegs(points, room, up = 1) {
-    const way = new Vector3(), hits = [];
-    body.begin();
-    for (const { x, y, z } of points) {
-      const met = body.against(x, y, z, room, true);
-      for (let h = 0; h < met.count; h++) if (met[h].leg) { hits.push([met[h].x, met[h].y, met[h].z, met[h].depth]); way.x += met[h].x; way.y += up * met[h].y; way.z += met[h].z; }
-    }
-    way.normalize();
-    return way.multiplyScalar(Math.min(RISE, hits.reduce((most, [x, y, z, depth]) => { const cosine = x * way.x + y * way.y + z * way.z; return cosine > .5 ? Math.max(most, depth / cosine) : most; }, 0)));
-  }
   const lap = nets.length ? {
     feel(along) {
       const thick = thickness(along), clothes = clothedBody(skeleton, 0, felt ??= under());
@@ -166,36 +181,36 @@ export function createFloorCloth(human, floorY) {
         return Object.assign(p => over(p.x, p.y, p.z) - thick, { level, axes, over: (x, y, z) => over(x, y, z) - thick, near(...points) { const room = near(...points); return (g, enough) => room(g, enough + thick) - thick; } });
       } };
     },
-    // The way up for the points of a hand on a thigh, and the way aside on the floor.
-    // The nets lie on legs that are rounder than the drawn ones.
-    above: (points, along) => outOfLegs(points, thickness(along)),
-    beside: points => outOfLegs(points, thickness(.75), 0),
+    // The way up for the points of a hand. The nets lie on legs that are rounder
+    // than the drawn ones.
+    above(points, along) {
+      const thick = thickness(along), up = new Vector3(), hits = [];
+      body.begin();
+      for (const { x, y, z } of points) {
+        const met = body.against(x, y, z, thick, true);
+        for (let h = 0; h < met.count; h++) if (met[h].leg) { hits.push([met[h].x, met[h].y, met[h].z, met[h].depth]); up.x += met[h].x; up.y += met[h].y; up.z += met[h].z; }
+      }
+      up.normalize();
+      return up.multiplyScalar(Math.min(RISE, hits.reduce((most, [x, y, z, depth]) => { const cosine = x * up.x + y * up.y + z * up.z; return cosine > .5 ? Math.max(most, depth / cosine) : most; }, 0)));
+    },
   } : undefined;
 
   const skin = human.lod[0].find(mesh => mesh.isSkinnedMesh && mesh.material.name === 'Human_skin'), palms = nets.length && skin?.geometry.index ? ['l', 'r'].map(s => {
     const own = RegExp(`^(hand|thumb|index|middle|ring|pinky)_.*${s}$`), { index, attributes: { skinIndex } } = skin.geometry, all = [...new Set(index.array)].filter(i => own.test(skeleton.bones[skinIndex.getX(i)].name));
-    return { ids: all.filter((_, n) => !(n % Math.max(1, Math.floor(all.length / 260)))), legs: ['thigh_', 'calf_'].map(name => [bone(name + s), bone(name === 'thigh_' ? 'calf_' + s : 'foot_' + s)]) };
-  }) : [], limbsOf = palms.flatMap(({ legs }) => legs), along = new Vector3(), foot = new Vector3();
-  // Cloth goes down on to a leg with the hand that lies there.
+    return all.filter((_, n) => !(n % Math.max(1, Math.floor(all.length / 260))));
+  }) : [];
+  // Cloth goes down with the hand that lies on it.
   function press() {
-    for (const { ids } of palms) {
+    for (const ids of palms) {
       const points = new Float32Array(3 * ids.length), centre = new Vector3();
       ids.forEach((id, n) => { centre.add(skin.getVertexPosition(id, p).applyMatrix4(skin.matrixWorld)); p.toArray(points, 3 * n); });
       centre.divideScalar(ids.length);
-      let far = Infinity;
-      const to = new Vector3();
-      for (const [hip, knee] of limbsOf) {
-        l.setFromMatrixPosition(hip.matrixWorld); along.setFromMatrixPosition(knee.matrixWorld).sub(l);
-        foot.copy(l).addScaledVector(along, Math.min(1, Math.max(0, r.subVectors(centre, l).dot(along) / along.lengthSq()))).sub(centre);
-        if (foot.length() < far) { far = foot.length(); to.copy(foot).normalize(); }
+      // On to the leg, or down to the floor for one that is low.
+      const to = toLeg(centre), low = 1 - ease(centre.y - floorY, ...LOW), near = (1 - low) * (1 - ease(to.length(), ...ON));
+      for (const [share, way, most] of [[near, to.normalize(), .05], [low, DOWN, .03]]) if (share) {
+        let above = .001;
+        for (const net of [...nets].reverse()) above += net.pressed({ points, centre, to: way, share, most, above, legs: drawn });
       }
-      let share = 1 - ease(far, ...ON);
-      // Or on to the floor, if that is nearer.
-      const high = centre.y - floorY;
-      if (high + THIGH < far) { to.set(0, -1, 0); share = 1 - ease(high, ...LOW); }
-      if (!share) continue;
-      let above = 0;
-      for (const net of [...nets].reverse()) above += net.pressed(points, centre, to, share, above + .001, drawn);
     }
   }
 
