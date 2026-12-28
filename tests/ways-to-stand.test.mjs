@@ -49,6 +49,30 @@ test('soles stay flat and still where they were put, whichever leg carries', () 
   }
 });
 
+// A hip that drops too far looks thrown out to the side. In ordinary standing it
+// drops by 4 to 6 degrees, and by up to 8 when somebody sinks right into it.
+test('the hip over the free leg drops, but is never thrown out', () => {
+  const drop = pose => {
+    show(human, pose);
+    const l = at(human, 'thigh_l'), r = at(human, 'thigh_r');
+    return Math.asin((l.y - r.y) / l.distanceTo(r)) * 180 / Math.PI;
+  };
+  const usual = [];
+  for (let seed = 0; seed < 40; seed++) {
+    const standing = planStanding(human, { seed, uses: 0 }), idle = createIdleLife({ seed, standing });
+    for (let t = 5; t < 60; t += 9) usual.push(Math.abs(drop(idle.sample(t, { pose: {} }).pose)));
+  }
+  usual.sort((a, b) => a - b);
+  const middle = usual[Math.floor(.5 * usual.length)];
+  assert.ok(usual.at(-1) < 8.05 && usual.at(-1) > 7 && middle > 4 && middle < 6.5, `${middle.toFixed(1)}, at most ${usual.at(-1).toFixed(1)} degrees`);
+  // Somebody who leans to a neighbour on top, with an arm out or both folded.
+  for (const side of [1, -1]) for (const [name, uses, pose] of [['an arm out', 0, { joints: { ['shoulder_' + (side > 0 ? 'l' : 'r')]: { abduct: 90 } } }], ['folded arms', ['crossed'], {}]]) {
+    const idle = createIdleLife({ seed: 4, standing: planStanding(human, { seed: 4, uses }), restlessness: 0, habit: side, lean: () => ({ load: side }) });
+    const by = drop(idle.sample(8, { pose }).pose) * side;
+    assert.ok(by > 6 && by < 8.05, `with ${name} the hip drops by ${by.toFixed(1)} degrees`);
+  }
+});
+
 test('each sole lies on its own ground, on a ramp, across a slope and on a kerb', async () => {
   // The sole of a shoe is flat. The bare foot of the stand-in is a little round.
   const shod = process.env.HUMAN_BASES, human = shod ? assembleHuman(await loadHuman(join(shod, 'female_base.glb')), { level: 'crowd', wardrobe: ['jeans', 'derby'] }) : assembleHuman(syntheticHuman());

@@ -128,6 +128,13 @@ const HUSH = { glance: { out: .45, rest: .95, back: 1.1 }, stance: { out: 1.9, r
 // Hips, chest and head answer a moving arm in this order. The hips start
 // before the arm does. Seconds.
 const EARLY = { hips: .14, chest: .06 };
+// How far the hip over the free leg drops, in degrees. Up to `relaxed` it goes
+// with the weight. Even somebody who sinks right into one hip stays below `most`.
+const relaxed = 6, most = 8;
+const dropped = side => {
+  const over = Math.max(0, Math.abs(side) - relaxed), room = most - relaxed;
+  return over ? Math.sign(side) * (relaxed + room * Math.tanh(over / room)) : side;
+};
 // The chest follows the hips onto the other leg after this many seconds, and
 // the head follows the chest after as many again. Both travel a share of the
 // way. `bend` moves them by a share of the leg's length for each degree, and
@@ -279,20 +286,23 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       if (standing) { usual = own; centre = own * (left.z + right.z) / 2; }
       const { load, moving, ahead } = stanceAt(t, step), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
-      lean.x = stride * weight + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
-      lean.z = along * weight + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
+      // The hips go less far out as well, but come right over a leg that carries
+      // alone while the other foot steps.
+      const deep = standing ? 1.6 : 1, sunk = x => dropped(5.5 * deep * x) / (5.5 * deep), sink = sunk(weight), over = sink + (step?.over ?? 0) * (weight - sink);
+      lean.x = stride * over + (standing ? own * (left.x + right.x) / 2 : 0) + free * (drift.x - .9 * hips.x + .15 * stride * (hips.up.l - hips.up.r));
+      lean.z = along * over + (standing ? own * (left.z + right.z) / 2 : 0) + free * (ahead + drift.z - .9 * hips.z - .006 * moving) + .4 * apart * weight;
       if ((standing ? own : free) && typeof legs === 'object') {
         // The hips lead. The one over the free leg drops and comes forward.
         // The spine curves back the other way, so the head stays over the
         // feet and the shoulders slope against the hips.
-        const deep = standing ? 1.6 : 1, list = -5.5 * deep * weight - free * 40 * hips.x, round = 2.6 * weight + free * 2 * hips.turn;
+        const list = dropped(-5.5 * deep * weight - free * 40 * hips.x), round = 2.6 * sink + free * 2 * hips.turn;
         hipped = { lean: free * (.3 * vary(93, .05, .8) + .5 * moving), side: list, twist: round + own * (standing?.hips ?? 0) };
         const earlier = k => stanceAt(t - k * LATE, step && stepAtRest(standing, t - k * LATE)).load;
-        const after = free * earlier(1), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
+        const after = sunk(free * earlier(1)), push = free * stride * (load - 2 * earlier(1) + earlier(2)) / (LATE * LATE * 9.81);
         const chestLags = CHEST * (load - earlier(1)), headLags = HEAD * (load - earlier(2)), way = free * stride / length;
         const aside = way * (chestLags - headLags) / SIDE;
-        trunk.side = .4 * weight + aside;
-        trunk.bend = -9 * deep * weight - (way * chestLags + .0015 * aside) / BEND;
+        trunk.side = .4 * sink + aside;
+        trunk.bend = -9 * deep * sink - (way * chestLags + .0015 * aside) / BEND;
         trunk.shrug = -4 * deep * after;
         trunk.twist = -1.6 * after + own * (standing?.chest ?? 0);
         if (!given.armShare) pose.armOffset = looseArms(vary, free, push, breath, own, standing?.arms, mood?.swing);
