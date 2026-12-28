@@ -205,10 +205,21 @@ function refine(mesh, { relief, points, counts, finer }) {
 - `points` is a `Float32Array` of positions and `counts` holds the points per strand.
 - With `space: 'world'` the points are final. With `space: 'bind'` they lie on the unposed mesh and follow it, by `skinIndex` and `skinWeight` per point or per strand, or else with the triangle under the root.
 - Colour strands with `melanin` from 0 to 1, or with `color`: one colour, one per strand or one per point.
+- `aspect` makes strands oval: the narrow side over the wide one, above 0 and up to 1, for all strands or a typed array with one for each. `radius` stays that of a round hair with the same area, so the half axes are `radius / √aspect` and `radius * √aspect`. `across` gives the direction of the wide side, three numbers per strand or per point, in the space of the points. Without it, every hair lies its own way round.
 - Each of the `meshes` can have a `userData.film` of its own. The function runs once per export, even if several live meshes share it.
 - A `skinZone` attribute on the body, four numbers per vertex, varies the skin: the first scales the depth of the pores, the third makes the surface oilier, from −1 for dry.
 - `material.userData.role` set to `skin`, `sclera`, `iris`, `cornea`, `tears`, `teeth` or `mucosa` gives any material the light scattering of that tissue.
 - An unknown name in `surface` throws an error.
+
+Strands of the library are round. At portrait distance the shape does not show: a beard with an `aspect` of 0.58 only looks a little lighter and greyer. `film.py` draws strands with an `aspect` with the Huang hair model of Cycles, which is a little cooler in tone than the Chiang model of the others, so give it to all the hair of a person or to none. Measured shapes:
+
+| Hair | `aspect` | Source |
+| --- | --- | --- |
+| Scalp | 0.57 to 0.83 between ten men, 0.7 on average | [Beard and scalp hair, 1983](https://library.scconline.org/v034n07/31) |
+| Beard | 0.48 to 0.74 between the same men, 0.58 on average | the same |
+| Leg and underarm | 0.39 to 0.45 | [Ellipticity of body hair, 2002](https://library.scconline.org/v054n02/103) |
+
+The shape differs widely from person to person and [does not predict how a hair curls](https://doi.org/10.1038/s41598-021-90409-x), so draw it from a seed for each figure.
 
 `describeFigure(human, { film: false })` leaves all of this out. `include: mesh => …` selects meshes.
 
