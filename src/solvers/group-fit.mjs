@@ -8,6 +8,8 @@ import { DEG } from './vectors.mjs';
 const { abs, atan2, hypot, max, PI } = Math;
 // How far behind them somebody may have the one they listen to, in radians.
 const BEHIND = 115 * DEG;
+// How much of a circle may be without anybody who faces that way, in radians.
+const OPEN = 190 * DEG;
 // A shape gives way this many metres before another one fits better.
 const GIVES = .1;
 
@@ -22,7 +24,7 @@ function sideOf({ from, to }, p) {
  * its moves: people who touch, block a way, have it between them or don't see
  * each other, and a shape pressed flat. 0 where it fits.
  */
-export function troubles({ tracks, late, present, solid, free, clear, pressed, stuck }) {
+export function troubles({ tracks, late, present, solid, free, clear, pressed, stuck, shape }) {
   if (stuck) return Infinity;
   let sum = 10 * late.filter(({ why }) => why !== 'room').length + 6 * max(0, pressed - GIVES);
   const moves = tracks.flatMap(track => track.moves).sort((a, b) => a.at - b.at), quiet = [0];
@@ -35,6 +37,11 @@ export function troubles({ tracks, late, present, solid, free, clear, pressed, s
   for (const t of quiet) {
     if (moves.some(({ at, until }) => at < t && t < until)) continue;
     const k = Math.round(t / TICK), there = present(t).map(i => ({ track: tracks[i], ...placeAt(tracks[i], t) })), eyes = there.map(({ track }) => track.person.outline.head.high);
+    // A circle whose people all face one side of a room is a half circle.
+    if (shape === 'circle' && there.length > 2 && solid.length + free.length) {
+      const round = there.map(({ yaw }) => wrap(yaw)).sort((a, b) => a - b);
+      if (round.some((a, i) => (i ? a - round[i - 1] : a - round.at(-1) + 2 * PI) > OPEN)) sum += 2;
+    }
     for (const way of clear) if (new Set(there.map(p => sideOf(way, p)).filter(Boolean)).size > 1) sum += 2;
     there.forEach((a, i) => {
       if (closest(a.track, solid, k, k).gap < -.005 || closest(a.track, free, k, k).gap < 0) sum += 3;

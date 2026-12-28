@@ -66,7 +66,7 @@ Without a `shape` people stand in a circle, or two face each other, wherever tha
 - nobody touches a wall, a table or a neighbour, or stands in a way that has to stay free,
 - everybody sees the face of everybody else and has nobody behind them,
 - whoever comes or goes finds a way in and out,
-- the shape isn't pressed flat.
+- the shape isn't pressed flat, and a circle has people on all its sides.
 
 The number of people, their `relation` and `distance` and the `noise` count through the room that the shape needs: close friends in noise still fit in a circle where strangers in a quiet room open into a half circle. Side by side is more likely among people who know each other. `plan.shape` and `plan.facing` say what they found. A named shape stays, also where there is little room.
 

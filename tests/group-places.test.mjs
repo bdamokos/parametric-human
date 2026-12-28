@@ -52,6 +52,14 @@ test('where a circle does not fit, the group opens out', () => {
   assert.ok(count(near, 'circle') > count(far, 'circle'), `close friends in noise: ${near}. Strangers in quiet: ${far}`);
 });
 
+test('a circle has people on all sides, also in a narrow room', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const plan = planGroup({ people: crowd(4), obstacles: corridor(2), clear: [{ from: { x: -4, z: .55 }, to: { x: 4, z: .55 }, wide: .8 }], relation: 'close', noise: 78, duration: 4, seed });
+    const turned = plan.people.map(track => wrap(trackAt(track, 1).yaw)).sort((a, b) => a - b), widest = Math.max(...turned.map((yaw, i) => i ? yaw - turned[i - 1] : yaw - turned.at(-1) + 2 * Math.PI));
+    if (plan.shape === 'circle') assert.ok(degrees(widest) < 200, `seed ${seed}: nobody faces ${degrees(widest).toFixed(0)}° of a circle`);
+  }
+});
+
 test('people stand as far apart as they like, within what was measured', () => {
   const usually = (n, options, own = {}, pick = list => Math.min(...list)) => middle([1, 2, 3, 4, 5, 6, 7, 8].flatMap(seed => {
     const { people } = planGroup({ people: crowd(n, own).map((p, i) => ({ ...p, seed: 10 * seed + i })), duration: 2, seed, ...options }), [first, ...others] = people.map(track => trackAt(track, 0));
@@ -87,6 +95,12 @@ test('others get through the door while people come, stand and go', () => {
     plan.people.slice(5).forEach(({ until }, k) => assert.ok(until - ats[k] < 15, `one who passes at ${ats[k]} s is through ${(until - ats[k]).toFixed(0)} s later`));
     plan.people.forEach((track, i) => assert.ok(closest(track, plan.people.slice(0, i), 0, options.duration / TICK).gap > -.005, `${i} touches somebody`));
   }
+});
+
+test('whoever waits for room waits on the side of the group, not across the way to the door', () => {
+  const { options } = gathering('doorway', 5, { turn: 5 }), { people } = planGroup(options), { moves } = people[3], [first, next] = moves.filter(({ why }) => why === 'join');
+  assert.ok(next.at > first.until + 1, 'nobody waits');
+  for (let t = first.until; t < next.at; t += .5) assert.ok(people.every(track => t < track.from || trackAt(track, t).x < 0), `somebody stands across the way at ${t.toFixed(1)} s`);
 });
 
 test('the others look at a newcomer before they step aside', () => {

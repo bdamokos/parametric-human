@@ -379,8 +379,16 @@ function layOut({ people, middle = { x: 0, z: 0 }, shape, facing = 0, relation =
       // in once there is room.
       if (tries) Object.assign(place, { x: m.edge.x, z: m.edge.z, yaw: m.edge.yaw });
       else {
-        const edge = aside(onRing(found.middle, rim(list, m), out), m);
-        there = go(track, at, { ...options, targetPos: edge, waypoints: waypoints.slice(0, -1) }, { why: 'join', latest: at + 20 });
+        // They wait on the same side of a free way as the group.
+        const edges = [0, ...trial && clear.length ? [.5, -.5, 1, -1, 1.5, -1.5] : []].map(turn => aside(onRing(found.middle, rim(list, m), out + turn), m)), near = edges.filter(p => clear.every(({ from: a, to: b }) => {
+          const side = q => (b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x);
+          return side(p) * side(found.middle) > 0;
+        }));
+        let edge;
+        for (edge of near.length ? near : edges.slice(0, 1)) {
+          there = go(track, at, { ...options, targetPos: edge, waypoints: edge === edges[0] ? waypoints.slice(0, -1) : [...door, ...offDoor(door, around(door.at(-1) ?? from, edge, found.middle, rim(list, m), null, m))] }, { why: 'join', latest: at + 20 });
+          if (there !== null) break;
+        }
         m.edge = Object.assign(place, there === null ? { x: from.x, z: from.z } : edge);
       }
       m.outside = place.x === from.x && place.z === from.z;
