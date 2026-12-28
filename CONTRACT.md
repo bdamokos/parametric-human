@@ -21,6 +21,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/facial-expression` | `planFacialExpression`, `sampleFacialExpression`, `createFacialExpressionEngine`, `FACIAL_EMOTIONS`, `FACIAL_EXPRESSION_KEYS` |
 | `parametric-human/solvers/cloth-drape` | `createClothSim`, `extractClothColliders`, `bakeCloth` |
 | `parametric-human/solvers/garment-motion` | `createGarmentMotion` |
+| `parametric-human/solvers/gravity` | `EARTH_GRAVITY`, `GRAVITY_PRESETS`, `resolveGravity`, `floorGravity` |
 | `parametric-human/solvers/biofluids` | `FLUIDS`, `describeImpact`, `describeJet`, `flightAt`, `planFluid`, `playFluidEvents`, `readFluid`, `sampleFilm`, `sampleFluid`, `sampleStrand`, `viscosityAt`. See [Liquids](docs/fluids.md) |
 | `parametric-human/solvers/fluid-surface` | `meshSurface`, `planeSurface`. See [Liquids](docs/fluids.md) |
 | `parametric-human/physiology/fluid-mesh` | `createFluidMesh`, `figureOpenings`, `figureSurface`. See [Liquids](docs/fluids.md) |
@@ -303,7 +304,7 @@ human.dispose();
 
 `base` has to be one of an adult. Children, teenagers and babies have [functions of their own](docs/children.md). `createAssembler` gives you one with [only the features and clothes that a page needs](docs/modules.md).
 
-The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
+The third argument takes `plugins`, [`gravity`](docs/gravity.md) for adult figures, `fitSupports`, `floorY` and `seatBox`, and `library` or `registry` to override the default parts or families. A name that is neither among these nor in the table below is an error.
 
 `base` is a `GLTFLoader` result or its scene. With the scene alone, a figure does without the clothes that were sewn for its base. Figures can share the same decoded base. Each figure adds `skeleton`, `meta`, `recipe`, `years`, `hairLoss`, `skinHex`, `state`, `level`, `detail`, `plugins`, `setPose`, `setLevel`, `setLOD`, `cost`, `atLeast`, `socket` and `dispose` to the [bridge fields](#figures). Adults also have [`chest`](docs/chest.md), with its volume, its apex points and `settle`, which lets it give way to gravity or a jolt.
 

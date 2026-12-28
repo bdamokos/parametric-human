@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Configurable gravity](docs/gravity.md) for adult walking, hair, garments, jewellery, tissue and loads, with a free-float posture at zero gravity.
 - [Skin](docs/skin.md): palms and soles of dark hands have the pigment of real ones, on the palm side alone, and patches of uneven tone keep the hue of the skin. Highlights no longer change with distance. In offline renders light spreads further in fair skin than in dark skin.
 - Teeth, gums and tongue shine once, at their film of saliva.
 - [Upper lids](docs/anthropometry.md) differ a little between the eyes, and the wet line follows both. Polite smiles pull to one side as much as felt ones.
