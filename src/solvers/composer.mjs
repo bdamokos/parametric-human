@@ -226,10 +226,13 @@ function walkSequence(human, walks) {
 /**
  * Compose task goals on a figure. The base is evaluated afresh at every time.
  * Callbacks sample goals from seconds and the current frame in world space.
+ * `body(seconds, entry)` poses the whole figure in place of `locomotion` and
+ * returns at least its facing as `yaw`.
  */
-export function createMotionComposer(human, { locomotion, base, tasks = [], corridor } = {}) {
+export function createMotionComposer(human, { locomotion, body, base, tasks = [], corridor } = {}) {
   const { skeleton } = human;
-  const sequence = Array.isArray(locomotion) ? walkSequence(human, locomotion) : null;
+  if (body && (locomotion || typeof body !== 'function')) throw new TypeError('Expected a body function in place of locomotion');
+  const sequence = body ?? (Array.isArray(locomotion) ? walkSequence(human, locomotion) : null);
   if (!sequence) groundedPlan(locomotion?.plan ?? locomotion);
   const ordered = tasks.map(readTask).sort(byPriority);
   const plans = Object.fromEntries(channels.map(channel => [channel, ordered.filter(task => task.channel === channel)]));
@@ -261,7 +264,8 @@ export function createMotionComposer(human, { locomotion, base, tasks = [], corr
     });
     const passage = sample(corridor, frame);
     const lower = angles(active('lowerBody'), frame, { lateral: .65 * (passage?.pelvisShift ?? 0) });
-    const pelvisShift = shiftPelvis(skeleton, walking, lower.lateral);
+    // A body without walking feet, such as somebody on a seat, keeps its hips.
+    const pelvisShift = shiftPelvis(skeleton, walking?.feet?.left?.hip ? walking : null, lower.lateral);
     if (pelvisShift) origin.copy(at(pelvis));
     const torso = angles(active('torso'), frame, { yaw: passage?.torsoYaw ?? 0, pitch: 0, roll: .8 * pelvisShift });
     applyTorso(skeleton, torso);
