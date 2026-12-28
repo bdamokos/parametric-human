@@ -193,6 +193,7 @@ const adapters = {
       human.setPose(pose);
       const hips = from.position.clone().applyQuaternion(back).sub(at(bones.pelvis));
       pose.root = { x: hips.x, z: hips.z };
+      pose.surfaceY += hips.y;
       human.setPose(pose);
       const start = new Vector3(...position).applyQuaternion(back), thing = structuredClone(object);
       const goal = new Vector3(sign * carry[0], carry[1], carry[2]).add(at(bones.spine_03));

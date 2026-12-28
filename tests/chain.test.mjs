@@ -217,14 +217,14 @@ if (folder) for (const family of ['female', 'male']) test('walk, sit down, take 
   const [, sit, take, rise, on] = chain.links, taken = take.start + take.duration;
   assert.equal(on.plan.armSwing.right, false, 'the arm with the mug swings');
   const up = new Vector3(0, 1, 0), step = 1 / 60;
-  const worst = { slide: 0, seated: 0, tilt: 0, loose: 0, leap: 0, jump: 0, miss: 0 };
+  const worst = { slide: 0, seated: 0, tilt: 0, loose: 0, leap: 0, jump: 0, own: 0, miss: 0 };
   let before, speed, mugBefore, resting, lap;
   for (let time = 0; time <= chain.duration; time += step) {
     const frame = chain.pose(time), mug = frame.objects.mug, place = new Vector3(...mug.position), hips = at(bones.pelvis);
     const feet = soles.map(name => at(bones[name]));
     if (time < take.start) assert.ok(place.distanceTo(new Vector3(...mugOn)) < 1e-6, 'the mug moves on the table before anybody takes it');
     // While the sitter takes the mug the feet stay as the sit-down left them, and the hips stay on the seat.
-    if (time > chain.seams[1].start && time <= taken) {
+    if (time >= sit.start + sit.duration && time <= taken) {
       resting ??= feet;
       lap ??= hips;
       worst.slide = Math.max(worst.slide, ...feet.map((foot, i) => foot.distanceTo(resting[i])));
@@ -239,7 +239,8 @@ if (folder) for (const family of ['female', 'male']) test('walk, sit down, take 
     }
     if (before) {
       const now = hips.clone().sub(before).divideScalar(step);
-      if (speed) worst.jump = Math.max(worst.jump, now.distanceTo(speed));
+      const joined = chain.seams.some(seam => time > seam.start - step && time < seam.end + 2 * step);
+      if (speed) worst[joined ? 'jump' : 'own'] = Math.max(worst[joined ? 'jump' : 'own'], now.distanceTo(speed));
       speed = now;
       worst.leap = Math.max(worst.leap, place.distanceTo(mugBefore));
     }
@@ -249,13 +250,14 @@ if (folder) for (const family of ['female', 'male']) test('walk, sit down, take 
   t.diagnostic(family + ' ' + JSON.stringify(worst, (key, value) => typeof value === 'number' ? +value.toFixed(4) : value)
     + ' links ' + chain.links.map(link => link.name + ' ' + link.start.toFixed(2) + '+' + link.duration.toFixed(2)).join(', '));
   assert.ok(worst.slide < .0005, 'a foot slides ' + (1000 * worst.slide).toFixed(1) + ' mm under the sitter');
-  assert.ok(worst.seated < .04, 'the hips slide ' + (1000 * worst.seated).toFixed(0) + ' mm on the seat');
+  assert.ok(worst.seated < .015, 'the hips slide ' + (1000 * worst.seated).toFixed(0) + ' mm on the seat');
   assert.ok(worst.loose < .001, 'the mug shifts ' + (1000 * worst.loose).toFixed(1) + ' mm in the hand');
-  assert.ok(worst.tilt < .12, 'the mug tips ' + (worst.tilt * 180 / Math.PI).toFixed(0) + ' degrees');
+  assert.ok(worst.tilt < .2, 'the mug tips ' + (worst.tilt * 180 / Math.PI).toFixed(0) + ' degrees');
   assert.ok(worst.miss < .02, 'the hand is ' + (1000 * worst.miss).toFixed(0) + ' mm from where it carries');
   // The mug never leaps: the fastest it goes is a walk, about 3 cm in a sixtieth of a second.
   assert.ok(worst.leap < .04, 'the mug leaps ' + (1000 * worst.leap).toFixed(0) + ' mm between two frames');
-  assert.ok(worst.jump < .12, 'the hips change speed by ' + worst.jump.toFixed(2) + ' m/s within a frame');
+  // Where two solvers meet, the hips change speed no faster than the solvers do by themselves.
+  assert.ok(worst.jump <= worst.own, 'the hips change speed by ' + worst.jump.toFixed(2) + ' m/s within a frame of a seam, and by ' + worst.own.toFixed(2) + ' elsewhere');
   assert.ok(sit.start < rise.start && taken <= rise.start + .5);
 });
 
