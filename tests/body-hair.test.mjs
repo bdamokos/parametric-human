@@ -204,9 +204,11 @@ test('the shaders of hair on the head and on the body declare all they use', () 
   for (const material of [hairMaterial('#33221a'), ...head]) {
     const { vertexShader, fragmentShader } = ShaderLib.physical, shader = { uniforms: {}, vertexShader, fragmentShader };
     material.onBeforeCompile(shader, {});
-    const source = shader.fragmentShader.replace(/\/\/.*/g, ''), declared = new Set();
-    for (const [, names] of source.matchAll(/\b(?:bool|int|float|vec[234]|mat[34]|sampler2D)\s+([^;{=]+)/g)) for (const [name] of names.matchAll(/\bhair[A-Z]\w*/g)) declared.add(name);
-    const used = new Set(source.match(/\bhair[A-Z]\w*/g));
+    let source = shader.fragmentShader.replace(/\/\/.*/g, ''), before;
+    const used = new Set(source.match(/\bhair[A-Z]\w*/g)), declared = new Set();
+    // Without what stands in brackets, commas part the names of a declaration.
+    do source = (before = source).replace(/\([^()]*\)/g, ''); while (source !== before);
+    for (const [, names] of source.matchAll(/\b(?:bool|int|float|vec[234]|mat[34]|sampler2D)\s+([^;{]+)/g)) for (const name of names.split(',')) declared.add(name.trim().split(/\W/)[0]);
     assert.ok(used.has('hairLobe'), material.name);
     assert.deepEqual([...used].filter(name => !declared.has(name)), [], material.name);
   }
