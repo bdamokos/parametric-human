@@ -229,7 +229,9 @@ assembleHuman(base, { hair: 'bob', hairLoss: { id: 'chemotherapy', months: 2 } }
 
 `strength` runs from 0 to 1. Keep the same `seed` when you increase `strength` to let patches of areata grow in place and new ones appear. For traction, the seed sets the outline of the band behind the fringe.
 
-Loss across the whole scalp thins the style unevenly up to 0.55. From there the figure wears short, patchy fuzz, and at 1 the scalp is bare. Hair from beside a patch falls over it, so long styles hide what a crop shows. At the `crowd` level, which has no single strands, thinning and patches are only a lighter tone in the hair.
+Loss across the whole scalp thins the style unevenly up to 0.55. From there the figure wears short, patchy fuzz, and at 1 the scalp is bare. Hair from beside a patch falls over it, so long styles hide what a crop shows. Tied hair covers the patches further in, and leaves the bare margin of a traction alopecia open. At the `crowd` level, which has no single strands, thinning and patches are a lighter tone in the hair at the same places.
+
+Hair also turns white where it grows from a patch of [vitiligo](skin.md#conditions).
 
 `months` counts from the last chemotherapy. The first short hairs appear around month one. Brows and lashes follow a month later. The figure wears stubble and then a buzz cut in the colour of the chosen style. From month four the named style returns.
 

@@ -95,7 +95,7 @@ Each colour is taken apart into melanin and blood, and every local change adds o
 
 `veins` sets the colour and the height of the veins together, along the same lines. [Age](ageing.md) adds to it. At 0.3 the largest ones show faintly, at 1 a branching net stands out on the hands and forearms. Lean, muscular and older bodies raise their veins more, soft ones less.
 
-The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. How they branch and wind follows from `seed`. The left side differs from the right.
+The large veins follow the usual anatomy: one on each side of the forearm, a bridge at the inner elbow, an arch over the back of the hand and another over the foot. At the temple one winds up from the ear to the forehead and forks. How they branch and wind follows from `seed`. The left side differs from the right.
 
 A vein takes red out of the light that returns through the skin. On fair skin it looks blue-green. Under more melanin the colour fades and the relief remains.
 
@@ -141,6 +141,7 @@ const human = assembleHuman(base, {
 | `surgical_scar` | 70 mm | Thin line of a closed cut, sometimes with the dots of its stitches |
 | `wide_scar` | 34 mm | Wound that healed open: broad, thin and shiny |
 | `burn_scar` | 80 mm | Mottled, tight skin with ridges |
+| `raised_scar` | 55 mm | Closed cut that healed thick (hypertrophic): a firm cord 1 to 2 mm high that keeps to the line of the wound |
 | `keloid` | 34 mm | Raised, shining scar tissue that has grown out over the wound in lobes |
 | `bcg_scar` | 9 mm | Vaccination against tuberculosis: a small broken ring of sunken lobes round a pale, creased middle. Pinkish brown or paler than the skin |
 | `bcg_multipuncture_scar` | 34 mm | The same vaccine from a stamp of nine needles, pressed twice: up to 18 pale dots in two squares |
@@ -161,7 +162,7 @@ const human = assembleHuman(base, {
 | `turn` | Degrees anticlockwise |
 | `size` | Longest side in millimetres |
 | `strength` | 0–1, 0.8 by default |
-| `months` | Age of a surgical, wide or burn scar, or of one from an operation. It begins red and raised and is pale and flat after about two years. 48 by default |
+| `months` | Age of a surgical, wide, raised or burn scar, or of one from an operation. It begins red and raised and is pale and flat after about two years, but a `raised_scar` only gets paler and a little lower. 48 by default |
 | `days` | Age of a bruise (3 by default), a scrape or a cut (0), up to 30 |
 | `seed` | Another shape of the same mark |
 
@@ -195,7 +196,9 @@ In the middle of the body: `forehead`, `nose`, `chin`, `throat`, `breastbone`, `
 
 ### Conditions
 
-Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, with crisp and half-pigmented borders and islands of colour round the hairs, where brows, lashes and beard turn white too, `stretch_marks` on hips, thighs, flanks, upper arms, chest and calves, and on adults also on the lower belly, the buttocks and the inner and outer thighs.
+Conditions spread over the places where they are common. `acne` and `acne_scars` lie on the face, `rosacea` on cheeks, nose, chin and forehead, `eczema` in the bends of elbows and knees, `psoriasis` on elbows, knees and lower back, `vitiligo` on the face, neck, hands, arms and legs, and on some people under the hair, with crisp and half-pigmented borders and islands of colour round the hairs, `stretch_marks` on hips, thighs, flanks, upper arms, chest and calves, and on adults also on the lower belly, the buttocks and the inner and outer thighs.
+
+The hair that grows from a patch of `vitiligo` is white too: brows, lashes, beard and the hair of the head, in every style and at every level. A long lock is white from its root to its tip.
 
 Stretch marks are soft bands that lie across the pull of the skin and fan out a little, 1 to 5 mm wide and 10 to 80 mm long, at most 25 in a patch as wide as a hand. They thin out towards both ends. The `seed` decides where they are and how old: on four people out of five they are old, so pale, silky and slightly sunk, and on the others fresh, so red to purple and slightly raised. A higher strength adds bands to the ones that are there and makes them clearer.
 
