@@ -41,7 +41,8 @@ export function layHands(human, pose, spots, { scale, yaw = 0 }) {
     const { p, q } = bind(bone), back = q.clone().multiply(bones[bone].getWorldQuaternion(new Quaternion()).invert());
     const line = bones[to].getWorldPosition(v()).sub(bones[bone].getWorldPosition(v())).normalize(), up = v(0, 1, front).normalize().applyQuaternion(facing);
     up.addScaledVector(line, -line.dot(up)).normalize().applyQuaternion(back);
-    const place = p.clone().lerp(bind(to).p, share).addScaledVector(up, .065 * scale), way = v(...along).applyQuaternion(facing).applyQuaternion(back);
+    // A thin shin lies further below that place than a touch looks.
+    const [place] = [.065, .04].map(out => p.clone().lerp(bind(to).p, share).addScaledVector(up, out * scale)).sort((a, b) => !touch.skinAt(a) - !touch.skinAt(b)), way = v(...along).applyQuaternion(facing).applyQuaternion(back);
     return { hand, place: place.toArray(), using: DRAPED, along: [signOf(hand) * way.x, way.y, way.z], nod: false };
   });
   if (wanted.some(({ place }) => Array.isArray(place) && !touch.skinAt(v(...place)))) return { reached: false, bare: false, pose };
