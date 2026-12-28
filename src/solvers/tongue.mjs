@@ -4,7 +4,7 @@
 import { CubicBezierCurve3, Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, finite, handSide, known, smoothstep, triple } from './vectors.mjs';
 import { prepareLick } from './lick.mjs';
-import { skinFields } from '../skin/fields.mjs';
+import { nearLips } from '../shared/lip-edge.mjs';
 
 const vec = (x, y, z) => new Vector3(x, y, z);
 const names = ['tongue_01', 'tongue_02', 'tongue_03', 'tongue_04'];
@@ -38,8 +38,7 @@ function blades({ lod, skeleton }) {
 // A supporting line on each lip, sampled along the fitted opening. Tilting
 // the line lets the tip roll over the edge while the blade stays between lips.
 function opening(body) {
-  const { uv1 } = body.geometry.attributes, { lips: border } = skinFields(body), ids = [];
-  for (let i = 0; i < uv1.count; i++) if (Math.abs(border.get(i)) < 10) ids.push(i);
+  const { uv1 } = body.geometry.attributes, ids = nearLips(body, 10);
   return toLocal => {
     const lips = [[], []];
     for (const i of ids) {

@@ -36,8 +36,8 @@ vec4 studioGrad( sampler2D map, vec2 at, vec2 dx, vec2 dy ) {
 }
 `;
 
-// Skin already reads as many textures as a graphics card must offer. The entry
-// map takes the place of two others: a fit of the table of reflectance, and the
+// Skin reads nearly as many textures as a graphics card must offer. The entry map
+// takes the place of two others: a fit of the table of reflectance, and the
 // room of `stage.mjs` as a formula, sharp and as rough or matt skin sees it.
 const room = /* glsl */`
 uniform vec3 studioTop, studioGround, studioWall, studioLamp, studioWay;
