@@ -1,12 +1,14 @@
 // The way of an ear loop: from the cheek over the root of the ear, down the
 // crease behind it and out under the lobe. In metres, in the space of the head.
 import { Matrix4 } from 'three';
+import { isCover } from '../hair/cover.mjs';
 import { clamp, gather, pose, vec } from './field.mjs';
 
 const { abs, hypot, max, min, floor, PI } = Math;
 const solid = ({ material: { name = '' } }) => {
   if (name === 'Human_skin') return 'skin';
-  return /^Accessory_/.test(name) && !/_mask_|respirator|_chain/.test(name) ? 'worn' : null;
+  // Headwear and headphones go on over the loop.
+  return /^Accessory_/.test(name) && !/_mask_|respirator|_chain/.test(name) && !isCover(name.slice(10, name.lastIndexOf('_'))) ? 'worn' : null;
 };
 
 // Where lines along x cross triangles, by height and depth.
