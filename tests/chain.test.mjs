@@ -274,7 +274,7 @@ if (folder) for (const family of ['female', 'male']) test('walk, sit down, take 
   assert.ok(worst.slide < .0005, 'a foot slides ' + (1000 * worst.slide).toFixed(1) + ' mm under the sitter');
   assert.ok(worst.seated < .015, 'the hips slide ' + (1000 * worst.seated).toFixed(0) + ' mm on the seat');
   assert.ok(worst.loose < .001, 'the mug shifts ' + (1000 * worst.loose).toFixed(1) + ' mm in the hand');
-  assert.ok(worst.tilt < .2, 'the mug tips ' + (worst.tilt * 180 / Math.PI).toFixed(0) + ' degrees');
+  assert.ok(worst.tilt < .05, 'the mug tips ' + (worst.tilt * 180 / Math.PI).toFixed(0) + ' degrees');
   assert.ok(worst.miss < .02, 'the hand is ' + (1000 * worst.miss).toFixed(0) + ' mm from where it carries');
   // The mug never leaps: the fastest it goes is a walk, about 3 cm in a sixtieth of a second.
   assert.ok(worst.leap < .04, 'the mug leaps ' + (1000 * worst.leap).toFixed(0) + ' mm between two frames');
