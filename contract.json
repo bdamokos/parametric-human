@@ -1763,7 +1763,9 @@
       "evening"
     ],
     "./wardrobe/footwear": [
-      "footwear"
+      "footwear",
+      "createFootwear",
+      "openShoes"
     ],
     "./wardrobe/workwear": [
       "workwear",

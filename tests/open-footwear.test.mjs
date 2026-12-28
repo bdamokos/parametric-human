@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { join } from 'node:path';
+import { Group, Quaternion, Vector3 } from 'three';
+import { assembleHuman } from 'parametric-human';
+import { createFootwear, openShoes } from 'parametric-human/wardrobe/footwear';
+import { loadHuman } from 'parametric-human/node';
+import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { firstCrossing } from './support/clearance.mjs';
+
+const folder = process.env.HUMAN_BASES, bases = {};
+const skip = folder ? false : 'set HUMAN_BASES to a folder with the adult bases';
+
+async function setup(t, family = 'female', recipe = {}) {
+  const base = await (bases[family] ??= loadHuman(join(folder, family + '_base.glb')));
+  const figure = assembleHuman(base, { family, level: 'crowd', feet: {}, pose: { surfaceY: 0 }, ...recipe });
+  const scene = new Group();
+  scene.add(figure.root);
+  const controller = createFootwear(figure, { parent: scene });
+  t.after(() => {
+    controller.dispose();
+    figure.dispose();
+  });
+  return { figure, controller };
+}
+
+const finite = n => Number.isFinite(n);
+function grounded(foot, bare = false, floor = 0) {
+  assert.ok(Math.abs((bare ? foot.skinFloor : foot.shoeFloor) - floor) < .0008, JSON.stringify(foot));
+}
+
+test('the open footwear catalog has its own entry point and the controller requires an adult', async () => {
+  const adult = await import('parametric-human');
+  assert.equal(adult.createFootwear, undefined);
+  assert.deepEqual(Object.keys(openShoes), ['sandal', 'slipper', 'flip_flop', 'mule', 'mary_jane', 'slingback']);
+  assert.throws(() => createFootwear(), /assembled adult/);
+});
+
+test('each shoe is separately meshed and grounded, and the complete foot can come back out', { skip }, async t => {
+  const { figure, controller } = await setup(t, 'female', { feet: { arch: .6, bunion: { l: .4 }, toes: 'greek' } });
+  const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), source = skin.geometry;
+  const sizes = new Set();
+  for (const style of Object.keys(openShoes)) {
+    const shoe = controller.makeShoe(style, 'left', style === 'mary_jane' ? { upperOpacity: .45 } : {}), meshCount = shoe.root.children.length;
+    assert.ok(meshCount > 2);
+    sizes.add(meshCount);
+    if (style === 'mary_jane') assert.ok(shoe.root.children.some(child => child.material?.name === 'Upper' && child.material.opacity === .45));
+    const origin = shoe.root.getWorldPosition(new Vector3());
+    controller.wear(shoe);
+    const view = controller.update();
+    grounded(view.feet.left);
+    grounded(view.feet.right, true);
+    assert.equal(skin.geometry.index, source.index);
+    assert.equal(skin.geometry.attributes.position.count, source.attributes.position.count);
+    shoe.root.traverse(object => {
+      if (object.isMesh) assert.ok(object.geometry.attributes.position.array.every(finite), object.name);
+    });
+    controller.setDown(shoe, { position: origin });
+    grounded(controller.update().feet.left, true);
+    controller.remove(shoe);
+    assert.equal(shoe.root.parent, null);
+  }
+  assert.ok(sizes.size >= 4);
+  controller.dispose();
+  assert.equal(skin.geometry, source);
+});
+
+test('a changing heel raises and bends its leg independently of the bare support foot', { skip }, async t => {
+  const { controller } = await setup(t, 'male', { heightScale: 1.09, feet: { swelling: .42 } });
+  const shoe = controller.makeShoe('slingback', 'right', { soleHeight: .014, heelHeight: 0 });
+  controller.wear(shoe);
+  let previous;
+  for (let i = 0; i <= 8; i++) {
+    controller.adjust(shoe, { soleHeight: .014 + .001 * i, heelHeight: .008 * i });
+    const output = controller.update(), left = output.feet.left, right = output.feet.right;
+    grounded(left, true);
+    grounded(right);
+    assert.equal(left.plantarflexion, 0);
+    if (previous) {
+      const old = previous.feet.right;
+      assert.ok(right.plantarflexion > old.plantarflexion);
+      assert.ok(right.mtp > old.mtp && right.achillesTension > old.achillesTension);
+      assert.ok(right.ankle.y - old.ankle.y < .014);
+      assert.ok(right.knee.distanceTo(old.knee) < .027);
+      assert.ok(output.pelvis.distanceTo(previous.pelvis) < .015);
+    }
+    previous = output;
+  }
+  assert.ok(previous.feet.right.plantarflexion > .28);
+  assert.throws(() => controller.adjust(shoe, { heelHeight: NaN }), /heelHeight/);
+});
+
+test('open backs lag in swing, heel separation closes under load, and the locomotion sample is repeatable', { skip }, async t => {
+  const { figure, controller } = await setup(t);
+  const plan = planFootsteps({ skeleton: figure.skeleton, targetPos: { x: 0, z: 3.2 }, speed: 1.14 });
+  const step = plan.steps.filter(step => step.side === 'left')[2];
+  const sample = (time, coupling = 1) => {
+    const walk = evaluateLocomotionPose(figure.skeleton, plan, time, { arms: false });
+    return controller.update({ walk, coupling }).feet.left;
+  };
+  const time = step.lift + .31 * (step.land - step.lift);
+  const gaps = {};
+  for (const style of ['mule', 'flip_flop', 'mary_jane']) {
+    const shoe = controller.makeShoe(style, 'left');
+    controller.wear(shoe);
+    const free = sample(time);
+    if (style === 'mule') {
+      const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+      const vamp = shoe.root.getObjectByName('Vamp and toe box');
+      assert.ok(vamp);
+      assert.equal(firstCrossing([skin], [vamp]), null);
+    }
+    if (style === 'flip_flop') {
+      const pushOff = sample(step.lift);
+      assert.ok(pushOff.mtp - pushOff.plantarflexion > .04, JSON.stringify(pushOff));
+      assert.ok(pushOff.shoeFloor >= -.0008, JSON.stringify(pushOff));
+      const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+      const post = shoe.root.getObjectByName('Toe post');
+      assert.ok(post);
+      assert.equal(firstCrossing([skin], [post]), null);
+    }
+    const carried = sample(time, 0);
+    gaps[style] = free.heelGap - carried.heelGap;
+    assert.ok(free.skinFloor >= -.0008 && free.shoeFloor >= -.0008, JSON.stringify(free));
+    const plant = sample(step.land + .12);
+    grounded(plant);
+    assert.ok(plant.heelGap < free.heelGap, style);
+    assert.ok(sample(time).ankle.distanceTo(free.ankle) < 1e-8, style);
+    controller.remove(shoe);
+  }
+  assert.ok(gaps.mule > .009 && gaps.flip_flop > .013 && gaps.mary_jane < gaps.mule, JSON.stringify(gaps));
+});
+
+test('a tipped slip-on rolls onto the floor and stays detachable across a repeatable step in and out', { skip }, async t => {
+  const { figure, controller } = await setup(t);
+  const shoe = controller.makeShoe('mule', 'left'), q = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1.24);
+  const position = figure.bones.foot_l.getWorldPosition(new Vector3()).add(new Vector3(.012, 0, .235));
+  controller.setDown(shoe, { position, rotation: q });
+  const putOn = controller.planTransfer(shoe);
+  const first = controller.update({ transfer: putOn, time: 0 });
+  grounded(first.feet.left);
+  assert.ok(shoe.root.quaternion.angleTo(q) < 1e-7);
+  const push = controller.update({ transfer: putOn, time: .20 * putOn.duration });
+  assert.equal(push.phase, 'right-shoe');
+  assert.ok(shoe.root.quaternion.angleTo(q) > .3);
+  assert.ok(push.feet.left.ankle.distanceTo(first.feet.left.ankle) > .02);
+  grounded(push.feet.left);
+  const late = controller.update({ transfer: putOn, time: .80 * putOn.duration });
+  grounded(late.feet.right, true);
+  assert.equal(late.phase, 'lower-heel');
+  assert.ok(shoe.root.quaternion.angleTo(new Quaternion()) < 1e-6);
+  assert.ok(controller.update({ transfer: putOn, time: .20 * putOn.duration }).feet.left.ankle.distanceTo(push.feet.left.ankle) < 1e-8);
+  const on = controller.finishTransfer(putOn);
+  assert.ok(controller.update().feet.left.ankle.distanceTo(on.feet.left.ankle) < .0008);
+  const takeOff = controller.planTransfer(shoe, { action: 'doff' });
+  assert.ok(controller.update({ transfer: takeOff, time: 0 }).feet.left.ankle.distanceTo(on.feet.left.ankle) < .0008);
+  const off = controller.finishTransfer(takeOff);
+  const after = controller.update();
+  assert.ok(after.feet.left.ankle.distanceTo(off.feet.left.ankle) < .0008);
+  assert.ok(after.feet.left.ankle.distanceTo(on.feet.left.ankle) > .04);
+  grounded(after.feet.left, true);
+  assert.ok(Math.abs(shoe.root.getWorldPosition(new Vector3()).y) < .0008);
+  const putBackOn = controller.planTransfer(shoe);
+  const restart = controller.update({ transfer: putBackOn, time: 0 });
+  assert.ok(restart.feet.left.ankle.distanceTo(after.feet.left.ankle) < .0008);
+});
+
+test('both hands operate a planted shoe buckle from a half-kneel and return to standing', { skip }, async t => {
+  const { figure, controller } = await setup(t, 'female', { wardrobe: ['basic_top', 'track_shorts'] });
+  const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const standingIndex = skin.geometry.index;
+  const left = figure.bones.hand_l, right = figure.bones.hand_r, at = bone => bone.getWorldPosition(new Vector3());
+  const start = [at(left), at(right)];
+  const position = at(figure.bones.foot_l).add(new Vector3(.012, 0, .20));
+  const handMoves = () => [at(left), at(right)].map((p, i) => p.distanceTo(start[i]));
+  const boneRegion = pattern => (mesh, ids) => ids.every(id => {
+    const { skinIndex, skinWeight } = mesh.geometry.attributes;
+    let main = 0;
+    for (let i = 1; i < skinWeight.itemSize; i++) {
+      if (skinWeight.getComponent(id, i) > skinWeight.getComponent(id, main)) main = i;
+    }
+    return pattern.test(figure.skeleton.bones[skinIndex.getComponent(id, main)].name);
+  });
+  for (const style of ['sandal', 'mary_jane', 'slingback']) {
+    const shoe = controller.makeShoe(style, 'left');
+    const tipped = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 1);
+    controller.setDown(shoe, { position, rotation: tipped });
+    assert.throws(() => controller.planTransfer(shoe), /upright/);
+    controller.setDown(shoe, { position });
+    const don = controller.planTransfer(shoe);
+    const reach = controller.update({ transfer: don, time: .72 * don.duration });
+    assert.equal(reach.phase, 'thread-strap');
+    assert.ok(reach.buckle?.reached, JSON.stringify(reach.buckle));
+    assert.ok(skin.geometry.index.count > standingIndex.count);
+    assert.ok(handMoves().every(distance => distance > .20), style);
+    assert.ok(reach.feet.left.load > .99 && reach.feet.right.load > .99);
+    grounded(reach.feet.left);
+    grounded(reach.feet.right, true);
+    const hip = at(figure.bones.thigh_l), knee = reach.feet.left.knee;
+    const frontAngle = hip.clone().sub(knee).angleTo(reach.feet.left.ankle.clone().sub(knee));
+    const shoulders = at(figure.bones.upperarm_l).lerp(at(figure.bones.upperarm_r), .5);
+    const hips = hip.lerp(at(figure.bones.thigh_r), .5);
+    const torsoAngle = shoulders.sub(hips).angleTo(new Vector3(0, 1, 0));
+    assert.ok(frontAngle > 1.15 && frontAngle < 1.85, `front knee ${frontAngle} rad`);
+    assert.ok(reach.feet.right.knee.y > .025 && reach.feet.right.knee.y < .095, 'rear knee supports the kneel near the floor');
+    assert.ok(torsoAngle > .43 && torsoAngle < 1.07, `torso ${torsoAngle} rad`);
+    const crossing = firstCrossing([skin], [skin], {
+      includeA: boneRegion(/^(thigh|calf)_/), includeB: boneRegion(/^(upperarm|lowerarm)_/),
+    });
+    assert.ok(!crossing, `${style} arm crosses the kneeling leg`);
+    const held = [at(left), at(right)];
+    const standing = controller.finishTransfer(don);
+    assert.equal(skin.geometry.index, standingIndex);
+    assert.ok(handMoves().every(distance => distance < .04), style);
+    assert.ok(standing.pelvis.y - reach.pelvis.y > .10, style);
+    const doff = controller.planTransfer(shoe, { action: 'doff' });
+    const release = controller.update({ transfer: doff, time: .28 * doff.duration });
+    assert.equal(release.phase, 'withdraw-strap');
+    assert.ok(release.buckle?.reached, JSON.stringify(release.buckle));
+    [at(left), at(right)].forEach((p, i) => assert.ok(p.distanceTo(held[i]) < .02, style));
+    controller.finishTransfer(doff);
+    grounded(controller.update().feet.left, true);
+    controller.remove(shoe);
+  }
+});
+
+test('a seated transfer keeps its supporting surface and leg pose through both landings', { skip }, async t => {
+  const { figure, controller } = await setup(t, 'female', { wardrobe: ['basic_top', 'track_shorts'] });
+  const shoe = controller.makeShoe('mary_jane', 'right');
+  const floor = 0, seatHeight = .27;
+  const position = figure.bones.foot_r.getWorldPosition(new Vector3()).add(new Vector3(-.012, 0, .20));
+  controller.setDown(shoe, { position, floorY: floor });
+  const on = controller.planTransfer(shoe, { seatHeight });
+  const start = controller.update({ transfer: on, time: 0 });
+  const thread = controller.update({ transfer: on, time: on.duration * .72 });
+  assert.ok(thread.buckle?.reached);
+  assert.ok(Math.abs(start.seat.y - (floor + seatHeight)) < .001);
+  assert.ok(thread.seat.distanceTo(start.seat) < .001);
+  assert.ok(thread.feet.left.knee.y > .30);
+  grounded(thread.feet.right);
+  grounded(thread.feet.left, true);
+  const worn = controller.finishTransfer(on);
+  const settled = controller.update();
+  assert.ok(worn.seat.distanceTo(settled.seat) < .001);
+  assert.ok(worn.pelvis.distanceTo(settled.pelvis) < .003);
+  const off = controller.planTransfer(shoe, { action: 'doff', seatHeight });
+  const release = controller.update({ transfer: off, time: off.duration * .28 });
+  assert.ok(release.buckle?.reached);
+  const bare = controller.finishTransfer(off);
+  const after = controller.update();
+  assert.ok(bare.pelvis.distanceTo(after.pelvis) < .003);
+  assert.ok(bare.seat.distanceTo(after.seat) < .001);
+  grounded(after.feet.left, true);
+  grounded(after.feet.right, true);
+});
+
+test('slingback forearms and wrists turn continuously during the reach, lift and rise', { skip }, async t => {
+  const { figure, controller } = await setup(t, 'male', { wardrobe: ['basic_top', 'track_shorts'] });
+  const joints = ['lowerarm_l', 'lowerarm_r', 'hand_l', 'hand_r'];
+  for (const side of ['left', 'right']) {
+    controller.update();
+    const shoe = controller.makeShoe('slingback', side);
+    const position = figure.bones['foot_' + side[0]].getWorldPosition(new Vector3())
+      .add(new Vector3(side === 'left' ? .012 : -.012, 0, .20));
+    controller.setDown(shoe, { position });
+    const plan = controller.planTransfer(shoe);
+    for (const [start, end] of [[.532, .550], [.632, .670], [.950, .966]]) {
+      let previous;
+      for (let u = start; u <= end; u += .0005) {
+        const { phase } = controller.update({ transfer: plan, time: u * plan.duration });
+        const next = joints.map(name => figure.bones[name].getWorldQuaternion(new Quaternion()));
+        if (previous) next.forEach((angle, i) => {
+          assert.ok(angle.angleTo(previous[i]) < .16, `${side} shoe ${joints[i]} snapped during ${phase} at ${u}`);
+        });
+        previous = next;
+      }
+    }
+    controller.remove(shoe);
+  }
+});
+
+test('seeking past an unreachable buckle leaves the shoe detached on the floor', { skip }, async t => {
+  const { figure, controller } = await setup(t);
+  const shoe = controller.makeShoe('sandal', 'left');
+  controller.setDown(shoe, { position: [1.5, 0, .35] });
+  const before = shoe.root.getWorldPosition(new Vector3());
+  const hand = figure.bones.hand_r, at = hand.getWorldPosition(new Vector3());
+  const plan = controller.planTransfer(shoe);
+  assert.throws(() => controller.update({ transfer: plan, time: plan.duration }), /Both hands need to reach/);
+  assert.ok(shoe.root.getWorldPosition(new Vector3()).distanceTo(before) < .0008);
+  assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(at) < .04);
+  grounded(controller.update().feet.left, true);
+});
