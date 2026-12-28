@@ -53,7 +53,8 @@ function poser(mesh, ids) {
       let u = (A * x + B * y + C * z) / det;
       let v = ((h * c - b * l) * x + (a * l - g * c) * y + (g * b - a * h) * z) / det;
       let w = ((b * f - e * c) * x + (d * c - a * f) * y + (a * e - d * b) * z) / det;
-      const cut = min(1, limit / (Math.sqrt(u * u + v * v + w * w) || 1));
+      // Bent far, a blend shrinks and asks for ever more. Ease that off rather than stop it dead.
+      const most = Math.sqrt(u * u + v * v + w * w), cut = most > limit ? (limit + .2 * (1 - Math.exp((limit - most) / .2))) / most : 1;
       const k = 3 * ids[i];
       buffer[k] += cut * u; buffer[k + 1] += cut * v; buffer[k + 2] += cut * w;
     },
@@ -117,7 +118,9 @@ function bendRegions(fit, spec, rim, stitches) {
   const regions = [], spare = fit.sitter ? spareOf(fit, stitches) : () => 0;
   for (const { id, x, d, z, t, relief, overlap, pleat, fold: seatedFold } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
-    const lap = smoothstep(z, .008, .076) * smoothstep(d, fit.band ?? .029, fit.band ? .102 : .085) * (1 - smoothstep(d, near, reach));
+    // The opening of a short leg hangs over the thigh in one round line.
+    const low = shorts ? .068 * smoothstep(d, hem - .16, hem - .04) : 0;
+    const lap = smoothstep(z, .008 - low, .076 + .2 * low) * smoothstep(d, fit.band ?? .029, fit.band ? .102 : .085) * (shorts ? 1 : 1 - smoothstep(d, near, reach));
     const inner = shorts ? 0 : smoothstep(-z, .008, .091) * (1 - smoothstep(abs(s), .01, .25)) * min(.094, -.82 * z);
     const hike = fit.hike * smoothstep(-z, -.004, .064) * smoothstep(d - rise, .135, .245);
     const separate = shorts ? 0 : smoothstep(d, .244, .367) * (1 - smoothstep(s, 0, .130))
@@ -135,7 +138,7 @@ function bendRegions(fit, spec, rim, stitches) {
     // faster, until it goes with it. What hangs from the belly must not pile up on the lap:
     // the cloth settles on the leg that it finds there.
     const start = rim.front + .014 - .026 * (x / hip.x) ** 2 - hip.z, slide = .62 * u + .38 * u * u;
-    const raised = relief - pleat, lies = min(z - raised - fit.drape(x, rise - d) - spare(side, d), fit.tops[side](abs(x) - hip.x, lerp(start, far, slide)) + .010) + raised;
+    const raised = relief - pleat, rests = shorts ? lerp(.010, .015, smoothstep(d, hem - .09, hem - .03)) : .010, lies = min(z - raised - fit.drape(x, rise - d) - spare(side, d), fit.tops[side](abs(x) - hip.x, lerp(start, far, slide)) + rests) + raised;
     regions.push({ id, side, x, across: lerp(smoothstep(x, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)), z, raised, start, slide, lies, d, turn, relief: relief * (1 - turn), overlap, flat: pleat * smoothstep(drop, .004, .045),
       lap, inner, hike, separate, press, seatedFold, groin, bend, ...(fold && { fold: fold.map(v => keep * v), limbs: turnOf(d, fit) }) });
   }
@@ -351,7 +354,9 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
   }
   // The place on top of a thigh that a point of the lap slides to.
   function onThigh(m, hip, { x, start, slide, lies }, share, out) {
-    const from = clamp((start - lies * m[8]) / max(-m[5], .3), 0, .24), along = lerp(from, max(far, from + .1), slide), aside = x - hip.x;
+    // Past a right angle the thigh meets the belly ever further from the hip.
+    const meets = max(0, (start - lies * m[8]) / max(-m[5], .3)), from = meets < .2 ? meets : .2 + .16 * (1 - Math.exp((.2 - meets) / .16));
+    const along = lerp(from, far + max(0, from + .06 - far), slide), aside = x - hip.x;
     out.x += share * (hip.x + aside * m[0] - along * m[3] + lies * m[6]);
     out.y += share * (hip.y + aside * m[1] - along * m[4] + lies * m[7]);
     out.z += share * (hip.z + aside * m[2] - along * m[5] + lies * m[8]);
@@ -391,11 +396,12 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
         if (across < 1) onThigh(thighs[1], legs[1].hip, point, 1 - across, place);
         p.x = lerp(p.x, place.x, lap * turn) - max(lap, flat && open) * overlap;
         p.z = lerp(p.z - left, lerp(hip.z + point.start, place.z, turn) + relief - left * (1 - turn), lap);
-        p.y = lerp(p.y, lerp(hip.y + rise - waist - .009, place.y - .019 * lean, turn), lap);
+        p.y = lerp(p.y, lerp(hip.y + rise - waist - .009, place.y, turn), lap);
       }
       if (turned) p.lerp(roundHip(thighs[side], legs[side].hip, point, place), turned);
       if (groin) {
         const { along, up, down, out } = point.groin;
+        p.x = lerp(p.x, .5 * point.x, groin);
         p.y = lerp(p.y, hip.y + lerp(rise - waist - .009, along * ahead.y + up * above.y, down) + .4 * point.raised, groin);
         p.z = lerp(p.z, hip.z + lerp(point.start, along * ahead.z + up * above.z, down) + out + point.raised, groin);
       }
