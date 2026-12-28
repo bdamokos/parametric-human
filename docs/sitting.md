@@ -4,6 +4,8 @@ Three ways to sit that need more than a chair: one leg over the other, work at a
 
 ## Crossed legs
 
+Call `enableSeatedFolds` from `parametric-human/wardrobe/seated-folds` before assembling the figure to fit a skirt, dress or trousers over crossed legs.
+
 ```js
 import { planSitting } from 'parametric-human/solvers';
 
