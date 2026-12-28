@@ -320,6 +320,12 @@ export function runningPose(skeleton, plan, time, shapeHand) {
   seat(rig, center, orient);
   const chestYaw = upper(rig, plan, motion, orient, shapeHand);
   const bodyMass = upperMass(rig, center, offsets);
+  // Keep some knee flexion as support transfers during the walk. Near full
+  // extension a small rise of the pelvis can produce a large change in knee speed.
+  const walking = motion.drive * (1 - motion.gait.run);
+  const supportBend = mix(7, 18, walking) * degree;
+  const reachRounding = mix(.012, .022, walking) * plan.legLength;
+  const release = mix(.19, .32, walking);
 
   // The limbs swing about the pelvis, so a ballistic pelvis alone would
   // accelerate the body's actual centre of mass. Solve for the pelvis from
@@ -329,9 +335,9 @@ export function runningPose(skeleton, plan, time, shapeHand) {
     const next = center.clone().add(miss);
     if (!active) for (const side of sides) {
       const foot = feet[side], hip = next.clone().add(offsets[side]);
-      const near = foot.swing === null ? 0 : smooth(Math.min(foot.swing, 1 - foot.swing) / .19);
-      const cap = hipsOver(rig[side], foot, hip, 7 * degree) - offsets[side].y + .26 * near * plan.legLength;
-      next.y = lower(next.y, cap, .012 * plan.legLength);
+      const near = foot.swing === null ? 0 : smooth(Math.min(foot.swing, 1 - foot.swing) / release);
+      const cap = hipsOver(rig[side], foot, hip, supportBend) - offsets[side].y + .26 * near * plan.legLength;
+      next.y = lower(next.y, cap, reachRounding);
     }
     if (center.distanceToSquared(next) < 1e-18) break;
     center.copy(next);
