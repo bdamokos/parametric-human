@@ -431,10 +431,11 @@ export function buildPlan({
   const field = resolveGravity(gravity);
   const paceScale = Math.sqrt(floorGravity(field.vector) / EARTH_GRAVITY);
   if (paceScale < 1e-3) throw RangeError('Grounded walking requires gravity into the floor');
-  const walker = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
+  const typical = typicalWalker({ legLength, seed, ...profile !== 'adult' && { speed: naturalSpeed(legLength, profile) }, ...abilities });
+  const walker = paceScale !== 1 && abilities?.speed == null ? { ...typical, speed: typical.speed * paceScale } : typical;
   // The calibrated shape and timing laws use Earth-equivalent speed. Measure
   // the route in metres and scale its clock after building the step geometry.
-  speed = speed === undefined ? walker.speed * (carried?.speedFactor ?? 1) : speed / paceScale;
+  speed = speed === undefined ? walker.speed / paceScale * (carried?.speedFactor ?? 1) : speed / paceScale;
   if (!(Number.isFinite(speed) && speed > 0)) throw RangeError('Expected positive walking speed');
   const load = readLoad(burden), ground = readGround(surface), caution = 1 - walker.balance;
   soles ??= ground && { left: plainSole(legLength), right: plainSole(legLength) };
@@ -807,7 +808,7 @@ export function buildPlan({
   if (ground && steps.some(s => Math.abs(s.ledge) > .06)) stairPosture(steps, knots, seed, variability);
   const arrival = steps.length ? planArrival({ steps, knots, legLength, paceScale, goal: ends ? undefined : goal }) : null;
   const beat = steps.reduce((sum, s) => sum + s.duration, 0) / Math.max(1, steps.length);
-  return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker: paceScale === 1 ? walker : { ...walker, speed: walker.speed * paceScale }, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
+  return { kind, apa, cruise: cruise * paceScale, beat, headLead, walker, ground, soles, gait, arrival, uneven, carriedLean: carriedLean(carrying, legLength),
     ...!field.earth && { gravity: field.vector, tempo: 1 / paceScale },
     startFoot: steps[0]?.side ?? null, legLength, preferred, speed: speed * paceScale, stanceWidth, stepWidth, weightBias,
     armSwing, distance, standing, steps, knots, duration: arrival?.end ?? time, startPos: origin, targetPos: goal, moved, targetYaw: finish, feet, apart };

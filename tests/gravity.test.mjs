@@ -5,7 +5,7 @@ import { assembleHuman } from 'parametric-human';
 import { EARTH_GRAVITY, GRAVITY_PRESETS, resolveGravity } from 'parametric-human/solvers/gravity';
 import {
   assessLoad, assessPush, createChainSolver, createClothSim, createGarmentMotion, createHangingSolver,
-  evaluateLocomotionPose, planFootsteps, solveChestMotion, solveSoftTissue,
+  evaluateLocomotionPose, planFootsteps, solveChestMotion, solveSoftTissue, typicalWalker,
 } from 'parametric-human/solvers';
 import { motionPanels } from '../src/shared/cloth.mjs';
 import { crossingTest } from './support/clearance.mjs';
@@ -51,6 +51,17 @@ test('walking keeps Froude-scaled steps and a free-float plan has no contacts', 
   assert.equal(last.doubleSupport, false);
   assert.ok(Object.values(last.feet).every(foot => !foot.planted && foot.kneeFlex > .5));
   assert.deepEqual(at(0).feet, first.feet);
+});
+
+test('a lunar walker speed is used once and can be reused without changing the plan', () => {
+  const options = { legLength: .85, targetPos: { x: 0, z: 8 }, variability: 0, gravity: 'moon' };
+  const record = plan => [JSON.stringify(plan), plan.steps.map(({ arc }) => [0, .5, 1].map(arc))];
+  for (const walker of [undefined, typicalWalker({ legLength: options.legLength, gravity: options.gravity })]) {
+    const plan = planFootsteps({ ...options, walker });
+    if (walker) near(plan.speed, walker.speed);
+    const repeat = planFootsteps({ ...options, walker: plan.walker });
+    assert.deepEqual(record(repeat), record(plan));
+  }
 });
 
 test('static tissue load follows the world direction and spring history converges to zero', () => {
