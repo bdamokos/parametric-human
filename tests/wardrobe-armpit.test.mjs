@@ -56,6 +56,18 @@ test('a raised arm lifts the side of a shirt, also while the clothes move', opti
   }
 });
 
+// Catches a lined coat whose armpit hangs by its own weight in a deep web while the arm goes up.
+test('the armpit of a sewn coat rises with an arm raised to the side', options, async () => {
+  for (const [family, coat, least] of [['male', 'blazer', .015], ['female', 'field_jacket', .025]]) {
+    const { figure, shell, cut, shoulder, place } = await dress(family, 0, coat, 'trousers'), down = place(shell);
+    const ids = down.keys().filter(i => Math.abs(cut[3 * i] - shoulder.x) < .03 && Math.abs(cut[3 * i + 1] - shoulder.y + .13) < .04).toArray();
+    assert.ok(ids.length > 40);
+    figure.setPose(side(90));
+    const now = place(shell), rise = ids.reduce((sum, i) => sum + now[i].y - down[i].y, 0) / ids.length;
+    assert.ok(rise > least, `the armpit of the ${coat} rose ${rise}`);
+  }
+});
+
 test('nothing sewn to a shirt is left behind by a raised arm', options, async () => {
   const { figure, meshes, place } = await dress('female', 0, 'western_shirt', 'trousers');
   const sheets = meshes.filter(mesh => mesh.geometry.index), before = sheets.map(place);

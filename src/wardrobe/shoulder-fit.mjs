@@ -7,7 +7,7 @@ import { around, face, held, pick, raise, shoulderCrew, shoulderShell, skinned, 
 import { lattice, tieCrew, ties } from './shoulder-ties.mjs';
 
 const { smoothstep, clamp } = MathUtils;
-const { min, max, abs, floor, round, sign, hypot, sqrt } = Math;
+const { min, max, abs, floor, round, sign, hypot, sqrt, sin, PI } = Math;
 
 // Turns of the arm at which the cloth is solved, in degrees: its direction on
 // the chart of shoulder-pose.mjs and its twist.
@@ -121,6 +121,23 @@ function frames(points, index) {
   };
 }
 
+// Folds that a raised or reaching arm drags in a sewn coat, each at its own place in the cut: whether it lies at the
+// back, where it starts and ends, outwards and up from the lowest stitch of the armhole, and how high it stands.
+const drags = [
+  // Across the sleeve, and from the armpit down the back.
+  [0, -.004, .046, .145, .036, 1], [0, .004, .100, .130, .074, .8],
+  [1, .004, .034, .160, .012, 1], [1, .045, -.022, .165, -.055, .7], [1, -.004, -.014, -.055, -.150, .5],
+  // Into the front of the armhole, and round the back of it to the underside of the sleeve.
+  [0, -.022, .004, .034, .112, 1], [0, .012, .006, .100, .062, .7], [1, -.045, .050, .066, -.050, .9],
+];
+// How high such a fold stands at a point of the cut, against its height.
+function ridge([back, x0, y0, x1, y1, high], x, y, z) {
+  const u = x1 - x0, v = y1 - y0, long = hypot(u, v), t = ((x - x0) * u + (y - y0) * v) / long ** 2;
+  if (t <= 0 || t >= 1) return 0;
+  const d = (((x - x0) * v - (y - y0) * u) / long - .05 * long * sin(PI * t)) / (.012 + .006 * t);
+  return abs(d) > 4 ? 0 : high * smoothstep(t, 0, .3) * (1 - smoothstep(t, .5, 1)) * smoothstep(back ? -z : z, .004, .03) * (Math.exp(-d * d) - .5 * Math.exp(-((d + 1.6) ** 2)));
+}
+
 // The cloth of a top round each shoulder in a raised arm, solved at fixed
 // turns of the shoulder as one sheet and blended between them. cut is that
 // sheet, a plain net of the whole pattern. levels holds, for each level of
@@ -229,10 +246,11 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       return over < 0 || collar[over] || sleeved(sheet.ids[over]) > .2 ? -1 : over;
     }, joint, side).map(list => [...new Set(list.flatMap(v => [v, ...beside[v]]))].filter(v => !collar[v]));
     yield;
-    const shell = { points, patches, index: sheet.index, skin: held(attributes, sheet.ids), hold, collar, lift, worn, high, sleeve: onSleeve, fabric,
+    const shell = { points, patches, index: sheet.index, skin: held(attributes, sheet.ids), hold, collar, lift, worn, high, sleeve: onSleeve, fabric, sewn: Uint8Array.from(sheet.ids, i => cut.seam ? cut.seam[i] === 0 : 0),
       body: { points: pick(flesh, body.ids), normals: pick(skin.normals, body.ids), index: body.index, skin: held(skin.attributes, body.ids) } };
-    const { normal, first, second } = frame;
-    return { points, frame, carry, shell, net: { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, seam, hold, slip, low, side, deep, tight, slope: frame.slope(deep), normal, first, second } };
+    const { normal, first, second } = frame, least = seam.reduce((least, n) => points[3 * n + 1] < points[3 * least + 1] ? n : least, seam[0]);
+    const creases = fabric.drag ? gather({ points, first, second }, points.subarray(3 * least, 3 * least + 3), side) : null;
+    return { points, frame, carry, shell, creases, net: { points, index: sheet.index, pit: { x: joint.x, y: joint.y - .13 }, seam, hold, slip, low, side, deep, tight, slope: frame.slope(deep), normal, first, second } };
   }
 
   // Stitches under each small piece sewn on, such as a crest or a pocket with
@@ -254,14 +272,53 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     return joined(lists.flatMap(list => list.flatMap(v => [list[0], v])), 2).filter(list => list.length > 3);
   }
 
+  // Where the drags lie on the net, and how to find them on any part.
+  function gather({ points, first, second }, [X, Y, Z], side) {
+    const at = (fold, x, y, z) => ridge(fold, side * (x - X), y - Y, z - Z), dot = (from, k, x, y) => from[k] * x + from[k + 1] * y;
+    // The stitches each one draws together, with the way across it.
+    const across = drags.map(fold => {
+      const u = fold[3] - fold[1], v = fold[4] - fold[2], c = side * v / hypot(u, v), s = -u / hypot(u, v), list = [];
+      for (let k = 0; k < points.length; k += 3) {
+        const w = at(fold, points[k], points[k + 1], points[k + 2]);
+        if (w < .1) continue;
+        const a = dot(first, k, c, s), b = dot(second, k, c, s), l = hypot(a, b);
+        if (l > .5) list.push([k, w, a / l, b / l]);
+      }
+      return list;
+    });
+    return {
+      // How high each stands on a solved sheet: as high as the cloth there is short.
+      heights: ({ A, B }) => across.map(list => {
+        let all = 1e-9, short = 0;
+        for (const [k, w, a, b] of list) { all += w; short += w * (1 - hypot(a * A[k] + b * B[k], a * A[k + 1] + b * B[k + 1], a * A[k + 2] + b * B[k + 2])); }
+        return fabric.drag * smoothstep(short / all, .01, .10);
+      }),
+      // For each stitch of a part the share of every fold, and how that changes along the frames of the net.
+      lay({ ids, points: P, starts, near, w }) {
+        const out = new Float32Array(3 * drags.length * ids.length), e = .0005;
+        for (let v = 0, o = 0; v < ids.length; v++) for (const fold of drags) {
+          const x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2], h = at(fold, x, y, z);
+          if (h) {
+            const u = (at(fold, x + e, y, z) - at(fold, x - e, y, z)) / 2 / e, t = (at(fold, x, y + e, z) - at(fold, x, y - e, z)) / 2 / e;
+            out[o] = h;
+            for (let j = starts[v]; j < starts[v + 1]; j++) { out[o + 1] += w[j] * dot(first, near[j], u, t); out[o + 2] += w[j] * dot(second, near[j], u, t); }
+          }
+          o += 3;
+        }
+        return out;
+      },
+    };
+  }
+
   // All meshes of a level tied to the net.
-  function* tieAll(level, net) {
+  function* tieAll(level, net, creases) {
     const meshes = levels[level].map(({ geometry }) => ({ ...cuts.get(geometry), index: geometry.index.array }));
     const parts = (yield* tieCrew.ask({ net, meshes })) ?? (yield* ties({ net, meshes })), [{ geometry: { attributes: shell } }] = levels[level];
     for (const [i, part] of parts.entries()) {
       part.mesh = levels[level][i];
       part.carry = skinned(part.mesh.geometry.attributes, part.ids);
       if (part.foot) part.foot.rest = skinned(shell, part.foot.stays);
+      if (creases) for (const own of [part, part.foot]) if (own) own.drags = creases.lay(own);
       yield;
     }
     return parts.filter(part => part.ids.length);
@@ -282,7 +339,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     return out;
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
-  function bake(part, solved, plain, joints, points, { skins, kept } = {}) {
+  function bake(part, solved, plain, joints, points, heights, { skins, kept } = {}) {
     const { ids, starts, near: ties, w, held, fade, drop, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
     const now = lay(part, solved, new Float64Array(size), kept), then = lay(part, plain, new Float64Array(size), kept);
     const own = skins ?? part.carry(joints, part.points, new Float64Array(size)), light = skins ? part.light : part.carry(joints, part.light, new Float64Array(size), true);
@@ -307,6 +364,11 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       }
       // Cloth drawn smooth is lit as the net is.
       const even = shade[k + 2] > 0 ? part.flush[v] * (1 - (kept?.[v] ?? 0)) : 0, lean = [(1 - even) * shade[k], (1 - even) * shade[k + 1], shade[k + 2] + even * (1 - shade[k + 2])];
+      let rise = 0;
+      if (heights) for (let j = 0, o = 3 * v * drags.length; j < drags.length; j++, o += 3) if (part.drags[o]) {
+        const high = heights[j] * (1 - near);
+        rise += high * part.drags[o]; lean[0] -= high * part.drags[o + 1]; lean[1] -= high * part.drags[o + 2];
+      }
       n.set(0, 0, 0);
       for (let e = starts[v]; e < starts[v + 1]; e++) {
         const j = ties[e], s = w[e];
@@ -314,6 +376,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
         const x = N[j], y = N[j + 1], z = N[j + 2], d = ax * x + ay * y + az * z, l = 1 / (hypot(ax - d * x, ay - d * y, az - d * z) || 1);
         ax = (ax - d * x) * l; ay = (ay - d * y) * l; az = (az - d * z) * l;
         const [a, b, c] = lean;
+        if (rise) { out[2 * k] += m * s * rise * x; out[2 * k + 1] += m * s * rise * y; out[2 * k + 2] += m * s * rise * z; }
         n.x += s * (a * ax + b * (y * az - z * ay) + c * x); n.y += s * (a * ay + b * (z * ax - x * az) + c * y); n.z += s * (a * az + b * (x * ay - y * ax) + c * z);
       }
       n.normalize();
@@ -392,7 +455,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       const { shape, part: far } = (yield* shoulderCrew.ask({ sheet: work.shell, rise, frames: Array.from({ length: raise }, (_, k) => source.frames(way((k + 1) / raise))) }))
         ?? (yield* (solver ??= shoulderShell(work.shell))(part => source.frames(way(part)), rise));
       const joints = source.frames(way(far)), solved = work.frame.of(shape), plain = work.frame.of(work.carry(joints, work.points, new Float64Array(shape.length))), moved = [];
-      function* lay(level) { moved[level] = yield* bakeAll(tied[level], solved, plain, joints, work.points); }
+      const heights = work.creases?.heights(solved);
+      function* lay(level) { moved[level] = yield* bakeAll(tied[level], solved, plain, joints, work.points, heights); }
       yield* lay(level);
       return level => {
         if (!moved[level]) finish(lay(level));
@@ -401,7 +465,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     }, { period: [0, 0, 360], simplex: true });
     return {
       // Cut out what moves on a level.
-      *cut(level) { tied[level] ??= yield* tieAll(level, work.net); },
+      *cut(level) { tied[level] ??= yield* tieAll(level, work.net, work.creases); },
       // Ask for the folds of a turn, the present one if none is given.
       ask(level, turn = source.read(at)) {
         wanted = level;

@@ -87,7 +87,7 @@ export function upper(spec) {
           geometry.computeVertexNormals();
         }
         // The plain net before any colour is cut into it.
-        if (level) net = { attributes: geometry.clone().attributes, index: geometry.index.array.slice(), inset: inset.slice() };
+        if (level) net = { attributes: geometry.clone().attributes, index: geometry.index.array.slice(), inset: inset.slice(), seam: spec.setIn && seam };
         // Cut the placket separately for each pattern, omitting the fixed
         // centre zip used by the foundation jacket.
         const yoke = spec.yoke && (p => spec.yoke(p, ctx));
