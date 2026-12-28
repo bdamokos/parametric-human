@@ -276,19 +276,28 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
   // A band that is sewn on reaches past the cloth of the front. The skirt of the
   // coat begins where that band ends and runs out into its own line from there.
   let onward = null;
-  function join({ details, tail }) {
+  function join({ mesh, details, tail }) {
     if (!line(belt) || !details || !tail) return;
-    const { position } = tail.mesh.geometry.attributes, long = .11 * scale;
+    const long = .11 * scale;
     onward ??= [1, -1].map(s => {
       const band = edgeOf(details.geometry, s, belt + .05, belt, .05)(belt), own = edgeOf(tail.mesh.geometry, s, belt, belt - long), end = own(belt - long);
       return y => [lerp(end, band, smoothstep(y, belt - long, belt)), own(y)];
     });
-    for (let i = 0; i < position.count; i++) {
-      const x = position.getX(i), y = position.getY(i), s = x < 0 ? -1 : 1;
-      if (y < belt - long || position.getZ(i) < axis) continue;
-      const [to, from] = onward[s < 0 ? 1 : 0](y);
-      if (isFinite(to - from)) position.setX(i, s * max(to, s * x + (to - from) * (1 - smoothstep(s * x - from, .03, .10))));
+    // Carry the cut across the waist on both pieces of the shell.
+    function blendEdge({ geometry: { attributes: { position } } }, share) {
+      for (let i = 0; i < position.count; i++) {
+        const x = position.getX(i), y = position.getY(i), side = x < 0 ? -1 : 1;
+        if (y < belt - long) continue;
+        const weight = share(y) * smoothstep(position.getZ(i), axis, axis + .035);
+        if (!weight) continue;
+        const [to, from] = onward[side < 0 ? 1 : 0](y);
+        if (!isFinite(to - from)) continue;
+        const shifted = side * max(to, side * x + (to - from) * (1 - smoothstep(side * x - from, .03, .10)));
+        position.setX(i, lerp(x, shifted, weight));
+      }
     }
+    blendEdge(tail.mesh, () => 1);
+    blendEdge(mesh, y => 1 - smoothstep(y, belt, belt + .06));
   }
   for (const { mesh, details, tail } of levels) {
     hang(mesh.geometry);
@@ -296,7 +305,7 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
     if (foot !== null) continue;
     if (tail) {
       const cuts = hang(tail.mesh.geometry, tail.sides);
-      join({ details, tail });
+      join({ mesh, details, tail });
       tail.parted(cuts);
     }
     mesh.userData.open = true;
