@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { Quaternion, Vector3 } from 'three';
+import { Quaternion, Raycaster, Vector3 } from 'three';
 import { OBJECTS, createObjectProp } from '../src/props/objects.mjs';
 import { planManipulation } from '../src/solvers/manipulation.mjs';
 import { fitHandle } from '../src/solvers/object-grasp.mjs';
@@ -261,6 +261,23 @@ if (folder) test('a close lever across the body stays in the hand through the sp
     }
   }
 });
+
+if (folder) for (const family of ['female', 'male']) {
+  test('the index finger goes in front of the shirt on approach to a close lever: ' + family, async t => {
+    const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
+      level: { name: 'crowd', body: 'full' }, wardrobe: ['long_sleeve', 'trousers'],
+    });
+    t.after(() => human.dispose());
+    const plan = planManipulation(human, OBJECTS.lever, { position: [.06, 1.05, .22] });
+    plan.sample(.46 * plan.contact);
+    human.root.updateMatrixWorld(true);
+    const shirt = human.lod[0].find(({ material }) => material.name === 'Garment_top');
+    const finger = human.bones.index_03_r.getWorldPosition(new Vector3());
+    const ray = new Raycaster(finger.clone().add(new Vector3(0, 0, 1)), new Vector3(0, 0, -1));
+    const [front] = ray.intersectObject(shirt);
+    assert.ok(front && finger.z > front.point.z, 'the finger must pass in front of the shirt at its height');
+  });
+}
 
 if (folder) test('a drawer grip clears the front or identifies the part blocking the fingers', async t => {
   const human = assembleHuman(await loadHuman(join(folder, 'female_base.glb')), {
