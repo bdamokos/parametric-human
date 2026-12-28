@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Vector3 } from 'three';
-import { assembleHuman, contract } from 'parametric-human';
+import { assembleHuman, contract, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion } from 'parametric-human/solvers/garment-motion';
 import { evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers/sit-to-stand';
@@ -42,7 +42,7 @@ function sleeve(figure) {
         if (Math.abs(p.dot(upper) + .115) < .013) rings[0].push(i);
         if (Math.abs(p.dot(axis) - .115) < .013) rings[1].push(i);
       }
-      return { mesh, elbow, patch, bend, rings, cut: data.find(d => d.side === 'r').cut };
+      return { mesh, elbow, axis, patch, bend, rings, cut: data.find(d => d.side === 'r').cut };
     }
   }
   assert.fail('missing right sleeve');
@@ -152,6 +152,28 @@ function bentSleeve({ bones }, { mesh }) {
     return Math.min(...forearm.filter(near).map(p => p.v)) - Math.max(...arm.filter(near).map(p => p.v));
   });
 }
+
+for (const top of ['long_sleeve', 'jacket']) test(top + ' gathers at a deep elbow bend and releases the same cut', () => {
+  const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
+  release(figure);
+  const { mesh, elbow } = sleeve(figure);
+  const { position } = mesh.geometry.attributes;
+  const pose = flex => figure.setPose({ joints: { ...standing, elbow_r: { flex } } });
+  pose(0);
+  const cut = position.array.slice();
+  pose(115);
+  // Compare the same cut positions. Skinning alone leaves this array in the
+  // rest shape, regardless of how far the forearm turns.
+  let changed = 0;
+  for (let k = 0; k < cut.length; k += 3) {
+    if (cut[k] >= 0 || Math.abs(cut[k + 1] - elbow.y) > .19) continue;
+    const height = Math.hypot(position.array[k] - cut[k], position.array[k + 1] - cut[k + 1], position.array[k + 2] - cut[k + 2]);
+    if (height > .002) changed++;
+  }
+  assert.ok(changed > 12, 'no relief was laid around the folded elbow');
+  pose(0);
+  assert.deepEqual(position.array, cut);
+});
 
 for (const top of ['oxford_shirt', 'puffer_jacket']) test(top + ' closes from the crook and hangs free under a raised arm', () => {
   const figure = assembleHuman(syntheticHuman(), { wardrobe: [top] });
@@ -328,6 +350,50 @@ for (const family of ['male', 'female']) {
   test(family + ' sleeve clearance during sitting, standing and reaching', async t => {
     // Without the clothes that were sewn for the base: these are the folds of a tailored sleeve.
     const { scene: base } = await loadHuman(file);
+    await t.test('the fitted knit follows the forearm at a deep bend', () => {
+      const figure = assembleHuman(base, { level: 'live', wardrobe: [{ id: 'long_sleeve', cut: 'fitted' }] });
+      release(figure);
+      const { bones } = figure, band = sleeve(figure);
+      const skin = figure.lod[0].find(mesh => mesh.material.name === contract.asset.materials.skin);
+      const fit = fittedPositions(skin), point = new Vector3();
+      const lowerBone = figure.skeleton.bones.indexOf(bones.lowerarm_r);
+      // Intersect the cut edges at the same station on both surfaces. A base
+      // can have a long edge here and no vertex on the section itself.
+      function section(mesh, cut, at) {
+        const { geometry } = mesh, { skinIndex, skinWeight } = geometry.attributes;
+        const index = (geometry.userData.fullIndex ?? geometry.index).array;
+        const onForearm = i => [0, 1, 2, 3].some(j => skinIndex.getComponent(i, j) === lowerBone && skinWeight.getComponent(i, j) > .5);
+        const along = i => point.fromArray(cut, 3 * i).sub(band.elbow).dot(band.axis) - .115;
+        const edges = new Set(), ring = [];
+        for (let i = 0; i < index.length; i++) {
+          const a = index[i], b = index[i % 3 === 2 ? i - 2 : i + 1];
+          if (!onForearm(a) || !onForearm(b)) continue;
+          const from = along(a), to = along(b);
+          if ((from >= 0) === (to >= 0)) continue;
+          const key = Math.min(a, b) * cut.length + Math.max(a, b);
+          if (edges.has(key)) continue;
+          edges.add(key);
+          ring.push(at(a).lerp(at(b), from / (from - to)).applyMatrix4(mesh.matrixWorld));
+        }
+        assert.ok(ring.length > 10, 'the forearm band must cover the full section');
+        return ring;
+      }
+      figure.setPose({ joints: { shoulder_r: { raise: 67, abduct: 39, twist: 49 }, elbow_r: { flex: 110 } } });
+      const flesh = section(skin, fit, i => skin.applyBoneTransform(i, new Vector3().fromArray(fit, 3 * i)));
+      const cloth = section(band.mesh, band.cut, i => band.mesh.getVertexPosition(i, new Vector3()));
+      const elbow = worldPoint(bones.lowerarm_r);
+      const lower = worldPoint(bones.hand_r).sub(elbow).normalize();
+      const upper = worldPoint(bones.upperarm_r).sub(elbow).normalize();
+      const side = upper.cross(lower).normalize();
+      for (const axis of [side, lower.cross(side).normalize()]) {
+        const width = ring => {
+          const depth = ring.map(p => p.dot(axis));
+          return Math.max(...depth) - Math.min(...depth);
+        };
+        const gap = width(cloth) - width(flesh);
+        assert.ok(gap > 0 && gap < .030, 'forearm diameter allowance ' + Math.round(1000 * gap) + ' mm');
+      }
+    });
     for (const top of ['peacoat', 'puffer_jacket']) await t.test(top + ' batting and inner folds', () => {
       const figure = assembleHuman(base, { level: 'live', wardrobe: [top, 'trousers'] });
       release(figure);

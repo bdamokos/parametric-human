@@ -35,7 +35,7 @@ const { asset } = contract;
 const ORDER = {
   read: ['chest', 'marks', 'body-fat', 'feet', 'hair-loss', 'ageing', 'pregnancy', 'swelling', 'skin', 'optics', 'mouth', 'navel'],
   shape: ['face', 'age', 'chest', 'body-fat', 'feet', 'postpartum', 'stance', 'pregnancy', 'swelling', 'proportions'],
-  surface: ['skin', 'optics', 'nails', 'feet', 'body-fat'],
+  surface: ['arms', 'skin', 'optics', 'nails', 'feet', 'body-fat'],
   seat: ['relief', 'nails', 'knuckles', 'navel'],
   finish: ['mouth', 'hands'],
 };
