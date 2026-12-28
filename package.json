@@ -19,6 +19,7 @@
     "./babies/sample": "./src/babies/sample.mjs",
     "./accessories/variety": "./src/accessories/variety.mjs",
     "./props/street": "./src/props/street.mjs",
+    "./wardrobe/variety": "./src/wardrobe/variety.mjs",
     "./props/phone-screen": "./src/props/phone-screen.mjs",
     "./props/phones": "./src/props/phones.mjs",
     "./props/everyday": "./src/props/everyday.mjs",

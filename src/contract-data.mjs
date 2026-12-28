@@ -1235,6 +1235,9 @@ export default {
       "createStreet",
       "streetWear"
     ],
+    "./wardrobe/variety": [
+      "wardrobeVariety"
+    ],
     "./props/phone-screen": [
       "PHONE_APPS",
       "createPhoneScreen",
