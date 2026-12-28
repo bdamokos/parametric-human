@@ -6,7 +6,7 @@ import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { rememberFigure } from '../src/shared/own-geometry.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
-const adult = assembleHuman(syntheticHuman(), { age: 38, level: 'crowd' });
+const adult = assembleHuman(syntheticHuman(), { level: 'crowd' });
 after(() => adult.dispose());
 const v = (x, y, z) => new Vector3(x, y, z);
 const close = (a, b, epsilon = 1e-6) => assert.ok(Math.abs(a - b) <= epsilon, a + ' differs from ' + b);
