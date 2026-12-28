@@ -470,6 +470,7 @@ function* panel(ctx, style, extras) {
       if (from && to) free.push(3 * (count + n), ...from.map((v, j) => lerp(v, to[j], t)));
     });
     data.free = new Float32Array(free);
+    data.open = true;
   } };
 }
 

@@ -232,15 +232,16 @@ const point = [0, 0, 0], way = [0, 0, 0, 0], place = new Vector3(), blend = new 
 // from the front, the depth below the belt, and where that is. The net runs from
 // the depth `top` to the hem, its first rows down to `sewn` hang on the pelvis, and
 // between the depths `own` the drawn cloth goes over to it. `vents` are { a, start },
-// and `sideOf` may tell on which side of one a stitch is. `below` are the nets that
+// and `sideOf` may tell on which side of one a stitch is. `turned` is the angle of a
+// place above the net. `below` are the nets that
 // it lies on, and `sewnOn` the meshes as { mesh, level } that it goes on into
 // above.
-export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, lets = false, below = [], threads: threadsOf }) {
+export function createNet(human, body, floorY, { panels, sewnOn = [], top, length: given, sewn: sewnTo, own, vents = [], sideOf, turned = (x, d, z) => atan2(x, z), lets = false, below = [], threads: threadsOf }) {
   const { skeleton } = human, worn = wornLevels.get(skeleton), scale = skeleton.getBoneByName('pelvis').getWorldScale(new Vector3()).y, main = panels.find(p => p.level === 0) ?? panels[0], { cloth, belt } = main;
   // Vents fall between two threads.
   const turn = vents.length ? .5 : 0, net = a => { const u = ((a / (2 * PI) + .5) * AROUND - turn) % AROUND; return u < 0 ? u + AROUND : u; };
   const length = given ?? cloth.reduce((most, { d }) => max(most, d), 0), rows = ceil((length - top) / ROW), count = (rows + 1) * AROUND, high = (length - top) / rows;
-  const breaks = vents.map(({ a, start }) => ({ a, start, i: wrap(round(net(a) - .5)), row: max(2, ceil((start - top) / high)) })).sort((a, b) => a.i - b.i), columns = columnsOf(breaks);
+  const breaks = vents.map(({ a, start }) => ({ a, start, i: wrap(round(net(a) - .5)), row: start < top ? 0 : max(2, ceil((start - top) / high)) })).sort((a, b) => a.i - b.i), columns = columnsOf(breaks);
   // On which side of a vent a stitch is, if it is near one.
   function near(stitch) {
     const u = net(stitch.a);
@@ -271,7 +272,10 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   const arms = Uint8Array.from(skeleton.bones, ({ name }) => /arm|hand/.test(name));
   const edgeOf = (mesh, full, ids) => {
     const { skinIndex, skinWeight } = mesh.geometry.attributes;
-    return Array.from(ids, id => { const u = net(atan2(full[3 * id], full[3 * id + 2] - main.centre)), i = floor(u); return { id, a: wrap(i), b: wrap(i + 1), f: u - i }; })
+    return Array.from(ids, id => { 
+      const x = full[3 * id], u = net(turned(x, belt - full[3 * id + 1], full[3 * id + 2] - main.centre)), i = floor(u), split = breaks.some(vent => !vent.row && vent.i === wrap(i));
+      return { id, a: wrap(i), b: wrap(i + 1), f: split ? x < 0 ? 0 : 1 : u - i };
+    })
       .filter(({ id }) => full[3 * id + 1] < belt + RIM && ![0, 1, 2, 3].some(k => arms[skinIndex.getComponent(id, k)] && skinWeight.getComponent(id, k)));
   };
   for (const rider of riders) rider.edge = edgeOf(rider.mesh, rider.full, rider.above);
