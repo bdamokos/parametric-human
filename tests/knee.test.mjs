@@ -5,7 +5,7 @@ import { Vector3 } from 'three';
 import { assembleHuman, fittedPositions } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { kneePads } from '../src/shared/knee-pads.mjs';
-import { leftKnee } from './support/knee.mjs';
+import { capDents, leftKnee } from './support/knee.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 
 const folder = process.env.HUMAN_BASES;
@@ -61,11 +61,10 @@ test('a short hem follows the bend and returns to the same cut', t => {
   assert.deepEqual(read(129), bent);
 });
 
-// Compare the two silhouettes along the bisector. The plain trouser
-// cut has 8 mm of cloth and 9 mm of ease. A panel that keeps hanging
-// straight through the bend can stand farther than that off the cap.
+// Check the outline and individual stitches. A single dent in the
+// front of the knee is invisible to the test of the outline alone.
 for (const family of folder ? ['male', 'female'] : []) {
-  test(`the front of the trousers stays over the bent ${family} knee and takes up its slack`, async t => {
+  test(`the trousers cover the bent ${family} knee without dents over the cap`, async t => {
     const human = assembleHuman(await loadHuman(join(folder, family + '_base.glb')), {
       level: { name: 'live', body: 'smooth' }, wardrobe: ['trousers'],
     });
@@ -90,13 +89,16 @@ for (const family of folder ? ['male', 'female'] : []) {
         const panel = human.lod[level].find(m => m.material.name === 'Garment_bottom');
         // Include skin triangles hidden by the trousers.
         const gap = extent(panel) - extent(body, fittedPositions(body));
-        assert.ok(gap > 0 && gap < .017, `${gap * 1000} mm over the cap at ${flex}° on LOD${level}`);
-        return gap;
+        const where = `${flex}° on LOD${level}`;
+        assert.ok(gap > 0, `${gap * 1000} mm over the cap at ${where}`);
+        const { count, depth } = capDents(panel, centre, front);
+        assert.ok(count >= 10, 'too few stitches over the cap at ' + where);
+        assert.ok(depth < 1.3, `${depth} mm dent over the cap at ${where}`);
+        return { gap, depth };
       });
     }
     const first = cover(129);
-    cover(120);
-    cover(135);
+    for (const flex of [90, 106, 120, 135]) cover(flex);
     assert.deepEqual(cover(129), first);
   });
 }

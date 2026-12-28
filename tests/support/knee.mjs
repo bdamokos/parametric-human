@@ -4,6 +4,40 @@ import { Mesh, Vector3 } from 'three';
 const { abs, max, min } = Math;
 const dot = new Vector3();
 
+// A single stitch can be drawn in even while the silhouette clears the
+// kneecap. Measure how far each stitch lies inside the plane of its
+// neighbours, using the area-weighted normal of the adjoining faces.
+export function capDents(panel, centre, front) {
+  const { position } = panel.geometry.attributes, faces = panel.geometry.index.array;
+  const points = [], ring = new Map(), normal = new Vector3(), edge = new Vector3();
+  for (let i = 0; i < position.count; i++) {
+    const p = panel.getVertexPosition(i, new Vector3()).applyMatrix4(panel.matrixWorld).sub(centre);
+    points.push(p);
+    // Include both shoulders of the cap in the forward arc.
+    if (p.lengthSq() < .13 ** 2 && p.dot(front) > .52 * p.length()) ring.set(i, { sum: new Vector3(), adjacent: new Set() });
+  }
+  for (let k = 0; k < faces.length; k += 3) {
+    const a = faces[k], b = faces[k + 1], c = faces[k + 2];
+    if (!ring.has(a) && !ring.has(b) && !ring.has(c)) continue;
+    normal.subVectors(points[b], points[a]).cross(edge.subVectors(points[c], points[a]));
+    for (const i of [a, b, c]) {
+      const stitch = ring.get(i);
+      if (!stitch) continue;
+      stitch.sum.add(normal);
+      stitch.adjacent.add(a).add(b).add(c);
+    }
+  }
+  let deepest = 0;
+  for (const [i, { sum, adjacent }] of ring) {
+    adjacent.delete(i);
+    edge.setScalar(0);
+    for (const j of adjacent) edge.add(points[j]);
+    edge.divideScalar(adjacent.size).sub(points[i]);
+    deepest = max(deepest, edge.dot(sum.normalize()));
+  }
+  return { count: ring.size, depth: deepest * 1000 };
+}
+
 // The material between two cuts on a straight limb, carried through
 // the pose. Clip triangles at both stations and close the two rings.
 function band(faces, rest, side) {

@@ -160,7 +160,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     const over = within(i);
     if (over < .09) at.addScaledVector(axisOf(legOf(i)), over);
   }) });
-  if (figure.meta.stage !== 'adult') return { update, afterPose, sit, dispose };
+  if (!spec.shorts || figure.meta.stage !== 'adult') return { update, afterPose, sit, dispose };
   const knees = followKnees(mesh);
   return {
     update() { knees.update(); update(); },

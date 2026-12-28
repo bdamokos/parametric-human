@@ -56,6 +56,6 @@ When a hip bends, the crease goes, the buttock flattens and widens, and the lowe
 
 ## Deep knee bends
 
-When the calf meets the back of the thigh, both give way and widen at the sides. A fuller leg can make contact earlier in the bend. The two levels of detail use the same contact area, measured on the detailed skin. Fitted trousers and shorts follow the change.
+When the calf meets the back of the thigh, both give way and widen at the sides. A fuller leg can make contact earlier in the bend. The two levels of detail use the same contact area, measured on the detailed skin. A close shorts hem lifts where the thigh pushes against it. Trousers keep their own drape over the knee.
 
 `assembleHuman` includes this behaviour even when the recipe omits `bodyFat` and `glutes`. With a [custom assembler](modules.md), include the `bodyFat` feature.
