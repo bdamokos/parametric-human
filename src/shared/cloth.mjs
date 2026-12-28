@@ -119,7 +119,7 @@ export function clothSystem(points, index, config, project, separate, compliance
     for (const e of edges) e.lambda = 0;
     for (const h of hinges) h.lambda = 0;
     for (let k = 0; k < iterations; k++) {
-      if (k < 2) for (const h of hinges) hinge(h.edge, h, alphaB);
+      if (k < 2) for (const h of hinges) hinge(h.edge, h, h.alpha ?? alphaB);
       stretch(edges, alphaS);
       separate?.();
       if (project && (!(k % 3) || k === iterations - 1)) for (const item of particles) if (item.w) project(item);
@@ -473,6 +473,8 @@ export function registerMotion(figure, clothes) {
       // From here on nobody lays the clothes: the skin below them goes first.
       busy++;
       state.owner?.dispose();
+      // What is taken apart doesn't fold any more when it is read.
+      busy++;
       panels.length = 0;
       motionStates.delete(figure);
       for (const map of [contactSurfaces, simpleSurfaces, wornLevels, drapes]) map.delete(skeleton);

@@ -154,6 +154,7 @@ function legShapes(shell, turn) {
 // them after setPose, independently of the joint controls.
 function shinFrame({ bones }, { side, lower }) {
   const shin = bones['calf_' + side], foot = bones['foot_' + side], ball = bones['ball_' + side];
+  const knee = bones[side === 'l' ? 'calf_r' : 'calf_l'], across = new Vector3(), other = new Vector3(), plumb = new Vector3(0, -1, 0);
   const bind = lower.clone().invert().multiply(worldRotation(shin));
   const inverse = worldRotation(foot).invert(), hinge = worldRotation(ball).invert();
   const q = new Quaternion(), r = new Quaternion();
@@ -161,6 +162,18 @@ function shinFrame({ bones }, { side, lower }) {
   return (turn, toe) => {
     shin.getWorldQuaternion(q).invert().premultiply(bind);
     down.set(0, -1, 0).applyQuaternion(q);
+    // An ankle resting across the other knee carries the hem. Fade back to
+    // the folds along the grain as the knee takes the weight, or the whole
+    // loose tube sags through the supporting thigh.
+    if (abs(down.y) < .6) {
+      foot.getWorldPosition(across);
+      const length = across.distanceTo(other.setFromMatrixPosition(shin.matrixWorld));
+      across.sub(knee.getWorldPosition(other));
+      const height = across.y / length, reach = hypot(across.x, across.z) / length;
+      const supported = smoothstep(height, .06, .2) * (1 - smoothstep(height, .45, .6))
+        * (1 - smoothstep(reach, .28, .5)) * (1 - smoothstep(abs(down.y), .36, .6));
+      if (supported) down.lerp(plumb, supported).normalize();
+    }
     turn.copy(q).multiply(foot.getWorldQuaternion(r)).multiply(inverse).normalize();
     toe.copy(r).multiply(inverse).invert().multiply(ball.getWorldQuaternion(r)).multiply(hinge).normalize();
     return down;

@@ -2,7 +2,8 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
 import { accentColor } from '../shared/trim.mjs';
-import { upper } from './upper.mjs';
+import { layered, upper } from './upper.mjs';
+import { details, overlapSide } from './coat-details.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
 import { band as hemBand } from './knit-hem.mjs';
@@ -10,7 +11,7 @@ import { includePatterns } from './patterns.mjs';
 import { pouchPocket } from './pockets.mjs';
 
 const { PI, sin, cos } = Math;
-const { lerp, smoothstep } = MathUtils;
+const { clamp, lerp, smoothstep } = MathUtils;
 const sample = (steps, at) => Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
 const sides = [-1, 1];
 const fine = ({ level, simple }) => !level && !simple;
@@ -90,7 +91,11 @@ function* cables(ctx) {
   const low = length ? hemBand - length : 0, seam = length ? null : ceiling(ctx);
   const offset = shoulder.x * .38;
   // The height at a share of the way, sheared at the top to follow the seam.
-  const climb = (centre, x, t) => seam ? lerp(belt, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
+  const { half } = ctx.spec, foot = half ? belt + .004 : belt;
+  const climb = (centre, x, t) => seam ? lerp(foot, seam(centre), t) + (seam(x) - seam(centre)) * smoothstep(t, .8, 1) : belt + low * t;
+  // Over a half tuck they turn under with the cloth.
+  const last = (x, t) => half && seam
+    ? 1 - (1 - smoothstep(half.drop(Math.asin(x / shoulder.x), 1), .2, .5)) * (1 - smoothstep(climb(x, x, t) - belt, .006, .026)) : 1;
   for (const column of [-1, 0, 1]) {
     const centre = column * offset, turns = column ? 5 : 4;
     const width = column ? .010 : .014, direction = column < 0 ? -1 : 1;
@@ -104,7 +109,7 @@ function* cables(ctx) {
         const a = phase(t), over = ply * direction * sin(a);
         const x = centre + width * (ply * cos(a) + 1.65 * (u - .5));
         const height = .003 + .0025 * over + .0036 * sin(PI * u) ** .65;
-        return front(x, climb(centre, x, t), .0008 + height * edge(t));
+        return front(x, climb(centre, x, t), .0008 + height * edge(t) * last(x, t) - .008 * (1 - last(x, t)));
       }, (u, t) => main.clone().multiplyScalar(lerp(1, .69 + .34 * sin(PI * u)
         + .08 * ply * direction * sin(phase(t)), edge(t))));
     }
@@ -115,16 +120,36 @@ function* cables(ctx) {
     const centre = side * offset * fraction;
     grid(4, length ? 8 : fine(ctx) ? 48 : 25, (u, v) => {
       const x = centre + .009 * (u - .5);
-      return front(x, climb(centre, x, v), .001 + .0027 * sin(PI * u));
+      return front(x, climb(centre, x, v), .001 + .0027 * sin(PI * u) - .010 * (1 - last(x, v)));
     }, main);
   }
 }
 
 const pouch = ctx => pouchPocket(ctx, hemBand);
 
+// Both fronts have a ribbed band. The one that lies on top carries the
+// buttonholes, the other one the buttons.
+const cardiganEdge = .0185;
 function cardigan(ctx) {
-  buttonBand(ctx, { dye: ctx.trim, width: .037, top: opening(ctx), bottom: ctx.belt + .0005,
-    count: 5, knit: true, kind: 'horn' });
+  const top = opening(ctx), low = ctx.belt + .0005, { open, belt, neck } = ctx, foot = lerp(top, low, open);
+  const rib = { dye: ctx.trim, width: 2 * cardiganEdge, knit: true, kind: 'horn' }, count = 5;
+  if (!open) return buttonBand(ctx, { ...rib, top, bottom: low, count });
+  const { undone } = details(ctx), hand = overlapSide(ctx), sy = (neck.y - belt) / .47, above = clamp(Math.round(count * open), 1, count);
+  if (open < 1) buttonBand(ctx, { ...rib, top: foot, bottom: low, count: Math.max(2, count - above) });
+  undone(cardiganEdge, 2 * cardiganEdge, [(foot - belt) / sy, (top - belt) / sy], ctx.trim);
+  ctx.on(hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), buttons: false }));
+  ctx.on(-hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), slits: false }));
+}
+
+// The zip of a front that comes undone, on the chest and on through the hem.
+const steel = new Color('#adbcc3');
+function frontZip(ctx, top) {
+  const { belt, neck } = ctx, sy = (neck.y - belt) / .47;
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45) }).closure([0, .007], [0, (top - belt) / sy], steel);
+}
+function hemZip(ctx) {
+  const { belt, neck, length } = ctx, sy = (neck.y - belt) / .47;
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45), open: Math.floor(ctx.open) }).closure([0, (.003 - length) / sy], [0, .007], steel);
 }
 
 // Dye the raglan panels up to the seam cut by tailor. Use the existing
@@ -194,6 +219,7 @@ function track(ctx) {
     band(sample(14, v => welt(0, v)), .0018, trim);
   }
   const top = opening(ctx), rows = fine(ctx) ? 78 : 44;
+  if (ctx.open) return frontZip(ctx, top);
   const zip = (u, v) => front(.020 * (u - .5), lerp(belt, top, v), .005);
   grid(4, rows, zip, tape);
   band(sample(rows, v => zip(.5, v)), .0021, metal);
@@ -203,7 +229,9 @@ function track(ctx) {
 }
 
 // The zip runs on through the hem.
-function trackZip({ grid, front, main, belt, length }) {
+function trackZip(ctx) {
+  if (ctx.open) return hemZip(ctx);
+  const { grid, front, main, belt, length } = ctx;
   const at = (width, lift) => (u, v) => front(width * (u - .5), belt - (length - .003) * v, lift);
   grid(4, 12, at(.020, .005), main.clone().multiplyScalar(.45));
   grid(4, 12, (u, v) => at(.0042, .005 + .0021 * sin(PI * u))(u, v), new Color('#adbcc3'));
@@ -229,34 +257,41 @@ function jersey(ctx) {
   grid(8, 6, badge, (u, v) => v < .17 ? gold : u < .5 ? trim : ink);
 }
 
+// Thick cloth all round the inside of a waistband would not lie flat.
+const halfTuck = { ways: ['front', 'out'], depth: .020 };
+
 export const knits = includePatterns({
   cable_sweater: upper({
-    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, neck: -.018,
-    ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
+    color: '#e5d6b8', tone: .68, weave: 'knit', long: true, ribbed: true, sleeve: .95, worn: { depth: .017 }, neck: -.018,
+    waist: halfTuck, ease: .015, shape: gather(.008, .008), extend: tails('sweater', { trim: cables }), decorate: cables,
   }),
   rib_turtleneck: upper({
-    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, neck: .001,
-    ease: .009, extend: tails('sweater'), decorate: foldedNeck,
+    color: '#62384d', tone: .65, weave: 'rib', long: true, ribbed: true, sleeve: .95, worn: { depth: .010 }, neck: .001,
+    waist: halfTuck, ease: .009, extend: tails('sweater'), decorate: foldedNeck,
   }),
-  cardigan: upper({
-    color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, neck: -.016, vee: .111,
+  cardigan: layered({
+    color: '#587466', tone: .48, weave: 'wool', long: true, ribbed: true, sleeve: .95, worn: { depth: .012 }, neck: -.016, vee: .111,
     opens: { top: .66, gap: .044, more: .03 },
     ease: .013, extend: tails('cardigan'), decorate: cardigan,
-  }),
-  hoodie: upper({
-    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
-    ease: .013, snug: true, extend: tails('hoodie', { trim: pouch }), decorate(ctx) { hoodie(ctx); pouch(ctx); }, finishDetails: fitHood,
-  }),
+    fastening: { line: (y, hand) => -cardiganEdge * hand * smoothstep(y, -.06, 0) },
+    // Its bands then run up to the collarbones.
+  }, { ease: .015, vee: 0 }),
+  hoodie: layered({
+    color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, worn: { depth: .018 }, neck: -.022,
+    ease: .013, snug: true, extend: tails('hoodie', { trim(ctx) { pouch(ctx); if (ctx.open) hemZip(ctx); } }), finishDetails: fitHood,
+    // Undone, it is one with a zip.
+    decorate(ctx) { hoodie(ctx); pouch(ctx); if (ctx.open) frontZip(ctx, opening(ctx)); }, fastening: { line: () => 0 },
+  }, { ease: .015 }),
   varsity_sweatshirt: upper({
     raglan: true,
-    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .95, neck: -.021,
-    ease: .016, shape: gather(.012, .008), extend: tails('sweater', { dyes: varsityRib }), decorate: varsity,
+    color: '#662d38', trim: '#e1d7c2', weave: 'cotton', long: true, ribbed: true, sleeve: .95, worn: { depth: .014 }, neck: -.021,
+    waist: halfTuck, ease: .016, shape: gather(.012, .008), extend: tails('sweater', { dyes: varsityRib }), decorate: varsity,
   }),
-  track_top: upper({
+  track_top: layered({
     raglan: true,
-    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .95, neck: -.003,
-    ease: .009, extend: tails('sweater', { trim: trackZip }), decorate: track,
-  }),
+    color: '#243750', trim: '#48aca6', weave: 'nylon', long: true, ribbed: true, sleeve: .95, worn: { depth: .011 }, neck: -.003,
+    ease: .009, extend: tails('sweater', { trim: trackZip }), decorate: track, fastening: { line: () => 0 },
+  }, { ease: .013 }),
   athletic_jersey: upper({
     raglan: true,
     color: '#126254', trim: '#f6edce', weave: 'pique', sleeve: .63, neck: -.021, vee: .049,

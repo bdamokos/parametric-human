@@ -55,8 +55,8 @@ function lapWork() {
   // net: the cloth. tubes and bent: the legs while they bend and once they have.
   // limbs and places: at every step of the bend, the matrices of the limbs and
   // where each tube lies (its origin, axis, side and front). Cloth that begins on
-  // bent legs has the last step alone.
-  function lapSolver({ ring, pattern, free, skin, own, slide, lead, wefts, cols, close, ends, links: { band, limits } }, { tubes, bent, limbs: matrices, places: ways, raise, flex, gravity, ahead, seat, begin }) {
+  // bent legs has the last step alone, and with `whole` all of its fall to go.
+  function lapSolver({ ring, pattern, free, skin, own, slide, lead, wefts, cols, close, ends, links: { band, limits } }, { tubes, bent, limbs: matrices, places: ways, raise, flex, gravity, ahead, seat, begin, whole }) {
     const count = pattern.length, size = count / 3, stitches = wefts.length / 2, limbs = skin.length / size, moves = Q * limbs, wide = begin ? ways.length : ways.length / (bends + 1);
     const now = new Float64Array(count), old = new Float64Array(count), speed = new Float64Array(count), home = new Float64Array(count), last = new Float64Array(count);
     const touched = new Uint8Array(size), out = new Float64Array(3);
@@ -247,7 +247,7 @@ function lapWork() {
 
     // On knees that are higher than the hips, cloth stays where it was laid.
     const slope = Math.max(0, -(gravity[1] * ahead[1] + gravity[2] * ahead[2]));
-    const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, first = begin ? bends + smooths : 0;
+    const g = 9.8 / rate ** 2, drag = Math.exp(-5 / rate), most = 1.8 / rate, first = begin ? bends + (whole ? 0 : smooths) : 0;
     const [gravityX, gravityY, gravityZ] = gravity, [aheadX, forwardY, forwardZ] = ahead;
     function fall(sweep) {
       for (let j = 0, i = 0; j < size; j++, i += 3) {
@@ -343,7 +343,7 @@ function lapWork() {
 
     bend(begin ? bends : 0);
     now.set(begin ?? home);
-    return { first, steps: begin ? first + finish : bends + falls, advance, press };
+    return { first, steps: begin && !whole ? first + finish : bends + falls, advance, press };
   }
 
   // A whole solve in one go.

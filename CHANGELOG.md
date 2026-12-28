@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Legs cross knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). Hands, trousers and skirts lie over the crossed legs. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`). See [sitting](docs/sitting.md).
+- A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear (`planHabit`). See [habits](docs/habits.md).
+- Shirts and knits with the sleeves rolled or pushed up (`sleeves`) and tucked in, half tucked or out (`tuck`). See [styling](docs/styling.md).
+- Jackets, the peacoat, cardigan, hoodie and track top hang open over the top beneath, or part of the way (`open`). See [open fronts](docs/wardrobe.md#open-fronts).
 - Seated trousers fold across the groin, over the lap and behind the knee, their waistband stays even and their hems lie on the shoe without teeth.
 - Shoes crease over the ball as the heel comes up, and foam soles give under the weight.
 - Hands stay alive while they hold a sign. The British letters B, H, S, V and W and the French F touch and change more cleanly.

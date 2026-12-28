@@ -118,6 +118,10 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
 | `parametric-human/solvers/close-pose` | `planClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
 | `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
+| `parametric-human/solvers/habits` | `HABITS`, `planHabit`. See [Habits of the hands](docs/habits.md) |
+| `parametric-human/solvers/desk-work` | `planDeskWork`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
+| `parametric-human/solvers/lounging` | `planLounging`. See [On a sofa](docs/sitting.md#on-a-sofa) |
+| `parametric-human/props/desk` | `createDesk`. See [Work at a desk](docs/sitting.md#work-at-a-desk) |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) and [wrist targets](docs/life.md#hands-that-reach) |
@@ -600,6 +604,8 @@ For new morphs, add names to the asset’s `targets` metadata with a [builder ex
 For close-fitting clothes, `cutGarment(bodyMesh, cover, { thickness, ease })` replaces the first two steps. `cover(point, vertex)` gives the distance inside the pattern in metres. The hem runs where this reaches zero. `thickness` defaults to 5 mm. `ease` adds room between seams and defaults to zero. The result holds `geometry`, the coverage `depth` per body vertex and the `inset` per garment vertex.
 
 For triangles crossing the hem, `hideCovered(bodyMesh, covered, { tuck: i => metres })` can draw the covered end inward without moving the exposed end. The [wardrobe guide](docs/wardrobe.md) covers layering and fit checks.
+
+Options for how a garment is worn: `open` (a share from 0 to 1, `true` or `false`) on [pieces that fasten in front](docs/wardrobe.md#open-fronts), `sleeves` (`forearm`, `elbow`) and `tuck` (`in`, `front`, `out`) on [shirts and knits](docs/styling.md).
 
 Allow for garment thickness plus 6 to 8 mm when solving a hand onto a clothed body.
 

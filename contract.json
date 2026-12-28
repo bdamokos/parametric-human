@@ -1203,7 +1203,11 @@
       "buildInteractionMesh",
       "deformInteractionMesh",
       "planClosePose",
-      "evaluateClosePose"
+      "evaluateClosePose",
+      "HABITS",
+      "planHabit",
+      "planDeskWork",
+      "planLounging"
     ],
     "./sunburn": [
       "sunburn",
@@ -2122,6 +2126,19 @@
     "./solvers/close-pose": [
       "planClosePose",
       "evaluateClosePose"
+    ],
+    "./solvers/habits": [
+      "HABITS",
+      "planHabit"
+    ],
+    "./solvers/desk-work": [
+      "planDeskWork"
+    ],
+    "./solvers/lounging": [
+      "planLounging"
+    ],
+    "./props/desk": [
+      "createDesk"
     ]
   },
   "presets": {

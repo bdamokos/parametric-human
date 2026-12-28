@@ -58,7 +58,7 @@ export function block({ figure, recipe, options, geometry, body, belt, inset, sh
     rim.push({ i, x: position.getX(i), y: position.getY(i), z: position.getZ(i), skin: blend([[i, 1]]) });
   }
   const middle = (high + low) / 2, depth = (high - low) / 2;
-  const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031),
+  const waist = { width: min(span + .016 + ease + (pattern.waistEase ?? 0), shoulder.x + .031), middle,
     front: max(high + .022 + ease, lerp(chest, front, .32)), back: low - .025 - ease };
   // Pockets with bellows need the room of the usual block over a lap.
   if (cut > 0 && !bellows) {
@@ -108,7 +108,8 @@ export function waistSeam({ geometry, inset, main, belt, belly }, fit, tension) 
     const y = position.getY(i), h = y - belt;
     if (h > (fit.tailored ? .185 : .10) || fit.sleeve(i)) continue;
     const x = position.getX(i), z = position.getZ(i);
-    const a = fit.angle(x, z), d = inset[i], t = 1 - smoothstep(d, .009, .098);
+    const a = fit.angle(x, z), d = inset[i];
+    const near = 1 - smoothstep(d, .009, .098), t = fit.half ? near * fit.half.loose(a, d) : near;
     const { width, middle, depth } = section(fit, -d);
     const relief = tension(a, -d);
     const X = lerp(x, (width + relief) * sin(a), t), Y = lerp(y, belt + d, t);
@@ -125,11 +126,12 @@ export function waistSeam({ geometry, inset, main, belt, belly }, fit, tension) 
     uv.setXY(i, (X + .68 * Z) / .064, (Y - .37 * Z) / .064);
     color.setXYZ(i, main.r, main.g, main.b);
     // The hem can no longer be pulled to the left or right by individual
-    // helper joints. Blend into the common pelvic frame at the join.
-    const joints = new Map([[fit.pelvis, t]]);
+    // helper joints. Blend into the common pelvic frame at the join, also where
+    // the waistband holds the cloth.
+    const joints = new Map([[fit.pelvis, near]]);
     for (let j = 0; j < 4; j++) {
       const bone = skinIndex.getComponent(i, j);
-      joints.set(bone, (joints.get(bone) ?? 0) + (1 - t) * skinWeight.getComponent(i, j));
+      joints.set(bone, (joints.get(bone) ?? 0) + (1 - near) * skinWeight.getComponent(i, j));
     }
     const skin = [...joints].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const total = skin.reduce((sum, [, w]) => sum + w, 0);
@@ -186,7 +188,8 @@ function hipSwings({ bones, boneInverses }) {
 }
 
 export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
-  const { geometry } = mesh, { position, normal } = geometry.attributes;
+  const { geometry } = mesh;
+  let { position, normal } = geometry.attributes;
   // Both pieces are cut from the same cloth. Preserve a continuous
   // shading normal even when the lap turns away from the bodice.
   function matchSeam() {
@@ -194,7 +197,7 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     for (const { id, i } of fit.rim) normal.copyAt(id, top, i);
   }
   matchSeam();
-  const base = position.array.slice(), normals = normal.array.slice();
+  let base = position.array.slice(), normals = normal.array.slice(), lips = [];
   let active = false, grainMatched = false;
   const { rise, skirt, belt } = fit;
   // The thumb rests lower on the longer-armed block. Grade the vent
@@ -205,7 +208,8 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
     pull: bridge * .58, lap: smoothstep(face, -.82, .78), h: max(0, d - rise), reach: .092 * smoothstep(d, .015, .18),
     climb: .112 * smoothstep(d, .024, .226), flare: max(0, d - .048), corner: side ** 6,
     open: smoothstep(d, .083, .161), below: smoothstep(d, thumb + .005, thumb + .033) }));
-  const shade = shader(geometry, stitches.map(({ i }) => i)), swings = hipSwings(mesh.skeleton);
+  const moving = stitches.map(({ i }) => i), swings = hipSwings(mesh.skeleton);
+  let shade = shader(geometry, moving);
   // Fold the cut for two thighs that swing by these angles, in degrees.
   function hang(p, [{ raise: left, abduct: outL }, { raise: right, abduct: outR }]) {
     const bend = max(left, right), least = min(left, right);
@@ -261,10 +265,25 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       p[k + 1] = lerp(y + wrap * hem * .91, base[k + 1], given);
       p[k + 2] = lerp(Z, z, given);
     }
+    // Along the cut edges of an open front.
+    for (const [i, a, b, t] of lips) for (let j = 0; j < 3; j++) {
+      p[i + j] = base[i + j] + lerp(p[a + j] - base[a + j], p[b + j] - base[b + j], t);
+    }
   }
   return {
     mesh,
     hang,
+    // Start from the cloth as it hangs with its front cut open, with new
+    // stitches at the end of the list, each between two old ones.
+    parted(cuts) {
+      ({ position, normal } = geometry.attributes);
+      const count = position.count - cuts.length;
+      lips = cuts.map(([a, b, t], n) => [3 * (count + n), 3 * a, 3 * b, t]);
+      matchSeam();
+      base = position.array.slice();
+      normals = normal.array.slice();
+      shade = shader(geometry, [...moving, ...cuts.map((_, n) => count + n)]);
+    },
     // The pattern itself has changed.
     refit() {
       matchSeam();

@@ -1,21 +1,21 @@
 // A long skirt leaves out the legs above its hem. Over one raised knee the hem
-// comes up on the other leg too, and shows more of it.
+// comes up on the other leg too, and shows more of it. Crossed legs show both.
 import { BufferAttribute } from 'three';
 import { upload } from '../shared/upload.mjs';
 
 // low(i) tells whether a vertex may show: +1 on the left leg, -1 on the right
-// one and 0 anywhere else. The result shows one leg, or neither for 0.
+// one and 0 anywhere else. The result shows one leg, both for 2, or neither for 0.
 export function bareLegs(body, low) {
   let made, shown = 0;
   function make(geometry) {
     const { index, userData: { fullIndex, fullPosition } } = geometry, { position } = geometry.attributes;
     const key = (list, k) => list[k] + ',' + list[k + 1] + ',' + list[k + 2], drawn = new Set();
     for (let k = 0; k < index.count; k += 3) drawn.add(key(index.array, k));
-    const legs = [1, -1].map(side => {
+    const legs = [1, -1, 2].map(side => {
       const faces = [];
       for (let k = 0; k < fullIndex.count; k += 3) {
         const face = Array.from(fullIndex.array.subarray(k, k + 3));
-        if (face.every(i => low(i) === side) && !drawn.has(key(face, 0))) faces.push(...face);
+        if (face.every(i => low(i) === side || side === 2 && low(i)) && !drawn.has(key(face, 0))) faces.push(...face);
       }
       // The first row that shows was drawn inwards under the hem.
       const inset = [...new Set(faces)].filter(i => [0, 1, 2].some(a => position.array[3 * i + a] !== fullPosition.array[3 * i + a]));

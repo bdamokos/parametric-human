@@ -34,11 +34,28 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 | Evening wear | `bottom` | `dinner_trousers` |
 | Evening wear | `feet` | `oxford_shoes`, `evening_pump` |
 
-Outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
+Fastened outerwear replaces the covered upper garment in either recipe order. A skirt stays visible under a coat, including the skirt of a dress. The blazer has an Oxford insert. Pair it with `oxford_shirt` to control the colour of the visible shirt and cuffs. The peacoat uses a ribbed insert unless you specify an Oxford, which stays fastened under the storm collar. Other tops under these coats have no effect on the insert.
 
 The Oxford collar defaults to fastened on its own and open under a blazer. In either case, set `buttoned` to `true` or `false` on the Oxford to choose the collar position at assembly. The stand, folded points, placket and button change position together. The fitted blazer has a single waist button, a high-hip hem and one rear vent. The [straight cut](#fitted-or-straight) has a longer skirt and paired vents.
 
 For black tie, combine `['dinner_jacket', 'dinner_trousers', 'oxford_shoes']`. The jacket includes its pleated shirt front, bow tie, silk shawl collar and cuff details. The trousers have side adjusters and a satin braid down each leg.
+
+### Open fronts
+
+Set `open` on a piece that fastens in front to wear it over a top. With `true` or `1` both fronts hang from the shoulders and the clothes beneath show between them. A smaller share undoes the zip or the buttons that far down from the throat, and the front stays shut below.
+
+```js
+const loose = ['basic_top', { id: 'hoodie', open: true }, 'jeans'];         // both fronts hang
+const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // open over the chest
+```
+
+| Piece | Values of `open` |
+| --- | --- |
+| `denim_jacket`, `bomber_jacket`, `field_jacket`, `puffer_jacket` | A share from 0 to 1, `true` or `false` |
+| `cardigan`, `hoodie`, `track_top` | The same. Open, they take the `outerwear` slot, so that the top beneath keeps its own |
+| `peacoat` | `true` or `false` |
+
+An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. The top below lies flat where the coat covers it. Choose `open` when you assemble the figure. The fronts then move with the body like the rest of the coat, but they don't swing.
 
 ### Fitted or straight
 
@@ -75,7 +92,7 @@ With [`pregnancy`](../CONTRACT.md) in the recipe, clothes get room for the belly
 | Tops and dresses | `'ruched'` gathers the side seams, `'relaxed'` falls looser, `'empire'` falls from above the belly | Depends on the cut |
 | Outerwear and `cardigan` | `'open'` parts the fronts over the belly and shows the top beneath, `'relaxed'` keeps them closed with more room | `'relaxed'`, from 24 weeks `'open'` |
 
-`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. An open coat takes the colour of the top or dress in the recipe for what it shows. From 18 weeks the waist seam of `shift_dress` lies above the belly. The [sewn `oxford_shirt`](#the-shirt-sewn-for-the-body) is laid over the belly with more width and a longer front. With `'ruched'` or `'empire'` the figure wears the shirt drawn on the body instead.
+`'none'` keeps the usual cut, still clear of the belly. `jacket` and `dinner_jacket` stay closed. A coat parted this way takes the colour of the top or dress in the recipe for what it shows. [`open`](#open-fronts) above zero throws a `RangeError` over a belly, and `open: false` keeps the fronts closed. From 18 weeks the waist seam of `shift_dress` lies above the belly. The [sewn `oxford_shirt`](#the-shirt-sewn-for-the-body) is laid over the belly with more width and a longer front. With `'ruched'` or `'empire'` the figure wears the shirt drawn on the body instead.
 
 ### Foundation pieces
 
@@ -92,7 +109,7 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 ## Fit and movement
 
-The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
+The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Set `tuck` or `sleeves` to [wear a top another way](styling.md). Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
 The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe and the calf, so the fold forms where the leather stops it, and the cloth rests on the calf when the shin leans or lies behind a walking, running or kneeling person. Shorts and elastic jogger cuffs have no break option.
 

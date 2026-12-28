@@ -63,20 +63,26 @@ function poser(mesh, ids) {
 function jointBends({ bones, boneInverses }, legs) {
   const id = name => bones.findIndex(b => b.name === name), pelvis = id('pelvis'), chest = id('spine_03');
   const limbs = legs.map(({ side }) => ['thigh_', 'calf_', 'foot_'].map(name => bones[id(name + side)]));
-  const toPelvis = new Matrix4(), turned = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3();
+  const toPelvis = new Matrix4(), turned = new Matrix4(), hip = new Vector3(), knee = new Vector3(), ankle = new Vector3(), down = new Vector3();
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
-    const angles = [], flex = [];
+    const angles = [], flex = [], ahead = [], aside = [], thighs = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
       knee.sub(at(upper, hip)).normalize();
       const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
       angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
+      aside.push(abs(knee.x));
+      thighs.push(knee.clone());
+      // The folds below are cut for thighs and shanks that point ahead. Crossed
+      // over the other one, a leg keeps the cloth as its joints blend it.
+      ahead.push(1 - max(smoothstep(abs(knee.x), .42, .58), smoothstep(abs(ankle.x), .75, .9)));
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
-    return { toPelvis, angles, flex, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    down.set(0, -1, 0).transformDirection(toPelvis);
+    return { toPelvis, angles, flex, ahead, aside, thighs, down, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -152,6 +158,60 @@ function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
 // without the folds it makes.
 export const drafts = { see: null };
 
+// A thigh that crosses over the other one takes its buttock along in the blend,
+// and leaves it hanging in the air. A sitter's weight stays on both. Draw the
+// cloth below that hip down to where the other one rests.
+function seatOf(mesh, legs) {
+  const { position } = mesh.geometry.attributes, { hip } = legs[0], ids = [];
+  for (let i = 0; i < position.count; i++) if (Math.hypot(abs(position.getX(i)) - abs(hip.x), position.getY(i) - hip.y, position.getZ(i) - hip.z) < .38) ids.push(i);
+  const skin = poser(mesh, ids), shade = shader(mesh.geometry, ids), places = new Float64Array(3 * ids.length), hips = legs.map(leg => leg.hip), p = new Vector3();
+  // The deepest cloth under a hip. Let the search fall away smoothly at the
+  // edge so that a stitch crossing it cannot move the whole seat in a step.
+  function depth(hip, down, reach) {
+    let most = 0;
+    for (let i = 0; i < places.length; i += 3) {
+      p.fromArray(places, i).sub(hip);
+      const h = p.dot(down);
+      if (h > most) {
+        const beyond = max(0, p.addScaledVector(down, -h).length() - reach);
+        most = max(most, h - 15 * beyond * beyond);
+      }
+    }
+    return most;
+  }
+  return {
+    shade,
+    settle({ toPelvis, angles, aside, thighs, down }) {
+      const upper = +(aside[1] > aside[0]), sits = smoothstep(aside[upper], .25, .4) * smoothstep(min(...angles), .4, .8) * smoothstep(-down.y, .6, .8);
+      if (!sits) return false;
+      skin.pose(toPelvis);
+      ids.forEach((_, i) => { skin.read(i, p); p.toArray(places, 3 * i); });
+      // The load can be further along the planted thigh. On the raised
+      // side measure only the hollow directly under the joint.
+      const hip = hips[upper], other = hips[1 - upper], has = depth(hip, down, .073);
+      const wants = depth(other, down, .12) + other.dot(down) - hip.dot(down);
+      const load = sits * smoothstep(wants - has, .008, .035);
+      if (!(has > .01 && load)) return false;
+      const along = thighs[upper].projectOnPlane(down).normalize();
+      ids.forEach((_, i) => {
+        p.fromArray(places, 3 * i).sub(hip);
+        const h = p.dot(down);
+        if (h <= 0) return;
+        // Press a patch to one plane, leaving a little relief between layers.
+        // Release it along the thigh, sooner across it. A deeper seat must
+        // not draw the opposite buttock or the middle of the thigh down too.
+        const forward = max(0, p.dot(along));
+        const radius = p.addScaledVector(down, -h).addScaledVector(along, -.36 * forward).length();
+        const share = .96 * load * (wants - h) * smoothstep(h / has, 0, .66) * (1 - smoothstep(radius, .033, .144));
+        if (!share) return;
+        skin.read(i, p);
+        skin.write(i, share * down.x, share * down.y, share * down.z, .26);
+      });
+      return true;
+    },
+  };
+}
+
 // Linear blends pull the fly through the waistband when sitting and
 // shorten the inside of a bent knee. Keep the standing draft immutable
 // and reshape just those turns, including their topstitching.
@@ -170,7 +230,8 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
   const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeLegs = caps.length ? shader(geometry, legIds) : null;
   let shadeAll = shader(geometry, folds);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), p = new Vector3(), start = new Vector3(), moved = new Vector3();
-  let active = false;
+  const seat = seatOf(mesh, legs);
+  let active = false, settled = false;
   function update() {
     if (!active) return;
     position.array.set(rest);
@@ -186,16 +247,20 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
     }
     return caps.length && max(...pull) > 0;
   }
-  function bendAll({ toPelvis, angles, flex, lean }) {
-    const lift = angles.map(a => smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
-    const bend = flex.map(a => smoothstep(a, 46, 103));
+  function bendAll({ toPelvis, angles, flex, ahead, lean, ...contact }) {
+    const lift = angles.map((a, i) => ahead[i] * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
+    const bend = flex.map((a, i) => ahead[i] * smoothstep(a, 46, 103));
     const heavy = angles.map(a => pressed ? smoothstep(a * MathUtils.RAD2DEG, ...RAMP) : 0);
-    if (!max(...lift, ...bend, ...heavy)) return false;
-    active = position.needsUpdate = true;
-    skin.pose(toPelvis);
-    fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
-    press(heavy);
-    return true;
+    const folds = max(...lift, ...bend, ...heavy) > 0;
+    if (folds) {
+      active = position.needsUpdate = true;
+      skin.pose(toPelvis);
+      fold(angles, flex, lift, bend, smoothstep(lean, 10, 34));
+      press(heavy);
+    }
+    settled = seat.settle({ toPelvis, angles, ...contact });
+    if (settled) active = position.needsUpdate = true;
+    return folds;
   }
   function afterPose() {
     update();
@@ -208,6 +273,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
     if (bendAll(bends)) shadeAll();
     else if (taut) shadeLegs();
     else shadeCuffs?.();
+    if (settled) seat.shade();
   }
   // For a look at what lies on the seat, without the breaks at the feet and the
   // shading.

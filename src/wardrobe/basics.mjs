@@ -17,6 +17,12 @@ import { bared, slim } from './cuff-rest.mjs';
 import { closeFork, hangSeat } from './seat-hang.mjs';
 import { ankleShare, armTest, belted, castWrists, coversTop, drapeFront, hasTop, headTest, includePatterns, limbLength, limbRadius, underNeck, waist, watchedWrists } from './patterns.mjs';
 
+// Fit folds to the finished outfit, including the layers over each garment.
+function later(make) {
+  let fit;
+  return { update: () => (fit ??= make()).update(), afterPose: state => (fit ??= make()).afterPose(state) };
+}
+
 // `length` names the option for the length of the sleeves or legs, on pieces that have one.
 function garment(slot, color, pattern, { trim, length = [] } = {}) {
   return {
@@ -67,9 +73,9 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         const mesh = bindGarment(figure, own(geometry), material, { lod: level });
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
-        if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
+        if (slot !== 'bottom' && !simple) arms[level].push(later(() => sleeveFit(figure, mesh, interior)));
         fits[level].push(...hung);
-        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
+        if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(later(() => panelFit(figure, mesh, interior, slot)));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);
         const covered = i => (depth[i] > reserve(i) && !atCollar?.[i]) || underBelt?.[i];
         restore.push(hideCovered(body, covered, {

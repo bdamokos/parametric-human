@@ -163,7 +163,7 @@ export function seatBottom(skeleton, seat, forward, length) {
 // How far the clothed back of a sitter is in front of a backrest, negative in it.
 // The backrest starts `behind` the point `seat` and leans back by `slope`. Its front
 // is flat, so the points of the cloth tell without its faces.
-export function backRoom(skeleton, seat, forward, behind, slope) {
+export function backRoom(skeleton, seat, forward, behind, slope, top = .6) {
   const region = regions(skeleton), way = forward.clone().setY(slope), start = seat.dot(way) - behind;
   let least = Infinity;
   for (const part of region.backs ??= region.back.map(make => make())) {
@@ -172,7 +172,7 @@ export function backRoom(skeleton, seat, forward, behind, slope) {
       return span[0] - start;
     }, (p, i) => {
       const x = p[i] - seat.x, up = p[i + 1] - seat.y, z = p[i + 2] - seat.z;
-      return up > .06 && up < .6 && Math.abs(x * forward.z - z * forward.x) < .2 ? p[i] * way.x + p[i + 1] * slope + p[i + 2] * way.z - start : Infinity;
+      return up > .06 && up < top && Math.abs(x * forward.z - z * forward.x) < .2 ? p[i] * way.x + p[i + 1] * slope + p[i + 2] * way.z - start : Infinity;
     });
   }
   return least;
