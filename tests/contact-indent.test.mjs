@@ -107,7 +107,12 @@ test('a deep fabric press limits the shoulder while preserving a curved crown an
 
 test('a cheek press stays within a fingertip footprint and reverses its small shear fold', () => {
   const mesh = patch(), source = mesh.geometry, control = createContactIndent(adult);
-  const face = mark(mesh, { kind: 'face', radii: [.031, .035], tangent: [1, 0, 0], penetration: .003 });
+  const eye = adult.bones.eye_l.getWorldPosition(v()), mouth = adult.bones.tongue_04.getWorldPosition(v());
+  // Centre the patch in the mobile cheek, below the eye and above the jaw.
+  const cheek = v(eye.x, eye.y + .8 * (mouth.y - eye.y), mouth.z);
+  mesh.position.copy(cheek);
+  mesh.updateMatrixWorld(true);
+  const face = mark(mesh, { kind: 'face', point: cheek, radii: [.031, .035], tangent: [1, 0, 0], penetration: .003 });
   const [result] = control.apply([{ ...face, shear: .8 }]);
   assert.equal(result.scale, 1);
   const positive = mesh.geometry.attributes.position.array.slice(), center = 24 * 49 + 24;
@@ -126,7 +131,7 @@ test('a cheek press stays within a fingertip footprint and reverses its small sh
   close(negative.getX(center), -positive[3 * center]);
   close(negative.getZ(left), positive[3 * right + 2]);
   control.apply([{ ...face, presser: 'pillow', shear: 0 }]);
-  assert.ok(heightAt(mesh, .02, 0) < -.0005, 'a pillow has a broader compression footprint');
+  assert.ok(heightAt(mesh, cheek.x + .02, cheek.y) - cheek.z < -.0005, 'a pillow has a broader compression footprint');
   control.dispose();
 });
 
