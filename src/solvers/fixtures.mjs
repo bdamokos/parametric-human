@@ -4,6 +4,7 @@
 // where the fixture stands. Metres, angles in degrees, positive left and down.
 // Sources: docs/fixtures.md.
 import { Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { holdLap } from '../shared/lap-hands.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
@@ -238,6 +239,7 @@ export function planFixture(human, options = {}) {
   if (![x, z, yaw].every(Number.isFinite)) throw new TypeError('Expected root as { x, z, yaw } in metres and radians');
   const size = Object.fromEntries(OPTIONS[fixture].map(name => [name, options[name] ?? (name === 'stool' ? sizes.stool[way] : sizes[name])]));
   for (const [name, value] of Object.entries(size)) if (value !== undefined && !(value >= LIMITS[name][0] && value <= LIMITS[name][1])) throw new RangeError(`Expected ${name} from ${LIMITS[name].join(' to ')} m`);
+  adultsOnly(human, 'Fixture poses');
   const key = keyOf('fixture ' + seed), vary = (channel, from, to) => from + (to - from) * draw(key, channel), saved = human.state?.pose;
   // Planned at the origin and carried to `root` as a whole.
   const { pose, front = sizes.ring && sizes.ring.depth - sizes.ring.behind, look, heels = 0 } = { toilet: () => sitOn(human, way, size, vary), basin: () => washAt(human, size, vary), wall_bowl: () => standBefore(human, size, vary) }[fixture]();

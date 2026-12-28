@@ -2,6 +2,7 @@
 // All of it is made of meshes of their own. The skin and its shader know
 // nothing of them, so they cost nothing until somebody asks for them.
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshPhysicalMaterial, Quaternion, ShaderChunk, Vector3 } from 'three';
+import { adultMesh, adultParents } from '../shared/grown.mjs';
 import { chartAt, onHead } from '../skin/chart.mjs';
 import { noise } from '../skin/noise.mjs';
 import { sampleFilm, sampleFluid } from '../solvers/biofluids.mjs';
@@ -13,13 +14,18 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
+// Children, teenagers and babies get none of it.
+const WHAT = 'Body fluid';
+
 /**
- * The skin of a figure, or any mesh, as it is posed now, for `planFluid`. `near: { at, reach }`
- * keeps what lies close to a place. Call `surface.read()` after a later pose for
+ * The skin of an adult figure, or one mesh of it such as a shirt, as it is posed now, for `planFluid`.
+ * `near: { at, reach }` keeps what lies close to a place. Call `surface.read()` after a later pose for
  * the positions that `update` of a fluid mesh takes, and the film moves along.
  */
 export function figureSurface(source, { near, name = 'skin', cell } = {}) {
-  const mesh = source.isMesh ? source : (source.lod.find(level => level.some(m => m.visible && m.material.name === 'Human_skin')) ?? source.lod[0]).find(m => m.material.name === 'Human_skin'), { position, index } = { position: mesh.geometry.attributes.position, index: mesh.geometry.index }, p = new Vector3();
+  const mesh = source.isMesh ? source : (source.lod.find(level => level.some(m => m.visible && m.material.name === 'Human_skin')) ?? source.lod[0]).find(m => m.material.name === 'Human_skin');
+  adultMesh(mesh, WHAT);
+  const { attributes: { position }, index } = mesh.geometry, p = new Vector3();
   mesh.updateWorldMatrix(true, false);
   const read = (out = new Float32Array(3 * position.count)) => {
     mesh.updateWorldMatrix(true, false);
@@ -30,12 +36,14 @@ export function figureSurface(source, { near, name = 'skin', cell } = {}) {
 }
 
 /**
- * Where liquid leaves a posed face, as `{ at, direction }` in the room: `mouth`, the
+ * Where liquid leaves the posed face of an adult, as `{ at, direction }` in the room: `mouth`, the
  * corners `mouth_l` and `mouth_r`, `nostril_l` and `nostril_r`, and `eye_l` and `eye_r` at the
  * lower lid. The directions of the mouth and nostrils are those of the breath.
  */
 export function figureOpenings(figure) {
-  const mesh = figure.lod[0].find(m => m.material.name === 'Human_skin'), { uv, position } = mesh.geometry.attributes, near = [], p = new Vector3();
+  const mesh = figure.lod[0].find(m => m.material.name === 'Human_skin');
+  adultMesh(mesh, WHAT);
+  const { uv, position } = mesh.geometry.attributes, near = [], p = new Vector3();
   if (!uv) throw new Error('This body has no map of the face');
   mesh.updateWorldMatrix(true, false);
   for (let i = 0; i < position.count; i++) if (onHead(uv.getX(i), uv.getY(i))) {
@@ -583,6 +591,7 @@ export function createFluidMesh(plan, { detail = 5e-4, shutter = 0, least = 0, m
     object, plan,
     /** Show the plan at a second. `positions` of a surface after a later pose, by the name of that surface, carry its film along. */
     update(t, positions = {}) {
+      adultParents(object, WHAT);
       const air = sampleFluid(plan, t);
       if (tube) threads(air.threads);
       if (balls) drops(air.drops);

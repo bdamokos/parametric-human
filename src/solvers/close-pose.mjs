@@ -24,6 +24,7 @@ import { solveStanding } from './standing.mjs';
 import { closeScripts } from './close-scripts.mjs';
 import { createBodyEnvelope } from '../shared/body-envelope.mjs';
 import { drapes } from '../shared/cloth.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { encloses, handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { anglesOf, FINGERS, handModel, syncHelpers } from '../shared/hand-model.mjs';
 import { createSurfaceReader, found, inside, nearest, surfaceOf } from '../shared/worn-surface.mjs';
@@ -991,6 +992,7 @@ export function planClosePose(a, b, options = {}) {
   const { least, most } = closeScripts[kind];
   if (!(duration >= least && duration <= most)) throw new RangeError(`Expected a duration from ${least} to ${most} seconds for ${kind}`);
   if (!(press >= 0 && press <= .02)) throw new RangeError('Expected press from 0 to .02 metres');
+  for (const human of [a, b]) adultsOnly(human, 'Close poses');
   const people = [a, b].map(measure), H = (people[0].height + people[1].height) / 2;
   const script = closeScripts[kind].write({ duration, seed, heights: people.map(p => p.height / H), H, people, seatHeight });
   const count = Math.ceil(duration / .1), track = { step: duration / count, rows: Array.from({ length: count + 1 }, (_, k) => carry(script, people, duration * k / count, H)) };
@@ -1172,6 +1174,7 @@ export function planClosePose(a, b, options = {}) {
 export function evaluateClosePose(plan, t) {
   if (!Number.isFinite(t)) throw new TypeError('Expected time in seconds');
   if (!plan?.track) throw new TypeError('Expected a plan of planClosePose');
+  for (const { human } of plan.people) adultsOnly(human, 'Close poses');
   return poseClose(plan, t);
 }
 

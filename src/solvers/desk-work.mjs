@@ -3,6 +3,7 @@
 // After that a frame is a look-up, so any second can be drawn in any order.
 // World metres, +Z away from the sitter, degrees to callers. Sources: docs/sitting.md.
 import { Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { handSkin, patch, patchPoint, poseSkin, relax } from '../shared/hand-contact.mjs';
 import { DIGITS, FINGERS, anglesOf, namedAngles } from '../shared/hand-model.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
@@ -253,6 +254,7 @@ function plan(human, { seat = .45, root = {}, backrest, legs, desk, keyboard, mo
   if (task === 'typing' && !keyboard?.keys) throw new RangeError('Typing needs a keyboard as { keys }. createDesk lays one out');
   if (task === 'mouse' && !mouse) throw new RangeError('Work with the mouse needs mouse as { position, size, round }. createDesk lays one out');
   if (text != null && task !== 'typing') throw new RangeError('Expected text only for typing');
+  adultsOnly(human, 'Desk work');
   desk = { depth: .7, thickness: .025, ...desk };
   const noise = channel => sampleMotorNoise(0, { seed: 'desk ' + seed, channel }).value, chance = keyOf('desk ' + seed, 27), pick = (slot, low, high) => low + (high - low) * draw(chance, slot);
   const { pose: sitting, legs: manner } = sitDown(human, { seed, seat, root, backrest, legs: legs ?? (draw(chance, 0) < .5 ? 'even' : 'split') }, sits);

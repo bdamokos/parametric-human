@@ -58,6 +58,7 @@ function lowerZip(ctx) {
 }
 
 const zipHoodie = upper({
+  adult: true,
   color: '#853d4e', tone: .56, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, neck: -.022,
   raglan: true, shape: softYoke, ease: .013, snug: true, extend: tails('hoodie', { trim: lowerZip }),
   decorate(ctx) {
@@ -110,6 +111,7 @@ function waistBelt(ctx, { face, strip, main, trim }) {
 }
 
 const beltedCoat = upper({
+  adult: true,
   slot: 'outerwear', long: true, sleeve: .97, raglan: true, shape: softYoke,
   color: '#bb955f', trim: '#755238', weave: 'canvas', ease: .016, neck: -.012,
   extend: tails('camp'),

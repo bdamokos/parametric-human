@@ -7,6 +7,9 @@ import { loadHuman } from 'parametric-human/node';
 import { eachFace } from './support/clearance.mjs';
 import { release } from './support/release.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+
+enableWardrobeStyling();
 
 const folder = process.env.HUMAN_BASES, real = { skip: !folder && 'needs HUMAN_BASES' };
 const { PI, sin, cos, sqrt, max, abs, min } = Math;

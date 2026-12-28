@@ -100,7 +100,7 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
   const spots = loss?.id === 'alopecia_areata' && loss.strength >= .6 ? ['l', 'r'].slice(loss.seed % 2).slice(0, 1).flatMap(side => [['jaw_' + side, 9 + 8 * loss.strength, [0, 0]], ['brow_' + side, 5 + 3 * loss.strength, [6, 0]]]) : [];
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ id }) => id === 'healed_self_harm_scars')) throw new RangeError('healed_self_harm_scars are for adult figures');
   if (figure.meta.stage !== 'adult' && traits.marks.some(({ at }) => at === 'buttock')) throw new RangeError('Marks at buttock are for adult figures');
-  const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered');
+  const { meta, skeleton, lod, detail } = figure, cleanup = [], fine = reaches(detail, 'skin', 'layered'), adult = meta.stage === 'adult';
   const mapped = reaches(detail, 'skin', 'mapped'), recovery = figure.postpartum;
   const marked = patches.length || recovery?.striae || traits.marks.some(mark => mark.minutesSinceRelease === undefined || pressureAmounts(mark).depth) || skinConditions.some(name => traits[name]);
   // The skin over the veins of the hands gets thinner with age. Swelling hides them, and the tendons.
@@ -206,10 +206,10 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
     yield;
     const geometry = recolour(mesh, fields.tone);
     if (!lod[0].includes(mesh)) continue;
-    const table = yield* strainTable(mesh, targets.expression), fold = new Float32Array(4 * position.count);
+    const table = yield* strainTable(mesh, targets.expression, adult), fold = new Float32Array(4 * position.count);
     yield;
     for (let i = 0; i < position.count; i++) {
-      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds) : [0, 0];
+      const u = uv.getX(i), v = uv.getY(i), [a, b] = onHead(u, v) ? lasting(...chartAt(u, v), lines, folds, adult) : [0, 0];
       fold.set([a * traits.creases, b * traits.creases, table.rows[i], table.rows[i]], 4 * i);
       // Older skin has deeper fine lines and gives less oil.
       fields.zone[4 * i + 1] *= 1 + 1.3 * dry;

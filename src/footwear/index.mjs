@@ -6,7 +6,7 @@ import { made } from '../shared/pose-grid.mjs';
 import { includePatterns } from '../wardrobe/patterns.mjs';
 import { textileInSteps } from '../wardrobe/textiles.mjs';
 import { pair, shell } from './construction.mjs';
-import { shoeGive } from './give.mjs';
+import { footwearResponse } from './response-hooks.mjs';
 import { fitLast } from './last.mjs';
 import { blockHeel, chelsea, derby, loafer } from './leather.mjs';
 import { oxford, polish } from './oxford.mjs';
@@ -53,7 +53,7 @@ function pattern(spec, decorate) {
       if (build.cords.length) motionPanel(figure, mesh, 'cords', build.cords);
       yield;
       // Creases and foam that move with the foot, from the level of woven cloth on.
-      const give = simple ? null : shoeGive(figure, mesh, build.parts, { ...spec, pliable: build.pliable() });
+      const give = simple ? null : footwearResponse.give?.(figure, mesh, build.parts, { ...spec, pliable: build.pliable() });
       yield;
       const restore = figure.lod.map(meshes => {
         const mesh = skin(meshes), fitted = mesh === body ? points : fittedPositions(mesh);

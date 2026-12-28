@@ -7,6 +7,9 @@ import { assembleHuman, contract } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { drapes } from '../src/shared/cloth.mjs';
 import { firstCrossing } from './support/clearance.mjs';
+import { enableFootwearResponse } from 'parametric-human/wardrobe/footwear';
+
+enableFootwearResponse();
 
 // A turn of the toes about the axis across the world, seen from the foot.
 function bendBack(ball, degrees) {

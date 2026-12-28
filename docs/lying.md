@@ -3,7 +3,7 @@
 `planLying` lays a figure on a bed, a floor or a raised backrest. The mattress and pillow give way under the figure's own skin and clothes. A resting hand can come to rest on its heel or side, with the fingers loosely curled.
 
 ```js
-import { planLying } from 'parametric-human/solvers';
+import { planLying } from 'parametric-human/solvers/lying';
 
 const night = planLying(human, { way: 'lateral', side: 'left', surface: .5, seed: 3 });
 human.setPose(night.evaluate(12.5).pose); // any second, in any order

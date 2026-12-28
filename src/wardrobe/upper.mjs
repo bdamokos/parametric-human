@@ -3,6 +3,7 @@ import { Color, MathUtils, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { tailor } from '../tailoring.mjs';
 import { armTest, castWrists, headTest, has, coversTop, hasCoat, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
 import { seatedRise } from './pants-block.mjs';
@@ -13,15 +14,12 @@ import { sleeveData } from './sleeve-pattern.mjs';
 import { fitCuffs } from './cuff-fit.mjs';
 import { bared, cuffRest, slim } from './cuff-rest.mjs';
 import { elbowDrape, elbowFit, sleeveProfile } from './elbow-fit.mjs';
-import { tucked } from './shirt-tuck.mjs';
 import { sleeveFabric } from './sleeve-fabric.mjs';
-import { thicken, wornUp } from './rolled-sleeve.mjs';
 import { shoulderFit } from './shoulder-fit.mjs';
 import { shoulderCloth } from './shoulder-shell.mjs';
 import { trunkFit } from './trunk-fit.mjs';
-import { hangOpen, within } from './worn-open.mjs';
+import { styling } from './styling-hooks.mjs';
 import { collarEdge } from './coat-lapel.mjs';
-import { overlapSide } from './coat-details.mjs';
 import { motionPanel, motionPanels } from '../shared/cloth.mjs';
 import { trimPockets } from '../shared/pocket-cloth.mjs';
 import { bump, dipBelow, gathered, maternity } from './maternity.mjs';
@@ -39,7 +37,14 @@ export function upper(cut) {
   return {
     slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
-      const spec = tucked(wornUp(cut, options), options), { long, sleeve = .74, vee = 0 } = spec;
+      if (cut.adult || cut.magnetic) adultsOnly(figure, 'This garment');
+      const styled = options.open || options.sleeves !== undefined || options.tuck !== undefined;
+      if (styled) {
+        adultsOnly(figure, 'Wardrobe styling');
+        if (!styling.wornUp) throw new RangeError('Call enableWardrobeStyling() from parametric-human/wardrobe/styling');
+      }
+      const spec = styled ? styling.tucked(styling.wornUp(cut, options), options) : cut;
+      const { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
       }
@@ -124,7 +129,7 @@ export function upper(cut) {
         const tail = yield* made(spec.extend?.({ ...ctx, mesh, inset: interior }));
         if (tail) fits[level].push(tail);
         yield;
-        if (tucked) ctx.belt -= .017;
+        if (seatedTuck) ctx.belt -= .017;
         const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
         if (details) yield* made(spec.finishDetails?.(details, ctx));
         if (parts) yield* openFront({ ...ctx, mesh, inset: interior }, { mesh, details, tail: tail && { mesh: tail.mesh, ...tail.front } }, { ...parts, top: belt + parts.top * (shoulder.y - belt) });
@@ -156,7 +161,7 @@ export function upper(cut) {
         // A sleeve worn up is close all round, and one looks into its end.
         if (long) slim(body, i => arm(i) ? depth[i] - (spec.up ? .015 : 0) : 0);
       }
-      if (open) restore.push(...wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, ...parted }));
+      if (open) restore.push(...styling.wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, ...parted }));
       if (spec.structured) for (const mesh of figure.lod.flat()) if (mesh.material.name === material.name) mesh.userData.structured = true;
       let panels = motionPanels(figure).slice(firstPanel).filter(p => p.kind === 'sleeve');
       const sleeves = {
@@ -192,7 +197,7 @@ export function upper(cut) {
         for (const arm of slot === 'top' && hasCoat(recipe) ? [] : motion) {
           const { mesh } = levels[0], profile = sleeveProfile(mesh, mesh.geometry.attributes.position.array, arm);
           yield;
-          if (profile && spec.up) thicken(profile, arm, spec.up);
+          if (profile && spec.up) styling.thicken(profile, arm, spec.up);
           if (profile) drapes[arm.side] = elbowDrape(figure, arm, profile, sleeveFabric(spec));
         }
         for (const panel of panels) {
@@ -253,48 +258,4 @@ export function layered(spec, over) {
     ...open, slots: alone.slots, worn: ({ open }) => [Number(open ?? 0) ? 'outerwear' : 'top'],
     install: Object.assign(context => (Number(context.options.open ?? 0) ? open : alone).install(context), { dye: spec.color }),
   };
-}
-
-// Part the fronts over the top beneath, press that flat under them and leave
-// out what they keep covered.
-function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
-  const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
-  const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
-  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
-    beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
-  const p = new Vector3(), undo = [];
-  for (const level of [0, 1]) for (const mesh of beneath(level)) {
-    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
-    undo.push(hideCovered(mesh, i => {
-      if (arm(i)) return true;
-      p.fromBufferAttribute(position, i);
-      // One can look further in where the coat stands off. It lies close on the
-      // upper chest, where a raised arm draws the one layer through the other.
-      const look = MathUtils.lerp((edge ? .050 : .022) + 1.3 * Math.max(0, room(p)), .026, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
-      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > look;
-      const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
-      return p.y < seam.y && inside(p) > .030 && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
-    }));
-    for (let i = 0; i < position.count; i++) {
-      p.fromBufferAttribute(position, i);
-      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
-      if (!share || arm(i)) continue;
-      const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
-      // Deeper in it lies further back, so that it stays under a coat that moves.
-      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep, share * (1 - above));
-      if (above) {
-        // Around the neck it stays inside the collar of the coat.
-        // From there the coat runs down the chest or out to the shoulder.
-        const z = p.z - neck.z, d = Math.hypot(p.x, z), turn = Math.atan2(p.x, z), seam = rim(turn, 0, 0);
-        const slope = MathUtils.lerp(.3, 1.6, MathUtils.smoothstep(Math.abs(turn), .4, 1.2));
-        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 - deep + slope * Math.max(0, seam.y - .008 - p.y);
-        const to = MathUtils.lerp(d, within(d, limit), share * above * (1 - MathUtils.smoothstep(p.y, seam.y + .022, seam.y + .045))) / d;
-        p.x *= to;
-        p.z = neck.z + z * to;
-      }
-      position.setXYZ(i, p.x, p.y, p.z);
-    }
-  }
-  return undo;
 }

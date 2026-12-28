@@ -17,8 +17,8 @@ const LATE = .2;
 export function planHandshake(a, b, { at: spot, distance, hand = 'right', start = .6, shakes = 3, seed = 0, warmth = 1, standing = {}, ...more } = {}) {
   expectOptions(more, ['at', 'distance', 'hand', 'start', 'shakes', 'seed', 'warmth', 'standing'], 'option');
   expectOptions(standing, ['a', 'b'], 'person in standing');
-  checkPair(a, b);
   handSide(hand);
+  checkPair(a, b, 'Shaking hands');
   const arms = [a, b].map(human => (human.setPose({ surfaceY: 0 }), human.root.updateMatrixWorld(true), lengthOfArm(human, hand)));
   distance ??= .86 * (arms[0] + arms[1]);
   if (!(distance > .3 && distance < 1.5 * (arms[0] + arms[1]))) throw new RangeError('These hands cannot meet across ' + distance + ' m');

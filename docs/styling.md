@@ -5,7 +5,9 @@ Most tops can be worn with the sleeves up, tucked in, half tucked or hanging out
 ```js
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
 
+enableWardrobeStyling();
 const human = assembleHuman(await loadHuman('build/male_base.glb'), {
   hair: 'short',
   wardrobe: [{ id: 'oxford_shirt', sleeves: 'forearm', tuck: 'front' }, 'chinos', 'derby'],

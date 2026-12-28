@@ -8,6 +8,9 @@ import { cordMotion } from '../src/solvers/garment-cords.mjs';
 import { firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
+import { enableFootwearResponse } from 'parametric-human/wardrobe/footwear';
+
+enableFootwearResponse();
 
 const cords = figure => motionPanels(figure).filter(p => p.kind === 'cords');
 const ring = (c, i) => c.start + c.sides * i;

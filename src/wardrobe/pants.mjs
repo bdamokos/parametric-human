@@ -1,5 +1,6 @@
 import { Color } from 'three';
 import { contract } from '../contract.mjs';
+import { adultsOnly } from '../shared/grown.mjs';
 import { trimColor } from '../shared/trim.mjs';
 import { highFront } from './high-front.mjs';
 import { bump, dip, maternity, panelSeam } from './maternity.mjs';
@@ -14,6 +15,7 @@ export function pantsPattern(spec) {
   return {
     slots: ['bottom'], options: ['color', 'trim', 'break', 'cut', 'maternity'],
     * install({ figure, recipe, options, own }) {
+      if (spec.style === 'seated') adultsOnly(figure, 'Seated trousers');
       const main = new Color(options.color ?? spec.color), trim = trimColor(main, options, spec);
       const simple = !figure.atLeast('cloth', 'woven'), material = yield* textileInSteps('bottom', own, simple, spec.weave);
       const share = spec.shorts ?? ankleShare(recipe);

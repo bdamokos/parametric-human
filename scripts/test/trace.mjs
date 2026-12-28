@@ -6,6 +6,7 @@ import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { afterEach } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import workers from 'node:worker_threads';
 import { digest, marked } from './parts.mjs';
 import './release.mjs';
@@ -35,8 +36,11 @@ registerHooks({
 });
 
 const spy = (object, name, note) => {
-  const original = object[name];
-  object[name] = function (...args) { note(args[0]); return new.target ? new original(...args) : original.apply(this, args); };
+  const watched = original => function (...args) { note(args[0]); return new.target ? new original(...args) : original.apply(this, args); };
+  const original = object[name], promised = original[promisify.custom];
+  object[name] = watched(original);
+  // `exec` and `execFile` have a form of their own for `promisify`, which gives { stdout, stderr }.
+  if (promised) object[name][promisify.custom] = watched(promised);
 };
 const noteRead = path => {
   if (path instanceof URL) path = fileURLToPath(path);

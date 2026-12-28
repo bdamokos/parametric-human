@@ -5,10 +5,12 @@ import { Matrix4, Triangle, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateSitToStandPose, planSitting, planSitToStand } from 'parametric-human/solvers';
+import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
 import { drafts } from '../src/wardrobe/pants-fit.mjs';
 import { eye } from './support/eye.mjs';
 import { placed } from './support/showing.mjs';
 
+enableSeatedFolds();
 const seat = (raise = 88, flex = 88, abduct = 8, more) => ({ joints: { hip_l: { raise, abduct }, hip_r: { raise, abduct }, knee_l: { flex }, knee_r: { flex }, shoulder_l: { abduct: 40 }, shoulder_r: { abduct: 40 }, ...more } });
 const slot = (figure, name) => figure.lod[0].filter(m => m.visible && m.material.name === name);
 const chair = seat(), sofa = seat(106, 100, 10), { abs, max, min, round } = Math;

@@ -3,7 +3,7 @@
 import { Box3, BufferGeometry, Color, Float32BufferAttribute, MathUtils, Uint16BufferAttribute, Vector3 } from 'three';
 import { contract } from './contract.mjs';
 import { bindGarment, fittedPositions, hideCovered, skinBlender, transferring } from './garment.mjs';
-import { shoeGive, stiffen } from './footwear/give.mjs';
+import { footwearResponse } from './footwear/response-hooks.mjs';
 import { worldPoint } from './math.mjs';
 import { fabric } from './tailoring.mjs';
 
@@ -251,7 +251,7 @@ function* trainers(body, ankles, upper, trim) {
   const samples = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(anchors, 3));
   yield;
   const { attributes } = yield* transferring(samples, body);
-  stiffen(attributes, body.skeleton);
+  footwearResponse.stiffen?.(attributes, body.skeleton);
   const blend = skinBlender(attributes);
   yield;
   const joints = new Uint16Array(bindings.length * 4), weights = new Float32Array(bindings.length * 4);
@@ -280,7 +280,7 @@ export const shoes = {
     const simple = !figure.atLeast('cloth', 'woven'), material = fabric('feet', own, simple);
     material.bumpScale = .00055;
     const mesh = bindGarment(figure, geometry, material);
-    const give = simple ? null : shoeGive(figure, mesh, parts, { leather: { depth: .0026, width: 1.25 }, foam: .0020 });
+    const give = simple ? null : footwearResponse.give?.(figure, mesh, parts, { leather: { depth: .0026, width: 1.25 }, foam: .0020 });
     yield;
     const restore = figure.lod.map(meshes => {
       const mesh = skin(meshes), fitted = fittedPositions(mesh);

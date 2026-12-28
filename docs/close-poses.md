@@ -5,7 +5,7 @@
 ```js
 import { assembleHuman } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
-import { evaluateClosePose, planClosePose } from 'parametric-human/solvers';
+import { evaluateClosePose, planClosePose } from 'parametric-human/solvers/close-pose';
 
 const a = assembleHuman(await loadHuman('build/female_base.glb'), { wardrobe: ['breton', 'chinos', 'court_sneaker'] });
 const b = assembleHuman(await loadHuman('build/male_base.glb'), { heightScale: 1.07, wardrobe: ['oxford_shirt', 'chinos', 'court_sneaker'] });
@@ -15,6 +15,8 @@ evaluateClosePose(hug, 3); // poses both, any second, in any order
 ```
 
 The plan measures both figures as they are dressed. Plan again after a change of clothes or of proportions.
+
+In one run with the release bases on a busy Intel Core Ultra 9 185H, planning took 65 seconds for an embrace, 37 seconds for a dance hold and 289 seconds for an assisted rise. Plan these movements ahead of playback. To keep a page responsive, assemble and plan the scene in a worker and send the sampled poses back to the page.
 
 | Option | Meaning |
 | --- | --- |
@@ -42,7 +44,7 @@ The dancers' joined hands share a frame and keep the same palm-to-palm clasp thr
 The mesh is there for poses of your own, with any number of bodies:
 
 ```js
-import { buildInteractionMesh, deformInteractionMesh } from 'parametric-human/solvers';
+import { buildInteractionMesh, deformInteractionMesh } from 'parametric-human/solvers/interaction-mesh';
 
 // Each figure contributes a pelvis, a chest, two shoulders and a left wrist.
 const mesh = buildInteractionMesh([

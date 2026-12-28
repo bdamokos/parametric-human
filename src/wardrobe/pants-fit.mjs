@@ -1,8 +1,7 @@
 import { MathUtils, Matrix4, Vector3 } from 'three';
 import { RAMP } from '../body-fat/sitting.mjs';
-import { lapShapes } from '../shared/seated.mjs';
+import { lapShapes, seatedExtras } from '../shared/seated.mjs';
 import { shader } from '../shared/shade-again.mjs';
-import { calledUp, carry, lapDepth, laidFlat, lapFold, mirrored, turnOf } from './lap-folds.mjs';
 import { fitCuffs } from './pants-break.mjs';
 import { evenBand, groinOf, kneeLine, ROUND, roundHip, sideOf, thighFrames } from './pants-seat.mjs';
 
@@ -112,7 +111,7 @@ function spareOf({ legs, drape, rise, over }, stitches) {
 // Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, spec, rim, stitches, band) {
-  const { legs, cap, rise, fork, hem, shorts, under } = fit, hip = legs[0].hip, { waist } = spec, depth = lapDepth(spec);
+  const { legs, cap, rise, fork, hem, shorts, under } = fit, hip = legs[0].hip, { waist } = spec, depth = seatedExtras.lapDepth?.(spec);
   // How far down a lap reaches, on legs that are long enough.
   const reach = min(.445, cap - .06), near = .259 * reach / .445, far = reach - rise;
   const regions = [], spare = fit.sitter ? spareOf(fit, stitches) : () => 0;
@@ -133,7 +132,7 @@ function bendRegions(fit, spec, rim, stitches, band) {
     const slack = smoothstep(d, fork - .03, fork + .05) * (1 - smoothstep(s, -.17, -.05))
       * (shorts ? 1 - smoothstep(d, hem - .14, hem - .06) : 1);
     const press = slack && .88 * slack * max(0, under(side, d) - .006 - z);
-    const keep = !seatedFold && depth && !drafts.see && depth * laidFlat(t, d, spec, fit), fold = keep && lapFold(side, t, d, fit, mirrored(spec));
+    const keep = !seatedFold && depth && !drafts.see && depth * seatedExtras.laidFlat(t, d, spec, fit), fold = keep && seatedExtras.lapFold(side, t, d, fit, seatedExtras.mirrored(spec));
     const stitch = { t, x: base, d, z: front }, groin = groinOf(fit, waist, stitch), bend = sideOf(fit, waist, stitch);
     const even = band.get(id);
     if (!(lap || inner || separate || hike || press || fold || seatedFold || groin.share || bend.share || even)) continue;
@@ -144,7 +143,7 @@ function bendRegions(fit, spec, rim, stitches, band) {
     const start = rim.front + .014 - .026 * (base / hip.x) ** 2 - hip.z, slide = .62 * u + .38 * u * u;
     const rests = shorts ? lerp(.010, .015, smoothstep(d, hem - .09, hem - .03)) : .010, lies = min(front - pleat - fit.drape(base, rise - d) - spare(side, d), fit.tops[side](abs(base) - hip.x, lerp(start, far, slide)) + rests) + raised + pleat;
     regions.push({ id, side, x, base, across: lerp(smoothstep(base, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)), z, raised, aside, above: raised * (smoothstep(turn, 0, .35) - turn), start, slide, lies, d, turn, relief: relief * (1 - turn), overlap, flat: pleat * smoothstep(drop, .004, .045),
-      lap, inner, hike, separate, press, seatedFold, groin, bend, even, ...(fold && { fold: fold.map(v => keep * v), limbs: turnOf(d, fit) }) });
+      lap, inner, hike, separate, press, seatedFold, groin, bend, even, ...(fold && { fold: fold.map(v => keep * v), limbs: seatedExtras.turnOf(d, fit) }) });
   }
   return regions;
 }
@@ -170,60 +169,6 @@ function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
 // scripts/bake-lap-folds.mjs looks at the flat pattern behind each mesh, on trousers
 // without the folds it makes.
 export const drafts = { see: null };
-
-// A thigh that crosses over the other one takes its buttock along in the blend,
-// and leaves it hanging in the air. A sitter's weight stays on both. Draw the
-// cloth below that hip down to where the other one rests.
-function seatOf(mesh, legs) {
-  const { position } = mesh.geometry.attributes, { hip } = legs[0], ids = [];
-  for (let i = 0; i < position.count; i++) if (Math.hypot(abs(position.getX(i)) - abs(hip.x), position.getY(i) - hip.y, position.getZ(i) - hip.z) < .38) ids.push(i);
-  const skin = poser(mesh, ids), shade = shader(mesh.geometry, ids), places = new Float64Array(3 * ids.length), hips = legs.map(leg => leg.hip), p = new Vector3();
-  // The deepest cloth under a hip. Let the search fall away smoothly at the
-  // edge so that a stitch crossing it cannot move the whole seat in a step.
-  function depth(hip, down, reach) {
-    let most = 0;
-    for (let i = 0; i < places.length; i += 3) {
-      p.fromArray(places, i).sub(hip);
-      const h = p.dot(down);
-      if (h > most) {
-        const beyond = max(0, p.addScaledVector(down, -h).length() - reach);
-        most = max(most, h - 15 * beyond * beyond);
-      }
-    }
-    return most;
-  }
-  return {
-    shade,
-    settle({ toPelvis, angles, aside, thighs, down }) {
-      const upper = +(aside[1] > aside[0]), sits = smoothstep(aside[upper], .25, .4) * smoothstep(min(...angles), .4, .8) * smoothstep(-down.y, .6, .8);
-      if (!sits) return false;
-      skin.pose(toPelvis);
-      ids.forEach((_, i) => { skin.read(i, p); p.toArray(places, 3 * i); });
-      // The load can be further along the planted thigh. On the raised
-      // side measure only the hollow directly under the joint.
-      const hip = hips[upper], other = hips[1 - upper], has = depth(hip, down, .073);
-      const wants = depth(other, down, .12) + other.dot(down) - hip.dot(down);
-      const load = sits * smoothstep(wants - has, .008, .035);
-      if (!(has > .01 && load)) return false;
-      const along = thighs[upper].projectOnPlane(down).normalize();
-      ids.forEach((_, i) => {
-        p.fromArray(places, 3 * i).sub(hip);
-        const h = p.dot(down);
-        if (h <= 0) return;
-        // Press a patch to one plane, leaving a little relief between layers.
-        // Release it along the thigh, sooner across it. A deeper seat must
-        // not draw the opposite buttock or the middle of the thigh down too.
-        const forward = max(0, p.dot(along));
-        const radius = p.addScaledVector(down, -h).addScaledVector(along, -.36 * forward).length();
-        const share = .96 * load * (wants - h) * smoothstep(h / has, 0, .66) * (1 - smoothstep(radius, .033, .144));
-        if (!share) return;
-        skin.read(i, p);
-        skin.write(i, share * down.x, share * down.y, share * down.z, .26);
-      });
-      return true;
-    },
-  };
-}
 
 // What makes the waistband of a sitter even again, by stitch.
 function bandWays(mesh, { palette }, waist, stitches) {
@@ -256,7 +201,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
   const shadeCuffs = cuffs ? shader(geometry, cuffIds) : null, shadeLegs = caps.length ? shader(geometry, legIds) : null;
   let shadeAll = shader(geometry, folds);
   const skin = poser(mesh, bends), bendsOf = jointBends(mesh.skeleton, legs), framesOf = thighFrames(mesh.skeleton, legs), p = new Vector3(), start = new Vector3(), moved = new Vector3(), place = new Vector3(), ahead = new Vector3(), above = new Vector3();
-  const seat = seatOf(mesh, legs), drawn = [];
+  const seat = seatedExtras.seatOf?.(mesh, legs, poser), drawn = [];
   let active = false, settled = false, raised = 0;
   function update() {
     if (!active) return;
@@ -294,7 +239,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
       fold(angles, flex, lift, bend, smoothstep(lean, 10, 34), framesOf(toPelvis));
       press(heavy);
     }
-    settled = seat.settle({ toPelvis, angles, ...contact });
+    settled = seat?.settle({ toPelvis, angles, ...contact });
     if (settled) active = position.needsUpdate = true;
     raised = min(...lift);
     return folds;
@@ -400,7 +345,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
       const lap = raise * point.lap, separate = raise * point.separate;
       const inner = bend[side] * (1 - .35 * raise) * point.inner, hike = bend[side] * point.hike;
       const press = seated * point.press;
-      const folded = point.fold && calledUp(raise, creased[side], point.d, fit);
+      const folded = point.fold && seatedExtras.calledUp(raise, creased[side], point.d, fit);
       const groin = raise * point.groin.share, turned = raise * point.bend.share;
       if (!(lap || inner || separate || hike || press || folded || point.seatedFold || groin || turned || raise && point.even)) continue;
       skin.read(i, p);
@@ -454,7 +399,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
       p.x += separate;
       if (folded) {
         const { fold: [x, y, z], limbs: [thigh, shin] } = point;
-        p.addScaledVector(carry(moved, x, y, z, thigh * lerp(angles[1], angles[0], across) - shin * flex[side] * MathUtils.DEG2RAD), folded);
+        p.addScaledVector(seatedExtras.carry(moved, x, y, z, thigh * lerp(angles[1], angles[0], across) - shin * flex[side] * MathUtils.DEG2RAD), folded);
       }
       skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
     }

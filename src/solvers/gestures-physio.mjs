@@ -3,6 +3,7 @@
 // or seated, and returns a pure function of time. Seconds, metres and degrees,
 // positive left and down. Sources: docs/gestures-physio.md.
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { adultsOnly } from '../shared/grown.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { armOutline } from '../shared/seat-contact.mjs';
 import { limitRoll } from '../shared/shoulder-girdle.mjs';
@@ -242,14 +243,16 @@ const over = twist - limitRoll(s, turn(Z, sign * abduct * DEG).multiply(turn(X, 
 // in seconds and `pose(t)`, which is the pose underneath before and after.
 export function planGesture(human, options = {}) {
   checkObjectOptions(options, ['kind', 'hand', 'cover', 'start', 'intensity', 'seed', 'pose']);
-  const { kind, hand = 'right', start = 0, intensity = 1, seed = 0, pose = human.state?.pose ?? { surfaceY: 0 } } = options, cover = options.cover ?? COVERS[kind];
+  const { kind, hand = 'right', start = 0, intensity = 1, seed = 0, pose: given } = options, cover = options.cover ?? COVERS[kind];
   if (!PHYSIO_GESTURES.includes(kind)) throw new RangeError(`Unknown gesture ${kind}. Expected ${PHYSIO_GESTURES.join(', ')}`);
   if (!['left', 'right', ...kind === 'rub_eyes' ? ['both'] : []].includes(hand)) throw new RangeError('Expected hand as left or right' + (kind === 'rub_eyes' ? ' or both' : ''));
   if (![false, 'hand', 'elbow'].includes(cover)) throw new RangeError('Expected cover as hand, elbow or false');
   if (cover && !COVERS[kind]) throw new RangeError(`Nothing to cover in ${kind}. Leave cover out`);
   if (!Number.isFinite(start)) throw new RangeError('Expected `start` in seconds');
   if (!(intensity >= .3 && intensity <= 1.2)) throw new RangeError('Expected intensity from 0.3 to 1.2');
-  if (typeof pose !== 'function' && (!pose || typeof pose !== 'object')) throw new TypeError('Expected pose as an entry or a function of seconds');
+  if (given !== undefined && typeof given !== 'function' && (!given || typeof given !== 'object')) throw new TypeError('Expected pose as an entry or a function of seconds');
+  adultsOnly(human, 'Physiological gestures');
+  const pose = given ?? human.state?.pose ?? { surfaceY: 0 };
   const under = typeof pose === 'function' ? pose : () => pose, s = hand === 'left' ? 'l' : 'r', sign = s === 'l' ? 1 : -1, key = keyOf('physio ' + kind + ' ' + seed);
   const vary = (channel, from, to) => from + (to - from) * draw(key, channel), plan = KINDS[kind]({ vary, much: intensity, sign: hand === 'both' ? 0 : sign, cover });
   // Parts that lead or lag still begin and end with the gesture.

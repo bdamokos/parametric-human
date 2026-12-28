@@ -3,7 +3,7 @@ import { buttonBand } from './button-band.mjs';
 import { tails } from './coat-tails.mjs';
 import { accentColor } from '../shared/trim.mjs';
 import { layered, upper } from './upper.mjs';
-import { details, overlapSide } from './coat-details.mjs';
+import { styling } from './styling-hooks.mjs';
 import { foldedNeck } from './roll-neck.mjs';
 import { fitHood, hoodie } from './knit-hood.mjs';
 import { band as hemBand } from './knit-hem.mjs';
@@ -11,7 +11,7 @@ import { includePatterns } from './patterns.mjs';
 import { pouchPocket } from './pockets.mjs';
 
 const { PI, sin, cos } = Math;
-const { clamp, lerp, smoothstep } = MathUtils;
+const { lerp, smoothstep } = MathUtils;
 const sample = (steps, at) => Array.from({ length: steps + 1 }, (_, i) => at(i / steps));
 const sides = [-1, 1];
 const fine = ({ level, simple }) => !level && !simple;
@@ -131,25 +131,10 @@ const pouch = ctx => pouchPocket(ctx, hemBand);
 // buttonholes, the other one the buttons.
 const cardiganEdge = .0185;
 function cardigan(ctx) {
-  const top = opening(ctx), low = ctx.belt + .0005, { open, belt, neck } = ctx, foot = lerp(top, low, open);
+  const top = opening(ctx), low = ctx.belt + .0005, { open } = ctx, foot = lerp(top, low, open);
   const rib = { dye: ctx.trim, width: 2 * cardiganEdge, knit: true, kind: 'horn' }, count = 5;
   if (!open) return buttonBand(ctx, { ...rib, top, bottom: low, count });
-  const { undone } = details(ctx), hand = overlapSide(ctx), sy = (neck.y - belt) / .47, above = clamp(Math.round(count * open), 1, count);
-  if (open < 1) buttonBand(ctx, { ...rib, top: foot, bottom: low, count: Math.max(2, count - above) });
-  undone(cardiganEdge, 2 * cardiganEdge, [(foot - belt) / sy, (top - belt) / sy], ctx.trim);
-  ctx.on(hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), buttons: false }));
-  ctx.on(-hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), slits: false }));
-}
-
-// The zip of a front that comes undone, on the chest and on through the hem.
-const steel = new Color('#adbcc3');
-function frontZip(ctx, top) {
-  const { belt, neck } = ctx, sy = (neck.y - belt) / .47;
-  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45) }).closure([0, .007], [0, (top - belt) / sy], steel);
-}
-function hemZip(ctx) {
-  const { belt, neck, length } = ctx, sy = (neck.y - belt) / .47;
-  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45), open: Math.floor(ctx.open) }).closure([0, (.003 - length) / sy], [0, .007], steel);
+  styling.openCardigan(ctx, rib, count, { top, low, foot });
 }
 
 // Dye the raglan panels up to the seam cut by tailor. Use the existing
@@ -219,7 +204,7 @@ function track(ctx) {
     band(sample(14, v => welt(0, v)), .0018, trim);
   }
   const top = opening(ctx), rows = fine(ctx) ? 78 : 44;
-  if (ctx.open) return frontZip(ctx, top);
+  if (ctx.open) return styling.frontZip(ctx, top);
   const zip = (u, v) => front(.020 * (u - .5), lerp(belt, top, v), .005);
   grid(4, rows, zip, tape);
   band(sample(rows, v => zip(.5, v)), .0021, metal);
@@ -230,7 +215,7 @@ function track(ctx) {
 
 // The zip runs on through the hem.
 function trackZip(ctx) {
-  if (ctx.open) return hemZip(ctx);
+  if (ctx.open) return styling.hemZip(ctx);
   const { grid, front, main, belt, length } = ctx;
   const at = (width, lift) => (u, v) => front(width * (u - .5), belt - (length - .003) * v, lift);
   grid(4, 12, at(.020, .005), main.clone().multiplyScalar(.45));
@@ -278,9 +263,9 @@ export const knits = includePatterns({
   }, { ease: .015, vee: 0 }),
   hoodie: layered({
     color: '#c5b194', tone: .88, weave: 'cashmere', long: true, ribbed: true, sleeve: .93, worn: { depth: .018 }, neck: -.022,
-    ease: .013, snug: true, extend: tails('hoodie', { trim(ctx) { pouch(ctx); if (ctx.open) hemZip(ctx); } }), finishDetails: fitHood,
+    ease: .013, snug: true, extend: tails('hoodie', { trim(ctx) { pouch(ctx); if (ctx.open) styling.hemZip(ctx); } }), finishDetails: fitHood,
     // Undone, it is one with a zip.
-    decorate(ctx) { hoodie(ctx); pouch(ctx); if (ctx.open) frontZip(ctx, opening(ctx)); }, fastening: { line: () => 0 },
+    decorate(ctx) { hoodie(ctx); pouch(ctx); if (ctx.open) styling.frontZip(ctx, opening(ctx)); }, fastening: { line: () => 0 },
   }, { ease: .015 }),
   varsity_sweatshirt: upper({
     raglan: true,

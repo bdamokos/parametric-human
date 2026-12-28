@@ -294,6 +294,11 @@ export function followLegs({ figure, mesh: upper }, mesh, fit, stitches) {
       // The bodice grain is assigned after the extension is installed.
       if (!grainMatched) {
         matchGrain(upper, mesh, fit.rim, stitches);
+        // An open outer layer may have pressed this panel after it was cut.
+        if (!active) {
+          base.set(position.array);
+          normals.set(normal.array);
+        }
         grainMatched = true;
       }
       if (active) {
