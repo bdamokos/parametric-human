@@ -74,6 +74,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/population` | `samplePeople`, `typicalPerson`, `percentile`, `percentileOf`, `populations`, `definePopulation`, `DIMENSIONS`, `AIDS`, `aidTables`, `aidShares`. Pure data, no Three.js |
 | `parametric-human/population/countries` | `countries`: 199 populations by ISO code |
 | `parametric-human/population/bodies` | `fitPerson`, `prepareFit`, `measureHuman`, `TOLERANCE`, `appearanceOf`, `piercingRates`, `piercingsOf`, `sitOnChair`, `vaccineCountries`, `vaccineScarRates` |
+| `parametric-human/wardrobe/legwear` | `legwear`, `registerLegwear`. See [Legwear](docs/legwear.md) |
 | `parametric-human/export` | `describeFigure`, `figureFormat`. See [Offline rendering](docs/offline.md) |
 | `parametric-human/export/formats` | `rigFigure`, `bakeClip`, `rigFormat`; motions `walking`, `chairTransfer`, `phoneUse`, `gesture`, `gestureNames`, `idling`; writers `writeGLB`, `writeVRM`, `writeVRMA`, `writeUSDZ`, `writeBVH`. See [Exports](docs/exports.md) |
 | `parametric-human/props/dining` | `diningObject` |
@@ -490,7 +491,7 @@ const human = assembleHuman(base, {
 
 Use a part ID or `{ id, ...options }` in a recipe. Unknown IDs and options throw. `library.hair.get(id).options` lists the names that a part takes. Parts support [plugin hooks](#plugins), `families`, `targets` and `options`, the list of names that a recipe may set. Their `install` context includes the `options` of the recipe. Parts install after explicit plugins, in this order.
 
-1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
+1. **Wardrobe.** Declare one or more `slots` from `underlayer`, `legwear`, `top`, `bottom`, `outerwear`, `feet`, `hands` and `headwear`. Duplicate slot assignments throw.
 2. **Hair.** `mirror: true` combs a built-in style to the other side. Author your own against the unmorphed base. Rigid meshes follow `head` and its identity offset. Use `SkinnedMesh` for flexible styles.
 3. **Accessories.** Declare supported `sockets` and author each mesh in socket coordinates. `setWatchTime(root, time, readings)` sets every [watch](docs/accessories.md#setting-a-watch) under `root`, including custom meshes with a [`userData.setTime`](docs/accessories.md#custom-accessories) function.
 

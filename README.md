@@ -60,6 +60,7 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 | Part | Included | Example IDs |
 | --- | --- | --- |
 | [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Legwear](docs/legwear.md) | Adult hosiery in its own wardrobe slot | `sheer_tights` · `thigh_high_stockings` · `knee_high_stockings` · `leggings` |
 | [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md), [body hair](docs/body-hair.md) and [hair loss](docs/hair.md#hair-loss) | `pixie` · `twist_out` · `long_curls` · `lob` · `twin_braids` |
 | [Accessories](docs/accessories.md) | 95 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 | [Workwear](docs/workwear.md) | 12 opt-in pieces of workwear, uniforms and protective equipment | `hi_vis_vest` · `hard_hat` · `lab_coat` · `scrub_top` · `utility_belt` |

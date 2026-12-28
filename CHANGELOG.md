@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [Adult legwear](docs/legwear.md) adds tights, stockings and leggings from 10 to 120 denier with fitted elastic welts and stretch-dependent sheerness.
+
 - [Corridor passing](docs/corridor-passing.md) samples local traffic and clearance to steer, turn shoulders and shorten steps.
 - The [motion composer](docs/motion-composer.md) combines grounded locomotion, torso and gaze tasks, and independent hand contacts.
 - [Contact indentation](docs/contact-indent.md) flattens fingertip pads and palms under pressure, presses creases into skin and fitted cloth, and adds shear folds to the cheek or jaw.
