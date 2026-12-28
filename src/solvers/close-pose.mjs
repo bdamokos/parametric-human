@@ -795,7 +795,8 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
     wrist.addScaledVector(normal, -gap - press);
   }
   let values = null, digitGap = .022, thumbGap = .022;
-  // A thick sleeve can hold the palm a little off. The fingers still reach the cloth.
+  // A thick sleeve can hold the palm a little off. The fingers still reach the
+  // cloth, but only those of a palm that lies on it say where the hand has to go.
   if (skin && model.complete && !draft && palmGap <= .016) {
     const want = anglesOf(model, SHAPES[shape]), inverse = turn.clone().invert(), p = v();
     values = Float64Array.from(want);
@@ -807,7 +808,7 @@ function lay(plan, i, side, { bone, from, out, fingers, skip = [armNames, headNa
       return hit ? { gap: hit.gap / size, normal: hit.normal.applyQuaternion(inverse).toArray() } : { gap: .022 / size, normal: normal.clone().applyQuaternion(inverse).toArray() };
     } } });
     values = [...values];
-    if (fixed) for (const [d, members] of skin.members.slice(0, 5).entries()) for (const k of members) {
+    if (fixed && palmGap <= .008) for (const [d, members] of skin.members.slice(0, 5).entries()) for (const k of members) {
       p.fromArray(skin.posed, 3 * k).multiplyScalar(size).applyQuaternion(turn).add(wrist);
       const { gap = .022 } = nearby(3 * k, p, .022) ?? {};
       if (d) digitGap = Math.min(digitGap, gap);
