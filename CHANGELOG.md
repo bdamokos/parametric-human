@@ -10,6 +10,10 @@
 - Old people can hold hands, loose fingers follow the [wrist](docs/hands.md), and a tapping finger draws its neighbours along.
 - Nail beds redden and pale under [the force of a finger](docs/hands.md) (`fingerForce`), on phones and on what a hand holds.
 - [Walkers](docs/walking.md) lean over a load (`carrying`).
+- Adults stand with their hips slightly ahead of their ankles.
+- In supported seated poses, the soles settle on the floor when the feet reach it.
+- The [`crotchHeight`](docs/anthropometry.md#dimensions) measurement follows an upward probe against the surface of the trunk.
+- The knee eases smoothly into flexion just before heel strike in a steady walk.
 - Eyes stay on their target through an idle turn of the head, laughing lids move without jumps, the head tips back as the jaw opens for food, and a pen slows down in the bends.
 - [Ageing](docs/ageing.md) goes on after 70: temples, eye sockets and cheeks hollow further, jowls, throat and neck bands hang lower, lines are cut deeper and the upper back rounds more.
 - Older [hands](docs/ageing.md) are thinner: the back sinks between the bones and beside the thumb, and tendons, middle joints and the end of the ulna stand out.
