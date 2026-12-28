@@ -226,3 +226,30 @@ if (folder) test('what cannot be taken is refused with the reason', async t => {
   const twice = [...five.slice(0, 3), { take: { object: diningObject('glass'), position: [.72, .6, 2.05], id: 'glass' } }];
   assert.throws(() => planChain(human, twice, { base: { surfaceY: 0 } }), error => error instanceof ChainError && /The right hand cannot take "glass": it holds "mug"/.test(error.message));
 });
+
+test('a place out of reach brings a step for somebody who stands and a refusal for somebody who walks or sits', t => {
+  const human = assembleHuman(base);
+  t.after(() => human.dispose());
+  const button = [.2, 1.1, 3.2], press = { id: 'button', hand: 'right', start: .5, end: 2.5, reach: button };
+  const chain = planChain(human, [{ walk: { to: { x: 0, z: 2 } } }, { stay: { for: 3 } }], { tasks: [{ ...press, during: 1 }] });
+  // The figure does not lean a metre after the button: it walks up and reaches from the shoulder.
+  assert.deepEqual(chain.links.map(link => [link.name, !!link.inserted]), [['walk', false], ['step', true], ['stay', false]]);
+  assert.equal(chain.report[0].outcome, 'a step');
+  const frame = chain.pose(chain.report[0].start + 1), { bones } = human;
+  assert.ok(frame.hands.right.position.distanceTo(new Vector3(...button)) < .002, 'the hand does not get to the button');
+  const hips = at(bones.pelvis), chest = at(bones.spine_03);
+  assert.ok(Math.hypot(chest.x - hips.x, chest.z - hips.z) < .05, 'the trunk leans after the button');
+  // Still on both plants while the hand is out.
+  const feet = soles.map(name => at(bones[name]));
+  chain.pose(chain.report[0].start + .2);
+  soles.forEach((name, i) => assert.ok(at(bones[name]).distanceTo(feet[i]) < 1e-6, name + ' moves during the reach'));
+  const walking = planChain(human, [{ walk: { to: { x: 0, z: 2 } } }], { tasks: [press] });
+  assert.match(walking.report[0].reason, /^the right hand is \d+ cm short of it during the walk$/);
+  const seated = planChain(human, [{ walk: {} }, { sit: chair }, { stay: { for: 3 } }], { tasks: [{ ...press, during: 2, reach: [.3, 1, 1.6] }] });
+  assert.match(seated.report[0].reason, /^the right hand is \d+ cm short of it from the seat$/);
+  assert.deepEqual(seated.links.map(link => link.name), ['walk', 'sit', 'stay']);
+  // Too high for any step.
+  const lamp = planChain(human, [{ stay: { for: 3 } }], { tasks: [{ ...press, reach: [0, 2.6, .2] }] });
+  assert.match(lamp.report[0].reason, /short of it from where the figure stands$/);
+  assert.throws(() => planChain(human, [{ walk: { to: { x: 0, z: 2 } } }], { tasks: [{ ...press, must: true }] }), /^ChainError: "button" cannot be done: the right hand is/);
+});

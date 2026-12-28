@@ -13,7 +13,13 @@ import { planManipulation } from './manipulation.mjs';
 import { ease } from './motion-regions.mjs';
 import { evaluateSitToStandPose, planSitToStand } from './sit-to-stand.mjs';
 
-export class ChainError extends RangeError {}
+export class ChainError extends RangeError { name = 'ChainError'; }
+
+// The steps that an earlier round of planning found a reach to need.
+const STEPS = Symbol('steps');
+// The share of its length that an arm reaches without the trunk, and the
+// share at which a hand works with ease.
+const REACH = .97, EASY = .8;
 
 const down = new Vector3(0, -1, 0);
 const at = bone => bone.getWorldPosition(new Vector3());
@@ -47,8 +53,11 @@ function measure(skeleton) {
 // solvers may place the figure by different bones above them.
 function capture(skeleton, under) {
   const rig = rigFor(skeleton), pelvis = rig.pelvis.b;
-  return { ...measure(skeleton), position: at(pelvis), quaternion: turn(pelvis),
+  const held = { ...measure(skeleton), position: at(pelvis), quaternion: turn(pelvis),
     turns: under.map(bone => bone.quaternion.clone()), places: under.map(bone => bone.position.clone()) };
+  // Pose the figure like this again.
+  held.restore = () => crossFade(skeleton, under, held, held, 0);
+  return held;
 }
 
 // Thigh and shank turn the shortest way on to a knee that keeps its side, and
@@ -138,6 +147,7 @@ function standsOn(skeleton, stance, { position, yaw, width }) {
 const adapters = {
   walk(human, { to, yaw, ...options }) {
     const { skeleton } = human;
+    delete options.for;
     return { feet: true, link(from, next) {
       const goal = to ?? next?.position;
       if (!goal) throw new ChainError('A walk needs `to`, or a next solver that says where it begins');
@@ -159,6 +169,11 @@ const adapters = {
   },
   rise(human, options) {
     return transfer(human, { ...options, direction: 'rise' });
+  },
+  // Stay as the last solver left the body, on its feet or on its seat.
+  stay(human, { for: seconds = 1 }) {
+    if (!(seconds > 0)) throw new RangeError('Expected the seconds to stay');
+    return { link: from => ({ duration: seconds, support: from.support, pose: () => ({ yaw: from.restore().yaw }) }) };
   },
   // Take an object from where it stands and bring it before the body. The
   // hand has it from then on.
@@ -234,7 +249,7 @@ function prepare(human, stage, index) {
  * refusal an error. `report` tells what became of each task.
  * `pose(seconds)` poses the figure at any time, in any order.
  */
-export function planChain(human, stages, { tasks = [], base } = {}) {
+export function planChain(human, stages, { tasks = [], base, [STEPS]: steps = {} } = {}) {
   if (!Array.isArray(stages) || !stages.length) throw new TypeError('Expected the solvers of the chain in order');
   const { skeleton } = human, rig = rigFor(skeleton), pelvis = rig.pelvis.b, drive = createHelperDriver(human);
   const under = skeleton.bones.filter(bone => { for (let b = bone.parent; b; b = b.parent) if (b === pelvis) return true; return false; });
@@ -320,6 +335,7 @@ export function planChain(human, stages, { tasks = [], base } = {}) {
     // What the caller left out the planner puts in: getting up before the
     // feet are needed, and the steps to where a solver has to begin.
     if (step.feet && stance.support?.seat) add({ name: 'rise', kind: 'rise', ...adapters.rise(human, {}) }, undefined, { inserted: true });
+    if (steps[i]) add({ name: 'step', kind: 'walk', ...adapters.walk(human, steps[i]) }, undefined, { inserted: true, for: steps[i].for });
     if (step.wants && !standsOn(skeleton, stance, step.wants)) {
       const walk = adapters.walk(human, {}), way = walk.link(stance, step.wants);
       // The walk planner has no step for feet that are in place but too wide or too narrow.
@@ -378,13 +394,39 @@ export function planChain(human, stages, { tasks = [], base } = {}) {
     if (side && to === undefined) throw new TypeError('"' + id + '" needs an end or a duration to have a hand');
     return { id, hand: side, wait, must, start: from, end: to, priority: rest.priority, rest };
   });
-  const { placed, refused } = settleHands(timed.filter(task => task.hand), taken);
+  // A hand that must get to a fixed place has to reach it from where the body
+  // is then. Leaning after it would take the weight off the feet, so somebody
+  // who stands takes a step, and somebody who sits or walks does without.
+  const arm = side => { const { arm, forearm, hand } = rig[side]; return at(arm.b).distanceTo(at(forearm.b)) + at(forearm.b).distanceTo(at(hand.b)); };
   const report = timed.map(({ id, hand, start, end }) => hand ? null : { id, outcome: 'as asked', start, end });
+  const short = [], stepped = Object.values(steps).map(step => step.for);
+  for (const task of timed) {
+    if (!task.hand || !task.rest.reach) continue;
+    const goal = new Vector3(...task.rest.reach), wanted = task.hand === 'either' ? ['right', 'left'] : [task.hand].flat();
+    const { link: index } = body((task.start + task.end) / 2), link = links[index], length = arm(wanted[0]);
+    const far = side => at(rig[side].arm.b).distanceTo(goal) - REACH * length;
+    const near = wanted.filter(side => far(side) <= 0);
+    if (near.length) { task.hand = near.length === wanted.length ? task.hand : near; continue; }
+    const side = wanted[0], shoulder = at(rig[side].arm.b), excess = far(side), feet = plantsOf(skeleton, link.end);
+    const middle = new Vector3((feet.left.position.x + feet.right.position.x) / 2, 0, (feet.left.position.z + feet.right.position.z) / 2);
+    const way = goal.clone().setY(0).sub(middle), level = Math.sqrt(Math.max(.15 ** 2, (EASY * length) ** 2 - (goal.y - shoulder.y) ** 2));
+    const can = link.kind === 'stay' && link.support === 'feet' && !stepped.includes(task.id) && way.length() > 1e-3 && Math.abs(goal.y - shoulder.y) < REACH * length;
+    if (can) {
+      // Stand so that the shoulder of this hand is an easy reach from the place.
+      const yaw = Math.atan2(-way.x, way.z), aside = shoulder.clone().sub(link.end.position).setY(0).applyQuaternion(face(link.end.yaw).invert()).x;
+      const to = goal.clone().setY(0).addScaledVector(way.normalize(), -level).addScaledVector(new Vector3(1, 0, 0).applyQuaternion(face(yaw)), -aside);
+      return planChain(human, stages, { tasks, base, [STEPS]: { ...steps, [link.stage]: { to: { x: to.x, z: to.z }, yaw, for: task.id } } });
+    }
+    const where = link.support?.seat ? 'from the seat' : link.kind === 'stay' ? 'from where the figure stands' : 'during the ' + link.name;
+    short.push({ task, reason: 'the ' + side + ' hand is ' + (100 * excess).toFixed(0) + ' cm short of it ' + where });
+  }
+  const { placed, refused } = settleHands(timed.filter(task => task.hand && !short.some(lost => lost.task === task)), taken);
+  refused.push(...short);
   const layered = [];
   for (const task of timed) if (!task.hand) layered.push({ ...task.rest, start: task.start, ...task.end !== undefined && { end: task.end } });
   for (const { task, hand, start, end, delay, outcome } of placed) {
-    const { goal, channel, ...rest } = task.rest;
-    report[timed.indexOf(task)] = { id: task.id, outcome, hand, start, end, ...delay && { delay } };
+    const { goal = task.rest.reach && { position: new Vector3(...task.rest.reach) }, channel, ...rest } = task.rest;
+    report[timed.indexOf(task)] = { id: task.id, outcome: stepped.includes(task.id) ? 'a step' : outcome, hand, start, end, ...delay && { delay } };
     layered.push({ ...rest, channel: hand + 'Hand', start, end, goal: typeof goal === 'function' ? frame => goal(frame, hand) : goal });
   }
   for (const { task, reason } of refused) {

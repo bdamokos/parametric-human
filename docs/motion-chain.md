@@ -33,6 +33,7 @@ function draw(seconds) {
 | `sit` | the options of [`planSitToStand`](solvers.md#chair-transfers): `position`, `yaw`, `seatHeight`, `seed`, `walker`, armrests | `position` is the floor point between the ankles of somebody who stands in front of the seat. |
 | `rise` | as `sit`, all optional | Gets up from the chair the figure sits on. |
 | `take` | `object`, `position`, `hand`, `id`, `carry` | Picks up an [object description](manipulation.md) with `planManipulation`, standing or seated, and brings it before the body. `carry` is where the object's origin ends, as metres to the hand's side, up and ahead of the chest. |
+| `stay` | `for` | Stays as the last solver left the body, standing or seated, for that many seconds. |
 | `link` | `from => ({ duration, pose, support })` | Any other solver. `pose(seconds)` poses the whole figure. `support` is `'feet'` or the seat it ends on. Add `keepFeet: true` if it does not place the legs itself. |
 
 The planner reads the two ends of every solver from the bones as it poses them: where the soles are, where the hips are and how long both stay put. From that it joins them.
@@ -63,6 +64,7 @@ A task with `hand` gets that hand to itself for its whole window, or it is left 
 1. **Priority.** The higher `priority` keeps the hand, then the earlier start. A hand that a solver works with or that carries something is taken.
 2. **A later start**, when the hand is free within the task's `wait` seconds.
 3. **The other hand**, if the task allows it: `hand: ['right', 'left']` tries them in that order, each first as asked and then later. `hand: 'either'` has no preference and uses the hand that is free first.
-4. **Refusal.** `chain.report` holds the `reason`, for instance `the right hand has "phone" until 6.2 s, the left hand has "umbrella" to the end; it may wait 1.5 s`. With `must: true` the plan throws a `ChainError` with that reason.
+4. **A step**, for a hand that has to get to a fixed place. Give the place as `reach: [x, y, z]`. The figure does not lean after it: a hand reaches as far as the arm goes from the shoulder. If that falls short during a `stay` on the feet, the planner adds a step to where the reach is easy, and the report says `a step`. Somebody who sits or walks does not step.
+5. **Refusal.** `chain.report` holds the `reason`, for instance `the right hand has "phone" until 6.2 s, the left hand has "umbrella" to the end; it may wait 1.5 s`. For a place out of reach it reads `the right hand is 31 cm short of it from the seat`. With `must: true` the plan throws a `ChainError` with that reason.
 
 The goal of a hand task is called with the frame and the hand it was given. Tasks for torso, head and gaze follow the composer's rules: the higher priority replaces, `mode: 'add'` adds.

@@ -32,10 +32,12 @@ function finite(value, name) {
 
 function readTask(task, index) {
   const {
-    channel, goal, priority = 0, start = -Infinity, end = Infinity,
+    channel, goal, solve, priority = 0, start = -Infinity, end = Infinity,
     fadeIn = .35, fadeOut = .45, weight = 1, contact = false, mode = 'replace',
   } = task;
-  if (!channels.includes(channel) || goal == null) throw new TypeError('Expected a composer channel and goal');
+  const hand = sides.some(side => handName(side) === channel);
+  if (!channels.includes(channel) || goal == null && typeof solve !== 'function') throw new TypeError('Expected a composer channel and goal');
+  if (solve && (!hand || goal != null || contact)) throw new TypeError('Only a hand task brings its own solver, in place of a goal');
   finite(priority, 'priority');
   if (!(start < end) || start !== -Infinity && !Number.isFinite(start) || end !== Infinity && !Number.isFinite(end))
     throw new RangeError('Expected increasing task times');
@@ -46,7 +48,7 @@ function readTask(task, index) {
   if (contact && (!sides.some(side => handName(side) === channel) || weight !== 1 ||
     end - (end === Infinity ? 0 : fadeOut) <= start + (start === -Infinity ? 0 : fadeIn)))
     throw new RangeError('A grip contact needs a full-weight hand task with a hold interval');
-  return { channel, goal, priority, start, end, fadeIn, fadeOut, weight, contact, mode, index };
+  return { channel, goal, solve, priority, start, end, fadeIn, fadeOut, weight, contact, mode, index };
 }
 
 const strength = (task, t) => task.weight * ease((t - task.start) / task.fadeIn) * ease((task.end - t) / task.fadeOut);
@@ -227,7 +229,8 @@ function walkSequence(human, walks) {
  * Compose task goals on a figure. The base is evaluated afresh at every time.
  * Callbacks sample goals from seconds and the current frame in world space.
  * `body(seconds, entry)` poses the whole figure in place of `locomotion` and
- * returns at least its facing as `yaw`.
+ * returns at least its facing as `yaw`. A hand task may have `solve(frame,
+ * { side, weight })` in place of a goal, for a solver that poses the arm itself.
  */
 export function createMotionComposer(human, { locomotion, body, base, tasks = [], corridor } = {}) {
   const { skeleton } = human;
@@ -274,10 +277,14 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     if (gaze) aimHead(skeleton, gaze.target, gaze.headWeight);
     applyHead(skeleton, head);
 
+    // A solver that poses its own arm goes before the goals: it may move the
+    // shoulders, and the other hand is then solved on where they are.
+    const solved = {};
+    for (const side of sides) for (const task of active(handName(side))) if (task.solve) solved[side] = task.solve(frame, { side, weight: task.weight });
     const jobs = sides.flatMap(side => {
       // The free-arm tuck is the underlying pose during an approach or release.
       applyTuck(skeleton, side, passage?.armTuck[side] ?? 0);
-      const claims = active(handName(side));
+      const claims = active(handName(side)).filter(task => !task.solve);
       if (!claims.length) return [];
       const hand = handOf(claims, frame, side, armChain.rig(skeleton)[side[0]]);
       return hand ? [hand] : [];
@@ -286,7 +293,7 @@ export function createMotionComposer(human, { locomotion, body, base, tasks = []
     human.updateOptics?.(gaze ? { ...entry, gaze: { target: gaze.target.toArray(), weight: gaze.weight, headWeight: 0 } } : entry);
     human.root.updateMatrixWorld(true);
     if (cloth && human.level?.parts?.motion === 'settled') cloth.follow(cloth.level());
-    return { ...frame, hands, torso, head, gaze, pelvisShift, corridor: passage };
+    return { ...frame, hands, solved, torso, head, gaze, pelvisShift, corridor: passage };
   }
 
   return { pose };
