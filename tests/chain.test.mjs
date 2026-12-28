@@ -227,7 +227,7 @@ test('up a flight of stairs the chain keeps the height of the last step, with ta
 
 // The hand and the mug need the skin of a built body.
 const folder = process.env.HUMAN_BASES;
-const mugOn = [.66, .66, 2.36], seat = { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 };
+const mugOn = [.74, .66, 2.36], seat = { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 };
 const five = [{ walk: {} }, { sit: seat }, { take: { object: diningObject('mug'), position: mugOn, id: 'mug' } }, { rise: {} }, { walk: { to: { x: -1.2, z: .4 } } }];
 const dressed = family => ({ wardrobe: ['long_sleeve', family === 'female' ? 'jeans' : 'chinos', family === 'female' ? 'court_sneaker' : 'derby'] });
 

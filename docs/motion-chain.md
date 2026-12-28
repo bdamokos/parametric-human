@@ -10,7 +10,7 @@ import { createObjectProp } from 'parametric-human/props/objects';
 const chain = planChain(human, [
   { walk: {} },                                             // to where the chair wants the feet
   { sit: { position: { x: .3, z: 2.2 }, yaw: Math.PI, seatHeight: .45 } },
-  { take: { object: diningObject('mug'), position: [.66, .66, 2.36], id: 'mug' } },
+  { take: { object: diningObject('mug'), position: [.74, .66, 2.36], id: 'mug' } },
   { rise: {} },
   { walk: { to: { x: -1.2, z: .4 } } },
 ], { base: { surfaceY: 0 } });
@@ -42,6 +42,8 @@ The planner reads the two ends of every solver from the bones as it poses them: 
 - **Other feet:** the planner adds a walk, a step or a turn on the spot to where the next solver begins.
 - **Sitting, and the next solver needs the feet:** it adds the `rise`.
 - **A hand that holds:** from the end of a `take` the fingers keep their bend, the object keeps its place in the hand and its upright, and the wrist stays where it was from the shoulder, so the arm keeps its bend while the trunk leans. Read the object's world `position` and `rotation` from `frame.objects[id]` at any time, before and after it is taken.
+
+The planner knows the seat and nothing else in the room. Put a table where the arms do not pass while the body sits down and gets up, as the place of the mug in the example allows.
 
 A chain that cannot be joined throws a `ChainError` that names the solver and the reason, such as a `rise` for somebody who does not sit, an object out of reach from the seat, or a chair that takes both hands to get out of while one holds a mug.
 
