@@ -50,7 +50,7 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
   if (broken) rim = breakEdge(rim, plain, { bed, broken, random: createRandom(mixSeed(seed, 41)), seams, cracks });
   if (bitten) rim = biteEdge(rim, plain, { bed, bitten, random: createRandom(mixSeed(seed, 43)) });
   if (broken || bitten) end = max(...Array.from({ length: 81 }, (_, i) => rim(i / 40 - 1)));
-  const start = u => root(u) - ROOT, covered = y => 1 - smooth(from - 2.2, from - .6, y);
+  const torn = max(bitten, broken), start = u => root(u) - ROOT, covered = y => 1 - smooth(from - 2.2, from - .6, y);
   const point = (u, y) => {
     const w = wide(y), across = u * w / own.wide(y);
     // The root and the sides run on under the skin.
@@ -65,8 +65,11 @@ export function nailForm(bed, { length = 0, shape = 'natural', built = false, wo
   };
   const thick = y => built ? .5 + .5 * (1 - smooth(edge, max(edge + 4, end), y)) : (bed.thick ?? .35) + .05 * broken;
   // Skin holds the plate up to here.
-  const free = u => min(plain.rim(u), rim(u)) - 1;
-  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * covered(y), seams, cracks, torn: max(bitten, broken), thin: max(.88 * bitten, .25 * broken) };
+  const free = u => min(plain.rim(u), rim(u)) - .1 * (edge - base);
+  // Under a short plate the skin of the bed runs down to the fingertip and
+  // closes the gap behind the edge.
+  const fill = length < 2 && !torn ? 1 : 0;
+  return { base, end, natural: plain.rim, from, root, start, rim, wide, point, thick, free, hidden: y => SIDE * covered(y), seams, cracks, fill, torn, thin: max(.88 * bitten, .25 * broken) };
 }
 
 /** The form that a look gives the nail on one seat of the hand. */
@@ -214,7 +217,8 @@ export function plateMesh(bed, form, flat, { across: columns, along, free }) {
     const u = us[c], y = height(u, r), [x, z] = form.point(u, y);
     // A bitten plate thins out to nothing at its edge, a broken one keeps most of its body.
     const thin = 1 - form.thin * smooth(0, 1, (r - along) / free);
-    return [(1 - .03 * thin) * x, y - .06 * thin, z - form.thick(y) * thin - .3 * (r === along)];
+    const filled = form.fill ? min(3, max(0, 6 * (height(u, rows) - y - .1))) : .3 * (r === along);
+    return [(1 - .03 * thin) * x, y - .06 * thin, z - form.thick(y) * thin - filled];
   };
   const lower = points.length;
   for (let r = along; r <= rows; r++) for (let c = 0; c < across; c++) add(...under(r, c), flat.at(us[c], height(us[c], r)), true);

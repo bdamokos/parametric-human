@@ -394,16 +394,16 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
         // hands are the same at every level.
         const fine = yield* divide(false);
         yield* seat(false);
-        const { attributes: { position, normal }, userData: { fullPosition, reshaped } } = skin.geometry;
+        const { attributes: { position, normal }, userData: { fullPosition, reshaped, fingertips } } = skin.geometry;
         fine.dispose();
         ownPoints(skin, facts.own);
-        const { geometry } = skin, own = new Map([...reshaped].filter(([i]) => i < geometry.attributes.position.count));
-        for (const i of own.keys()) {
+        const { geometry } = skin, own = i => i < geometry.attributes.position.count;
+        for (const i of new Set([...reshaped.keys(), ...fingertips].filter(own))) {
           geometry.attributes.position.copyAt(i, position, i);
           geometry.attributes.normal.copyAt(i, normal, i);
           if (geometry.userData.fullPosition && fullPosition) geometry.userData.fullPosition.copyAt(i, fullPosition, i);
         }
-        geometry.userData.reshaped = own;
+        geometry.userData.reshaped = new Map([...reshaped].filter(([i]) => own(i)));
       }
       // Plugins shape the skin of this one figure, at every level, before anything
       // is laid on it: each function in `figure.reshape` takes one mesh.
