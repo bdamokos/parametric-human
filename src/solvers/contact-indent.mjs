@@ -2,7 +2,7 @@ import { readField, project, deform } from './contact-indent-field.mjs';
 import { cheekMobility } from './contact-indent-face.mjs';
 import { limitLayers } from './contact-indent-layers.mjs';
 import { paint, sample } from './contact-indent-mesh.mjs';
-import { acceptsFigureObject, knownFigure, releaseShared } from '../shared/own-geometry.mjs';
+import { acceptsFigureObject, knownFigure, mountGeometry, releaseShared, unmountGeometry } from '../shared/own-geometry.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
 
 function readContact(figure, contact) {
@@ -64,8 +64,8 @@ export function createContactIndent(figure) {
   let disposed = false;
 
   function clear() {
-    for (const { mesh, source, geometry, box, sphere, culling } of active.splice(0)) {
-      if (mesh.geometry === geometry) mesh.geometry = source;
+    for (const { mesh, geometry, box, sphere, culling } of active.splice(0)) {
+      unmountGeometry(geometry);
       mesh.frustumCulled = culling;
       if (mesh.isSkinnedMesh) {
         mesh.boundingBox = box;
@@ -99,9 +99,9 @@ export function createContactIndent(figure) {
         }
       }
       for (const posing of ready) {
-        const { mesh, geometry } = posing;
+        const { mesh, geometry, source } = posing;
         active.push({ ...posing, box: mesh.boundingBox, sphere: mesh.boundingSphere, culling: mesh.frustumCulled });
-        mesh.geometry = geometry;
+        mountGeometry(mesh, geometry, source);
         mesh.frustumCulled = false;
         if (mesh.isSkinnedMesh) mesh.boundingBox = mesh.boundingSphere = null;
       }

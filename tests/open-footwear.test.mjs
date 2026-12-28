@@ -7,6 +7,8 @@ import { createFootwear, openShoes } from 'parametric-human/wardrobe/footwear';
 import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
+import { createContactIndent } from 'parametric-human/solvers/contact-indent';
+import { createFootBiomechanics } from 'parametric-human/solvers/foot-biomechanics';
 import { firstCrossing } from './support/clearance.mjs';
 
 const folder = process.env.HUMAN_BASES, bases = {};
@@ -81,6 +83,57 @@ test('each shoe is separately meshed and grounded, and the complete foot can com
   assert.ok(sizes.size >= 4);
   controller.dispose();
   assert.equal(skin.geometry, source);
+});
+
+if (folder) test('removing the lower geometry controller first preserves the remaining mesh and restores the original', async t => {
+  const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
+  const kinds = ['indentation', 'bare-foot motion', 'open footwear'];
+  for (const first of kinds) for (const second of kinds.filter(kind => kind !== first)) {
+    await t.test(first + ' then ' + second, st => {
+      const figure = assembleHuman(base, { level: 'crowd', feet: {}, wardrobe: ['basic_top', 'trousers'] });
+      st.after(() => figure.dispose());
+      const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), source = skin.geometry;
+      function install(kind) {
+        if (kind === 'bare-foot motion') {
+          const feet = createFootBiomechanics(figure);
+          feet.update({ l: { load: 1.4, lift: 12 } });
+          return feet;
+        }
+        if (kind === 'open footwear') {
+          const shoes = createFootwear(figure);
+          shoes.wear(shoes.makeShoe('mary_jane', 'left'));
+          shoes.update();
+          return shoes;
+        }
+        const contact = createContactIndent(figure), point = new Vector3(), vertex = new Vector3();
+        figure.root.updateMatrixWorld(true);
+        for (let i = 0; i < skin.geometry.attributes.position.count; i++) {
+          skin.getVertexPosition(i, vertex).applyMatrix4(skin.matrixWorld);
+          if (vertex.y > 1.30 && vertex.z > point.z) point.copy(vertex);
+        }
+        assert.ok(point.y > 1.30, 'sample on the upper body');
+        contact.apply([{ mesh: skin, point, normal: [0, 0, 1], radii: [.023, .027], kind: 'skin', penetration: .003 }]);
+        return contact;
+      }
+
+      const lower = install(first), lowerGeometry = skin.geometry;
+      st.after(() => lower.dispose());
+      assert.notEqual(lowerGeometry, source);
+      const upper = install(second), upperGeometry = skin.geometry;
+      st.after(() => upper.dispose());
+      assert.notEqual(upperGeometry, lowerGeometry);
+      const before = upperGeometry.attributes.position.array.slice(), keys = Object.keys(upperGeometry.attributes);
+      lower.dispose();
+      assert.equal(skin.geometry, upperGeometry);
+      assert.deepEqual(skin.geometry.attributes.position.array, before);
+      assert.deepEqual(Object.keys(skin.geometry.attributes), keys);
+      assert.ok(skin.geometry.index);
+      upper.dispose();
+      assert.equal(skin.geometry, source);
+      assert.doesNotThrow(() => figure.setPose({ root: { yaw: 10 } }));
+      figure.dispose();
+    });
+  }
 });
 
 test('a changing heel raises and bends its leg independently of the bare support foot', { skip }, async t => {

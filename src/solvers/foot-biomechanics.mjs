@@ -4,7 +4,7 @@
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
-import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { dents, mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { upload } from '../shared/upload.mjs';
 import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
@@ -77,7 +77,7 @@ function surface(mesh, tables) {
   const ids = points.map(({ i }) => i).sort((a, b) => a - b), ranges = [];
   for (const i of ids) { const last = ranges.at(-1); if (last && 3 * i - last[0] - last[1] < 600) last[1] = 3 * i + 3 - last[0]; else ranges.push([3 * i, 3]); }
   const write = key => {
-    const { position: to, normal: turned } = mesh.geometry.attributes, after = key && at(key);
+    const { position: to, normal: turned } = geometry.attributes, after = key && at(key);
     // Triangles that bones fold against each other are not the ones of the bind pose.
     const skin = key && !tables[0].nails;
     if (skin) for (const table of tables) posedAs(table, table.frame);
@@ -110,10 +110,8 @@ function surface(mesh, tables) {
     upload(to, ranges);
     upload(turned, ranges);
   };
-  mesh.geometry = geometry;
+  mountGeometry(mesh, geometry, source);
   return { write, dispose() {
-    if (mesh.geometry === geometry) mesh.geometry = source;
-    else write();
     releaseShared(geometry, source);
   } };
 }

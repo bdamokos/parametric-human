@@ -2,7 +2,7 @@
 import { MathUtils, Matrix4, Mesh, Vector3 } from 'three';
 import { contract } from '../contract.mjs';
 import { legSkin, readFoot } from '../feet/anatomy.mjs';
-import { shareGeometry, releaseShared } from '../shared/own-geometry.mjs';
+import { mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 export const skinMesh = list => list.find(mesh => mesh.material.name === contract.asset.materials.skin);
@@ -382,7 +382,7 @@ export function skinFit(figure, lasts) {
         dy: -Math.max(0, y) * .055 * forward / last.scale, calf: .036 * x * calf / last.scale,
         tendon: (-.0016 * tendon - .0010 * calf) / last.scale, forward, heel });
     }
-    mesh.geometry = geometry;
+    mountGeometry(mesh, geometry, source);
     const result = { source, geometry, changes };
     copies.set(mesh, result);
     return result;
@@ -410,7 +410,6 @@ export function skinFit(figure, lasts) {
   }
   function dispose() {
     for (const [mesh, { source, geometry }] of copies) {
-      if (mesh.geometry === geometry) mesh.geometry = source;
       releaseShared(geometry, source);
       follow(mesh);
     }
