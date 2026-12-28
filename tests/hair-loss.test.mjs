@@ -343,3 +343,28 @@ if (folder) test('a crowd sees the margin that a tight braid has pulled out, and
   assert.ok(pulled[0] > 4 * plain[0] && pulled[1] < 1.1 * plain[1], `temple ${plain[0]} to ${pulled[0]}, crown ${plain[1]} to ${pulled[1]}`);
   assert.ok(round[1] < .3 * pulled[0], `patches under tied hair show on the crown: ${plain[1]} to ${round[1]}`);
 });
+
+// Holes used to open in an afro over each patch, down to a flat dark layer. Short curls do show the skin.
+if (folder) test('deep coils close over a round patch, and short curls leave it open', async () => {
+  const base = await loadHuman(join(folder, 'male_base.glb'));
+  // Area of the solid layer under the cards, near and on the simpler version.
+  const covered = (id, hairLoss) => {
+    const human = assembleHuman(base, { level: 'live', hair: { id }, hairLoss }), triangle = new Triangle();
+    const areas = human.lod.map(meshes => meshes.filter(mesh => /_hair_/.test(mesh.name) && !mesh.geometry.attributes.uv).reduce((sum, { geometry: { index, attributes: { position } } }) => {
+      for (let i = 0; i < index.count; i += 3) {
+        [triangle.a, triangle.b, triangle.c].forEach((corner, k) => corner.fromBufferAttribute(position, index.getX(i + k)));
+        sum += triangle.getArea();
+      }
+      return sum;
+    }, 0));
+    human.dispose();
+    return areas;
+  };
+  const kept = id => {
+    const whole = covered(id, null), left = covered(id, { id: 'alopecia_areata', strength: 1, seed: 5 });
+    return left.map((area, k) => area / whole[k]);
+  };
+  const deep = kept('afro'), short = kept('short_curls');
+  assert.ok(deep.every(share => share > .97), 'an afro keeps ' + deep.map(share => share.toFixed(2)) + ' of the layer under it');
+  assert.ok(short.every(share => share < .93), 'short curls keep ' + short.map(share => share.toFixed(2)));
+});
