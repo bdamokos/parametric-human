@@ -512,8 +512,9 @@ function fitSleeveGrips(plan, last, still = false) {
   return who.map((_, i) => Object.fromEntries(sides.map(side => [side, rows.map(values => values[i][side]).filter(Boolean)])));
 }
 
+// A time that is on a row but for its last digit reads that row and the one before it.
 function sleeveSpan(rows, u) {
-  const next = rows.findIndex(row => row.u >= u);
+  const next = rows.findIndex(row => row.u >= u - 1e-9);
   if (next <= 0) return [rows.at(next), rows.at(next), 0];
   const a = rows[next - 1], b = rows[next];
   return [a, b, (u - a.u) / (b.u - a.u)];
