@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Group, Quaternion, Vector3 } from 'three';
 import { assembleHuman } from 'parametric-human';
 import { createFootwear, openShoes } from 'parametric-human/wardrobe/footwear';
+import { registerLegwear } from 'parametric-human/wardrobe/legwear';
 import { loadHuman } from 'parametric-human/node';
 import { evaluateLocomotionPose, planFootsteps } from 'parametric-human/solvers';
 import { firstCrossing } from './support/clearance.mjs';
@@ -34,6 +35,23 @@ test('the open footwear catalog has its own entry point and the controller requi
   assert.equal(adult.createFootwear, undefined);
   assert.deepEqual(Object.keys(openShoes), ['sandal', 'slipper', 'flip_flop', 'mule', 'mary_jane', 'slingback']);
   assert.throws(() => createFootwear(), /assembled adult/);
+});
+
+test('fitted tights follow the calf in buckled shoes and recover their original shape', { skip }, async t => {
+  registerLegwear();
+  const { figure, controller } = await setup(t, 'female', {
+    age: 34, level: 'live', toenails: {}, wardrobe: ['basic_top', 'a_line_skirt', 'sheer_tights'],
+  });
+  const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const tights = figure.lod[0].find(mesh => mesh.material.name === 'Garment_legwear_sheer_tights');
+  const position = tights.geometry.attributes.position.array, before = position.slice();
+  for (const side of ['left', 'right']) controller.wear(controller.makeShoe('mary_jane', side));
+  controller.update();
+  assert.notDeepEqual(position, before);
+  const calf = (_mesh, _indices, corners) => corners.every(({ y }) => y > .18 && y < .29);
+  assert.equal(firstCrossing([skin], [tights], { includeA: calf, includeB: calf })?.point, undefined);
+  controller.dispose();
+  assert.deepEqual(position, before);
 });
 
 test('each shoe is separately meshed and grounded, and the complete foot can come back out', { skip }, async t => {
