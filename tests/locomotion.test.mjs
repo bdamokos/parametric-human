@@ -12,9 +12,9 @@ const base = syntheticHuman();
 const at = bone => bone.getWorldPosition(new Vector3());
 const deg = 180 / Math.PI;
 const targetPos = { x: 0, z: 8 };
-// Check the stand-in and the round feet of both built adult bases.
+// The stand-in has capsule feet. Both built adult bases exercise the refined sole.
 const folder = process.env.HUMAN_BASES, walkers = {
-  'stand-in': () => assembleHuman(base),
+  'stand-in': () => assembleHuman(base, { level: 'crowd' }),
   ...folder && Object.fromEntries(['female', 'male'].map(sex => [sex, async () => assembleHuman(await loadHuman(join(folder, sex + '_base.glb')), { level: 'live' })])),
 };
 
