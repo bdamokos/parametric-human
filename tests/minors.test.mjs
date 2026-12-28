@@ -174,12 +174,25 @@ for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting 
     createCatch, createJump, createStepDown, createStretch, createThrow,
     createTerrainStance, createTerrainWalk,
     createFloorPosture, floorToStand, standToFloor,
-    planDeskWork, planDoor, planFixture, planGesture, planHabit, planLounging, planLying,
     describeQueuer, createQueueActor, fitOrthotics,
   ];
   for (const solve of solvers) assert.throws(() => solve(figure), refusal, solve.name);
+  const configured = [
+    [planDeskWork, { task: 'reading', desk: { height: .75, edge: .3 } }, { task: 'drawing' }, /Expected typing, mouse, reading/],
+    [planDoor, {}, { hand: 'middle' }, /Expected hand/],
+    [planFixture, { fixture: 'basin' }, { fixture: 'bench' }, /Unknown fixture/],
+    [planGesture, { kind: 'yawn', pose: touched }, { kind: 'rest' }, /Unknown gesture/],
+    [planHabit, { habit: 'glasses_push' }, { habit: 'rest' }, /Unknown habit/],
+    [planLounging, {}, { side: 'up' }, /Unknown side/],
+    [planLying, {}, { way: 'upside' }, /Expected supine/],
+  ];
+  for (const [solve, given, wrong, message] of configured) {
+    assert.throws(() => solve(figure, wrong), message, solve.name);
+    assert.throws(() => solve(figure, given), refusal, solve.name);
+  }
   assert.throws(() => planClosePose(figure, other), refusal);
   assert.throws(() => planClosePose(other, figure), refusal);
+  assert.throws(() => planClosePose(figure, other, { kind: 'rest' }), /Unknown kind/);
   assert.throws(() => evaluateClosePose({ track: [], people: [{ human: figure }] }, 0), refusal);
   assert.throws(() => evaluateDoor(figure, { own: { skeleton: figure.skeleton } }, 0), refusal);
   assert.throws(() => planClip({ people: [{ person }, { person: {} }] }, { front: 0, behind: 1 }), refusal);
