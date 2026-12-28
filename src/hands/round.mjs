@@ -13,7 +13,7 @@ import { handFlesh } from '../shared/hand-flesh.mjs';
 import { bendKnuckle, knuckleStrength, knucklesOf } from './knuckles.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { finish } from '../shared/pose-grid.mjs';
-import { upload } from '../shared/upload.mjs';
+import { upload, ranges } from '../shared/upload.mjs';
 
 // Metres that a point may stand out over a bend, and lie deeper in a fold.
 const out = .0025, into = .0004;
@@ -533,15 +533,4 @@ export function* roundHands(figure, mesh, awake = () => true) {
     if (awake()) finish(follow());
   };
   return follow;
-}
-
-// The array ranges that hold the given points, joined across small gaps.
-function ranges(ids) {
-  const list = [];
-  for (const id of ids.toSorted((a, b) => a - b)) {
-    const last = list.at(-1);
-    if (last && id - last[1] < 64) last[1] = id;
-    else list.push([id, id]);
-  }
-  return list.map(([from, to]) => [3 * from, 3 * (to - from + 1)]);
 }

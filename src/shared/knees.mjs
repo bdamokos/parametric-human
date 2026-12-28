@@ -5,7 +5,7 @@ import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { kneePads } from './knee-pads.mjs';
 import { kneecap } from './kneecap.mjs';
 import { skinner } from './posed-points.mjs';
-import { upload } from './upload.mjs';
+import { upload, ranges } from './upload.mjs';
 
 export const kneeSkin = new WeakMap();
 
@@ -62,12 +62,7 @@ function patch(mesh, fitted, leg) {
   if (sign < 0) triangles.reverse();
   const cut = Float64Array.from({ length: 3 * ids.length }, (_, k) => fitted[3 * ids[Math.floor(k / 3)] + k % 3]);
   const skin = skinner(mesh, ids, cut);
-  const ranges = [];
-  for (const i of ids) {
-    const last = ranges.at(-1);
-    if (!last || 3 * i > last[0] + last[1] + 48) ranges.push([3 * i, 3]);
-    else last[1] = 3 * i + 3 - last[0];
-  }
+  const spans = ranges(ids);
   let nearest;
   const { x, y, z, knee } = leg;
   function pose(scale) {
@@ -82,14 +77,14 @@ function patch(mesh, fitted, leg) {
     for (let k = 0; k < points.length; k++) {
       const p = points[k], { i, initial, now, rest, inset } = p;
       now.copy(rest);
-      if (scale && (p.x !== initial.x || p.y !== initial.y || p.z !== initial.z)) {
+      if (scale && !initial.equals(p)) {
         delta.copy(x).multiplyScalar(p.x - initial.x).addScaledVector(y, p.y - initial.y).addScaledVector(z, p.z - initial.z);
         now.add(skin.back(k, delta.multiplyScalar(scale)));
       }
       p.move.subVectors(now, rest);
       fullPosition.setXYZ(i, now.x, now.y, now.z);
       if (inset) {
-        v.subVectors(now, rest).add(inset);
+        v.addVectors(p.move, inset);
         position.setXYZ(i, v.x, v.y, v.z);
       }
     }
@@ -99,13 +94,13 @@ function patch(mesh, fitted, leg) {
       if (scale) v.addScaledVector(p.sum, sign).sub(p.before).normalize();
       normal.setXYZ(p.i, v.x, v.y, v.z);
     }
-    upload(position, ranges);
-    upload(normal, ranges);
+    upload(position, spans);
+    upload(normal, spans);
   }
-  return { points, triangles, pose, apply, origin,
+  return { points, triangles, pose, apply, origin, pressure: 0,
     nearest(point) {
       nearest ??= triangleGrid(cut, cut, triangles, .025);
-      return nearest(point, .048);
+      return nearest(point, .065);
     } };
 }
 
@@ -144,6 +139,7 @@ function legOf({ bones, skeleton }, side, mm) {
       }
       if (!this.active && !pressure) return false;
       for (const p of this.patches) p.apply(pressure ? scale : 0);
+      this.patches[0].pressure = pressure;
       this.active = !!pressure;
       return true;
     } };

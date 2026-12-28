@@ -97,6 +97,10 @@ for (const family of folder ? ['male', 'female'] : []) for (const build of ['lea
         assert.ok(depth >= .40, `only ${depth} of the flesh below the femur at ${where}`);
         assert.equal(gap, 0, `open contact at ${where}`);
         assert.ok(front < .25, `front of thigh or shin moved ${front} mm at ${where}`);
+        // At a right angle only the fullest female pads meet on these
+        // bases. A corrective driven by angle alone would move all six.
+        if (flex === 90 && family === 'female' && build === 'soft') assert.ok(core > 0, 'missing early contact');
+        if (flex === 90 && !core) assert.ok(sample.offsets.every(v => v.lengthSq() === 0), 'movement without contact at ' + where);
         if (flex >= 120) assert.ok(core > 400, 'no broad contact to measure at ' + where);
         // The narrowest patches are less than 2 cm wide at first contact.
         if (core) {

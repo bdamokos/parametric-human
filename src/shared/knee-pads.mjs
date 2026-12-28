@@ -40,7 +40,9 @@ function press(pad, area, load) {
     for (let i = 0; i < WIDTH; i++, k++) sum += max(0, pad[k] + pad[k + WIDTH * LENGTH]);
     total += area[j] = sum * STEP;
   }
-  if (!total) return false;
+  // A triangle grazing one or two samples can change sides as the
+  // grid turns. Wait for a grid cell's worth of displaced volume.
+  if (total * STEP < STEP ** 3) return false;
   for (let j = 0; j < LENGTH; j++) {
     let sum = 0, weight = 0;
     for (let i = 0; i < LENGTH; i++) {
@@ -69,21 +71,22 @@ function spread(p, load) {
   if (back <= -4) return;
   // The skin at the end of the crease is continuous round the hinge.
   p.x += pressure * 2 * tanh(x / 30) * bell((y - 39) / 19) * bell((z - 9) / 20) * smoothstep(back, 8, 29);
-  // Fill the small hollow on the outside of the joint, then roll the
-  // free edge of the calf away from the back of the thigh.
-  const tip = bell((y - 44) / 24) * bell((z - 8) / 25) * smoothstep(back, 8, 22) * smoothstep(x, 21, 40);
-  if (tip) p.x += tip * min(1, pressure * 1.35) * log1p(exp((61 - p.x) / 4)) * 3.1;
+  // Round the hollow on each side of the joint. On the medial side
+  // it lies a little closer to the calf.
+  const side = Math.sign(x), radius = x < 0 ? 66 : 61;
+  const tip = bell((y - 44) / 24) * bell((z - 8 * side) / 25) * smoothstep(back, 8, 22) * smoothstep(abs(x), 21, 40);
+  if (tip) p.x += side * tip * min(1, pressure * 1.35) * log1p(exp((radius - abs(p.x)) / 4)) * 3.1;
   const roll = smoothstep(-along, 0, 43) * smoothstep(abs(x), 10, 48) * smoothstep(back, -4, 39);
   if (roll) p.z -= roll * bell((y - 69) / 42) * pressure ** .59 * bell((z - 20) / 31) * (5 + 5.8 * smoothstep(x, -32, 24));
-  const edge = bell((y - 44) / 18) * smoothstep(back, 6, 24) * smoothstep(x, 20, 40);
+  const edge = bell((y - 44) / 18) * smoothstep(back, 6, 24) * smoothstep(abs(x), 20, 40);
   if (!edge) return;
-  const mid = 2.5 + .165 * (y - 38);
+  const mid = side * (2.5 + .165 * (y - 38));
   const from = p.z - mid;
   const soften = edge * min(1, pressure * 1.5) * bell(from / 20);
   // Round the lip of the bulge. Limit the turn by its outward motion
   // so a free point never moves in towards a crease on its own.
-  p.x += soften * (1.6 * bell(from / 7) + log1p(exp((57 - p.x) / 3)) * 2);
-  const out = max(0, p.x - x);
+  p.x += side * soften * (1.6 * bell(from / 7) + log1p(exp((radius - 4 - abs(p.x)) / 3)) * 2);
+  const out = max(0, (p.x - x) * side);
   const turn = p.z - z - soften * .8 * from;
   p.z = z + (thigh ? max(-out, turn) : min(out, turn));
 }

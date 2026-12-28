@@ -69,7 +69,7 @@ function garment(slot, color, pattern, { trim, length = [] } = {}) {
         // A coat lies on the lap as the cloth is drawn there, not as it hangs on someone who stands.
         for (const part of hung) lapShapes.set(mesh, part.lap);
         if (slot !== 'bottom' && !simple) arms[level].push(sleeveFit(figure, mesh, interior));
-        if (slot === 'bottom' && figure.meta.stage === 'adult') fits[level].push(followKnees(mesh));
+        if (slot === 'bottom' && figure.meta.stage === 'adult') fits[level].push(followKnees(mesh, settle && ease + .008));
         fits[level].push(...hung);
         if (!simple && settle && figure.atLeast('cloth', 'draped')) fits[level].push(panelFit(figure, mesh, interior, slot));
         if (slot === 'bottom') yield* highFront(figure, recipe, body, level, material, main, own);
