@@ -211,7 +211,9 @@ export function createHero(root, member, human, { clips, read, things, height, b
   let clock = 0, closing = false;
   let sent = false;
   // What takes much longer the first time than ever after, a piece per picture.
-  const fresh = [...[0, .5, 1].map(later => seconds => face(seconds + later, member.look, null)), () => seat.traverse(({ geometry }) => { if (geometry && !geometry.boundingSphere) geometry.computeBoundingSphere(); })];
+  const fresh = [...[0, .5, 1].map(later => seconds => face(seconds + later, member.look, null))];
+  // The veil asks how far things reach that no joint moves.
+  seat.traverse(({ isMesh, isSkinnedMesh, geometry }) => { if (isMesh && !isSkinnedMesh && !geometry.boundingSphere) fresh.push(() => { if (!geometry.boundingSphere) geometry.computeBoundingSphere(); }); });
   // How much of the cloth comes from tapes, and for how long it has been
   // solved while nothing changed.
   let taped = 0, since = 0;

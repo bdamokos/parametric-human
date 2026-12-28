@@ -7,6 +7,7 @@ import { bindGarment, fittedPositions, hideCovered } from '../../garment.mjs';
 import { worldPoint } from '../../math.mjs';
 import { motionStates } from '../../shared/cloth.mjs';
 import { hangOver } from '../../shared/pocket-aside.mjs';
+import { finish } from '../../shared/pose-grid.mjs';
 import { trimColor } from '../../shared/trim.mjs';
 import { slim } from '../cuff-rest.mjs';
 import { armTest, castWrists, hasCoat, waist, watchedWrists } from '../patterns.mjs';
