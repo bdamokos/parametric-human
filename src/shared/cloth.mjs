@@ -164,7 +164,7 @@ export function registerMotion(figure, clothes) {
   const panels = [], { skeleton } = figure;
   const layers = figure.form.clothesFitted ? fitted : layerContact(figure, panels);
   let own = null;
-  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null };
+  const state = { panels, controls: {}, owner: null, layers, level: () => shownLevel(figure), follow, sit, ahead, back, quietly, pocket: hands => quietly(() => pocket(hands)), pockets: null, reach: null, floor: null };
   motionStates.set(figure, state);
   contactSurfaces.set(skeleton, figure.lod[0]);
   simpleSurfaces.set(skeleton, figure.lod[1]);
@@ -205,6 +205,8 @@ export function registerMotion(figure, clothes) {
     arms.note();
   }
   function release() {
+    // Cloth that a solver laid on the floor comes up before anything else moves.
+    state.floor?.undo();
     if (own) own.still = false;
     for (const level of sleeved) {
       held.release(level);

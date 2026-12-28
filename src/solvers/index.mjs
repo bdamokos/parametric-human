@@ -17,6 +17,7 @@ export { planCycling, evaluateCycling } from './cycling.mjs';
 export { planDogWalk, evaluateDogWalk } from './dog-walk.mjs';
 export { planHandshake, evaluateHandshake, planHandover, evaluateHandover, planGuiding, evaluateGuiding } from './encounters.mjs';
 export { planSitToStand, evaluateSitToStandPose } from './sit-to-stand.mjs';
+export { FLOOR_POSTURES, FLOOR_SUPPORTS, KNEEL_TASKS, FLOOR_LIMITS, createFloorPosture, floorToStand, standToFloor } from './floor-postures.mjs';
 export { walkDuration, plateauSpeed } from './footstep-plan.mjs';
 export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './ground.mjs';
 export { footprintsAt, pressFootprints } from './footprints.mjs';

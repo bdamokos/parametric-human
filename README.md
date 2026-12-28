@@ -117,6 +117,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
 - **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. `planRecovery` lets someone [get their breath back](docs/life.md#getting-the-breath-back). [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
+- **On the floor.** Adults [sit cross-legged or to one side, kneel and squat](docs/floor-postures.md), and get up over one knee or come down the same way, in trousers, skirts and coats.
 - **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
 - **Terrain and sport.** [Adults walk and stand on any surface you describe](docs/terrain-athletic.md), with feet that take slopes, kerbs, sand and ice. They throw and catch, jump, hop off a ledge and stretch.
 - **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.

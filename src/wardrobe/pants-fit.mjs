@@ -67,12 +67,15 @@ function jointBends({ bones, boneInverses }, legs) {
   const at = (bone, p) => p.setFromMatrixPosition(bone.matrixWorld).applyMatrix4(toPelvis);
   return () => {
     toPelvis.multiplyMatrices(bones[pelvis].matrixWorld, boneInverses[pelvis]).invert();
-    const angles = [], flex = [], ahead = [], aside = [], thighs = [];
+    const angles = [], flex = [], ahead = [], open = [], aside = [], thighs = [];
     for (const [upper, lower, foot] of limbs) {
       at(foot, ankle).sub(at(lower, knee)).normalize();
       knee.sub(at(upper, hip)).normalize();
-      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2);
-      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : -across));
+      const across = Math.sqrt(knee.x ** 2 + knee.y ** 2), wide = Math.abs(knee.x);
+      // A thigh that opens to the side, as in a cross-legged seat, rises past
+      // the hip without swinging over to the front.
+      angles.push(Math.atan2(knee.z, knee.y < 0 ? across : lerp(-across, wide - knee.y, smoothstep(wide, .3, .45))));
+      open.push(1 - smoothstep(wide, .4, .6));
       flex.push(Math.acos(clamp(knee.dot(ankle), -1, 1)) * MathUtils.RAD2DEG);
       aside.push(abs(knee.x));
       thighs.push(knee.clone());
@@ -82,7 +85,7 @@ function jointBends({ bones, boneInverses }, legs) {
     }
     const { elements: e } = turned.multiplyMatrices(bones[chest].matrixWorld, boneInverses[chest]).premultiply(toPelvis);
     down.set(0, -1, 0).transformDirection(toPelvis);
-    return { toPelvis, angles, flex, ahead, aside, thighs, down, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
+    return { toPelvis, angles, flex, ahead, open, aside, thighs, down, lean: Math.atan2(e[6], e[5]) * MathUtils.RAD2DEG };
   };
 }
 
@@ -248,8 +251,8 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
     }
     return caps.length && max(...pull) > 0;
   }
-  function bendAll({ toPelvis, angles, flex, ahead, lean, ...contact }) {
-    const lift = angles.map((a, i) => ahead[i] * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
+  function bendAll({ toPelvis, angles, flex, ahead, open, lean, ...contact }) {
+    const lift = angles.map((a, i) => min(ahead[i], open[i]) * smoothstep(a, 35 * MathUtils.DEG2RAD, 83 * MathUtils.DEG2RAD));
     const bend = flex.map((a, i) => ahead[i] * smoothstep(a, 46, 103));
     const heavy = angles.map(a => pressed ? smoothstep(a * MathUtils.RAD2DEG, ...RAMP) : 0);
     const folds = max(...lift, ...bend, ...heavy) > 0;

@@ -194,7 +194,8 @@
     "./solvers/habits": "./src/solvers/habits.mjs",
     "./solvers/desk-work": "./src/solvers/desk-work.mjs",
     "./solvers/lounging": "./src/solvers/lounging.mjs",
-    "./props/desk": "./src/props/desk.mjs"
+    "./props/desk": "./src/props/desk.mjs",
+    "./solvers/floor-postures": "./src/solvers/floor-postures.mjs"
   },
   "bin": {
     "parametric-human": "./bin/parametric-human.mjs"
