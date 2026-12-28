@@ -239,6 +239,7 @@ export function createFloorCloth(human, floorY) {
           net.crumple();
           net.settle();
           net.posed.fit(net.nodes, 4);
+          net.clear(drawn, level);
         }
         press();
         for (const net of nets) net.posed.fit(net.nodes, 4);

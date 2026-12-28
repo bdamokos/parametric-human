@@ -12,8 +12,9 @@ export const ease = (x, a, b) => { const t = clamp((x - a) / (b - a), 0, 1); ret
 export const AROUND = 96, ROW = .02;
 // Room between the body and a net, between a net and the floor, and between two nets.
 export const ROOM = .008, OVER = .004, BETWEEN = .002;
-// How often the threads are pulled straight in a small step.
-const PULLS = 8, DRAG = 5, GRAVITY = 9.81;
+// How often the threads are pulled straight in a small step. The air slows cloth, and
+// far more where that moves flat against it, by the square of its speed.
+const PULLS = 8, DRAG = 5, FLAG = 12, GRAVITY = 9.81;
 // How much of its hold on the waistband a thigh gives up.
 const LETS = .85;
 // Room between the cloth and a hand that passes, and how near cloth counts for it.
@@ -33,6 +34,8 @@ const REACH = .16;
 // How steeply cloth comes up beside a hand that presses it down, and how near it is
 // right under it.
 const SLOPE = 1.2, UNDER = .009;
+// How little cloth beside a hand faces away from the leg.
+const HANGS = .1;
 // How high cloth is that lies on the floor, how near a hand that lies on it, and how
 // flat its weight presses that.
 const FLOOR = .05, BED = .012, FLAT = .0025;
@@ -45,6 +48,8 @@ const THROUGH = .03;
 const CLOSE = .03, IN = 3;
 // How often folds are ironed out that lie under another net.
 const IRON = 8;
+// How often cloth that cuts a corner is taken out of a leg.
+const CLEAR = 3;
 
 // What is left of pleats and folds, out of the net and into it, where it lies on
 // something, for a press of 1, and between that and a hand, for one of 2.
@@ -113,6 +118,14 @@ function surface(rows, { list, at, wide }) {
   const size = wide * (rows + 3), p = new Float32Array(3 * size), out = new Float32Array(3 * size), down = new Float32Array(3 * size);
   const foot = new Float64Array(6), row = 3 * wide;
   return { p, out, down, of: n => 3 * ((floor(n / AROUND) + 1) * wide + at[n % AROUND]),
+  // Where it runs beside the node at `k`: on the inner side of a bend.
+  mid(k, to) {
+    for (let e = 0; e < 3; e++) {
+      to[e] = 0;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) to[e] += (i ? 1 : 4) * (j ? 1 : 4) / 36 * p[k + j * row + 3 * i + e];
+    }
+    return to;
+  },
   // The place on it that is nearest to a point beside the node at `k`, and the way
   // out there. The first row begins it, the last one ends it.
   near(k, [x, y, z]) {
@@ -329,6 +342,15 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
 
   const p = new Float64Array(3 * count), old = new Float64Array(3 * count), speed = new Float64Array(3 * count), pin = new Float64Array(3 * sewn), from = pin.slice(), press = new Float32Array(count), touch = new Uint8Array(count), under = new Uint8Array(count);
   const points = new Float32Array(3 * cloth.length), whole = new Float32Array(3 * count);
+  // How many threads the widest faces of the drawn cloth reach to both sides, by level.
+  const broad = riders.reduce((all, { mesh, ids, cells, share, level }) => {
+    const { array } = mesh.geometry.index, u = new Map(Array.from(ids, (id, n) => [id, cells[4 * n] % AROUND + share[2 * n]]));
+    for (let k = 0; k < array.length; k++) {
+      const a = u.get(array[k]), b = u.get(array[k % 3 < 2 ? k + 1 : k - 2]);
+      if (a >= 0 && b >= 0) all[level] = max(all[level] ?? 1, ceil((AROUND / 2 - abs(abs(a - b) - AROUND / 2)) / 2));
+    }
+    return all;
+  }, []), aside = new Float32Array(4 * count), other = [0, 0, 0];
   // In the fold between trunk and thigh the waist holds the cloth, not the leg.
   const free = Float32Array.from({ length: rows + 1 }, (_, j) => .08 + .92 * ease(top + j * high, sewnTo + .015, sewnTo + .165));
 
@@ -541,9 +563,10 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
   let hands = [], legs = null;
   function depthIn({ points, centre, to, share, most }, X, Y, Z, x, y, z, under, way) {
     if ((X - centre.x) ** 2 + (Y - centre.y) ** 2 + (Z - centre.z) ** 2 > REACH ** 2) return -1;
-    const inwards = -(x * to.x + y * to.y + z * to.z);
-    if (inwards < 0) return -1;
+    const inwards = -(x * to.x + y * to.y + z * to.z), off = (X - centre.x) * x + (Y - centre.y) * y + (Z - centre.z) * z, hangs = inwards < HANGS;
     let dx = to.x - x, dy = to.y - y, dz = to.z - z, deepest = -1, far = 0;
+    // Cloth that hangs beside a hand gets out on the side where most of that is not.
+    if (hangs) { const s = off < 0 ? -1 : 1; dx = s * x; dy = s * y; dz = s * z; }
     const l = 1 / (sqrt(dx * dx + dy * dy + dz * dz) + 1e-9);
     dx *= l; dy *= l; dz *= l;
     for (let q = 0; q < points.length; q += 3) {
@@ -552,7 +575,7 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       const depth = t - SLOPE * max(0, sqrt(max(0, a * a + b * b + c * c - t * t)) - under);
       if (depth > deepest) { deepest = depth; far = t; }
     }
-    way[0] = dx; way[1] = dy; way[2] = dz; way[3] = share * ease(inwards, 0, .3) * (1 - ease(far, most, 2 * most));
+    way[0] = dx; way[1] = dy; way[2] = dz; way[3] = share * (hangs ? ease(HANGS - inwards, 0, .15) * ease(abs(off), 0, .012) : ease(inwards, HANGS, .3)) * (1 - ease(far, most, 2 * most));
     return deepest;
   }
 
@@ -633,9 +656,10 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       const stay = exp(-DRAG * dt);
       for (let k = 0; k < 3 * sewn; k++) { old[k] = p[k]; p[k] = from[k] + (pin[k] - from[k]) * u; }
       for (let k = 3 * sewn; k < 3 * count; k += 3) {
-        old[k] = p[k]; old[k + 1] = p[k + 1]; old[k + 2] = p[k + 2];
-        p[k] += dt * (speed[k] *= stay); p[k + 1] += dt * (speed[k + 1] = speed[k + 1] * stay - GRAVITY * dt); p[k + 2] += dt * (speed[k + 2] *= stay);
+        const [x, y, z] = normalAt(p, 3, k / 3), flat = speed[k] * x + speed[k + 1] * y + speed[k + 2] * z, less = flat * (exp(-FLAG * abs(flat) * dt) - 1);
+        speed[k] = stay * (speed[k] + less * x); speed[k + 1] = stay * (speed[k + 1] + less * y) - GRAVITY * dt; speed[k + 2] = stay * (speed[k + 2] + less * z);
       }
+      for (let k = 3 * sewn; k < 3 * count; k++) { old[k] = p[k]; p[k] += dt * speed[k]; }
       sweep?.(dt);
       const home = 1 - exp(-6 * upright * dt);
       if (home) for (let k = 3 * sewn; k < 3 * count; k++) p[k] += home * (hung[k] - p[k]);
@@ -772,6 +796,32 @@ export function createNet(human, body, floorY, { panels, sewnOn = [], top, lengt
       }
     },
     crumple,
+    // The surface cuts the corners of its nodes over a knee, and the wide faces of a
+    // pleat those of the surface. Where that takes them into a leg as it is drawn, the
+    // nodes round there go out as far.
+    clear(drawn, level) {
+      const wide = broad[level] ?? 1;
+      for (let pass = 0; pass < CLEAR; pass++) {
+        aside.fill(0);
+        for (let n = sewn; n < count; n++) for (const reach of [0, wide]) {
+          const j = floor(n / AROUND), i = n % AROUND, l = j * AROUND + wrap(i - reach), r = j * AROUND + wrap(i + reach);
+          if (reach && (parted(i, reach, j) || parted(i, -reach, j))) continue;
+          posed.mid(posed.of(l), point);
+          if (reach) { posed.mid(posed.of(r), other); for (let e = 0; e < 3; e++) point[e] = (point[e] + other[e]) / 2; }
+          const met = drawn.against(point[0], point[1], point[2], .4 * ROOM + .25 * deep[n], true);
+          for (let h = 0; h < met.count; h++) {
+            const { x, y, z, depth, shut, leg } = met[h], out = min(depth, .02) * free[j];
+            if (shut || !leg || y < -.3 && nodes[4 * n + 1] < floorY + .05) continue;
+            for (let m = -reach; m <= reach; m++) {
+              const k = 4 * (j * AROUND + wrap(i + m));
+              if (out > aside[k + 3]) { aside[k] = out * x; aside[k + 1] = out * y; aside[k + 2] = out * z; aside[k + 3] = out; }
+            }
+          }
+        }
+        for (let k = 0; k < 4 * count; k += 4) for (let e = 0; e < 3; e++) nodes[k + e] += aside[k + e];
+        posed.fit(nodes, 4);
+      }
+    },
     // The way out for what has come through the cloth, for the deepest of some
     // points, or along `aside` for all of them. Only what has cloth right beside
     // it can be in there.
