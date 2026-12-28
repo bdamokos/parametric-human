@@ -1,0 +1,12 @@
+{
+  "physicsCommit": "f85e6580b",
+  "walkCommit": "d4eac062",
+  "physics": {
+    "panel": "62c43fa9bcae3f8160497f52f4a1792716e2a644583e2645213801f827eddc80",
+    "strand": "145cebdb02c3631175706b62572aff8d8b411942cf529e085a99e66197042510",
+    "jewellery": "8d4eb107053c8178f04db442ef7391322df7a88da65fc322ef6c35b66638d9ec",
+    "tissue": "2afb5c3a4e3a08a98343c76206ff4a6d7d47423aad73c13ecdc6af861ef083ba",
+    "loads": "2c28fa0b7f3f4193d7f201ce9a1e42250a780c85abb430dba609dc05c36d8184"
+  },
+  "walk": "00a34a0d6610e65b5b368c57000f1118efba59ef90ff13b095bfc471dae6c25b"
+}
