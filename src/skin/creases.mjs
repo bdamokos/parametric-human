@@ -134,7 +134,7 @@ function anatomy(firm) {
   // smile or laugh. It stands open as far as its end and gets shallower on the way.
   if (!firm) {
     line(down, .62, 1.5, SMILE, { wander: .55, step: 4, course: [.55, 1, .97, .96, .96, .96, .95, .92, .85, .7, .47, .2, 0] });
-    line(down, .34, 1.9, CORNER, { ends: [.5, .6], wander: .5, step: 2.4 });
+    line(down, .40, 1.9, CORNER, { ends: [.5, .6], wander: .5, step: 2.4 });
   }
   // Fine lines standing round the lips.
   const next = random(47);
