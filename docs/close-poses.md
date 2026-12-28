@@ -16,6 +16,8 @@ evaluateClosePose(hug, 3); // poses both, any second, in any order
 
 The plan measures both figures as they are dressed. Plan again after a change of clothes or of proportions.
 
+In one run with the release bases on a busy Intel Core Ultra 9 185H, planning took 65 seconds for an embrace, 37 seconds for a dance hold and 289 seconds for an assisted rise. Plan these movements ahead of playback. To keep a page responsive, assemble and plan the scene in a worker and send the sampled poses back to the page.
+
 | Option | Meaning |
 | --- | --- |
 | `kind` | `'embrace'` (default), `'dance_hold'` or `'assisted_rise'` |
