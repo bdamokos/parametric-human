@@ -47,15 +47,23 @@ export const lapShapes = new WeakMap();
 // The knees of a sitter are a little apart.
 export const apart = 5;
 
-// Joints in the pattern, before any pose, and the blend of every joint for a
-// pair of legs in the frame of the pelvis. It moves no bone of the figure.
-export function legsOf({ skeleton, bones }, spread = apart) {
+const along = (a, b) => b.clone().sub(a).normalize();
+
+// The pattern and the skin measure the same bend from a straight leg.
+export function straightLegs({ skeleton, bones }) {
   const at = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bones[name])].clone().invert());
   const rest = Object.fromEntries(['pelvis', 'spine_01', ...sides.flatMap(s => ['thigh_', 'calf_', 'foot_', 'ball_'].map(n => n + s))].map(name => [name, at(name)]));
-  const about = (q, from, to = from) => new Matrix4().compose(to, q, ONE).multiply(new Matrix4().makeTranslation(-from.x, -from.y, -from.z));
-  const along = (a, b) => b.clone().sub(a).normalize(), turn = degrees => new Quaternion().setFromAxisAngle(X, degToRad(degrees));
   const straighten = Object.fromEntries(sides.map(s => [s, [['thigh_', 'calf_'], ['calf_', 'foot_']]
     .map(([a, b]) => new Quaternion().setFromUnitVectors(along(rest[a + s], rest[b + s]), DOWN))]));
+  return { rest, straighten };
+}
+
+// A blend of every joint for a pair of legs in the frame of the pelvis.
+// It moves no bone of the figure.
+export function legsOf(figure, spread = apart) {
+  const { skeleton } = figure, { rest, straighten } = straightLegs(figure);
+  const about = (q, from, to = from) => new Matrix4().compose(to, q, ONE).multiply(new Matrix4().makeTranslation(-from.x, -from.y, -from.z));
+  const turn = degrees => new Quaternion().setFromAxisAngle(X, degToRad(degrees));
   const half = (from, to) => new Quaternion().slerp(new Quaternion().setFromUnitVectors(from, to), .5);
   // With one leg given, the other one stands.
   function frames(raise, flex, one, share = 1) {

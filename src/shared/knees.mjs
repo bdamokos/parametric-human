@@ -5,6 +5,7 @@ import { fittedPositions, triangleGrid } from '../garment.mjs';
 import { kneePads } from './knee-pads.mjs';
 import { kneecap } from './kneecap.mjs';
 import { skinner } from './posed-points.mjs';
+import { straightLegs } from './seated.mjs';
 import { upload, ranges } from './upload.mjs';
 
 export const kneeSkin = new WeakMap();
@@ -29,13 +30,10 @@ function normals(points, faces) {
   for (const p of points) p.sum.normalize();
 }
 
-function legOf({ bones, skeleton }, side, mm) {
+function legOf(bones, { rest, straighten }, side, mm) {
   const thigh = bones['thigh_' + side], calf = bones['calf_' + side], foot = bones['foot_' + side];
-  const bind = bone => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.indexOf(bone)].clone().invert());
-  const origin = bind(calf), vertical = new Vector3(0, 1, 0);
-  const align = bone => new Quaternion().setFromUnitVectors(bind(bone).sub(origin).normalize(), vertical.clone().multiplyScalar(bone === foot ? -1 : 1));
-  const thighDistance = origin.distanceTo(bind(thigh));
-  const up = align(thigh), down = align(foot);
+  const origin = rest['calf_' + side], [up, down] = straighten[side];
+  const thighDistance = origin.distanceTo(rest['thigh_' + side]);
   const sign = side === 'l' ? 1 : -1;
   const x = new Vector3(), y = new Vector3(), z = new Vector3(), knee = new Vector3();
   const above = new Vector3(), below = new Vector3();
@@ -159,7 +157,8 @@ function legOf({ bones, skeleton }, side, mm) {
 // the joints and before the seat and draped layers take their measurements.
 export function knees(figure, meshes, take) {
   const mm = figure.nativeHeight / 1760;
-  const legs = ['l', 'r'].map(side => legOf(figure, side, mm));
+  const bind = straightLegs(figure);
+  const legs = ['l', 'r'].map(side => legOf(figure.bones, bind, side, mm));
   const weights = meshes.map(mesh => mesh.morphTargetInfluences.slice());
   let skin;
   function prepare() {
