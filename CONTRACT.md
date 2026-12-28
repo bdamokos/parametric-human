@@ -415,7 +415,7 @@ For stills, call `human.refinePaused()` after the last pose or solver update. On
 
 ## Base assets
 
-Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
+Each GLB has one skin and four meshes named `LOD0_body`, `LOD0_eyes`, `LOD1_body` and `LOD1_eyes`, with `Human_skin` and `Human_eyes` materials. LOD1 has at most 15,000 triangles including the eyes and the mouth. Textured builds add embedded PNGs, UVs and seven meshes with matching `Human_` materials (`LOD0_brows`, `LOD0_lashes`, `LOD0_teeth`, `LOD0_gums`, `LOD0_tongue`, `LOD0_throat` and `LOD1_mouth`). The second UV set of the body is a chart around the mouth.
 
 An adult base can hold a second scene named `clothes` with garments sewn for its body, one unskinned mesh for each, such as `shirt`. The default scene doesn’t contain them, so other viewers show the bare figure. The attributes `_JOINTS`, `_WEIGHTS`, `_EDGE` and `_LIFT` and the `parts` in the extras of the mesh are for the assembler and can change with the schema. A base without this scene is complete.
 
