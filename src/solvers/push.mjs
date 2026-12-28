@@ -94,7 +94,8 @@ function missingLean(skeleton, rig, part, object) {
     girdle.set(side, girdle.rhythm(side, girdle.aim(side, hand.clone().sub(shoulder).normalize().applyQuaternion(chest)), girdle.controls[side[0]]));
     return hand.distanceTo(joint());
   })) - straight(part) * (arms.upper + arms.fore), w = .006;
-  return w * Math.log1p(Math.exp(clamp(over / w, -30, 30))) / (.9 * arms.trunk);
+  // Above grips between the wheels a lean brings the shoulders less near.
+  return w * Math.log1p(Math.exp(clamp(over / w, -30, 30))) / ((thing.handles.inside ? .6 : .9) * arms.trunk);
 }
 
 function stoop({ pelvis: { b } }, { arms, grip, thing: { handles } }, body, object, share) {
