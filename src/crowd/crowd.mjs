@@ -476,11 +476,12 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     // seen together. First whom the camera is heading for: people who only pass
     // by are gone before theirs is done. Those out of view come last, and
     // nobody has a turn while another needs the time.
-    // First what they play now, then what else they can do.
+    // What they play now comes first, and what else they can do when everybody has
+    // that. The first in line gets both at once: people stop to be walked up to.
     let left = full;
     const way = travel(camera, eye, seconds), course = wait ? [] : order.filter(({ hero }) => hero).map(member => ({ member, least: approach(member, eye, way, seconds) })).sort((a, b) => b.member.inView - a.member.inView || a.least - b.least);
     const near = course.flatMap(({ member }) => (left > 0 && (left -= member.hero.price, true) ? member : [])), ready = near.filter(({ hero }) => hero.sent || !stage);
-    if (!turn.size && !runner) ready.some(({ hero }) => hero.prepare(seconds, false)) || ready.some(({ hero }) => hero.prepare(seconds, true));
+    if (!turn.size && !runner) ready.slice(0, 1).some(({ hero }) => hero.prepare(seconds, true)) || ready.some(({ hero }) => hero.prepare(seconds, false)) || ready.some(({ hero }) => hero.prepare(seconds, true));
     // Large things go to the GPU as soon as there is one, a figure at a time.
     if (stage && !wait) order.find(({ hero }) => hero?.large)?.hero.load(stage);
     for (const member of order) {

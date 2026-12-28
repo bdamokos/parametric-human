@@ -57,20 +57,28 @@ test('the cloth of whom the camera walks up to comes before that of people who p
     crowd.promote(member, human);
     return member;
   });
-  let done = NaN;
-  for (let f = 0; f < 480 && Number.isNaN(done); f++) {
-    const t = f / 60;
-    // It sways, and looks at the one far down the way whom it walks up to.
-    camera.position.set(.35 * Math.sin(t / 2), 1.2, 9 - t);
-    camera.lookAt(0, .9, 3 - t);
-    met.position.set(.2, 0, -14 + t);
-    passed.position.set(1.1, 0, 3 + t / 2);
-    behind.position.set(-1, 0, 10 + t);
-    crowd.update(camera, t, { height: 1080 });
-    if (!met.hero.prepares) done = t;
-    await new Promise(done => setImmediate(done));
-  }
+  let f = 0;
+  const go = async until => {
+    for (; f < 1200 && !until(); f++) {
+      const t = f / 60;
+      // It sways, and looks at the one far down the way whom it walks up to.
+      camera.position.set(.35 * Math.sin(t / 2), 1.2, 9 - t);
+      camera.lookAt(0, .9, 3 - t);
+      met.position.set(.2, 0, -14 + t);
+      passed.position.set(1.1, 0, 3 + t / 2);
+      behind.position.set(-1, 0, 10 + t);
+      crowd.update(camera, t, { height: 1080 });
+      await new Promise(done => setImmediate(done));
+    }
+    return f / 60;
+  };
+  const done = await go(() => f && !met.hero.prepares);
   assert.ok(done < 8 && passed.hero.prepares && behind.hero.prepares, `done after ${done} s, passer-by ${passed.hero.prepares ? 'later' : 'first'}, one behind the camera ${behind.hero.prepares ? 'later' : 'first'}`);
+  // By then the first also knows what it does when it stops.
+  await go(() => !passed.hero.prepares || !behind.hero.prepares);
+  met.clip = 'sway';
+  crowd.update(camera, f / 60, { height: 1080 });
+  assert.ok(!met.hero.prepares, 'whoever stops for the camera has to work out how to stand');
   camera.position.set(0, 1, 9);
   camera.rotation.set(0, 0, 0);
   crowd.dispose();
