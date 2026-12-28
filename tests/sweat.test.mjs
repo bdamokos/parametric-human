@@ -65,7 +65,7 @@ test('a drop turns towards the eye, and a film of water leaves dark skin dark', 
   for (const melanin of [0, 1]) assert.equal(mirror(melanin, 1), 1);
   // Skin that is drawn without a clear coat keeps the same veil away, and a bead on it still gleams at its rim.
   const plain = light.split('#else')[1], [, veil] = /material\.specularF90 = ([^;]+);/.exec(plain), [, glint] = /sweatGlint = vec3\(([^;]+)\);/.exec(plain), blend = (a, b, t) => a + (b - a) * t;
-  const side = (sweatDark, sweatWet) => Function('mix', 'sweatDark', 'sweatWet', 'sweatBead', 'return ' + veil)(blend, sweatDark, sweatWet, 0), bead = ring => Function('mix', 'dropRing', 'return ' + glint)(blend, ring);
+  const side = (sweatDark, sweatWet) => Function('mix', 'sweatDark', 'sweatWet', 'sweatBead', 'return ' + veil)(blend, sweatDark, sweatWet, 0), bead = ring => Function('mix', 'dropRing', 'sweatDark', 'return ' + glint)(blend, ring, 0);
   assert.ok(side(1, 0) === 1 && side(1, 1) < .2 && side(0, 1) > .5, [side(1, 0), side(1, 1), side(0, 1)].join());
   assert.ok(bead(1) > 1.5 * bead(0) && bead(0) > .04, [bead(0), bead(1)].join());
   // A thread that ran through a gleam as smooth as a drop would cut a dark slit into it.
