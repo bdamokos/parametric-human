@@ -4,6 +4,7 @@
 // +X its left, +Y up, +Z ahead, yaw positive to the right, lean positive
 // forward, tip positive to the left. Method: docs/terrain-athletic.md.
 import { Matrix4, Quaternion, Vector3 } from 'three';
+import { weightOf } from '../shared/gravity.mjs';
 import { handSkin, patch, patchPoint, poseSkin, relax, restingHand } from '../shared/hand-contact.mjs';
 import { anglesOf, handModel } from '../shared/hand-model.mjs';
 import { clamp, degree, sign, smooth } from './footstep-plan.mjs';
@@ -68,14 +69,13 @@ const mirrored = q => new Quaternion(q.x, -q.y, -q.z, q.w);
 // Shares of the body mass and where along each part its centre lies, from
 // Winter, Biomechanics and Motor Control of Human Movement, table 4.1.
 const MASS = { trunk: [.497, .5], head: [.081, 0], upper: [.028, .436], fore: [.016, .43], hand: [.006, 1.3], thigh: [.1, .433], shank: [.0465, .433], foot: [.0145, .5] };
-export const G = 9.81;
 export const REST = { upper: [.13, -1, -.05], fore: [.08, -1, .27], roll: 8 };
 const point = b => b.getWorldPosition(new Vector3());
 
 // Where the body of `human` stands and how it is posed. `position` is the mark
 // on the ground, `yaw` in radians, positive to the right.
 export function createBody(human, { position = {}, yaw = 0, terrain = null } = {}) {
-  const { skeleton } = adult(human);
+  const { skeleton } = adult(human), g = weightOf(human);
   known(position, ['x', 'z'], 'The position');
   finite(yaw, 'yaw');
   const ground = terrain ? readTerrain(terrain) : FLOOR, facing = face(yaw), inverse = facing.clone().invert();
@@ -307,7 +307,7 @@ export function createBody(human, { position = {}, yaw = 0, terrain = null } = {
     dress(human);
     if (gaze) human.updateOptics?.({ gaze: { headWeight: 0, ...gaze } });
   };
-  return { human, rig, L, ground, origin, facing, yaw, local, plant, placeOf, hands, pose, wristFor, measureHanging, finish: finishPose,
+  return { human, rig, L, g, ground, origin, facing, yaw, local, plant, placeOf, hands, pose, wristFor, measureHanging, finish: finishPose,
     point: name => point(skeleton.getBoneByName(name)) };
 }
 
