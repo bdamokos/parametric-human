@@ -120,6 +120,21 @@ for (const family of ['male', 'female']) {
     figure.dispose();
   });
 
+  // The thighs rose out of plain cloth and left a deep slit on either side of the belly, down to the fork.
+  check('plain trousers and shorts run from the belly to the thighs without a slit on a low sofa', async () => {
+    base ??= await loadHuman(file);
+    for (const id of ['trousers', 'basic_shorts']) {
+      const figure = assembleHuman(base, { family, wardrobe: [id] }), [mesh] = slot(figure, 'Garment_bottom');
+      figure.setPose(sofa);
+      figure.root.updateMatrixWorld(true);
+      const points = placed(mesh), hip = figure.bones.thigh_l.getWorldPosition(new Vector3()), inLap = i => abs(points[3 * i]) < abs(hip.x) && points[3 * i + 1] > hip.y + .01 && points[3 * i + 2] > hip.z + .02 && points[3 * i + 2] < hip.z + .2;
+      // How long the edges are where the cloth in view drops back by more than 12 mm.
+      const seen = eye([mesh], [0, 1, 1], { use: (_, i) => inLap(i) }), edges = 3 * [...seen].filter(([key, { near }]) => [1, 65536].some(next => abs((seen.get(key + next)?.near ?? near) - near) > .012)).length;
+      assert.ok(edges < 1000, `${id}: ${edges} mm of edges`);
+      figure.dispose();
+    }
+  });
+
   // The hem at the front stood up in points and came through the shirt.
   check('the hem of shorts stays on the thigh in a deep squat', async () => {
     for (const id of ['bermuda_shorts', 'track_shorts']) {
