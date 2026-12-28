@@ -170,8 +170,8 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
   }
   const next = random(traits.seed), folds = ownLines(traits.seed + 5);
   const uniforms = {
-    // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner.
-    skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, 0) },
+    // Where folding begins, where it is complete, and how deep it goes. Older skin gives way sooner, and its lines are cut deeper.
+    skinGive: { value: new Vector4(.04 - .015 * age, .21 - .06 * age, (.66 + .34 * age) * traits.creases, .7 * age) },
     skinBlood: { value: new Vector4(0, 0, 0, 1) },
     // Pigment of a freckle and of a mole, then how uneven pigment and blood lie.
     skinLook: { value: new Vector4(.42 / (1 + .5 * tone.melanin), 1.25, .08 + .06 * tone.melanin + .2 * dry, .07 + .3 * dry) },
@@ -190,17 +190,15 @@ export function* installSkin(figure, { traits: given, identity, years, sore, pat
   const zones = new Map(), bloodNow = () => [...uniforms.skinBlood.value.toArray(), ...flush].join();
   let bald = null, white = null;
   // The mesh keeps the shape of the base, but the joints have moved with the identity.
-  const { jointOffsets } = figure.meta, eyes = ['eye_l', 'eye_r'].flatMap(name => {
-    const bone = skeleton.bones.findIndex(b => b.name === name);
-    if (bone < 0) return [];
-    const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[bone].clone().invert());
-    for (const [target, share] of Object.entries(identity)) if (jointOffsets[target]?.[name]) at.addScaledVector(new Vector3().fromArray(jointOffsets[target][name]), -share);
-    return [at];
-  });
+  const joints = new Map(skeleton.bones.map(({ name }, i) => {
+    const at = new Vector3().setFromMatrixPosition(skeleton.boneInverses[i].clone().invert());
+    for (const [target, offsets] of Object.entries(figure.meta.jointOffsets)) if (identity[target] && offsets[name]) at.addScaledVector(new Vector3().fromArray(offsets[name]), -identity[target]);
+    return [name, at];
+  }));
   for (const mesh of bodies) {
     yield;
     const { position, uv } = mesh.geometry.attributes;
-    const fields = yield* regionFields({ mesh, skeleton, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, form: figure.form.skin, uneven: years?.uneven, folds: years?.lines, eyes });
+    const fields = yield* regionFields({ mesh, skeleton, joints, pigment: tone, rich: lod[0].includes(mesh), seed: traits.seed, lips: traits.lips, form: figure.form.skin, uneven: years?.uneven, folds: years?.lines });
     if (traits.tan_lines) tan(mesh, skeleton, traits.tan_lines, tone, fields.tone, i => fields.marks[3 * i + 1]);
     if (!lod[0].includes(mesh) && far) stain(mesh, fields.tone);
     yield;

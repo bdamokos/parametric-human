@@ -29,7 +29,7 @@ export function openings(strain, creases, give) {
   const count = strain.length / 3, out = new Float32Array(2 * count);
   for (let i = 0; i < count; i++) for (let k = 0; k < 2; k++) {
     const press = strain[3 * i + k], rest = creases.get(i, k);
-    out[2 * i + k] = min(1.25, rest * exp(-9 * max(0, -press)) + (1 - .6 * rest) * give.z * step(give.x, give.y, press));
+    out[2 * i + k] = min(1.25 + .5 * give.w, (1 + give.w) * rest * exp(-9 * max(0, -press)) + (1 - .6 * rest) * give.z * step(give.x, give.y, press));
   }
   return out;
 }

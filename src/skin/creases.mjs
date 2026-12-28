@@ -151,7 +151,7 @@ function anatomy(firm) {
         { both: false, ends: [.2, .2], wander: .8 });
     }
   }
-  // The edges of the flat muscle of the throat.
+  // The edges of the flat muscle of the throat, where it tenses. At rest an old neck has them in its shape.
   line(down, .7, 2.6, [[.034, .735], [.04, .78], [.05, .85]], { ends: [.3, .2] });
   // Chin: the bow under the lower lip and the cobbles of a tensed chin.
   line(across, .5, 2.1, [[-.055, .634], [-.03, .6445], [0, .648], [.03, .6445], [.055, .634]], { both: false, ends: [.3, .3], wander: .5 });
@@ -407,7 +407,7 @@ export function lasting(s, y, age, own = () => 1) {
   const throat = smooth(.725, .765, y) * smooth(.24, .18, d);
   return [
     min(1, .85 * fine + .3 * chin + .13 * socket + .01 * front + here * (.95 * L.under * socket + .95 * L.outer * outer + .78 * L.front * front + .3 * L.mouth * chin + .9 * L.neck * throat + .14 * all)),
-    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.51, .04 + here * (.31 * L.smile + .19 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.1 * L.lips * around + .72 * L.mouth * bracket + .9 * L.neck * throat + .15 * all)),
+    min(1, .9 * fine * (1 - max(min(1, 2 * smile), bracket)) + .6 * lips + min(.51, .04 + here * (.31 * L.smile + .19 * L.mouth)) * smile + .01 * frown + here * (.3 * L.frown * frown + .5 * L.lips * lips + 1.1 * L.lips * around + .72 * L.mouth * bracket + .15 * all) * (1 - throat)),
   ];
 }
 

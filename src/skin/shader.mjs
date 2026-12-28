@@ -62,7 +62,7 @@ const opening = `
 uniform vec4 skinGive;
 vec2 skinOpen(vec2 press, vec2 lasting) {
   vec2 fold = smoothstep(skinGive.xx, skinGive.yy, press);
-  return min(vec2(1.25), lasting * exp(-9.0 * max(vec2(0.0), -press)) + (1.0 - 0.6 * lasting) * skinGive.z * fold);
+  return min(vec2(1.25 + 0.5 * skinGive.w), (1.0 + skinGive.w) * lasting * exp(-9.0 * max(vec2(0.0), -press)) + (1.0 - 0.6 * lasting) * skinGive.z * fold);
 }
 `;
 
@@ -172,10 +172,10 @@ vec2 sheenAt(vec3 at) {
 const hand = `
 float skinHand(vec2 at) {
   float u = at.x, v = at.y, scale = 1.0 / mix(0.36, 1.0, clamp(v, 0.0, 1.0));
-  float ends = smoothstep(0.02, 0.35, v) * smoothstep(1.02, 0.86, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
+  float ends = smoothstep(0.02, 0.35, v) * smoothstep(0.98, 0.78, v), inside = smoothstep(-0.45, 0.1, u) * smoothstep(3.5, 2.9, u);
   float d = (u - clamp(floor(u + 0.5), 0.0, 3.0)) / (0.13 * scale);
-  float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(1.05, 0.85, v) * inside;
-  return 0.70 * tendon - 0.9 * hollow;
+  float tendon = exp(-d * d) * ends, hollow = (0.5 - 0.5 * cos(6.2832 * u)) * smoothstep(0.25, 0.6, v) * smoothstep(0.96, 0.72, v) * inside;
+  return 1.1 * tendon - 1.6 * hollow;
 }
 `;
 

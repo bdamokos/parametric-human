@@ -1,4 +1,4 @@
-import { AGED, STANCE, ageAmounts, applyAge, applyStance, readAgeing } from '../ageing.mjs';
+import { AGED, STANCE, ageAmounts, applyAge, applyAgedHands, applyStance, readAgeing } from '../ageing.mjs';
 import { defineFeature } from '../plugins.mjs';
 
 /** The face, hair, skin and stance of the age in the recipe. */
@@ -13,7 +13,9 @@ export const ageing = defineFeature({
       // Eyes that are narrow already have less to lose before the lid covers the pupil.
       const lids = years && { ...years, upperLid: years.upperLid * (1 + .7 * Math.min(0, recipe.face?.eye_opening ?? 0)) };
       const next = yield* applyAge(parts, meta, identity, lids, own);
-      return next && [AGED, next];
+      if (!next) return;
+      yield* applyAgedHands(parts, next, { ...identity, [AGED]: 1 }, years, own);
+      return [AGED, next];
     },
     * stance(parts, { meta, identity, years, own }) {
       const next = yield* applyStance(parts, meta, identity, years, own);
