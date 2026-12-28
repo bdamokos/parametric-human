@@ -179,7 +179,7 @@ const adapters = {
   },
   // Take an object from where it stands and bring it before the body. The
   // hand has it from then on.
-  take(human, { object, position, hand = 'right', id = 'object', carry = [.17, -.22, .3] }) {
+  take(human, { object, position, hand = 'right', id = 'object', carry = [.17, -.14, .3] }) {
     const { bones } = human, sign = hand === 'left' ? 1 : -1;
     if (!object || !position) throw new TypeError('Expected the `object` to take and its `position`');
     return { link(from) {
