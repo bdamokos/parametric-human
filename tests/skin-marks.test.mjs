@@ -8,7 +8,7 @@ import { loadHuman } from 'parametric-human/node';
 import { appearanceOf } from '../src/population/appearance.mjs';
 import { markRates, marksOf } from '../src/population/marks.mjs';
 import { skinDefaults, skinTraits } from '../src/skin.mjs';
-import { PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
+import { BLOODY, PARTS, layerTexture, skinLayers, skinSurface } from '../src/skin/layers.mjs';
 import { paintedSkin } from '../src/skin/film.mjs';
 import { paintConditions, paintMarks, skinConditions, skinMarkIds } from '../src/skin/marks.mjs';
 import { face, frameAt, middlePlaces, pairedPlaces } from '../src/skin/places.mjs';
@@ -111,7 +111,7 @@ if (folder) test('veins and marks on a real base', async t => {
     const { texture, slopes } = layerTexture(layers, 32), { data, depth } = texture.image, layer = data.length / depth;
     assert.deepEqual([depth, slopes.length], [2 * windows.length, windows.length]);
     // Every picture holds some of the blood that was painted.
-    windows.forEach((_, part) => assert.ok(data.subarray(2 * part * layer, (2 * part + 1) * layer).some((x, i) => i % 4 === 1 && x > 200), 'part ' + part + ' is empty'));
+    windows.forEach((_, part) => assert.ok(data.subarray(2 * part * layer, (2 * part + 1) * layer).some((x, i) => i % 4 === 1 && BLOODY * (x / 127.5 - 1) ** 2 > .7 && x > 128), 'part ' + part + ' is empty'));
   });
   await t.test('plain skin pays nothing, and a scar keeps the brow away', () => {
     const key = figure => figure.lod[0].find(m => m.material.name === 'Human_skin').material.customProgramCacheKey(), scar = assembleHuman(base, { level: 'live', skin: { marks: [{ id: 'wide_scar', at: 'brow', side: 'left', size: 25 }] } });
