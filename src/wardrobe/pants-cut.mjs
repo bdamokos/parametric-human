@@ -1,7 +1,7 @@
 import { MathUtils } from 'three';
 import { abrasion, ankleFold, cargoFolds, hipFold, kneeFold, linenDrape } from './pants-folds.mjs';
 import { rigBlock } from './pants-block.mjs';
-import { lapDepth } from './lap-folds.mjs';
+import { seatedExtras } from '../shared/seated-extra-hooks.mjs';
 import { fade, span } from './pants-break.mjs';
 
 const { abs, sin, cos, exp, max, min, PI } = Math;
@@ -62,7 +62,7 @@ export function courses({ fork, cap, hem }, spec, coarse) {
   if (!shorts) {
     run(fork + .104, .011);
     // Folds of a lap need closer courses down to the knee.
-    run(cap - .084, lapDepth(spec) ? .012 : .023);
+    run(cap - .084, seatedExtras.lapDepth?.(spec) ? .012 : .023);
     run(cap + .092, style === 'seated' ? .006 : .009);
     run(hem - cuff - .118, .020);
   }

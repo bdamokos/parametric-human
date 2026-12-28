@@ -1,12 +1,13 @@
 // A coat worn open. The closed shell is cut along its fastening, and the two
 // fronts hang from the collar over whatever is worn beneath. One net of cloth
 // sets the fall of both levels and of everything sewn to them.
-import { BufferAttribute, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
+import { BufferAttribute, Color, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
 import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
-import { overlapSide, shade } from './coat-details.mjs';
+import { details, overlapSide, shade } from './coat-details.mjs';
+import { buttonBand } from './button-band.mjs';
 import { armTest } from './patterns.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
@@ -407,4 +408,25 @@ export function openButtons({ grid, face, on, steps, sy, figure, options }, edge
   const inside = shade(dye, .7), rim = shade(dye, .85);
   on(hand, () => run([[0, .0048], [-.0006, .001], [.0006, -.003], [.012, -.0036], [.040, -.003]], [dye, rim, inside, inside, inside]));
   on(-hand, () => run([[-.0015, .0012], [.010, .0024], [reach - .001, .0024], [reach, .0006], [reach - .001, -.0014], [-.0015, -.0016]], [dye, dye, dye, rim, inside, inside]));
+}
+
+// An unfastened cardigan keeps both bands, with the buttons on one side.
+export function openCardigan(ctx, rib, count, { top, low, foot }) {
+  const { open, belt, neck } = ctx;
+  const { undone } = details(ctx), hand = overlapSide(ctx), sy = (neck.y - belt) / .47, above = clamp(Math.round(count * open), 1, count);
+  if (open < 1) buttonBand(ctx, { ...rib, top: foot, bottom: low, count: Math.max(2, count - above) });
+  undone(rib.width / 2, rib.width, [(foot - belt) / sy, (top - belt) / sy], ctx.trim);
+  ctx.on(hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), buttons: false }));
+  ctx.on(-hand, () => buttonBand(ctx, { ...rib, top, bottom: foot, count: Math.max(2, above), slits: false }));
+}
+
+// The zip of a front that comes undone, on the chest and on through the hem.
+const steel = new Color('#adbcc3');
+export function frontZip(ctx, top) {
+  const { belt, neck } = ctx, sy = (neck.y - belt) / .47;
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45) }).closure([0, .007], [0, (top - belt) / sy], steel);
+}
+export function hemZip(ctx) {
+  const { belt, neck, length } = ctx, sy = (neck.y - belt) / .47;
+  details({ ...ctx, trim: ctx.main.clone().multiplyScalar(.45), open: Math.floor(ctx.open) }).closure([0, (.003 - length) / sy], [0, .007], steel);
 }

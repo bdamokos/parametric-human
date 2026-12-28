@@ -3,7 +3,6 @@ import { RAMP } from '../body-fat/sitting.mjs';
 import { lapShapes } from '../shared/seated.mjs';
 import { seatedExtras } from '../shared/seated-extra-hooks.mjs';
 import { shader } from '../shared/shade-again.mjs';
-import { calledUp, carry, lapDepth, laidFlat, lapFold, mirrored, turnOf } from './lap-folds.mjs';
 import { fitCuffs } from './pants-break.mjs';
 
 const { abs, max, min } = Math;
@@ -109,7 +108,7 @@ function spareOf({ legs, drape, rise, over }, stitches) {
 // Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
 function bendRegions(fit, spec, rim, stitches) {
-  const { legs, cap, rise, fork, hem, shorts, under } = fit, hip = legs[0].hip, { waist } = spec, depth = lapDepth(spec);
+  const { legs, cap, rise, fork, hem, shorts, under } = fit, hip = legs[0].hip, { waist } = spec, depth = seatedExtras.lapDepth?.(spec);
   const regions = [], spare = fit.sitter ? spareOf(fit, stitches) : () => 0;
   for (const { id, x, d, z, t, relief, overlap, pleat, fold: seatedFold } of stitches) {
     const s = d - cap, side = x < 0 ? 1 : 0;
@@ -123,7 +122,7 @@ function bendRegions(fit, spec, rim, stitches) {
     const slack = smoothstep(d, fork - .03, fork + .05) * (1 - smoothstep(s, -.17, -.05))
       * (shorts ? 1 - smoothstep(d, hem - .14, hem - .06) : 1);
     const press = slack && .88 * slack * max(0, under(side, d) - .006 - z);
-    const keep = !seatedFold && depth && !drafts.see && depth * laidFlat(t, d, spec, fit), fold = keep && lapFold(side, t, d, fit, mirrored(spec));
+    const keep = !seatedFold && depth && !drafts.see && depth * seatedExtras.laidFlat(t, d, spec, fit), fold = keep && seatedExtras.lapFold(side, t, d, fit, seatedExtras.mirrored(spec));
     if (!(lap || inner || separate || hike || press || fold || seatedFold)) continue;
     const drop = d - waist, turn = smoothstep(drop, 0, shorts ? .169 : .238);
     const start = rim.front + .014 - .026 * (x / hip.x) ** 2, u = drop / (.445 - waist);
@@ -135,7 +134,7 @@ function bendRegions(fit, spec, rim, stitches) {
       - (shorts ? .016 * Math.sin(Math.PI * u) : .016 * inset);
     // What hangs from the belly must not pile up on the lap.
     regions.push({ id, side, across: smoothstep(x, -.078, .078), z, lies: z - fit.drape(x, rise - d) - spare(side, d), d, turn, forward, overlap, flat: pleat * smoothstep(drop, .004, .045),
-      lap, inner, hike, separate, press, seatedFold, ...(fold && { fold: fold.map(v => keep * v), limbs: turnOf(d, fit) }) });
+      lap, inner, hike, separate, press, seatedFold, ...(fold && { fold: fold.map(v => keep * v), limbs: seatedExtras.turnOf(d, fit) }) });
   }
   return regions;
 }
@@ -276,7 +275,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
       const lap = raise * point.lap, separate = raise * point.separate;
       const inner = bend[side] * point.inner, hike = bend[side] * point.hike;
       const press = seated * point.press;
-      const folded = point.fold && calledUp(raise, bend[side], point.d, fit);
+      const folded = point.fold && seatedExtras.calledUp(raise, bend[side], point.d, fit);
       if (!(lap || inner || separate || hike || press || folded || point.seatedFold)) continue;
       skin.read(i, p);
       start.copy(p);
@@ -320,7 +319,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
       p.x += separate;
       if (folded) {
         const { fold: [x, y, z], limbs: [thigh, shin] } = point;
-        p.addScaledVector(carry(moved, x, y, z, thigh * lerp(angles[1], angles[0], across) - shin * flex[side] * MathUtils.DEG2RAD), folded);
+        p.addScaledVector(seatedExtras.carry(moved, x, y, z, thigh * lerp(angles[1], angles[0], across) - shin * flex[side] * MathUtils.DEG2RAD), folded);
       }
       skin.write(i, p.x - start.x, p.y - start.y, p.z - start.z, .26);
     }
