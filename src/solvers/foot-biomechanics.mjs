@@ -3,6 +3,7 @@
 // grip, lift and fan out. Optional, for adults without shoes. See docs/foot-biomechanics.md.
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 import { dents, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { upload } from '../shared/upload.mjs';
@@ -130,7 +131,7 @@ function bentBack(skeleton, foot, ball) {
  */
 export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   if (Object.keys(rest).length) throw new RangeError('Unknown ' + Object.keys(rest)[0] + ' in the options. Use ground');
-  if (figure?.meta?.stage !== 'adult') throw new RangeError('Foot biomechanics is for adult figures');
+  if (!isAdult(figure)) throw new RangeError('Foot biomechanics is for adult figures');
   const level = typeof ground === 'number';
   if (level && !Number.isFinite(ground)) throw new TypeError('Expected ground as a finite height');
   const heights = level ? null : readGround(ground);
@@ -255,6 +256,7 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
  * on the floor. With both heels up the body rises, with one that knee bends.
  */
 export function raiseHeels(figure, { l = 0, r = 0 } = {}) {
+  if (!isAdult(figure)) throw new RangeError('Raising heels with foot biomechanics is for adult figures');
   inside(l, 0, 60, 'l');
   inside(r, 0, 60, 'r');
   if (!l && !r) return;

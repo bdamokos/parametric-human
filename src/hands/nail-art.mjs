@@ -4,6 +4,7 @@
 // done to them.
 import { BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, MeshPhysicalMaterial, RGBAFormat, SkinnedMesh, SRGBColorSpace, Vector2, Vector3 } from 'three';
 import { attachMesh } from '../attach.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 import { createRandom, mixSeed } from '../shared/random.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
 import { personOf, skinTraits } from '../skin.mjs';
@@ -326,7 +327,7 @@ export function* layPlates(figure, body, nails, { name, described, reach, yellow
   mesh.userData.film = { surface: { subsurface_weight: painted ? 0 : .35, subsurface_radius: .0012, specular_ior: 1.54 } };
   attachMesh(figure, mesh, { lod: 0 });
   // Fingers press on what they hold, and the bed shows it through a clear plate.
-  const press = reach && showForce(material, nails.map(nail => {
+  const press = reach && isAdult(figure) && showForce(material, nails.map(nail => {
     const { bed, form, flat, look } = nail, shown = plain ? drawn.find(({ digit, tone }) => digit === nail.digit && tone === nail.tone) : nail;
     const on = (u, y) => place(shown, flat.at(u, y), false), line = u => on(u, form.natural(u) - .75 - GROWN[nail.digit]), [middle, end] = line(0), [side, back] = line(.7);
     return { joint: bed.joint.hinge.index, bed: [on(0, form.root(0))[1], end, middle, (end - back) / (side - middle) ** 2],

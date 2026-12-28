@@ -5,7 +5,7 @@ import { contract } from '../contract.mjs';
 import { hair as styles } from '../hair/index.mjs';
 import { createLibrary } from '../library/create.mjs';
 import { finite } from '../math.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { assembleYoung } from './assembly.mjs';
 import { childFeatures } from './features.mjs';
 import { childFields, childOptions } from './fields.mjs';
@@ -95,6 +95,7 @@ export function* assembleDressed({ scene, meta }, child, fit, { form, manner, te
   const { setPose } = figure;
   figure.setPose = (entry = {}, level) => {
     refuseMakeup(entry, 'children and teenagers');
+    checkNailForce(figure, entry);
     figure.seated = entry.seat ? 1 : 0;
     return setPose(entry, level);
   };

@@ -4,6 +4,7 @@ import { defineFeature } from '../plugins.mjs';
 /** The face, hair, skin and stance of the age in the recipe. */
 export const ageing = defineFeature({
   id: 'ageing', fields: ['ageing'], needs: ['face', 'proportions'],
+  applies: ({ adult }) => adult, refuse: 'Ageing is for adult figures',
   read({ age, ageing }, facts) {
     if (ageing !== undefined) readAgeing(ageing, age);
     if (age !== undefined) facts.years = ageAmounts({ age, sex: facts.family, ageing });

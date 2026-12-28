@@ -23,6 +23,11 @@ import { braces } from 'parametric-human/mouth/braces';
 import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
 import { crying } from 'parametric-human/tears';
+import { createContactIndent } from 'parametric-human/solvers/contact-indent';
+import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
+import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { createFootwear } from 'parametric-human/wardrobe/footwear';
+import { legwear } from 'parametric-human/wardrobe/legwear';
 import { createAssembler, definePlugin } from '../src/core/index.mjs';
 import { assembling } from '../src/core/assemble.mjs';
 import { adultFeatures } from '../src/features/adult.mjs';
@@ -54,6 +59,19 @@ const noMakeup = figure => {
   assert.throws(() => figure.setPose({ makeup: {} }), { name: 'RangeError', message: /^Makeup is for adults/ });
   figure.setPose({ expression: {} });
 };
+const refusesAdultControllers = figure => {
+  for (const controller of [createContactIndent, createLandmarkContact, createFootwear, createFootBiomechanics]) {
+    assert.throws(() => controller(figure), /adult/i, controller.name);
+  }
+  assert.throws(() => raiseHeels(figure, { l: 12 }), /adult/i);
+  for (const garment of Object.values(legwear)) {
+    assert.throws(() => garment.install({ figure, recipe: figure.recipe, meta: figure.meta }), /adult/i);
+  }
+  const pose = { fingerForce: { right: { index: 1 } } }, before = figure.state;
+  assert.throws(() => figure.setPose(pose), /Nail force.*adult/i);
+  assert.throws(() => figure.updateControls(pose), /Nail force.*adult/i);
+  assert.equal(figure.state, before);
+};
 
 // Every plugin of the package. The young assemblers take none, and each of these also refuses a base that isn't an adult's.
 const plugins = [cold(), makeup(), makeup({ mascara: true }), dentition({}), dentition({ gap: .5 }), braces({}), eyeConditions({ bloodshot: .5 }), crying(), earShape({ size: .5 }),
@@ -72,7 +90,7 @@ const refusesPlugins = (kind, base) => {
 // And the features of adults refuse their fields, should an assembler with them ever get such a base.
 const refusesFeatures = (kind, base) => {
   const { stage, variant } = base.scene.userData[contract.asset.userDataKey], registry = { variant: () => variant, get: () => ({ stage }) };
-  const adults = { chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
+  const adults = { ageing: {}, chest: {}, underlayer: 'none', asymmetry: { chest: .5 }, bodyFat: {}, glutes: {}, feet: {}, toenails: {}, navel: {}, pregnancy: 20, bodyHair: {}, shaving: {}, skin: { cellulite: .5 } };
   for (const [field, given] of [...Object.entries(adults), ['skin', { marks: [{ id: 'healed_self_harm_scars' }] }], ['skin', { tattoos: [{ art: 'rose' }] }]]) {
     assert.throws(() => finish(assembling(kind, base, { [field]: given }, { features: adultFeatures, library: createLibrary(), registry, form: childForm })), { name: 'RangeError', message: /adult/i }, field);
   }
@@ -94,6 +112,7 @@ for (const id of ['child_07', 'child_15_female', 'child_17_male']) test('nothing
   // Hands and feet swell at any age.
   const figure = assemblers.at(-1)(base, { level: 'crowd', swelling: { hands: .5 } });
   noMakeup(figure);
+  refusesAdultControllers(figure);
   figure.dispose();
 });
 
@@ -104,6 +123,7 @@ test('nothing of adults goes on a baby', { skip: without('baby') }, async () => 
   refusesTheRest([assembleBaby], base, forBabies);
   const figure = assembleBaby(base, { level: 'crowd' });
   noMakeup(figure);
+  refusesAdultControllers(figure);
   figure.dispose();
 });
 

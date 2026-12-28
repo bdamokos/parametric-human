@@ -1,6 +1,7 @@
 // Device-space gestures. +X is the reader's right, +Z comes out of the glass.
 import { MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { solveHandChain, solveFingerGrasp } from './hand-ik.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 import { PHONE_HOLDS, planPhoneHold } from './phone-hold.mjs';
 import { reachThumb } from './thumb-reach.mjs';
 import { pads } from './hand-pads.mjs';
@@ -584,7 +585,7 @@ export function createPhoneInteraction(figure, phone, defaults = {}) {
       return world(phone.screenPoint(0.5, 0.5 + 0.25 * (1 - plan.openAngle / 180)));
     };
     pose.gaze = { target: lookAtPhone, headShare: 0.69 };
-    pose.fingerForce = { ...tapForce(plan), ...base.fingerForce };
+    if (isAdult(figure)) pose.fingerForce = { ...tapForce(plan), ...base.fingerForce };
     figure.setPose(pose);
     const goals = {};
     for (const [side, tap] of Object.entries(plan.taps)) {

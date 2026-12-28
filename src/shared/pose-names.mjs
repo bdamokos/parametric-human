@@ -18,6 +18,12 @@ export function expectPoseNames(pose) {
   expectNames(pose, contract.poseEntry, 'pose');
 }
 
+export const isAdult = figure => figure?.meta?.stage === 'adult' && !(figure.recipe?.age < 18);
+
+export function checkNailForce(figure, pose) {
+  if (pose?.fingerForce != null && !isAdult(figure)) throw new RangeError('Nail force is for adult figures only');
+}
+
 // Where a hand rests on a lap: how far along the thigh, how far in towards the
 // other one and how far its fingers turn there, on the other hand or on a rail.
 // `held` is what planSitting found there.

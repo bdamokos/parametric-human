@@ -24,7 +24,7 @@ import { lightInside } from '../shared/inside.mjs';
 import { shareMorphs } from '../shared/morphs.mjs';
 import { dents } from '../shared/own-geometry.mjs';
 import { finish, hurried, made } from '../shared/pose-grid.mjs';
-import { expectNames } from '../shared/pose-names.mjs';
+import { checkNailForce, expectNames } from '../shared/pose-names.mjs';
 import { createSockets } from '../sockets.mjs';
 
 const { asset } = contract;
@@ -95,6 +95,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
   let r = { family: native.family, variant: native.variant, heightScale: 1, morphs: {}, ...recipe };
   for (const plugin of plugins) r = plugin.recipe?.(r, { meta: native }) ?? r;
   expectNames(r, contract.recipe, 'the recipe');
+  checkNailForce({ meta: native, recipe: r }, r.pose);
   const { detail, level } = detailSettings(r, native), mapped = reaches(detail, 'skin', 'mapped');
   const given = r;
   // Explicit weights override the named identity. Resolve stature after fitting.
@@ -297,6 +298,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     if (moved) facts.follow();
   };
   figure.updateControls = entry => {
+    checkNailForce(figure, entry);
     // Take back the still's own corrections before the lips move.
     refinement?.update();
     dents.get(figure)?.lift();
@@ -459,6 +461,7 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     // Aim the eyes of a posed figure and leave the rest as it is.
     figure.look = pose.look;
     posing = function* (entry) {
+      checkNailForce(figure, entry);
       const start = performance.now();
       figure.chest?.clear();
       // Contact is always measured on LOD0, whichever level is on display.

@@ -5,6 +5,7 @@ import { createTouch } from './touch.mjs';
 import { GRIPS } from './touch-grips.mjs';
 import { meet } from './touch-settle.mjs';
 import { DIGITS } from '../shared/hand-model.mjs';
+import { isAdult } from '../shared/pose-names.mjs';
 
 const finger = (mcp, pip, dip, spread) => ({ mcp, pip, dip, spread });
 const lay = (...patches) => patches.map(patch => ({ patch, weight: 1.5 }));
@@ -105,6 +106,7 @@ function ways(request) {
 }
 
 export function createLandmarkContact(human, { sink: deepest = .002, hover: highest = .001 } = {}) {
+  if (!isAdult(human)) throw new RangeError('Landmark contact is for adult figures only');
   const touch = createTouch(human);
 
   // The hand on show against everything around it, seen from where it came down.

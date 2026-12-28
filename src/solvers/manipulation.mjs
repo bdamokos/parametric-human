@@ -1,7 +1,7 @@
 import { EARTH_GRAVITY, resolveGravity } from './gravity.mjs';
 import { Quaternion, Vector3 } from 'three';
 import { DIGITS } from '../shared/hand-model.mjs';
-import { expectPoseNames } from '../shared/pose-names.mjs';
+import { expectPoseNames, isAdult } from '../shared/pose-names.mjs';
 import { fitHandle, GripError, obstruction, withdrawal } from './object-grasp.mjs';
 import { eating, mealBearings, mealRotation, meetBite, pinned } from './meal-motion.mjs';
 import { evaluateLocomotionPose } from './footstep-pose.mjs';
@@ -501,7 +501,7 @@ export function planManipulation(human, object, options = {}) {
         entry.joints[name] = { ...collar, lift: (collar?.lift ?? 0) + 380 * breath.lift };
       }
     }
-    entry.fingerForce = { ...pressing(t, move), ...initial.fingerForce };
+    if (isAdult(human)) entry.fingerForce = { ...pressing(t, move), ...initial.fingerForce };
     human.setPose(entry);
     let walking;
     if (route) {
