@@ -285,7 +285,8 @@ export function createIdleLife({ seed = 0, standing, legLength = .82, legs = sta
       const own = 1 - Math.max(...['root', ...swayed].map(name => owned(name))), free = still * own;
       const { left, right } = step?.feet ?? standing?.feet ?? {};
       const { x: stride, z: along } = step ? strideOf({ legs: standing.legs, feet: step.feet }) : { x: usualStride, z: usualAlong };
-      centre = own * REST * length;
+      const rest = own * REST * length;
+      centre = rest;
       if (standing) { usual = own; centre += own * (left.z + right.z) / 2; }
       const { load, moving, ahead } = stanceAt(t, step), drift = samplePosturalSway(t, { seed, fastest });
       const weight = free * load;
