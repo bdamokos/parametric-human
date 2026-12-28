@@ -156,6 +156,8 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/library/adult` | `library` |
 | `parametric-human/wardrobe/basics` | `basics`. Clothes for a library of your own, as all of `wardrobe/*`. See [clothes](docs/wardrobe.md) |
 | `parametric-human/wardrobe/adaptive` | `adaptive`, `registerAdaptive`. See [Dressing for a seated pose](docs/wardrobe.md#dressing-for-a-seated-pose) |
+| `parametric-human/wardrobe/seated-folds` | `enableSeatedFolds`. See [Fit and movement](docs/wardrobe.md#fit-and-movement) |
+| `parametric-human/wardrobe/styling` | `enableWardrobeStyling`. See [Styling](docs/styling.md) |
 | `parametric-human/wardrobe/shirts` | `shirts` |
 | `parametric-human/wardrobe/knits` | `knits` |
 | `parametric-human/wardrobe/coats` | `coats` |

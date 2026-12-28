@@ -2,10 +2,12 @@
 // fronts hang from the collar over whatever is worn beneath. One net of cloth
 // sets the fall of both levels and of everything sewn to them.
 import { BufferAttribute, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three';
-import { fittedPositions, skinBlender } from '../garment.mjs';
+import { fittedPositions, hideCovered, skinBlender } from '../garment.mjs';
 import { clothSystem } from '../shared/cloth.mjs';
 import { hangingOf } from '../shared/pocket-aside.mjs';
 import { pocketsOf } from '../shared/pocket-cloth.mjs';
+import { overlapSide } from './coat-details.mjs';
+import { armTest } from './patterns.mjs';
 
 const { smoothstep, clamp, lerp } = MathUtils;
 const { PI, abs, atan2, cos, floor, hypot, max, min, round, sin } = Math;
@@ -322,3 +324,47 @@ export function hangOpen(figure, levels, { foot = null, line = () => 0, edge = n
 // Whatever would reach past a limit is squeezed into the last bit of cloth
 // before it, and keeps its order.
 export const within = (d, limit, soft = .012) => d < limit - soft ? d : limit - soft * Math.exp((limit - soft - d) / soft);
+
+// Part the fronts over the top beneath, press that flat under them and leave
+// out what they keep covered.
+export function wearOpen(figure, levels, { options, open, spec, belt, neck, shoulder, top, rim }) {
+  const { line, edge } = spec.fastening, sy = (neck.y - belt) / .47, sx = shoulder.x / .18;
+  const beneath = level => figure.lod[level].filter(m => m.material.name === 'Garment_top');
+  const { inside, room, press, hem } = hangOpen(figure, levels, { foot: open < 1 ? top - open * (top - belt) : null, top, belt, shoulder, line: y => sx * line((y - belt) / sy, overlapSide({ figure, options })), edge: edge && (y => sx * edge((y - belt) / sy)),
+    beneath: [...figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom'].includes(m.material.name)), ...beneath(0)] });
+  const p = new Vector3(), undo = [];
+  for (const level of [0, 1]) for (const mesh of beneath(level)) {
+    const arm = armTest(figure, mesh), { position } = mesh.geometry.attributes;
+    undo.push(hideCovered(mesh, i => {
+      if (arm(i)) return true;
+      p.fromBufferAttribute(position, i);
+      // One can look further in where the coat stands off. It lies close on the
+      // upper chest, where a raised arm draws the one layer through the other.
+      const look = MathUtils.lerp((edge ? .050 : .022) + 1.3 * Math.max(0, room(p)), .026, MathUtils.smoothstep(p.y, shoulder.y - .14, shoulder.y - .05));
+      if (p.y < top - .03) return p.y > Math.min(belt, hem) + .06 && inside(p) > look;
+      const seam = rim(Math.atan2(p.x, p.z - neck.z), 0, 0);
+      return p.y < seam.y && inside(p) > .030 && Math.hypot(p.x, p.z - neck.z) > Math.hypot(seam.x, seam.z - neck.z) + .012;
+    }));
+    for (let i = 0; i < position.count; i++) {
+      p.fromBufferAttribute(position, i);
+      const share = MathUtils.smoothstep(inside(p), edge ? -.035 : -.012, edge ? -.012 : .006) * MathUtils.smoothstep(p.y, belt + .02, belt + .08);
+      if (!share || arm(i)) continue;
+      const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
+      // Deeper in it lies further back, so that it stays under a coat that moves.
+      const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
+      if (above < 1) press(p, (edge ? .019 : .017) + deep, share * (1 - above));
+      if (above) {
+        // Around the neck it stays inside the collar of the coat.
+        // From there the coat runs down the chest or out to the shoulder.
+        const z = p.z - neck.z, d = Math.hypot(p.x, z), turn = Math.atan2(p.x, z), seam = rim(turn, 0, 0);
+        const slope = MathUtils.lerp(.3, 1.6, MathUtils.smoothstep(Math.abs(turn), .4, 1.2));
+        const limit = Math.hypot(seam.x, seam.z - neck.z) - .008 - deep + slope * Math.max(0, seam.y - .008 - p.y);
+        const to = MathUtils.lerp(d, within(d, limit), share * above * (1 - MathUtils.smoothstep(p.y, seam.y + .022, seam.y + .045))) / d;
+        p.x *= to;
+        p.z = neck.z + z * to;
+      }
+      position.setXYZ(i, p.x, p.y, p.z);
+    }
+  }
+  return undo;
+}

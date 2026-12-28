@@ -8,6 +8,9 @@ import { eachFace, firstCrossing } from './support/clearance.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { release } from './support/release.mjs';
 import { registerAdaptive } from 'parametric-human/wardrobe/adaptive';
+import { enableWardrobeStyling } from 'parametric-human/wardrobe/styling';
+
+enableWardrobeStyling();
 
 registerAdaptive();
 

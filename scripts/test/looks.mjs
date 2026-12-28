@@ -47,8 +47,10 @@ async function items() {
   const { ShaderLib, Vector3 } = await import('three'), { assembleHuman, library } = await import('parametric-human');
   const { registerAdaptive } = await import('parametric-human/wardrobe/adaptive');
   const { registerHeadwraps } = await import('parametric-human/accessories/headwear');
+  const { enableSeatedFolds } = await import('parametric-human/wardrobe/seated-folds');
   registerAdaptive(library);
   registerHeadwraps(library);
+  enableSeatedFolds();
   const { syntheticHuman } = await import('../../tests/support/synthetic.mjs'), { createPhone, PHONE_MODELS } = await import('parametric-human/props/phones'), { samplePeople } = await import('parametric-human/population');
   const base = syntheticHuman(), list = [];
   const worn = (label, recipe, pattern) => list.push([label, () => {
