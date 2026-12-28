@@ -174,6 +174,24 @@ test('a stout person keeps the thin cane and the loose pad that they were baked 
   human.dispose();
 });
 
+test('what somebody leans against or wears on a crutch is not sunk into the clothes under it', () => {
+  const human = assembleHuman(syntheticHuman(), {}, { plugins: [definePlugin({
+    id: 'bulk',
+    install({ addMesh, own }) { addMesh(new Mesh(own(new BoxGeometry(.7, .8, .6).translate(0, 1, 0)), own(new MeshStandardMaterial({ name: 'Crate' }))), { bone: 'spine_01', space: 'template' }); },
+  })] });
+  const crate = human.root.getObjectsByProperty('isMesh', true).find(({ material }) => material.name === 'Crate'), band = new Group().add(new Mesh(new BoxGeometry(.2, .2, .004), new MeshStandardMaterial({ name: 'Aid' }))), box = new Box3();
+  const worn = { duration: 1, frames: 4, pose(h, t) { nod.pose(h, t); h.root.updateMatrixWorld(true); box.setFromObject(crate, true); band.position.set((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z + .003); } };
+  const { joints, levels: [{ position, normal, surface, joints: on }] } = bakePerson(human, { levels: [{ triangles: 6000, texels: 256, reach: .03, samples: 1 }], clips: { worn }, things: [band] });
+  // The last byte of the surface says how much farther away a point is drawn.
+  const own = Array.from({ length: position.length / 3 }, (_, v) => v).filter(v => joints[on[4 * v]] !== 'thing_0'), faces = [1, -1].map(way => {
+    const edge = Math.max(...own.map(v => way * position[3 * v + 2]));
+    return own.filter(v => way * position[3 * v + 2] > edge - .01 && normal[3 * v + 2] * way > 120).map(v => surface[4 * v + 3]);
+  });
+  assert.ok(Math.max(...faces[0]) >= 25, `the clothes under the band are drawn ${Math.max(...faces[0])} of 255 farther away`);
+  assert.equal(Math.max(...faces[1]), 0);
+  human.dispose();
+});
+
 test('a full figure goes through a baked clip again with its things, without solving a pose', () => {
   const human = assembleHuman(syntheticHuman()), scene = new Group(), solid = () => new Mesh(new BoxGeometry(.2, .3, .2), new MeshStandardMaterial()), cart = new Group().add(solid()), bag = new Group().add(solid());
   scene.position.x = .3;

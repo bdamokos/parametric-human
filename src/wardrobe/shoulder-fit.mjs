@@ -283,12 +283,13 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     return out;
   }
   // How far each stitch goes from its skinned place, and how its normal turns.
-  function bake(part, solved, plain, joints, points, { skins, kept } = {}) {
+  function* bake(part, solved, plain, joints, points, { skins, kept } = {}) {
     const { ids, starts, near: ties, w, held, fade, drop, band, shade } = part, size = 3 * ids.length, out = new Float32Array(2 * size);
     const now = lay(part, solved, new Float64Array(size), kept), then = lay(part, plain, new Float64Array(size), kept);
     const own = skins ?? part.carry(joints, part.points, new Float64Array(size)), light = skins ? part.light : part.carry(joints, part.light, new Float64Array(size), true);
     const { A, N } = solved, n = new Vector3();
     for (let v = 0, k = 0; v < ids.length; v++, k += 3) {
+      if (v % 1024 === 1023) yield;
       const h = held[v], m = abs(fade[v]), below = fade[v] < 0, near = smoothstep(h, .75, 1);
       for (let c = 0; c < 3; c++) out[2 * k + c] = m * (now[k + c] - (below ? then[k + c] : own[k + c] + near * (then[k + c] - own[k + c])));
       if (below) {
@@ -338,7 +339,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       return any;
     };
     let folded = loosen(crossed);
-    if (!loosen(tangled(next, far)) && !folded) return;
+    if (!loosen(yield* tangled(next, far)) && !folded) return;
     next.set(place);
     const from = place.slice();
     for (let round = 0; round < 5 || round < 9 && folded; round++) {
@@ -357,8 +358,9 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
           for (const twin of same) for (let c = 0; c < 3; c++) next[3 * twin + c] = from[3 * n + c] + moved[c] - sink * lit[3 * n + c];
         }
         place.set(next);
+        if (pass % 3 === 2) yield;
       }
-      folded = loosen(tangled(place, faces));
+      folded = loosen(yield* tangled(place, faces));
       yield;
     }
   }
@@ -366,7 +368,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
   function* bakeAll(parts, ...solved) {
     const moves = [];
     for (const part of parts) {
-      moves.push(bake(part, ...solved));
+      moves.push(yield* bake(part, ...solved));
       yield;
     }
     if (!moves.length) return [];
@@ -383,7 +385,8 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
         loose.forEach(({ all }, k) => { for (const n of all) for (let c = 0; c < 3; c++) place[3 * n + c] += next[k][c]; });
       }
       for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
-      const crossed = tangled(place, faces);
+      yield;
+      const crossed = yield* tangled(place, faces);
       if (!crossed.size || again) {
         yield* unfold(place, own, crossed, shell.knots, shell.free, shell.carry(solved[2], shell.light, new Float64Array(place.length), true));
         for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
@@ -393,7 +396,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       for (let ring = 0; ring < 3; ring++) for (const n of [...near]) for (const m of beside[n]) near.add(m);
       for (const n of near) for (const twin of twins.get(n)) kept[twin] = 1;
       yield;
-      moves[0] = bake(shell, ...solved, { kept });
+      moves[0] = yield* bake(shell, ...solved, { kept });
     }
     for (const [m, { out, own: from }] of moves.entries()) {
       const { ids, corners, shares, much, off, still, rest } = parts[m].foot;
@@ -403,7 +406,7 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       for (let k = 0; k < top.own.length; k++) moved[k] = top.out[2 * k - k % 3];
       const mix = (from, n, c) => shares[3 * n] * from[3 * corners[3 * n] + c] + shares[3 * n + 1] * from[3 * corners[3 * n + 1] + c] + shares[3 * n + 2] * from[3 * corners[3 * n + 2] + c];
       ids.forEach((n, v) => { for (let c = 0; c < 3; c++) under[3 * v + c] = mix(own, n, c); });
-      const smooth = bake(parts[m].foot, ...solved, { skins: under }).out;
+      const smooth = (yield* bake(parts[m].foot, ...solved, { skins: under })).out;
       ids.forEach((n, v) => { for (let c = 0; c < 3; c++) out[6 * n + c] += much[n] * (mix(moved, n, c) - smooth[6 * v + c]); });
       // In a crease it still lies as far from its face as in the cut, or nearly.
       for (let k = 0; k < own.length; k++) own[k] += moved[k];

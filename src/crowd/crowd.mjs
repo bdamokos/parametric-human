@@ -393,21 +393,32 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     return turn;
   }
 
-  // Where a member was as seen from the camera, and how that changes in metres a
-  // second, evened out so that a swaying camera heads the same way all along.
-  const ways = new WeakMap(), soon = 8;
-  // How close the camera comes to a member within the next seconds, if both
-  // go on as they do.
-  function approach(member, eye, seconds) {
-    const now = at.copy(member.position).applyMatrix4(root.matrixWorld).sub(eye), way = ways.get(member), dt = seconds - way?.seconds;
+  // Where something was and its metres a second, evened out over the last one.
+  const soon = 20, ways = new WeakMap();
+  function speedOf(thing, now, seconds) {
+    const way = ways.get(thing), dt = seconds - way?.seconds;
     if (dt > 0 && dt < .5) {
       view.subVectors(now, way.at).divideScalar(dt);
       way.speed ? way.speed.lerp(view, -Math.expm1(-dt)) : way.speed = view.clone();
       way.at.copy(now);
       way.seconds = seconds;
-    } else if (dt !== 0) ways.set(member, { at: now.clone(), seconds, speed: null });
-    const speed = ways.get(member).speed, fast = speed?.lengthSq();
-    return fast ? now.addScaledVector(speed, Math.max(0, Math.min(soon, -now.dot(speed) / fast))).length() : now.length();
+    } else if (dt !== 0) ways.set(thing, { at: now.clone(), seconds, speed: null });
+    return ways.get(thing).speed;
+  }
+  // How the camera travels. One that goes forward ends up where it looks, however
+  // much it sways on the way.
+  function travel(camera, eye, seconds) {
+    const speed = speedOf(camera, eye, seconds)?.clone() ?? new Vector3(), fast = speed.length(), ahead = camera.getWorldDirection(new Vector3());
+    return speed.dot(ahead) > .7 * fast ? ahead.multiplyScalar(fast) : speed;
+  }
+  // How close a camera that travels like that comes to a member within the next
+  // seconds, if both go on as they do.
+  function approach(member, eye, way, seconds) {
+    const now = at.copy(member.position).applyMatrix4(root.matrixWorld), speed = speedOf(member, now, seconds);
+    now.sub(eye);
+    if (!speed) return now.length();
+    view.subVectors(speed, way);
+    return now.addScaledVector(view, Math.max(0, Math.min(soon, -now.dot(view) / (view.lengthSq() || 1)))).length();
   }
 
   // The nearest become full figures. Whoever is one already keeps the place
@@ -467,7 +478,7 @@ export function createCrowd(people, { members: limit = Math.max(people.length, 6
     // nobody has a turn while another needs the time.
     // First what they play now, then what else they can do.
     let left = full;
-    const course = wait ? [] : order.filter(({ hero }) => hero).map(member => ({ member, least: approach(member, eye, seconds) })).sort((a, b) => b.member.inView - a.member.inView || a.least - b.least);
+    const way = travel(camera, eye, seconds), course = wait ? [] : order.filter(({ hero }) => hero).map(member => ({ member, least: approach(member, eye, way, seconds) })).sort((a, b) => b.member.inView - a.member.inView || a.least - b.least);
     const near = course.flatMap(({ member }) => (left > 0 && (left -= member.hero.price, true) ? member : [])), ready = near.filter(({ hero }) => hero.sent || !stage);
     if (!turn.size && !runner) ready.some(({ hero }) => hero.prepare(seconds, false)) || ready.some(({ hero }) => hero.prepare(seconds, true));
     // Large things go to the GPU as soon as there is one, a figure at a time.

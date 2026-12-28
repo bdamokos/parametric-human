@@ -136,27 +136,27 @@ function spread(weights, joints, { position, index, layer }, lid, passes = 40) {
   }
 }
 
-// Mark what lies within `reach` metres under clothes that come away when the
-// points are here. A strap that slides across the chest would sink into the dress
-// where only the way it lay before is drawn farther away.
-function coverIn(at, { index, layer, under }, free, reach = .03) {
-  const normal = vertexNormals({ position: at, index }), cells = new Map(), key = (x, y, z) => `${x},${y},${z}`, cell = i => [at[i], at[i + 1], at[i + 2]].map(x => Math.floor(x / reach));
-  layer.forEach((l, v) => {
-    if (l < 2 || Number.isNaN(at[3 * v])) return;
+// Mark the vertices that may be covered and lie within `reach` metres under
+// one that is `over` them when the points are here. `on` tells of two such
+// whether the second really goes over the first.
+function coverIn(at, index, { over, may, on = () => true, reach = .03 }, mark) {
+  const normal = vertexNormals({ position: at, index }), cells = new Map(), key = (x, y, z) => `${x},${y},${z}`, cell = i => [at[i], at[i + 1], at[i + 2]].map(x => Math.floor(x / reach)), n = at.length / 3;
+  for (let v = 0; v < n; v++) {
+    if (!over(v) || Number.isNaN(at[3 * v])) continue;
     const id = key(...cell(3 * v));
     if (!cells.has(id)) cells.set(id, []);
     cells.get(id).push(3 * v);
-  });
-  layer.forEach((l, v) => {
-    const i = 3 * v;
-    if (l === 1 || under[v] || Number.isNaN(at[i]) || !free(v)) return;
+  }
+  const covered = (v, i) => {
     const [x, y, z] = cell(i);
     for (let k = 0; k < 27; k++) for (const u of cells.get(key(x + k % 3 - 1, y + Math.floor(k / 3) % 3 - 1, z + Math.floor(k / 9) - 1)) ?? []) {
-      if (l && layer[u / 3] >= l) continue;
+      if (!on(v, u / 3)) continue;
       const dx = at[u] - at[i], dy = at[u + 1] - at[i + 1], dz = at[u + 2] - at[i + 2];
-      if (dx * dx + dy * dy + dz * dz < reach * reach && dx * normal[i] + dy * normal[i + 1] + dz * normal[i + 2] > 0) { under[v] = 1; return; }
+      if (dx * dx + dy * dy + dz * dz < reach * reach && dx * normal[i] + dy * normal[i + 1] + dz * normal[i + 2] > 0) return true;
     }
-  });
+    return false;
+  };
+  for (let v = 0; v < n; v++) if (may(v) && !Number.isNaN(at[3 * v]) && covered(v, 3 * v)) mark(v);
 }
 
 // Cloth swings, so a leg counts as covered a little way out from under a hem
@@ -336,19 +336,24 @@ function derive(human, things, { side, restore, turning }, reference, { levels =
   // and collars, and shoes would sink into the ground.
   const { position: D } = dense, free = v => D[3 * v + 1] > .15 * scale && matters(D[3 * v], D[3 * v + 1], D[3 * v + 2]) === 1;
   // Clothes that come away lie elsewhere in the clips. They keep the points that
-  // they bend with there, and what they slide over counts as covered too.
+  // they bend with there, and what they slide over counts as covered too: a
+  // strap across the chest would sink into the dress where only the way it lay
+  // before is drawn farther away. So would the cuff of a crutch into the sleeve.
   dense.poses = [];
-  if (dense.layer.some(l => l > 1)) {
+  const { layer } = dense, loosened = layer.some(l => l > 1), held = new Set(), isThing = v => D[3 * v] >= side - .02, grips = v => { point.fromArray(D, 3 * v); return hands.some(h => h && point.distanceTo(h) < .1 * scale); };
+  if (loosened || things.length) {
     const track = follow(soup, dense, vertexNormals(dense), rays);
     for (const _ of glance(human, things, clips, 2)) {
       const at = track();
-      coverIn(at, dense, free);
-      dense.poses.push(at.map((x, i) => (dense.layer[Math.floor(i / 3)] > 1 ? x : NaN)));
+      if (things.length) coverIn(at, dense.index, { over: isThing, may: v => !held.has(v) && !isThing(v) && D[3 * v + 1] > .15 * scale && !grips(v) }, v => held.add(v));
+      if (!loosened) continue;
+      coverIn(at, dense.index, { over: u => layer[u] > 1, on: (v, u) => !layer[v] || layer[u] < layer[v], may: v => layer[v] !== 1 && !dense.under[v] && free(v) }, v => { dense.under[v] = 1; });
+      dense.poses.push(at.map((x, i) => (layer[Math.floor(i / 3)] > 1 ? x : NaN)));
     }
     human.setPose(reference);
     restore();
   }
-  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free), { weights, label } = carry(dense, soup, rays, stand, limit);
+  let source = dense, { wall, veiled } = dense, under = reachOut(dense.under, dense, free).map((u, v) => (held.has(v) ? Math.max(u, .25) : u)), { weights, label } = carry(dense, soup, rays, stand, limit);
   function reduce(triangles) {
     const { position: P } = source, leads = strongest(weights, limit), light = simplify(source, triangles, {
       importance: a => matters(P[3 * a], P[3 * a + 1], P[3 * a + 2]) ** 2 * (veiled[a] ? .1 : 1),

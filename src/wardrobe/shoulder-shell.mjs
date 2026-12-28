@@ -316,7 +316,7 @@ export function shoulderWork() {
       function* clean() {
         const loose = new Float64Array(size), mean = new Float64Array(count);
         for (let round = 0; ; round++) {
-          const crossed = tangled(now, index);
+          const crossed = yield* tangled(now, index);
           if (!crossed.size || round === 9) return !crossed.size;
           for (const n of crossed) loose[n] = 1;
           const share = min(.95, .75 + .02 * round);
@@ -432,8 +432,8 @@ export function shoulderWork() {
     return out;
   }
 
-  // The stitches of all faces that pass through another.
-  function tangled(P, index) {
+  // The stitches of all faces that pass through another, in short steps.
+  function* tangled(P, index) {
     const faces = index.length / 3, low = new Float64Array(3 * faces), high = new Float64Array(3 * faces), cell = v => floor(v / .02), out = new Set();
     const heads = new Int32Array(8192).fill(-1), nexts = [], items = [], seen = new Int32Array(faces).fill(-1);
     for (let f = 0; f < faces; f++) for (let c = 0; c < 3; c++) {
@@ -452,6 +452,7 @@ export function shoulderWork() {
       return v >= 0 && u + v <= 1 && w >= 0 && w <= 1;
     }
     for (let f = 0; f < faces; f++) {
+      if (f % 256 === 255) yield;
       for (let x = cell(low[3 * f]); x <= cell(high[3 * f]); x++) for (let y = cell(low[3 * f + 1]); y <= cell(high[3 * f + 1]); y++) for (let z = cell(low[3 * f + 2]); z <= cell(high[3 * f + 2]); z++) {
         const key = slot(x, y, z);
         for (let n = heads[key]; n >= 0; n = nexts[n]) {
