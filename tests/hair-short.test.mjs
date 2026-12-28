@@ -188,3 +188,27 @@ test('sideburns end where the recipe asks, in front of the ears', () => {
   assert.ok(short > medium + .005 && medium > long + .005, [short, medium, long].map(y => y.toFixed(3)).join(' '));
   assert.throws(() => lowest('none'), /'short', 'medium' or 'long'/);
 });
+
+// A downward-facing strip at the front of a buzz cut loses the highlight
+// that gives the crown its grey, even though its pigment is the same.
+for (const family of folder ? ['female', 'male'] : []) test(family + ' clipped hair faces out at the forehead and pixie tips are strands', async () => {
+  const base = await loadHuman(join(folder, family + '_base.glb'));
+  const buzz = assembleHuman(base, { level: 'still', age: 55, hair: 'buzz' });
+  for (const lod of buzz.lod) {
+    const { geometry } = hair(lod).find(m => m.material.map), { position, normal } = geometry.attributes;
+    const front = Array.from(new Set(geometry.index.array)).filter(i => Math.abs(position.getX(i)) < .03 && position.getZ(i) > .05);
+    assert.ok(front.length > 50);
+    const down = front.filter(i => normal.getY(i) < -.15);
+    assert.ok(down.length < .02 * front.length, down.length + ' stubble vertices face the floor out of ' + front.length);
+  }
+  buzz.dispose();
+  const pixie = assembleHuman(base, { level: 'still', hair: 'pixie', age: 60 });
+  pixie.root.updateMatrixWorld(true);
+  for (const lod of pixie.lod) {
+    const locks = hair(lod).filter(m => m.isSkinnedMesh);
+    const lowest = mesh => Math.min(...vertices(mesh).map(p => p.y));
+    const tips = lowest(locks.find(m => m.material.map)), core = lowest(locks.find(m => !m.material.map));
+    assert.ok(core > tips + .012, 'solid fringe reaches within ' + Math.round(1000 * (core - tips)) + ' mm of the tips');
+  }
+  pixie.dispose();
+});

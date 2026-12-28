@@ -161,3 +161,30 @@ for (const file of bases) {
     human.dispose();
   });
 }
+
+// A missing patch stays on the same side of the scalp when the parting
+// changes sides. Compare the loss of cover away from the hairline, where
+// the follicles of the two cuts would otherwise look alike.
+for (const file of bases) test(file + ' keeps patch locations when the hair is mirrored', async () => {
+  const base = await loadHuman(join(folder, file));
+  const mask = mirror => {
+    const human = assembleHuman(base, {
+      level: 'live', hair: { id: 'buzz', mirror }, hairLoss: { id: 'alopecia_areata', strength: 1, seed: 7 },
+    });
+    const data = layerOf(human).material.map.image.data.slice();
+    human.dispose();
+    return data;
+  };
+  const a = mask(false), b = mask(true);
+  let opposite = 0, hidden = 0;
+  for (let k = 3; k < a.length; k += 4) {
+    if (Math.abs(a[k] - b[k]) > 120) opposite++;
+    if (a[k] > 160) hidden++;
+  }
+  assert.ok(hidden > 5000 && opposite < .01 * hidden, opposite + ' pixels differ by half their cover');
+  for (const level of ['crowd', 'live']) {
+    const human = assembleHuman(base, { age: 85, level, hair: 'short', hairLoss: 'alopecia_totalis' });
+    for (const lod of human.lod) assert.ok(!lod.some(m => m.material.name === 'Human_scalp'), 'no residual fuzz on the bare scalp');
+    human.dispose();
+  }
+});

@@ -18,14 +18,17 @@ export function lostAt(d, thinning, receding, hairline) {
   const angle = atan2(d.x, d.z), side = abs(angle);
   if (!receding) {
     const behind = smoothstep(d.y - hairline(angle), .02, .2);
-    return min(.8, 1.5 * thinning) * behind * bell(d.angleTo(top), .5);
+    // The part widens through the crown while the leading hairs stay.
+    // A broad, lighter loss around it softens the transition to the sides.
+    const along = bell(d.x, .085 + .32 * thinning) * smoothstep(d.y, .52, .9);
+    return min(.8, thinning * (1.1 * bell(d.angleTo(top), .49) + .53 * along)) * behind;
   }
   // The spot on the crown is not a circle, and it thins out over several centimetres.
   const round = atan2(d.x, .6 * (d.y - whorl.y) + .8 * (d.z - whorl.z));
   // How far the front has gone back, at the corners more than in the middle.
-  const most = thinning * (.1 + .5 * bell(side - .72, .3) + .45 * smoothstep(thinning, .42, .8)), back = most * (1 - smoothstep(side, 1.05, 1.45));
+  const most = thinning * (.13 + .43 * bell(side - .72, .35) + .45 * smoothstep(thinning, .42, .8)), back = most * (1 - smoothstep(side, 1.05, 1.45));
   // It ends gradually towards the ears, or the sideburns would begin at an upright edge.
-  const front = (1 - smoothstep(d.y - hairline(angle), .5 * back, 1.4 * back + .08)) * smoothstep(most, .005, .025) * (1 - smoothstep(side, 1, 1.4));
+  const front = (1 - smoothstep(d.y - hairline(angle), .44 * back, 1.4 * back + .08)) * smoothstep(most, 0, .055) * (1 - smoothstep(side, 1, 1.4));
   const spot = (.35 + .62 * smoothstep(thinning, .3, .68)) * smoothstep(thinning, .12, .4) * (1 - smoothstep(d.angleTo(whorl) * (1 + .09 * sin(2 * round + 1) + .07 * sin(3 * round + 2.4)), .16 * thinning, .36 + .92 * thinning));
   const crown = (.55 + .4 * smoothstep(thinning, .4, .8)) * thinning * bell(d.angleTo(top), .62);
   // In the end a ring round the sides and the back is left.
@@ -154,7 +157,10 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
       const w = aged[3 * i] = clamp(share + .4 * share * (1 - share) * (piece.turn - .5), 0, 1);
       aged[3 * i + 2] = piece.turn;
       // An illness leaves hairs all over with the scalp between them.
-      const bared = plain ? gone ? min(1, 1.2 * lost[i] ** 2) : .7 * smoothstep(lost[i], .1, 1) : 0;
+      // On a close crop the skin shows through a local patch even at
+      // crowd detail. A long lock can still fall over it from elsewhere.
+      const patch = plain && gone?.edge && !long && !standing ? .85 * smoothstep(gone(d), .12, .98) : 0;
+      const bared = plain ? gone ? max(patch, min(1, 1.2 * lost[i] ** 2)) : .7 * smoothstep(lost[i], .1, 1) : 0;
       for (let c = 0; c < 3; c++) colors[3 * i + c] *= MathUtils.lerp(1 + w * (white[c] - 1), under[c], bared);
     }
     if (!bare) return;
@@ -162,6 +168,9 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
     // What is left lies flatter, all layers alike, or they would cut through
     // each other. The edge of the backing lies just above the skin. Locks that
     // hang keep their shape.
+    // Sparse stubble needs to meet the skin. With no backing, the usual
+    // clearance for a dense coat shows as daylight under the entire crop.
+    const stubble = part.clipped && gone?.even ? smoothstep(gone.even, .03, .4) : 0;
     const span = new Float32Array(count);
     // Long edges need more room over the curve of the head than short ones.
     for (let k = 0; k < triangles.length; k++) {
@@ -180,10 +189,14 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
       const flat = standing ? max(smoothstep(lost[i], .04, .3), .8 * smoothstep(thin[i], .05, .5))
         // Layers of solid hair sink through each other when they come down all the way.
         : plain ? gone ? smoothstep(max(lost[i], thin[i], even), .05, .5) : .45 * smoothstep(thin[i], .05, .6) : uv ? (.75 + .2 * smoothstep(thin[i], .45, .85)) * smoothstep(thin[i], .05, .6) : max(smoothstep(lost[i], 0, .1), smoothstep(thin[i], .05, .6));
-      const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : flat) * max(0, above - (uv || plain ? 1 : .5) * mm);
+      const clearance = uv || plain ? 1 - .86 * stubble : .5;
+      const down = max(0, 1 - hangs) * (plain ? max(flat, (locks ? .8 : 1) * smoothstep(lost[i], .6 * bareAt, bareAt)) : max(flat, .78 * stubble)) * max(0, above - clearance * mm);
       // Where the temple has emptied, a card that starts on the skin beside it stays out of it.
-      const up = uv && above > -2.5 * mm ? clamp(.7 * mm - above, 0, .9 * mm) : 0;
-      if (down > 0 || up) p.multiplyScalar(1 + (up - down) / r).add(fit.centre).toArray(positions, 3 * i);
+      const up = uv && above > -2.5 * mm ? clamp(.7 * clearance * mm - above, 0, .9 * mm) : 0;
+      // The scalp envelope follows the highest neighbouring sample. Tuck
+      // the roots of the first hairs through it, leaving the tips free.
+      const inset = stubble ? 1.1 * stubble * mm * (1 - smoothstep(uv[2 * i + 1], .15, .75)) : 0;
+      if (down > 0 || up || inset) p.multiplyScalar(1 + (up - down - inset) / r).add(fit.centre).toArray(positions, 3 * i);
     }
     // Light reaches further into thin hair.
     for (let i = 0; i < count; i++) strand[4 * i + 3] = max(strand[4 * i + 3], .7 * smoothstep(max(thin[i], .8 * own.get(group[i]).most * (uv ? 1 : 0)), .02, .3));
@@ -216,10 +229,11 @@ export function ageHair({ grey = 0, thinning = 0, receding, seed = 1, gone = nul
   // dark ones more plainly than white ones. Under longer hair the scalp is clean,
   // but for the few fine hairs that no bald head loses.
   const roots = cover => Object.assign(d => {
-    const lost = lostOn(d), share = cover(d);
-    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(lostAt(d, thinning, receding, hairline), .4, .9)
+    const age = lostAt(d, thinning, receding, hairline), illness = gone?.(d) ?? 0;
+    const lost = max(age, illness), share = cover(d);
+    return (lost > .02 ? min(share, 1) : share) * (1 - lost) ** ((cover.stroke ? .5 : 1.2) + .9 * smoothstep(lost, .3, .8)) * (1 - .6 * grey * smoothstep(lost, .02, .4)) + .03 * min(share, 1) * smoothstep(age, .4, .9) * (1 - illness)
       // Between longer hairs the fine ones make up for more of the skin.
-      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * lost * min(1, .3 + 2.8 * (1 - lost));
+      + (cover.stroke ? 1 : 2.4) * (gone?.fuzz ?? 0) * min(1.6 * share, 1) * illness * min(1, .3 + 2.8 * (1 - illness)) * (1 - age);
   }, cover);
   return { apply, roots, white: new Vector3(...white), root: '#' + root.getHexString() };
 }

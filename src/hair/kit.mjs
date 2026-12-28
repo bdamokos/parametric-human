@@ -347,7 +347,7 @@ const inLine = install => function* (given) {
 // point the flow lines converge on, `crest` lifts a swept front, `parted`
 // combs down from a parting and `tied` combs towards the axis. Without
 // `sideburns` the layer ends level at the temples.
-export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true } = {}, low) {
+export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = false, tied = false, radial = true, edge: transition = {}, undercoat = false, sideburns = true, solidLoft = 1 } = {}, low) {
   const { centre, offset } = fit;
   const short = crest;
   const depth = Math.sqrt(1 - axis * axis);
@@ -376,7 +376,7 @@ export function* cap({ row, cards }, fit, { axis = .62, crest = false, parted = 
   // forehead where the first few rows of the comb are still translucent.
   // The comb that follows a loose part is flatter than the radial
   // undercoat. Keep its backing below even the shortest root hairs.
-  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : 1;
+  const edge = cards ? (undercoat && !tied ? .9 : .74) : 1, loft = cards ? (radial && !undercoat ? .19 : .025) : solidLoft;
   // Behind the temples it reaches nearly to the hairline, under the seams of
   // the falls.
   const reach = angle => cards && parted && !undercoat ? lerp(edge, .93, smoothstep(Math.min(angle, tau - angle), 1.15, 1.75)) : edge;
@@ -545,7 +545,10 @@ export function* fringe(hair, fit, low, {
         level += .04 + .085 * (1 - smoothstep(abs(a), 2.26, 2.58));
         if (reach) while (level < .35 && (reach(unit(a, level))?.free ?? 1) > .015) level += .012;
       }
-      const root = unit(a, level);
+      // Hair under a loose part sweeps into the fall. A row of downward
+      // hairs would leave isolated marks well below the hairline.
+      const swept = kind === 'swept' && band === 'brow';
+      const root = unit(a, level + (swept ? .012 : 0));
       // Hair grows down and away from the crown. At the temples it sweeps
       // back, at the nape it closes in on the middle, and on a sideburn it
       // leans forwards, never over the ear.
@@ -553,13 +556,14 @@ export function* fringe(hair, fit, low, {
       const sideways = v(side * cos(a), 0, -side * sin(a));
       // Above the ear the hair runs back along the edge of the cut-out.
       let heading = along(root, band === 'ear' ? sideways.clone().addScaledVector(down, .15) : down.clone().addScaledVector(sideways, sweep));
+      if (swept) heading = along(root, sideways.clone().addScaledVector(down, -.42 + .6 * smoothstep(abs(a), .28, .9)));
       const escape = tied && band !== 'ear' && random() < (band === 'sideburn' ? .03 : .07);
       if (tied && !escape) heading = along(root, v(0, 1, 0).addScaledVector(back, .8)).lerp(heading, .1).normalize();
       // The brow carries the longest and broadest; elsewhere they stay short
       // of the ear and the jaw.
       const brow = band === 'brow';
       const base = clip ? Math.min(clip.length(root, inside, band) * .85, 3 + 7 * random() ** 1.4) :
-        coiled ? 2.5 + 3 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
+        coiled ? 1.9 + 2.6 * random() : tied ? 4 + 8 * random() ** 1.4 : brow ? 7 + 13 * random() ** 1.3 : 3 + 7 * random() ** 1.4;
       let length = base * (band === 'sideburn' ? .7 : band === 'ear' ? .6 : 1) * (escape ? 1.5 : 1) * (1 - .45 * outer);
       // Combed hair stays inside the hairline, which climbs steeply in front of
       // the ear.
@@ -624,13 +628,13 @@ export function stations(path) {
 // The body of a lock that starts among others is `sink` millimetres deeper at
 // its root, so that its blunt end does not show between them. `at` spaces the
 // rows, evenly unless given.
-export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s) {
+export function lock(hair, low, path, steps, radial, size, sides = 18, feather = 0, key, sink = 0, at = s => s, { backingEnd = .82, blunt = false } = {}) {
   const { row, cards } = hair, guide = hair.guide(key, path);
   const plain = !low && !cards?.studio, count = cards ? (low ? 5 : plain ? 6 : 7) : low ? 8 : Math.min(sides, 10);
   const n = low ? Math.ceil(steps / 2) : steps, frames = [];
   // Under cards the body stops short, so that the lock ends in strands.
   let last = n;
-  while (cards && at(last / n) > .82 + .5 / n) last--;
+  while (cards && at(last / n) > backingEnd + .5 / n) last--;
   const shown = plain && new Set(bends(Array.from({ length: last + 1 }, (_, i) => path(at(i / n)))));
   // Subtle differences between neighbouring locks and darker fine grooves.
   const tone = .96 + .09 * cos(.37 * path(.4).x);
@@ -651,6 +655,12 @@ export function lock(hair, low, path, steps, radial, size, sides = 18, feather =
     }
     hair.follow(guide, t);
     if (sink) p.addScaledVector(out, -sink * (1 - smoothstep(t, 0, .2)));
+    // At a blunt hem the last ring carries the width almost to the cut.
+    // Otherwise an entire coarse segment tapers into a single spike.
+    if (blunt && !cards && i === last) {
+      row(count, angle => p.clone().addScaledVector(tangent, -1.5)
+        .addScaledVector(side, width * sin(angle)).addScaledVector(out, .48 * thickness * cos(angle)), false, () => tone);
+    }
     row(i === 0 || i === last ? 1 : count, angle => {
       if (i === 0 || i === last) return p;
       const relief = cards ? .73 * (1 - .6 * smoothstep(t, .5, .82)) : 1;
@@ -871,6 +881,7 @@ export function defineStyle(id, build, {
         yield;
         for (const part of spare) {
           unbury(part);
+          if (part.afterTrim) yield* part.afterTrim(part);
           yield;
         }
         if (regrown !== color) for (const part of parts) growOut(part, lengths.guides, new Color(color), new Color(regrown));
@@ -915,8 +926,11 @@ export function defineStyle(id, build, {
       if (overEars) falling.add(figure);
       // The roots under a wig are out of sight.
       if (options.wig || !detailed && meshes.length) return;
-      const roots = yield* made(follicles({ fit, figure, options })), drawn = aged ? aged.roots(roots) : roots, other = new Vector3();
-      const seen = options.mirror ? Object.assign(d => drawn(other.set(-d.x, d.y, d.z)), drawn) : drawn;
+      // The parting follows the style. A patch belongs to the person, in
+      // the same head coordinates as the loss applied to the cards above.
+      const roots = yield* made(follicles({ fit, figure, options })), other = new Vector3();
+      const drawn = options.mirror ? Object.assign(d => roots(other.set(-d.x, d.y, d.z)), roots) : roots;
+      const seen = aged ? aged.roots(drawn) : drawn;
       return yield* follicleLayer({ figure, own }, fit, { color: regrown !== color ? regrown : aged ? aged.root : color, cover: seen });
     }),
   };

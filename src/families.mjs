@@ -59,8 +59,9 @@ export const adultForm = Object.freeze({
   // Number and size of the lashes as a share, and their colour, if the hair has no say in it.
   lashes: Object.freeze({ share: 1, color: null }),
   // Low, flat lips. The tone around the eyes, by age if not given. The share of the shade
-  // in hollows, and the size of the down on the skin.
-  skin: Object.freeze({ flatLips: false, eyeTone: null, hollow: 1, down: 1 }),
+  // in hollows, and the size of the down on the skin. How much paler and shinier the
+  // skin of the scalp is.
+  skin: Object.freeze({ flatLips: false, eyeTone: null, hollow: 1, down: 1, scalp: 1 }),
   // Whether clothes come in one piece, already fitted to each other.
   clothesFitted: false,
   // Moves the face before all else, as `settle(parts, meta, identity, release)`.

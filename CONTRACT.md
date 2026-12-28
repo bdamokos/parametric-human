@@ -304,7 +304,7 @@ The third argument takes `plugins`, `fitSupports`, `floorY` and `seatBox`, and `
 | `speaking` | `{ jaw, lips, round, teeth, side, brows, tempo }`, how the person speaks. Give it to `planSpeech`. [Ranges](docs/speech.md#manners) in `SPEAKING`. Default: a typical speaker |
 | `wardrobe`, `hair`, `facialHair`, `accessories` | [Library parts](#library) |
 | `bodyHair`, `shaving` | [Hair on the body and what a razor leaves of it](docs/body-hair.md), for adults |
-| `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed, months }` |
+| `hairLoss` | [Hair lost to an illness, a treatment or a tight style](docs/hair.md#hair-loss), by name or as `{ id, strength, seed }`. Keep `seed` fixed as `strength` changes. Only `chemotherapy` takes `months` since treatment |
 | `brows` | `{ color, density, sweep, strays }` of the [eyebrows](docs/optics.md#brows) |
 | `pose`, `name` | First pose entry and root name |
 

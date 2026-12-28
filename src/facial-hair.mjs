@@ -509,14 +509,14 @@ function install(id, context) {
   if (meta.stage !== 'adult' || recipe.age < 18) throw new RangeError('Facial hair is for adult figures, from 18 years');
   if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color)) throw new TypeError('Expected facial hair color as #rrggbb');
   for (const [name, value] of Object.entries({ density, patchy })) if (finite(value, 'facial hair ' + name) < 0 || value > 1) throw new RangeError('Expected facial hair ' + name + ' from 0 to 1');
-  // A beard turns white some eight years before the head.
-  const years = figure.years?.grey ?? 0, grey = 2.7 * years / (1 + 1.7 * years), fine = profiles[id].lods[0].shape !== 'bristle';
+  // The visible greying of the scalp, with a small lead for the beard.
+  const share = figure.years?.grey ?? 0, grey = (share + .25 * share * (1 - share)) ** 1.7;
+  const fine = profiles[id].lods[0].shape !== 'bristle';
   const pigment = new Color(color), most = Math.max(pigment.r, pigment.g, pigment.b), least = Math.min(pigment.r, pigment.g, pigment.b);
   const glow = smoothstep(most, .1, .25) * smoothstep(1 - least / (most || 1), .5, .8);
   // White skin takes the colour of whole tufts, on top of that of single hairs.
-  // The first white hairs are thin and lie apart: the pigment still sets the
-  // colour, and that of red and fair beards for longest.
-  const mixed = figure.skin?.white ? 0 : grey * smoothstep(grey, -.2, .5) * (1 - .45 * glow * (1 - grey));
+  // Red and fair beards retain their colour through the first white fibres.
+  const mixed = figure.skin?.white ? 0 : grey * (1 - .45 * glow * (1 - grey));
   const material = own(new MeshStandardMaterial({
     name: 'Facial_hair', color: fine && mixed ? '#ffffff' : color, vertexColors: true, roughness: fine ? .82 : .69, side: DoubleSide,
     // Coverage picks the samples a fibre fills. Those are opaque: keep the

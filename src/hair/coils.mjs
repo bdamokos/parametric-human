@@ -14,6 +14,7 @@ import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, t
 import { compress, pressures, under } from './cover.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
+import { keep } from './thin.mjs';
 
 // Ringlets that reach the neck hide the ears and the nape.
 const open = { brow: fringeBands.brow, sideburn: fringeBands.sideburn };
@@ -67,14 +68,13 @@ function strip(cards, random, lane, rows, guide = -1, root = .48) {
 // Strand cards of a live scene, short of the finest.
 const plain = ({ cards }) => !!cards && !cards.studio;
 
-// A ringlet: bands of hair wound around the centreline like a spring cut
-// from tape. A hanging lock starts as flat bands side by side on the scalp,
+// A ringlet winds around a guide. Hanging locks start side by side on the scalp,
 // facing `facing`, and its weight keeps the coil open over the first
 // `stretch` of its length. With `trail` the bands are strands of one curl
 // instead of separate coils: a second close behind the first and thinner
 // strays after it. With a `key` it swings on a guide chain. `core` is the
-// share of the radius filled by a dark strand that closes the spiral.
-function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = 0, coreEnd = .9, lane = 0, facets = 6 }) {
+// inner bundle of a hanging lock, visible through the gaps between turns.
+function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = false, lane = 0, facets = 6 }) {
   // Without the fine detail one broad band stands for all the strands of a curl.
   const broad = bands > 1 && !low && plain(hair) ? trail ? 1.5 : 1.25 : 1;
   if (broad > 1) bands = trail ? 1 : bands - 1;
@@ -83,7 +83,10 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   // Space the frames evenly around the coil instead of along the lock.
   const samples = 40, wound = [0];
   for (let i = 1; i <= samples; i++) wound.push(wound[i - 1] + open((i - .5) / samples) / samples);
-  const turns = length / pitch * wound[samples], n = max(4, Math.ceil(turns * (solid ? low ? 4 : 5 : low ? 5 : plain(hair) ? min(facets, 6) - Number(trail) : facets)));
+  const turns = length / pitch * wound[samples];
+  const spiral = solid ? (low ? 8 : 9) : low ? 9 : plain(hair) ? 11 : 17;
+  const steps = trail ? spiral : low ? 5 : plain(hair) ? min(facets, 6) : facets;
+  const n = max(4, Math.ceil(turns * steps));
   const stops = [], hand = random() < .5 ? -1 : 1, start = stretch ? 0 : tau * random();
   for (let i = 0; i <= n; i++) {
     const target = wound[samples] * i / n;
@@ -94,65 +97,81 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   const frames = sweep(path, stops, facing);
   // No curl is a machined spring. Its girth and its turns wander.
   const wander = trail ? [random(), random(), random()].map(value => tau * value) : null;
-  const uneven = t => wander ? 1 + .2 * sin(wander[0] + length * t / 17) + .13 * sin(wander[1] + length * t / 7.3) : 1;
-  const ahead = t => wander ? .9 * sin(wander[2] + length * t / 21) * smoothstep(t, 0, .2) : 0;
+  const uneven = t => wander ? .79 + .18 * sin(wander[0] + length * t / 27) + .1 * sin(wander[1] + length * t / 13) : 1;
+  const ahead = t => wander ? 1.35 * sin(wander[2] + length * t / 31) * smoothstep(t, 0, .2) : 0;
   const girth = t => (stretch ? open(t) : smoothstep(t, -.08, .14)) * (1 - .3 * smoothstep(t, .8, 1)) * uneven(t);
-  // The fibres of the atlas fray the tip. The band itself stays wide.
-  const half = t => .5 * band * (low ? 1.45 : 1) * smoothstep(t, -.1, .08) * (1 - .3 * smoothstep(t, .9, 1));
+  const half = t => .5 * band * (low ? 1.45 : 1) * smoothstep(t, -.1, .08) *
+    (trail ? 1 - (solid ? .55 : .82) * smoothstep(t, .72, 1) : 1 - .55 * smoothstep(t, .65, 1));
   function wind(k) {
     const count = solid || low ? 1 : bands, stray = trail ? min(k, 2) : 0;
-    const behind = trail ? [0, .85, 2.7 + k][stray] : tau * k / count, slim = [broad, .85, .6][stray];
+    const behind = trail ? [0, .48, 1.65][stray] : tau * k / count, slim = [broad, .85, .6][stray];
     const centres = frames.map(({ t, p, normal, binormal }, i) => {
       const a = start + hand * (tau * turns * i / n + behind * open(t) + ahead(t));
       const radial = normal.clone().multiplyScalar(cos(a)).addScaledVector(binormal, sin(a));
       const aside = (k - (count - 1) / 2) * 1.3 * band * (1 - open(t));
       return { t, radial, centre: p.clone().addScaledVector(radial, (1 - .1 * stray) * radius * girth(t)).addScaledVector(binormal, aside) };
     });
-    // The band lies across its own course, flat against the coil.
+    // Let a hanging lock roll slowly around its own tangent. Winding the
+    // wide face once per turn would expose a staircase of flat cut edges.
     return centres.map(({ t, radial, centre }, i) => {
       const course = centres[min(i + 1, n)].centre.clone().sub(centres[max(i - 1, 0)].centre).normalize();
-      return { t, radial, centre, across: course.cross(radial).normalize().multiplyScalar(slim * half(t)) };
+      if (trail) {
+        const roll = .95 * k + .65 * sin(wander[0] + t * length / 36) + t * 1.5;
+        radial = frames[i].normal.clone().multiplyScalar(cos(roll)).addScaledVector(frames[i].binormal, sin(roll));
+        radial.addScaledVector(course, -course.dot(radial)).normalize();
+      }
+      const across = course.cross(radial).normalize().multiplyScalar(slim * half(t));
+      return { t, radial, centre, across };
     });
   }
   if (solid) {
     wind(0).forEach(({ t, radial, centre, across }, i) => {
       const end = i === 0 || i === n;
       hair.follow(guide, t);
-      hair.row(end ? 1 : 3, angle => end ? centre
-        : centre.clone().addScaledVector(across, sin(angle)).addScaledVector(radial, .3 * band * cos(angle)), i === 0);
+      hair.row(end ? 1 : 4, angle => end ? centre
+        : centre.clone().addScaledVector(across, sin(angle)).addScaledVector(radial, .54 * half(t) * cos(angle)), i === 0);
     });
     hair.follow(-1);
     return;
   }
-  for (let k = 0; k < (low ? 1 : bands); k++) strip(hair.cards, random, trail ? min(lane + k, 3) : (lane + k) % 3, wind(k), guide);
+  const first = wind(0);
+  for (let k = 0; k < (low ? 1 : bands); k++) strip(hair.cards, random, trail ? min(lane + k, 3) : (lane + k) % 3, k ? wind(k) : first, guide);
   if (!core) return;
-  const m = max(2, Math.ceil(n / (low || !plain(hair) ? 6 : 7)));
-  for (let j = 0; j <= m; j++) {
-    const { t, p, normal, binormal } = frames[Math.round(coreEnd * n * j / m)], end = j === 0 || j === m;
-    const r = core * radius * girth(t);
-    hair.follow(guide, t);
-    hair.row(end ? 1 : 3, angle => end ? p
-      : p.clone().addScaledVector(binormal, r * sin(angle)).addScaledVector(normal, r * cos(angle)), j === 0, () => trail ? .5 : .22);
-  }
-  hair.follow(-1);
+  // The inside of the lock follows the turn too. A straight opaque rod
+  // through its centre would show through every loop beside the cheek.
+  const inner = first.flatMap(({ t, centre, radial, across }, i) => {
+    if (i % 2 && i !== n) return [];
+    return [{ t, centre: centre.lerp(frames[i].p, .52), across: radial.multiplyScalar(.72 * across.length()) }];
+  });
+  // The tint of an inner strand must not change the path or guide of
+  // the next lock. Reuse this curl's phase for its colour variation.
+  strip(hair.cards, generator(Math.floor(wander[0] * 1e6)), 1, inner, guide);
 }
 
 // The dark body of a mass of coils, `depth(turn, t)` millimetres off the
 // scalp. It closes the gaps between the clumps and gives them depth.
-function mass(hair, fit, low, depth, shade, relief) {
-  const count = low ? 40 : hair.cards ? 64 : 96, rows = low ? 9 : hair.cards ? 18 : 28;
+function mass(hair, fit, low, depth, shade, relief, brow) {
+  const count = low ? 40 : 64, rows = low ? 9 : 18;
   const lumps = (turn, t) => sin(9 * turn + 4 * sin(7 * t)) * sin(13 * t + 3 * sin(5 * turn));
   hair.row(1, () => place(fit, 0, 0, depth(0, 0)), true, () => shade);
   // At the temples and behind the ears only the nap and the follicles show.
   // Nor does it reach the measured hairline, where fine tufts take over.
-  const { outline } = hair.cards ? scalpOf(fit.figure, fit) : {}, near = turn => outline ? Math.acos(min(.98, outline(turn) + .15)) / Math.acos(hairlineHeight(turn)) : 1;
-  const end = angle => min(near(tau - angle), reach(angle)), reach = angle => { const a = min(angle, tau - angle); return .93 - (hair.cards ? max(.21 * templeTurn(a), .13 * behindEar(a)) + (low ? .07 * smoothstep(a, 2.4, 2.9) : 0) : 0); };
+  const { outline } = scalpOf(fit.figure, fit), near = turn => Math.acos(min(.98, outline(turn) + .15)) / Math.acos(hairlineHeight(turn));
+  const end = angle => min(near(tau - angle), reach(angle)), reach = angle => { const a = min(angle, tau - angle); return .93 - max(.21 * templeTurn(a), .13 * behindEar(a)) - (low ? .07 * smoothstep(a, 2.4, 2.9) : 0); };
   // The neck slides under the lower edge at the back.
   const least = (angle, k) => 2.5 + (low ? 4 * smoothstep(min(angle, tau - angle), 2.2, 2.7) * smoothstep(k / rows, .5, .8) : 0);
   for (let k = 1; k <= rows; k++) {
     const at = angle => end(angle) * k / rows;
-    hair.row(count, angle => place(fit, tau - angle, at(angle), k === rows ? least(angle, k) : max(least(angle, k), depth(tau - angle, at(angle)) * (1 + relief * lumps(tau - angle, at(angle))))),
-      false, angle => shade * (1 + .22 * lumps(tau - angle, at(angle))));
+    hair.row(count, angle => {
+      const a = tau - angle, t = at(angle), room = least(angle, k);
+      if (k < rows) return place(fit, a, t, max(room, depth(a, t) * (1 + relief * lumps(a, t))));
+      const p = place(fit, a, t, room);
+      if (!brow) return p;
+      // Hug the brow under the sparse front curls. Keep the solid edge
+      // above the drop into the sideburn, where the nap takes over.
+      const y = max(hairlineHeight(0) + .075, outline(a) + .04), r = sqrt(1 - y * y);
+      return p.lerp(brow.at(v(r * sin(a), y, r * cos(a)), .6), smoothstep(cos(a), .28, .68));
+    }, false, angle => shade * (1 + .22 * lumps(tau - angle, at(angle))));
   }
 }
 
@@ -163,47 +182,72 @@ const behindEar = a => smoothstep(a, 1.59, 1.96) * (1 - smoothstep(a, 2.33, 2.53
 // between the coils.
 function shingles(hair, fit, low, random, depth) {
   const columns = low ? 30 : 44, rings = low ? 4 : 6;
+  const stops = low ? [0, .2, .4, .6, .8, 1] : [0, .33, .67, 1];
   for (let k = 0; k < rings; k++) for (let i = 0; i < columns; i++) {
     const top = .9 * k / rings, from = max(.02, top - .05 * random()), to = min(.9, top + .9 / rings + .05 + .05 * random());
     // Fewer meet at the crown.
     if (i % 3 && k === 0 || i % 2 && k === 1) continue;
     const share = k === 0 ? 3 : k === 1 ? 2 : 1, turn = (i + .5 * (k % 2) + .3 * (random() - .5)) / columns * tau - PI, half = 1.5 * share * PI / columns, lean = 1.3 * (random() - .5);
     const at = (s, side) => {
-      const t = lerp(from, to, s), a = turn + lean * s + side * half;
+      const t = lerp(from, to, s), a = turn + (low ? .4 : 1) * lean * s + side * half;
       return place(fit, a, t, max(3, depth(a, t)) + 1 + 2.5 * s);
     };
-    strip(hair.cards, random, k % 3 === 2 ? 1 : 0, [0, .33, .67, 1].map(s => ({ centre: at(s, 0), across: at(s, .5).sub(at(s, -.5)) })));
+    strip(hair.cards, random, k % 3 === 2 ? 1 : 0, stops.map(s => {
+      if (!low) return { centre: at(s, 0), across: at(s, .5).sub(at(s, -.5)) };
+      // The broad cards cross the steep taper above an ear. Both edges
+      // follow that surface, or a tangent can stick out past the tufts.
+      const left = at(s, -1), right = at(s, 1);
+      return { centre: left.clone().lerp(right, .5), across: right.sub(left).multiplyScalar(.5) };
+    }));
   }
+}
+
+// From a distance show the rounded surface of the tufts on one continuous
+// mesh. Its edge turns down onto the measured skin around each ear.
+function solidCoils(hair, fit, field, low, depth, rounded) {
+  const count = low ? 96 : 128, rows = low ? 28 : 60;
+  const wave = (a, t) => sin(18 * a + 3 * sin(13 * t)) * sin(33 * t + 2 * cos(11 * a))
+    + .56 * sin(31 * a - 27 * t) * sin(57 * t + 12 * a);
+  function point(a, t, edge = false) {
+    // Smooth out the deep sideburn notch over the crown. The last rows
+    // follow it closely enough to reach the temple.
+    // At the back of a rounded cut the curls hang down over the ends of
+    // the ears. Roll the volume underneath before returning to the root,
+    // keeping the edge on the measured hairline.
+    const side = rounded ? smoothstep(1 - cos(a), .35, 1.4) : 0;
+    const under = smoothstep(t, .35, .78) * (1 - smoothstep(t, .78, 1));
+    const arc = lerp(1.53 - .48 * cos(a), Math.acos(field.outline(a)), smoothstep(t, .62, 1)) * t + .26 * side * under;
+    const d = v(sin(a) * sin(arc), cos(arc), cos(a) * sin(arc));
+    if (edge) return field.at(d, .5);
+    const relief = wave(a, t) * smoothstep(t, .02, .38);
+    const height = lerp(depth(0, 0), depth(a, t), smoothstep(t, 0, .18)) * (.96 - .09 * side * under + .09 * relief);
+    return fit.offset(d, height).lerp(field.at(d, max(2, height)), smoothstep(t, .78, 1));
+  }
+  hair.round = .36;
+  hair.row(1, () => point(0, 0), true);
+  for (let k = 1; k <= rows; k++) {
+    const t = k / rows;
+    hair.row(count, a => point(tau - a, t), false, a => 1.07 + .24 * wave(tau - a, t));
+  }
+  hair.row(count, a => point(tau - a, 1, true));
 }
 
 // A mass of short coils standing off the scalp, as deep as `depth(turn, t)`.
 // Each clump is a small ringlet rooted in the dark body. Flat tufts of coiled
 // fibres fill in between them and fray the outline.
-function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false, mixed = 0, shade = .2, bed = 1 }) {
-  if (!hair.cards) {
-    // Without cards the body is the hair. Rounded clumps break its outline.
-    mass(hair, fit, low, (turn, t) => .86 * depth(turn, t), .7, .1);
-    const n = low ? 110 : 260;
-    for (let i = 0; i < n; i++) {
-      const turn = i * 2.39996 + random(), t = .9 * sqrt((i + .5) / n), reach = depth(turn, t);
-      const size = min(1, reach / 30) * (low ? 15 : 10) * (.7 + .6 * random()), tone = .66 + .2 * random();
-      if (reach < 8) continue;
-      const base = place(fit, turn, t, .8 * reach), normal = base.clone().sub(fit.centre).normalize();
-      const side = normal.clone().cross(v(.3, 1, .2)).normalize(), up = side.clone().cross(normal);
-      const ring = (wide, high) => angle => base.clone().addScaledVector(side, wide * size * sin(angle))
-        .addScaledVector(up, wide * size * cos(angle)).addScaledVector(normal, high * size);
-      hair.row(1, ring(0, .95), true, () => tone);
-      hair.row(low ? 5 : 7, ring(.72, .62), false, () => tone);
-      hair.row(low ? 5 : 7, ring(1, 0), false, () => .8 * tone);
-    }
-    return;
-  }
-  yield* measureSkin(fit.figure, fit);
+function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, splay = .5, droop = 0, core = .6, bands = 1, tufts = 0, tuft = 1, overhang = 1, tuck = false, mixed = 0, shade = .2, bed = 1, rounded = false }) {
+  if (!hair.cards) return solidCoils(hair, fit, yield* measureSkin(fit.figure, fit), low, depth, rounded);
+  yield* cap(hair, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
+  const field = yield* measureSkin(fit.figure, fit);
   const body = low ? lerp(core, 1, .62) : core;
   // Towards the hairline the body sinks to the scalp, or it would show as a
   // dark band under the coils. `bed` is where it starts to.
-  const sink = t => bed < 1 ? 1 - .92 * smoothstep(t, bed - .3, bed) : 1;
-  mass(hair, fit, low, (turn, t) => body * sink(t) * depth(turn, t), shade, .06);
+  const sink = (turn, t) => {
+    // Sparse coils need support in the last row over the brow at LOD1.
+    const rim = bed + (low && rounded ? .16 * smoothstep(cos(turn), .3, .85) : 0);
+    return bed < 1 ? 1 - .92 * smoothstep(t, rim - .3, rim) : 1;
+  };
+  mass(hair, fit, low, (turn, t) => body * sink(turn, t) * depth(turn, t), shade, .06, low && rounded && field);
   shingles(hair, fit, low, random, (turn, t) => (body + .06) * (.95 + .1 * sin(23 * turn + 9 * t) * sin(31 * t - 7 * turn)) * depth(turn, t));
   const share = low ? 1 / 6 : plain(hair) ? count > 500 ? .6 : .8 : 1, n = Math.round(count * share), scale = low ? 1.3 : 1 + .55 * (1 - share);
   for (let i = 0; i < n; i++) {
@@ -236,7 +280,10 @@ function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, spl
     const over = overhang * (smoothstep(around, .35, .7) * (1 - smoothstep(around, .95, 1.1)) + .5 * smoothstep(around, 2.2, 2.7));
     const axis = normal.clone().addScaledVector(up, lean * cos(spin) * (1 - rim) + (.3 - .65 * over) * rim)
       .addScaledVector(normal.clone().cross(up), lean * sin(spin) * (1 - .6 * rim)).normalize();
-    const length = min(max(6, ((mixed ? .8 : 1) * reach - lift) * long / max(.7, axis.dot(normal))), mixed ? 9 * size : Infinity);
+    // Let narrow coils reach the outline. The thicker ones end in the
+    // mass, so a broad face never stands alone against the background.
+    const height = lerp(.95, .77, smoothstep(size / radius, .48, 1.25));
+    const length = min(max(5, (height * reach - lift) * long / max(.7, axis.dot(normal))), 9 * size);
     const sag = droop * length * (1 - rim + 2.5 * rim * over) * (1 - .8 * max(0, normal.y));
     const path = s => root.clone().addScaledVector(axis, length * s).add(v(0, -sag * s * s, 0));
     ringlet(hair, low, random, path, { length, radius: size, pitch: pitch * scale * fine * varied * lerp(1, .8 + .7 * random(), mixed), band: band * scale * fine * lerp(varied, 1, .35), bands, facets: 9, lane: i % 3 === 2 ? 1 : 0 });
@@ -247,20 +294,21 @@ function* coils(hair, fit, low, random, { depth, count, radius, pitch, band, spl
     const turn = tau * random(), t = .88 * sqrt(random()), reach = depth(turn, t);
     // Most tufts lie low over the dark body and hide it. The rest stand up
     // through the coils.
-    const rise = random() ** (low ? 4 : 2), tilt = .06 + (.3 + .65 * rise) * random(), spin = tau * random();
+    const rise = random() ** (low ? 3 : 1.55), tilt = .12 + (.36 + .42 * rise) * random(), spin = tau * random();
     // Shorten the tuft where the tucked rim turns sharply into the nape.
     const tuckShare = tuck ? behindEar(min(turn, tau - turn)) * smoothstep(t, .73, .88) : 0;
-    const size = (low ? 1.1 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare) * (mixed ? 1 - .45 * smoothstep(rise, .55, .9) : 1);
-    const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + (mixed ? .8 : .86) * rise)));
-    // Towards the outline the tufts are thin, so that it ends in single hairs.
-    const lane = mixed && height > .8 * reach ? 3 : [0, 1, 1, 2, 2, 3][i % 6];
+    const size = (low ? 1.1 : 1) * tuft * (13 + 12 * random()) * min(1, reach / 25) * (1 - .63 * tuckShare) * (1 - .39 * rise);
+    const height = max(4 + .15 * size, reach * (body + (1 - body) * (.04 + .71 * rise)));
+    // Graduated density across the last turns, then a few separate hairs.
+    const lane = min(3, Math.floor(3.2 * rise + (i % 5) * .28));
     if (reach < 7) continue;
     const p = place(fit, turn, t, height), normal = p.clone().sub(fit.centre).normalize();
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(cos(tilt)).addScaledVector(normal, sin(tilt));
     strip(hair.cards, random, lane, [0, .34, .67, 1].map(s => ({
-      centre: p.clone().addScaledVector(axis, size * (s - .3)).addScaledVector(normal, (mixed ? .3 : .18) * size * sin(PI * s)),
-      across: side.clone().multiplyScalar(.5 * size),
+      centre: p.clone().addScaledVector(axis, size * (s - .42)).addScaledVector(normal, .24 * size * sin(PI * s))
+        .addScaledVector(side, .15 * size * sin(spin + tau * s)),
+      across: side.clone().multiplyScalar((.54 - .36 * s * s) * size),
     })));
   }
 }
@@ -273,7 +321,7 @@ function* haze(hair, fit, low, random, depth, count) {
     if (!(i % 512)) yield;
     const turn = i * 2.39996 + random(), t = .9 * sqrt((i + random()) / n), reach = depth(turn, t);
     if (reach < 12) continue;
-    const p = place(fit, turn, t, reach * (.76 + .24 * random())), normal = p.clone().sub(fit.centre).normalize(), spin = tau * random(), size = 5 + 11 * random() ** 1.6;
+    const p = place(fit, turn, t, reach * (.65 + .22 * random())), normal = p.clone().sub(fit.centre).normalize(), spin = tau * random(), size = 4 + 8 * random() ** 1.6;
     const side = normal.clone().cross(v(cos(spin), sin(spin) * .7, sin(spin))).normalize();
     const axis = side.clone().cross(normal).multiplyScalar(.9 * random()).add(normal).normalize();
     // A few separate hairs each: a denser one would stand there like a leaf.
@@ -317,13 +365,13 @@ function* clearScalp({ cards }, figure, fit, gap) {
 
 // Takes away what no hair holds: pieces past the hairline that stand off the
 // skin, and those that hang in the air away from all others.
-function* dropLoose(cards, figure, fit, low) {
+function* dropLoose(cards, figure, fit, low, pressed = false) {
   const { triangles } = cards;
   // A tuft can lose contact with the rest of the hair as the crown flattens.
   // Check its neighbours in the shape it will have under the hat, keeping
   // the original positions for the groom's common shading and fitting pass.
   let { positions } = cards;
-  if (fit.cover) {
+  if (fit.cover && !pressed) {
     const pressure = pressures(cards, fit, fit.cover), point = v();
     positions = positions.slice();
     for (let i = 0; i < pressure.length; i++) {
@@ -377,27 +425,19 @@ function* dropLoose(cards, figure, fit, low) {
     const own = pieces.get(find(corner, i));
     return !own || own.past || sizes.get(group(find(corner, i))) < .1 * most;
   };
-  const gone = corner.map((_, i) => loose(i)), place = [], kept = [0];
-  let count = 0, n = 0;
-  for (let i = 0; i < gone.length; i++) {
-    place.push(gone[i] ? -1 : count++);
-    kept.push(count);
-  }
-  // The ranges of the fine hairs move along.
-  if (cards.fine) for (const [name, i] of Object.entries(cards.fine)) cards.fine[name] = Array.isArray(i) ? i.map(k => kept[k]) : kept[i];
-  for (const [name, size] of Object.entries({ positions: 3, colors: 3, uv: 2, strand: 4, bind: 2 })) {
-    const list = cards[name];
-    if (!list?.length) continue;
-    place.forEach((to, i) => { if (to >= 0) for (let j = 0; j < size; j++) list[size * to + j] = list[size * i + j]; });
-    list.length = size * count;
-  }
-  for (const i of triangles) if (!gone[i]) triangles[n++] = place[i];
-  triangles.length = n;
+  const kept = [], gone = corner.map((_, i) => loose(i));
+  for (let i = 0; i < gone.length; i++) if (!gone[i]) kept.push(i);
+  const before = keep(cards, kept);
+  cards.triangles = triangles.filter(i => !gone[i]).map(i => before[i]);
 }
 
 function* finishCoils(crown, figure, fit, low) {
   yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
-  if (crown.cards) yield* dropLoose(crown.cards, figure, fit, low);
+  if (!crown.cards) return;
+  // A tuft can lose its only neighbour when the hidden cards go.
+  // Check connectivity on the pieces the live mesh actually keeps.
+  if (!low && plain(crown)) crown.cards.afterTrim = cards => dropLoose(cards, figure, fit, low, true);
+  else yield* dropLoose(crown.cards, figure, fit, low);
 }
 
 // The edge of coily hair: small tufts on the measured scalp, a bare nap at the
@@ -514,7 +554,7 @@ function hang(fit, body, random, { turn, t, fall, volume, tip, rest, flare = 0, 
 
 // Rows of roots from the crown to the hairline. Hair from the front of the
 // scalp falls to the temples and leaves the face free.
-function* roots(random, rings, parting = 1.04) {
+function* roots(random, rings, coarse, parting = 1.04) {
   for (const [t, count] of rings) {
     for (let i = 0; i < count; i++) {
       const turn = (i + .5 * (t * 10 % 2 > 1 ? 1 : 0) + .5 * (random() - .5)) / count * tau - PI;
@@ -523,7 +563,7 @@ function* roots(random, rings, parting = 1.04) {
     }
   }
   // Chance must not leave an ear bare.
-  for (const side of [-1, 1]) for (const over of [1.5, 1.72, 1.95]) {
+  for (const side of [-1, 1]) for (const over of coarse ? [1.16, 1.34, 1.52, 1.72, 1.95] : [1.5, 1.72, 1.95]) {
     const fall = side * (over + .08 * random());
     yield { turn: fall, t: .78 + .1 * random(), fall, sector: Math.floor((fall + PI) / tau * 13.999), under: true };
   }
@@ -601,25 +641,23 @@ function behindEars(hair, fit, body, low, random) {
 
 // Ringlets from rows of roots, to chin length or past the shoulders. Every
 // third root adds a thinner stray spiral that lifts off the mass.
-function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4, room = 5 }) {
+function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, radius, sparse = 2.4 }) {
   const scale = low ? 1.3 : plain(hair) ? 1.1 : hair.cards ? 1 : 1.2, fewer = low ? sparse : plain(hair) ? 1.15 : hair.cards ? 1 : 1.5;
+  if (!hair.cards) hair.round = .34;
   let index = 0;
-  for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]))) {
+  for (const { turn, t, fall, sector, under } of roots(random, rings.map(([at, count]) => [at, Math.ceil(count / fewer)]), low || !hair.cards)) {
     if (!(index % 8)) yield;
     for (const stray of index++ % 3 || low || under ? [0] : [0, 1]) {
       const size = radius * scale * (stray ? .55 : .7 + .6 * random());
       // Locks from the temples lie closer, against the cheek and the neck.
-      const close = under ? .72 : !low && abs(fall) < 1.45 ? .6 : 1;
+      const close = under ? .72 : abs(fall) < 1.45 ? low ? .8 : .6 : 1;
       const { path, length, facing } = hang(fit, body, random, {
         turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare,
-        volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray) * (low ? 1.3 : 1), clear: close * (16 + 1.3 * size), rest: 1.3 * size + (low ? 12 : 5),
+        volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray), clear: close * (16 + 1.3 * size), rest: (low || !hair.cards ? 1 : 1.3) * size + 5,
       });
-      // When the cuff flattens the first turn the spiral opens up below
-      // it. Keep the solid backing at the roots, out of the free ends.
       ringlet(hair, low, random, path, {
-        length, radius: size, pitch: 2.3 * size * (.75 + .6 * random()), band: (stray ? 1.2 : 1.02) * size,
-        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : .42,
-        coreEnd: fit.cover && !low ? .38 : .9, lane: 2 * stray,
+        length, radius: size, pitch: 4.9 * size * (.8 + .6 * random()), band: (stray ? .95 : 1.17) * size,
+        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .24, core: !stray, lane: 2 * stray,
       });
     }
   }
@@ -629,19 +667,25 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
   behindEars(hair, fit, body, low, random);
   yield;
   yield* clearScalp(hair, fit.figure, fit, low ? 2.6 : 1.2);
-  lift(body, hair, room, body.chin + 40, 4);
+  // The wide live cards on long curls can cut inside a turn as they
+  // swing past the ear. Give them room up to the temple as well as over
+  // the jaw and dressed shoulder.
+  const pastShoulders = tip(PI) < body.shoulder;
+  lift(body, hair, 10, pastShoulders && plain(hair) && !low ? body.top - 95 : body.chin + 40, 4);
 }
 
 // Around the front of the parting short curls spring up from the scalp, where
 // the long ones still lie flat. They turn with the head.
 function* springs(crown, figure, fit, low, random, radius) {
-  if (!crown.cards) return;
-  for (let i = 0, n = low ? 5 : 26; i < n; i++) {
+  // Without the fine strands between locks, keep a row of smaller loops
+  // over the parting even in the lighter mesh.
+  const n = crown.cards ? low ? 5 : 26 : low ? 10 : 16;
+  for (let i = 0; i < n; i++) {
     const turn = 2.1 * ((i + random()) / n - .5), t = .97 - .5 * random() ** 1.3, aside = turn + Math.sign(turn) * (.35 + .4 * random()), size = radius * (.55 + .35 * random()) * (low ? 1.25 : 1);
     const points = [0, .3, .65, 1].map(s => place(fit, lerp(turn, aside, s), t - .12 * sin(PI * s) - .06 * s, lerp(.6 * size + 2.5, size + 5 + 7 * (1 - abs(turn)), smoothstep(s, 0, .3))));
     const curve = new CatmullRomCurve3(points);
     ringlet(crown, low, random, s => curve.getPointAt(min(s, 1)), {
-      length: curve.getLength(), radius: size, pitch: 2.1 * size, band: 1.05 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: .3,
+      length: curve.getLength(), radius: size, pitch: 4.5 * size, band: 1.05 * size, facing: points[0].clone().sub(fit.centre).normalize(), bands: 2, trail: true, stretch: .12, core: true,
     });
   }
   yield* clearScalp(crown, figure, fit, low ? 2.6 : 1.2);
@@ -881,7 +925,7 @@ function waves(studio, low) {
   return { ...cards, hairline };
 }
 
-const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95 };
+const curly = { overEars: true, cards: waves, strands: strands('curly'), structure: 'curly', roughness: .95, haze: true };
 // A coily hairline is dense to its edge. The hair is cut close where it meets
 // the ears and the neck.
 const coily = { cards: nap, strands: strands('coily'), structure: 'coily', roughness: 1, haze: true,
@@ -995,15 +1039,14 @@ const roundedAfro = defineStyle('afro', function* ({ crown, fit, low, figure }) 
   function depth(turn, t) {
     const d = direction(turn, t);
     const angle = abs(MathUtils.euclideanModulo(turn + PI, tau) - PI);
-    const inset = .038 * behindEar(angle) * smoothstep(t, .76, .92) + .02 * templeTurn(angle) * smoothstep(t, .87, .96);
+    const inset = .038 * behindEar(angle) * smoothstep(t, .76, .92) + .095 * templeTurn(angle) * smoothstep(t, .52, .9);
     // A cloud, not a ball: it swells and sinks a little from place to place.
     return (50 + 14 * abs(d.x) + 6 * max(0, -d.z) + 3.5 * sin(5 * turn + 3 * t) * sin(9 * t) + 2.5 * sin(11 * turn - 7 * t)) * smoothstep(1 - t - inset, 0, lerp(.27, .36, smoothstep(cos(turn), .2, .9))) ** .8;
   }
-  yield* cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   yield* coils(crown, fit, low, generator(211), {
-    depth, count: 280, radius: 4, pitch: 7.2, band: 4.2, splay: .75, core: .6, tufts: 3300, tuft: .68, overhang: .5, tuck: true, mixed: 1, shade: .34, bed: .88,
+    depth, count: 265, radius: 4, pitch: 7.7, band: 4.2, splay: .65, core: .6, tufts: 3100, tuft: .68, overhang: .28, tuck: true, mixed: 1, shade: .34, bed: .88, rounded: true,
   });
-  yield* haze(crown, fit, low, generator(811), depth, 3900);
+  yield* haze(crown, fit, low, generator(811), depth, 3100);
   yield* coilyEdge(crown, fit, low, { count: 3900, depth: 32 });
   yield* finishCoils(crown, figure, fit, low);
 }, { ...coily, cards: (studio, low) => nap(studio, low, true) });
@@ -1028,7 +1071,6 @@ const afro = {
 
 // Tight curls on top, fading into close-cut sides and back.
 const shortCurls = defineStyle('short_curls', function* ({ crown, fit, low, figure }) {
-  yield* cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   yield* coils(crown, fit, low, generator(223), {
     depth(turn, t) {
       const d = direction(turn, t);
@@ -1036,7 +1078,7 @@ const shortCurls = defineStyle('short_curls', function* ({ crown, fit, low, figu
     },
     count: 1500, radius: 4.2, pitch: 7.2, band: 5, splay: .5, core: .4, tufts: 1200, tuft: .55, overhang: 0, mixed: .8, shade: .3, bed: .9,
   });
-  for (const part of [crown, crown.cards]) if (part) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
+  if (crown.cards) for (const part of [crown, crown.cards]) settle(part.positions, figure, fit, low ? 5 : part.cards ? 2.5 : 1.2);
   yield* coilyEdge(crown, fit, low, { count: 3900, depth: 15, wide: .7 });
   yield* finishCoils(crown, figure, fit, low);
 }, coily);
@@ -1044,13 +1086,13 @@ const shortCurls = defineStyle('short_curls', function* ({ crown, fit, low, figu
 // Larger, separate coils with their own weight: fuller at the sides, and
 // each one droops a little at the tip.
 const twistOut = defineStyle('twist_out', function* ({ crown, fit, low, figure }) {
-  yield* cap(crown, fit, { sideburns: false, edge: { kind: 'coiled', seed: 67, bands: cropped } }, low);
   yield* coils(crown, fit, low, generator(227), {
     depth(turn, t) {
       const d = direction(turn, t);
-      return (50 + 20 * abs(d.x) + 10 * max(0, -d.z) - 6 * max(0, d.z)) * smoothstep(1 - t, 0, lerp(.21, .34, smoothstep(cos(turn), .1, .9))) ** .75;
+      const shoulder = .07 * templeTurn(abs(MathUtils.euclideanModulo(turn + PI, tau) - PI)) * smoothstep(t, .5, .9);
+      return (50 + 20 * abs(d.x) + 10 * max(0, -d.z) - 6 * max(0, d.z)) * smoothstep(1 - t - shoulder, 0, lerp(.27, .38, smoothstep(cos(turn), .1, .9))) ** .75;
     },
-    count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .3, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .34, bed: .84,
+    count: 300, radius: 6, pitch: 11, band: 4.6, splay: .45, droop: .24, core: .52, bands: 3, tufts: 2200, tuft: .85, mixed: .6, shade: .34, bed: .84, tuck: true, overhang: .52,
   });
   yield* coilyEdge(crown, fit, low, { count: 3600, depth: 30, wide: .5 });
   yield* finishCoils(crown, figure, fit, low);
@@ -1058,13 +1100,13 @@ const twistOut = defineStyle('twist_out', function* ({ crown, fit, low, figure }
 
 const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low, figure }) {
   const body = yield* settled(figure, fit);
-  yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
+  yield* cap(crown, fit, { solidLoft: 2, edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
   // The cuff combs the first turn downwards. Starting the free section
   // at full volume gives the locks a horizontal kink behind the ears.
   yield* ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
-    tip: () => max(body.chin - 4, body.shoulder + 40), volume: fit.cover ? 18 : 34, flare: fit.cover ? 0 : .2, radius: 10.5, room: 10,
+    tip: () => max(body.chin - 4, body.shoulder + 40), volume: fit.cover ? 18 : 34, flare: fit.cover ? 0 : .2, radius: 10.5,
   });
   yield* springs(crown, figure, fit, low, generator(241), 10.5);
   // Beside the face it turns with the jaw.
@@ -1072,7 +1114,7 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
 
 const longCurls = defineStyle('long_curls', function* ({ crown, lengths, fit, low, figure }) {
   const body = yield* settled(figure, fit);
-  yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
+  yield* cap(crown, fit, { solidLoft: 2, edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   lengths.weight = drape(body);
   underlay(crown, fit, low);
   yield* ringlets(lengths, fit, low, generator(233), body, {

@@ -219,10 +219,15 @@ function cut(spec, weigh) {
     const { centre, radii, offset } = fit, m = yield* skin(figure, fit), { chin } = m;
     lengths.weight = weigh?.(m);
     yield;
-    const random = generator(spec.seed), cards = !!lengths.cards;
+    const random = generator(spec.seed), cards = !!lengths.cards, blunt = !cards && spec.blunt;
+    // At crowd distance highlight the curve of the whole cut. Separate
+    // highlights on the broad sections would make them look like rods.
+    if (blunt) lengths.round = .28;
     // The kit combs its hairline cards from the hairline up to the crown,
     // across the fall of these cuts, which grow their own hairline instead.
-    yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true }, low);
+    // Keep the ridges of the cap below the solid locks all the way over
+    // the temples. The part and fringe already give these cuts their loft.
+    yield* cap({ row: crown.row, cards: crown.cards && { studio, hairline() {} } }, fit, { parted: true, solidLoft: blunt ? .12 : 1 }, low);
     if (cards && !low) openParting(crown, fit, beside);
     // Away from the head above the ears, away from the neck below them.
     const radial = p => v(p.x - centre.x, Math.max(0, p.y - centre.y), p.z - centre.z + 14 * smoothstep(-p.y, 0, 80));
@@ -299,6 +304,10 @@ function cut(spec, weigh) {
       const way = abs(angle) < 1.72 ? 1 : -1, blocked = (p, shift) => p.y < m.top(p.x, p.z + way * shift) + 24 + (spec.rigid ? 30 * smoothstep(-p.z, 20, 70) : 0);
       // At the back even a short cut lies over the slope of the neck.
       const most = falls ? 84 : abs(angle) > 2.2 ? 24 : 0, need = fall.map(p => {
+        // The solid lob is cut above the shoulders. Let the closest skin
+        // point ease its ends clear below, without snapping the hem to
+        // whole rows of the coarse shoulder map.
+        if (blunt && falls) return 0;
         for (let shift = 0; shift <= most; shift += 6) if (!blocked(p, shift)) return shift;
         return Infinity;
       });
@@ -337,10 +346,16 @@ function cut(spec, weigh) {
       // Give it enough to follow the curve of the head.
       const rows4 = low ? Math.max(steps, Math.ceil(curve3.getLength() / (tucked || spec.rigid ? 5 : 9))) : steps;
       if (facing && !tucked && cards && !low) width *= .72;
-      const guide = lock(lengths, low, path, rows4, lean, t => {
-        const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
-        return [width * fan(t) * (1 - taper * tipped) * body, deep(t) * (1 - .6 * taper * tipped) * body];
-      }, 14, feather * free(1), key, cards && from ? 6 : 0, spots.at);
+      // The roots on either side overlap at the part. Give each its full
+      // width within a few millimetres, even at the coarsest level.
+      const rowsAlong = blunt ? rows4 + (low ? 2 : 1) : rows4;
+      const intervals = low ? Math.ceil(rowsAlong / 2) : rowsAlong;
+      const station = blunt ? s => s === 0 ? 0 : lerp(.008, 1, spots.at((s * intervals - 1) / (intervals - 1))) : spots.at;
+      const guide = lock(lengths, low, path, rowsAlong, lean, t => {
+        const tipped = smoothstep(t, cards ? .6 : .7, 1), body = cards || blunt ? 1 : 1 - .75 * smoothstep(t, .82, 1.02);
+        const spread = blunt ? 1 + .12 * smoothstep(t, .3, .7) - .2 * taper * tipped : 1 - taper * tipped;
+        return [width * fan(t) * spread * body, deep(t) * (1 - .6 * taper * tipped) * body];
+      }, 14, feather * free(1), key, cards && from ? 6 : 0, station, { blunt });
       if (facing && !tucked) yield* temple(lengths.cards, fit, path, guide, side, width, spec.seed + side);
       const surface = s => deep(s) + .8;
       if (fine) fibres(lengths, low, path, lean, key, random, steps, { lanes: [0, 1, 2], half: 4.2, reach: 1.15 * width, room: fan, rise: surface, lift: 1.2, drift: 1.6, over: .4 * feather, calm: free, rows: spots, ...fine });
@@ -353,23 +368,30 @@ function cut(spec, weigh) {
     const fuller = -Math.sign(offCentre);
     for (const layer of spec.layers) {
       const { from = 'part', first = .84, last = PI - .07, span = [0, 1], groups = 4 } = layer;
-      for (const side of [-1, 1]) for (let i = 0, count = layer.count + (side === fuller && from === 'part' ? 1 : 0); i < count; i++) {
+      // The short underlayer starts at the same height all the way round.
+      // At crowd detail carry a single overlapping layer from part to hem
+      // so those roots cannot form a ledge across the outside of the cut.
+      if (blunt && from !== 'part') continue;
+      const sections = layer.count + (blunt ? 4 : 0);
+      for (const side of [-1, 1]) for (let i = 0, count = sections + (side === fuller && from === 'part' ? 1 : 0); i < count; i++) {
         const u = (i + .5) / count, jitter = random() - .5, shift = random() - .5, length = random() - .5;
-        const angle = side * lerp(first, last, u + .3 * jitter / count);
+        const angle = side * lerp(first, blunt ? PI - .01 : last, u + .3 * jitter / count);
         const heavy = side === fuller && spec.part;
         const root = from === 'part'
-          ? part(lerp(span[0], span[1], u)).add(v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
+          ? part(lerp(span[0], span[1], u)).add(blunt ? v(-.035 * side, 0, .008 * jitter) : v(side * (.012 + .03 * (i % 2)) + .02 * shift, 0, .03 * jitter))
           : dir(angle, from + .05 * shift);
         yield;
         yield* strand({
           root, angle, facing: i === 0 && from === 'part', key: side + ':' + Math.min(groups - 1, Math.floor(u * groups)),
-          w: (layer.volume ?? spec.volume) + 2.5 * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? 0,
-          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length, falls: layer.falls,
-          width: layer.width * (1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
+          w: (layer.volume ?? spec.volume) + (blunt ? .8 : 2.5) * (i % 2 ? 1 : -1) + 1.5 * shift + 1.2 * side * fuller, lift: layer.lift ?? (blunt ? 4 : 0),
+          // A slightly longer point in front, with an even line around the
+          // back. Following the hollow below the nape turns the ends up.
+          hem: layer.hem(abs(angle), m) + (layer.ragged ?? 4) * length * (blunt ? .3 : 1) + (blunt && layer.falls ? 31 - 11 * smoothstep(cos(angle), -.15, .65) : 0), falls: layer.falls,
+          width: layer.width * (blunt ? 1.13 + .22 * jitter : 1 + .6 * jitter), thickness: layer.thickness ?? 3.6, taper: layer.taper ?? .5,
           turn: typeof layer.turn === 'function' ? layer.turn(i, side) : layer.turn ?? 0,
           phase: 2.4 * sin(2.3 * angle + spec.seed) + 2.6 * shift + (layer.phase ?? 0), stretch: 1 + .3 * length, bend: (layer.bend ?? 1) * (1 + .5 * jitter), onset: .3 * jitter,
           feather: layer.feather ?? 16, steps: layer.steps ?? 30, sweep: heavy ? (layer.sweep ?? 0) * (1 - u) ** 2 : 0,
-          from: from === 'part' ? 0 : .12, tilt: .1 * side * (i % 2 ? 1 : -.4), fine: layer.fine, stray: layer.stray, wander: .18 * (random() - .5),
+          from: from === 'part' ? 0 : .12, tilt: .1 * side * (i % 2 ? 1 : -.4), fine: layer.fine, stray: layer.stray, wander: (blunt ? .045 : .18) * (random() - .5),
         });
       }
     }
@@ -454,7 +476,7 @@ function cut(spec, weigh) {
 function fullFringe({ lengths, fit: { offset }, low, random, cards, radial }) {
   for (const [row, count] of [7, 8, 8].entries()) for (let i = 0; i < count; i++) {
     const u = (i + .5) / count * 2 - 1, jitter = random() - .5, length = random();
-    const a = .74 * u + .08 * jitter, tip = .02 + .035 * length + .10 * u * u + .025 * row;
+    const a = .74 * u + (cards ? .08 : .035) * jitter, tip = .02 + .035 * length + .10 * u * u + .025 * row;
     const z = [.48, .64, .77][row], x = sin(a) * [.5, .6, .62][row];
     const root = v(x, sqrt(1 - x * x - z * z), z), brow = dir(a, .42);
     const curve = new CatmullRomCurve3([
@@ -467,9 +489,9 @@ function fullFringe({ lengths, fit: { offset }, low, random, cards, radial }) {
     const width = [9, 8.5, 7.5][row] + 3 * jitter, steps = low ? 20 : 16 - 2 * row;
     lock(lengths, low, path, steps, radial, t => {
       const fan = .3 + .7 * smoothstep(t, 0, .25), tipped = smoothstep(t, .5, 1);
-      const body = cards ? 1 : 1 - .7 * smoothstep(t, .85, 1.02);
-      return [width * fan * (1 - .2 * tipped) * body, 2.4 * (.5 + .5 * fan) * (1 - .4 * tipped) * body];
-    }, 12, 9, key);
+      const spread = cards ? 1 - .2 * tipped : 1 + .22 * tipped;
+      return [width * fan * spread, 2.4 * (.5 + .5 * fan) * (1 - .4 * tipped)];
+    }, 12, 9, key, 0, undefined, { blunt: true });
     fibres(lengths, low, path, radial, key, random, steps, { count: 3, lanes: [2, 3, 2], half: 3.4, reach: 1.3 * width, rise: () => 2.6, lift: 1.5, drift: 1.5, from: .3, to: .35, over: 7 });
   }
 }
@@ -512,7 +534,7 @@ const fine = { count: 4, half: 5.5 }, stray = { count: 2 };
 const under = { from: .34, count: 8, first: 1.0, width: 21, thickness: 3, steps: 16 };
 const specs = {
   french_bob: {
-    seed: 11, volume: 13, fringe: fullFringe,
+    seed: 11, volume: 13, fringe: fullFringe, blunt: true,
     layers: [
       { ...under, hem: (a, m) => m.chin + 20, taper: .12, turn: -.4, ragged: 3, volume: 7, feather: 7, steps: 14 },
       { count: 19, first: .8, span: [.24, 1], hem: (a, m) => m.chin + 23, width: 12, taper: .1, turn: -.5, ragged: 4, feather: 8, steps: 20,
@@ -528,7 +550,7 @@ const specs = {
     ],
   },
   lob: {
-    seed: 23, volume: 12, wave: { length: 150, depth: 2 },
+    seed: 23, volume: 12, blunt: true, wave: { length: 150, depth: 2 },
     layers: [
       { ...under, hem: (a, m) => m.shoulder - 8, taper: .25, turn: -.25, ragged: 5, volume: 6.5 },
       { count: 19, hem: (a, m) => m.shoulder - 3, falls: true, width: 12.5, taper: .35, turn: -.35, ragged: 7, steps: 28, fine, stray },

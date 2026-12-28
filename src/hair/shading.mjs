@@ -110,7 +110,8 @@ function compile(shader) {
   if (white) {
     // The vertex colour holds the average of white hairs and hairs with
     // pigment. Up close each hair is one or the other: its warmth, the same
-    // along its length, ranks it. The other end of the ranks falls out first.
+    // along its length, ranks it. Offset the white hairs in each tuft so
+    // thinning never selects only the white fibres of the same atlas lane.
     shader.uniforms.hairWhite = { value: white };
     shader.vertexShader = 'attribute vec3 aged;\nvarying vec3 vAged;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAged = aged;');
     shader.fragmentShader = `varying vec3 vAged;
@@ -126,7 +127,8 @@ function compile(shader) {
         float lanes = vMapUv.x * exp2( floor( - log2( 1.3 * max( fwidth( vMapUv.x ), 1e-5 ) ) ) );
         vec2 lane = vec2( floor( lanes ), floor( 997.0 * vAged.z + .5 ) );
         float turn = hairHash( lane ), pale = hairHash( lane + 31.0 );
-        float white = mix( smoothstep( rank - .12, rank + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .3 ), blend );
+        float order = abs( 2.0 * fract( rank + vAged.z ) - 1.0 );
+        float white = mix( smoothstep( order - .12, order + .12, vAged.x * 1.24 - .12 ), mix( vAged.x, smoothstep( pale - .1, pale + .1, vAged.x * 1.2 - .1 ), .3 ), blend );
         diffuseColor.rgb *= mix( vec3( 1.0 ), hairWhite, white ) / mix( vec3( 1.0 ), hairWhite, vAged.x );
         // A strand that stays gets finer as its neighbours go.
         float left = diffuseColor.a * ( 1.0 - vAged.y ), beside = 2.0 * abs( fract( lanes ) - .5 ), wide = mix( .65, 1.35, left );
@@ -420,7 +422,7 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
   const n = new Vector3(), g = new Vector3(), t = new Vector3(), sky = new Vector3();
   // Turns the normal at a point `out` of the groom, by its own share, and
   // returns how much light reaches it.
-  function shadeAt(px, py, pz, own, normals, a, share) {
+  function shadeAt(px, py, pz, own, normals, a, share, clipped) {
     const x = (px - origin[0]) / cell - .5, y = (py - origin[1]) / cell - .5, z = (pz - origin[2]) / cell - .5;
     const i = floor(x), j = floor(y), k = floor(z), u = x - i, v = y - j, w = z - k, o = i + nx * j + layer * k;
     view.fill(0);
@@ -438,6 +440,13 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
     // not away from the mass. What it sees stays the same.
     const level = (py - centre.y) / radii.y, short = .6 - g.dot(out);
     if (short > 0 && level > -.35) g.addScaledVector(out, 1.3 * short * min(1, (level + .35) / .3)).normalize();
+    // Stubble is thinner than a cell. At its rim the density gradient points
+    // down the forehead. The scalp carries both the sheen and the sky view.
+    if (clipped) {
+      out.set(px - centre.x, py - centre.y, pz - centre.z).divide(radii).divide(radii).normalize();
+      g.lerp(out, .88).normalize();
+      sky.copy(g);
+    }
     n.set(own[a], own[a + 1], own[a + 2]);
     if (n.lengthSq() < 1e-12) n.copy(g);
     n.normalize();
@@ -457,12 +466,12 @@ export function* shade(parts, { centre, radii }, light = 0, tint) {
   }
   for (const [k, part] of parts.entries()) {
     yield;
-    const { positions: p, triangles, uv, colors, grain, round, fine } = part, count = p.length / 3, own = facings[k];
+    const { positions: p, triangles, uv, colors, grain, round, fine, clipped } = part, count = p.length / 3, own = facings[k];
     const normals = part.normals = new Float32Array(p.length), strand = part.strand = new Float32Array(4 * count), reached = part.light = new Float32Array(count);
     const course = courses(p, triangles, uv, grain, round > 1), share = round ?? (uv ? .45 : .7);
     for (let i = 0; i < count; i++) {
       if (!(i % 8192)) yield;
-      const a = 3 * i, seen = shadeAt(p[a], p[a + 1], p[a + 2], own, normals, a, share);
+      const a = 3 * i, seen = shadeAt(p[a], p[a + 1], p[a + 2], own, normals, a, clipped ? .12 : share, clipped);
       let x = course[a], y = course[a + 1], z = course[a + 2], long = hypot(x, y, z);
       if (long < 1e-6) {
         // Without a course of its own the hair lies downwards.

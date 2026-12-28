@@ -98,9 +98,11 @@ function swept(fit, { root, end, arch, lean, lifts: [low, high, close] }) {
 }
 
 // Without cards a lock is one solid tapered ribbon.
-function solid(hair, low, { path, radial }, { width, thickness, steps, key }) {
+function solid(hair, low, { path, radial }, { width, thickness, steps, key, loose }) {
   lock(hair, low, path, steps, radial, t => {
-    const taper = 1 - smoothstep(t, .76, 1.05);
+    // The ends of a sheaf show skin or cloth between the strands well
+    // before its last row. Match that loss of volume on the solid locks.
+    const taper = loose ? (1 - .22 * smoothstep(t, .4, .67)) * (1 - smoothstep(t, .65, 1)) : 1 - smoothstep(t, .76, 1.05);
     return [width * (.22 + .78 * smoothstep(t, 0, .16)) * taper, 1.4 * thickness * (.4 + .6 * smoothstep(t, 0, .14)) * taper];
   }, 14, 0, key);
 }
@@ -162,12 +164,17 @@ function sheaf(hair, low, studio, random, { path, radial }, { width, thickness, 
       // bow past one another around the cheek, then rejoin below it.
       const border = edge * (middle + offset) > .12;
       const split = border ? .69 + .19 * cos(beat + r) : 1;
-      strip(border ? 1 + Number(r % 3 === 1) : (c + r) % 2 + (wispy ? 1 : 0), floor(.05 * n * random()), n * (length - .06 * random()) * (1 - short - (loose ? .1 * apart() : 0)), (at, t) => {
+      // Keep a long outer strand and stagger the rest independently of
+      // the clump. Several pointed clumps ending together read as teeth.
+      const first = floor(.05 * n * random()), end = random();
+      const cut = blunt || wispy ? .06 * end : r ? .115 * end : -.025 * end;
+      strip(border ? 1 + Number(r % 3 === 1) : (c + r) % 2 + (wispy ? 1 : 0), first, n * (length - cut) * (1 - short - (loose ? .1 * apart() : 0)), (at, t) => {
         const tip = blunt ? 0 : smoothstep(t, .6, 1);
         const bow = border ? smoothstep(at, 0, .23) * (1 - smoothstep(at, .42, .78)) : 0;
         const drift = edge * bow * (.14 + .26 * sin(beat + 1.9 * r + 13 * at));
-        const free = smoothstep(at, .45, .95), centre = middle + offset * (1 - .5 * tip) + sway * sin(beat + 5 * at) + off * free;
-        return [width * fan(at) * (centre + drift), half * fan(at) * split * (1 - .4 * tip) * (1 - slim * free) * sprout(at), rise * lifted(at), tilt * lifted(at)];
+        const free = smoothstep(at, .45, .95), centre = middle + offset * (1 + .26 * tip) + sway * sin(beat + 5 * at) + off * free;
+        const taper = .4 + .32 * end;
+        return [width * fan(at) * (centre + drift), half * fan(at) * split * (1 - taper * tip) * (1 - slim * free) * sprout(at), rise * lifted(at), tilt * lifted(at)];
       });
     }
   }
@@ -408,12 +415,16 @@ function* mane({ crown, lengths, fit, low, studio, figure }, body, look) {
   }
   function* draw({ spec, scalp, steps = scalp ? 20 : spec.wave ? 52 : 36, ...shape }) {
     yield;
-    const hair = scalp ? crown : lengths, strandOf = scalp ? swept(fit, spec) : strand(body, fit, spec);
+    const hair = scalp ? crown : lengths, loose = !hair.cards && look === original && spec.way === 1;
+    // Compare the solid cut to the visible fringe of the cards. Their
+    // last few centimetres are only isolated strands over the chest.
+    const fall = loose ? { ...spec, hem: spec.hem + 27 } : spec;
+    const strandOf = scalp ? swept(fit, spec) : strand(body, fit, fall);
     if (hair.cards) {
       if (shape.facing && !low) shape.width *= tied ? .8 : .72;
       const guide = sheaf(hair, low, studio, random, strandOf, { ...shape, steps, loose: spec.way === 1 && !tied });
       if (shape.facing) yield* temple(hair.cards, fit, strandOf.path, guide, shape.facing, shape.width * (tied ? 1.1 : 1), look.seed + shape.facing);
-    } else solid(hair, low, strandOf, { ...shape, steps });
+    } else solid(hair, low, strandOf, { ...shape, steps, loose });
   }
   for (const lock of locks) yield* draw(lock);
   // The lock at the face is narrow. Another closes the gap that it leaves over
@@ -455,7 +466,7 @@ function style(id, look = looks[id]) {
     // Loose lengths hide the nape and the ears.
     const { brow, sideburn } = fringeBands, open = { brow, sideburn };
     yield* cap(build.crown, build.fit, { axis: look.tied ? .6 : .62, tied: !!look.tied, radial: !!look.tied, undercoat: true,
-      edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open } }, build.low);
+      edge: { seed: look.seed + 7, bands: look.tied ? fringeBands : open, kind: look.tied ? 'fine' : 'swept' } }, build.low);
     yield* mane(build, body, look);
     yield;
     // The sides of a wide lock may dip where the body swells beside it.
