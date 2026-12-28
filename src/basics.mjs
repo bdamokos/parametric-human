@@ -151,7 +151,7 @@ function sleeveRoom(bones, lines, jacket) {
   const p = new Vector3(), { smoothstep, lerp } = MathUtils;
   return (vertex, skin) => {
     const arm = skin.reduce((sum, [joint, weight]) => sum + (limb[joint] ? weight : 0), 0);
-    if (arm <= .35) return 1;
+    if (!jacket && arm <= .35) return 1;
     const { elbow, upper, upperLength, axis, cuff } = lines[vertex.x < 0 ? 1 : 0];
     p.copy(vertex).sub(elbow);
     const lower = p.dot(upper) + p.dot(axis) > 0;
@@ -161,7 +161,11 @@ function sleeveRoom(bones, lines, jacket) {
     const fitted = lerp(jacket ? .56 : .40, jacket ? .38 : .32, forearm);
     // Allow room for the wrist to turn beneath the band.
     const wrist = jacket ? fitted : lerp(fitted, .44, smoothstep(t, cuff - .086, cuff - .044));
-    return lerp(1, wrist, shaft);
+    // A zipped coat keeps the chest allowance in the body. The sleeve
+    // needs just its lining over the deltoid, even at the shoulder seam.
+    const across = Math.abs(vertex.x) - Math.abs(elbow.x - upper.x * upperLength);
+    const head = jacket ? 1 - .5 * smoothstep(across, -.042, .010) * (1 - smoothstep(t / upperLength, -.80, -.54)) : 1;
+    return lerp(head, wrist, shaft);
   };
 }
 

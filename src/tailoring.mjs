@@ -344,11 +344,17 @@ export function* tailor(figure, geometry, inset, level, slot, main, trim, full, 
     }
     draw(ring);
   }
+  // The zip jacket turns off the shoulder point towards the armpit.
+  // Raglan sleeves join the neck band and run down to the underarm.
+  const seam = finish?.seam ? v => v.seam : zip && full && figure.meta.stage === 'adult'
+    ? ({ p }) => {
+      const drop = shoulder.y - p.y;
+      return Math.abs(p.x) - shoulder.x - .038 + .042 * ramp(-.062, .075, drop) - .58 * Math.max(0, drop - .075);
+    }
+    : v => Math.abs(v.p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - v.p.y);
   function panel(ring) {
     if (ring.length < 3) return;
     if (slot !== 'bottom') {
-      // Raglan sleeves join the neck band and run down to the underarm.
-      const seam = finish?.seam ? v => v.seam : v => Math.abs(v.p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - v.p.y);
       if (ring.every(v => seam(v) < -.004)) return paint(ring, 0);
       if (ring.every(v => seam(v) > .005)) return paint(ring, 5);
       const sleeve = part => paint(part, 5), thread = [[-.002, 0], [.001, 4], [.004, zip ? 2 : 5]];
