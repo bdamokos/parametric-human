@@ -62,14 +62,15 @@ function strides(distance, preferred, pace, longest = 1.18) {
 // speed), `stride` (share of the usual step), `maxStep` (m), `both` (more double support, share of a step), `ahead`
 // (hips over the feet, m), `turn` (share of the pelvis and thorax rotation),
 // `swing` (share of the arm swing) and `face` (how far the body turns away from
-// its line of travel, radians).
+// its line of travel, radians), width (share of the usual step width) and
+// lateral (offset of the stepping line, metres to the left).
 function readLoad(load) {
   if (!load) return null;
   return s => {
-    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0 } = load(s) ?? {};
-    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1))
+    const { pace = 1, stride = 1, maxStep = Infinity, both = 0, ahead = 0, turn = 1, swing = 1, face = 0, width = 1, lateral = 0 } = load(s) ?? {};
+    if (!(pace > 0 && pace <= 1.5 && stride > 0 && stride <= 1.25 && maxStep >= .2 && both >= 0 && both <= .1 && Math.abs(ahead) <= .3 && turn >= 0 && turn <= 1 && swing >= 0 && swing <= 1 && Math.abs(face) <= 1 && width >= .5 && width <= 1.5 && Math.abs(lateral) <= .1))
       throw RangeError('Invalid walking load at ' + s + ' m');
-    return { pace, stride, maxStep, both, ahead, turn, swing, face };
+    return { pace, stride, maxStep, both, ahead, turn, swing, face, width, lateral };
   };
 }
 
@@ -416,6 +417,8 @@ export function buildPlan({
   const { transfer } = gait, preferred = gait.stepLength * (1 - .18 * caution);
   stepWidth ??= Math.min(stanceWidth, clamp(.118 * legLength, .092 * small, .13) * (1 + .5 * caution) + (carried?.stepWidthAdd ?? 0));
   if (!(stepWidth >= .09 * small && stepWidth <= .55 * legLength)) throw RangeError('Invalid step width');
+  const walkRadius = (s, variation = 0) => Math.max(.045 * small, stepWidth / 2 * (load?.(s).width ?? 1) * (1 + variation));
+  const sideShift = s => load?.(s).lateral ?? 0;
   const passingWidth = Math.max(.135 * small, .17 * legLength);
   const half = stanceWidth / 2;
   const plant = (center, yaw, side, radius = half) =>
@@ -505,7 +508,7 @@ export function buildPlan({
     const u = clamp(s / distance), angle = path.heading(u), at = s >= distance ? goal : path.at(u);
     if (ends && s >= reach) return { x: ends[which].position.x, z: ends[which].position.z, yaw: ends[which].yaw };
     const toes = angle - (s >= distance ? 0 : sign(which) * 4 * degree);
-    const p = at.clone().addScaledVector(left(angle), sign(which) * (s >= distance ? half : stepWidth / 2) + aside);
+    const p = at.clone().addScaledVector(left(angle), sign(which) * (s >= distance ? half : walkRadius(s)) + aside + (s >= distance ? 0 : sideShift(s)));
     return { x: p.x, z: p.z, yaw: toes };
   };
   // Every foothold of the route on the real surface.
@@ -562,7 +565,7 @@ export function buildPlan({
         const first = yaw + Math.sign(change) * opening * degree;
         begun = .34 * legLength;
         side = open(change);
-        place(plant(path.at(begun / distance), first, side, stepWidth / 2), 'walk', begun, .2);
+        place(plant(path.at(begun / distance).addScaledVector(left(first), sideShift(begun)), first, side, walkRadius(begun)), 'walk', begun, .2);
         steps[0].opens = true;
       } else pivot(origin, heading);
     }
@@ -610,8 +613,9 @@ export function buildPlan({
       if (begun) angle = feet[other(side)].yaw + clamp(angle - feet[other(side)].yaw, -72 * degree, 72 * degree);
       const center = last ? goal.clone() : path.at(u);
       // Gather to the standing width at either end of the route.
-      let radius = last || micro ? half : Math.max(.045 * small, stepWidth / 2 * (1 + (vary[i]?.width ?? 0)));
+      let radius = last || micro ? half : walkRadius(s, vary[i]?.width);
       if (hold) center.addScaledVector(left(tangent), hold.aside);
+      if (!last && !micro) center.addScaledVector(left(tangent), sideShift(s));
       const clear = (which, r) => plant(center, angle, which, r).position.distanceTo(feet[other(which)].position) >= .14 * small;
       // A sharp bend or a combined side-step and contrary turn can put the
       // requested landing on the support. Defer that rotation until gathered.

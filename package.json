@@ -30,6 +30,8 @@
     "./solvers/encounters": "./src/solvers/encounters.mjs",
     "./solvers/sit-to-stand": "./src/solvers/sit-to-stand.mjs",
     "./solvers/phone-interaction": "./src/solvers/phone-interaction.mjs",
+    "./solvers/corridor": "./src/solvers/corridor.mjs",
+    "./solvers/composer": "./src/solvers/composer.mjs",
     "./solvers/scapulohumeral": "./src/shared/scapulohumeral.mjs",
     "./sunburn": "./src/sunburn/index.mjs",
     "./node": "./src/node/index.mjs",
