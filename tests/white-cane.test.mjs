@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { Group, Vector3 } from 'three';
+import { Box3, Group, Line3, Vector3 } from 'three';
 import { assembleHuman } from '../src/assemble.mjs';
 import { loadHuman } from '../src/node/index.mjs';
+import { createTravelPack, travelPack } from '../src/props/luggage.mjs';
+import { motionPanels } from '../src/shared/cloth.mjs';
 import { createWhiteCane } from '../src/props/white-cane.mjs';
 import { createCaneWalk } from '../src/solvers/white-cane.mjs';
 
@@ -115,5 +117,145 @@ for (const family of ['male', 'female']) {
     assert.equal(stage.children.length, 0);
     assert.throws(() => walk.sample(0), /disposed/);
     t.diagnostic('Max grip IK error ' + (maximumMiss * 1000).toFixed(2) + ' mm, max orientation error ' + (maxOrientation * 180 / Math.PI).toFixed(2) + '°');
+  });
+}
+
+test('folding sections remain connected and tips retain their profile at all three LODs', () => {
+  for (const tip of ['roller', 'pencil', 'ball']) {
+    let count = Infinity;
+    for (const lod of [0, 1, 2]) {
+      const length = 1.24;
+      const open = createWhiteCane({ variant: 'folding', tip, lod, length });
+      const closed = createWhiteCane({ variant: 'folding', folded: true, tip, lod, length });
+      const rigid = createWhiteCane({ variant: 'rigid', tip, lod, length });
+      for (const cane of [open, rigid]) {
+        const { reach, tipRadius } = cane.userData;
+        near(world(cane.getObjectByName('tip-center')), new Vector3(0, -reach, 0), 1e-8, 'open shaft axis');
+        assert.ok(Math.abs(.082 + reach + tipRadius - length) < 1e-8);
+        const loop = new Box3().setFromObject(cane.userData.loop).getSize(new Vector3());
+        assert.ok(loop.x > .076 && loop.y > .12, 'wrist loop has a hand-sized opening');
+      }
+      const sections = closed.children.filter(part => part.name.startsWith('Folding section'));
+      assert.equal(sections.length, 4);
+      assert.equal(closed.children.filter(part => part.name === 'Folded shock cord').length, 3);
+      for (const [i, section] of sections.entries()) {
+        assert.ok(section.position.x === i * .021);
+        assert.ok(new Vector3(0, 1, 0).applyQuaternion(section.quaternion).y * (-1) ** i > .999);
+      }
+      const folded = new Box3().setFromObject(closed).getSize(new Vector3());
+      assert.ok(folded.y < .38 * length && folded.x > .067, 'compact parallel bundle');
+      let vertices = 0;
+      open.traverse(part => { vertices += part.geometry?.attributes.position.count ?? 0; });
+      assert.ok(vertices < count, 'coarser LOD uses fewer vertices');
+      count = vertices;
+      for (const cane of [open, closed, rigid]) cane.userData.dispose();
+    }
+  }
+  assert.throws(() => createWhiteCane({ variant: 'rigid', folded: true }), /Only a folding/);
+});
+
+const V = () => new Vector3();
+const ahead = yaw => new Vector3(-Math.sin(yaw), 0, Math.cos(yaw));
+const across = yaw => new Vector3(Math.cos(yaw), 0, Math.sin(yaw));
+
+for (const family of ['male', 'female']) {
+  test(family + ' adult rolls in step on uneven ground and checks each change before crossing', async t => {
+    const file = join(process.env.HUMAN_BASES ?? '', family + '_base.glb');
+    const side = family === 'male' ? 'right' : 'left';
+    const free = family === 'male' ? 'left' : 'right';
+    const skirt = family === 'female';
+    const human = assembleHuman(await loadHuman(file), { level: 'live',
+      wardrobe: ['basic_top', skirt ? 'a_line_skirt' : 'trousers', 'shoes'] });
+    t.after(() => human.dispose());
+    const bag = createTravelPack();
+    t.after(() => bag.userData.dispose());
+    const shoes = human.lod[0].find(mesh => mesh.material.name === 'Garment_feet');
+    const hem = motionPanels(human).find(p => p.kind === 'skirt' && human.lod[0].includes(p.mesh))?.mesh;
+    assert.ok(shoes && (!skirt || hem));
+    const garment = skirt ? [shoes, hem] : [shoes];
+    const sideSign = free === 'left' ? 1 : -1;
+    const edge = 1.6;
+    const route = { side, speed: .85, targetPos: { x: 0, z: 3.3 },
+      technique: 'constant-contact', cane: { variant: 'folding', tip: 'roller' }, createProp: createWhiteCane };
+    const ground = (x, z) => .018 * z + .017 * Math.cos(4 * x + 5 * z);
+    const contact = createCaneWalk(human, { ...route, ground, waypoints: [{ x: 0, z: 1.7 }],
+      targetPos: { x: -.65, z: 3.3 }, targetYaw: .6 });
+    t.after(() => contact.dispose());
+    const { roller, tipRadius } = contact.prop.userData;
+    const line = new Line3(), p = V(), q = V(), bagBounds = new Box3();
+    let previous, travelled = 0;
+    for (let i = 0; i <= 192; i++) {
+      const frame = contact.sample(i / 192 * contact.duration);
+      const { tip, tipCenter, grip, yaw } = frame;
+      const gap = tip.y - ground(tip.x, tip.z);
+      assert.ok(Math.abs(gap) < .003, 'uneven ground contact ' + gap + ' at ' + frame.time);
+      if (previous) travelled += tip.distanceTo(previous);
+      previous = tip;
+      if (i % 4) continue;
+      line.set(grip, tipCenter);
+      for (const mesh of garment) {
+        let distance = Infinity;
+        for (let j = 0; j < mesh.geometry.attributes.position.count; j += 3) {
+          mesh.getVertexPosition(j, p).applyMatrix4(mesh.matrixWorld);
+          distance = Math.min(distance, p.distanceTo(line.closestPointToPoint(p, true, q)));
+        }
+        assert.ok(distance > .033, mesh.material.name + ' to shaft ' + distance + ' at ' + frame.time);
+      }
+      const wrist = world(human.bones['hand_' + free[0]]);
+      bag.rotation.y = -yaw + sideSign * Math.PI / 2;
+      bag.position.copy(wrist).addScaledVector(across(yaw), sideSign * .035)
+        .addScaledVector(ahead(yaw), .026).add(new Vector3(0, -travelPack.loop.height - .052, 0));
+      bag.updateMatrixWorld(true);
+      bagBounds.setFromObject(bag);
+      for (let j = 0; j <= 32; j++)
+        assert.ok(bagBounds.distanceToPoint(line.at(j / 32, p)) > .033, 'carried bag clearance');
+    }
+    assert.ok(travelled > 4);
+    assert.ok(Math.abs(roller.rotation.x * tipRadius - travelled) < .05, 'rolling distance matches tip travel');
+
+    assert.ok(contact.taps.length >= 5);
+    for (const tap of contact.taps) {
+      const frame = contact.sample(tap.time);
+      assert.ok(frame.feet[tap.lead].planted);
+      const offset = frame.tip.clone().sub(frame.pelvis).dot(across(frame.yaw));
+      assert.ok(offset * (tap.lead === 'left' ? -1 : 1) > .17, 'tip is opposite the lead foot');
+    }
+    contact.dispose();
+
+    for (const kind of ['kerb-up', 'kerb-down', 'tactile']) {
+      const ground = (x, z) => z < edge || kind === 'tactile' ? 0 : kind === 'kerb-up' ? .14 : -.14;
+      const tactile = kind === 'tactile' ? (x, z) => Math.abs(x) < .66 && z >= edge && z < edge + .48 : undefined;
+      const walk = createCaneWalk(human, { ...route, ground, tactile });
+      try {
+        assert.deepEqual(walk.events.map(e => e.kind), [kind]);
+        const [event] = walk.events;
+        const start = walk.sample(event.pause);
+        const end = walk.sample(event.resume);
+        assert.equal(start.event, kind);
+        assert.ok(start.checking && end.checking);
+        assert.ok(start.feet.left.planted && start.feet.right.planted);
+        for (const side of ['left', 'right']) {
+          assert.ok(start.feet[side].plant.position.z < edge, 'foot stays on the near side');
+          near(start.feet[side].ankle, end.feet[side].ankle, 1e-8, 'foot waits during the check');
+        }
+        assert.ok(Math.abs(start.tip.z - edge) < .045, 'tip stops at the near edge');
+        assert.ok(end.tip.z > edge + .045, 'tip reads the far side');
+        assert.ok(Math.abs(end.tip.y - ground(end.tip.x, end.tip.z)) < .003, 'tip finds the far surface');
+        const finish = walk.sample(walk.duration);
+        assert.ok(finish.feet.left.plant.position.z > edge && finish.feet.right.plant.position.z > edge);
+        const moment = event.pause + .31, saved = walk.sample(moment);
+        const bones = human.skeleton.bones.map(b => b.quaternion.clone());
+        const roll = walk.prop.userData.roller.rotation.x;
+        walk.sample(walk.duration);
+        walk.sample(.1);
+        near(walk.sample(moment).tip, saved.tip, 1e-6, 'same edge probe after a seek');
+        assert.equal(walk.prop.userData.roller.rotation.x, roll);
+        for (const [i, bone] of human.skeleton.bones.entries()) {
+          assert.ok(bone.quaternion.angleTo(bones[i]) < 1e-6, 'same pose after a seek: ' + bone.name);
+        }
+      } finally {
+        walk.dispose();
+      }
+    }
   });
 }

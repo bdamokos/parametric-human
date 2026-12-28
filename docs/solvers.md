@@ -172,6 +172,40 @@ The phase sequence follows [Perry’s description of normal gait](https://www.oa
 - [Schreiber and Moissenet (2019)](https://doi.org/10.1038/s41597-019-0124-4) provide [whole-body marker trajectories](https://doi.org/10.6084/m9.figshare.7734767). The usual-speed trials informed the lateral shift, vertical excursion and opposing shoulder and pelvic rotations. The breadth adjustment is an animation choice informed by [whole-body gait variation](https://pubmed.ncbi.nlm.nih.gov/25548119/).
 - [Walking on real ground](walking.md#compared-with-recorded-people) compares the current figure with recorded stops, stairs, ramps and ages, and lists those sources.
 
+## White cane navigation
+
+`createCaneWalk` layers a mobility cane over an adult walking route. Give it the prop factory, add `prop` to the scene and sample the controller in seconds. Blind and low-vision travellers use the cane to read the surface ahead as they walk. The travel technique and which hand holds the cane are choices for the character.
+
+```js
+import { createWhiteCane } from 'parametric-human/props/white-cane';
+import { createCaneWalk } from 'parametric-human/solvers/white-cane';
+
+function caneRoute(human, scene) {
+  const walk = createCaneWalk(human, {
+    createProp: createWhiteCane,
+    side: 'left',
+    technique: 'constant-contact',
+    cane: { variant: 'folding', tip: 'roller' },
+    targetPos: { x: 0, z: 4 },
+    ground: (x, z) => z < 1.8 ? 0 : .12,
+    tactile: (x, z) => Math.abs(x) < .7 && z >= 2.8 && z < 3.25,
+  });
+  scene.add(walk.prop);
+  return walk;
+}
+```
+
+- **Travel.** The default `technique: 'two-point'` taps at opposite heel strikes and brings the tip to centre for pivots and stops. `'constant-contact'` sweeps along the surface, just outside the shoulders, with the opposite foot landing at each reversal. The wrist guides the sweep. The roller turns in proportion to travel along the surface. The cane is fitted to the figure's stance height and reach. Use `length` in metres for a specified fit.
+- **Prop.** Use `createWhiteCane({ variant: 'rigid' | 'folding', tip: 'roller' | 'pencil' | 'ball', lod: 0 | 1 | 2 })`. Detail goes from close-up (0) to distant (2). The explicit variants have a rubber grip, wrist loop and white and red visibility tape. The folding cane has four sections and can be created with `folded: true` for carrying or storage. The origin is at the grip and the open shaft runs down local −Y. Use the open cane for walking. Calling the factory without variant or tip options gives the telescoping-collar cane with its rounded nylon tip.
+- **Surface changes.** Constant contact checks sharp rises and drops in `ground` by default. Supply `tactile(x, z)` to mark detectable paving. The walker comes to double support and feels the change with the tip before stepping on. `detect` overrides the default feature checks. The solver reads a height field and a tactile footprint. Use a foot-traversable route and keep a carried bag beside the opposite hand.
+- **Time.** `sample(seconds)` can seek in any order. Sample times, `duration`, and the times in `taps` and `events` include pauses. The underlying footstep `plan` and the sample's `walkTime` use the walking clock. Each event gives the surface kind, world-space point, and `found`, `pause` and `resume` times. `dispose()` removes and releases the cane.
+
+### Orientation and mobility references
+
+- [Able Australia's orientation and mobility guide, page 6](https://ableaustralia.org.au/wp-content/uploads/2020/11/Deafblind-Orientation-and-Mobility-Best_Practice_Principles-Leaflet-Updated-20-11-2020.pdf#page=6) describes alternating the cane with foot contact for both techniques and keeping the arc just outside the shoulders. The constant-contact arc here extends 2.5 cm past each shoulder.
+- [Kim, Wall Emerson and Curtis](https://pmc.ncbi.nlm.nih.gov/articles/PMC3013374/) describe the contact and release cues behind drop-off detection and compare techniques and tips. [Kim and colleagues' cane-length and arc-width study](https://pmc.ncbi.nlm.nih.gov/articles/PMC5737748/) discusses fitting the cane to the traveller and the effect of exaggerated sweep widths.
+- [A study of guided-touch instruction](https://link.springer.com/article/10.1007/s10746-023-09690-6) documents feeling the face of a rising kerb and drawing the tip up it. [Sauerburger](https://www.sauerburger.org/JVIBcane.html) describes extending the cane over a descending kerb to feel the change at the wrist. The 0.72 s check is an animation choice. [Lighthouse Guild](https://lighthouseguild.org/news/detectable-warning-surfaces-and-their-importance-to-pedestrians-everywhere/) describes using tactile paving as a route cue.
+
 ## Chair transfers
 
 Set `direction: 'rise'` to stand up or `direction: 'sit'` to sit down. You can scrub either movement in seconds. On the way up, each heel lifts, the foot moves back under the knee and the sole rolls flat. The trunk swings forward before the hips leave the seat. Hips and knees then open together, and the trunk is upright last. On the way down, the trunk gives a little as weight settles onto the seat, then straightens as the feet move forward one at a time.
