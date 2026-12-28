@@ -4,7 +4,8 @@ import { contract } from '../contract.mjs';
 import { bindGarment, fittedPositions, hideCovered } from '../garment.mjs';
 import { worldPoint } from '../math.mjs';
 import { tailor } from '../tailoring.mjs';
-import { armTest, castWrists, headTest, coversTop, hasCoat, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { armTest, castWrists, headTest, has, coversTop, hasCoat, limbLength, underNeck, waist, watchedWrists } from './patterns.mjs';
+import { seatedRise } from './pants-block.mjs';
 import { bodice } from './bodice.mjs';
 import { readCut } from './cut.mjs';
 import { jersey } from './foundation.mjs';
@@ -36,11 +37,14 @@ import { textileInSteps } from './textiles.mjs';
 export function upper(cut) {
   const { slot = 'top' } = cut;
   return {
-    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
+    slots: [slot], options: ['color', 'trim', 'cut', 'maternity', ...cut.weave === 'oxford' ? ['buttoned'] : cut.magnetic ? ['buttons'] : [], ...cut.worn ? ['sleeves'] : [], ...cut.waist ? ['tuck'] : [], ...cut.fastening ? ['open'] : []],
     install: Object.assign(function* ({ figure, recipe, options, own }) {
       const spec = tucked(wornUp(cut, options), options), { long, sleeve = .74, vee = 0 } = spec;
       if (spec.weave === 'oxford' && options.buttoned !== undefined && typeof options.buttoned !== 'boolean') {
         throw new TypeError('Expected a boolean for oxford_shirt.buttoned');
+      }
+      if (spec.magnetic && options.buttons !== undefined && typeof options.buttons !== 'boolean') {
+        throw new TypeError('Expected a boolean for magnetic_shirt.buttons');
       }
       readCut(options);
       const asked = maternity(figure, slot, options.maternity, { usual: spec.waistRise ? 'empire' : jersey(spec) || !spec.extend ? 'ruched' : 'relaxed', opens: Boolean(spec.opens) });
@@ -74,6 +78,9 @@ export function upper(cut) {
       const height = neck.y + .012 * figure.nativeHeight + (spec.neck ?? 0);
       const length = long ? limbLength(figure, 'lowerarm_', 'hand_', sleeve)
         : limbLength(figure, 'upperarm_', 'lowerarm_', sleeve);
+      const seatedTuck = spec.tucked && has(recipe, 'seated_trousers');
+      const hip = seatedTuck && worldPoint(figure.bones.thigh_l);
+      const rise = seatedTuck && (z => seatedRise(z - hip.z));
       const restore = [], fits = [[], []], motion = sleeveData(figure, spec);
       const firstPanel = motionPanels(figure).length, levels = [], arms = [[], []], cuffs = [[], []];
       let web, trunk, net, parted;
@@ -93,7 +100,7 @@ export function upper(cut) {
           atNeck[i] = collar <= .006 ? 1 : collar <= underNeck(z) * steep ? 2 : 0;
           return Math.min(p.y - belt + (dip ? dip(p) : 0), collar);
         }
-        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, open, worn, belly, dip, parts: Boolean(parts) };
+        const ctx = { figure, recipe, options, own, body, spec, level, simple, main, trim, belt, neck, shoulder, rise, open, worn, belly, dip, parts: Boolean(parts) };
         const { geometry, depth, inset, seam, full } = yield* bodice(ctx, cover);
         own(geometry);
         yield;
@@ -117,6 +124,7 @@ export function upper(cut) {
         const tail = yield* made(spec.extend?.({ ...ctx, mesh, inset: interior }));
         if (tail) fits[level].push(tail);
         yield;
+        if (tucked) ctx.belt -= .017;
         const details = spec.decorate && (yield* sew({ ...ctx, mesh, inset: interior, tail: tail?.mesh }, spec.decorate));
         if (details) yield* made(spec.finishDetails?.(details, ctx));
         if (parts) yield* openFront({ ...ctx, mesh, inset: interior }, { mesh, details, tail: tail && { mesh: tail.mesh, ...tail.front } }, { ...parts, top: belt + parts.top * (shoulder.y - belt) });
@@ -175,7 +183,7 @@ export function upper(cut) {
         if (!panels) return;
         const drawn = panels.length && watches.size ? fitCuffs(figure, panels) : {};
         const [, { body, skin, whole }] = levels, { attributes } = body.geometry;
-        web = yield* shoulderFit(figure, { cut: net, belt, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
+        web = yield* shoulderFit(figure, { cut: net, belt: seatedTuck ? belt + .05 : belt, grips: !spec.extend, lifted: spec.lifted, fabric: shoulderCloth(spec), levels: figure.lod.map(level => level.filter(m => m.material.name === material.name)),
           skin: { points: skin, normals: attributes.normal.array, attributes, index: whole } });
         yield;
         // The shell of the first level sets one drape for all layers. The sleeves
@@ -205,7 +213,7 @@ export function upper(cut) {
         if (!spec.waistRise && (outer || !coversTop(recipe))) {
           const own = figure.lod.map(level => level.filter(m => m.material.name === material.name));
           trunk = yield* trunkFit(figure, own, {
-            belt, top: belt + .23, half: spec.half, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : .012,
+            belt, top: belt + .23, half: spec.half, grips: spec.weave === 'cashmere' ? .045 : spec.extend ? 0 : seatedTuck ? .075 : .012,
             stiff: outer ? .3 : spec.weave === 'oxford' ? .06 : .12, calmed: outer ? 0 : .5, heavy: outer ? 3 : 0, shares: Object.values(contract.pose.trunkShares),
             beneath: figure.lod[0].filter(m => ['Human_skin', 'Garment_bottom', outer && 'Garment_top'].includes(m.material.name)),
           });

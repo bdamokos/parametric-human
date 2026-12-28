@@ -88,10 +88,11 @@ export function setWorld(link, frame) {
 }
 
 // Turn an upper arm like setWorld, on the collarbone and blade that belong to
-// it. The pose before then leaves no trace in the shoulder.
-export function carryArm(skeleton, side, link, frame) {
+// it. The pose before then leaves no trace in the shoulder. `controls` lift the
+// shoulder or bring it forward, in degrees.
+export function carryArm(skeleton, side, link, frame, controls) {
   const girdle = shoulderGirdle(skeleton), s = side[0];
   link.b.parent.parent.parent.updateWorldMatrix(true, false);
-  girdle.pose(s, girdle.read(s, frame.clone().multiply(link.q)), girdle.controls[s]);
+  girdle.pose(s, girdle.read(s, frame.clone().multiply(link.q)), controls ?? girdle.controls[s]);
   girdle.drive(s);
 }

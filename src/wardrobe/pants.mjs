@@ -9,7 +9,7 @@ import { pantsShell } from './pants-shell.mjs';
 import { ankleShare, hasTop, includePatterns } from './patterns.mjs';
 import { textileInSteps } from './textiles.mjs';
 
-function pantsPattern(spec) {
+export function pantsPattern(spec) {
   return {
     slots: ['bottom'], options: ['color', 'trim', 'break', 'cut', 'maternity'],
     * install({ figure, recipe, options, own }) {
@@ -50,7 +50,6 @@ function pantsPattern(spec) {
   };
 }
 
-export { pantsPattern };
 
 export const dinnerTrousers = pantsPattern({
   style: 'dinner', weave: 'hopsack', color: '#0e192c', trim: '#0c0d11',

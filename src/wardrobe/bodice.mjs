@@ -155,6 +155,10 @@ export function* bodice(ctx, cover) {
     v.p.y = belt;
     return { a, ...v };
   }) : hem;
+  if (ctx.rise) for (const v of waist) {
+    v.p.y = belt + ctx.rise(v.p.z);
+    v.skin = spine[0];
+  }
   for (const v of waist) v.id = vertex(v.p, v.skin, 0);
   let row = waist;
   const lower = 24;
@@ -181,6 +185,7 @@ export function* bodice(ctx, cover) {
         p.lerp(seam.p.setY(h + belt), 1 - free);
         skin = mix(seam.skin, skin, free);
       }
+      if (ctx.rise) p.y += ctx.rise(p.z) * (1 - smoothstep(h, 0, .18));
       if (ctx.belly) {
         if (ctx.dip) p.y -= ctx.dip(p) * (1 - smoothstep(h, 0, .2));
         ctx.belly.clear(p, ctx.worn === 'ruched' ? ruche(a, p.y) * free : 0, ctx.spec.extend ? 1 : max(.1, free));

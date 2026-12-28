@@ -22,6 +22,7 @@ export { groundStairs, groundSlope, groundCobbles, groundHeightfield } from './g
 export { footprintsAt, pressFootprints } from './footprints.mjs';
 export { assessRoute, ROUTE_REFERENCES } from './route-report.mjs';
 export { typicalWalker } from './walker.mjs';
+export { WALKING_MOODS } from './walking-mood.mjs';
 export { measureOutline, withThings, riderOutline, outlineGap } from './outline.mjs';
 export { trackAt } from './track.mjs';
 export { planQueue, closestPair } from './queue.mjs';
@@ -39,7 +40,7 @@ export { readSpeech, SPEECH_FORMATS } from './speech-input.mjs';
 export { readSpeaking, SPEAKING } from '../shared/speaking.mjs';
 export { hearSpeech } from './speech-audio.mjs';
 export { spell, SPELLED_LANGUAGES } from './spelling.mjs';
-export { breathingRate, sampleBreathing, stepBreathing } from './breathing.mjs';
+export { breathingRate, planRecovery, sampleBreathing, sampleRecovery, stepBreathing } from './breathing.mjs';
 export { sampleBloodFlow, stepBloodFlow } from './blood-flow.mjs';
 export { planSweating } from './sweating.mjs';
 export { sampleShivering, shiver } from './shivering.mjs';

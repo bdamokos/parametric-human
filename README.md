@@ -59,9 +59,9 @@ await writeFile('ada.glb', await writeGLB(rigFigure(human)));
 
 | Part | Included | Example IDs |
 | --- | --- | --- |
-| [Clothes](docs/wardrobe.md) | 55 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
+| [Clothes](docs/wardrobe.md) | 57 garments and shoes | `oxford_shirt` · `hoodie` · `blazer` · `jeans` · `wrap_dress` · `dinner_jacket` · `derby` |
 | [Hair](docs/hair.md) | 34 styles, plus [beards](docs/facial-hair.md), [body hair](docs/body-hair.md) and [hair loss](docs/hair.md#hair-loss) | `pixie` · `twist_out` · `long_curls` · `lob` · `twin_braids` |
-| [Accessories](docs/accessories.md) | 95 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
+| [Accessories](docs/accessories.md) | 97 items, plus four [phones](docs/phones.md) with live screens | `glasses` · `fedora` · `pendant` · `gmt_watch` · `knit_scarf` · `backpack` |
 | [Masks, braces and an insulin pump](docs/orthotics.md) | 6 opt-in medical accessories | `surgical_mask` · `respirator` · `ankle_foot_orthosis` · `hinged_knee_brace` · `wrist_splint` · `insulin_pump` |
 | [Workwear](docs/workwear.md) | 12 opt-in pieces of workwear, uniforms and protective equipment | `hi_vis_vest` · `hard_hat` · `lab_coat` · `scrub_top` · `utility_belt` |
 
@@ -116,8 +116,8 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 ```
 
 - **Liquids and reflexes.** [Spills, drops and runs](docs/fluids.md) that follow the skin, sneezes and coughs with their spray, and nosebleeds or wounds that clot and dry.
-- **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
-- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground. People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
+- **Stand and sit.** [Ordinary postures](docs/life.md#ordinary-ways-to-stand) (folded arms, pockets, bag straps, armrests, laps). `createIdleLife` adds breath, blinks, weight shifts and the occasional step. `planRecovery` lets someone [get their breath back](docs/life.md#getting-the-breath-back). [Chair transfers](docs/solvers.md#chair-transfers) vary with the person and seat height. People [cross their legs, work at a desk and slouch on a sofa](docs/sitting.md).
+- **Walk.** [`planFootsteps`](docs/walking.md) handles floors, stairs, slopes, kerbs and soft ground, and supports [walking moods](docs/walking.md#moods). People can [take or leave a handrail midway](docs/walking.md#a-hand-on-the-rail).
 - **Terrain and sport.** [Adults walk and stand on any surface you describe](docs/terrain-athletic.md), with feet that take slopes, kerbs, sand and ice. They throw and catch, jump, hop off a ledge and stretch.
 - **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
 - **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.

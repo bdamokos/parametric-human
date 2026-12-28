@@ -63,7 +63,7 @@ export function courses({ fork, cap, hem }, spec, coarse) {
     run(fork + .104, .011);
     // Folds of a lap need closer courses down to the knee.
     run(cap - .084, lapDepth(spec) ? .012 : .023);
-    run(cap + .092, .009);
+    run(cap + .092, style === 'seated' ? .006 : .009);
     run(hem - cuff - .118, .020);
   }
   run(hem - cuff - .004, .008);
@@ -185,7 +185,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
       const yokeZ = .5 * (f + b + (f - b) * cos(a));
       x = lerp(yokeX, x, crotch);
       z = lerp(yokeZ, z, crotch);
-      if (d < .087) {
+      if (d < (fit.release ?? .087)) {
         anchor = rim.sample(sign * a);
         anchor.p.y -= d;
         anchor.p.x += sign * ((w - rim.width) * sin(a) + lift * sin(a));
@@ -301,6 +301,12 @@ export function cutter(figure, fit, rim, spec, main, trim) {
         light *= (1 + wash) * (1 + .21 * rope);
       }
     }
+    if (style === 'seated') {
+      // Take out the excess over the lap before folding the hip.
+      fullness -= .015 * bell((d - fork - .035) / .094) * smoothstep(v, .34, .94);
+      // The dart tips release the extra length over the kneecap.
+      fullness += .003 * bell(s / .069) * smoothstep(v, .04, .94);
+    }
     const vamp = smoothstep(v, .21, .85);
     x += (left ? .003 * sin(1.3 + 6 * shin) : .004 * sin(9 * shin - .76)) * sin(PI * shin) ** 2;
     x += nx * fullness;
@@ -346,6 +352,7 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     if (!detail && wash > 0) color.addScalar(.012 * wash);
     const result = bind(leg, x, y, z, anchor);
     const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, overlap: sign * overlap, pleat, t, crumple: [sign * nx * crumple, nz * crumple] } : null;
+    if (stitchData && spec.fold) stitchData.fold = spec.fold(fit, leg, t, d);
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
     return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Walking moods `tired`, `hurried`, `cold`, `relaxed`, `confident` and `sad`, in any mixture and strength, together with age, balance and a weaker side.
+- Breath, heartbeat, shoulders and the colour of the face settle after effort at measured rates, with deep breaths in between (`planRecovery`, `sampleRecovery`).
+- The smile fold of older faces runs on round the corner of the mouth, live and in films.
+- A draped or tucked `hijab` with an undercap that can be tinted, and a `turban` with adjustable fullness.
+- `seated_trousers` with a raised back, longer legs and a thigh pocket within reach while seated, and a `magnetic_shirt` with a shorter front and a concealed fastening.
 - Legs cross knee over knee or ankle over knee, with either leg on top (`planSitting`: `legs`, `cross`). Hands, trousers and skirts lie over the crossed legs. People type, use a mouse and read at a desk (`planDeskWork`, `createDesk`) and slouch on a sofa (`planLounging`). See [sitting](docs/sitting.md).
 - A look at the wristwatch, glasses off, on and pushed up, earbuds in, out and adjusted, hair tucked behind an ear (`planHabit`). See [habits](docs/habits.md).
 - Shirts and knits with the sleeves rolled or pushed up (`sleeves`) and tucked in, half tucked or out (`tuck`). See [styling](docs/styling.md).

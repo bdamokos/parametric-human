@@ -1,12 +1,15 @@
 // Absolute (seekable) floor locomotion for Three.Skeletons that use the
 // contract's joint names. Axes and layering: docs/solvers.md.
-import { Matrix4, Quaternion, Vector3 } from 'three';
-import { hang, hangArms, solveArmClearance, weighArms } from '../shared/arm-clearance.mjs';
-import { wornLevels } from '../shared/cloth.mjs';
+import { Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { hang, hangArms, weighArms } from '../shared/arm-clearance.mjs';
+import { contactSurfaces, wornLevels } from '../shared/cloth.mjs';
 import { pregnancyOf } from '../shared/pregnancy.mjs';
 import { giveBack } from './loan.mjs';
 import { buildPlan, clamp, degree, left, sign, smooth } from './footstep-plan.mjs';
 import { mixGait } from './walking-profile.mjs';
+import { restingHand } from '../shared/hand-contact.mjs';
+import { anglesOf, handModel } from '../shared/hand-model.mjs';
+import { shoulderGirdle } from '../shared/shoulder-girdle.mjs';
 import { toesUnder } from '../shared/sole-profile.mjs';
 import { groundFeet, readyGround, travel, trend } from './footstep-ground.mjs';
 import { settleArms, settleChest, settleHips, trunkBrace, trunkCarry } from './walk-arrival.mjs';
@@ -34,7 +37,7 @@ export function measureLegs(skeleton) {
 }
 
 const OPTIONS = ['skeleton', 'legLength', 'targetPos', 'targetYaw', 'startPos', 'startYaw', 'leftFoot', 'rightFoot', 'waypoints', 'weightBias', 'armSwing',
-  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy'];
+  'stanceWidth', 'stepWidth', 'enableApa', 'apaDuration', 'headLead', 'speed', 'walker', 'mood', 'variability', 'seed', 'ground', 'load', 'profile', 'standing', 'pregnancy'];
 export function planFootsteps(options = {}) {
   const other = Object.keys(options).find(key => !OPTIONS.includes(key));
   if (other) throw new TypeError(`Unknown walk option "${other}". Expected one of: ` + OPTIONS.join(', '));
@@ -148,7 +151,7 @@ function phase(plan, time, rig) {
   // The shoulders lead the hips over the leg that carries.
   p.weigh = stance * Math.sin(Math.PI * (1 - (1 - t) ** 1.22));
   p.over = p.drive * p.weigh;
-  p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7, drive) * shift;
+  p.sway = L * blend(plan.arrival && time > plan.arrival.start ? .031 : .041, (.0215 + .003 * breadth) * p.gait.pace ** -.7 * p.gait.sway, drive) * shift;
   if (!i) {
     const load = apa ? minimumJerk(time / apa.end) : 0;
     const hold = 1 - smooth((t - .38) / .62);
@@ -326,6 +329,10 @@ function supportFlex(t, gait) {
   return low + (gait.preSwing + 4 * level - low) * clamp((t - rise) / (1 - rise + transfer)) ** 1.9;
 }
 
+// Whoever walks bent, guarding or in a mood stands at ease before and after, so
+// that the walk goes with any stance it starts from or ends in.
+const underWay = (plan, time) => smooth(time / .8) * (1 - smooth((time - plan.duration) / .9 + 1));
+
 function frameAt(rig, plan, time) {
   const p = phase(plan, time, rig);
   p.facing = facing(plan, time);
@@ -334,7 +341,8 @@ function frameAt(rig, plan, time) {
   p.ground = plan.ground ? trend(plan, time) : null;
   // Hitch the hip on the higher tread, reaching down with the lower one.
   if (p.ground?.stair) p.drop = (1 - p.ground.stair) * p.drop + degree * p.ground.list;
-  const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0));
+  p.wary = underWay(plan, time);
+  const tilt = degree * (2.5 * p.drive + 1.4 * p.twist ** 2 + .4 * (p.ground?.lean ?? 0) - p.gait.tip * p.wary);
   const orient = face(pelvisYaw).multiply(rotation(Z, p.drop)).multiply(rotation(X, tilt));
   const center = p.center.addScaledVector(left(p.yaw), p.sway);
   for (const side of sides) feet[side].hip = rig[side].offset.clone().applyQuaternion(orient);
@@ -497,6 +505,30 @@ function body(rig, plan, frame) {
   }
 }
 
+// How far the front of the trunk stands out before the shoulder joints of a figure
+// at rest, clothes included, in metres. Read once for each figure.
+const fronts = new WeakMap(), HAND = .035;
+function frontOf(skeleton, rig) {
+  if (!fronts.has(skeleton)) {
+    const place = name => new Vector3().setFromMatrixPosition(skeleton.boneInverses[skeleton.bones.findIndex(bone => bone.name === name)].clone().invert());
+    const shoulder = place('upperarm_l'), low = place('pelvis').y, high = place('spine_02').y, v = new Vector3();
+    let front = shoulder.z;
+    for (const mesh of contactSurfaces.get(skeleton) ?? []) if (mesh.skeleton === skeleton) for (let i = 0; i < mesh.geometry.attributes.position.count; i += 3) {
+      Mesh.prototype.getVertexPosition.call(mesh, i, v).applyMatrix4(mesh.bindMatrix);
+      if (v.y > low && v.y < high && Math.abs(v.x) < .8 * shoulder.x) front = Math.max(front, v.z);
+    }
+    fronts.set(skeleton, front - shoulder.z);
+  }
+  return fronts.get(skeleton) * rig.scale;
+}
+// Forearms that are turned in lie in front of the belly. The upper arm goes
+// forward until they clear it: `turn(forward)` gives the wrist from the shoulder.
+function clearBelly(turn, front) {
+  let forward = 0;
+  for (let i = 0; i < 4; i++) forward = clamp(forward + (front - turn(forward).z) / .4, 0, 1.1);
+  return forward;
+}
+
 function poseUpper(skeleton, rig, plan, p, orient) {
   // Counter-lean: the ribcage tips back over the midline as the pelvis leaves it.
   // On a stair one leg lifts or lowers the whole body: the trunk comes over it,
@@ -505,8 +537,7 @@ function poseUpper(skeleton, rig, plan, p, orient) {
   const lean = -.30 * p.drop - (.015 + p.gait.limp) * (p.over ?? 0) - .055 * edge * (p.weigh ?? 0);
   // The steps are short there, but shoulders and arms still go with the legs.
   const free = 1 + 1.1 * edge, turn = free * (p.chest ?? p.twist);
-  // Who walks bent forward and with guarding arms out of caution stands at ease before and after.
-  const wary = smooth(p.time / .8) * (1 - smooth((p.time - plan.duration) / .9 + 1)), bent = p.gait.lean * wary, guard = p.gait.guard * wary;
+  const { wary } = p, bent = p.gait.lean * wary, guard = p.gait.guard * wary, held = key => p.gait[key] * wary * degree;
   const chestYaw = p.facing.chest + degree * (p.gait.thorax * turn * (1 - (p.ground?.stair ?? 0)) + (p.ground?.turn ?? 0));
   const carry = p.carry ?? 0, bow = carry + (p.brace ?? 0);
   const chest = face(chestYaw).multiply(rotation(Z, lean))
@@ -517,25 +548,46 @@ function poseUpper(skeleton, rig, plan, p, orient) {
     // The eyes stay on the way ahead while the trunk works underneath: a
     // small nod against the bounce, a trace of the turn and the lean.
     const nod = p.drive * (.9 * (1 - 2 * p.twist ** 2) + .3) * degree;
-    const head = face(p.facing.head + 1.3 * degree * (p.chest === undefined ? 0 : turn) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod)).multiply(rotation(X, .3 * bow + degree * (p.ground?.look ?? 0)));
+    const head = face(p.facing.head + 1.3 * degree * (p.chest === undefined ? 0 : turn) * p.drive).multiply(rotation(Z, .22 * p.drop)).multiply(rotation(X, nod + held('head'))).multiply(rotation(X, .3 * bow + degree * (p.ground?.look ?? 0)));
     setWorld(rig.neck, chest.clone().slerp(head, .45));
     setWorld(rig.head, head);
   }
+  const girdle = shoulderGirdle(skeleton).controls;
   for (const side of sides) {
     if (plan.armSwing === false || plan.armSwing[side] === false) continue;
     const arm = rig[side], dir = sign(side);
     // Braking throws both arms a little forward.
     const angle = dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * free * degree + 1.8 * carry;
-    const frame = chest.clone().multiply(rotation(Z, dir * (hang.abduct + .17 * guard))).multiply(rotation(X, hang.back - angle))
-      .multiply(rotation(Y, -dir * hang.roll));
-    carryArm(skeleton, side, arm.arm, frame);
+    const upper = forward => rotation(Z, dir * (hang.abduct + .17 * guard - held('tuck'))).multiply(rotation(X, hang.back - angle - forward))
+      .multiply(rotation(Y, -dir * (hang.roll + held('fold'))));
+    const flex = rotation(X, -hang.flex - held('bend') - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace), folded = Math.min(1, held('fold') / (30 * degree));
+    let forward = 0;
+    if (folded > 0) {
+      const [a, b] = [[arm.arm, arm.forearm], [arm.forearm, arm.hand]].map(([from, to]) => to.b.getWorldPosition(new Vector3()).distanceTo(from.b.getWorldPosition(new Vector3())));
+      forward = folded * clearBelly(forward => {
+        const turned = upper(forward), elbow = new Vector3(0, -a, 0).applyQuaternion(turned);
+        return elbow.add(new Vector3(0, -b, 0).applyQuaternion(turned.multiply(flex)));
+      }, frontOf(skeleton, rig) + HAND * rig.scale);
+    }
+    const frame = chest.clone().multiply(upper(forward));
+    const { lift = 0, protract = 0, ...own } = girdle[side[0]];
+    carryArm(skeleton, side, arm.arm, frame, { ...own, lift: lift + p.gait.lift * wary, protract: protract + p.gait.round * wary });
     // The elbow gives a little more on the forward swing. The hand trails.
-    frame.multiply(rotation(X, -hang.flex - .35 * guard - (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace)).multiply(rotation(Y, dir * hang.supinate));
+    frame.multiply(flex).multiply(rotation(Y, dir * hang.supinate));
     setWorld(arm.forearm, frame);
     frame.multiply(rotation(X, hang.wrist + .045 * dir * p.swing)).multiply(rotation(Y, dir * hang.hand));
     setWorld(arm.hand, frame);
+    if (p.gait.grip) closeHand(skeleton, side, .01 * p.gait.grip * wary);
   }
   return chestYaw;
+}
+
+// Fingers curled into a loose fist, with the thumb across the index finger.
+const FIST = { index: { mcp: 50, pip: 74, dip: 34, spread: 0 }, middle: { mcp: 56, pip: 80, dip: 38, spread: 0 }, ring: { cup: 3, mcp: 60, pip: 82, dip: 40, spread: 1 },
+  pinky: { cup: 7, mcp: 62, pip: 82, dip: 40, spread: 3 }, thumb: { abduct: 12, flex: 20, roll: 14, mcp: 16, ip: 28 } };
+function closeHand(skeleton, side, share) {
+  const model = handModel(skeleton, side), open = restingHand(model), fist = anglesOf(model, FIST);
+  model.apply(open.map((angle, i) => angle + share * (fist[i] - angle)));
 }
 
 // Legs of ordinary proportions, for a plan without a figure.
@@ -569,7 +621,7 @@ export function sampleWalk(plan, t, breadth = .6) {
   if (step) carryOver(plainRig(plan), plan, p, p.center);
   const { x, z } = p.center.addScaledVector(left(p.yaw), p.sway), carry = 1.8 * (p.carry ?? 0);
   const arm = dir => dir * p.swing * (1 + dir * (plan.uneven?.swing ?? 0)) * p.gait.shoulder * degree + carry;
-  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace;
+  const elbow = dir => (13 * p.drive + 11 * dir * p.swing) * p.gait.elbow * degree * p.gait.pace + p.gait.bend * degree;
   return { x, z, yaw: p.yaw, lean: (p.carry ?? 0) + (p.brace ?? 0) + degree * (4 * p.drive * p.gait.pace + p.gait.lean), pelvis: turn.pelvis - p.gait.pelvis * degree * (p.hips ?? p.twist),
     chest: turn.chest + p.gait.thorax * degree * (p.chest ?? p.twist), feet,
     swing: { left: arm(1), right: arm(-1) }, bend: { left: elbow(1), right: elbow(-1) } };
@@ -663,8 +715,12 @@ export function poseWalk(skeleton, plan, t, { arms = true } = {}) {
   const chestYaw = poseUpper(skeleton, rig, plan, p, orient);
   const free = { ...plan.armSwing, swing: smooth(p.drive) };
   if (arms === 'weigh') return weighArms(skeleton, free);
-  if (rests) hangArms(skeleton, free, rests);
-  else if (arms && swings) solveArmClearance(skeleton, free);
+  if (arms && swings) {
+    // Forearms before the belly don't hang against the side of the body.
+    const angles = rests ?? weighArms(skeleton, free), share = 1 - .65 * Math.min(1, p.gait.fold * p.wary / 30);
+    if (share < 1) for (const side in angles) for (const key in angles[side]) angles[side][key] *= share;
+    hangArms(skeleton, free, angles);
+  }
   pelvis.updateWorldMatrix(true, true);
   return { time, feet, pelvis: center, yaw: p.yaw, pelvisYaw, chestYaw,
     headYaw: plan.headLead === false ? chestYaw : p.facing.head, gazeYaw: p.facing.gaze,

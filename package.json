@@ -106,6 +106,7 @@
     "./features/sweat": "./src/features/sweat.mjs",
     "./features/sunburn": "./src/features/sunburn.mjs",
     "./library/adult": "./src/library/adult.mjs",
+    "./wardrobe/adaptive": "./src/wardrobe/adaptive.mjs",
     "./wardrobe/basics": "./src/wardrobe/basics.mjs",
     "./wardrobe/shirts": "./src/wardrobe/shirts.mjs",
     "./wardrobe/knits": "./src/wardrobe/knits.mjs",

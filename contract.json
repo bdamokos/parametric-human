@@ -1032,6 +1032,7 @@
       "assessRoute",
       "ROUTE_REFERENCES",
       "typicalWalker",
+      "WALKING_MOODS",
       "planHandrail",
       "evaluateHandrail",
       "plateauSpeed",
@@ -1058,7 +1059,9 @@
       "spell",
       "SPELLED_LANGUAGES",
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing",
       "stepBloodFlow",
       "sampleShivering",
@@ -1431,7 +1434,9 @@
     ],
     "./solvers/breathing": [
       "breathingRate",
+      "planRecovery",
       "sampleBreathing",
+      "sampleRecovery",
       "stepBreathing"
     ],
     "./solvers/soft-tissue": [
@@ -1781,6 +1786,9 @@
     ],
     "./library/adult": [
       "library"
+    ],
+    "./wardrobe/adaptive": [
+      "adaptive"
     ],
     "./wardrobe/basics": [
       "basics"

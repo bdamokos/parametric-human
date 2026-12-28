@@ -15,10 +15,11 @@ const steps = 48, u = new Vector3(), d = new Vector3();
 // millimetres it leaves in that direction, more the further it is away.
 // A cap can have a different seat when reversed. An opening lets a tied
 // tail leave the crown at the given elevation while its roots stay pressed.
-export function registerCover(id, { rim, room = 5, blend = .07, opening, backward }) {
+// A wrap can gather all hair, or long hair only.
+export function registerCover(id, { rim, room = 5, blend = .07, opening, backward, gather }) {
   if (typeof rim !== 'function' && typeof room !== 'function') throw new TypeError('Headwear ' + id + ' needs a rim');
-  covers.set(id, Object.freeze({ id, rim, room, blend, opening,
-    backward: backward && Object.freeze({ id, rim: backward, room, blend }) }));
+  covers.set(id, Object.freeze({ id, rim, room, blend, opening, gather,
+    backward: backward && Object.freeze({ id, rim: backward, room, blend, gather }) }));
 }
 
 // The cover of the first piece of registered headwear in a recipe.

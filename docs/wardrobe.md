@@ -23,10 +23,10 @@ Each slot takes one item. A dress occupies both `top` and `bottom`. Try `['wrap_
 
 | Group | Slot | IDs |
 | --- | --- | --- |
-| Shirts and tops | `top` | `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `western_shirt`, `breton` |
+| Shirts and tops | `top` | `contrast_v_neck`, `henley`, `pique_polo`, `oxford_shirt`, `pintuck_blouse`, `camp_shirt`, `magnetic_shirt`, `western_shirt`, `breton` |
 | Knitwear and sport | `top` | `cable_sweater`, `rib_turtleneck`, `cardigan`, `hoodie`, `varsity_sweatshirt`, `track_top`, `athletic_jersey` |
 | Outerwear | `outerwear` | `blazer`, `peacoat`, `denim_jacket`, `bomber_jacket`, `field_jacket`, `biker_jacket`, `puffer_jacket` |
-| Trousers and shorts | `bottom` | `jeans`, `pleated_trousers`, `chinos`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts` |
+| Trousers and shorts | `bottom` | `jeans`, `pleated_trousers`, `chinos`, `seated_trousers`, `wide_leg_trousers`, `joggers`, `cargo_pants`, `bermuda_shorts`, `track_shorts` |
 | Skirts | `bottom` | `pencil_skirt`, `pleated_skirt`, `a_line_skirt`, `maxi_skirt` |
 | Dresses | `top` + `bottom` | `wrap_dress`, `shirt_dress`, `shift_dress` |
 | Footwear | `feet` | `court_sneaker`, `runner`, `derby`, `penny_loafer`, `chelsea_boot`, `hiking_boot`, `high_top`, `block_heel` |
@@ -56,6 +56,15 @@ const unzipped = ['breton', { id: 'puffer_jacket', open: 0.4 }, 'chinos'];  // o
 | `peacoat` | `true` or `false` |
 
 An open piece needs a garment in the `top` slot. A hoodie worn open has a zip in front, and the bands of an open cardigan run up to the collarbones. The top below lies flat where the coat covers it. Choose `open` when you assemble the figure. The fronts then move with the body like the rest of the coat, but they don't swing.
+
+### Dressing for a seated pose
+
+Try `['magnetic_shirt', 'seated_trousers', 'derby']` in a chair or [wheelchair](wheelchair.md). Each piece also fits a standing figure.
+
+| ID | Cut and options |
+| --- | --- |
+| `seated_trousers` | A high back, dipped front and plain seat. Darts make room at the knees and the longer legs cover the ankles. Pull loops sit at both hips, the side zip has a long tab and the pocket opens on top of the right thigh. |
+| `magnetic_shirt` | A soft collar, roomy armholes and a shorter hem in front. Hidden magnets hold the front closed. Set `buttons: true` to sew decorative buttons onto the plain placket. |
 
 ### Fitted or straight
 
@@ -111,7 +120,7 @@ Both `sleeve` and `leg` must be greater than 0.2 and at most 1.
 
 The torso patterns use cross-sections of the fitted body. An internal support form lifts and smooths the female bust. Heavier fabrics bridge the chest and waist with more ease. The buttoned fronts overlap in opposite directions in the two [cuts](#fitted-or-straight). Shirts, polos, jerseys and knits hang over the waistband. `pintuck_blouse` and `western_shirt` are tucked in. Set `tuck` or `sleeves` to [wear a top another way](styling.md). Tailored trousers and skirts hang from the waist. Long trousers shorten at the ankle for high-tops and boots.
 
-The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe and the calf, so the fold forms where the leather stops it, and the cloth rests on the calf when the shin leans or lies behind a walking, running or kneeling person. Shorts and elastic jogger cuffs have no break option.
+The trouser **break** is the fold above the shoe. Choose `break: 'none'` for a clean fall, `'half'` for a shallow crease or `'single'` for a fuller fold. Jeans and seated trousers default to `'single'`. Chinos, cargo pants and pleated, wide-leg and dinner trousers default to `'half'`. The lower leg is simulated as a shell of cloth over the fitted shoe and the calf, so the fold forms where the leather stops it, and the cloth rests on the calf when the shin leans or lies behind a walking, running or kneeling person. Shorts and elastic jogger cuffs have no break option.
 
 Long trousers other than jeans fold when their wearer sits: across the groin, over the lap and in the hollow of the knee. The folds come up with the angle of hip and knee and leave no trace when the wearer stands up again, and pleats fall open on the way down. A long coat keeps the lap flat under it. They were worked out once, by letting the cloth of seated chinos buckle over the legs, in `scripts/bake-lap-folds.mjs`.
 
