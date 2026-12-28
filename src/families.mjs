@@ -50,6 +50,8 @@ export const adultForm = Object.freeze({
   // How far `eye_opening` moves the upper and the lower lid, down to a slit and up from
   // rest, in millimetres. `gap` closes eyes that a tall face pulls open.
   lids: Object.freeze({ gap: 1, upper: Object.freeze([.85, .7]), lower: Object.freeze([.7, .35]) }),
+  // Whether the skin of the lids makes folds of its own.
+  lidsFolded: true,
   // Whether the lower lip has two lobes, with a small hollow beside the corners.
   lipsLobed: true,
   // Whether the cheeks and the lower lids bunch up into folds in a broad laugh.

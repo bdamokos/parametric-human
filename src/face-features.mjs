@@ -52,10 +52,11 @@ export function featureFields(value, marks, centre) {
   const lobe = mm(ear.lobe), skull = ear.skull * 1000, corner = ear.corner * 1000;
   // How far back the eye sits, and how far forward the mouth.
   const sunk = -(v.eye_depth < 0 ? 1.1 : 2.5) * v.eye_depth, jut = 2.0 * v.mouth_projection;
-  // Narrowing a face pulls the lid margins apart vertically; restore normal resting aperture when stretched.
-  const gap = form.lids.gap * max(0, over(0) - under(0) - 8.1);
   // A heavy upper hood drops the fold while positive eye_opening lifts the margin into a stare; couple them.
   const effOpen = v.eye_opening - .75 * max(0, v.lid_hood) * max(0, v.eye_opening);
+  // An eye of another shape rests a little narrower, unless it is to be wide open. This comes in evenly.
+  const shaped = min(1, 2.5 * ['lid_crease', 'lid_hood', 'inner_fold', 'eye_width', 'eye_depth'].reduce((sum, name) => sum + abs(v[name]), 0));
+  const gap = form.lids.gap * shaped * (1 - min(1, max(0, effOpen))) * max(0, over(0) - under(0) - 8.1);
 
   function lid(a, b, c, out) {
     const rho = hypot(a, b, c), high = over(a), low = under(a), t = b - high, middle = .5 * (high + low);
@@ -66,7 +67,8 @@ export function featureFields(value, marks, centre) {
     const front = smoothstep(rho, 13.4, 15.2) * smoothstep(c, -3, 3) * near;
     const along = smoothstep(a, -17, -10) * (1 - smoothstep(a, 11, 21));
 
-    const crease = v.lid_crease, hood = v.lid_hood, fold = 3.6 - 1.2 * hood;
+    // Adult skin folds by itself in upper-lid.mjs and inner-fold.mjs.
+    const [crease, hood, web] = form.lidsFolded ? [max(0, v.lid_crease), min(0, v.lid_hood), min(0, v.inner_fold)] : [v.lid_crease, v.lid_hood, v.inner_fold], fold = 3.6 - 1.2 * hood;
     out[2] += crease * front * along * (1.5 * bell(t - fold - 2.7, 1.8) - 2.1 * bell(t - fold, 1.1));
     const hang = smoothstep(t, 1.8, 4.6) * (1 - smoothstep(t, 7.5, 17)) * front * smoothstep(a, -16, -7) * (1 - smoothstep(a, 15, 26)) * (1 + .025 * a);
     // The fold slides down round the eyeball, never into it.
@@ -75,7 +77,7 @@ export function featureFields(value, marks, centre) {
     out[2] += down * max(.5, .75 * b / max(c, 6)) + .2 * max(0, down);
     out[2] -= 2 * v.eye_depth * bell(t - 7.5, 3.4) * front * along;
 
-    const inner = v.inner_fold * hump((a + 15.5) / 4.2, (b - 1.5) / 5) * near * face;
+    const inner = web * hump((a + 15.5) / 4.2, (b - 1.5) / 5) * near * face;
     out[0] += 4 * inner;
     out[1] -= 2.2 * inner;
     out[2] += 2.4 * inner;
@@ -208,16 +210,19 @@ export function featureFields(value, marks, centre) {
 // together or apart, rising or falling outwards: move its points over the face,
 // and keep each as far off the skin as it was. `points` and `skin` are in
 // metres. `rise(wide)` lifts the brow by millimetres on top, by its distance
-// from the midline. Returns the new points.
-export function shapeBrows(value, points, skin, index, eye, rise) {
+// from the midline, and `later` is the skin where its folds have changed it.
+// Returns the new points.
+export function shapeBrows(value, points, skin, index, eye, rise, later) {
   const thick = value.brow_thickness ?? 0, arch = value.brow_arch ?? 0, gap = value.brow_gap ?? 0, slant = value.brow_slant ?? 0;
-  if (!(thick || arch || gap || slant || rise)) return points;
-  const wides = points.map(([x]) => abs(x)), start = min(...wides), end = max(...wides), faces = [];
+  if (!(thick || arch || gap || slant || rise || later)) return points;
+  const wides = points.map(([x]) => abs(x)), start = min(...wides), end = max(...wides), faces = [], after = later ? [] : faces;
   for (let k = 0; k < index.count; k += 3) {
-    const face = [0, 1, 2].map(j => skin[index.getX(k + j)]);
-    if (face.every(([x, y, z]) => abs(x) < .078 && y > eye.y && y < eye.y + .05 && z > eye.z - .04)) faces.push(face);
+    const ids = [0, 1, 2].map(j => index.getX(k + j)), face = ids.map(i => skin[i]);
+    if (!face.every(([x, y, z]) => abs(x) < .078 && y > eye.y && y < eye.y + .05 && z > eye.z - .04)) continue;
+    faces.push(face);
+    if (later) after.push(ids.map(i => later[i]));
   }
-  const depth = (x, y) => {
+  const depth = (faces, x, y) => {
     let front = -Infinity;
     for (const [a, b, c] of faces) {
       const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
@@ -234,7 +239,7 @@ export function shapeBrows(value, points, skin, index, eye, rise) {
     const u = (wides[i] - start) / (end - start);
     const to = x + sign(x) * .005 * gap * (1 - u) ** 1.5;
     const up = middle + (y - middle) * (1 + (thick > 0 ? .6 : .42) * thick) + bow(u) + .001 * (rise?.(1000 * wides[i]) ?? 0);
-    const from = depth(x, y), at = depth(to, up);
+    const from = depth(faces, x, y), at = depth(after, to, up);
     return [to, up, Number.isFinite(from) && Number.isFinite(at) ? z + at - from : z];
   });
 }

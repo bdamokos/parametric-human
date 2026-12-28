@@ -9,9 +9,11 @@ import { contract } from './contract.mjs';
 import { adultForm } from './families.mjs';
 import { amounts, featureFields, hump, shapeBrows } from './face-features.mjs';
 import { addIdentity, plain } from './geometry.mjs';
+import { innerFold } from './inner-fold.mjs';
 import { finite } from './math.mjs';
 import { chartAt } from './mouth/chart.mjs';
 import { lidLine } from './optics/lidline.mjs';
+import { upperLid } from './upper-lid.mjs';
 
 export const FACE = 'face';
 const mm = .001, rad = Math.PI / 180, { traits, range } = contract.face;
@@ -64,7 +66,7 @@ function vault(width, length, fullness, x, y, z) {
 function featuresOf({ mesh, points, chart, landmark }, meta, eye, form) {
   const line = meta.eyes && lidLine(mesh, new Vector3(...meta.eyes.l), meta.eyes.radius, 1);
   if (!line || !meta.landmarks?.ear_l) throw new Error('This base has no lids and ears to shape');
-  const rim = rows => rows.map(row => [0, 1].map(axis => 1000 * (row.reduce((sum, [i, w]) => sum + w * points[i][axis], 0) - eye.getComponent(axis))));
+  const rim = rows => rows.map(row => [0, 1, 2].map(axis => 1000 * (row.reduce((sum, [i, w]) => sum + w * points[i][axis], 0) - eye.getComponent(axis))));
   const side = points.filter(([x, y, z]) => y > eye.y + .013 && y < eye.y + .022 && z < eye.z - .05 && z > eye.z - .11);
   const seam = points.filter((p, i) => Math.abs(chartAt(chart, i)?.[0] ?? 9) < 1.3);
   return {
@@ -176,17 +178,73 @@ export function* applyFace(parts, meta, identity, value, asymmetry, own) {
   return yield* applyShape(parts, meta, identity, FACE, (landmarks, eye, skin) => {
     if (!wanted) return fields({}, uneven, landmarks, eye);
     const marks = { ...landmarks, ...featuresOf(skin, meta, eye, parts.form ?? adultForm) }, full = fields(wanted, uneven, marks, eye);
+    const folds = foldsOf(marks.form, wanted), lidFolds = [], folded = folds ? foldLids(skin.points, skin.mesh.geometry, marks.lids, eye, folds, full.move, lidFolds) : undefined;
     // A coarse lid closes by its shape alone, so it keeps the outline of the base.
-    return { ...full, coarse: fields({ ...wanted, ...plainLids }, uneven, marks, eye).move, lay: points => shapeBrows(wanted, points, skin.points, skin.mesh.geometry.index, eye) };
+    return {
+      ...full, coarse: fields({ ...wanted, ...plainLids }, uneven, marks, eye).move,
+      lay: points => shapeBrows(wanted, points, skin.points, skin.mesh.geometry.index, eye, undefined, folded),
+      ...folds && { folded, extra: { lidFolds } },
+    };
   }, own);
+}
+
+// How far the skin of adult lids makes folds of its own, or null.
+function foldsOf({ lidsFolded }, { inner_fold = 0, lid_crease = 0, lid_hood = 0 }) {
+  const folds = { inner: Math.max(0, inner_fold), low: Math.max(0, -lid_crease), hood: Math.max(0, lid_hood) };
+  return lidsFolded && (folds.inner || folds.low || folds.hood) ? folds : null;
+}
+
+// How far the lashes of a lid without a crease lean down, in radians.
+const LEAN = .35;
+
+// The skin with the folds of both upper lids, before the smooth field `move`. `folds` gets for each
+// lid how it closes: the way back of the skin of the inner fold and what the fold hides of the
+// margins, the skin of the upper lid with its neighbours, and how far its lashes lean down.
+function foldLids(points, { attributes: { normal }, index }, rims, eye, { inner, low, hood }, move, folds) {
+  const out = points.slice(), faces = plain(index);
+  for (const side of [1, -1]) {
+    const at = i => [side * out[i][0] - eye.x, out[i][1] - eye.y, out[i][2] - eye.z].map(v => v / mm), turned = side > 0 ? faces : faces.map((v, k) => faces[k + (k % 3 === 1 ? 1 : k % 3 === 2 ? -1 : 0)]);
+    const shift = moves => { for (const [i, a, b, c] of moves) out[i] = [out[i][0] + side * a * mm, out[i][1] + b * mm, out[i][2] + c * mm]; };
+    const front = i => normal.getZ(i), upper = low || hood ? upperLid(at, front, turned, rims, { low, hood }) : { moves: [], sheet: [] };
+    shift(upper.moves);
+    const { skin, hidden } = inner ? innerFold(at, front, turned, rims, inner) : { skin: [], hidden: null };
+    const placed = () => skin.map(({ copies: [i] }) => move(...out[i], new Vector3()).add(new Vector3(...out[i]))), flat = placed();
+    shift(skin.flatMap(({ copies, move }) => copies.map(i => [i, ...move])));
+    const laid = placed();
+    folds.push({ corner: skin.map(({ move, ...rest }, k) => ({ ...rest, back: flat[k].sub(laid[k]).toArray() })), upper: upper.sheet, hidden, lean: LEAN * low });
+  }
+  return out;
+}
+
+// How much the normals turn where only part of a skin moves, from its faces.
+function bendOf(before, after, geometry) {
+  const faces = plain(geometry.index), out = new Map(), ends = after.flatMap((p, i) => p === before[i] ? [] : [i]), key = i => before[i].map(v => Math.round(1e6 * v)).join();
+  const sums = new Map(ends.map(i => [key(i), [0, 0, 0, 0, 0, 0]])), near = new Set(ends);
+  const add = (points, ids, to) => {
+    const [p, q, r] = ids.map(i => points[i]), u = q.map((v, k) => v - p[k]), w = r.map((v, k) => v - p[k]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    for (const i of ids) sums.get(key(i))?.forEach((_, k, sum) => { if (k >= to && k < to + 3) sum[k] += n[k - to]; });
+  };
+  for (let k = 0; k < faces.length; k += 3) {
+    const ids = [faces[k], faces[k + 1], faces[k + 2]];
+    if (!ids.some(i => near.has(i))) continue;
+    add(before, ids, 0);
+    add(after, ids, 3);
+  }
+  for (const i of ends) {
+    const sum = sums.get(key(i)), long = [0, 3].map(o => Math.hypot(sum[o], sum[o + 1], sum[o + 2]) || 1);
+    out.set(i, new Vector3(...[0, 1, 2].map(k => sum[k + 3] / long[1] - sum[k] / long[0])));
+  }
+  return out;
 }
 
 // Move a head by smooth fields as the identity target `name`. `build` gets the
 // landmarks of the face, the left eye and the skin and returns `move`, the displacement of
 // the skin. The rest is optional: `coarse` for LOD1, `globe`, `level` and `sunk` for an
 // eyeball sideways, up and forwards, `arch` and `jut` for the inside of the mouth, `lining`
-// for the share that skin takes this many millimetres behind the lips, and `lay`, which
-// gives the points of the brows a new place first.
+// for the share that skin takes this many millimetres behind the lips, `lay`, which
+// gives the points of the brows a new place first, `folded`, the points of the first
+// skin with folds that the fields then move, and `extra` for the metadata.
 export function* applyShape({ root, bones, meshes, form = adultForm }, meta, identity, name, build, own) {
   root.updateMatrixWorld(true);
   const shift = (offsets, name) => Object.entries(offsets).reduce((sum, [target, list]) =>
@@ -217,14 +275,14 @@ export function* applyShape({ root, bones, meshes, form = adultForm }, meta, ide
   const landmark = id => Object.entries(meta.landmarks[id].offsets).reduce((p, [target, by]) => identity[target] ? p.addScaledVector(new Vector3(...by), identity[target]) : p, new Vector3(...meta.landmarks[id].position)).divideScalar(size);
   yield;
   const shape = build(known, eye, { ...skin, chart: uv1, landmark });
-  const { globe = () => 0, level = () => 0, arch = () => 0, lining, sunk = 0, jut = 0, move, coarse = move, lay } = shape;
+  const { globe = () => 0, level = () => 0, arch = () => 0, lining, sunk = 0, jut = 0, move, coarse = move, lay, folded, extra } = shape;
 
-  const d = new Vector3(), n = new Vector3(), step = .0001, along = new Vector3(), across = new Vector3(), ahead = new Vector3(), b = new Vector3(), turned = new Vector3();
+  const d = new Vector3(), n = new Vector3(), step = .0001, along = new Vector3(), across = new Vector3(), ahead = new Vector3(), b = new Vector3(), b0 = new Vector3(), turned = new Vector3();
   for (const { mesh, points, active, globe: rigid, inner } of shaped) {
     const field = /^LOD1_/.test(mesh.name) || /^LOD1_/.test(mesh.parent?.name ?? '') ? coarse : move;
     const { normal } = mesh.geometry.attributes, count = points.length, moved = new Float32Array(3 * count), tilt = new Float32Array(3 * count);
     const { uv1 } = mesh.geometry.attributes, behind = i => uv1 ? -(chartAt(uv1, i)?.[0] ?? 0) : 0;
-    const laid = lay && /_brows$/.test(mesh.name) ? lay(points) : points;
+    const folds = folded && mesh === skin.mesh, laid = folds ? folded : lay && /_brows$/.test(mesh.name) ? lay(points) : points, bend = folds ? bendOf(points, laid, mesh.geometry) : null;
     for (const [i, [x, y, z]] of laid.entries()) {
       if (i % 2000 === 1999) yield;
       if (rigid) moved.set([size * globe(x), size * level(x), size * sunk], 3 * i);
@@ -240,16 +298,17 @@ export function* applyShape({ root, bones, meshes, form = adultForm }, meta, ide
         const t = mesh.geometry.morphAttributes.normal?.[k];
         if (t) n.set(n.x + w * t.getX(i), n.y + w * t.getY(i), n.z + w * t.getZ(i));
       }
+      const long = n.length(), was = b0.copy(n);
+      if (bend?.has(i)) n.addScaledVector(bend.get(i), long).setLength(long);
       // Two directions along the skin follow the field. The normal stays square
       // to both of them, also where the skin folds.
-      const long = n.length();
       if (Math.abs(n.y) < .7 * long) along.set(n.z, 0, -n.x).normalize();
       else along.set(0, -n.z, n.y).normalize();
       across.crossVectors(n, along).divideScalar(long);
       along.add(field(x + step * along.x, y + step * along.y, z + step * along.z, ahead).sub(b).multiplyScalar(share / step));
       across.add(field(x + step * across.x, y + step * across.y, z + step * across.z, ahead).sub(b).multiplyScalar(share / step));
       turned.crossVectors(along, across);
-      turned.setLength(long).sub(n).toArray(tilt, 3 * i);
+      turned.setLength(long).sub(was).toArray(tilt, 3 * i);
     }
     addIdentity(mesh, name, new Float32BufferAttribute(moved, 3), new Float32BufferAttribute(tilt, 3), own);
   }
@@ -259,7 +318,7 @@ export function* applyShape({ root, bones, meshes, form = adultForm }, meta, ide
     return [id, { ...landmark, offsets: { ...landmark.offsets, [name]: move(at.x, at.y, at.z, new Vector3()).multiplyScalar(size).toArray() } }];
   }));
   return {
-    ...meta, landmarks, faceVertices,
+    ...meta, ...extra, landmarks, faceVertices,
     targets: { ...meta.targets, identity: [...meta.targets.identity, name] },
     jointOffsets: { ...meta.jointOffsets, [name]: { eye_l: [globe(1), level(1), sunk].map(v => size * v), eye_r: [globe(-1), level(-1), sunk].map(v => size * v) } },
     statureOffsets: { ...meta.statureOffsets, [name]: 0 },
