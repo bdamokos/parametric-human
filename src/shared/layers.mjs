@@ -1611,7 +1611,7 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
   return Object.assign(() => {
     let active = false, held = false, laid = false, saved, met, settled, bare, hung, light, lit = false;
     return {
-      lay() {
+      * laying() {
         const shapes = baked();
         if (!shapes) return;
         turns++;
@@ -1620,7 +1620,8 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
         palette.read();
         mount(matrices);
         const taut = skirt ? 0 : drawn();
-        parts.forEach(({ mesh, ids }, m) => {
+        for (const [m, { mesh, ids }] of parts.entries()) {
+          yield;
           const { position, normal } = mesh.geometry.attributes, p = position.array, n = normal.array, first = offsets[m];
           for (const { moved, shares } of shapes) {
             const { points: a, normals: b } = moved[m];
@@ -1650,8 +1651,10 @@ function* contact(figure, level, panels, cut, closed, { skirt, above, fine } = {
             n[i] *= scale; n[i + 1] *= scale; n[i + 2] *= scale;
           }
           position.needsUpdate = normal.needsUpdate = true;
-        });
+        }
+        yield;
         if (above) limit(shapes);
+        yield;
         if (skirt) follow(shapes);
       },
       * settling(moving) {
@@ -1745,14 +1748,14 @@ export function layerContact(figure, panels, nets = {}, cut = new Map(), swingin
       if (skirt && !swinging) {
         const lap = level + '-lap';
         states[lap] ??= nets[lap]?.();
-        states[lap]?.lay();
+        yield* states[lap]?.laying() ?? [];
         yield;
         if (!incomplete()) yield* states[lap]?.settling() ?? [];
         yield;
       }
       if (!(key in nets)) nets[key] = yield* contact(figure, level, panels, part(cut), part.closed ?? cut);
       states[key] ??= nets[key]?.();
-      if (!swinging) states[key]?.lay();
+      if (!swinging) yield* states[key]?.laying() ?? [];
       yield;
       if (!incomplete()) yield* states[key]?.settling(moving) ?? [];
     },

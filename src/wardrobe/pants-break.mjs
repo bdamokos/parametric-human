@@ -239,7 +239,7 @@ export function trouserBreak(figure, fit, spec) {
         toes: toes * (1 - far), low: min(1.6, toes * far * slight.toes / slight.low) }, toes };
     }
     // False while a shape that it takes is missing.
-    function shape(turn, toe, down, lift, ahead) {
+    function* shape(turn, toe, down, lift, ahead) {
       const { values, angles, toes } = place(turn, toe, down, lift), { yaw, tilt } = angles, before = shapes.count();
       values.forEach((v, a) => {
         at[a] = v;
@@ -251,10 +251,11 @@ export function trouserBreak(figure, fit, spec) {
       shapes.blend(at, gather);
       for (const name in angles) add(name, angles[name]);
       if (incomplete()) return false;
+      yield;
       for (let k = 0; k < field.length; k++) field[k] -= leg.draft[k];
       refine(field, moving);
       // The solved clearances do not know about the turned foot and the toes.
-      shell.clear(base, moving, near, .025 * toes + .02 * (abs(yaw) + abs(tilt)), turn, toe);
+      yield* shell.clear(base, moving, near, .025 * toes + .02 * (abs(yaw) + abs(tilt)), turn, toe);
       // Spread the work of a new movement over its first frames. What is shown
       // does not depend on it.
       if (ahead && shapes.count() === before) {
@@ -286,11 +287,11 @@ export function trouserBreak(figure, fit, spec) {
       shapes.blend(values, () => {});
       for (const name in angles) if (shareOf(angles[name])) shapes.extra(name, sign(angles[name]));
     };
-    leg.settle = (lift, animated) => {
+    leg.settle = function* (lift, animated) {
       if (!measured()) return result;
       const down = sample(turn, toe);
       const next = [...turn, ...toe, ...down, lift].map(n => n.toFixed(6)).join();
-      if (next !== key && shape(turn, toe, down, lift, animated)) key = next;
+      if (next !== key && (yield* shape(turn, toe, down, lift, animated))) key = next;
       if (!animated) posed.set(moving);
       return result;
     };
@@ -316,8 +317,8 @@ export function fitCuffs(position, fit, points) {
       vertices: Array.from({ length: at.length / 3 }, (_, k) => at[3 * k] / 3),
       mark(moving) { for (let k = 0; k < at.length; k += 3) moving[at[k] / 3] = 1; },
       // setPose lays out the settled leg. A step only adds what changed.
-      apply(lift, animated = false) {
-        const { posed, moving } = leg.settle(lift, animated), buffer = position.array;
+      * apply(lift, animated = false) {
+        const { posed, moving } = yield* leg.settle(lift, animated), buffer = position.array;
         for (let k = 0; k < at.length; k += 3) {
           const a = at[k], l = at[k + 1], r = at[k + 2], x = weights[k], y = weights[k + 1], share = weights[k + 2];
           const w00 = share * (1 - x) * (1 - y), w10 = share * x * (1 - y), w01 = share * (1 - x) * y, w11 = share * x * y;

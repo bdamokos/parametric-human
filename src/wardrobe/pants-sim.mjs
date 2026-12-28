@@ -354,7 +354,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
     // Only cloth whose surrounding knots come close to the shoe or the leg
     // needs a look. The blended distances may be out by `spare`, so measure
     // again at any knot that could be close.
-    clear(base, moving, near, spare, turn, toe) {
+    * clear(base, moving, near, spare, turn, toe) {
       aim(turn, toe);
       for (let i = 0; spare && i < top * cols; i++) {
         if (near[i] > hem + close + spare) continue;
@@ -395,6 +395,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
         moving[k] = px - base[k]; moving[k + 1] = py - base[k + 1]; moving[k + 2] = pz - base[k + 2];
       }
       touching(lift);
+      yield;
       // Every knot was lifted by itself, which can leave teeth in the hem of a leg
       // that leans over the shoe. Find them: a knot that stands out of the curve
       // through its neighbours round the leg.
@@ -412,6 +413,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
         if (tooth) { loose[j * fine + i] = tooth; high = max(high, j); }
       });
       if (!loose.some(v => v > 0)) return;
+      yield;
       // Even the cloth out there, then lift it off again and take the cloth round
       // about along, so that no knot stands out alone.
       high = min(high + 4, layers - 2);
@@ -421,12 +423,14 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
       for (let pass = 0; pass < EVEN; pass++) blur(moving, 3, high, loose);
       for (let k = 0; k < seam * (high + 1); k++) moving[k] -= base[k];
       const start = moving.slice(0, seam * (high + 1));
+      yield;
       // What was clear of the shoe may have been moved, too.
       function liftAll() {
         touching(lift);
         for (let j = 0; j <= high; j++) for (let i = 0; i < fine; i++) if (loose[j * fine + i]) lift(i, j, marginAt(j), true, false);
       }
       liftAll();
+      yield;
       const push = start.map((v, k) => moving[k] - v), far = new Float32Array(fine * (high + 1));
       for (let o = 0; o < far.length; o++) far[o] = hypot(push[3 * o], push[3 * o + 1], push[3 * o + 2]);
       if (!far.some(v => v > 0)) return;
@@ -437,6 +441,7 @@ export function legShell({ draft, lower, sign, ball }, colliders, spec) {
         if (long > 1e-6) for (let m = 0; m < 3; m++) moving[k + m] = start[k + m] + push[k + m] * far[o] / long;
         if (long > 1e-6 && far[o] > 1e-5) loose[o] = 1;
       }
+      yield;
       liftAll();
     },
   };

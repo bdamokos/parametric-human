@@ -270,7 +270,7 @@ export function bendFit(mesh, fit, spec, rim, stitches, hem) {
     update();
     if (cuffs) for (const cuff of cuffs) {
       active = true;
-      cuff.apply(0);
+      yield* cuff.apply(0);
       position.needsUpdate = true;
       yield;
     }

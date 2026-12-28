@@ -262,8 +262,8 @@ export function createGarmentMotion(figure, { weather } = {}) {
         piece.surface.save();
         active.push(piece.surface);
       }
-      for (const apply of piece.apply) for (const part of apply.parts ?? [apply]) {
-        part(frame);
+      for (const apply of piece.apply) {
+        yield* apply(frame) ?? [];
         if (!frame.hidden) yield;
       }
       if (!frame.hidden) {

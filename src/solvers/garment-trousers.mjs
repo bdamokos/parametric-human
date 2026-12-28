@@ -60,7 +60,7 @@ function cuff({ bones }, position, data, leg, moving, fitted) {
     const reach = smoothstep(side === 'l' ? stride : -stride, .023, .34);
     const target = (.012 * step + .006 * reach) * (1 - seat) + .032 * seat;
     lift = settle ? target : lift + (target - lift) * -Math.expm1(-dt * (target > lift ? 24 : 14));
-    if (!hidden) apply(lift, controls);
+    return hidden ? null : () => apply(lift, controls);
   };
 }
 
@@ -68,8 +68,14 @@ export function trouserMotion(figure, mesh, data, moving) {
   const [left, right] = data.legs.map((leg, i) =>
     cuff(figure, mesh.geometry.attributes.position, data, leg, moving, data.cuffs?.[i]));
   // Each leg takes a while where the cloth breaks on the shoe.
-  return Object.assign(frame => {
-    left(frame);
-    right(frame);
-  }, { parts: [left, right] });
+  function* lay(legs) {
+    for (const lay of legs) {
+      yield* lay() ?? [];
+      yield;
+    }
+  }
+  return frame => {
+    const legs = [left(frame), right(frame)];
+    return frame.hidden ? null : lay(legs);
+  };
 }
