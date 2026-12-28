@@ -11,12 +11,14 @@ import { sleeveMotion } from './garment-sleeves.mjs';
 import { lapelMotion } from './garment-lapels.mjs';
 import { buttonAction } from './garment-buttons.mjs';
 import { tailMotion } from './garment-tails.mjs';
+import { scarfMotion } from './garment-scarf.mjs';
+import { pushOfAir } from './garment-air.mjs';
 
-const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion };
+const factories = { lapels: lapelMotion, cords: cordMotion, skirt: skirtMotion, tails: tailMotion, trousers: trouserMotion, sleeve: sleeveMotion, scarf: scarfMotion };
 
 // Measure in world space first. Differentiating a local position instead
 // would miss braking and the centripetal acceleration in a turn.
-function motionFrame({ root, bones, skeleton }, controls) {
+function motionFrame({ root, bones, skeleton }, controls, weather) {
   // A walk moves the pelvis inside the figure. Follow its full transform
   // so a change of heading or path origin cannot pull on the garment.
   const pelvis = new Matrix4(), toPattern = new Matrix4();
@@ -26,6 +28,10 @@ function motionFrame({ root, bones, skeleton }, controls) {
   const inverse = new Quaternion(), lastRotation = new Quaternion(), delta = new Quaternion();
   const axis = new Vector3(), scale = new Vector3(), acceleration = new Vector3(), gravity = new Vector3();
   const frame = { dt: 0, toPattern, acceleration, gravity, turn: 0, stride: 0, settle: true, controls, hidden: false };
+  // The push of the wind in pattern space, and how fast it blows. Without a
+  // weather `air` is null, and cloth moves as in a room.
+  const air = new Vector3(), breeze = new Vector3(), going = new Vector3();
+  Object.assign(frame, { air: null, wind: 0, beat: 0, wet: 0 });
   let elapsed = 0;
   return (dt, settle) => {
     // A render may not have run since the root or its parent moved.
@@ -43,6 +49,7 @@ function motionFrame({ root, bones, skeleton }, controls) {
       filtered.setScalar(0);
       lastSpeed.setScalar(0);
       frame.turn = elapsed = 0;
+      going.setScalar(0);
     } else if (dt) {
       speed.subVectors(centre, previous).divideScalar(dt);
       const alpha = -Math.expm1(-dt * 26);
@@ -53,6 +60,7 @@ function motionFrame({ root, bones, skeleton }, controls) {
         filtered.lerp(acceleration, alpha);
       }
       lastSpeed.copy(speed);
+      if (weather) going.lerp(speed.clampLength(0, 8), -Math.expm1(-dt * 5));
       elapsed = dt;
       delta.multiplyQuaternions(inverse, lastRotation);
       const turn = -2 * Math.atan2(delta.y * Math.sign(delta.w), Math.abs(delta.w)) / dt;
@@ -62,6 +70,14 @@ function motionFrame({ root, bones, skeleton }, controls) {
     if (settle || dt) {
       previous.copy(centre);
       lastRotation.copy(inverse).invert();
+    }
+    if (weather) {
+      const { x, y, z } = previous;
+      pushOfAir(weather.at(x, y, z, breeze), going, air);
+      frame.wind = breeze.sub(going).length();
+      frame.beat = 5 * weather.time + .9 * weather.blown;
+      frame.wet = weather.wetness;
+      frame.air = air.applyQuaternion(inverse);
     }
     gravity.set(0, -9.81, 0).applyQuaternion(inverse);
     acceleration.copy(filtered).applyQuaternion(inverse);
@@ -170,12 +186,13 @@ function prepare(figure, registered, stitches) {
   return pieces.sort((a, b) => inner.has(b.mesh) - inner.has(a.mesh));
 }
 
-export function createGarmentMotion(figure) {
+// `weather` from createWeather blows on the cloth, and rain makes it heavy.
+export function createGarmentMotion(figure, { weather } = {}) {
   if (!figure?.bones?.spine_01 || !figure.root) throw new TypeError('Expected an assembled figure');
   let state = motionStates.get(figure);
   if (!state) throw new Error('This figure has been disposed');
   if (state.owner) throw new Error('This figure already has garment motion');
-  let sample = motionFrame(figure, state.controls), fresh = true;
+  let sample = motionFrame(figure, state.controls, weather), fresh = true;
   let pieces = [], stitches = new Map(), panelCount = 0;
   const active = [], still = state.layers, layers = still.again();
   let button, progress = 0, moved = false;

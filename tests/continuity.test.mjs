@@ -15,10 +15,11 @@ import { loadBaby, loadHuman } from 'parametric-human/node';
 import { travelPack, trolleyCase } from 'parametric-human/props/luggage';
 import { createPhone } from 'parametric-human/props/phones';
 import { createIceCream } from 'parametric-human/props/treats';
+import { createUmbrella } from 'parametric-human/props/umbrella';
 import bsl from 'parametric-human/signs/bsl';
 import {
   appendInspection, appendReading, claimSigning, createChannelMixer, createEmotionTimeline, createGroupActor, createIdleLife, createMeetingActor,
-  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTongueMotion, createTouch, describeRider, describeWalker,
+  createPhoneInteraction, createPocketHands, createPortraitAttention, createRiderActor, createSigner, createTongueMotion, createTouch, createUmbrellaHold, createWeather, describeRider, describeWalker,
   evaluateAided, evaluateDrive, evaluateHandrail, evaluateLocomotionPose, evaluatePassenger, evaluatePropel, evaluatePush, evaluateRide,
   evaluateSitToStandPose, FACIAL_EMOTIONS, fitDriver, fitRider, groundCobbles, groundStairs, measureOutline, planAided, planArmMotion, planConversation,
   planDrive, planFacialExpression, planFootsteps, planGazeShifts, planGroup, planHandrail, planInspection, planKerb, planPassenger, planPassing, planPropel,
@@ -357,6 +358,17 @@ test('conversation passes the floor without a jump in the head, torso or balance
   }, { to: plan.to + .2, fastest: { head: 300, torso: 75, shift: .3, brows: 40, face: 40, rest: 3, breath: 12, blink: 60, place: 5, turn: 900, fingers: 15 } });
 });
 
+test('gusts, and an umbrella that is lowered on a walk through them, are continuous', () => {
+  const weather = createWeather({ velocity: [1, 0, -4], turbulence: .3, rain: 4, seed: 3 }), umbrella = createUmbrella();
+  smooth('gust', t => (weather.seek(t), { wind: weather.at(.2, 1.4, .1) }), { to: 20 });
+  human.setPose({});
+  const hold = createUmbrellaHold(human, umbrella, { weather }), plan = planFootsteps({ skeleton, targetPos: { x: 0, z: 2 }, armSwing: { right: false } });
+  const carried = posed(t => { human.setPose({}); evaluateLocomotionPose(skeleton, plan, t); weather.seek(t); hold.update({ raise: 1 - t / plan.duration, velocity: [0, 0, 1.2] }); });
+  smooth('umbrella', t => ({ ...carried(t), ...moved(umbrella) }), { to: plan.duration, step: 1 / 30, ...holding });
+  hold.dispose();
+  umbrella.userData.dispose();
+});
+
 test('heads in a crowd turn continuously, also after somebody who goes by', () => {
   for (const seed of [0, 1, 2]) smooth('glance ' + seed, t => ({ look: glance(seed, t) }), { to: 60, fastest: 4 });
   // Past the shoulder and round the back, once on each side, at a walk.
@@ -417,7 +429,7 @@ test('every export is checked for continuity or has a reason not to be', async (
     'a relation between two quantities, or a measurement': `armPlane articulate babyLength babyWeight weightAt assessCorner assessKerb assessLoad assessPush assessRoute bodyCapsules breathingRate checkDriver chestTarget childGait teenGait clavicleDelta compressSoftTissue directionAt findWay fitAid footprintsAt gazeAnatomyOf gripStrength handSpans measureChild measureConversationRig measureLegLength measureLegs motionPath movingGeometry partVertices
       plateauSpeed pointAt pressureForIndentation pupilDiameter pupilSizeFor saccadeDuration saccadeMainSequence sampleBloodFlow sampleGait samplePath sampleSoftTissue scapulaDelta shoulderGirdle shoulderRhythm shoulderYield solveSoftTissue steadyCycle typicalWalker walkDuration closestPair outlineGap riderOutline withThings`,
     'reads or writes data, builds a figure, a thing or the ground, or draws a picture': `babyRecipe bakeClip bakeCloth bakePerson checkMonths createCarrier drawBaby prepareBaby childBase childRecipe assembleTeenager prepareTeenager drawTeenager teenBase teenRecipe childRegion childStature createAid createHairSurface createHold createPhoneScreen describeFigure drawChild extractClothColliders extractHairColliders
-      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane`,
+      extractWornColliders groundHeightfield groundSlope hearSpeech packPeople poseSound prepareChild pressFootprints readAid readSpeaking readSpeech readVehicle rigFigure unpackPeople writeBVH writeGLB writeUSDZ writeVRM writeVRMA createTravelPack createTrolleyCase createLollipop createWhiteCane createRainfall createWetLook`,
   };
   const known = Object.values(reasons).flatMap(names => names.split(/\s+/)), names = Object.keys(exported).filter(name => typeof exported[name] === 'function');
   const checked = names.filter(name => new RegExp('\\b' + name + '\\(').test(used));

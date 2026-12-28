@@ -31,6 +31,8 @@ Call `step(dt)` once per frame, after the last change to the pose and to `human.
 
 `hair.particles` and `hair.chains` report the size of the simulation, `hair.surface` is [what the hair falls on](#the-surface), `hair.colliders` lists the capsules in use and `hair.solver` is the [chain solver](#other-dangling-things). A style without free lengths, such as `short` or `bun`, has no chains: it only sways, and `particles` is 0. Without hair every method does nothing.
 
+Pass `weather` from [`createWeather`](weather.md) and the hair blows in the same gusts as the clothes, and hangs heavier when wet.
+
 ## What moves
 
 **Free lengths** follow guide chains. A style records them for everything it builds into its lengths: one for a ponytail or braid, one for every two locks of `bob` and `long`. Physics picks up to 24, spread evenly over the hair, and limits the simulation to `particles` points (default 144).

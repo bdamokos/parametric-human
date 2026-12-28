@@ -59,6 +59,9 @@ const segmentGap = (p0, p1, q0, q1) => {
 // collider with a `kind` is worn: the chain keeps only `sheet` of its
 // thickness against it, and it gives way where the body pinches the hair
 // against it or where the chain cannot keep its length.
+//
+// `air` on the solver, when set, holds the push of the wind on every point as
+// an acceleration, and `wet` from 0 to 1 how much water weighs the hair down.
 export function createChainSolver(chains, {
   surface, gravity = [0, -9.81, 0], colliders = [], substep = 1 / 120, maxSubsteps = 8, friction = .1, grip: hold = .5, sheet = .004, maxSpeed = 12,
 } = {}) {
@@ -152,23 +155,25 @@ export function createChainSolver(chains, {
   colliders.forEach(({ a, b = a }, k) => capsules.set([...a, ...b].map(finite), 6 * k));
 
   const drift = [0, 0, 0];
-  let tuned = 0, hh = 0;
+  let tuned = 0, hh = 0, soaked = 0;
 
   // Rates become shares of a substep of `tau` seconds.
   function tune(tau) {
-    if (tau === tuned) return;
+    if (tau === tuned && solver.wet === soaked) return;
     tuned = tau;
+    soaked = solver.wet;
     hh = tau * tau;
     for (let i = 0; i < n; i++) {
       if (!free[i]) continue;
       taut[i] = -.5 * Math.expm1(-2 * weight[i] * hh);
       stay[i] = 1 - (1 - fixity[i]) ** (tau / h) * Math.exp(-spring[i] * hh);
-      keep[i] = Math.exp(-decay[i] * tau);
-      ease[i] = -Math.expm1(-2 * decay[i] * tau);
+      const lost = decay[i] * (1 + 1.4 * soaked);
+      keep[i] = Math.exp(-lost * tau);
+      ease[i] = -Math.expm1(-2 * lost * tau);
       curl[i] = Math.min(.5, bending[i] * hh / (h * h));
     }
   }
-  const solver = { surface, count: n, offsets, free, targets, turns, capsules, positions, rotations, scale: 1, step, reset, settle };
+  const solver = { surface, count: n, offsets, free, targets, turns, capsules, positions, rotations, scale: 1, air: null, wet: 0, step, reset, settle };
 
   // Keep each segment at its styled angle to the one above, so a lock holds
   // its curve while it swings.
@@ -561,6 +566,8 @@ export function createChainSolver(chains, {
       load[a + 1] = -2 * (qw * cy + qz * cx - qx * cz);
       load[a + 2] = -2 * (qw * cz + qx * cy - qy * cx);
     }
+    // Wet hair weighs more, so the same wind moves it less.
+    if (solver.air) for (let a = 0; a < 3 * n; a++) load[a] += solver.air[a] / (1 + 1.5 * solver.wet);
   }
 
   // The contacts each point can reach during the coming step: boxes round
@@ -635,7 +642,7 @@ export function createChainSolver(chains, {
       }
       from[a] = targets[a]; from[a + 1] = targets[a + 1]; from[a + 2] = targets[a + 2];
     }
-    let still = !cut;
+    let still = !cut && !solver.air;
     for (let a = 0; still && a < targets.length; a++) still = Math.abs(targets[a] - from[a]) < 1e-10;
     for (let a = 0; still && a < capsules.length; a++) still = Math.abs(capsules[a] - now[a]) < 1e-10;
     if (settledScale) {

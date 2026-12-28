@@ -72,6 +72,9 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/studio` | `createPhotoStudio`, `studioPresets`, `PausedRefinement`, `closeShadow`. See the [photographic studio](docs/photo-studio.md) |
 | `parametric-human/props/phones` | `PHONE_MODELS`, `createPhone` |
 | `parametric-human/props/aids` | `aids`, `readAid`, `createAid`, `wearAid`, `moveAid`, `strapIn`. See [Aids](docs/aids.md) |
+| `parametric-human/props/umbrella` | `umbrellas`, `createUmbrella`. See [Wind, rain and umbrellas](docs/weather.md) |
+| `parametric-human/solvers/weather` | `createWeather`, `createWetLook`, `createRainfall` |
+| `parametric-human/solvers/rain` | `createUmbrellaHold` |
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
 | `parametric-human/props/vehicle` | `CAR`, `readCar`, `createCar`, `moveCar`, `E_SCOOTER`, `readEScooter`, `createEScooter`, `moveEScooter`, `createSeatbelt`, `moveSeatbelt`. See [Vehicles](docs/vehicles.md) |

@@ -123,6 +123,10 @@ function undo(pose, seconds) {
 
 Call it after each `setPose` while the hands work, instead of `step`. `jacket.fasten(t)` runs the same way back. About 3.4 seconds look unhurried. A jacket left at 1 stays open under `step` while the figure sits, walks or turns.
 
+### Wind and rain
+
+`createGarmentMotion(figure, { weather })` lets coat tails, skirts, cords and scarf ends blow in the [wind](weather.md) that hair and umbrella share. Rain makes the cloth heavier.
+
 ### Controlling motion
 
 - `cloth.settle()` places the garment at equilibrium in the current pose. Use this after a cut or teleport.

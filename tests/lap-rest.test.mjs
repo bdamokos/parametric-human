@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Ray, Vector3 } from 'three';
-import { assembleHuman } from 'parametric-human';
+import { assembleHuman, library } from 'parametric-human';
 import { loadHuman } from 'parametric-human/node';
 import { createGarmentMotion, evaluateSitToStandPose, planSitToStand } from 'parametric-human/solvers';
 import { fitWorkwear, registerWorkwear } from 'parametric-human/wardrobe/workwear';

@@ -1143,6 +1143,10 @@
       "claspHands",
       "planHandInHand",
       "evaluateHandInHand",
+      "createWeather",
+      "createWetLook",
+      "createRainfall",
+      "createUmbrellaHold",
       "evaluateCarEntry",
       "planCarEntry",
       "checkSeatbelt",
@@ -1924,6 +1928,18 @@
       "fitScooterRider",
       "planScooterRide",
       "evaluateScooterRide"
+    ],
+    "./props/umbrella": [
+      "createUmbrella",
+      "umbrellas"
+    ],
+    "./solvers/weather": [
+      "createWeather",
+      "createWetLook",
+      "createRainfall"
+    ],
+    "./solvers/rain": [
+      "createUmbrellaHold"
     ]
   },
   "presets": {

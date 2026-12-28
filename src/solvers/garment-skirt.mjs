@@ -3,6 +3,7 @@
 // Interpolate displacements, so pleats and turned edges keep their depth.
 import { MathUtils, Matrix3, Matrix4, Vector3 } from 'three';
 import { skirtOnset } from '../shared/seated.mjs';
+import { airSpring, furrows, ripple, swung } from './garment-air.mjs';
 
 const { clamp, lerp, smoothstep } = MathUtils;
 const { abs, sin, cos, sqrt, min, max, PI } = Math;
@@ -93,14 +94,14 @@ function lattice(cloth, length, moving, flared, top) {
   }
   // Distribute the load at a knee over neighbouring stitches. Smooth
   // displacements only, retaining the original pleats and hem thickness.
-  const buffer = flared && offsets.slice();
+  const buffer = offsets.slice();
   const stride = 3 * around;
-  function soften(drape) {
+  function soften(drape, wind) {
     for (let pass = 0; pass < 3; pass++) {
       buffer.set(offsets);
       for (let i = around; i < nodes.length; i++) {
         const col = i % around;
-        const ease = drape * nodes[i].round;
+        const ease = max(drape * nodes[i].round, wind);
         if (!ease) continue;
         const left = col ? -3 : stride - 3;
         const right = col < around - 1 ? 3 : 3 - stride;
@@ -112,8 +113,8 @@ function lattice(cloth, length, moving, flared, top) {
       }
     }
   }
-  function apply(positions, drape) {
-    if (drape) soften(drape);
+  function apply(positions, drape, wind) {
+    if (drape || wind) soften(drape, wind);
     for (let i = 0; i < links.length; i++) {
       const { k, l, r, w00, w10, w01, w11 } = links[i];
       const a = l + stride, b = r + stride;
@@ -259,6 +260,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
   const lateral = spring(frequency, .48), forward = spring(frequency * 1.09, .54);
   const twist = spring(frequency * 1.25, .48), stride = spring(frequency * 1.3, .61);
   const lift = spring(15, .55), spread = spring(10, .63);
+  const blown = airSpring(frequency * .8, .4), breeze = new Vector3();
   const p = new Vector3(), delta = new Vector3(), guide = new Vector3();
   for (const node of nodes) {
     if (!node.stitch) continue;
@@ -274,7 +276,7 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     node.depth = node.stitch.lift - node.trough;
   }
   return frame => {
-    const { gravity, acceleration, turn } = frame;
+    const { gravity, acceleration, turn, air } = frame;
     left.update(frame.toPattern);
     right.update(frame.toPattern);
     // Seated fabric rests on the lap. Keep motion below the knees and
@@ -296,11 +298,16 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
     const dy = lift(frame, clamp(-acceleration.y * .0016, -.009, .019));
     const angle = twist(frame, clamp(-turn * .067, -.26, .26));
     const out = spread(frame, min(.034, .0036 * turn * turn));
+    if (air) {
+      const push = Math.hypot(air.x, air.z);
+      breeze.set(air.x, 0, air.z).multiplyScalar(.44 * (length - top) * swung(push * (1 - .45 * frame.wet)) / (push || 1));
+    }
+    const gust = air && blown(frame, breeze), far = air ? gust.length() : 0, taut = far / (.44 * (length - top)), wave = air ? min(.034, .003 * frame.wind) * (1 - .75 * frame.wet) : 0;
     if (!frame.hidden) map.update(frame.toPattern);
     for (const hand of hands) hand.update(frame.toPattern);
     for (let i = 0; i < ties.length; i++) ties[i](frame, lag, lap);
     if (frame.hidden) return;
-    if (!lap && walking + abs(lag) + abs(dx) + abs(dy) + abs(dz) + abs(angle) + abs(out) < 1e-7) return;
+    if (!lap && walking + abs(lag) + abs(dx) + abs(dy) + abs(dz) + abs(angle) + abs(out) + far < 1e-7) return;
     for (let i = around; i < nodes.length; i++) {
       const { stitch, side, front, parts, release, drop, support, depth, reach } = nodes[i];
       if (!stitch) continue;
@@ -308,9 +315,19 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const transform = map.matrix(parts);
       p.fromArray(positions, id * 3).applyMatrix4(transform);
       const swing = drop * (1 - lap * support), ease = bridge * release;
-      const sx = dx + angle * z + out * side;
-      const sz = dz - angle * x + out * front + clamp(lag, -.4, .4) * .16 * side;
-      const up = dy + (sx * sx + sz * sz) / (2 * (length - top));
+      // The wind presses the side it meets on the legs, which stop it below, and
+      // lifts the lee side.
+      const lee = far && (side * gust.x + front * gust.z) / far;
+      // Folds run down from the hips where it flies, and in front of the wind it
+      // sinks in between the legs.
+      const off = far && smoothstep(lee, -.45, .7), blow = lerp(.8, 1, off);
+      const flap = far && off * wave * ripple(frame.beat, d, side + 2 * front) + taut * (.095 * smoothstep(lee, -.8, .2) * furrows(Math.atan2(side, front), frame.beat, d)
+        - .13 * smoothstep(-lee, .2, .9) * abs(front) * (1 - smoothstep(abs(x), .01, .085)));
+      const sx = dx + angle * z + (out + flap) * side + (far && blow * gust.x);
+      const sz = dz - angle * x + (out + flap) * front + (far && blow * gust.z) + clamp(lag, -.4, .4) * .16 * side;
+      // It rises where it swings out, but not over a fold or against the legs.
+      const rx = far ? sx - flap * side - (blow - off) * gust.x : sx, rz = far ? sz - flap * front - (blow - off) * gust.z : sz;
+      const up = dy + (rx * rx + rz * rz) / (2 * (length - top));
       delta.set(sx * swing, up * swing + ease * (hip.y - (d - rise) - p.y),
         sz * swing + ease * (hip.z + z - p.z));
       if (drape) {
@@ -346,6 +363,8 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       const margin = depth + .014 * smoothstep(delta.lengthSq() + (sweep * front) ** 2, 0, .025);
       const give = max(sweep, .04 * lap * release, .19 * drape * release);
       guide.set(.5 * side, 0, front).multiplyScalar(.5 * (d - top) * (1 - laid));
+      // On somebody who stands, the wind shapes it round each leg.
+      if (far) guide.multiplyScalar(1 - .85 * smoothstep(-lee, .1, .7) * smoothstep(taut, .1, .6) * (1 - walking));
       // Pick the contact normal partway to the hanging position so it
       // keeps the fabric on the original side of each moving leg.
       // Solved cloth is on that side already.
@@ -364,6 +383,6 @@ export function skirtMotion(figure, mesh, { fit, cloth, tails, flare, flared }, 
       map.unskin(delta, transform, .32 + .65 * drape);
       delta.toArray(offsets, i * 3);
     }
-    apply(positions, drape);
+    apply(positions, drape, .42 * smoothstep(taut, .05, .5));
   };
 }
