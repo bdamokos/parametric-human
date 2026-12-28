@@ -13,3 +13,6 @@ export const childOutfits = Object.freeze({
 // Hairstyles of the shared library that suit a child's head.
 export const childHair = Object.freeze(['textured_crop', 'side_part', 'short', 'pixie', 'bob', 'french_bob', 'lob',
   'ponytail', 'low_ponytail', 'twin_braids', 'side_braid', 'half_up', 'long_straight', 'short_curls', 'curly_bob', 'afro', 'twist_out']);
+
+// Hats of the shared library that suit one.
+export const childHeadwear = Object.freeze(['beanie', 'baseball_cap', 'bucket_hat', 'sun_hat', 'fedora']);

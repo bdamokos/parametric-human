@@ -11,6 +11,7 @@ import { generator, strandCards } from '../strands.mjs';
 import { measureLine, measureSkin, scalpOf, settle } from './short.mjs';
 import { made } from '../shared/pose-grid.mjs';
 import { cap, defineStyle, fringe, fringeBands, generatedHair, hairlineHeight, tau, v } from './kit.mjs';
+import { compress, pressures, under } from './cover.mjs';
 import { hairlineCover } from './scalp.mjs';
 import { strandMaterial } from './shading.mjs';
 
@@ -73,7 +74,7 @@ const plain = ({ cards }) => !!cards && !cards.studio;
 // instead of separate coils: a second close behind the first and thinner
 // strays after it. With a `key` it swings on a guide chain. `core` is the
 // share of the radius filled by a dark strand that closes the spiral.
-function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = 0, lane = 0, facets = 6 }) {
+function ringlet(hair, low, random, path, { length, radius, pitch, band, key, facing, bands = 2, trail = false, stretch = 0, core = 0, coreEnd = .9, lane = 0, facets = 6 }) {
   // Without the fine detail one broad band stands for all the strands of a curl.
   const broad = bands > 1 && !low && plain(hair) ? trail ? 1.5 : 1.25 : 1;
   if (broad > 1) bands = trail ? 1 : bands - 1;
@@ -127,7 +128,7 @@ function ringlet(hair, low, random, path, { length, radius, pitch, band, key, fa
   if (!core) return;
   const m = max(2, Math.ceil(n / (low || !plain(hair) ? 6 : 7)));
   for (let j = 0; j <= m; j++) {
-    const { t, p, normal, binormal } = frames[Math.round(.9 * n * j / m)], end = j === 0 || j === m;
+    const { t, p, normal, binormal } = frames[Math.round(coreEnd * n * j / m)], end = j === 0 || j === m;
     const r = core * radius * girth(t);
     hair.follow(guide, t);
     hair.row(end ? 1 : 3, angle => end ? p
@@ -316,8 +317,19 @@ function* clearScalp({ cards }, figure, fit, gap) {
 
 // Takes away what no hair holds: pieces past the hairline that stand off the
 // skin, and those that hang in the air away from all others.
-function* dropLoose(cards, figure, fit) {
-  const { positions, triangles } = cards;
+function* dropLoose(cards, figure, fit, low) {
+  const { triangles } = cards;
+  // A tuft can lose contact with the rest of the hair as the crown flattens.
+  // Check its neighbours in the shape it will have under the hat, keeping
+  // the original positions for the groom's common shading and fitting pass.
+  let { positions } = cards;
+  if (fit.cover) {
+    const pressure = pressures(cards, fit, fit.cover), point = v();
+    positions = positions.slice();
+    for (let i = 0; i < pressure.length; i++) {
+      compress(point.fromArray(positions, 3 * i), fit, fit.cover, low ? 1.2 : 0, pressure[i]).toArray(positions, 3 * i);
+    }
+  }
   const { at, inside } = yield* measureSkin(figure, fit), cell = 3, cells = new Map(), key = (x, y, z) => ((x + 512) * 1024 + y + 512) * 1024 + z + 512;
   const corner = Array.from({ length: positions.length / 3 }, (_, i) => i), find = (links, i) => {
     while (links[i] !== i) i = links[i] = links[links[i]];
@@ -385,7 +397,7 @@ function* dropLoose(cards, figure, fit) {
 
 function* finishCoils(crown, figure, fit, low) {
   yield* clearScalp(crown, figure, fit, low ? 3.4 : 1.2);
-  if (crown.cards) yield* dropLoose(crown.cards, figure, fit);
+  if (crown.cards) yield* dropLoose(crown.cards, figure, fit, low);
 }
 
 // The edge of coily hair: small tufts on the measured scalp, a bare nap at the
@@ -602,9 +614,12 @@ function* ringlets(hair, fit, low, random, body, { rings, tip, volume, flare, ra
         turn: turn + .1 * stray, t, fall: fall + .08 * stray, tip: tip(fall) + 44 * random() - 14 + 30 * stray, flare,
         volume: close * (volume + 14 * (1 - t) + 9 * random() + 5 * stray) * (low ? 1.3 : 1), clear: close * (16 + 1.3 * size), rest: 1.3 * size + (low ? 12 : 5),
       });
+      // When the cuff flattens the first turn the spiral opens up below
+      // it. Keep the solid backing at the roots, out of the free ends.
       ringlet(hair, low, random, path, {
         length, radius: size, pitch: 2.3 * size * (.75 + .6 * random()), band: (stray ? 1.2 : 1.02) * size,
-        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : .42, lane: 2 * stray,
+        key: sector, facing, bands: stray ? 1 : 2 + index % 2, trail: true, stretch: .2, core: stray ? 0 : .42,
+        coreEnd: fit.cover && !low ? .38 : .9, lane: 2 * stray,
       });
     }
   }
@@ -927,6 +942,7 @@ function combAroundFrames(figure) {
   for (const mesh of generatedHair(figure)) {
     const { position, uv } = mesh.geometry.attributes;
     if (!uv) continue;
+    const { cover, scalp: fit } = mesh.userData.groom;
     let moved = false;
     for (let start = 0, end = 1; end <= position.count; end++) {
       if (end < position.count && uv.getY(end) >= uv.getY(end - 1)) continue;
@@ -950,6 +966,17 @@ function combAroundFrames(figure) {
       }
       if (lift) {
         for (let i = start; i < end; i++) position.setXYZ(i, position.getX(i) + out, position.getY(i) + lift, position.getZ(i));
+        // A frame can lift the far end of the same curl into a hat. Tuck
+        // the raised lock as a unit so its middle cannot bridge the band.
+        if (fit) {
+          let held = 0;
+          for (let i = start; i < end && held < 1; i++) held = max(held, under(point.fromBufferAttribute(position, i).multiplyScalar(1000), fit, cover));
+          if (held) for (let i = start; i < end; i++) {
+            point.fromBufferAttribute(position, i).multiplyScalar(1000);
+            compress(point, fit, cover, 0, held).multiplyScalar(.001);
+            position.setXYZ(i, point.x, point.y, point.z);
+          }
+        }
         moved = true;
       }
       start = end;
@@ -1033,9 +1060,11 @@ const curlyBob = defineStyle('curly_bob', function* ({ crown, lengths, fit, low,
   const body = yield* settled(figure, fit);
   yield* cap(crown, fit, { edge: { kind: 'coiled', seed: 67, bands: open } }, low);
   underlay(crown, fit, low);
+  // The cuff combs the first turn downwards. Starting the free section
+  // at full volume gives the locks a horizontal kink behind the ears.
   yield* ringlets(lengths, fit, low, generator(229), body, {
     rings: [[.12, 8], [.3, 14], [.5, 20], [.7, 24], [.88, 26], [.97, 20]],
-    tip: () => max(body.chin - 4, body.shoulder + 40), volume: 34, flare: .2, radius: 10.5, room: 10,
+    tip: () => max(body.chin - 4, body.shoulder + 40), volume: fit.cover ? 18 : 34, flare: fit.cover ? 0 : .2, radius: 10.5, room: 10,
   });
   yield* springs(crown, figure, fit, low, generator(241), 10.5);
   // Beside the face it turns with the jaw.

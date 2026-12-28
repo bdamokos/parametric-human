@@ -127,7 +127,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/hair/facial` | `facialHair`, `facialHairCatalog`. See [facial hair](docs/facial-hair.md) |
 | `parametric-human/accessories/classic` | `classic`. Plain versions of six parts, which the other families replace with their own: spread this one first. See [accessories](docs/accessories.md) |
 | `parametric-human/accessories/eyewear` | `eyewear`, `eyewearCatalog` |
-| `parametric-human/accessories/headwear` | `headwear`, `headwearCatalog` |
+| `parametric-human/accessories/headwear` | `headwear`, `headwearCatalog`, `headwearFabrics`. See [Hats](docs/accessories.md#hats) |
 | `parametric-human/accessories/hairpieces` | `hairpieces`, `hairpiecesCatalog` |
 | `parametric-human/accessories/ears` | `ears`, `earsCatalog` |
 | `parametric-human/accessories/neck` | `neck`, `neckCatalog` |

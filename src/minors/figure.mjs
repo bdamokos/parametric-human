@@ -1,5 +1,6 @@
 // One child or teenager, of the age of its base: a head, two hands and one outfit.
 import { MathUtils } from 'three';
+import { parts as hats } from '../accessories/headwear.mjs';
 import { contract } from '../contract.mjs';
 import { hair as styles } from '../hair/index.mjs';
 import { createLibrary } from '../library/create.mjs';
@@ -9,12 +10,14 @@ import { assembleYoung } from './assembly.mjs';
 import { childFeatures } from './features.mjs';
 import { childFields, childOptions } from './fields.mjs';
 import { refuseMakeup } from './guards.mjs';
-import { childHair, childOutfits } from './outfits.mjs';
+import { childHair, childHeadwear, childOutfits } from './outfits.mjs';
 import { childStature } from './stature.mjs';
 import { youngBrows, youngFace } from './traits.mjs';
 
-const people = createLibrary({ hair: Object.fromEntries(childHair.map(id => [id, styles[id]])) });
-const library = { wardrobe: people.wardrobe, resolve: r => people.resolve({ hair: r.hair }).map(plugin => ({ ...plugin, families: null })) };
+// Of the accessories only the hats fit a dressed base.
+const pick = (parts, names) => Object.fromEntries(names.map(id => [id, parts[id]]));
+const people = createLibrary({ hair: pick(styles, childHair), accessories: pick(hats, childHeadwear) });
+const library = { wardrobe: people.wardrobe, resolve: ({ hair, accessories }) => people.resolve({ hair, accessories }).map(plugin => ({ ...plugin, families: null })) };
 
 // A child's skin has finer pores and less shine than an adult's, and round cheeks fold without a sharp line.
 // From 13 it turns into the skin of a young adult.
@@ -39,7 +42,7 @@ export function childMeta(base) {
 export function* assembleDressed({ scene, meta }, child, fit, { form, manner, teeth }) {
   expectNames(child, childFields, 'the recipe of a child');
   expectNames(fit, childOptions, 'the options of a child');
-  let { outfit, colors = {}, hair = 'textured_crop', stature, skin, face, lostTooth = null, ...recipe } = child;
+  let { outfit, colors = {}, hair = 'textured_crop', headwear, stature, skin, face, lostTooth = null, ...recipe } = child;
   outfit ??= meta.outfits[0];
   if (!meta.outfits.includes(outfit)) throw new RangeError('Unknown outfit ' + outfit + '. This base has ' + meta.outfits.join(', '));
   const { cloth } = childOutfits[outfit];
@@ -49,6 +52,11 @@ export function* assembleDressed({ scene, meta }, child, fit, { form, manner, te
   }
   const style = typeof hair === 'string' ? hair : hair?.id;
   if (!childHair.includes(style)) throw new RangeError('Unknown hairstyle ' + style + ' for a child');
+  if (headwear != null) {
+    const hat = typeof headwear === 'string' ? headwear : headwear.id;
+    if (!childHeadwear.includes(hat)) throw new RangeError('Unknown headwear ' + hat + ' for a child');
+    recipe.accessories = [headwear];
+  }
   // The toddler's base stands for two and a half years.
   const mean = meta.nativeHeight, height = finite(stature ?? childStature(Math.max(meta.age, 2.5), meta.sex && { sex: meta.sex === 'female' ? 'girls' : 'boys' }), 'stature');
   if (Math.abs(height / mean - 1) > .25) throw new RangeError('Expected a stature within 25% of ' + mean + ' m for this age');

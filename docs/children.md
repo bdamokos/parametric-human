@@ -28,6 +28,7 @@ Each age has a base of its own, with the head, limbs and trunk of that age. A ba
 | --- | --- |
 | `outfit` | `sweatshirt` with joggers, `hoodie` with jeans, `dress` with leggings, `jacket` with trousers and boots |
 | `colors` | `{ top, trim, bottom, feet, sole }` as `#rrggbb` |
+| `headwear` | One [hat](accessories.md#hats) with its options, e.g. `{ id: 'baseball_cap', backward: true }`. Choose `beanie`, `baseball_cap`, `bucket_hat`, `sun_hat` or `fedora` |
 | `hair` | A name from `childHair`, or `{ id, color }` |
 | `skinHex`, `irisHex` | Any colour |
 | `face`, `asymmetry` | Small differences between [faces](anthropometry.md#hair-skin-and-faces) and between left and right, as for adults. Children have wide eyes: `eye_opening` is 0.5 unless you set it |

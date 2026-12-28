@@ -1720,7 +1720,8 @@
     ],
     "./accessories/headwear": [
       "headwear",
-      "headwearCatalog"
+      "headwearCatalog",
+      "headwearFabrics"
     ],
     "./accessories/hairpieces": [
       "hairpieces",

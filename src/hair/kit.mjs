@@ -14,7 +14,7 @@ import { finish, made } from '../shared/pose-grid.mjs';
 import { generator, strandCards } from '../strands.mjs';
 import { ageHair } from './ageing.mjs';
 import { scalpLoss } from './loss.mjs';
-import { compress, coverFor } from './cover.mjs';
+import { compress, coverFor, pressures, sampledScalp } from './cover.mjs';
 import { follicleLayer, hairlineCover } from './scalp.mjs';
 import { meshStrands } from './strands.mjs';
 import { bodyMaterial, lightness, shade as depthShade, soften, strandMaterial } from './shading.mjs';
@@ -814,7 +814,10 @@ export function defineStyle(id, build, {
       material.userData.hair.light = light;
       if (fibres) Object.assign(fibres.userData.hair, { light }, aged && { white: aged.white });
       // A hat holds the hair above its rim.
-      if (cover?.rim) groom.cover = cover;
+      if (cover?.rim) {
+        fit.cover = groom.cover = cover;
+        groom.scalp = sampledScalp(fit);
+      }
       for (const lod of [0, 1]) {
         const low = lod === 1;
         yield;
@@ -833,10 +836,13 @@ export function defineStyle(id, build, {
         if (options.mirror) for (const part of [crown, lengths]) mirror(part);
         // Headwear in the recipe presses the hair under it to the scalp first.
         // Where all of it lies flat, the backing keeps below the strands.
-        const p = v(), pressed = cover && parts.map(({ positions, uv }) => {
+        const p = v(), pressed = cover && parts.map(part => {
+          // A tail threaded through a cap is outside, including its guide.
+          if (lengths.threaded && (part === lengths || part === lengths.cards)) return null;
+          const { positions, uv } = part, pressure = pressures(part, fit, cover);
           const slack = (low ? 1.2 : 0) - (detailed && !uv && !cover.rim ? 2.2 : 0), moved = new Float32Array(positions.length / 3), from = v();
           for (let i = 0; i < moved.length; i++) {
-            moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack)).distanceTo(p.fromArray(positions, 3 * i));
+            moved[i] = from.copy(compress(p.fromArray(positions, 3 * i), fit, cover, slack, pressure?.[i])).distanceTo(p.fromArray(positions, 3 * i));
             from.toArray(positions, 3 * i);
           }
           return moved;
@@ -847,6 +853,7 @@ export function defineStyle(id, build, {
         // lie within a millimetre and cut through each other, so they take the
         // tone and the slope of the surface, or the cuts show as patches.
         pressed?.forEach((moved, k) => {
+          if (!moved) return;
           const { strand, colors, normals, positions, uv } = parts[k], out = v(), n = v();
           let tone = 0;
           for (const value of colors) tone += value / colors.length;
@@ -874,7 +881,7 @@ export function defineStyle(id, build, {
         // Guide chains in the space of the skinned lengths, in metres.
         const guides = lengths.guides.map(({ points, count }) => points.map(p => {
           p.divideScalar(count);
-          if (cover) compress(p, fit, cover);
+          if (cover && !lengths.threaded) compress(p, fit, cover);
           return p.multiplyScalar(.001).add(fit.origin).toArray();
         }));
         function mount(part, skin, mat = material) {
@@ -886,7 +893,7 @@ export function defineStyle(id, build, {
           mesh.frustumCulled = false;
           mesh.userData.contact = false;
           // The scalp under it, in metres in the bind pose, and how it moves.
-          mesh.userData.groom = groom;
+          mesh.userData.groom = skin && lengths.threaded ? { ...groom, threaded: true } : groom;
           if (skin) mesh.userData.hair = { style: id, structure, guides };
           meshes.push(mesh);
           addMesh(mesh, skin ? { lod } : { socket: 'head', lod });
