@@ -13,8 +13,11 @@ import { planLounging } from '../src/solvers/lounging.mjs';
 import { daily, posing, smooth } from './support/continuity.mjs';
 import { syntheticHuman } from './support/synthetic.mjs';
 import { enableSeatedFolds } from 'parametric-human/wardrobe/seated-folds';
+import { registerLegwear } from 'parametric-human/wardrobe/legwear';
+import { placed, showing } from './support/showing.mjs';
 
 enableSeatedFolds();
+registerLegwear();
 
 const at = (human, name) => human.bones[name].getWorldPosition(new Vector3());
 const show = (human, pose) => (human.setPose(pose), human.root.updateMatrixWorld(true));
@@ -183,6 +186,18 @@ real('a skirt lies over both thighs of crossed legs, right side out', async t =>
       else if (hit.face.normal.dot(way) > 0) inside++;
     }
     assert.ok(bare <= .05 * all && inside <= .05 * all, `${skirt} on ${family}: of ${all} places on the thighs ${bare} are bare and ${inside} show the inside of the cloth`);
+  }
+});
+
+// Tights stand off the skin that a skirt was laid on, and came through it at the hip.
+real('a skirt covers the tights at the hips of crossed legs', async t => {
+  for (const [family, skirt, cross] of [['female', 'a_line_skirt', 'left'], ['male', 'a_line_skirt', 'right']]) {
+    const human = await figure(t, family, { wardrobe: ['basic_top', 'opaque_tights', skirt] }), worn = kind => human.lod[0].find(mesh => mesh.material.name.startsWith(kind)), tights = worn('Garment_legwear');
+    show(human, planSitting(human, { seat: .45, seed: 5, legs: 'knee_over_knee', cross }).pose);
+    // The outside of both hips, up to the waistband.
+    const p = placed(tights), [left, right] = ['thigh_l', 'thigh_r'].map(name => at(human, name)), hip = i => (p[3 * i] > left.x || p[3 * i] < right.x) && p[3 * i + 1] > left.y - .05 && p[3 * i + 2] < left.z + .15;
+    const out = showing(worn('Garment_bottom'), [tights], (mesh, i) => mesh !== tights || hip(i) ? 1 : 0);
+    assert.ok(out < 1, `${out} cm² of the tights show through the ${skirt} with the ${cross} leg on top`);
   }
 });
 
