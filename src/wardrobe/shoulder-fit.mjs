@@ -321,6 +321,35 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
     }
     return { out, own };
   }
+  // Draws stitches that pass through each other towards those around them, a
+  // little further out each time, until they lie in order. The blend with the
+  // turns beside this one presses a crease less far, and stitches that cross
+  // there need the same. More rounds than it takes leave them room.
+  function* unfold(place, own, crossed, { faces, beside, twins }) {
+    const loose = new Float64Array(beside.length), next = new Float64Array(place.length), far = [];
+    for (let k = 0; k < faces.length; k += 3) if ([0, 1, 2].some(j => [0, 1, 2].some(c => abs(place[3 * faces[k + j] + c] - own[3 * faces[k + j] + c]) > .02))) far.push(faces[k], faces[k + 1], faces[k + 2]);
+    for (let k = 0; k < next.length; k++) next[k] = own[k] + .8 * (place[k] - own[k]);
+    for (const n of [...crossed, ...tangled(next, far)]) loose[n] = 1;
+    if (!loose.includes(1)) return;
+    next.set(place);
+    for (let round = 0; round < 5 || round < 9 && crossed.size; round++) {
+      const share = .75 + .04 * round;
+      for (let ring = 0; ring < 2 + round; ring++) {
+        const last = loose.slice();
+        beside.forEach((near, n) => { for (const m of near) loose[n] = max(loose[n], share * last[m]); });
+      }
+      for (let pass = 0; pass < 12; pass++) {
+        for (const [n, same] of twins) if (loose[n]) for (let c = 0; c < 3; c++) {
+          const mean = beside[n].reduce((sum, m) => sum + place[3 * m + c], 0) / beside[n].length;
+          for (const twin of same) next[3 * twin + c] = place[3 * n + c] + .6 * loose[n] * (mean - place[3 * n + c]);
+        }
+        place.set(next);
+      }
+      crossed = tangled(place, faces);
+      for (const n of crossed) loose[n] = 1;
+      yield;
+    }
+  }
   // The moves of all meshes of a level.
   function* bakeAll(parts, ...solved) {
     const moves = [];
@@ -343,7 +372,11 @@ export function* shoulderFit(figure, { cut, skin, levels, fabric, belt, grips, l
       }
       for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
       const crossed = tangled(place, faces);
-      if (!crossed.size || again) break;
+      if (!crossed.size || again) {
+        yield* unfold(place, own, crossed, shell.knots);
+        for (let k = 0; k < place.length; k++) out[2 * k - k % 3] = place[k] - own[k];
+        break;
+      }
       const near = new Set(crossed);
       for (let ring = 0; ring < 3; ring++) for (const n of [...near]) for (const m of beside[n]) near.add(m);
       for (const n of near) for (const twin of twins.get(n)) kept[twin] = 1;
