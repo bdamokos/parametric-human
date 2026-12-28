@@ -472,8 +472,8 @@ function balance(rig, plan, frame) {
   return frame;
 }
 
-// Match the knee to the actual reach at each end of swing. Starting
-// from a nominal toe-off angle would snap a flexed leg straight.
+// Match the knee to the actual reach at each end of swing.
+const FLEX_SAMPLE = .01;
 function flexAt(rig, plan, step, event, before = 0) {
   const sample = contact(rig, step), key = event + before;
   if (sample[key] !== undefined) return sample[key];
@@ -495,10 +495,21 @@ function body(rig, plan, frame) {
       const pushed = p.step.kind === 'walk' && p.prev?.roll ? clamp(1.1 * p.prev.push / p.prev.gait.toeOff) : 0;
       const peak = p.gait.swing * blend(.71, 1, pushed);
       // Without that push the knee goes on as it moved on the ground.
-      const lift = flexAt(rig, plan, p.step, 'lift'), length = BENT * (p.step.land - p.step.lift);
-      const gives = blend(clamp((lift - flexAt(rig, plan, p.step, 'lift', .01)) / .01 * length, -10, 45), 45, smooth(pushed));
-      const angle = t < BENT ? hermite(t / BENT, lift, peak, gives, 0)
-        : hermite((t - BENT) / (1 - BENT), peak, flexAt(rig, plan, p.step, 'land'), 0, 30);
+      const { step } = p, duration = step.land - step.lift;
+      let angle;
+      if (t < BENT) {
+        const lift = flexAt(rig, plan, step, 'lift');
+        const speed = (lift - flexAt(rig, plan, step, 'lift', FLEX_SAMPLE)) / FLEX_SAMPLE;
+        const gives = blend(clamp(speed * (BENT * duration), -10, 45), 45, smooth(pushed));
+        angle = hermite(t / BENT, lift, peak, gives, 0);
+      } else {
+        // The standing leg takes over at heel strike. Match its rate of
+        // flexion to avoid a sudden change as the heel accepts weight.
+        const land = flexAt(rig, plan, step, 'land');
+        const speed = (flexAt(rig, plan, step, 'land', -FLEX_SAMPLE) - land) / FLEX_SAMPLE;
+        const last = 1 - BENT;
+        angle = hermite((t - BENT) / last, peak, land, 0, speed * last * duration);
+      }
       const extra = center.y - heightAt(leg, foot, center, angle);
       const width = .011 * smooth(t / .2) * smooth((1 - t) / .19);
       foot.ankle.y -= cap(0, -extra, width) * smooth(p.drive / .6);
