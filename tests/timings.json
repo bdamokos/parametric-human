@@ -504,6 +504,19 @@
    "female_base.glb studio shirt and legs settle clear of visible skin, trim and adjacent layers": 19
   }
  },
+ "tests/continuity-everyday.test.mjs": {
+  "seconds": 973,
+  "memory": 1300,
+  "slow": {
+   "an adult can hold each prop in the left hand": 31,
+   "an adult can hold each prop in the right hand": 30,
+   "yawns, coughs, sneezes and stretches are continuous": 107,
+   "idle life at a fixture is continuous": 18,
+   "a way through a door is continuous for the person and the leaf": 19,
+   "the breath of somebody who lies down is continuous": 147,
+   "two people in contact move without jumps": 621
+  }
+ },
  "tests/continuity-objects.test.mjs": {
   "seconds": 42,
   "memory": 537,
@@ -1228,6 +1241,27 @@
    "male_base.glb supports idle, eye contact and reversible skin motion": 5.6,
    "the body leads a hand to a place on the body as it does to the same place in the world": 1.3
   }
+ },
+ "tests/interaction-mesh.test.mjs": {
+  "seconds": 2580,
+  "memory": 1300,
+  "slow": {
+   "an elbow goes where a fast swing asks for it, without jumps": 2.5,
+   "a hug of middle and middle touches with hands and chests and goes into nobody": 97,
+   "a hug of small and tall touches with hands and chests and goes into nobody": 92,
+   "a hug of broad and old touches with hands and chests and goes into nobody": 104,
+   "dance_hold keeps fingertips out of the partner's grip for middle and middle": 58,
+   "dance_hold keeps fingertips out of the partner's grip for small and tall": 90,
+   "dance_hold keeps fingertips out of the partner's grip for broad and old": 93,
+   "assisted_rise keeps fingertips out of the partner's grip for middle and middle": 523,
+   "assisted_rise keeps fingertips out of the partner's grip for small and tall": 486,
+   "assisted_rise keeps fingertips out of the partner's grip for broad and old": 563,
+   "close poses move smoothly, in any order, over feet that stay": 458,
+   "close poses name what they do not know": 13.6
+  },
+  "quick": [
+   "an elbow goes where a fast swing asks for it, without jumps"
+  ]
  },
  "tests/ladder.test.mjs": {
   "seconds": 90,

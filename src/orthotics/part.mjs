@@ -34,8 +34,8 @@ export function orthosis(make, options, sockets = ['waist']) {
   return {
     sockets, options: ['color', ...options],
     * install({ figure, socket, options: given, addMesh, own }) {
-      adultsOnly(figure, 'Orthotics');
       const side = options.includes('side') ? choose(given.side ?? 'l', ['l', 'r', 'both'], 'side') : null;
+      adultsOnly(figure, 'Orthotics');
       const lay = yield* made(make({ figure, socket, options: given, addMesh, own, sides: side === 'both' ? ['l', 'r'] : [side] }));
       const fit = () => still(figure, lay);
       const list = fittings.get(figure) ?? fittings.set(figure, new Set()).get(figure);

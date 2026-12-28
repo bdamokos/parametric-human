@@ -29,8 +29,8 @@ const QUICK = 230, TAKE = .32;
 // Seats the driver and fits both hands to the rim and the gear lever. `seat` sets
 // any of slide, lift, back, reach and rise by hand. Only adults drive.
 export function fitCarDriver(human, car = {}, { seat = {} } = {}) {
-  if (human?.meta?.stage !== 'adult') throw new RangeError('Driving a car is for adult figures only');
   expectOptions(seat, ['slide', 'lift', 'back', 'reach', 'rise'], 'setting of the seat');
+  if (human?.meta?.stage !== 'adult') throw new RangeError('Driving a car is for adult figures only');
   const driver = fitHands(sitIn(human, car, seat)), inner = driver.k > 0 ? 'right' : 'left';
   driver.inner = inner;
   driver.knob = gripKnob(driver.hands[inner], driver.car.gear.radius);

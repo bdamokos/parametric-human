@@ -34,9 +34,10 @@ const KNEE = { rate: 2 * Math.PI * 1.5, damping: .55 };
 // Measures an adult for a scooter and fits both hands to its grips. `front` is the
 // foot that stands ahead; the other one kicks.
 export function fitScooterRider(human, options = {}, { front = 'left' } = {}) {
-  if (human?.meta?.stage !== 'adult') throw new RangeError('Riding an e-scooter is for adult figures only');
   if (!sides.includes(front)) throw RangeError('Expected left or right as the foot in front');
-  const scooter = readEScooter(options), rig = rigFor(human.skeleton), { bones, skeleton } = human, rear = front === 'left' ? 'right' : 'left';
+  const scooter = readEScooter(options);
+  if (human?.meta?.stage !== 'adult') throw new RangeError('Riding an e-scooter is for adult figures only');
+  const rig = rigFor(human.skeleton), { bones, skeleton } = human, rear = front === 'left' ? 'right' : 'left';
   human.setPose({});
   const middle = () => at(bones.thigh_l).add(at(bones.thigh_r)).multiplyScalar(.5), rider = { human, scooter, rig, scale: rig.scale, front, rear, k: sign(rear), high: middle().y, soles: Object.fromEntries(sides.map(s => [s, shoe(rig[s])])) };
   // Each foot stands with the middle of its sole over the middle of the deck.

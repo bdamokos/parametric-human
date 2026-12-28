@@ -4,7 +4,7 @@
 import { DynamicDrawUsage, Matrix4, Quaternion, Vector3 } from 'three';
 import { SIDES, readBareFeet } from '../shared/bare-feet.mjs';
 import { isAdult } from '../shared/pose-names.mjs';
-import { dents, mountGeometry, releaseShared, shareGeometry } from '../shared/own-geometry.mjs';
+import { baseGeometry, copyShape, dents, mountGeometry, releaseShared, shapeChanged, shareGeometry } from '../shared/own-geometry.mjs';
 import { draw, keyOf } from '../shared/seeded.mjs';
 import { upload } from '../shared/upload.mjs';
 import { archOf, archUnder, bendFoot, clamp, findPads, hangRound, posedAs, pressFoot, pressedBy, restingOn, roundOff, smooth, toesOf, touching, wayBack } from './foot-shape.mjs';
@@ -67,17 +67,19 @@ function surface(mesh, tables, follow) {
   for (const p of place) members[p]++;
   points.forEach(({ table, o }, n) => { for (let k = 0; k < 3; k++) (table.area ??= new Float64Array(3 * table.count))[o + k] = before[3 * place[n] + k] / 6 / members[place[n]]; });
   // The normals as drawn, with those of the shape of this person.
-  const drawn = new Float64Array(3 * points.length), P = new Float64Array(3 * points.length), N = new Float64Array(3 * points.length);
+  const drawn = new Float64Array(3 * points.length);
   points.forEach(({ i }, n) => { for (let k = 0; k < 3; k++) {
-    P[3 * n + k] = position.getComponent(i, k);
-    drawn[3 * n + k] = N[3 * n + k] = normal.getComponent(i, k);
+    drawn[3 * n + k] = normal.getComponent(i, k);
     source.morphAttributes.normal?.forEach((target, m) => { drawn[3 * n + k] += (mesh.morphTargetInfluences?.[m] ?? 0) * target.getComponent(i, k); });
   } });
   // Runs of vertices, with small gaps closed, so that little is sent.
   const ids = points.map(({ i }) => i).sort((a, b) => a - b), ranges = [];
   for (const i of ids) { const last = ranges.at(-1); if (last && 3 * i - last[0] - last[1] < 600) last[1] = 3 * i + 3 - last[0]; else ranges.push([3 * i, 3]); }
-  const write = key => {
+  let key;
+  const drawShape = (key, fromSource = false) => {
+    if (fromSource) copyShape(geometry, source);
     const { position: to, normal: turned } = geometry.attributes, after = key && at(key);
+    const { position, normal } = source.attributes;
     // Triangles that bones fold against each other are not the ones of the bind pose.
     const skin = key && !tables[0].nails;
     if (skin) for (const table of tables) posedAs(table, table.frame);
@@ -86,15 +88,23 @@ function surface(mesh, tables, follow) {
       const s = signs[tables.indexOf(table)];
       let mx = 0, my = 0, mz = 0;
       if (key) { mx = s * (table.moved[o] - table.rest[o]) / 1e3; my = (table.moved[o + 1] - table.rest[o + 1]) / 1e3; mz = (table.moved[o + 2] - table.rest[o + 2]) / 1e3; }
-      to.setXYZ(i, P[3 * n] + mx, P[3 * n + 1] + my, P[3 * n + 2] + mz);
-      let [x, y, z] = [N[3 * n], N[3 * n + 1], N[3 * n + 2]];
+      to.setXYZ(i, position.getX(i) + mx, position.getY(i) + my, position.getZ(i) + mz);
+      let x = normal.getX(i), y = normal.getY(i), z = normal.getZ(i);
       if (key) {
         const q = 3 * place[n], a = hypot(before[q], before[q + 1], before[q + 2]);
         let nx = after[q], ny = after[q + 1], nz = after[q + 2], b = hypot(nx, ny, nz);
         const near = table.nails ? 0 : smooth(.34, .46, table.t[o / 3]);
         if (near && b) {
           const back = wayBack(table, table.frame, o / 3, folded[q], folded[q + 1], folded[q + 2]), c = hypot(...back);
-          if (c) { nx += near * (b * back[0] / c - nx); ny += near * (b * back[1] / c - ny); nz += near * (b * back[2] / c - nz); b = hypot(nx, ny, nz); }
+          if (c) {
+            // Reflecting the right table reverses its triangle winding. Match
+            // that winding before blending in the normal from the posed skin.
+            const area = s * b;
+            nx += near * (area * back[0] / c - nx);
+            ny += near * (area * back[1] / c - ny);
+            nz += near * (area * back[2] / c - nz);
+            b = hypot(nx, ny, nz);
+          }
         }
         if (a && b) {
           // The table is mirrored on one side, which turns its triangles over.
@@ -107,16 +117,31 @@ function surface(mesh, tables, follow) {
       }
       turned.setXYZ(i, x, y, z);
     });
-    upload(to, ranges);
-    upload(turned, ranges);
-    if (mesh.geometry === geometry) follow(mesh, position, key ? to : undefined);
+    if (fromSource) {
+      to.clearUpdateRanges();
+      turned.clearUpdateRanges();
+      to.needsUpdate = turned.needsUpdate = true;
+    } else {
+      upload(to, ranges);
+      upload(turned, ranges);
+    }
   };
-  mountGeometry(mesh, geometry, source);
-  return { write, dispose() {
-    const shown = mesh.geometry === geometry;
-    releaseShared(geometry, source);
-    if (shown) follow(mesh);
-  } };
+  mountGeometry(mesh, geometry, source, active => {
+    drawShape(active ? key : undefined, true);
+    if (mesh.geometry === geometry) follow(mesh);
+  });
+  return {
+    write(next) {
+      key = next;
+      drawShape(key);
+      shapeChanged(geometry);
+      follow(mesh);
+    },
+    dispose() {
+      releaseShared(geometry, source);
+      follow(mesh);
+    },
+  };
 }
 
 // How far the toes are bent back at the joint of the skeleton, in degrees.
@@ -169,8 +194,11 @@ export function createFootBiomechanics(figure, { ground = 0, ...rest } = {}) {
   for (const foot of Object.values(sides)) for (const table of foot.tables) findPads(foot, table);
   // Walks measure the soles once, as they are in stance.
   rigFor(skeleton);
-  const follow = (mesh, before, after) => {
-    for (const hook of figure.plugins?.values() ?? []) hook.followFootFit?.(mesh, before, after);
+  const follow = mesh => {
+    const { geometry } = mesh, base = baseGeometry(geometry);
+    for (const hook of figure.plugins?.values() ?? []) {
+      hook.followFootFit?.(mesh, base.attributes.position, geometry === base ? undefined : geometry.attributes.position);
+    }
   };
   const surfaces = [...meshes].map(([mesh, tables]) => surface(mesh, tables, follow));
   for (const foot of Object.values(sides)) for (const table of foot.tables) if (table.near) hangRound(table);

@@ -31,7 +31,11 @@ test('figures are independent and leave the template untouched', () => {
   const a = assembleHuman(base, { level: { name: 'live', body: 'full' }, morphs: { weight: -1, smile: .5 }, heightScale: .9 });
   const b = assembleHuman(base, { level: { name: 'live', body: 'full' }, morphs: { height_delta: 1 } });
   assert.notEqual(a.skeleton, b.skeleton);
-  assert.equal(a.lod[0][0].geometry, b.lod[0][0].geometry);
+  // Each figure weighs its own upper arms. Points and shapes, which are most of the skin, stay those of the template.
+  const [one, other] = [a, b].map(({ lod: [[{ geometry }]] }) => geometry);
+  assert.equal(one.attributes.position, other.attributes.position);
+  assert.equal(one.index, other.index);
+  one.morphAttributes.position.forEach((shape, i) => assert.equal(shape, other.morphAttributes.position[i]));
   close(b.nativeHeight, 1.805);
   close(a.state.height, 1.745 * .9);
   a.setPose({ morphs: { blink: 1 }, joints: { elbow_l: { flex: 90 } } });

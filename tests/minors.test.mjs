@@ -25,7 +25,7 @@ import { dentition } from 'parametric-human/mouth/dentition';
 import { cold } from 'parametric-human/physiology';
 import { createFluidMesh, figureOpenings, figureSurface } from 'parametric-human/physiology/fluid-mesh';
 import { planReflex, REFLEXES, sampleReflex, withReflex } from 'parametric-human/physiology/reflexes';
-import { createChannelMixer, createIdleLife, planFluid, shiver } from 'parametric-human/solvers';
+import { createChannelMixer, createIdleLife, evaluatePassenger, planFluid, planPassenger, shiver } from 'parametric-human/solvers';
 import { fitCarDriver } from 'parametric-human/solvers/driving';
 import { planGuiding, planHandshake } from 'parametric-human/solvers/encounters';
 import { fitScooterRider } from 'parametric-human/solvers/scooter';
@@ -220,12 +220,25 @@ for (const stage of ['child', 'teenager', 'baby']) test('adult pose and fitting 
     createCatch, createJump, createStepDown, createStretch, createThrow,
     createTerrainStance, createTerrainWalk,
     createFloorPosture, floorToStand, standToFloor,
-    planDeskWork, planDoor, planFixture, planGesture, planHabit, planLounging, planLying,
     describeQueuer, createQueueActor, fitOrthotics,
   ];
   for (const solve of solvers) assert.throws(() => solve(figure), refusal, solve.name);
+  const configured = [
+    [planDeskWork, { task: 'reading', desk: { height: .75, edge: .3 } }, { task: 'drawing' }, /Expected typing, mouse, reading/],
+    [planDoor, {}, { hand: 'middle' }, /Expected hand/],
+    [planFixture, { fixture: 'basin' }, { fixture: 'bench' }, /Unknown fixture/],
+    [planGesture, { kind: 'yawn', pose: touched }, { kind: 'rest' }, /Unknown gesture/],
+    [planHabit, { habit: 'glasses_push' }, { habit: 'rest' }, /Unknown habit/],
+    [planLounging, {}, { side: 'up' }, /Unknown side/],
+    [planLying, {}, { way: 'upside' }, /Expected supine/],
+  ];
+  for (const [solve, given, wrong, message] of configured) {
+    assert.throws(() => solve(figure, wrong), message, solve.name);
+    assert.throws(() => solve(figure, given), refusal, solve.name);
+  }
   assert.throws(() => planClosePose(figure, other), refusal);
   assert.throws(() => planClosePose(other, figure), refusal);
+  assert.throws(() => planClosePose(figure, other, { kind: 'rest' }), /Unknown kind/);
   assert.throws(() => evaluateClosePose({ track: [], people: [{ human: figure }] }, 0), refusal);
   assert.throws(() => evaluateDoor(figure, { own: { skeleton: figure.skeleton } }, 0), refusal);
   assert.throws(() => planClip({ people: [{ person }, { person: {} }] }, { front: 0, behind: 1 }), refusal);
@@ -279,6 +292,18 @@ for (const id of ['child_02', 'child_04', 'child_07', 'child_10', 'child_13', 'c
     figure.dispose();
   });
 }
+
+test('a seated child refuses reflexes supplied as joints alone', { skip: without('child_10') }, async t => {
+  const child = assembleChild(await loadChild(file('child_10')), { level: 'crowd' });
+  t.after(() => child.dispose());
+  const plan = planPassenger({ human: child, seat: 'wheelchair', motion: { duration: 2, at: () => ({}) } });
+  for (const kind of ['cough', 'sneeze', 'vomit']) {
+    const reflex = planReflex(kind), time = reflex.start + .4 * reflex.duration;
+    const { joints } = sampleReflex(reflex, time);
+    assert.throws(() => evaluatePassenger(child, plan, 1, { pose: { joints } }),
+      { name: 'RangeError', message: new RegExp('^The reflex ' + kind + ' is for adult figures only') });
+  }
+});
 
 test('an adult has liquids and reflexes, on a mesh that is surely the figure\'s', { skip: without('female_base') }, async () => {
   const base = await loadHuman(file('female_base')), figure = assembleHuman(base, { level: 'crowd', wardrobe: ['basic_top', 'trousers'] }), shirt = figure.lod[0].find(mesh => mesh.material.name.startsWith('Garment_'));

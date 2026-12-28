@@ -85,7 +85,7 @@ test('each shoe is separately meshed and grounded, and the complete foot can com
   assert.equal(skin.geometry, source);
 });
 
-if (folder) test('removing the lower geometry controller first preserves the remaining mesh and restores the original', async t => {
+if (folder) test('a lower geometry controller updates the visible mesh and can be removed first', async t => {
   const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
   const kinds = ['indentation', 'bare-foot motion', 'open footwear'];
   for (const first of kinds) for (const second of kinds.filter(kind => kind !== first)) {
@@ -93,17 +93,22 @@ if (folder) test('removing the lower geometry controller first preserves the rem
       const figure = assembleHuman(base, { level: 'crowd', feet: {}, wardrobe: ['basic_top', 'trousers'] });
       st.after(() => figure.dispose());
       const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin'), source = skin.geometry;
+      const initial = source.attributes.position.array.slice();
       function install(kind) {
         if (kind === 'bare-foot motion') {
           const feet = createFootBiomechanics(figure);
           feet.update({ l: { load: 1.4, lift: 12 } });
-          return feet;
+          return { dispose: feet.dispose, change: () => feet.update({ l: { lift: 25 }, r: { grip: .8 } }) };
         }
         if (kind === 'open footwear') {
           const shoes = createFootwear(figure);
-          shoes.wear(shoes.makeShoe('mary_jane', 'left'));
+          const shoe = shoes.makeShoe('mary_jane', 'left');
+          shoes.wear(shoe);
           shoes.update();
-          return shoes;
+          return { dispose: shoes.dispose, change() {
+            shoes.setDown(shoe, { position: [.35, 0, .35] });
+            shoes.update();
+          } };
         }
         const contact = createContactIndent(figure), point = new Vector3(), vertex = new Vector3();
         figure.root.updateMatrixWorld(true);
@@ -112,8 +117,9 @@ if (folder) test('removing the lower geometry controller first preserves the rem
           if (vertex.y > 1.30 && vertex.z > point.z) point.copy(vertex);
         }
         assert.ok(point.y > 1.30, 'sample on the upper body');
-        contact.apply([{ mesh: skin, point, normal: [0, 0, 1], radii: [.023, .027], kind: 'skin', penetration: .003 }]);
-        return contact;
+        const press = penetration => contact.apply([{ mesh: skin, point, normal: [0, 0, 1], radii: [.023, .027], kind: 'skin', penetration }]);
+        press(.003);
+        return { dispose: contact.dispose, change: () => press(.005) };
       }
 
       const lower = install(first), lowerGeometry = skin.geometry;
@@ -122,14 +128,18 @@ if (folder) test('removing the lower geometry controller first preserves the rem
       const upper = install(second), upperGeometry = skin.geometry;
       st.after(() => upper.dispose());
       assert.notEqual(upperGeometry, lowerGeometry);
-      const before = upperGeometry.attributes.position.array.slice(), keys = Object.keys(upperGeometry.attributes);
+      const position = upperGeometry.attributes.position, before = position.array.slice(), keys = Object.keys(upperGeometry.attributes);
+      lower.change();
+      assert.notDeepEqual(skin.geometry.attributes.position.array, before);
       lower.dispose();
       assert.equal(skin.geometry, upperGeometry);
-      assert.deepEqual(skin.geometry.attributes.position.array, before);
+      assert.equal(skin.geometry.attributes.position, position);
+      assert.ok(position.array.every(Number.isFinite));
       assert.deepEqual(Object.keys(skin.geometry.attributes), keys);
       assert.ok(skin.geometry.index);
       upper.dispose();
       assert.equal(skin.geometry, source);
+      assert.deepEqual(skin.geometry.attributes.position.array, initial);
       assert.doesNotThrow(() => figure.setPose({ root: { yaw: 10 } }));
       figure.dispose();
     });
@@ -157,6 +167,44 @@ if (folder) test('foot pressure and lifted toes do not push visible skin through
     }
     feet.dispose();
     assert.deepEqual(positions, before);
+  }
+});
+
+if (folder) test('bare toes move with standing sandals and recover after the toe controller is removed', async t => {
+  const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
+  const figure = assembleHuman(base, { level: 'live', wardrobe: ['basic_top', 'trousers'], pose: { surfaceY: 0 } });
+  t.after(() => figure.dispose());
+  const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const toes = createFootBiomechanics(figure), shoes = createFootwear(figure);
+  t.after(() => { toes.dispose(); shoes.dispose(); });
+  shoes.setDown(shoes.makeShoe('sandal', 'left'), { position: [.35, 0, .35] });
+  shoes.update();
+  const shown = skin.geometry.attributes.position.array, rest = shown.slice();
+  toes.update({ l: { lift: 25 }, r: { grip: .8 } });
+  assert.ok(shown.some((value, i) => Math.abs(value - rest[i]) > .01), 'the visible toes move without a change in shoe fit');
+  toes.dispose();
+  figure.setPose({ surfaceY: 0 });
+  shoes.update();
+  assert.ok(shown.every((value, i) => Math.abs(value - rest[i]) <= .0025), 'the visible toes recover their resting shape');
+});
+
+if (folder) test('sheer tights follow toe motion under sandals', async t => {
+  registerLegwear();
+  const base = await (bases.female ??= loadHuman(join(folder, 'female_base.glb')));
+  const figure = assembleHuman(base, { level: 'live', wardrobe: ['basic_top', 'a_line_skirt', 'sheer_tights'] });
+  const skin = figure.lod[0].find(mesh => mesh.material.name === 'Human_skin');
+  const tights = figure.lod[0].find(mesh => mesh.material.name === 'Garment_legwear_sheer_tights');
+  const toes = createFootBiomechanics(figure);
+  toes.update({ l: { lift: 13 } });
+  const shoes = createFootwear(figure);
+  t.after(() => { toes.dispose(); shoes.dispose(); figure.dispose(); });
+  for (const side of ['left', 'right']) shoes.wear(shoes.makeShoe('sandal', side));
+  shoes.update();
+  const foot = (_mesh, _ids, corners) => corners.every(({ y }) => y < .15);
+  for (const lift of [13, 17]) {
+    toes.update({ l: { lift } });
+    const depth = crossings([skin], [tights], { includeA: foot, includeB: foot }).reduce((largest, hit) => Math.max(largest, hit.depth), 0);
+    assert.ok(depth <= .0025, `skin crosses the tights by ${(1000 * depth).toFixed(2)} mm`);
   }
 });
 
