@@ -21,6 +21,19 @@ import { skinFields } from '../src/skin/fields.mjs';
 const skinOf = human => human.lod[0].find(mesh => mesh.material.name === 'Human_skin');
 const nailsOf = human => human.lod[0].find(mesh => mesh.name === 'LOD0_nails');
 
+// The convex outline of points in a plane, anticlockwise.
+function outline(points) {
+  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]), half = list => {
+    const line = [];
+    for (const p of list) {
+      while (line.length > 1 && (line.at(-1)[0] - line.at(-2)[0]) * (p[1] - line.at(-2)[1]) - (line.at(-1)[1] - line.at(-2)[1]) * (p[0] - line.at(-2)[0]) <= 1e-9) line.pop();
+      line.push(p);
+    }
+    return line.slice(0, -1);
+  };
+  return [...half(sorted), ...half(sorted.reverse())];
+}
+
 const folder = process.env.HUMAN_BASES;
 for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith('_base.glb')) : []) {
   // Catches a knuckle whose middle points stay on the chord of the bend, and
@@ -84,6 +97,124 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
     off = 0;
     for (let i = 0; i < before.length; i++) off = Math.max(off, Math.abs(position.array[i] - before[i]));
     assert.ok(off < 5e-6, `${(off * 1e3).toFixed(3)} mm left over from before the rest`);
+  });
+
+  // The next three tests share one person, as assembled for the first and with
+  // the left hand posed for the others. The last one lets it go.
+  let shared;
+  const person = () => shared ??= loadHuman(join(folder, file)).then(base => assembleHuman(base));
+
+  // Catches creases of light beside the knuckles of an open hand, where finer
+  // skin still has the light of the coarse base and breaks along its long edges.
+  test(file + ' runs the light over the knuckles of an open hand without creases', async () => {
+    const human = await person();
+    const mesh = skinOf(human), { position, normal } = mesh.geometry.attributes, { index } = mesh.geometry, { bones, boneInverses } = human.skeleton;
+    const roots = ['index', 'middle', 'ring', 'pinky'].map(digit => boneInverses[bones.indexOf(human.bones[digit + '_01_l'])].clone().multiply(mesh.bindMatrix)), spots = new Map(), of = [];
+    for (let i = 0; i < position.count; i++) {
+      const p = new Vector3().fromBufferAttribute(position, i), key = p.toArray().map(v => Math.round(1e6 * v)).join();
+      if (!spots.has(key)) spots.set(key, { p, light: new Vector3(), beside: new Set() });
+      (of[i] = spots.get(key)).light.add(new Vector3().fromBufferAttribute(normal, i));
+    }
+    for (let k = 0; k < index.count; k += 3) for (const a of [0, 1, 2]) for (const b of [0, 1, 2]) if (a !== b) of[index.getX(k + a)].beside.add(of[index.getX(k + b)]);
+    for (const { light } of spots.values()) light.normalize();
+    // The back of each finger root, from 12 mm behind the joint to 20 mm before it.
+    const back = [...spots.values()].filter(({ p, light }) => roots.some(root => {
+      const { x, y, z } = p.clone().applyMatrix4(root);
+      return Math.abs(x) < .009 && y > -.012 && y < .02 && z < 0 && light.clone().transformDirection(root).z < -.6;
+    }));
+    const off = back.map(({ light, beside }) => 180 / Math.PI * [...beside].reduce((sum, spot) => sum.add(spot.light), new Vector3()).angleTo(light)).sort((a, b) => a - b), most = off[Math.floor(.95 * off.length)];
+    assert.ok(off.length > 600 && most < 2, `the light stands ${most?.toFixed(1)}° off that of the skin round it at ${off.length} points`);
+  });
+
+  // Catches a line across the back of a fist, where the skin of the bent
+  // knuckles ends and the light on it turns within two millimetres.
+  test(file + ' runs the light over the back of a fist without a break', async () => {
+    const human = await person();
+    const mesh = skinOf(human), { position, normal } = mesh.geometry.attributes, { index } = mesh.geometry;
+    const at = name => human.bones[name + '_l'].getWorldPosition(new Vector3()), pose = shape => { solveHandshape(human.skeleton, 'left', shape); human.root.updateMatrixWorld(true); };
+    const place = i => mesh.getVertexPosition(i, new Vector3()).applyMatrix4(mesh.matrixWorld);
+    const facing = i => {
+      const [from, to] = [0, .001].map(up => mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i).addScaledVector(new Vector3().fromBufferAttribute(normal, i), up)));
+      return to.sub(from).transformDirection(mesh.matrixWorld);
+    };
+    pose('open');
+    const heads = ['index', 'middle', 'ring', 'pinky'].map(digit => at(digit + '_01')), along = heads[1].clone().sub(at('hand')).normalize(), across = heads[0].clone().sub(heads[3]).normalize(), out = along.clone().cross(across).normalize();
+    // The skin 12 to 45 mm behind the knuckles.
+    const back = Array.from({ length: position.count }, (_, i) => {
+      const p = place(i), head = heads.reduce((a, b) => p.distanceTo(b) < p.distanceTo(a) ? b : a), behind = head.clone().sub(p).dot(along);
+      return behind > .012 && behind < .045 && Math.abs(facing(i).dot(out)) > .55 && p.clone().sub(heads[0]).dot(across) < 0 && p.clone().sub(heads[3]).dot(across) > 0 ? Math.sign(facing(i).dot(out)) : 0;
+    });
+    // The palm is the side on which the fingers close.
+    pose('fist');
+    const inside = Math.sign(at('middle_03').sub(at('middle_01')).dot(out)), turns = [];
+    for (let k = 0; k < index.count; k++) {
+      const a = index.getX(k), b = index.getX(k % 3 === 2 ? k - 2 : k + 1);
+      if (a > b || back[a] !== -inside || back[b] !== -inside) continue;
+      const length = 1e3 * place(a).distanceTo(place(b));
+      if (length > .8) turns.push(facing(a).angleTo(facing(b)) * 180 / Math.PI / length);
+    }
+    turns.sort((a, b) => a - b);
+    const most = turns[Math.floor(.99 * turns.length)];
+    assert.ok(turns.length > 300 && most < 4.3, `the light turns by ${most?.toFixed(1)}° in a millimetre along ${turns.length} edges`);
+  });
+
+  // Catches a dark slit in the web of an open hand, where the skin folds over
+  // itself because the thumb is drawn back too far.
+  test(file + ' opens the web of the thumb without a slit', async () => {
+    const human = await person();
+    release(human);
+    const mesh = skinOf(human), { position, skinIndex, skinWeight } = mesh.geometry.attributes, { index } = mesh.geometry, names = human.skeleton.bones.map(({ name }) => name);
+    const share = (i, part) => [0, 1, 2, 3].reduce((sum, k) => sum + (part.test(names[skinIndex.getComponent(i, k)]) ? skinWeight.getComponent(i, k) : 0), 0);
+    const web = Array.from({ length: index.count / 3 }, (_, f) => [0, 1, 2].map(k => index.getX(3 * f + k))).filter(f => f.every(i => share(i, /^thumb_0[12]_l$/) > .03 && share(i, /^(hand|index_01.*)_l$/) > .03)), edges = new Map();
+    web.forEach((f, id) => {
+      const ends = f.map(i => [0, 1, 2].map(k => Math.round(1e6 * position.getComponent(i, k))).join());
+      ends.forEach((a, k) => { const edge = [a, ends[(k + 1) % 3]].sort().join('|'); edges.set(edge, [...edges.get(edge) ?? [], id]); });
+    });
+    assert.ok(web.length > 1000, `${web.length} triangles`);
+    for (const shape of ['flat', 'open']) {
+      solveHandshape(human.skeleton, 'left', shape);
+      human.root.updateMatrixWorld(true);
+      const known = new Map(), at = i => known.get(i) ?? known.set(i, mesh.getVertexPosition(i, new Vector3())).get(i), out = web.map(([a, b, c]) => at(b).clone().sub(at(a)).cross(at(c).clone().sub(at(a))));
+      const fold = Math.max(...[...edges.values()].filter(pair => pair.length === 2).map(([a, b]) => 180 / Math.PI * out[a].angleTo(out[b])));
+      assert.ok(fold < 80, `${shape}: the web folds by ${fold.toFixed(0)}°`);
+    }
+  });
+
+  // Catches slits beside the root of the index finger, where the skin turns over
+  // as the finger closes, and a point of the web that stays behind as a spike when
+  // the skin round it gives way to a fingertip.
+  test(file + ' folds the roots of a closed hand without slits or spikes', async () => {
+    const human = assembleHuman(await loadHuman(join(folder, file)), { level: 'preview' });
+    release(human);
+    const mesh = skinOf(human), { position, normal } = mesh.geometry.attributes, { index } = mesh.geometry, { bones, boneInverses } = human.skeleton;
+    const root = boneInverses[bones.indexOf(human.bones.index_01_l)], hand = new Set(bones.flatMap((bone, i) => /_l$/.test(bone.name) && /^(hand|thumb|index|middle|ring|pinky)/.test(bone.name) ? [i] : []));
+    const { skinIndex, skinWeight } = mesh.geometry.attributes, own = Array.from({ length: position.count }, (_, i) => [0, 1, 2, 3].some(k => skinWeight.getComponent(i, k) > .3 && hand.has(skinIndex.getComponent(i, k))));
+    const faces = Array.from({ length: index.count / 3 }, (_, f) => [0, 1, 2].map(k => index.getX(3 * f + k))).filter(f => f.every(i => own[i])), beside = new Map();
+    for (const f of faces) for (const i of f) beside.set(i, new Set([...beside.get(i) ?? [], ...f.filter(j => j !== i)]));
+    // The side towards the thumb, from 6 mm behind the joint to 20 mm before it.
+    const side = faces.filter(f => {
+      const p = f.reduce((sum, i) => sum.add(new Vector3().fromBufferAttribute(position, i)), new Vector3()).divideScalar(3).applyMatrix4(mesh.bindMatrix).applyMatrix4(root);
+      return p.length() < .032 && p.x < -.005 && p.y > -.006 && p.y < .02;
+    });
+    const pose = shape => {
+      solveHandshape(human.skeleton, 'left', shape);
+      human.root.updateMatrixWorld(true);
+      return new Map([...beside.keys()].map(i => [i, mesh.getVertexPosition(i, new Vector3())]));
+    };
+    const off = at => new Map([...beside].map(([i, list]) => [i, 1e3 * at.get(i).distanceTo([...list].reduce((sum, j) => sum.add(at.get(j)), new Vector3()).divideScalar(list.size))]));
+    const open = off(pose('open'));
+    assert.ok(side.length > 100, `${side.length} triangles`);
+    for (const shape of ['fist', 'key_pinch']) {
+      const at = pose(shape), now = off(at);
+      const over = side.reduce((sum, f) => {
+        const [a, b, c] = f.map(i => at.get(i)), out = b.clone().sub(a).cross(c.clone().sub(a));
+        const lit = f.reduce((sum, i) => sum.add(mesh.applyBoneTransform(i, new Vector3().fromBufferAttribute(position, i).add(new Vector3().fromBufferAttribute(normal, i)))).sub(at.get(i)), new Vector3());
+        return out.dot(lit) < 0 ? sum + 5e5 * out.length() : sum;
+      }, 0);
+      assert.ok(over < .3, `${shape}: ${over.toFixed(1)} mm² of skin turned over beside the index finger`);
+      const spike = Math.max(...[...now].map(([i, mm]) => mm - open.get(i)));
+      assert.ok(spike < 2.5, `${shape}: a point stands ${spike.toFixed(1)} mm out of the skin round it`);
+    }
   });
 
   // Catches a hand that searches its own skin for contact in every frame while it
@@ -183,6 +314,34 @@ for (const file of folder ? (await readdir(folder)).filter(name => name.endsWith
       return Math.max(...Array.from({ length: position.count / 10 }, (_, i) => p.fromBufferAttribute(position, i).distanceTo(root)));
     };
     assert.ok(reach(long) - reach(human) > .004 && reach(long) - reach(human) < .007);
+  });
+
+  // Catches a fingertip with the flat faces of the base, whose outline turns in a few sharp corners.
+  test(file + ' draws every fingertip round from all sides, up close and one level down', async () => {
+    const base = await loadHuman(join(folder, file)), p = new Vector3();
+    for (const level of ['still', 'live']) {
+      const human = assembleHuman(base, { level });
+      release(human);
+      for (const side of ['left', 'right']) {
+        const surface = handSurface(skinOf(human), side);
+        for (const [d, bed] of nailBeds(surface).entries()) {
+          const skin = [], under = bed.height(0, .5) - 2.5;
+          for (let i = 0; i < surface.points.length / 3; i++) if (surface.digit[5 * i + d] > .5) {
+            p.fromArray(surface.points, 3 * i).sub(bed.joint.p);
+            if (p.dot(bed.y) > bed.tip - 14) skin.push([p.dot(bed.x), p.dot(bed.y), p.dot(bed.z)]);
+          }
+          for (let k = 0; k < 12; k++) {
+            const view = Math.PI * k / 12, line = outline(skin.map(([x, y, z]) => [x * Math.cos(view) + z * Math.sin(view), y, z]));
+            // The nail draws its own part of the outline.
+            for (const [i, at] of line.entries()) if (at[1] > bed.tip - 9 && at[2] < under) {
+              const [before, after] = [line.at(i - 1), line[(i + 1) % line.length]].map(to => Math.atan2(to[1] - at[1], to[0] - at[0]));
+              const corner = Math.abs(180 - Math.abs(before - after) * 180 / Math.PI);
+              assert.ok(corner < 21, `${level}: the ${side} ${bed.digit} turns by ${corner.toFixed(0)}° in one corner, seen from ${15 * k}°`);
+            }
+          }
+        }
+      }
+    }
   });
 
   test(file + ' folds its skin with the joints and shares one relief', async () => {

@@ -547,6 +547,8 @@ actions.push({ name: 'pen', grip: 'quadrupod', family: 'female', hand: 'right', 
 // A broader supporting finger can force the index well up the shaft
 // even while all four contacts are within a millimetre.
 actions.push({ name: 'pen', grip: 'quadrupod', family: 'male', hand: 'right', size: 1, build: 'athletic' });
+// Moved down the page in one go, a pen ends up beyond the middle of the thumb.
+actions.push({ name: 'pen', family: 'male', hand: 'right', size: 1, build: 'athletic' });
 // After lifting the loose cap a straightening torso can take the wrist to its limit.
 actions.push({ name: 'waterBottle', family: 'female', hand: 'right', size: 1, build: 'lean' });
 // A broad index can cut into the cap as the palm bears down on it.

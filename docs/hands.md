@@ -102,11 +102,15 @@ A solved grip closes on the object the first time it is used, in 30 to 80 ms. Ea
 
 The palm has raised pads at the root of the thumb, along the little finger and between the knuckles, with a hollow in the middle. The three main creases, the folds where fingers leave the palm, the folds on both sides of every joint and the tendons are drawn on the hand itself, in millimetres from its joints, so they fit both bases.
 
-The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles. In an open hand the four knuckles stand 1.8 mm above the back and the skin between them lies 1.4 mm lower.
+The folds follow the joints, whether a pose, a handshape, a grip or your own code turned them. The creases of the palm and the insides of the joints deepen as the hand closes. The oval folds over a knuckle are pulled smooth, and the tendons sink between the rising knuckles. In an open hand the four knuckles stand 1.8 mm above the back and the skin between them lies 0.8 mm lower.
+
+The end of every finger is one round surface: the smooth form nearest to the skin of the base, as long as the finger was, with the nail set into it. From `body: 'round'` up its edges are 1 to 3 mm long. Solvers measure touch on the same surface at every level, so two pads that meet also meet in the picture.
+
+When the thumb comes out of the palm, the whole ball of the thumb and the skin down to the wrist follow in a long curve. The skin there stretches by less than half and the web stays open, from a spread hand to a thumb on the little finger. The side of the index finger that faces the thumb bends in a wide curve, so it stays closed and full in a fist.
 
 From `body: 'round'` up, the skin over a bent joint follows a curve, not the straight line between two points of the base. It is brought up to date with the matrices of the scene, whoever turned the joints, and only when a joint of the hand has moved. A finger keeps its full thickness at its root when it bends.
 
-Flesh gives where a hand presses on itself. Fingers that lean on each other flatten, a fingertip sinks into the palm, and the skin beside it swells. Pads and palm give most, the back of a finger little and a nail not at all. On the inside of a bent finger the skin of two links meets halfway and closes to a line. The skin over a bent knuckle runs round the head of the bone and stands 1.2 mm higher there, and the outer palm rises 3.5 mm beside a clenched little finger. The light follows the new shape. This happens at every `body` step and needs no call.
+Flesh gives where a hand presses on itself. Fingers that lean on each other flatten, a fingertip sinks into the palm, and the skin beside it swells. The two pads of a pinch lie flat on each other. Pads and palm give most, the back of a finger little and a nail not at all. On the inside of a bent finger the skin of two links meets halfway and closes to a line. The skin over a bent knuckle runs round the head of the bone and stands 1.2 mm higher there. The back of the hand runs up to it in one sweep, and the outer palm rises 3.5 mm beside a clenched little finger. The light follows the new shape. This happens at every `body` step and needs no call.
 
 | Part and step | Adds | Smallest feature |
 | --- | --- | --- |
