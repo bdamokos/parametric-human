@@ -7,7 +7,7 @@ import { neckBand, strap, throat, turnDown } from './coat-lapel-casual.mjs';
 import { tails } from './coat-tails.mjs';
 import { easingCollar } from './collar-skin.mjs';
 import { armTest, includePatterns } from './patterns.mjs';
-import { sleevePadding } from './sleeve-pattern.mjs';
+import { coatDrag, sleevePadding } from './sleeve-pattern.mjs';
 import { upper } from './upper.mjs';
 
 const { smoothstep, lerp } = MathUtils;
@@ -18,7 +18,7 @@ const brass = new Color(0xc29b62), nickel = new Color(0xc3c7c8);
 // sides, across the back and under the sleeves. Leave every cut edge sewn.
 export function coat({ cut, decorate, padding = 0, ...spec }) {
   return upper({
-    slot: 'outerwear', long: true, sleeve: .97, ...spec,
+    slot: 'outerwear', long: true, sleeve: .97, setIn: !padding && !spec.dinner, ...spec,
     // Canvas or padding inside holds the trunk of a coat in shape.
     structured: padding > 0 || ['hopsack', 'melton', 'leather'].includes(spec.weave),
     shape({ figure, geometry, inset, shoulder, neck, belt, spec }) {
@@ -31,6 +31,13 @@ export function coat({ cut, decorate, padding = 0, ...spec }) {
         const x = .18 * Math.abs(p.x) / shoulder.x, y = .47 * (p.y - belt) / (neck.y - belt);
         let fullness = padding + cut(x, y, inset[i]);
         n.fromBufferAttribute(normal, i);
+        // Canvas supports the shoulder slope, but ends at the sleeve head.
+        if (spec.setIn) {
+          const cap = smoothstep(x, .123, .192) * smoothstep(y, .28, .36);
+          const crown = smoothstep(p.y - shoulder.y, .008, .067) * (1 - smoothstep(x, .175, .222));
+          fullness *= 1 - cap * (1 - crown);
+          fullness += coatDrag(p, shoulder, axis);
+        }
         if (padding) {
           // Taper the batting across both sides of the armhole. A step
           // at the seam can bury the upper sleeve in the padded shell.

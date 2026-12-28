@@ -11,6 +11,7 @@ import { crewOf } from '../shared/crew.mjs';
 // give    how much longer it gets under tension
 // spring  how firmly it goes back to its length before that
 // squash  how firmly it keeps its length when pushed together
+// relaxedSquash  the same for wool before the raised arm draws its canvas taut
 // fold    how near two stitches either side of a third may come, as a share
 //         of their distance in the cut, and firm how strongly it insists
 // thick   what is sewn behind its outer face
@@ -20,7 +21,7 @@ const cloth = values => ({ give: .02, spring: 0, squash: .5, fold: .9, firm: .2,
 const shirting = cloth({ give: .015, squash: .5, fold: .8, firm: .08, thick: .003, gap: .011 });
 const knit = cloth({ give: .16, spring: .15, squash: .22, fold: .93, firm: .3, thick: .005, gap: .013 });
 const suiting = cloth({ fold: .9, firm: .2, thick: .008 });
-const melton = cloth({ give: .015, fold: .95, firm: .45, thick: .011, gap: .018 });
+const melton = cloth({ give: .015, relaxedSquash: .32, fold: .95, firm: .45, thick: .011, gap: .018 });
 const quilt = cloth({ give: .015, squash: .4, fold: .92, firm: .3, thick: .014, gap: .020, puff: 3 });
 const denim = cloth({ give: .01, fold: .88, firm: .2, thick: .005 });
 const cloths = { oxford: shirting, crepe: shirting, satin: shirting, linen: shirting, cotton: knit, pique: knit, knit, rib: knit, wool: knit,
@@ -134,7 +135,7 @@ export function shoulderWork() {
     // A stitch that is held yields less to its neighbours.
     const count = points.length, size = count / 3, carry = skinned(skin, [...hold.keys()]), flesh = skinned(body.skin, Array.from({ length: body.points.length / 3 }, (_, n) => n));
     const free = Float64Array.from(hold, h => h > .999 ? 0 : 1 - .96 * h);
-    const { edges, ends, limits } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
+    const { edges, ends, limits: pattern } = weave(points, index, free, fabric), near = around(body.index, body.points.length / 3), beside = around(index, size);
     // Pair each stitch with the skin under it, and keep the room it was cut
     // with up to the thickness of its layers.
     const under = new Int32Array(size), room = new Float64Array(size);
@@ -199,7 +200,15 @@ export function shoulderWork() {
 
     // Gives the sheet and how far along the path the arm came. Where the cloth
     // finds no room there, it takes the last stage before that leaves some.
-    return function* solve(path) {
+    return function* solve(path, rise = 1) {
+      // The crown can compress until the canvas takes the strain of an
+      // overhead reach. Keep the resistance to sharp folds throughout.
+      let limits = pattern;
+      if (fabric.relaxedSquash && rise < .6) {
+        const slack = (1 - smoothstep(rise, .16, .6)) * (1 - fabric.relaxedSquash / fabric.squash);
+        limits = pattern.slice();
+        for (let k = 4; k < 9 * edges; k += 9) limits[k] *= 1 - slack;
+      }
       const now = points.slice(), home = points.slice(), before = points.slice(), old = points.slice(), speed = new Float64Array(count), normal = new Float64Array(count);
       const wall = new Float64Array(body.points.length), out = new Float64Array(body.points.length), at = under.slice(), turns = stiff.map(() => [0, 0, 0, 1]);
       const g = 4 / rate ** 2, drag = exp(-8 / rate), most = 1.2 / rate;
@@ -474,8 +483,8 @@ export function shoulderWork() {
     return out;
   }
   // One turn of the arm in one go, with the joints at each step of the way.
-  function solve({ sheet, frames }) {
-    const turn = shoulderShell(sheet)(part => frames[part * raise - 1]);
+  function solve({ sheet, frames, rise }) {
+    const turn = shoulderShell(sheet)(part => frames[part * raise - 1], rise);
     let step;
     do step = turn.next(); while (!step.done);
     return step.value;

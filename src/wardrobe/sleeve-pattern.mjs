@@ -11,6 +11,24 @@ const { sin, cos, hypot, PI, max, min } = Math;
 const bell = d => Math.exp(-d * d);
 const fold = d => bell(d) - .56 * bell(d + 1.55);
 
+// Raglan sleeves join the neck band and run down to the underarm.
+export function raglanSeam(p, shoulder) {
+  return Math.abs(p.x) - .42 * shoulder.x - .58 * (shoulder.y + .075 - p.y);
+}
+
+// Two short pulls from the front of the armpit. Press them into the
+// eased cloth so that gathering the sleeve head does not iron them out.
+// Work in the upper arm's cutting plane, reflected for the other sleeve.
+export function coatDrag(p, shoulder, axis) {
+  const dx = Math.abs(p.x) - shoulder.x, dy = p.y - shoulder.y;
+  const out = dy * axis.x - dx * axis.y, down = dx * axis.x + dy * axis.y;
+  const front = smoothstep(p.z - shoulder.z, .018, .049) * (1 - smoothstep(down, .12, .15));
+  if (!front) return 0;
+  const crease = down + .56 * out;
+  return front * bell((out - .002) / .046) * (.0054 * fold((crease - .084) / .013)
+    + .0026 * fold((crease - .055 + .23 * out) / .012));
+}
+
 // Turn tightly over the point of the elbow but leave a longer run
 // inside. Concentrating the whole ring at the hinge inverts the crook.
 function elbowTurn(t, end, z, inside, outside) {
@@ -346,7 +364,12 @@ export function sleevePattern({ figure, options, body, side, spec, level, simple
     const v = i / rows, u = 1 - v, w = smoothstep(v, 0, 1);
     ring(({ x, z }, j) => {
       const a = rim[j], b = cap[j], span = a.p.distanceTo(b.p);
-      const p = a.p.clone().lerp(b.p, w);
+      // Match the spacing of the stitches to the turn of the inner
+      // sleeve. Crowding them at the biceps makes a hook as the arm falls.
+      const inside = spec.setIn ? smoothstep(-x, .38, .92) : 0;
+      const p = a.p.clone().lerp(b.p, lerp(w, v, inside));
+      // Round the hollow between the two sewn edges without tilting either one.
+      p.x -= sign * inside * .006 * (4 * u * v) ** 2;
       const reach = u * v * span * lerp(.34, 1, smoothstep(x, -.96, .08));
       // Set the cap on the shoulder line. The line breaks sharply
       // at a tailored sleeve head and more gradually in soft cloth.

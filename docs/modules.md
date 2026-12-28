@@ -4,8 +4,8 @@
 
 | Page | With gzip | Imports |
 | --- | ---: | --- |
-| Everything for one adult | 940 KB | `parametric-human` |
-| [An assembler of your own](#an-assembler-of-your-own), without features or clothes | 127 KB | `parametric-human/core` |
+| Everything for one adult | 964 KB | `parametric-human` |
+| [An assembler of your own](#an-assembler-of-your-own), without features or clothes | 131 KB | `parametric-human/core` |
 | [A baked crowd](crowd.md), with people drawn from a country | 39 KB | `parametric-human/crowd/play`, `parametric-human/population/adults` |
 
 Three.js is not included. The base bodies that you [build](building.md) and load beside the code are not counted either: [make them smaller](pack.md) for the page at hand.

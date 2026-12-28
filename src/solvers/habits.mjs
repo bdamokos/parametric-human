@@ -26,7 +26,6 @@ const KINDS = {
 export const HABITS = Object.keys(KINDS);
 
 export function planHabit(human, options, { pose, ...others } = {}) {
-  adultsOnly(human, 'Personal habits');
   checkObjectOptions(others, ['pose']);
   const kind = KINDS[options?.habit];
   if (!kind) throw new RangeError(`Unknown habit ${options?.habit}. Expected one of ${HABITS.join(', ')}`);
@@ -37,6 +36,7 @@ export function planHabit(human, options, { pose, ...others } = {}) {
   for (const name of ['reach', 'leave']) if (rest[name] !== undefined && !(rest[name] > 0 && rest[name] < Infinity)) throw new RangeError(`Expected \`${name}\` in seconds, above zero`);
   if (rest.hold !== undefined && typeof rest.hold !== 'boolean' && !(rest.hold >= 0 && rest.hold < Infinity)) throw new RangeError('Expected `hold` in seconds, zero or more');
   if (rest.keep !== undefined && !(rest.keep >= 0)) throw new RangeError('Expected `keep` in seconds, zero or more');
+  adultsOnly(human, 'Personal habits');
   const touch = createTouch(human), stands = pose ?? touch.bare(), under = typeof stands === 'function' ? stands : () => stands, before = human.state?.pose ?? {}, back = wearAll(human);
   try {
     const plan = kind.plan({ human, touch, under }, { hand: kind.hand ? kind.hand(human, hand) : hand ?? 'right', start, ...rest });

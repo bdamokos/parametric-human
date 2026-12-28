@@ -29,17 +29,18 @@ const LOOSE = { index: { mcp: 12, pip: 20, dip: 9, spread: 3 }, middle: { mcp: 1
 // upper leg is. `look` is 'ahead', or 'down' at something in the hands.
 // Returns `pose`, the entry for setPose, with what was picked.
 export function planLounging(human, { sofa = {}, seed = 0, legs, arms, side, look = 'ahead', root = {}, ...unknown } = {}) {
-  adultsOnly(human, 'Lounging poses');
   checkObjectOptions(unknown, ['sofa', 'seed', 'legs', 'arms', 'side', 'look', 'root']);
   const { seat = .43, depth = .56, lean = 14, give = .06, height = .42, armrests = {}, ...rest } = sofa;
   checkObjectOptions(rest, ['seat', 'depth', 'lean', 'give', 'height', 'armrests']);
   if (!(seat > .25 && seat < .6 && depth > .4 && depth < .9 && lean >= 0 && lean < 45 && give >= 0 && give < .2 && height > .25 && height < 1)) throw new RangeError('Expected sofa with seat from 0.25 to 0.6 m, depth from 0.4 to 0.9 m, lean from 0 to 45 degrees, give from 0 to 0.2 m and height from 0.25 to 1 m');
   for (const [given, known, what] of [[legs, LEGS, 'legs'], [arms, ARMS, 'arms'], [side, ['left', 'right'], 'side'], [look, ['ahead', 'down'], 'look']]) if (given != null && !known.includes(given)) throw new RangeError(`Unknown ${what} ${given}. Expected ${known.join(', ')}`);
+  const rails = Object.keys(armrests).filter(name => armrests[name]);
+  if (arms === 'armrest' && !(side ? armrests[side] : rails.length)) throw new RangeError('Expected sofa.armrests as { left: [x, y, z], right }');
+  adultsOnly(human, 'Lounging poses');
   const noise = channel => sampleMotorNoise(0, { seed: 'lounge ' + seed, channel }).value, chance = channel => .5 + .5 * Math.tanh(.83 * noise(channel));
   const vary = (channel, mean, spread, low, high) => clamp(mean + spread * noise(channel), low, high), pick = (list, x) => list[min(list.length - 1, Math.floor(x * list.length))];
-  const skirt = [...human.recipe.wardrobe ?? []].some(item => /skirt|dress/.test(item.id ?? item)), rails = Object.keys(armrests).filter(name => armrests[name]);
+  const skirt = [...human.recipe.wardrobe ?? []].some(item => /skirt|dress/.test(item.id ?? item));
   if (skirt && legs === 'ankle_over_knee') throw new RangeError('An ankle on the other knee opens a skirt or a dress. Use ankles, or dress the figure in trousers');
-  if (arms === 'armrest' && !(side ? armrests[side] : rails.length)) throw new RangeError('Expected sofa.armrests as { left: [x, y, z], right }');
   const use = arms ?? pick(ARMS.filter(name => name !== 'armrest' || rails.length), chance(1));
   const dear = side ?? (use === 'armrest' ? pick(rails, chance(2)) : chance(2) < .5 ? 'left' : 'right');
 
