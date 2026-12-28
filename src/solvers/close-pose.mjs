@@ -466,10 +466,19 @@ function fitSleeveGrips(plan, last, still = false) {
       const loose = anglesOf(model, i ? SHAPES.sleeve : { ...SHAPES.sleeve, thumb: SHAPES.round.thumb });
       const grip = into => {
         const values = Float64Array.from(loose), p = v();
-        wrapFingers(skin, values, q => {
+        let free = 0;
+        const gapAt = q => {
           p.copy(q).applyMatrix4(into);
-          return parts.reduce((gap, part) => nearest(part, p.x, p.y, p.z, .06 / scale) ? Math.min(gap, found.gap * scale) : gap, .06);
-        }, 4);
+          let gap = free = .06;
+          for (const part of parts) {
+            const met = nearest(part, p.x, p.y, p.z, .06 / scale);
+            free = Math.min(free, found.far * scale);
+            if (met) gap = Math.min(gap, found.gap * scale);
+          }
+          return gap;
+        };
+        // How far the last point was from any face, and what a step of the skin is in the metres of the gap.
+        wrapFingers(skin, values, Object.assign(gapAt, { free: () => free, size: scale * into.getMaxScaleOnAxis() }), 4);
         return values;
       };
       const values = previous?.values ?? grip(into);
@@ -669,7 +678,22 @@ function thumbInHand(skin, most = Infinity) {
 // Close the fingers on a back, a flank or an upper arm, each until its skin meets the
 // cloth: first at the knuckle, then in the finger if its tip is still off.
 function wrapFingers(skin, values, gapAt, lead = Infinity) {
-  const p = v();
+  const p = v(), P = skin.posed;
+  // A point that was clear of every face by some distance, and outside, is asked
+  // again only when it has moved that far: until then it has met nothing.
+  const asked = gapAt.free && new Float64Array(4 * P.length / 3);
+  const gapOf = k => {
+    const gap = gapAt(p.fromArray(P, 3 * k));
+    if (asked) asked.set([P[3 * k], P[3 * k + 1], P[3 * k + 2], gap < 0 ? 0 : gapAt.free()], 4 * k);
+    return gap;
+  };
+  // What is left of that room after its way since, if any is.
+  const least = k => {
+    if (!asked?.[4 * k + 3]) return -Infinity;
+    const left = asked[4 * k + 3] - gapAt.size * Math.hypot(P[3 * k] - asked[4 * k], P[3 * k + 1] - asked[4 * k + 1], P[3 * k + 2] - asked[4 * k + 2]);
+    return left > 0 ? left : -Infinity;
+  };
+  const under = (k, limit) => !(least(k) >= limit) && gapOf(k) < limit;
   const list = FINGERS.map((digit, d) => {
     const [mcp, pip, dip] = ['mcp', 'pip', 'dip'].map(control => skin.model.find[digit + '.' + control].index);
     const members = skin.members[d + 1].filter((_, k) => !(k % (lead < Infinity ? 3 : 6))), tip = patch(skin, digit + '.distal.pad');
@@ -693,11 +717,11 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
   // They stop as they touch, for the last step would press them in.
   const [steps, touch] = lead < Infinity ? [12, .0035] : [8, .0005];
   list.forEach(({ mcp }) => { values[mcp] -= 3 * steps * degree; });
-  row(steps + 12, lead + 1, ({ mcp }) => { values[mcp] += 3 * degree; }, ({ members }) => members.some(k => gapAt(p.fromArray(skin.posed, 3 * k)) < touch));
-  row(14, lead, ({ pip, dip }) => { values[pip] += 4 * degree; values[dip] += 2 * degree; }, ({ tip, members }) => gapAt(patchPoint(skin, tip)) <= .003 || lead < Infinity && members.some(k => gapAt(p.fromArray(skin.posed, 3 * k)) < -.001));
+  row(steps + 12, lead + 1, ({ mcp }) => { values[mcp] += 3 * degree; }, ({ members }) => members.some(k => under(k, touch)));
+  row(14, lead, ({ pip, dip }) => { values[pip] += 4 * degree; values[dip] += 2 * degree; }, ({ tip, members }) => gapAt(patchPoint(skin, tip)) <= .003 || lead < Infinity && members.some(k => under(k, -.001)));
   // Under an arm the last step can press a finger in. Such a finger opens again a little.
   if (lead < Infinity) for (const [d, { mcp }] of list.entries()) for (let k = 0; k < 8; k++) {
-    if (!skin.members[d + 1].some(i => gapAt(p.fromArray(skin.posed, 3 * i)) < -.002)) break;
+    if (!skin.members[d + 1].some(i => under(i, -.002))) break;
     values[mcp] -= degree;
     poseSkin(skin, values);
   }
@@ -707,7 +731,10 @@ function wrapFingers(skin, values, gapAt, lead = Infinity) {
   const find = control => skin.model.find['thumb.' + control].index;
   const offOf = (limit = Infinity) => {
     poseSkin(skin, values);
-    const off = Math.abs(Math.min(...thumb.map(k => gapAt(p.fromArray(skin.posed, 3 * k)))) - .001);
+    // The nearest point of the thumb: one that cannot be nearer than the nearest so far is not asked.
+    let near = Infinity;
+    for (const k of thumb) if (!(least(k) >= near)) near = Math.min(near, gapOf(k));
+    const off = Math.abs(near - .001);
     if (off >= limit) return off;
     return off + 20 * Math.max(0, thumbInHand(skin) - .001);
   };
