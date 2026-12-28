@@ -19,7 +19,7 @@ export function neighbours(at, cell, most) {
 }
 
 // Skin a fixed list of vertices to world space through the bones they use.
-export function skinner(mesh, ids) {
+export function skinner(mesh, ids, fitted) {
   const { skeleton, geometry } = mesh, n = ids.length;
   const { position, skinIndex, skinWeight } = wornLevels.get(skeleton)?.quietly(() => ({ ...geometry.attributes })) ?? geometry.attributes;
   const used = [], starts = new Uint32Array(n + 1), joints = [], weights = [], points = new Float32Array(3 * n);
@@ -40,12 +40,14 @@ export function skinner(mesh, ids) {
     uneven = Math.max(uneven, Math.abs(sum - 1));
   });
   const links = Uint16Array.from(joints), shares = Float32Array.from(weights);
-  const m = new Float64Array(12 * used.length), rest = new Float64Array(3 * n);
-  // Cloth moves between calls. A shape made of morphs only changes with them.
-  let shape = null, groups = null, stale = true;
+  const m = new Float64Array(12 * used.length), rest = fitted ?? new Float64Array(3 * n);
+  // A solver may supply a fixed cut of skin, before its own corrections.
+  let shape = null, groups = null, stale = true, version;
   const read = () => {
+    if (fitted) return;
     const now = mesh.morphTargetInfluences ?? [], morphs = now.some(Boolean);
-    if (morphs && shape?.every((v, i) => v === now[i])) return;
+    if (morphs && version === position.version && shape?.every((v, i) => v === now[i])) return;
+    version = position.version;
     shape = morphs ? [...now] : null;
     if (morphs) {
       for (let i = 0; i < n; i++) Mesh.prototype.getVertexPosition.call(mesh, ids[i], morphed).toArray(rest, 3 * i);
