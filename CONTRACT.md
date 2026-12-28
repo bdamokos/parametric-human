@@ -75,6 +75,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/props/holds` | `createHold`, `moveHold`. See [Passengers](docs/passengers.md) |
 | `parametric-human/props/luggage` | `trolleyCase`, `createTrolleyCase`, `travelPack`, `createTravelPack`, `moveAid`. See [Queues and corridors](docs/meeting.md) |
 | `parametric-human/props/phone-screen` | `PHONE_APPS`, `createPhoneScreen`, `phoneKeyboard` |
+| `parametric-human/wardrobe/workwear` | `workwear`, `registerWorkwear`, `fitWorkwear`. Opt-in clothes and accessories. See [Workwear](docs/workwear.md) |
 | `parametric-human/body-hair` | `growHair` for hair of a plugin on the skin of an adult, `bodyHair`, `hairAreas`, `shavingAreas`, `expectAdult`. See [body hair](docs/body-hair.md) |
 | `parametric-human/sweat` | `sweating`, a plugin for [sweat and wet clothes](docs/sweat.md), `readSweat`, `sweatZones`, `sweatRates` |
 | `parametric-human/sunburn` | `sunburn`, a plugin for [sunburn, tan and peeling](docs/sunburn.md), `readSunburn`, `sunClothing`, `skinAfterSun`, `erythemaDose`, `phototypeOf` |

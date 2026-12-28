@@ -18,7 +18,7 @@ Three.js is not included. The base bodies that you [build](building.md) and load
 | an adult with the features I choose | `createAssembler` from `parametric-human/core` |
 | every feature, but clothes of my own | `adultFeatures` from `parametric-human/features/adult` |
 | the built-in clothes, hair and accessories | `library` from `parametric-human/library/adult` |
-| one family of [clothes](wardrobe.md) | `parametric-human/wardrobe/` `basics`, `shirts`, `knits`, `coats`, `pants`, `skirts`, `evening`, `footwear` |
+| one family of [clothes](wardrobe.md) | `parametric-human/wardrobe/` `basics`, `shirts`, `knits`, `coats`, `pants`, `skirts`, `evening`, `footwear`, [`workwear`](workwear.md) |
 | one family of [hair](hair.md) or [beards](facial-hair.md) | `parametric-human/hair/` `short`, `medium`, `long`, `updos`, `coils`, `facial` |
 | one family of [accessories](accessories.md) | `parametric-human/accessories/` `classic`, `eyewear`, `headwear`, `hairpieces`, `ears`, `piercings`, `neck`, `wrist`, `hands`, `wraps`, `carry`, `audio`, `hearing`, `medical`, `clock`, `watches`, `watches-digital`, `watches-sport`, `watches-smart` |
 | to play a baked [crowd](crowd.md) | `createCrowd`, `unpackPeople` from `parametric-human/crowd/play` |

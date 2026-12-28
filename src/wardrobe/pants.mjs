@@ -50,6 +50,8 @@ function pantsPattern(spec) {
   };
 }
 
+export { pantsPattern };
+
 export const dinnerTrousers = pantsPattern({
   style: 'dinner', weave: 'hopsack', color: '#0e192c', trim: '#0c0d11',
   waist: .041, cuff: .025, knee: .075, opening: .051, ease: .014, pressed: true,

@@ -1694,6 +1694,11 @@
     "./wardrobe/footwear": [
       "footwear"
     ],
+    "./wardrobe/workwear": [
+      "workwear",
+      "registerWorkwear",
+      "fitWorkwear"
+    ],
     "./hair/short": [
       "short",
       "shortCatalog"

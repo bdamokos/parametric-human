@@ -30,10 +30,11 @@ test('what is for adults loads nothing of children and babies', () => {
   assert.deepEqual(entries.filter(([path]) => !withMinors.includes(path)).map(([, file]) => chain(file, to => ofMinors.test(to))).filter(Boolean), []);
 });
 
-// Styles of hair, against the tools beside them that hats and hearing devices use too.
+// Styles of hair, against the tools beside them that hats and hearing devices use too. Workwear
+// has helmets and glasses of its own and makes them with the kit of the accessories.
 const styles = /^src\/hair\/(short|medium|long|updos|coils|index)\.mjs$/;
 test('a family of clothes, hair or accessories brings no other kind along', () => {
-  const others = { wardrobe: /^src\/accessories\//, hair: /^src\/(wardrobe|accessories)\/(?!eyewear-ids\.mjs)/, accessories: { test: to => to.startsWith('src/wardrobe/') || styles.test(to) } };
+  const others = { wardrobe: /^src\/accessories\/(?!(kit|clock)\.mjs)/, hair: /^src\/(wardrobe|accessories)\/(?!eyewear-ids\.mjs)/, accessories: { test: to => to.startsWith('src/wardrobe/') || styles.test(to) } };
   for (const [kind, foreign] of Object.entries(others)) {
     assert.deepEqual(entries.filter(([path]) => path.startsWith(`./${kind}/`)).map(([, file]) => chain(file, to => foreign.test(to))).filter(Boolean), [], kind);
   }
