@@ -28,7 +28,7 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/solvers/breathing` | `sampleBreathing`, `stepBreathing`, `breathingRate` |
 | `parametric-human/solvers/motor-variability` | `sampleMotorNoise`, `samplePosturalSway`, `sampleStance`, `sampleHandTremor`, `sampleGait` |
 | `parametric-human/solvers/soft-tissue` | `SOFT_TISSUE_REGIONS`, `sampleSoftTissue`, `compressSoftTissue`, `pressureForIndentation`, `solveSoftTissue`, `solveChestMotion`, `createTissueMotion` |
-| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders` |
+| `parametric-human/solvers/hair-physics` | `HAIR_STRUCTURES`, `createChainSolver`, `createHairPhysics`, `createHairSurface`, `extractHairColliders`, `extractWornColliders`. See [hair wrapping and contact](docs/hair-physics.md#the-surface) |
 | `parametric-human/solvers/idle-life` | `createIdleLife`. See [Ordinary ways to stand](docs/life.md#ordinary-ways-to-stand) |
 | `parametric-human/solvers/channel-mixer` | `createChannelMixer`, `composeChannels`, `channelMask`, `channelRegion`, `CHANNEL_REGIONS` |
 | `parametric-human/solvers/emotion-timeline` | `createEmotionTimeline` |

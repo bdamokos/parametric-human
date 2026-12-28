@@ -1,10 +1,12 @@
 # Changelog
 
 ## Unreleased
+
+- [Moving hair](docs/hair-physics.md) slides more smoothly over shoulders, raised collars, hoods and bag straps. Headphone bands and implant coils catch the lengths between guide particles.
+
 - Add [a zip hoodie and a belted coat](docs/wardrobe-variety.md) for adults.
 - Add [a camera, yoga mat and shopping basket](docs/street.md) for standing adults.
 - Add [reading glasses, a knit bow tie and a claw clip](docs/variety-accessories.md) as optional accessories.
-
 - Four [everyday props](docs/everyday.md) with hand grips, including a laptop and a hardback notebook with a pen.
 
 ## 0.3.2 (28 December 2026)

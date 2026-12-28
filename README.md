@@ -125,7 +125,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **[Dress accessories](docs/variety-accessories.md).** Fit reading glasses, a knit bow tie or a claw clip.
 - **[Everyday props](docs/everyday.md).** Carry an insulated flask, sip coffee, or set out a notebook and laptop.
 - **Hands and shoulders.** Hands [touch](docs/touch.md) faces, coats or each other, form [handshapes](docs/hands.md) and [spell](docs/signing.md) in British, German and French Sign Language. [Shoulders](docs/shoulder.md) move collarbone and blade on each reach.
-- **Cloth and hair.** Clothes [swing](docs/drape.md) and hair [falls over shoulders](docs/hair-physics.md).
+- **Cloth and hair.** Clothes [swing](docs/drape.md) and [moving hair](docs/hair-physics.md) slides over collars, hoods, scarves, straps and headphones.
 - **[Zip hoodie and belted coat](docs/wardrobe-variety.md).** Register two extra garments for adults.
 - **Wind, rain and umbrellas.** Hair, coats, skirts and scarves [share one gusty wind](docs/weather.md). Rain darkens cloth and wets skin, and a walker leans an umbrella into it.
 - **Everyday activities.** [Walk a dog on a lead, lift and carry a box, or ride a bicycle](docs/activities.md) fitted to the rider.
