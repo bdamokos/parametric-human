@@ -20,7 +20,9 @@ const cloth = values => ({ give: .02, spring: 0, squash: .5, fold: .9, firm: .2,
 const shirting = cloth({ give: .015, squash: .5, fold: .8, firm: .08, thick: .003, gap: .011 });
 const knit = cloth({ give: .16, spring: .15, squash: .22, fold: .93, firm: .3, thick: .005, gap: .013 });
 const suiting = cloth({ fold: .9, firm: .2, thick: .008 });
-const melton = cloth({ give: .015, fold: .95, firm: .45, thick: .011, gap: .018 });
+// The wool yields in compression above a raised arm while the canvas
+// still resists a sharp fold at the sleeve seam.
+const melton = cloth({ give: .015, squash: .32, fold: .95, firm: .45, thick: .011, gap: .018 });
 const quilt = cloth({ give: .015, squash: .4, fold: .92, firm: .3, thick: .014, gap: .020, puff: 3 });
 const denim = cloth({ give: .01, fold: .88, firm: .2, thick: .005 });
 const cloths = { oxford: shirting, crepe: shirting, satin: shirting, linen: shirting, cotton: knit, pique: knit, knit, rib: knit, wool: knit,
