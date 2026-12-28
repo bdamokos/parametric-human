@@ -90,7 +90,7 @@ const move = new Float64Array(3 * n); for (let i = 0; i < 3 * n; i++) move[i] = 
 for (let pass = 0; pass < 1; pass++) { const was = move.slice(); for (let i = 0; i < n; i++) if (free[i] && ring[i].length) for (let c = 0; c < 3; c++) move[3 * i + c] = .5 * was[3 * i + c] + .5 * ring[i].reduce((sum, j) => sum + was[3 * j + c], 0) / ring[i].length; }
 
 const sum = new Float64Array(2 * 3 * courses * net.round), weight = new Float64Array(2 * courses * net.round), angle = bent * MathUtils.DEG2RAD;
-const lift = smoothstep(bent, 35, 83), bend = smoothstep(bent, 46, 103);
+const lift = smoothstep(bent, 35, 83), bend = smoothstep(bent, 46, 84);
 let most = 0;
 for (let i = 0; i < n; i++) {
   const s = at.get(i); if (!s || find(i) !== shell) continue;
