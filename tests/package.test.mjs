@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
+import { posix } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { modules, render } from '../scripts/make-contract.mjs';
 import { cut } from '../scripts/test/parts.mjs';
 
@@ -32,6 +35,19 @@ test('the tables of the contract page name every export and field, and nothing t
   }
   assert.deepEqual(names(page.match(/^The third argument takes .*$/m)[0]).sort(), [...options].sort());
   assert.ok(page.includes('require schema ' + schema + '.'));
+});
+
+// Tests and pictures are in the repository. A script that needs them would fail in the package.
+test('the package has every file that its modules import, without tests and pictures', async () => {
+  const listed = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: fileURLToPath(root), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+  const { files } = Array.isArray(listed) ? listed[0] : Object.values(listed)[0], packed = new Set(files.map(({ path }) => path));
+  assert.deepEqual([...packed].filter(path => /^(tests|docs\/media)\//.test(path)), []);
+  for (const path of Object.values(JSON.parse(await read('package.json')).exports)) assert.ok(packed.has(posix.normalize(path)), path);
+  const lost = [];
+  for (const path of packed) if (path.endsWith('.mjs')) for (const [, id] of (await read(path)).matchAll(/(?:^(?:import|export)\b[^;]*?from |^import |\bimport\()'(\.[^']+)'/gm)) {
+    if (!packed.has(posix.join(posix.dirname(path), id))) lost.push(path + ' → ' + id);
+  }
+  assert.deepEqual(lost, []);
 });
 
 // A gallery change can leave either a broken image or an old plate in the package.

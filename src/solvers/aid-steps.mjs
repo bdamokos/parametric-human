@@ -36,8 +36,6 @@ const PATTERNS = {
 const HIPS = 4.1 * degree;
 export const COUNTER = .3;
 
-export const supportPatterns = Object.freeze(Object.keys(PATTERNS));
-
 function lay(moves, who) {
   const own = moves.filter(m => m.who === who);
   // Where it is at time t, how far it is through its swing, and the moves

@@ -114,26 +114,3 @@ export function posedPatch(mesh) {
     },
   };
 }
-
-// Shade a mesh once all of its fits are in place, and put it back before
-// the next pose. Later fits rest on earlier ones, so undo them in reverse.
-export function posedLayer(mesh, surface) {
-  const { geometry } = mesh, { normal } = geometry.attributes;
-  let normals, active = false;
-  return {
-    surface,
-    release() {
-      if (!active) return;
-      normal.array.set(normals);
-      normal.needsUpdate = true;
-      active = false;
-    },
-    shade(patches) {
-      if (!patches.length) return;
-      normals ??= new Float32Array(normal.array.length);
-      normals.set(normal.array);
-      active = true;
-      for (const patch of patches) surface.shade(patch);
-    },
-  };
-}
