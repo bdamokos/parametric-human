@@ -9,6 +9,7 @@ import { assembleHuman, library } from 'parametric-human';
 import { assembleBaby } from 'parametric-human/babies';
 import { assembleChild, prepareChild } from 'parametric-human/children';
 import { loadBaby, loadChild, loadHuman } from 'parametric-human/node';
+import { OBJECTS } from 'parametric-human/props/objects';
 import { samplePeople } from 'parametric-human/population';
 import { samplePeople as sampleAdults } from '../src/population/adults.mjs';
 import { sunburn } from 'parametric-human/sunburn';
@@ -32,6 +33,7 @@ import { crying } from 'parametric-human/tears';
 import { createContactIndent } from 'parametric-human/solvers/contact-indent';
 import { createFootBiomechanics, raiseHeels } from 'parametric-human/solvers/foot-biomechanics';
 import { createLandmarkContact } from 'parametric-human/solvers/landmark-contact';
+import { planManipulation } from 'parametric-human/solvers/manipulation';
 import { createFootwear } from 'parametric-human/wardrobe/footwear';
 import { legwear } from 'parametric-human/wardrobe/legwear';
 import { createAssembler, definePlugin } from '../src/core/index.mjs';
@@ -169,6 +171,8 @@ const refusesReflexes = figure => {
     assert.throws(() => figure.updateControls(pose), refusal, kind);
     assert.throws(() => figure.updateOptics(pose), refusal, kind);
   }
+  const { morphs, joints } = sampleReflex(retching, sick);
+  for (const pose of [{ morphs }, { joints }]) assert.throws(() => planManipulation(figure, OBJECTS.lever, { pose }), refusal);
   figure.setPose({ morphs: { blink: .5 } });
 };
 
