@@ -353,7 +353,9 @@ export function wearOpen(figure, levels, { options, open, spec, belt, neck, shou
       const above = MathUtils.smoothstep(p.y, top - .02, top + .01);
       // Deeper in it lies further back, so that it stays under a coat that moves.
       const deep = .028 * MathUtils.smoothstep(inside(p), -.002, .035);
-      if (above < 1) press(p, (edge ? .019 : .017) + deep, share * (1 - above));
+      // A raised arm draws the inner layer forward near the shoulder.
+      const shoulderRoom = .009 * MathUtils.smoothstep(p.y, shoulder.y - .16, shoulder.y - .035);
+      if (above < 1) press(p, (edge ? .019 : .017) + deep + shoulderRoom, share * (1 - above));
       if (above) {
         // Around the neck it stays inside the collar of the coat.
         // From there the coat runs down the chest or out to the shoulder.
