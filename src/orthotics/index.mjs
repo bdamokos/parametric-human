@@ -1,6 +1,6 @@
 // Face masks, braces, splints and an insulin pump. Nothing here loads with the
 // main package: import this module and register the parts in a library.
-import { library as standard } from '../library.mjs';
+import { library as standard } from '../library/default.mjs';
 import { fitOrthotics } from './part.mjs';
 import { legParts } from './leg.mjs';
 import { maskParts } from './mask.mjs';
