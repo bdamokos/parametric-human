@@ -110,7 +110,7 @@ function spareOf({ legs, drape, rise, over }, stitches) {
 
 // Pack the five bend regions once. Most points on the cloth never
 // need a posed correction and the weights depend only on the draft.
-function bendRegions(fit, spec, rim, stitches, band) {
+function bendRegions(fit, spec, rim, stitches, belt, band) {
   const { legs, cap, rise, fork, hem, shorts, under } = fit, hip = legs[0].hip, { waist } = spec, depth = seatedExtras.lapDepth?.(spec);
   // How far down a lap reaches, on legs that are long enough.
   const reach = min(.445, cap - .06), near = .259 * reach / .445, far = reach - rise;
@@ -145,6 +145,9 @@ function bendRegions(fit, spec, rim, stitches, band) {
     regions.push({ id, side, x, base, across: lerp(smoothstep(base, -.078, .078), 1 - side, smoothstep(d, fork + .039, fork + .137)), z, raised, aside, above: raised * (smoothstep(turn, 0, .35) - turn), start, slide, lies, d, turn, relief: relief * (1 - turn), overlap, flat: pleat * smoothstep(drop, .004, .045),
       lap, inner, hike, separate, press, seatedFold, groin, bend, even, ...(fold && { fold: fold.map(v => keep * v), limbs: seatedExtras.turnOf(d, fit) }) });
   }
+  // The upper part of the waistband only goes along with the hips.
+  const none = { share: 0 };
+  for (const { id, x } of belt) if (band.has(id)) regions.push({ id, side: x < 0 ? 1 : 0, across: smoothstep(x, -.078, .078), even: band.get(id), lap: 0, inner: 0, hike: 0, separate: 0, press: 0, groin: none, bend: none });
   return regions;
 }
 
@@ -171,8 +174,8 @@ function kneeRegions({ legs, cap, shorts, over, taut }, stitches) {
 export const drafts = { see: null };
 
 // What makes the waistband of a sitter even again, by stitch.
-function bandWays(mesh, { palette }, waist, stitches) {
-  const near = stitches.filter(({ d }) => d < waist + .02), skin = poser(mesh, near.map(({ id }) => id)), way = new Float64Array(3 * near.length), p = new Vector3(), { position } = mesh.geometry.attributes, out = new Map();
+function bandWays(mesh, { palette }, waist, stitches, belt) {
+  const near = [...belt, ...stitches.filter(({ d }) => d < waist + .02)], skin = poser(mesh, near.map(({ id }) => id)), way = new Float64Array(3 * near.length), p = new Vector3(), { position } = mesh.geometry.attributes, out = new Map();
   skin.pose(null, palette);
   near.forEach(({ id }, i) => { skin.read(i, p); way.set([p.x - position.getX(id), p.y - position.getY(id), p.z - position.getZ(id)], 3 * i); });
   evenBand(near, way).forEach((by, i) => {
@@ -185,10 +188,10 @@ function bandWays(mesh, { palette }, waist, stitches) {
 // Linear blends pull the fly through the waistband when sitting and
 // shorten the inside of a bent knee. Keep the standing draft immutable
 // and reshape just those turns, including their topstitching.
-export function bendFit(mesh, fit, spec, rim, stitches, hem) {
+export function bendFit(mesh, fit, spec, rim, stitches, hem, belt = []) {
   const { legs, rise, cap } = fit, hip = legs[0].hip, { waist } = spec, far = min(.445, cap - .06) - rise;
-  drafts.see?.(mesh, stitches, fit);
-  const regions = bendRegions(fit, spec, rim, stitches, bandWays(mesh, fit, waist, stitches));
+  drafts.see?.(mesh, stitches, fit, belt);
+  const regions = bendRegions(fit, spec, rim, stitches, belt, bandWays(mesh, fit, waist, stitches, belt));
   const support = fit.band ? regions.flatMap((r, i) => r.seatedFold?.support ? [i] : []) : [];
   const { geometry } = mesh, { position, normal } = geometry.attributes;
   const rest = position.array.slice(), normals = normal.array.slice();

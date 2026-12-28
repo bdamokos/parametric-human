@@ -31,20 +31,21 @@ for (const family of ['male', 'female']) {
   // quarter turns outwards round the leg from its front, d in metres down from the belt.
   async function wear(wardrobe, build) {
     base ??= await loadHuman(file);
-    let stitches, fit;
-    drafts.see = (_, all, cut) => { stitches = all; fit = cut; drafts.see = null; };
+    let stitches, fit, belt;
+    // Those of the belt lie above the first of the others.
+    drafts.see = (_, all, cut, above = []) => { stitches = all; fit = cut; belt = above; drafts.see = null; };
     const figure = assembleHuman(base, { family, build, wardrobe });
     drafts.see = null;
     const [mesh] = slot(figure, 'Garment_bottom');
     // Each stitch in the world, and as the pelvis sees it: x to the left, y up along the trunk, z forward.
-    const lie = pose => {
+    const lie = (pose, some = stitches) => {
       figure.setPose(pose);
       figure.root.updateMatrixWorld(true);
       const points = placed(mesh), { pelvis } = figure.bones;
       const back = new Matrix4().multiplyMatrices(pelvis.matrixWorld, figure.skeleton.boneInverses[figure.skeleton.bones.indexOf(pelvis)]).invert();
-      return stitches.map(({ id, t, d, x }) => { const here = new Vector3().fromArray(points, 3 * id); return { id, t, d, side: Math.sign(x), here, at: here.clone().applyMatrix4(back) }; });
+      return some.map(({ id, t, d, x }) => { const here = new Vector3().fromArray(points, 3 * id); return { id, t, d, side: Math.sign(x), here, at: here.clone().applyMatrix4(back) }; });
     };
-    return { figure, mesh, fit, stitches, lie };
+    return { figure, mesh, fit, stitches, belt, lie };
   }
 
   // The front of the lap rose in two horns in front of the button.
@@ -105,13 +106,16 @@ for (const family of ['male', 'female']) {
   });
 
   // The joints that a stitch goes with change along the band and left a notch in its edge.
-  check('the top edge of the waistband stays even on a seat', async () => {
-    const { figure, lie } = await wear(['jeans']), stand = lie({}), top = min(...stand.map(s => s.d)) + .004, rise = new Map();
-    lie(chair).forEach((s, i) => { if (s.d < top) rise.set(s.side + ' ' + s.t.toFixed(2), { side: s.side, t: s.t, by: s.at.y - stand[i].at.y }); });
-    for (const a of rise.values()) {
-      const near = [...rise.values()].filter(b => b.side === a.side && abs(b.t - a.t) < .3), mean = key => near.reduce((sum, b) => sum + b[key], 0) / near.length, t = mean('t'), by = mean('by');
-      const slope = near.reduce((sum, b) => sum + (b.t - t) * (b.by - by), 0) / max(1e-9, near.reduce((sum, b) => sum + (b.t - t) ** 2, 0)), off = abs(a.by - by - slope * (a.t - t));
-      assert.ok(off < .003, `${(1e3 * off).toFixed(1)} mm out of line at ${a.t.toFixed(2)}`);
+  check('the edges of the waistband stay even on a seat', async () => {
+    const { figure, stitches, belt, lie } = await wear(['jeans']), top = min(...stitches.map(s => s.d)) + .004;
+    for (const [edge, points] of [['upper', belt.filter(s => s.d < .006)], ['lower', stitches.filter(s => s.d < top)]]) {
+      const stand = lie({}, points), rise = new Map();
+      lie(chair, points).forEach((s, i) => rise.set(s.side + ' ' + s.t.toFixed(2), { side: s.side, t: s.t, by: s.at.y - stand[i].at.y }));
+      for (const a of rise.values()) {
+        const near = [...rise.values()].filter(b => b.side === a.side && abs(b.t - a.t) < .3), mean = key => near.reduce((sum, b) => sum + b[key], 0) / near.length, t = mean('t'), by = mean('by');
+        const slope = near.reduce((sum, b) => sum + (b.t - t) * (b.by - by), 0) / max(1e-9, near.reduce((sum, b) => sum + (b.t - t) ** 2, 0)), off = abs(a.by - by - slope * (a.t - t));
+        assert.ok(off < .003, `${edge} edge ${(1e3 * off).toFixed(1)} mm out of line at ${a.t.toFixed(2)}`);
+      }
     }
     figure.dispose();
   });

@@ -3,7 +3,7 @@ import { bindGarment, clothedPositions, hideCovered } from '../garment.mjs';
 import { motionPanel } from '../shared/cloth.mjs';
 import { armTest, has } from './patterns.mjs';
 import { waistEdge } from './pants-block.mjs';
-import { beltAngle, columns, courses, cutter } from './pants-cut.mjs';
+import { beltAngle, beltTurn, columns, courses, cutter } from './pants-cut.mjs';
 import { finishBlock, frontPocket } from './pants-trim.mjs';
 import { declarePocket } from '../shared/pocket-cloth.mjs';
 import { draftLeg } from './pants-break.mjs';
@@ -30,14 +30,15 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
   const coarse = simple || level, cut = cutter(figure, fit, rim, spec, main, trim);
   if (fit.stack) draftLeg(fit, cut);
   const positions = [], colors = [], uv = [], indices = [], weights = [], joints = [], metalness = [];
-  const stitches = [], hem = [];
-  function vertex({ p, skin, hemData, stitchData, color, uv: coords }, metal = 0) {
+  const stitches = [], belt = [], hem = [];
+  function vertex({ p, skin, hemData, stitchData, beltData, color, uv: coords }, metal = 0) {
     const id = positions.length / 3;
     positions.push(p.x, p.y, p.z);
     colors.push(color.r, color.g, color.b);
     metalness.push(metal);
     if (hemData) hem.push({ id, ...hemData });
     if (stitchData) stitches.push({ id, ...stitchData });
+    if (beltData) belt.push({ id, ...beltData });
     uv.push(...coords);
     for (let j = 0; j < 4; j++) {
       joints.push(skin[j]?.[0] ?? 0);
@@ -51,7 +52,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     fit.belly.lay(p);
   }
   const edge = rim.edge.map(v => ({
-    a: v.a, id: vertex({ ...v, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
+    a: v.a, id: vertex({ ...v, beltData: { x: v.a, d: 0, t: beltTurn(v.a) }, color: main, uv: [Math.abs(v.a) * .145 / .064, 0] }),
   }));
   if (spec.band && paired && !tucked) spec.band(rim.edge, rise, figure.recipe);
   function quad(a, b, c, d, reverse) {
@@ -131,7 +132,7 @@ export function* pantsShell({ figure, body, fit, spec, level, simple, own, main,
     seams: leg.outseam, low: spec.shorts ? Math.max(...[.2, .6, 1, 1.4].map(t => cut(leg, t, { d: fit.hem - spec.cuff }).p.y)) + .008 : undefined,
   });
   yield;
-  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem);
+  const { update, afterPose, sit, rest, cuffs } = bendFit(mesh, fit, spec, rim, stitches, hem, belt);
   if (!spec.shorts) motionPanel(figure, mesh, 'trousers', { legs: fit.legs, rest, cuffs, boots: fit.boots, contact: fit.contact });
   if (cords.length) motionPanel(figure, mesh, 'cords', cords.map(cord => ({ ...cord, rest })));
   yield;

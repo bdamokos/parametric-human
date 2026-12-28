@@ -7,7 +7,7 @@ import { fade, span } from './pants-break.mjs';
 const { abs, sin, cos, exp, max, min, PI } = Math;
 const { lerp, smoothstep } = MathUtils;
 const bell = x => exp(-x * x);
-export const beltAngle = t => (t + .5) * PI / 3;
+export const beltAngle = t => (t + .5) * PI / 3, beltTurn = a => abs(a) * 3 / PI - .5;
 export const scoopLine = waist => waist + .065;
 
 // t counts quarter turns about one leg. Zero is the front grain, 1 the
@@ -353,7 +353,8 @@ export function cutter(figure, fit, rim, spec, main, trim) {
     const result = bind(leg, x, y, z, anchor);
     const stitchData = y > .029 && y < cap + .218 ? { x: sign * x, d: y, z: z - hip.z, relief, lift, aside: sign * nx * lift, ahead: nz * lift, overlap: sign * overlap, pleat, t, crumple: [sign * nx * crumple, nz * crumple] } : null;
     if (stitchData && spec.fold) stitchData.fold = spec.fold(fit, leg, t, d);
+    const beltData = y > .029 ? null : { x: sign * x, d: y, t };
     const hemData = fit.stack && h < span + fade ? { leg, h, t } : null;
-    return { ...result, hemData, stitchData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
+    return { ...result, hemData, stitchData, beltData, color, uv: [(1.5 - outseam) * .151 / .064, -d / .064] };
   };
 }
