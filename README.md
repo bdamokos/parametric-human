@@ -121,6 +121,7 @@ solveFingerGrasp(human.skeleton, 'left', { type: 'cylinder', radius: 0.026 });
 - **Terrain and sport.** [Adults walk and stand on any surface you describe](docs/terrain-athletic.md), with feet that take slopes, kerbs, sand and ice. They throw and catch, jump, hop off a ledge and stretch.
 - **Crouch, lean and press.** [Crouch or kneel to pick up a bag, lean on a wall or counter, walk with a white cane](CONTRACT.md#everyday-movement), or press a button or tap a card at a reader, also from a wheelchair.
 - **Two people together.** They [shake hands, pass something on](docs/encounters.md) or walk as a sighted guide and the person who holds the arm, whatever their heights.
+- **Everyday life.** People [lie down](docs/lying.md) on a bed or a raised backrest, [go through doors](docs/doors.md) with a lever, a knob or a bar, [use a toilet or a basin](docs/fixtures.md), [yawn, cough, sneeze, stretch and rub their eyes](docs/gestures-physio.md) and [hug, dance or help each other up](docs/close-poses.md).
 - **Groups and queues.** People [talk in groups](docs/groups.md), greet newcomers, close the ring after a farewell and [queue or pass](docs/meeting.md) without touching.
 - **Meals and objects.** [Meals](docs/dining.md) cover biting a breadstick or a roll, eating with cutlery and sipping. [Manipulation](docs/manipulation.md) covers turning keys, opening jars, writing and pouring. [Grips and loads](docs/solvers.md#grips-and-loads) check adult strength.
 - **[Street props](docs/street.md).** Carry a camera, yoga mat or shopping basket.

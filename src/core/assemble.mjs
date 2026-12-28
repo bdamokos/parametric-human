@@ -450,7 +450,9 @@ export function* assembling(kind, source, recipe = {}, { features: installable, 
     show(0);
     if (r.restingHands !== undefined) setRestingHands(figure.skeleton, finite(r.restingHands, 'restingHands'));
     const others = installed.filter(hook => !clothes.has(hook) && hook !== optics), stance = Object.assign({}, ...steps(features, 'stand').map(({ id, run }) => run(facts, states.get(id))));
-    const pose = createPoseBridge(figure, { ...fit, heightScale: r.heightScale * scale, ...stance }, yield* restingHands(figure));
+    const fitted = { ...fit, heightScale: r.heightScale * scale, ...stance };
+    const pose = createPoseBridge(figure, fitted, yield* restingHands(figure));
+    for (const { id, run } of steps(features, 'poseBridge')) run(figure, fitted, states.get(id));
     // Aim the eyes of a posed figure and leave the rest as it is.
     figure.look = pose.look;
     posing = function* (entry) {

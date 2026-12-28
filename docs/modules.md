@@ -161,6 +161,7 @@ The other fields are its steps. `state` is what `read` returned, or an empty obj
 | `seal(figure, facts, state)` | No vertex is added after this. Packs what the vertices carry for the graphics card |
 | `expression(frame, state)` | For each pose. Returns the weights of the face |
 | `stand(facts, state)` | Returns options for the pose bridge |
+| `poseBridge(figure, fitted, state)` | The pose bridge is ready. `fitted` holds its options |
 
 `edges` returns lists of functions `attributes => (a, b) => boolean`, true for an edge to divide. `edges` are divided twice, `ends` three times. `near(i)` says which vertices are part of a hand or foot, and `always` asks for a skin of its own at every level. `fine` is true where the level has divided skin.
 

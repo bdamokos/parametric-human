@@ -86,6 +86,7 @@ body-envelope
 body-zones
 cloth
 cloth-shading
+door-geometry
 fingertips
 hair-motion
 hair-surface

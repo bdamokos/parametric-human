@@ -110,6 +110,13 @@ Use metres with +Y up, +Z forward and +X towards the figure’s left. Joint cont
 | `parametric-human/ears` | `earShape`, `readEars`. See [Ears](docs/ears.md) |
 | `parametric-human/hands/wear` | `handDetails`. See [Worn joints and calluses](docs/hands.md#worn-joints-and-calluses) |
 | `parametric-human/hair/hairline` | `babyHairs`. See [Baby hairs](docs/hair.md#baby-hairs) |
+| `parametric-human/solvers/lying` | `LYING_WAYS`, `planLying`. See [Lying down](docs/lying.md) |
+| `parametric-human/solvers/fixtures` | `FIXTURES`, `planFixture`. See [Bathroom fixtures](docs/fixtures.md) |
+| `parametric-human/solvers/gestures-physio` | `PHYSIO_GESTURES`, `planGesture`. See [Yawns, coughs and other gestures](docs/gestures-physio.md) |
+| `parametric-human/solvers/doors` | `planDoor`, `evaluateDoor`. See [Doors](docs/doors.md) |
+| `parametric-human/props/doors` | `doorAt`, `readDoor`, `createDoor`. See [Doors](docs/doors.md) |
+| `parametric-human/solvers/close-pose` | `planClosePose`, `evaluateClosePose`. See [Two people in contact](docs/close-poses.md) |
+| `parametric-human/solvers/interaction-mesh` | `buildInteractionMesh`, `deformInteractionMesh`. The mesh behind close poses |
 | `parametric-human/examples/tattoo` | `tattoo`, an optional plugin like the next one |
 | `parametric-human/examples/jewellery` | `jewellery` |
 | `parametric-human/solvers/arm-motion` | `planArmMotion`, `prepareArmMotion`, `createArmMotion`. See [Arms in motion](docs/solvers.md#arms-in-motion) and [wrist targets](docs/life.md#hands-that-reach) |
@@ -252,6 +259,8 @@ Call `createPoseBridge(figure, options)` in the bind pose, before moving `root`.
 Options include `heightScale`, `fitSupports`, `floorY` and `seatBox`. For seated figures, `fitSupports` adjusts hip flexion by up to 24° to bring the heels to `floorY`.
 
 The bridge returns a function `apply(entry, level)` that produces `{ height, pose, offset, gap?, gaze? }`. `gap` is the residual support gap in metres. `gaze` reports each eye’s head-relative `yaw` and `pitch` in degrees, with `reached: false` when a limit prevents convergence.
+
+A figure from `assembleHuman` has `createPoser({ root, bones, skeleton })`: a bridge for a copy of its joints with the same fit, without skin or clothes, for solvers that try many poses.
 
 ### Pose entries
 
