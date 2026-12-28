@@ -325,7 +325,7 @@ export function planManipulation(human, object, options = {}) {
   // Give the hand time to rise to a lock above the resting elbow.
   const highLock = grips[0].style === 'lateral' && low < -.08;
   const lead = path.varied && grips.length > 1 ? .14 : 0;
-  const reach = held ? 0 : 1 + lead + .14 * weight + (highLock ? 1.6 * Math.min(-low, .30) : 0);
+  const reach = held ? 0 : 1 + lead + .14 * weight + .10 * room + (highLock ? 1.6 * Math.min(-low, .30) : 0);
   // Grip and load overlap. A cup starts to move as the last finger
   // settles, and the fingers loosen as its weight goes into the table.
   const blend = sip && !held ? .115 : 0, work = reach + lift - blend;
@@ -597,7 +597,8 @@ export function planManipulation(human, object, options = {}) {
         const sweep = sip ? (arriving ? .05 : .095) : arriving ? .27 : .17;
         position.x += (side === 'left' ? 1 : -1) * sweep * progress * (1 - progress);
         if (spec.part.horizontal) {
-          position.z -= (arriving ? .45 : .31) * progress * (1 - progress);
+          // A close rail leaves no room to draw back towards the chest on the way in.
+          position.z -= (arriving ? .45 * (1 - room) : .31) * progress * (1 - progress);
           position.y += over * .6 * progress * (1 - progress);
         }
         if (restPose) {
